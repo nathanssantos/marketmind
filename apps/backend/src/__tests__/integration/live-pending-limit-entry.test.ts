@@ -70,10 +70,6 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
   getPositionEventBus: vi.fn(() => ({ emitPositionClosed: vi.fn() })),
 }));
 
-vi.mock('../../services/trading/entry-protection', () => ({
-  placeEntryProtection: vi.fn().mockResolvedValue({ errors: [] }),
-}));
-
 import { checkPendingOrders } from '../../services/position-monitor/pending-orders';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import type { FuturesOrderUpdate, UserStreamContext } from '../../services/user-stream/types';

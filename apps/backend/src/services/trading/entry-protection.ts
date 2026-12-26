@@ -50,7 +50,7 @@ const ALGO_TYPE_BY_LEG: Record<ProtectionLeg, 'STOP_MARKET' | 'TAKE_PROFIT_MARKE
   TAKE_PROFIT: 'TAKE_PROFIT_MARKET',
 };
 
-const legFailure = (leg: ProtectionLeg, error: unknown): string =>
+export const legFailure = (leg: ProtectionLeg, error: unknown): string =>
   `${leg === 'STOP_LOSS' ? 'Stop loss' : 'Take profit'} was not placed: ${serializeError(error)}`;
 
 const placeAttachedProtection = async (request: EntryProtectionRequest): Promise<EntryProtectionResult> => {

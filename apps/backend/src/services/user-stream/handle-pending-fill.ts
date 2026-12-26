@@ -1,9 +1,10 @@
 import { and, eq } from 'drizzle-orm';
+import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
 import { getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
-import { placeEntryProtection } from '../trading/entry-protection';
+import { legFailure, placeEntryProtection } from '../trading/entry-protection';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { getWebSocketService } from '../websocket';
@@ -83,6 +84,8 @@ export async function handlePendingFill(
   let activationSlIsAlgo = pendingExecution.stopLossIsAlgo;
   let activationTpIsAlgo = pendingExecution.takeProfitIsAlgo;
 
+  const protectionFailures: string[] = [];
+
   const needsSlPlacement = !pendingExecution.stopLossAlgoId && !pendingExecution.stopLossOrderId && pendingExecution.stopLoss;
   const needsTpPlacement = !pendingExecution.takeProfitAlgoId && !pendingExecution.takeProfitOrderId && pendingExecution.takeProfit;
 
@@ -97,6 +100,7 @@ export async function handlePendingFill(
           activationSlIsAlgo = slRes.isAlgoOrder;
         } catch (e) {
           logger.error({ error: serializeError(e), symbol }, '[FuturesUserStream] Failed to place SL on manual LIMIT activation');
+          protectionFailures.push(legFailure('STOP_LOSS', e));
         }
       }
       if (needsTpPlacement) {
@@ -107,6 +111,7 @@ export async function handlePendingFill(
           activationTpIsAlgo = tpRes.isAlgoOrder;
         } catch (e) {
           logger.error({ error: serializeError(e), symbol }, '[FuturesUserStream] Failed to place TP on manual LIMIT activation');
+          protectionFailures.push(legFailure('TAKE_PROFIT', e));
         }
       }
     }
@@ -133,6 +138,7 @@ export async function handlePendingFill(
       });
       if (protection.errors.length > 0) {
         logger.error({ executionId: pendingExecution.id, symbol, errors: protection.errors }, '[FuturesUserStream] Independent SL/TP placement failed on LIMIT fill');
+        protectionFailures.push(...protection.errors);
       }
     }
   }
@@ -215,6 +221,17 @@ export async function handlePendingFill(
       quantity: fillQty,
       source: 'LIMIT_FILL',
     });
+
+    for (const protectionFailure of protectionFailures) {
+      wsService.emitRiskAlert(walletId, {
+        type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
+        level: RISK_ALERT_LEVELS.CRITICAL,
+        positionId: pendingExecution.id,
+        symbol,
+        message: protectionFailure,
+        timestamp: Date.now(),
+      });
+    }
 
     // Patch the orders cache so the pending limit-order line on the chart
     // disappears the same render frame the position appears. Without this
