@@ -40,7 +40,7 @@ const { MockWebsocketClient, getMockWsClient, setMockWsClient: _setMockWsClient 
         if (!this.handlers[event]) this.handlers[event] = [];
         this.handlers[event].push(handler);
       });
-      this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue(undefined);
+      this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue({ wsKey: 'usdmPrivate', ws: {} });
       this.closeAll = vi.fn();
       mockWsClient = this;
     }
