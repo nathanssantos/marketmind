@@ -10,7 +10,8 @@ import { createBinanceFuturesClient, isPaperWallet, getPositions, closePosition,
 import { logger, serializeError } from './logger';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
-import { emitPositionClosedEvents, incrementWalletBalanceAndBroadcast } from './wallet-broadcast';
+import { emitPositionClosedEvents } from './wallet-broadcast';
+import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
 import { getWebSocketService } from './websocket';
 
@@ -223,8 +224,8 @@ export class PositionSyncService {
               pnlPercent = pnlResult.pnlPercent;
               totalFees = pnlResult.totalFees;
 
-              await incrementWalletBalanceAndBroadcast(wallet.id, pnl);
-              result.changes.balanceUpdated = true;
+              const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
+              result.changes.balanceUpdated ||= walletSnapshot !== null;
             }
           } catch (error) {
             logger.warn(

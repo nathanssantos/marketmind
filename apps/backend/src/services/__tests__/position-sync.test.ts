@@ -64,11 +64,6 @@ vi.mock('../watcher-batch-logger', () => ({
 
 const mockEmitPositionUpdate = vi.fn();
 const mockEmitRiskAlert = vi.fn();
-// position-sync now routes orphan-close through emitPositionClosedEvents
-// (which fires emitOrderUpdate + emitPositionClosed) and through
-// incrementWalletBalanceAndBroadcast (emits emitWalletUpdate). The mock
-// must include those methods so the helper doesn't TypeError when the
-// orphan path runs in tests.
 let mockWebSocketService: {
   emitPositionUpdate: typeof mockEmitPositionUpdate;
   emitPositionClosed: ReturnType<typeof vi.fn>;
@@ -83,6 +78,10 @@ vi.mock('../websocket', () => ({
 
 vi.mock('../protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('../wallet-snapshot', () => ({
+  syncAndBroadcastLiveWalletSnapshot: vi.fn().mockResolvedValue({ totalWalletBalance: '10000', currentBalance: '10000' }),
 }));
 
 vi.mock('../auto-trading', () => ({

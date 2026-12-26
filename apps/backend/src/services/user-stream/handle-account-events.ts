@@ -80,6 +80,7 @@ export async function handleAccountUpdate(
           .update(wallets)
           .set({
             currentBalance: newBalance.toString(),
+            totalWalletBalance: newBalance.toString(),
             updatedAt: new Date(),
           })
           .where(eq(wallets.id, walletId));
