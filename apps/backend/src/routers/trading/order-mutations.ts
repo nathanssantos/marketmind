@@ -16,11 +16,14 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
 import { placeEntryProtection } from '../../services/trading/entry-protection';
+import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest, internalServerError } from '../../utils/trpc-errors';
+
+const DEAD_ALGO_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'REJECTED', 'EXPIRED']);
 
 export const orderMutationsRouter = router({
   createOrder: protectedProcedure
@@ -208,15 +211,24 @@ export const orderMutationsRouter = router({
           }
 
           const futuresClient = getFuturesClient(wallet);
-          const algoOrder = await futuresClient.submitAlgoOrder({
-            symbol: orderInput.symbol,
-            side: orderInput.side,
-            type: orderInput.type as 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
-            triggerPrice,
-            quantity: formatQuantityForBinance(requestedQty, stepSize),
-            workingType: ALGO_ORDER_DEFAULTS.workingType,
-            priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
-            ...(orderInput.reduceOnly && { reduceOnly: true }),
+          const clientAlgoId = generateFuturesClientOrderId();
+          const algoOrder = await submitRecoveringUnknownOutcome({
+            clientOrderId: clientAlgoId,
+            submit: () => futuresClient.submitAlgoOrder({
+              symbol: orderInput.symbol,
+              side: orderInput.side,
+              type: orderInput.type as 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
+              triggerPrice,
+              quantity: formatQuantityForBinance(requestedQty, stepSize),
+              workingType: ALGO_ORDER_DEFAULTS.workingType,
+              priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
+              clientAlgoId,
+              ...(orderInput.reduceOnly && { reduceOnly: true }),
+            }),
+            findSubmitted: async () => {
+              const found = await futuresClient.findAlgoOrderByClientId(clientAlgoId);
+              return found && !DEAD_ALGO_ORDER_STATUSES.has(found.algoStatus) ? found : null;
+            },
           });
 
           await ctx.db.insert(orders).values({
