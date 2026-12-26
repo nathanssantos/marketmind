@@ -4,6 +4,7 @@ import type { db as dbType } from '../db';
 import { wallets } from '../db/schema';
 import { getAccountInfo } from './binance-futures-client';
 import { logger, serializeError } from './logger';
+import { getWebSocketService } from './websocket';
 
 interface WalletForSnapshot {
   id: string;
@@ -59,4 +60,15 @@ export const syncLiveWalletSnapshot = async (
     );
     return null;
   }
+};
+
+export const syncAndBroadcastLiveWalletSnapshot = async (
+  ctx: { db: typeof dbType },
+  wallet: WalletForSnapshot,
+  client: USDMClient,
+): Promise<WalletSnapshot | null> => {
+  const snapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
+  if (!snapshot) return null;
+  getWebSocketService()?.emitWalletUpdate(wallet.id, { walletId: wallet.id, ...snapshot });
+  return snapshot;
 };

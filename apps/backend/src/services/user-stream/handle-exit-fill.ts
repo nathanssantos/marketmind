@@ -7,7 +7,7 @@ import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
-import { emitPositionClosedEvents, incrementWalletBalanceAndBroadcast } from '../wallet-broadcast';
+import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
@@ -137,8 +137,6 @@ export async function handleExitFill(
             })
             .where(eq(tradeExecutions.id, execution.id));
 
-          await incrementWalletBalanceAndBroadcast(walletId, partialPnl);
-
           logger.info(
             {
               executionId: execution.id,
@@ -249,28 +247,6 @@ export async function handleExitFill(
     );
     return;
   }
-
-  // Atomic increment + RETURNING + WS broadcast in one call — closes
-  // the gap between the order-trade-update event arriving and the
-  // renderer's wallet.list cache reflecting the freed capital.
-  // Without this broadcast, the renderer waits for the
-  // position:closed-driven 250ms invalidation + tRPC round-trip
-  // (≈ 400-600ms total) before the ticket can size against the new
-  // base.
-  await incrementWalletBalanceAndBroadcast(walletId, pnlResult.netPnl);
-
-  logger.info(
-    { walletId, pnl: pnl.toFixed(2), partialClosePnl: partialClosePnl.toFixed(2) },
-    '[FuturesUserStream] > Wallet balance updated atomically'
-  );
-  logHandlerAction({
-    handler: 'exit-fill',
-    walletId,
-    executionId: execution.id,
-    orderId,
-    action: 'wallet-balance-broadcast',
-    extra: { netPnl: pnlResult.netPnl, symbol, exitReason: determinedExitReason, isLiquidation },
-  });
 
   binancePriceStreamService.invalidateExecutionCache(symbol);
 
