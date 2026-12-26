@@ -14,6 +14,7 @@ import { binancePriceStreamService } from '../binance-price-stream';
 import { cancelAllProtectionOrders } from '../protection-orders';
 import { logger } from '../logger';
 import { strategyPerformanceService } from '../strategy-performance';
+import { recordExitOrder } from '../trading/exit-order-record';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { autoTradingScheduler } from '../auto-trading-scheduler';
@@ -62,6 +63,8 @@ const createExitOrder = async (
       marketType: 'FUTURES',
     }, 'Futures exit order created');
 
+    await recordExitOrder({ wallet, marketType, order });
+
     return order.orderId;
   }
 
@@ -80,6 +83,8 @@ const createExitOrder = async (
     quantity: formattedQuantity,
     marketType: 'SPOT',
   }, 'Spot exit order created');
+
+  await recordExitOrder({ wallet, marketType, order });
 
   return order.orderId;
 };

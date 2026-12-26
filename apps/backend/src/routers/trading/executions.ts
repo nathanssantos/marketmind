@@ -10,6 +10,7 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { emitPositionClose } from '../../services/income-events';
 import { logger } from '../../services/logger';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
+import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
@@ -197,6 +198,7 @@ export const executionsRouter = router({
 
       let exitPrice = input.exitPrice ? parseFloat(input.exitPrice) : 0;
       let exitOrderId: string | null = null;
+      let exitOrder: FilledExitOrder | null = null;
 
       if (shouldExecuteReal) {
         try {
@@ -230,6 +232,7 @@ export const executionsRouter = router({
             });
 
             exitOrderId = order.orderId;
+            exitOrder = order;
             const filledPrice = parseFloat(order.avgPrice?.toString() || order.price?.toString() || '0');
             if (filledPrice > 0) exitPrice = filledPrice;
 
@@ -244,6 +247,7 @@ export const executionsRouter = router({
             });
 
             exitOrderId = order.orderId;
+            exitOrder = order;
             const filledPrice = order.price ? parseFloat(order.price) : 0;
             if (filledPrice > 0) exitPrice = filledPrice;
           }
@@ -285,6 +289,8 @@ export const executionsRouter = router({
       }
 
       const marketType = isFutures ? 'FUTURES' : 'SPOT';
+      if (exitOrder) await recordExitOrder({ wallet, marketType, order: exitOrder });
+
       let totalNetPnl = 0;
       let totalGrossPnl = 0;
       let totalAllFees = 0;

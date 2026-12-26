@@ -1114,6 +1114,14 @@ describe('PositionMonitorService - Extended Coverage', () => {
   });
 
   describe('executeExit - live trading paths', () => {
+    const filledExitOrder = (orderId: string) => ({
+      orderId,
+      symbol: 'BTCUSDT',
+      side: 'SELL' as const,
+      type: 'MARKET',
+      status: 'FILLED',
+    });
+
     it('should create real exit order for live FUTURES wallet', async () => {
       const { env } = await import('../../env');
       const originalLiveTrading = env.ENABLE_LIVE_TRADING;
@@ -1129,7 +1137,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
           getPosition: vi.fn(),
           getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
           getLastClosingTrade: vi.fn().mockResolvedValue(null),
-          submitOrder: vi.fn().mockResolvedValue({ orderId: order.orderId }),
+          submitOrder: vi.fn().mockResolvedValue(filledExitOrder(order.orderId)),
           cancelOrder: vi.fn(),
           cancelAllOrders: vi.fn(),
           getOpenOrders: vi.fn().mockResolvedValue([]),
@@ -1166,7 +1174,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
         const order = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '67890' });
 
         vi.mocked(getSpotClient).mockReturnValueOnce({
-          submitOrder: vi.fn().mockResolvedValue({ orderId: order.orderId }),
+          submitOrder: vi.fn().mockResolvedValue(filledExitOrder(order.orderId)),
           getAccountInfo: vi.fn().mockResolvedValue({ balances: [] }),
         } as unknown as ReturnType<typeof getSpotClient>);
 
@@ -1458,7 +1466,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
           getPosition: vi.fn(),
           getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
           getLastClosingTrade: vi.fn().mockResolvedValue(null),
-          submitOrder: vi.fn().mockResolvedValue({ orderId: exitOrder.orderId }),
+          submitOrder: vi.fn().mockResolvedValue(filledExitOrder(exitOrder.orderId)),
           cancelOrder: vi.fn(),
           cancelAllOrders: vi.fn(),
           getOpenOrders: vi.fn().mockResolvedValue([]),
