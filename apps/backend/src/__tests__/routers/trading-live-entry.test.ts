@@ -13,7 +13,12 @@ const exchange = vi.hoisted(() => {
   const SDK_GENERATED_ID_PREFIX = 'x-15PC4ZJy';
   const FIRST_ORDER_ID = 9001;
   const FIRST_ALGO_ID = 7001;
+  const FIRST_TRADE_ID = 5001;
   const EXCHANGE_TIME = 1_700_000_000_000;
+  const DEFAULT_MARKET_FILLS = [
+    { price: 50_100, share: 0.5, commission: '0.10020000' },
+    { price: 50_140, share: 0.5, commission: '0.10028000' },
+  ];
 
   type SubmitOutcome = 'ANSWERED' | 'ACCEPTED_BUT_ANSWER_LOST' | 'NEVER_REACHED_EXCHANGE' | 'REJECTED';
 
@@ -60,6 +65,22 @@ const exchange = vi.hoisted(() => {
     updateTime: number;
   }
 
+  interface ExchangeTrade {
+    symbol: string;
+    id: number;
+    orderId: number;
+    side: 'BUY' | 'SELL';
+    price: string;
+    qty: string;
+    realizedPnl: string;
+    quoteQty: string;
+    commission: string;
+    commissionAsset: string;
+    time: number;
+    buyer: boolean;
+    maker: boolean;
+  }
+
   interface ExchangeAlgoOrder {
     algoId: number;
     clientAlgoId: string;
@@ -82,8 +103,13 @@ const exchange = vi.hoisted(() => {
     algoOutcome: 'ANSWERED' as SubmitOutcome,
     algoStatusOnLookup: 'NEW',
     lostAnswerError: (): Error => Object.assign(new Error('timeout of 300000ms exceeded'), { code: 'ECONNABORTED', request: {} }),
-    marketFillPrice: '50123.40',
+    marketFills: DEFAULT_MARKET_FILLS,
+    answerCarriesAveragePrice: true,
+    emptyFillReads: 0,
+    fillReads: 0,
+    beforeFillsAreRead: async (): Promise<void> => {},
     orders: [] as ExchangeOrder[],
+    trades: [] as ExchangeTrade[],
     algoOrders: [] as ExchangeAlgoOrder[],
     orderLookups: 0,
     algoLookups: 0,
@@ -94,8 +120,13 @@ const exchange = vi.hoisted(() => {
     state.algoOutcome = 'ANSWERED';
     state.algoStatusOnLookup = 'NEW';
     state.lostAnswerError = () => Object.assign(new Error('timeout of 300000ms exceeded'), { code: 'ECONNABORTED', request: {} });
-    state.marketFillPrice = '50123.40';
+    state.marketFills = DEFAULT_MARKET_FILLS;
+    state.answerCarriesAveragePrice = true;
+    state.emptyFillReads = 0;
+    state.fillReads = 0;
+    state.beforeFillsAreRead = async () => {};
     state.orders = [];
+    state.trades = [];
     state.algoOrders = [];
     state.orderLookups = 0;
     state.algoLookups = 0;
@@ -120,8 +151,30 @@ const exchange = vi.hoisted(() => {
 
     const isMarket = request.type === 'MARKET';
     const quantity = String(request.quantity ?? 0);
+    const orderId = FIRST_ORDER_ID + state.orders.length;
+    const averageFillPrice = state.marketFills.reduce((sum, fill) => sum + fill.price * fill.share, 0);
+    if (isMarket) {
+      for (const fill of state.marketFills) {
+        const filledQuantity = (request.quantity ?? 0) * fill.share;
+        state.trades.push({
+          symbol: request.symbol,
+          id: FIRST_TRADE_ID + state.trades.length,
+          orderId,
+          side: request.side,
+          price: String(fill.price),
+          qty: String(filledQuantity),
+          realizedPnl: '0',
+          quoteQty: String(fill.price * filledQuantity),
+          commission: fill.commission,
+          commissionAsset: 'USDT',
+          time: EXCHANGE_TIME,
+          buyer: request.side === 'BUY',
+          maker: false,
+        });
+      }
+    }
     const order: ExchangeOrder = {
-      orderId: FIRST_ORDER_ID + state.orders.length,
+      orderId,
       clientOrderId,
       symbol: request.symbol,
       side: request.side,
@@ -129,7 +182,7 @@ const exchange = vi.hoisted(() => {
       origType: request.type,
       status: isMarket ? 'FILLED' : 'NEW',
       price: isMarket ? '0' : String(request.price ?? 0),
-      avgPrice: isMarket ? state.marketFillPrice : '0',
+      avgPrice: isMarket && state.answerCarriesAveragePrice ? averageFillPrice.toFixed(5) : '0',
       origQty: quantity,
       executedQty: isMarket ? quantity : '0',
       cumQuote: '0',
@@ -157,6 +210,13 @@ const exchange = vi.hoisted(() => {
     );
     if (!order) throw rejection(-2013, 'Order does not exist.');
     return order;
+  };
+
+  const getAccountTrades = async (query: { symbol: string; orderId?: number }): Promise<ExchangeTrade[]> => {
+    await state.beforeFillsAreRead();
+    state.fillReads += 1;
+    if (state.fillReads <= state.emptyFillReads) return [];
+    return state.trades.filter((trade) => trade.symbol === query.symbol && trade.orderId === query.orderId);
   };
 
   const submitNewAlgoOrder = async (request: AlgoRequest): Promise<ExchangeAlgoOrder> => {
@@ -195,7 +255,7 @@ const exchange = vi.hoisted(() => {
     return { ...algoOrder, algoStatus: state.algoStatusOnLookup };
   };
 
-  return { state, reset, submitNewOrder, getOrder, submitNewAlgoOrder, getAlgoOrder };
+  return { state, reset, submitNewOrder, getOrder, getAccountTrades, submitNewAlgoOrder, getAlgoOrder };
 });
 
 vi.mock('binance', async () => {
@@ -208,6 +268,7 @@ vi.mock('binance', async () => {
     async getMarkPrice() { return { symbol: 'BTCUSDT', markPrice: '50000' }; }
     submitNewOrder = exchange.submitNewOrder;
     getOrder = exchange.getOrder;
+    getAccountTrades = exchange.getAccountTrades;
     submitNewAlgoOrder = exchange.submitNewAlgoOrder;
     getAlgoOrder = exchange.getAlgoOrder;
   }
@@ -222,6 +283,10 @@ vi.mock('../../services/min-notional-filter', async () => {
 
 const SYMBOL = 'BTCUSDT';
 const FAR_FUTURE = Number.MAX_SAFE_INTEGER;
+const TICKET_REFERENCE_PRICE = 50_000;
+const AVERAGE_FILL_PRICE = 50_120;
+const ENTRY_FEE = 0.20048;
+const PRICE_BLENDED_BY_A_LATER_FILL = 50_130;
 
 const clearNetworkOutageCooldown = (): void => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(FAR_FUTURE);
@@ -260,6 +325,79 @@ describe('Live futures entry through trading.createOrder', () => {
 
   afterEach(() => {
     clearNetworkOutageCooldown();
+  });
+
+  describe('when a MARKET entry fills', () => {
+    const placeMarketEntry = async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      const result = await caller.trading.createOrder({
+        walletId: wallet.id,
+        symbol: SYMBOL,
+        side: 'BUY',
+        type: 'MARKET',
+        quantity: '0.01',
+        referencePrice: TICKET_REFERENCE_PRICE,
+      });
+      const [execution] = await executionsOf(wallet.id);
+      return { result, execution: execution! };
+    };
+
+    it('stores the average fill price and the entry fee the exchange charged', async () => {
+      const { result, execution } = await placeMarketEntry();
+
+      expect(parseFloat(execution.entryPrice)).toBe(AVERAGE_FILL_PRICE);
+      expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+      expect(result.openExecutions).toHaveLength(1);
+      expect(parseFloat(result.openExecutions[0]!.entryPrice)).toBe(AVERAGE_FILL_PRICE);
+      expect(parseFloat(result.openExecutions[0]!.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('takes the average price from the fills when the submit answer carries none', async () => {
+      exchange.state.answerCarriesAveragePrice = false;
+
+      const { execution } = await placeMarketEntry();
+
+      expect(parseFloat(execution.entryPrice)).toBe(AVERAGE_FILL_PRICE);
+      expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('keeps the placeholder price when the fills carry no usable price', async () => {
+      exchange.state.answerCarriesAveragePrice = false;
+      exchange.state.marketFills = [{ price: 0, share: 1, commission: '0.20048000' }];
+
+      const { execution } = await placeMarketEntry();
+
+      expect(parseFloat(execution.entryPrice)).toBe(TICKET_REFERENCE_PRICE);
+      expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('reads the fills again when the first read comes back empty', async () => {
+      exchange.state.emptyFillReads = 1;
+
+      const { execution } = await placeMarketEntry();
+
+      expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('keeps the average price of the submit answer and no invented fee when the fills cannot be read', async () => {
+      exchange.state.emptyFillReads = Number.POSITIVE_INFINITY;
+
+      const { execution } = await placeMarketEntry();
+
+      expect(parseFloat(execution.entryPrice)).toBe(AVERAGE_FILL_PRICE);
+      expect(execution.entryFee).toBeNull();
+    });
+
+    it('stores the fee without overwriting a price that a later fill already blended', async () => {
+      exchange.state.beforeFillsAreRead = async () => {
+        await getTestDatabase().update(tradeExecutions).set({ entryPrice: String(PRICE_BLENDED_BY_A_LATER_FILL) });
+      };
+
+      const { execution } = await placeMarketEntry();
+
+      expect(parseFloat(execution.entryPrice)).toBe(PRICE_BLENDED_BY_A_LATER_FILL);
+      expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
   });
 
   describe('when the answer to the submit never arrives', () => {

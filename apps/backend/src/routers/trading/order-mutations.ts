@@ -15,6 +15,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
+import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 import { placeEntryProtection } from '../../services/trading/entry-protection';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
@@ -432,13 +433,10 @@ export const orderMutationsRouter = router({
           // path lands first wins, and the other no-ops.
           const intendedSide: PositionSide = orderInput.side === 'BUY' ? 'LONG' : 'SHORT';
           const oppositeDirection = intendedSide === 'LONG' ? 'SHORT' : 'LONG';
-          // Binance MARKET fills come back with `price` set to the avg
-          // fill price; for unfilled / paper / dry-run paths it's 0 or
-          // missing. Walk through fallbacks in priority order, picking
-          // the first positive number — covers live fills, server-
-          // computed paper fills, and renderer-supplied book reference.
           const refPrice = (orderInput as { referencePrice?: number }).referencePrice ?? 0;
+          const answeredAveragePrice = parseFloat(binanceOrder.avgPrice ?? '0');
           const candidates = [
+            answeredAveragePrice,
             parseFloat(binanceOrder.price ?? '0'),
             parseFloat(orderInput.price ?? '0'),
             refPrice,
@@ -527,6 +525,14 @@ export const orderMutationsRouter = router({
                   }).where(eq(tradeExecutions.id, marketExecutionId));
                 }
               }
+
+              await storeExchangeEntryFill({
+                wallet,
+                symbol: orderInput.symbol,
+                orderId: binanceOrder.orderId,
+                executionId: marketExecutionId,
+                entryPriceSource: answeredAveragePrice > 0 ? 'EXCHANGE_ANSWER' : 'PLACEHOLDER',
+              });
             }
           }
         }

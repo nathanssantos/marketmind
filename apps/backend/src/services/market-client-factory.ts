@@ -25,6 +25,7 @@ export interface OrderResult {
   type: string;
   status: string;
   price?: string;
+  avgPrice?: string;
   origQty?: string;
   executedQty?: string;
   timeInForce?: string;
@@ -156,6 +157,7 @@ class FuturesClient implements MarketClient {
       type: order.type,
       status: order.status,
       price: order.price?.toString(),
+      avgPrice: order.avgPrice?.toString(),
       origQty: order.origQty?.toString(),
       executedQty: order.executedQty?.toString(),
       timeInForce: order.timeInForce,
