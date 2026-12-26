@@ -6,7 +6,9 @@ import type {
   StreamReconnectedPayload,
   TradeNotificationPayload,
 } from '@marketmind/types';
+import { RISK_ALERT_TYPES } from '@marketmind/types';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { createPlatformAdapter } from '../adapters/factory';
 import { useSocketEvent, useWalletSubscription, useAllWalletsBalanceSubscription } from '../hooks/socket';
 import { socketBus } from '../services/socketBus';
@@ -66,6 +68,7 @@ interface RealtimeTradingSyncProviderProps {
 
 export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }: RealtimeTradingSyncProviderProps) => {
   const recentAlertsRef = useRef<Map<string, number>>(new Map());
+  const { t } = useTranslation();
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const hasDisconnectedRef = useRef<boolean>(false);
@@ -384,6 +387,15 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   }, !!walletId);
 
   useSocketEvent('risk:alert', (alert: RiskAlertPayload) => {
+    if (alert.type === RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED) {
+      toaster.create({
+        type: 'error',
+        title: t('trading.order.protectionFailed'),
+        description: alert.message,
+        meta: { symbol: alert.symbol },
+      });
+      return;
+    }
     if (alert.type !== 'LIQUIDATION_RISK' || alert.level !== 'critical') return;
     if (usePreferencesStore.getState().ui['liquidationRiskToastsEnabled'] === false) return;
     const dedupKey = `${alert.type}:${alert.symbol ?? ''}:${alert.message}`;
