@@ -13,6 +13,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest, notFound } from '../../utils/trpc-errors';
+import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
 import { WALLET_SAFE_COLUMNS } from './shared';
 
 const IB_CURRENCY = 'USD';
@@ -150,6 +151,10 @@ export const walletCrudRouter = router({
 
         if (input.marketType === 'FUTURES') {
           const client = createBinanceFuturesClientFromCredentials(credentials);
+          await assertBinanceFuturesAccountIsSupported({
+            futures: client,
+            liveKeyPermissions: credentials.testnet ? null : createBinanceSpotClientFromCredentials(credentials),
+          });
           const accountInfo = await client.getAccountInformationV3();
 
           if (!accountInfo) throw badRequest('Invalid Binance Futures API credentials');
