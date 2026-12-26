@@ -9,10 +9,12 @@ import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { emitPositionClose } from '../../services/income-events';
 import { logger } from '../../services/logger';
+import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
+import { formatQuantityForBinance } from '../../utils/formatters';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
 import { closeExecutionAndBroadcast, emitPositionClosedEvents } from '../../services/wallet-broadcast';
 import { withWriteLock } from '../../services/write-op-mutex';
@@ -199,13 +201,14 @@ export const executionsRouter = router({
       let exitPrice = input.exitPrice ? parseFloat(input.exitPrice) : 0;
       let exitOrderId: string | null = null;
       let exitOrder: FilledExitOrder | null = null;
+      let protectionCancellation: Promise<unknown> = Promise.resolve();
 
       if (shouldExecuteReal) {
         try {
           const orderSide = execution.side === 'LONG' ? 'SELL' : 'BUY';
           const marketType = execution.marketType as MarketType;
 
-          await Promise.allSettled(
+          const cancelProtectionOrders = (): Promise<unknown> => Promise.allSettled(
             allExecutionsToClose.map((exec) =>
               cancelAllProtectionOrders({
                 wallet,
@@ -221,22 +224,26 @@ export const executionsRouter = router({
 
           if (isFutures) {
             const client = getFuturesClient(wallet);
+            const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+            const stepSize = symbolFilters.get(execution.symbol)?.stepSize?.toString();
 
             const order = await client.submitOrder({
               symbol: execution.symbol,
               side: orderSide,
               type: 'MARKET',
-              quantity: String(totalQty),
+              quantity: formatQuantityForBinance(totalQty, stepSize),
               reduceOnly: true,
               newOrderRespType: 'RESULT',
             });
 
+            protectionCancellation = cancelProtectionOrders();
             exitOrderId = order.orderId;
             exitOrder = order;
             const filledPrice = parseFloat(order.avgPrice?.toString() || order.price?.toString() || '0');
             if (filledPrice > 0) exitPrice = filledPrice;
 
           } else {
+            await cancelProtectionOrders();
             const client = getSpotClient(wallet);
 
             const order = await client.submitOrder({
@@ -349,6 +356,8 @@ export const executionsRouter = router({
           totalFees,
         });
       }
+
+      await protectionCancellation;
 
       // Toast emits — UX-specific, kept inline (not in helper).
       for (const emit of paperCloseEmits) {
