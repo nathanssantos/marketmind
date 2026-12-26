@@ -223,6 +223,117 @@ describe('syncWalletIncome', () => {
     expect(rows).toHaveLength(2);
   });
 
+  describe('repeated full resync', () => {
+    const FULL_RESYNC = { startTime: 0 };
+
+    const readWallet = async (walletId: string) => {
+      const [row] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, walletId));
+      return row!;
+    };
+
+    const readTransferTotals = async (walletId: string) => {
+      const row = await readWallet(walletId);
+      return {
+        totalDeposits: parseFloat(row.totalDeposits ?? '0'),
+        totalWithdrawals: parseFloat(row.totalWithdrawals ?? '0'),
+      };
+    };
+
+    it('keeps total deposits and withdrawals when the same history is synced twice', async () => {
+      const { wallet } = await makeLiveWallet();
+      const t = wallet.createdAt.getTime() + 60_000;
+
+      vi.mocked(getIncomeHistory).mockResolvedValue([
+        { tranId: 800001, incomeType: 'TRANSFER', income: '1000', asset: 'USDT', time: t, info: '', tradeId: '' },
+        { tranId: 800002, incomeType: 'TRANSFER', income: '-300', asset: 'USDT', time: t + 1, info: '', tradeId: '' },
+      ]);
+
+      await syncWalletIncome(wallet, FULL_RESYNC);
+      const afterFirstRun = await readTransferTotals(wallet.id);
+
+      const secondRun = await syncWalletIncome(await readWallet(wallet.id), FULL_RESYNC);
+      const afterSecondRun = await readTransferTotals(wallet.id);
+
+      expect(afterFirstRun).toEqual({ totalDeposits: 1000, totalWithdrawals: 300 });
+      expect(afterSecondRun).toEqual({ totalDeposits: 1000, totalWithdrawals: 300 });
+      expect(secondRun.totalDeposits).toBe(0);
+      expect(secondRun.totalWithdrawals).toBe(0);
+    });
+
+    it('counts a transfer that shows up between two runs exactly once', async () => {
+      const { wallet } = await makeLiveWallet();
+      const t = wallet.createdAt.getTime() + 60_000;
+      const firstDeposit = { tranId: 810001, incomeType: 'TRANSFER', income: '1000', asset: 'USDT', time: t, info: '', tradeId: '' };
+      const laterDeposit = { tranId: 810002, incomeType: 'TRANSFER', income: '200', asset: 'USDT', time: t + 1, info: '', tradeId: '' };
+
+      vi.mocked(getIncomeHistory).mockResolvedValue([firstDeposit]);
+      await syncWalletIncome(wallet, FULL_RESYNC);
+
+      vi.mocked(getIncomeHistory).mockResolvedValue([firstDeposit, laterDeposit]);
+      const secondRun = await syncWalletIncome(await readWallet(wallet.id), FULL_RESYNC);
+      const afterSecondRun = await readTransferTotals(wallet.id);
+
+      await syncWalletIncome(await readWallet(wallet.id), FULL_RESYNC);
+      const afterThirdRun = await readTransferTotals(wallet.id);
+
+      expect(secondRun.totalDeposits).toBe(200);
+      expect(afterSecondRun).toEqual({ totalDeposits: 1200, totalWithdrawals: 0 });
+      expect(afterThirdRun).toEqual({ totalDeposits: 1200, totalWithdrawals: 0 });
+    });
+
+    it('does not count a stored transfer again when a new event of another type shares its tran id', async () => {
+      const { wallet } = await makeLiveWallet();
+      const t = wallet.createdAt.getTime() + 60_000;
+      const SHARED_TRAN_ID = 830001;
+      const deposit = { tranId: SHARED_TRAN_ID, incomeType: 'TRANSFER', income: '1000', asset: 'USDT', time: t, info: '', tradeId: '' };
+      const commission = { tranId: SHARED_TRAN_ID, incomeType: 'COMMISSION', income: '-1', asset: 'USDT', symbol: 'BTCUSDT', time: t + 1, info: '', tradeId: '' };
+
+      vi.mocked(getIncomeHistory).mockResolvedValue([deposit]);
+      await syncWalletIncome(wallet, FULL_RESYNC);
+
+      vi.mocked(getIncomeHistory).mockResolvedValue([deposit, commission]);
+      const secondRun = await syncWalletIncome(await readWallet(wallet.id), FULL_RESYNC);
+
+      expect(secondRun.inserted).toBe(1);
+      expect(await readTransferTotals(wallet.id)).toEqual({ totalDeposits: 1000, totalWithdrawals: 0 });
+    });
+
+    it('keeps total deposits when a transfer applied in real time was already replaced by its exchange record', async () => {
+      const { user, wallet } = await makeLiveWallet();
+      const db = getTestDatabase();
+      const syntheticTime = new Date(wallet.createdAt.getTime() + 60_000);
+
+      await db.insert(incomeEvents).values({
+        walletId: wallet.id,
+        userId: user.id,
+        binanceTranId: -123_456,
+        incomeType: 'TRANSFER',
+        amount: '150',
+        asset: 'USDT',
+        source: 'binance',
+        info: 'realtime:DEPOSIT',
+        incomeTime: syntheticTime,
+      });
+      await db
+        .update(wallets)
+        .set({ totalDeposits: '150', lastTransferSyncAt: syntheticTime })
+        .where(eq(wallets.id, wallet.id));
+
+      vi.mocked(getIncomeHistory).mockResolvedValue([
+        { tranId: 820001, incomeType: 'TRANSFER', income: '150', asset: 'USDT', time: syntheticTime.getTime() + 10_000, info: '', tradeId: '' },
+      ]);
+
+      await syncWalletIncome(await readWallet(wallet.id), FULL_RESYNC);
+      const afterFirstRun = await readTransferTotals(wallet.id);
+
+      await syncWalletIncome(await readWallet(wallet.id), FULL_RESYNC);
+      const afterSecondRun = await readTransferTotals(wallet.id);
+
+      expect(afterFirstRun).toEqual({ totalDeposits: 150, totalWithdrawals: 0 });
+      expect(afterSecondRun).toEqual({ totalDeposits: 150, totalWithdrawals: 0 });
+    });
+  });
+
   // Backfill behavior — these guard the v1.12 fix where the previous
   // 30-day cap silently truncated history for wallets that had been
   // trading on Binance before MarketMind connected.
