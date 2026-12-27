@@ -85,6 +85,12 @@ export const startLocalUserStreamEndpoint = async () => {
     });
   };
   grantListenKeysAfter(Promise.resolve());
+  const refuseListenKeys = (): void => {
+    listenKeyRequest.mockImplementation(async () => {
+      listenKeyRequests.increment();
+      throw new Error('listen key unavailable');
+    });
+  };
 
   const liveSockets = (): ServerSideSocket[] => sockets.filter((socket) => socket.readyState === socket.OPEN);
 
@@ -96,6 +102,7 @@ export const startLocalUserStreamEndpoint = async () => {
     messagesReceived,
     attemptsOf,
     grantListenKeysAfter,
+    refuseListenKeys,
     sockets,
     liveSockets,
     refuse: (apiKey: string): void => {
