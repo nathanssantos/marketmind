@@ -30,6 +30,11 @@ vi.mock('../../services/user-stream/handle-algo-update', async (importOriginal) 
   return { handleAlgoOrderUpdate: vi.fn(actual.handleAlgoOrderUpdate) };
 });
 
+vi.mock('../../services/binance-time-sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-time-sync')>()),
+  getBinanceTimeOffset: vi.fn(() => 0),
+}));
+
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
   getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
@@ -71,6 +76,7 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
 }));
 
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { getBinanceTimeOffset } from '../../services/binance-time-sync';
 import { logger } from '../../services/logger';
 import { OrderSyncService } from '../../services/order-sync';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
@@ -90,6 +96,8 @@ const COMMISSION_ASSET = 'USDT';
 const EXCHANGE_BREAK_EVEN = '49346.76105';
 const LEVERAGE = 10;
 const EXCHANGE_TIME = 1_782_000_000_000;
+const ONE_SECOND_MS = 1_000;
+const ONE_HOUR_MS = 3_600_000;
 
 const ORDER_UNKNOWN_TO_THIS_ENDPOINT = { code: -2013, msg: 'Order does not exist.' };
 const ACTIVATION_LEFT_PENDING_LOG = '[OrderSync] Filled conditional entry could not be opened — order and execution left untouched';
@@ -252,6 +260,7 @@ describe('order sync of a conditional entry that left the open algo orders', () 
   beforeEach(async () => {
     await cleanupTables();
     vi.clearAllMocks();
+    vi.mocked(getBinanceTimeOffset).mockReturnValue(0);
     exchange.getOpenAlgoOrders.mockResolvedValue([]);
     exchange.getAllOpenOrders.mockResolvedValue([]);
     exchange.getPositionsV3.mockResolvedValue([]);
@@ -347,6 +356,33 @@ describe('order sync of a conditional entry that left the open algo orders', () 
     const oneStopFor = (quantity: string) => [
       { side: 'SELL', reduceOnly: true, quantity: parseFloat(quantity), triggerPrice: parseFloat(ATTACHED_STOP_LOSS) },
     ];
+
+    it.each([
+      { moment: 'five seconds ago', age: 5 * ONE_SECOND_MS, clockOffset: 0 },
+      { moment: 'two seconds ahead of the local clock', age: -2 * ONE_SECOND_MS, clockOffset: 0 },
+      { moment: 'five seconds ago with the local clock an hour ahead', age: 5 * ONE_SECOND_MS, clockOffset: -ONE_HOUR_MS },
+    ])('leaves to the stream an entry that finished $moment and opens it with one stop once the stream had its time', async ({ age, clockOffset }) => {
+      vi.mocked(getBinanceTimeOffset).mockReturnValue(clockOffset);
+      const { wallet, executionId } = await placeConditionalEntry('pending', ATTACHED_STOP_LOSS);
+      connectUserStream(wallet.id);
+      letTheExchangeHoldTheFilledPosition(QUANTITY, FILL_PRICE);
+      const finishedAt = (updateTime: number) => letTheExchangeAnswer({
+        algoOrder: { ...algoOrderOnExchange('FINISHED', ORDER_PLACED_BY_ALGO_ID), updateTime },
+        placedOrder: orderPlacedByAlgo('FILLED', QUANTITY),
+      });
+
+      finishedAt(Date.now() + clockOffset - age);
+      await syncOnlyWallet();
+
+      expect((await readExecution(executionId)).status).toBe('pending');
+      expect(algoOrderBook.openAlgoOrders('STOP_MARKET')).toEqual([]);
+
+      finishedAt(Date.now() + clockOffset - 20 * ONE_SECOND_MS);
+      await syncOnlyWallet();
+
+      expect((await readExecution(executionId)).status).toBe('open');
+      expect(algoOrderBook.openAlgoOrders('STOP_MARKET')).toHaveLength(1);
+    });
 
     it('ends with one stop for the filled quantity when the stream is connected and the fill differs from the trigger price', async () => {
       const recovered = await recoverEntryWithAttachedStop({

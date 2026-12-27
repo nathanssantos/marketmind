@@ -243,22 +243,20 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
             </TooltipWrapper>
           </HStack>
 
-          <HStack justify="space-between" p={1.5} bg="bg.subtle" borderRadius="md">
-            <Box>
+          {useIndividualConfig && (
+            <HStack justify="space-between" p={1.5} bg="bg.subtle" borderRadius="md">
               <Text fontSize="xs" fontWeight="medium">
-                {useIndividualConfig
-                  ? t('positionTrailingStop.useIndividualConfig')
-                  : t('positionTrailingStop.useGlobalConfig')}
+                {t('positionTrailingStop.useIndividualConfig')}
               </Text>
-            </Box>
-            <Switch
-              checked={useIndividualConfig}
-              onCheckedChange={(checked) => {
-                debouncedUpdate({ useIndividualConfig: checked });
-              }}
-              size="sm"
-            />
-          </HStack>
+              <Switch
+                checked={useIndividualConfig}
+                onCheckedChange={(checked) => {
+                  debouncedUpdate({ useIndividualConfig: checked });
+                }}
+                size="sm"
+              />
+            </HStack>
+          )}
 
           <TrailingStopSection
             compact

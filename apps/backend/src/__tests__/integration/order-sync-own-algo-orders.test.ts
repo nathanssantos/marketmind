@@ -19,7 +19,10 @@ vi.mock('../../exchange', async (importOriginal) => ({
 }));
 
 vi.mock('../../services/binance-futures-client', () => ({
-  createBinanceFuturesClient: vi.fn(() => ({ getOrder: (...args: unknown[]) => mockGetOrder(...args) })),
+  createBinanceFuturesClient: vi.fn(() => ({
+    getOrder: (...args: unknown[]) => mockGetOrder(...args),
+    getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
+  })),
   getOpenAlgoOrders: () => algoOrderBook.client.getOpenAlgoOrders(),
   getPositions: (...args: unknown[]) => mockGetPositions(...args),
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
@@ -204,6 +207,21 @@ describe('order sync of a live futures wallet', () => {
       expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([untrackedOrder.algoId]);
       expect(result.cancelledOrphans).toBe(1);
       expect(algoOrderIdsOnExchange()).toEqual([entryAlgoId]);
+    });
+
+    it.each([
+      { origin: 'was placed by hand on the exchange', clientAlgoId: 'web_a1B2c3D4e5F6' },
+      { origin: 'has a client id the exchange does not report', clientAlgoId: '' },
+    ])('reports an orphan that $origin and leaves it on the exchange, next to an orphan of the app that it takes off', async ({ clientAlgoId }) => {
+      await createLiveFuturesWallet();
+      const orphanOfTheApp = placeUntrackedStopOnExchange(OTHER_SYMBOL, '2900');
+      const foreignOrphan = algoOrderBook.placeAlgoOrder({ symbol: OTHER_SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: '2800', quantity: ORDER_QUANTITY, reduceOnly: true, clientAlgoId });
+
+      const result = await syncOnlyWallet({ autoCancelOrphans: true });
+
+      expect(algoOrderIdsOnExchange()).toEqual([foreignOrphan.algoId]);
+      expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([orphanOfTheApp.algoId, foreignOrphan.algoId]);
+      expect(result.cancelledOrphans).toBe(1);
     });
 
     it('does not adopt the entry order as the stop loss of an open position on the same symbol', async () => {

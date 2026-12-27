@@ -116,7 +116,11 @@
     "confirm": "Confirm",
     "endTime": "End time",
     "options": "Options",
-    "clear": "Effacer"
+    "clear": "Effacer",
+    "minimize": "Réduire",
+    "maximize": "Agrandir",
+    "restore": "Restaurer",
+    "beta": "Bêta"
   },
   "app": {
     "title": "MarketMind",
@@ -751,133 +755,66 @@
         },
         "fvg": {
           "title": "Filtre FVG"
-        },
-        "opportunityCost": {
-          "title": "Gestion du Coût d'Opportunité",
-          "description": "Gérer les trades qui immobilisent le capital sans progrès.",
-          "enable": "Activer la Gestion du Coût d'Opportunité",
-          "enableDescription": "Surveiller et agir sur les trades qui prennent trop de temps.",
-          "maxHoldingPeriod": "Période de Détention Maximale",
-          "bars": "barres",
-          "staleThreshold": "Seuil de Stagnation",
-          "actionWhenStale": "Action Quand Stagnant",
-          "alertOnly": "Alerte Seulement",
-          "alertOnlyDescription": "Envoyer une notification, mais ne pas modifier le trade",
-          "tightenStop": "Resserrer le Stop",
-          "tightenStopDescription": "Déplacer le stop loss progressivement pour protéger les profits",
-          "autoClose": "Fermer Automatiquement",
-          "autoCloseDescription": "Fermer la position automatiquement",
-          "timeBasedTightening": {
-            "title": "Resserrement Basé sur le Temps",
-            "description": "Resserrer les stops progressivement quand les trades sont en profit",
-            "tightenAfterBars": "Resserrer Après",
-            "tightenPercentPerBar": "% Par Barre"
-          },
-          "timeframeNote": "Comptage des barres basé sur l'intervalle d'entrée du trade",
-          "barsEquivalent": "{{bars}} barres = ~{{hours}}h sur l'intervalle {{interval}}"
-        },
-        "pyramiding": {
-          "title": "Pyramide de Positions",
-          "description": "Ajoutez aux positions gagnantes stratégiquement.",
-          "enable": "Activer le Pyramiding",
-          "enableDescription": "Permettre d'ajouter aux positions en profit.",
-          "mode": "Mode de Pyramiding",
-          "modeDisabled": "Désactivé",
-          "modeDisabledDesc": "Pas de pyramide de positions.",
-          "modeStatic": "Statique",
-          "modeStaticDesc": "Seuil de profit fixe.",
-          "modeDynamic": "Dynamique",
-          "modeDynamicDesc": "Conditions basées sur indicateurs.",
-          "modeFibonacci": "Fibonacci",
-          "modeFibonacciDesc": "Niveaux d'extension Fibo.",
-          "generalSettings": "Paramètres Généraux",
-          "maxEntries": "Entrées Max",
-          "scaleFactor": "Facteur d'Échelle",
-          "scaleFactorDesc": "de la taille précédente",
-          "dynamicIndicators": "Paramètres des Indicateurs Dynamiques",
-          "useAdx": "Filtre de Tendance ADX",
-          "useAdxDesc": "Pyramid uniquement dans les tendances fortes (ADX au-dessus du seuil).",
-          "adxThreshold": "Seuil ADX Minimum",
-          "useAtr": "Ajustement de Distance ATR",
-          "useAtrDesc": "Utiliser la volatilité pour déterminer la distance minimale pour les entrées.",
-          "useRsi": "Filtre de Momentum RSI",
-          "useRsiDesc": "Éviter de pyramid quand le RSI est dans les zones neutres.",
-          "leverageAware": "Taille Consciente de l'Effet de Levier",
-          "leverageAwareDesc": "Réduire automatiquement la taille pyramid avec un effet de levier plus élevé.",
-          "fiboLevels": "Présets de Niveaux Fibonacci",
-          "fiboLevelsDesc": "Sélectionnez quels niveaux d'extension Fibo déclenchent de nouvelles entrées pyramid.",
-          "fiboGolden": "Nombre d'Or Seulement (1.618)",
-          "fiboGoldenDesc": "Entrée unique à l'extension du nombre d'or.",
-          "fiboConservative": "Conservateur (1.0, 1.618)",
-          "fiboConservativeDesc": "Deux entrées aux niveaux Fibonacci clés.",
-          "fiboModerate": "Modéré (1.272, 1.618, 2.0)",
-          "fiboModerateDesc": "Trois entrées aux extensions standard.",
-          "fiboAll": "Tous les Niveaux (1.0 - 2.618)",
-          "fiboAllDesc": "Maximum d'entrées à toutes les extensions Fibonacci."
         }
       },
       "opportunityCost": {
-        "title": "Opportunity Cost Management",
-        "description": "Manage trades that tie up capital without progress.",
-        "enable": "Enable Opportunity Cost Management",
-        "enableDescription": "Monitor and act on trades taking too long.",
-        "maxHoldingPeriod": "Maximum Holding Period",
-        "bars": "bars",
-        "staleThreshold": "Stale Price Threshold",
-        "staleThresholdDescription": "Consider stale if price moves less than this.",
-        "actionWhenStale": "Action When Trade is Stale",
+        "title": "Gestion du Coût d'Opportunité",
+        "description": "Gérer les trades qui immobilisent le capital sans progrès.",
+        "enable": "Activer la Gestion du Coût d'Opportunité",
+        "enableDescription": "Surveiller et agir sur les trades qui prennent trop de temps.",
+        "maxHoldingPeriod": "Période de Détention Maximale",
+        "bars": "barres",
+        "staleThreshold": "Seuil de Stagnation",
+        "actionWhenStale": "Action Quand le Trade Stagne",
         "chooseAction": "Choisissez une action",
-        "alertOnly": "Alert Only",
-        "alertOnlyDescription": "Send notification but take no action.",
-        "tightenStop": "Tighten Stop",
-        "tightenStopDescription": "Progressively tighten stop loss.",
-        "autoClose": "Auto Close",
-        "autoCloseDescription": "Automatically close stale trades.",
+        "alertOnly": "Alerte Seulement",
+        "tightenStop": "Resserrer le Stop",
+        "autoClose": "Fermer Automatiquement",
         "timeBasedTightening": {
-          "title": "Time-Based Stop Tightening",
-          "description": "Progressively tighten stops as trade ages (when in profit)."
+          "title": "Resserrement Basé sur le Temps",
+          "description": "Resserrer le stop progressivement à mesure que le trade vieillit (quand il est en profit)."
         },
-        "tightenAfterBars": "Start Tightening After",
-        "tightenPercentPerBar": "Tighten % Per Bar"
+        "tightenAfterBars": "Resserrer Après",
+        "tightenPercentPerBar": "% Par Barre"
       },
       "pyramiding": {
-        "title": "Position Pyramiding",
-        "description": "Add to winning positions strategically.",
-        "enable": "Enable Pyramiding",
-        "enableDescription": "Allow adding to positions when in profit.",
-        "mode": "Pyramiding Mode",
-        "modeDisabled": "Disabled",
-        "modeDisabledDesc": "No position pyramiding.",
-        "modeStatic": "Static",
-        "modeStaticDesc": "Fixed profit threshold.",
-        "modeDynamic": "Dynamic",
-        "modeDynamicDesc": "Indicator-based conditions.",
+        "title": "Pyramide de Positions",
+        "description": "Ajoutez aux positions gagnantes stratégiquement.",
+        "enable": "Activer le Pyramiding",
+        "enableDescription": "Permettre d'ajouter aux positions en profit.",
+        "mode": "Mode de Pyramiding",
+        "modeDisabled": "Désactivé",
+        "modeDisabledDesc": "Pas de pyramide de positions.",
+        "modeStatic": "Statique",
+        "modeStaticDesc": "Seuil de profit fixe.",
+        "modeDynamic": "Dynamique",
+        "modeDynamicDesc": "Conditions basées sur indicateurs.",
         "modeFibonacci": "Fibonacci",
-        "modeFibonacciDesc": "Fibo extension levels.",
-        "generalSettings": "General Settings",
-        "maxEntries": "Max Entries",
-        "scaleFactor": "Scale Factor",
-        "scaleFactorDesc": "of previous size",
-        "dynamicIndicators": "Dynamic Indicator Settings",
-        "useAdx": "ADX Trend Filter",
-        "useAdxDesc": "Only pyramid in strong trends (ADX above threshold).",
-        "adxThreshold": "Min ADX Threshold",
-        "useAtr": "ATR Distance Adjustment",
-        "useAtrDesc": "Use volatility to determine min distance for entries.",
-        "useRsi": "RSI Momentum Filter",
-        "useRsiDesc": "Avoid pyramiding when RSI is in neutral zones.",
-        "leverageAware": "Leverage-Aware Sizing",
-        "leverageAwareDesc": "Automatically reduce pyramid size with higher leverage.",
-        "fiboLevels": "Fibonacci Level Presets",
-        "fiboLevelsDesc": "Select which Fibo extension levels trigger new pyramid entries.",
-        "fiboGolden": "Golden Ratio Only (1.618)",
-        "fiboGoldenDesc": "Single entry at the golden ratio extension.",
-        "fiboConservative": "Conservative (1.0, 1.618)",
-        "fiboConservativeDesc": "Two entries at key Fibonacci levels.",
-        "fiboModerate": "Moderate (1.272, 1.618, 2.0)",
-        "fiboModerateDesc": "Three entries at standard extensions.",
-        "fiboAll": "All Levels (1.0 - 2.618)",
-        "fiboAllDesc": "Maximum entries at all Fibonacci extensions.",
+        "modeFibonacciDesc": "Niveaux d'extension Fibo.",
+        "generalSettings": "Paramètres Généraux",
+        "maxEntries": "Entrées Max",
+        "scaleFactor": "Facteur d'Échelle",
+        "scaleFactorDesc": "de la taille précédente",
+        "dynamicIndicators": "Paramètres des Indicateurs Dynamiques",
+        "useAdx": "Filtre de Tendance ADX",
+        "useAdxDesc": "Pyramid uniquement dans les tendances fortes (ADX au-dessus du seuil).",
+        "adxThreshold": "Seuil ADX Minimum",
+        "useAtr": "Ajustement de Distance ATR",
+        "useAtrDesc": "Utiliser la volatilité pour déterminer la distance minimale pour les entrées.",
+        "useRsi": "Filtre de Momentum RSI",
+        "useRsiDesc": "Éviter de pyramid quand le RSI est dans les zones neutres.",
+        "leverageAware": "Taille Consciente de l'Effet de Levier",
+        "leverageAwareDesc": "Réduire automatiquement la taille pyramid avec un effet de levier plus élevé.",
+        "fiboLevels": "Présets de Niveaux Fibonacci",
+        "fiboLevelsDesc": "Sélectionnez quels niveaux d'extension Fibo déclenchent de nouvelles entrées pyramid.",
+        "fiboGolden": "Nombre d'Or Seulement (1.618)",
+        "fiboGoldenDesc": "Entrée unique à l'extension du nombre d'or.",
+        "fiboConservative": "Conservateur (1.0, 1.618)",
+        "fiboConservativeDesc": "Deux entrées aux niveaux Fibonacci clés.",
+        "fiboModerate": "Modéré (1.272, 1.618, 2.0)",
+        "fiboModerateDesc": "Trois entrées aux extensions standard.",
+        "fiboAll": "Tous les Niveaux (1.0 - 2.618)",
+        "fiboAllDesc": "Maximum d'entrées à toutes les extensions Fibonacci.",
         "modeLabel": "Mode"
       }
     },
@@ -1201,7 +1138,8 @@
       "fontSize": "Taille de Police",
       "bold": "Gras",
       "underline": "Souligné",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "properties": "Propriétés"
     },
     "navigation": {
       "resetView": "Retour à la vue initiale",
@@ -1244,6 +1182,17 @@
     "type": {
       "candle": "Candle",
       "line": "Line"
+    },
+    "toolsMenu": {
+      "title": "Outils",
+      "configure": "Ouvrir les outils d'analyse"
+    },
+    "drawingProperties": {
+      "notImplemented": "Ce dessin n'a pas encore de propriétés avancées.",
+      "horizontalLine": {
+        "title": "Ligne Horizontale",
+        "price": "Prix"
+      }
     }
   },
   "onboarding": {
@@ -1514,7 +1463,11 @@
       "dialogTitle": "Toutes les Ordres",
       "page": "Page {{page}} sur {{total}}",
       "search": "Rechercher par symbole...",
-      "noResults": "Aucune ordre ne correspond à votre recherche."
+      "noResults": "Aucune ordre ne correspond à votre recherche.",
+      "grossPnl": "P&L Brut",
+      "entryFee": "Frais d'Entrée",
+      "exitFee": "Frais de Sortie",
+      "funding": "Funding"
     },
     "notifications": {
       "orderFilled": {
@@ -1690,7 +1643,8 @@
       "auto": "Auto",
       "semiAssisted": "Semi-Assisté",
       "autoDescription": "Les trades sont exécutés automatiquement lorsque des setups sont détectés.",
-      "semiAssistedDescription": "Les setups sont affichés comme suggestions pour revue et approbation manuelle."
+      "semiAssistedDescription": "Les setups sont affichés comme suggestions pour revue et approbation manuelle.",
+      "label": "Mode"
     },
     "suggestions": {
       "title": "Suggestions",
@@ -2068,16 +2022,6 @@
       "maxRiskPerStop": {
         "title": "Risque Maximum par Stop",
         "description": "Filtre les trades où la perte potentielle au stop dépasse ce % du portefeuille"
-      },
-      "marginTopUp": {
-        "title": "Rechargement de Marge",
-        "description": "Ajouter automatiquement de la marge pour éviter la liquidation",
-        "threshold": "Seuil d'Activation",
-        "thresholdDescription": "Ratio de marge auquel le rechargement est déclenché",
-        "amount": "Montant du Rechargement",
-        "amountDescription": "Pourcentage de la marge de position à ajouter par rechargement",
-        "maxCount": "Max. Rechargements par Position",
-        "maxCountDescription": "Nombre maximum de rechargements de marge autorisés par position"
       },
       "autoCancelOrphans": {
         "title": "Annuler Automatiquement les Ordres Orphelins",
@@ -3179,6 +3123,99 @@
     "targetNoLongerOnExchange": {
       "title": "Take Profit absent de l'exchange",
       "message": "{{symbol}} : le Take Profit à {{price}} n'est plus sur l'exchange. Si vous ne l'avez pas retiré, définissez-le à nouveau."
+    }
+  },
+  "panels": {
+    "groups": {
+      "charts": "Graphiques",
+      "trading": "Trading",
+      "market": "Marché",
+      "autoTrading": "Auto-Trading",
+      "orderFlow": "Flux d'Ordres"
+    },
+    "addPanel": "Ajouter un panneau",
+    "alreadyOnGrid": "Déjà sur la grille",
+    "editLayout": "Modifier le layout",
+    "deletePanel": "Supprimer le panneau",
+    "organize": "Organiser la grille",
+    "organizeCompact": "Compact",
+    "organizeColumns": "Par colonnes",
+    "organizeRows": "Par lignes",
+    "organizeConfirmTitle": "Réorganiser la grille ?",
+    "organizeConfirmDescription": "Tous les panneaux du layout actif seront réorganisés selon le modèle « {{algo}} ». Leurs positions actuelles seront perdues.",
+    "organizeConfirm": "Réorganiser",
+    "chart": {
+      "title": "Graphique"
+    },
+    "ticket": {
+      "title": "Ordre"
+    },
+    "confluence": {
+      "title": "Confluence"
+    },
+    "orders": {
+      "title": "Ordres"
+    },
+    "portfolio": {
+      "title": "Exposition"
+    },
+    "positions": {
+      "title": "Positions"
+    },
+    "marketFearGreed": {
+      "title": "Peur et Cupidité"
+    },
+    "marketBtcDominance": {
+      "title": "Dominance BTC"
+    },
+    "marketMvrv": {
+      "title": "Ratio MVRV"
+    },
+    "marketProductionCost": {
+      "title": "Coût de Production BTC"
+    },
+    "marketOpenInterest": {
+      "title": "Open Interest"
+    },
+    "marketLongShort": {
+      "title": "Ratio Long/Short"
+    },
+    "watchers": {
+      "title": "Auto-Trading"
+    },
+    "autoTradingSetup": {
+      "title": "Auto-Scalping"
+    },
+    "autoTradingActivity": {
+      "title": "Logs"
+    },
+    "orderFlowMetrics": {
+      "title": "Métriques de Flux d'Ordres"
+    },
+    "marketAltcoinSeason": {
+      "title": "Altcoin Season"
+    },
+    "marketAdx": {
+      "title": "Force de Tendance ADX"
+    },
+    "marketOrderBook": {
+      "title": "Pression de l'Order Book"
+    },
+    "marketFundingRates": {
+      "title": "Taux de Funding"
+    },
+    "orderBook": {
+      "title": "Order Book"
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Connexion à Binance rétablie",
+      "message": "La connexion à Binance a été coupée pendant {{seconds}} secondes. Les données ont été mises à jour."
+    },
+    "sessionRenewed": {
+      "title": "Session Binance renouvelée",
+      "message": "La session Binance a expiré et a été renouvelée. Les données ont été mises à jour."
     }
   }
 }

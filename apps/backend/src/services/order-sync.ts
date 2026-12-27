@@ -5,7 +5,7 @@ import { BinanceIpBannedError, guardBinanceCall } from './binance-api-cache';
 import { binanceErrorText, isOrderNotFound } from './binance-errors';
 import { createBinanceFuturesClient, getOpenAlgoOrders, getPositions, isPaperWallet, type FuturesAlgoOrder } from './binance-futures-client';
 import { getOpenOrders as getBinanceOpenOrders } from './binance-futures-orders';
-import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange } from './execution-manager';
+import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange, type ProtectionOrderField } from './execution-manager';
 import { logger, serializeError } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 import {
@@ -26,7 +26,9 @@ import {
 } from './order-sync-matching';
 import { openPendingEntryOfFilledOrder } from './order-sync-missed-entry-fills';
 import { readSettledOrdersOfPendingEntries } from './order-sync-settled-entry-orders';
+import { notifyProtectionGone, readProtectionDisappearance } from './order-sync-vanished-protection';
 import { cancelProtectionOrder } from './protection-orders';
+import { isFuturesClientOrderIdIssuedByTheApp } from './trading/submit-outcome-recovery';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
 import { type FixedOrder, type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
@@ -36,6 +38,7 @@ export class OrderSyncService {
   private syncInterval: ReturnType<typeof setInterval> | null = null;
   private autoCancelOrphans = false;
   private autoFixMismatches = false;
+  private readonly algoOrdersSeenOpen = new Set<string>();
 
   async start(options?: OrderSyncServiceStartOptions): Promise<void> {
     if (this.isRunning) return;
@@ -184,6 +187,8 @@ export class OrderSyncService {
         ),
       });
 
+      for (const order of exchangeOrders) this.algoOrdersSeenOpen.add(order.algoId);
+
       const dbOpenPositions = trackedExecutions.filter((execution) => execution.status === 'open');
       const pendingEntryOrderIds = collectPendingEntryOrderIds(
         trackedExecutions.filter((execution) => execution.status === 'pending')
@@ -229,7 +234,7 @@ export class OrderSyncService {
             hasPositionOnExchange,
           });
 
-          const shouldCancel = effectiveAutoCancelOrphans && !hasPositionOnExchange;
+          const shouldCancel = effectiveAutoCancelOrphans && !hasPositionOnExchange && isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId);
 
           if (shouldCancel) {
             try {
@@ -304,20 +309,13 @@ export class OrderSyncService {
               }
             } else if (this.autoFixMismatches) {
               try {
-                const written = await clearProtectionOrderIds(position.id, 'stopLoss', { stopLoss: position.stopLossAlgoId });
-                this.recordProtectionFix({
+                await this.clearVanishedProtection({
                   result,
-                  written,
-                  appliedLog: '[OrderSync] Cleared stale SL order ID (no matching order on exchange)',
-                  fix: {
-                    executionId: position.id,
-                    symbol,
-                    field: 'stopLoss',
-                    oldAlgoId: position.stopLossAlgoId,
-                    oldTriggerPrice: position.stopLoss,
-                    newAlgoId: '',
-                    newTriggerPrice: '',
-                  },
+                  client,
+                  position,
+                  field: 'stopLoss',
+                  algoId: position.stopLossAlgoId,
+                  positionIsOnExchange: symbolsWithPositionOnExchange.has(symbol),
                 });
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to clear SL order ID');
@@ -441,20 +439,13 @@ export class OrderSyncService {
               }
             } else if (this.autoFixMismatches) {
               try {
-                const written = await clearProtectionOrderIds(position.id, 'takeProfit', { takeProfit: position.takeProfitAlgoId });
-                this.recordProtectionFix({
+                await this.clearVanishedProtection({
                   result,
-                  written,
-                  appliedLog: '[OrderSync] Cleared stale TP order ID (no matching order on exchange)',
-                  fix: {
-                    executionId: position.id,
-                    symbol,
-                    field: 'takeProfit',
-                    oldAlgoId: position.takeProfitAlgoId,
-                    oldTriggerPrice: position.takeProfit,
-                    newAlgoId: '',
-                    newTriggerPrice: '',
-                  },
+                  client,
+                  position,
+                  field: 'takeProfit',
+                  algoId: position.takeProfitAlgoId,
+                  positionIsOnExchange: symbolsWithPositionOnExchange.has(symbol),
                 });
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to clear TP order ID');
@@ -574,6 +565,38 @@ export class OrderSyncService {
     }
 
     return result;
+  }
+
+  private async clearVanishedProtection({ result, client, position, field, algoId, positionIsOnExchange }: {
+    result: OrderSyncResult;
+    client: ReturnType<typeof createBinanceFuturesClient>;
+    position: TradeExecution;
+    field: ProtectionOrderField;
+    algoId: string;
+    positionIsOnExchange: boolean;
+  }): Promise<void> {
+    const disappearance = await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: this.algoOrdersSeenOpen.has(algoId) });
+    if (disappearance === 'NOT_CONFIRMED') return;
+
+    const written = await clearProtectionOrderIds(position.id, field, { [field]: algoId });
+    this.recordProtectionFix({
+      result,
+      written,
+      appliedLog: `[OrderSync] Cleared stale ${field === 'stopLoss' ? 'SL' : 'TP'} order ID (no matching order on exchange)`,
+      fix: {
+        executionId: position.id,
+        symbol: position.symbol,
+        field,
+        oldAlgoId: algoId,
+        oldTriggerPrice: position[field],
+        newAlgoId: '',
+        newTriggerPrice: '',
+      },
+    });
+
+    if (written && positionIsOnExchange && disappearance === 'WHILE_THE_APP_WAS_CLOSED') {
+      notifyProtectionGone({ walletId: position.walletId, position, field });
+    }
   }
 
   private recordProtectionFix({ result, written, appliedLog, fix }: {

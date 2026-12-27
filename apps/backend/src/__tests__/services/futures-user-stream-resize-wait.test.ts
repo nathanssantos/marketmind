@@ -22,7 +22,7 @@ describe('futures user stream protection resize wait', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mockExecuteResize.mockReset();
-    mockExecuteResize.mockResolvedValue({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED' });
+    mockExecuteResize.mockResolvedValue({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] });
   });
 
   afterEach(() => {
@@ -38,7 +38,7 @@ describe('futures user stream protection resize wait', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(mockExecuteResize).toHaveBeenCalledTimes(1);
-    expect(mockExecuteResize).toHaveBeenCalledWith(service, EXECUTION_ID, WALLET_ID, SYMBOL, {});
+    expect(mockExecuteResize).toHaveBeenCalledWith(service, EXECUTION_ID, WALLET_ID, SYMBOL, {}, ['STOP_LOSS', 'TAKE_PROFIT']);
   });
 
   it('runs any other resize after 3 s', async () => {
@@ -58,7 +58,7 @@ describe('futures user stream protection resize wait', () => {
     service.scheduleDebouncedSlTpUpdate(EXECUTION_ID, WALLET_ID, SYMBOL, { sizeIncreased: true, legPrices: { stopLoss: TICKET_STOP } });
     await vi.advanceTimersByTimeAsync(SHORT_WAIT_MS);
 
-    expect(mockExecuteResize).toHaveBeenCalledWith(service, EXECUTION_ID, WALLET_ID, SYMBOL, { stopLoss: TICKET_STOP });
+    expect(mockExecuteResize).toHaveBeenCalledWith(service, EXECUTION_ID, WALLET_ID, SYMBOL, { stopLoss: TICKET_STOP }, ['STOP_LOSS', 'TAKE_PROFIT']);
   });
 
   it('runs no pending resize after shutdown', async () => {

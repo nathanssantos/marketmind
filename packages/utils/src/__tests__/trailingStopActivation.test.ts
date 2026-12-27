@@ -53,6 +53,8 @@ const symbolOwnConfig: SymbolTrailingConfig = {
   trailingActivationPercentShort: null,
   trailingActivationModeLong: null,
   trailingActivationModeShort: null,
+  trailingActivationPriceLong: null,
+  trailingActivationPriceShort: null,
   manualTrailingActivatedLong: false,
   manualTrailingActivatedShort: false,
 };
@@ -187,6 +189,21 @@ describe('resolveTrailingActivationPrice', () => {
 
     it('puts a SHORT at the entry times the symbol ratio', () => {
       expect(resolveTrailingActivationPrice({ execution: shortOpenedByHand, symbolConfig: manualShort, walletConfig })).toBe(75);
+    });
+
+    it('puts every entry of the side at the price clicked on the chart, whatever its own entry price and the ratio', () => {
+      const clickedLong = { ...manualLong, trailingActivationPriceLong: '118.12345678' };
+      const clickedShort = { ...manualShort, trailingActivationPriceShort: '81.5' };
+
+      expect(resolveTrailingActivationPrice({ execution: longOpenedByHand, symbolConfig: clickedLong, walletConfig })).toBe(118.12345678);
+      expect(resolveTrailingActivationPrice({ execution: { ...longOpenedByHand, entryPrice: 110 }, symbolConfig: clickedLong, walletConfig })).toBe(118.12345678);
+      expect(resolveTrailingActivationPrice({ execution: shortOpenedByHand, symbolConfig: clickedShort, walletConfig })).toBe(81.5);
+    });
+
+    it('ignores the clicked price while the side is in automatic mode', () => {
+      const symbolConfig = { ...symbolOwnConfig, trailingActivationPriceLong: '125' };
+
+      expect(resolveTrailingActivationPrice({ execution: longOpenedByHand, symbolConfig, walletConfig })).toBe(118);
     });
 
     it('needs no take profit', () => {

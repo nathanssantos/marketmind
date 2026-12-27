@@ -9,7 +9,7 @@ import { logger } from '../logger';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
 
-type ProtectionLeg = 'STOP_LOSS' | 'TAKE_PROFIT';
+export type ProtectionLeg = 'STOP_LOSS' | 'TAKE_PROFIT';
 
 export interface EntryProtectionRequest {
   wallet: Wallet;
