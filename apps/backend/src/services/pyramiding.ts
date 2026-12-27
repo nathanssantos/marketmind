@@ -19,6 +19,7 @@ import {
     calculateInitialPositionSize,
     calculateTotalExposure,
     calculateWeightedAvgPrice,
+    countEntries,
     DEFAULT_PYRAMIDING_CONFIG,
     getExposureSummary,
     logPyramidDecision,
@@ -83,17 +84,19 @@ export class PyramidingService {
       };
     }
 
-    if (openExecutions.length >= pyramidConfig.maxEntries) {
+    const currentEntries = countEntries(openExecutions);
+
+    if (currentEntries >= pyramidConfig.maxEntries) {
       logger.trace({
         symbol, direction,
-        currentEntries: openExecutions.length,
+        currentEntries,
         maxEntries: pyramidConfig.maxEntries,
       }, '[Pyramiding] Rejected: maximum entries reached');
       return {
         canPyramid: false,
         reason: `Maximum entries reached (${pyramidConfig.maxEntries})`,
         suggestedSize: 0,
-        currentEntries: openExecutions.length,
+        currentEntries,
         maxEntries: pyramidConfig.maxEntries,
         profitPercent: 0,
         exposurePercent: 0,
@@ -115,7 +118,7 @@ export class PyramidingService {
         canPyramid: false,
         reason: `Position not in sufficient profit (${(profitPercent * 100).toFixed(2)}% < ${(pyramidConfig.profitThreshold * 100).toFixed(2)}%)`,
         suggestedSize: 0,
-        currentEntries: openExecutions.length,
+        currentEntries,
         maxEntries: pyramidConfig.maxEntries,
         profitPercent,
         exposurePercent: 0,
@@ -127,7 +130,7 @@ export class PyramidingService {
     )[0];
 
     if (lastEntry) {
-      const lastEntryPrice = parseFloat(lastEntry.entryPrice);
+      const lastEntryPrice = parseFloat(lastEntry.lastEntryPrice ?? lastEntry.entryPrice);
       const distanceFromLast = Math.abs(currentPrice - lastEntryPrice) / lastEntryPrice;
 
       if (distanceFromLast < pyramidConfig.minDistance) {
@@ -135,7 +138,7 @@ export class PyramidingService {
           canPyramid: false,
           reason: `Too close to last entry (${(distanceFromLast * 100).toFixed(2)}% < ${(pyramidConfig.minDistance * 100).toFixed(2)}%)`,
           suggestedSize: 0,
-          currentEntries: openExecutions.length,
+          currentEntries,
           maxEntries: pyramidConfig.maxEntries,
           profitPercent,
           exposurePercent: 0,
@@ -158,7 +161,7 @@ export class PyramidingService {
         canPyramid: false,
         reason: 'No trading configuration found',
         suggestedSize: 0,
-        currentEntries: openExecutions.length,
+        currentEntries,
         maxEntries: pyramidConfig.maxEntries,
         profitPercent,
         exposurePercent: 0,
@@ -174,7 +177,7 @@ export class PyramidingService {
       canPyramid: true,
       reason: 'Position eligible for pyramid entry',
       suggestedSize: roundQuantity(scaledSize),
-      currentEntries: openExecutions.length,
+      currentEntries,
       maxEntries: pyramidConfig.maxEntries,
       profitPercent,
       exposurePercent: (totalExposure / maxPositionSize) * 100,
@@ -182,7 +185,7 @@ export class PyramidingService {
 
     logPyramidDecision('APPROVED', symbol, direction, {
       Mode: 'static',
-      'Entry #': `${openExecutions.length + 1}/${pyramidConfig.maxEntries}`,
+      'Entry #': `${currentEntries + 1}/${pyramidConfig.maxEntries}`,
       'Avg Entry': avgEntryPrice.toFixed(4),
       'Current Price': currentPrice.toFixed(4),
       'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
@@ -194,7 +197,7 @@ export class PyramidingService {
 
     logger.info({
       symbol, direction,
-      entryNumber: openExecutions.length + 1,
+      entryNumber: currentEntries + 1,
       suggestedSize: result.suggestedSize,
       profitPercent: (profitPercent * 100).toFixed(2),
       exposurePercent: result.exposurePercent.toFixed(1),
@@ -330,7 +333,7 @@ export class PyramidingService {
       logger.warn({
         symbol, quantity: roundedFinalQuantity, entryPrice,
         minQty: pyramidValidation.minQty,
-        pyramidEntry: openExecutions.length + 1,
+        pyramidEntry: countEntries(openExecutions) + 1,
       }, `[Pyramiding] ${pyramidValidation.reason}`);
       return { quantity: 0, sizePercent: 0, reason: pyramidValidation.reason ?? 'Pyramid quantity below minimum' };
     }
@@ -340,7 +343,7 @@ export class PyramidingService {
     return {
       quantity: roundedFinalQuantity,
       sizePercent,
-      reason: `Pyramid entry #${openExecutions.length + 1}: ${sizePercent.toFixed(1)}% (profit: ${(profitPercent * 100).toFixed(2)}%)`,
+      reason: `Pyramid entry #${countEntries(openExecutions) + 1}: ${sizePercent.toFixed(1)}% (profit: ${(profitPercent * 100).toFixed(2)}%)`,
     };
   }
 
@@ -454,7 +457,6 @@ export {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   DEFAULT_PYRAMIDING_CONFIG,
 } from './pyramid-calculations';
 export type { ExecutionLike, PyramidEvaluation, PyramidConfig } from './pyramid-calculations';

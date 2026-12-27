@@ -622,7 +622,7 @@ describe('an automatic entry on a live wallet', () => {
     await enterFromWatcher();
     const [first] = await tradesWith('open');
     vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(PRICE);
-    await getTestDatabase().update(tradeExecutions).set({ entryPrice: String(HELD_PRICE) });
+    await getTestDatabase().update(tradeExecutions).set({ entryPrice: String(HELD_PRICE), lastEntryPrice: String(HELD_PRICE) });
     await enterFromWatcher();
 
     const open = await tradesWith('open');
