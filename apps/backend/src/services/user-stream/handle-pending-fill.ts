@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { getOrderEntryFee, getPosition } from '../binance-futures-client';
+import { getPosition } from '../binance-futures-client';
 import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
 import { legFailure, placeEntryProtection } from '../trading/entry-protection';
 import { logHandlerAction } from '../binance-event-logger';
@@ -10,6 +10,7 @@ import { logger, serializeError } from '../logger';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
 import { emitPositionOpenedToast } from './emit-position-toast';
+import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
 
 export async function handlePendingFill(
   ctx: UserStreamContext,
@@ -26,15 +27,8 @@ export async function handlePendingFill(
 ): Promise<void> {
   const fillPrice = parseFloat(avgPrice || lastFilledPrice);
   const fillQty = parseFloat(executedQty || pendingExecution.quantity);
-  let entryFee = parseFloat(commission || '0');
-
-  try {
-    const connection = ctx.connections.get(walletId);
-    if (connection) {
-      const feeResult = await getOrderEntryFee(connection.apiClient, symbol, String(orderId));
-      if (feeResult && feeResult.entryFee > 0) entryFee = feeResult.entryFee;
-    }
-  } catch (_e) { /* entry fee fetch is best-effort */ }
+  const filledOrderFee = await readFilledOrderFee({ ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset });
+  const entryFee = filledOrderFee.amount;
 
   const [existingOpen] = await db
     .select()
@@ -52,6 +46,7 @@ export async function handlePendingFill(
   if (existingOpen?.side === pendingExecution.side) {
     await ctx.withPyramidLock(walletId, symbol, async () => {
       await ctx.mergeIntoExistingPosition(walletId, symbol, existingOpen.id, fillQty, fillPrice, pendingExecution.id, 'Pyramided via LIMIT order into existing position');
+      await addFilledOrderFeeToEntryFee({ walletId, executionId: existingOpen.id, fee: filledOrderFee });
     });
     return;
   }
@@ -165,7 +160,7 @@ export async function handlePendingFill(
       entryPrice: fillPrice.toString(),
       quantity: fillQty.toString(),
       entryFee: entryFee.toString(),
-      commissionAsset: commissionAsset || 'USDT',
+      commissionAsset: filledOrderFee.asset,
       openedAt: new Date(),
       updatedAt: new Date(),
       stopLossAlgoId: activationSlAlgoId,
@@ -203,7 +198,7 @@ export async function handlePendingFill(
       entryPrice: fillPrice.toString(),
       quantity: fillQty.toString(),
       entryFee: entryFee.toString(),
-      commissionAsset: commissionAsset || 'USDT',
+      commissionAsset: filledOrderFee.asset,
       openedAt: new Date(),
       stopLossAlgoId: activationSlAlgoId,
       takeProfitAlgoId: activationTpAlgoId,
