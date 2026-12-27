@@ -25,6 +25,14 @@ export interface MarketOrderReceived {
   reduceOnly: boolean;
 }
 
+export interface ClosingTrade {
+  side: 'BUY' | 'SELL';
+  price: string;
+  quantity: string;
+  realizedPnl: string;
+  commission: string;
+}
+
 interface FakeFuturesStreamApiOptions {
   exchange: FakeFuturesExchange;
   symbol: string;
@@ -39,6 +47,7 @@ export interface FakeFuturesStreamApi {
   cancelRequestsFor: (orderId: string) => string[];
   cancelRequestsReceived: () => string[];
   marketOrdersReceived: () => MarketOrderReceived[];
+  recordClosingTrade: (trade: ClosingTrade) => void;
   leaveOnExchange: (quantity: string) => void;
   failOpenOrderReads: (error: Error) => void;
   answerOpenOrderReads: () => void;
@@ -53,6 +62,7 @@ const clientIdIssuedBy = (issuer: OrderIssuer, orderId: string): string =>
 export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, leverage }: FakeFuturesStreamApiOptions): FakeFuturesStreamApi => {
   let cancelRequests: string[] = [];
   let marketOrders: MarketOrderReceived[] = [];
+  let closingTrades: ClosingTrade[] = [];
   let clientIds = new Map<string, string>();
   let reduceOnlyRegularOrderIds = new Set<string>();
   let quantityOnExchange = FLAT;
@@ -149,6 +159,16 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
         updateTime: order.updateTime,
       }));
     },
+    getAccountTrades: async () =>
+      closingTrades.map((trade) => ({
+        symbol,
+        side: trade.side,
+        price: trade.price,
+        qty: trade.quantity,
+        realizedPnl: trade.realizedPnl,
+        commission: trade.commission,
+        time: UNUSED_TIMESTAMP,
+      })),
     getPositionsV3: async () => [
       {
         symbol,
@@ -185,6 +205,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     cancelRequestsFor: (orderId) => cancelRequests.filter((requestedId) => requestedId === orderId),
     cancelRequestsReceived: () => cancelRequests,
     marketOrdersReceived: () => marketOrders,
+    recordClosingTrade: (trade) => {
+      closingTrades = [...closingTrades, trade];
+    },
     leaveOnExchange: (quantity) => {
       quantityOnExchange = quantity;
     },
@@ -197,6 +220,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     reset: () => {
       cancelRequests = [];
       marketOrders = [];
+      closingTrades = [];
       clientIds = new Map();
       reduceOnlyRegularOrderIds = new Set();
       quantityOnExchange = FLAT;
