@@ -85,12 +85,6 @@ const closeThrough: Record<CloseRoute, (trade: OpenTrade) => Promise<unknown>> =
 
 const ROUTES = Object.keys(closeThrough) as CloseRoute[];
 
-const refusalOf: Record<CloseRoute, string> = {
-  'trading.closeTradeExecution': REDUCE_ONLY_REJECTED,
-  'futuresTrading.closePosition': NO_OPEN_POSITION,
-  'futuresTrading.closePositionAndCancelOrders': NO_OPEN_POSITION,
-};
-
 const rejectReduceOnlyOrders = (): void =>
   api.refuseMarketOrders(Object.assign(new Error(REDUCE_ONLY_REJECTED), { code: REDUCE_ONLY_REJECTED_CODE }));
 
@@ -158,7 +152,7 @@ describe('closing in the app a position that is already gone from the exchange',
   it.each(ROUTES)('%s keeps the error and leaves the trade and its stop alone when the exit cannot be read', async (route) => {
     const trade = await openTrade();
 
-    await expect(closeThrough[route](trade)).rejects.toThrow(refusalOf[route]);
+    await expect(closeThrough[route](trade)).rejects.toThrow(NO_OPEN_POSITION);
 
     const row = await readTrade(trade.tradeId);
     expect(row.status).toBe('open');
@@ -191,6 +185,7 @@ describe('closing in the app a position that is already gone from the exchange',
   it('keeps the trade open when the close is refused for another reason', async () => {
     const trade = await openTrade();
     recordExitOnExchange();
+    api.leaveOnExchange(QUANTITY);
     api.refuseMarketOrders(new Error('Margin is insufficient.'));
 
     await expect(closeThrough['trading.closeTradeExecution'](trade)).rejects.toThrow('Margin is insufficient.');

@@ -28,6 +28,7 @@ const fakeExchange = vi.hoisted(() => {
   };
 
   const exchangeClient = {
+    getPosition: async () => ({ positionAmt: String(state.positionAmt), entryPrice: '50000' }),
     submitOrder: vi.fn(async (params: { symbol: string; side: 'BUY' | 'SELL'; type: string; quantity: string | number }) => {
       state.requests.push(`order ${params.type} ${params.side}`);
       const quantity = Number(params.quantity);

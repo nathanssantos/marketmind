@@ -459,6 +459,10 @@ export class PositionSyncService {
           if (sidesWithOpenEntries.has(key)) continue;
           sidesWithOpenEntries.add(key);
 
+          const isExplainedByAPendingEntry = (): Promise<boolean> => this.pendingEntryWaits.explains({
+            walletId: wallet.id, cycle: this.pendingEntryWaits.numberCycle(sync), client, symbol: dbPosition.symbol, side: dbPosition.side,
+          });
+
           if (openEntries.length > 1) {
             await this.syncSeveralOpenEntries({
               wallet,
@@ -469,9 +473,7 @@ export class PositionSyncService {
               side: dbPosition.side,
               entries: openEntries,
               position: exchangePosition,
-              isExplainedByAPendingEntry: () => this.pendingEntryWaits.explains({
-                walletId: wallet.id, cycle: this.pendingEntryWaits.numberCycle(sync), client, symbol: dbPosition.symbol, side: dbPosition.side,
-              }),
+              isExplainedByAPendingEntry,
             });
             continue;
           }
@@ -483,8 +485,10 @@ export class PositionSyncService {
           const dbLeverage = dbPosition.leverage ?? 1;
           const exchangeLeverage = Number(exchangePosition.leverage) || 1;
 
-          const isLeftToTheStream = changedMomentsAgo(exchangePosition);
-          const qtyChanged = !isLeftToTheStream && Math.abs(dbQty - exchangeQty) > 0.00001;
+          const quantityDiffers = Math.abs(dbQty - exchangeQty) > 0.00001;
+          const isLeftToTheStream = changedMomentsAgo(exchangePosition)
+            || (quantityDiffers && exchangeQty > dbQty && (await isExplainedByAPendingEntry()));
+          const qtyChanged = !isLeftToTheStream && quantityDiffers;
           const priceChanged = !isLeftToTheStream && Math.abs(dbEntryPrice - exchangeEntryPrice) > 0.01;
           const exchangeLiqPrice = exchangePosition.liquidationPrice?.toString();
           const liqPriceMissing = !dbPosition.liquidationPrice && !!exchangeLiqPrice;
