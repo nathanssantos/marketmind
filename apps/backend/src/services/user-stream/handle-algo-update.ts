@@ -1,13 +1,13 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { cancelFuturesAlgoOrder, cancelFuturesOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
+import { getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
-import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
+import { cancelExchangeOrder } from './cancel-exchange-orders';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 
@@ -345,47 +345,8 @@ export async function handleAlgoOrderUpdate(
 
     const apiClient = ctx.connections.get(walletId)?.apiClient;
 
-    if (orderToCancel) {
-      if (apiClient) {
-        const maxRetries = 3;
-        let cancelSuccess = false;
-
-        for (let attempt = 1; attempt <= maxRetries && !cancelSuccess; attempt++) {
-          try {
-            if (oppositeIsAlgo) await cancelFuturesAlgoOrder(apiClient, orderToCancel);
-            else await cancelFuturesOrder(apiClient, symbol, orderToCancel);
-            cancelSuccess = true;
-            logger.info(
-              {
-                executionId: execution.id,
-                cancelledAlgoId: orderToCancel,
-                isAlgoOrder: oppositeIsAlgo,
-                reason: isSLOrder ? 'SL triggered, cancelling TP algo' : 'TP triggered, cancelling SL algo',
-              },
-              '[FuturesUserStream] Opposite algo order cancelled'
-            );
-          } catch (cancelError) {
-            if (isOrderNotFound(cancelError)) {
-              cancelSuccess = true;
-              logger.info(
-                { orderToCancel },
-                '[FuturesUserStream] Algo order already cancelled or executed'
-              );
-            } else if (attempt < maxRetries) {
-              logger.warn(
-                { error: serializeError(cancelError), orderToCancel, attempt, maxRetries },
-                '[FuturesUserStream] Retry cancelling opposite algo order'
-              );
-              await new Promise(resolve => setTimeout(resolve, 100 * attempt));
-            } else {
-              logger.error(
-                { error: serializeError(cancelError), orderToCancel },
-                '[FuturesUserStream] ! CRITICAL: Failed to cancel opposite algo order after retries - MANUAL CHECK REQUIRED'
-              );
-            }
-          }
-        }
-      }
+    if (orderToCancel && apiClient) {
+      await cancelExchangeOrder(apiClient, { symbol, orderId: orderToCancel, isAlgo: oppositeIsAlgo });
     }
 
     const clearFields = isSLOrder
