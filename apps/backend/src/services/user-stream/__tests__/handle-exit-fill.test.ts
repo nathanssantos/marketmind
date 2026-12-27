@@ -401,6 +401,19 @@ describe('handleExitFill', () => {
     expect(ctx.cancelPendingEntryOrders).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1');
   });
 
+  it('tells the cleanup how much of the entry the exit filled', async () => {
+    mockGetPosition.mockResolvedValueOnce(null);
+
+    const ctx = createMockCtx();
+    const execution = createMockExecution();
+
+    await handleExitFill(
+      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.07', '0.5', true, false, false
+    );
+
+    expect(ctx.closeResidualPosition).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1', { exitFilledQuantity: 0.07 });
+  });
+
   it('closes the position without waiting for the cancel of its protection orders', async () => {
     mockGetPosition.mockResolvedValueOnce(null);
     const cancelThatNeverAnswers = new Promise<void>(() => undefined);

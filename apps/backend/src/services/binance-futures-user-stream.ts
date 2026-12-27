@@ -22,13 +22,14 @@ import type {
   FuturesConditionalOrderReject,
   PositionSyncOptions,
   ProtectionResize,
+  ResidualCloseOptions,
   UserStreamContext,
 } from './user-stream/types';
 import { handleOrderUpdate as handleOrderUpdateFn } from './user-stream/handle-order-update';
 import { handleAlgoOrderUpdate as handleAlgoOrderUpdateFn } from './user-stream/handle-algo-update';
 import { verifyAlgoFillProcessed as verifyAlgoFillProcessedFn, closeResidualPosition as closeResidualPositionFn } from './user-stream/position-lifecycle';
 import { handleAccountUpdate as handleAccountUpdateFn, handleMarginCall as handleMarginCallFn, handleConfigUpdate as handleConfigUpdateFn, handleConditionalOrderReject as handleConditionalOrderRejectFn, cancelPendingEntryOrders as cancelPendingEntryOrdersFn } from './user-stream/handle-account-events';
-import { executeDebouncedSlTpUpdate } from './user-stream/debounced-sltp-update';
+import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate, type ProtectionResizeOptions } from './user-stream/debounced-sltp-update';
 import { emitPositionPyramidedToast } from './user-stream/emit-position-toast';
 
 interface WalletHealthState {
@@ -51,11 +52,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private walletHealth: Map<string, WalletHealthState> = new Map();
   private pyramidQueues = new Map<string, Array<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>>();
   private pyramidActive = new Set<string>();
-  private pendingSlTpUpdates = new Map<string, ReturnType<typeof setTimeout>>();
+  private protectionResizeScheduler = createProtectionResizeScheduler(
+    (executionId, walletId, symbol, legPrices) => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices),
+  );
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
 
-  private static readonly PYRAMID_SLTP_DEBOUNCE_MS = 3000;
   private static readonly PYRAMID_LOCK_TIMEOUT_MS = 30_000;
   private static readonly WALLET_CACHE_TTL_MS = 60_000;
   private static readonly HEALTH_CHECK_INTERVAL_MS = 60_000;
@@ -126,24 +128,14 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   }
 
   shutdown(): void {
-    for (const [, timer] of this.pendingSlTpUpdates) clearTimeout(timer);
-    this.pendingSlTpUpdates.clear();
+    this.protectionResizeScheduler.cancelAll();
     this.pyramidQueues.clear();
     this.pyramidActive.clear();
     this.walletCache.clear();
   }
 
-  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string): void {
-    const key = `${walletId}:${symbol}`;
-    const existing = this.pendingSlTpUpdates.get(key);
-    if (existing) clearTimeout(existing);
-
-    const timer = setTimeout(() => {
-      this.pendingSlTpUpdates.delete(key);
-      void executeDebouncedSlTpUpdate(this, executionId, walletId, symbol);
-    }, BinanceFuturesUserStreamService.PYRAMID_SLTP_DEBOUNCE_MS);
-
-    this.pendingSlTpUpdates.set(key, timer);
+  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void {
+    this.protectionResizeScheduler.schedule(executionId, walletId, symbol, options);
   }
 
   async mergeIntoExistingPosition(
@@ -214,7 +206,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     }
 
     const hasProtection = freshExec.stopLoss ?? freshExec.takeProfit;
-    if (hasProtection) this.scheduleDebouncedSlTpUpdate(freshExec.id, walletId, symbol);
+    if (hasProtection) this.scheduleDebouncedSlTpUpdate(freshExec.id, walletId, symbol, { sizeIncreased: true });
 
     const wsService = getWebSocketService();
     if (wsService) {
@@ -292,7 +284,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }).where(eq(tradeExecutions.id, executionId));
 
       const resizesProtection = RESIZES_PROTECTION[options.protectionResize ?? 'ON_ANY_CHANGE'](quantityChanged);
-      if ((freshExec.stopLoss || freshExec.takeProfit) && resizesProtection) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol);
+      if ((freshExec.stopLoss || freshExec.takeProfit) && resizesProtection) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol, { sizeIncreased: exchangeQty > currentQty });
 
       logger.info({ executionId, symbol, oldQty: currentQty, newQty: exchangeQty, oldPrice: currentPrice, newPrice: exchangePrice }, `[FuturesUserStream] ${logContext}`);
       return true;
@@ -306,8 +298,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     return cancelPendingEntryOrdersFn(this, walletId, symbol, closedExecutionId);
   }
 
-  async closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void> {
-    return closeResidualPositionFn(this, walletId, symbol, executionId);
+  async closeResidualPosition(walletId: string, symbol: string, executionId: string, options?: ResidualCloseOptions): Promise<void> {
+    return closeResidualPositionFn(this, walletId, symbol, executionId, options);
   }
 
   async verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void> {

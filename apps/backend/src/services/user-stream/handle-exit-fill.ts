@@ -245,7 +245,7 @@ export async function handleExitFill(
 
   void ctx.cancelPendingEntryOrders(walletId, symbol, execution.id);
 
-  void ctx.closeResidualPosition(walletId, symbol, execution.id);
+  void ctx.closeResidualPosition(walletId, symbol, execution.id, { exitFilledQuantity: closedQty });
 
   // Run `syncWalletIncome` once in the background to pull REALIZED_PNL +
   // COMMISSION (the WS fill carries them on `rp` / `n`, but we let the

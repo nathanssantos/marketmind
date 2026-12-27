@@ -45,6 +45,16 @@ interface AccountTrade extends ClosingTrade {
   orderId?: string;
 }
 
+export interface HeldRead {
+  reached: Promise<void>;
+  release: () => void;
+}
+
+interface ReadGate {
+  markReached: () => void;
+  released: Promise<void>;
+}
+
 interface FakeFuturesStreamApiOptions {
   exchange: FakeFuturesExchange;
   symbol: string;
@@ -64,6 +74,8 @@ export interface FakeFuturesStreamApi {
   leaveOnExchange: (quantity: string) => void;
   failOpenOrderReads: (error: Error) => void;
   answerOpenOrderReads: () => void;
+  holdNextPositionRead: () => HeldRead;
+  holdNextOpenOrdersRead: () => HeldRead;
   reset: () => void;
 }
 
@@ -71,6 +83,24 @@ const unknownOrder = (): Error => Object.assign(new Error(UNKNOWN_ORDER_MESSAGE)
 
 const clientIdIssuedBy = (issuer: OrderIssuer, orderId: string): string =>
   issuer === 'app' ? generateNewOrderId(SDK_ORDER_ID_NETWORK) : `${HAND_PLACED_CLIENT_ID_PREFIX}${orderId}`;
+
+const holdRead = (): { gate: ReadGate; held: HeldRead } => {
+  let markReached: () => void = () => undefined;
+  let release: () => void = () => undefined;
+  const reached = new Promise<void>((resolve) => {
+    markReached = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { gate: { markReached, released }, held: { reached, release } };
+};
+
+const waitAt = async (gate: ReadGate | null): Promise<void> => {
+  if (!gate) return;
+  gate.markReached();
+  await gate.released;
+};
 
 export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, leverage }: FakeFuturesStreamApiOptions): FakeFuturesStreamApi => {
   let cancelRequests: string[] = [];
@@ -80,6 +110,8 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
   let reduceOnlyRegularOrderIds = new Set<string>();
   let quantityOnExchange = FLAT;
   let openOrderReadFailure: Error | null = null;
+  let positionReadGate: ReadGate | null = null;
+  let openOrdersReadGate: ReadGate | null = null;
 
   const clientIdOf = (orderId: string): string => {
     const known = clientIds.get(orderId);
@@ -130,6 +162,8 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       for (const order of await openAlgoOrders()) await exchange.client.cancelAlgoOrder(order.algoId);
     },
     getAllOpenOrders: async () => {
+      await waitAt(openOrdersReadGate);
+      openOrdersReadGate = null;
       if (openOrderReadFailure) throw openOrderReadFailure;
       return exchange.openRegularOrderIds().map((orderId) => ({
         orderId: Number(orderId),
@@ -155,6 +189,8 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       }));
     },
     getOpenAlgoOrders: async () => {
+      await waitAt(openOrdersReadGate);
+      openOrdersReadGate = null;
       if (openOrderReadFailure) throw openOrderReadFailure;
       return (await openAlgoOrders()).map((order) => ({
         algoId: Number(order.algoId),
@@ -183,22 +219,26 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
         commission: trade.commission,
         time: UNUSED_TIMESTAMP,
       })),
-    getPositionsV3: async () => [
-      {
-        symbol,
-        positionSide: 'BOTH',
-        positionAmt: quantityOnExchange,
-        entryPrice,
-        breakEvenPrice: entryPrice,
-        markPrice: entryPrice,
-        unRealizedProfit: UNUSED_AMOUNT,
-        liquidationPrice: UNUSED_AMOUNT,
-        isolatedMargin: UNUSED_AMOUNT,
-        notional: UNUSED_AMOUNT,
-        isolatedWallet: UNUSED_AMOUNT,
-        updateTime: UNUSED_TIMESTAMP,
-      },
-    ],
+    getPositionsV3: async () => {
+      await waitAt(positionReadGate);
+      positionReadGate = null;
+      return [
+        {
+          symbol,
+          positionSide: 'BOTH',
+          positionAmt: quantityOnExchange,
+          entryPrice,
+          breakEvenPrice: entryPrice,
+          markPrice: entryPrice,
+          unRealizedProfit: UNUSED_AMOUNT,
+          liquidationPrice: UNUSED_AMOUNT,
+          isolatedMargin: UNUSED_AMOUNT,
+          notional: UNUSED_AMOUNT,
+          isolatedWallet: UNUSED_AMOUNT,
+          updateTime: UNUSED_TIMESTAMP,
+        },
+      ];
+    },
     getFuturesSymbolConfig: async () => [{ symbol, marginType: 'CROSSED', leverage }],
     getAccountInformationV3: async () => ({ positions: [] }),
   } as unknown as USDMClient;
@@ -234,6 +274,16 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     answerOpenOrderReads: () => {
       openOrderReadFailure = null;
     },
+    holdNextPositionRead: () => {
+      const { gate, held } = holdRead();
+      positionReadGate = gate;
+      return held;
+    },
+    holdNextOpenOrdersRead: () => {
+      const { gate, held } = holdRead();
+      openOrdersReadGate = gate;
+      return held;
+    },
     reset: () => {
       cancelRequests = [];
       marketOrders = [];
@@ -242,6 +292,8 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       reduceOnlyRegularOrderIds = new Set();
       quantityOnExchange = FLAT;
       openOrderReadFailure = null;
+      positionReadGate = null;
+      openOrdersReadGate = null;
     },
   };
 };

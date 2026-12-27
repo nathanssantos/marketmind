@@ -145,7 +145,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
               value={state.tpCalculationMode ?? 'fibonacci'}
               options={TP_MODE_OPTIONS}
               onChange={(v) => setField('tpCalculationMode', v as 'default' | 'fibonacci')}
-              usePortal={false} size="sm"
+              size="sm"
             />
           </Field>
           <Field label={t('backtest.risk.fibonacciSwingRange')}>
@@ -153,7 +153,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
               value={state.fibonacciSwingRange ?? 'nearest'}
               options={SWING_RANGE_OPTIONS}
               onChange={(v) => setField('fibonacciSwingRange', v as 'nearest' | 'extended')}
-              usePortal={false} size="sm"
+              size="sm"
             />
           </Field>
           <Field label={t('backtest.risk.fibonacciTargetLevelLong')}>
@@ -161,7 +161,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
               value={state.fibonacciTargetLevelLong ?? '1.272'}
               options={FIBONACCI_LEVEL_OPTIONS}
               onChange={(v) => setField('fibonacciTargetLevelLong', v as never)}
-              usePortal={false} size="sm"
+              size="sm"
             />
           </Field>
           <Field label={t('backtest.risk.fibonacciTargetLevelShort')}>
@@ -169,7 +169,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
               value={state.fibonacciTargetLevelShort ?? '1.272'}
               options={FIBONACCI_LEVEL_OPTIONS}
               onChange={(v) => setField('fibonacciTargetLevelShort', v as never)}
-              usePortal={false} size="sm"
+              size="sm"
             />
           </Field>
           <Field label={t('backtest.risk.maxFibonacciEntryProgressPercentLong')}>
@@ -191,7 +191,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
               value={state.initialStopMode ?? 'fibo_target'}
               options={STOP_MODE_OPTIONS}
               onChange={(v) => setField('initialStopMode', v as 'fibo_target' | 'nearest_swing')}
-              usePortal={false} size="sm"
+              size="sm"
             />
           </Field>
         </Grid>
@@ -224,7 +224,7 @@ export const RiskTab = ({ state, setField, fieldErrors }: RiskTabProps) => {
                 if (v === '') setField('directionMode', undefined);
                 else setField('directionMode', v as 'long_only' | 'short_only');
               }}
-              usePortal={false} size="sm"
+              size="sm"
             />
           </Field>
         </Grid>

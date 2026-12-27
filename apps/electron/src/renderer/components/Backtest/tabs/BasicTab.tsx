@@ -45,7 +45,6 @@ export const BasicTab = ({ state, setField, fieldErrors }: BasicTabProps) => {
           value={state.marketType ?? 'FUTURES'}
           options={MARKET_TYPE_OPTIONS}
           onChange={(value) => setField('marketType', value as MarketType)}
-          usePortal={false}
         />
       </Field>
 
@@ -54,7 +53,6 @@ export const BasicTab = ({ state, setField, fieldErrors }: BasicTabProps) => {
           value={state.interval}
           options={intervalOptions}
           onChange={(value) => setField('interval', value as TimeInterval)}
-          usePortal={false}
         />
       </Field>
 

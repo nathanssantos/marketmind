@@ -1523,6 +1523,80 @@ describe('BinanceFuturesUserStreamService', () => {
     });
   });
 
+  describe('protection resize scheduling', () => {
+    const openProtectedPosition = async (quantity: string) => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({
+        userId: user.id,
+        walletType: 'live',
+        apiKey: 'test-api-key',
+        apiSecret: 'test-api-secret',
+        initialBalance: '10000',
+      });
+      const executionId = generateEntityId();
+      await getTestDatabase().insert(tradeExecutions).values({
+        id: executionId,
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity,
+        stopLoss: '48000',
+        status: 'open',
+        marketType: 'FUTURES',
+        leverage: 1,
+        openedAt: new Date(),
+      });
+      const service = new BinanceFuturesUserStreamService();
+      await service.subscribeWallet(wallet);
+      const scheduled = vi.spyOn(service, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+      return { wallet, executionId, service, scheduled };
+    };
+
+    const exchangePositionOf = (quantity: string) => ({
+      symbol: 'BTCUSDT',
+      positionAmt: quantity,
+      entryPrice: '50000',
+      liquidationPrice: '45000',
+      markPrice: '50000',
+      unrealizedProfit: '0',
+      leverage: 1,
+      positionSide: 'BOTH',
+    });
+
+    it('schedules the resize as a size increase when an add is merged into the position', async () => {
+      const { wallet, executionId, service, scheduled } = await openProtectedPosition('0.1');
+      mockGetPosition.mockResolvedValueOnce(exchangePositionOf('0.15'));
+
+      await service.mergeIntoExistingPosition(wallet.id, 'BTCUSDT', executionId, 0.05, 50100);
+
+      expect(scheduled).toHaveBeenCalledTimes(1);
+      expect(scheduled).toHaveBeenCalledWith(executionId, wallet.id, 'BTCUSDT', { sizeIncreased: true });
+
+      mockGetPosition.mockReset();
+      mockGetPosition.mockResolvedValue(null);
+      service.stop();
+    });
+
+    it.each([
+      ['a size increase', '0.15', true],
+      ['not a size increase', '0.06', false],
+    ])('schedules the resize as %s when the exchange sync finds the position at %s', async (_kind, exchangeQuantity, sizeIncreased) => {
+      const { wallet, executionId, service, scheduled } = await openProtectedPosition('0.1');
+      mockGetPosition.mockResolvedValueOnce(exchangePositionOf(exchangeQuantity));
+
+      await service.syncPositionFromExchange(wallet.id, 'BTCUSDT', executionId, 'resize scheduling test');
+
+      expect(scheduled).toHaveBeenCalledTimes(1);
+      expect(scheduled).toHaveBeenCalledWith(executionId, wallet.id, 'BTCUSDT', { sizeIncreased });
+
+      mockGetPosition.mockReset();
+      mockGetPosition.mockResolvedValue(null);
+      service.stop();
+    });
+  });
+
   describe('mergeIntoExistingPosition — pyramid double-count race', () => {
     // Regression: 2026-05-14 04:26 BTCUSDT. The three WS events of a
     // pyramid fill (TRADE_LITE + ACCOUNT_UPDATE + ORDER_TRADE_UPDATE)
