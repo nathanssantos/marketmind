@@ -80,6 +80,13 @@ const fakeExchange = vi.hoisted(() => {
       state.restingOrders.delete(String(orderId));
       return {};
     }),
+    getOrder: vi.fn(async ({ orderId }: { orderId: number }) => ({
+      orderId,
+      status: state.restingOrders.has(String(orderId)) ? 'NEW' : 'CANCELED',
+      origQty: '0.01',
+      executedQty: '0',
+      avgPrice: '0',
+    })),
     cancelAlgoOrder: vi.fn(async ({ algoId }: { algoId: number }) => {
       state.requests.push('cancel algo');
       state.liveAlgoOrders.delete(String(algoId));

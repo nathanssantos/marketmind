@@ -33,7 +33,7 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { binanceFuturesUserStreamService, type BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { positionSyncService } from '../../services/position-sync';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
@@ -55,6 +55,7 @@ const PREVIOUS_EXECUTION_ID = 'execution-closed-before';
 const PLACEMENTS_OF_ONE_PAIR = 2;
 
 type OrderEnd = 'CANCELED' | 'EXPIRED';
+type OrderEndWithNoFill = OrderEnd | 'REJECTED';
 
 const stopAndTargetFor = (quantity: number) => [
   ['STOP_MARKET', STOP_LOSS, quantity],
@@ -99,7 +100,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       apiSecret: encryptApiKey('live-api-secret'),
     });
     caller = createAuthenticatedCaller(user, session);
-    stream = new BinanceFuturesUserStreamService();
+    stream = binanceFuturesUserStreamService;
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId) => {
       resizeAsked = executionId;
     });
@@ -193,6 +194,45 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     return fakeFuturesAccount.algoOrdersSubmitted() - submittedBefore;
   };
 
+  const cancelsInTheApp: Array<[string, (orderId: string) => Promise<unknown>]> = [
+    ['trading.cancelOrder', (orderId) => caller.trading.cancelOrder({ walletId: wallet.id, symbol: SYMBOL, orderId, marketType: 'FUTURES' })],
+    ['futuresTrading.cancelOrder', (orderId) => caller.futuresTrading.cancelOrder({ walletId: wallet.id, symbol: SYMBOL, orderId })],
+    ['trading.closeTradeExecution', async () => caller.trading.closeTradeExecution({ id: await pendingExecutionId() })],
+    ['trading.cancelTradeExecution', async () => caller.trading.cancelTradeExecution({ id: await pendingExecutionId() })],
+  ];
+
+  const pendingExecutionId = async (): Promise<string> => {
+    const [pending] = await executionsWith('pending');
+    if (!pending) throw new Error('No pending execution');
+    return pending.id;
+  };
+
+  const endTheOrderWhileASecondPartWaits = async (orderId: string, endTheOrder: () => Promise<unknown>): Promise<void> => {
+    const stopRequested = createDeferred();
+    const stopReleased = createDeferred();
+    fakeFuturesAccount.beforeEachAlgoSubmission(() => {
+      stopRequested.resolve();
+      return stopReleased.promise;
+    });
+
+    const firstPart = reportFill(orderId, FIRST_PART);
+    await stopRequested.promise;
+    const secondPartQueued = nextRequestForThePositionLock();
+    const secondPart = reportFill(orderId, SECOND_PART);
+    await secondPartQueued;
+    const endQueued = nextRequestForThePositionLock();
+    const ending = endTheOrder();
+    await Promise.race([ending, endQueued]);
+    stopReleased.resolve();
+    await Promise.all([firstPart, secondPart, ending]);
+    await runTheResizeAskedFor();
+  };
+
+  const storedOrderStatus = async (orderId: string): Promise<string | undefined> => {
+    const [order] = await getTestDatabase().select().from(orders).where(eq(orders.orderId, orderId));
+    return order?.status;
+  };
+
   const executionsWith = (status: string) =>
     getTestDatabase()
       .select()
@@ -253,6 +293,55 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       await expectOnePositionProtectedFor(FIRST_PART);
       await expectThePendingRowToHoldWhatRests(orderId);
       expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(feeOf(FIRST_PART), 8);
+    });
+
+    it.each<OrderEnd>(['CANCELED', 'EXPIRED'])('opens and protects a part that only the %s report shows', async (end) => {
+      const orderId = await placeProtectedLimitOrder();
+      fakeFuturesAccount.fillWithoutAReport(orderId, FIRST_PART, LIMIT_PRICE);
+
+      await report(fakeFuturesAccount.end(orderId, end));
+
+      await expectOnePositionProtectedFor(FIRST_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      const execution = await onlyOpenExecution();
+      expect(execution).toMatchObject({ entryOrderId: orderId, entryOrderType: 'LIMIT' });
+      expect(parseFloat(execution.entryPrice)).toBe(LIMIT_PRICE);
+      expect(parseFloat(execution.entryFee ?? '0')).toBeCloseTo(feeOf(FIRST_PART), 8);
+    });
+
+    it('adds to the open row a later part that only the cancel report shows', async () => {
+      const orderId = await placeProtectedLimitOrder();
+      await reportFill(orderId, FIRST_PART);
+      fakeFuturesAccount.fillWithoutAReport(orderId, SECOND_PART, LIMIT_PRICE);
+
+      await report(fakeFuturesAccount.end(orderId, 'CANCELED'));
+      await runTheResizeAskedFor();
+
+      await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(feeOf(FIRST_PART + SECOND_PART), 8);
+    });
+
+    it('keeps the part when its report and the cancel report arrive together', async () => {
+      const orderId = await placeProtectedLimitOrder();
+      const partReport = fakeFuturesAccount.fill(orderId, FIRST_PART, LIMIT_PRICE);
+      const cancelReport = fakeFuturesAccount.end(orderId, 'CANCELED');
+
+      await Promise.all([report(partReport), report(cancelReport)]);
+
+      await expectOnePositionProtectedFor(FIRST_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(feeOf(FIRST_PART), 8);
+    });
+
+    it.each<OrderEndWithNoFill>(['CANCELED', 'EXPIRED', 'REJECTED'])('only cancels the pending row when nothing was filled and the order is %s', async (end) => {
+      const orderId = await placeProtectedLimitOrder();
+
+      await report(fakeFuturesAccount.end(orderId, end));
+
+      expect(await executionsWith('open')).toHaveLength(0);
+      expect((await executionsWith('cancelled')).map((row) => row.entryOrderId)).toEqual([orderId]);
+      expect(fakeFuturesAccount.algoOrdersSubmitted()).toBe(0);
     });
 
     it('opens the pending row itself when the whole order fills in one report', async () => {
@@ -384,6 +473,74 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     });
   });
 
+  describe('that ends while a part waits for the protection of the part before it', () => {
+    it.each<OrderEnd>(['CANCELED', 'EXPIRED'])('opens and protects the waiting part when the %s report arrives', async (end) => {
+      const orderId = await placeProtectedLimitOrder();
+
+      await endTheOrderWhileASecondPartWaits(orderId, () => report(fakeFuturesAccount.end(orderId, end)));
+
+      await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(feeOf(FIRST_PART + SECOND_PART), 8);
+    });
+
+    it.each(cancelsInTheApp)('opens and protects the waiting part when %s cancels the rest', async (_name, cancelInTheApp) => {
+      const orderId = await placeProtectedLimitOrder();
+
+      await endTheOrderWhileASecondPartWaits(orderId, () => cancelInTheApp(orderId));
+
+      await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      expect(await storedOrderStatus(orderId)).toBe('CANCELED');
+    });
+  });
+
+  describe.each(cancelsInTheApp)('that %s cancels', (_name, cancelInTheApp) => {
+    it('opens a part once when its report arrives after the cancel', async () => {
+      const orderId = await placeProtectedLimitOrder();
+      const lateReport = fakeFuturesAccount.fill(orderId, FIRST_PART, LIMIT_PRICE);
+
+      await cancelInTheApp(orderId);
+      await report(lateReport);
+      await report(fakeFuturesAccount.end(orderId, 'CANCELED'));
+
+      await expectOnePositionProtectedFor(FIRST_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(feeOf(FIRST_PART), 8);
+    });
+
+    it('answers without an error and leaves the row pending when what was executed cannot be read', async () => {
+      const orderId = await placeProtectedLimitOrder();
+      const lateReport = fakeFuturesAccount.fill(orderId, FIRST_PART, LIMIT_PRICE);
+      const askedToCancel = vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelOrder');
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'getOrder').mockRejectedValue({ code: -1000, message: 'An unknown error occurred.' });
+
+      await cancelInTheApp(orderId);
+
+      expect((await executionsWith('pending')).map((row) => row.entryOrderId)).toEqual([orderId]);
+      expect(await executionsWith('cancelled')).toHaveLength(0);
+      expect(await storedOrderStatus(orderId)).toBe('NEW');
+      expect(askedToCancel).toHaveBeenCalledTimes(1);
+
+      await report(lateReport);
+      await report(fakeFuturesAccount.end(orderId, 'CANCELED'));
+      await expectOnePositionProtectedFor(FIRST_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+    });
+
+    it('only cancels the row when nothing was filled', async () => {
+      const orderId = await placeProtectedLimitOrder();
+
+      await cancelInTheApp(orderId);
+
+      expect(await executionsWith('open')).toHaveLength(0);
+      expect(await executionsWith('pending')).toHaveLength(0);
+      expect(await executionsWith('cancelled')).toHaveLength(1);
+      expect(await storedOrderStatus(orderId)).toBe('CANCELED');
+      expect(fakeFuturesAccount.algoOrdersSubmitted()).toBe(0);
+    });
+  });
+
   describe('that opens the position in one report', () => {
     it.each([
       ['the close of the previous position looks for a leftover', () => stream.closeResidualPosition(wallet.id, SYMBOL, PREVIOUS_EXECUTION_ID)],
@@ -436,6 +593,19 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       await report(fakeFuturesAccount.end(orderId, end));
 
       expect(resizeAsked).toBeNull();
+      await expectOnePositionProtectedFor(HELD_QUANTITY + FIRST_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+      expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(HELD_ENTRY_FEE + feeOf(FIRST_PART), 8);
+    });
+
+    it.each<OrderEnd>(['CANCELED', 'EXPIRED'])('merges a part that only the %s report shows', async (end) => {
+      await holdProtectedPosition();
+      const orderId = await placeLimitOrder();
+      fakeFuturesAccount.fillWithoutAReport(orderId, FIRST_PART, LIMIT_PRICE);
+
+      await report(fakeFuturesAccount.end(orderId, end));
+
+      expect(await runTheResizeAskedFor()).toBe(PLACEMENTS_OF_ONE_PAIR);
       await expectOnePositionProtectedFor(HELD_QUANTITY + FIRST_PART);
       await expectThePendingRowToHoldWhatRests(orderId);
       expect(parseFloat((await onlyOpenExecution()).entryFee ?? '0')).toBeCloseTo(HELD_ENTRY_FEE + feeOf(FIRST_PART), 8);

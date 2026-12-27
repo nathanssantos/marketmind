@@ -13,6 +13,7 @@ import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { closeTradesOfGonePosition, type TradesClosedFromExchangeExit } from '../../services/position-already-closed';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
+import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
@@ -37,6 +38,17 @@ const closeTradesIfPositionIsGone = async (wallet: Wallet, execution: TradeExecu
     symbol: execution.symbol,
     side: execution.side,
   });
+};
+
+const CONDITIONAL_ENTRY_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
+
+const settlesAsLiveLimitEntry = async (wallet: Wallet, execution: TradeExecution): Promise<boolean> => {
+  const { status, marketType, symbol, entryOrderId, entryOrderType } = execution;
+  const isLiveLimitEntry = !isPaperWallet(wallet) && status === 'pending' && marketType === 'FUTURES'
+    && !CONDITIONAL_ENTRY_TYPES.has(entryOrderType ?? '');
+  if (!entryOrderId || !isLiveLimitEntry) return false;
+  await settleCancelledLiveEntry({ wallet, symbol, orderId: entryOrderId });
+  return true;
 };
 
 const summarizeExits = (trades: TradesClosedFromExchangeExit['trades']) => {
@@ -165,28 +177,30 @@ export const executionsRouter = router({
             .where(and(eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
         }
 
-        await ctx.db
-          .update(tradeExecutions)
-          .set({
-            status: 'cancelled',
-            closedAt: new Date(),
-            updatedAt: new Date(),
-            stopLossAlgoId: null,
-            stopLossOrderId: null,
-            takeProfitAlgoId: null,
-            takeProfitOrderId: null,
-            entryOrderId: null,
-          })
-          .where(eq(tradeExecutions.id, input.id));
+        if (!(await settlesAsLiveLimitEntry(wallet, execution))) {
+          await ctx.db
+            .update(tradeExecutions)
+            .set({
+              status: 'cancelled',
+              closedAt: new Date(),
+              updatedAt: new Date(),
+              stopLossAlgoId: null,
+              stopLossOrderId: null,
+              takeProfitAlgoId: null,
+              takeProfitOrderId: null,
+              entryOrderId: null,
+            })
+            .where(eq(tradeExecutions.id, input.id));
 
-        emitPositionClosedEvents({
-          walletId: execution.walletId,
-          execution,
-          exitPrice: parseFloat(execution.entryPrice ?? '0'),
-          pnl: 0,
-          pnlPercent: 0,
-          exitReason: 'MANUAL_CANCEL',
-        });
+          emitPositionClosedEvents({
+            walletId: execution.walletId,
+            execution,
+            exitPrice: parseFloat(execution.entryPrice ?? '0'),
+            pnl: 0,
+            pnlPercent: 0,
+            exitReason: 'MANUAL_CANCEL',
+          });
+        }
 
         const openExecutionsAfterCancel = await ctx.db
           .select()
@@ -480,18 +494,20 @@ export const executionsRouter = router({
         }
       }
 
-      await ctx.db
-        .update(tradeExecutions)
-        .set({
-          status: 'cancelled',
-          updatedAt: new Date(),
-          stopLossAlgoId: null,
-          stopLossOrderId: null,
-          takeProfitAlgoId: null,
-          takeProfitOrderId: null,
-          entryOrderId: null,
-        })
-        .where(eq(tradeExecutions.id, input.id));
+      if (!wallet || !(await settlesAsLiveLimitEntry(wallet, execution))) {
+        await ctx.db
+          .update(tradeExecutions)
+          .set({
+            status: 'cancelled',
+            updatedAt: new Date(),
+            stopLossAlgoId: null,
+            stopLossOrderId: null,
+            takeProfitAlgoId: null,
+            takeProfitOrderId: null,
+            entryOrderId: null,
+          })
+          .where(eq(tradeExecutions.id, input.id));
+      }
 
       const openExecutionsAfterCancel = await ctx.db
         .select()

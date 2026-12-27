@@ -54,7 +54,7 @@ const createMockCtx = (): UserStreamContext => ({
   connections: new Map(),
   getCachedWallet: vi.fn(),
   invalidateWalletCache: vi.fn(),
-  withPyramidLock: vi.fn(),
+  withPyramidLock: vi.fn(async (_walletId: string, _symbol: string, fn: () => Promise<unknown>) => fn()),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
   scheduleDebouncedSlTpUpdate: vi.fn(),
@@ -90,6 +90,16 @@ const makeEvent = (overrides: Partial<FuturesOrderUpdate['o']> = {}): FuturesOrd
   } as never,
 } as never);
 
+const letThePendingEntryBe = (rows: unknown[]): void => {
+  mockDbSelect.mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue(rows),
+      }),
+    }),
+  });
+};
+
 describe('handleOrderUpdate — CANCELED branch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -97,6 +107,7 @@ describe('handleOrderUpdate — CANCELED branch', () => {
 
   it('emits order:cancelled + per-execution order:update + position:update when pending execution was cancelled', async () => {
     const cancelledRow = { id: 'exec-99', walletId: 'wallet-1', entryOrderId: '99', status: 'cancelled' };
+    letThePendingEntryBe([{ ...cancelledRow, status: 'pending' }]);
     mockDbUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -115,6 +126,7 @@ describe('handleOrderUpdate — CANCELED branch', () => {
   });
 
   it('still emits order:cancelled even when no pending execution matched', async () => {
+    letThePendingEntryBe([]);
     mockDbUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -142,6 +154,7 @@ describe('handleOrderUpdate — CANCELED branch', () => {
     ['REJECTED', 'REJECTED'],
   ])('cascades %s order to pending exec → cancelled, emits expected events', async (status, execType) => {
     const cancelledRow = { id: 'exec-77', walletId: 'wallet-1', entryOrderId: '77', status: 'cancelled' };
+    letThePendingEntryBe([{ ...cancelledRow, status: 'pending' }]);
     mockDbUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
