@@ -1372,7 +1372,9 @@
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key y Secret son obligatorios",
       "realCreationUnavailable": "Creación de cartera real no disponible",
-      "createFailed": "Error al crear la cartera"
+      "createFailed": "Error al crear la cartera",
+      "deleteRefusedTitle": "Cartera no eliminada",
+      "deleteRefusedDescription": "Tiene posiciones abiertas u órdenes pendientes. Cierre las posiciones y cancele las órdenes primero."
     },
     "ticket": {
       "title": "Orden",
@@ -1582,6 +1584,10 @@
       "protectionFailed": "Orden de protección no enviada"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "¿Eliminar {{name}}?",
+        "description": "Su historial de trading en la app se borra. No se cierra ni se cancela nada en el exchange."
+      },
       "chartClose": {
         "title": "¿Cerrar posición?",
         "description": "{{side}} abierta en {{entry}} · precio actual {{current}}",
