@@ -17,8 +17,11 @@ export interface ClosableEntry {
 const QUANTITY_DECIMALS = 8;
 const EXCHANGE_WITHOUT_FUTURES = 'INTERACTIVE_BROKERS';
 
+export const isPaperWallet = (wallet: ClosingWallet | null | undefined): boolean =>
+  (wallet?.walletType ?? 'paper') === 'paper';
+
 const holdsFuturesOnExchange = (wallet: ClosingWallet | null | undefined): boolean =>
-  !!wallet && (wallet.walletType ?? 'paper') !== 'paper' && wallet.exchange !== EXCHANGE_WITHOUT_FUTURES;
+  !!wallet && !isPaperWallet(wallet) && wallet.exchange !== EXCHANGE_WITHOUT_FUTURES;
 
 export const entriesClosedTogether = <Entry extends ClosableEntry>(
   entries: Entry[],
