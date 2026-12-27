@@ -7,7 +7,7 @@ import pt from './pt/translation.json';
 
 const LOCALES: Record<string, { notices: Record<string, { title: string; message: string }> }> = { en, es, fr, pt };
 
-const placeholdersOf = (text: string): string[] => [...text.matchAll(/\{\{(\w+)\}\}/g)].map(([, name]) => name ?? '').sort();
+const placeholdersOf = (text: string): string[] => [...new Set([...text.matchAll(/\{\{(\w+)\}\}/g)].map(([, name]) => name ?? ''))].sort();
 
 describe.each(Object.entries(LOCALES))('notice strings in %s', (_language, { notices }) => {
   it('has the same keys as the notices the backend can send', () => {

@@ -3039,6 +3039,10 @@
     }
   },
   "notices": {
+    "entryNotSaved": {
+      "title": "Automatic entry not saved",
+      "message": "{{symbol}}: an automatic entry of {{quantity}} was filled on the exchange, but the app could not save it. Check the position and its stop on the exchange. The app sends no more automatic entries on {{symbol}} for now."
+    },
     "leftoverClosed": {
       "title": "Leftover closed",
       "message": "{{symbol}}: the {{quantity}} left after the close was closed at market."
@@ -3054,6 +3058,30 @@
     "oldTargetStillOpen": {
       "title": "Old target still on the exchange",
       "message": "{{symbol}}: the old target order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "stopLeftAfterClose": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but its stop loss order at {{price}} (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "targetLeftAfterClose": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but its take profit order at {{price}} (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "orderLeftAfterClose": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but an order at {{price}} (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but an order (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "orderNotCancelled": {
+      "title": "Order not cancelled",
+      "message": "{{symbol}}: the order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Order not cancelled",
+      "message": "{{symbol}}: the order {{orderId}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
     },
     "oldStopNotCancelled": {
       "title": "Old stop not cancelled",
@@ -3091,6 +3119,10 @@
       "title": "Take profit still not resized",
       "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
     },
+    "resizeNotRun": {
+      "title": "Protection not adjusted",
+      "message": "{{symbol}}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance."
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop not moved",
       "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
@@ -3110,6 +3142,38 @@
     "targetNoLongerOnExchange": {
       "title": "Take profit no longer on the exchange",
       "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    },
+    "targetNotPlaced": {
+      "title": "Take profit not placed",
+      "message": "{{symbol}} {{side}}: the stop loss is set, but the take profit was refused. Reason: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop loss refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again. Reason: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take profit refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the take profit order. The position no longer has it. Set it again. Reason: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop loss refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take profit refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the take profit order. The position no longer has it. Set it again."
+    },
+    "conditionalOrderRejected": {
+      "title": "Conditional order refused",
+      "message": "{{symbol}}: the exchange refused the conditional order {{orderId}}. Reason: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Entry order refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the entry order. No position was opened by it."
+    },
+    "entryExpired": {
+      "title": "Entry order expired",
+      "message": "{{symbol}} {{side}}: the entry order expired before it was filled."
     }
   },
   "streamReconnected": {

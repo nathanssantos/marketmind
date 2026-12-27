@@ -12,7 +12,7 @@ import { isChangeLeftToTheStream } from './order-sync-stream-grace';
 import { resolveOrphanedExecutionExit, type OrphanedExecutionExit } from './orphaned-execution-exit';
 import { shareExitFill } from './user-stream/exit-fill-shares';
 
-const QUANTITY_TOLERANCE = 0.00001;
+export const QUANTITY_TOLERANCE = 0.00001;
 
 export interface OpenEntriesOnSide {
   walletId: string;

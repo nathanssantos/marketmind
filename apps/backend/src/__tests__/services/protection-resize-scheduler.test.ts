@@ -63,6 +63,12 @@ const TARGET_GIVEN_UP_TOAST = {
   message: `BTCUSDT: the take profit could not be adjusted to the 0.021 position, and the app stopped trying. Set it again. Reason: ${REJECTION}`,
   translation: { key: 'targetResizeGivenUp', params: { symbol: SYMBOL, quantity: '0.021', reason: REJECTION } },
 };
+const RESIZE_NOT_RUN_TOAST = {
+  type: 'error',
+  title: 'Protection not adjusted',
+  message: 'BTCUSDT: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance.',
+  translation: { key: 'resizeNotRun', params: { symbol: SYMBOL } },
+};
 const [FIRST_RETRY_MS, SECOND_RETRY_MS, THIRD_RETRY_MS] = PROTECTION_RETRY_DELAYS_MS;
 
 const BOTH_LEGS_PLACED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] };
@@ -70,6 +76,7 @@ const STOP_REFUSED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: '
 const TARGET_REFUSED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'PLACED', takeProfit: 'REFUSED', refusals: [TARGET_REFUSAL] };
 const STOP_PRICE_REFUSED: ProtectionResizeOutcome = { ...STOP_REFUSED, refusals: [PRICE_ONLY_REFUSAL] };
 const BOTH_LEGS_REFUSED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'REFUSED', refusals: [STOP_REFUSAL, TARGET_REFUSAL] };
+const NOT_RUN: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [], reasonNotRun: 'Connection terminated' };
 const EXECUTION_NOT_OPEN: ProtectionResizeOutcome = { executionOpen: false, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] };
 
 interface RecordedRun {
@@ -330,6 +337,17 @@ describe('protection resize scheduler', () => {
       expect(legsOfEachRun).toEqual([['STOP_LOSS', 'TAKE_PROFIT'], ['STOP_LOSS', 'TAKE_PROFIT']]);
     });
 
+    it('does not narrow the legs of a schedule that came in during its run', async () => {
+      const { schedule, legsOfEachRun } = createRecordedScheduler([STOP_REFUSED], RUN_DURATION_MS);
+
+      schedule();
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + 1);
+      schedule();
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + RUN_DURATION_MS);
+
+      expect(legsOfEachRun).toEqual([['STOP_LOSS', 'TAKE_PROFIT'], ['STOP_LOSS', 'TAKE_PROFIT']]);
+    });
+
     it('is announced after the other leg was, when a newer schedule came in during the run that refused the other', async () => {
       const { schedule } = createRecordedScheduler([TARGET_REFUSED, STOP_REFUSED], RUN_DURATION_MS);
 
@@ -418,6 +436,114 @@ describe('protection resize scheduler', () => {
       expect(vi.getTimerCount()).toBe(0);
       expect(mockEmitNotification).not.toHaveBeenCalled();
       expect(runTimes()).toEqual([RESIZE_DEBOUNCE_MS]);
+    });
+  });
+
+  describe('a run that cannot execute', () => {
+    const firstRetryAt = RESIZE_DEBOUNCE_MS + FIRST_RETRY_MS;
+    const secondRetryAt = firstRetryAt + SECOND_RETRY_MS;
+    const everyRunTime = [RESIZE_DEBOUNCE_MS, firstRetryAt, secondRetryAt, secondRetryAt + THIRD_RETRY_MS];
+
+    it('counts as a failed try, keeps the refused legs and ends with the last known refusal', async () => {
+      const { schedule, runTimes, legsOfEachRun } = createRecordedScheduler([STOP_REFUSED, NOT_RUN, NOT_RUN, NOT_RUN]);
+
+      schedule();
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(runTimes()).toEqual(everyRunTime);
+      expect(legsOfEachRun).toEqual([['STOP_LOSS', 'TAKE_PROFIT'], ['STOP_LOSS'], ['STOP_LOSS'], ['STOP_LOSS']]);
+      expect(mockEmitNotification.mock.calls).toEqual([[WALLET_ID, STOP_TOAST], [WALLET_ID, STOP_GIVEN_UP_TOAST]]);
+    });
+
+    it('gets every retry when it is the first one, then says that nothing was adjusted', async () => {
+      const { schedule, runTimes } = createRecordedScheduler([NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN]);
+
+      schedule();
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(runTimes()).toEqual(everyRunTime);
+      expect(mockEmitNotification.mock.calls).toEqual([[WALLET_ID, RESIZE_NOT_RUN_TOAST]]);
+    });
+
+    it('is retried with both legs and their prices, and says nothing when the retry works', async () => {
+      const { schedule, runs, legsOfEachRun } = createRecordedScheduler([NOT_RUN]);
+
+      schedule({ legPrices: { stopLoss: TICKET_STOP } });
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(runs.map(({ legPrices }) => legPrices)).toEqual([{ stopLoss: TICKET_STOP }, { stopLoss: TICKET_STOP }]);
+      expect(legsOfEachRun).toEqual([['STOP_LOSS', 'TAKE_PROFIT'], ['STOP_LOSS', 'TAKE_PROFIT']]);
+      expect(mockEmitNotification).not.toHaveBeenCalled();
+    });
+
+    it('does not bring back a refusal from before a newer schedule', async () => {
+      const { schedule } = createRecordedScheduler([STOP_REFUSED, NOT_RUN, NOT_RUN, NOT_RUN, NOT_RUN]);
+
+      schedule();
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + 1);
+      schedule();
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(mockEmitNotification.mock.calls).toEqual([[WALLET_ID, STOP_TOAST], [WALLET_ID, RESIZE_NOT_RUN_TOAST]]);
+    });
+
+    it('is the same when the run throws', async () => {
+      const run = vi.fn().mockRejectedValue(new Error('Connection terminated'));
+      const scheduler = createProtectionResizeScheduler(run);
+
+      scheduler.schedule(EXECUTION_ID, WALLET_ID, SYMBOL);
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(run).toHaveBeenCalledTimes(everyRunTime.length);
+      expect(mockEmitNotification.mock.calls).toEqual([[WALLET_ID, RESIZE_NOT_RUN_TOAST]]);
+    });
+  });
+
+  describe('two entries of one symbol', () => {
+    interface RunOfEntry {
+      executionId: string;
+      startedAtMs: number;
+      endedAtMs: number;
+    }
+
+    const createSchedulerOfTwoEntries = (firstOutcomeOf: Record<string, ProtectionResizeOutcome> = {}) => {
+      const startedAt = Date.now();
+      const runs: RunOfEntry[] = [];
+      const scheduler = createProtectionResizeScheduler(async (executionId) => {
+        const isFirstRun = !runs.some((run) => run.executionId === executionId);
+        const run = { executionId, startedAtMs: Date.now() - startedAt, endedAtMs: Infinity };
+        runs.push(run);
+        await new Promise((resolve) => setTimeout(resolve, RUN_DURATION_MS));
+        run.endedAtMs = Date.now() - startedAt;
+        return (isFirstRun ? firstOutcomeOf[executionId] : undefined) ?? BOTH_LEGS_PLACED;
+      });
+      const schedule = (executionId: string) => scheduler.schedule(executionId, WALLET_ID, SYMBOL);
+      return { schedule, runs };
+    };
+
+    it('are both resized, one after the other, when the second is asked for during the wait of the first', async () => {
+      const { schedule, runs } = createSchedulerOfTwoEntries();
+
+      schedule(EXECUTION_ID);
+      schedule(NEXT_EXECUTION_ID);
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + 2 * RUN_DURATION_MS);
+
+      const firstRunEndsAt = RESIZE_DEBOUNCE_MS + RUN_DURATION_MS;
+      expect(runs).toEqual([
+        { executionId: EXECUTION_ID, startedAtMs: RESIZE_DEBOUNCE_MS, endedAtMs: firstRunEndsAt },
+        { executionId: NEXT_EXECUTION_ID, startedAtMs: firstRunEndsAt, endedAtMs: firstRunEndsAt + RUN_DURATION_MS },
+      ]);
+    });
+
+    it('keep the retry of a refused leg of the first when the second is resized', async () => {
+      const { schedule, runs } = createSchedulerOfTwoEntries({ [EXECUTION_ID]: STOP_REFUSED });
+
+      schedule(EXECUTION_ID);
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + RUN_DURATION_MS);
+      schedule(NEXT_EXECUTION_ID);
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(runs.map(({ executionId }) => executionId)).toEqual([EXECUTION_ID, NEXT_EXECUTION_ID, EXECUTION_ID]);
     });
   });
 

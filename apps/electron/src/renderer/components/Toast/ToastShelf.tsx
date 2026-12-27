@@ -1,10 +1,10 @@
 import { Box, Flex, Text as ChakraText, Toaster } from '@chakra-ui/react';
 import { CryptoIcon, IconButton } from '@renderer/components/ui';
 import type { MarketType } from '@marketmind/types';
-import type { ReactElement, ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuX } from 'react-icons/lu';
-import { getToasterNavigateToSymbol, toaster } from '@renderer/utils/toaster';
+import { getToasterNavigateToSymbol, TOAST_EDGE_OFFSET_PX, toaster } from '@renderer/utils/toaster';
 
 interface ToastLike {
   id: string;
@@ -45,6 +45,8 @@ const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
       boxShadow="lg"
       maxW="400px"
       position="relative"
+      pointerEvents="auto"
+      flexShrink={0}
     >
       <IconButton
         aria-label={t('common.close')}
@@ -78,7 +80,7 @@ const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
         </ChakraText>
       )}
       {toast.description && (
-        <ChakraText fontSize="xs" pl={symbol ? 8 : 0}>{toast.description}</ChakraText>
+        <ChakraText fontSize="xs" pl={symbol ? 8 : 0} whiteSpace="pre-line">{toast.description}</ChakraText>
       )}
     </Box>
   );
@@ -90,8 +92,49 @@ const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
  * of the React tree (e.g. inside the auth/preferences gate) so toasts
  * are visible across every route.
  */
-export const ToastShelf = (): ReactElement => (
-  <Toaster toaster={toaster}>
-    {(toast) => <ToastContent toast={toast as ToastLike} />}
-  </Toaster>
-);
+export const ToastShelf = (): ReactElement => {
+  const shelfRef = useRef<HTMLDivElement>(null);
+  const hasUnseenNewestRef = useRef(false);
+  const [columnNumber, setColumnNumber] = useState(0);
+
+  const scrollToNewest = (): void => {
+    hasUnseenNewestRef.current = false;
+    const column = shelfRef.current?.firstElementChild;
+    if (column) column.scrollTop = 0;
+  };
+
+  useEffect(
+    () =>
+      toaster.subscribe((change: { id: string; dismiss?: boolean }) => {
+        const isNew = !change.dismiss && !toaster.isVisible(change.id);
+        if (!isNew) return;
+        const isFirstOfEmptyColumn = toaster.getVisibleToasts().length === 0;
+        if (isFirstOfEmptyColumn) setColumnNumber((current) => current + 1);
+        if (shelfRef.current?.firstElementChild?.matches(':hover')) {
+          hasUnseenNewestRef.current = true;
+          return;
+        }
+        scrollToNewest();
+      }),
+    [],
+  );
+
+  return (
+    <Box ref={shelfRef} display="contents">
+      <Toaster
+        key={columnNumber}
+        toaster={toaster}
+        maxH="100dvh"
+        overflowY="auto"
+        p={`${TOAST_EDGE_OFFSET_PX}px`}
+        m={`-${TOAST_EDGE_OFFSET_PX}px`}
+        pointerEvents="none"
+        onMouseLeave={() => {
+          if (hasUnseenNewestRef.current) scrollToNewest();
+        }}
+      >
+        {(toast) => <ToastContent toast={toast as ToastLike} />}
+      </Toaster>
+    </Box>
+  );
+};

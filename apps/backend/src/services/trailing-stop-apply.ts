@@ -10,6 +10,7 @@ import { isPaperWallet } from './binance-client';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
 import { hasStopOrder, warnOnceOfAMissingStop } from './trailing-stop-missing-order';
+import { finishPendingLinkWrite, hasPendingLinkWrite } from './user-stream/protection-link-write';
 import { buildTrailingStopNotMovedToast } from './user-stream/emit-position-toast';
 import { getWebSocketService } from './websocket';
 
@@ -33,6 +34,13 @@ export const applyStopLossUpdate = async (
   isFirstActivation?: boolean,
   currentExtremePrice?: number
 ): Promise<boolean> => {
+  if (hasPendingLinkWrite(execution.id)) {
+    await finishPendingLinkWrite(execution.id).catch((error: unknown) => {
+      logger.warn({ executionId: execution.id, error: serializeError(error) }, '[TrailingStop] Move left for the next pass, the ids of the resized orders are not written yet');
+    });
+    return false;
+  }
+
   let replacementOrder: ProtectionOrderResult | null = null;
 
   if (execution.marketType === 'FUTURES' && !hasStopOrder(execution) && (await livesOnTheExchange(execution))) {
