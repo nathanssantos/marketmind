@@ -1179,7 +1179,7 @@
       "backfillHistory": "Backfill history",
       "runFullAudit": "Run full Binance audit",
       "auditDone": "Audit complete: {{inserted}} new income events, {{fixed}} rows fixed",
-      "auditFailed": "Audit failed — see logs",
+      "auditFailed": "Audit failed",
       "delete": "Delete Wallet",
       "performanceTitle": "Performance - {{name}}",
       "currentBalance": "Current Balance",
@@ -1221,6 +1221,7 @@
       "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first.",
       "deleteFailed": "Failed to delete wallet",
       "syncFailed": "Failed to sync balance",
+      "syncTransfersFailed": "Failed to sync transfers",
       "backfillFailed": "Failed to backfill history"
     },
     "ticket": {
