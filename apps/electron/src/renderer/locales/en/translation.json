@@ -2965,6 +2965,7 @@
     "addPanel": "Add panel",
     "alreadyOnGrid": "Already on grid",
     "editLayout": "Edit layout",
+    "deletePanel": "Delete panel",
     "organize": "Organize grid",
     "organizeCompact": "Compact",
     "organizeColumns": "By columns",
@@ -3104,6 +3105,16 @@
     "targetNoLongerOnExchange": {
       "title": "Take profit no longer on the exchange",
       "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Connection to Binance restored",
+      "message": "The connection to Binance dropped for {{seconds}} seconds. The data has been updated."
+    },
+    "sessionRenewed": {
+      "title": "Binance session renewed",
+      "message": "The Binance session expired and was renewed. The data has been updated."
     }
   }
 }

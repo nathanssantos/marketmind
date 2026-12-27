@@ -116,7 +116,11 @@
     "confirm": "Confirm",
     "endTime": "End time",
     "options": "Opções",
-    "clear": "Limpar"
+    "clear": "Limpar",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "beta": "Beta"
   },
   "app": {
     "title": "MarketMind",
@@ -1119,7 +1123,8 @@
       "fontSize": "Tamanho da Fonte",
       "bold": "Negrito",
       "underline": "Sublinhado",
-      "delete": "Excluir"
+      "delete": "Excluir",
+      "properties": "Propriedades"
     },
     "navigation": {
       "resetView": "Voltar à visualização inicial",
@@ -1158,6 +1163,17 @@
       "3d": "3 Dias",
       "1w": "1 Semana",
       "1M": "1 Mês"
+    },
+    "toolsMenu": {
+      "title": "Ferramentas",
+      "configure": "Abrir ferramentas de análise"
+    },
+    "drawingProperties": {
+      "notImplemented": "Este desenho ainda não tem propriedades avançadas.",
+      "horizontalLine": {
+        "title": "Linha Horizontal",
+        "price": "Preço"
+      }
     }
   },
   "onboarding": {
@@ -1430,7 +1446,11 @@
       "dialogTitle": "Todas as Ordens",
       "page": "Página {{page}} de {{total}}",
       "search": "Buscar por símbolo...",
-      "noResults": "Nenhuma ordem encontrada para sua busca."
+      "noResults": "Nenhuma ordem encontrada para sua busca.",
+      "grossPnl": "L&P Bruto",
+      "entryFee": "Taxa de Entrada",
+      "exitFee": "Taxa de Saída",
+      "funding": "Funding"
     },
     "notifications": {
       "orderFilled": {
@@ -1605,7 +1625,8 @@
       "auto": "Auto",
       "semiAssisted": "Semi-Assistido",
       "autoDescription": "Os trades são executados automaticamente quando setups são detectados.",
-      "semiAssistedDescription": "Os setups são mostrados como sugestões para revisão e aprovação manual."
+      "semiAssistedDescription": "Os setups são mostrados como sugestões para revisão e aprovação manual.",
+      "label": "Modo"
     },
     "suggestions": {
       "title": "Sugestões",
@@ -3082,6 +3103,99 @@
     "targetNoLongerOnExchange": {
       "title": "Take Profit não está mais na corretora",
       "message": "{{symbol}}: o Take Profit em {{price}} não está mais na corretora. Se não foi você que tirou, defina de novo."
+    }
+  },
+  "panels": {
+    "groups": {
+      "charts": "Gráficos",
+      "trading": "Trading",
+      "market": "Mercado",
+      "autoTrading": "Auto-Trading",
+      "orderFlow": "Fluxo de Ordens"
+    },
+    "addPanel": "Adicionar painel",
+    "alreadyOnGrid": "Já está na grade",
+    "editLayout": "Editar layout",
+    "deletePanel": "Excluir painel",
+    "organize": "Organizar grade",
+    "organizeCompact": "Compacto",
+    "organizeColumns": "Por colunas",
+    "organizeRows": "Por linhas",
+    "organizeConfirmTitle": "Reorganizar a grade?",
+    "organizeConfirmDescription": "Todos os painéis do layout ativo serão reorganizados no padrão \"{{algo}}\". As posições atuais serão perdidas.",
+    "organizeConfirm": "Reorganizar",
+    "chart": {
+      "title": "Gráfico"
+    },
+    "ticket": {
+      "title": "Ordem"
+    },
+    "confluence": {
+      "title": "Confluência"
+    },
+    "orders": {
+      "title": "Ordens"
+    },
+    "portfolio": {
+      "title": "Exposição"
+    },
+    "positions": {
+      "title": "Posições"
+    },
+    "marketFearGreed": {
+      "title": "Medo e Ganância"
+    },
+    "marketBtcDominance": {
+      "title": "Dominância BTC"
+    },
+    "marketMvrv": {
+      "title": "Razão MVRV"
+    },
+    "marketProductionCost": {
+      "title": "Custo de Produção BTC"
+    },
+    "marketOpenInterest": {
+      "title": "Open Interest"
+    },
+    "marketLongShort": {
+      "title": "Proporção Long/Short"
+    },
+    "watchers": {
+      "title": "Auto-Trading"
+    },
+    "autoTradingSetup": {
+      "title": "Auto-Scalping"
+    },
+    "autoTradingActivity": {
+      "title": "Logs"
+    },
+    "orderFlowMetrics": {
+      "title": "Métricas de Fluxo de Ordens"
+    },
+    "marketAltcoinSeason": {
+      "title": "Altcoin Season"
+    },
+    "marketAdx": {
+      "title": "Força de Tendência ADX"
+    },
+    "marketOrderBook": {
+      "title": "Pressão do Order Book"
+    },
+    "marketFundingRates": {
+      "title": "Taxas de Funding"
+    },
+    "orderBook": {
+      "title": "Order Book"
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Conexão com a Binance restabelecida",
+      "message": "A conexão com a Binance caiu por {{seconds}} segundos. Os dados foram atualizados."
+    },
+    "sessionRenewed": {
+      "title": "Sessão da Binance renovada",
+      "message": "A sessão da Binance expirou e foi renovada. Os dados foram atualizados."
     }
   }
 }
