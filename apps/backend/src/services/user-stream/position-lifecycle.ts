@@ -123,6 +123,8 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
+    void cancelStoredProtectionOrders(apiClient, execution);
+
     await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
