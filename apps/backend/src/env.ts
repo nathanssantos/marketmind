@@ -10,7 +10,6 @@ const envSchema = z.object({
   ENCRYPTION_KEY: z.string().length(64),
   SESSION_SECRET: z.string().min(32),
   CORS_ORIGIN: z.string().url().default('http://localhost:5174'),
-  ENABLE_LIVE_TRADING: z.string().default('false').transform(v => v === 'true'),
   RESEND_API_KEY: z.string().optional(),
   APP_URL: z.string().url().default('http://localhost:5174'),
   DEMO_MODE: z.string().default('false').transform(v => v === 'true'),

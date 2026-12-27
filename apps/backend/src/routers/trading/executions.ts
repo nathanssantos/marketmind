@@ -3,7 +3,6 @@ import { calculatePnl } from '@marketmind/utils';
 import { and, desc, eq, ilike } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
-import { env } from '../../env';
 import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
@@ -84,8 +83,7 @@ export const executionsRouter = router({
 
       const wallet = await walletQueries.getById(execution.walletId);
 
-      const walletSupportsLive = !isPaperWallet(wallet);
-      const shouldExecuteReal = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      const shouldExecuteReal = !isPaperWallet(wallet);
       const isFutures = execution.marketType === 'FUTURES';
       const leverage = execution.leverage ?? 1;
 
@@ -288,11 +286,10 @@ export const executionsRouter = router({
         logger.info({
           executionId: execution.id,
           walletType: wallet.walletType,
-          liveEnabled: env.ENABLE_LIVE_TRADING,
           marketType: execution.marketType,
           leverage,
           executionCount: allExecutionsToClose.length,
-        }, 'Manual close: Paper/disabled mode - simulating exit');
+        }, 'Manual close: Paper mode - simulating exit');
       }
 
       const marketType = isFutures ? 'FUTURES' : 'SPOT';
@@ -420,7 +417,7 @@ export const executionsRouter = router({
 
       const wallet = await walletQueries.findById(execution.walletId);
 
-      if (wallet && !isPaperWallet(wallet) && env.ENABLE_LIVE_TRADING) {
+      if (wallet && !isPaperWallet(wallet)) {
         const isFutures = execution.marketType === 'FUTURES';
 
         if (isFutures) {

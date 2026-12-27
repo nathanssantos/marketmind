@@ -97,11 +97,6 @@ vi.mock('../../exchange', async () => {
   };
 });
 
-vi.mock('../../env', async () => {
-  const actual = await vi.importActual<typeof import('../../env')>('../../env');
-  return { env: { ...actual.env, ENABLE_LIVE_TRADING: true } };
-});
-
 vi.mock('../../services/min-notional-filter', async () => {
   const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>(
     '../../services/min-notional-filter',
