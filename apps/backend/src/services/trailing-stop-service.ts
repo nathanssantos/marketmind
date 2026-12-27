@@ -22,6 +22,7 @@ import {
     type TrailingStopInput,
     type TrailingStopUpdate,
 } from './trailing-stop-config';
+import { forgetMissingStopsNowInPlace } from './trailing-stop-missing-order';
 import { withPlacementsInForce } from './trailing-stop-placement';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { getCurrentPrice } from './trailing-stop-price';
@@ -90,6 +91,7 @@ export class TrailingStopService {
     const enabledExecutions = await this.openExecutionsThatTrail();
 
     if (enabledExecutions.length === 0) return updates;
+    forgetMissingStopsNowInPlace(enabledExecutions);
 
     const executionGroups = this.groupExecutionsBySymbol(enabledExecutions);
 

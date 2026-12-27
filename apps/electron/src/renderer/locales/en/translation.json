@@ -779,6 +779,7 @@
         "leverageAwareDesc": "Automatically reduce pyramid size with higher leverage.",
         "fiboLevels": "Fibonacci Level Presets",
         "fiboLevelsDesc": "Select which Fibo extension levels trigger new pyramid entries.",
+        "fiboDefault": "Default (1.0, 1.272, 1.618)",
         "fiboGolden": "Golden Ratio Only (1.618)",
         "fiboGoldenDesc": "Single entry at the golden ratio extension.",
         "fiboConservative": "Conservative (1.0, 1.618)",
@@ -3094,9 +3095,17 @@
       "title": "Take profit still not resized",
       "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
     },
+    "resizeNotRun": {
+      "title": "Protection not adjusted",
+      "message": "{{symbol}}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance."
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop not moved",
       "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
+    },
+    "trailingStopWithoutStop": {
+      "title": "Trailing stop has nothing to move",
+      "message": "{{symbol}}: trailing is on, but this position has no stop loss on the exchange. Set a stop loss and the trailing will move it."
     },
     "positionAlreadyClosed": {
       "title": "Position already closed",

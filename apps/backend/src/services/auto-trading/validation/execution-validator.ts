@@ -347,7 +347,7 @@ export const validateExecutionChecks = async (
     const stopLoss = setup.stopLoss ?? null;
     const pyramidEval = await pyramidingService.evaluatePyramidByMode(
       watcher.userId, watcher.walletId, watcher.symbol, setup.direction,
-      setup.entryPrice, cycleKlines, stopLoss, setup.confidence ? setup.confidence / 100 : undefined
+      setup.entryPrice, cycleKlines, stopLoss
     );
 
     if (!pyramidEval.canPyramid) {

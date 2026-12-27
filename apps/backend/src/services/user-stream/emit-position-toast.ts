@@ -243,6 +243,15 @@ export function buildLegResizeGivenUpToast({ symbol, leg, quantity: storedQuanti
   };
 }
 
+export function buildResizeNotRunToast(symbol: string): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: 'Protection not adjusted',
+    message: `${symbol}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance.`,
+    translation: { key: 'resizeNotRun', params: { symbol } },
+  };
+}
+
 export interface LeftoverPosition {
   symbol: string;
   quantity: string;
@@ -326,5 +335,14 @@ export function buildTrailingStopNotMovedToast({ symbol, stopLoss, reason }: Tra
     title: 'Trailing stop not moved',
     message: `${symbol}: the trailing stop could not move the stop loss. It stays at ${price} on the exchange, and the app will keep trying. Reason: ${reason}`,
     translation: { key: 'trailingStopNotMoved', params: { symbol, price, reason } },
+  };
+}
+
+export function buildTrailingStopWithoutStopToast(symbol: string): AppNotificationPayload {
+  return {
+    type: 'warning',
+    title: 'Trailing stop has nothing to move',
+    message: `${symbol}: trailing is on, but this position has no stop loss on the exchange. Set a stop loss and the trailing will move it.`,
+    translation: { key: 'trailingStopWithoutStop', params: { symbol } },
   };
 }
