@@ -16,6 +16,7 @@ import {
 } from './order-sync-conditional-orders';
 import {
   canOnlyClosePosition,
+  chooseProtectionOrder,
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
   collectTicketOrderIds,
@@ -270,7 +271,11 @@ export class OrderSyncService {
           );
 
           if (!slOrder) {
-            const anySlOrder = ordersOpenToAdoption.find((o) => o.type === 'STOP_MARKET');
+            const anySlOrder = chooseProtectionOrder({
+              orders: ordersOpenToAdoption,
+              type: 'STOP_MARKET',
+              stored: { quantity: position.quantity, price: position.stopLoss },
+            });
 
             if (this.autoFixMismatches && anySlOrder) {
               try {
@@ -400,7 +405,11 @@ export class OrderSyncService {
           );
 
           if (!tpOrder) {
-            const anyTpOrder = ordersOpenToAdoption.find((o) => o.type === 'TAKE_PROFIT_MARKET');
+            const anyTpOrder = chooseProtectionOrder({
+              orders: ordersOpenToAdoption,
+              type: 'TAKE_PROFIT_MARKET',
+              stored: { quantity: position.quantity, price: position.takeProfit },
+            });
 
             if (this.autoFixMismatches && anyTpOrder) {
               try {

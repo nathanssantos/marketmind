@@ -1,4 +1,5 @@
 import type { PositionSide } from '@marketmind/types';
+import { isFuturesClientOrderIdIssuedByTheApp } from './trading/submit-outcome-recovery';
 
 const EXACT_PRICE_TOLERANCE = 0.00001;
 const CONDITIONAL_ORDER_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
@@ -78,6 +79,42 @@ export const protectionPriceMatchesExchange = ({ storedPrice, exchangeTriggerPri
   if (!isUsableTickSize(tickSize)) return false;
   return Math.round(storedPrice / tickSize) === Math.round(exchangeTriggerPrice / tickSize);
 };
+
+export interface LinkableProtectionOrder {
+  type: string;
+  clientAlgoId?: string | null;
+  quantity: string;
+  triggerPrice?: string;
+}
+
+export interface StoredProtection {
+  quantity: string;
+  price: string | null;
+}
+
+const PLACED_BY_THE_APP_WEIGHT = 4;
+const SAME_PRICE_WEIGHT = 2;
+const SAME_QUANTITY_WEIGHT = 1;
+
+const isSameAmount = (first: string | null | undefined, second: string | null | undefined): boolean =>
+  Math.abs(parseFloat(first ?? '') - parseFloat(second ?? '')) <= EXACT_PRICE_TOLERANCE;
+
+const weighProtectionOrder = (order: LinkableProtectionOrder, stored: StoredProtection | undefined): number =>
+  (isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId) ? PLACED_BY_THE_APP_WEIGHT : 0)
+  + (isSameAmount(order.triggerPrice, stored?.price) ? SAME_PRICE_WEIGHT : 0)
+  + (isSameAmount(order.quantity, stored?.quantity) ? SAME_QUANTITY_WEIGHT : 0);
+
+export const chooseProtectionOrder = <Order extends LinkableProtectionOrder>({ orders, type, stored }: {
+  orders: ReadonlyArray<Order>;
+  type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
+  stored?: StoredProtection;
+}): Order | undefined =>
+  orders
+    .filter((order) => order.type === type)
+    .reduce<Order | undefined>(
+      (chosen, order) => (!chosen || weighProtectionOrder(order, stored) > weighProtectionOrder(chosen, stored) ? order : chosen),
+      undefined
+    );
 
 export interface PendingEntryLookup {
   entryOrderId: string;
