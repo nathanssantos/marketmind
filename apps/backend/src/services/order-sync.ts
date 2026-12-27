@@ -15,6 +15,7 @@ import {
   type AlgoOrderOnExchange,
 } from './order-sync-conditional-orders';
 import {
+  canOnlyClosePosition,
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
   collectTicketOrderIds,
@@ -244,6 +245,9 @@ export class OrderSyncService {
 
       for (const [symbol, position] of dbOrdersBySymbol) {
         const exchangeOrdersForSymbol = exchangeOrdersBySymbol.get(symbol) ?? [];
+        const ordersOpenToAdoption = exchangeOrdersForSymbol.filter(
+          (o) => !ticketOrderIds.has(o.algoId) && canOnlyClosePosition(o, position.side)
+        );
 
         if (position.stopLossAlgoId) {
           const slOrder = exchangeOrdersForSymbol.find(
@@ -251,7 +255,7 @@ export class OrderSyncService {
           );
 
           if (!slOrder) {
-            const anySlOrder = exchangeOrdersForSymbol.find((o) => o.type === 'STOP_MARKET' && !ticketOrderIds.has(o.algoId));
+            const anySlOrder = ordersOpenToAdoption.find((o) => o.type === 'STOP_MARKET');
 
             if (this.autoFixMismatches && anySlOrder) {
               try {
@@ -388,7 +392,7 @@ export class OrderSyncService {
           );
 
           if (!tpOrder) {
-            const anyTpOrder = exchangeOrdersForSymbol.find((o) => o.type === 'TAKE_PROFIT_MARKET' && !ticketOrderIds.has(o.algoId));
+            const anyTpOrder = ordersOpenToAdoption.find((o) => o.type === 'TAKE_PROFIT_MARKET');
 
             if (this.autoFixMismatches && anyTpOrder) {
               try {
