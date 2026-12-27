@@ -17,11 +17,7 @@ import {
 } from '../db/schema';
 import { autoTradingService } from '../services/auto-trading';
 import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
-import {
-  isLiveBinanceFuturesWallet,
-  refreshLiveBinanceFuturesWalletBalance,
-  syncAndBroadcastLiveWalletSnapshot,
-} from '../services/wallet-snapshot';
+import { syncAndBroadcastLiveWalletSnapshot } from '../services/wallet-snapshot';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
@@ -654,6 +650,12 @@ export const autoTradingRouter = router({
         throw notFound('Execution');
       }
 
+      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) {
+        log('! Cannot close - wallet trades on an exchange', { executionId: input.executionId, walletType: wallet.walletType });
+        throw badRequest('This only marks the trade as closed in the app and sends no order to the exchange. Close the position instead.');
+      }
+
       if (execution.status !== 'open') {
         log('! Cannot close - execution not open', { executionId: input.executionId, status: execution.status });
         throw badRequest('Execution is not open');
@@ -674,9 +676,6 @@ export const autoTradingRouter = router({
         leverage,
       });
 
-      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
-      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
-
       await closeExecutionAndBroadcast(execution, {
         exitPrice,
         exitReason: 'MANUAL',
@@ -685,9 +684,7 @@ export const autoTradingRouter = router({
         pnlPercent,
         fees: totalFees,
         exitOrderId: input.exitOrderId,
-      }, { exchangeReportsBalance });
-
-      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
+      });
 
       const isWin = netPnl > 0;
       log(`${isWin ? '✓ WIN' : '✗ LOSS'} Execution closed`, {

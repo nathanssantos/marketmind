@@ -221,7 +221,6 @@ describe('wallet balance after a close outside the user stream', () => {
     const livePaths: ClosePath[] = [
       'manual close',
       'software stop',
-      'auto-trading close',
       'emergency stop',
     ];
 
@@ -255,20 +254,39 @@ describe('wallet balance after a close outside the user stream', () => {
         totalWalletBalance: null,
       });
     });
+  });
 
-    it('auto-trading close still succeeds when the exchange client cannot be opened', async () => {
-      exchange.openBinanceFuturesClient.mockImplementation(() => {
-        throw new Error('Invalid encrypted data format');
-      });
-      const position = await openPositionOn('live futures');
+  describe('auto-trading close on a wallet that trades on an exchange', () => {
+    const REFUSAL = {
+      code: 'BAD_REQUEST',
+      message: 'This only marks the trade as closed in the app and sends no order to the exchange. Close the position instead.',
+    };
+    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'live spot', 'Interactive Brokers'];
 
-      await closePaths['auto-trading close'](position);
+    const readRows = async ({ wallet, execution }: OpenPosition) => {
+      const database = getTestDatabase();
+      return {
+        execution: await database.select().from(tradeExecutions).where(eq(tradeExecutions.id, execution.id)),
+        wallet: await database.select().from(wallets).where(eq(wallets.id, wallet.id)),
+      };
+    };
 
-      expect((await readClosedExecution(position.execution.id)).status).toBe('closed');
-      expect(await readBalances(position.wallet.id)).toEqual({
-        currentBalance: BALANCE_BEFORE_CLOSE,
-        totalWalletBalance: null,
-      });
+    it.each(exchangeWallets)('%s: is refused and writes nothing', async (kind) => {
+      const position = await openPositionOn(kind);
+      const rowsBefore = await readRows(position);
+
+      await expect(closePaths['auto-trading close'](position)).rejects.toMatchObject(REFUSAL);
+
+      expect(position.execution.status).toBe('open');
+      expect(await readRows(position)).toEqual(rowsBefore);
+      for (const call of Object.values(exchange)) expect(call).not.toHaveBeenCalled();
+    });
+
+    it.each(exchangeWallets)('%s: gives the same refusal when the trade is already closed', async (kind) => {
+      const position = await openPositionOn(kind);
+      await getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.id, position.execution.id));
+
+      await expect(closePaths['auto-trading close'](position)).rejects.toMatchObject(REFUSAL);
     });
   });
 
@@ -280,9 +298,7 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'auto-trading close'],
       ['live spot', 'manual close'],
       ['live spot', 'software stop'],
-      ['live spot', 'auto-trading close'],
       ['Interactive Brokers', 'manual close'],
-      ['Interactive Brokers', 'auto-trading close'],
     ];
 
     it.each(locallyKeptCases)('%s wallet, %s: adds the recorded PnL and never asks the exchange', async (kind, path) => {
