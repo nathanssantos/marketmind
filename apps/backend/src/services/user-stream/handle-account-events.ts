@@ -28,6 +28,7 @@ import type {
 } from './types';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { rememberPositionReports } from './fill-reports';
+import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
 import {
   announceEntryNotFilled,
@@ -114,7 +115,7 @@ export async function handleAccountUpdate(
     // this sync, DB drifts and only resolves on the periodic
     // positionSyncService run (30s).
     if (positionUpdates.length > 0 && !!ctx.connections.get(walletId)) {
-      await syncPositionsFromAccountUpdate(ctx, walletId, positionUpdates);
+      await syncPositionsFromAccountUpdate(ctx, walletId, positionUpdates, event.T);
     }
   } catch (error) {
     logger.error(
@@ -149,6 +150,7 @@ async function syncPositionsFromAccountUpdate(
   ctx: UserStreamContext,
   walletId: string,
   positionUpdates: FuturesAccountUpdate['a']['P'],
+  reportTime: number,
 ): Promise<void> {
   const wsService = getWebSocketService();
 
@@ -253,6 +255,8 @@ async function syncPositionsFromAccountUpdate(
         && (dbBep === null || Math.abs(dbBep - exchangeBep) > PRICE_TOLERANCE);
 
       if (!qtyChanged && !priceChanged && !bepChanged) continue;
+
+      if (qtyChanged) rememberStoredSizeBeforeReport({ executionId: matchingExec.id, reportTime, storedQuantity: dbQty });
 
       const updated = await db
         .update(tradeExecutions)

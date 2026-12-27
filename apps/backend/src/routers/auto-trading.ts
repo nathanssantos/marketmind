@@ -17,11 +17,7 @@ import {
 } from '../db/schema';
 import { autoTradingService } from '../services/auto-trading';
 import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
-import {
-  isLiveBinanceFuturesWallet,
-  refreshLiveBinanceFuturesWalletBalance,
-  syncAndBroadcastLiveWalletSnapshot,
-} from '../services/wallet-snapshot';
+import { syncAndBroadcastLiveWalletSnapshot } from '../services/wallet-snapshot';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
@@ -32,7 +28,7 @@ import { getAltcoinSeasonIndexService } from '../services/altcoin-season-index';
 import { getBTCDominanceDataService } from '../services/btc-dominance-data';
 import { getFearGreedDataService } from '../services/fear-greed-data';
 import { getOnChainDataService } from '../services/on-chain-data';
-import { walletQueries } from '../services/database/walletQueries';
+import { assertWalletIsActive, walletQueries } from '../services/database/walletQueries';
 import { getCurrentIndicatorValues } from '../services/dynamic-pyramid-evaluator';
 import { getDynamicSymbolRotationService } from '../services/dynamic-symbol-rotation';
 import { checkKlineAvailability } from '../services/kline-prefetch';
@@ -232,9 +228,6 @@ export const autoTradingRouter = router({
         marginTopUpMaxCount: z.number().min(1).max(10).optional(),
         positionMode: z.enum(['ONE_WAY', 'HEDGE']).optional(),
         tradingMode: z.enum(['auto', 'semi_assisted']).optional(),
-        useFvgFilter: z.boolean().optional(),
-        useCooldown: z.boolean().optional(),
-        cooldownMinutes: z.number().min(1).max(1440).optional(),
         sessionScanEnabled: z.boolean().optional(),
         sessionScanMarkets: z.string().optional(),
         autoCancelOrphans: z.boolean().optional(),
@@ -293,6 +286,8 @@ export const autoTradingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       log('> executeSetup called', { setupId: input.setupId, walletId: input.walletId });
+
+      assertWalletIsActive(await walletQueries.getByIdAndUser(input.walletId, ctx.user.id));
 
       const [setup] = await ctx.db
         .select()
@@ -537,6 +532,12 @@ export const autoTradingRouter = router({
         throw notFound('Execution');
       }
 
+      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) {
+        log('! Cannot cancel - wallet trades on an exchange', { executionId: input.executionId, walletType: wallet.walletType });
+        throw badRequest('This only marks the trade as cancelled in the app and sends no order to the exchange. Close the position instead.');
+      }
+
       if (execution.status !== 'open') {
         log('! Cannot cancel - execution not open', { executionId: input.executionId, status: execution.status });
         throw badRequest('Can only cancel open executions');
@@ -654,6 +655,12 @@ export const autoTradingRouter = router({
         throw notFound('Execution');
       }
 
+      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) {
+        log('! Cannot close - wallet trades on an exchange', { executionId: input.executionId, walletType: wallet.walletType });
+        throw badRequest('This only marks the trade as closed in the app and sends no order to the exchange. Close the position instead.');
+      }
+
       if (execution.status !== 'open') {
         log('! Cannot close - execution not open', { executionId: input.executionId, status: execution.status });
         throw badRequest('Execution is not open');
@@ -674,9 +681,6 @@ export const autoTradingRouter = router({
         leverage,
       });
 
-      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
-      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
-
       await closeExecutionAndBroadcast(execution, {
         exitPrice,
         exitReason: 'MANUAL',
@@ -685,9 +689,7 @@ export const autoTradingRouter = router({
         pnlPercent,
         fees: totalFees,
         exitOrderId: input.exitOrderId,
-      }, { exchangeReportsBalance });
-
-      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
+      });
 
       const isWin = netPnl > 0;
       log(`${isWin ? '✓ WIN' : '✗ LOSS'} Execution closed`, {
@@ -723,6 +725,8 @@ export const autoTradingRouter = router({
       log('> startWatcher called', { walletId: input.walletId, symbol: input.symbol, interval: input.interval, profileId: input.profileId, marketType: input.marketType });
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+
+      assertWalletIsActive(wallet);
 
       if (wallet.marketType && wallet.marketType !== input.marketType) {
         throw badRequest(`Cannot start ${input.marketType} watcher on ${wallet.marketType} wallet`);
@@ -881,6 +885,7 @@ export const autoTradingRouter = router({
       });
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      assertWalletIsActive(wallet);
       const walletExchange = (wallet.exchange as ExchangeId) ?? 'BINANCE';
 
       if (wallet.marketType && wallet.marketType !== input.marketType) {
@@ -1387,6 +1392,7 @@ export const autoTradingRouter = router({
       log('> triggerSymbolRotation called', { walletId: input.walletId });
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      assertWalletIsActive(wallet);
 
       const [config] = await ctx.db
         .select()

@@ -8,6 +8,7 @@ import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
+import { rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
@@ -324,6 +325,8 @@ export async function handleAlgoOrderUpdate(
       );
       return;
     }
+
+    rememberExecutionOfTriggeredAlgo(walletId, algoIdStr, execution.id);
 
     const oppositeAlgoId = isSLOrder ? execution.takeProfitAlgoId : execution.stopLossAlgoId;
     const oppositeOrderId = isSLOrder ? execution.takeProfitOrderId : execution.stopLossOrderId;

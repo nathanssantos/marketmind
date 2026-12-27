@@ -10,6 +10,7 @@ import {
   getAccountInfo,
 } from './binance-futures-client';
 import { logger } from './logger';
+import { findReducedPositions } from './order-sync-reduced-positions';
 
 export type { AuditSummary, AuditCheck } from './audit/audit-types';
 export { ALL_AUDIT_CHECKS } from './audit/audit-types';
@@ -93,6 +94,7 @@ async function auditWallet(
       openOrders,
       openAlgoOrders,
       linkedAlgoIds,
+      reducedPositions: findReducedPositions(dbOpenExecutions, exchangePositions),
       accountInfo,
       feesCap,
       feesDays,

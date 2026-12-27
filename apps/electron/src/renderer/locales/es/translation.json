@@ -818,6 +818,7 @@
         "leverageAwareDesc": "Reducir automáticamente tamaño pyramid con mayor apalancamiento.",
         "fiboLevels": "Presets de Niveles Fibonacci",
         "fiboLevelsDesc": "Seleccione qué niveles de extensión Fibo disparan nuevas entradas pyramid.",
+        "fiboDefault": "Predeterminado (1.0, 1.272, 1.618)",
         "fiboGolden": "Solo Proporción Áurea (1.618)",
         "fiboGoldenDesc": "Entrada única en la extensión proporción áurea.",
         "fiboConservative": "Conservador (1.0, 1.618)",
@@ -3121,6 +3122,10 @@
     "trailingStopNotMoved": {
       "title": "Trailing stop no movido",
       "message": "{{symbol}}: el trailing stop no pudo mover el Stop Loss. Sigue en {{price}} en el exchange, y la app seguirá intentándolo. Motivo: {{reason}}"
+    },
+    "trailingStopWithoutStop": {
+      "title": "Trailing stop sin stop que mover",
+      "message": "{{symbol}}: el trailing está activado, pero esta posición no tiene stop loss en el exchange. Define un stop loss y el trailing lo moverá."
     },
     "positionAlreadyClosed": {
       "title": "La posición ya estaba cerrada",

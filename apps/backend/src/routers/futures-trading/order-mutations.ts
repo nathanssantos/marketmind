@@ -26,6 +26,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
+import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { withWriteLock } from '../../services/write-op-mutex';
 import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
@@ -278,16 +279,25 @@ export const orderMutationsRouter = router({
           await cancelFuturesOrder(client, input.symbol, input.orderId);
         }
 
-        await ctx.db
-          .update(orders)
-          .set({ status: 'CANCELED', updateTime: Date.now() })
-          .where(eq(orders.orderId, input.orderId));
+        const settlement = isAlgoOrder
+          ? 'NO_PENDING_ENTRY'
+          : await settleCancelledLiveEntry({ wallet, symbol: input.symbol, orderId: input.orderId });
+        const isLeftToTheEntry = settlement !== 'NO_PENDING_ENTRY';
 
-        const cancelledExecs = await ctx.db
-          .update(tradeExecutions)
-          .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-          .where(and(eq(tradeExecutions.entryOrderId, input.orderId), eq(tradeExecutions.status, 'pending')))
-          .returning();
+        if (!isLeftToTheEntry) {
+          await ctx.db
+            .update(orders)
+            .set({ status: 'CANCELED', updateTime: Date.now() })
+            .where(eq(orders.orderId, input.orderId));
+        }
+
+        const cancelledExecs = isLeftToTheEntry
+          ? []
+          : await ctx.db
+              .update(tradeExecutions)
+              .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
+              .where(and(eq(tradeExecutions.entryOrderId, input.orderId), eq(tradeExecutions.status, 'pending')))
+              .returning();
 
         const openExecutions = await ctx.db.select().from(tradeExecutions)
           .where(and(
@@ -297,7 +307,7 @@ export const orderMutationsRouter = router({
           ));
 
         const cancelWsService = getWebSocketService();
-        if (cancelWsService) {
+        if (cancelWsService && !isLeftToTheEntry) {
           cancelWsService.emitOrderCancelled(input.walletId, input.orderId);
           for (const exec of cancelledExecs) {
             cancelWsService.emitOrderUpdate(input.walletId, { id: exec.id, status: 'cancelled' });

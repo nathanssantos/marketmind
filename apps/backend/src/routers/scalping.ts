@@ -5,6 +5,7 @@ import { protectedProcedure, router } from '../trpc';
 import { db } from '../db';
 import { scalpingConfig, aggTrades as aggTradesTable, wallets } from '../db/schema';
 import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
+import { assertWalletIsActive, walletQueries } from '../services/database/walletQueries';
 import { notFound } from '../utils/trpc-errors';
 
 const verifyWalletOwnership = async (walletId: string, userId: string): Promise<void> => {
@@ -126,7 +127,7 @@ export const scalpingRouter = router({
   start: protectedProcedure
     .input(z.object({ walletId: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      await verifyWalletOwnership(input.walletId, ctx.user.id);
+      assertWalletIsActive(await walletQueries.getByIdAndUser(input.walletId, ctx.user.id));
       const scheduler = getScalpingScheduler();
       await scheduler.startScalping(input.walletId);
       return { success: true };

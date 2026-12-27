@@ -11,7 +11,7 @@ const RESTING_STATUSES = ['NEW', 'PARTIALLY_FILLED'];
 const UNKNOWN_ORDER = { code: -2011, message: 'Unknown order sent.' };
 
 type Side = 'BUY' | 'SELL';
-type EndOfAnOrder = 'CANCELED' | 'EXPIRED';
+type EndOfAnOrder = 'CANCELED' | 'EXPIRED' | 'REJECTED';
 
 interface OrderRequest {
   symbol: string;
