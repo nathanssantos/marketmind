@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../src/db';
-import { tradeExecutions, wallets } from '../../src/db/schema';
+import { orders, tradeExecutions, wallets } from '../../src/db/schema';
 import { getWalletType } from '../../src/services/binance-client';
 import {
   createBinanceFuturesClient,
@@ -13,7 +13,11 @@ import {
 import { getMinNotionalFilterService } from '../../src/services/min-notional-filter';
 import {
   collectPendingEntryOrderIds,
+  collectProtectionAlgoOrderIds,
+  collectTicketOrderIds,
   findPendingEntryOnExchange,
+  isAppOwnAlgoOrder,
+  OPEN_ORDER_ROW_STATUS,
   protectionPriceMatchesExchange,
 } from '../../src/services/order-sync-matching';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
@@ -226,19 +230,18 @@ async function syncDiagnostic() {
         }
       }
 
-      const dbSLAlgoIds = new Set(
-        dbOpenPositions.filter((p) => p.stopLossAlgoId).map((p) => p.stopLossAlgoId!)
-      );
-      const dbTPAlgoIds = new Set(
-        dbOpenPositions.filter((p) => p.takeProfitAlgoId).map((p) => p.takeProfitAlgoId!)
-      );
-      const dbTrailingAlgoIds = new Set(
-        dbOpenPositions.filter((p) => p.trailingStopAlgoId).map((p) => p.trailingStopAlgoId!)
-      );
-      const dbPendingEntryOrderIds = collectPendingEntryOrderIds(dbPendingPositions);
-      const allDbAlgoIds = new Set([...dbSLAlgoIds, ...dbTPAlgoIds, ...dbTrailingAlgoIds, ...dbPendingEntryOrderIds]);
+      const walletOpenOrderRows = await db
+        .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
+        .from(orders)
+        .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS)));
+      const appOwnAlgoOrders = {
+        protectionAlgoOrderIds: collectProtectionAlgoOrderIds(dbOpenPositions),
+        pendingEntryOrderIds: collectPendingEntryOrderIds(dbPendingPositions),
+        ticketOrderIds: collectTicketOrderIds(walletOpenOrderRows),
+        symbolsWithPosition: new Set(exchangePositions.filter((p) => parseFloat(p.positionAmt) !== 0).map((p) => p.symbol)),
+      };
 
-      const orphanAlgoOrders = exchangeAlgoOrders.filter((o) => !allDbAlgoIds.has(o.algoId));
+      const orphanAlgoOrders = exchangeAlgoOrders.filter((o) => !isAppOwnAlgoOrder(o, appOwnAlgoOrders));
       if (orphanAlgoOrders.length > 0) {
         console.log(`\n  ORPHAN ALGO ORDERS (on Binance but not in DB): ${orphanAlgoOrders.length}`);
         for (const order of orphanAlgoOrders) {

@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
-import { getOrderEntryFee, getLastClosingTrade, getAllTradeFeesForPosition, getPosition, closePosition, cancelAllSymbolOrders } from '../binance-futures-client';
+import { getOrderEntryFee, getLastClosingTrade, getAllTradeFeesForPosition, getPosition, closePosition } from '../binance-futures-client';
 import { logger, serializeError } from '../logger';
 import { positionSyncService } from '../position-sync';
 import { binancePriceStreamService } from '../binance-price-stream';
@@ -13,6 +13,8 @@ import type { UserStreamContext } from './types';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
 import { emitPositionClosedToast } from './emit-position-toast';
+import { cancelOpenOrdersPlacedByTheApp } from './app-placed-orders';
+import { cancelStoredProtectionOrders, storedProtectionOrdersOf } from './cancel-exchange-orders';
 
 export async function verifyAlgoFillProcessed(
   ctx: UserStreamContext,
@@ -212,6 +214,8 @@ export async function closeResidualPosition(
         '[FuturesUserStream] Binance position is zero but sibling executions remain open - closing all'
       );
 
+      const protectionOrderCancels = Promise.all(otherOpen.map((orphan) => cancelStoredProtectionOrders(apiClient, orphan)));
+
       let actualExitPrice: number | null = null;
       try {
         const firstOrphan = otherOpen[0]!;
@@ -316,6 +320,8 @@ export async function closeResidualPosition(
           );
         }
       }
+
+      await protectionOrderCancels;
       return;
     }
 
@@ -333,14 +339,25 @@ export async function closeResidualPosition(
       );
     }
 
-    try {
-      await cancelAllSymbolOrders(apiClient, symbol);
-      logger.info({ walletId, symbol, executionId }, '[FuturesUserStream] Safety cleanup: cancelled all remaining orders for symbol after close');
-    } catch (cleanupErr) {
-      const msg = serializeError(cleanupErr);
-      if (!msg.includes('No orders') && !msg.includes('not found'))
-        {logger.warn({ walletId, symbol, error: msg }, '[FuturesUserStream] Failed to cleanup remaining orders after close');}
-    }
+    const pendingEntries = await db
+      .select()
+      .from(tradeExecutions)
+      .where(
+        and(
+          eq(tradeExecutions.walletId, walletId),
+          eq(tradeExecutions.symbol, symbol),
+          eq(tradeExecutions.status, 'pending'),
+          eq(tradeExecutions.marketType, 'FUTURES')
+        )
+      );
+    const orderIdsOfPendingEntries = new Set(
+      pendingEntries.flatMap((pending) => [
+        ...(pending.entryOrderId ? [pending.entryOrderId] : []),
+        ...storedProtectionOrdersOf(pending).map((order) => order.orderId),
+      ])
+    );
+
+    await cancelOpenOrdersPlacedByTheApp(apiClient, symbol, orderIdsOfPendingEntries);
   } catch (error) {
     logger.error(
       { walletId, symbol, executionId, error: serializeError(error) },

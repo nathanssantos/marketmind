@@ -2,15 +2,15 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
-import { getPosition, cancelFuturesAlgoOrder } from '../binance-futures-client';
+import { getPosition } from '../binance-futures-client';
 import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
-import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
+import { cancelStoredProtectionOrders } from './cancel-exchange-orders';
 import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-position-toast';
 
 export async function handleExitFill(
@@ -46,65 +46,6 @@ export async function handleExitFill(
   }
 
   const apiClient = ctx.connections.get(walletId)?.apiClient;
-
-  const shouldCancelTP = isSLOrder;
-  const oppositeAlgoId = shouldCancelTP ? execution.takeProfitAlgoId : execution.stopLossAlgoId;
-  const oppositeOrderId = shouldCancelTP ? execution.takeProfitOrderId : execution.stopLossOrderId;
-  const oppositeIsAlgo = Boolean(oppositeAlgoId);
-  const orderToCancel = oppositeIsAlgo ? oppositeAlgoId : oppositeOrderId;
-
-  // Cancel opposite SL/TP in the BACKGROUND. The previous shape awaited up
-  // to 3 retries × 100-300ms backoff = ~1.5s worst case before the position-
-  // closed broadcast could fire. The renderer was paying that latency for
-  // every TP/SL fill — perceived as "screen takes seconds to react after a
-  // fill". Now the cancel runs in parallel; if every retry fails, the next
-  // reconcileOrdersTable cycle picks up the orphan and a CRITICAL log is
-  // emitted for ops visibility.
-  const cancelOppositeOrder = (): void => {
-    if (!orderToCancel || !apiClient || isAlgoTriggerFill) return;
-    void (async () => {
-      const maxRetries = 3;
-      let cancelSuccess = false;
-      for (let attempt = 1; attempt <= maxRetries && !cancelSuccess; attempt++) {
-        try {
-          if (oppositeIsAlgo) {
-            await cancelFuturesAlgoOrder(apiClient, orderToCancel);
-          } else {
-            await apiClient.cancelOrder({ symbol, orderId: Number(orderToCancel) });
-          }
-          cancelSuccess = true;
-          logger.info(
-            {
-              executionId: execution.id,
-              cancelledOrderId: orderToCancel,
-              isAlgoOrder: oppositeIsAlgo,
-              reason: isSLOrder ? 'SL filled, cancelling TP' : 'TP filled, cancelling SL',
-            },
-            '[FuturesUserStream] Opposite order cancelled (background)'
-          );
-        } catch (cancelError) {
-          if (isOrderNotFound(cancelError)) {
-            cancelSuccess = true;
-            logger.info(
-              { orderToCancel, isAlgoOrder: oppositeIsAlgo },
-              '[FuturesUserStream] Order already cancelled or executed'
-            );
-          } else if (attempt < maxRetries) {
-            logger.warn(
-              { error: serializeError(cancelError), orderToCancel, attempt, maxRetries },
-              '[FuturesUserStream] Retry cancelling opposite order (background)'
-            );
-            await new Promise(resolve => setTimeout(resolve, 100 * attempt));
-          } else {
-            logger.error(
-              { error: serializeError(cancelError), orderToCancel, isAlgoOrder: oppositeIsAlgo },
-              '[FuturesUserStream] ! CRITICAL: Failed to cancel opposite order after retries - reconcileOrdersTable will retry, manual check recommended'
-            );
-          }
-        }
-      }
-    })();
-  };
 
   const exitPrice = parseFloat(avgPrice || lastFilledPrice);
   const closedQty = parseFloat(executedQty);
@@ -186,7 +127,7 @@ export async function handleExitFill(
     }
   }
 
-  cancelOppositeOrder();
+  if (apiClient) void cancelStoredProtectionOrders(apiClient, execution);
 
   const quantity = closedQty;
   // Use the WS event's `n` (commission) as the EXIT fee directly — it

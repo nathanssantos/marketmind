@@ -282,6 +282,29 @@ describe('protection-orders', () => {
       expect(mockCancelAlgoOrder).toHaveBeenCalledTimes(1);
       expect(result.algoId).toBe(NEW_ALGO_ID);
     });
+
+    it('should leave the current TP on the exchange when the new TP is rejected', async () => {
+      mockSubmitAlgoOrder.mockRejectedValueOnce(new Error(NEW_ORDER_REJECTION));
+
+      await expect(updateTakeProfitOrder(createUpdateParams())).rejects.toThrow(NEW_ORDER_REJECTION);
+
+      expect(mockSubmitAlgoOrder).toHaveBeenCalledTimes(1);
+      expect(mockCancelAlgoOrder).not.toHaveBeenCalled();
+    });
+
+    it('should return the new TP when cancelling the current one hits an IP ban', async () => {
+      mockSubmitAlgoOrder.mockResolvedValueOnce({ algoId: NEW_ALGO_ID });
+      mockCancelAlgoOrder.mockRejectedValueOnce(new BinanceIpBannedError(BAN_WAIT_SECONDS));
+
+      const result = await updateTakeProfitOrder(createUpdateParams());
+
+      expect(result.algoId).toBe(NEW_ALGO_ID);
+      expect(result.isAlgoOrder).toBe(true);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ symbol: 'BTCUSDT', algoId: MOCK_ALGO_ID }),
+        expect.stringContaining('ghost risk'),
+      );
+    });
   });
 
   describe('cancelAllOpenProtectionOrdersOnExchange', () => {

@@ -5,14 +5,18 @@ const mockOn = vi.fn();
 const mockCloseAll = vi.fn();
 const mockSubscribeSpotKline = vi.fn();
 const mockSubscribeKlines = vi.fn();
+const mockUnsubscribe = vi.fn();
 
-vi.mock('binance', () => {
+vi.mock('binance', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('binance')>();
   return {
+    ...actual,
     WebsocketClient: class MockWebsocketClient {
       on = mockOn;
       closeAll = mockCloseAll;
       subscribeSpotKline = mockSubscribeSpotKline;
       subscribeKlines = mockSubscribeKlines;
+      unsubscribe = mockUnsubscribe;
     },
   };
 });
@@ -702,6 +706,218 @@ describe('BinanceFuturesKlineStreamService', () => {
         expect(onReconnectMock).toHaveBeenCalledWith('FUTURES');
       });
     });
+  });
+});
+
+describe('kline streams nobody holds', () => {
+  const WATCHDOG_TICK_MS = 15_000;
+  const JUST_BEFORE_THE_FORCING_TICK_MS = 70_000;
+  const UNTIL_THE_FORCING_TICK_MS = 6_000;
+  const UNTIL_THE_SECOND_FORCED_RECONNECT_MS = 255_000;
+  const KLINE_OPEN_TIME = 1_700_000_000_000;
+  const KLINE_CLOSE_TIME = 1_700_003_599_999;
+  const BTC = 'BTCUSDT';
+  const ETH = 'ETHUSDT';
+  const ONE_HOUR = '1h';
+  const FOUR_HOURS = '4h';
+  const BTC_ONE_HOUR_TOPIC = 'btcusdt@kline_1h';
+  const ETH_ONE_HOUR_TOPIC = 'ethusdt@kline_1h';
+  const BTC_FOUR_HOURS_TOPIC = 'btcusdt@kline_4h';
+  const FUTURES_KLINE_CONNECTION = 'usdmMarket';
+  const SPOT_KLINE_CONNECTION = 'main';
+
+  type Listener = (payload: unknown) => void;
+
+  const emitKlineUpdate = vi.fn();
+  const emitStreamHealth = vi.fn();
+
+  let futures: BinanceFuturesKlineStreamService;
+  let spot: BinanceKlineStreamService;
+
+  const futuresSubscribeCallsFor = (symbol: string): number =>
+    mockSubscribeKlines.mock.calls.filter((call) => call[0] === symbol).length;
+
+  const deliverFuturesKline = (symbol: string): void => {
+    const registrations = mockOn.mock.calls.filter((call) => call[0] === 'message');
+    const futuresListener = registrations[0]![1] as Listener;
+    futuresListener({
+      e: 'kline',
+      k: {
+        s: symbol,
+        i: ONE_HOUR,
+        t: KLINE_OPEN_TIME,
+        T: KLINE_CLOSE_TIME,
+        o: '50000',
+        h: '50500',
+        l: '49500',
+        c: '50200',
+        v: '1000',
+        q: '50000000',
+        n: 5000,
+        V: '500',
+        Q: '25000000',
+        x: false,
+      },
+    });
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    const { getWebSocketService } = await import('../../services/websocket');
+    (getWebSocketService as ReturnType<typeof vi.fn>).mockReturnValue({ emitKlineUpdate, emitStreamHealth });
+    futures = new BinanceFuturesKlineStreamService();
+    spot = new BinanceKlineStreamService();
+    futures.start();
+    spot.start();
+  });
+
+  afterEach(() => {
+    futures.stop();
+    spot.stop();
+    vi.useRealTimers();
+  });
+
+  it('unsubscribes on the exchange a stream nobody holds any more', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.unsubscribe(BTC, ONE_HOUR);
+
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockUnsubscribe).toHaveBeenCalledWith([BTC_ONE_HOUR_TOPIC], FUTURES_KLINE_CONNECTION);
+  });
+
+  it('keeps a stream on the exchange until its last holder releases it', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.subscribe(BTC, ONE_HOUR);
+
+    futures.unsubscribe(BTC, ONE_HOUR);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
+
+    futures.unsubscribe(BTC, ONE_HOUR);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing to the exchange for a stream released and taken again before the next tick', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.unsubscribe(BTC, ONE_HOUR);
+    futures.subscribe(BTC, ONE_HOUR);
+
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
+    expect(futuresSubscribeCallsFor(BTC)).toBe(1);
+    expect(futures.getActiveSubscriptions()).toEqual([{ symbol: BTC, interval: ONE_HOUR, clients: 1 }]);
+  });
+
+  it('subscribes again on the exchange a stream taken after its unsubscribe went out', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.unsubscribe(BTC, ONE_HOUR);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+
+    futures.subscribe(BTC, ONE_HOUR);
+
+    expect(futuresSubscribeCallsFor(BTC)).toBe(2);
+  });
+
+  it('unsubscribes every stream released since the last tick in one request', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.subscribe(ETH, ONE_HOUR);
+    futures.subscribe(BTC, FOUR_HOURS);
+    futures.unsubscribe(BTC, ONE_HOUR);
+    futures.unsubscribe(ETH, ONE_HOUR);
+    futures.unsubscribe(BTC, FOUR_HOURS);
+
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockUnsubscribe).toHaveBeenCalledWith(
+      [BTC_ONE_HOUR_TOPIC, ETH_ONE_HOUR_TOPIC, BTC_FOUR_HOURS_TOPIC],
+      FUTURES_KLINE_CONNECTION,
+    );
+  });
+
+  it('unsubscribes a spot stream on the spot connection and leaves the futures stream of the same symbol and interval', () => {
+    spot.subscribe(BTC, ONE_HOUR);
+    futures.subscribe(BTC, ONE_HOUR);
+    spot.unsubscribe(BTC, ONE_HOUR);
+
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockUnsubscribe).toHaveBeenCalledWith([BTC_ONE_HOUR_TOPIC], SPOT_KLINE_CONNECTION);
+    expect(futures.getActiveSubscriptions()).toEqual([{ symbol: BTC, interval: ONE_HOUR, clients: 1 }]);
+  });
+
+  it('unsubscribes a released stream before a forced reconnect replaces the connection and does not subscribe it again', () => {
+    futures.subscribe(ETH, ONE_HOUR);
+    futures.subscribe(BTC, ONE_HOUR);
+    vi.advanceTimersByTime(JUST_BEFORE_THE_FORCING_TICK_MS);
+    futures.unsubscribe(BTC, ONE_HOUR);
+
+    vi.advanceTimersByTime(UNTIL_THE_FORCING_TICK_MS);
+
+    expect(mockCloseAll).toHaveBeenCalledTimes(1);
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockUnsubscribe.mock.invocationCallOrder[0]).toBeLessThan(mockCloseAll.mock.invocationCallOrder[0]!);
+    expect([futuresSubscribeCallsFor(ETH), futuresSubscribeCallsFor(BTC)]).toEqual([2, 1]);
+    expect(futures.getActiveSubscriptions()).toEqual([{ symbol: ETH, interval: ONE_HOUR, clients: 1 }]);
+  });
+
+  it('still runs the health check of the tick when the exchange unsubscribe throws', () => {
+    mockUnsubscribe.mockImplementationOnce(() => {
+      throw new Error('unsubscribe rejected');
+    });
+    futures.subscribe(ETH, ONE_HOUR);
+    futures.subscribe(BTC, ONE_HOUR);
+    vi.advanceTimersByTime(JUST_BEFORE_THE_FORCING_TICK_MS);
+    futures.unsubscribe(BTC, ONE_HOUR);
+
+    vi.advanceTimersByTime(UNTIL_THE_FORCING_TICK_MS);
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockCloseAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restore a degraded stream that was released before the next forced reconnect', () => {
+    futures.subscribe(ETH, ONE_HOUR);
+    futures.subscribe(BTC, ONE_HOUR);
+    vi.advanceTimersByTime(JUST_BEFORE_THE_FORCING_TICK_MS + UNTIL_THE_FORCING_TICK_MS);
+    expect(mockCloseAll).toHaveBeenCalledTimes(1);
+    futures.unsubscribe(BTC, ONE_HOUR);
+    emitStreamHealth.mockClear();
+
+    vi.advanceTimersByTime(UNTIL_THE_SECOND_FORCED_RECONNECT_MS);
+
+    expect(mockCloseAll).toHaveBeenCalledTimes(2);
+    expect([futuresSubscribeCallsFor(ETH), futuresSubscribeCallsFor(BTC)]).toEqual([3, 2]);
+    expect(futures.getActiveSubscriptions()).toEqual([{ symbol: ETH, interval: ONE_HOUR, clients: 1 }]);
+    expect(emitStreamHealth).not.toHaveBeenCalled();
+  });
+
+  it('forgets the released streams of a service that stops', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.unsubscribe(BTC, ONE_HOUR);
+    futures.stop();
+    futures.start();
+
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
+  });
+
+  it('keeps emitting the klines of a released stream until its unsubscribe goes out', () => {
+    futures.subscribe(BTC, ONE_HOUR);
+    futures.unsubscribe(BTC, ONE_HOUR);
+
+    deliverFuturesKline(BTC);
+
+    expect(emitKlineUpdate).toHaveBeenCalledTimes(1);
+    expect(futures.getActiveSubscriptions()).toEqual([]);
   });
 });
 
