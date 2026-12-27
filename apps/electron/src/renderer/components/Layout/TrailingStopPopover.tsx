@@ -6,6 +6,7 @@ import { useToast } from '@renderer/hooks/useToast';
 import { useTrailingStopPlacementStore } from '@renderer/store/trailingStopPlacementStore';
 import { trpc } from '@renderer/utils/trpc';
 import type { TimeInterval } from '@marketmind/types';
+import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import { executionTrails } from '@marketmind/utils';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -101,7 +102,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
           ? parseFloat(symbolConfig.trailingActivationPercentShort)
           : walletConfig?.trailingActivationPercentShort
             ? parseFloat(walletConfig.trailingActivationPercentShort)
-            : 0.8,
+            : TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort,
         trailingDistancePercentLong: symbolConfig.trailingDistancePercentLong
           ? parseFloat(symbolConfig.trailingDistancePercentLong)
           : walletConfig?.trailingDistancePercentLong
@@ -134,7 +135,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
         : 0.9,
       trailingActivationPercentShort: walletConfig?.trailingActivationPercentShort
         ? parseFloat(walletConfig.trailingActivationPercentShort)
-        : 0.8,
+        : TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort,
       trailingDistancePercentLong: walletConfig?.trailingDistancePercentLong
         ? parseFloat(walletConfig.trailingDistancePercentLong)
         : 0.4,
