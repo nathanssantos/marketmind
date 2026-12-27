@@ -382,13 +382,30 @@ describe('resizing the stop and the target after the position size changes', () 
       ]);
     });
 
+    it.each([
+      ['STOP_LOSS', 'STOP_MARKET', 'TAKE_PROFIT_MARKET'],
+      ['TAKE_PROFIT', 'TAKE_PROFIT_MARKET', 'STOP_MARKET'],
+    ] as const)('replaces only the %s order when only that leg is sent again', async (leg, replacedType, keptType) => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      const keptOrders = openOrders(keptType);
+
+      await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL, {}, [leg]);
+
+      const stored = await readExecution(position.execution.id);
+      const [replaced, ...others] = openOrders(replacedType);
+      expect(others).toEqual([]);
+      expect(replaced?.quantity).toBe(SIZE_AFTER_ADD);
+      expect(openOrders(keptType)).toEqual(keptOrders);
+      expect([stored.stopLossAlgoId, stored.takeProfitAlgoId].sort()).toEqual([replaced?.algoId, keptOrders[0]?.algoId].sort());
+    });
+
     it('announces the refusal of the exchange and keeps the order and the price of the row', async () => {
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       const ctx = userStreamContextFor(position.wallet);
       const emitNotification = vi.fn();
       socket.service = { emitNotification };
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
-      const scheduler = createProtectionResizeScheduler((executionId, walletId, symbol, legPrices) => executeDebouncedSlTpUpdate(ctx, executionId, walletId, symbol, legPrices));
+      const scheduler = createProtectionResizeScheduler((executionId, walletId, symbol, legPrices, legs) => executeDebouncedSlTpUpdate(ctx, executionId, walletId, symbol, legPrices, legs));
 
       scheduler.schedule(position.execution.id, position.wallet.id, SYMBOL, { sizeIncreased: true, legPrices: { stopLoss: ADD_STOP } });
       await vi.waitFor(() => expect(emitNotification).toHaveBeenCalled(), { timeout: 5000 });

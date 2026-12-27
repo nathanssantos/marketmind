@@ -1,4 +1,4 @@
-import { resolveTrailingActivationPrice } from '@marketmind/utils';
+import { executionTrails, resolveTrailingActivationPrice } from '@marketmind/utils';
 import type { SymbolTrailingConfig, WalletTrailingConfig } from '@marketmind/utils';
 import type { BackendExecution, TrailingStopLine } from './orderLineTypes';
 
@@ -8,11 +8,18 @@ export interface ResolveTrailingStopLinesParams {
   walletConfig: WalletTrailingConfig | null | undefined;
 }
 
+const beforeTrailingStarted = (symbolConfig: SymbolTrailingConfig | null | undefined): SymbolTrailingConfig | null | undefined =>
+  symbolConfig ? { ...symbolConfig, manualTrailingActivatedLong: false, manualTrailingActivatedShort: false } : symbolConfig;
+
 export const resolveTrailingStopLines = ({ executions, symbolConfig, walletConfig }: ResolveTrailingStopLinesParams): TrailingStopLine[] => {
-  const lines: TrailingStopLine[] = [];
+  const linesAtALevel: TrailingStopLine[] = [];
+  const linesWithoutALevel: TrailingStopLine[] = [];
+  const areConfigsLoaded = symbolConfig !== undefined && walletConfig !== undefined;
+  const configBeforeStart = beforeTrailingStarted(symbolConfig);
 
   for (const execution of executions) {
     if (execution.status !== 'open') continue;
+    if (!executionTrails({ execution, symbolConfig, walletConfig })) continue;
 
     const entryPrice = parseFloat(execution.entryPrice);
     const activationPrice = resolveTrailingActivationPrice({
@@ -23,16 +30,16 @@ export const resolveTrailingStopLines = ({ executions, symbolConfig, walletConfi
         takeProfit: execution.takeProfit ? parseFloat(execution.takeProfit) : null,
         fibonacciProjection: execution.fibonacciProjection ?? null,
       },
-      symbolConfig,
+      symbolConfig: configBeforeStart,
       walletConfig,
     });
-    if (activationPrice === null) continue;
 
-    const isAlreadyDrawn = lines.some(line => line.side === execution.side && line.activationPrice === activationPrice);
-    if (isAlreadyDrawn) continue;
+    const lines = activationPrice === null ? linesWithoutALevel : linesAtALevel;
+    if (lines.some(line => line.side === execution.side && line.activationPrice === activationPrice)) continue;
 
     lines.push({ side: execution.side, entryPrice, activationPrice });
   }
 
-  return lines;
+  if (!areConfigsLoaded) return linesAtALevel;
+  return [...linesAtALevel, ...linesWithoutALevel.filter(({ side }) => !linesAtALevel.some(line => line.side === side))];
 };

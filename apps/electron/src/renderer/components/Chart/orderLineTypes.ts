@@ -96,7 +96,7 @@ export interface PendingSetup {
 export interface TrailingStopLine {
   side: PositionSide;
   entryPrice: number;
-  activationPrice: number;
+  activationPrice: number | null;
 }
 
 export interface GroupedPosition {

@@ -5,6 +5,7 @@ import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { ABSOLUTE_MINIMUM_KLINES, AUTO_TRADING_API, AUTO_TRADING_BATCH } from '../constants';
 import { db } from '../db';
 import { klines } from '../db/schema';
+import { hasCandleClosed } from '../utils/candle-close';
 import { withRetryFetch } from '../utils/retry';
 import { logger, serializeError } from './logger';
 
@@ -73,6 +74,7 @@ export const backfillHistoricalKlines = async (
   while (currentStartTime < finalEndTime) {
     try {
       const url = `${baseUrl}?symbol=${symbol}&interval=${interval}&startTime=${currentStartTime}&limit=${BATCH_SIZE}`;
+      const requestedAt = Date.now();
       const response = await withRetryFetch(url);
 
       if (!response.ok) {
@@ -86,7 +88,7 @@ export const backfillHistoricalKlines = async (
       const lastCandle = candles[candles.length - 1];
       if (!lastCandle) break;
 
-      const klinesData = candles.map((candle) => ({
+      const klinesData = candles.filter((candle) => hasCandleClosed(candle[6], requestedAt)).map((candle) => ({
         symbol,
         interval,
         marketType,
@@ -103,7 +105,7 @@ export const backfillHistoricalKlines = async (
         takerBuyQuoteVolume: candle[10] ?? '0',
       }));
 
-      await db.insert(klines).values(klinesData).onConflictDoNothing();
+      if (klinesData.length > 0) await db.insert(klines).values(klinesData).onConflictDoNothing();
 
       totalInserted += klinesData.length;
       currentStartTime = lastCandle[0] + intervalMs;

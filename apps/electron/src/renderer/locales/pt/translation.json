@@ -529,7 +529,7 @@
       "confluenceScoreChart": "Gráfico de confluência",
       "confluenceScoreChartHelper": "Limites de convicção por lado renderizados no gráfico de net score. A faixa entre eles é sombreada como zona neutra para deixar visualmente óbvio que setups medianos devem ser evitados.",
       "skipMarketConfirm": "Enviar ordens a mercado sem confirmação",
-      "skipMarketConfirmHelper": "A boleta envia ordens a mercado em um clique. Ordens limite e stop continuam pedindo confirmação."
+      "skipMarketConfirmHelper": "O painel Ordem envia ordens a mercado em um clique. Ordens limite e stop continuam pedindo confirmação."
     },
     "tradingSimulator": {
       "title": "Configurações do Simulador de Trading",
@@ -1542,7 +1542,7 @@
             "description": "Nada é enviado nem cancelado na corretora. O Stop Loss e o Take Profit atuais continuam como estão."
           },
           "reenable": {
-            "description": "Você pode reativar em Trailing Stop, na boleta."
+            "description": "Você pode reativar em Trailing Stop, no painel Ordem."
           }
         },
         "submit": "Desativar Trailing Stop"
@@ -2634,8 +2634,6 @@
     "title": "Trailing Stop",
     "useIndividualConfig": "Config individual",
     "useIndividualConfigDescription": "Sobrescrever configurações globais de trailing stop para este símbolo",
-    "useGlobalConfig": "Config global",
-    "useGlobalConfigDescription": "Usando configurações de trailing stop da carteira",
     "activateTrailingLong": "Ativar Trailing LONG",
     "activateTrailingShort": "Ativar Trailing SHORT",
     "trailingStopEnabled": "Trailing Stop ativado para {{symbol}}",

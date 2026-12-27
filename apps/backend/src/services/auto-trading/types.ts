@@ -143,9 +143,16 @@ export interface FilterValidatorConfig {
   volumeFilterConfig?: VolumeFilterConfig;
 }
 
+export interface HtfKlinesRequest {
+  symbol: string;
+  interval: string;
+  marketType: MarketType;
+  exchange: ExchangeId;
+}
+
 export interface FilterValidatorDeps {
   getBtcKlines: (interval: string, marketType: MarketType) => Promise<Kline[]>;
-  getHtfKlines: (symbol: string, htfInterval: string, marketType: MarketType) => Promise<Kline[]>;
+  getHtfKlines: (request: HtfKlinesRequest) => Promise<Kline[]>;
   getCachedFundingRate: (symbol: string) => Promise<number | null>;
 }
 
