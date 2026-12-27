@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { cancelFuturesAlgoOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
+import { cancelFuturesAlgoOrder, cancelFuturesOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { isOrderNotFound } from '../binance-errors';
@@ -310,9 +310,10 @@ export async function handleAlgoOrderUpdate(
       return;
     }
 
-    const orderToCancel = isSLOrder
-      ? (execution.takeProfitAlgoId ?? execution.takeProfitOrderId)
-      : (execution.stopLossAlgoId ?? execution.stopLossOrderId);
+    const oppositeAlgoId = isSLOrder ? execution.takeProfitAlgoId : execution.stopLossAlgoId;
+    const oppositeOrderId = isSLOrder ? execution.takeProfitOrderId : execution.stopLossOrderId;
+    const oppositeIsAlgo = Boolean(oppositeAlgoId);
+    const orderToCancel = oppositeIsAlgo ? oppositeAlgoId : oppositeOrderId;
     const exitReason = isSLOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
 
     logger.info(
@@ -336,12 +337,14 @@ export async function handleAlgoOrderUpdate(
 
         for (let attempt = 1; attempt <= maxRetries && !cancelSuccess; attempt++) {
           try {
-            await cancelFuturesAlgoOrder(apiClient, orderToCancel);
+            if (oppositeIsAlgo) await cancelFuturesAlgoOrder(apiClient, orderToCancel);
+            else await cancelFuturesOrder(apiClient, symbol, orderToCancel);
             cancelSuccess = true;
             logger.info(
               {
                 executionId: execution.id,
                 cancelledAlgoId: orderToCancel,
+                isAlgoOrder: oppositeIsAlgo,
                 reason: isSLOrder ? 'SL triggered, cancelling TP algo' : 'TP triggered, cancelling SL algo',
               },
               '[FuturesUserStream] Opposite algo order cancelled'
