@@ -22,6 +22,7 @@ import { PendingEntryWaits } from './position-sync-pending-entries';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
+import { settleSizeToConfirm } from './user-stream/size-to-confirm';
 import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
@@ -375,6 +376,7 @@ export class PositionSyncService {
 
     try {
       const client = createBinanceFuturesClient(wallet);
+      const readStartedAt = Date.now();
 
       const [dbOpenPositions, exchangePositions] = await Promise.all([
         db
@@ -565,6 +567,7 @@ export class PositionSyncService {
           } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
             await refreshStoredLiquidationPrice(dbPosition, exchangeLiqPrice);
           }
+          await settleSizeToConfirm({ walletId: wallet.id, symbol: dbPosition.symbol, readStartedAt });
         }
       }
 

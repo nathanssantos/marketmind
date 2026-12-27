@@ -1,3 +1,4 @@
+import type { TrackedFill } from './fill-reports';
 import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { type WebsocketClient } from 'binance';
@@ -265,6 +266,8 @@ export interface PositionSyncOptions {
 
 export interface PositionMergeOptions {
   announcedQuantity?: number;
+  trackedFill?: TrackedFill;
+  mayBeCountedAlready?: boolean;
 }
 
 export interface UserStreamContext {
@@ -272,7 +275,7 @@ export interface UserStreamContext {
   getCachedWallet(walletId: string): Promise<Wallet | null>;
   invalidateWalletCache(walletId: string): void;
   withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T>;
-  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string, options?: PositionMergeOptions): Promise<void>;
+  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string, options?: PositionMergeOptions): Promise<boolean>;
   syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
   scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;

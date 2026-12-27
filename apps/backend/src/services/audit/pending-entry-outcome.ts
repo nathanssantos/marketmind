@@ -12,6 +12,12 @@ import type { TradeExecutionRecord } from './audit-types';
 const STATUSES_OF_AN_ENDED_ORDER: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED']);
 const ORDER_TOO_OLD_TO_READ = 'older than';
 
+export const hasEndedWithNothingExecuted = ({ status, executedQty }: { status: unknown; executedQty: unknown }): boolean =>
+  STATUSES_OF_AN_ENDED_ORDER.has(String(status).toUpperCase()) && !(parseFloat(String(executedQty)) > 0);
+
+export const isUnknownToTheExchange = (error: unknown): boolean =>
+  isOrderNotFound(error) || binanceErrorText(error).includes(ORDER_TOO_OLD_TO_READ);
+
 export const canOrderSyncSettlePendingEntry = async ({ client, execution, entryOrderId }: {
   client: USDMClient;
   execution: TradeExecutionRecord;
@@ -34,10 +40,9 @@ export const canOrderSyncSettlePendingEntry = async ({ client, execution, entryO
     const order = isConditionalOrderType(orderType)
       ? await readConditionalOrderOnExchange({ client, walletId, row: { orderId: entryOrderId, symbol, type: orderType } })
       : await guardBinanceCall(() => client.getOrder({ symbol, orderId: Number(entryOrderId) }));
-    const endedWithNothingExecuted = STATUSES_OF_AN_ENDED_ORDER.has(String(order.status).toUpperCase()) && !(parseFloat(String(order.executedQty)) > 0);
-    return !endedWithNothingExecuted;
+    return !hasEndedWithNothingExecuted(order);
   } catch (error) {
-    if (isOrderNotFound(error) || binanceErrorText(error).includes(ORDER_TOO_OLD_TO_READ)) return false;
+    if (isUnknownToTheExchange(error)) return false;
     logger.warn(
       { walletId, symbol, executionId: execution.id, entryOrderId, error: serializeError(error) },
       '[startup-audit] Entry order of a pending execution could not be read — left pending',

@@ -11,8 +11,6 @@ import { WebSocketService } from '../../services/websocket';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
-const WALLET = 'wallet-a';
-const OTHER_WALLET = 'wallet-b';
 const NOTICES_KEPT = 20;
 const MAX_AGE_MS = 1000 * 60 * 60 * 12;
 const PROBE = 'PROBE';
@@ -46,12 +44,19 @@ describe('notices raised while no window listens to the wallet', () => {
   let server: Server;
   let service: WebSocketService;
   let windows: AppWindow[];
+  let walletId: string;
+  let otherWalletId: string;
+  let cookie: string;
 
   beforeAll(setupTestDatabase);
   afterAll(teardownTestDatabase);
 
   beforeEach(async () => {
     await cleanupTables();
+    const { user, session } = await createAuthenticatedUser();
+    walletId = (await createTestWallet({ userId: user.id })).id;
+    otherWalletId = (await createTestWallet({ userId: user.id })).id;
+    cookie = `session=${session.id}`;
     windows = [];
     server = createServer();
     service = new WebSocketService(server);
@@ -72,7 +77,7 @@ describe('notices raised while no window listens to the wallet', () => {
 
   const openWindow = async (): Promise<AppWindow> => {
     const probe = `${PROBE}${windows.length}`;
-    const socket = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/socket.io/?EIO=4&transport=websocket`);
+    const socket = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/socket.io/?EIO=4&transport=websocket`, { headers: { cookie } });
     const received: Array<[string, { title?: string; message?: string }]> = [];
     let isConnected = false;
     let probesAnswered = 0;
@@ -92,8 +97,8 @@ describe('notices raised while no window listens to the wallet', () => {
     const send = (event: string, payload: string): void => socket.send(`${SOCKET_EVENT}${JSON.stringify([event, payload])}`);
     const settled = async (): Promise<void> => {
       const answeredBefore = probesAnswered;
-      const room = ROOMS.scalpingSignals(`${probe}-${answeredBefore}`);
-      send('subscribe:scalpingSignals', `${probe}-${answeredBefore}`);
+      const room = ROOMS.scalpingMetrics(`${probe}-${answeredBefore}`);
+      send('subscribe:scalpingMetrics', `${probe}-${answeredBefore}`);
       await until(() => service.getIO().sockets.adapter.rooms.has(room));
       service.getIO().to(room).emit('bookTicker:update', {} as never);
       await until(() => probesAnswered > answeredBefore);
@@ -101,13 +106,15 @@ describe('notices raised while no window listens to the wallet', () => {
     const join = async (event: string, walletId: string): Promise<void> => {
       send(event, walletId);
       await settled();
-      await Promise.all(deliveries());
+      await Promise.all(resultsOf('canJoin'));
+      await settled();
+      await Promise.all(resultsOf('deliverKeptNotices'));
       await settled();
     };
 
     const window: AppWindow = {
-      joinWallet: (walletId = WALLET) => join('subscribe:wallet', walletId),
-      joinPositions: (walletId = WALLET) => join('subscribe:positions', walletId),
+      joinWallet: (joined = walletId) => join('subscribe:wallet', joined),
+      joinPositions: (joined = walletId) => join('subscribe:positions', joined),
       titles: () => received.map(([, payload]) => payload.title ?? payload.message ?? ''),
       events: () => received.map(([event]) => event),
       settled,
@@ -122,13 +129,14 @@ describe('notices raised while no window listens to the wallet', () => {
     return window;
   };
 
-  const deliveries = (): Array<Promise<void>> => {
-    const delivery = service as unknown as { deliverKeptNotices?: { mock?: { results: Array<{ value: Promise<void> }> } } };
-    return (delivery.deliverKeptNotices?.mock?.results ?? []).map(({ value }) => value);
+  const resultsOf = (method: 'canJoin' | 'deliverKeptNotices'): Array<Promise<unknown>> => {
+    const spied = service as unknown as Record<string, { mock: { results: Array<{ value: Promise<unknown> }> } }>;
+    return (spied[method]?.mock.results ?? []).map(({ value }) => value);
   };
 
   beforeEach(() => {
-    if ('deliverKeptNotices' in service) vi.spyOn(service, 'deliverKeptNotices');
+    vi.spyOn(service, 'deliverKeptNotices');
+    vi.spyOn(service as unknown as { canJoin: () => Promise<boolean> }, 'canJoin');
   });
 
   const openExecution = async () => {
@@ -142,8 +150,8 @@ describe('notices raised while no window listens to the wallet', () => {
   };
 
   it('arrive once, oldest first, when a window joins', async () => {
-    service.emitNotification(WALLET, warning('first'));
-    service.emitNotification(WALLET, { ...warning('second'), type: 'error' });
+    service.emitNotification(walletId, warning('first'));
+    service.emitNotification(walletId, { ...warning('second'), type: 'error' });
     const window = await openWindow();
 
     await window.joinWallet();
@@ -153,9 +161,9 @@ describe('notices raised while no window listens to the wallet', () => {
   });
 
   it('are not kept when they only report success or information', async () => {
-    service.emitNotification(WALLET, { ...warning('success'), type: 'success' });
-    service.emitNotification(WALLET, { ...warning('info'), type: 'info' });
-    service.emitTradeNotification(WALLET, tradeNotice({ urgency: 'normal' }));
+    service.emitNotification(walletId, { ...warning('success'), type: 'success' });
+    service.emitNotification(walletId, { ...warning('info'), type: 'info' });
+    service.emitTradeNotification(walletId, tradeNotice({ urgency: 'normal' }));
     const window = await openWindow();
 
     await window.joinWallet();
@@ -166,7 +174,7 @@ describe('notices raised while no window listens to the wallet', () => {
 
   it('go to one of two windows that join together, and to it alone', async () => {
     const execution = await openExecution();
-    service.emitRiskAlert(WALLET, alert({ message: 'kept', positionId: execution.id }));
+    service.emitRiskAlert(walletId, alert({ message: 'kept', positionId: execution.id }));
     const [first, second] = [await openWindow(), await openWindow()];
 
     await Promise.all([first.joinWallet(), second.joinWallet()]);
@@ -177,7 +185,7 @@ describe('notices raised while no window listens to the wallet', () => {
   it('are not kept while a window is open, not even for one that joins later', async () => {
     const first = await openWindow();
     await first.joinWallet();
-    service.emitNotification(WALLET, warning('live'));
+    service.emitNotification(walletId, warning('live'));
     await first.settled();
     const second = await openWindow();
 
@@ -191,7 +199,7 @@ describe('notices raised while no window listens to the wallet', () => {
     await first.joinWallet();
     await first.close();
     await until(() => service.getActiveRooms('wallet:').length === 0);
-    service.emitNotification(WALLET, warning('after the window closed'));
+    service.emitNotification(walletId, warning('after the window closed'));
     const second = await openWindow();
 
     await second.joinWallet();
@@ -200,8 +208,8 @@ describe('notices raised while no window listens to the wallet', () => {
   });
 
   it('wait for the room they were sent to', async () => {
-    service.emitNotification(WALLET, warning('wallet room'));
-    service.emitTradeNotification(WALLET, tradeNotice({ title: 'positions room' }));
+    service.emitNotification(walletId, warning('wallet room'));
+    service.emitTradeNotification(walletId, tradeNotice({ title: 'positions room' }));
     const window = await openWindow();
 
     await window.joinWallet();
@@ -212,9 +220,9 @@ describe('notices raised while no window listens to the wallet', () => {
   });
 
   it('never reach a window of another wallet', async () => {
-    service.emitNotification(WALLET, warning('of wallet a'));
+    service.emitNotification(walletId, warning('of wallet a'));
     const other = await openWindow();
-    await other.joinWallet(OTHER_WALLET);
+    await other.joinWallet(otherWalletId);
     expect(other.titles()).toEqual([]);
 
     const own = await openWindow();
@@ -224,20 +232,20 @@ describe('notices raised while no window listens to the wallet', () => {
 
   it('are limited per wallet, and the oldest that is not critical goes first', async () => {
     const warnings = Array.from({ length: NOTICES_KEPT }, (_, index) => `warning ${index}`);
-    service.emitNotification(OTHER_WALLET, warning('of wallet b'));
-    service.emitRiskAlert(WALLET, alert({ message: 'critical, the oldest of all' }));
-    for (const title of warnings) service.emitNotification(WALLET, warning(title));
+    service.emitNotification(otherWalletId, warning('of wallet b'));
+    service.emitRiskAlert(walletId, alert({ message: 'critical, the oldest of all' }));
+    for (const title of warnings) service.emitNotification(walletId, warning(title));
     const window = await openWindow();
 
     await window.joinWallet();
-    await window.joinWallet(OTHER_WALLET);
+    await window.joinWallet(otherWalletId);
 
     expect(window.titles()).toEqual(['critical, the oldest of all', ...warnings.slice(1), 'of wallet b']);
   });
 
   it('give up the oldest one when all of them are critical', async () => {
     const criticals = Array.from({ length: NOTICES_KEPT + 1 }, (_, index) => `critical ${index}`);
-    for (const message of criticals) service.emitRiskAlert(WALLET, alert({ message }));
+    for (const message of criticals) service.emitRiskAlert(walletId, alert({ message }));
     const window = await openWindow();
 
     await window.joinWallet();
@@ -247,9 +255,9 @@ describe('notices raised while no window listens to the wallet', () => {
 
   it('are dropped once they reach the age limit', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    service.emitNotification(WALLET, warning('old'));
+    service.emitNotification(walletId, warning('old'));
     vi.setSystemTime(Date.now() + 1);
-    service.emitNotification(WALLET, warning('recent'));
+    service.emitNotification(walletId, warning('recent'));
     vi.setSystemTime(Date.now() + MAX_AGE_MS - 1);
     const window = await openWindow();
 
@@ -260,10 +268,10 @@ describe('notices raised while no window listens to the wallet', () => {
 
   it('are dropped when the execution they name was closed meanwhile, and kept when it is open or has no row', async () => {
     const [stillOpen, closed] = [await openExecution(), await openExecution()];
-    service.emitRiskAlert(WALLET, alert({ message: 'of an open one', positionId: stillOpen.id }));
-    service.emitRiskAlert(WALLET, alert({ message: 'of a closed one', positionId: closed.id }));
-    service.emitRiskAlert(WALLET, alert({ type: 'UNKNOWN_POSITION', level: 'warning', message: 'of a closed one, named in data', data: { executionId: closed.id } }));
-    service.emitRiskAlert(WALLET, alert({ message: 'of one without a row', positionId: 'no-row' }));
+    service.emitRiskAlert(walletId, alert({ message: 'of an open one', positionId: stillOpen.id }));
+    service.emitRiskAlert(walletId, alert({ message: 'of a closed one', positionId: closed.id }));
+    service.emitRiskAlert(walletId, alert({ type: 'UNKNOWN_POSITION', level: 'warning', message: 'of a closed one, named in data', data: { executionId: closed.id } }));
+    service.emitRiskAlert(walletId, alert({ message: 'of one without a row', positionId: 'no-row' }));
     await closeExecution(closed.id);
     const window = await openWindow();
 
@@ -275,7 +283,7 @@ describe('notices raised while no window listens to the wallet', () => {
   it('still tell that a position closed at a loss', async () => {
     const execution = await openExecution();
     await closeExecution(execution.id);
-    service.emitTradeNotification(WALLET, tradeNotice({ title: 'closed at a loss' }, execution.id));
+    service.emitTradeNotification(walletId, tradeNotice({ title: 'closed at a loss' }, execution.id));
     const window = await openWindow();
 
     await window.joinPositions();
@@ -291,7 +299,7 @@ describe('notices raised while no window listens to the wallet', () => {
     alert({ type: 'MAX_DRAWDOWN', level: 'critical' }),
     alert({ type: 'TRAILING_ACTIVATED', level: 'info' }),
   ])('leave out $type of level $level, which is raised again or only informs', async (raised) => {
-    service.emitRiskAlert(WALLET, raised);
+    service.emitRiskAlert(walletId, raised);
     const window = await openWindow();
 
     await window.joinWallet();
@@ -305,7 +313,7 @@ describe('notices raised while no window listens to the wallet', () => {
     alert({ type: 'UNPROTECTED_POSITION', level: 'critical' }),
     alert({ type: 'UNKNOWN_POSITION', level: 'warning' }),
   ])('include $type of level $level, which is raised once', async (raised) => {
-    service.emitRiskAlert(WALLET, raised);
+    service.emitRiskAlert(walletId, raised);
     const window = await openWindow();
 
     await window.joinWallet();
@@ -315,9 +323,9 @@ describe('notices raised while no window listens to the wallet', () => {
 
   it('wait for the next window when the one that joined left before they could be sent', async () => {
     const execution = await openExecution();
-    service.emitRiskAlert(WALLET, alert({ message: 'kept', positionId: execution.id }));
+    service.emitRiskAlert(walletId, alert({ message: 'kept', positionId: execution.id }));
     const leftAlready = { connected: false, emit: vi.fn() };
-    await service.deliverKeptNotices(WALLET, ROOMS.wallet(WALLET), leftAlready as never);
+    await service.deliverKeptNotices(walletId, ROOMS.wallet(walletId), leftAlready as never);
     const window = await openWindow();
 
     await window.joinWallet();

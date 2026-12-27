@@ -1,12 +1,13 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { cancelAllProtectionOrders } from '../protection-orders';
-import { clearProtectionOrderIds } from '../execution-manager';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
+import { withWriteLock } from '../write-op-mutex';
+import { openPendingEntryOfFilledAlgoOrder } from '../order-sync-conditional-orders';
 import { applyTransferDelta } from '../wallet-balance';
 import { isTransferReason } from '../../constants/income-types';
 
@@ -453,10 +454,9 @@ export async function handleConditionalOrderReject(
     if (holder) {
       const { execution, field } = holder;
       announceRefusedLeg({ walletId, execution, field, orderId, reason });
-      await clearProtectionOrderIds(execution.id, field);
       logger.error(
-        { executionId: execution.id, symbol, orderId, reason, clearedField: field },
-        '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED - IDs cleared'
+        { executionId: execution.id, symbol, orderId, reason, field },
+        '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED'
       );
       return;
     }
@@ -470,6 +470,19 @@ export async function handleConditionalOrderReject(
     );
   }
 }
+
+const cancelEntryStillHoldingItsOrder = ({ id, entryOrderId }: typeof tradeExecutions.$inferSelect): Promise<Array<{ id: string }>> =>
+  db
+    .update(tradeExecutions)
+    .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
+    .where(
+      and(
+        eq(tradeExecutions.id, id),
+        eq(tradeExecutions.status, 'pending'),
+        entryOrderId ? eq(tradeExecutions.entryOrderId, entryOrderId) : isNull(tradeExecutions.entryOrderId)
+      )
+    )
+    .returning({ id: tradeExecutions.id });
 
 export async function cancelPendingEntryOrders(
   ctx: UserStreamContext,
@@ -511,8 +524,9 @@ export async function cancelPendingEntryOrders(
       if (apiClient && pending.entryOrderId) {
         const entryOrderType = pending.entryOrderType;
         const isAlgoEntry = entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
-        const orderWasCancelled = await cancelPendingEntryOrder({ apiClient, walletId, symbol, orderId: pending.entryOrderId, isConditional: isAlgoEntry });
-        if (!orderWasCancelled) {
+        const cancel = await cancelPendingEntryOrder({ apiClient, walletId, symbol, orderId: pending.entryOrderId, isConditional: isAlgoEntry });
+        if (cancel.outcome === 'ALREADY_TRIGGERED' && cancel.fill && await openPendingEntryOfFilledAlgoOrder(cancel.fill)) continue;
+        if (cancel.outcome !== 'CANCELLED') {
           logger.warn(
             { walletId, symbol, executionId: pending.id, entryOrderId: pending.entryOrderId, closedExecutionId },
             '[FuturesUserStream] Pending entry order not cancelled - execution left pending'
@@ -529,13 +543,17 @@ export async function cancelPendingEntryOrders(
         }
       }
 
-      const cancelledEntries = await db
-        .update(tradeExecutions)
-        .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-        .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
-        .returning({ id: tradeExecutions.id });
+      if (!pending.entryOrderId) {
+        logger.warn({ walletId, symbol, executionId: pending.id, closedExecutionId }, '[FuturesUserStream] Pending entry of a live wallet had no order id when the position closed');
+      }
+      const cancelledEntries = pending.entryOrderId
+        ? await cancelEntryStillHoldingItsOrder(pending)
+        : await withWriteLock(walletId, symbol, () => cancelEntryStillHoldingItsOrder(pending));
       if (cancelledEntries.length === 0) {
-        logger.warn({ walletId, symbol, executionId: pending.id, closedExecutionId }, '[FuturesUserStream] Entry is no longer pending - left as it is');
+        logger.warn(
+          { walletId, symbol, executionId: pending.id, entryOrderId: pending.entryOrderId, closedExecutionId },
+          '[FuturesUserStream] Entry is no longer pending with the same order - left as it is'
+        );
         continue;
       }
 

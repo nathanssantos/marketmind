@@ -1,5 +1,5 @@
 import { Flex, Group, Stack } from '@chakra-ui/react';
-import { Button, Callout, ConfirmationDialog, EmptyState, IconButton, Select } from '@renderer/components/ui';
+import { Button, Callout, EmptyState, IconButton, Select } from '@renderer/components/ui';
 import { Field as ChakraField } from '@chakra-ui/react/field';
 import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
@@ -9,20 +9,20 @@ import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { useUIStore, type OrdersFilterOption, type OrdersSortOption } from '@renderer/store/uiStore';
 import { getOrderId } from '@shared/utils';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useToast } from '@renderer/hooks/useToast';
 import { BsGrid, BsTable } from 'react-icons/bs';
 import { useShallow } from 'zustand/react/shallow';
-import { entriesClosedTogether } from './entriesClosedTogether';
+import { CloseTradeDialog } from './CloseTradeDialog';
 import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import { OrderCard } from './OrderCard';
+import { TRADE_ROW_ORDER_ID } from './orderHelpers';
 import { OrdersTableContent } from './OrdersTableContent';
+import { useOrderRowActions } from './useOrderRowActions';
 
 const OrdersListComponent = () => {
   if (perfMonitor.isEnabled()) perfMonitor.recordComponentRender('OrdersList');
   const { t } = useTranslation();
-  const { success: toastSuccess, error: toastError } = useToast();
   const globalActions = useGlobalActionsOptional();
 
   const { activeWallet: rawActiveWallet, wallets: backendWallets } = useActiveWallet();
@@ -32,7 +32,6 @@ const OrdersListComponent = () => {
     tradeExecutions,
     cancelOrder: cancelBackendOrder,
     closeExecution,
-    cancelExecution,
   } = useBackendTrading(activeWalletId ?? '', undefined, 'FUTURES', { skipPrices: true });
 
   const orders: Order[] = useMemo(() => {
@@ -64,7 +63,7 @@ const OrdersListComponent = () => {
 
     const ordersFromExecutions = tradeExecutions.map((e): Order => ({
       symbol: e.symbol,
-      orderId: '0',
+      orderId: TRADE_ROW_ORDER_ID,
       orderListId: '0',
       clientOrderId: e.id,
       price: e.entryPrice,
@@ -135,52 +134,13 @@ const OrdersListComponent = () => {
     permissions: ['SPOT'],
   }));
 
-  const cancelOrder = useCallback(async (id: string) => {
-    const order = orders.find(o => o.id === id);
-    if (!order || !activeWalletId) return;
-    try {
-      if (order.isAutoTrade) {
-        await cancelExecution(id);
-      } else {
-        await cancelBackendOrder({
-          walletId: activeWalletId,
-          symbol: order.symbol,
-          orderId: order.orderId || '0',
-        });
-      }
-      toastSuccess(t('trading.order.cancelSuccess'));
-    } catch (error) {
-      toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
-    }
-  }, [orders, activeWalletId, cancelExecution, cancelBackendOrder, toastSuccess, toastError, t]);
-
-  const closeOrder = useCallback(async (id: string, price: number) => {
-    const order = orders.find(o => o.id === id);
-    if (!order?.isAutoTrade) return;
-    try {
-      await closeExecution(id, price.toString());
-    } catch (error) {
-      toastError(t('trading.order.closeFailed'), error instanceof Error ? error.message : undefined);
-    }
-  }, [orders, closeExecution, toastError, t]);
-
-  const [closeRequest, setCloseRequest] = useState<{ id: string; symbol: string; price: number } | null>(null);
-  const entriesInRequest = entriesClosedTogether(tradeExecutions, closeRequest?.id ?? null, rawActiveWallet).length;
-
-  const requestClose = (id: string, price: number): void => {
-    const entries = entriesClosedTogether(tradeExecutions, id, rawActiveWallet);
-    if (entries.length > 1) {
-      setCloseRequest({ id, symbol: entries[0]!.symbol, price });
-      return;
-    }
-    void closeOrder(id, price);
-  };
-
-  const confirmClose = (): void => {
-    if (!closeRequest) return;
-    setCloseRequest(null);
-    void closeOrder(closeRequest.id, closeRequest.price);
-  };
+  const { cancelOrder, requestClose, closeDialog } = useOrderRowActions({
+    orders,
+    tradeExecutions,
+    wallet: rawActiveWallet,
+    sendCancel: cancelBackendOrder,
+    sendClose: closeExecution,
+  });
 
   const {
     filterStatus,
@@ -288,7 +248,7 @@ const OrdersListComponent = () => {
             <OrdersTableContent
               orders={filteredOrders}
               currency={activeWallet.currency}
-              onCancel={(id) => { void cancelOrder(id); }}
+              onCancel={cancelOrder}
               onClose={requestClose}
               onNavigateToSymbol={globalActions?.navigateToSymbol}
             />
@@ -299,7 +259,7 @@ const OrdersListComponent = () => {
                   key={getOrderId(order)}
                   order={order}
                   currency={activeWallet.currency}
-                  onCancel={(id) => { void cancelOrder(id); }}
+                  onCancel={cancelOrder}
                   onClose={requestClose}
                   onNavigateToSymbol={globalActions?.navigateToSymbol}
                 />
@@ -308,17 +268,7 @@ const OrdersListComponent = () => {
           )}
         </>
       )}
-      <ConfirmationDialog
-        isOpen={!!closeRequest}
-        onClose={() => setCloseRequest(null)}
-        onConfirm={confirmClose}
-        title={t('trading.dialogs.chartClose.title')}
-        description={closeRequest && entriesInRequest > 1
-          ? t('trading.dialogs.chartClose.allEntries', { count: entriesInRequest, symbol: closeRequest.symbol })
-          : undefined}
-        confirmLabel={t('trading.dialogs.chartClose.submit')}
-        isDestructive
-      />
+      <CloseTradeDialog {...closeDialog} />
     </Stack>
   );
 };

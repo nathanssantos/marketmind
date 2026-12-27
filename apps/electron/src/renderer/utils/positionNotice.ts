@@ -4,19 +4,22 @@ const NOTICE_KINDS = ['entry-protection', 'liquidation', 'stop-refused', 'target
 
 type NoticeKind = (typeof NOTICE_KINDS)[number];
 
-interface PositionNotice {
-  kind: NoticeKind;
-  positionId: string | undefined;
+interface Notice {
   title: string;
   description: string;
   symbol?: string;
+}
+
+interface PositionNotice extends Notice {
+  kind: NoticeKind;
+  positionId: string | undefined;
 }
 
 const linesByNotice = new Map<string, string[]>();
 
 const noticeId = (kind: NoticeKind, positionId: string): string => `${kind}:${positionId}`;
 
-const showUntilClosed = ({ title, description, symbol }: PositionNotice, id?: string): void => {
+const showUntilClosed = ({ title, description, symbol }: Notice, id?: string): void => {
   toaster.create({
     ...(id ? { id } : {}),
     type: 'error',
@@ -27,7 +30,7 @@ const showUntilClosed = ({ title, description, symbol }: PositionNotice, id?: st
   });
 };
 
-const showInFront = (notice: PositionNotice, id: string): void => {
+export const showInFront = (notice: Notice, id: string): void => {
   if (toaster.isVisible(id)) toaster.remove(id);
   showUntilClosed(notice, id);
 };

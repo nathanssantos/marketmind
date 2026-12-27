@@ -2,7 +2,7 @@ import type { PositionSide, StreamReconnectedPayload } from '@marketmind/types';
 import type { USDMClient} from 'binance';
 import { WebsocketClient } from 'binance';
 import type { WsKey } from 'binance/lib/util/websockets/websocket-util';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { db } from '../db';
 import { tradeExecutions, wallets, type Wallet } from '../db/schema';
 import { silentWsLogger } from './binance-client';
@@ -11,6 +11,9 @@ import { createBinanceFuturesClient, isPaperWallet, getWalletType, getPosition }
 import { decryptApiKey } from './encryption';
 import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from './logger';
+import { withinReadLimit } from './bounded-exchange-call';
+import { mergeSizes, type PositionSize } from './user-stream/merged-size';
+import { cancelSizesToConfirm, confirmSizeLater } from './user-stream/size-to-confirm';
 import { positionSyncService } from './position-sync';
 import { getWebSocketService } from './websocket';
 import type {
@@ -71,6 +74,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private pyramidActive = new Set<string>();
   private protectionResizeScheduler = createProtectionResizeScheduler(
     (...resize) => this.resizeProtection(...resize),
+    (executionId) => waitForEntryPlacement(executionId),
   );
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
@@ -146,6 +150,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
   shutdown(): void {
     this.protectionResizeScheduler.cancelAll();
+    cancelSizesToConfirm();
     this.pyramidQueues.clear();
     this.pyramidActive.clear();
     this.walletCache.clear();
@@ -156,7 +161,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   }
 
   private async resizeProtection(...[executionId, walletId, symbol, legPrices, legs]: Parameters<ProtectionResizeRun>): ReturnType<ProtectionResizeRun> {
-    await waitForEntryPlacement(executionId);
     return this.withPyramidLock(walletId, symbol, async () => {
       const refusals = await linkProtectionLeftUnlinked(this, executionId);
       if (refusals.length > 0) return { executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'REFUSED', refusals };
@@ -172,10 +176,10 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     addedPrice: number,
     deleteExecId?: string,
     logContext?: string,
-    { announcedQuantity = addedQty }: PositionMergeOptions = {}
-  ): Promise<void> {
+    { announcedQuantity = addedQty, trackedFill, mayBeCountedAlready = false }: PositionMergeOptions = {}
+  ): Promise<boolean> {
     const [freshExec] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingExecId)).limit(1);
-    if (!freshExec) return;
+    if (!freshExec) return false;
 
     // ⚠️ Authoritative qty / entryPrice come from the exchange — NOT from
     // additive math (`existingQty + addedQty`). The three WS events of a
@@ -191,49 +195,85 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     // and places a SL sized for the bogus 0.441 — concretely observed
     // 2026-05-14 04:26 BTCUSDT, algoId 4000001309952396 q=0.441 vs
     // exchange position 0.331). Trust Binance.
-    let exchangeQty: number | null = null;
-    let exchangeEntryPrice: number | null = null;
+    let onTheExchange: PositionSize | null = null;
     let pyramidLiquidationPrice: string | undefined;
     const pyramidConn = this.connections.get(walletId);
     if (pyramidConn) {
       try {
-        const pos = await getPosition(pyramidConn.apiClient, symbol);
+        const pos = await withinReadLimit(getPosition(pyramidConn.apiClient, symbol));
         if (pos) {
           const lp = parseFloat(pos.liquidationPrice);
           if (Number.isFinite(lp)) pyramidLiquidationPrice = lp.toString();
-          const exQty = Math.abs(parseFloat(pos.positionAmt || '0'));
-          const exEp = parseFloat(pos.entryPrice || '0');
-          if (exQty > 0 && exEp > 0) {
-            exchangeQty = exQty;
-            exchangeEntryPrice = exEp;
-          }
+          const quantity = Math.abs(parseFloat(pos.positionAmt || '0'));
+          const entryPrice = parseFloat(pos.entryPrice || '0');
+          if (quantity > 0 && entryPrice > 0) onTheExchange = { quantity, entryPrice };
         }
-      } catch { /* best-effort — fall back to additive math below */ }
+      } catch (error) {
+        logger.warn({ executionId: freshExec.id, symbol, error: serializeError(error) }, '[FuturesUserStream] Position not read during a merge');
+      }
     }
 
-    const existingQty = parseFloat(freshExec.quantity);
-    const existingPrice = parseFloat(freshExec.entryPrice);
-    const fallbackQty = existingQty + addedQty;
-    const fallbackPrice = existingPrice > 0 && fallbackQty > 0
-      ? ((existingQty * existingPrice) + (addedQty * addedPrice)) / fallbackQty
-      : addedPrice;
+    const merged = await db.transaction(async (transaction) => {
+      const [current] = await transaction.select().from(tradeExecutions).where(eq(tradeExecutions.id, freshExec.id)).for('update');
+      if (current?.status !== 'open') return null;
 
-    const newQty = exchangeQty ?? fallbackQty;
-    const newAvgPrice = exchangeEntryPrice ?? fallbackPrice;
+      if (deleteExecId) {
+        const deleted = await transaction
+          .delete(tradeExecutions)
+          .where(and(eq(tradeExecutions.id, deleteExecId), eq(tradeExecutions.status, 'pending')))
+          .returning({ id: tradeExecutions.id });
+        if (deleted.length === 0) return null;
+      }
 
-    await db.update(tradeExecutions).set({
-      entryPrice: newAvgPrice.toString(),
-      quantity: newQty.toString(),
-      ...(pyramidLiquidationPrice === undefined ? {} : { liquidationPrice: pyramidLiquidationPrice }),
-      updatedAt: new Date(),
-    }).where(eq(tradeExecutions.id, freshExec.id));
+      const otherEntries = await transaction.select({ id: tradeExecutions.id }).from(tradeExecutions).where(
+        and(
+          eq(tradeExecutions.walletId, walletId),
+          eq(tradeExecutions.symbol, symbol),
+          eq(tradeExecutions.side, current.side),
+          eq(tradeExecutions.status, 'open'),
+          eq(tradeExecutions.marketType, 'FUTURES'),
+          ne(tradeExecutions.id, current.id),
+        )
+      );
+      const storedQuantity = parseFloat(current.quantity);
+      const size = mergeSizes({
+        stored: { quantity: storedQuantity, entryPrice: parseFloat(current.entryPrice) },
+        added: { quantity: addedQty, entryPrice: addedPrice },
+        onTheExchange,
+        isTheOnlyEntry: otherEntries.length === 0,
+        trackedFill,
+        mayBeCountedAlready,
+      });
+      await transaction.update(tradeExecutions).set({
+        entryPrice: size.entryPrice.toString(),
+        quantity: size.quantity.toString(),
+        ...(pyramidLiquidationPrice === undefined ? {} : { liquidationPrice: pyramidLiquidationPrice }),
+        updatedAt: new Date(),
+      }).where(eq(tradeExecutions.id, current.id));
+      return { ...size, storedQuantity };
+    });
+    if (!merged) {
+      logger.warn({ executionId: freshExec.id, symbol, deleteExecId }, '[FuturesUserStream] Entry no longer pending or position no longer open - not merged');
+      return false;
+    }
 
-    if (deleteExecId) {
-      await db.delete(tradeExecutions).where(eq(tradeExecutions.id, deleteExecId));
+    const { quantity: newQty, entryPrice: newAvgPrice, isConfirmed, storedQuantity } = merged;
+    if (!isConfirmed) {
+      confirmSizeLater({
+        ctx: this,
+        walletId,
+        symbol,
+        executionId: freshExec.id,
+        storedQuantity,
+        addedQuantity: addedQty,
+        addedPrice,
+        announcedQuantity,
+        trackedFill,
+      });
     }
 
     const hasProtection = freshExec.stopLoss ?? freshExec.takeProfit;
-    if (hasProtection) this.scheduleDebouncedSlTpUpdate(freshExec.id, walletId, symbol, { sizeIncreased: true });
+    if (hasProtection && isConfirmed) this.scheduleDebouncedSlTpUpdate(freshExec.id, walletId, symbol, { sizeIncreased: true });
 
     const wsService = getWebSocketService();
     if (wsService) {
@@ -250,7 +290,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       // v1.6 Track F.4 — pyramid toast. User just added to an existing
       // position; explicit feedback so they don't mistake it for a
       // separate fill.
-      if (announcedQuantity > 0) {
+      if (announcedQuantity > 0 && isConfirmed) {
         emitPositionPyramidedToast(wsService, walletId, {
           executionId: freshExec.id,
           symbol,
@@ -263,7 +303,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }
     }
 
-    logger.info({ executionId: freshExec.id, symbol, newAvgPrice, newQty, deleteExecId }, `[FuturesUserStream] ${logContext ?? 'Pyramided into existing position'} + emitted WS`);
+    logger.info({ executionId: freshExec.id, symbol, newAvgPrice, newQty, deleteExecId, isConfirmed }, `[FuturesUserStream] ${logContext ?? 'Pyramided into existing position'} + emitted WS`);
+    return true;
   }
 
   async syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options: PositionSyncOptions = {}): Promise<boolean> {
@@ -271,7 +312,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     if (!connection) return false;
 
     try {
-      const exchangePos = await getPosition(connection.apiClient, symbol);
+      const exchangePos = await withinReadLimit(getPosition(connection.apiClient, symbol));
       if (!exchangePos) return false;
 
       const exchangeQty = Math.abs(parseFloat(exchangePos.positionAmt));

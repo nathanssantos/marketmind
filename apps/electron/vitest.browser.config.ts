@@ -1,22 +1,20 @@
 import react from '@vitejs/plugin-react';
 import { playwright } from '@vitest/browser-playwright';
+import { availableParallelism } from 'os';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 
+const WORKER_CAP = 2;
+const maxWorkers = Math.max(1, Math.min(WORKER_CAP, availableParallelism() - 1));
+
 export default defineConfig({
   plugins: [react()],
-  poolOptions: {
-    threads: {
-      singleThread: false,
-      maxThreads: 2,
-      minThreads: 1,
-    },
-  },
   test: {
     globals: true,
     include: ['**/*.browser.test.{ts,tsx}'],
     setupFiles: './src/tests/setup.browser.ts',
     pool: 'threads',
+    maxWorkers,
     isolate: true,
     browser: {
       enabled: true,

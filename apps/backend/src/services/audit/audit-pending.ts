@@ -1,11 +1,49 @@
 import type { PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
-import { orders, tradeExecutions } from '../../db/schema';
+import { orders, tradeExecutions, type TradeExecution } from '../../db/schema';
 import { logger } from '../logger';
+import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId, PENDING_GRACE_PERIOD_MS } from './audit-types';
 import { canOrderSyncSettlePendingEntry } from './pending-entry-outcome';
+
+interface OpenEntryOrder {
+  clientOrderId: string;
+  symbol: string;
+  side: PositionSide;
+  type: string;
+  price: string | undefined;
+  quantity: string;
+}
+
+const isSameNumber = (first: string | null | undefined, second: string | null | undefined): boolean =>
+  parseFloat(first ?? '') === parseFloat(second ?? '');
+
+const findEntryThatLostItsOrder = (pendingEntries: ReadonlyArray<TradeExecution>, order: OpenEntryOrder): TradeExecution | null => {
+  if (!isFuturesClientOrderIdIssuedByTheApp(order.clientOrderId)) return null;
+  const candidates = pendingEntries.filter((entry) =>
+    entry.entryOrderId === null
+    && entry.symbol === order.symbol
+    && entry.side === order.side
+    && entry.entryOrderType === order.type
+    && isSameNumber(entry.entryPrice, order.price)
+    && isSameNumber(entry.quantity, order.quantity));
+  return candidates.length === 1 ? candidates[0]! : null;
+};
+
+const giveOrderBackToEntry = async (entry: TradeExecution, orderId: string): Promise<void> => {
+  if (!entry.stopLoss && !entry.takeProfit) {
+    logger.warn(
+      { walletId: entry.walletId, symbol: entry.symbol, executionId: entry.id, orderId },
+      `[startup-audit] The entry of ${entry.symbol} got its order back, but its stop and target, if it had any, were not recovered`
+    );
+  }
+  await db
+    .update(tradeExecutions)
+    .set({ entryOrderId: orderId, updatedAt: new Date() })
+    .where(and(eq(tradeExecutions.id, entry.id), eq(tradeExecutions.status, 'pending'), isNull(tradeExecutions.entryOrderId)));
+};
 
 export async function auditPending(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, dbPendingExecutions, openOrderIds, openAlgoOrderIds, openAlgoOrders, linkedAlgoIds } = ctx;
@@ -44,6 +82,7 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
     }
   }
 
+  let entriesWithoutOrder = dbPendingExecutions.filter((entry) => entry.entryOrderId === null);
   const pendingEntryOrderIds = new Set(
     dbPendingExecutions.map((e) => e.entryOrderId).filter(Boolean) as string[]
   );
@@ -69,11 +108,16 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
     if (existingPending) continue;
 
     const side: PositionSide = openOrder.side === 'BUY' ? 'LONG' : 'SHORT';
-    const executionId = generateExecutionId();
+    const entryThatLostItsOrder = findEntryThatLostItsOrder(entriesWithoutOrder, {
+      clientOrderId: openOrder.clientOrderId, symbol: openOrder.symbol, side, type: openOrder.type, price: openOrder.price, quantity: openOrder.origQty,
+    });
+    const executionId = entryThatLostItsOrder?.id ?? generateExecutionId();
 
     logger.info(
       { walletId: wallet.id, symbol: openOrder.symbol, orderId: openOrder.orderId, side, executionId },
-      '[startup-audit] Open LIMIT entry order has no pending execution — creating'
+      entryThatLostItsOrder
+        ? '[startup-audit] Open entry order given back to the pending execution that lost it'
+        : '[startup-audit] Open LIMIT entry order has no pending execution — creating'
     );
 
     if (!dryRun) {
@@ -100,7 +144,16 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
           updateTime: openOrder.updateTime,
           marketType: 'FUTURES',
           reduceOnly: openOrder.reduceOnly,
+          stopLossIntent: entryThatLostItsOrder?.stopLoss,
+          takeProfitIntent: entryThatLostItsOrder?.takeProfit,
         });
+      }
+
+      if (entryThatLostItsOrder) {
+        await giveOrderBackToEntry(entryThatLostItsOrder, openOrder.orderId);
+        entriesWithoutOrder = entriesWithoutOrder.filter((entry) => entry !== entryThatLostItsOrder);
+        summary.fixed++;
+        continue;
       }
 
       await db.insert(tradeExecutions).values({
@@ -153,12 +206,17 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
     if (existingPending) continue;
 
     const side: PositionSide = algoOrder.side === 'BUY' ? 'LONG' : 'SHORT';
-    const executionId = generateExecutionId();
+    const entryThatLostItsOrder = findEntryThatLostItsOrder(entriesWithoutOrder, {
+      clientOrderId: algoOrder.clientAlgoId, symbol: algoOrder.symbol, side, type: algoOrder.type, price: algoOrder.triggerPrice, quantity: algoOrder.quantity,
+    });
+    const executionId = entryThatLostItsOrder?.id ?? generateExecutionId();
     const entryOrderType = algoOrder.type === 'STOP_MARKET' ? 'STOP_MARKET' : 'TAKE_PROFIT_MARKET';
 
     logger.info(
       { walletId: wallet.id, symbol: algoOrder.symbol, algoId: algoOrder.algoId, side, executionId, entryOrderType },
-      '[startup-audit] Open algo entry order has no pending execution — creating'
+      entryThatLostItsOrder
+        ? '[startup-audit] Open entry order given back to the pending execution that lost it'
+        : '[startup-audit] Open algo entry order has no pending execution — creating'
     );
 
     if (!dryRun) {
@@ -182,7 +240,16 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
           status: algoOrder.algoStatus ?? 'NEW',
           marketType: 'FUTURES',
           reduceOnly: algoOrder.reduceOnly,
+          stopLossIntent: entryThatLostItsOrder?.stopLoss,
+          takeProfitIntent: entryThatLostItsOrder?.takeProfit,
         });
+      }
+
+      if (entryThatLostItsOrder) {
+        await giveOrderBackToEntry(entryThatLostItsOrder, algoOrder.algoId);
+        entriesWithoutOrder = entriesWithoutOrder.filter((entry) => entry !== entryThatLostItsOrder);
+        summary.fixed++;
+        continue;
       }
 
       await db.insert(tradeExecutions).values({

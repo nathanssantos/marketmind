@@ -7,6 +7,7 @@ import { logger, serializeError } from '../logger';
 import { automaticEntryOfOrderStored } from '../trading/automatic-entry-claims';
 import { isEntryClosedAfterRefusedStop } from '../trading/automatic-entry-record';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { waitForEntryMove } from './entry-move';
 import { handleEndedEntryOrder } from './handle-ended-entry-order';
 import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
@@ -78,6 +79,7 @@ export async function handleOrderUpdate(
     );
 
     await automaticEntryOfOrderStored({ walletId, symbol, orderId: String(orderId), side: orderSide });
+    await waitForEntryMove({ walletId, symbol, orderId: String(orderId), clientOrderId: event.o.c });
 
     // EXPIRED / REJECTED have the same effect on the DB as CANCELED:
     // the order is dead, no fills will arrive. Previously only CANCELED
@@ -136,6 +138,7 @@ export async function handleOrderUpdate(
           commission,
           commissionAsset,
           filledAt: event.o.T,
+          trackedFill,
         });
       }
       return;
@@ -171,6 +174,7 @@ export async function handleOrderUpdate(
           commission,
           commissionAsset,
           filledAt: event.o.T,
+          trackedFill,
         });
         return;
       }
@@ -327,7 +331,7 @@ export async function handleOrderUpdate(
             await ctx.withPyramidLock(walletId, symbol, async () => {
               const fillPrice = parseFloat(avgPrice || lastFilledPrice);
               const fillQty = parseFloat(executedQty || '0');
-              await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position');
+              await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position', { trackedFill });
             });
             await addFeeOfFilledOrder(orderFeeLookup, execution.id, nothingCounted(symbol));
             return;

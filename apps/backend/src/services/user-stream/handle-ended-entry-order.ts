@@ -33,7 +33,7 @@ const openWhatWasExecuted = async (order: EndedEntryOrder, pendingExecutionId: s
   const { orderQuantity, executedQuantity, averagePrice } = order;
   if (executedQuantity === 0) return;
   if (executedQuantity < orderQuantity) {
-    await handleEntryPart({ ...order, filledAt: Date.now(), pendingExecutionId, lastFilledPrice: averagePrice });
+    await handleEntryPart({ ...order, filledAt: Date.now(), pendingExecutionId, lastFilledPrice: averagePrice, mayBeCountedAlready: true });
     return;
   }
   await handlePendingFill({
@@ -43,6 +43,7 @@ const openWhatWasExecuted = async (order: EndedEntryOrder, pendingExecutionId: s
     fillPrice: averagePrice,
     quantityToMerge: executedQuantity,
     quantityToProtect: executedQuantity,
+    mayBeCountedAlready: true,
   });
 };
 

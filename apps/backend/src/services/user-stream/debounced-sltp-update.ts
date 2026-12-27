@@ -20,6 +20,8 @@ export const RESIZE_DEBOUNCE_MS = 3000;
 export interface ProtectionLegPrices {
   stopLoss?: string;
   takeProfit?: string;
+  stopLossBefore?: string | null;
+  takeProfitBefore?: string | null;
 }
 
 export interface ProtectionResizeOptions {
@@ -35,6 +37,7 @@ export interface ProtectionResizeOutcome {
   takeProfit: ProtectionLegOutcome;
   refusals: LegNotResized[];
   reasonNotRun?: string;
+  legsMovedMeanwhile?: ProtectionLeg[];
 }
 
 export type ProtectionResizeRun = (
@@ -133,6 +136,9 @@ const legOutcome = (price: string | null, placement: LegPlacement): ProtectionLe
   return placement.result ? 'PLACED' : 'REFUSED';
 };
 
+const priceUnlessMoved = (price: string | undefined, { before, level }: { before: string | null | undefined; level: string | null }): string | undefined =>
+  before === undefined || before === level ? price : undefined;
+
 export const executeDebouncedSlTpUpdate = async (
   ctx: UserStreamContext,
   executionId: string,
@@ -151,9 +157,16 @@ export const executeDebouncedSlTpUpdate = async (
       .limit(1);
     if (!execution) return EXECUTION_NOT_OPEN;
 
-    const stopLossPrice = legs.includes('STOP_LOSS') ? legPrices.stopLoss ?? execution.stopLoss : null;
-    const takeProfitPrice = legs.includes('TAKE_PROFIT') ? legPrices.takeProfit ?? execution.takeProfit : null;
-    if (!stopLossPrice && !takeProfitPrice) return NOTHING_PLACED;
+    const newStopLoss = priceUnlessMoved(legPrices.stopLoss, { before: legPrices.stopLossBefore, level: execution.stopLoss });
+    const newTakeProfit = priceUnlessMoved(legPrices.takeProfit, { before: legPrices.takeProfitBefore, level: execution.takeProfit });
+    const legsMovedMeanwhile: ProtectionLeg[] = [
+      ...(newStopLoss === legPrices.stopLoss ? [] : ['STOP_LOSS' as const]),
+      ...(newTakeProfit === legPrices.takeProfit ? [] : ['TAKE_PROFIT' as const]),
+    ];
+    const movedLegs = legsMovedMeanwhile.length > 0 ? { legsMovedMeanwhile } : {};
+    const stopLossPrice = legs.includes('STOP_LOSS') ? newStopLoss ?? execution.stopLoss : null;
+    const takeProfitPrice = legs.includes('TAKE_PROFIT') ? newTakeProfit ?? execution.takeProfit : null;
+    if (!stopLossPrice && !takeProfitPrice) return { ...NOTHING_PLACED, ...movedLegs };
 
     const walletRow = await ctx.getCachedWallet(walletId);
     if (!walletRow) return WALLET_NOT_READ;
@@ -179,8 +192,8 @@ export const executeDebouncedSlTpUpdate = async (
         )
       : LEG_NOT_REQUESTED;
 
-    const slUpdate = buildProtectionUpdate(stopLoss.result, 'stopLoss', legPrices.stopLoss);
-    const tpUpdate = buildProtectionUpdate(takeProfit.result, 'takeProfit', legPrices.takeProfit);
+    const slUpdate = buildProtectionUpdate(stopLoss.result, 'stopLoss', newStopLoss);
+    const tpUpdate = buildProtectionUpdate(takeProfit.result, 'takeProfit', newTakeProfit);
 
     try {
       await db.update(tradeExecutions).set({
@@ -199,6 +212,7 @@ export const executeDebouncedSlTpUpdate = async (
 
     return {
       executionOpen: true,
+      ...movedLegs,
       stopLoss: legOutcome(stopLossPrice, stopLoss),
       takeProfit: legOutcome(takeProfitPrice, takeProfit),
       refusals: await refusedLegsOf({
@@ -229,21 +243,31 @@ interface ScheduledResize {
   lastRefusals: LegNotResized[];
 }
 
+const stopLossPriceOf = ({ stopLoss, stopLossBefore }: ProtectionLegPrices): ProtectionLegPrices =>
+  stopLoss === undefined ? {} : { stopLoss, stopLossBefore };
+
+const takeProfitPriceOf = ({ takeProfit, takeProfitBefore }: ProtectionLegPrices): ProtectionLegPrices =>
+  takeProfit === undefined ? {} : { takeProfit, takeProfitBefore };
+
 const withoutAppliedLegPrices = (
   pending: ProtectionLegPrices,
   applied: ProtectionLegPrices,
   outcome: ProtectionResizeOutcome,
 ): ProtectionLegPrices => {
   if (!outcome.executionOpen) return {};
-  const stopLossPlaced = outcome.stopLoss === 'PLACED' && pending.stopLoss === applied.stopLoss;
-  const takeProfitPlaced = outcome.takeProfit === 'PLACED' && pending.takeProfit === applied.takeProfit;
+  const wasMoved = (leg: ProtectionLeg): boolean => outcome.legsMovedMeanwhile?.includes(leg) ?? false;
+  const stopLossSettled = (outcome.stopLoss === 'PLACED' || wasMoved('STOP_LOSS')) && pending.stopLoss === applied.stopLoss;
+  const takeProfitSettled = (outcome.takeProfit === 'PLACED' || wasMoved('TAKE_PROFIT')) && pending.takeProfit === applied.takeProfit;
   return {
-    ...(stopLossPlaced || pending.stopLoss === undefined ? {} : { stopLoss: pending.stopLoss }),
-    ...(takeProfitPlaced || pending.takeProfit === undefined ? {} : { takeProfit: pending.takeProfit }),
+    ...(stopLossSettled ? {} : stopLossPriceOf(pending)),
+    ...(takeProfitSettled ? {} : takeProfitPriceOf(pending)),
   };
 };
 
-export const createProtectionResizeScheduler = (run: ProtectionResizeRun): ProtectionResizeScheduler => {
+export const createProtectionResizeScheduler = (
+  run: ProtectionResizeRun,
+  waitBeforeTheSeries: (executionId: string) => Promise<void> | null = () => null,
+): ProtectionResizeScheduler => {
   const resizes = new Map<string, ScheduledResize>();
   const lastRunOfSymbol = new Map<string, Promise<void>>();
 
@@ -275,13 +299,7 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
     resize.cancelWait = pendingRetry.cancel;
   };
 
-  const fire = (key: string, walletId: string, symbol: string): void => {
-    const resize = resizes.get(key);
-    if (!resize) return;
-
-    resize.cancelWait = null;
-    resize.joinsSizeIncrease = false;
-    resize.lastRunAt = Date.now();
+  const runInSeries = ({ resize, key, walletId, symbol }: { resize: ScheduledResize; key: string; walletId: string; symbol: string }): void => {
     const symbolKey = `${walletId}:${symbol}`;
     const previousRun = lastRunOfSymbol.get(symbolKey) ?? Promise.resolve();
     const thisRun = previousRun.then(async () => {
@@ -298,6 +316,23 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       }
     });
     lastRunOfSymbol.set(symbolKey, thisRun);
+  };
+
+  const fire = (key: string, walletId: string, symbol: string): void => {
+    const resize = resizes.get(key);
+    if (!resize) return;
+
+    resize.cancelWait = null;
+    resize.joinsSizeIncrease = false;
+    resize.lastRunAt = Date.now();
+    const placement = waitBeforeTheSeries(resize.executionId);
+    if (!placement) {
+      runInSeries({ resize, key, walletId, symbol });
+      return;
+    }
+    void placement.then(() => {
+      if (resizes.get(key) === resize) runInSeries({ resize, key, walletId, symbol });
+    });
   };
 
   return {
@@ -322,8 +357,8 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       resize.lastRefusals = [];
       resize.legPrices = {
         ...resize.legPrices,
-        ...(options.legPrices?.stopLoss === undefined ? {} : { stopLoss: options.legPrices.stopLoss }),
-        ...(options.legPrices?.takeProfit === undefined ? {} : { takeProfit: options.legPrices.takeProfit }),
+        ...stopLossPriceOf(options.legPrices ?? {}),
+        ...takeProfitPriceOf(options.legPrices ?? {}),
       };
 
       if (resize.cancelWait && resize.joinsSizeIncrease) return;

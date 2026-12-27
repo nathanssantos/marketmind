@@ -16,18 +16,22 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
+- **MCP servers run from a build** — if you use `mcp-backend` or `mcp-trading`, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
 
 ### Protection orders
 
 - **A stop or target stays until the new one is accepted** — on futures the new order goes first and the old one is cancelled after it. If Binance refuses the new order, the old one stays. On spot the old order is cancelled first, because it locks the coins.
 - **Stops on testnet wallets move on the exchange too**, not only in the app.
 - **Limit and conditional entries get their stop and target when they fill** — also when they fill in parts, for the size that filled. If Binance refuses one, a notice says so.
-- **Independent stop and target of an add** — with OCO off, a live add now places them as separate orders for its own size.
+- **Stop and target typed on a live futures add** — with OCO on, they move the position's own stop and target to the new prices, for the whole position, once, when the add fills. A field left empty keeps its current price. A level you change by hand after that wins. With OCO off, the add gets separate orders for its own size.
 - **Faster resize** — the stop and target follow a larger position after 250 ms instead of 3 s. A refused resize is tried again, and a notice says when the app gives up. A size corrected by the position sync also resizes them.
 - **One stop and one target per entry** — a resize no longer leaves duplicates. Each trade keeps its own orders when a symbol has more than one entry.
 - **No order left behind after a close** — a full close cancels both the stop and the target. A partial close keeps them. A cancel that fails is tried again after 5 s, 30 s and 2 min, with a notice.
 - **An edit names what was refused** — when only one of the stop and the target fails, the message says which one, and the chart keeps the one that changed.
-- **A stop or target that disappeared while the app was closed** gives one notice.
+- **A stop or target that disappeared while the app was closed** gives one notice, and leaves the trade with its price.
+- **A stop or target that Binance rejects or lets expire** leaves the trade after 5 s, together with its price. The chart no longer shows a level that has no order.
+- **No answer to a stop or target order** — on futures the app looks the order up by its own id. It sends the order again only when Binance says twice that it does not exist, and then keeps only one. A cancel without an answer is checked the same way. Each request ends after 10 s. When Binance cannot be reached, the app waits up to 30 s and then reports the failure.
+- **The app closes a live trade by itself only on that trade's own stop or target**, and only when that level has no order on the exchange. Before, the price of one entry could close the others on the same side.
 - **Your own orders are safe** — the sync links as a stop or target only an order that can only close, and prefers the one the app placed. The option to cancel orphan orders, and the cleanup after a close, cancel only orders the app placed.
 - **Very small price and quantity steps** — symbols with a step below 0.000001 no longer lose their decimals. The app stores the price that was sent to the exchange.
 
@@ -45,10 +49,16 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Entries and adds
 
-- **No duplicate order after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up instead of guessing.
+- **No duplicate entry after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up instead of guessing.
+- **Moving a pending futures entry** sends the new order only after Binance confirms the cancel of the old one. If the cancel fails, the entry keeps its order. A part that already filled opens with its stop and target, and only the rest is sent again. If Binance refuses the new order, the entry is cancelled and the message gives the reason.
+- **Cancelling an entry that already triggered** is refused, and the message says so. When a cancel fails, the entry comes back on the chart.
+- **A conditional entry that triggers while the app cancels it after a close** is opened with its stop and target.
+- **An add that fills while its position closes** opens as its own position, with its own stop and target.
+- **A fill reported twice** is counted once, and never removes the position. When the size after an add cannot be read, the app tries again and gives a notice if it gives up.
 - **Entry price and fee come from the exchange** on market entries.
 - **A live limit entry opens only when Binance fills it**, not when the price touches it.
 - **Fills missed while offline** are found by the order sync, then opened and protected.
+- **A pending entry that lost the link to its order** gets it back at the next start, when exactly one entry matches the order.
 - **An entry that is cancelled or expires after a partial fill** opens and protects the part that filled.
 - **Small unknown positions are adopted, not closed** — the app used to close by itself any unknown futures position below 5 USDT.
 - **An adopted position** takes its stop and target only from the order that opened it.
@@ -56,6 +66,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### Fees and balance
 
 - **Fees of adds** are part of the entry fee and of the result.
+- **Futures fees paid in BNB** are converted to the quote asset of the symbol, at the BNB price of the minute of the fill. Before, the BNB amount was read as USDT, so the profit looked larger. A fee whose price could not be read is left out of the result and is not shown on the order card. The portfolio uses an estimate for it.
+- **Fees of closed trades are checked at each start** — up to 10 futures trades closed in the last 3 days. While the backend keeps running, a wider check covers up to 1,000 trades of the last 90 days once a week. A BNB fee stored without conversion is corrected, with its result.
+- **A close shows at once** — the fees and the final result follow when Binance answers, and the notice carries the final result.
 - **Break-even and liquidation price** are the ones Binance reports. The liquidation price is refreshed while the position is open.
 - **The balance of a live futures wallet** comes from the exchange. The app no longer adds its own profit figure on top.
 - **Deposits and withdrawals** are counted once in the wallet totals. Totals already stored are not recalculated.
@@ -68,18 +81,22 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **New notices** when Binance refuses a stop, a target or an entry.
 - **Lost connection** is announced only after more than 30 s really lost with the computer awake. Sleep no longer counts as an outage or as a silent stream.
 - **The account stream recovers by itself** when its first connection or its key request fails, and when the key expires.
+- **Live updates go only to the signed-in owner of the wallet** — signing out or ending a session closes its live connection. Changing the password closes the ones of your other sessions. When the connection is refused, the app tries again every 30 s.
 - **Live candles** — spot and futures candles no longer mix, 1-minute and 1-month charts of one symbol both update, and only closed candles are stored. Streams nobody uses are released.
 - **Live prices** are kept per market. A price stream that Binance does not confirm is requested again.
 
 ### Auto-trading and scalping
 
+- **Emergency Stop works on the exchange** — it turns off auto-trading and scalping, cancels the resting entries of every symbol, and closes each futures position by its size on the exchange. The stop and target of a position are cancelled only after its close is confirmed. Orders you placed by hand are cancelled too: the entries, and every order of a symbol it closes.
+- **Emergency Stop says what is left** — one notice lists each position or order it could not finish, and stays until you close it. A trade that did not close stays open in the app. A database problem does not stop it. Spot positions of a live wallet stay open, and the notice asks you to close them on the exchange.
 - **Automatic entries on live wallets are stored** — the order reached Binance, but the trade could be missing in the app. Only one automatic entry runs at a time per wallet and symbol.
 - **An automatic entry whose stop is refused** — a strategy entry is closed, or a notice says it is still open. A scalping entry gives a notice.
 - **An inactive wallet** stops its auto-trading. Its open positions are still followed. When you activate it again, auto-trading stays off until you start it.
 - **Tighten Stop** moves the real stop on futures wallets.
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
-- **Pyramiding** uses the wallet's settings, sizes each add from the first entry, counts the adds, and starts its Fibonacci levels again for each position.
+- **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position.
+- **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only and no longer changes anything.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
 ### Screens
@@ -89,6 +106,10 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Binance's own reason** is shown instead of "Unknown error". Sync notices name the step that failed.
 - **Trailing on the chart** — the TS line sits at the real activation price and stays after trailing starts. Its X asks before it turns trailing off.
 - **Trailing in the ticket** turns on with one switch.
+- **The orders list** offers Cancel only for an order that still waits on the exchange. An open trade shows Close only.
+- **Close in the orders list** works for a trade opened by hand. Before, it did nothing and gave no notice. It now asks first, with the same content as the close on the chart, for every trade.
+- **The orders dialog** can cancel and close. Both actions were on the screen and did nothing.
+- **Close on a paper trade** uses the last price. The cards view used the entry price, so the result was zero. With no known price, the close is refused with the reason.
 - **Custom symbols** open on spot, so their chart updates live.
 - **Lists inside dialogs** open above the dialog, fit the window and work with the keyboard.
 - **Enter** always answers the question on screen.
@@ -105,9 +126,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Tests
 
-- The futures paths run against a fake exchange that keeps its own order book and positions, so the tests check what the exchange holds. The account stream tests wait for the work itself, not for a clock. Dialogs with lists have browser tests.
-
-<!-- Behaviours that land before the release go into the groups above. Remove this line when the version is cut. -->
+- The futures paths run against a fake exchange that keeps its own order book and positions, so the tests check what the exchange holds. The account stream tests wait for the work itself, not for a clock. Dialogs with lists have browser tests. A backend test that reaches the network fails.
 
 ## [1.29.0] - 2026-10-03
 

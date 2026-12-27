@@ -57,11 +57,11 @@ Known starting points from the inventory:
    - [x] `ENABLE_LIVE_TRADING` was unset in the installer, and `createOrder` ignored it while close, SL/TP edit and fallback exit honoured it. The setting is gone; the wallet type decides (`b9e10c63`).
    - [x] A manual LIMIT entry with SL never got its SL placed on fill. It is now placed for each part that fills, and conditional entries do the same (1.29.0, `0bd1644c`, `bf3567cf`, `5c4c9e04`).
    - [x] A failed SL placement after a MARKET fill was only logged. The order answer now carries the refused leg, and a notice stays on screen while the position has no protection (1.29.0, items 133 and 144).
-   - [x] No `clientOrderId`, so a timeout plus retry duplicated the position. Futures orders carry an id and are looked up when the answer is lost (`0c41c59e`). Spot orders are not covered.
+   - [x] No `clientOrderId`, so a timeout plus retry duplicated the position. Futures entries carry an id and are looked up when the answer is lost (`0c41c59e`). Stop and target orders do the same (`6f1f336d`). Spot orders are not covered.
    - [ ] Margin type is forced to CROSSED; the input is ignored. Still open. Only the reported type was fixed (item 54).
    - [x] Manual close cancelled protection before sending an unrounded MARKET quantity. It now closes the size held on the exchange and cancels afterwards (`e3b00730`, items 143 and 178).
    - [ ] Spot: short is blocked server-side since item 1.2. Still open: no asset balance check and no reconciliation.
-   - [ ] Limits on the manual path. Still open. Done: API key and account checks when a futures wallet is created (`36a11058`). Emergency Stop, in the auto-trading panel, closes every position of a futures wallet.
+   - [ ] Limits on the manual path. Still open. Done: API key and account checks when a futures wallet is created (`36a11058`). Emergency Stop, in the auto-trading panel, cancels the resting entries and closes every position of a futures wallet, and names what it could not finish (`6962a435`, `ea1e543a`). It leaves live spot positions open (`74739be5`).
 2. Validate on Binance testnet in the installed app: open, close, LIMIT with SL, SL failure, quitting before the fill.
 3. Validate with real money at minimum notional, with explicit confirmation at each step.
 

@@ -8,9 +8,9 @@ import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
+import { waitForEntryMove } from './entry-move';
 import { rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
-import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
-import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
+import { handleTriggeredEntry } from './handle-triggered-entry';
 import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
 
 const storeEntryFillDetailsFromExchange = async (
@@ -89,6 +89,7 @@ export async function handleAlgoOrderUpdate(
     action: 'received',
     extra: { symbol, status, orderType, positionSide },
   });
+  await waitForEntryMove({ walletId, symbol, orderId: String(algoId), clientOrderId: algoData.caid });
 
   if (status === 'REJECTED' || status === 'EXPIRED') {
     const orderId = String(algoId);
@@ -183,108 +184,7 @@ export async function handleAlgoOrderUpdate(
       .limit(1);
 
     if (pendingEntryExecution) {
-      const [existingOpen] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(
-          and(
-            eq(tradeExecutions.walletId, walletId),
-            eq(tradeExecutions.symbol, symbol),
-            eq(tradeExecutions.status, 'open'),
-            eq(tradeExecutions.marketType, 'FUTURES'),
-            eq(tradeExecutions.side, pendingEntryExecution.side)
-          )
-        )
-        .limit(1);
-
-      if (existingOpen) {
-        const removedPendingAdd = await ctx.withPyramidLock(walletId, symbol, async () => {
-          const removedRows = await db
-            .delete(tradeExecutions)
-            .where(eq(tradeExecutions.id, pendingEntryExecution.id))
-            .returning({ id: tradeExecutions.id });
-          await ctx.syncPositionFromExchange(walletId, symbol, existingOpen.id, 'Synced after algo pyramid trigger');
-          const wsService = getWebSocketService();
-          if (wsService) {
-            const [updated] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingOpen.id)).limit(1);
-            if (updated) wsService.emitPositionUpdate(walletId, updated);
-          }
-          return removedRows.length > 0;
-        });
-        ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
-        if (!removedPendingAdd) return;
-        await applyTicketProtectionOfFilledAdd({
-          ctx,
-          walletId,
-          positionId: existingOpen.id,
-          userId: pendingEntryExecution.userId,
-          symbol,
-          side: pendingEntryExecution.side,
-          addOrderId: String(algoId),
-          addedQuantity: parseFloat(pendingEntryExecution.quantity),
-        });
-        return;
-      }
-
-      const [existingOpposite] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(
-          and(
-            eq(tradeExecutions.walletId, walletId),
-            eq(tradeExecutions.symbol, symbol),
-            eq(tradeExecutions.status, 'open'),
-            eq(tradeExecutions.marketType, 'FUTURES')
-          )
-        )
-        .limit(1);
-
-      if (existingOpposite && existingOpposite.side !== pendingEntryExecution.side) {
-        await db.delete(tradeExecutions).where(eq(tradeExecutions.id, pendingEntryExecution.id));
-        logger.info(
-          { executionId: pendingEntryExecution.id, algoId, symbol, existingSide: existingOpposite.side },
-          '[FuturesUserStream] Reduce algo order triggered — deleted pending execution, close handled via ORDER_TRADE_UPDATE'
-        );
-        return;
-      }
-
-      logger.info(
-        { executionId: pendingEntryExecution.id, algoId, symbol },
-        '[FuturesUserStream] Algo entry order TRIGGERED — activating pending execution'
-      );
-
-      ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
-
-      const [openedEntry] = await db
-        .update(tradeExecutions)
-        .set({
-          status: 'open',
-          openedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(tradeExecutions.id, pendingEntryExecution.id), eq(tradeExecutions.status, 'pending')))
-        .returning({ id: tradeExecutions.id });
-
-      if (!openedEntry) return;
-
-      try {
-        await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation', { protectionResize: 'NEVER' });
-      } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
-
-      await placeProtectionOfOpenedEntry({
-        ctx,
-        walletId,
-        executionId: pendingEntryExecution.id,
-        entryOrderId: String(algoId),
-        entryQuantity: parseFloat(pendingEntryExecution.quantity),
-      });
-
-      const wsService = getWebSocketService();
-      if (wsService) {
-        const [activated] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, pendingEntryExecution.id)).limit(1);
-        if (activated) wsService.emitPositionUpdate(walletId, activated);
-      }
-
+      await handleTriggeredEntry({ ctx, walletId, symbol, algoId: String(algoId), pendingExecutionId: pendingEntryExecution.id });
       return;
     }
 
