@@ -83,7 +83,7 @@ describe('entry fill of an automatic trade', () => {
 
     expect(await enter(takeProfit)).toBeNull();
 
-    expect(mocks.handleFailedProtection.mock.calls[0]?.[4]).toBe(50100);
+    expect(mocks.handleFailedProtection).toHaveBeenCalledWith(expect.objectContaining({ actualEntryPrice: 50100 }));
   });
 
   it('keeps the trade and its stop when the fee cannot be read', async () => {

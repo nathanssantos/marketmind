@@ -78,7 +78,7 @@ const REFUSED_ORDER_ALERTS: ReadonlySet<RiskAlertPayload['type']> = new Set([
   RISK_ALERT_TYPES.UNPROTECTED_POSITION,
 ]);
 
-const STOP_REFUSALS: ReadonlySet<NoticeKey> = new Set(['stopRejected', 'stopRejectedWithoutReason']);
+const STOP_REFUSALS: ReadonlySet<NoticeKey> = new Set(['stopRejected', 'stopRejectedWithoutReason', 'positionUnprotected']);
 
 const marginCallPosition = ({ symbol, data }: RiskAlertPayload): string | undefined => {
   const positionSide = data?.['positionSide'];

@@ -11,6 +11,9 @@ export interface ExecutionLike {
   side?: string | null;
   openedAt: Date;
   stopLoss?: string | null;
+  entryCount?: number | null;
+  firstEntryQuantity?: string | null;
+  lastEntryPrice?: string | null;
 }
 
 export interface PyramidEvaluation {
@@ -26,6 +29,7 @@ export interface PyramidEvaluation {
   adjustedScaleFactor?: number;
   adjustedMinDistance?: number;
   fiboTriggerLevel?: string | null;
+  fiboReachedLevels?: FiboLevel[];
 }
 
 export interface PyramidConfig {
@@ -87,8 +91,14 @@ export const calculateTotalExposure = (executions: ExecutionLike[]): number => {
 export const oldestEntry = <T extends ExecutionLike>(executions: T[]): T | undefined =>
   [...executions].sort((a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime())[0];
 
+export const countEntries = (executions: ExecutionLike[]): number =>
+  executions.reduce((entries, { entryCount }) => entries + (entryCount ?? 1), 0);
+
 export const calculateBaseSize = (executions: ExecutionLike[]): number => {
-  return parseFloat(oldestEntry(executions)?.quantity ?? '0');
+  const first = oldestEntry(executions);
+  if (!first) return 0;
+  const openQuantity = parseFloat(first.quantity);
+  return first.firstEntryQuantity ? Math.min(parseFloat(first.firstEntryQuantity), openQuantity) : openQuantity;
 };
 
 export const roundQuantity = (quantity: number): number => {
@@ -110,12 +120,6 @@ export const calculatePyramidProfitPercent = (
     ? (currentPrice - avgEntryPrice) / avgEntryPrice
     : (avgEntryPrice - currentPrice) / avgEntryPrice;
 };
-
-export const calculatePyramidSize = (
-  baseSize: number,
-  entryCount: number,
-  scaleFactor: number
-): number => baseSize * Math.pow(scaleFactor, entryCount);
 
 export const logPyramidDecision = (
   action: 'EVALUATE' | 'APPROVED' | 'REJECTED',

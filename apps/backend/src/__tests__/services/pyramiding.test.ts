@@ -6,7 +6,6 @@ import {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
 } from '../../services/pyramiding';
@@ -117,19 +116,6 @@ describe('Pyramiding - Pure Utility Functions', () => {
       const profit = calculatePyramidProfitPercent(100, 110, 'SHORT');
       expect(profit).toBe(-0.1);
     });
-  });
-
-  describe('calculatePyramidSize', () => {
-    it('should calculate scaled size based on entry count', () => {
-      const size = calculatePyramidSize(100, 1, 0.8);
-      expect(size).toBe(80);
-    });
-
-    it('should compound scale factor for multiple entries', () => {
-      const size = calculatePyramidSize(100, 2, 0.8);
-      expect(size).toBeCloseTo(64, 5);
-    });
-
   });
 
 });
