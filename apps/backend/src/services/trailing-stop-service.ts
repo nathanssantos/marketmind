@@ -1,6 +1,6 @@
 import { calculateSwingPoints } from '../lib/indicators';
 import type { FibonacciProjectionData, Interval, Kline as KlineType, TrailingStopOptimizationConfig } from '@marketmind/types';
-import { executionTrails } from '@marketmind/utils';
+import { executionTrails, resolveManualTrailingActivation, resolveTrailingActivationMode } from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
@@ -249,60 +249,42 @@ export class TrailingStopService {
           where: eq(autoTradingConfig.walletId, execution.walletId),
         });
 
-        const useOverride = symbolOverride?.useIndividualConfig === true;
-        const activationMode = execution.side === 'LONG'
-          ? (useOverride && symbolOverride?.trailingActivationModeLong !== null
-              ? symbolOverride.trailingActivationModeLong
-              : walletConfig?.trailingActivationModeLong ?? 'auto')
-          : (useOverride && symbolOverride?.trailingActivationModeShort !== null
-              ? symbolOverride.trailingActivationModeShort
-              : walletConfig?.trailingActivationModeShort ?? 'auto');
+        const activationMode = resolveTrailingActivationMode({ side: execution.side, symbolConfig: symbolOverride, walletConfig });
 
         if (activationMode === 'manual') {
           const isLong = execution.side === 'LONG';
-          const manualFlag = isLong
-            ? (symbolOverride?.manualTrailingActivatedLong ?? false)
-            : (symbolOverride?.manualTrailingActivatedShort ?? false);
+          const entryPrice = parseFloat(execution.entryPrice);
+          const manualActivation = resolveManualTrailingActivation({ side: execution.side, entryPrice, symbolConfig: symbolOverride });
 
-          if (!manualFlag) {
-            const activationPercent = isLong
-              ? (symbolOverride?.trailingActivationPercentLong ? parseFloat(symbolOverride.trailingActivationPercentLong) : null)
-              : (symbolOverride?.trailingActivationPercentShort ? parseFloat(symbolOverride.trailingActivationPercentShort) : null);
+          if (manualActivation.kind === 'never' || !symbolOverride) continue;
 
-            if (activationPercent && activationPercent > 0 && symbolOverride) {
-              const entryPrice = parseFloat(execution.entryPrice);
-              const activationPrice = entryPrice * activationPercent;
-              const crossed = isLong ? currentPrice >= activationPrice : currentPrice <= activationPrice;
+          if (manualActivation.kind === 'atPrice') {
+            const activationPrice = manualActivation.price;
+            const crossed = isLong ? currentPrice >= activationPrice : currentPrice <= activationPrice;
+            if (!crossed) continue;
 
-              if (crossed) {
-                const flagField = isLong ? 'manualTrailingActivatedLong' : 'manualTrailingActivatedShort';
-                await db.update(symbolTrailingStopOverrides)
-                  .set({ [flagField]: true, updatedAt: new Date() })
-                  .where(eq(symbolTrailingStopOverrides.id, symbolOverride.id));
+            const flagField = isLong ? 'manualTrailingActivatedLong' : 'manualTrailingActivatedShort';
+            await db.update(symbolTrailingStopOverrides)
+              .set({ [flagField]: true, updatedAt: new Date() })
+              .where(eq(symbolTrailingStopOverrides.id, symbolOverride.id));
 
-                logger.info({
-                  symbol,
-                  side: execution.side,
-                  activationPrice,
-                  currentPrice,
-                  activationPercent,
-                }, 'Trailing stop auto-activated: price crossed activation line');
+            logger.info({
+              symbol,
+              side: execution.side,
+              activationPrice,
+              currentPrice,
+              activationPercent: activationPrice / entryPrice,
+            }, 'Trailing stop auto-activated: price crossed activation line');
 
-                const wsService = getWebSocketService();
-                wsService?.emitRiskAlert(execution.walletId, {
-                  type: 'TRAILING_ACTIVATED',
-                  level: 'info',
-                  symbol,
-                  message: `Trailing stop ${execution.side} activated for ${symbol} — price crossed ${formatPrice(activationPrice)}`,
-                  data: { side: execution.side, activationPrice, currentPrice },
-                  timestamp: Date.now(),
-                });
-              } else {
-                continue;
-              }
-            } else {
-              continue;
-            }
+            const wsService = getWebSocketService();
+            wsService?.emitRiskAlert(execution.walletId, {
+              type: 'TRAILING_ACTIVATED',
+              level: 'info',
+              symbol,
+              message: `Trailing stop ${execution.side} activated for ${symbol} — price crossed ${formatPrice(activationPrice)}`,
+              data: { side: execution.side, activationPrice, currentPrice },
+              timestamp: Date.now(),
+            });
           }
         }
 

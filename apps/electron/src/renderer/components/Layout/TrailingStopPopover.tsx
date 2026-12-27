@@ -6,10 +6,13 @@ import { useToast } from '@renderer/hooks/useToast';
 import { useTrailingStopPlacementStore } from '@renderer/store/trailingStopPlacementStore';
 import { trpc } from '@renderer/utils/trpc';
 import type { TimeInterval } from '@marketmind/types';
+import { executionTrails } from '@marketmind/utils';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCrosshair, LuShield } from 'react-icons/lu';
 import { TrailingStopSection } from '../Trading/WatcherManager/TrailingStopSection';
+
+const POSITION_OPENED_FROM_TICKET = { setupType: null };
 
 interface TrailingStopPopoverProps {
   symbol: string;
@@ -83,11 +86,12 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
   }, [walletId, symbol]);
 
   const useIndividualConfig = symbolConfig?.useIndividualConfig ?? false;
+  const trailsPositionOpenedFromTicket = executionTrails({ execution: POSITION_OPENED_FROM_TICKET, symbolConfig, walletConfig });
 
   const effectiveValues = useMemo(() => {
     if (useIndividualConfig && symbolConfig) {
       return {
-        trailingStopEnabled: symbolConfig.trailingStopEnabled ?? walletConfig?.trailingStopEnabled ?? true,
+        trailingStopEnabled: trailsPositionOpenedFromTicket,
         trailingActivationPercentLong: symbolConfig.trailingActivationPercentLong
           ? parseFloat(symbolConfig.trailingActivationPercentLong)
           : walletConfig?.trailingActivationPercentLong
@@ -124,7 +128,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
     }
 
     return {
-      trailingStopEnabled: walletConfig?.trailingStopEnabled ?? true,
+      trailingStopEnabled: trailsPositionOpenedFromTicket,
       trailingActivationPercentLong: walletConfig?.trailingActivationPercentLong
         ? parseFloat(walletConfig.trailingActivationPercentLong)
         : 0.9,
@@ -148,7 +152,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
       manualTrailingActivatedShort: false,
       indicatorInterval: walletConfig?.trailingStopIndicatorInterval ?? '30m',
     };
-  }, [symbolConfig, walletConfig, useIndividualConfig]);
+  }, [symbolConfig, walletConfig, useIndividualConfig, trailsPositionOpenedFromTicket]);
 
   const isTrailingActive = effectiveValues.trailingStopEnabled;
 

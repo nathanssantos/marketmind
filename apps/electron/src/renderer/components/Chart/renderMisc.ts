@@ -1,9 +1,8 @@
-import type { Order, TradingSetup } from '@marketmind/types';
+import type { TradingSetup } from '@marketmind/types';
 import { calculateLiquidationPrice } from '@marketmind/types';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS } from '@shared/constants';
-import { getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong } from '@shared/utils';
 
 import {
   drawHorizontalLine,
@@ -12,7 +11,7 @@ import {
   isSLInProfitZone,
   setStandardFont,
 } from './orderLineDrawing';
-import type { GroupedPosition, TrailingStopLineConfig } from './orderLineTypes';
+import type { GroupedPosition, TrailingStopLine } from './orderLineTypes';
 import { PRICE_TAG_WIDTH } from './orderLineTypes';
 import type { RenderContext } from './renderContext';
 import { PRICE_TAG_HEIGHT, resolvePriceTagCollisions } from './utils/priceTagCollision';
@@ -109,39 +108,17 @@ export const renderPendingSetups = (
 
 export const renderTrailingStops = (
   rc: RenderContext,
-  activeOrders: Order[],
-  trailingStopConfig: TrailingStopLineConfig
+  trailingStopLines: TrailingStopLine[]
 ): void => {
   const { ctx, manager, chartWidth, chartHeight } = rc;
-  const openPositions = activeOrders.filter(o => isOrderActive(o));
-  const positionsByKey = new Map<string, { side: 'long' | 'short'; avgPrice: number; totalQty: number }>();
 
-  for (const order of openPositions) {
-    const side = isOrderLong(order) ? 'long' as const : 'short' as const;
-    const qty = getOrderQuantity(order);
-    const existing = positionsByKey.get(side);
-    if (existing) {
-      const newTotalQty = existing.totalQty + qty;
-      existing.avgPrice = (existing.avgPrice * existing.totalQty + getOrderPrice(order) * qty) / newTotalQty;
-      existing.totalQty = newTotalQty;
-    } else {
-      positionsByKey.set(side, { side, avgPrice: getOrderPrice(order), totalQty: qty });
-    }
-  }
-
-  for (const pos of positionsByKey.values()) {
-    const activationPercent = pos.side === 'long'
-      ? trailingStopConfig.activationPercentLong
-      : trailingStopConfig.activationPercentShort;
-    if (activationPercent <= 0) continue;
-
-    const activationPrice = pos.avgPrice * activationPercent;
+  for (const { side, entryPrice, activationPrice } of trailingStopLines) {
     const tsY = manager.priceToY(activationPrice);
     if (tsY < 0 || tsY > chartHeight) continue;
 
-    const activationPctDisplay = ((activationPercent - 1) * 100);
+    const activationPctDisplay = ((activationPrice / entryPrice - 1) * 100);
     const pctSign = activationPctDisplay >= 0 ? '+' : '';
-    const tsDirection: 'up' | 'down' = (pos.side === 'long' ? !manager.isFlipped() : manager.isFlipped()) ? 'up' : 'down';
+    const tsDirection: 'up' | 'down' = (side === 'LONG' ? !manager.isFlipped() : manager.isFlipped()) ? 'up' : 'down';
     const tsLabel = `TS (${pctSign}${activationPctDisplay.toFixed(1)}%)`;
 
     ctx.save();
