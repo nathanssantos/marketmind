@@ -61,7 +61,7 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
     const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
     const executionId = generateExecutionId();
 
-    const { slAlgoId, tpAlgoId } = findProtectionOrders(symbol, openAlgoOrders);
+    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol, positionSide: side, openAlgoOrders });
     const slAlgoToLink = slAlgoId && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
     const tpAlgoToLink = tpAlgoId && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
 

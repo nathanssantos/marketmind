@@ -1,6 +1,6 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +26,16 @@ const renderWithChakra = (ui: ReactElement) => render(
     {ui}
   </ChakraProvider>
 );
+
+const renderInsideOpenDialog = async (ui: ReactElement) => {
+  const { container } = renderWithChakra(ui);
+  const dialog = await screen.findByRole('dialog');
+  await waitFor(() => {
+    expect(container).toHaveAttribute('aria-hidden', 'true');
+    expect(document.body.style.pointerEvents).toBe('none');
+  });
+  return dialog;
+};
 
 describe('Select', () => {
   describe('Basic Rendering', () => {
@@ -1170,7 +1180,7 @@ describe('Select', () => {
       const onChange = vi.fn();
       const onClose = vi.fn();
       const user = userEvent.setup();
-      renderWithChakra(
+      const dialog = await renderInsideOpenDialog(
         <DialogShell isOpen onClose={onClose} title="Create wallet">
           <Select
             value="1"
@@ -1181,7 +1191,6 @@ describe('Select', () => {
           />
         </DialogShell>
       );
-      const dialog = await screen.findByRole('dialog');
       const trigger = screen.getByRole('button', { name: /Option 1/ });
       return { user, dialog, trigger, onChange, onClose };
     };
@@ -1246,6 +1255,191 @@ describe('Select', () => {
       expect(onChange).toHaveBeenCalledWith('2');
       expect(onClose).not.toHaveBeenCalled();
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+  });
+
+  describe.each(dropdownPlacements)('List layer inside a dialog when the consumer asks for the list $placement', ({ usePortal }) => {
+    const renderInScrollingDialog = async () => {
+      const onChange = vi.fn();
+      const onClose = vi.fn();
+      const user = userEvent.setup();
+      const dialog = await renderInsideOpenDialog(
+        <DialogShell isOpen onClose={onClose} title="Edit profile">
+          <div data-testid="scrolling-section">
+            <input aria-label="Previous field" />
+            <Select value="1" options={mockOptions} onChange={onChange} usePortal={usePortal} />
+            <input aria-label="Next field" />
+          </div>
+          <div data-testid="unrelated-section" />
+        </DialogShell>
+      );
+      const trigger = screen.getByRole('button', { name: /Option 1/ });
+      return { user, dialog, trigger, onChange, onClose };
+    };
+
+    it('renders the list outside the dialog, where the dialog cannot clip it', async () => {
+      const { user, dialog, trigger } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+
+      expect(dialog).not.toContainElement(screen.getByRole('listbox'));
+    });
+
+    it('selects with the mouse while the dialog blocks the pointer outside itself', async () => {
+      const { user, trigger, onChange, onClose } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      await user.click(screen.getByRole('option', { name: /Option 3/ }));
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith('3');
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    it('closes only the list when something that holds the trigger scrolls', async () => {
+      const { user, dialog, trigger, onClose } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+      fireEvent.scroll(screen.getByTestId('scrolling-section'));
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(dialog).toBeInTheDocument();
+    });
+
+    it('keeps the list open when the list itself or an unrelated area scrolls', async () => {
+      const { user, trigger } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      const listbox = screen.getByRole('listbox');
+
+      fireEvent.scroll(screen.getByTestId('unrelated-section'));
+      fireEvent.scroll(listbox.parentElement as HTMLElement);
+
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+    });
+
+    it('closes the list when the window is resized', async () => {
+      const { user, trigger, onClose } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+      fireEvent(window, new Event('resize'));
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes on Tab from the active option and moves focus to the next field', async () => {
+      const { user, trigger, onChange } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      await user.keyboard('{ArrowDown}');
+      expect(screen.getByRole('option', { name: /Option 2/ })).toHaveFocus();
+
+      await user.tab();
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Next field')).toHaveFocus();
+    });
+
+    it('closes on Shift+Tab from the active option and moves focus to the previous field', async () => {
+      const { user, trigger, onChange } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      await user.keyboard('{ArrowDown}');
+      expect(screen.getByRole('option', { name: /Option 2/ })).toHaveFocus();
+
+      await user.tab({ shift: true });
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Previous field')).toHaveFocus();
+    });
+  });
+
+  describe('Searchable list inside a dialog', () => {
+    beforeAll(() => {
+      Element.prototype.scrollIntoView = vi.fn();
+    });
+
+    afterAll(() => {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    });
+
+    it('stays inside the dialog when the consumer asks for it inline, so the search box takes the focus', async () => {
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      const dialog = await renderInsideOpenDialog(
+        <DialogShell isOpen onClose={vi.fn()} title="Edit profile">
+          <Select value="1" options={mockOptions} onChange={onChange} usePortal={false} enableSearch />
+        </DialogShell>
+      );
+
+      await user.click(screen.getByRole('button', { name: /Option 1/ }));
+      const searchInput = screen.getByPlaceholderText('Search...');
+
+      expect(dialog).toContainElement(screen.getByRole('listbox'));
+      expect(searchInput).toHaveFocus();
+
+      await user.keyboard('3');
+
+      expect(searchInput).toHaveValue('3');
+      expect(screen.getAllByRole('option')).toHaveLength(1);
+
+      await user.keyboard('{ArrowDown}{Enter}');
+
+      expect(onChange).toHaveBeenCalledWith('3');
+    });
+  });
+
+  describe('List placement outside a dialog', () => {
+    it('renders the list beside the trigger when usePortal is false', async () => {
+      const user = userEvent.setup();
+      renderWithChakra(
+        <div data-testid="host">
+          <Select value="1" options={mockOptions} onChange={vi.fn()} usePortal={false} />
+        </div>
+      );
+
+      await user.click(screen.getByRole('button', { name: /Option 1/ }));
+
+      expect(screen.getByTestId('host')).toContainElement(screen.getByRole('listbox'));
+    });
+
+    it('renders the list in the page body when usePortal is true', async () => {
+      const user = userEvent.setup();
+      renderWithChakra(
+        <div data-testid="host">
+          <Select value="1" options={mockOptions} onChange={vi.fn()} usePortal />
+        </div>
+      );
+
+      await user.click(screen.getByRole('button', { name: /Option 1/ }));
+
+      expect(screen.getByTestId('host')).not.toContainElement(screen.getByRole('listbox'));
+    });
+
+    it.each(dropdownPlacements)('keeps the list rendered $placement open while the page scrolls or resizes', async ({ usePortal }) => {
+      const user = userEvent.setup();
+      renderWithChakra(
+        <div data-testid="scrolling-host">
+          <Select value="1" options={mockOptions} onChange={vi.fn()} usePortal={usePortal} />
+        </div>
+      );
+
+      await user.click(screen.getByRole('button', { name: /Option 1/ }));
+
+      fireEvent.scroll(screen.getByTestId('scrolling-host'));
+      fireEvent.scroll(document);
+      fireEvent(window, new Event('resize'));
+
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
     });
   });
 });
