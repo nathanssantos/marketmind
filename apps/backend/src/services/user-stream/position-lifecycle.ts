@@ -15,7 +15,7 @@ import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { ResidualCloseOptions, UserStreamContext } from './types';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
-import { emitPositionClosedToast } from './emit-position-toast';
+import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification, emitPositionClosedToast } from './emit-position-toast';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelExchangeOrder, cancelStoredProtectionOrders, storedProtectionOrdersOf } from './cancel-exchange-orders';
 
@@ -406,11 +406,19 @@ export async function closeResidualPosition(
         { walletId, symbol, executionId, residualQty: leftoverAmt },
         '[FuturesUserStream] Residual position detected after close - closing automatically'
       );
-      await closePosition(apiClient, symbol, String(leftoverAmt));
-      logger.info(
-        { walletId, symbol, executionId, closedQty: leftoverAmt },
-        '[FuturesUserStream] Residual position closed successfully'
-      );
+      const leftover = { symbol, quantity: String(leftoverQuantity) };
+      try {
+        await closePosition(apiClient, symbol, String(leftoverAmt));
+        logger.info(
+          { walletId, symbol, executionId, closedQty: leftoverAmt },
+          '[FuturesUserStream] Residual position closed successfully'
+        );
+        getWebSocketService()?.emitNotification(walletId, buildLeftoverClosedNotification(leftover));
+      } catch (closeError) {
+        const reason = serializeError(closeError);
+        logger.error({ walletId, symbol, executionId, error: reason }, '[FuturesUserStream] Residual position could not be closed');
+        getWebSocketService()?.emitNotification(walletId, buildLeftoverNotClosedNotification({ ...leftover, reason }));
+      }
     }
 
     if (roundToDecimals(Math.abs(positionAmt) - leftoverQuantity) > 0) {

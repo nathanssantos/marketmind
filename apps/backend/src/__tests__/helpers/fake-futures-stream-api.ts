@@ -74,6 +74,7 @@ export interface FakeFuturesStreamApi {
   leaveOnExchange: (quantity: string) => void;
   failOpenOrderReads: (error: Error) => void;
   answerOpenOrderReads: () => void;
+  refuseMarketOrders: (error: Error) => void;
   holdNextPositionRead: () => HeldRead;
   holdNextOpenOrdersRead: () => HeldRead;
   reset: () => void;
@@ -110,6 +111,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
   let reduceOnlyRegularOrderIds = new Set<string>();
   let quantityOnExchange = FLAT;
   let openOrderReadFailure: Error | null = null;
+  let marketOrderRefusal: Error | null = null;
   let positionReadGate: ReadGate | null = null;
   let openOrdersReadGate: ReadGate | null = null;
 
@@ -137,6 +139,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       await exchange.client.cancelOrder(symbol, requestedId);
     },
     submitNewOrder: async ({ side, quantity, reduceOnly }: { side: 'BUY' | 'SELL'; quantity: number; reduceOnly?: string }) => {
+      if (marketOrderRefusal) throw marketOrderRefusal;
       const filledQuantity = String(quantity);
       marketOrders = [...marketOrders, { side, quantity: filledQuantity, reduceOnly: reduceOnly === 'true' }];
       quantityOnExchange = FLAT;
@@ -274,6 +277,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     answerOpenOrderReads: () => {
       openOrderReadFailure = null;
     },
+    refuseMarketOrders: (error) => {
+      marketOrderRefusal = error;
+    },
     holdNextPositionRead: () => {
       const { gate, held } = holdRead();
       positionReadGate = gate;
@@ -292,6 +298,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       reduceOnlyRegularOrderIds = new Set();
       quantityOnExchange = FLAT;
       openOrderReadFailure = null;
+      marketOrderRefusal = null;
       positionReadGate = null;
       openOrdersReadGate = null;
     },
