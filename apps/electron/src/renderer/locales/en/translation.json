@@ -1428,6 +1428,7 @@
       "short": "SELL",
       "failed": "Failed to create order",
       "cancelFailed": "Failed to cancel order",
+      "entryAlreadyTriggered": "This entry already triggered and can no longer be cancelled.",
       "cancelSuccess": "Order cancelled",
       "closeFailed": "Failed to close order",
       "slTpUpdateFailed": "Failed to update SL/TP",

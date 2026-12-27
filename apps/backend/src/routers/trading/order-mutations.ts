@@ -15,6 +15,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
+import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 import { listLegsUnmetByProtectionInPlace, placeEntryProtection } from '../../services/trading/entry-protection';
@@ -24,7 +25,7 @@ import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper
 import { withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
-import { badRequest, internalServerError } from '../../utils/trpc-errors';
+import { badRequest } from '../../utils/trpc-errors';
 
 interface ProtectionOrderIds {
   stopLossAlgoId: string | null;
@@ -672,9 +673,10 @@ export const orderMutationsRouter = router({
         let cancelSucceeded = false;
         if (isAlgoFuturesOrder) {
           const { createBinanceFuturesClient, cancelFuturesAlgoOrder } = await import('../../services/binance-futures-client');
-          const apiClient = createBinanceFuturesClient(wallet);
+          const isEntry = await isEntryOrder({ wallet, orderId: input.orderId });
+          if (isEntry) await cancelLiveConditionalEntry({ wallet, symbol: input.symbol, orderId: input.orderId });
           try {
-            await cancelFuturesAlgoOrder(apiClient, input.orderId);
+            if (!isEntry) await cancelFuturesAlgoOrder(createBinanceFuturesClient(wallet), input.orderId);
             cancelSucceeded = true;
           } catch (cancelError) {
             if (!isOrderNotFound(cancelError)) throw cancelError;
@@ -739,10 +741,7 @@ export const orderMutationsRouter = router({
           openExecutions,
         };
       } catch (error) {
-        throw internalServerError(
-          error instanceof Error ? error.message : 'Failed to cancel order',
-          error,
-        );
+        throw errorOfTheExchange(error);
       }
     }),
 });

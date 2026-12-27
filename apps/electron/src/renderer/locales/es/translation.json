@@ -1537,6 +1537,7 @@
       "short": "VENTA",
       "failed": "Error al crear orden",
       "cancelFailed": "Error al cancelar orden",
+      "entryAlreadyTriggered": "Esta entrada ya se activó y ya no se puede cancelar.",
       "cancelSuccess": "Orden cancelada",
       "closeFailed": "Error al cerrar orden",
       "slTpUpdateFailed": "Error al actualizar SL/TP",

@@ -511,8 +511,8 @@ export async function cancelPendingEntryOrders(
       if (apiClient && pending.entryOrderId) {
         const entryOrderType = pending.entryOrderType;
         const isAlgoEntry = entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
-        const orderWasCancelled = await cancelPendingEntryOrder({ apiClient, walletId, symbol, orderId: pending.entryOrderId, isConditional: isAlgoEntry });
-        if (!orderWasCancelled) {
+        const cancel = await cancelPendingEntryOrder({ apiClient, walletId, symbol, orderId: pending.entryOrderId, isConditional: isAlgoEntry });
+        if (cancel.outcome !== 'CANCELLED') {
           logger.warn(
             { walletId, symbol, executionId: pending.id, entryOrderId: pending.entryOrderId, closedExecutionId },
             '[FuturesUserStream] Pending entry order not cancelled - execution left pending'
