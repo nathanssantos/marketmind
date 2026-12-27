@@ -44,8 +44,20 @@ const RESIZES_PROTECTION: Record<ProtectionResize, (quantityChanged: boolean) =>
   NEVER: () => false,
 };
 
+const SUBSCRIPTION_BOUND_MS = 30_000;
+
+const startSubscriptionBound = (): { passed: Promise<undefined>; clear: () => void } => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const passed = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), SUBSCRIPTION_BOUND_MS);
+  });
+  return { passed, clear: () => clearTimeout(timer) };
+};
+
 export class BinanceFuturesUserStreamService implements UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }> = new Map();
+  private walletsBeingSubscribed = new Set<string>();
+  private releasedClients = new WeakSet<WebsocketClient>();
   private isRunning = false;
   private walletSubscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
@@ -440,12 +452,25 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       logger.warn({ walletId: wallet.id }, '[FuturesUserStream] Skipping subscribe — wallet already connected');
       return;
     }
+    if (this.walletsBeingSubscribed.has(wallet.id)) {
+      logger.warn({ walletId: wallet.id }, '[FuturesUserStream] Skipping subscribe — another subscription of this wallet is in progress');
+      return;
+    }
     logger.warn({ walletId: wallet.id, marketType: wallet.marketType, exchange: wallet.exchange }, '[FuturesUserStream] subscribeWallet starting');
 
+    this.walletsBeingSubscribed.add(wallet.id);
+    const bound = startSubscriptionBound();
     try {
       const apiClient = createBinanceFuturesClient(wallet);
 
-      const positionMode = await guardBinanceCall(() => apiClient.getCurrentPositionMode());
+      const positionMode = await Promise.race([guardBinanceCall(() => apiClient.getCurrentPositionMode()), bound.passed]);
+      if (!positionMode) {
+        logger.error(
+          { walletId: wallet.id, boundMs: SUBSCRIPTION_BOUND_MS },
+          '[FuturesUserStream] Position mode did not answer in time — wallet left unsubscribed for the next subscription sweep'
+        );
+        return;
+      }
       if (positionMode.dualSidePosition) {
         logger.error(
           { walletId: wallet.id },
@@ -464,11 +489,19 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         silentWsLogger
       );
 
-      wsClient.on('message', (data) => {
-        this.handleUserDataMessage(wallet.id, data);
-      });
+      const whileInUse = <StreamEvent>(listener: (event: StreamEvent) => void) => (event: StreamEvent): void => {
+        if (this.releasedClients.has(wsClient)) {
+          wsClient.closeAll(true);
+          return;
+        }
+        listener(event);
+      };
 
-      wsClient.on('exception', (error) => {
+      wsClient.on('message', whileInUse((data) => {
+        this.handleUserDataMessage(wallet.id, data);
+      }));
+
+      wsClient.on('exception', whileInUse((error) => {
         logger.error(
           {
             walletId: wallet.id,
@@ -476,31 +509,31 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
           },
           '[FuturesUserStream] WebSocket exception'
         );
-      });
+      }));
 
-      wsClient.on('open', (ctx) => {
+      wsClient.on('open', whileInUse((ctx) => {
         this.endStreamSilence(wallet.id);
         logger.warn({ walletId: wallet.id, wsKey: (ctx as { wsKey?: string } | undefined)?.wsKey }, '[FuturesUserStream] Socket open');
-      });
+      }));
 
-      wsClient.on('reconnecting', () => {
+      wsClient.on('reconnecting', whileInUse(() => {
         const health = this.walletHealth.get(wallet.id);
         if (health) {
           health.healthStatus = 'degraded';
           health.lastReconnectAt = Date.now();
         }
         logger.warn({ walletId: wallet.id }, '[FuturesUserStream] SDK reconnecting');
-      });
+      }));
 
-      wsClient.on('close', (ctx) => {
+      wsClient.on('close', whileInUse((ctx) => {
         logger.warn({ walletId: wallet.id, wsKey: (ctx as { wsKey?: string } | undefined)?.wsKey }, '[FuturesUserStream] Socket close');
-      });
+      }));
 
-      wsClient.on('response', (response) => {
+      wsClient.on('response', whileInUse((response) => {
         logger.warn({ walletId: wallet.id, response: JSON.stringify(response).slice(0, 500) }, '[FuturesUserStream] SDK response');
-      });
+      }));
 
-      wsClient.on('reconnected', () => {
+      wsClient.on('reconnected', whileInUse(() => {
         const silenceMs = this.endStreamSilence(wallet.id);
         logger.info({ walletId: wallet.id }, '[FuturesUserStream] Reconnected - triggering full sync');
 
@@ -583,15 +616,14 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
             ...(silenceMs === undefined ? {} : { silenceMs }),
           });
         })();
-      });
+      }));
 
       // User-data must go through the private subdomain — Binance split
       // the USDM URL on 2026-03-06 (legacy `usdm` deprecated 2026-04-23).
       // The SDK ≥3.5.6 coerces `usdm` → `usdmPrivate` defensively, but we
       // pick the explicit private key to be safe + clear at the call site.
       const wsKey: WsKey = walletType === 'testnet' ? 'usdmTestnetPrivate' : 'usdmPrivate';
-      const userDataStream = await wsClient.subscribeUsdFuturesUserDataStream(wsKey);
-      if (!userDataStream) {
+      if (!(await this.openUserDataStream(wsClient, wsKey, bound.passed))) {
         logger.error(
           { walletId: wallet.id, walletType },
           '[FuturesUserStream] User data stream did not come up — wallet left unsubscribed for the next subscription sweep'
@@ -617,7 +649,32 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         },
         '[FuturesUserStream] Failed to subscribe'
       );
+    } finally {
+      bound.clear();
+      this.walletsBeingSubscribed.delete(wallet.id);
     }
+  }
+
+  private async openUserDataStream(wsClient: WebsocketClient, wsKey: WsKey, boundPassed: Promise<undefined>): Promise<boolean> {
+    const firstAttemptFailed = new Promise<undefined>((resolve) => {
+      wsClient.on('reconnecting', () => resolve(undefined));
+    });
+
+    try {
+      const userDataStream = await Promise.race([wsClient.subscribeUsdFuturesUserDataStream(wsKey), firstAttemptFailed, boundPassed]);
+      if (userDataStream) return true;
+    } catch (error) {
+      this.releaseClient(wsClient);
+      throw error;
+    }
+
+    this.releaseClient(wsClient);
+    return false;
+  }
+
+  private releaseClient(wsClient: WebsocketClient): void {
+    this.releasedClients.add(wsClient);
+    wsClient.closeAll(true);
   }
 
   private async closeStreamIfWalletWasDeleted(walletId: string): Promise<void> {

@@ -287,6 +287,15 @@ describe('stop tightening against the stop that lives on the exchange', () => {
         alert: { type: 'ENTRY_PROTECTION_FAILED', positionId: executionId, symbol: SYMBOL },
       });
       expect(riskAlerts[0]?.alert.message).toContain(EXCHANGE_REFUSAL);
+      expect(riskAlerts[0]?.alert.translation).toEqual({
+        key: 'stopNotMoved',
+        params: {
+          symbol: SYMBOL,
+          from: String(LONG.stop),
+          to: String(LONG.tightenedStop),
+          reason: expect.stringContaining(EXCHANGE_REFUSAL),
+        },
+      });
     });
 
     it('raises the protection alert again for a refusal that follows a successful move', async () => {

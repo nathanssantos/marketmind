@@ -15,6 +15,15 @@ const mockDbInsert = vi.fn(() => ({
   values: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock('../position-sync-pending-entries', () => ({
+  PendingEntryWaits: class {
+    startSync = vi.fn();
+    endSync = vi.fn();
+    numberCycle = vi.fn();
+    explains = vi.fn().mockResolvedValue(false);
+  },
+}));
+
 vi.mock('../../db', () => ({
   db: {
     select: () => mockDbSelect(),
