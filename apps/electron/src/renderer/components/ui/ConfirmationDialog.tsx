@@ -24,6 +24,7 @@ interface ConfirmationDialogProps {
   colorPalette?: 'red' | 'blue' | 'green' | 'orange';
   isLoading?: boolean;
   isDestructive?: boolean;
+  ignoreHeldEnter?: boolean;
 }
 
 export const ConfirmationDialog = ({
@@ -37,6 +38,7 @@ export const ConfirmationDialog = ({
   colorPalette,
   isLoading = false,
   isDestructive = false,
+  ignoreHeldEnter = false,
 }: ConfirmationDialogProps) => {
   const { t } = useTranslation();
 
@@ -55,12 +57,13 @@ export const ConfirmationDialog = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (ignoreHeldEnter && e.repeat) return;
         onConfirm();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isLoading, onConfirm]);
+  }, [isOpen, isLoading, onConfirm, ignoreHeldEnter]);
 
   return (
     <DialogRoot open={isOpen} onOpenChange={handleOpenChange} size="sm">

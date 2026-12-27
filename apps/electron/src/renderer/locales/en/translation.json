@@ -1436,7 +1436,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
+        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
       },
       "chartClose": {
         "title": "Close position?",

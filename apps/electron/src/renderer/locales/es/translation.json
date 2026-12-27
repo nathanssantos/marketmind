@@ -1545,7 +1545,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "¿Eliminar {{name}}?",
-        "description": "Borra su historial en la app. No se cierra ni se cancela nada en el exchange."
+        "description": "Borra su historial en la app. No se cierra ni se cancela nada en el exchange.",
+        "exchangeKeyRefused": "Binance rechazó la clave de API de esta cartera. Esto también ocurre cuando su IP cambió o cuando a la clave le falta un permiso. Si la elimina, las posiciones y órdenes abiertas siguen en Binance, sin el seguimiento de la aplicación. Tendrá que cerrarlas allí."
       },
       "chartClose": {
         "title": "¿Cerrar posición?",
