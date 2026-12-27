@@ -230,17 +230,24 @@ async function createStopLossOrderWithMarginRetry(params: ProtectionOrderParams)
 
 export async function updateStopLossOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {
   const { currentAlgoId, currentOrderId, ...createParams } = params;
+  const currentOrder: CancelProtectionOrderParams = {
+    wallet: params.wallet,
+    symbol: params.symbol,
+    marketType: params.marketType,
+    algoId: currentAlgoId,
+    orderId: currentOrderId,
+  };
+
+  if (params.marketType !== 'FUTURES') {
+    await cancelWithRetry(currentOrder, 'SL');
+    if (currentAlgoId || currentOrderId) await new Promise(r => setTimeout(r, MARGIN_RELEASE_DELAY_MS));
+    return createStopLossOrderWithMarginRetry(createParams);
+  }
 
   const replacement = await createStopLossOrderWithMarginRetry(createParams);
 
   try {
-    await cancelWithRetry({
-      wallet: params.wallet,
-      symbol: params.symbol,
-      marketType: params.marketType,
-      algoId: currentAlgoId,
-      orderId: currentOrderId,
-    }, 'SL');
+    await cancelWithRetry(currentOrder, 'SL');
   } catch (error) {
     logger.error(
       { symbol: params.symbol, algoId: currentAlgoId, orderId: currentOrderId, error: serializeError(error) },
