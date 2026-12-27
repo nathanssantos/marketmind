@@ -1,0 +1,345 @@
+import type { TradingSetup } from '@marketmind/types';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tradeExecutions } from '../../db/schema';
+import type { FuturesAlgoOrderParams } from '../../exchange';
+import { createAndExecuteTrade } from '../../services/auto-trading/execution/trade-record-manager';
+import type { ActiveWatcher } from '../../services/auto-trading/types';
+import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import type { UserStreamContext } from '../../services/user-stream/types';
+import type { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
+import { createFakeSpotExchange } from '../helpers/fake-spot-exchange';
+import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
+
+const SYMBOL = 'BTCUSDT';
+const ENTRY_PRICE = '100';
+const STOP = 95;
+const TARGET = 120;
+const SIZE_BEFORE_ADD = '0.003';
+const ADDED_SIZE = 0.002;
+const SIZE_AFTER_ADD = '0.005';
+const ADD_FILL_PRICE = 101;
+const ADD_OWN_STOP = 96;
+const ADD_OWN_TARGET = 118;
+const EXCHANGE_REJECTION = 'Order would immediately trigger.';
+
+type ProtectionType = Extract<FuturesAlgoOrderParams['type'], 'STOP_MARKET' | 'TAKE_PROFIT_MARKET'>;
+type TestWallet = Awaited<ReturnType<typeof createTestWallet>>;
+
+const exchange = createFakeFuturesExchange();
+const spot = createFakeSpotExchange();
+
+vi.mock('../../exchange', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../exchange')>()),
+  getFuturesClient: (wallet: TestWallet) => exchange.clientFor(wallet),
+  getSpotClient: () => spot.client,
+}));
+
+vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+  getMinNotionalFilterService: () => ({
+    getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
+  }),
+}));
+
+const placeOnExchange = (type: ProtectionType, triggerPrice: number, quantity: string, reduceOnly = true) =>
+  exchange.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type, triggerPrice: String(triggerPrice), quantity, reduceOnly });
+
+const openOrders = (type: ProtectionType) =>
+  exchange.openAlgoOrders(type).map((order) => ({ algoId: order.algoId, quantity: order.quantity, triggerPrice: order.triggerPrice }));
+
+const fewestOpenDuringRequests = (type: ProtectionType): number => {
+  const counts = exchange.openCountAfterEachRequest(type);
+  if (counts.length === 0) throw new Error(`No request reached the exchange for ${type}`);
+  return Math.min(...counts);
+};
+
+const readExecution = async (id: string) => {
+  const [stored] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, id)).limit(1);
+  if (!stored) throw new Error(`Execution ${id} not found`);
+  return stored;
+};
+
+const openProtectedPosition = async (walletType: 'live' | 'paper', quantity: string) => {
+  const { user } = await createAuthenticatedUser();
+  const wallet = walletType === 'paper'
+    ? await createTestWallet({ userId: user.id, walletType })
+    : await createTestWallet({ userId: user.id, walletType, apiKey: 'live-key', apiSecret: 'live-secret' });
+  const linkedStop = walletType === 'paper' ? null : placeOnExchange('STOP_MARKET', STOP, SIZE_BEFORE_ADD);
+  const linkedTarget = walletType === 'paper' ? null : placeOnExchange('TAKE_PROFIT_MARKET', TARGET, SIZE_BEFORE_ADD);
+  const execution = await createTestTradeExecution({
+    userId: user.id,
+    walletId: wallet.id,
+    symbol: SYMBOL,
+    side: 'LONG',
+    entryPrice: ENTRY_PRICE,
+    quantity,
+    status: 'open',
+    marketType: 'FUTURES',
+    stopLoss: String(STOP),
+    takeProfit: String(TARGET),
+    stopLossAlgoId: linkedStop?.algoId,
+    takeProfitAlgoId: linkedTarget?.algoId,
+  });
+  return { user, wallet, execution, linkedStop, linkedTarget };
+};
+
+const userStreamContextFor = (wallet: TestWallet): UserStreamContext => ({
+  connections: new Map(),
+  getCachedWallet: vi.fn().mockResolvedValue(wallet),
+  invalidateWalletCache: vi.fn(),
+  withPyramidLock: async (_walletId, _symbol, fn) => fn(),
+  mergeIntoExistingPosition: vi.fn().mockResolvedValue(undefined),
+  syncPositionFromExchange: vi.fn().mockResolvedValue(false),
+  scheduleDebouncedSlTpUpdate: vi.fn(),
+  cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
+  closeResidualPosition: vi.fn().mockResolvedValue(undefined),
+  verifyAlgoFillProcessed: vi.fn().mockResolvedValue(undefined),
+  recentAlgoEntrySymbols: new Map(),
+});
+
+const resizeAfterManualAdd = async () => {
+  const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+  const resize = () => executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL);
+  return { ...position, resize };
+};
+
+const pyramidSetup = { type: 'larry-williams-9.1', direction: 'LONG', entryPrice: ADD_FILL_PRICE, stopLoss: ADD_OWN_STOP, takeProfit: ADD_OWN_TARGET, confidence: 80, riskRewardRatio: 2 } as TradingSetup;
+
+const silentLogBuffer = { addRejection: vi.fn(), addTradeExecution: vi.fn(), log: vi.fn(), warn: vi.fn(), error: vi.fn() } as unknown as WatcherLogBuffer;
+
+const watcherOf = (wallet: TestWallet, marketType: 'FUTURES' | 'SPOT') =>
+  ({ walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType, exchange: 'BINANCE', enabledStrategies: [], isManual: false, lastProcessedTime: 0 }) as unknown as ActiveWatcher;
+
+const pyramidIntoPosition = async (walletType: 'live' | 'paper') => {
+  const position = await openProtectedPosition(walletType, SIZE_BEFORE_ADD);
+  const config = await createTestAutoTradingConfig({ userId: position.user.id, walletId: position.wallet.id });
+  const watcher = watcherOf(position.wallet, 'FUTURES');
+  const addOwnProtection = { stop: null as ReturnType<typeof placeOnExchange> | null, target: null as ReturnType<typeof placeOnExchange> | null };
+  const pyramid = () => createAndExecuteTrade(
+    watcher,
+    pyramidSetup,
+    ADD_OWN_TARGET,
+    position.wallet,
+    config,
+    { quantity: ADDED_SIZE, sizePercent: 10 },
+    walletType === 'live',
+    silentLogBuffer,
+    [position.execution],
+    async () => {
+      addOwnProtection.stop = placeOnExchange('STOP_MARKET', ADD_OWN_STOP, String(ADDED_SIZE));
+      addOwnProtection.target = placeOnExchange('TAKE_PROFIT_MARKET', ADD_OWN_TARGET, String(ADDED_SIZE));
+      return {
+        entryOrderId: null,
+        actualEntryPrice: ADD_FILL_PRICE,
+        actualQuantity: ADDED_SIZE,
+        actualEntryFee: null,
+        stopLossOrderId: null,
+        takeProfitOrderId: null,
+        stopLossAlgoId: addOwnProtection.stop.algoId,
+        takeProfitAlgoId: addOwnProtection.target.algoId,
+        stopLossIsAlgo: true,
+        takeProfitIsAlgo: true,
+        orderListId: null,
+      };
+    },
+    async () => ({ actualEntryPrice: ADD_FILL_PRICE, actualQuantity: ADDED_SIZE }),
+  );
+  return { ...position, addOwnProtection, pyramid };
+};
+
+const pyramidIntoSpotPosition = async () => {
+  const { user } = await createAuthenticatedUser();
+  const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'SPOT', apiKey: 'live-key', apiSecret: 'live-secret' });
+  spot.holdBaseAsset(parseFloat(SIZE_AFTER_ADD));
+  const positionStop = spot.placeOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_LOSS_LIMIT', quantity: parseFloat(SIZE_BEFORE_ADD), stopPrice: STOP, price: STOP });
+  const execution = await createTestTradeExecution({
+    userId: user.id,
+    walletId: wallet.id,
+    symbol: SYMBOL,
+    side: 'LONG',
+    entryPrice: ENTRY_PRICE,
+    quantity: SIZE_BEFORE_ADD,
+    status: 'open',
+    marketType: 'SPOT',
+    stopLoss: String(STOP),
+    stopLossOrderId: positionStop.orderId,
+  });
+  const config = await createTestAutoTradingConfig({ userId: user.id, walletId: wallet.id });
+  const addOwnStops: string[] = [];
+  const pyramid = () => createAndExecuteTrade(
+    watcherOf(wallet, 'SPOT'),
+    pyramidSetup,
+    ADD_OWN_TARGET,
+    wallet,
+    config,
+    { quantity: ADDED_SIZE, sizePercent: 10 },
+    true,
+    silentLogBuffer,
+    [execution],
+    async () => {
+      const addOwnStop = spot.placeOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_LOSS_LIMIT', quantity: ADDED_SIZE, stopPrice: ADD_OWN_STOP, price: ADD_OWN_STOP });
+      addOwnStops.push(addOwnStop.orderId);
+      return {
+        entryOrderId: null,
+        actualEntryPrice: ADD_FILL_PRICE,
+        actualQuantity: ADDED_SIZE,
+        actualEntryFee: null,
+        stopLossOrderId: addOwnStop.orderId,
+        takeProfitOrderId: null,
+        stopLossAlgoId: null,
+        takeProfitAlgoId: null,
+        stopLossIsAlgo: false,
+        takeProfitIsAlgo: false,
+        orderListId: null,
+      };
+    },
+    async () => null,
+  );
+  return { positionStop, addOwnStops, pyramid };
+};
+
+describe('resizing the stop and the target after the position grows', () => {
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    exchange.reset();
+    spot.reset();
+  });
+
+  describe('after a manual add is merged into the position', () => {
+    it('never leaves the position without a stop on the exchange', async () => {
+      const { resize } = await resizeAfterManualAdd();
+
+      await resize();
+
+      expect(fewestOpenDuringRequests('STOP_MARKET')).toBeGreaterThanOrEqual(1);
+    });
+
+    it('ends with exactly one stop and one target at the new size, both linked on the row', async () => {
+      const { execution, linkedStop, linkedTarget, resize } = await resizeAfterManualAdd();
+
+      await resize();
+
+      const stops = openOrders('STOP_MARKET');
+      const targets = openOrders('TAKE_PROFIT_MARKET');
+      const stored = await readExecution(execution.id);
+      expect(stops.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_ADD, String(STOP)]]);
+      expect(targets.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_ADD, String(TARGET)]]);
+      expect(stops[0]?.algoId).not.toBe(linkedStop?.algoId);
+      expect(targets[0]?.algoId).not.toBe(linkedTarget?.algoId);
+      expect(stored.stopLossAlgoId).toBe(stops[0]?.algoId);
+      expect(stored.takeProfitAlgoId).toBe(targets[0]?.algoId);
+      expect(stored.stopLossIsAlgo).toBe(true);
+      expect(stored.takeProfitIsAlgo).toBe(true);
+    });
+
+    it('keeps the old stop and its link on the row when the exchange rejects the new stop', async () => {
+      const { execution, linkedStop, resize } = await resizeAfterManualAdd();
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
+
+      await resize();
+
+      const targets = openOrders('TAKE_PROFIT_MARKET');
+      const stored = await readExecution(execution.id);
+      expect(openOrders('STOP_MARKET')).toEqual([{ algoId: linkedStop?.algoId, quantity: SIZE_BEFORE_ADD, triggerPrice: String(STOP) }]);
+      expect(stored.stopLossAlgoId).toBe(linkedStop?.algoId);
+      expect(parseFloat(stored.stopLoss ?? '0')).toBe(STOP);
+      expect(targets.map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
+      expect(stored.takeProfitAlgoId).toBe(targets[0]?.algoId);
+    });
+
+    it('leaves unlinked reduce-only orders on the symbol alone when the resize succeeds', async () => {
+      const { resize } = await resizeAfterManualAdd();
+      const unlinkedStop = placeOnExchange('STOP_MARKET', ADD_OWN_STOP, SIZE_BEFORE_ADD);
+      const unlinkedTarget = placeOnExchange('TAKE_PROFIT_MARKET', ADD_OWN_TARGET, SIZE_BEFORE_ADD);
+
+      await resize();
+
+      const stops = openOrders('STOP_MARKET');
+      const targets = openOrders('TAKE_PROFIT_MARKET');
+      expect(stops.map(({ algoId }) => algoId)).toContain(unlinkedStop.algoId);
+      expect(targets.map(({ algoId }) => algoId)).toContain(unlinkedTarget.algoId);
+      expect(stops.filter(({ quantity }) => quantity === SIZE_AFTER_ADD)).toHaveLength(1);
+      expect(targets.filter(({ quantity }) => quantity === SIZE_AFTER_ADD)).toHaveLength(1);
+      expect(stops).toHaveLength(2);
+      expect(targets).toHaveLength(2);
+    });
+
+    it('leaves unlinked reduce-only orders on the symbol alone when the new stop is rejected', async () => {
+      const { linkedStop, resize } = await resizeAfterManualAdd();
+      const unlinkedStop = placeOnExchange('STOP_MARKET', ADD_OWN_STOP, SIZE_BEFORE_ADD);
+      const unlinkedTarget = placeOnExchange('TAKE_PROFIT_MARKET', ADD_OWN_TARGET, SIZE_BEFORE_ADD);
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
+
+      await resize();
+
+      expect(openOrders('STOP_MARKET').map(({ algoId }) => algoId)).toEqual([linkedStop?.algoId, unlinkedStop.algoId]);
+      expect(openOrders('TAKE_PROFIT_MARKET').map(({ algoId }) => algoId)).toContain(unlinkedTarget.algoId);
+    });
+  });
+
+  describe('after an auto-trading pyramid entry is merged into the position', () => {
+    it('never leaves the position without a stop and ends with one stop and one target at the total size', async () => {
+      const { execution, pyramid } = await pyramidIntoPosition('live');
+
+      await pyramid();
+
+      const stops = openOrders('STOP_MARKET');
+      const targets = openOrders('TAKE_PROFIT_MARKET');
+      const stored = await readExecution(execution.id);
+      expect(fewestOpenDuringRequests('STOP_MARKET')).toBeGreaterThanOrEqual(1);
+      expect(stops.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_ADD, String(STOP)]]);
+      expect(targets.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_ADD, String(TARGET)]]);
+      expect(parseFloat(stored.quantity)).toBe(parseFloat(SIZE_AFTER_ADD));
+      expect(stored.stopLossAlgoId).toBe(stops[0]?.algoId);
+      expect(stored.takeProfitAlgoId).toBe(targets[0]?.algoId);
+    });
+
+    it('keeps the stop of the position, the stop of the new entry and the link on the row when the full-size stop is rejected', async () => {
+      const { execution, linkedStop, addOwnProtection, pyramid } = await pyramidIntoPosition('live');
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
+
+      await pyramid();
+
+      const stored = await readExecution(execution.id);
+      expect(openOrders('STOP_MARKET')).toEqual([
+        { algoId: linkedStop?.algoId, quantity: SIZE_BEFORE_ADD, triggerPrice: String(STOP) },
+        { algoId: addOwnProtection.stop?.algoId, quantity: String(ADDED_SIZE), triggerPrice: String(ADD_OWN_STOP) },
+      ]);
+      expect(stored.stopLossAlgoId).toBe(linkedStop?.algoId);
+      expect(openOrders('TAKE_PROFIT_MARKET').map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
+    });
+
+    it('cancels nothing that rests on the exchange for a spot position', async () => {
+      const { positionStop, addOwnStops, pyramid } = await pyramidIntoSpotPosition();
+
+      await pyramid();
+
+      expect(spot.openOrders('STOP_LOSS_LIMIT').map((order) => order.orderId)).toEqual([positionStop.orderId, ...addOwnStops]);
+      expect(addOwnStops).toHaveLength(1);
+    });
+
+    it('sends nothing to the exchange for a paper position', async () => {
+      const { execution, pyramid } = await pyramidIntoPosition('paper');
+
+      await pyramid();
+
+      const stored = await readExecution(execution.id);
+      expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
+      expect(exchange.openAlgoOrders('STOP_MARKET')).toEqual([]);
+      expect(exchange.openAlgoOrders('TAKE_PROFIT_MARKET')).toEqual([]);
+      expect(parseFloat(stored.quantity)).toBe(parseFloat(SIZE_AFTER_ADD));
+      expect(parseFloat(stored.stopLoss ?? '0')).toBe(STOP);
+    });
+  });
+});

@@ -70,13 +70,13 @@ describe('a Binance rejection reaches the user with the reason Binance gave', ()
     });
   });
 
-  describe('wallet.testConnection', () => {
-    const createdWallet = async (walletType: 'live' | 'testnet', marketType: 'SPOT' | 'FUTURES') => {
-      const { caller } = await setup();
-      const wallet = await caller.wallet.create(binanceWallet(walletType, marketType));
-      return { caller, wallet };
-    };
+  const createdWallet = async (walletType: 'live' | 'testnet', marketType: 'SPOT' | 'FUTURES') => {
+    const { caller } = await setup();
+    const wallet = await caller.wallet.create(binanceWallet(walletType, marketType));
+    return { caller, wallet };
+  };
 
+  describe('wallet.testConnection', () => {
     describe.each(MARKET_TYPES)('%s wallet', (marketType) => {
       it.each(WALLET_TYPES)('repeats the reason Binance gave when it refuses the public requests of a %s wallet', async (walletType) => {
         const { caller, wallet } = await createdWallet(walletType, marketType);
@@ -94,6 +94,76 @@ describe('a Binance rejection reaches the user with the reason Binance gave', ()
         const result = await caller.wallet.testConnection({ id: wallet.id });
 
         expect(result).toEqual({ connected: false, walletType: 'live', marketType, error: BINANCE_UNREACHABLE.message });
+      });
+    });
+  });
+
+  describe.each(MARKET_TYPES)('wallet.getPortfolio of a %s wallet', (marketType) => {
+    it('repeats the reason Binance gave when it rejects the key', async () => {
+      const { caller, wallet } = await createdWallet('live', marketType);
+      fakeBinance.state.keyRejection = KEY_REJECTED_BY_BINANCE;
+
+      await expect(caller.wallet.getPortfolio({ id: wallet.id })).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `Failed to fetch portfolio from Binance live ${marketType}: ${KEY_REJECTED_BY_BINANCE.message}`,
+      });
+    });
+
+    it('keeps the message of a failure that is already an error', async () => {
+      const { caller, wallet } = await createdWallet('live', marketType);
+      fakeBinance.state.keyRejection = BINANCE_UNREACHABLE;
+
+      await expect(caller.wallet.getPortfolio({ id: wallet.id })).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `Failed to fetch portfolio from Binance live ${marketType}: ${BINANCE_UNREACHABLE.message}`,
+      });
+    });
+  });
+
+  describe.each(MARKET_TYPES)('wallet.syncBalance of a %s wallet', (marketType) => {
+    it('repeats the reason Binance gave when it rejects the key', async () => {
+      const { caller, wallet } = await createdWallet('live', marketType);
+      fakeBinance.state.keyRejection = KEY_REJECTED_BY_BINANCE;
+
+      await expect(caller.wallet.syncBalance({ id: wallet.id })).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `Failed to sync balance from Binance live: ${KEY_REJECTED_BY_BINANCE.message}`,
+      });
+    });
+
+    it('keeps the message of a failure that is already an error', async () => {
+      const { caller, wallet } = await createdWallet('live', marketType);
+      fakeBinance.state.keyRejection = BINANCE_UNREACHABLE;
+
+      await expect(caller.wallet.syncBalance({ id: wallet.id })).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `Failed to sync balance from Binance live: ${BINANCE_UNREACHABLE.message}`,
+      });
+    });
+  });
+
+  describe.each([
+    ['syncTransfers', 'Failed to sync transfers'],
+    ['fullResyncIncome', 'Failed to backfill income'],
+    ['runFullAudit', 'Full audit failed'],
+  ] as const)('wallet.%s', (route, failure) => {
+    it('repeats the reason Binance gave when it rejects the key', async () => {
+      const { caller, wallet } = await createdWallet('live', 'FUTURES');
+      fakeBinance.state.keyRejection = KEY_REJECTED_BY_BINANCE;
+
+      await expect(caller.wallet[route]({ id: wallet.id })).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `${failure}: ${KEY_REJECTED_BY_BINANCE.message}`,
+      });
+    });
+
+    it('keeps the message of a failure that is already an error', async () => {
+      const { caller, wallet } = await createdWallet('live', 'FUTURES');
+      fakeBinance.state.keyRejection = BINANCE_UNREACHABLE;
+
+      await expect(caller.wallet[route]({ id: wallet.id })).rejects.toMatchObject({
+        code: 'INTERNAL_SERVER_ERROR',
+        message: `${failure}: ${BINANCE_UNREACHABLE.message}`,
       });
     });
   });

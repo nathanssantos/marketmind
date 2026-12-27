@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
-import { createStopLossOrder, createTakeProfitOrder, cancelAllOpenProtectionOrdersOnExchange } from '../protection-orders';
+import { updateStopLossOrder, updateTakeProfitOrder } from '../protection-orders';
 import type { ProtectionOrderResult } from '../protection-orders';
 import { logger, serializeError } from '../logger';
 import { isOrderNotFound } from '../binance-errors';
@@ -71,23 +71,21 @@ export const executeDebouncedSlTpUpdate = async (
 
     const qty = parseFloat(execution.quantity);
 
-    await cancelAllOpenProtectionOrdersOnExchange({ wallet: walletRow, symbol, marketType: 'FUTURES' });
-
     const newSlResult = slPrice
       ? await placeOrderWithRetry(
-          () => createStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: slPrice, marketType: 'FUTURES' }),
+          () => updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: slPrice, marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId }),
           'SL', symbol, executionId,
         )
       : null;
 
     const newTpResult = tpPrice
       ? await placeOrderWithRetry(
-          () => createTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: tpPrice, marketType: 'FUTURES' }),
+          () => updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: tpPrice, marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId }),
           'TP', symbol, executionId,
         )
       : null;
 
-    const slUpdate = buildProtectionUpdate(newSlResult, slPrice, 'stopLoss');
+    const slUpdate = newSlResult ? buildProtectionUpdate(newSlResult, slPrice, 'stopLoss') : {};
     const tpUpdate = buildProtectionUpdate(newTpResult, tpPrice, 'takeProfit');
 
     await db.update(tradeExecutions).set({

@@ -111,11 +111,12 @@ class SocketBus {
 
   private rafKey(event: ServerEvent, payload: unknown): string {
     if (payload && typeof payload === 'object') {
-      const p = payload as { symbol?: string; interval?: string };
-      if (p.symbol) {
-        const intervalSuffix = p.interval ? `:${p.interval}` : '';
-        return `${event}:${p.symbol}${intervalSuffix}`;
+      const p = payload as { symbol?: string; interval?: string; marketType?: string };
+      if (p.symbol && p.interval) {
+        const marketSuffix = p.marketType ? `:${p.marketType}` : '';
+        return `${event}:${p.symbol}:${p.interval}${marketSuffix}`;
       }
+      if (p.symbol) return `${event}:${p.symbol}`;
     }
     return `${event}:__bare__`;
   }

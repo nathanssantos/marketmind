@@ -53,6 +53,7 @@ const isCustomSymbol = (symbol: string): boolean => {
 export interface SocketData {
   userId?: number;
   sessionToken?: string;
+  heldKlineStreams?: Map<string, KlineSubscribePayload>;
 }
 
 type TypedSocket = IOSocket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -72,6 +73,28 @@ const skipCustomSymbol = (symbol: string, action: () => void): void => {
 
 const klineStreamFor = (marketType: MarketType | undefined): BinanceKlineStreamBase =>
   marketType === 'SPOT' ? binanceKlineStreamService : binanceFuturesKlineStreamService;
+
+const klineRoomOf = ({ symbol, interval, marketType }: KlineSubscribePayload): string =>
+  ROOMS.klines(symbol, interval, marketType);
+
+const holdKlineStream = (socket: TypedSocket, target: KlineSubscribePayload): void =>
+  skipCustomSymbol(target.symbol, () => {
+    const held = (socket.data.heldKlineStreams ??= new Map());
+    const key = klineRoomOf(target);
+    if (held.has(key)) return;
+    held.set(key, target);
+    klineStreamFor(target.marketType).subscribe(target.symbol, target.interval);
+  });
+
+const releaseKlineStream = (socket: TypedSocket, target: KlineSubscribePayload): void => {
+  if (!socket.data.heldKlineStreams?.delete(klineRoomOf(target))) return;
+  klineStreamFor(target.marketType).unsubscribe(target.symbol, target.interval);
+};
+
+const releaseHeldKlineStreams = (socket: TypedSocket): void => {
+  const held = Array.from(socket.data.heldKlineStreams?.values() ?? []);
+  for (const target of held) releaseKlineStream(socket, target);
+};
 
 const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
   {
@@ -114,18 +137,9 @@ const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeKlines,
     unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeKlines,
-    room: (data) => {
-      const d = data as KlineSubscribePayload;
-      return ROOMS.klines(d.symbol, d.interval);
-    },
-    onJoin: (data) => {
-      const d = data as KlineSubscribePayload;
-      skipCustomSymbol(d.symbol, () => klineStreamFor(d.marketType).subscribe(d.symbol, d.interval));
-    },
-    onLeave: (data) => {
-      const d = data as KlineSubscribePayload;
-      skipCustomSymbol(d.symbol, () => klineStreamFor(d.marketType).unsubscribe(d.symbol, d.interval));
-    },
+    room: (data) => klineRoomOf(data as KlineSubscribePayload),
+    onJoin: (data, socket) => holdKlineStream(socket, data as KlineSubscribePayload),
+    onLeave: (data, socket) => releaseKlineStream(socket, data as KlineSubscribePayload),
   },
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeSetups,
@@ -222,6 +236,7 @@ export class WebSocketService {
       for (const handler of ROOM_HANDLERS) {
         this.registerRoomHandler(socket, handler);
       }
+      socket.on('disconnect', () => releaseHeldKlineStreams(socket));
     });
   }
 
@@ -268,8 +283,8 @@ export class WebSocketService {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionUpdate, position);
   }
 
-  public emitWalletUpdate(walletId: string, wallet: unknown): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, wallet);
+  public emitWalletUpdate(walletId: string, wallet: object): void {
+    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, { ...wallet, walletId });
   }
 
   public emitPriceUpdate(symbol: string, price: number, timestamp: number): void {
@@ -277,11 +292,11 @@ export class WebSocketService {
   }
 
   public emitKlineUpdate(kline: KlineUpdatePayload): void {
-    this.io.to(ROOMS.klines(kline.symbol, kline.interval)).emit(SERVER_TO_CLIENT_EVENTS.klineUpdate, kline);
+    this.io.to(klineRoomOf(kline)).emit(SERVER_TO_CLIENT_EVENTS.klineUpdate, kline);
   }
 
   public emitStreamHealth(payload: StreamHealthPayload): void {
-    this.io.to(ROOMS.klines(payload.symbol, payload.interval)).emit(SERVER_TO_CLIENT_EVENTS.streamHealth, payload);
+    this.io.to(klineRoomOf(payload)).emit(SERVER_TO_CLIENT_EVENTS.streamHealth, payload);
   }
 
   public emitStreamReconnected(walletId: string, payload: StreamReconnectedPayload): void {
