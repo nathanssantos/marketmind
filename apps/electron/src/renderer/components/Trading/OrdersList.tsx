@@ -1,5 +1,5 @@
 import { Flex, Group, Stack } from '@chakra-ui/react';
-import { Button, Callout, EmptyState, IconButton, Select } from '@renderer/components/ui';
+import { Button, Callout, ConfirmationDialog, EmptyState, IconButton, Select } from '@renderer/components/ui';
 import { Field as ChakraField } from '@chakra-ui/react/field';
 import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
@@ -9,11 +9,12 @@ import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { useUIStore, type OrdersFilterOption, type OrdersSortOption } from '@renderer/store/uiStore';
 import { getOrderId } from '@shared/utils';
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '@renderer/hooks/useToast';
 import { BsGrid, BsTable } from 'react-icons/bs';
 import { useShallow } from 'zustand/react/shallow';
+import { entriesClosedTogether } from './entriesClosedTogether';
 import { OrderCard } from './OrderCard';
 import { OrdersTableContent } from './OrdersTableContent';
 
@@ -162,6 +163,24 @@ const OrdersListComponent = () => {
     }
   }, [orders, closeExecution, toastError, t]);
 
+  const [closeRequest, setCloseRequest] = useState<{ id: string; symbol: string; price: number } | null>(null);
+  const entriesInRequest = entriesClosedTogether(tradeExecutions, closeRequest?.id ?? null, rawActiveWallet).length;
+
+  const requestClose = (id: string, price: number): void => {
+    const entries = entriesClosedTogether(tradeExecutions, id, rawActiveWallet);
+    if (entries.length > 1) {
+      setCloseRequest({ id, symbol: entries[0]!.symbol, price });
+      return;
+    }
+    void closeOrder(id, price);
+  };
+
+  const confirmClose = (): void => {
+    if (!closeRequest) return;
+    setCloseRequest(null);
+    void closeOrder(closeRequest.id, closeRequest.price);
+  };
+
   const {
     filterStatus,
     setFilterStatus,
@@ -269,7 +288,7 @@ const OrdersListComponent = () => {
               orders={filteredOrders}
               currency={activeWallet.currency}
               onCancel={(id) => { void cancelOrder(id); }}
-              onClose={(id, price) => { void closeOrder(id, price); }}
+              onClose={requestClose}
               onNavigateToSymbol={globalActions?.navigateToSymbol}
             />
           ) : (
@@ -280,7 +299,7 @@ const OrdersListComponent = () => {
                   order={order}
                   currency={activeWallet.currency}
                   onCancel={(id) => { void cancelOrder(id); }}
-                  onClose={(id, price) => { void closeOrder(id, price); }}
+                  onClose={requestClose}
                   onNavigateToSymbol={globalActions?.navigateToSymbol}
                 />
               ))}
@@ -288,6 +307,17 @@ const OrdersListComponent = () => {
           )}
         </>
       )}
+      <ConfirmationDialog
+        isOpen={!!closeRequest}
+        onClose={() => setCloseRequest(null)}
+        onConfirm={confirmClose}
+        title={t('trading.dialogs.chartClose.title')}
+        description={closeRequest && entriesInRequest > 1
+          ? t('trading.dialogs.chartClose.allEntries', { count: entriesInRequest, symbol: closeRequest.symbol })
+          : undefined}
+        confirmLabel={t('trading.dialogs.chartClose.submit')}
+        isDestructive
+      />
     </Stack>
   );
 };

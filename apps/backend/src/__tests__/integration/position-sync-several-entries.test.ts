@@ -381,17 +381,23 @@ describe('position sync of several open entries on one side', () => {
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ walletId, symbol: SYMBOL, side: 'LONG' }), expect.stringContaining('no valid entry price'));
     });
 
-    it('leaves the difference to a pending entry whose order filled', async () => {
+    it.each([
+      ['a pending entry whose order filled', [] as Array<Record<string, unknown>>],
+      ['the resting part of an entry order', [{ orderId: Number(PENDING_ORDER_ID), symbol: SYMBOL, status: 'PARTIALLY_FILLED', origQty: '0.004', executedQty: '0.002', price: ENTRY_PRICE, side: 'BUY', type: 'LIMIT' }]],
+    ])('leaves the difference to %s, cycle after cycle', async (_owner, openOrders) => {
       const older = await openEntry('0.002');
       const newer = await openEntry('0.003');
-      await createTestOrder({ userId, walletId, orderId: PENDING_ORDER_ID, side: 'BUY', type: 'LIMIT', origQty: '0.002', executedQty: '0.002', status: 'NEW' });
-      const pending = await createTestTradeExecution({ userId, walletId, symbol: SYMBOL, side: 'LONG', entryPrice: ENTRY_PRICE, quantity: '0.002', status: 'pending' });
+      await createTestOrder({ userId, walletId, orderId: PENDING_ORDER_ID, side: 'BUY', type: 'LIMIT', origQty: '0.004', executedQty: '0.002', status: 'NEW' });
+      const pending = await createTestTradeExecution({ userId, walletId, symbol: SYMBOL, side: 'LONG', entryPrice: ENTRY_PRICE, quantity: '0.004', status: 'pending' });
       await getTestDatabase().update(tradeExecutions).set({ entryOrderId: PENDING_ORDER_ID }).where(eq(tradeExecutions.id, pending.id));
+      vi.spyOn(api.apiClient, 'getAllOpenOrders').mockResolvedValue(openOrders as never);
       letTheExchangeHold({ positionAmt: '0.007' });
 
       await syncPositions();
+      await syncPositions();
 
       expect((await readEntries()).filter(({ status }) => status === 'open')).toEqual([open(older, 0.002), open(newer, 0.003)]);
+      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
     });
   });
 

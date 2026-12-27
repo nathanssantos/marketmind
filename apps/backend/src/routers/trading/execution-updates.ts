@@ -53,6 +53,8 @@ export const executionUpdatesRouter = router({
       let newTakeProfitAlgoId: string | null = execution.takeProfitAlgoId;
       let newStopLossIsAlgo = execution.stopLossIsAlgo;
       let newTakeProfitIsAlgo = execution.takeProfitIsAlgo;
+      let storedStopLoss = input.stopLoss?.toString();
+      let storedTakeProfit = input.takeProfit?.toString();
       let recordsStopLoss = input.stopLoss !== undefined;
       let recordsTakeProfit = input.takeProfit !== undefined;
       const exchangeFailures: unknown[] = [];
@@ -73,6 +75,7 @@ export const executionUpdatesRouter = router({
               executionId: execution.id,
             });
 
+            storedStopLoss = result.triggerPrice ?? storedStopLoss;
             newStopLossIsAlgo = result.isAlgoOrder;
             if (isFutures) {
               newStopLossAlgoId = result.algoId ?? null;
@@ -100,6 +103,7 @@ export const executionUpdatesRouter = router({
               executionId: execution.id,
             });
 
+            storedTakeProfit = result.triggerPrice ?? storedTakeProfit;
             newTakeProfitIsAlgo = result.isAlgoOrder;
             if (isFutures) {
               newTakeProfitAlgoId = result.algoId ?? null;
@@ -128,7 +132,7 @@ export const executionUpdatesRouter = router({
       };
 
       if (input.stopLoss !== undefined && recordsStopLoss) {
-        updateData.stopLoss = input.stopLoss.toString();
+        updateData.stopLoss = storedStopLoss;
         updateData.stopLossIsAlgo = newStopLossIsAlgo;
         if (isFutures) {
           updateData.stopLossAlgoId = newStopLossAlgoId;
@@ -138,7 +142,7 @@ export const executionUpdatesRouter = router({
       }
 
       if (input.takeProfit !== undefined && recordsTakeProfit) {
-        updateData.takeProfit = input.takeProfit.toString();
+        updateData.takeProfit = storedTakeProfit;
         updateData.takeProfitIsAlgo = newTakeProfitIsAlgo;
         if (isFutures) {
           updateData.takeProfitAlgoId = newTakeProfitAlgoId;
@@ -189,8 +193,8 @@ export const executionUpdatesRouter = router({
 
       return {
         success: true,
-        stopLoss: input.stopLoss?.toString(),
-        takeProfit: input.takeProfit?.toString(),
+        stopLoss: storedStopLoss,
+        takeProfit: storedTakeProfit,
         stopLossOrderId: isFutures ? newStopLossAlgoId : newStopLossOrderId,
         takeProfitOrderId: isFutures ? newTakeProfitAlgoId : newTakeProfitOrderId,
         walletId: execution.walletId,
