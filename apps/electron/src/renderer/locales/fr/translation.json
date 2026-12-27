@@ -1544,6 +1544,7 @@
       },
       "slTpCreateFailed": "Échec de la création du SL/TP",
       "entryUpdateFailed": "Échec du déplacement de l'ordre en attente",
+      "orderWithoutTradeNotMoved": "Cet ordre n'a pas d'opération dans l'app, il ne peut donc pas être déplacé ici. Rien n'a été modifié. Annulez-le et recréez-le au nouveau prix.",
       "protectionFailed": "Ordre de protection non envoyé"
     },
     "dialogs": {

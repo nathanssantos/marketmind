@@ -55,12 +55,13 @@ export const useBackendTradingMutations = () => {
     data: {
       walletId?: string | null;
       openExecutions?: Array<{ walletId?: string | null; [k: string]: unknown }>;
-    }
+    },
+    options?: Parameters<typeof replaceOpenExecutionsInAllCaches>[3],
   ) => {
     if (!data.openExecutions) return;
     const wId = data.walletId ?? data.openExecutions[0]?.walletId ?? '';
     if (!wId) return;
-    replaceOpenExecutionsInAllCaches(queryClient, wId, data.openExecutions as never);
+    replaceOpenExecutionsInAllCaches(queryClient, wId, data.openExecutions as never, options);
   };
 
   // Single source for the analytics invalidation cascade triggered by
@@ -115,8 +116,9 @@ export const useBackendTradingMutations = () => {
       void utils.futuresTrading.getOpenDbOrderIds.invalidate();
       void utils.trading.getOrders.invalidate();
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onSuccess: (data, { orderId }) => {
+      const wasCancelled = data.status === 'CANCELED';
+      fanOutOpenExecutions(data, { isCancelledEntry: ({ entryOrderId }) => wasCancelled && entryOrderId === orderId });
       invalidateTradingAnalytics();
     },
   });
@@ -170,8 +172,8 @@ export const useBackendTradingMutations = () => {
       void utils.futuresTrading.getOpenOrders.invalidate();
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onSuccess: (data, { id: cancelledId }) => {
+      fanOutOpenExecutions(data, { isCancelledEntry: ({ id }) => id === cancelledId });
       invalidateTradingAnalytics();
     },
   });
