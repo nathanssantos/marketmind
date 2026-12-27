@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
+import type { StreamReconnectedPayload } from '@marketmind/types';
 import { USDMClient, WebsocketClient } from 'binance';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocketServer, type WebSocket as ServerSideSocket } from 'ws';
@@ -49,6 +50,7 @@ type OrderSyncResult = Awaited<ReturnType<typeof orderSyncService.syncWallet>>;
 
 const LOOPBACK_HOST = '127.0.0.1';
 const TWO_HOURS_MS = 7_200_000;
+const DOWN_MS = 40_000;
 const HEALTH_CHECK_INTERVAL_MS = 60_000;
 const EVENT_THE_STREAM_IGNORES = { e: 'TRADE_LITE', E: 1 };
 
@@ -183,17 +185,60 @@ describe('a futures user stream that reconnects', () => {
     expect(healthOf(wallet.id).silenceMs).toBeLessThanOrEqual(HEALTH_CHECK_INTERVAL_MS);
   });
 
-  it('tells the renderer once, after the sync has run, with the silence that ended', async () => {
+  it('tells the renderer once, after the sync has run, how long the connection was down and not how long the wallet was quiet', async () => {
     const wallet = await createLiveFuturesWallet();
     await binanceFuturesUserStreamService.start();
     vi.setSystemTime(Date.now() + TWO_HOURS_MS);
+    const lostAt = Date.now();
+    const reconnecting = once(streamClientOf(wallet.id), 'reconnecting');
+    const reconnected = once(streamClientOf(wallet.id), 'reconnected');
 
-    await reconnectAfterTheSocketDrops(wallet.id);
+    exchangeSocket.dropTheLiveSocket();
+    await reconnecting;
+    vi.setSystemTime(lostAt + DOWN_MS);
+    await reconnected;
+    await syncAfterReconnectRan.promise;
+    await pendingMicrotasksToRun();
 
     expect(mockEmitStreamReconnected.mock.calls).toEqual([
-      [wallet.id, { source: 'user', reason: 'reconnected', silenceMs: TWO_HOURS_MS }],
+      [wallet.id, { source: 'user', reason: 'reconnected', down: { from: lostAt, to: lostAt + DOWN_MS } }],
     ]);
     expect(mockEmitStreamReconnected.mock.invocationCallOrder[0]).toBeGreaterThan(mockSyncWalletIncome.mock.invocationCallOrder[0]!);
+  });
+
+  it('counts the time down from the first loss when a reconnect attempt also fails', async () => {
+    const wallet = await createLiveFuturesWallet();
+    await binanceFuturesUserStreamService.start();
+    const lostAt = Date.now();
+    const client = streamClientOf(wallet.id);
+    const reconnecting = once(client, 'reconnecting');
+    const reconnected = once(client, 'reconnected');
+
+    exchangeSocket.dropTheLiveSocket();
+    await reconnecting;
+    vi.setSystemTime(lostAt + DOWN_MS);
+    client.emit('reconnecting', { wsKey: 'usdmPrivate', event: {} });
+    await reconnected;
+    await syncAfterReconnectRan.promise;
+    await pendingMicrotasksToRun();
+
+    expect(mockEmitStreamReconnected.mock.calls.map(([, payload]) => (payload as StreamReconnectedPayload).down)).toEqual([
+      { from: lostAt, to: lostAt + DOWN_MS },
+    ]);
+  });
+
+  it('reports no time down when a quiet wallet gets an event and the connection never fell', async () => {
+    const wallet = await createLiveFuturesWallet();
+    await binanceFuturesUserStreamService.start();
+    vi.setSystemTime(Date.now() + TWO_HOURS_MS);
+    vi.advanceTimersByTime(HEALTH_CHECK_INTERVAL_MS);
+    const eventHandled = once(streamClientOf(wallet.id), 'message');
+
+    exchangeSocket.sendToTheLiveSocket(EVENT_THE_STREAM_IGNORES);
+    await eventHandled;
+    await pendingMicrotasksToRun();
+
+    expect(mockEmitStreamReconnected.mock.calls).toEqual([[wallet.id, { source: 'user', reason: 'recovered_message' }]]);
   });
 
   it('does not tell the renderer a second time when the first account event arrives after the reconnect', async () => {
