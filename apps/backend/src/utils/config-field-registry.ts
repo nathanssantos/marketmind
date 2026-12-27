@@ -42,6 +42,7 @@ const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'trailingStopOffsetPercent' },
   { key: 'trailingActivationModeLong' },
   { key: 'trailingActivationModeShort' },
+  { key: 'trailingStopIndicatorInterval' },
   { key: 'leverage' },
   { key: 'marginType' },
   { key: 'opportunityCostEnabled' },

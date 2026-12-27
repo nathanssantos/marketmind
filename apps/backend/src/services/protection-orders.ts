@@ -28,6 +28,7 @@ export interface ProtectionOrderResult {
   algoId?: string | null;
   orderId?: string | null;
   isAlgoOrder: boolean;
+  triggerPrice?: string;
 }
 
 export interface CancelProtectionOrderParams {
@@ -129,12 +130,13 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
     });
 
     logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, '[ProtectionOrders] Created futures SL algo order');
-    return { algoId: order.algoId, isAlgoOrder: true };
+    return { algoId: order.algoId, isAlgoOrder: true, triggerPrice: formattedPrice };
   }
 
   const client = getSpotClient(wallet);
   const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
-  const formattedPrice = parseFloat(formatPriceForBinance(triggerPrice, tickSize));
+  const sentPrice = formatPriceForBinance(triggerPrice, tickSize);
+  const formattedPrice = parseFloat(sentPrice);
   const order = await client.submitOrder({
     symbol,
     side: closeSide,
@@ -146,7 +148,7 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
   });
 
   logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, '[ProtectionOrders] Created spot SL order');
-  return { orderId: order.orderId, isAlgoOrder: false };
+  return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
 }
 
 export async function createTakeProfitOrder(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
@@ -171,12 +173,13 @@ export async function createTakeProfitOrder(params: ProtectionOrderParams): Prom
     });
 
     logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, '[ProtectionOrders] Created futures TP algo order');
-    return { algoId: order.algoId, isAlgoOrder: true };
+    return { algoId: order.algoId, isAlgoOrder: true, triggerPrice: formattedPrice };
   }
 
   const client = getSpotClient(wallet);
   const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
-  const formattedPrice = parseFloat(formatPriceForBinance(triggerPrice, tickSize));
+  const sentPrice = formatPriceForBinance(triggerPrice, tickSize);
+  const formattedPrice = parseFloat(sentPrice);
   const order = await client.submitOrder({
     symbol,
     side: closeSide,
@@ -188,7 +191,7 @@ export async function createTakeProfitOrder(params: ProtectionOrderParams): Prom
   });
 
   logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, '[ProtectionOrders] Created spot TP order');
-  return { orderId: order.orderId, isAlgoOrder: false };
+  return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
 }
 
 async function cancelWithRetry(params: CancelProtectionOrderParams, label: string): Promise<boolean> {

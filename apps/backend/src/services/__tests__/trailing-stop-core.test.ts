@@ -642,9 +642,9 @@ describe('trailing-stop-core', () => {
       it('should return progressive_trail for SHORT at activation level', () => {
         const input: TrailingStopCoreInput = {
           ...shortInput,
-          currentPrice: 84,
+          currentPrice: 82,
           takeProfit: 80,
-          lowestPrice: 83,
+          lowestPrice: 81,
         };
         const result = computeTrailingStopCore(input, baseConfig);
         expect(result).not.toBeNull();
@@ -654,9 +654,9 @@ describe('trailing-stop-core', () => {
       it('should select lowest candidate for SHORT positions', () => {
         const input: TrailingStopCoreInput = {
           ...shortInput,
-          currentPrice: 84,
+          currentPrice: 82,
           takeProfit: 80,
-          lowestPrice: 83,
+          lowestPrice: 81,
           atr: 1,
           swingPoints: [
             { price: 92, type: 'high' },

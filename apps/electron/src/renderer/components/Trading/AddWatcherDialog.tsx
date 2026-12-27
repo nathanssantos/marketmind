@@ -186,7 +186,6 @@ export const AddWatcherDialog = ({
                 onChange={(value) => setProfileId(value || null)}
                 options={profileOptions}
                 size="sm"
-                usePortal={false}
               />
             </Field>
           )}
