@@ -2,8 +2,10 @@ import type { MarketType } from '@marketmind/types';
 
 import type { Wallet } from '../db/schema';
 import { createBinanceClient, createBinanceFuturesClient } from './binance-client';
+import { isOrderNotFound } from './binance-errors';
 import { getSpotClient } from '../exchange';
 import type { SpotOrderParams } from '../exchange/spot-client';
+import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from './trading/submit-outcome-recovery';
 
 export interface OrderParams {
   symbol: string;
@@ -23,6 +25,7 @@ export interface OrderResult {
   type: string;
   status: string;
   price?: string;
+  avgPrice?: string;
   origQty?: string;
   executedQty?: string;
   timeInForce?: string;
@@ -105,6 +108,11 @@ class SpotClient implements MarketClient {
   }
 }
 
+type BinanceFuturesClient = ReturnType<typeof createBinanceFuturesClient>;
+type SubmittedFuturesOrder =
+  | Awaited<ReturnType<BinanceFuturesClient['submitNewOrder']>>
+  | Awaited<ReturnType<BinanceFuturesClient['getOrder']>>;
+
 class FuturesClient implements MarketClient {
   readonly marketType: MarketType = 'FUTURES';
   private client: ReturnType<typeof createBinanceFuturesClient>;
@@ -113,19 +121,34 @@ class FuturesClient implements MarketClient {
     this.client = createBinanceFuturesClient(wallet);
   }
 
+  private async findOrderByClientOrderId(symbol: string, clientOrderId: string): Promise<SubmittedFuturesOrder | null> {
+    try {
+      return await this.client.getOrder({ symbol, origClientOrderId: clientOrderId });
+    } catch (error) {
+      if (isOrderNotFound(error)) return null;
+      throw error;
+    }
+  }
+
   async createOrder(params: OrderParams): Promise<OrderResult> {
+    const clientOrderId = generateFuturesClientOrderId();
     const orderParams: Parameters<typeof this.client.submitNewOrder>[0] = {
       symbol: params.symbol,
       side: params.side,
       type: params.type as 'LIMIT' | 'MARKET' | 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
       quantity: params.quantity,
       newOrderRespType: 'RESULT',
+      newClientOrderId: clientOrderId,
     };
     if (params.price !== undefined) orderParams.price = params.price;
     if (params.stopPrice !== undefined) orderParams.stopPrice = params.stopPrice;
     if (params.timeInForce) orderParams.timeInForce = params.timeInForce;
     if (params.reduceOnly === true) orderParams.reduceOnly = 'true';
-    const order = await this.client.submitNewOrder(orderParams);
+    const order = await submitRecoveringUnknownOutcome<SubmittedFuturesOrder>({
+      clientOrderId,
+      submit: () => this.client.submitNewOrder(orderParams),
+      findSubmitted: () => this.findOrderByClientOrderId(params.symbol, clientOrderId),
+    });
 
     return {
       orderId: String(order.orderId),
@@ -134,6 +157,7 @@ class FuturesClient implements MarketClient {
       type: order.type,
       status: order.status,
       price: order.price?.toString(),
+      avgPrice: order.avgPrice?.toString(),
       origQty: order.origQty?.toString(),
       executedQty: order.executedQty?.toString(),
       timeInForce: order.timeInForce,
