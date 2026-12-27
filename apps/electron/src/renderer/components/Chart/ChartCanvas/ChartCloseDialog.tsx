@@ -1,10 +1,11 @@
-import { Box, Stack, Text } from '@chakra-ui/react';
+import { Stack, Text } from '@chakra-ui/react';
 import { ConfirmationDialog } from '@renderer/components/ui';
 import { getKlineClose } from '@shared/utils';
 import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { ClosingTradeSummary } from '../../Trading/ClosingTradeSummary';
 import { entriesClosedTogether, type ClosingWallet } from '../../Trading/entriesClosedTogether';
 import { parseCloseTarget } from './closeOrderTargetParser';
 
@@ -76,39 +77,15 @@ const buildVariant = (
   if (!lastKline) return null;
 
   const currentPriceVal = getKlineClose(lastKline);
-  const isLong = exec.side === 'LONG';
-  const entryPrice = parseFloat(exec.entryPrice);
-  const priceChange = currentPriceVal - entryPrice;
-  const percentChange = isLong
-    ? (priceChange / entryPrice) * 100
-    : (-priceChange / entryPrice) * 100;
-  const isProfit = percentChange >= 0;
-  const entriesToClose = entriesClosedTogether(allExecutions, orderToClose, wallet).length;
 
   return {
     title: t('trading.dialogs.chartClose.title'),
     description: (
-      <Stack gap={2}>
-        <Text fontSize="sm" color="fg.muted">
-          {t('trading.dialogs.chartClose.description', {
-            side: exec.side,
-            entry: entryPrice.toFixed(2),
-            current: currentPriceVal.toFixed(2),
-          })}
-        </Text>
-        <Box
-          fontSize="lg"
-          fontWeight="bold"
-          color={isProfit ? 'trading.profit' : 'trading.loss'}
-        >
-          {percentChange >= 0 ? '+' : ''}{percentChange.toFixed(2)}%
-        </Box>
-        {entriesToClose > 1 && (
-          <Text fontSize="sm" color="fg.muted">
-            {t('trading.dialogs.chartClose.allEntries', { count: entriesToClose, symbol: exec.symbol })}
-          </Text>
-        )}
-      </Stack>
+      <ClosingTradeSummary
+        trade={exec}
+        currentPrice={currentPriceVal}
+        entriesToClose={entriesClosedTogether(allExecutions, orderToClose, wallet).length}
+      />
     ),
     confirmLabel: t('trading.dialogs.chartClose.submit'),
   };

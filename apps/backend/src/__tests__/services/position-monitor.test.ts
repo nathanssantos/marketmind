@@ -36,6 +36,13 @@ vi.mock('../../services/binance-futures-data', () => ({
   })),
 }));
 
+vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+  getMinNotionalFilterService: () => ({
+    getSymbolFilters: async () => new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
+  }),
+}));
+
 vi.mock('../../services/trailing-stop', () => ({
   trailingStopService: {
     updateTrailingStops: vi.fn().mockResolvedValue([]),

@@ -1,6 +1,5 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 const {
@@ -55,9 +54,9 @@ vi.mock('@renderer/utils/canvas/perfMonitor', () => ({
 
 // Heavy children — neutralize so we don't pull in their hooks.
 vi.mock('./OrderCard', () => ({
-  OrderCard: ({ order, onClose }: { order: { id: string; entryFee?: string }; onClose: (id: string, price: number) => void }) => (
+  OrderCard: ({ order, onClose }: { order: { id: string; entryFee?: string }; onClose: (id: string) => void }) => (
     <>
-      <button type="button" onClick={() => onClose(order.id, 50500)}>{`close ${order.id}`}</button>
+      <button type="button" onClick={() => onClose(order.id)}>{`close ${order.id}`}</button>
       <span data-testid={`entry fee of ${order.id}`}>{order.entryFee ?? 'no fee'}</span>
     </>
   ),
@@ -121,59 +120,6 @@ describe('OrdersList', () => {
 
     renderOrdersList();
     expect(screen.getByText('trading.orders.empty')).toBeDefined();
-  });
-
-  describe('closing an entry', () => {
-    const entry = (id: string, side: 'LONG' | 'SHORT' = 'LONG') => ({
-      id, side, walletId: 'w1', symbol: 'BTCUSDT', status: 'open', marketType: 'FUTURES', setupType: 'pin-inside',
-      entryPrice: '50000', quantity: '0.01', openedAt: new Date(0), createdAt: new Date(0),
-    });
-
-    const renderWith = (walletType: string, tradeExecutions: ReturnType<typeof entry>[]) => {
-      const closeExecution = vi.fn().mockResolvedValue(undefined);
-      const wallet = { id: 'w1', currency: 'USDT', walletType, exchange: 'BINANCE', createdAt: new Date(0) };
-      useUIStoreMock.mockImplementation((selector: (s: Record<string, unknown>) => unknown) =>
-        selector({ ...baseUIState, ordersFilterStatus: 'all', ordersSortBy: 'newest', ordersViewMode: 'cards' }));
-      useActiveWalletMock.mockReturnValue({ activeWallet: wallet, wallets: [wallet] });
-      useBackendTradingMock.mockReturnValue({ ...baseBackendTrading, tradeExecutions, closeExecution });
-      renderOrdersList();
-      return { closeExecution, user: userEvent.setup() };
-    };
-
-    it('asks first and says how many entries will close when the side has several on a live wallet', async () => {
-      const { closeExecution, user } = renderWith('live', [entry('a'), entry('b'), entry('c', 'SHORT')]);
-
-      await user.click(screen.getByText('close a'));
-
-      expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
-      expect(closeExecution).not.toHaveBeenCalled();
-
-      await user.click(screen.getByText('trading.dialogs.chartClose.submit'));
-
-      expect(closeExecution.mock.calls).toEqual([['a', '50500']]);
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    });
-
-    it('closes nothing when the confirmation is cancelled', async () => {
-      const { closeExecution, user } = renderWith('live', [entry('a'), entry('b')]);
-
-      await user.click(screen.getByText('close a'));
-      await user.click(screen.getByText('common.cancel'));
-
-      expect(closeExecution).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['the side has a single entry', 'live', [entry('a'), entry('c', 'SHORT')]],
-      ['the wallet is paper', 'paper', [entry('a'), entry('b')]],
-    ])('closes without asking when %s', async (_name, walletType, entries) => {
-      const { closeExecution, user } = renderWith(walletType, entries);
-
-      await user.click(screen.getByText('close a'));
-
-      expect(closeExecution.mock.calls).toEqual([['a', '50500']]);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
   });
 
   describe('the entry fee given to the card', () => {

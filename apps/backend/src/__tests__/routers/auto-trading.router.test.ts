@@ -6,6 +6,7 @@ import { createAuthenticatedUser, createTestWallet, createTestTradingProfile, cr
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import { autoTradingConfig, tradeExecutions, setupDetections, activeWatchers } from '../../db/schema';
 import { eq } from 'drizzle-orm';
+import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
 import { generateEntityId } from '../../utils/id';
 
 vi.mock('../../services/binance-kline-stream', () => ({
@@ -1196,13 +1197,21 @@ describe('Auto-Trading Router', () => {
       ).rejects.toThrow(TRPCError);
     });
 
-    it('should return funding rates object', async () => {
+    it('should return the funding rate of each symbol and the side an extreme rate blocks', async () => {
+      const marketAt = { markPrice: 100, indexPrice: 100, nextFundingTime: 0, time: 0 };
+      vi.spyOn(getBinanceFuturesDataService(), 'getAllMarkPrices').mockResolvedValueOnce([
+        { ...marketAt, symbol: 'BTCUSDT', lastFundingRate: 0.01 },
+        { ...marketAt, symbol: 'ETHUSDT', lastFundingRate: -0.2 },
+      ]);
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);
 
       const result = await caller.autoTrading.getBatchFundingRates({ symbols: ['BTCUSDT', 'ETHUSDT'] });
 
-      expect(typeof result).toBe('object');
+      expect(result).toEqual([
+        { symbol: 'BTCUSDT', rate: 0.0001, isExtreme: false, blocksLong: false, blocksShort: false },
+        { symbol: 'ETHUSDT', rate: -0.002, isExtreme: true, blocksLong: false, blocksShort: true },
+      ]);
     });
   });
 });

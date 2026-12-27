@@ -31,6 +31,7 @@ export const executionUpdatesRouter = router({
     .input(
       z.object({
         id: z.string(),
+        walletId: z.string().optional(),
         stopLoss: z.number().optional(),
         takeProfit: z.number().optional(),
       })
@@ -38,6 +39,18 @@ export const executionUpdatesRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (input.stopLoss === undefined && input.takeProfit === undefined) {
         throw badRequest('At least one of stopLoss or takeProfit must be provided');
+      }
+      if (input.walletId !== undefined) {
+        const [executionOfWallet] = await ctx.db
+          .select({ id: tradeExecutions.id })
+          .from(tradeExecutions)
+          .where(and(
+            eq(tradeExecutions.id, input.id),
+            eq(tradeExecutions.userId, ctx.user.id),
+            eq(tradeExecutions.walletId, input.walletId),
+          ))
+          .limit(1);
+        if (!executionOfWallet) throw notFound('Trade execution');
       }
       await finishPendingLinkWriteOrRefuse(input.id);
 

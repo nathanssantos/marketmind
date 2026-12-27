@@ -111,6 +111,13 @@ const healthOf = (walletId: string) => {
   return health;
 };
 
+const runOneMinuteOfTheService = async (): Promise<void> => {
+  const service = binanceFuturesUserStreamService as unknown as { subscribeAllActiveWallets: () => Promise<void> };
+  const subscriptionSweep = vi.spyOn(service, 'subscribeAllActiveWallets');
+  vi.advanceTimersByTime(HEALTH_CHECK_INTERVAL_MS);
+  await Promise.all(subscriptionSweep.mock.results.map(({ value }) => value));
+};
+
 const streamClientOf = (walletId: string): WebsocketClient => {
   const connection = binanceFuturesUserStreamService.connections.get(walletId);
   if (!connection) throw new Error(`No user stream connection for wallet ${walletId}`);
@@ -175,11 +182,11 @@ describe('a futures user stream that reconnects', () => {
     const wallet = await createLiveFuturesWallet();
     await binanceFuturesUserStreamService.start();
     vi.setSystemTime(Date.now() + TWO_HOURS_MS);
-    vi.advanceTimersByTime(HEALTH_CHECK_INTERVAL_MS);
+    await runOneMinuteOfTheService();
     expect(healthOf(wallet.id).healthStatus).toBe('degraded');
 
     await reconnectAfterTheSocketDrops(wallet.id);
-    vi.advanceTimersByTime(HEALTH_CHECK_INTERVAL_MS);
+    await runOneMinuteOfTheService();
 
     expect(healthOf(wallet.id).healthStatus).toBe('healthy');
     expect(healthOf(wallet.id).silenceMs).toBeLessThanOrEqual(HEALTH_CHECK_INTERVAL_MS);
@@ -231,7 +238,7 @@ describe('a futures user stream that reconnects', () => {
     const wallet = await createLiveFuturesWallet();
     await binanceFuturesUserStreamService.start();
     vi.setSystemTime(Date.now() + TWO_HOURS_MS);
-    vi.advanceTimersByTime(HEALTH_CHECK_INTERVAL_MS);
+    await runOneMinuteOfTheService();
     const eventHandled = once(streamClientOf(wallet.id), 'message');
 
     exchangeSocket.sendToTheLiveSocket(EVENT_THE_STREAM_IGNORES);

@@ -20,6 +20,8 @@ We do not assume:
 | --- | --- |
 | Agent attempts to mutate prod data via `db.exec` | `db.exec` rejects every statement that isn't `SELECT`/`WITH`. Forbidden tokens (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `TRUNCATE`, `ALTER`, `GRANT`, `REVOKE`, `CREATE`, `COPY`, `VACUUM`, `SET`, `DISCARD`, `LISTEN`, `NOTIFY`, multi-statement `;`) are rejected at the JS layer. |
 | Agent attempts to query a non-allowlisted table | Per-table `db.query.*` tools accept only the `TABLE_ALLOWLIST` keys; everything else returns `unknown table id`. |
+| Agent attempts to change data or close a position via `trpc.call` | `trpc.call` sends every request as GET. The backend accepts a mutation only as POST, so it refuses every mutation before the route runs. |
+| Agent names one wallet and sends the id of a position of another | `trading.close_position` and `trading.set_sl_tp` send the `walletId` with the id. The backend answers not found, before anything reaches the exchange, when the row belongs to another wallet. |
 | Agent attempts to dispatch arbitrary store actions | `app.dispatchStore` rejects any pair not in `STORE_DISPATCH_ALLOWLIST`. |
 | Agent triggers trade execution via prompt injection | **No execution tools exist in v1.1.** `mcp-trading` is deferred to v1.2 with mandatory per-call confirmation, wallet whitelist, monetary cap, and dedicated audit channel. |
 | Agent reads or exfiltrates session cookies | `MM_MCP_SESSION_COOKIE` is read from env; never logged in audit entries. |

@@ -18,8 +18,7 @@ const EXCHANGE_UNREACHABLE = 'Network timeout';
 const exchange = createFakeFuturesExchange();
 const notifications = vi.hoisted(() => [] as Array<{ walletId: string; notification: AppNotificationPayload }>);
 
-vi.mock('../../services/websocket', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/websocket')>()),
+vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({
     emitNotification: (walletId: string, notification: AppNotificationPayload) => {
       notifications.push({ walletId, notification });
