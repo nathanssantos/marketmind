@@ -1,12 +1,17 @@
 import { TRPCError } from '@trpc/server';
+import { USDMClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { orders, tradeExecutions } from '../../db/schema';
+import { orders, tradeExecutions, type User, type Wallet, type sessions } from '../../db/schema';
 import { binanceApiCache } from '../../services/binance-api-cache';
 import { encryptApiKey } from '../../services/encryption';
-import { createAuthenticatedCaller } from '../helpers/test-caller';
+import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import type { FuturesOrderUpdate, UserStreamContext } from '../../services/user-stream/types';
+import { createFuturesOrderUpdateEvent } from '../helpers/binance-mock';
+import { createAuthenticatedCaller, createTestCaller } from '../helpers/test-caller';
+import { createAuthenticatedContext } from '../helpers/test-context';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
+import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const exchange = vi.hoisted(() => {
   const CLIENT_ID_PATTERN = /^[.A-Z:/a-z0-9_-]{1,36}$/;
@@ -108,6 +113,7 @@ const exchange = vi.hoisted(() => {
     emptyFillReads: 0,
     fillReads: 0,
     beforeFillsAreRead: async (): Promise<void> => {},
+    beforeOrderIsAnswered: async (): Promise<void> => {},
     orders: [] as ExchangeOrder[],
     trades: [] as ExchangeTrade[],
     algoOrders: [] as ExchangeAlgoOrder[],
@@ -125,6 +131,7 @@ const exchange = vi.hoisted(() => {
     state.emptyFillReads = 0;
     state.fillReads = 0;
     state.beforeFillsAreRead = async () => {};
+    state.beforeOrderIsAnswered = async () => {};
     state.orders = [];
     state.trades = [];
     state.algoOrders = [];
@@ -198,6 +205,7 @@ const exchange = vi.hoisted(() => {
     };
     state.orders.push(order);
 
+    await state.beforeOrderIsAnswered();
     if (state.orderOutcome === 'ACCEPTED_BUT_ANSWER_LOST') throw state.lostAnswerError();
     return order;
   };
@@ -217,6 +225,25 @@ const exchange = vi.hoisted(() => {
     state.fillReads += 1;
     if (state.fillReads <= state.emptyFillReads) return [];
     return state.trades.filter((trade) => trade.symbol === query.symbol && trade.orderId === query.orderId);
+  };
+
+  const getPositionsV3 = async (query: { symbol: string }) => {
+    const filledQuantity = state.orders
+      .filter((order) => order.symbol === query.symbol && order.status === 'FILLED')
+      .reduce((sum, order) => sum + (order.side === 'BUY' ? 1 : -1) * parseFloat(order.executedQty), 0);
+    return [{
+      symbol: query.symbol,
+      positionSide: 'BOTH',
+      positionAmt: String(filledQuantity),
+      entryPrice: state.orders[0]?.avgPrice ?? '0',
+      markPrice: '50000',
+      unRealizedProfit: '0',
+      liquidationPrice: '45000',
+      isolatedMargin: '0',
+      notional: '0',
+      isolatedWallet: '0',
+      updateTime: EXCHANGE_TIME,
+    }];
   };
 
   const submitNewAlgoOrder = async (request: AlgoRequest): Promise<ExchangeAlgoOrder> => {
@@ -255,7 +282,7 @@ const exchange = vi.hoisted(() => {
     return { ...algoOrder, algoStatus: state.algoStatusOnLookup };
   };
 
-  return { state, reset, submitNewOrder, getOrder, getAccountTrades, submitNewAlgoOrder, getAlgoOrder };
+  return { state, reset, submitNewOrder, getOrder, getAccountTrades, getPositionsV3, submitNewAlgoOrder, getAlgoOrder };
 });
 
 vi.mock('binance', async () => {
@@ -266,6 +293,8 @@ vi.mock('binance', async () => {
     async setMarginType() { return { code: 200, msg: 'success' }; }
     async getFuturesSymbolConfig() { return [{ symbol: 'BTCUSDT', marginType: 'CROSSED', leverage: '10' }]; }
     async getMarkPrice() { return { symbol: 'BTCUSDT', markPrice: '50000' }; }
+    async getAccountInformationV3() { return { positions: [] }; }
+    getPositionsV3 = exchange.getPositionsV3;
     submitNewOrder = exchange.submitNewOrder;
     getOrder = exchange.getOrder;
     getAccountTrades = exchange.getAccountTrades;
@@ -287,6 +316,12 @@ const TICKET_REFERENCE_PRICE = 50_000;
 const AVERAGE_FILL_PRICE = 50_120;
 const ENTRY_FEE = 0.20048;
 const PRICE_BLENDED_BY_A_LATER_FILL = 50_130;
+const STOP_LOSS = '49000';
+const TAKE_PROFIT = '52000';
+const STALE_STOP_LOSS = '48000';
+const ENTRY_QUANTITY = '0.01';
+const EXCHANGE_POSITION_ENTRY_PRICE = 50_125;
+const ENTRY_FEE_OF_THE_OPEN_POSITION = 0.5;
 
 const clearNetworkOutageCooldown = (): void => {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(FAR_FUTURE);
@@ -303,8 +338,80 @@ const setupLiveFuturesWallet = async () => {
     apiKey: encryptApiKey('live-api-key'),
     apiSecret: encryptApiKey('live-api-secret'),
   });
-  return { user, wallet, caller: createAuthenticatedCaller(user, session) };
+  return { user, session, wallet, caller: createAuthenticatedCaller(user, session) };
 };
+
+const callerRunningAfterOrderIsStored = (user: User, session: typeof sessions.$inferSelect, afterOrderIsStored: () => Promise<void>) => {
+  const context = createAuthenticatedContext(user, session);
+  const database = context.db;
+  const databaseWithHook = new Proxy(database, {
+    get(target, property, receiver) {
+      if (property !== 'insert') return Reflect.get(target, property, receiver);
+      return (table: Parameters<typeof target.insert>[0]) => {
+        const insertion = target.insert(table);
+        if (table !== orders) return insertion;
+        return {
+          values: async (row: Parameters<typeof insertion.values>[0]) => {
+            const stored = await insertion.values(row);
+            await afterOrderIsStored();
+            return stored;
+          },
+        };
+      };
+    },
+  });
+  return createTestCaller({ ...context, db: databaseWithHook });
+};
+
+const deliverFillToUserStream = async (wallet: Wallet): Promise<void> => {
+  const [order] = exchange.state.orders;
+  const streamContext = {
+    connections: new Map([[wallet.id, { apiClient: new USDMClient() }]]),
+    getCachedWallet: async () => wallet,
+    recentAlgoEntrySymbols: new Map<string, number>(),
+  } as unknown as UserStreamContext;
+  const fillEvent = createFuturesOrderUpdateEvent({
+    symbol: order!.symbol,
+    orderId: order!.orderId,
+    status: 'FILLED',
+    execType: 'TRADE',
+    side: order!.side,
+    avgPrice: order!.avgPrice,
+    lastFilledPrice: order!.avgPrice,
+    executedQty: order!.executedQty,
+    realizedProfit: '0',
+  }) as unknown as FuturesOrderUpdate;
+  await handleOrderUpdate(streamContext, wallet.id, fillEvent);
+};
+
+const adoptPositionAsPositionSync = async (
+  wallet: Wallet,
+  adoption: { entryPrice?: number; stopLoss?: string; takeProfit?: string; stopLossAlgoId?: string } = {},
+): Promise<string> => {
+  const [adopted] = await getTestDatabase().insert(tradeExecutions).values({
+    id: `exec-adopted-${wallet.id}`,
+    userId: wallet.userId,
+    walletId: wallet.id,
+    symbol: SYMBOL,
+    side: 'LONG',
+    entryPrice: String(adoption.entryPrice ?? AVERAGE_FILL_PRICE),
+    quantity: ENTRY_QUANTITY,
+    openedAt: new Date(),
+    status: 'open',
+    entryOrderType: 'MARKET',
+    marketType: 'FUTURES',
+    leverage: 10,
+    exitSource: 'MANUAL',
+    ...(adoption.stopLoss ? { stopLoss: adoption.stopLoss } : {}),
+    ...(adoption.takeProfit ? { takeProfit: adoption.takeProfit } : {}),
+    ...(adoption.stopLossAlgoId ? { stopLossAlgoId: adoption.stopLossAlgoId, stopLossIsAlgo: true } : {}),
+  }).returning({ id: tradeExecutions.id });
+  return adopted!.id;
+};
+
+const protectionOrdersOnExchange = () => exchange.state.algoOrders.filter((order) => order.reduceOnly);
+const protectionOrderOfType = (orderType: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET') =>
+  protectionOrdersOnExchange().find((order) => order.orderType === orderType);
 
 const ordersOf = (walletId: string) => getTestDatabase().select().from(orders).where(eq(orders.walletId, walletId));
 const executionsOf = (walletId: string) => getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, walletId));
@@ -371,6 +478,16 @@ describe('Live futures entry through trading.createOrder', () => {
       expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
     });
 
+    it('records no execution at a zero price when neither the answer nor the ticket gives one', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.answerCarriesAveragePrice = false;
+
+      await caller.trading.createOrder({ walletId: wallet.id, symbol: SYMBOL, side: 'BUY', type: 'MARKET', quantity: ENTRY_QUANTITY });
+
+      expect(await executionsOf(wallet.id)).toHaveLength(0);
+      expect(await ordersOf(wallet.id)).toHaveLength(1);
+    });
+
     it('reads the fills again when the first read comes back empty', async () => {
       exchange.state.emptyFillReads = 1;
 
@@ -397,6 +514,153 @@ describe('Live futures entry through trading.createOrder', () => {
 
       expect(parseFloat(execution.entryPrice)).toBe(PRICE_BLENDED_BY_A_LATER_FILL);
       expect(parseFloat(execution.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+  });
+
+  describe('when another path opens the execution before the mutation does', () => {
+    const marketEntryWithProtection = (walletId: string) => ({
+      walletId,
+      symbol: SYMBOL,
+      side: 'BUY' as const,
+      type: 'MARKET' as const,
+      quantity: ENTRY_QUANTITY,
+      referencePrice: TICKET_REFERENCE_PRICE,
+      stopLoss: STOP_LOSS,
+      takeProfit: TAKE_PROFIT,
+    });
+
+    it('places the requested SL/TP on the execution the user stream created', async () => {
+      const { user, session, wallet } = await setupLiveFuturesWallet();
+      const caller = callerRunningAfterOrderIsStored(user, session, () => deliverFillToUserStream(wallet));
+
+      const result = await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const executions = await executionsOf(wallet.id);
+      expect(executions).toHaveLength(1);
+      expect(executions[0]!.entryOrderId).toBe(result.orderId);
+      expect(result.protectionErrors).toEqual([]);
+      expect(protectionOrdersOnExchange()).toHaveLength(2);
+      expect(executions[0]).toMatchObject({
+        stopLossAlgoId: String(protectionOrderOfType('STOP_MARKET')!.algoId),
+        stopLossIsAlgo: true,
+        takeProfitAlgoId: String(protectionOrderOfType('TAKE_PROFIT_MARKET')!.algoId),
+        takeProfitIsAlgo: true,
+      });
+      expect(parseFloat(executions[0]!.stopLoss!)).toBe(parseFloat(STOP_LOSS));
+      expect(parseFloat(executions[0]!.takeProfit!)).toBe(parseFloat(TAKE_PROFIT));
+      expect(parseFloat(executions[0]!.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('places the requested SL/TP on the execution position sync adopted', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      let adoptedExecutionId = '';
+      exchange.state.beforeOrderIsAnswered = async () => {
+        adoptedExecutionId = await adoptPositionAsPositionSync(wallet);
+      };
+
+      const result = await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const executions = await executionsOf(wallet.id);
+      expect(executions.map((execution) => execution.id)).toEqual([adoptedExecutionId]);
+      expect(result.protectionErrors).toEqual([]);
+      expect(protectionOrdersOnExchange()).toHaveLength(2);
+      expect(executions[0]).toMatchObject({
+        stopLossAlgoId: String(protectionOrderOfType('STOP_MARKET')!.algoId),
+        takeProfitAlgoId: String(protectionOrderOfType('TAKE_PROFIT_MARKET')!.algoId),
+      });
+      expect(parseFloat(executions[0]!.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('places independent SL/TP orders without attaching them when the mode is INDEPENDENT', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.beforeOrderIsAnswered = async () => {
+        await adoptPositionAsPositionSync(wallet);
+      };
+
+      const result = await caller.trading.createOrder({ ...marketEntryWithProtection(wallet.id), protectionMode: 'INDEPENDENT' });
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(result.protectionErrors).toEqual([]);
+      expect(protectionOrdersOnExchange()).toHaveLength(2);
+      expect(execution).toMatchObject({ stopLoss: null, takeProfit: null, stopLossAlgoId: null, takeProfitAlgoId: null });
+    });
+
+    it('returns the failure of each leg in protectionErrors', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.algoOutcome = 'REJECTED';
+      exchange.state.beforeOrderIsAnswered = async () => {
+        await adoptPositionAsPositionSync(wallet);
+      };
+
+      const result = await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(result.protectionErrors).toHaveLength(2);
+      expect(result.protectionErrors?.[0]).toContain('Stop loss was not placed');
+      expect(result.protectionErrors?.[1]).toContain('Take profit was not placed');
+      expect(execution).toMatchObject({ stopLossAlgoId: null, takeProfitAlgoId: null });
+    });
+
+    it('does not place a second set when the path that created the execution already protected it at the requested levels', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.beforeOrderIsAnswered = async () => {
+        await adoptPositionAsPositionSync(wallet, { stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT, stopLossAlgoId: 'placed-by-position-sync' });
+      };
+
+      const result = await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(result.protectionErrors).toEqual([]);
+      expect(protectionOrdersOnExchange()).toHaveLength(0);
+      expect(execution!.stopLossAlgoId).toBe('placed-by-position-sync');
+    });
+
+    it('reports each requested leg that differs from the protection the other path left in place', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.beforeOrderIsAnswered = async () => {
+        await adoptPositionAsPositionSync(wallet, { stopLoss: STALE_STOP_LOSS, stopLossAlgoId: 'placed-by-position-sync' });
+      };
+
+      const result = await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(result.protectionErrors).toEqual([
+        'Stop loss was not placed: the position already carries protection orders at a different level',
+        'Take profit was not placed: the position already carries protection orders at a different level',
+      ]);
+      expect(protectionOrdersOnExchange()).toHaveLength(0);
+      expect(execution!.stopLossAlgoId).toBe('placed-by-position-sync');
+      expect(parseFloat(execution!.stopLoss!)).toBe(parseFloat(STALE_STOP_LOSS));
+    });
+
+    it('keeps the price the other path took from the exchange when the submit answer carries none', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.answerCarriesAveragePrice = false;
+      exchange.state.beforeOrderIsAnswered = async () => {
+        await adoptPositionAsPositionSync(wallet, { entryPrice: EXCHANGE_POSITION_ENTRY_PRICE });
+      };
+
+      await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(parseFloat(execution!.entryPrice)).toBe(EXCHANGE_POSITION_ENTRY_PRICE);
+      expect(parseFloat(execution!.entryFee!)).toBeCloseTo(ENTRY_FEE, 8);
+    });
+
+    it('does not attach the order to a position that was already open before it', async () => {
+      const { caller, user, wallet } = await setupLiveFuturesWallet();
+      const openPosition = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, symbol: SYMBOL, side: 'LONG' });
+      await getTestDatabase()
+        .update(tradeExecutions)
+        .set({ entryFee: String(ENTRY_FEE_OF_THE_OPEN_POSITION) })
+        .where(eq(tradeExecutions.id, openPosition.id));
+
+      await caller.trading.createOrder(marketEntryWithProtection(wallet.id));
+
+      const executions = await executionsOf(wallet.id);
+      expect(executions.map((execution) => execution.id)).toEqual([openPosition.id]);
+      expect(executions[0]).toMatchObject({ stopLossAlgoId: null, takeProfitAlgoId: null });
+      expect(parseFloat(executions[0]!.entryFee!)).toBe(ENTRY_FEE_OF_THE_OPEN_POSITION);
     });
   });
 

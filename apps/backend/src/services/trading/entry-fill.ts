@@ -9,7 +9,7 @@ export const ENTRY_FILL_LOOKUP = {
   RETRY_DELAY_MS: 250,
 } as const;
 
-export type EntryPriceSource = 'EXCHANGE_ANSWER' | 'PLACEHOLDER';
+export type EntryPriceSource = 'EXCHANGE' | 'PLACEHOLDER';
 
 export interface ExchangeEntryFillRequest {
   wallet: Wallet;
