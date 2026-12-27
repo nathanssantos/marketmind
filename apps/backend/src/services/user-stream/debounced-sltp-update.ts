@@ -9,7 +9,8 @@ import { isOrderNotFound } from '../binance-errors';
 import { getFuturesClient } from '../../exchange';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import { getWebSocketService } from '../websocket';
-import { buildLegNotResizedToast, buildLegResizeGivenUpToast, type LegNotResized } from './emit-position-toast';
+import { buildLegNotResizedToast, buildLegResizeGivenUpToast, buildResizeNotRunToast, type LegNotResized } from './emit-position-toast';
+import { finishPendingLinkWrite, followUpUnwrittenLinks, type PlacedLeg } from './protection-link-write';
 import { type LinkedOrder, readProtectionOrdersInPlace } from './protection-orders-in-place';
 import type { UserStreamContext } from './types';
 
@@ -33,6 +34,7 @@ export interface ProtectionResizeOutcome {
   stopLoss: ProtectionLegOutcome;
   takeProfit: ProtectionLegOutcome;
   refusals: LegNotResized[];
+  reasonNotRun?: string;
 }
 
 export type ProtectionResizeRun = (
@@ -57,6 +59,7 @@ interface LegPlacement {
 
 const NOTHING_PLACED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] };
 const EXECUTION_NOT_OPEN: ProtectionResizeOutcome = { ...NOTHING_PLACED, executionOpen: false };
+const WALLET_NOT_READ: ProtectionResizeOutcome = { ...NOTHING_PLACED, reasonNotRun: 'The wallet could not be read' };
 
 interface LegAttempt {
   leg: ProtectionLeg;
@@ -139,6 +142,8 @@ export const executeDebouncedSlTpUpdate = async (
   legs: readonly ProtectionLeg[] = BOTH_LEGS,
 ): Promise<ProtectionResizeOutcome> => {
   try {
+    await finishPendingLinkWrite(executionId);
+
     const [execution] = await db
       .select()
       .from(tradeExecutions)
@@ -146,12 +151,12 @@ export const executeDebouncedSlTpUpdate = async (
       .limit(1);
     if (!execution) return EXECUTION_NOT_OPEN;
 
-    const walletRow = await ctx.getCachedWallet(walletId);
-    if (!walletRow) return NOTHING_PLACED;
-
     const stopLossPrice = legs.includes('STOP_LOSS') ? legPrices.stopLoss ?? execution.stopLoss : null;
     const takeProfitPrice = legs.includes('TAKE_PROFIT') ? legPrices.takeProfit ?? execution.takeProfit : null;
     if (!stopLossPrice && !takeProfitPrice) return NOTHING_PLACED;
+
+    const walletRow = await ctx.getCachedWallet(walletId);
+    if (!walletRow) return WALLET_NOT_READ;
 
     const qty = parseFloat(execution.quantity);
     const linkedStopLoss: LinkedOrder = { algoId: execution.stopLossAlgoId, orderId: execution.stopLossOrderId };
@@ -177,13 +182,20 @@ export const executeDebouncedSlTpUpdate = async (
     const slUpdate = buildProtectionUpdate(stopLoss.result, 'stopLoss', legPrices.stopLoss);
     const tpUpdate = buildProtectionUpdate(takeProfit.result, 'takeProfit', legPrices.takeProfit);
 
-    await db.update(tradeExecutions).set({
-      ...slUpdate,
-      ...tpUpdate,
-      updatedAt: new Date(),
-    }).where(eq(tradeExecutions.id, executionId));
-
-    logger.info({ executionId, symbol, qty }, '[FuturesUserStream] Debounced SL/TP update after pyramid');
+    try {
+      await db.update(tradeExecutions).set({
+        ...slUpdate,
+        ...tpUpdate,
+        updatedAt: new Date(),
+      }).where(eq(tradeExecutions.id, executionId));
+      logger.info({ executionId, symbol, qty }, '[FuturesUserStream] Debounced SL/TP update after pyramid');
+    } catch (error) {
+      const placedLegs: PlacedLeg[] = [
+        ...(stopLoss.result ? [{ field: 'stopLoss' as const, replaced: linkedStopLoss, update: slUpdate }] : []),
+        ...(takeProfit.result ? [{ field: 'takeProfit' as const, replaced: linkedTakeProfit, update: tpUpdate }] : []),
+      ];
+      if (placedLegs.length > 0) followUpUnwrittenLinks({ executionId, symbol, legs: placedLegs }, error);
+    }
 
     return {
       executionOpen: true,
@@ -201,7 +213,7 @@ export const executeDebouncedSlTpUpdate = async (
     };
   } catch (e) {
     logger.error({ error: serializeError(e), executionId, symbol }, '[FuturesUserStream] Debounced SL/TP update failed');
-    return NOTHING_PLACED;
+    return { ...NOTHING_PLACED, reasonNotRun: serializeError(e) };
   }
 };
 
@@ -215,6 +227,7 @@ interface ScheduledResize {
   retries: number;
   legs: readonly ProtectionLeg[];
   announcedLegs: Set<ProtectionLeg>;
+  lastRefusals: LegNotResized[];
 }
 
 const withoutAppliedLegPrices = (
@@ -234,7 +247,12 @@ const withoutAppliedLegPrices = (
 export const createProtectionResizeScheduler = (run: ProtectionResizeRun): ProtectionResizeScheduler => {
   const resizes = new Map<string, ScheduledResize>();
 
-  const followUpRefusedLegs = (resize: ScheduledResize, key: string, walletId: string, symbol: string, refusals: LegNotResized[]): void => {
+  const announceGivenUp = ({ lastRefusals }: ScheduledResize, walletId: string, symbol: string): void => {
+    const notices = lastRefusals.length > 0 ? lastRefusals.map(buildLegResizeGivenUpToast) : [buildResizeNotRunToast(symbol)];
+    for (const notice of notices) getWebSocketService()?.emitNotification(walletId, notice);
+  };
+
+  const followUpFailedTry = (resize: ScheduledResize, key: string, walletId: string, symbol: string, { refusals, reasonNotRun }: ProtectionResizeOutcome): void => {
     const { executionId, retries } = resize;
     for (const refusal of refusals) {
       if (resize.announcedLegs.has(refusal.leg)) continue;
@@ -242,15 +260,18 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       getWebSocketService()?.emitNotification(walletId, buildLegNotResizedToast(refusal));
     }
     if (resize.cancelWait) return;
+    if (reasonNotRun === undefined) {
+      resize.lastRefusals = refusals;
+      resize.legs = refusals.map(({ leg }) => leg);
+    }
 
     const pendingRetry = scheduleProtectionRetry(retries, () => fire(key, walletId, symbol));
     if (!pendingRetry) {
-      logger.error({ executionId, symbol, refusals, retries }, '[FuturesUserStream] CRITICAL: Protection resize still refused after the last retry');
-      for (const refusal of refusals) getWebSocketService()?.emitNotification(walletId, buildLegResizeGivenUpToast(refusal));
+      logger.error({ executionId, symbol, refusals: resize.lastRefusals, reasonNotRun, retries }, '[FuturesUserStream] CRITICAL: Protection resize still not done after the last retry');
+      announceGivenUp(resize, walletId, symbol);
       return;
     }
     resize.retries += 1;
-    resize.legs = refusals.map(({ leg }) => leg);
     resize.cancelWait = pendingRetry.cancel;
   };
 
@@ -265,11 +286,11 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       const { executionId, legs } = resize;
       const applied = { ...resize.legPrices };
       try {
-        const outcome = await run(executionId, walletId, symbol, applied, legs);
+        const outcome = await run(executionId, walletId, symbol, applied, legs).catch((error: unknown) => ({ ...NOTHING_PLACED, reasonNotRun: serializeError(error) }));
         const superseded = resizes.get(key) !== resize || resize.executionId !== executionId;
         if (superseded) return;
         resize.legPrices = withoutAppliedLegPrices(resize.legPrices, applied, outcome);
-        if (outcome.refusals.length > 0) followUpRefusedLegs(resize, key, walletId, symbol, outcome.refusals);
+        if (outcome.refusals.length > 0 || outcome.reasonNotRun !== undefined) followUpFailedTry(resize, key, walletId, symbol, outcome);
       } catch (error) {
         logger.error({ error: serializeError(error), executionId, symbol }, '[FuturesUserStream] Protection resize run failed');
       }
@@ -289,6 +310,7 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
         retries: 0,
         legs: BOTH_LEGS,
         announcedLegs: new Set(),
+        lastRefusals: [],
       };
       resizes.set(key, resize);
 
@@ -297,6 +319,7 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       resize.retries = 0;
       resize.legs = BOTH_LEGS;
       resize.announcedLegs = new Set();
+      resize.lastRefusals = [];
       resize.legPrices = {
         ...pendingLegPrices,
         ...(options.legPrices?.stopLoss === undefined ? {} : { stopLoss: options.legPrices.stopLoss }),

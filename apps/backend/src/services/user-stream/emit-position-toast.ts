@@ -243,6 +243,15 @@ export function buildLegResizeGivenUpToast({ symbol, leg, quantity: storedQuanti
   };
 }
 
+export function buildResizeNotRunToast(symbol: string): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: 'Protection not adjusted',
+    message: `${symbol}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance.`,
+    translation: { key: 'resizeNotRun', params: { symbol } },
+  };
+}
+
 export interface LeftoverPosition {
   symbol: string;
   quantity: string;

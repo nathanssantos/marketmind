@@ -3088,6 +3088,10 @@
       "title": "Take Profit continua sem ajuste",
       "message": "{{symbol}}: o Take Profit não pôde ser ajustado para a posição de {{quantity}}, e o app parou de tentar. Defina de novo. Motivo: {{reason}}"
     },
+    "resizeNotRun": {
+      "title": "Proteção não ajustada",
+      "message": "{{symbol}}: a posição mudou de tamanho, mas o app não conseguiu ajustar as ordens de proteção e parou de tentar. Confira na Binance."
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop não movido",
       "message": "{{symbol}}: o trailing stop não conseguiu mover o Stop Loss. Ele continua em {{price}} na corretora, e o app vai continuar tentando. Motivo: {{reason}}"

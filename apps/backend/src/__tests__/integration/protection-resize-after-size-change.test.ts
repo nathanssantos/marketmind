@@ -423,6 +423,29 @@ describe('resizing the stop and the target after the position size changes', () 
       expect(openOrders('TAKE_PROFIT_MARKET').map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
     });
 
+    it.each([
+      ['the wallet cannot be read', async () => null, 'The wallet could not be read'],
+      ['the database fails', async () => { throw new Error('Connection terminated'); }, 'Connection terminated'],
+    ])('sends nothing and says that it did not run when %s', async (_cause, getCachedWallet, reason) => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      const ctx = { ...userStreamContextFor(position.wallet), getCachedWallet };
+
+      const outcome = await executeDebouncedSlTpUpdate(ctx, position.execution.id, position.wallet.id, SYMBOL);
+
+      expect(outcome.reasonNotRun).toContain(reason);
+      expect(exchange.acceptedSubmissions('STOP_MARKET')).toEqual([]);
+    });
+
+    it('ends normally when the wallet cannot be read and the position has nothing to protect', async () => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      await getTestDatabase().update(tradeExecutions).set({ stopLoss: null, takeProfit: null, stopLossAlgoId: null, takeProfitAlgoId: null }).where(eq(tradeExecutions.id, position.execution.id));
+      const ctx = { ...userStreamContextFor(position.wallet), getCachedWallet: async () => null };
+
+      const outcome = await executeDebouncedSlTpUpdate(ctx, position.execution.id, position.wallet.id, SYMBOL);
+
+      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] });
+    });
+
     it('sends nothing and says so when the execution is no longer open', async () => {
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       await getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.id, position.execution.id));
