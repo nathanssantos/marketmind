@@ -3057,6 +3057,30 @@
       "title": "Alvo antigo ainda na corretora",
       "message": "{{symbol}}: a ordem {{orderId}} do alvo antigo, em {{price}}, não foi cancelada. O app vai tentar de novo."
     },
+    "stopLeftAfterClose": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas a ordem de stop loss em {{price}} (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "targetLeftAfterClose": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas a ordem de take profit em {{price}} (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "orderLeftAfterClose": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas uma ordem em {{price}} (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas uma ordem (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "orderNotCancelled": {
+      "title": "Ordem não cancelada",
+      "message": "{{symbol}}: a ordem {{orderId}}, em {{price}}, continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Ordem não cancelada",
+      "message": "{{symbol}}: a ordem {{orderId}} continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
+    },
     "oldStopNotCancelled": {
       "title": "Stop antigo não cancelado",
       "message": "{{symbol}}: a ordem {{orderId}} do stop antigo, em {{price}}, continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"

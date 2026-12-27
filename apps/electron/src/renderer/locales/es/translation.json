@@ -3087,6 +3087,30 @@
       "title": "Objetivo anterior aún en el exchange",
       "message": "{{symbol}}: la orden {{orderId}} del objetivo anterior, en {{price}}, no se canceló. La app lo intentará de nuevo."
     },
+    "stopLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero la orden de stop loss en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "targetLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero la orden de take profit en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero una orden en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero una orden (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderNotCancelled": {
+      "title": "Orden no cancelada",
+      "message": "{{symbol}}: la orden {{orderId}}, en {{price}}, sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Orden no cancelada",
+      "message": "{{symbol}}: la orden {{orderId}} sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
     "oldStopNotCancelled": {
       "title": "Stop anterior no cancelado",
       "message": "{{symbol}}: la orden {{orderId}} del stop anterior, en {{price}}, sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
