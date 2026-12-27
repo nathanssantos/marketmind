@@ -33,7 +33,6 @@ export interface PyramidConfig {
   minDistance: number;
   maxEntries: number;
   scaleFactor: number;
-  mlConfidenceBoost: number;
   mode: 'static' | 'dynamic' | 'fibonacci';
   useAtr: boolean;
   useAdx: boolean;
@@ -51,7 +50,6 @@ export const DEFAULT_PYRAMIDING_CONFIG: PyramidConfig = {
   minDistance: 0.005,
   maxEntries: 5,
   scaleFactor: 0.8,
-  mlConfidenceBoost: 1.2,
   mode: 'static',
   useAtr: true,
   useAdx: true,
@@ -119,18 +117,8 @@ export const calculatePyramidProfitPercent = (
 export const calculatePyramidSize = (
   baseSize: number,
   entryCount: number,
-  scaleFactor: number,
-  mlConfidence?: number,
-  mlConfidenceBoost: number = 1.2
-): number => {
-  let scaledSize = baseSize * Math.pow(scaleFactor, entryCount);
-
-  if (mlConfidence && mlConfidence > 0.7) {
-    scaledSize *= mlConfidenceBoost;
-  }
-
-  return scaledSize;
-};
+  scaleFactor: number
+): number => baseSize * Math.pow(scaleFactor, entryCount);
 
 export const logPyramidDecision = (
   action: 'EVALUATE' | 'APPROVED' | 'REJECTED',

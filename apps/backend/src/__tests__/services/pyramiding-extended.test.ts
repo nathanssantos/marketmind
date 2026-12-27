@@ -817,28 +817,6 @@ describe('PyramidingService Extended', () => {
       expect(config.leverage).toBe(1);
     });
 
-    it('should preserve mlConfidenceBoost from service config', () => {
-      const customService = new PyramidingService({ mlConfidenceBoost: 1.5 });
-      const tradingConfig = {
-        pyramidProfitThreshold: '0.01',
-        pyramidMinDistance: '0.005',
-        maxPyramidEntries: 5,
-        pyramidScaleFactor: '0.80',
-        pyramidingMode: 'static' as const,
-        pyramidUseAtr: true,
-        pyramidUseAdx: true,
-        pyramidUseRsi: false,
-        pyramidAdxThreshold: 25,
-        pyramidRsiLowerBound: 40,
-        pyramidRsiUpperBound: 60,
-        pyramidFiboLevels: null,
-        leverage: 1,
-        leverageAwarePyramid: true,
-      } as unknown as AutoTradingConfig;
-
-      const config = customService.buildPyramidConfigFromDb(tradingConfig);
-      expect(config.mlConfidenceBoost).toBe(1.5);
-    });
   });
 
   describe('calculateDynamicPositionSize', () => {
@@ -1136,56 +1114,6 @@ describe('PyramidingService Extended', () => {
 
       if (result.quantity === 0 && result.reason.includes('below minimum')) {
         expect(result.quantity).toBe(0);
-      }
-    });
-  });
-
-  describe('evaluatePyramid with ML confidence boost', () => {
-    it('should apply ML confidence boost when confidence > 0.7', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id);
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.1',
-      });
-
-      const resultWithBoost = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.85
-      );
-
-      const resultWithoutBoost = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.5
-      );
-
-      if (resultWithBoost.canPyramid && resultWithoutBoost.canPyramid) {
-        expect(resultWithBoost.suggestedSize).toBeGreaterThan(resultWithoutBoost.suggestedSize);
-      }
-    });
-
-    it('should not boost for low ML confidence', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id);
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.1',
-      });
-
-      const resultNoMl = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000
-      );
-
-      const resultLowMl = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.3
-      );
-
-      if (resultNoMl.canPyramid && resultLowMl.canPyramid) {
-        expect(resultNoMl.suggestedSize).toBe(resultLowMl.suggestedSize);
       }
     });
   });
