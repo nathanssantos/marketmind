@@ -66,6 +66,7 @@ const mockCancelAlgoOrderOnTheClient = vi.fn().mockResolvedValue({ code: '200', 
 vi.mock('../../services/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     cancelOrder: vi.fn().mockResolvedValue({ status: 'CANCELED' }),
+    getOrder: vi.fn().mockResolvedValue({ status: 'CANCELED', origQty: '0.5', executedQty: '0', avgPrice: '0' }),
     cancelAlgoOrder: (...args: unknown[]) => mockCancelAlgoOrderOnTheClient(...args),
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
@@ -129,6 +130,7 @@ vi.mock('../../services/websocket', () => ({
     emitOrderUpdate: mockEmitOrderUpdate,
     emitPositionClosed: mockEmitPositionClosed,
     emitTradeNotification: vi.fn(),
+    emitOrderCancelled: vi.fn(),
   })),
 }));
 
