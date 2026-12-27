@@ -3174,6 +3174,14 @@
     "positionAlreadyClosed": {
       "title": "La posición ya estaba cerrada",
       "message": "{{symbol}}: esta posición ya no estaba abierta en el exchange. La app cerró la operación con el precio de salida, las comisiones y el resultado del exchange."
+    },
+    "stopNoLongerOnExchange": {
+      "title": "Stop Loss ya no está en el exchange",
+      "message": "{{symbol}}: el Stop Loss en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
+    },
+    "targetNoLongerOnExchange": {
+      "title": "Take Profit ya no está en el exchange",
+      "message": "{{symbol}}: el Take Profit en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
     }
   }
 }
