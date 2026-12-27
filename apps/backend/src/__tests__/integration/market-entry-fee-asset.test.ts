@@ -16,6 +16,7 @@ vi.mock('../../services/logger', () => ({
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
+import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 
 const SYMBOL = 'BTCUSDT';
@@ -94,9 +95,12 @@ describe('entry fee of a MARKET entry placed from the ticket', () => {
   });
 
   it.each([
-    { commission: '0.07398315', commissionAsset: 'USDT' },
-    { commission: '0.00004', commissionAsset: 'BNB' },
-  ])('stores the fee with the asset it was paid in: $commissionAsset', async ({ commission, commissionAsset }) => {
+    { source: 'a USDT fee as it was paid', commission: '0.07398315', commissionAsset: 'USDT', closes: ['600'], stored: 0.07398315, storedAsset: 'USDT' },
+    { source: 'a BNB fee at the BNB price of the fill minute', commission: '0.00004', commissionAsset: 'BNB', closes: ['600'], stored: 0.024, storedAsset: 'USDT' },
+    { source: 'a BNB fee as it was paid when BNB has no price', commission: '0.00004', commissionAsset: 'BNB', closes: [], stored: 0.00004, storedAsset: 'BNB' },
+  ])('stores $source', async ({ commission, commissionAsset, closes, stored, storedAsset }) => {
+    forgetCommissionPrices();
+    vi.spyOn(USDMClient.prototype, 'getKlines').mockResolvedValue(closes.map((close) => [0, close, close, close, close]) as never);
     const { wallet, executionId } = await openMarketEntry();
     const tradesRequest = vi
       .spyOn(USDMClient.prototype, 'getAccountTrades')
@@ -106,7 +110,7 @@ describe('entry fee of a MARKET entry placed from the ticket', () => {
 
     expect(tradesRequest).toHaveBeenCalledWith(expect.objectContaining({ symbol: SYMBOL, orderId: ENTRY_ORDER_ID }));
     const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
-    expect(parseFloat(execution!.entryFee ?? '0')).toBeCloseTo(parseFloat(commission), FEE_PRECISION);
-    expect(execution!.commissionAsset).toBe(commissionAsset);
+    expect(parseFloat(execution!.entryFee ?? '0')).toBeCloseTo(stored, FEE_PRECISION);
+    expect(execution!.commissionAsset).toBe(storedAsset);
   });
 });

@@ -55,8 +55,11 @@ vi.mock('@renderer/utils/canvas/perfMonitor', () => ({
 
 // Heavy children — neutralize so we don't pull in their hooks.
 vi.mock('./OrderCard', () => ({
-  OrderCard: ({ order, onClose }: { order: { id: string }; onClose: (id: string, price: number) => void }) => (
-    <button type="button" onClick={() => onClose(order.id, 50500)}>{`close ${order.id}`}</button>
+  OrderCard: ({ order, onClose }: { order: { id: string; entryFee?: string }; onClose: (id: string, price: number) => void }) => (
+    <>
+      <button type="button" onClick={() => onClose(order.id, 50500)}>{`close ${order.id}`}</button>
+      <span data-testid={`entry fee of ${order.id}`}>{order.entryFee ?? 'no fee'}</span>
+    </>
   ),
 }));
 
@@ -170,6 +173,33 @@ describe('OrdersList', () => {
 
       expect(closeExecution.mock.calls).toEqual([['a', '50500']]);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('the entry fee given to the card', () => {
+    it.each([
+      ['is left out when it was paid in another asset', { entryFee: '0.0004', commissionAsset: 'BNB' }, 'no fee'],
+      ['is left out of a pending entry when it was paid in another asset', { status: 'pending', entryFee: '0.0004', commissionAsset: 'BNB' }, 'no fee'],
+      ['is the amount paid in the quote asset', { entryFee: '0.25', commissionAsset: 'USDT' }, '0.25'],
+      ['is the amount paid so far by a pending entry filled in part', { status: 'pending', entryFee: '0.25', commissionAsset: 'USDT' }, '0.25'],
+      ['is the stored amount of an old row without an asset', { entryFee: '0.25', commissionAsset: null }, '0.25'],
+      ['is absent when the row has none', { entryFee: null, commissionAsset: null }, 'no fee'],
+    ])('%s', (_case, columns, shown) => {
+      const wallet = { id: 'w1', currency: 'USDT', walletType: 'live', exchange: 'BINANCE', createdAt: new Date(0) };
+      useUIStoreMock.mockImplementation((selector: (s: Record<string, unknown>) => unknown) =>
+        selector({ ...baseUIState, ordersFilterStatus: 'all', ordersSortBy: 'newest', ordersViewMode: 'cards' }));
+      useActiveWalletMock.mockReturnValue({ activeWallet: wallet, wallets: [wallet] });
+      useBackendTradingMock.mockReturnValue({
+        ...baseBackendTrading,
+        tradeExecutions: [{
+          id: 'a', side: 'LONG', walletId: 'w1', symbol: 'BTCUSDT', status: 'open', marketType: 'FUTURES', setupType: 'pin-inside',
+          entryPrice: '50000', quantity: '0.01', openedAt: new Date(0), createdAt: new Date(0), ...columns,
+        }],
+      });
+
+      renderOrdersList();
+
+      expect(screen.getByTestId('entry fee of a')).toHaveTextContent(shown);
     });
   });
 });

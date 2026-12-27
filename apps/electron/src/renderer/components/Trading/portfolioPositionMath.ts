@@ -1,4 +1,5 @@
 import type { MarketType, PositionSide } from '@marketmind/types';
+import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import type { PortfolioPosition } from './portfolioTypes';
 
 /**
@@ -21,6 +22,7 @@ export interface OpenExecutionInput {
   marketType?: MarketType | null;
   leverage?: number | null;
   entryFee?: string | number | null;
+  commissionAsset?: string | null;
 }
 
 const num = (v: string | number | null | undefined, fallback = 0): number => {
@@ -61,7 +63,10 @@ export const buildPortfolioPositions = (
     const totalQty = group.reduce((sum, e) => sum + num(e.quantity), 0);
     const weightedNumerator = group.reduce((sum, e) => sum + num(e.entryPrice) * num(e.quantity), 0);
     const avgPrice = weightedNumerator / (totalQty || 1);
-    const groupEntryFee = group.reduce((sum, e) => sum + num(e.entryFee), 0);
+    const groupEntryFee = group.filter(isEntryFeeInQuoteAsset).reduce((sum, e) => sum + num(e.entryFee), 0);
+    const notionalWithUnknownEntryFee = group
+      .filter((e) => !isEntryFeeInQuoteAsset(e))
+      .reduce((sum, e) => sum + num(e.entryPrice) * num(e.quantity), 0);
 
     const centralPrice = centralizedPrices[primary.symbol];
     const tickerPrice = tickerPrices[primary.symbol];
@@ -97,9 +102,17 @@ export const buildPortfolioPositions = (
       count: group.length,
       leverage,
       entryFee: groupEntryFee,
+      notionalWithUnknownEntryFee,
     });
   }
   return out;
+};
+
+const entryFeesOf = (pos: PortfolioPosition, takerRate: number): number => {
+  const unknownNotional = pos.notionalWithUnknownEntryFee ?? 0;
+  const knownNotional = pos.avgPrice * pos.quantity - unknownNotional;
+  const knownFees = pos.entryFee > 0 ? pos.entryFee : knownNotional * takerRate;
+  return knownFees + unknownNotional * takerRate;
 };
 
 /**
@@ -113,11 +126,9 @@ const positionFeesAtExit = (
   exitPrice: number,
   takerRate: number,
 ): number => {
-  const entryNotional = pos.avgPrice * pos.quantity;
   const exitNotional = exitPrice * pos.quantity;
-  const entryFee = pos.entryFee > 0 ? pos.entryFee : entryNotional * takerRate;
   const exitFee = exitNotional * takerRate;
-  return entryFee + exitFee;
+  return entryFeesOf(pos, takerRate) + exitFee;
 };
 
 /**
@@ -196,11 +207,9 @@ export const computeTotalFees = (
 ): number => {
   let total = 0;
   for (const pos of positions) {
-    const entryNotional = pos.avgPrice * pos.quantity;
     const exitNotional = pos.currentPrice * pos.quantity;
-    const entryFee = pos.entryFee > 0 ? pos.entryFee : entryNotional * takerRate;
     const estimatedExitFee = exitNotional * takerRate;
-    total += entryFee + estimatedExitFee;
+    total += entryFeesOf(pos, takerRate) + estimatedExitFee;
   }
   return total;
 };

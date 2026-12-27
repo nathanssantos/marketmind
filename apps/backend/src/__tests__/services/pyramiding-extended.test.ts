@@ -532,7 +532,7 @@ describe('PyramidingService Extended', () => {
       );
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        expect.stringMatching(/^exec-/), 'LONG', expect.any(Number), 49000, 52000,
+        [], 'LONG', expect.any(Number), 49000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -558,7 +558,7 @@ describe('PyramidingService Extended', () => {
       );
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        expect.stringMatching(/^exec-/), 'LONG', expect.any(Number), 48000, 52000,
+        [], 'LONG', expect.any(Number), 48000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });

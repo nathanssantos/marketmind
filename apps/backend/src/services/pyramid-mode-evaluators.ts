@@ -8,12 +8,14 @@ import {
 } from './dynamic-pyramid-evaluator';
 import {
   evaluateFiboPyramidTrigger,
+  usedFiboLevels,
   type FiboPyramidConfig,
 } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
 import {
   calculateBaseSize,
   calculateWeightedAvgPrice,
+  countEntries,
   logPyramidDecision,
   oldestEntry,
   roundQuantity,
@@ -116,15 +118,17 @@ export const evaluateFibonacciPyramid = async (
     return { canPyramid: false, reason: 'No existing position to pyramid into', suggestedSize: 0, currentEntries: 0, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
   }
 
-  if (openExecutions.length >= config.maxEntries) {
-    return { canPyramid: false, reason: `Maximum entries reached (${config.maxEntries})`, suggestedSize: 0, currentEntries: openExecutions.length, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
+  const currentEntries = countEntries(openExecutions);
+
+  if (currentEntries >= config.maxEntries) {
+    return { canPyramid: false, reason: `Maximum entries reached (${config.maxEntries})`, suggestedSize: 0, currentEntries, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
   }
 
   const avgEntryPrice = calculateWeightedAvgPrice(openExecutions);
   const effectiveStopLoss = stopLoss ?? parseFloat(openExecutions[0]?.stopLoss ?? '0');
 
   if (effectiveStopLoss === 0) {
-    return { canPyramid: false, reason: 'Stop loss required for Fibonacci pyramid mode', suggestedSize: 0, currentEntries: openExecutions.length, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
+    return { canPyramid: false, reason: 'Stop loss required for Fibonacci pyramid mode', suggestedSize: 0, currentEntries, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
   }
 
   const fiboConfig: FiboPyramidConfig = {
@@ -132,7 +136,7 @@ export const evaluateFibonacciPyramid = async (
     leverageAware: config.leverageAware, baseScaleFactor: config.scaleFactor,
   };
 
-  const fiboEval = evaluateFiboPyramidTrigger(firstEntry.id, direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
+  const fiboEval = evaluateFiboPyramidTrigger(usedFiboLevels(firstEntry.usedFibonacciLevels), direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
 
   const profitPercent = direction === 'LONG'
     ? (currentPrice - avgEntryPrice) / avgEntryPrice
@@ -141,7 +145,7 @@ export const evaluateFibonacciPyramid = async (
   if (!fiboEval.canPyramid) {
     logPyramidDecision('REJECTED', symbol, direction, {
       Mode: 'fibonacci', Reason: fiboEval.reason,
-      'Entry #': `${openExecutions.length}/${config.maxEntries}`,
+      'Entry #': `${currentEntries}/${config.maxEntries}`,
       'Avg Entry': avgEntryPrice.toFixed(4), 'Current Price': currentPrice.toFixed(4),
       'Stop Loss': effectiveStopLoss.toFixed(4), 'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
       'Next Level': fiboEval.nextLevel ?? 'N/A', 'Enabled Levels': config.fiboLevels.join(', '),
@@ -149,7 +153,7 @@ export const evaluateFibonacciPyramid = async (
 
     return {
       canPyramid: false, reason: fiboEval.reason, suggestedSize: 0,
-      currentEntries: openExecutions.length, maxEntries: config.maxEntries,
+      currentEntries, maxEntries: config.maxEntries,
       profitPercent, exposurePercent: 0, mode: 'fibonacci',
       fiboTriggerLevel: fiboEval.nextLevel,
     };
@@ -160,7 +164,7 @@ export const evaluateFibonacciPyramid = async (
 
   logPyramidDecision('APPROVED', symbol, direction, {
     Mode: 'fibonacci', 'Fibo Level': fiboEval.triggerLevel ?? '-',
-    'Entry #': `${openExecutions.length + 1}/${config.maxEntries}`,
+    'Entry #': `${currentEntries + 1}/${config.maxEntries}`,
     'Avg Entry': avgEntryPrice.toFixed(4), 'Current Price': currentPrice.toFixed(4),
     'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
     'Base Size': calculateBaseSize(openExecutions).toFixed(6), 'Scale Factor': scaleFactor.toFixed(2),
@@ -170,7 +174,7 @@ export const evaluateFibonacciPyramid = async (
 
   logger.info({
     symbol, direction, fiboLevel: fiboEval.triggerLevel,
-    entryNumber: openExecutions.length + 1,
+    entryNumber: currentEntries + 1,
     suggestedSize: roundQuantity(scaledSize),
     profitPercent: (profitPercent * 100).toFixed(2),
   }, '[Pyramiding] Fibonacci entry approved');
@@ -179,12 +183,13 @@ export const evaluateFibonacciPyramid = async (
     canPyramid: true,
     reason: `Fibonacci ${fiboEval.triggerLevel} level triggered`,
     suggestedSize: roundQuantity(scaledSize),
-    currentEntries: openExecutions.length,
+    currentEntries,
     maxEntries: config.maxEntries,
     profitPercent,
     exposurePercent: 0,
     mode: 'fibonacci',
     fiboTriggerLevel: fiboEval.triggerLevel,
+    fiboReachedLevels: fiboEval.reachedLevels,
     adjustedScaleFactor: scaleFactor,
   };
 };

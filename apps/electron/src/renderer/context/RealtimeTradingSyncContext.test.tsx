@@ -247,6 +247,28 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     await waitFor(() => expect(toaster.getVisibleToasts()).toEqual([]));
   });
 
+  it('keeps the notice of a position without a stop until the position closes', async () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(refusedOrderAlert({}));
+    receiveRiskAlert(refusedOrderAlert({
+      type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
+      translation: { key: 'positionUnprotected', params: { symbol: 'BTCUSDT', side: 'LONG', reason: 'Order refused.' } },
+    }));
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({
+        title: 'Position without a stop loss',
+        description: 'BTCUSDT LONG: the stop loss was refused and the app could not close the position. It is still open without a stop loss. Set one or close the position. Reason: Order refused.',
+        duration: Infinity,
+      }),
+    ]);
+    expect(await screen.findByText('Position without a stop loss')).toBeInTheDocument();
+    receivePositionClosed();
+
+    await waitFor(() => expect(toaster.getVisibleToasts()).toEqual([]));
+  });
+
   it('shows a refused entry with the usual duration', () => {
     renderRealtimeSync();
 
