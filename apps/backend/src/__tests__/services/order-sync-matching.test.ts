@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canOnlyClosePosition,
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
   collectTicketOrderIds,
@@ -138,5 +139,28 @@ describe('isAppOwnAlgoOrder', () => {
 
   it('does not own an order no execution and no row refers to', () => {
     expect(isAppOwnAlgoOrder({ algoId: '999', symbol: 'BTCUSDT' }, own)).toBe(false);
+  });
+});
+
+describe('canOnlyClosePosition', () => {
+  const sellThatReduces = { side: 'SELL' as const, reduceOnly: true, closePosition: false };
+  const buyThatReduces = { side: 'BUY' as const, reduceOnly: true, closePosition: false };
+  const sellThatClosesAll = { side: 'SELL' as const, reduceOnly: false, closePosition: true };
+  const sellThatCanOpen = { side: 'SELL' as const, reduceOnly: false, closePosition: false };
+
+  it('accepts a reduce-only or close-position order on the side that closes the position', () => {
+    expect(canOnlyClosePosition(sellThatReduces, 'LONG')).toBe(true);
+    expect(canOnlyClosePosition(sellThatClosesAll, 'LONG')).toBe(true);
+    expect(canOnlyClosePosition(buyThatReduces, 'SHORT')).toBe(true);
+  });
+
+  it('rejects an order on the side that opens the position', () => {
+    expect(canOnlyClosePosition(buyThatReduces, 'LONG')).toBe(false);
+    expect(canOnlyClosePosition(sellThatReduces, 'SHORT')).toBe(false);
+    expect(canOnlyClosePosition(sellThatClosesAll, 'SHORT')).toBe(false);
+  });
+
+  it('rejects an order that is neither reduce-only nor close-position', () => {
+    expect(canOnlyClosePosition(sellThatCanOpen, 'LONG')).toBe(false);
   });
 });
