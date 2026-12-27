@@ -54,6 +54,14 @@ describe('CreateWalletDialog selects', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
+  it('keeps its footer inside the dialog box at the minimum window height', async () => {
+    await page.viewport(SHORT_VIEWPORT.width, SHORT_VIEWPORT.height);
+    const { dialog } = await renderDialog();
+    const footer = screen.getByRole('button', { name: 'common.cancel' }).parentElement as HTMLElement;
+
+    expect(Math.round(footer.getBoundingClientRect().bottom)).toBeLessThanOrEqual(Math.round(dialog.getBoundingClientRect().bottom));
+  });
+
   it('reaches the wallet type change with a pointer click and keeps the dialog open', async () => {
     await page.viewport(DESKTOP_VIEWPORT.width, DESKTOP_VIEWPORT.height);
     const { dialog, onClose } = await renderDialog();

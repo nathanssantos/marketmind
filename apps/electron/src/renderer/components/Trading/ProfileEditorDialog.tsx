@@ -108,7 +108,6 @@ export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorD
                       options={TRADING_MODE_OPTIONS}
                       onChange={(v) => overrideActions.setOv('tradingMode', v)}
                       size="xs"
-                      usePortal={false}
                     />
                   </OverrideRow>
                   <OverrideRow
@@ -122,7 +121,6 @@ export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorD
                       options={DIRECTION_MODE_OPTIONS}
                       onChange={(v) => overrideActions.setOv('directionMode', v)}
                       size="xs"
-                      usePortal={false}
                     />
                   </OverrideRow>
                 </Stack>
