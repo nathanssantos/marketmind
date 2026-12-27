@@ -1,5 +1,6 @@
 import { calculateSwingPoints } from '../lib/indicators';
 import type { FibonacciProjectionData, Interval, Kline as KlineType, TrailingStopOptimizationConfig } from '@marketmind/types';
+import { executionTrails } from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
@@ -107,15 +108,11 @@ export class TrailingStopService {
       }
     }
 
-    const filtered = executions.filter(e => {
-      const override = overrideMap.get(`${e.walletId}:${e.symbol}`);
-      if (override?.useIndividualConfig && override.trailingStopEnabled !== null) {
-        return override.trailingStopEnabled;
-      }
-      return enabledWallets.has(e.walletId);
-    });
-
-    return filtered;
+    return executions.filter(execution => executionTrails({
+      execution,
+      symbolConfig: overrideMap.get(`${execution.walletId}:${execution.symbol}`),
+      walletConfig: { trailingStopEnabled: enabledWallets.has(execution.walletId) },
+    }));
   }
 
   private groupExecutionsBySymbol(executions: TradeExecution[]): Map<string, TradeExecution[]> {
