@@ -20,6 +20,7 @@ vi.mock('../../../db/schema', () => ({
 
 vi.mock('../../binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
+  cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
   getOrderEntryFee: vi.fn().mockResolvedValue(null),
   getPosition: vi.fn().mockResolvedValue(null),
 }));

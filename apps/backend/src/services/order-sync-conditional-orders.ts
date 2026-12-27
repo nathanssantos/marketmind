@@ -10,8 +10,6 @@ export type AlgoOrderOnExchange = Awaited<ReturnType<USDMClient['getAlgoOrder']>
 
 type ReplayedAlgoStatus = Extract<FuturesAlgoOrderUpdate['o']['X'], 'TRIGGERED' | 'FINISHED'>;
 
-const CONDITIONAL_ORDER_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
-
 const ALGO_FIRED = 'FIRED';
 const ORDER_STILL_OPEN = 'NEW';
 const ORDER_FILLED = 'FILLED';
@@ -54,9 +52,6 @@ const readingWithoutFill = (status: string): ExchangeOrderReading => ({
   avgPrice: NOTHING_EXECUTED,
   executedQty: NOTHING_EXECUTED,
 });
-
-export const isConditionalOrderType = (type: string | null | undefined): boolean =>
-  Boolean(type) && CONDITIONAL_ORDER_TYPES.has(String(type));
 
 export const readConditionalOrderOnExchange = async ({ client, walletId, row }: {
   client: USDMClient;

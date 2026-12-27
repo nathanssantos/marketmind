@@ -53,6 +53,9 @@ export const executionUpdatesRouter = router({
       let newTakeProfitAlgoId: string | null = execution.takeProfitAlgoId;
       let newStopLossIsAlgo = execution.stopLossIsAlgo;
       let newTakeProfitIsAlgo = execution.takeProfitIsAlgo;
+      let recordsStopLoss = input.stopLoss !== undefined;
+      let recordsTakeProfit = input.takeProfit !== undefined;
+      const exchangeFailures: unknown[] = [];
 
       if (shouldExecuteReal) {
         try {
@@ -75,7 +78,12 @@ export const executionUpdatesRouter = router({
               newStopLossOrderId = result.orderId ?? null;
             }
           }
+        } catch (error) {
+          recordsStopLoss = false;
+          exchangeFailures.push(error);
+        }
 
+        try {
           if (input.takeProfit !== undefined) {
             const result = await updateTakeProfitOrder({
               wallet,
@@ -96,15 +104,8 @@ export const executionUpdatesRouter = router({
             }
           }
         } catch (error) {
-          logger.error({
-            executionId: execution.id,
-            error: serializeError(error),
-          }, 'Failed to update SL/TP orders on Binance');
-
-          throw internalServerError(
-            error instanceof Error ? error.message : 'Failed to update orders on Binance',
-            error,
-          );
+          recordsTakeProfit = false;
+          exchangeFailures.push(error);
         }
       }
 
@@ -122,7 +123,7 @@ export const executionUpdatesRouter = router({
         updatedAt: new Date(),
       };
 
-      if (input.stopLoss !== undefined) {
+      if (input.stopLoss !== undefined && recordsStopLoss) {
         updateData.stopLoss = input.stopLoss.toString();
         updateData.stopLossIsAlgo = newStopLossIsAlgo;
         if (isFutures) {
@@ -132,7 +133,7 @@ export const executionUpdatesRouter = router({
         }
       }
 
-      if (input.takeProfit !== undefined) {
+      if (input.takeProfit !== undefined && recordsTakeProfit) {
         updateData.takeProfit = input.takeProfit.toString();
         updateData.takeProfitIsAlgo = newTakeProfitIsAlgo;
         if (isFutures) {
@@ -142,10 +143,25 @@ export const executionUpdatesRouter = router({
         }
       }
 
-      await ctx.db
-        .update(tradeExecutions)
-        .set(updateData)
-        .where(eq(tradeExecutions.id, input.id));
+      if (recordsStopLoss || recordsTakeProfit) {
+        await ctx.db
+          .update(tradeExecutions)
+          .set(updateData)
+          .where(eq(tradeExecutions.id, input.id));
+      }
+
+      if (exchangeFailures.length > 0) {
+        const [exchangeFailure] = exchangeFailures;
+        logger.error({
+          executionId: execution.id,
+          error: serializeError(exchangeFailure),
+        }, 'Failed to update SL/TP orders on Binance');
+
+        throw internalServerError(
+          exchangeFailure instanceof Error ? exchangeFailure.message : 'Failed to update orders on Binance',
+          exchangeFailure,
+        );
+      }
 
       logger.trace({
         executionId: execution.id,

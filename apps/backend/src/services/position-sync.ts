@@ -4,10 +4,10 @@ import { and, eq } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { db } from '../db';
 import { tradeExecutions, wallets, type Wallet } from '../db/schema';
-import { calculatePnl } from '@marketmind/utils';
 import { BinanceIpBannedError } from './binance-api-cache';
-import { createBinanceFuturesClient, isPaperWallet, getPositions, getAllTradeFeesForPosition } from './binance-futures-client';
+import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
+import { resolveOrphanedExecutionExit } from './orphaned-execution-exit';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { emitPositionClosedEvents } from './wallet-broadcast';
@@ -171,23 +171,12 @@ export class PositionSyncService {
           let actualExitFee = 0;
           const entryPrice = parseFloat(dbPosition.entryPrice);
           const quantity = parseFloat(dbPosition.quantity);
-          const accumulatedFunding = parseFloat(dbPosition.accumulatedFunding ?? '0');
 
           try {
-            const openedAt = dbPosition.openedAt?.getTime() || dbPosition.createdAt?.getTime() || Date.now();
-            // Pass entryOrderId so the fee lookup scopes only to trades
-            // belonging to THIS position's entry order — not every same-
-            // side trade in the multi-hour window. Without this an
-            // orphaned 2h SHORT was summing every unrelated SELL the
-            // user did in that window (other reverses, scalps, manual
-            // entries) and inflating the fees ~2.5×.
-            const realFees = await getAllTradeFeesForPosition(client, dbPosition.symbol, dbPosition.side, openedAt, undefined, dbPosition.entryOrderId, dbPosition.exitOrderId).catch(() => null);
+            ({ exitPrice, pnl, pnlPercent, totalFees, entryFee: actualEntryFee, exitFee: actualExitFee } =
+              await resolveOrphanedExecutionExit(client, dbPosition));
 
-            if (realFees && realFees.exitPrice > 0) {
-              exitPrice = realFees.exitPrice;
-              if (realFees.entryFee > 0) actualEntryFee = realFees.entryFee;
-              if (realFees.exitFee > 0) actualExitFee = realFees.exitFee;
-            } else {
+            if (exitPrice <= 0) {
               // Previous behaviour fell back to the CURRENT mark price as
               // the orphan's exit price. That's catastrophic for stop-loss
               // / take-profit fills: the price spikes briefly to trigger
@@ -206,24 +195,6 @@ export class PositionSyncService {
             }
 
             if (exitPrice > 0) {
-              const leverage = dbPosition.leverage ?? 1;
-
-              const pnlResult = calculatePnl({
-                entryPrice,
-                exitPrice,
-                quantity,
-                side: dbPosition.side,
-                marketType: 'FUTURES',
-                leverage,
-                accumulatedFunding,
-                entryFee: actualEntryFee,
-                exitFee: actualExitFee,
-              });
-              const existingPartialPnl = parseFloat(dbPosition.partialClosePnl ?? '0');
-              pnl = pnlResult.netPnl + existingPartialPnl;
-              pnlPercent = pnlResult.pnlPercent;
-              totalFees = pnlResult.totalFees;
-
               const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
               result.changes.balanceUpdated ||= walletSnapshot !== null;
             }

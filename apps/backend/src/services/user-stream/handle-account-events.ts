@@ -29,6 +29,7 @@ import type {
   FuturesAccountConfigUpdate,
   FuturesConditionalOrderReject,
 } from './types';
+import { readOpenOrdersByOrigin } from './app-placed-orders';
 
 export async function handleAccountUpdate(
   ctx: UserStreamContext,
@@ -515,8 +516,17 @@ export async function cancelPendingEntryOrders(
 
     const apiClient = ctx.connections.get(walletId)?.apiClient;
     const walletRow = await ctx.getCachedWallet(walletId);
+    const openOrders = apiClient ? await readOpenOrdersByOrigin(apiClient, symbol) : null;
+
+    if (!openOrders) {
+      logger.warn({ walletId, symbol, closedExecutionId }, '[FuturesUserStream] Open orders of the symbol not read - pending entries left in place');
+      return;
+    }
+
+    const orderIdsPlacedOutsideTheApp = new Set(openOrders.placedOutsideTheApp.map((order) => order.orderId));
 
     for (const pending of pendingEntries) {
+      if (pending.entryOrderId && orderIdsPlacedOutsideTheApp.has(pending.entryOrderId)) continue;
       if (apiClient && pending.entryOrderId) {
         try {
           const entryOrderType = pending.entryOrderType;

@@ -4,6 +4,7 @@ import { useSocketEvent } from './socket';
 
 const LOCAL_SILENCE_THRESHOLD_MS = 60_000;
 const LOCAL_CHECK_INTERVAL_MS = 15_000;
+const LOCAL_CHECK_SUSPENSION_GAP_MS = 30_000;
 
 export type StreamHealthStatus = 'healthy' | 'degraded';
 
@@ -32,6 +33,7 @@ export const useStreamHealth = ({
   const [reason, setReason] = useState<string | null>(null);
   const [lastMessageAt, setLastMessageAt] = useState<number | null>(null);
   const lastMessageAtRef = useRef<number | null>(null);
+  const silenceNotCountedMsRef = useRef(0);
   const degradedSourceRef = useRef<DegradedSource | null>(null);
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export const useStreamHealth = ({
       if (payload.lastMessageAt) {
         setLastMessageAt(payload.lastMessageAt);
         lastMessageAtRef.current = payload.lastMessageAt;
+        silenceNotCountedMsRef.current = 0;
       }
     },
     enabled && !!symbol && !!interval,
@@ -63,6 +66,7 @@ export const useStreamHealth = ({
       if (kline.symbol !== symbol || kline.interval !== interval) return;
       if (kline.marketType && kline.marketType !== marketType) return;
       lastMessageAtRef.current = Date.now();
+      silenceNotCountedMsRef.current = 0;
       if (degradedSourceRef.current !== 'local-silence') return;
       degradedSourceRef.current = null;
       setStatus('healthy');
@@ -73,10 +77,15 @@ export const useStreamHealth = ({
 
   useEffect(() => {
     if (!enabled || !symbol || !interval) return;
+    let lastCheckAt = Date.now();
     const checkLocalSilence = (): void => {
+      const now = Date.now();
+      const wasSuspended = now - lastCheckAt > LOCAL_CHECK_SUSPENSION_GAP_MS;
+      lastCheckAt = now;
       const last = lastMessageAtRef.current;
       if (last === null) return;
-      if (Date.now() - last > LOCAL_SILENCE_THRESHOLD_MS) {
+      if (wasSuspended) silenceNotCountedMsRef.current = now - last;
+      if (now - last - silenceNotCountedMsRef.current > LOCAL_SILENCE_THRESHOLD_MS) {
         degradedSourceRef.current ??= 'local-silence';
         setStatus((prev) => (prev === 'degraded' ? prev : 'degraded'));
         setReason((prev) => prev ?? 'local-silence-timeout');

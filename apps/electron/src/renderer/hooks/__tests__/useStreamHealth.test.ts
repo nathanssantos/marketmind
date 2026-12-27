@@ -27,6 +27,11 @@ const emit = (event: string, payload: unknown) => {
 
 const SILENCE_PAST_LOCAL_THRESHOLD_MS = 76_000;
 const OTHER_MARKET_KLINE_EVERY_MS = 4_000;
+const LOCAL_CHECK_MS = 15_000;
+const SUSPENDED_FOR_MS = 900_000;
+const STILL_INSIDE_THE_LOCAL_THRESHOLD_MS = 60_000;
+const SILENCE_SHORT_OF_THE_LOCAL_THRESHOLD_MS = 45_000;
+const LATE_BY_LESS_THAN_ONE_CHECK_MS = 14_000;
 const LOCAL_SILENCE_REASON = 'local-silence-timeout';
 const BACKEND_SILENCE_REASON = 'binance-stream-silent';
 const BTC_1M_FUTURES = { symbol: 'BTCUSDT', interval: '1m', marketType: 'FUTURES' } as const;
@@ -43,6 +48,21 @@ const emitBackendDegraded = (target: StreamTarget) => {
 
 const emitBackendHealthy = (target: StreamTarget) => {
   emit('stream:health', { ...target, status: 'healthy', lastMessageAt: Date.now() });
+};
+
+const suspendRendererFor = (durationMs: number) => {
+  vi.setSystemTime(Date.now() + durationMs);
+};
+
+const sleepThroughOneCheckAndWake = (target: StreamTarget) => {
+  act(() => {
+    emitKline(target);
+  });
+  act(() => {
+    vi.advanceTimersByTime(LOCAL_CHECK_MS);
+    suspendRendererFor(SUSPENDED_FOR_MS);
+    vi.advanceTimersByTime(LOCAL_CHECK_MS);
+  });
 };
 
 const goSilentPastLocalThreshold = (target: StreamTarget) => {
@@ -252,6 +272,77 @@ describe('useStreamHealth', () => {
         emit('kline:update', { symbol: BTC_1M_FUTURES.symbol, interval: BTC_1M_FUTURES.interval, marketType: 'SPOT' });
       });
     }
+
+    expect(result.current.status).toBe('degraded');
+    expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);
+  });
+
+  it('does not time out on local silence for the time the renderer was suspended', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+
+    sleepThroughOneCheckAndWake(BTC_1M_FUTURES);
+
+    expect(result.current.status).toBe('healthy');
+    expect(result.current.reason).toBeNull();
+  });
+
+  it('times out on local silence when no kline arrives for the whole threshold counted from the wake', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+    sleepThroughOneCheckAndWake(BTC_1M_FUTURES);
+
+    act(() => {
+      vi.advanceTimersByTime(STILL_INSIDE_THE_LOCAL_THRESHOLD_MS);
+    });
+    expect(result.current.status).toBe('healthy');
+
+    act(() => {
+      vi.advanceTimersByTime(LOCAL_CHECK_MS);
+    });
+    expect(result.current.status).toBe('degraded');
+    expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);
+  });
+
+  it('times out after the usual threshold on a later silence once klines flowed again after the wake', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+    sleepThroughOneCheckAndWake(BTC_1M_FUTURES);
+
+    goSilentPastLocalThreshold(BTC_1M_FUTURES);
+
+    expect(result.current.status).toBe('degraded');
+    expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);
+  });
+
+  it('times out after the usual threshold counted from a backend report that arrives after the wake', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+    sleepThroughOneCheckAndWake(BTC_1M_FUTURES);
+
+    act(() => {
+      emitBackendHealthy(BTC_1M_FUTURES);
+    });
+    act(() => {
+      vi.advanceTimersByTime(SILENCE_PAST_LOCAL_THRESHOLD_MS);
+    });
+
+    expect(result.current.status).toBe('degraded');
+    expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);
+  });
+
+  it('counts a check that is late by less than one interval as plain local silence', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+
+    act(() => {
+      emitKline(BTC_1M_FUTURES);
+    });
+    act(() => {
+      vi.advanceTimersByTime(SILENCE_SHORT_OF_THE_LOCAL_THRESHOLD_MS);
+      suspendRendererFor(LATE_BY_LESS_THAN_ONE_CHECK_MS);
+      vi.advanceTimersByTime(LOCAL_CHECK_MS);
+    });
 
     expect(result.current.status).toBe('degraded');
     expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);

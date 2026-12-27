@@ -67,7 +67,12 @@ const createWallet = async (kind: WalletKind, storedBalance = STORED_BALANCE) =>
   return { userId: user.id, wallet };
 };
 
-const insertOrphanedOpenExecution = async (userId: string, walletId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') => {
+const insertOrphanedOpenExecution = async (
+  userId: string,
+  walletId: string,
+  marketType: 'FUTURES' | 'SPOT' = 'FUTURES',
+  partialClosePnl = '0',
+) => {
   const id = generateEntityId();
   await getTestDatabase().insert(tradeExecutions).values({
     id,
@@ -78,6 +83,7 @@ const insertOrphanedOpenExecution = async (userId: string, walletId: string, mar
     entryPrice: String(ENTRY_PRICE),
     quantity: POSITION_QUANTITY,
     entryFee: '2',
+    partialClosePnl,
     status: 'open',
     marketType,
     leverage: 10,
@@ -161,6 +167,7 @@ describe('audit of a live futures wallet', () => {
   it('closes an orphaned execution without adding its PnL to the stored balance', async () => {
     const { userId, wallet } = await createWallet('live futures');
     const orphanId = await insertOrphanedOpenExecution(userId, wallet.id);
+    exchangeChargedFees(2, 2.04);
 
     const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
 
@@ -226,6 +233,88 @@ describe('audit of a live futures wallet', () => {
 
     expect(summary?.fixed).toBe(1);
     expect(await readBalances(wallet.id)).toEqual({ currentBalance: 10000, totalWalletBalance: 10000 });
+  });
+
+  describe('orphaned execution', () => {
+    const STOP_FILL_PRICE = 49000;
+    const STOP_FILL_FEE = 1.96;
+    const STORED_ENTRY_FEE = 2;
+    const LOSS_AT_THE_STOP = -100;
+
+    const exchangeFilledTheStop = () =>
+      exchange.getAllTradeFeesForPosition.mockResolvedValue({
+        entryFee: STORED_ENTRY_FEE,
+        exitFee: STOP_FILL_FEE,
+        totalFees: STORED_ENTRY_FEE + STOP_FILL_FEE,
+        entryPrice: ENTRY_PRICE,
+        exitPrice: STOP_FILL_PRICE,
+        realizedPnl: LOSS_AT_THE_STOP,
+      });
+
+    it('is closed at the price of its exchange fills, not at the mark price of the moment', async () => {
+      const { userId, wallet } = await createWallet('live futures');
+      const orphanId = await insertOrphanedOpenExecution(userId, wallet.id);
+      exchangeFilledTheStop();
+
+      const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const orphan = await readExecution(orphanId);
+      expect(summary?.fixed).toBe(1);
+      expect(orphan?.status).toBe('closed');
+      expect(orphan?.exitSource).toBe('AUDIT');
+      expect(orphan?.exitReason).toBe('AUDIT_SYNC');
+      expect(parseFloat(orphan?.exitPrice ?? 'NaN')).toBe(STOP_FILL_PRICE);
+      expect(parseFloat(orphan?.exitFee ?? 'NaN')).toBeCloseTo(STOP_FILL_FEE, 8);
+      expect(parseFloat(orphan?.fees ?? 'NaN')).toBeCloseTo(STORED_ENTRY_FEE + STOP_FILL_FEE, 8);
+      expect(parseFloat(orphan?.pnl ?? 'NaN')).toBeCloseTo(LOSS_AT_THE_STOP - STORED_ENTRY_FEE - STOP_FILL_FEE, 8);
+    });
+
+    it('carries the PnL of its earlier partial closes into the final PnL', async () => {
+      const PARTIAL_CLOSE_PNL = 10;
+      const { userId, wallet } = await createWallet('live futures');
+      const orphanId = await insertOrphanedOpenExecution(userId, wallet.id, 'FUTURES', String(PARTIAL_CLOSE_PNL));
+      exchangeFilledTheStop();
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const orphan = await readExecution(orphanId);
+      expect(parseFloat(orphan?.pnl ?? 'NaN')).toBeCloseTo(
+        LOSS_AT_THE_STOP - STORED_ENTRY_FEE - STOP_FILL_FEE + PARTIAL_CLOSE_PNL,
+        8,
+      );
+    });
+
+    it('is closed with no exit price and no PnL, marked SYNC_INCOMPLETE, when the exchange has no fill for it', async () => {
+      const { userId, wallet } = await createWallet('live futures');
+      const orphanId = await insertOrphanedOpenExecution(userId, wallet.id);
+
+      const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const orphan = await readExecution(orphanId);
+      expect(summary?.fixed).toBe(1);
+      expect(orphan?.status).toBe('closed');
+      expect(orphan?.exitSource).toBe('AUDIT');
+      expect(orphan?.exitReason).toBe('SYNC_INCOMPLETE');
+      expect(orphan?.exitPrice).toBeNull();
+      expect(orphan?.pnl).toBeNull();
+      expect(orphan?.pnlPercent).toBeNull();
+      expect(parseFloat(orphan?.entryFee ?? 'NaN')).toBe(STORED_ENTRY_FEE);
+    });
+
+    it('is closed the same way when reading the exchange fills fails', async () => {
+      exchange.getAllTradeFeesForPosition.mockRejectedValue(new Error('exchange unreachable'));
+      const { userId, wallet } = await createWallet('live futures');
+      const orphanId = await insertOrphanedOpenExecution(userId, wallet.id);
+
+      const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const orphan = await readExecution(orphanId);
+      expect(summary?.errors).toEqual([]);
+      expect(orphan?.status).toBe('closed');
+      expect(orphan?.exitReason).toBe('SYNC_INCOMPLETE');
+      expect(orphan?.exitPrice).toBeNull();
+      expect(orphan?.pnl).toBeNull();
+    });
   });
 
   describe('wallets the audit never touches', () => {
