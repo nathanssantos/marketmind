@@ -22,7 +22,7 @@ describe('futures user stream protection resize wait', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mockExecuteResize.mockReset();
-    mockExecuteResize.mockResolvedValue({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED' });
+    mockExecuteResize.mockResolvedValue({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] });
   });
 
   afterEach(() => {
