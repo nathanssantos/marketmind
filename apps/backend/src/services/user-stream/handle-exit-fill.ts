@@ -13,6 +13,8 @@ import { readFilledOrderFee } from './entry-fill-fee';
 import { shareExitFill, type ExitFillShare } from './exit-fill-shares';
 import { latestReportedSize, type TrackedFill } from './fill-reports';
 import { readPositionAfterFill } from './position-after-fill';
+import { filledTheWholeEntry } from './exit-order-memory';
+import { sellLeftover } from './leftover-sale';
 import { cancelStoredProtectionOrders } from './cancel-exchange-orders';
 import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-position-toast';
 
@@ -58,6 +60,7 @@ const bookPartialExit = async ({ ctx, walletId, symbol, share, exitPrice, exitFe
     .update(tradeExecutions)
     .set({
       quantity: quantityLeft.toString(),
+      exitReason: null,
       ...(entryPriceOnExchange ? { entryPrice: entryPriceOnExchange.toString() } : {}),
       partialClosePnl: sql`coalesce(${tradeExecutions.partialClosePnl}, 0) + ${partialPnl.toString()}`,
       updatedAt: new Date(),
@@ -114,7 +117,7 @@ const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, exitR
     .update(tradeExecutions)
     .set({
       status: 'closed',
-      ...(closedQuantity > parseFloat(execution.quantity) ? { quantity: closedQuantity.toString() } : {}),
+      quantity: Math.max(closedQuantity, parseFloat(execution.quantity)).toString(),
       exitPrice: exitPrice.toString(),
       closedAt: new Date(),
       pnl: pnl.toString(),
@@ -219,7 +222,25 @@ export async function handleExitFill(
     return;
   }
 
-  const shares = shareExitFill({ ...exitFill, position });
+  const [ownShare, ...sharesOfOtherEntries] = shareExitFill({ ...exitFill, closesTheWholeEntry: false, position });
+  if (!ownShare) return;
+
+  const isLeftoverOfTheEntry = fromOwnProtectionOrder
+    && otherEntriesOnSide.length === 0
+    && position.isExactlyAtTheFill
+    && ownShare.quantityLeft > 0
+    && filledTheWholeEntry({
+      walletId,
+      orderId,
+      executionId: execution.id,
+      storedQuantity: parseFloat(execution.quantity),
+      filledQuantity,
+      sizeLeft: ownShare.quantityLeft,
+    });
+  const isLeftoverSold = isLeftoverOfTheEntry
+    && !!apiClient
+    && await sellLeftover({ apiClient, walletId, symbol, side: execution.side, executionId: execution.id, quantity: ownShare.quantityLeft });
+  const shares = [isLeftoverSold ? { ...ownShare, quantityLeft: 0 } : ownShare, ...sharesOfOtherEntries];
   const quantityShared = shares.reduce((sum, share) => sum + share.closedQuantity, 0);
 
   const filledInParts = lastFilledQuantity < filledQuantity;
