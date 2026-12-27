@@ -3,7 +3,7 @@ import { DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, positions, wallets } from '../../db/schema';
+import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
@@ -272,9 +272,12 @@ export const walletCrudRouter = router({
 
       if (!existing) throw notFound('Wallet');
 
-      await ctx.db.delete(orders).where(eq(orders.walletId, input.id));
-      await ctx.db.delete(positions).where(eq(positions.walletId, input.id));
-      await ctx.db.delete(wallets).where(eq(wallets.id, input.id));
+      await ctx.db.transaction(async (tx) => {
+        await tx.delete(tradeExecutions).where(eq(tradeExecutions.walletId, input.id));
+        await tx.delete(orders).where(eq(orders.walletId, input.id));
+        await tx.delete(positions).where(eq(positions.walletId, input.id));
+        await tx.delete(wallets).where(eq(wallets.id, input.id));
+      });
 
       return { success: true };
     }),
