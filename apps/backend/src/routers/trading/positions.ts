@@ -119,6 +119,7 @@ export const positionsRouter = router({
     .input(
       z.object({
         id: z.string(),
+        walletId: z.string().optional(),
         exitPrice: z.string().optional(),
       })
     )
@@ -126,7 +127,11 @@ export const positionsRouter = router({
       const [position] = await ctx.db
         .select()
         .from(positions)
-        .where(and(eq(positions.id, input.id), eq(positions.userId, ctx.user.id)))
+        .where(and(
+          eq(positions.id, input.id),
+          eq(positions.userId, ctx.user.id),
+          input.walletId === undefined ? undefined : eq(positions.walletId, input.walletId),
+        ))
         .limit(1);
 
       if (!position) throw notFound('Position');

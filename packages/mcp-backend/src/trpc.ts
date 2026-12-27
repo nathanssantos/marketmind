@@ -3,8 +3,8 @@
  * (`/trpc/{path}`) and forwards an optional session cookie so the call is
  * authenticated as the dev user.
  *
- * Strictly read/idempotent calls only — mutations should go through the app UI
- * (mcp-app) or be deferred to mcp-trading (planned for v1.2).
+ * Queries only. Every call is a GET, and the backend refuses a mutation sent
+ * as GET before the route runs.
  */
 
 const DEFAULT_TRPC_BASE_URL = 'http://localhost:3001/trpc';
@@ -60,13 +60,9 @@ export const callProcedure = async (path: string, input: unknown): Promise<unkno
   if (!/^[a-zA-Z][a-zA-Z0-9_.]*$/.test(path)) {
     throw new Error(`invalid tRPC path: ${path}`);
   }
-  // tRPC v11 query/mutation both accept POST; we use POST for everything.
-  const url = `${await resolveTrpcBaseUrl()}/${path}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify(input ?? {}),
-  });
+  const query = new URLSearchParams({ input: JSON.stringify(input ?? {}) });
+  const url = `${await resolveTrpcBaseUrl()}/${path}?${query}`;
+  const res = await fetch(url, { method: 'GET', headers: headers() });
   const text = await res.text();
   let parsed: unknown;
   try {

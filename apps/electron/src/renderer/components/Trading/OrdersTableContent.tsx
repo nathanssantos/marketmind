@@ -4,13 +4,13 @@ import type { MarketType, Order, WalletCurrency } from '@marketmind/types';
 import { Badge, CryptoIcon, IconButton, TooltipWrapper } from '@renderer/components/ui';
 import { usePricesForSymbols } from '@renderer/store/priceStore';
 import { useUIStore } from '@renderer/store/uiStore';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong, isOrderPending } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong } from '@shared/utils';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuBot, LuX } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
-import { formatDate, formatPrice, getStatusColor, getStatusTranslationKey } from './orderHelpers';
+import { formatDate, formatPrice, getStatusColor, getStatusTranslationKey, restsOnTheExchange } from './orderHelpers';
 import { StrategyInfoPopover } from './StrategyInfoPopover';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from './TradingTable';
 
@@ -104,7 +104,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
   return (
     <TradingTable columns={columns} minW="1400px" sortKey={sortKey} sortDirection={sortDirection} onSort={handleSort}>
       {sortedOrders.map((order) => {
-        const canCancel = isOrderPending(order) || isOrderActive(order);
+        const canCancel = restsOnTheExchange(order);
         const canClose = isOrderActive(order);
         const pnl = order.pnl ? parseFloat(order.pnl) : undefined;
         const pnlPercent = order.pnlPercent ? parseFloat(order.pnlPercent) : undefined;
