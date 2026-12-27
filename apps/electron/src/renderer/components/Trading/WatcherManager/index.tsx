@@ -66,10 +66,6 @@ export const WatcherManager = () => {
     handleMaxDrawdownChange,
     handleMaxRiskPerStopEnabledChange,
     handleMaxRiskPerStopChange,
-    handleMarginTopUpEnabledChange,
-    handleMarginTopUpThresholdChange,
-    handleMarginTopUpPercentChange,
-    handleMarginTopUpMaxCountChange,
     handleConfluenceMinScoreChange,
     handleTradingModeChange,
   } = useWatcherConfig(walletId);
@@ -199,7 +195,6 @@ export const WatcherManager = () => {
             ]}
             onChange={(v) => handleTradingModeChange(v as 'auto' | 'semi_assisted')}
             size="xs"
-            usePortal={false}
           />
         </Field>
       </FormSection>
@@ -278,18 +273,9 @@ export const WatcherManager = () => {
         onMaxRiskPerStopEnabledChange={handleMaxRiskPerStopEnabledChange}
         maxRiskPerStopPercent={Number(config?.maxRiskPerStopPercent ?? 2)}
         onMaxRiskPerStopChange={handleMaxRiskPerStopChange}
-        marginTopUpEnabled={config?.marginTopUpEnabled ?? false}
-        onMarginTopUpEnabledChange={handleMarginTopUpEnabledChange}
-        marginTopUpThreshold={Number(config?.marginTopUpThreshold ?? 30)}
-        onMarginTopUpThresholdChange={handleMarginTopUpThresholdChange}
-        marginTopUpPercent={Number(config?.marginTopUpPercent ?? 10)}
-        onMarginTopUpPercentChange={handleMarginTopUpPercentChange}
-        marginTopUpMaxCount={config?.marginTopUpMaxCount ?? 3}
-        onMarginTopUpMaxCountChange={handleMarginTopUpMaxCountChange}
         autoCancelOrphans={config?.autoCancelOrphans ?? false}
         onAutoCancelOrphansChange={(enabled) => handleConfigUpdate({ autoCancelOrphans: enabled })}
         isPending={updateConfig.isPending}
-        isIB={isIB}
       />
 
       <TrailingStopSection
@@ -366,6 +352,7 @@ export const WatcherManager = () => {
       <OpportunityCostSection
         config={config}
         walletId={walletId}
+        walletType={activeWallet?.walletType}
         onConfigUpdate={handleConfigUpdate}
         onFilterToggle={handleFilterToggle}
         isPending={updateConfig.isPending}

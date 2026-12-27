@@ -1,3 +1,4 @@
+import type { AppNotificationPayload } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
@@ -15,6 +16,16 @@ const EXCHANGE_REJECTION = 'Order would immediately trigger.';
 const EXCHANGE_UNREACHABLE = 'Network timeout';
 
 const exchange = createFakeFuturesExchange();
+const notifications = vi.hoisted(() => [] as Array<{ walletId: string; notification: AppNotificationPayload }>);
+
+vi.mock('../../services/websocket', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/websocket')>()),
+  getWebSocketService: () => ({
+    emitNotification: (walletId: string, notification: AppNotificationPayload) => {
+      notifications.push({ walletId, notification });
+    },
+  }),
+}));
 
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
@@ -68,6 +79,7 @@ describe('take profit edit against the target that lives on the exchange', () =>
   beforeEach(async () => {
     await cleanupTables();
     exchange.reset();
+    notifications.length = 0;
   });
 
   it('never leaves the position without a target on the exchange while it is moved', async () => {
@@ -108,5 +120,14 @@ describe('take profit edit against the target that lives on the exchange', () =>
     expect(newTarget?.triggerPrice).toBe(String(MOVED_TARGET));
     expect(stored.takeProfitAlgoId).toBe(newTarget?.algoId);
     expect(parseFloat(stored.takeProfit ?? '0')).toBe(MOVED_TARGET);
+    expect(notifications).toEqual([{
+      walletId: execution.walletId,
+      notification: {
+        type: 'error',
+        title: 'Old take profit still on the exchange',
+        message: `BTCUSDT: the new take profit is in place, but the old order at ${TARGET} (id ${previousTarget.algoId}) could not be cancelled. The app will try again 3 times over the next few minutes.`,
+        translation: { key: 'oldTargetStillOpen', params: { symbol: SYMBOL, orderId: previousTarget.algoId, price: String(TARGET) } },
+      },
+    }]);
   });
 });

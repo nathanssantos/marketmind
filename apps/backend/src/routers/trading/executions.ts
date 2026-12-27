@@ -1,14 +1,17 @@
-import type { MarketType } from '@marketmind/types';
+import type { FuturesPosition, MarketType, PositionSide } from '@marketmind/types';
 import { calculatePnl } from '@marketmind/utils';
 import { and, desc, eq, ilike } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, tradeExecutions } from '../../db/schema';
+import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
+import { isReduceOnlyRejected } from '../../services/binance-errors';
+import { createBinanceFuturesClient } from '../../services/binance-futures-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { emitPositionClose } from '../../services/income-events';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { closeTradesOfGonePosition, type TradesClosedFromExchangeExit } from '../../services/position-already-closed';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { protectedProcedure, router } from '../../trpc';
@@ -19,6 +22,37 @@ import { closeExecutionAndBroadcast, emitPositionClosedEvents } from '../../serv
 import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
 import { withWriteLock } from '../../services/write-op-mutex';
 import { cancelFuturesExecutionOrders, cancelSpotExecutionOrders } from './cancel-execution-helpers';
+
+const holdsSide = (position: FuturesPosition | null, side: PositionSide): boolean => {
+  const amount = parseFloat(position?.positionAmt ?? '0');
+  return side === 'LONG' ? amount > 0 : amount < 0;
+};
+
+const closeTradesIfPositionIsGone = async (wallet: Wallet, execution: TradeExecution) => {
+  const position = await getFuturesClient(wallet).getPosition(execution.symbol);
+  if (holdsSide(position, execution.side)) return null;
+  return closeTradesOfGonePosition({
+    wallet,
+    client: createBinanceFuturesClient(wallet),
+    symbol: execution.symbol,
+    side: execution.side,
+  });
+};
+
+const summarizeExits = (trades: TradesClosedFromExchangeExit['trades']) => {
+  const pnl = trades.reduce((sum, { exit }) => sum + exit.pnl, 0);
+  const fees = trades.reduce((sum, { exit }) => sum + exit.totalFees, 0);
+  const margin = trades.reduce(
+    (sum, { execution }) => sum + (parseFloat(execution.entryPrice) * parseFloat(execution.quantity)) / (execution.leverage ?? 1), 0,
+  );
+  return {
+    pnl: pnl.toString(),
+    grossPnl: (pnl + fees).toString(),
+    fees: fees.toString(),
+    pnlPercent: (margin > 0 ? (pnl / margin) * 100 : 0).toFixed(2),
+    exitPrice: (trades[0]?.exit.exitPrice ?? 0).toString(),
+  };
+};
 
 export const executionsRouter = router({
   getTradeExecutions: protectedProcedure
@@ -191,6 +225,15 @@ export const executionsRouter = router({
             )
         : [execution];
 
+      const listOpenExecutions = () => ctx.db
+        .select()
+        .from(tradeExecutions)
+        .where(and(
+          eq(tradeExecutions.walletId, execution.walletId),
+          eq(tradeExecutions.userId, ctx.user.id),
+          eq(tradeExecutions.status, 'open'),
+        ));
+
       const allExecutionsToClose = siblingExecutions.length > 0 ? siblingExecutions : [execution];
       const totalQty = allExecutionsToClose.reduce((sum, e) => sum + parseFloat(e.quantity), 0);
       const weightedEntryPrice = allExecutionsToClose.reduce(
@@ -274,6 +317,23 @@ export const executionsRouter = router({
             executionId: execution.id,
             error: serializeError(error),
           }, 'Failed to execute Binance exit order');
+
+          const gone = isFutures && isLiveBinanceFuturesWallet(wallet) && isReduceOnlyRejected(error)
+            ? await closeTradesIfPositionIsGone(wallet, execution).catch((readError: unknown) => {
+                logger.warn({ executionId: execution.id, error: serializeError(readError) }, 'Could not confirm on the exchange that the position is gone');
+                return null;
+              })
+            : null;
+          if (gone) {
+            return {
+              ...summarizeExits(gone.trades),
+              exitOrderId: null,
+              leverage,
+              marketType: execution.marketType,
+              walletId: execution.walletId,
+              openExecutions: await listOpenExecutions(),
+            };
+          }
 
           throw internalServerError(
             error instanceof Error ? error.message : 'Failed to execute exit order on Binance',
@@ -367,14 +427,7 @@ export const executionsRouter = router({
         ? (totalNetPnl / (weightedEntryPrice * totalQty / leverage)) * 100
         : 0;
 
-      const openExecutionsAfterClose = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(
-          eq(tradeExecutions.walletId, execution.walletId),
-          eq(tradeExecutions.userId, ctx.user.id),
-          eq(tradeExecutions.status, 'open'),
-        ));
+      const openExecutionsAfterClose = await listOpenExecutions();
 
       if (shouldExecuteReal && isFutures) {
         // Phase 6 (binance audit): POSITIONS no longer cached; OPEN_ORDERS

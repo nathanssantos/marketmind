@@ -42,6 +42,8 @@ vi.mock('../../websocket', () => ({
 }));
 
 vi.mock('../handle-pending-fill', () => ({ handlePendingFill: vi.fn() }));
+const mockHandleEntryPart = vi.fn();
+vi.mock('../handle-entry-part', () => ({ handleEntryPart: (...args: unknown[]) => mockHandleEntryPart(...args) }));
 vi.mock('../handle-untracked-fill', () => ({ handleUntrackedReduceFill: vi.fn(), handleManualOrderFill: vi.fn() }));
 vi.mock('../handle-exit-fill', () => ({ handleExitFill: vi.fn() }));
 
@@ -162,8 +164,8 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
     vi.clearAllMocks();
   });
 
-  it('emits position:update with the partial fill quantity so the chart paints immediately', async () => {
-    const pending = { id: 'exec-99', walletId: 'wallet-1', symbol: 'BTCUSDT', entryOrderId: '99', status: 'pending', quantity: '0' };
+  it('hands the executed part of a pending entry over with the quantities of the report', async () => {
+    const pending = { id: 'exec-99', walletId: 'wallet-1', symbol: 'BTCUSDT', entryOrderId: '99', status: 'pending', quantity: '1.0' };
     mockDbSelect.mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -171,30 +173,30 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
         }),
       }),
     });
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
 
-    const event = makeEvent({
+    await handleOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({
       X: 'PARTIALLY_FILLED',
       x: 'TRADE',
       i: 99,
       q: '1.0',
       z: '0.4',
-    });
+      ap: '50010',
+      L: '50020',
+    }));
 
-    await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
-
-    expect(mockEmitPositionUpdate).toHaveBeenCalledTimes(1);
-    expect(mockEmitPositionUpdate).toHaveBeenCalledWith(
-      'wallet-1',
-      expect.objectContaining({ id: 'exec-99', quantity: '0.4' }),
-    );
+    expect(mockHandleEntryPart).toHaveBeenCalledTimes(1);
+    expect(mockHandleEntryPart).toHaveBeenCalledWith(expect.objectContaining({
+      walletId: 'wallet-1',
+      pendingExecutionId: 'exec-99',
+      orderId: '99',
+      orderQuantity: 1,
+      executedQuantity: 0.4,
+      averagePrice: 50010,
+      lastFilledPrice: 50020,
+    }));
   });
 
-  it('does not emit when there is no pending execution to update', async () => {
+  it('does nothing when there is no pending execution for the order', async () => {
     mockDbSelect.mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -213,6 +215,7 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
 
     await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
 
+    expect(mockHandleEntryPart).not.toHaveBeenCalled();
     expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
   });
 });
@@ -261,6 +264,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
@@ -329,6 +333,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
@@ -371,6 +376,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };

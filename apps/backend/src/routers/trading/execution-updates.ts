@@ -69,6 +69,8 @@ export const executionUpdatesRouter = router({
               marketType,
               currentAlgoId: execution.stopLossAlgoId,
               currentOrderId: execution.stopLossOrderId,
+              currentTriggerPrice: execution.stopLoss,
+              executionId: execution.id,
             });
 
             newStopLossIsAlgo = result.isAlgoOrder;
@@ -94,6 +96,8 @@ export const executionUpdatesRouter = router({
               marketType,
               currentAlgoId: execution.takeProfitAlgoId,
               currentOrderId: execution.takeProfitOrderId,
+              currentTriggerPrice: execution.takeProfit,
+              executionId: execution.id,
             });
 
             newTakeProfitIsAlgo = result.isAlgoOrder;
@@ -370,6 +374,7 @@ export const executionUpdatesRouter = router({
           entryPrice: formattedPrice,
           limitEntryPrice: formattedPrice,
           quantity: formattedQty,
+          entryFee: null,
           updatedAt: new Date(),
         })
         .where(eq(tradeExecutions.id, input.id));

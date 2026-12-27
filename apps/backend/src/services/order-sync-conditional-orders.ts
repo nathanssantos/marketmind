@@ -4,6 +4,7 @@ import { db } from '../db';
 import { tradeExecutions } from '../db/schema';
 import { guardBinanceCall } from './binance-api-cache';
 import { logger, serializeError } from './logger';
+import { isChangeLeftToTheStream } from './order-sync-stream-grace';
 import type { FuturesAlgoOrderUpdate } from './user-stream/types';
 
 export type AlgoOrderOnExchange = Awaited<ReturnType<USDMClient['getAlgoOrder']>>;
@@ -38,6 +39,7 @@ export interface ExchangeOrderReading {
   status: string;
   avgPrice: string;
   executedQty: string;
+  updateTime?: number;
   filledAlgoOrder?: AlgoOrderOnExchange;
 }
 
@@ -45,6 +47,7 @@ export interface FilledAlgoOrder {
   walletId: string;
   algoOrder: AlgoOrderOnExchange;
   executedQty: string;
+  avgPrice: string;
 }
 
 const readingWithoutFill = (status: string): ExchangeOrderReading => ({
@@ -146,6 +149,25 @@ const hasPendingEntry = async (walletId: string, entryOrderId: string): Promise<
   return pendingEntry !== undefined;
 };
 
+const recordFillOnPendingEntry = async ({ walletId, algoOrder, executedQty, avgPrice }: FilledAlgoOrder): Promise<void> => {
+  const fill = {
+    ...(parseFloat(executedQty) > 0 ? { quantity: executedQty } : {}),
+    ...(parseFloat(avgPrice) > 0 ? { entryPrice: avgPrice } : {}),
+  };
+  if (Object.keys(fill).length === 0) return;
+
+  await db
+    .update(tradeExecutions)
+    .set({ ...fill, updatedAt: new Date() })
+    .where(
+      and(
+        eq(tradeExecutions.walletId, walletId),
+        eq(tradeExecutions.status, 'pending'),
+        eq(tradeExecutions.entryOrderId, String(algoOrder.algoId)),
+      ),
+    );
+};
+
 export const openPendingEntryOfFilledAlgoOrder = async (filledAlgoOrder: FilledAlgoOrder): Promise<boolean> => {
   const { walletId, algoOrder } = filledAlgoOrder;
   const entryOrderId = String(algoOrder.algoId);
@@ -153,6 +175,8 @@ export const openPendingEntryOfFilledAlgoOrder = async (filledAlgoOrder: FilledA
 
   try {
     if (!(await hasPendingEntry(walletId, entryOrderId))) return true;
+    if (isChangeLeftToTheStream(algoOrder.updateTime)) return false;
+    await recordFillOnPendingEntry(filledAlgoOrder);
     await replayAlgoUpdate(filledAlgoOrder, 'TRIGGERED');
     if (!(await hasPendingEntry(walletId, entryOrderId))) return true;
     logger.warn(entry, ENTRY_NOT_OPENED_LOG);

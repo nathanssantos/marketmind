@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { detectExitReason, isClosingSide } from '../execution-manager';
@@ -6,10 +6,14 @@ import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
+import { trackFill } from './fill-reports';
 import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
+
+const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
 
 export async function handleOrderUpdate(
   ctx: UserStreamContext,
@@ -17,6 +21,7 @@ export async function handleOrderUpdate(
   event: FuturesOrderUpdate
 ): Promise<void> {
   const handlerStartedAt = Date.now();
+  const trackedFill = event.o.x === 'TRADE' ? trackFill(walletId, event) : undefined;
   try {
     const {
       o: {
@@ -101,8 +106,6 @@ export async function handleOrderUpdate(
       const {
         o: { q: origQty },
       } = event;
-      const filledQty = parseFloat(executedQty);
-      const originalQty = parseFloat(origQty);
 
       const [pendingExec] = await db
         .select()
@@ -119,30 +122,19 @@ export async function handleOrderUpdate(
         .limit(1);
 
       if (pendingExec) {
-        await db.update(tradeExecutions).set({
-          quantity: filledQty.toString(),
-          updatedAt: new Date(),
-        }).where(eq(tradeExecutions.id, pendingExec.id));
-
-        logger.info({
-          executionId: pendingExec.id,
+        await handleEntryPart({
+          ctx,
+          walletId,
+          pendingExecutionId: pendingExec.id,
           symbol,
-          filledQty,
-          originalQty,
-          remaining: originalQty - filledQty,
-        }, '[FuturesUserStream] Partial fill - updated quantity with filled amount');
-
-        // Emit so the renderer paints the new size immediately rather
-        // than waiting for the next refetch tick. Without this the user
-        // sees the order line at the original qty until the periodic
-        // poll catches up.
-        const wsService = getWebSocketService();
-        if (wsService) {
-          wsService.emitPositionUpdate(walletId, {
-            ...pendingExec,
-            quantity: filledQty.toString(),
-          });
-        }
+          orderId: String(orderId),
+          orderQuantity: parseFloat(origQty),
+          executedQuantity: parseFloat(executedQty),
+          averagePrice: parseFloat(avgPrice || lastFilledPrice),
+          lastFilledPrice: parseFloat(lastFilledPrice || avgPrice),
+          commission,
+          commissionAsset,
+        });
       }
       return;
     }
@@ -163,7 +155,20 @@ export async function handleOrderUpdate(
         .limit(1);
 
       if (pendingExecution) {
-        await handlePendingFill(ctx, walletId, pendingExecution, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, commission, commissionAsset);
+        const executedQuantity = parseFloat(executedQty);
+        await handlePendingFill({
+          ctx,
+          walletId,
+          pendingExecutionId: pendingExecution.id,
+          symbol,
+          orderId: String(orderId),
+          fillPrice: parseFloat(avgPrice || lastFilledPrice),
+          executedQuantity,
+          quantityToMerge: executedQuantity,
+          quantityToProtect: executedQuantity,
+          commission,
+          commissionAsset,
+        });
         return;
       }
 
@@ -177,7 +182,8 @@ export async function handleOrderUpdate(
             eq(tradeExecutions.status, 'open'),
             eq(tradeExecutions.marketType, 'FUTURES')
           )
-        );
+        )
+        .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.createdAt), asc(tradeExecutions.id));
 
       const orderIdStr = String(orderId);
       // CRITICAL: use `||` not `??`. The previous chain `(field && field === id) ?? next`
@@ -196,11 +202,14 @@ export async function handleOrderUpdate(
         e.takeProfitAlgoId === orderIdStr
       );
 
-      const executionByExitReason = !executionByOrderId
+      const executionByEntryOrderId = openExecutions.find(e => e.entryOrderId === orderIdStr);
+
+      const executionByExitReason = !executionByOrderId && !executionByEntryOrderId
         ? openExecutions.find(e => e.exitReason === 'STOP_LOSS' || e.exitReason === 'TAKE_PROFIT')
         : undefined;
 
-      const execution = executionByOrderId ?? executionByExitReason ?? openExecutions[0];
+      const executionTheFillBelongsTo = executionByOrderId ?? executionByEntryOrderId ?? executionByExitReason;
+      const execution = executionTheFillBelongsTo ?? openExecutions[0];
 
       if (!execution) {
         const handled = await handleUntrackedReduceFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission);
@@ -208,6 +217,13 @@ export async function handleOrderUpdate(
 
         await handleManualOrderFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, openExecutions.length);
         return;
+      }
+
+      if (!executionTheFillBelongsTo && openExecutions.length > 1) {
+        logger.warn(
+          { walletId, symbol, orderId, executionId: execution.id, openEntries: openExecutions.length, attribution: OLDEST_OPEN_ENTRY_ATTRIBUTION },
+          '[FuturesUserStream] Fill matched no stored order id - attributed to the oldest open entry of the symbol'
+        );
       }
 
       // Same `||` reasoning as above — `??` here would let a SL match wrongly suppress
@@ -307,7 +323,13 @@ export async function handleOrderUpdate(
         }
       }
 
-      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation);
+      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation, {
+        trackedFill,
+        fromOwnProtectionOrder: !!executionByOrderId || !!isAlgoTriggerFill,
+        lastFilledQuantity: parseFloat(event.o.l),
+        commissionAsset,
+        otherEntriesOnSide: openExecutions.filter((e) => e.id !== execution.id && e.side === execution.side),
+      });
     }
     logHandlerAction({
       handler: 'order-update',

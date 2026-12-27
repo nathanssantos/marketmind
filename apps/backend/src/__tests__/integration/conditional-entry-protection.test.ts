@@ -86,7 +86,7 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
 }));
 
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { executeDebouncedSlTpUpdate, type ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -347,12 +347,14 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     });
   };
 
-  const runTheScheduledProtectionUpdates = async (): Promise<void> => {
+  const runTheScheduledProtectionUpdates = async (): Promise<ProtectionResizeOutcome[]> => {
     const lastPerPosition = new Map(scheduledProtectionUpdates.map((update) => [`${update.walletId}:${update.symbol}`, update]));
     scheduledProtectionUpdates = [];
+    const outcomes: ProtectionResizeOutcome[] = [];
     for (const update of lastPerPosition.values()) {
-      await executeDebouncedSlTpUpdate(stream, update.executionId, update.walletId, update.symbol);
+      outcomes.push(await executeDebouncedSlTpUpdate(stream, update.executionId, update.walletId, update.symbol));
     }
+    return outcomes;
   };
 
   const expectTheRowToNameTheOrdersOnTheExchange = async (executionId: string): Promise<void> => {
@@ -361,9 +363,13 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     expect(execution).toMatchObject({ status: 'open', stopLossAlgoId: stop.algoId, takeProfitAlgoId: target.algoId });
   };
 
-  const expectOneStopAndOneTargetPlacedOnce = async (executionId: string): Promise<void> => {
+  const expectOneStopAndOneTargetSubmittedOnce = async (executionId: string): Promise<void> => {
     await expectTheRowToNameTheOrdersOnTheExchange(executionId);
     expect([...algoSubmissions].sort()).toEqual(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
+  };
+
+  const expectOneStopAndOneTargetPlacedOnce = async (executionId: string): Promise<void> => {
+    await expectOneStopAndOneTargetSubmittedOnce(executionId);
     expect(protectionUpdatesScheduled).toBe(0);
   };
 
@@ -462,9 +468,12 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFillAt(PRICE_AWAY_FROM_TRIGGER));
     await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
-    await runTheScheduledProtectionUpdates();
+    const ordersBeforeTheResize = structuredClone(algoBook);
+    const outcomes = await runTheScheduledProtectionUpdates();
 
-    await expectOneStopAndOneTargetPlacedOnce(executionId);
+    expect(outcomes).toEqual([{ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] }]);
+    expect(algoBook).toEqual(ordersBeforeTheResize);
+    await expectOneStopAndOneTargetSubmittedOnce(executionId);
     expect(parseFloat((await readExecution(executionId)).quantity)).toBe(parseFloat(QUANTITY));
   });
 

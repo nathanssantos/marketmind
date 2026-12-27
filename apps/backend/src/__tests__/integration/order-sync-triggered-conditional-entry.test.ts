@@ -30,6 +30,11 @@ vi.mock('../../services/user-stream/handle-algo-update', async (importOriginal) 
   return { handleAlgoOrderUpdate: vi.fn(actual.handleAlgoOrderUpdate) };
 });
 
+vi.mock('../../services/binance-time-sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-time-sync')>()),
+  getBinanceTimeOffset: vi.fn(() => 0),
+}));
+
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
   getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
@@ -71,6 +76,7 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
 }));
 
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { getBinanceTimeOffset } from '../../services/binance-time-sync';
 import { logger } from '../../services/logger';
 import { OrderSyncService } from '../../services/order-sync';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
@@ -82,7 +88,7 @@ const ORDER_PLACED_BY_ALGO_ID = 912345678901;
 const LIMIT_ENTRY_ORDER_ID = 912345670000;
 const TRIGGER_PRICE = '49300';
 const QUANTITY = '0.003';
-const HALF_QUANTITY = '0.0015';
+const PARTLY_FILLED_QUANTITY = '0.001';
 const FILL_PRICE = '49322.1';
 const ATTACHED_STOP_LOSS = '48000';
 const ENTRY_FEE = '0.07398315';
@@ -90,6 +96,8 @@ const COMMISSION_ASSET = 'USDT';
 const EXCHANGE_BREAK_EVEN = '49346.76105';
 const LEVERAGE = 10;
 const EXCHANGE_TIME = 1_782_000_000_000;
+const ONE_SECOND_MS = 1_000;
+const ONE_HOUR_MS = 3_600_000;
 
 const ORDER_UNKNOWN_TO_THIS_ENDPOINT = { code: -2013, msg: 'Order does not exist.' };
 const ACTIVATION_LEFT_PENDING_LOG = '[OrderSync] Filled conditional entry could not be opened — order and execution left untouched';
@@ -121,11 +129,11 @@ const algoOrderOnExchange = (algoStatus: AlgoStatus | typeof ALGO_STATUS_UNKNOWN
   actualPrice: placedOrderId === '' ? '0' : FILL_PRICE,
 });
 
-const orderPlacedByAlgo = (status: string, executedQty: string) => ({
+const orderPlacedByAlgo = (status: string, executedQty: string, fillPrice: string = FILL_PRICE) => ({
   orderId: ORDER_PLACED_BY_ALGO_ID,
   symbol: SYMBOL,
   status,
-  avgPrice: parseFloat(executedQty) > 0 ? FILL_PRICE : '0',
+  avgPrice: parseFloat(executedQty) > 0 ? fillPrice : '0',
   executedQty,
   origQty: QUANTITY,
   type: 'MARKET',
@@ -252,6 +260,7 @@ describe('order sync of a conditional entry that left the open algo orders', () 
   beforeEach(async () => {
     await cleanupTables();
     vi.clearAllMocks();
+    vi.mocked(getBinanceTimeOffset).mockReturnValue(0);
     exchange.getOpenAlgoOrders.mockResolvedValue([]);
     exchange.getAllOpenOrders.mockResolvedValue([]);
     exchange.getPositionsV3.mockResolvedValue([]);
@@ -303,33 +312,165 @@ describe('order sync of a conditional entry that left the open algo orders', () 
     expect(parseFloat(execution.breakevenPrice ?? '0')).toBe(parseFloat(EXCHANGE_BREAK_EVEN));
   });
 
-  it('places the attached stop loss on the exchange when the wallet stream is connected and the fill differs from the trigger price', async () => {
-    const { wallet, executionId } = await placeConditionalEntry('pending', ATTACHED_STOP_LOSS);
-    const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate>> = [];
-    vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((...scheduled) => {
-      debouncedUpdates.push(scheduled);
-    });
-    connectUserStream(wallet.id);
-    letTheExchangeHoldTheFilledPosition();
-    letTheExchangeAnswer({
-      algoOrder: algoOrderOnExchange('FINISHED', ORDER_PLACED_BY_ALGO_ID),
-      placedOrder: orderPlacedByAlgo('FILLED', QUANTITY),
+  describe('with a stop loss attached to the entry', () => {
+    const recoverEntryWithAttachedStop = async (recovery: {
+      streamConnected: boolean;
+      placedOrder: ReturnType<typeof orderPlacedByAlgo>;
+      positionOnExchange?: { quantity: string; entryPrice: string };
+    }) => {
+      const { wallet, executionId } = await placeConditionalEntry('pending', ATTACHED_STOP_LOSS);
+      const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate>> = [];
+      vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((...scheduled) => {
+        debouncedUpdates.push(scheduled);
+      });
+      if (recovery.streamConnected) connectUserStream(wallet.id);
+      if (recovery.positionOnExchange) letTheExchangeHoldTheFilledPosition(recovery.positionOnExchange.quantity, recovery.positionOnExchange.entryPrice);
+      letTheExchangeAnswer({
+        algoOrder: algoOrderOnExchange('FINISHED', ORDER_PLACED_BY_ALGO_ID),
+        placedOrder: recovery.placedOrder,
+      });
+
+      await syncOnlyWallet();
+      for (const [scheduledExecutionId, walletId, symbol] of debouncedUpdates) {
+        await executeDebouncedSlTpUpdate(binanceFuturesUserStreamService, scheduledExecutionId, walletId, symbol);
+      }
+
+      const row = await readExecution(executionId);
+      const stopsOnExchange = algoOrderBook.openAlgoOrders('STOP_MARKET');
+      return {
+        status: row.status,
+        quantity: parseFloat(row.quantity),
+        entryPrice: parseFloat(row.entryPrice),
+        entryFee: row.entryFee === null ? null : parseFloat(row.entryFee),
+        rowLinksTheStopOnExchange: row.stopLossAlgoId !== null && row.stopLossAlgoId === stopsOnExchange[0]?.algoId,
+        stopsOnExchange: stopsOnExchange.map((stop) => ({
+          side: stop.side,
+          reduceOnly: stop.reduceOnly,
+          quantity: parseFloat(stop.quantity),
+          triggerPrice: parseFloat(stop.triggerPrice ?? '0'),
+        })),
+        openStopsAfterEachExchangeRequest: algoOrderBook.openCountAfterEachRequest('STOP_MARKET'),
+      };
+    };
+
+    const oneStopFor = (quantity: string) => [
+      { side: 'SELL', reduceOnly: true, quantity: parseFloat(quantity), triggerPrice: parseFloat(ATTACHED_STOP_LOSS) },
+    ];
+
+    it.each([
+      { moment: 'five seconds ago', age: 5 * ONE_SECOND_MS, clockOffset: 0 },
+      { moment: 'two seconds ahead of the local clock', age: -2 * ONE_SECOND_MS, clockOffset: 0 },
+      { moment: 'five seconds ago with the local clock an hour ahead', age: 5 * ONE_SECOND_MS, clockOffset: -ONE_HOUR_MS },
+    ])('leaves to the stream an entry that finished $moment and opens it with one stop once the stream had its time', async ({ age, clockOffset }) => {
+      vi.mocked(getBinanceTimeOffset).mockReturnValue(clockOffset);
+      const { wallet, executionId } = await placeConditionalEntry('pending', ATTACHED_STOP_LOSS);
+      connectUserStream(wallet.id);
+      letTheExchangeHoldTheFilledPosition(QUANTITY, FILL_PRICE);
+      const finishedAt = (updateTime: number) => letTheExchangeAnswer({
+        algoOrder: { ...algoOrderOnExchange('FINISHED', ORDER_PLACED_BY_ALGO_ID), updateTime },
+        placedOrder: orderPlacedByAlgo('FILLED', QUANTITY),
+      });
+
+      finishedAt(Date.now() + clockOffset - age);
+      await syncOnlyWallet();
+
+      expect((await readExecution(executionId)).status).toBe('pending');
+      expect(algoOrderBook.openAlgoOrders('STOP_MARKET')).toEqual([]);
+
+      finishedAt(Date.now() + clockOffset - 20 * ONE_SECOND_MS);
+      await syncOnlyWallet();
+
+      expect((await readExecution(executionId)).status).toBe('open');
+      expect(algoOrderBook.openAlgoOrders('STOP_MARKET')).toHaveLength(1);
     });
 
-    await syncOnlyWallet();
-    for (const [scheduledExecutionId, walletId, symbol] of debouncedUpdates) {
-      await executeDebouncedSlTpUpdate(binanceFuturesUserStreamService, scheduledExecutionId, walletId, symbol);
-    }
+    it('ends with one stop for the filled quantity when the stream is connected and the fill differs from the trigger price', async () => {
+      const recovered = await recoverEntryWithAttachedStop({
+        streamConnected: true,
+        placedOrder: orderPlacedByAlgo('FILLED', QUANTITY),
+        positionOnExchange: { quantity: QUANTITY, entryPrice: FILL_PRICE },
+      });
 
-    const stopsOnExchange = algoOrderBook.openAlgoOrders('STOP_MARKET');
-    expect(stopsOnExchange).toHaveLength(1);
-    expect(stopsOnExchange[0]).toMatchObject({ symbol: SYMBOL, side: 'SELL', reduceOnly: true });
-    expect(parseFloat(stopsOnExchange[0]?.quantity ?? '0')).toBe(parseFloat(QUANTITY));
-    expect(parseFloat(stopsOnExchange[0]?.triggerPrice ?? '0')).toBe(parseFloat(ATTACHED_STOP_LOSS));
-    const execution = await readExecution(executionId);
-    expect(execution.status).toBe('open');
-    expect(execution.stopLossAlgoId).toBe(stopsOnExchange[0]?.algoId);
-    expect(parseFloat(execution.stopLoss ?? '0')).toBe(parseFloat(ATTACHED_STOP_LOSS));
+      expect(recovered).toEqual({
+        status: 'open',
+        quantity: parseFloat(QUANTITY),
+        entryPrice: parseFloat(FILL_PRICE),
+        entryFee: parseFloat(ENTRY_FEE),
+        rowLinksTheStopOnExchange: true,
+        stopsOnExchange: oneStopFor(QUANTITY),
+        openStopsAfterEachExchangeRequest: [1],
+      });
+    });
+
+    it('ends with one stop for the filled quantity when the wallet has no stream connection', async () => {
+      const recovered = await recoverEntryWithAttachedStop({
+        streamConnected: false,
+        placedOrder: orderPlacedByAlgo('FILLED', QUANTITY),
+      });
+
+      expect(recovered).toEqual({
+        status: 'open',
+        quantity: parseFloat(QUANTITY),
+        entryPrice: parseFloat(FILL_PRICE),
+        entryFee: null,
+        rowLinksTheStopOnExchange: true,
+        stopsOnExchange: oneStopFor(QUANTITY),
+        openStopsAfterEachExchangeRequest: [1],
+      });
+    });
+
+    it('ends with one stop for the filled quantity when the fill is exactly at the trigger price and quantity', async () => {
+      const recovered = await recoverEntryWithAttachedStop({
+        streamConnected: true,
+        placedOrder: orderPlacedByAlgo('FILLED', QUANTITY, TRIGGER_PRICE),
+        positionOnExchange: { quantity: QUANTITY, entryPrice: TRIGGER_PRICE },
+      });
+
+      expect(recovered).toEqual({
+        status: 'open',
+        quantity: parseFloat(QUANTITY),
+        entryPrice: parseFloat(TRIGGER_PRICE),
+        entryFee: parseFloat(ENTRY_FEE),
+        rowLinksTheStopOnExchange: true,
+        stopsOnExchange: oneStopFor(QUANTITY),
+        openStopsAfterEachExchangeRequest: [1],
+      });
+    });
+
+    it('ends with one stop for the executed quantity when the entry was partially filled and the stream is connected', async () => {
+      const recovered = await recoverEntryWithAttachedStop({
+        streamConnected: true,
+        placedOrder: orderPlacedByAlgo('EXPIRED', PARTLY_FILLED_QUANTITY),
+        positionOnExchange: { quantity: PARTLY_FILLED_QUANTITY, entryPrice: FILL_PRICE },
+      });
+
+      expect(recovered).toEqual({
+        status: 'open',
+        quantity: parseFloat(PARTLY_FILLED_QUANTITY),
+        entryPrice: parseFloat(FILL_PRICE),
+        entryFee: parseFloat(ENTRY_FEE),
+        rowLinksTheStopOnExchange: true,
+        stopsOnExchange: oneStopFor(PARTLY_FILLED_QUANTITY),
+        openStopsAfterEachExchangeRequest: [1],
+      });
+    });
+
+    it('ends with one stop for the executed quantity when the entry was partially filled and the wallet has no stream connection', async () => {
+      const recovered = await recoverEntryWithAttachedStop({
+        streamConnected: false,
+        placedOrder: orderPlacedByAlgo('EXPIRED', PARTLY_FILLED_QUANTITY),
+      });
+
+      expect(recovered).toEqual({
+        status: 'open',
+        quantity: parseFloat(PARTLY_FILLED_QUANTITY),
+        entryPrice: parseFloat(FILL_PRICE),
+        entryFee: null,
+        rowLinksTheStopOnExchange: true,
+        stopsOnExchange: oneStopFor(PARTLY_FILLED_QUANTITY),
+        openStopsAfterEachExchangeRequest: [1],
+      });
+    });
   });
 
   it('stores the entry fee and the break-even of an entry the stream opened before it lost the finished report', async () => {
@@ -372,7 +513,7 @@ describe('order sync of a conditional entry that left the open algo orders', () 
 
   it.each([
     { placedOrderStatus: 'NEW', executedQty: '0' },
-    { placedOrderStatus: 'PARTIALLY_FILLED', executedQty: HALF_QUANTITY },
+    { placedOrderStatus: 'PARTIALLY_FILLED', executedQty: PARTLY_FILLED_QUANTITY },
   ])('leaves both untouched while the order placed by the algo is $placedOrderStatus in the matching engine', async ({ placedOrderStatus, executedQty }) => {
     const { executionId } = await placeConditionalEntry();
     letTheExchangeAnswer({
@@ -451,23 +592,23 @@ describe('order sync of a conditional entry that left the open algo orders', () 
   it.each(['EXPIRED', 'CANCELED'])('opens the pending execution with the exchange quantity when the order placed by the algo ended %s partially filled', async (placedOrderStatus) => {
     const { wallet, executionId } = await placeConditionalEntry();
     connectUserStream(wallet.id);
-    letTheExchangeHoldTheFilledPosition(HALF_QUANTITY);
+    letTheExchangeHoldTheFilledPosition(PARTLY_FILLED_QUANTITY);
     letTheExchangeAnswer({
       algoOrder: algoOrderOnExchange('FINISHED', ORDER_PLACED_BY_ALGO_ID),
-      placedOrder: orderPlacedByAlgo(placedOrderStatus, HALF_QUANTITY),
+      placedOrder: orderPlacedByAlgo(placedOrderStatus, PARTLY_FILLED_QUANTITY),
     });
 
     await syncOnlyWallet();
 
     const order = await readOrder(ENTRY_ALGO_ID);
     expect(order.status).toBe('FILLED');
-    expect(order.executedQty).toBe(HALF_QUANTITY);
+    expect(order.executedQty).toBe(PARTLY_FILLED_QUANTITY);
     const execution = await readExecution(executionId);
     expect(execution.status).toBe('open');
-    expect(parseFloat(execution.quantity)).toBe(parseFloat(HALF_QUANTITY));
+    expect(parseFloat(execution.quantity)).toBe(parseFloat(PARTLY_FILLED_QUANTITY));
     expect(parseFloat(execution.entryPrice)).toBe(parseFloat(FILL_PRICE));
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ orderId: String(ENTRY_ALGO_ID), placedOrderId: ORDER_PLACED_BY_ALGO_ID, placedOrderStatus, executedQty: HALF_QUANTITY }),
+      expect.objectContaining({ orderId: String(ENTRY_ALGO_ID), placedOrderId: ORDER_PLACED_BY_ALGO_ID, placedOrderStatus, executedQty: PARTLY_FILLED_QUANTITY }),
       PARTIAL_FILL_LOG,
     );
   });

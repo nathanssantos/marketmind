@@ -1,27 +1,31 @@
-import type { Kline, MarketType, TradingSetup } from '@marketmind/types';
+import type { TradingSetup } from '@marketmind/types';
 import {
   checkStochasticHtfCondition,
   checkStochasticRecoveryHtfCondition,
   getOneStepAboveTimeframe,
 } from '../../../utils/filters';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { ActiveWatcher, FilterValidatorDeps } from '../types';
 
 interface HtfCheckDeps {
-  getHtfKlines: (symbol: string, htfInterval: string, marketType: MarketType) => Promise<Kline[]>;
+  getHtfKlines: FilterValidatorDeps['getHtfKlines'];
 }
 
 export const checkStochasticHtfFilter = async (
   deps: HtfCheckDeps,
-  symbol: string,
-  interval: string,
-  marketType: MarketType,
+  watcher: Pick<ActiveWatcher, 'symbol' | 'interval' | 'marketType' | 'exchange'>,
   setup: TradingSetup,
   logBuffer: WatcherLogBuffer
 ): Promise<{ passed: boolean }> => {
-  const htfInterval = getOneStepAboveTimeframe(interval);
+  const htfInterval = getOneStepAboveTimeframe(watcher.interval);
   if (!htfInterval) return { passed: true };
 
-  const htfKlines = await deps.getHtfKlines(symbol, htfInterval, marketType);
+  const htfKlines = await deps.getHtfKlines({
+    symbol: watcher.symbol,
+    interval: htfInterval,
+    marketType: watcher.marketType,
+    exchange: watcher.exchange,
+  });
   if (htfKlines.length === 0) return { passed: true };
 
   const result = await checkStochasticHtfCondition(htfKlines, setup.openTime, setup.direction);
@@ -39,16 +43,19 @@ export const checkStochasticHtfFilter = async (
 
 export const checkStochasticRecoveryHtfFilter = async (
   deps: HtfCheckDeps,
-  symbol: string,
-  interval: string,
-  marketType: MarketType,
+  watcher: Pick<ActiveWatcher, 'symbol' | 'interval' | 'marketType' | 'exchange'>,
   setup: TradingSetup,
   logBuffer: WatcherLogBuffer
 ): Promise<{ passed: boolean }> => {
-  const htfInterval = getOneStepAboveTimeframe(interval);
+  const htfInterval = getOneStepAboveTimeframe(watcher.interval);
   if (!htfInterval) return { passed: true };
 
-  const htfKlines = await deps.getHtfKlines(symbol, htfInterval, marketType);
+  const htfKlines = await deps.getHtfKlines({
+    symbol: watcher.symbol,
+    interval: htfInterval,
+    marketType: watcher.marketType,
+    exchange: watcher.exchange,
+  });
   if (htfKlines.length === 0) return { passed: true };
 
   const result = await checkStochasticRecoveryHtfCondition(htfKlines, setup.openTime, setup.direction);

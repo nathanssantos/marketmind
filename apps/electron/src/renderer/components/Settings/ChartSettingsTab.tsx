@@ -77,7 +77,6 @@ export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabPro
               { value: 'line', label: t('chart.controls.lineChart') },
             ]}
             size="sm"
-            usePortal={false}
           />
         </Field>
       </FormSection>
@@ -249,7 +248,6 @@ export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabPro
                 { value: 'dotted', label: t('settings.chart.dotted') },
               ]}
               size="xs"
-              usePortal={false}
             />
           </Field>
         </Stack>

@@ -9,7 +9,16 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { isPaperWallet } from './binance-client';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
+import { buildTrailingStopNotMovedToast } from './user-stream/emit-position-toast';
 import { getWebSocketService } from './websocket';
+
+const executionsWarnedOfAFailedMove = new Set<string>();
+
+const warnOnceOfAFailedMove = ({ id, walletId, symbol, stopLoss }: TradeExecution, error: unknown): void => {
+  if (!stopLoss || executionsWarnedOfAFailedMove.has(id)) return;
+  executionsWarnedOfAFailedMove.add(id);
+  getWebSocketService()?.emitNotification(walletId, buildTrailingStopNotMovedToast({ symbol, stopLoss, reason: serializeError(error) }));
+};
 
 export const applyStopLossUpdate = async (
   execution: TradeExecution,
@@ -34,10 +43,14 @@ export const applyStopLossUpdate = async (
           marketType: 'FUTURES',
           currentAlgoId: execution.stopLossAlgoId,
           currentOrderId: execution.stopLossOrderId,
+          currentTriggerPrice: execution.stopLoss,
+          executionId: execution.id,
         });
+        executionsWarnedOfAFailedMove.delete(execution.id);
         logger.info({ algoId: replacementOrder.algoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
       }
     } catch (error) {
+      warnOnceOfAFailedMove(execution, error);
       if (error instanceof BinanceIpBannedError) throw error;
       logger.error({ error: serializeError(error), executionId: execution.id }, '[TrailingStop] Failed to update SL order on Binance');
       return false;
