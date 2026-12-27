@@ -36,7 +36,13 @@ vi.mock('../../../auto-trading', () => ({
 }));
 
 vi.mock('../../../../exchange', () => ({
-  getFuturesClient: vi.fn(() => ({})),
+  getFuturesClient: vi.fn(() => ({ getPosition: async () => null })),
+}));
+
+vi.mock('../../../trading/automatic-entry-record', () => ({
+  openTradesAddUpToPosition: async () => true,
+  reportUnsavedEntry: vi.fn(),
+  sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
 vi.mock('../protection-order-handler', () => ({

@@ -3039,6 +3039,10 @@
     }
   },
   "notices": {
+    "entryNotSaved": {
+      "title": "Automatic entry not saved",
+      "message": "{{symbol}}: an automatic entry of {{quantity}} was filled on the exchange, but the app could not save it. Check the position and its stop on the exchange. The app sends no more automatic entries on {{symbol}} for now."
+    },
     "leftoverClosed": {
       "title": "Leftover closed",
       "message": "{{symbol}}: the {{quantity}} left after the close was closed at market."

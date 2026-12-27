@@ -867,6 +867,7 @@ describe('AutoTradingService', () => {
         orderId: '301',
         executedQty: '0.01',
         price: '49000',
+        order: { orderId: '301', symbol: 'BTCUSDT', side: 'SELL', type: 'LIMIT', status: 'NEW' },
       });
 
       await service.createStopLossOrder(wallet as any, 'BTCUSDT', 0.01, 49000, 'LONG', 'SPOT');
@@ -882,6 +883,7 @@ describe('AutoTradingService', () => {
         orderId: '302',
         executedQty: '0.01',
         price: '51000',
+        order: { orderId: '302', symbol: 'BTCUSDT', side: 'SELL', type: 'LIMIT', status: 'NEW' },
       });
 
       await service.createStopLossOrder(wallet as any, 'BTCUSDT', 0.01, 51000, 'SHORT', 'SPOT');
@@ -907,6 +909,7 @@ describe('AutoTradingService', () => {
         orderId: '400',
         executedQty: '0.01',
         price: '55000',
+        order: { orderId: '400', symbol: 'BTCUSDT', side: 'SELL', type: 'LIMIT', status: 'NEW' },
       });
 
       const result = await service.createTakeProfitOrder(wallet as any, 'BTCUSDT', 0.01, 55000, 'LONG', 'SPOT');
