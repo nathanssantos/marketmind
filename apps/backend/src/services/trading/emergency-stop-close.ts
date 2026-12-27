@@ -13,6 +13,7 @@ import { getMinNotionalFilterService } from '../min-notional-filter';
 import { closeTradesOfGonePosition } from '../position-already-closed';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { cancelEveryOrderOf, type ExchangeAccount } from './emergency-stop-orders';
+import { continueWhenRecordsFail } from './emergency-stop-records';
 import { recordExitOrder } from './exit-order-record';
 import { bookEntriesAtClosedQuantity } from './position-to-close';
 import { isSymbolFlatOnExchange, readFinalExecutedQuantity } from './reverse-live-position';
@@ -21,7 +22,7 @@ import { isSubmitOutcomeUnknown } from './submit-outcome-recovery';
 const MAX_CLOSE_ORDERS = 2;
 
 export interface SymbolStop {
-  positionClosed: boolean;
+  state: CloseOutcome['state'];
   problems: EmergencyStopProblem[];
 }
 
@@ -92,7 +93,7 @@ const closeOnExchange = async (account: ExchangeAccount, position: FuturesPositi
     if (executed > 0) {
       const finalOrder = await withFinalFill(account, order);
       fills.push({ order: finalOrder, executed, price: parseFloat(finalOrder.avgPrice ?? '0') });
-      await recordExitOrder({ wallet, marketType: 'FUTURES', order: finalOrder });
+      await continueWhenRecordsFail({ walletId: wallet.id, step: 'record the close order', run: () => recordExitOrder({ wallet, marketType: 'FUTURES', order: finalOrder }) });
     }
 
     quantityLeft = roundToDecimals(quantityLeft - executed);
@@ -115,13 +116,14 @@ const closeOnExchange = async (account: ExchangeAccount, position: FuturesPositi
 };
 
 interface ClosedTrades {
+  signal: AbortSignal;
   account: ExchangeAccount;
   position: FuturesPosition;
   tradesBeforeTheClose: TradeExecution[];
   fills: CloseFill[];
 }
 
-const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeTheClose, fills }: ClosedTrades): Promise<void> => {
+const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeTheClose, fills, signal }: ClosedTrades): Promise<void> => {
   const lastFill = fills.at(-1);
   if (!lastFill || fills.some(({ price }) => !(price > 0))) return;
 
@@ -139,6 +141,7 @@ const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeThe
   const bookedEntries = bookEntriesAtClosedQuantity({ symbol, entries: storedEntries, closedQuantity, exchangeEntryPrice: position.entryPrice });
 
   for (const [index, trade] of trades.entries()) {
+    signal.throwIfAborted();
     const stored = storedEntries[index]!;
     const { entryPrice, quantity } = bookedEntries[index] ?? stored;
     const { netPnl, pnlPercent, totalFees } = calculatePnl({ entryPrice, exitPrice, quantity, side, marketType: 'FUTURES', leverage: trade.leverage ?? 1 });
@@ -157,11 +160,13 @@ const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeThe
 };
 
 const closeTradesLeftOpen = async ({ wallet, client }: ExchangeAccount, symbol: string): Promise<EmergencyStopProblem[]> => {
-  if ((await readOpenTrades(wallet.id, symbol)).length === 0) return [];
-  const gone = await closeTradesOfGonePosition({ wallet, client, symbol });
-  return gone ?? (await readOpenTrades(wallet.id, symbol)).length === 0
-    ? []
-    : [{ code: 'exitPriceNotFound', params: { symbol } }];
+  const notFound: EmergencyStopProblem[] = [{ code: 'exitPriceNotFound', params: { symbol } }];
+  const readTradesLeft = () => continueWhenRecordsFail({ walletId: wallet.id, step: 'read the trades of a closed position', run: () => readOpenTrades(wallet.id, symbol) });
+  const tradesLeft = await readTradesLeft();
+  if (tradesLeft === null) return notFound;
+  if (tradesLeft.length === 0) return [];
+  await continueWhenRecordsFail({ walletId: wallet.id, step: 'close the trades of a closed position', run: (signal) => closeTradesOfGonePosition({ wallet, client, symbol, signal }) });
+  return (await readTradesLeft())?.length === 0 ? [] : notFound;
 };
 
 export const stopSymbol = async (account: ExchangeAccount, symbol: string): Promise<SymbolStop> => {
@@ -170,15 +175,18 @@ export const stopSymbol = async (account: ExchangeAccount, symbol: string): Prom
   try {
     position = await getPosition(client, symbol);
   } catch (error) {
-    return { positionClosed: false, problems: [{ code: 'positionNotClosed', params: { symbol, reason: serializeError(error) } }] };
+    return { state: 'NOT_CLOSED', problems: [{ code: 'positionNotClosed', params: { symbol, reason: serializeError(error) } }] };
   }
 
-  const tradesBeforeTheClose = await readOpenTrades(wallet.id, symbol);
+  const tradesBeforeTheClose = await continueWhenRecordsFail({ walletId: wallet.id, step: 'read the trades before the close', run: () => readOpenTrades(wallet.id, symbol) });
   const outcome: CloseOutcome = position ? await closeOnExchange(account, position) : { state: 'GONE' };
-  if (outcome.state === 'NOT_CLOSED') return { positionClosed: false, problems: [outcome.problem] };
+  if (outcome.state === 'NOT_CLOSED') return { state: 'NOT_CLOSED', problems: [outcome.problem] };
 
   const cancelProblems = await cancelEveryOrderOf(client, symbol);
-  if (position && outcome.state === 'CLOSED') await bookClosedTrades({ account, position, tradesBeforeTheClose, fills: outcome.fills });
+  if (position && tradesBeforeTheClose && outcome.state === 'CLOSED') {
+    const { fills } = outcome;
+    await continueWhenRecordsFail({ walletId: wallet.id, step: 'book the closed trades', run: (signal) => bookClosedTrades({ account, position, tradesBeforeTheClose, fills, signal }) });
+  }
   const tradeProblems = await closeTradesLeftOpen(account, symbol);
-  return { positionClosed: outcome.state === 'CLOSED', problems: [...cancelProblems, ...tradeProblems] };
+  return { state: outcome.state, problems: [...cancelProblems, ...tradeProblems] };
 };

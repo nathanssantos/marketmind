@@ -1930,6 +1930,7 @@
       "confirmDescription": "Cela arrêtera tous les watchers, annulera toutes les ordres ouverts et fermera toutes les positions ouvertes au prix du marché. Cette action ne peut pas être annulée.",
       "confirm": "Oui, Tout Arrêter",
       "unfinishedTitle": "L'arrêt d'urgence n'est pas terminé",
+      "didNotRunToTheEnd": "L'arrêt d'urgence n'est pas allé jusqu'au bout. Des positions et des ordres peuvent être encore ouverts. Vérifiez-les sur l'exchange. Raison : {{reason}}",
       "problems": {
         "automationNotStopped": "L'auto-trading n'a pas pu être complètement désactivé, il peut donc ouvrir de nouvelles positions : {{reason}}",
         "positionNotClosed": "{{symbol}} n'a pas été fermée : {{reason}}",

@@ -42,7 +42,8 @@ import { getIndicatorHistoryService } from '../services/indicator-history';
 import { riskManagerService } from '../services/risk-manager';
 import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
 import { stopLiveFuturesAccount } from '../services/trading/emergency-stop';
-import { describeEmergencyStopProblem } from '../services/trading/emergency-stop-problems';
+import { describeEmergencyStopProblem, withoutRepeatedProblems } from '../services/trading/emergency-stop-problems';
+import { withinRecordsLimit } from '../services/trading/emergency-stop-records';
 import { protectedProcedure, router } from '../trpc';
 import { mapBinanceErrorToTRPC } from '../utils/binanceErrorHandler';
 import { serializeError } from '../utils/errors';
@@ -77,16 +78,14 @@ interface StoppedAutomation {
 }
 
 const stopAutomation = async (walletId: string): Promise<StoppedAutomation> => {
-  const switches = await Promise.allSettled([
-    db.update(autoTradingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(autoTradingConfig.walletId, walletId)),
-    db.update(scalpingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(scalpingConfig.walletId, walletId)),
+  const [watchers, ...otherSteps] = await Promise.allSettled([
+    withinRecordsLimit(() => autoTradingScheduler.stopAllWatchersForWallet(walletId)),
+    withinRecordsLimit(() => getScalpingScheduler().stopScalping(walletId)),
+    withinRecordsLimit(async () => db.update(autoTradingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(autoTradingConfig.walletId, walletId))),
+    withinRecordsLimit(async () => db.update(scalpingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(scalpingConfig.walletId, walletId))),
   ]);
-  const [watchers, scalping] = await Promise.allSettled([
-    autoTradingScheduler.stopAllWatchersForWallet(walletId),
-    getScalpingScheduler().stopScalping(walletId),
-  ]);
-  const problems = [...switches, watchers, scalping].flatMap((step): EmergencyStopProblem[] =>
-    step.status === 'rejected' ? [{ code: 'automationNotStopped', params: { reason: serializeError(step.reason) } }] : []);
+  const problems = withoutRepeatedProblems([watchers, ...otherSteps].flatMap((step): EmergencyStopProblem[] =>
+    step.status === 'rejected' ? [{ code: 'automationNotStopped', params: { reason: serializeError(step.reason) } }] : []));
   for (const problem of problems) logger.error({ walletId, error: describeEmergencyStopProblem(problem) }, '[EmergencyStop] Automation not fully stopped');
   return {
     watchersStopped: watchers.status === 'fulfilled' ? 1 : 0,

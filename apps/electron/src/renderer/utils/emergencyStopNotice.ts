@@ -2,6 +2,7 @@ import type { EmergencyStopProblem } from '@marketmind/types';
 import type { TFunction } from 'i18next';
 import { showInFront } from './positionNotice';
 import { toaster } from './toaster';
+import { trpcErrorCodeOf } from './trpcErrorCode';
 
 interface EmergencyStopResult {
   success: boolean;
@@ -27,5 +28,8 @@ const showUnfinished = (t: TFunction, walletId: string, lines: string[]): void =
 export const showEmergencyStopResult = (t: TFunction, walletId: string, result: EmergencyStopResult): void =>
   showUnfinished(t, walletId, describeResult(t, result));
 
-export const showEmergencyStopFailure = (t: TFunction, walletId: string, error: unknown): void =>
-  showUnfinished(t, walletId, [error instanceof Error ? error.message : String(error)]);
+export const showEmergencyStopFailure = (t: TFunction, walletId: string, error: unknown): void => {
+  const reason = error instanceof Error ? error.message : String(error);
+  const isAlreadyRunning = trpcErrorCodeOf(error) === 'CONFLICT';
+  showUnfinished(t, walletId, [isAlreadyRunning ? reason : t('tradingProfiles.emergencyStop.didNotRunToTheEnd', { reason })]);
+};

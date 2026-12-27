@@ -1,5 +1,6 @@
 import type { EmergencyStopProblem } from '@marketmind/types';
 import { renderHook } from '@testing-library/react';
+import { TRPCClientError } from '@trpc/client';
 import { createInstance } from 'i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '@renderer/locales/en/translation.json';
@@ -83,11 +84,36 @@ describe('useEmergencyStop', () => {
     });
   });
 
-  it('keeps the confirmation open and gives the reason when the call fails', async () => {
-    const { onFinished } = await run(async () => { throw new Error('Positions not readable'); });
+  const refusedByTheServer = (code: string, message: string) => TRPCClientError.from({ error: { message, code: -32000, data: { code, httpStatus: 400 } } });
+
+  it.each([
+    ['without an answer', new TRPCClientError('Positions not readable')],
+    ['with an error of the server', refusedByTheServer('INTERNAL_SERVER_ERROR', 'Positions not readable')],
+  ])('says that positions may still be open when the call fails %s, and keeps the confirmation open', async (_kind, error) => {
+    const { onFinished } = await run(async () => { throw error; });
 
     expect(onFinished).not.toHaveBeenCalled();
-    expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({ title: 'Emergency stop did not finish', description: 'Positions not readable', duration: Infinity }));
+    expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Emergency stop did not finish',
+      description: 'The emergency stop did not run to the end. Positions and orders may still be open. Check them on the exchange. Reason: Positions not readable',
+      duration: Infinity,
+    }));
+  });
+
+  it('gives only the refusal when an emergency stop is already in progress', async () => {
+    await run(async () => { throw refusedByTheServer('CONFLICT', 'An emergency stop for this wallet is already in progress'); });
+
+    expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({ description: 'An emergency stop for this wallet is already in progress' }));
+  });
+
+  it.each(Object.keys(LOCALES) as Array<keyof typeof LOCALES>)('says it in %s when the call fails', async (language) => {
+    await translateWith(language);
+
+    await run(async () => { throw new Error('REASON'); });
+
+    expect(toaster.create).toHaveBeenCalledWith(expect.objectContaining({
+      description: LOCALES[language].tradingProfiles.emergencyStop.didNotRunToTheEnd.replace('{{reason}}', 'REASON'),
+    }));
   });
 
   it('shows the text of the backend for an unknown code', async () => {

@@ -13,3 +13,6 @@ export const describeEmergencyStopProblem = (problem: EmergencyStopProblem): str
   if (code === 'exitPriceNotFound') return `${params.symbol}: the position is no longer on the exchange, but its exit price was not found. The trade stays open in the app until the next sync.`;
   return `${params.symbol}: an entry was cancelled, but the app could not confirm whether part of it executed. Check this symbol on the exchange.`;
 };
+
+export const withoutRepeatedProblems = (problems: EmergencyStopProblem[]): EmergencyStopProblem[] =>
+  [...new Map(problems.map((problem) => [describeEmergencyStopProblem(problem), problem])).values()];

@@ -13,13 +13,15 @@ export interface CancelledLiveEntry {
   wallet: Wallet;
   symbol: string;
   orderId: string;
+  signal?: AbortSignal;
 }
 
 export type CancelledEntrySettlement = 'NO_PENDING_ENTRY' | 'SETTLED' | 'LEFT_TO_ORDER_SYNC';
 
-export const settleCancelledLiveEntry = async ({ wallet, symbol, orderId }: CancelledLiveEntry): Promise<CancelledEntrySettlement> => {
+export const settleCancelledLiveEntry = async ({ wallet, symbol, orderId, signal }: CancelledLiveEntry): Promise<CancelledEntrySettlement> => {
   const walletId = wallet.id;
   if (!(await hasPendingEntry(walletId, orderId))) return 'NO_PENDING_ENTRY';
+  signal?.throwIfAborted();
 
   try {
     const client = createBinanceFuturesClient(wallet);
@@ -30,6 +32,7 @@ export const settleCancelledLiveEntry = async ({ wallet, symbol, orderId }: Canc
     }
 
     const { binanceFuturesUserStreamService } = await import('../binance-futures-user-stream');
+    signal?.throwIfAborted();
     await handleEndedEntryOrder({
       ctx: binanceFuturesUserStreamService,
       walletId,

@@ -1830,6 +1830,7 @@
       "confirmDescription": "This will stop all watchers, cancel all open orders, and close all open positions at market price. This action cannot be undone.",
       "confirm": "Yes, Stop Everything",
       "unfinishedTitle": "Emergency stop did not finish",
+      "didNotRunToTheEnd": "The emergency stop did not run to the end. Positions and orders may still be open. Check them on the exchange. Reason: {{reason}}",
       "problems": {
         "automationNotStopped": "Auto-trading could not be fully turned off, so it may open new positions: {{reason}}",
         "positionNotClosed": "{{symbol}} was not closed: {{reason}}",

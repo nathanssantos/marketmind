@@ -3,9 +3,11 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, scalpingConfig, tradeExecutions, type Wallet } from '../../db/schema';
 import { autoTradingService } from '../../services/auto-trading';
+import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
+import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
 import { encryptApiKey } from '../../services/encryption';
 import { positionMonitorService } from '../../services/position-monitor';
 import { KlineIndicatorManager } from '../../services/scalping/kline-indicator-manager';
@@ -16,6 +18,7 @@ import { waitForAutomaticEntries } from '../../services/trading/emergency-stop-e
 import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 import { generateEntityId } from '../../utils/id';
 import { createFakeFuturesBook } from '../helpers/fake-futures-book';
+import { lockTable, waitForQuietDatabase } from '../helpers/table-lock';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestAutoTradingConfig, createTestWallet } from '../helpers/test-fixtures';
@@ -229,22 +232,39 @@ describe('auto-trading during an emergency stop', () => {
     const { wallet, stopEverything } = await setUp();
     exchange.hold(OTHER_SYMBOL, '0.02');
     claimAutomaticEntry({ walletId: wallet.id, symbol: SYMBOL });
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    let result: unknown;
-    void stopEverything().then((answer) => { result = answer; });
-    const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-    while (exchange.amountOn(OTHER_SYMBOL) !== 0) await nextTurn();
-    while (result === undefined) {
-      await vi.advanceTimersByTimeAsync(1);
-      await nextTurn();
-    }
 
-    expect(result).toMatchObject({
+    await expect(stopEverything()).resolves.toMatchObject({
       success: false,
       positionsClosed: 1,
       errors: [`${SYMBOL}: an automatic entry was still in progress when the stop ended, so it may still open a position. Check this symbol on the exchange.`],
       problems: [{ code: 'entryStillInProgress', params: { symbol: SYMBOL } }],
     });
+  });
+
+  it('stops the watchers and the rotation in memory while the database holds the writes', async () => {
+    const { wallet, stopEverything } = await setUp();
+    vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({ added: [], removed: [], kept: [], targetLimit: 1 } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
+    await autoTradingScheduler.startDynamicRotation(wallet.id, wallet.userId, {
+      useDynamicSymbolSelection: true, targetWatcherCount: 1, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: '1h',
+    });
+    expect(autoTradingScheduler.isRotationActive(wallet.id)).toBe(true);
+    exchange.hold(OTHER_SYMBOL, '0.02');
+    const releases = [await lockTable('active_watchers'), await lockTable('auto_trading_config')];
+
+    try {
+      await expect(stopEverything()).resolves.toMatchObject({
+        success: false,
+        positionsClosed: 1,
+        errors: ['Auto-trading could not be fully turned off, so it may open new positions: The database did not answer within 2 s'],
+      });
+      expect(autoTradingScheduler.isRotationActive(wallet.id)).toBe(false);
+      expect(exchange.amountOn(OTHER_SYMBOL)).toBe(0);
+    } finally {
+      for (const release of releases) await release();
+    }
+    await waitForQuietDatabase();
+    const [config] = await getTestDatabase().select().from(autoTradingConfig).where(eq(autoTradingConfig.walletId, wallet.id));
+    expect(config?.isEnabled).toBe(false);
   });
 
   it('sends no entry for a watcher that read the configuration before the stop', async () => {

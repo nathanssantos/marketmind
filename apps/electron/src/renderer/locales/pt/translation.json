@@ -1911,6 +1911,7 @@
       "confirmDescription": "Isso irá parar todos os watchers, cancelar todas as ordens abertas e fechar todas as posições abertas a preço de mercado. Esta ação não pode ser desfeita.",
       "confirm": "Sim, Parar Tudo",
       "unfinishedTitle": "A parada de emergência não terminou",
+      "didNotRunToTheEnd": "A parada de emergência não foi até o fim. Pode haver posições e ordens abertas. Confira na corretora. Motivo: {{reason}}",
       "problems": {
         "automationNotStopped": "Não foi possível desligar o auto-trading por completo, então ele pode abrir novas posições: {{reason}}",
         "positionNotClosed": "{{symbol}} não foi fechada: {{reason}}",

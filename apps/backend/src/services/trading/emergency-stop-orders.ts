@@ -9,6 +9,7 @@ import { cancelAllFuturesAlgoOrders, cancelAllFuturesOrders, getOpenAlgoOrders, 
 import { logger, serializeError } from '../logger';
 import { getWebSocketService } from '../websocket';
 import { settleCancelledLiveEntry } from './cancelled-live-entry';
+import { continueWhenRecordsFail } from './emergency-stop-records';
 
 export interface ExchangeAccount {
   wallet: Wallet;
@@ -51,6 +52,14 @@ export const readOpenOrders = async (client: USDMClient): Promise<OpenOrdersRead
   };
 };
 
+export const readSymbolsWithOpenTrades = async (walletId: string): Promise<string[]> => {
+  const trades = await db
+    .select({ symbol: tradeExecutions.symbol })
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.status, 'open'), eq(tradeExecutions.marketType, 'FUTURES')));
+  return trades.map(({ symbol }) => symbol);
+};
+
 const readPendingEntries = async (walletId: string): Promise<EntryOrder[]> => {
   const pending = await db
     .select({ symbol: tradeExecutions.symbol, orderId: tradeExecutions.entryOrderId, orderType: orders.type })
@@ -68,13 +77,13 @@ const addsToPosition = ({ symbol, side, onlyCloses }: OpenOrder, positions: Futu
 };
 
 const selectEntries = async ({ wallet, openOrders, positions }: EntriesToCancel): Promise<EntryOrder[]> => {
-  const pendingEntries = await readPendingEntries(wallet.id);
+  const [pendingRows, openTradeRows] = await Promise.all([
+    continueWhenRecordsFail({ walletId: wallet.id, step: 'read the pending entries', run: () => readPendingEntries(wallet.id) }),
+    continueWhenRecordsFail({ walletId: wallet.id, step: 'read the open trades', run: () => readSymbolsWithOpenTrades(wallet.id) }),
+  ]);
+  const pendingEntries = pendingRows ?? [];
   const pendingIds = new Set(pendingEntries.map(({ orderId }) => orderId));
-  const openTrades = await db
-    .select({ symbol: tradeExecutions.symbol })
-    .from(tradeExecutions)
-    .where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.status, 'open'), eq(tradeExecutions.marketType, 'FUTURES')));
-  const symbolsInUse = new Set([...(positions ?? []), ...openTrades].map(({ symbol }) => symbol));
+  const symbolsInUse = new Set([...(positions ?? []).map(({ symbol }) => symbol), ...(openTradeRows ?? [])]);
 
   const openEntries = openOrders.filter((order) =>
     pendingIds.has(order.orderId) || (positions !== null && (!symbolsInUse.has(order.symbol) || addsToPosition(order, positions))));
@@ -82,11 +91,12 @@ const selectEntries = async ({ wallet, openOrders, positions }: EntriesToCancel)
   return [...openEntries, ...pendingEntries.filter(({ orderId }) => !openIds.has(orderId))];
 };
 
-const markPendingEntryCancelled = async (walletId: string, orderId: string): Promise<void> => {
+const markPendingEntryCancelled = async (walletId: string, orderId: string, signal: AbortSignal): Promise<void> => {
   await db
     .update(orders)
     .set({ status: 'CANCELED', updateTime: Date.now() })
     .where(and(eq(orders.walletId, walletId), eq(orders.orderId, orderId)));
+  signal.throwIfAborted();
   const cancelled = await db
     .update(tradeExecutions)
     .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
@@ -117,12 +127,19 @@ const cancelEntry = async ({ wallet, client }: ExchangeAccount, { symbol, orderI
   }
 
   if (isConditional && !wasStillOpen) {
-    return await isPendingEntry(wallet.id, orderId) ? { code: 'entryOutcomeUnknown', params: { symbol } } : null;
+    const isPending = await continueWhenRecordsFail({ walletId: wallet.id, step: 'look for a pending entry', run: () => isPendingEntry(wallet.id, orderId) });
+    return isPending === false ? null : { code: 'entryOutcomeUnknown', params: { symbol } };
   }
 
-  const settlement = isConditional ? 'NO_PENDING_ENTRY' : await settleCancelledLiveEntry({ wallet, symbol, orderId });
-  if (settlement === 'LEFT_TO_ORDER_SYNC') return { code: 'entryOutcomeUnknown', params: { symbol } };
-  if (settlement === 'NO_PENDING_ENTRY' && wasStillOpen) await markPendingEntryCancelled(wallet.id, orderId);
+  const settlement = isConditional ? 'NO_PENDING_ENTRY' : await continueWhenRecordsFail({
+    walletId: wallet.id,
+    step: 'open what a cancelled entry executed',
+    run: (signal) => settleCancelledLiveEntry({ wallet, symbol, orderId, signal }),
+  });
+  if (settlement === null || settlement === 'LEFT_TO_ORDER_SYNC') return { code: 'entryOutcomeUnknown', params: { symbol } };
+  if (settlement === 'NO_PENDING_ENTRY' && wasStillOpen) {
+    await continueWhenRecordsFail({ walletId: wallet.id, step: 'mark a cancelled entry', run: (signal) => markPendingEntryCancelled(wallet.id, orderId, signal) });
+  }
   return null;
 };
 

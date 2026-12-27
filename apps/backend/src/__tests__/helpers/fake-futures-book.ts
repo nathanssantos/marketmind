@@ -23,6 +23,8 @@ interface CloseRequest {
   openOrdersThen: string[];
 }
 
+export type PositionRead = { accountRead: number } | { symbol: string };
+
 type CloseAnswer = { fills: string } | { unconfirmed: true } | { refusedWith: Error };
 
 const FIRST_ORDER_ID = 8_000_000_001;
@@ -48,6 +50,8 @@ export const createFakeFuturesBook = () => {
   let entryRequests = 0;
   let unreadableOrders = new Set<string>();
   let beforeCloseAnswer: (closeNumber: number) => Promise<void> | void = () => undefined;
+  let accountPositionReads = 0;
+  let beforePositionAnswer: (read: PositionRead) => Promise<void> | void = () => undefined;
 
   const newId = (): string => String(nextId++);
   const unknownOrder = () => Object.assign(new Error('Unknown order sent.'), { code: -2011 });
@@ -137,11 +141,14 @@ export const createFakeFuturesBook = () => {
     },
     getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: endedOrders.get(String(algoId))?.status ?? 'NEW', actualOrderId: '', updateTime: Date.now() }),
     getAccountTrades: async ({ symbol }: { symbol: string }) => closingTrades.filter((trade) => trade['symbol'] === symbol),
-    getPositionsV3: async (params?: { symbol?: string }) => readPositions(params?.symbol)
-      .map(([symbol, amount]) => ({
+    getPositionsV3: async (params?: { symbol?: string }) => {
+      if (!params?.symbol) accountPositionReads += 1;
+      await beforePositionAnswer(params?.symbol ? { symbol: params.symbol } : { accountRead: accountPositionReads });
+      return readPositions(params?.symbol).map(([symbol, amount]) => ({
         symbol, positionSide: 'BOTH', positionAmt: String(amount), entryPrice: '50000', breakEvenPrice: '50000', markPrice: EXIT_PRICE, unRealizedProfit: '0',
         liquidationPrice: '0', isolatedMargin: '0', notional: '0', isolatedWallet: '0', updateTime: 0,
-      })),
+      }));
+    },
     submitNewAlgoOrder: async ({ symbol, side, type, quantity, triggerPrice }: { symbol: string; side: Side; type: string; quantity: string; triggerPrice: string }) => {
       const algoId = place({ symbol, side, kind: 'conditional', type, quantity: String(quantity), reduceOnly: true, triggerPrice: String(triggerPrice) }, 'app');
       return { algoId: Number(algoId), clientAlgoId: '', symbol, side, orderType: type, quantity, triggerPrice, algoStatus: 'NEW', reduceOnly: true };
@@ -168,6 +175,7 @@ export const createFakeFuturesBook = () => {
     failAccountPositionReads: (error: Error) => { accountPositionReadFailure = error; },
     failReadOf: (id: string) => unreadableOrders.add(id),
     beforeEachClose: (action: (closeNumber: number) => Promise<void> | void) => { beforeCloseAnswer = action; },
+    beforeEachPositionRead: (action: (read: PositionRead) => Promise<void> | void) => { beforePositionAnswer = action; },
     failCancelOf: (id: string, error: Error) => cancelFailures.set(id, error),
     recordExitOf: (symbol: string) => {
       closingTrades = [...closingTrades, { symbol, orderId: Number(newId()), side: 'SELL', price: EXIT_PRICE, qty: '0.01', realizedPnl: '5', commission: '0.1', commissionAsset: 'USDT', time: Date.now() }];
@@ -199,6 +207,8 @@ export const createFakeFuturesBook = () => {
       entryRequests = 0;
       unreadableOrders = new Set();
       beforeCloseAnswer = () => undefined;
+      accountPositionReads = 0;
+      beforePositionAnswer = () => undefined;
     },
   };
 };

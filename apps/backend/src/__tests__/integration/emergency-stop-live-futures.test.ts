@@ -1,11 +1,13 @@
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BALANCE_ON_EXCHANGE, createFakeFuturesBook, EXIT_PRICE } from '../helpers/fake-futures-book';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BALANCE_ON_EXCHANGE, createFakeFuturesBook, EXIT_PRICE, type PositionRead } from '../helpers/fake-futures-book';
+import { lockTable, waitForQuietDatabase } from '../helpers/table-lock';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestAutoTradingConfig, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 import { autoTradingConfig, tradeExecutions, wallets } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { withWriteLock } from '../../services/write-op-mutex';
 
 const book = vi.hoisted(() => ({ client: {} as Record<string, unknown> }));
 
@@ -77,6 +79,29 @@ const expectClosedAtTheRealPrice = async (id: string): Promise<void> => {
   expect(parseFloat(row.pnl ?? '0')).not.toBe(0);
 };
 
+type AppTable = 'trade_executions' | 'orders';
+
+const tablesAway = new Set<AppTable>();
+
+const takeAway = async (table: AppTable): Promise<void> => {
+  if (tablesAway.has(table)) return;
+  await getTestDatabase().execute(sql.raw(`ALTER TABLE ${table} RENAME TO ${table}_away`));
+  tablesAway.add(table);
+};
+
+const bringBack = async (table: AppTable): Promise<void> => {
+  if (!tablesAway.has(table)) return;
+  await getTestDatabase().execute(sql.raw(`ALTER TABLE ${table}_away RENAME TO ${table}`));
+  tablesAway.delete(table);
+};
+
+const entryOutcomeUnknown = (symbol: string): string =>
+  `${symbol}: an entry was cancelled, but the app could not confirm whether part of it executed. Check this symbol on the exchange.`;
+const exitPriceNotFound = (symbol: string): string =>
+  `${symbol}: the position is no longer on the exchange, but its exit price was not found. The trade stays open in the app until the next sync.`;
+
+const isAccountRead = (read: PositionRead, number: number): boolean => 'accountRead' in read && read.accountRead === number;
+
 describe('emergency stop of a futures wallet that trades on an exchange', () => {
   beforeAll(async () => {
     await setupTestDatabase();
@@ -89,6 +114,10 @@ describe('emergency stop of a futures wallet that trades on an exchange', () => 
   beforeEach(async () => {
     await cleanupTables();
     exchange.reset();
+  });
+
+  afterEach(async () => {
+    for (const table of [...tablesAway]) await bringBack(table);
   });
 
   it.each(['live', 'testnet'] as const)('closes every position and leaves no order behind, on a %s wallet', async (walletType) => {
@@ -432,6 +461,217 @@ describe('emergency stop of a futures wallet that trades on an exchange', () => 
     expect(result.success).toBe(false);
     expect(result.errors).toEqual([`${BTC}: the position is no longer on the exchange, but its exit price was not found. The trade stays open in the app until the next sync.`]);
     expect((await readTrade(btc.id)).status).toBe('open');
+  });
+
+  describe('while the trades of the app cannot be read', () => {
+    const OUTAGES: Array<{ moment: string; starts: (read: PositionRead) => boolean; endsAtRead?: (read: PositionRead) => boolean; endsAtTheClose?: boolean; errors: string[] }> = [
+      { moment: 'when the entries are chosen and the symbols are listed', starts: (read) => isAccountRead(read, 1), endsAtRead: (read) => isAccountRead(read, 2), errors: [entryOutcomeUnknown(SOL)] },
+      { moment: 'right before the close', starts: (read) => 'symbol' in read, endsAtTheClose: true, errors: [] },
+      { moment: 'when the last round is listed', starts: (read) => isAccountRead(read, 3), errors: [] },
+    ];
+
+    it.each(OUTAGES)('$moment, it still closes the position and leaves no order', async ({ starts, endsAtRead, endsAtTheClose, errors }) => {
+      const { openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      exchange.placeEntry(BTC, 'BUY', 'regular');
+      exchange.placeEntry(SOL, 'BUY', 'regular');
+      let hasFailed = false;
+      exchange.beforeEachPositionRead(async (read) => {
+        if (endsAtRead?.(read)) await bringBack('trade_executions');
+        if (hasFailed || !starts(read)) return;
+        hasFailed = true;
+        await takeAway('trade_executions');
+      });
+      exchange.beforeEachClose(async () => {
+        if (endsAtTheClose) await bringBack('trade_executions');
+      });
+
+      const result = await stopEverything();
+      await bringBack('trade_executions');
+
+      expect(hasFailed).toBe(true);
+      expect(result).toMatchObject({ success: errors.length === 0, positionsClosed: 1, errors });
+      expect(exchange.amountOn(BTC)).toBe(0);
+      expect(exchange.openOrderIds()).toEqual([]);
+      expect(exchange.closeRequests()).toHaveLength(1);
+      await expectClosedAtTheRealPrice(btc.id);
+    });
+
+    it('the whole time, it closes the position, leaves no order and says that the trade stays open in the app', async () => {
+      const { openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      exchange.placeEntry(SOL, 'BUY', 'regular');
+      await takeAway('trade_executions');
+
+      const result = await stopEverything();
+      await bringBack('trade_executions');
+
+      expect(result).toMatchObject({ success: false, positionsClosed: 1, errors: [entryOutcomeUnknown(SOL), exitPriceNotFound(BTC)] });
+      expect(exchange.amountOn(BTC)).toBe(0);
+      expect(exchange.openOrderIds()).toEqual([]);
+      expect((await readTrade(btc.id)).status).toBe('open');
+    });
+
+    it('from the close on, it says that the position closed and that the trade stays open in the app', async () => {
+      const { openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      exchange.beforeEachClose(() => takeAway('trade_executions'));
+
+      const result = await stopEverything();
+      await bringBack('trade_executions');
+
+      expect(result).toMatchObject({ success: false, positionsClosed: 1, errors: [exitPriceNotFound(BTC)] });
+      expect(exchange.amountOn(BTC)).toBe(0);
+      expect(exchange.openOrderIds()).toEqual([]);
+      expect((await readTrade(btc.id)).status).toBe('open');
+    });
+
+    it('from the close to the last round, it closes the trade in that round at its real exit', async () => {
+      const { openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      exchange.beforeEachClose(() => takeAway('trade_executions'));
+      exchange.beforeEachPositionRead(async (read) => {
+        if (isAccountRead(read, 3)) await bringBack('trade_executions');
+      });
+
+      await expect(stopEverything()).resolves.toMatchObject({ success: true, positionsClosed: 1, errors: [] });
+
+      expect(exchange.closeRequests()).toHaveLength(1);
+      await expectClosedAtTheRealPrice(btc.id);
+    });
+  });
+
+  it('closes the trade and cancels its orders when the close order cannot be recorded', async () => {
+    const { openTrade, stopEverything } = await setUp();
+    const btc = await openTrade(BTC);
+    exchange.beforeEachClose(() => takeAway('orders'));
+
+    await expect(stopEverything()).resolves.toMatchObject({ success: true, positionsClosed: 1, errors: [] });
+
+    expect(exchange.openOrderIds()).toEqual([]);
+    await expectClosedAtTheRealPrice(btc.id);
+  });
+
+  describe('while another connection locks the trades of the app', () => {
+    let release: () => Promise<void> = async () => undefined;
+
+    afterEach(async () => {
+      await release();
+    });
+
+    it('from the start, it closes everything, returns, and nothing late changes a trade or an entry', async () => {
+      const { openTrade, openPendingEntry, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      const entry = exchange.placeEntry(SOL, 'BUY', 'regular', 'app');
+      const pending = await openPendingEntry(SOL, entry);
+      exchange.fillPartOfEntry(entry, '0.004');
+      exchange.hold(SOL, '0.004');
+      exchange.placeEntry(ETH, 'BUY', 'regular');
+      release = await lockTable('trade_executions');
+
+      const result = await stopEverything();
+
+      expect(result).toMatchObject({ success: false, positionsClosed: 2, errors: [entryOutcomeUnknown(ETH), exitPriceNotFound(BTC), exitPriceNotFound(SOL)] });
+      expect([exchange.amountOn(BTC), exchange.amountOn(SOL)]).toEqual([0, 0]);
+      expect(exchange.openOrderIds()).toEqual([]);
+      await release();
+      await waitForQuietDatabase();
+      expect((await readTrade(btc.id)).status).toBe('open');
+      expect((await readTrade(pending.id)).status).toBe('pending');
+      expect(await getTestDatabase().select().from(tradeExecutions)).toHaveLength(2);
+    });
+
+    it('from the close on, it cancels the orders, returns, and nothing late changes the trade', async () => {
+      const { openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      exchange.beforeEachClose(async () => { release = await lockTable('trade_executions'); });
+
+      const result = await stopEverything();
+
+      expect(result).toMatchObject({ success: false, positionsClosed: 1, errors: [exitPriceNotFound(BTC)] });
+      expect(exchange.openOrderIds()).toEqual([]);
+      await release();
+      await waitForQuietDatabase();
+      expect((await readTrade(btc.id)).status).toBe('open');
+    });
+  });
+
+  describe('while another operation holds the symbol', () => {
+    const closeNotConfirmed = `The close of ${BTC} could not be confirmed. Check it on the exchange.`;
+
+    const holdSymbol = (walletId: string): (() => Promise<void>) => {
+      let finish: () => void = () => undefined;
+      void withWriteLock(walletId, BTC, () => new Promise<void>((resolve) => { finish = resolve; }));
+      return async () => {
+        finish();
+        await withWriteLock(walletId, BTC, async () => undefined);
+      };
+    };
+
+    it('and never ends, it closes the position once and names the symbol', async () => {
+      const { wallet, openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      const eth = await openTrade(ETH);
+      const finishOperation = holdSymbol(wallet.id);
+      await Promise.resolve();
+
+      const result = await stopEverything();
+
+      expect(result).toMatchObject({ success: false, positionsClosed: 2, errors: [closeNotConfirmed] });
+      expect(exchange.openOrderIds()).toEqual([]);
+      expect(exchange.closeRequests().map(({ symbol }) => symbol)).toEqual([ETH, BTC]);
+      await expectClosedAtTheRealPrice(btc.id);
+      await expectClosedAtTheRealPrice(eth.id);
+      exchange.hold(BTC, '0.03');
+      await finishOperation();
+      expect(exchange.closeRequests()).toHaveLength(2);
+      expect(exchange.amountOn(BTC)).toBe(0.03);
+    });
+
+    it('and ends after one second, it waits and closes the position once', async () => {
+      const { wallet, openTrade, stopEverything } = await setUp();
+      const btc = await openTrade(BTC);
+      const finishOperation = holdSymbol(wallet.id);
+      await Promise.resolve();
+      setTimeout(() => void finishOperation(), 1_000);
+
+      await expect(stopEverything()).resolves.toMatchObject({ success: true, positionsClosed: 1, errors: [] });
+
+      expect(exchange.closeRequests()).toHaveLength(1);
+      expect(exchange.openOrderIds()).toEqual([]);
+      await expectClosedAtTheRealPrice(btc.id);
+    });
+
+    it('and ends during the last read, it reads again and has nothing to report', async () => {
+      const { wallet, openTrade, stopEverything } = await setUp();
+      await openTrade(BTC);
+      const finishOperation = holdSymbol(wallet.id);
+      await Promise.resolve();
+      let lastRead = 0;
+      exchange.beforeEachPositionRead(async (read) => {
+        if (!('accountRead' in read)) return;
+        lastRead = read.accountRead;
+        if (isAccountRead(read, 4)) await finishOperation();
+      });
+
+      await expect(stopEverything()).resolves.toMatchObject({ success: true, positionsClosed: 1, errors: [] });
+
+      expect(lastRead).toBe(5);
+    });
+
+    it('and opens a new position at its end, it names the symbol', async () => {
+      const { wallet, openTrade, stopEverything } = await setUp();
+      await openTrade(BTC);
+      const finishOperation = holdSymbol(wallet.id);
+      await Promise.resolve();
+      exchange.beforeEachPositionRead(async (read) => {
+        if (!isAccountRead(read, 4)) return;
+        await finishOperation();
+        exchange.hold(BTC, '-0.01');
+      });
+
+      await expect(stopEverything()).resolves.toMatchObject({ success: false, errors: [closeNotConfirmed] });
+    });
   });
 
   it('refuses a second emergency stop while the first one runs', async () => {

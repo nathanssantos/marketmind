@@ -1941,6 +1941,7 @@
       "confirmDescription": "Esto detendrá todos los watchers, cancelará todas las órdenes abiertas y cerrará todas las posiciones abiertas a precio de mercado. Esta acción no se puede deshacer.",
       "confirm": "Sí, Detener Todo",
       "unfinishedTitle": "La parada de emergencia no terminó",
+      "didNotRunToTheEnd": "La parada de emergencia no llegó hasta el final. Puede haber posiciones y órdenes abiertas. Compruébalo en el exchange. Motivo: {{reason}}",
       "problems": {
         "automationNotStopped": "No se pudo desactivar el auto-trading por completo, así que puede abrir nuevas posiciones: {{reason}}",
         "positionNotClosed": "{{symbol}} no se cerró: {{reason}}",
