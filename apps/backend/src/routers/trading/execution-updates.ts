@@ -370,6 +370,7 @@ export const executionUpdatesRouter = router({
           entryPrice: formattedPrice,
           limitEntryPrice: formattedPrice,
           quantity: formattedQty,
+          entryFee: null,
           updatedAt: new Date(),
         })
         .where(eq(tradeExecutions.id, input.id));

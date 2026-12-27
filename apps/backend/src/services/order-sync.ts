@@ -625,7 +625,7 @@ export class OrderSyncService {
     ]);
 
     const dbActiveOrders = await db
-      .select({ orderId: orders.orderId, symbol: orders.symbol, type: orders.type })
+      .select({ orderId: orders.orderId, symbol: orders.symbol, type: orders.type, origQty: orders.origQty })
       .from(orders)
       .where(
         and(
@@ -746,9 +746,9 @@ export class OrderSyncService {
           walletId,
           symbol: row.symbol,
           orderId: row.orderId,
+          orderQuantity: row.origQty,
           executedQty,
           avgPrice,
-          orderFilledCompletely,
           lastChangedAt,
           exchangePositionAmount: exchangePositionAmounts.get(row.symbol) ?? 0,
         });
