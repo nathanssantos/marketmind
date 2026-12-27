@@ -101,6 +101,7 @@ const growExecutionByPart = async (
     side: pending.side,
     addOrderId: orderId,
     addedQuantity: quantity,
+    levelsForThePosition: quantity === part.executedQuantity ? pending : null,
   });
   return existingOpen.id;
 };

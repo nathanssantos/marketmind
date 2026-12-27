@@ -80,6 +80,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, counts the adds, and starts its Fibonacci levels again for each position.
+- **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only and no longer changes anything.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
 ### Screens
@@ -89,6 +90,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Binance's own reason** is shown instead of "Unknown error". Sync notices name the step that failed.
 - **Trailing on the chart** — the TS line sits at the real activation price and stays after trailing starts. Its X asks before it turns trailing off.
 - **Trailing in the ticket** turns on with one switch.
+- **The orders list** offers Cancel only for an order that still waits on the exchange. An open trade shows Close only.
 - **Custom symbols** open on spot, so their chart updates live.
 - **Lists inside dialogs** open above the dialog, fit the window and work with the keyboard.
 - **Enter** always answers the question on screen.

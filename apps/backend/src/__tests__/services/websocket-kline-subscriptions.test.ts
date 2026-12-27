@@ -37,6 +37,10 @@ vi.mock('../../services/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
+vi.mock('../../services/auth', () => ({
+  validateSession: async (id: string) => ({ session: { id, expiresAt: new Date(Date.now() + SESSION_MS) }, user: { id: 'user-1' } }),
+}));
+
 vi.mock('../../services/binance-price-stream', () => ({
   binancePriceStreamService: { subscribeSymbol: vi.fn() },
 }));
@@ -66,6 +70,8 @@ vi.mock('../../db', () => ({
 }));
 
 const LOOPBACK_HOST = '127.0.0.1';
+const SESSION_MS = 1000 * 60 * 60 * 24;
+const SESSION_COOKIE = 'session=session-1';
 const ANY_FREE_PORT = 0;
 const RECONNECTS = 3;
 const WATCHED_KLINE_AT_MS = 45_000;
@@ -89,7 +95,7 @@ describe('kline stream holders over the websocket', () => {
   let clients: SocketIoTestClient[];
 
   const connect = async (): Promise<SocketIoTestClient> => {
-    const client = await connectSocketIoTestClient(port);
+    const client = await connectSocketIoTestClient(port, SESSION_COOKIE);
     clients.push(client);
     return client;
   };

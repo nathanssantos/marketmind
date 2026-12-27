@@ -188,7 +188,7 @@ The MCP servers are independent — when you mix them, you get the union of thei
 
 - **Visual review of a feature change**: `app.navigateToSymbol` → `app.applyTheme` → `screenshot.fullPage` → repeat for each surface you're verifying.
 - **Strategy iteration**: `strategy.list` → `strategy.export` → tweak Pine in your editor → `strategy.create` (with `overwrite: true`) → `strategy.run` → `strategy.diff` against the previous best.
-- **Debugging a stuck wallet**: `db.query.executions` (still-open?) → `db.query.orders` (any pending?) → `app.openModal { modalId: "orders" }` → `screenshot.fullPage` → `trpc.call { path: "trading.cancelOrder", ... }` if needed.
+- **Debugging a stuck wallet**: `db.query.executions` (still-open?) → `db.query.orders` (any pending?) → `app.openModal { modalId: "orders" }` → `screenshot.fullPage` → cancel the order in the app if needed. `trpc.call` answers queries only.
 
 ---
 

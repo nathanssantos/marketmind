@@ -5,6 +5,7 @@ import { BinanceIpBannedError, guardBinanceCall } from './binance-api-cache';
 import { binanceErrorText, isOrderNotFound } from './binance-errors';
 import { createBinanceFuturesClient, getOpenAlgoOrders, getPositions, isPaperWallet, type FuturesAlgoOrder } from './binance-futures-client';
 import { getOpenOrders as getBinanceOpenOrders } from './binance-futures-orders';
+import { binancePriceStreamService } from './binance-price-stream';
 import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange, type ProtectionOrderField } from './execution-manager';
 import { logger, serializeError } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
@@ -597,6 +598,7 @@ export class OrderSyncService {
     if (disappearance === 'NOT_CONFIRMED') return;
 
     const written = await clearProtectionOrderIds(position.id, field, { [field]: algoId });
+    if (written) binancePriceStreamService.invalidateExecutionCache(position.symbol);
     this.recordProtectionFix({
       result,
       written,

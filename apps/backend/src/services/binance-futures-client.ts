@@ -433,6 +433,7 @@ export {
     cancelFuturesOrder,
     closePosition,
     findFuturesAlgoOrderByClientId,
+    findFuturesOrderByClientId,
     getAlgoOrder,
     getOpenAlgoOrders,
     getOpenOrders,

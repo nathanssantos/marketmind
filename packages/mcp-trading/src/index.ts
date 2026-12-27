@@ -251,6 +251,7 @@ const handle = async (name: string, args: Record<string, unknown> | undefined): 
       return audited(name, { walletId: a.walletId, inputJson: JSON.stringify(a), idempotencyKey: a.idempotencyKey ?? null }, () =>
         callProcedure('trading.closePosition', {
           id: a.positionId,
+          walletId: a.walletId,
           ...(a.exitPrice ? { exitPrice: a.exitPrice } : {}),
         }),
       );
@@ -265,6 +266,7 @@ const handle = async (name: string, args: Record<string, unknown> | undefined): 
       return audited(name, { walletId: a.walletId, inputJson: JSON.stringify(a), idempotencyKey: a.idempotencyKey ?? null }, () =>
         callProcedure('trading.updateTradeExecutionSLTP', {
           id: a.executionId,
+          walletId: a.walletId,
           ...(a.stopLoss !== undefined ? { stopLoss: a.stopLoss } : {}),
           ...(a.takeProfit !== undefined ? { takeProfit: a.takeProfit } : {}),
         }),

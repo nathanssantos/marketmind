@@ -1,6 +1,6 @@
 import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import { serializeError } from '../../utils/errors';
-import { BinanceIpBannedError, BinanceNetworkOutageError } from '../binance-api-cache';
+import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../binance-api-cache';
 import { binanceErrorCode, binanceErrorText } from '../binance-errors';
 import { logger } from '../logger';
 
@@ -69,5 +69,81 @@ export const submitRecoveringUnknownOutcome = async <T>(recoverable: Recoverable
 
     logger.info({ clientOrderId }, '[SubmitRecovery] Order found by client order id, continuing as placed');
     return found;
+  }
+};
+
+const PAUSE_BEFORE_THE_SECOND_LOOK_MS = 1_000;
+const OUTAGE_CHECK_INTERVAL_MS = 500;
+const OUTAGE_WAIT_LIMIT_MS = 30_000;
+
+type SubmittedOrder<T> = { state: 'FOUND'; order: T } | { state: 'ABSENT' } | { state: 'NOT_READ' };
+
+export interface RepeatableSubmit<T> extends RecoverableSubmit<T> {
+  isRefused: (order: T) => boolean;
+}
+
+export interface SettledSubmit<T> {
+  order: T;
+  wasSubmittedTwice: boolean;
+}
+
+export const outageEndsInTime = async (): Promise<boolean> => {
+  const waitUntil = Date.now() + OUTAGE_WAIT_LIMIT_MS;
+  while (binanceApiCache.isOutage()) {
+    if (Date.now() >= waitUntil) return false;
+    await wait(OUTAGE_CHECK_INTERVAL_MS);
+  }
+  return true;
+};
+
+const lookUpSubmitted = async <T>({ clientOrderId, findSubmitted }: RecoverableSubmit<T>): Promise<SubmittedOrder<T>> => {
+  let state: SubmittedOrder<T> = { state: 'NOT_READ' };
+  for (let attempt = 1; attempt <= SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS; attempt += 1) {
+    try {
+      const order = await findSubmitted();
+      if (order) return { state: 'FOUND', order };
+      state = { state: 'ABSENT' };
+    } catch (lookupError) {
+      state = { state: 'NOT_READ' };
+      logger.warn({ clientOrderId, attempt, error: serializeError(lookupError) }, '[SubmitRecovery] Lookup by client order id failed');
+    }
+    if (attempt < SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS) await wait(SUBMIT_OUTCOME_LOOKUP.RETRY_DELAY_MS);
+  }
+  return state;
+};
+
+const findUnlessAbsentTwice = async <T>(submission: RepeatableSubmit<T>, submitError: unknown): Promise<T | null> => {
+  const takeWhenFound = (submitted: SubmittedOrder<T>): T | null => {
+    if (submitted.state === 'ABSENT') return null;
+    if (submitted.state === 'NOT_READ' || submission.isRefused(submitted.order)) throw submitError;
+    return submitted.order;
+  };
+
+  const found = takeWhenFound(await lookUpSubmitted(submission));
+  if (found) return found;
+  await wait(PAUSE_BEFORE_THE_SECOND_LOOK_MS);
+  if (!(await outageEndsInTime())) throw submitError;
+  return takeWhenFound(await lookUpSubmitted(submission));
+};
+
+export const submitAgainWhenAbsent = async <T>(submission: RepeatableSubmit<T>): Promise<SettledSubmit<T>> => {
+  const { clientOrderId, submit, isRefused } = submission;
+  try {
+    return { order: await submit(), wasSubmittedTwice: false };
+  } catch (submitError) {
+    if (!isSubmitOutcomeUnknown(submitError)) throw submitError;
+    logger.warn({ clientOrderId, error: serializeError(submitError) }, '[SubmitRecovery] Submit outcome unknown, looking the order up by client order id');
+
+    const found = await findUnlessAbsentTwice(submission, submitError);
+    if (found) return { order: found, wasSubmittedTwice: false };
+  }
+
+  logger.warn({ clientOrderId }, '[SubmitRecovery] The exchange does not have the order, submitting it once more');
+  try {
+    return { order: await submit(), wasSubmittedTwice: true };
+  } catch (secondError) {
+    const submitted = await lookUpSubmitted(submission);
+    if (submitted.state !== 'FOUND' || isRefused(submitted.order)) throw secondError;
+    return { order: submitted.order, wasSubmittedTwice: true };
   }
 };

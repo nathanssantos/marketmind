@@ -342,8 +342,8 @@ class FakeFuturesAccountClient {
     return { algoId };
   }
 
-  async getAlgoOrder({ algoId }: { algoId: number }) {
-    const order = state.algoOrdersSubmitted.find((candidate) => candidate.algoId === Number(algoId));
+  async getAlgoOrder({ algoId, clientAlgoId }: { algoId?: number; clientAlgoId?: string }) {
+    const order = state.algoOrdersSubmitted.find((candidate) => candidate.algoId === Number(algoId) || candidate.clientAlgoId === clientAlgoId);
     if (!order) throw { code: -2013, message: 'Order does not exist.' };
     return { ...algoRow(order), ...state.endedAlgoOrders.get(order.algoId) };
   }
@@ -411,6 +411,10 @@ export const fakeFuturesAccount = {
     state.endedAlgoOrders.set(entry.algoId, { algoStatus: 'FINISHED', actualOrderId: String(marketOrder.orderId) });
     execute(marketOrder, marketOrder.originalQuantity, price);
     return String(entry.algoId);
+  },
+  reportOfTheLastOrder: (): FuturesOrderUpdate => {
+    const order = state.orders.at(-1)!;
+    return orderReport(order, 'TRADE', state.trades.at(-1));
   },
   workingProtection: (): Array<[type: string, triggerPrice: number, quantity: number]> =>
     state.workingAlgoOrders

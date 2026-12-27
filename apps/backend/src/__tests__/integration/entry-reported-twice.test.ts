@@ -171,6 +171,26 @@ describe('an entry order of a live futures wallet whose report is handled twice'
     return requested.promise;
   };
 
+  const reportOfTheLimitFill = (): (() => Promise<void>) => {
+    const report = fakeFuturesAccount.fill(fakeFuturesAccount.lastOrderId(), ENTRY_QUANTITY, LIMIT_PRICE);
+    return () => handleOrderUpdate(stream, wallet.id, report);
+  };
+
+  const reportOfTheTrigger = (): (() => Promise<void>) => {
+    const report = triggeredReport();
+    return () => handleTrigger(report);
+  };
+
+  const closeThePositionDuringTheNextRead = (executionToClose: () => string, read: 'answers' | 'fails', quantityLeft = ENTRY_QUANTITY): void => {
+    const readPositions = fakeFuturesAccount.Client.prototype.getPositionsV3;
+    vi.spyOn(fakeFuturesAccount.Client.prototype, 'getPositionsV3').mockImplementationOnce(async function readAfterTheClose(this: InstanceType<typeof fakeFuturesAccount.Client>) {
+      fakeFuturesAccount.hold(quantityLeft, fakeFuturesAccount.MARK_PRICE);
+      await getTestDatabase().update(tradeExecutions).set({ status: 'closed', closedAt: new Date() }).where(eq(tradeExecutions.id, executionToClose()));
+      if (read === 'fails') throw new Error('exchange unavailable');
+      return readPositions.call(this);
+    });
+  };
+
   const handleTheTriggerWhileAnotherHandlerHasReadThePendingRow = async (): Promise<void> => {
     const report = triggeredReport();
     let selectsOfExecutions = 0;
@@ -269,6 +289,47 @@ describe('an entry order of a live futures wallet whose report is handled twice'
     expect(parseFloat(position!.quantity)).toBe(HELD_QUANTITY);
     expect(position!.entryFee).toBeNull();
     expect(fakeFuturesAccount.algoOrdersSubmitted()).toBe(0);
+  });
+
+  describe.each(['LIMIT', 'STOP_MARKET'] as const)('a %s add whose position closes while the exchange is read', (type) => {
+    it.each([
+      ['OCO', 'answers'],
+      ['OCO', 'fails'],
+      ['INDEPENDENT', 'answers'],
+      ['INDEPENDENT', 'fails'],
+    ] as const)('opens as a position of its own, with one stop and one target, when the mode is %s and the read %s', async (protectionMode, read) => {
+      const closingId = await holdUnprotectedPosition('LONG');
+      await placeEntry(type, protectionMode);
+      const [pending] = (await readRows()).filter((row) => row.status === 'pending');
+      const handleReport = type === 'LIMIT' ? reportOfTheLimitFill() : reportOfTheTrigger();
+      closeThePositionDuringTheNextRead(() => closingId, read);
+
+      await handleReport();
+
+      const [opened, ...others] = (await readRows()).filter((row) => row.id !== closingId);
+      expect(others).toHaveLength(0);
+      expect(opened).toMatchObject({ id: pending!.id, status: 'open', side: 'LONG' });
+      expect(parseFloat(opened!.quantity)).toBe(ENTRY_QUANTITY);
+      expectOneStopAndOneTargetSubmitted();
+    });
+
+    it('opens as a position of its own beside another entry of the same side that stays open', async () => {
+      const heldIds = [await holdUnprotectedPosition('LONG'), await holdUnprotectedPosition('LONG')];
+      await placeEntry(type, 'OCO');
+      const [pending] = (await readRows()).filter((row) => row.status === 'pending');
+      const handleReport = type === 'LIMIT' ? reportOfTheLimitFill() : reportOfTheTrigger();
+      const merges = vi.spyOn(stream, 'mergeIntoExistingPosition');
+      const syncs = vi.spyOn(stream, 'syncPositionFromExchange');
+      const positionOfTheAdd = (): string => (merges.mock.calls[0] ?? syncs.mock.calls[0])![2];
+      closeThePositionDuringTheNextRead(positionOfTheAdd, 'answers', HELD_QUANTITY + ENTRY_QUANTITY);
+
+      await handleReport();
+
+      const stayingId = heldIds.find((id) => id !== positionOfTheAdd());
+      const open = (await readRows()).filter((row) => row.status === 'open');
+      expect(new Map(open.map((row) => [row.id, parseFloat(row.quantity)]))).toEqual(new Map([[stayingId, HELD_QUANTITY], [pending!.id, ENTRY_QUANTITY]]));
+      expectOneStopAndOneTargetSubmitted();
+    });
   });
 
   it('protects the entry and lets the next report through when the exchange never answers a read', async () => {

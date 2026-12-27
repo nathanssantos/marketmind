@@ -129,6 +129,10 @@ vi.mock('../../services/min-notional-filter', () => ({
 const mockEmitRiskAlert = vi.fn();
 const mockGetWebSocketService = vi.fn();
 
+vi.mock('../../services/binance-price-stream', () => ({
+  binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
+}));
+
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: (...args: unknown[]) => mockGetWebSocketService(...args),
 }));

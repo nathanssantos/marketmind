@@ -49,7 +49,7 @@ const tools: Tool[] = [
   {
     name: 'trpc.call',
     description:
-      'Invoke a tRPC procedure on the running backend (uses MM_MCP_SESSION_COOKIE for auth). Read/idempotent calls only.',
+      'Run a tRPC query on the running backend (uses MM_MCP_SESSION_COOKIE for auth). Mutations are refused.',
     inputSchema: {
       type: 'object',
       properties: {

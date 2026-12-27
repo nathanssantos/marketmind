@@ -33,8 +33,8 @@ const readOtherOpenExecutions = ({ walletId, symbol, pendingExecutionId }: Trigg
       )
     );
 
-const deletePendingEntry = async (executionId: string): Promise<boolean> => {
-  const deleted = await db.delete(tradeExecutions).where(stillPending(executionId)).returning({ id: tradeExecutions.id });
+const deletePendingEntry = async (executionId: string, database: Pick<typeof db, 'delete'> = db): Promise<boolean> => {
+  const deleted = await database.delete(tradeExecutions).where(stillPending(executionId)).returning({ id: tradeExecutions.id });
   return deleted.length > 0;
 };
 
@@ -45,15 +45,29 @@ const emitCurrentRow = async (walletId: string, executionId: string): Promise<vo
   if (current) wsService.emitPositionUpdate(walletId, current);
 };
 
+type AddOutcome = 'ADDED' | 'POSITION_CLOSED' | 'NOT_PENDING';
+
+const replacePendingRowByAdd = (pendingExecutionId: string, openExecutionId: string): Promise<AddOutcome> =>
+  db.transaction(async (transaction) => {
+    const [position] = await transaction
+      .select({ status: tradeExecutions.status })
+      .from(tradeExecutions)
+      .where(eq(tradeExecutions.id, openExecutionId))
+      .for('update');
+    if (position?.status !== 'open') return 'POSITION_CLOSED';
+    return (await deletePendingEntry(pendingExecutionId, transaction)) ? 'ADDED' : 'NOT_PENDING';
+  });
+
 const addToOpenExecution = async (
   entry: TriggeredEntry,
   pending: TradeExecution,
   [existingOpen, ...otherEntriesOnSide]: [TradeExecution, ...TradeExecution[]]
-): Promise<void> => {
+): Promise<AddOutcome> => {
   const { ctx, walletId, symbol, algoId } = entry;
-  if (!(await deletePendingEntry(pending.id))) return;
-
   const sizeStored = await ctx.syncPositionFromExchange(walletId, symbol, existingOpen.id, 'Synced after algo pyramid trigger');
+  const outcome = await replacePendingRowByAdd(pending.id, existingOpen.id);
+  if (outcome !== 'ADDED') return outcome;
+
   if (!sizeStored && otherEntriesOnSide.length === 0) {
     confirmSizeLater({
       ctx,
@@ -74,7 +88,9 @@ const addToOpenExecution = async (
     side: pending.side,
     addOrderId: algoId,
     addedQuantity: parseFloat(pending.quantity),
+    levelsForThePosition: pending,
   });
+  return outcome;
 };
 
 const openEntry = async (entry: TriggeredEntry, pending: TradeExecution): Promise<void> => {
@@ -89,12 +105,13 @@ const openEntry = async (entry: TriggeredEntry, pending: TradeExecution): Promis
   logger.info({ executionId: pending.id, algoId, symbol }, '[FuturesUserStream] Algo entry order TRIGGERED — pending execution activated');
 
   await ctx.syncPositionFromExchange(walletId, symbol, pending.id, 'Synced fill price after algo activation', { protectionResize: 'NEVER' });
+  const [filled] = await db.select({ quantity: tradeExecutions.quantity }).from(tradeExecutions).where(eq(tradeExecutions.id, pending.id)).limit(1);
   await placeProtectionOfOpenedEntry({
     ctx,
     walletId,
     executionId: pending.id,
     entryOrderId: algoId,
-    entryQuantity: parseFloat(pending.quantity),
+    entryQuantity: parseFloat(filled?.quantity ?? pending.quantity),
   });
   await emitCurrentRow(walletId, pending.id);
 };
@@ -119,6 +136,6 @@ export const handleTriggeredEntry = (entry: TriggeredEntry): Promise<void> =>
     }
 
     ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
-    if (existingOpen) await addToOpenExecution(entry, pending, [existingOpen, ...otherEntriesOnSide]);
-    else await openEntry(entry, pending);
+    const outcome = existingOpen ? await addToOpenExecution(entry, pending, [existingOpen, ...otherEntriesOnSide]) : 'POSITION_CLOSED';
+    if (outcome === 'POSITION_CLOSED') await openEntry(entry, pending);
   });
