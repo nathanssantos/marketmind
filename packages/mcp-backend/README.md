@@ -1,6 +1,6 @@
 # @marketmind/mcp-backend
 
-MCP server that exposes a **read-only** view into the MarketMind backend — direct DB queries against an allowlisted set of tables, a SELECT-only escape hatch, and a tRPC bridge for invoking running-server procedures. Designed for agents that need to answer questions about state ("what's the P&L on wallet X?", "did the screener actually fire on these symbols?") without touching the UI.
+MCP server that exposes a **read-only** view into the MarketMind backend — direct DB queries against an allowlisted set of tables, a SELECT-only escape hatch, and a tRPC bridge for running-server queries. Designed for agents that need to answer questions about state ("what's the P&L on wallet X?", "did the screener actually fire on these symbols?") without touching the UI.
 
 ## Tools
 
@@ -30,7 +30,7 @@ Common shape:
 - `db.exec` — accepts only `SELECT`/`WITH`. Multi-statement, INSERT/UPDATE/DELETE/DDL, SET, NOTIFY, COPY, etc. are all rejected at the JS layer.
 
 ### tRPC bridge
-- `trpc.call` — invokes an arbitrary tRPC procedure on the running backend. Authenticated via `MM_MCP_SESSION_COOKIE` (set to a dev session cookie value).
+- `trpc.call` — runs a tRPC query on the running backend. Mutations are refused. Authenticated via `MM_MCP_SESSION_COOKIE` (set to a dev session cookie value).
 
 ### Audit / health
 - `audit.tail` — read recent MCP audit entries (JSONL file). Filters: `event`, `since`, `limit`.
@@ -98,7 +98,7 @@ pnpm --filter @marketmind/mcp-backend start
 
 - **Read-only by construction.** `db.exec` SQL is regex-validated to reject any non-SELECT statement, multi-statement, or session-state-modifying token.
 - **Allowlisted tables.** Per-table query tools use a hardcoded `TABLE_ALLOWLIST` keyed by friendly id; agents cannot query tables not on the list.
-- **No mutations via tRPC.** The bridge is documented as read/idempotent only. Proper trade-execution / write paths are deferred to `mcp-trading` (v1.2) where they will require per-call confirmation, wallet whitelisting, and monetary caps.
+- **No mutations via tRPC.** The bridge sends every request as GET, so the backend refuses every mutation. Proper trade-execution / write paths are deferred to `mcp-trading` (v1.2) where they will require per-call confirmation, wallet whitelisting, and monetary caps.
 - **Audit trail.** All invocations are logged with timestamps, args (truncated for raw SQL), result status, and duration.
 
 ## Known limitations (v1.1)
