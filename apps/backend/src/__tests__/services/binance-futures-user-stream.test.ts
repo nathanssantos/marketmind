@@ -191,6 +191,7 @@ const streamWorkSources: StartedWorkSource[] = [
   vi.mocked(cancelStoredProtectionOrders),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'cancelPendingEntryOrders'),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'closeResidualPosition'),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtection: () => Promise<unknown> }, 'resizeProtection'),
 ];
 
 const startedStreamWork = (): unknown[] =>

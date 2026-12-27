@@ -3,7 +3,7 @@ import { serializeError } from '../utils/errors';
 import { WebsocketClient, getWsKeyForProductGroup, type WsKey } from 'binance';
 import { and, eq, inArray } from 'drizzle-orm';
 import { ROOM_PREFIXES } from '@marketmind/types';
-import { AUTO_TRADING_TIMING, WEBSOCKET_CONFIG } from '../constants';
+import { AUTO_TRADING_TIMING, TIME_MS, WEBSOCKET_CONFIG } from '../constants';
 import { db } from '../db';
 import type { TradeExecution } from '../db/schema';
 import { tradeExecutions } from '../db/schema';
@@ -67,6 +67,37 @@ interface PriceSubscription {
   marketType: MarketType;
 }
 
+interface StreamRequestState {
+  isConfirmed: boolean;
+  requestedAt: number;
+  requestCount: number;
+  askedAfterRequestId: number;
+  refusal?: unknown;
+}
+
+interface StreamRequest {
+  method: string;
+  params?: string[];
+}
+
+interface StreamAnswer {
+  wsKey?: string;
+  id?: number;
+  code?: number;
+  msg?: string;
+  error?: unknown;
+  request?: StreamRequest;
+}
+
+class PriceStreamClient extends WebsocketClient {
+  lastRequestId = 0;
+
+  protected override getNewRequestId(): number {
+    this.lastRequestId = super.getNewRequestId();
+    return this.lastRequestId;
+  }
+}
+
 const subscriptionKey = ({ symbol, marketType }: PriceSubscription): string => `${marketType}:${symbol.toLowerCase()}`;
 
 const priceTopicOf = ({ symbol }: PriceSubscription): string => `${symbol.toLowerCase()}@${PRICE_STREAM_NAME}`;
@@ -86,11 +117,17 @@ export type TradeTickHandler = (tick: TradeTick) => void;
 
 const POSITION_CHECK_THROTTLE_MS = AUTO_TRADING_TIMING.POSITION_CHECK_THROTTLE_MS;
 const SUBSCRIPTION_RECONCILE_INTERVAL_MS = AUTO_TRADING_TIMING.CHECK_INTERVAL_MS;
+const LONGEST_PAUSE_BETWEEN_REQUESTS_MS = 5 * TIME_MS.MINUTE;
 const EXECUTION_CACHE_TTL_MS = 10_000;
 
+const pauseAfter = (requestCount: number): number =>
+  Math.min(SUBSCRIPTION_RECONCILE_INTERVAL_MS * 2 ** (requestCount - 1), LONGEST_PAUSE_BETWEEN_REQUESTS_MS);
+
 export class BinancePriceStreamService {
-  private client: WebsocketClient | null = null;
+  private client: PriceStreamClient | null = null;
   private subscriptions: Map<string, PriceSubscription> = new Map();
+  private requestStates: Map<string, StreamRequestState> = new Map();
+  private openConnections: Set<string> = new Set();
   private symbolsWithFuturesTicks: Set<string> = new Set();
   private reconcileInProgress: Promise<void> | null = null;
   private needsChangedWhileReconciling = false;
@@ -111,7 +148,7 @@ export class BinancePriceStreamService {
 
     logger.trace('Starting Binance price stream service');
 
-    this.client = new WebsocketClient(
+    this.client = new PriceStreamClient(
       { beautify: true, reconnectTimeout: WEBSOCKET_CONFIG.RECONNECT_DELAY_MS },
       silentWsLogger
     );
@@ -127,7 +164,16 @@ export class BinancePriceStreamService {
       }, 'Binance WebSocket error');
     });
 
+    this.client.on('response', (answer) => {
+      this.handleStreamAnswer(answer as StreamAnswer);
+    });
+
+    this.client.on('exception', (answer) => {
+      this.handleStreamAnswer(answer as StreamAnswer);
+    });
+
     this.client.on('open', (data) => {
+      this.noteConnectionOpened(data?.wsKey);
       logger.info({ wsKey: data?.wsKey }, 'Binance WebSocket connection opened');
     });
 
@@ -137,11 +183,13 @@ export class BinancePriceStreamService {
     });
 
     this.client.on('reconnecting', (data) => {
+      this.openConnections.delete(data?.wsKey);
       logger.info({ wsKey: data?.wsKey }, 'Binance WebSocket reconnecting...');
       if (data?.wsKey === connectionOf('FUTURES')) this.symbolsWithFuturesTicks.clear();
     });
 
-    this.client.on('reconnected', () => {
+    this.client.on('reconnected', (data) => {
+      this.noteConnectionOpened(data?.wsKey);
       if (this.isReconnecting) {
         logger.trace('Ignoring duplicate reconnected event');
         return;
@@ -178,6 +226,8 @@ export class BinancePriceStreamService {
       this.client.closeAll(true);
       this.client = null;
       this.subscriptions.clear();
+      this.requestStates.clear();
+      this.openConnections.clear();
       this.symbolsWithFuturesTicks.clear();
       this.lastPositionCheck.clear();
       this.openExecutionsCache.clear();
@@ -431,10 +481,66 @@ export class BinancePriceStreamService {
   private subscribe(wanted: PriceSubscription[]): PriceSubscription[] {
     if (!this.client) return [];
 
-    const added = wanted.filter((subscription) => !this.subscriptions.has(subscriptionKey(subscription)));
-    for (const subscription of added) this.subscriptions.set(subscriptionKey(subscription), subscription);
-    this.requestStreams('subscribe', added);
-    return added;
+    const requested = wanted.filter((subscription) => this.needsRequest(subscription));
+    this.warnAboutUnconfirmed(requested);
+    for (const subscription of requested) {
+      const key = subscriptionKey(subscription);
+      const requestCount = (this.requestStates.get(key)?.requestCount ?? 0) + 1;
+      this.subscriptions.set(key, subscription);
+      this.requestStates.set(key, { isConfirmed: false, requestedAt: Date.now(), requestCount, askedAfterRequestId: this.client?.lastRequestId ?? 0 });
+    }
+    this.requestStreams('subscribe', requested);
+    return requested;
+  }
+
+  private needsRequest(subscription: PriceSubscription): boolean {
+    const state = this.requestStates.get(subscriptionKey(subscription));
+    if (!state) return true;
+    if (state.isConfirmed || !this.openConnections.has(connectionOf(subscription.marketType))) return false;
+    return Date.now() - state.requestedAt >= pauseAfter(state.requestCount);
+  }
+
+  private warnAboutUnconfirmed(requested: PriceSubscription[]): void {
+    for (const { symbol, marketType } of requested) {
+      const state = this.requestStates.get(subscriptionKey({ symbol, marketType }));
+      if (!state) continue;
+      logger.warn({
+        symbol,
+        marketType,
+        requestCount: state.requestCount,
+        refusal: state.refusal ?? 'no answer',
+      }, 'Price stream not confirmed by the exchange, asking again');
+    }
+  }
+
+  private noteConnectionOpened(connection: string | undefined): void {
+    if (!connection) return;
+
+    this.openConnections.add(connection);
+    for (const [key, { marketType }] of this.subscriptions) {
+      if (connectionOf(marketType) !== connection) continue;
+      this.requestStates.set(key, { isConfirmed: false, requestedAt: Date.now(), requestCount: 1, askedAfterRequestId: this.client?.lastRequestId ?? 0 });
+    }
+  }
+
+  private handleStreamAnswer(answer: StreamAnswer): void {
+    const marketType = STREAMED_MARKET_TYPES.find((market) => connectionOf(market) === answer.wsKey);
+    if (!marketType || answer.id === undefined) return;
+
+    const request = answer.request ?? this.requestAnsweredBy(connectionOf(marketType), answer.id);
+    if (request?.method !== 'SUBSCRIBE') return;
+
+    const refusal = answer.error ?? (answer.code === undefined ? undefined : { code: answer.code, msg: answer.msg });
+    for (const [key, subscription] of this.subscriptions) {
+      if (subscription.marketType !== marketType || !request.params?.includes(priceTopicOf(subscription))) continue;
+      const state = this.requestStates.get(key);
+      if (!state || answer.id <= state.askedAfterRequestId) continue;
+      this.requestStates.set(key, { ...state, isConfirmed: refusal === undefined, refusal });
+    }
+  }
+
+  private requestAnsweredBy(connection: WsKey, id: number): StreamRequest | undefined {
+    return this.client?.getCachedMidFlightRequest(connection, String(id)) as StreamRequest | undefined;
   }
 
   private unsubscribe(released: PriceSubscription[]): PriceSubscription[] {
@@ -444,6 +550,7 @@ export class BinancePriceStreamService {
     for (const subscription of removed) {
       const key = subscriptionKey(subscription);
       this.subscriptions.delete(key);
+      this.requestStates.delete(key);
       this.lastPositionCheck.delete(key);
       if (subscription.marketType === 'FUTURES') this.symbolsWithFuturesTicks.delete(subscription.symbol.toLowerCase());
     }

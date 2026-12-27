@@ -1285,7 +1285,7 @@
       "backfillHistory": "Recargar historial",
       "runFullAudit": "Ejecutar auditoría completa de Binance",
       "auditDone": "Auditoría completada: {{inserted}} eventos de ingresos nuevos, {{fixed}} registros corregidos",
-      "auditFailed": "Error en la auditoría — consulte los registros",
+      "auditFailed": "Error en la auditoría",
       "delete": "Eliminar Cartera",
       "performanceTitle": "Rendimiento - {{name}}",
       "currentBalance": "Saldo Actual",
@@ -1330,6 +1330,7 @@
       "deleteRefusedDescription": "Tiene posiciones abiertas u órdenes pendientes. Cierre las posiciones y cancele las órdenes primero.",
       "deleteFailed": "Error al eliminar la cartera",
       "syncFailed": "Error al sincronizar el saldo",
+      "syncTransfersFailed": "Error al sincronizar las transferencias",
       "backfillFailed": "Error al recargar el historial"
     },
     "ticket": {
