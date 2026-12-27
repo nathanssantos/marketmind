@@ -10,6 +10,7 @@ import { ibKlineStreamService } from '../../services/ib-kline-stream-service';
 import { initializeWebSocket, type WebSocketService } from '../../services/websocket';
 import { connectSocketIoTestClient, type SocketIoTestClient } from '../helpers/socket-io-test-client';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { createAuthenticatedUser } from '../helpers/test-fixtures';
 
 const exchangeStreams = vi.hoisted(() => {
   const openTopics = new Set<string>();
@@ -80,7 +81,7 @@ describe.each(['FUTURES', 'SPOT'] as const)('the minute and the month candles of
     service.getIO().sockets.adapter.rooms.get(ROOMS.klines(SYMBOL, candle.interval, marketType))?.size ?? 0;
 
   const openChart = async (candle: Candle): Promise<SocketIoTestClient> => {
-    const chart = await connectSocketIoTestClient(port);
+    const chart = await connectSocketIoTestClient(port, `session=${(await createAuthenticatedUser()).session.id}`);
     clients.push(chart);
     chart.emit(CLIENT_TO_SERVER_EVENTS.subscribeKlines, targetOf(candle));
     await vi.waitFor(() => expect(viewersOf(candle)).toBe(1));
