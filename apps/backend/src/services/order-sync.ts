@@ -1,6 +1,6 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../db';
-import { autoTradingConfig, orders, tradeExecutions, wallets, type Wallet } from '../db/schema';
+import { autoTradingConfig, orders, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
 import { BinanceIpBannedError, guardBinanceCall } from './binance-api-cache';
 import { binanceErrorText, isOrderNotFound } from './binance-errors';
 import { createBinanceFuturesClient, getOpenAlgoOrders, getPositions, isPaperWallet, type FuturesAlgoOrder } from './binance-futures-client';
@@ -25,6 +25,7 @@ import {
   protectionPriceMatchesExchange,
 } from './order-sync-matching';
 import { openPendingEntryOfFilledOrder } from './order-sync-missed-entry-fills';
+import { readSettledOrdersOfPendingEntries } from './order-sync-settled-entry-orders';
 import { cancelProtectionOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
@@ -177,6 +178,7 @@ export class OrderSyncService {
         wallet,
         binanceOpenOrders: exchangeRegularOrders,
         binanceOpenAlgos: exchangeOrders,
+        pendingExecutions: trackedExecutions.filter((execution) => execution.status === 'pending'),
         exchangePositionAmounts: new Map(
           exchangePositions.map((position) => [position.symbol, parseFloat(position.positionAmt)])
         ),
@@ -612,10 +614,11 @@ export class OrderSyncService {
    * by 2026-05-07. Runs as part of the normal periodic sync — covers
    * regular orders + algo (STOP_MARKET / TAKE_PROFIT_MARKET) orders.
    */
-  private async reconcileOrdersTable({ wallet, binanceOpenOrders, binanceOpenAlgos, exchangePositionAmounts }: {
+  private async reconcileOrdersTable({ wallet, binanceOpenOrders, binanceOpenAlgos, pendingExecutions, exchangePositionAmounts }: {
     wallet: Wallet;
     binanceOpenOrders: ReadonlyArray<{ orderId: number | string }>;
     binanceOpenAlgos: ReadonlyArray<FuturesAlgoOrder>;
+    pendingExecutions: ReadonlyArray<TradeExecution>;
     exchangePositionAmounts: ReadonlyMap<string, number>;
   }): Promise<void> {
     const walletId = wallet.id;
@@ -634,7 +637,9 @@ export class OrderSyncService {
         ),
       );
 
-    const staleRows = dbActiveOrders.filter((r) => !liveIds.has(r.orderId));
+    const activeOrderIds = new Set(dbActiveOrders.map((order) => order.orderId));
+    const settledOrdersOfPendingEntries = await readSettledOrdersOfPendingEntries({ walletId, pendingExecutions, activeOrderIds });
+    const staleRows = [...dbActiveOrders, ...settledOrdersOfPendingEntries].filter((r) => !liveIds.has(r.orderId));
     if (staleRows.length === 0) return;
 
     // For each stale order, query Binance for the actual final status.
