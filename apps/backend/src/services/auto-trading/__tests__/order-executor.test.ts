@@ -203,6 +203,11 @@ vi.mock('../../risk-manager', () => ({
   riskManagerService: mockRiskManagerService,
 }));
 
+vi.mock('../../database/walletQueries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../database/walletQueries')>()),
+  isWalletActive: async () => true,
+}));
+
 vi.mock('../../wallet-lock', () => ({
   walletLockService: { acquire: vi.fn().mockResolvedValue(mockRelease) },
 }));
@@ -355,6 +360,7 @@ const setupDbForPaperTrading = (
   const walletData = {
     id: 'w1',
     walletType: 'paper',
+    isActive: true,
     exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
@@ -386,6 +392,7 @@ const setupDbForLiveTrading = (
   const walletData = {
     id: 'w1',
     walletType: 'live',
+    isActive: true,
     exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
@@ -2310,6 +2317,7 @@ describe('OrderExecutor', () => {
       const walletData = {
         id: 'w1',
         walletType: 'paper',
+        isActive: true,
         exchange: 'BINANCE',
         currentBalance: '10000',
         ...walletOverrides,

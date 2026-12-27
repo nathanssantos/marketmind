@@ -182,7 +182,7 @@ export class BinanceUserStreamService {
       await new Promise((resolve) => setTimeout(resolve, 1000));
 
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
-      if (wallet && wallet.isActive && !isPaperWallet(wallet) && wallet.marketType === 'SPOT') {
+      if (wallet && !isPaperWallet(wallet) && wallet.marketType === 'SPOT') {
         await this.subscribeWallet(wallet);
         logger.info({ walletId }, '[SpotUserStream] Successfully resubscribed');
       }
