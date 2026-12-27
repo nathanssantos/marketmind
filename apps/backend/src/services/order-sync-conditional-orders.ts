@@ -38,6 +38,7 @@ export interface ExchangeOrderReading {
   status: string;
   avgPrice: string;
   executedQty: string;
+  updateTime?: number;
   filledAlgoOrder?: AlgoOrderOnExchange;
 }
 
