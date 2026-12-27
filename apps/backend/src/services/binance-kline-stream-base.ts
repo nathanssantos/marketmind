@@ -33,6 +33,7 @@ interface KlineStreamSubscription {
   clientCount: number;
   subscribedAt: number;
   lastMessageAt: number;
+  silenceNotCountedMs: number;
   healthStatus: 'healthy' | 'degraded';
   lastReconnectAt: number;
 }
@@ -46,6 +47,7 @@ export const klineTopicOf = ({ symbol, interval }: KlineStreamTarget): string =>
   `${symbol.toLowerCase()}@kline_${interval}`;
 
 const STREAM_HEALTH_CHECK_INTERVAL_MS = 15_000;
+const WATCHDOG_SUSPENSION_GAP_MS = 2 * STREAM_HEALTH_CHECK_INTERVAL_MS;
 const STREAM_STALE_THRESHOLD_MS = 60_000;
 const STREAM_FORCED_RECONNECT_COOLDOWN_MS = 120_000;
 const STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS = 30 * 60_000;
@@ -69,6 +71,7 @@ export abstract class BinanceKlineStreamBase {
   protected subscriptions: Map<string, KlineStreamSubscription> = new Map();
   private releasedStreams: Map<string, KlineStreamTarget> = new Map();
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
+  private lastWatchdogTickAt = 0;
   private forcedReconnectStreak = 0;
 
   protected abstract readonly marketType: MarketType;
@@ -124,6 +127,7 @@ export abstract class BinanceKlineStreamBase {
 
   private startHealthWatchdog(): void {
     if (this.healthCheckInterval) return;
+    this.lastWatchdogTickAt = Date.now();
     this.healthCheckInterval = setInterval(() => {
       this.unsubscribeReleasedStreams();
       this.checkStreamHealth();
@@ -148,11 +152,22 @@ export abstract class BinanceKlineStreamBase {
     }
   }
 
+  private wasSuspendedSinceLastTick(now: number): boolean {
+    const watchdogGapMs = now - this.lastWatchdogTickAt;
+    this.lastWatchdogTickAt = now;
+    if (watchdogGapMs <= WATCHDOG_SUSPENSION_GAP_MS) return false;
+    logger.warn({ marketType: this.marketType, watchdogGapMs },
+      `${this.logLabel} watchdog was not running — silence of healthy streams counts from now`);
+    return true;
+  }
+
   private checkStreamHealth(): void {
     const now = Date.now();
+    const wasSuspended = this.wasSuspendedSinceLastTick(now);
 
     for (const sub of this.subscriptions.values()) {
-      const silenceMs = now - sub.lastMessageAt;
+      if (wasSuspended && sub.healthStatus === 'healthy') sub.silenceNotCountedMs = now - sub.lastMessageAt;
+      const silenceMs = now - sub.lastMessageAt - sub.silenceNotCountedMs;
 
       if (silenceMs > STREAM_STALE_THRESHOLD_MS && sub.healthStatus === 'healthy') {
         sub.healthStatus = 'degraded';
@@ -276,6 +291,7 @@ export abstract class BinanceKlineStreamBase {
         clientCount: 1,
         subscribedAt,
         lastMessageAt: subscribedAt,
+        silenceNotCountedMs: 0,
         healthStatus: inheritDegraded ? 'degraded' : 'healthy',
         lastReconnectAt: 0,
       };
@@ -343,6 +359,7 @@ export abstract class BinanceKlineStreamBase {
     const sub = this.subscriptions.get(this.key(symbol, interval));
     if (!sub) return;
     sub.lastMessageAt = Date.now();
+    sub.silenceNotCountedMs = 0;
     if (sub.healthStatus === 'degraded') {
       sub.healthStatus = 'healthy';
       this.forcedReconnectStreak = 0;

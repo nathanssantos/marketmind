@@ -224,6 +224,57 @@ describe('orders left on the symbol after the last open entry of a live futures 
     expect(await executionStatusOf(entry.id)).toBe('closed');
   });
 
+  it('cancels the protection orders of another entry it closes because the exchange position is already flat', async () => {
+    const { owner, entry } = await openLiveEntry();
+    const otherEntry = await createTestTradeExecution({
+      ...owner,
+      symbol: SYMBOL,
+      side: 'LONG',
+      entryPrice: ENTRY_PRICE,
+      quantity: QUANTITY,
+      stopLoss: STOP_PRICE,
+      stopLossAlgoId: api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: STOP_PRICE, quantity: QUANTITY, reduceOnly: true }),
+      takeProfit: TARGET_PRICE,
+      takeProfitAlgoId: api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'TAKE_PROFIT_MARKET', triggerPrice: TARGET_PRICE, quantity: QUANTITY, reduceOnly: true }),
+      leverage: LEVERAGE,
+    });
+    const handPlacedOrder = placeEntryOrder('LIMIT', 'hand');
+
+    await closeByItsStop(entry);
+
+    expect(await executionStatusOf(otherEntry.id)).toBe('closed');
+    expect(await openOrderIdsOnExchange()).toEqual([handPlacedOrder]);
+  });
+
+  it('sends no order and cancels none while another entry of the symbol is still open on the exchange', async () => {
+    const { owner, entry } = await openLiveEntry();
+    const otherEntryOrders = [
+      api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: STOP_PRICE, quantity: QUANTITY, reduceOnly: true }),
+      api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'TAKE_PROFIT_MARKET', triggerPrice: TARGET_PRICE, quantity: QUANTITY, reduceOnly: true }),
+    ];
+    const otherEntry = await createTestTradeExecution({
+      ...owner,
+      symbol: SYMBOL,
+      side: 'LONG',
+      entryPrice: ENTRY_PRICE,
+      quantity: QUANTITY,
+      stopLoss: STOP_PRICE,
+      stopLossAlgoId: otherEntryOrders[0],
+      takeProfit: TARGET_PRICE,
+      takeProfitAlgoId: otherEntryOrders[1],
+      leverage: LEVERAGE,
+    });
+    const ticketOrders = placeTicketReduceOrders();
+    api.leaveOnExchange(QUANTITY);
+
+    await closeByItsStop(entry);
+
+    expect(await executionStatusOf(entry.id)).toBe('closed');
+    expect(api.marketOrdersReceived()).toEqual([]);
+    expect(await executionStatusOf(otherEntry.id)).toBe('open');
+    expect((await openOrderIdsOnExchange()).sort()).toEqual([...otherEntryOrders, ticketOrders.limit, ticketOrders.conditional].sort());
+  });
+
   it('leaves the order of a pending entry that the pending entry cancel could not process', async () => {
     const { owner, entry } = await openLiveEntry();
     const appEntryOrder = placeEntryOrder('STOP_MARKET', 'app');
