@@ -1,7 +1,9 @@
+import { calculateTotalFees } from '@marketmind/types';
 import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
+import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
 import { encryptApiKey } from '../../services/encryption';
 import type { FuturesAccountUpdate, FuturesOrderUpdate } from '../../services/user-stream/types';
 import { fakeFuturesAccount, type MarketOrderPlan } from '../helpers/fake-futures-account';
@@ -56,6 +58,10 @@ const SECOND_PRICE = 49_000;
 const AVERAGE_PRICE = 49_600;
 const PROFIT_OF_BOTH_PARTS = 16;
 const MOST_FEES = 1;
+const ENTRY_FEE_IN_BNB = 0.0002;
+const BNB_PRICE = 600;
+const ENTRY_FEE_IN_USDT = 0.12;
+const CENTS = 6;
 const READS_WHILE_THE_SECOND_CLOSE_WAITS = 50;
 const LEFTOVER_CLOSED = 'Leftover position closed';
 const LEFTOVER_NOT_CLOSED = 'Leftover position not closed';
@@ -385,6 +391,47 @@ describe('a manual close of a live futures position that fills in part', () => {
     }
   });
 
+  describe('an entry fee paid in BNB', () => {
+    const exitFees = calculateTotalFees(0, FIRST_FILL * FIRST_PRICE + LEFT * SECOND_PRICE, { marketType: 'FUTURES' }).exitFee;
+    const readTrade = async () => (await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)))[0]!;
+    const priceOfBnb = vi.fn<(request: { startTime: number }) => Promise<unknown>>();
+
+    beforeEach(async () => {
+      forgetCommissionPrices();
+      Object.assign(fakeFuturesAccount.Client.prototype, { getKlines: priceOfBnb });
+      await getTestDatabase().update(tradeExecutions).set({ entryFee: String(ENTRY_FEE_IN_BNB), commissionAsset: 'BNB' }).where(eq(tradeExecutions.id, executionId));
+      fakeFuturesAccount.planMarketOrders(FILLS_IN_PART, FILLS_THE_REST);
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(fakeFuturesAccount.Client.prototype, 'getKlines');
+    });
+
+    it('is taken once from the profit of both parts, in USDT', async () => {
+      priceOfBnb.mockImplementation(async ({ startTime }) => [[startTime, '1', '1', '1', String(BNB_PRICE)]]);
+
+      await close['trading.closeTradeExecution']();
+
+      const trade = await readTrade();
+      expect(trade).toMatchObject({ status: 'closed', commissionAsset: 'USDT' });
+      expect(parseFloat(trade.entryFee ?? '0')).toBeCloseTo(ENTRY_FEE_IN_USDT, CENTS);
+      expect(parseFloat(trade.pnl ?? '0')).toBeCloseTo(PROFIT_OF_BOTH_PARTS - ENTRY_FEE_IN_USDT - exitFees, CENTS);
+    });
+
+    it('does not hold the close back while the price does not answer', async () => {
+      let answer: (candles: unknown) => void = () => undefined;
+      priceOfBnb.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+
+      await close['trading.closeTradeExecution']();
+      const trade = await readTrade();
+      answer([]);
+
+      expect(trade).toMatchObject({ status: 'closed', commissionAsset: 'USDT' });
+      const estimate = calculateTotalFees(ENTRY_PRICE * QUANTITY, 0, { marketType: 'FUTURES' }).entryFee;
+      expect(parseFloat(trade.entryFee ?? '0')).toBeCloseTo(estimate, CENTS);
+    });
+  });
+
   describe('an order the exchange does not confirm', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -398,10 +445,7 @@ describe('a manual close of a live futures position that fills in part', () => {
       const settled = closing.then(() => null, (error: unknown) => error);
       let isSettled = false;
       void settled.then(() => { isSettled = true; });
-      await vi.waitFor(async () => {
-        await vi.advanceTimersByTimeAsync(EXCHANGE_SETTLEMENT.READ_INTERVAL_MS);
-        expect(isSettled).toBe(true);
-      });
+      while (!isSettled) await vi.advanceTimersByTimeAsync(EXCHANGE_SETTLEMENT.READ_INTERVAL_MS);
       return settled;
     };
 
