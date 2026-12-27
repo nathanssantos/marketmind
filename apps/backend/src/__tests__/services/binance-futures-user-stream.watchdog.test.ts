@@ -25,7 +25,7 @@ const { MockWebsocketClient, getMockWsClients } = vi.hoisted(() => {
       this.on = vi.fn((event: string, handler: (data: unknown) => void) => {
         (this.handlers[event] ??= []).push(handler);
       });
-      this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue(undefined);
+      this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue({ wsKey: 'usdmPrivate', ws: {} });
       this.closeAll = vi.fn();
       clients.push(this as unknown as MockClient);
     }

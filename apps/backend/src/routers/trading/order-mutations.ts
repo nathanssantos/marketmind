@@ -15,12 +15,26 @@ import { getWebSocketService } from '../../services/websocket';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
-import { placeEntryProtection } from '../../services/trading/entry-protection';
+import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
+import { listLegsUnmetByProtectionInPlace, placeEntryProtection } from '../../services/trading/entry-protection';
+import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest, internalServerError } from '../../utils/trpc-errors';
+
+interface ProtectionOrderIds {
+  stopLossAlgoId: string | null;
+  stopLossOrderId: string | null;
+  takeProfitAlgoId: string | null;
+  takeProfitOrderId: string | null;
+}
+
+const DEAD_ALGO_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'REJECTED', 'EXPIRED']);
+
+const hasProtectionOrders = (execution: ProtectionOrderIds): boolean =>
+  Boolean(execution.stopLossAlgoId ?? execution.stopLossOrderId ?? execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
 
 export const orderMutationsRouter = router({
   createOrder: protectedProcedure
@@ -208,15 +222,24 @@ export const orderMutationsRouter = router({
           }
 
           const futuresClient = getFuturesClient(wallet);
-          const algoOrder = await futuresClient.submitAlgoOrder({
-            symbol: orderInput.symbol,
-            side: orderInput.side,
-            type: orderInput.type as 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
-            triggerPrice,
-            quantity: formatQuantityForBinance(requestedQty, stepSize),
-            workingType: ALGO_ORDER_DEFAULTS.workingType,
-            priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
-            ...(orderInput.reduceOnly && { reduceOnly: true }),
+          const clientAlgoId = generateFuturesClientOrderId();
+          const algoOrder = await submitRecoveringUnknownOutcome({
+            clientOrderId: clientAlgoId,
+            submit: () => futuresClient.submitAlgoOrder({
+              symbol: orderInput.symbol,
+              side: orderInput.side,
+              type: orderInput.type as 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
+              triggerPrice,
+              quantity: formatQuantityForBinance(requestedQty, stepSize),
+              workingType: ALGO_ORDER_DEFAULTS.workingType,
+              priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
+              clientAlgoId,
+              ...(orderInput.reduceOnly && { reduceOnly: true }),
+            }),
+            findSubmitted: async () => {
+              const found = await futuresClient.findAlgoOrderByClientId(clientAlgoId);
+              return found && !DEAD_ALGO_ORDER_STATUSES.has(found.algoStatus) ? found : null;
+            },
           });
 
           await ctx.db.insert(orders).values({
@@ -319,6 +342,20 @@ export const orderMutationsRouter = router({
 
         const marketClient = createMarketClient(wallet, orderInput.marketType);
 
+        const [sameSideOpenBeforeSubmit] = await ctx.db
+          .select({ id: tradeExecutions.id })
+          .from(tradeExecutions)
+          .where(
+            and(
+              eq(tradeExecutions.walletId, orderInput.walletId),
+              eq(tradeExecutions.symbol, orderInput.symbol),
+              eq(tradeExecutions.side, orderInput.side === 'BUY' ? 'LONG' : 'SHORT'),
+              eq(tradeExecutions.status, 'open'),
+              eq(tradeExecutions.marketType, orderInput.marketType)
+            )
+          )
+          .limit(1);
+
         const binanceOrder = await marketClient.createOrder({
           symbol: orderInput.symbol,
           side: orderInput.side,
@@ -420,13 +457,10 @@ export const orderMutationsRouter = router({
           // path lands first wins, and the other no-ops.
           const intendedSide: PositionSide = orderInput.side === 'BUY' ? 'LONG' : 'SHORT';
           const oppositeDirection = intendedSide === 'LONG' ? 'SHORT' : 'LONG';
-          // Binance MARKET fills come back with `price` set to the avg
-          // fill price; for unfilled / paper / dry-run paths it's 0 or
-          // missing. Walk through fallbacks in priority order, picking
-          // the first positive number — covers live fills, server-
-          // computed paper fills, and renderer-supplied book reference.
           const refPrice = (orderInput as { referencePrice?: number }).referencePrice ?? 0;
+          const answeredAveragePrice = parseFloat(binanceOrder.avgPrice ?? '0');
           const candidates = [
+            answeredAveragePrice,
             parseFloat(binanceOrder.price ?? '0'),
             parseFloat(orderInput.price ?? '0'),
             refPrice,
@@ -452,11 +486,19 @@ export const orderMutationsRouter = router({
           // makes this fill a reduce against the existing position, which
           // handleManualOrderFill / handleUntrackedReduceFill in the
           // user-stream are responsible for closing.
-          if (!existingOpposite && fillPrice > 0 && fillQty > 0) {
+          if (!existingOpposite && fillQty > 0) {
             // Same-side dedup against handleManualOrderFill — whichever
             // path wins the race owns the row.
             const [existingSameSide] = await ctx.db
-              .select({ id: tradeExecutions.id })
+              .select({
+                id: tradeExecutions.id,
+                stopLoss: tradeExecutions.stopLoss,
+                takeProfit: tradeExecutions.takeProfit,
+                stopLossAlgoId: tradeExecutions.stopLossAlgoId,
+                stopLossOrderId: tradeExecutions.stopLossOrderId,
+                takeProfitAlgoId: tradeExecutions.takeProfitAlgoId,
+                takeProfitOrderId: tradeExecutions.takeProfitOrderId,
+              })
               .from(tradeExecutions)
               .where(
                 and(
@@ -469,8 +511,11 @@ export const orderMutationsRouter = router({
               )
               .limit(1);
 
-            if (!existingSameSide) {
-              const marketExecutionId = generateEntityId();
+            const openedByAnotherPath = existingSameSide && !sameSideOpenBeforeSubmit ? existingSameSide : undefined;
+            const marketExecutionId = openedByAnotherPath?.id
+              ?? (!existingSameSide && fillPrice > 0 ? generateEntityId() : undefined);
+
+            if (marketExecutionId && !existingSameSide) {
               await ctx.db.insert(tradeExecutions).values({
                 id: marketExecutionId,
                 userId: ctx.user.id,
@@ -486,8 +531,12 @@ export const orderMutationsRouter = router({
                 openedAt: new Date(),
                 leverage: futuresLeverage,
               });
+            }
 
-              if (hasProtection) {
+            if (marketExecutionId) {
+              if (hasProtection && openedByAnotherPath && hasProtectionOrders(openedByAnotherPath)) {
+                protectionErrors.push(...listLegsUnmetByProtectionInPlace(input, openedByAnotherPath));
+              } else if (hasProtection) {
                 const protection = await placeEntryProtection({
                   wallet,
                   userId: ctx.user.id,
@@ -515,6 +564,14 @@ export const orderMutationsRouter = router({
                   }).where(eq(tradeExecutions.id, marketExecutionId));
                 }
               }
+
+              await storeExchangeEntryFill({
+                wallet,
+                symbol: orderInput.symbol,
+                orderId: binanceOrder.orderId,
+                executionId: marketExecutionId,
+                entryPriceSource: openedByAnotherPath || answeredAveragePrice > 0 ? 'EXCHANGE' : 'PLACEHOLDER',
+              });
             }
           }
         }

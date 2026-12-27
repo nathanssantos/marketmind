@@ -3,7 +3,6 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
 import { positions, wallets } from '../../db/schema';
-import { env } from '../../env';
 import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
@@ -140,8 +139,7 @@ export const positionsRouter = router({
       let exitPrice = input.exitPrice ? parseFloat(input.exitPrice) : 0;
       let exitOrderId: string | null = null;
 
-      const walletSupportsLive = !isPaperWallet(wallet);
-      const shouldExecuteReal = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      const shouldExecuteReal = !isPaperWallet(wallet);
 
       const isFutures = position.marketType === 'FUTURES';
       const leverage = position.leverage ?? 1;
@@ -206,12 +204,11 @@ export const positionsRouter = router({
         logger.info({
           positionId: position.id,
           walletType: wallet.walletType,
-          liveEnabled: env.ENABLE_LIVE_TRADING,
           exitSource: 'MANUAL',
           marketType: position.marketType,
           leverage,
           message: 'Position closed manually by user (paper trading)',
-        }, '> [MANUAL] Manual close position: Paper/disabled mode - simulating exit');
+        }, '> [MANUAL] Manual close position: Paper mode - simulating exit');
       }
 
       const marketType = isFutures ? 'FUTURES' : 'SPOT';

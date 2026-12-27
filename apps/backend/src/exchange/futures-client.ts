@@ -157,6 +157,7 @@ export interface IExchangeFuturesClient {
   cancelAllAlgoOrders(symbol: string): Promise<void>;
   getOpenAlgoOrders(symbol?: string): Promise<FuturesAlgoOrder[]>;
   getAlgoOrder(algoId: string): Promise<FuturesAlgoOrder | null>;
+  findAlgoOrderByClientId(clientAlgoId: string): Promise<FuturesAlgoOrder | null>;
 
   getIncomeHistory(params?: IncomeHistoryParams): Promise<IncomeHistoryRecord[]>;
   getRecentTrades(symbol: string, limit?: number): Promise<AccountTradeRecord[]>;

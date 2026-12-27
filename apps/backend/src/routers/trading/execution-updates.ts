@@ -3,7 +3,6 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { ALGO_ORDER_DEFAULTS } from '../../constants/algo-orders';
 import { orders, tradeExecutions } from '../../db/schema';
-import { env } from '../../env';
 import { isPaperWallet } from '../../services/binance-client';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
@@ -42,8 +41,7 @@ export const executionUpdatesRouter = router({
       }
 
       const wallet = await walletQueries.getById(execution.walletId);
-      const walletSupportsLive = !isPaperWallet(wallet);
-      const shouldExecuteReal = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      const shouldExecuteReal = !isPaperWallet(wallet);
       const isFutures = execution.marketType === 'FUTURES';
       const marketType = execution.marketType as MarketType;
       const qty = parseFloat(execution.quantity);
@@ -215,7 +213,7 @@ export const executionUpdatesRouter = router({
 
       const formattedQty = execution.quantity;
 
-      if (isPaperWallet(wallet) || !env.ENABLE_LIVE_TRADING) {
+      if (isPaperWallet(wallet)) {
         await ctx.db
           .update(tradeExecutions)
           .set({ entryPrice: formattedPrice, limitEntryPrice: formattedPrice, updatedAt: new Date() })
@@ -415,8 +413,7 @@ export const executionUpdatesRouter = router({
 
           resolvedWalletId ??= execution.walletId;
           const wallet = await walletQueries.getById(execution.walletId);
-          const walletSupportsLive = !isPaperWallet(wallet);
-          const shouldExecuteReal = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+          const shouldExecuteReal = !isPaperWallet(wallet);
           const marketType = execution.marketType as MarketType;
 
           const algoId = input.type === 'stopLoss' ? execution.stopLossAlgoId : execution.takeProfitAlgoId;

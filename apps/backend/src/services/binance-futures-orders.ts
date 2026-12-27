@@ -334,3 +334,34 @@ export async function getAlgoOrder(
     throw error;
   }
 }
+
+export async function findFuturesAlgoOrderByClientId(
+  client: USDMClient,
+  clientAlgoId: string
+): Promise<FuturesAlgoOrder | null> {
+  try {
+    const result = await client.getAlgoOrder({ clientAlgoId });
+
+    return {
+      algoId: String(result.algoId),
+      clientAlgoId: result.clientAlgoId,
+      symbol: result.symbol,
+      side: result.side,
+      positionSide: (result.positionSide || 'BOTH'),
+      type: result.orderType,
+      quantity: String(result.quantity),
+      triggerPrice: result.triggerPrice ? String(result.triggerPrice) : undefined,
+      price: result.price ? String(result.price) : undefined,
+      activationPrice: result.activatePrice ? String(result.activatePrice) : undefined,
+      callbackRate: result.callbackRate ? String(result.callbackRate) : undefined,
+      algoStatus: result.algoStatus,
+      reduceOnly: result.reduceOnly,
+      closePosition: result.closePosition,
+      createTime: result.createTime,
+      updateTime: result.updateTime,
+    };
+  } catch (error) {
+    if (isOrderNotFound(error)) return null;
+    throw error;
+  }
+}

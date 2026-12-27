@@ -429,6 +429,7 @@ export {
     cancelFuturesAlgoOrder,
     cancelFuturesOrder,
     closePosition,
+    findFuturesAlgoOrderByClientId,
     getAlgoOrder,
     getOpenAlgoOrders,
     getOpenOrders,

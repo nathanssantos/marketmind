@@ -583,7 +583,14 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       // The SDK ≥3.5.6 coerces `usdm` → `usdmPrivate` defensively, but we
       // pick the explicit private key to be safe + clear at the call site.
       const wsKey: WsKey = walletType === 'testnet' ? 'usdmTestnetPrivate' : 'usdmPrivate';
-      await wsClient.subscribeUsdFuturesUserDataStream(wsKey);
+      const userDataStream = await wsClient.subscribeUsdFuturesUserDataStream(wsKey);
+      if (!userDataStream) {
+        logger.error(
+          { walletId: wallet.id, walletType },
+          '[FuturesUserStream] User data stream did not come up — wallet left unsubscribed for the next subscription sweep'
+        );
+        return;
+      }
 
       this.connections.set(wallet.id, { wsClient, apiClient });
       this.walletHealth.set(wallet.id, {

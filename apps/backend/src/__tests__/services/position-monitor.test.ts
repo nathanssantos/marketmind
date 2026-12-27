@@ -69,7 +69,6 @@ vi.mock('../../services/logger', () => ({
 
 vi.mock('../../env', () => ({
   env: {
-    ENABLE_LIVE_TRADING: false,
     ENCRYPTION_KEY: '0'.repeat(64),
   },
 }));
@@ -571,68 +570,52 @@ describe('PositionMonitorService', () => {
   });
 
   describe('exchange-side protection deferral', () => {
-    it('should defer exit to exchange when live trading enabled and exchange-side SL protection exists', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
+    it('should defer exit to exchange for a live wallet when exchange-side SL protection exists', async () => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+        stopLoss: '49000',
+        stopLossAlgoId: '12345',
+      });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-          stopLoss: '49000',
-          stopLossAlgoId: '12345',
-        });
+      await service.executeExit(execution!, 48900, 'STOP_LOSS');
 
-        await service.executeExit(execution!, 48900, 'STOP_LOSS');
+      const [updatedExecution] = await db
+        .select()
+        .from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
 
-        const [updatedExecution] = await db
-          .select()
-          .from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-
-        expect(updatedExecution!.status).toBe('open');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      expect(updatedExecution!.status).toBe('open');
     });
 
     it('should defer exit to exchange for TP when exchange-side TP protection exists', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+        takeProfit: '52000',
+        takeProfitAlgoId: '67890',
+      });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-          takeProfit: '52000',
-          takeProfitAlgoId: '67890',
-        });
+      await service.executeExit(execution!, 52100, 'TAKE_PROFIT');
 
-        await service.executeExit(execution!, 52100, 'TAKE_PROFIT');
+      const [updatedExecution] = await db
+        .select()
+        .from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
 
-        const [updatedExecution] = await db
-          .select()
-          .from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-
-        expect(updatedExecution!.status).toBe('open');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      expect(updatedExecution!.status).toBe('open');
     });
   });
 
@@ -686,10 +669,7 @@ describe('PositionMonitorService', () => {
 
   describe('ReduceOnly rejection detection', () => {
     it('should detect ReduceOnly error code -2022', async () => {
-      const { env } = await import('../../env');
       const { getFuturesClient } = await import('../../exchange');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
 
       const mockSubmitOrder = vi.fn().mockRejectedValue(
         Object.assign(new Error('Order failed'), { code: -2022 })
@@ -704,31 +684,27 @@ describe('PositionMonitorService', () => {
         getOpenOrders: vi.fn().mockResolvedValue([]),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-          stopLoss: '49000',
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+        stopLoss: '49000',
+      });
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        const [updatedExecution] = await db
-          .select()
-          .from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
+      const [updatedExecution] = await db
+        .select()
+        .from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
 
-        expect(updatedExecution!.status).toBe('closed');
-        expect(updatedExecution!.exitSource).toBe('EXCHANGE_SYNC');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      expect(updatedExecution!.status).toBe('closed');
+      expect(updatedExecution!.exitSource).toBe('EXCHANGE_SYNC');
     });
   });
 

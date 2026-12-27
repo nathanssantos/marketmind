@@ -36,6 +36,11 @@ export interface EntryProtectionResult extends EntryProtectionIds {
   errors: string[];
 }
 
+export interface ProtectionLevels {
+  stopLoss?: string | null;
+  takeProfit?: string | null;
+}
+
 const EMPTY_IDS: EntryProtectionIds = {
   stopLossAlgoId: null,
   stopLossOrderId: null,
@@ -50,8 +55,20 @@ const ALGO_TYPE_BY_LEG: Record<ProtectionLeg, 'STOP_MARKET' | 'TAKE_PROFIT_MARKE
   TAKE_PROFIT: 'TAKE_PROFIT_MARKET',
 };
 
-const legFailure = (leg: ProtectionLeg, error: unknown): string =>
+const PROTECTION_IN_PLACE_AT_ANOTHER_LEVEL = 'the position already carries protection orders at a different level';
+
+export const legFailure = (leg: ProtectionLeg, error: unknown): string =>
   `${leg === 'STOP_LOSS' ? 'Stop loss' : 'Take profit'} was not placed: ${serializeError(error)}`;
+
+const isSameLevel = (requested: string, inPlace: string | null | undefined): boolean =>
+  !!inPlace && parseFloat(requested) === parseFloat(inPlace);
+
+export const listLegsUnmetByProtectionInPlace = (requested: ProtectionLevels, inPlace: ProtectionLevels): string[] => {
+  const errors: string[] = [];
+  if (requested.stopLoss && !isSameLevel(requested.stopLoss, inPlace.stopLoss)) errors.push(legFailure('STOP_LOSS', PROTECTION_IN_PLACE_AT_ANOTHER_LEVEL));
+  if (requested.takeProfit && !isSameLevel(requested.takeProfit, inPlace.takeProfit)) errors.push(legFailure('TAKE_PROFIT', PROTECTION_IN_PLACE_AT_ANOTHER_LEVEL));
+  return errors;
+};
 
 const placeAttachedProtection = async (request: EntryProtectionRequest): Promise<EntryProtectionResult> => {
   const result: EntryProtectionResult = { ...EMPTY_IDS, errors: [] };

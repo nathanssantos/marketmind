@@ -42,8 +42,19 @@ vi.mock('../../binance-futures-client', () => ({
 const mockCreateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: 'sl-999', isAlgoOrder: true });
 const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: 'tp-999', isAlgoOrder: true });
 
-vi.mock('../../trading/entry-protection', () => ({
-  placeEntryProtection: vi.fn().mockResolvedValue({ errors: [] }),
+const mockPlaceEntryProtection = vi.fn().mockResolvedValue({ errors: [] });
+
+vi.mock('../../../exchange', () => ({
+  getFuturesClient: vi.fn(),
+}));
+
+vi.mock('../../min-notional-filter', () => ({
+  getMinNotionalFilterService: vi.fn(),
+}));
+
+vi.mock('../../trading/entry-protection', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../trading/entry-protection')>()),
+  placeEntryProtection: (...args: unknown[]) => mockPlaceEntryProtection(...args),
 }));
 
 vi.mock('../../protection-orders', () => ({
@@ -58,11 +69,13 @@ vi.mock('../../logger', () => ({
 
 const mockEmitPositionUpdate = vi.fn();
 const mockEmitOrderUpdate = vi.fn();
+const mockEmitRiskAlert = vi.fn();
 vi.mock('../../websocket', () => ({
   getWebSocketService: vi.fn(() => ({
     emitPositionUpdate: mockEmitPositionUpdate,
     emitOrderUpdate: mockEmitOrderUpdate,
     emitTradeNotification: vi.fn(),
+    emitRiskAlert: mockEmitRiskAlert,
   })),
 }));
 
@@ -327,5 +340,111 @@ describe('handlePendingFill', () => {
       status: 'open',
       entryPrice: '50000',
     }));
+  });
+});
+
+describe('handlePendingFill — protection that could not be placed', () => {
+  const selectReturning = (rows: unknown[]) => ({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue(rows),
+      }),
+    }),
+  });
+
+  const fillPendingEntry = async (pendingOverrides: Record<string, unknown>) => {
+    await handlePendingFill(
+      createMockCtx(), 'wallet-1', createMockPending(pendingOverrides) as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
+    );
+  };
+
+  const protectionFailedAlert = (message: string) => ({
+    type: 'ENTRY_PROTECTION_FAILED',
+    level: 'critical',
+    positionId: 'pending-1',
+    symbol: 'BTCUSDT',
+    message,
+    timestamp: expect.any(Number),
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDbSelect.mockReturnValue(selectReturning([]));
+    mockDbUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue(undefined),
+      }),
+    });
+    mockCreateStopLossOrder.mockResolvedValue({ orderId: null, algoId: 'sl-999', isAlgoOrder: true });
+    mockCreateTakeProfitOrder.mockResolvedValue({ orderId: null, algoId: 'tp-999', isAlgoOrder: true });
+    mockPlaceEntryProtection.mockResolvedValue({ errors: [] });
+  });
+
+  it('raises a critical risk alert when the stop loss is refused on fill', async () => {
+    mockCreateStopLossOrder.mockRejectedValueOnce({ code: -2019, msg: 'Margin is insufficient.' });
+
+    await fillPendingEntry({ stopLoss: '48000', takeProfit: '53000' });
+
+    expect(mockEmitRiskAlert).toHaveBeenCalledTimes(1);
+    expect(mockEmitRiskAlert).toHaveBeenCalledWith(
+      'wallet-1',
+      protectionFailedAlert('Stop loss was not placed: [-2019] Margin is insufficient.'),
+    );
+  });
+
+  it('raises a critical risk alert when the take profit is refused on fill', async () => {
+    mockCreateTakeProfitOrder.mockRejectedValueOnce(new Error('Order would immediately trigger.'));
+
+    await fillPendingEntry({ stopLoss: '48000', takeProfit: '53000' });
+
+    expect(mockEmitRiskAlert).toHaveBeenCalledTimes(1);
+    expect(mockEmitRiskAlert).toHaveBeenCalledWith(
+      'wallet-1',
+      protectionFailedAlert('Take profit was not placed: Order would immediately trigger.'),
+    );
+  });
+
+  it('raises one alert per refused order when both the stop loss and the take profit fail', async () => {
+    mockCreateStopLossOrder.mockRejectedValueOnce(new Error('stop loss refused'));
+    mockCreateTakeProfitOrder.mockRejectedValueOnce(new Error('take profit refused'));
+
+    await fillPendingEntry({ stopLoss: '48000', takeProfit: '53000' });
+
+    expect(mockEmitRiskAlert.mock.calls).toEqual([
+      ['wallet-1', protectionFailedAlert('Stop loss was not placed: stop loss refused')],
+      ['wallet-1', protectionFailedAlert('Take profit was not placed: take profit refused')],
+    ]);
+  });
+
+  it('still opens the position when its stop loss is refused', async () => {
+    mockCreateStopLossOrder.mockRejectedValueOnce(new Error('stop loss refused'));
+
+    await fillPendingEntry({ stopLoss: '48000' });
+
+    expect(mockEmitPositionUpdate).toHaveBeenCalledWith('wallet-1', expect.objectContaining({ id: 'pending-1', status: 'open' }));
+  });
+
+  it('raises an alert for each independent protection order that was not placed', async () => {
+    mockDbSelect
+      .mockReturnValueOnce(selectReturning([]))
+      .mockReturnValueOnce(selectReturning([{ protectionMode: 'INDEPENDENT', stopLossIntent: '48000', takeProfitIntent: '53000' }]));
+    mockPlaceEntryProtection.mockResolvedValueOnce({
+      errors: ['Stop loss was not placed: stop loss refused', 'Take profit was not placed: take profit refused'],
+    });
+
+    await fillPendingEntry({});
+
+    expect(mockEmitRiskAlert.mock.calls).toEqual([
+      ['wallet-1', protectionFailedAlert('Stop loss was not placed: stop loss refused')],
+      ['wallet-1', protectionFailedAlert('Take profit was not placed: take profit refused')],
+    ]);
+  });
+
+  it('raises no risk alert when every protection order is placed', async () => {
+    await fillPendingEntry({ stopLoss: '48000', takeProfit: '53000' });
+
+    expect(mockCreateStopLossOrder).toHaveBeenCalledTimes(1);
+    expect(mockCreateTakeProfitOrder).toHaveBeenCalledTimes(1);
+    expect(mockEmitRiskAlert).not.toHaveBeenCalled();
   });
 });

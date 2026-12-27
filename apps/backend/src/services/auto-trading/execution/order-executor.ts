@@ -7,7 +7,6 @@ import type {
 import {
   wallets,
 } from '../../../db/schema';
-import { env } from '../../../env';
 import { serializeError } from '../../../utils/errors';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
@@ -223,8 +222,7 @@ export class OrderExecutor {
         return;
       }
 
-      const walletSupportsLive = wallet.walletType === 'live' || wallet.walletType === 'testnet';
-      const isLiveExecution = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      const isLiveExecution = wallet.walletType === 'live' || wallet.walletType === 'testnet';
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
 
       const checks = await validateExecutionChecks(
