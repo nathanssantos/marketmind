@@ -43,7 +43,10 @@ vi.mock('../../websocket', () => ({
 
 vi.mock('../handle-pending-fill', () => ({ handlePendingFill: vi.fn() }));
 const mockHandleEntryPart = vi.fn();
-vi.mock('../handle-entry-part', () => ({ handleEntryPart: (...args: unknown[]) => mockHandleEntryPart(...args) }));
+vi.mock('../handle-entry-part', () => ({
+  handleEntryPart: (...args: unknown[]) => mockHandleEntryPart(...args),
+  waitForPartsUnderWay: async () => undefined,
+}));
 vi.mock('../handle-untracked-fill', () => ({ handleUntrackedReduceFill: vi.fn(), handleManualOrderFill: vi.fn() }));
 vi.mock('../handle-exit-fill', () => ({ handleExitFill: vi.fn() }));
 
@@ -301,10 +304,8 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
 
     await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
 
-    expect(setMock).toHaveBeenCalledWith(expect.objectContaining({
-      entryPrice: '79408.55',
-      entryFee: '34.21',
-    }));
+    expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ entryPrice: '79408.55' }));
+    expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ entryFee: '34.21', commissionAsset: 'USDT' }));
   });
 
   it('routes a TP fill to handleExitFill when both SL and TP order ids are set on the exec (regression: ?? bug stopped the OR chain at first non-match)', async () => {

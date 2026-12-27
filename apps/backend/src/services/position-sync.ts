@@ -44,7 +44,7 @@ const groupBySide = (entries: ReadonlyArray<TradeExecution>): Map<string, TradeE
 const exitReasonOf = ({ exitPrice }: OrphanedExecutionExit): string => (exitPrice > 0 ? 'ORPHANED_POSITION' : 'SYNC_INCOMPLETE');
 
 const closingColumnsOf = (exit: OrphanedExecutionExit): Partial<typeof tradeExecutions.$inferInsert> => {
-  const { exitPrice, pnl, pnlPercent, totalFees, entryFee, exitFee } = exit;
+  const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = exit;
   return {
     status: 'closed',
     exitSource: 'SYNC',
@@ -54,6 +54,7 @@ const closingColumnsOf = (exit: OrphanedExecutionExit): Partial<typeof tradeExec
     pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
     fees: totalFees > 0 ? totalFees.toString() : null,
     entryFee: entryFee > 0 ? entryFee.toString() : null,
+    commissionAsset: entryFeeAsset,
     exitFee: exitFee > 0 ? exitFee.toString() : null,
     stopLossAlgoId: null,
     stopLossOrderId: null,
@@ -413,7 +414,7 @@ export class PositionSyncService {
 
         if (!exchangePosition) {
           let exit: OrphanedExecutionExit = {
-            exitPrice: 0, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: parseFloat(dbPosition.entryFee ?? '0'), exitFee: 0,
+            exitPrice: 0, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: parseFloat(dbPosition.entryFee ?? '0'), entryFeeAsset: dbPosition.commissionAsset, exitFee: 0,
           };
 
           try {

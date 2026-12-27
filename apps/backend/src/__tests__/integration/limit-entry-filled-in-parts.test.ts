@@ -791,6 +791,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
         quantityToProtect: ORDER_QUANTITY,
         commission: '0',
         commissionAsset: '',
+        filledAt: Date.now(),
       });
 
       expect(parseFloat((await onlyOpenExecution()).quantity)).toBe(quantityWrittenByThePositionSync);

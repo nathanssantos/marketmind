@@ -1274,7 +1274,7 @@
       "backfillHistory": "Recharger l'historique",
       "runFullAudit": "Lancer l'audit complet de Binance",
       "auditDone": "Audit terminé : {{inserted}} nouveaux événements de revenu, {{fixed}} lignes corrigées",
-      "auditFailed": "Échec de l'audit — consultez les journaux",
+      "auditFailed": "Échec de l'audit",
       "delete": "Supprimer le Portefeuille",
       "performanceTitle": "Performances - {{name}}",
       "currentBalance": "Solde Actuel",
@@ -1319,6 +1319,7 @@
       "deleteRefusedDescription": "Il a des positions ouvertes ou des ordres en attente. Fermez les positions et annulez les ordres d'abord.",
       "deleteFailed": "Échec de la suppression du portefeuille",
       "syncFailed": "Échec de la synchronisation du solde",
+      "syncTransfersFailed": "Échec de la synchronisation des transferts",
       "backfillFailed": "Échec du rechargement de l'historique"
     },
     "ticket": {
@@ -1528,6 +1529,18 @@
       "cancelSuccess": "Ordre annulé",
       "closeFailed": "Échec de la fermeture",
       "slTpUpdateFailed": "Échec de la mise à jour SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop Loss non modifié",
+        "message": "L'exchange a refusé le Stop Loss. Le Take Profit a été modifié. Motif : {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take Profit non modifié",
+        "message": "L'exchange a refusé le Take Profit. Le Stop Loss a été modifié. Motif : {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop Loss et Take Profit non modifiés",
+        "message": "L'exchange a refusé les deux. Stop Loss : {{stopLossReason}}. Take Profit : {{takeProfitReason}}"
+      },
       "slTpCreateFailed": "Échec de la création du SL/TP",
       "entryUpdateFailed": "Échec du déplacement de l'ordre en attente",
       "protectionFailed": "Ordre de protection non envoyé"
@@ -3163,6 +3176,18 @@
     "targetNotPlaced": {
       "title": "Take Profit non placé",
       "message": "{{symbol}} {{side}} : le Stop Loss est placé, mais le Take Profit a été refusé. Motif : {{reason}}"
+    },
+    "positionUnprotected": {
+      "title": "Position sans Stop Loss",
+      "message": "{{symbol}} {{side}} : le Stop Loss a été refusé et l'application n'a pas pu fermer la position. Elle est toujours ouverte sans Stop Loss. Définissez-en un ou fermez la position. Motif : {{reason}}"
+    },
+    "entryClosedWithoutStop": {
+      "title": "Position fermée par l'application",
+      "message": "{{symbol}} {{side}} : le Stop Loss a été refusé, l'application a donc fermé la position à {{exitPrice}}. Motif : {{reason}}"
+    },
+    "entryClosedWithoutStopNoPrice": {
+      "title": "Position fermée par l'application",
+      "message": "{{symbol}} {{side}} : le Stop Loss a été refusé, l'application a donc fermé la position. Motif : {{reason}}"
     },
     "stopRejected": {
       "title": "Stop Loss refusé",

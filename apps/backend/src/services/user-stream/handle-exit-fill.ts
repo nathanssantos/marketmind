@@ -9,7 +9,8 @@ import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
-import { readFilledOrderFee } from './entry-fill-fee';
+import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
+import { readEventFee, readFilledOrderFee } from './entry-fill-fee';
 import { shareExitFill, type ExitFillShare } from './exit-fill-shares';
 import { latestReportedSize, type TrackedFill } from './fill-reports';
 import { readPositionAfterFill } from './position-after-fill';
@@ -31,6 +32,7 @@ export interface ExitFillContext {
   fromOwnProtectionOrder: boolean;
   lastFilledQuantity: number;
   commissionAsset: string;
+  filledAt: number;
   otherEntriesOnSide: OpenTrade[];
   bookedAs?: ExitBookedAs;
 }
@@ -40,19 +42,75 @@ interface BookedExit {
   symbol: string;
   share: ExitFillShare<OpenTrade>;
   exitPrice: number;
-  exitFee: number;
 }
 
-interface PartialExit extends BookedExit {
+interface EntryReduction extends Omit<BookedExit, 'exitPrice'> {
   ctx: UserStreamContext;
   entryPriceOnExchange: number | null;
+}
+
+interface PartialResult extends BookedExit {
+  exitFee: number;
 }
 
 interface FullExit extends BookedExit {
   bookedAs: ExitBookedAs;
 }
 
-const bookPartialExit = async ({ ctx, walletId, symbol, share, exitPrice, exitFee, entryPriceOnExchange }: PartialExit): Promise<void> => {
+interface ClosedExit extends FullExit {
+  closedAt: Date;
+}
+
+interface FullResult extends ClosedExit {
+  entryFee: number;
+  exitFee: number;
+}
+
+const resultOfFullExit = ({ share, exitPrice, entryFee, exitFee }: Pick<FullResult, 'share' | 'exitPrice' | 'entryFee' | 'exitFee'>) => {
+  const { execution, closedQuantity } = share;
+  const { netPnl, pnlPercent } = calculatePnl({
+    entryPrice: parseFloat(execution.entryPrice),
+    exitPrice,
+    quantity: closedQuantity,
+    side: execution.side,
+    marketType: 'FUTURES',
+    leverage: execution.leverage ?? 1,
+    accumulatedFunding: parseFloat(execution.accumulatedFunding ?? '0'),
+    entryFee,
+    exitFee,
+  });
+  return {
+    pnl: sql`coalesce(${tradeExecutions.partialClosePnl}, 0) + ${netPnl.toString()}`,
+    pnlPercent: pnlPercent.toString(),
+    fees: (entryFee + exitFee).toString(),
+    exitFee: exitFee.toString(),
+  };
+};
+
+const reduceEntry = async ({ ctx, walletId, symbol, share, entryPriceOnExchange }: EntryReduction): Promise<boolean> => {
+  const { execution, quantityLeft } = share;
+  const [reduced] = await db
+    .update(tradeExecutions)
+    .set({
+      quantity: quantityLeft.toString(),
+      exitReason: null,
+      ...(entryPriceOnExchange ? { entryPrice: entryPriceOnExchange.toString() } : {}),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
+    .returning({ id: tradeExecutions.id });
+
+  if (!reduced) {
+    logger.warn({ executionId: execution.id, symbol }, '[FuturesUserStream] Partial exit not booked - the entry is no longer open');
+    return false;
+  }
+
+  if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleDebouncedSlTpUpdate(execution.id, walletId, symbol);
+  binancePriceStreamService.invalidateExecutionCache(symbol);
+  return true;
+};
+
+const bookPartialResult = async ({ walletId, symbol, share, exitPrice, exitFee }: PartialResult): Promise<void> => {
   const { execution, closedQuantity, quantityLeft } = share;
   const { grossPnl } = calculatePnl({
     entryPrice: parseFloat(execution.entryPrice),
@@ -63,35 +121,25 @@ const bookPartialExit = async ({ ctx, walletId, symbol, share, exitPrice, exitFe
   });
   const partialPnl = grossPnl - exitFee;
 
-  const [reduced] = await db
+  const [booked] = await db
     .update(tradeExecutions)
     .set({
-      quantity: quantityLeft.toString(),
-      exitReason: null,
-      ...(entryPriceOnExchange ? { entryPrice: entryPriceOnExchange.toString() } : {}),
       partialClosePnl: sql`coalesce(${tradeExecutions.partialClosePnl}, 0) + ${partialPnl.toString()}`,
+      pnl: sql`case when ${tradeExecutions.status} = 'closed' then ${tradeExecutions.pnl} + ${partialPnl.toString()} else ${tradeExecutions.pnl} end`,
       updatedAt: new Date(),
     })
-    .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
+    .where(eq(tradeExecutions.id, execution.id))
     .returning();
-
-  if (!reduced) {
-    logger.warn({ executionId: execution.id, symbol, partialPnl }, '[FuturesUserStream] Partial exit not booked - the entry is no longer open');
-    return;
-  }
+  if (!booked) return;
 
   logger.info(
     { executionId: execution.id, symbol, closedQuantity, quantityLeft, partialPnl: partialPnl.toFixed(4) },
     '[FuturesUserStream] Partial close detected — updated quantity, position remains open'
   );
 
-  if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleDebouncedSlTpUpdate(execution.id, walletId, symbol);
-
-  binancePriceStreamService.invalidateExecutionCache(symbol);
-
   const wsService = getWebSocketService();
   if (!wsService) return;
-  wsService.emitPositionUpdate(walletId, reduced);
+  wsService.emitPositionUpdate(walletId, booked);
   emitPositionPartialCloseToast(wsService, walletId, {
     executionId: execution.id,
     symbol,
@@ -103,36 +151,19 @@ const bookPartialExit = async ({ ctx, walletId, symbol, share, exitPrice, exitFe
   });
 };
 
-const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, bookedAs }: FullExit): Promise<boolean> => {
-  const { exitSource, exitReason, toastSource } = bookedAs;
+const closeEntry = async (exit: FullExit): Promise<ClosedExit | null> => {
+  const { symbol, share, exitPrice, bookedAs } = exit;
+  const closedAt = new Date();
+  const { exitSource, exitReason } = bookedAs;
   const { execution, closedQuantity } = share;
-  const entryFee = parseFloat(execution.entryFee ?? '0');
-  const pnlResult = calculatePnl({
-    entryPrice: parseFloat(execution.entryPrice),
-    exitPrice,
-    quantity: closedQuantity,
-    side: execution.side,
-    marketType: 'FUTURES',
-    leverage: execution.leverage ?? 1,
-    accumulatedFunding: parseFloat(execution.accumulatedFunding ?? '0'),
-    entryFee,
-    exitFee,
-  });
-  const pnl = pnlResult.netPnl + parseFloat(execution.partialClosePnl ?? '0');
-  const { pnlPercent } = pnlResult;
-
-  const closeResult = await db
+  const [closed] = await db
     .update(tradeExecutions)
     .set({
+      ...resultOfFullExit({ share, exitPrice, entryFee: 0, exitFee: 0 }),
       status: 'closed',
       quantity: Math.max(closedQuantity, parseFloat(execution.quantity)).toString(),
       exitPrice: exitPrice.toString(),
-      closedAt: new Date(),
-      pnl: pnl.toString(),
-      pnlPercent: pnlPercent.toString(),
-      fees: (entryFee + exitFee).toString(),
-      entryFee: entryFee.toString(),
-      exitFee: exitFee.toString(),
+      closedAt,
       exitSource,
       exitReason,
       stopLossAlgoId: null,
@@ -144,17 +175,49 @@ const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, booke
     .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
     .returning({ id: tradeExecutions.id });
 
-  if (closeResult.length === 0) {
+  if (!closed) {
     logger.info(
       { executionId: execution.id, symbol },
       '[FuturesUserStream] Position already closed by another process - skipping'
     );
-    return false;
+    return null;
   }
 
   binancePriceStreamService.invalidateExecutionCache(symbol);
+  return { ...exit, closedAt };
+};
 
-  const reasonShown = exitReason ?? 'TAKE_PROFIT';
+const STORED_RESULT = { pnl: tradeExecutions.pnl, pnlPercent: tradeExecutions.pnlPercent };
+
+const readStoredResult = async (executionId: string) => {
+  const [stored] = await db.select(STORED_RESULT).from(tradeExecutions).where(eq(tradeExecutions.id, executionId)).limit(1);
+  return stored;
+};
+
+const bookFullResult = async (exit: FullResult): Promise<void> => {
+  const { walletId, symbol, share, exitPrice, entryFee, bookedAs, closedAt } = exit;
+  const { execution } = share;
+  const [booked] = await db
+    .update(tradeExecutions)
+    .set({
+      ...resultOfFullExit(exit),
+      entryFee: entryFee.toString(),
+      ...(execution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(symbol) } : {}),
+      updatedAt: new Date(),
+    })
+    .where(and(
+      eq(tradeExecutions.id, execution.id),
+      eq(tradeExecutions.status, 'closed'),
+      eq(tradeExecutions.closedAt, closedAt),
+      eq(tradeExecutions.fees, '0'),
+    ))
+    .returning(STORED_RESULT);
+  if (!booked) logger.info({ executionId: execution.id, symbol }, '[FuturesUserStream] Fees of a closed trade already written by another process - kept');
+
+  const result = booked ?? await readStoredResult(execution.id);
+  const pnl = parseFloat(result?.pnl ?? '0');
+  const pnlPercent = parseFloat(result?.pnlPercent ?? '0');
+  const reasonShown = bookedAs.exitReason ?? 'TAKE_PROFIT';
   emitPositionClosedEvents({ walletId, execution, symbol, exitPrice, pnl, pnlPercent, exitReason: reasonShown });
 
   const wsService = getWebSocketService();
@@ -167,7 +230,7 @@ const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, booke
       pnl,
       pnlPercent,
       exitReason: reasonShown,
-      source: toastSource,
+      source: bookedAs.toastSource,
     });
   }
 
@@ -177,7 +240,6 @@ const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, booke
     { executionId: execution.id, symbol, exitPrice: exitPrice.toFixed(2), pnl: pnl.toFixed(2), pnlPercent: pnlPercent.toFixed(2), exitReason: reasonShown },
     '[FuturesUserStream] Position closed via order fill'
   );
-  return true;
 };
 
 export async function handleExitFill(
@@ -214,7 +276,7 @@ export async function handleExitFill(
   }
 
   const apiClient = ctx.connections.get(walletId)?.apiClient;
-  const { trackedFill, fromOwnProtectionOrder, lastFilledQuantity, commissionAsset, otherEntriesOnSide } = fill;
+  const { trackedFill, fromOwnProtectionOrder, lastFilledQuantity, commissionAsset, filledAt, otherEntriesOnSide } = fill;
 
   const exitPrice = parseFloat(avgPrice || lastFilledPrice);
   const filledQuantity = parseFloat(executedQty);
@@ -252,10 +314,15 @@ export async function handleExitFill(
   const quantityShared = shares.reduce((sum, share) => sum + share.closedQuantity, 0);
 
   const filledInParts = lastFilledQuantity < filledQuantity;
-  const orderFee = filledInParts
-    ? (await readFilledOrderFee({ ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset })).amount
-    : parseFloat(commission || '0');
-  const feeOf = (share: ExitFillShare<OpenTrade>): number => (quantityShared > 0 ? (orderFee * share.closedQuantity) / quantityShared : 0);
+  const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
+  const isTheOnlyEntry = otherEntriesOnSide.length === 0;
+  const entryPriceOnExchange = isTheOnlyEntry && position.entryPrice > 0 ? position.entryPrice : null;
+  const reducedShares: Array<ExitFillShare<OpenTrade>> = [];
+  for (const share of shares.filter(({ quantityLeft }) => quantityLeft > 0)) {
+    const sizeReportedSince = isTheOnlyEntry ? latestReportedSize(walletId, symbol, execution.side) : 0;
+    const reducedShare = { ...share, quantityLeft: sizeReportedSince > 0 && position.isExactlyAtTheFill ? sizeReportedSince : share.quantityLeft };
+    if (await reduceEntry({ ctx, walletId, symbol, share: reducedShare, entryPriceOnExchange })) reducedShares.push(reducedShare);
+  }
 
   const bookedAs = fill.bookedAs ?? { exitSource: 'ALGORITHM', exitReason: null, toastSource: 'EXIT_FILL' };
   const exitReasonOf = (entry: OpenTrade): string | null => {
@@ -265,33 +332,29 @@ export async function handleExitFill(
     return isSLOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
   };
 
-  let isAnyEntryClosed = false;
-  for (const share of shares) {
-    if (share.quantityLeft > 0) {
-      const isTheOnlyEntry = otherEntriesOnSide.length === 0;
-      const sizeReportedSince = isTheOnlyEntry ? latestReportedSize(walletId, symbol, execution.side) : 0;
-      await bookPartialExit({
-        ctx,
-        walletId,
-        symbol,
-        share: { ...share, quantityLeft: sizeReportedSince > 0 && position.isExactlyAtTheFill ? sizeReportedSince : share.quantityLeft },
-        exitPrice,
-        exitFee: feeOf(share),
-        entryPriceOnExchange: isTheOnlyEntry && position.entryPrice > 0 ? position.entryPrice : null,
-      });
-      continue;
-    }
-
+  const closedExits: ClosedExit[] = [];
+  for (const share of shares.filter(({ quantityLeft }) => quantityLeft <= 0)) {
     if (apiClient) void cancelStoredProtectionOrders(apiClient, share.execution);
-    const booked = await bookFullExit({ walletId, symbol, share, exitPrice, exitFee: feeOf(share), bookedAs: { ...bookedAs, exitReason: exitReasonOf(share.execution) } });
-    isAnyEntryClosed ||= booked;
+    const closed = await closeEntry({ walletId, symbol, share, exitPrice, bookedAs: { ...bookedAs, exitReason: exitReasonOf(share.execution) } });
+    if (closed) closedExits.push(closed);
   }
 
-  if (!isAnyEntryClosed) return;
+  if (closedExits.length > 0) {
+    void ctx.cancelPendingEntryOrders(walletId, symbol, execution.id);
+    void ctx.closeResidualPosition(walletId, symbol, execution.id);
+  }
 
-  void ctx.cancelPendingEntryOrders(walletId, symbol, execution.id);
+  const orderFee = feeInQuoteAsset(symbol, filledInParts ? await readFilledOrderFee(feeLookup) : await readEventFee(feeLookup));
+  const feeOf = (share: ExitFillShare<OpenTrade>): number => (quantityShared > 0 ? (orderFee * share.closedQuantity) / quantityShared : 0);
 
-  void ctx.closeResidualPosition(walletId, symbol, execution.id);
+  for (const share of reducedShares) await bookPartialResult({ walletId, symbol, share, exitPrice, exitFee: feeOf(share) });
+
+  for (const exit of closedExits) {
+    const entryFee = await convertStoredEntryFee(apiClient, exit.share.execution);
+    await bookFullResult({ ...exit, entryFee, exitFee: feeOf(exit.share) });
+  }
+
+  if (closedExits.length === 0) return;
 
   // Run `syncWalletIncome` once in the background to pull REALIZED_PNL +
   // COMMISSION (the WS fill carries them on `rp` / `n`, but we let the

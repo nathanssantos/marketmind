@@ -136,6 +136,7 @@ describe('protection orders of an entry closed outside the exit fill handler', (
       realizedProfit: REALIZED_LOSS,
       commission: EXIT_FEE,
       commissionAsset: 'USDT',
+      filledAt: Date.now(),
       isLiquidation: false,
       trackedFill: undefined,
     });

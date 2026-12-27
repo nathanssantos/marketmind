@@ -251,7 +251,7 @@ export const useChartTradingData = ({
         const patchVal = ov.patches[k];
         const serverVal = serverExec[k];
         if (patchVal === null || patchVal === undefined) return serverVal === null || serverVal === undefined;
-        return String(serverVal) === String(patchVal);
+        return String(serverVal) === String(patchVal) || Number(serverVal) === Number(patchVal);
       });
       if (serverMatches) {
         overrides.delete(id);

@@ -1179,7 +1179,7 @@
       "backfillHistory": "Backfill history",
       "runFullAudit": "Run full Binance audit",
       "auditDone": "Audit complete: {{inserted}} new income events, {{fixed}} rows fixed",
-      "auditFailed": "Audit failed — see logs",
+      "auditFailed": "Audit failed",
       "delete": "Delete Wallet",
       "performanceTitle": "Performance - {{name}}",
       "currentBalance": "Current Balance",
@@ -1221,6 +1221,7 @@
       "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first.",
       "deleteFailed": "Failed to delete wallet",
       "syncFailed": "Failed to sync balance",
+      "syncTransfersFailed": "Failed to sync transfers",
       "backfillFailed": "Failed to backfill history"
     },
     "ticket": {
@@ -1430,6 +1431,18 @@
       "cancelSuccess": "Order cancelled",
       "closeFailed": "Failed to close order",
       "slTpUpdateFailed": "Failed to update SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop loss not changed",
+        "message": "The exchange refused the stop loss. The take profit was changed. Reason: {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take profit not changed",
+        "message": "The exchange refused the take profit. The stop loss was changed. Reason: {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop loss and take profit not changed",
+        "message": "The exchange refused both. Stop loss: {{stopLossReason}}. Take profit: {{takeProfitReason}}"
+      },
       "slTpCreateFailed": "Failed to create SL/TP",
       "entryUpdateFailed": "Failed to move pending order",
       "protectionFailed": "Protection order not placed"
@@ -3146,6 +3159,18 @@
     "targetNotPlaced": {
       "title": "Take profit not placed",
       "message": "{{symbol}} {{side}}: the stop loss is set, but the take profit was refused. Reason: {{reason}}"
+    },
+    "positionUnprotected": {
+      "title": "Position without a stop loss",
+      "message": "{{symbol}} {{side}}: the stop loss was refused and the app could not close the position. It is still open without a stop loss. Set one or close the position. Reason: {{reason}}"
+    },
+    "entryClosedWithoutStop": {
+      "title": "Position closed by the app",
+      "message": "{{symbol}} {{side}}: the stop loss was refused, so the app closed the position at {{exitPrice}}. Reason: {{reason}}"
+    },
+    "entryClosedWithoutStopNoPrice": {
+      "title": "Position closed by the app",
+      "message": "{{symbol}} {{side}}: the stop loss was refused, so the app closed the position. Reason: {{reason}}"
     },
     "stopRejected": {
       "title": "Stop loss refused",
