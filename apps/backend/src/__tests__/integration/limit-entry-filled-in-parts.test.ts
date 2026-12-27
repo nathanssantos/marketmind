@@ -33,8 +33,10 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService, binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { openPendingEntryOfFilledOrder } from '../../services/order-sync-missed-entry-fills';
 import { positionSyncService } from '../../services/position-sync';
+import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY } from '../../services/position-sync-pending-entries';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -48,6 +50,7 @@ const ORDER_QUANTITY = 0.01;
 const FIRST_PART = 0.003;
 const SECOND_PART = 0.002;
 const LAST_PART = 0.005;
+const LONG_AGO = 0;
 const HELD_QUANTITY = 0.02;
 const HELD_ENTRY_FEE = 0.2;
 const PRICE_AFTER_THE_MOVE = 49_700;
@@ -321,6 +324,100 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       await reportFill(orderId, ORDER_QUANTITY - FIRST_PART);
       await runTheResizeAskedFor();
       await expectOnePositionProtectedFor(ORDER_QUANTITY);
+      await expectThePendingRowToHoldWhatRests(orderId);
+    });
+
+    it('leaves a part not reported yet to its report when the position sync runs before it', async () => {
+      const orderId = await placeProtectedLimitOrder();
+      await reportFill(orderId, FIRST_PART);
+      const lateReport = fakeFuturesAccount.fill(orderId, SECOND_PART, LIMIT_PRICE);
+
+      const firstSync = await positionSyncService.syncWallet(wallet);
+      const secondSync = await positionSyncService.syncWallet(wallet);
+
+      expect([firstSync.changes, secondSync.changes]).toMatchObject([
+        { unknownPositions: [], updatedPositions: [], orphanedPositions: [] },
+        { unknownPositions: [], updatedPositions: [], orphanedPositions: [] },
+      ]);
+      expect(parseFloat((await onlyOpenExecution()).quantity)).toBe(FIRST_PART);
+      expect((await executionsWith('pending')).map((row) => parseFloat(row.quantity))).toEqual([ORDER_QUANTITY - FIRST_PART]);
+      expect(resizeAsked).toBeNull();
+
+      await report(lateReport);
+      await runTheResizeAskedFor();
+      await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
+    });
+
+    describe('with a second part that is never reported', () => {
+      const waitUntilThePositionSyncTakesTheSecondPart = async (): Promise<string> => {
+        const orderId = await placeProtectedLimitOrder();
+        await reportFill(orderId, FIRST_PART);
+        fakeFuturesAccount.fillWithoutAReport(orderId, SECOND_PART, LIMIT_PRICE);
+        for (let cycle = 1; cycle <= MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY; cycle++) await positionSyncService.syncWallet(wallet);
+        expect(parseFloat((await onlyOpenExecution()).quantity)).toBe(FIRST_PART);
+        await positionSyncService.syncWallet(wallet);
+        expect(parseFloat((await onlyOpenExecution()).quantity)).toBe(FIRST_PART + SECOND_PART);
+        return orderId;
+      };
+
+      const replayInOrderSync = (orderId: string, executedQuantity: number) =>
+        openPendingEntryOfFilledOrder({
+          walletId: wallet.id,
+          symbol: SYMBOL,
+          orderId,
+          executedQty: String(executedQuantity),
+          avgPrice: String(LIMIT_PRICE),
+          lastChangedAt: LONG_AGO,
+          exchangePositionAmount: fakeFuturesAccount.positionQuantity(),
+        });
+
+      beforeEach(() => {
+        vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId) => {
+          resizeAsked = executionId;
+        });
+      });
+
+      it('counts it once when order sync replays the order filled to the end', async () => {
+        const orderId = await waitUntilThePositionSyncTakesTheSecondPart();
+        fakeFuturesAccount.fillWithoutAReport(orderId, LAST_PART, LIMIT_PRICE);
+
+        expect(await replayInOrderSync(orderId, ORDER_QUANTITY)).toBe('OPENED');
+        await runTheResizeAskedFor();
+
+        await expectOnePositionProtectedFor(ORDER_QUANTITY);
+        expect(await executionsWith('pending')).toEqual([]);
+      });
+
+      it('counts it once when order sync replays the order cancelled after it', async () => {
+        const orderId = await waitUntilThePositionSyncTakesTheSecondPart();
+
+        expect(await replayInOrderSync(orderId, FIRST_PART + SECOND_PART)).toBe('OPENED');
+        await runTheResizeAskedFor();
+
+        await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+        expect(await executionsWith('pending')).toEqual([]);
+      });
+
+      it('counts it once when the next report comes after all', async () => {
+        const orderId = await waitUntilThePositionSyncTakesTheSecondPart();
+
+        await reportFill(orderId, LAST_PART);
+        await runTheResizeAskedFor();
+
+        await expectOnePositionProtectedFor(ORDER_QUANTITY);
+        expect(await executionsWith('pending')).toEqual([]);
+      });
+    });
+
+    it('still takes a smaller position from the position sync while the rest of the order waits', async () => {
+      const orderId = await placeProtectedLimitOrder();
+      await reportFill(orderId, FIRST_PART);
+      fakeFuturesAccount.hold(FIRST_PART - SECOND_PART, LIMIT_PRICE);
+
+      await positionSyncService.syncWallet(wallet);
+
+      expect(parseFloat((await onlyOpenExecution()).quantity)).toBeCloseTo(FIRST_PART - SECOND_PART, 8);
       await expectThePendingRowToHoldWhatRests(orderId);
     });
 
