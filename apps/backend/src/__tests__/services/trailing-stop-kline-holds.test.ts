@@ -1,18 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HELD_CANDLES_REPAIR_MIN_INTERVAL_MS } from '../../constants';
 import { getKlineStreamService } from '../../services/exchange-stream-factory';
 import { prefetchKlines } from '../../services/kline-prefetch';
+import { logger } from '../../services/logger';
 import { TrailingStopKlineHolds } from '../../services/trailing-stop-kline-holds';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from '../../services/trailing-stop-klines';
 
-const { binanceStream, interactiveBrokersStream } = vi.hoisted(() => ({
-  binanceStream: { subscribe: vi.fn(), unsubscribe: vi.fn() },
-  interactiveBrokersStream: { subscribe: vi.fn(), unsubscribe: vi.fn() },
+const { binanceStream, interactiveBrokersStream, forceCheckSymbol } = vi.hoisted(() => ({
+  forceCheckSymbol: vi.fn(),
+  binanceStream: { subscribe: vi.fn(), unsubscribe: vi.fn(), hasSubscription: vi.fn(() => true) },
+  interactiveBrokersStream: { subscribe: vi.fn(), unsubscribe: vi.fn(), hasSubscription: vi.fn(() => true) },
 }));
 
 vi.mock('../../services/exchange-stream-factory', () => ({
   getKlineStreamService: vi.fn(async (exchange: string) =>
     exchange === 'INTERACTIVE_BROKERS' ? interactiveBrokersStream : binanceStream,
   ),
+}));
+
+vi.mock('../../services/kline-maintenance', () => ({
+  getKlineMaintenance: () => ({ forceCheckSymbol }),
 }));
 
 vi.mock('../../services/kline-prefetch', () => ({
@@ -33,6 +40,7 @@ describe('kline holds of the trailing stops', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    forceCheckSymbol.mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 });
     binanceStream.subscribe.mockReset();
     binanceStream.unsubscribe.mockReset();
     vi.mocked(prefetchKlines).mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true });
@@ -66,12 +74,79 @@ describe('kline holds of the trailing stops', () => {
     expect(binanceStream.unsubscribe).not.toHaveBeenCalled();
   });
 
+  it('takes a lost Interactive Brokers hold again', async () => {
+    await holds.reconcile([AAPL_30M]);
+    interactiveBrokersStream.hasSubscription.mockReturnValueOnce(false);
+
+    await holds.reconcile([AAPL_30M]);
+
+    expect(interactiveBrokersStream.subscribe.mock.calls).toEqual([['AAPL', '30m'], ['AAPL', '30m']]);
+  });
+
+  it('still holds the other streams when a held one cannot be checked', async () => {
+    await holds.reconcile([AAPL_30M]);
+    interactiveBrokersStream.hasSubscription.mockImplementationOnce(() => { throw new Error('gateway gone'); });
+
+    await holds.reconcile([AAPL_30M, BTC_30M]);
+
+    expect(interactiveBrokersStream.subscribe).toHaveBeenCalledTimes(1);
+    expect(binanceStream.subscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('releases a hold once no trailing stop reads the stream', async () => {
     await holds.reconcile([BTC_30M, ETH_1H]);
 
     await holds.reconcile([ETH_1H]);
 
     expect(binanceStream.unsubscribe.mock.calls).toEqual([['BTCUSDT', '30m']]);
+  });
+
+  it('does not wait for the check of the stored candles', async () => {
+    forceCheckSymbol.mockReturnValue(new Promise(() => {}));
+
+    await holds.reconcile([BTC_30M, ETH_1H]);
+
+    expect(binanceStream.subscribe).toHaveBeenCalledTimes(2);
+    expect(forceCheckSymbol.mock.calls).toEqual([
+      ['BTCUSDT', '30m', 'FUTURES'],
+      ['ETHUSDT', '1h', 'FUTURES'],
+    ]);
+  });
+
+  it('checks the stored candles of a flapping hold at most once per minimum interval', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 0 });
+    const loseAndRetake = async (): Promise<void> => {
+      binanceStream.hasSubscription.mockReturnValueOnce(false);
+      await holds.reconcile([BTC_30M]);
+    };
+    await holds.reconcile([BTC_30M]);
+    await loseAndRetake();
+    vi.setSystemTime(HELD_CANDLES_REPAIR_MIN_INTERVAL_MS - 1);
+    await loseAndRetake();
+    expect(forceCheckSymbol).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(HELD_CANDLES_REPAIR_MIN_INTERVAL_MS);
+    await loseAndRetake();
+    vi.useRealTimers();
+
+    expect(binanceStream.subscribe).toHaveBeenCalledTimes(4);
+    expect(forceCheckSymbol).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a check of the stored candles that failed and keeps the hold', async () => {
+    forceCheckSymbol.mockRejectedValueOnce(new Error('database gone'));
+
+    await holds.reconcile([BTC_30M]);
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'BTCUSDT', error: 'database gone' }), expect.any(String)));
+    await holds.reconcile([BTC_30M]);
+
+    expect(binanceStream.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('never checks Interactive Brokers candles against Binance', async () => {
+    await holds.reconcile([AAPL_30M]);
+
+    expect(forceCheckSymbol).not.toHaveBeenCalled();
   });
 
   it('releases a hold only once', async () => {
