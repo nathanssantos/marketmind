@@ -7,7 +7,7 @@ import { tradeExecutions } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import { BinanceIpBannedError, binanceApiCache } from '../binance-api-cache';
 import { logger } from '../logger';
-import { trailingStopService } from '../trailing-stop';
+import { runTrailingStopPass } from '../trailing-stop-pass';
 import { getWebSocketService } from '../websocket';
 import { opportunityCostManagerService } from '../opportunity-cost-manager';
 import { checkLiquidationRisk } from './liquidation-checks';
@@ -91,7 +91,7 @@ export class PositionMonitorService {
         void (async () => {
           try {
             if (binanceApiCache.isBanned()) { scheduleNext(); return; }
-            const trailingUpdates = await trailingStopService.updateTrailingStops();
+            const trailingUpdates = await runTrailingStopPass();
             if (trailingUpdates.length > 0) {
               logger.info({ updateCount: trailingUpdates.length }, 'Trailing stops updated');
             }
