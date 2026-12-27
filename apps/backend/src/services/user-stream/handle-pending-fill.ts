@@ -112,7 +112,11 @@ const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: Tr
     }
 
     const mergedInto = await mergePendingFill(fill, pending, existingOpen);
-    return mergedInto ? { executionId: mergedInto, pending } : null;
+    if (mergedInto) return { executionId: mergedInto, pending };
+
+    const stillPending = await readPendingEntry(fill.pendingExecutionId);
+    const openedId = stillPending ? await openPendingEntry(fill, stillPending) : null;
+    return openedId ? { executionId: openedId, pending } : null;
   });
 
 export const handlePendingFill = async (fill: PendingFill): Promise<void> => {
