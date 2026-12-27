@@ -41,6 +41,8 @@ const mockGetPosition = vi.fn().mockResolvedValue(null);
 
 vi.mock('../../binance-futures-client', () => ({
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
+  cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
+  cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../../utils/id', () => ({

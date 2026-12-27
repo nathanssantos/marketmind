@@ -1,4 +1,5 @@
 import type { PositionSide } from '@marketmind/types';
+import { calculateTotalFees } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
@@ -14,7 +15,7 @@ import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
 import { emitPositionClosedToast } from './emit-position-toast';
 import { cancelOpenOrdersPlacedByTheApp } from './app-placed-orders';
-import { storedProtectionOrdersOf } from './cancel-exchange-orders';
+import { cancelStoredProtectionOrders, storedProtectionOrdersOf } from './cancel-exchange-orders';
 
 export async function verifyAlgoFillProcessed(
   ctx: UserStreamContext,
@@ -122,6 +123,8 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
+    void cancelStoredProtectionOrders(apiClient, execution);
+
     await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
@@ -214,6 +217,8 @@ export async function closeResidualPosition(
         '[FuturesUserStream] Binance position is zero but sibling executions remain open - closing all'
       );
 
+      const protectionOrderCancels = Promise.all(otherOpen.map((orphan) => cancelStoredProtectionOrders(apiClient, orphan)));
+
       let actualExitPrice: number | null = null;
       try {
         const firstOrphan = otherOpen[0]!;
@@ -235,6 +240,7 @@ export async function closeResidualPosition(
           const exitPrice = actualExitPrice ?? entryPrice;
           const accumulatedFunding = parseFloat(orphan.accumulatedFunding ?? '0');
           const actualEntryFee = parseFloat(orphan.entryFee ?? '0');
+          const estimatedExitFee = calculateTotalFees(entryPrice * quantity, exitPrice * quantity, { marketType: 'FUTURES' }).exitFee;
 
           const pnlResult = calculatePnl({
             entryPrice,
@@ -244,6 +250,7 @@ export async function closeResidualPosition(
             marketType: 'FUTURES',
             leverage: orphan.leverage ?? 1,
             accumulatedFunding,
+            ...(actualEntryFee > 0 ? { entryFee: actualEntryFee, exitFee: estimatedExitFee } : {}),
           });
           const partialClosePnl = parseFloat(orphan.partialClosePnl ?? '0');
           const pnl = pnlResult.netPnl + partialClosePnl;
@@ -318,6 +325,8 @@ export async function closeResidualPosition(
           );
         }
       }
+
+      await protectionOrderCancels;
       return;
     }
 

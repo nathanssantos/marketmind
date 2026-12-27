@@ -4,10 +4,10 @@ import { and, eq } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { db } from '../db';
 import { tradeExecutions, wallets, type Wallet } from '../db/schema';
-import { calculatePnl } from '@marketmind/utils';
 import { BinanceIpBannedError } from './binance-api-cache';
-import { createBinanceFuturesClient, isPaperWallet, getPositions, closePosition, getAllTradeFeesForPosition } from './binance-futures-client';
+import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
+import { resolveOrphanedExecutionExit } from './orphaned-execution-exit';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { emitPositionClosedEvents } from './wallet-broadcast';
@@ -171,23 +171,12 @@ export class PositionSyncService {
           let actualExitFee = 0;
           const entryPrice = parseFloat(dbPosition.entryPrice);
           const quantity = parseFloat(dbPosition.quantity);
-          const accumulatedFunding = parseFloat(dbPosition.accumulatedFunding ?? '0');
 
           try {
-            const openedAt = dbPosition.openedAt?.getTime() || dbPosition.createdAt?.getTime() || Date.now();
-            // Pass entryOrderId so the fee lookup scopes only to trades
-            // belonging to THIS position's entry order — not every same-
-            // side trade in the multi-hour window. Without this an
-            // orphaned 2h SHORT was summing every unrelated SELL the
-            // user did in that window (other reverses, scalps, manual
-            // entries) and inflating the fees ~2.5×.
-            const realFees = await getAllTradeFeesForPosition(client, dbPosition.symbol, dbPosition.side, openedAt, undefined, dbPosition.entryOrderId, dbPosition.exitOrderId).catch(() => null);
+            ({ exitPrice, pnl, pnlPercent, totalFees, entryFee: actualEntryFee, exitFee: actualExitFee } =
+              await resolveOrphanedExecutionExit(client, dbPosition));
 
-            if (realFees && realFees.exitPrice > 0) {
-              exitPrice = realFees.exitPrice;
-              if (realFees.entryFee > 0) actualEntryFee = realFees.entryFee;
-              if (realFees.exitFee > 0) actualExitFee = realFees.exitFee;
-            } else {
+            if (exitPrice <= 0) {
               // Previous behaviour fell back to the CURRENT mark price as
               // the orphan's exit price. That's catastrophic for stop-loss
               // / take-profit fills: the price spikes briefly to trigger
@@ -206,24 +195,6 @@ export class PositionSyncService {
             }
 
             if (exitPrice > 0) {
-              const leverage = dbPosition.leverage ?? 1;
-
-              const pnlResult = calculatePnl({
-                entryPrice,
-                exitPrice,
-                quantity,
-                side: dbPosition.side,
-                marketType: 'FUTURES',
-                leverage,
-                accumulatedFunding,
-                entryFee: actualEntryFee,
-                exitFee: actualExitFee,
-              });
-              const existingPartialPnl = parseFloat(dbPosition.partialClosePnl ?? '0');
-              pnl = pnlResult.netPnl + existingPartialPnl;
-              pnlPercent = pnlResult.pnlPercent;
-              totalFees = pnlResult.totalFees;
-
               const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
               result.changes.balanceUpdated ||= walletSnapshot !== null;
             }
@@ -418,105 +389,87 @@ export class PositionSyncService {
           marginType: position.marginType || 'ISOLATED',
         });
 
-        const DUST_NOTIONAL_THRESHOLD = 5;
-        const isDust = notionalValue < DUST_NOTIONAL_THRESHOLD;
+        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
 
-        if (isDust) {
-          try {
-            await closePosition(client, symbol, String(position.positionAmt));
-            logger.info(
-              { walletId: wallet.id, symbol, positionAmt, notionalValue: notionalValue.toFixed(4) },
-              '[PositionSync] Auto-closed dust position'
-            );
-          } catch (closeError) {
-            logger.warn(
-              { walletId: wallet.id, symbol, positionAmt, error: serializeError(closeError) },
-              '[PositionSync] Failed to auto-close dust position'
-            );
-          }
-        } else {
-          const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
-
-          // Race guard: dbOpenPositions was read at the start of this
-          // sync. If user-stream's handleManualOrderFill committed an
-          // exec between then and now, our snapshot is stale — re-check
-          // immediately before insert. Without this the Portfolio
-          // briefly summed two open execs (handleManualOrderFill +
-          // position-sync) and showed double exposure for the symbol.
-          const [recentlyInserted] = await db
-            .select({ id: tradeExecutions.id })
-            .from(tradeExecutions)
-            .where(
-              and(
-                eq(tradeExecutions.walletId, wallet.id),
-                eq(tradeExecutions.symbol, symbol),
-                eq(tradeExecutions.side, side),
-                eq(tradeExecutions.status, 'open'),
-                eq(tradeExecutions.marketType, 'FUTURES')
-              )
+        // Race guard: dbOpenPositions was read at the start of this
+        // sync. If user-stream's handleManualOrderFill committed an
+        // exec between then and now, our snapshot is stale — re-check
+        // immediately before insert. Without this the Portfolio
+        // briefly summed two open execs (handleManualOrderFill +
+        // position-sync) and showed double exposure for the symbol.
+        const [recentlyInserted] = await db
+          .select({ id: tradeExecutions.id })
+          .from(tradeExecutions)
+          .where(
+            and(
+              eq(tradeExecutions.walletId, wallet.id),
+              eq(tradeExecutions.symbol, symbol),
+              eq(tradeExecutions.side, side),
+              eq(tradeExecutions.status, 'open'),
+              eq(tradeExecutions.marketType, 'FUTURES')
             )
-            .limit(1);
+          )
+          .limit(1);
 
-          if (recentlyInserted) {
-            logger.info(
-              { walletId: wallet.id, symbol, side, existing: recentlyInserted.id },
-              '[PositionSync] Skipped unknown-position insert — same-side exec was inserted by user-stream concurrently'
-            );
-            continue;
-          }
+        if (recentlyInserted) {
+          logger.info(
+            { walletId: wallet.id, symbol, side, existing: recentlyInserted.id },
+            '[PositionSync] Skipped unknown-position insert — same-side exec was inserted by user-stream concurrently'
+          );
+          continue;
+        }
 
-          const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+        const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-          try {
-            await db.insert(tradeExecutions).values({
-              id: executionId,
-              userId: wallet.userId,
-              walletId: wallet.id,
+        try {
+          await db.insert(tradeExecutions).values({
+            id: executionId,
+            userId: wallet.userId,
+            walletId: wallet.id,
+            symbol,
+            side,
+            entryPrice: entryPrice.toString(),
+            quantity: Math.abs(positionAmt).toFixed(8),
+            openedAt: new Date(),
+            status: 'open',
+            entryOrderType: 'MARKET',
+            marketType: 'FUTURES',
+            leverage: position.leverage || 1,
+            highestPriceSinceEntry: entryPrice.toString(),
+            lowestPriceSinceEntry: entryPrice.toString(),
+            exitSource: 'MANUAL',
+          });
+
+          logger.info(
+            { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },
+            '[PositionSync] Adopted unknown position into DB'
+          );
+
+          const wsService = getWebSocketService();
+          if (wsService) {
+            wsService.emitRiskAlert(wallet.id, {
+              type: 'UNKNOWN_POSITION',
+              level: 'warning',
               symbol,
-              side,
-              entryPrice: entryPrice.toString(),
-              quantity: Math.abs(positionAmt).toFixed(8),
-              openedAt: new Date(),
-              status: 'open',
-              entryOrderType: 'MARKET',
-              marketType: 'FUTURES',
-              leverage: position.leverage || 1,
-              highestPriceSinceEntry: entryPrice.toString(),
-              lowestPriceSinceEntry: entryPrice.toString(),
-              exitSource: 'MANUAL',
+              message: `Unknown position adopted: ${symbol} ${side} ${Math.abs(positionAmt)} qty ($${notionalValue.toFixed(2)}) - now tracked as ${executionId}.`,
+              data: {
+                positionAmt: position.positionAmt,
+                entryPrice: position.entryPrice,
+                unrealizedPnl: position.unrealizedPnl,
+                leverage: position.leverage,
+                marginType: position.marginType,
+                executionId,
+              },
+              timestamp: Date.now(),
             });
-
-            logger.info(
-              { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },
-              '[PositionSync] Adopted unknown position into DB'
-            );
-
-            const wsService = getWebSocketService();
-            if (wsService) {
-              wsService.emitRiskAlert(wallet.id, {
-                type: 'UNKNOWN_POSITION',
-                level: 'warning',
-                symbol,
-                message: `Unknown position adopted: ${symbol} ${side} ${Math.abs(positionAmt)} qty ($${notionalValue.toFixed(2)}) - now tracked as ${executionId}.`,
-                data: {
-                  positionAmt: position.positionAmt,
-                  entryPrice: position.entryPrice,
-                  unrealizedPnl: position.unrealizedPnl,
-                  leverage: position.leverage,
-                  marginType: position.marginType,
-                  executionId,
-                },
-                timestamp: Date.now(),
-              });
-            }
-
-            await processIntentOrderForAdoptedPosition(wallet, symbol, side, positionAmt, executionId);
-          } catch (adoptError) {
-            logger.error(
-              { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },
-              '[PositionSync] Failed to adopt unknown position'
-            );
           }
+
+          await processIntentOrderForAdoptedPosition(wallet, symbol, side, positionAmt, executionId);
+        } catch (adoptError) {
+          logger.error(
+            { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },
+            '[PositionSync] Failed to adopt unknown position'
+          );
         }
       }
     } catch (error) {
