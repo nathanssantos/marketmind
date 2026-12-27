@@ -3,7 +3,13 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
+import {
+  createAuthenticatedUser,
+  createTestAutoTradingConfig,
+  createTestOrder,
+  createTestTradeExecution,
+  createTestWallet,
+} from '../helpers/test-fixtures';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 
 const mockGetPositions = vi.fn();
@@ -83,6 +89,20 @@ const openPositionWithoutProtection = async (wallet: TestWallet, side: PositionS
   return createTestTradeExecution({ userId: wallet.userId, walletId: wallet.id, symbol: SYMBOL, side });
 };
 
+const recordTicketOrderRow = async (wallet: TestWallet, algoId: string) =>
+  createTestOrder({
+    userId: wallet.userId,
+    walletId: wallet.id,
+    orderId: algoId,
+    symbol: SYMBOL,
+    side: 'SELL',
+    type: 'STOP_MARKET',
+    price: ORDER_TRIGGER_PRICE,
+    origQty: ORDER_QUANTITY,
+    executedQty: '0',
+    status: 'NEW',
+  });
+
 const readExecution = async (executionId: string) => {
   const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
   if (!execution) throw new Error(`Execution ${executionId} not found`);
@@ -153,6 +173,33 @@ describe('startup audit linking an exchange order as the protection of a positio
 
       const [created] = await readOpenExecutionsOf(wallet.id);
       expect(created?.side).toBe('LONG');
+      expect(created?.stopLossAlgoId).toBe(stopOnExchange.algoId);
+    });
+
+    it('does not link a reduce-only stop placed from the ticket to the execution it creates', async () => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      letTheExchangeHoldAPosition('LONG');
+      const ticketStop = placeOnExchange({ type: 'STOP_MARKET', side: 'SELL', reduceOnly: true });
+      await recordTicketOrderRow(wallet, ticketStop.algoId);
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const [created] = await readOpenExecutionsOf(wallet.id);
+      expect(created?.side).toBe('LONG');
+      expect(created?.stopLossAlgoId).toBeNull();
+      expect(algoOrderIdsOnExchange()).toEqual([ticketStop.algoId]);
+    });
+
+    it('still links a reduce-only stop that only another wallet has a ticket row for', async () => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      const otherWallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      letTheExchangeHoldAPosition('LONG');
+      const stopOnExchange = placeOnExchange({ type: 'STOP_MARKET', side: 'SELL', reduceOnly: true });
+      await recordTicketOrderRow(otherWallet, stopOnExchange.algoId);
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const [created] = await readOpenExecutionsOf(wallet.id);
       expect(created?.stopLossAlgoId).toBe(stopOnExchange.algoId);
     });
 
