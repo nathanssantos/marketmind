@@ -1526,6 +1526,7 @@
       "short": "VENTE",
       "failed": "Échec de la création de l'ordre",
       "cancelFailed": "Échec de l'annulation",
+      "entryAlreadyTriggered": "Cette entrée s'est déjà déclenchée et ne peut plus être annulée.",
       "cancelSuccess": "Ordre annulé",
       "closeFailed": "Échec de la fermeture",
       "slTpUpdateFailed": "Échec de la mise à jour SL/TP",

@@ -40,7 +40,7 @@ export const payloadTooLarge = (reason: string, cause?: unknown): TRPCError =>
 export const internalServerError = (reason: string, cause?: unknown): TRPCError =>
   new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: reason, cause });
 
-export type Refusal = 'EXCHANGE_KEY_REFUSED';
+export type Refusal = 'EXCHANGE_KEY_REFUSED' | 'ENTRY_ALREADY_TRIGGERED';
 
 class RefusalCause extends Error {
   constructor(readonly refusal: Refusal) {

@@ -591,14 +591,15 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       expect(mockEmitTradeNotification.mock.calls.map(([, notification]) => (notification as { type: string }).type)).toEqual(['POSITION_OPENED']);
     });
 
-    it('cancels what still rests when the open position is cancelled', async () => {
+    it('refuses to cancel the open part and leaves its protection and what still rests in place', async () => {
       const orderId = await placeProtectedLimitOrder();
       await reportFill(orderId, FIRST_PART);
+      const openPart = await onlyOpenExecution();
 
-      await caller.trading.cancelTradeExecution({ id: (await onlyOpenExecution()).id });
+      await expect(caller.trading.cancelTradeExecution({ id: openPart.id })).rejects.toThrow('already triggered');
 
-      expect(fakeFuturesAccount.restingQuantity(orderId)).toBe(0);
-      await report(fakeFuturesAccount.end(orderId, 'CANCELED'));
+      await expectOnePositionProtectedFor(FIRST_PART);
+      expect(fakeFuturesAccount.restingQuantity(orderId)).toBe(SECOND_PART + LAST_PART);
       await expectThePendingRowToHoldWhatRests(orderId);
     });
   });
