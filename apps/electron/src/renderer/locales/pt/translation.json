@@ -1523,6 +1523,7 @@
       "chartClose": {
         "title": "Fechar posição?",
         "description": "{{side}} aberta em {{entry}} · preço atual {{current}}",
+        "allEntries": "Isso fecha as {{count}} entradas abertas em {{symbol}}. Na corretora, elas são uma posição só.",
         "submit": "Fechar posição"
       },
       "chartRemoveSlTp": {

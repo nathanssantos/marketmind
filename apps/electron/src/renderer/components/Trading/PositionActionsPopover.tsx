@@ -1,4 +1,4 @@
-import { Box, Flex, Text, VStack } from '@chakra-ui/react';
+import { Box, Flex, Stack, Text, VStack } from '@chakra-ui/react';
 import { ConfirmationDialog, Popover } from '@renderer/components/ui';
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useToast } from '@renderer/hooks/useToast';
@@ -10,6 +10,8 @@ interface PositionLike {
   id?: string;
   side?: string;
   quantity?: string;
+  entriesToClose?: number;
+  quantityToClose?: string;
 }
 
 interface PositionActionsPopoverProps {
@@ -70,6 +72,12 @@ export const PositionActionsPopover = memo(({
   const isDisabled = !currentPosition;
   const positionSide = currentPosition?.side ? String(currentPosition.side).toUpperCase() : '';
   const positionQty = currentPosition?.quantity ?? '0';
+  const entriesToClose = currentPosition?.entriesToClose ?? 1;
+  const closeDescription = t('futures.closePositionConfirmDescription', {
+    side: positionSide,
+    quantity: currentPosition?.quantityToClose ?? positionQty,
+    symbol,
+  });
 
   const handleReverseClick = useCallback(() => {
     if (isDisabled) return;
@@ -181,11 +189,12 @@ export const PositionActionsPopover = memo(({
         onClose={() => setShowCloseConfirm(false)}
         onConfirm={() => { void handleCloseConfirm(); }}
         title={t('futures.closePositionConfirmTitle')}
-        description={t('futures.closePositionConfirmDescription', {
-          side: positionSide,
-          quantity: positionQty,
-          symbol,
-        })}
+        description={entriesToClose > 1 ? (
+          <Stack gap={2}>
+            <Text fontSize="sm" color="fg.muted">{closeDescription}</Text>
+            <Text fontSize="sm" color="fg.muted">{t('trading.dialogs.chartClose.allEntries', { count: entriesToClose, symbol })}</Text>
+          </Stack>
+        ) : closeDescription}
         confirmLabel={t('futures.closePosition')}
         colorPalette="red"
         isLoading={isClosingPositionAndCancellingOrders}
