@@ -1582,7 +1582,7 @@
       "deleteWallet": {
         "title": "Supprimer {{name}} ?",
         "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange.",
-        "exchangeKeyRefused": "Binance a refusé la clé API de ce portefeuille. Ses positions et ordres ouverts restent sur Binance. Vous devrez les fermer là-bas."
+        "exchangeKeyRefused": "Binance a refusé la clé API de ce portefeuille. Cela arrive aussi quand votre IP a changé ou quand il manque une autorisation à la clé. Si vous le supprimez, ses positions et ordres ouverts restent sur Binance, sans le suivi de l'application. Vous devrez les fermer là-bas."
       },
       "chartClose": {
         "title": "Fermer la position ?",

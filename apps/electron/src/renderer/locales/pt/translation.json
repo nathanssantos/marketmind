@@ -1565,7 +1565,7 @@
       "deleteWallet": {
         "title": "Excluir {{name}}?",
         "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora.",
-        "exchangeKeyRefused": "A Binance recusou a chave de API desta carteira. As posições e ordens abertas continuam na Binance. Você terá que fechá-las por lá."
+        "exchangeKeyRefused": "A Binance recusou a chave de API desta carteira. Isso também acontece quando o seu IP mudou ou quando falta uma permissão na chave. Se você excluir, as posições e ordens abertas continuam na Binance, sem o acompanhamento do app. Você terá que fechá-las por lá."
       },
       "chartClose": {
         "title": "Fechar posição?",
