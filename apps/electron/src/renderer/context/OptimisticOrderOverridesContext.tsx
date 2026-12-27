@@ -36,7 +36,11 @@ interface OptimisticOrderOverridesContextValue {
     patches: OptimisticOverride['patches'],
     previousValues: OptimisticOverride['previousValues'],
   ) => void;
-  clearOptimistic: (id: string, expectedPatches?: OptimisticOverride['patches']) => void;
+  clearOptimistic: (
+    id: string,
+    expectedPatches?: OptimisticOverride['patches'],
+    confirmedPatches?: OptimisticOverride['patches'],
+  ) => void;
   /**
    * Block-list of exchange orderIds that the chart should ignore from
    * `getOpenOrders` / `getOpenAlgoOrders` even if Binance still lists
@@ -97,16 +101,20 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
   );
 
   const clearOptimistic = useCallback<OptimisticOrderOverridesContextValue['clearOptimistic']>(
-    (id, expectedPatches) => {
+    (id, expectedPatches, confirmedPatches) => {
+      const current = optimisticOverridesRef.current.get(id);
       if (expectedPatches) {
-        const current = optimisticOverridesRef.current.get(id);
         if (current) {
           const patchKeys = Object.keys(expectedPatches) as (keyof OptimisticOverride['patches'])[];
           const stillMatches = patchKeys.every((k) => current.patches[k] === expectedPatches[k]);
           if (!stillMatches) return;
         }
       }
-      optimisticOverridesRef.current.delete(id);
+      if (current && confirmedPatches && Object.keys(confirmedPatches).length > 0) {
+        optimisticOverridesRef.current.set(id, { ...current, patches: confirmedPatches });
+      } else {
+        optimisticOverridesRef.current.delete(id);
+      }
       setOverrideVersion((v) => v + 1);
     },
     [],

@@ -109,7 +109,7 @@ export const withRetry = async <T>(
     try {
       return await fn();
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
+      lastError = error instanceof Error ? error : new Error(String(error), { cause: error });
 
       if (attempt > maxRetries) {
         logger.error({
@@ -165,7 +165,7 @@ export const withRetrySafe = async <T>(
   } catch (error) {
     return {
       success: false,
-      lastError: error instanceof Error ? error : new Error(String(error)),
+      lastError: error instanceof Error ? error : new Error(String(error), { cause: error }),
     };
   }
 };

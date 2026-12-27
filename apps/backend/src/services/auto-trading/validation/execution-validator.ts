@@ -12,6 +12,7 @@ import {
 import { applyProfileOverrides } from '../../profile-applicator';
 import { isDirectionAllowed, isSideAllowedOnMarket } from '../../../utils/trading-validation';
 import { cooldownService } from '../../cooldown';
+import type { FiboLevel } from '../../fibonacci-pyramid-evaluator';
 import { pyramidingService } from '../../pyramiding';
 import { riskManagerService } from '../../risk-manager';
 import { walletLockService } from '../../wallet-lock';
@@ -250,7 +251,8 @@ export interface ExecutionChecksResult {
   passed: boolean;
   openPositions: (typeof tradeExecutions.$inferSelect)[];
   sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[];
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string; isAdd: boolean };
+  reachedFiboLevels: FiboLevel[];
   activeWatchersForWallet: number;
   effectiveMaxPositionSize: number;
   release: () => void;
@@ -336,6 +338,8 @@ export const validateExecutionChecks = async (
 
   const sameDirectionPositions = openPositions.filter((pos) => pos.symbol === watcher.symbol && pos.side === setup.direction);
 
+  let reachedFiboLevels: FiboLevel[] = [];
+
   if (sameDirectionPositions.length > 0) {
     if (!config.pyramidingEnabled) {
       logBuffer.addValidationCheck({ name: 'Pyramiding', passed: false, value: `${sameDirectionPositions.length} positions`, reason: 'Pyramiding disabled' });
@@ -359,6 +363,7 @@ export const validateExecutionChecks = async (
 
     logBuffer.addValidationCheck({ name: 'Pyramiding', passed: true, value: `${pyramidEval.currentEntries}/${pyramidEval.maxEntries}`, reason: 'Allowed' });
     logBuffer.log('>', 'Pyramiding opportunity', { currentEntries: pyramidEval.currentEntries, suggestedSize: pyramidEval.suggestedSize, mode: pyramidEval.mode ?? 'static', adxValue: pyramidEval.adxValue ?? null, adjustedScaleFactor: pyramidEval.adjustedScaleFactor ?? null, fiboLevel: pyramidEval.fiboTriggerLevel ?? null });
+    reachedFiboLevels = pyramidEval.fiboReachedLevels ?? [];
   }
 
   const activeWatchersForWallet = getWatcherStatus(watcher.walletId).watchers;
@@ -411,7 +416,8 @@ export const validateExecutionChecks = async (
     passed: true,
     openPositions,
     sameDirectionPositions,
-    dynamicSize,
+    dynamicSize: { ...dynamicSize, isAdd: sameDirectionPositions.length > 0 },
+    reachedFiboLevels,
     activeWatchersForWallet,
     effectiveMaxPositionSize,
     release,

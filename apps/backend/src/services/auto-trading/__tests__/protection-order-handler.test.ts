@@ -591,6 +591,7 @@ describe('ProtectionOrderHandler', () => {
       executionId: 'exec-123',
       setupId: 'setup-456',
       entryOrderId: '789',
+      stopLossRefusal: 'Order refused.' as string | null,
     });
 
     it('should close position and return shouldReturn true on successful compensation', async () => {
@@ -600,11 +601,7 @@ describe('ProtectionOrderHandler', () => {
         avgPrice: 49950,
       });
 
-      const result = await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      const result = await handler.handleFailedProtection(args);
 
       expect(result.shouldReturn).toBe(true);
       expect(mockAutoTradingService.closePosition).toHaveBeenCalledWith(
@@ -620,11 +617,7 @@ describe('ProtectionOrderHandler', () => {
         avgPrice: 50100,
       });
 
-      await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      await handler.handleFailedProtection(args);
 
       expect(mockAutoTradingService.closePosition).toHaveBeenCalledWith(
         args.wallet, 'BTCUSDT', 0.1, 'BUY', 'FUTURES'
@@ -638,11 +631,7 @@ describe('ProtectionOrderHandler', () => {
         avgPrice: 49800,
       });
 
-      await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      await handler.handleFailedProtection(args);
 
       expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
         'w1',
@@ -667,11 +656,7 @@ describe('ProtectionOrderHandler', () => {
         avgPrice: 49900,
       });
 
-      await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      await handler.handleFailedProtection(args);
 
       expect(mockDb.insert).toHaveBeenCalled();
     });
@@ -680,11 +665,7 @@ describe('ProtectionOrderHandler', () => {
       const args = defaultArgs();
       mockAutoTradingService.closePosition.mockResolvedValueOnce(null);
 
-      const result = await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      const result = await handler.handleFailedProtection(args);
 
       expect(result.shouldReturn).toBe(false);
     });
@@ -693,11 +674,7 @@ describe('ProtectionOrderHandler', () => {
       const args = defaultArgs();
       mockAutoTradingService.closePosition.mockResolvedValueOnce(null);
 
-      await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      await handler.handleFailedProtection(args);
 
       expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
         'w1',
@@ -721,11 +698,7 @@ describe('ProtectionOrderHandler', () => {
       const args = defaultArgs();
       mockAutoTradingService.closePosition.mockRejectedValueOnce(new Error('Exchange unavailable'));
 
-      const result = await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      const result = await handler.handleFailedProtection(args);
 
       expect(result.shouldReturn).toBe(false);
     });
@@ -734,11 +707,7 @@ describe('ProtectionOrderHandler', () => {
       const args = defaultArgs();
       mockAutoTradingService.closePosition.mockRejectedValueOnce(new Error('Exchange unavailable'));
 
-      await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      await handler.handleFailedProtection(args);
 
       expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
         'w1',
@@ -750,6 +719,17 @@ describe('ProtectionOrderHandler', () => {
       );
     });
 
+    it.each([
+      ['with the exit price', 49850, { key: 'entryClosedWithoutStop', params: { symbol: 'BTCUSDT', side: 'LONG', exitPrice: '49850', reason: 'Order refused.' } }],
+      ['without a price the exchange did not give', 0, { key: 'entryClosedWithoutStopNoPrice', params: { symbol: 'BTCUSDT', side: 'LONG', reason: 'Order refused.' } }],
+    ])('says that the app closed the position %s', async (_name, avgPrice, translation) => {
+      mockAutoTradingService.closePosition.mockResolvedValueOnce({ orderId: '3006', avgPrice });
+
+      await handler.handleFailedProtection(defaultArgs());
+
+      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith('w1', expect.objectContaining({ level: 'warning', translation }));
+    });
+
     it('should handle undefined effectiveTakeProfit in trade execution record', async () => {
       const args = defaultArgs();
       args.effectiveTakeProfit = undefined;
@@ -758,11 +738,7 @@ describe('ProtectionOrderHandler', () => {
         avgPrice: 49850,
       });
 
-      const result = await handler.handleFailedProtection(
-        args.watcher, args.setup, args.effectiveTakeProfit, args.wallet,
-        args.actualEntryPrice, args.actualQuantity, args.executionId,
-        args.setupId, args.entryOrderId
-      );
+      const result = await handler.handleFailedProtection(args);
 
       expect(result.shouldReturn).toBe(true);
       expect(mockDb.insert).toHaveBeenCalled();

@@ -30,6 +30,11 @@ type PendingEntryOrigin = 'placedByTheApp' | 'adoptedByTheAudit';
 const exchange = createFakeFuturesExchange();
 const api = createFakeFuturesStreamApi({ exchange, symbol: SYMBOL, entryPrice: ENTRY_PRICE, leverage: LEVERAGE });
 
+vi.mock('../../services/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+  createBinanceFuturesClient: () => api.apiClient,
+}));
+
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
   getFuturesClient: () => exchange.client,
@@ -137,7 +142,7 @@ describe('orders left on the symbol after the last open entry of a live futures 
     await handleExitFill(stream, entry.walletId, entry, SYMBOL, EXIT_ORDER_ID, STOP_PRICE, STOP_PRICE, QUANTITY, EXIT_FEE, true, false, false, false, {
       fromOwnProtectionOrder: true,
       lastFilledQuantity: parseFloat(QUANTITY),
-      commissionAsset: 'USDT',
+      commissionAsset: 'USDT', filledAt: Date.now(),
       otherEntriesOnSide: await otherOpenEntriesOf(entry),
     });
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));

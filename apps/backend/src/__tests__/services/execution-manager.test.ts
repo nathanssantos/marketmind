@@ -320,6 +320,17 @@ describe('Execution Manager - Database Operations', () => {
       expect(parseFloat(execution?.stopLoss || '0')).toBe(48000);
     });
 
+    it.each([
+      ['stopLoss', 'stopLossAlgoId', 'stopLossOrderId'],
+      ['takeProfit', 'takeProfitAlgoId', 'takeProfitOrderId'],
+    ] as const)('leaves only the algo id on the %s leg when it links an algo order', async (field, algoIdColumn, orderIdColumn) => {
+      const executionId = await createTestExecution({ [algoIdColumn]: null, [orderIdColumn]: '555' });
+
+      await updateProtectionOrderId(executionId, field, '99999');
+
+      expect(await getExecutionById(executionId)).toMatchObject({ [algoIdColumn]: '99999', [orderIdColumn]: null });
+    });
+
     it('should set algo ID to null', async () => {
       const executionId = await createTestExecution();
 

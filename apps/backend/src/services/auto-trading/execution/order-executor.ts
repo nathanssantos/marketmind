@@ -271,7 +271,8 @@ export class OrderExecutor {
               watcher, setup, effectiveTakeProfit, wallet, checks.dynamicSize,
               executionId, setupId, useLimit, expectedEntryWithSlippage
             );
-          }
+          },
+          checks.reachedFiboLevels
         );
 
         logBuffer.completeSetupValidation('executed', undefined, {

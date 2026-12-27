@@ -1,9 +1,13 @@
+import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrderParams } from '../../exchange';
+import { logger } from '../../services/logger';
+import { appRouter } from '../../trpc/router';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
+import { createAuthenticatedContext } from '../helpers/test-context';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
@@ -14,6 +18,7 @@ const STOP = 95;
 const MOVED_STOP = 97;
 const TARGET = 120;
 const MOVED_TARGET = 125;
+const TARGET_REJECTION = 'Target would immediately trigger.';
 const EXCHANGE_REJECTION = 'Order would immediately trigger.';
 
 type ProtectionType = Extract<FuturesAlgoOrderParams['type'], 'STOP_MARKET' | 'TAKE_PROFIT_MARKET'>;
@@ -59,7 +64,7 @@ const openLivePositionWithStopAndTarget = async () => {
   });
   const moveTo = (levels: { stopLoss: number; takeProfit: number }) => createAuthenticatedCaller(user, session).trading.updateTradeExecutionSLTP({ id: execution.id, ...levels });
   const moveBoth = () => moveTo({ stopLoss: MOVED_STOP, takeProfit: MOVED_TARGET });
-  return { execution, previousStop, previousTarget, moveTo, moveBoth };
+  return { user, session, execution, previousStop, previousTarget, moveTo, moveBoth };
 };
 
 const readExecution = async (id: string) => {
@@ -152,5 +157,52 @@ describe('trading.updateTradeExecutionSLTP moving the stop and the target in one
     expect(openOrders('STOP_MARKET')).toEqual([{ algoId: previousStop.algoId, triggerPrice: String(STOP) }]);
     expect(openOrders('TAKE_PROFIT_MARKET')).toEqual([{ algoId: previousTarget.algoId, triggerPrice: String(TARGET) }]);
     expect(stored).toEqual(execution);
+  });
+
+  const answerToMovingBoth = async ({ user, session, execution }: Awaited<ReturnType<typeof openLivePositionWithStopAndTarget>>) => {
+    const response = await fetchRequestHandler({
+      endpoint: '/trpc',
+      req: new Request('http://localhost/trpc/trading.updateTradeExecutionSLTP', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: execution.id, stopLoss: MOVED_STOP, takeProfit: MOVED_TARGET }),
+      }),
+      router: appRouter,
+      createContext: () => createAuthenticatedContext(user, session),
+    });
+    const { error } = await response.json() as { error: { message: string; data: { protectionUpdate?: unknown } } };
+    return { message: error.message, report: error.data.protectionUpdate };
+  };
+
+  it.each([
+    ['stop', 'STOP_MARKET', { refused: [{ leg: 'stopLoss', reason: EXCHANGE_REJECTION }], changed: [{ leg: 'takeProfit', price: String(MOVED_TARGET) }] }],
+    ['target', 'TAKE_PROFIT_MARKET', { refused: [{ leg: 'takeProfit', reason: EXCHANGE_REJECTION }], changed: [{ leg: 'stopLoss', price: String(MOVED_STOP) }] }],
+  ] as const)('says that only the %s was refused, and the price of the other one', async (_leg, type, report) => {
+    const position = await openLivePositionWithStopAndTarget();
+    exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), type);
+
+    expect(await answerToMovingBoth(position)).toEqual({ message: EXCHANGE_REJECTION, report });
+  });
+
+  it('says why each one was refused, with the message it had, and logs both', async () => {
+    const position = await openLivePositionWithStopAndTarget();
+    const placeAlgoOrder = exchange.client.submitAlgoOrder.bind(exchange.client);
+    vi.spyOn(exchange.client, 'submitAlgoOrder').mockImplementation(async (params) => {
+      if (params.type === 'STOP_MARKET') throw new Error(EXCHANGE_REJECTION);
+      if (params.type === 'TAKE_PROFIT_MARKET') throw new Error(TARGET_REJECTION);
+      return placeAlgoOrder(params);
+    });
+    const logError = vi.spyOn(logger, 'error');
+
+    expect(await answerToMovingBoth(position)).toEqual({
+      message: EXCHANGE_REJECTION,
+      report: {
+        refused: [{ leg: 'stopLoss', reason: EXCHANGE_REJECTION }, { leg: 'takeProfit', reason: TARGET_REJECTION }],
+        changed: [],
+      },
+    });
+    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ leg: 'stopLoss', error: EXCHANGE_REJECTION }), expect.any(String));
+    expect(logError).toHaveBeenCalledWith(expect.objectContaining({ leg: 'takeProfit', error: TARGET_REJECTION }), expect.any(String));
+    vi.restoreAllMocks();
   });
 });
