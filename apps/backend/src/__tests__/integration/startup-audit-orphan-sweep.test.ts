@@ -116,15 +116,8 @@ const createOpenPositionWithLinkedStop = async (userId: string, walletId: string
   return { execution, stopLossAlgoId: stopOrder.algoId };
 };
 
-const placeTicketStop = async (userId: string, walletId: string, exchangeOrder: { reduceOnly: boolean }) => {
-  const ticketOrder = algoOrderBook.placeAlgoOrder({
-    symbol: SYMBOL,
-    side: 'SELL',
-    type: 'STOP_MARKET',
-    triggerPrice: TICKET_STOP_TRIGGER_PRICE,
-    quantity: ORDER_QUANTITY,
-    reduceOnly: exchangeOrder.reduceOnly,
-  });
+const placeTicketStop = async (userId: string, walletId: string) => {
+  const ticketOrder = placeReduceOnlyStopOnExchange(TICKET_STOP_TRIGGER_PRICE);
   await createTestOrder({
     userId,
     walletId,
@@ -208,7 +201,7 @@ describe('startup audit of a wallet that cancels orphan orders', () => {
   it('leaves a reduce-only order placed from the ticket on the exchange when its symbol has an open position', async () => {
     const { user, wallet } = await createWalletThatCancelsOrphans();
     const { stopLossAlgoId } = await createOpenPositionWithLinkedStop(user.id, wallet.id);
-    const ticketAlgoId = await placeTicketStop(user.id, wallet.id, { reduceOnly: true });
+    const ticketAlgoId = await placeTicketStop(user.id, wallet.id);
 
     await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
 
@@ -218,7 +211,7 @@ describe('startup audit of a wallet that cancels orphan orders', () => {
   it('does not link an order placed from the ticket as the stop loss of an open position without protection', async () => {
     const { user, wallet } = await createWalletThatCancelsOrphans();
     const openPosition = await createOpenPositionWithoutProtection(user.id, wallet.id);
-    const ticketAlgoId = await placeTicketStop(user.id, wallet.id, { reduceOnly: false });
+    const ticketAlgoId = await placeTicketStop(user.id, wallet.id);
 
     await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
 
