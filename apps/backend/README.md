@@ -228,6 +228,7 @@ trpc.trading.createPosition.useMutation({
 // Close position
 trpc.trading.closePosition.useMutation({
   id: 'position-id',
+  walletId: 'wallet-id', // optional; a position of another wallet answers not found
   exitPrice: '48000' // optional; a live or testnet wallet closes at market
 })
 ```
@@ -372,6 +373,10 @@ Both `BinanceKlineStreamService` (SPOT) and `BinanceFuturesKlineStreamService` (
 
 - Custom indices (e.g. PolitiFi) don't have a Binance kline stream. The service tracks a per-(symbol, interval) bucket; on every component price tick it patches the open candle (high/low/close), throttles `kline:update` emits to one per 250 ms, and persists a final closed bar via `persistKline` when the bucket boundary rolls.
 - This puts custom symbols on the same `kline:update` contract as Binance symbols — the renderer's `useKlineStream` consumes them with no special path.
+
+### Socket access
+
+A socket needs a valid session cookie, or the connection is refused. The rooms of a wallet or a user admit only their owner. The socket closes when its session ends.
 
 ### Socket events emitted
 
