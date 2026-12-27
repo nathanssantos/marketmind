@@ -23,6 +23,7 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger, serializeError } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { closeTradesOfGonePosition } from '../../services/position-already-closed';
+import { readPositionToClose } from '../../services/trading/position-to-close';
 import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
@@ -284,7 +285,7 @@ export const positionMutationsRouter = router({
         }
 
         const client = createBinanceFuturesClient(wallet);
-        const position = await getPosition(client, input.symbol);
+        const position = await readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) });
 
         if (!position) {
           const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
@@ -736,7 +737,7 @@ export const positionMutationsRouter = router({
         }
 
         const client = createBinanceFuturesClient(wallet);
-        const position = await getPosition(client, input.symbol);
+        const position = await readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) });
 
         if (!position) {
           const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
@@ -753,11 +754,10 @@ export const positionMutationsRouter = router({
           };
         }
 
-        await cancelAllSymbolOrders(client, input.symbol);
-
         const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
         const stepSize = symbolFilters.get(input.symbol)?.stepSize?.toString();
         const result = await closeExchangePosition(client, input.symbol, position.positionAmt, stepSize);
+        await cancelAllSymbolOrders(client, input.symbol);
 
         logger.info({
           walletId: input.walletId,

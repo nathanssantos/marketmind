@@ -1540,6 +1540,7 @@
       "chartClose": {
         "title": "Fermer la position ?",
         "description": "{{side}} ouverte à {{entry}} · prix actuel {{current}}",
+        "allEntries": "Cela ferme les {{count}} entrées ouvertes sur {{symbol}}. Sur l'exchange, elles forment une seule position.",
         "submit": "Fermer la position"
       },
       "chartRemoveSlTp": {

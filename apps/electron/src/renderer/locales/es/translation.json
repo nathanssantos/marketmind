@@ -1551,6 +1551,7 @@
       "chartClose": {
         "title": "¿Cerrar posición?",
         "description": "{{side}} abierta en {{entry}} · precio actual {{current}}",
+        "allEntries": "Esto cierra las {{count}} entradas abiertas en {{symbol}}. En el exchange son una sola posición.",
         "submit": "Cerrar posición"
       },
       "chartRemoveSlTp": {

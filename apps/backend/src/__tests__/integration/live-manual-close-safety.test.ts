@@ -15,6 +15,7 @@ const fakeExchange = vi.hoisted(() => {
   const state = {
     liveFuturesAlgoOrders: new Set<string>(),
     openSpotOrders: new Set<string>(),
+    futuresPositionAmt: '0.01',
     futuresCloseRejection: null as Error | null,
     futuresCloseQuantities: [] as string[],
     futuresCloseOrderId: null as string | null,
@@ -24,6 +25,7 @@ const fakeExchange = vi.hoisted(() => {
   const decimalsOf = (quantity: string): number => quantity.split('.')[1]?.length ?? 0;
 
   const futures = {
+    getPosition: async () => ({ positionAmt: state.futuresPositionAmt, entryPrice: '50000' }),
     submitOrder: vi.fn(async (params: { symbol: string; side: 'BUY' | 'SELL'; quantity: string }) => {
       if (state.futuresCloseRejection) throw state.futuresCloseRejection;
       if (decimalsOf(params.quantity) > QUANTITY_STEP_DECIMALS) {
@@ -138,6 +140,7 @@ describe('manual close of a live position', () => {
     vi.clearAllMocks();
     fakeExchange.state.liveFuturesAlgoOrders.clear();
     fakeExchange.state.openSpotOrders.clear();
+    fakeExchange.state.futuresPositionAmt = '0.01';
     fakeExchange.state.futuresCloseRejection = null;
     fakeExchange.state.futuresCloseQuantities = [];
     fakeExchange.state.futuresCloseOrderId = null;
@@ -149,6 +152,7 @@ describe('manual close of a live position', () => {
     const wallet = await createLiveWallet(user.id);
     const first = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.1' });
     const second = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.2' });
+    fakeExchange.state.futuresPositionAmt = '0.3';
 
     await createAuthenticatedCaller(user, session).trading.closeTradeExecution({ id: first.id });
 

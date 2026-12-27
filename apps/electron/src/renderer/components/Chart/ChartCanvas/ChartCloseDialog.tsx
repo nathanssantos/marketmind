@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { entriesClosedTogether, type ClosingWallet } from '../../Trading/entriesClosedTogether';
 import { parseCloseTarget } from './closeOrderTargetParser';
 
 interface ChartCloseDialogProps {
@@ -14,6 +15,7 @@ interface ChartCloseDialogProps {
   allExecutions: BackendExecution[];
   manager: CanvasManager | null;
   symbol: string;
+  wallet?: ClosingWallet | null;
 }
 
 interface ChartCloseVariant {
@@ -47,6 +49,7 @@ const buildVariant = (
   allExecutions: BackendExecution[],
   manager: CanvasManager | null,
   t: Translate,
+  wallet: ClosingWallet | null | undefined,
 ): ChartCloseVariant | null => {
   if (orderToClose.startsWith('sltp:')) {
     const firstColon = orderToClose.indexOf(':');
@@ -80,6 +83,7 @@ const buildVariant = (
     ? (priceChange / entryPrice) * 100
     : (-priceChange / entryPrice) * 100;
   const isProfit = percentChange >= 0;
+  const entriesToClose = entriesClosedTogether(allExecutions, orderToClose, wallet).length;
 
   return {
     title: t('trading.dialogs.chartClose.title'),
@@ -99,6 +103,11 @@ const buildVariant = (
         >
           {percentChange >= 0 ? '+' : ''}{percentChange.toFixed(2)}%
         </Box>
+        {entriesToClose > 1 && (
+          <Text fontSize="sm" color="fg.muted">
+            {t('trading.dialogs.chartClose.allEntries', { count: entriesToClose, symbol: exec.symbol })}
+          </Text>
+        )}
       </Stack>
     ),
     confirmLabel: t('trading.dialogs.chartClose.submit'),
@@ -112,11 +121,12 @@ export const ChartCloseDialog = ({
   allExecutions,
   manager,
   symbol,
+  wallet,
 }: ChartCloseDialogProps): ReactElement => {
   const { t } = useTranslation();
 
   const isTrailingStopDisable = parseCloseTarget(orderToClose).kind === 'ts-disable';
-  const closeVariant = orderToClose && !isTrailingStopDisable ? buildVariant(orderToClose, allExecutions, manager, t) : null;
+  const closeVariant = orderToClose && !isTrailingStopDisable ? buildVariant(orderToClose, allExecutions, manager, t, wallet) : null;
   const variant = isTrailingStopDisable ? buildTrailingStopDisableVariant(symbol, t) : closeVariant;
 
   return (
