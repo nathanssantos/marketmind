@@ -14,6 +14,7 @@ import {
 
 const exchangeClients = vi.hoisted(() => ({
   futures: {
+    getPosition: async () => ({ positionAmt: '0.01', entryPrice: '50000' }),
     submitOrder: vi.fn(),
     cancelOrder: vi.fn(),
     cancelAlgoOrder: vi.fn(),
