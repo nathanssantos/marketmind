@@ -14,6 +14,7 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { closeTradesOfGonePosition, type TradesClosedFromExchangeExit } from '../../services/position-already-closed';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
+import { closeInFull, type CloseTotals, type FuturesCloseResult } from '../../services/trading/close-in-full';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose } from '../../services/trading/position-to-close';
 import { protectedProcedure, router } from '../../trpc';
@@ -63,6 +64,14 @@ const summarizeExits = (trades: TradesClosedFromExchangeExit['trades']) => {
     exitPrice: (trades[0]?.exit.exitPrice ?? 0).toString(),
   };
 };
+
+const summarizeCloseInParts = ({ exitPrice, grossPnl, fees, margin }: CloseTotals) => ({
+  pnl: (grossPnl - fees).toString(),
+  grossPnl: grossPnl.toString(),
+  fees: fees.toString(),
+  pnlPercent: (margin > 0 ? ((grossPnl - fees) / margin) * 100 : 0).toFixed(2),
+  exitPrice: exitPrice.toString(),
+});
 
 export const executionsRouter = router({
   getTradeExecutions: protectedProcedure
@@ -259,6 +268,19 @@ export const executionsRouter = router({
         openExecutions: await listOpenExecutions(),
       });
 
+      const describeCloseInParts = async ({ outcome, orders: [firstOrder, secondOrder] }: FuturesCloseResult, totals: CloseTotals) => {
+        const gone = outcome === 'REST_ALREADY_GONE' ? await closeGoneTrades(wallet, execution) : null;
+        if (!gone) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
+        return {
+          ...summarizeCloseInParts(totals),
+          exitOrderId: (secondOrder ?? firstOrder).orderId,
+          leverage,
+          marketType: execution.marketType,
+          walletId: execution.walletId,
+          openExecutions: await listOpenExecutions(),
+        };
+      };
+
       const closesTheExchangeSize = isFutures && isLiveBinanceFuturesWallet(wallet);
       const position = closesTheExchangeSize
         ? await readPositionToClose({
@@ -303,14 +325,27 @@ export const executionsRouter = router({
             const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
             const stepSize = symbolFilters.get(execution.symbol)?.stepSize?.toString();
 
-            const order = await client.submitOrder({
+            const submit = (order: { quantity: string; newClientOrderId?: string }) => client.submitOrder({
               symbol: execution.symbol,
               side: orderSide,
               type: 'MARKET',
-              quantity: formatQuantityForBinance(quantityToClose, stepSize),
               reduceOnly: true,
               newOrderRespType: 'RESULT',
+              ...order,
             });
+            const closeResult = position
+              ? await closeInFull({
+                  wallet,
+                  getClient: () => createBinanceFuturesClient(wallet),
+                  symbol: execution.symbol,
+                  position,
+                  stepSize,
+                  readPosition: () => client.getPosition(execution.symbol),
+                  submit,
+                })
+              : null;
+            if (closeResult?.closedInParts) return await describeCloseInParts(closeResult, closeResult.closedInParts);
+            const order = closeResult?.orders[0] ?? await submit({ quantity: formatQuantityForBinance(quantityToClose, stepSize) });
 
             protectionCancellation = cancelProtectionOrders();
             exitOrderId = order.orderId;
