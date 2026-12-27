@@ -446,14 +446,112 @@ describe('exit fill and account report of the same reduction', () => {
     expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'closed', profit: profitOf(0.003, 0.0002) }]);
   });
 
-  it('closes the trade on its own stop when a position as large was opened before the exchange was read', async () => {
+  it('keeps the trade open after its own stop when a position as large is on the exchange and no report tells whose it is', async () => {
     const entry = await openEntry('0.003');
     api.leaveOnExchange('0.003');
 
     await handleOrderUpdate(stream, walletId, fillReport({ filled: '0.003', orderId: Number(entry.stopLossAlgoId) }));
     await settle();
 
-    expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'closed', quantity: 0.003 }]);
+    expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'open', quantity: 0.003 }]);
+    expect(openSizes('STOP_MARKET')).toEqual([0.003]);
+  });
+
+  describe.each([
+    ['by its own stop', (entry: TradeExecution) => Number(entry.stopLossAlgoId)],
+    ['by hand', () => REDUCING_ORDER_ID],
+  ])('full close %s while the exchange still shows the old size', (_origin, orderOf) => {
+    const closeInFull = (entry: TradeExecution): Promise<void> => {
+      api.leaveOnExchange('0.003');
+      return handleOrderUpdate(stream, walletId, fillReport({ filled: '0.003', orderId: orderOf(entry) }));
+    };
+
+    const readsOfThePosition = () => {
+      const read = api.apiClient.getPositionsV3.bind(api.apiClient);
+      return vi.spyOn(api.apiClient, 'getPositionsV3').mockImplementation((params) => read(params));
+    };
+
+    const expectNothingTouched = async (entry: TradeExecution): Promise<void> => {
+      expect(await readEntries()).toEqual([{ id: entry.id, status: 'open', quantity: 0.003, partialProfit: 0, profit: null }]);
+      expect(resizes).toEqual([]);
+      expect(openSizes('STOP_MARKET')).toEqual([0.003]);
+      expect(openSizes('TAKE_PROFIT_MARKET')).toEqual([0.003]);
+    };
+
+    const expectClosedOnce = async (entry: TradeExecution): Promise<void> => {
+      expect(await readEntries()).toEqual([{ id: entry.id, status: 'closed', quantity: 0.003, partialProfit: 0, profit: profitOf(0.003, 0.0001) }]);
+      expect(resizes).toEqual([]);
+    };
+
+    it('closes the trade as soon as the late account report arrives, and touches nothing before', async () => {
+      const entry = await openEntry('0.003');
+      const reads = readsOfThePosition();
+      const handled = closeInFull(entry);
+      await vi.waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(1), REAL_RESIZE_WAIT);
+      await expectNothingTouched(entry);
+
+      await handleAccountUpdate(stream, walletId, accountReport('0', FIRST_FILL_TIME + 1));
+      await handled;
+      await settle();
+
+      await expectClosedOnce(entry);
+    });
+
+    it('closes the trade when a new read shows it gone, without any account report', async () => {
+      const entry = await openEntry('0.003');
+      const reads = readsOfThePosition();
+      const handled = closeInFull(entry);
+      await vi.waitFor(() => expect(reads.mock.calls.length).toBeGreaterThan(5), REAL_RESIZE_WAIT);
+      await expectNothingTouched(entry);
+
+      api.leaveOnExchange('0');
+      await handled;
+      await settle();
+
+      await expectClosedOnce(entry);
+    });
+
+    it('closes the trade on the 10-second check with a new read, when every earlier read was old', async () => {
+      const entry = await openEntry('0.003');
+      await closeInFull(entry);
+      await settle();
+      await expectNothingTouched(entry);
+
+      api.leaveOnExchange('0');
+      api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });
+      await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'STOP_LOSS');
+
+      await expectClosedOnce(entry);
+    });
+
+    it('puts a used stop back only when the 10-second check still finds the position', async () => {
+      const entry = await openEntry('0.003');
+      await exchange.client.cancelAlgoOrder(entry.stopLossAlgoId ?? '');
+      await closeInFull(entry);
+      await settle();
+      expect(resizes).toEqual([]);
+      expect(openSizes('STOP_MARKET')).toEqual([]);
+
+      await stream.verifyAlgoFillProcessed(walletId, entry.id, SYMBOL, 'LONG', FIRST_FILL_TIME, 'STOP_LOSS');
+      await settle();
+
+      expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'open', quantity: 0.003, partialProfit: 0 }]);
+      expect(openSizes('STOP_MARKET')).toEqual([0.003]);
+      expect(openSizes('TAKE_PROFIT_MARKET')).toEqual([0.003]);
+    });
+
+    it('is closed by the next position sync when the reads stay old and no report ever arrives', async () => {
+      const entry = await openEntry('0.003');
+      await closeInFull(entry);
+      await settle();
+      await expectNothingTouched(entry);
+
+      api.leaveOnExchange('0');
+      api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });
+      await syncPositions();
+
+      expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'closed' }]);
+    });
   });
 
   it('sells nothing of a position opened by hand right after the exit', async () => {
