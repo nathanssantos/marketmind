@@ -1815,7 +1815,20 @@
       "button": "Emergency Stop",
       "confirmTitle": "Confirm Emergency Stop",
       "confirmDescription": "This will stop all watchers, cancel all open orders, and close all open positions at market price. This action cannot be undone.",
-      "confirm": "Yes, Stop Everything"
+      "confirm": "Yes, Stop Everything",
+      "unfinishedTitle": "Emergency stop did not finish",
+      "problems": {
+        "automationNotStopped": "Auto-trading could not be fully turned off, so it may open new positions: {{reason}}",
+        "positionNotClosed": "{{symbol}} was not closed: {{reason}}",
+        "positionPartlyClosed": "Only {{executed}} of {{quantity}} {{symbol}} was closed. The rest is still open on the exchange.",
+        "closeNotConfirmed": "The close of {{symbol}} could not be confirmed. Check it on the exchange.",
+        "orderNotCancelled": "{{symbol}}: an open order could not be cancelled: {{reason}}",
+        "ordersNotReadable": "The open orders could not be read, so some may still be on the exchange: {{reason}}",
+        "positionsNotReadable": "The positions could not be read at the end, so one may still be open on the exchange: {{reason}}",
+        "exitPriceNotFound": "{{symbol}}: the position is no longer on the exchange, but its exit price was not found. The trade stays open in the app until the next sync.",
+        "entryStillInProgress": "{{symbol}}: an automatic entry was still in progress when the stop ended, so it may still open a position. Check this symbol on the exchange.",
+        "entryOutcomeUnknown": "{{symbol}}: an entry was cancelled, but the app could not confirm whether part of it executed. Check this symbol on the exchange."
+      }
     },
     "dynamicSelection": {
       "title": "Dynamic Symbol Selection",

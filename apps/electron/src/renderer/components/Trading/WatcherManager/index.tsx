@@ -16,6 +16,7 @@ import { DynamicSelectionSection } from './DynamicSelectionSection';
 import { EmergencyStopSection } from './EmergencyStopSection';
 import { EntrySettingsSection } from './EntrySettingsSection';
 import { FiltersSection } from './FiltersSection';
+import { useEmergencyStop } from './hooks/useEmergencyStop';
 import { useWatcherConfig } from './hooks/useWatcherConfig';
 import { useWatcherState } from './hooks/useWatcherState';
 import { LeverageSettingsSection } from './LeverageSettingsSection';
@@ -162,10 +163,7 @@ export const WatcherManager = () => {
     await stopAllWatchers();
   };
 
-  const handleEmergencyStop = async () => {
-    await emergencyStop();
-    setShowEmergencyConfirm(false);
-  };
+  const handleEmergencyStop = useEmergencyStop({ walletId, emergencyStop, onFinished: () => setShowEmergencyConfirm(false) });
 
   if (!walletId) {
     return <EmptyState size="sm" title={t('tradingProfiles.noWallet')} />;
