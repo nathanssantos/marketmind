@@ -91,6 +91,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing on the chart** — the TS line sits at the real activation price and stays after trailing starts. Its X asks before it turns trailing off.
 - **Trailing in the ticket** turns on with one switch.
 - **The orders list** offers Cancel only for an order that still waits on the exchange. An open trade shows Close only.
+- **Close in the orders list** works for a trade opened by hand. Before, it did nothing and gave no notice. It now asks first, with the same content as the close on the chart, for every trade.
+- **The orders dialog** can cancel and close. Both actions were on the screen and did nothing.
+- **Close on a paper trade** uses the last price. The cards view used the entry price, so the result was zero. With no known price, the close is refused with the reason.
 - **Custom symbols** open on spot, so their chart updates live.
 - **Lists inside dialogs** open above the dialog, fit the window and work with the keyboard.
 - **Enter** always answers the question on screen.

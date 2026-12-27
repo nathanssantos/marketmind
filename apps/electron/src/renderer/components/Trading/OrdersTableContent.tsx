@@ -4,13 +4,13 @@ import type { MarketType, Order, WalletCurrency } from '@marketmind/types';
 import { Badge, CryptoIcon, IconButton, TooltipWrapper } from '@renderer/components/ui';
 import { usePricesForSymbols } from '@renderer/store/priceStore';
 import { useUIStore } from '@renderer/store/uiStore';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuBot, LuX } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
-import { formatDate, formatPrice, getStatusColor, getStatusTranslationKey, restsOnTheExchange } from './orderHelpers';
+import { formatDate, formatPrice, getStatusColor, getStatusTranslationKey, isOpenTrade, restsOnTheExchange } from './orderHelpers';
 import { StrategyInfoPopover } from './StrategyInfoPopover';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from './TradingTable';
 
@@ -18,7 +18,7 @@ export interface OrdersTableContentProps {
   orders: Order[];
   currency: WalletCurrency;
   onCancel: (id: string) => void;
-  onClose: (id: string, price: number) => void;
+  onClose: (id: string) => void;
   onNavigateToSymbol?: (symbol: string, marketType?: MarketType) => void;
 }
 
@@ -105,7 +105,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
     <TradingTable columns={columns} minW="1400px" sortKey={sortKey} sortDirection={sortDirection} onSort={handleSort}>
       {sortedOrders.map((order) => {
         const canCancel = restsOnTheExchange(order);
-        const canClose = isOrderActive(order);
+        const canClose = isOpenTrade(order);
         const pnl = order.pnl ? parseFloat(order.pnl) : undefined;
         const pnlPercent = order.pnlPercent ? parseFloat(order.pnlPercent) : undefined;
         const centralPrice = centralizedPrices[order.symbol];
@@ -239,7 +239,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
                         {canClose && (
                           <MenuItem
                             value="close"
-                            onClick={() => onClose(getOrderId(order), currentPrice ?? getOrderPrice(order))}
+                            onClick={() => onClose(getOrderId(order))}
                             px={3}
                             py={2}
                             _hover={{ bg: 'bg.muted' }}
