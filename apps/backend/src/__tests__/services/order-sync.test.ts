@@ -258,8 +258,8 @@ describe('OrderSyncService', () => {
     });
     mockCancelProtectionOrder.mockResolvedValue(true);
     mockGetSymbolFilters.mockResolvedValue(new Map());
-    mockSyncProtectionOrderIdFromExchange.mockResolvedValue(undefined);
-    mockClearProtectionOrderIds.mockResolvedValue(undefined);
+    mockSyncProtectionOrderIdFromExchange.mockResolvedValue(true);
+    mockClearProtectionOrderIds.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -749,7 +749,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'stopLoss',
         '150',
-        44500
+        44500,
+        { stopLoss: '100' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.field).toBe('stopLoss');
@@ -779,7 +780,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'takeProfit',
         '250',
-        56000
+        56000,
+        { takeProfit: '200' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.field).toBe('takeProfit');
@@ -798,7 +800,7 @@ describe('OrderSyncService', () => {
       await service.start({ autoFixMismatches: true });
       const results = await service.syncAllWallets();
 
-      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'stopLoss');
+      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'stopLoss', { stopLoss: '100' });
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.newAlgoId).toBe('');
     });
@@ -816,7 +818,7 @@ describe('OrderSyncService', () => {
       await service.start({ autoFixMismatches: true });
       const results = await service.syncAllWallets();
 
-      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'takeProfit');
+      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'takeProfit', { takeProfit: '200' });
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.newAlgoId).toBe('');
     });
@@ -841,7 +843,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'stopLoss',
         '100',
-        44000
+        44000,
+        { stopLoss: '100' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
     });
@@ -870,7 +873,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'takeProfit',
         '200',
-        56000
+        56000,
+        { takeProfit: '200' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
     });
@@ -1062,7 +1066,7 @@ describe('OrderSyncService', () => {
       mockCreateBinanceFuturesClient.mockReturnValue({});
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
-      mockClearProtectionOrderIds.mockResolvedValue(undefined);
+      mockClearProtectionOrderIds.mockResolvedValue(true);
 
       await service.syncAllWallets();
 
@@ -1096,7 +1100,7 @@ describe('OrderSyncService', () => {
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
       mockCancelProtectionOrder.mockResolvedValue(true);
-      mockClearProtectionOrderIds.mockResolvedValue(undefined);
+      mockClearProtectionOrderIds.mockResolvedValue(true);
 
       await service.syncAllWallets();
 
