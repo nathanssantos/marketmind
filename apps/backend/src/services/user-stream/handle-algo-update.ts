@@ -8,6 +8,7 @@ import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
+import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 
 const storeEntryFillDetailsFromExchange = async (
@@ -196,16 +197,31 @@ export async function handleAlgoOrderUpdate(
         .limit(1);
 
       if (existingOpen) {
-        await ctx.withPyramidLock(walletId, symbol, async () => {
-          await db.delete(tradeExecutions).where(eq(tradeExecutions.id, pendingEntryExecution.id));
+        const removedPendingAdd = await ctx.withPyramidLock(walletId, symbol, async () => {
+          const removedRows = await db
+            .delete(tradeExecutions)
+            .where(eq(tradeExecutions.id, pendingEntryExecution.id))
+            .returning({ id: tradeExecutions.id });
           await ctx.syncPositionFromExchange(walletId, symbol, existingOpen.id, 'Synced after algo pyramid trigger');
           const wsService = getWebSocketService();
           if (wsService) {
             const [updated] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingOpen.id)).limit(1);
             if (updated) wsService.emitPositionUpdate(walletId, updated);
           }
+          return removedRows.length > 0;
         });
         ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
+        if (!removedPendingAdd) return;
+        await applyTicketProtectionOfFilledAdd({
+          ctx,
+          walletId,
+          positionId: existingOpen.id,
+          userId: pendingEntryExecution.userId,
+          symbol,
+          side: pendingEntryExecution.side,
+          addOrderId: String(algoId),
+          addedQuantity: parseFloat(pendingEntryExecution.quantity),
+        });
         return;
       }
 

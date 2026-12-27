@@ -75,7 +75,7 @@ export const aggTrades = pgTable('agg_trades', {
 }));
 
 export const priceCache = pgTable('price_cache', {
-  symbol: varchar({ length: 20 }).primaryKey(),
+  symbol: varchar({ length: 32 }).primaryKey(),
   price: numeric({ precision: 20, scale: 8 }).notNull(),
   timestamp: timestamp({ mode: 'date' }).notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),

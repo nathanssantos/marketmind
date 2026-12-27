@@ -7,13 +7,14 @@ import { tradeExecutions } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import { BinanceIpBannedError, binanceApiCache } from '../binance-api-cache';
 import { logger } from '../logger';
-import { trailingStopService } from '../trailing-stop';
+import { runTrailingStopPass } from '../trailing-stop-pass';
 import { getWebSocketService } from '../websocket';
 import { opportunityCostManagerService } from '../opportunity-cost-manager';
 import { checkLiquidationRisk } from './liquidation-checks';
 import { checkPendingOrders } from './pending-orders';
 import { checkPaperPendingOrders } from '../trading/paper-order-engine';
 import { getCurrentPrice, updatePrice, invalidatePriceCache } from './price-service';
+import type { MarketPrice, MarketSymbol } from './price-service';
 import { executeExit } from './exit-execution';
 import type { PositionCheckResult } from './types';
 
@@ -91,7 +92,7 @@ export class PositionMonitorService {
         void (async () => {
           try {
             if (binanceApiCache.isBanned()) { scheduleNext(); return; }
-            const trailingUpdates = await trailingStopService.updateTrailingStops();
+            const trailingUpdates = await runTrailingStopPass();
             if (trailingUpdates.length > 0) {
               logger.info({ updateCount: trailingUpdates.length }, 'Trailing stops updated');
             }
@@ -258,12 +259,12 @@ export class PositionMonitorService {
     return getCurrentPrice(symbol, marketType);
   }
 
-  async updatePrice(symbol: string, price: number): Promise<void> {
-    return updatePrice(symbol, price);
+  async updatePrice(marketPrice: MarketPrice): Promise<void> {
+    return updatePrice(marketPrice);
   }
 
-  async invalidatePriceCache(symbol?: string): Promise<void> {
-    return invalidatePriceCache(symbol);
+  async invalidatePriceCache(marketSymbol?: MarketSymbol): Promise<void> {
+    return invalidatePriceCache(marketSymbol);
   }
 
   async checkPositionByPrice(
