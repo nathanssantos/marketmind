@@ -426,6 +426,63 @@ describe('position sync of several open entries on one side', () => {
       expect(await readEntries()).toEqual([open(entry, parseFloat(positionAmt), 104)]);
     });
 
+    it.each([
+      ['more', '0.005', true],
+      ['less', '0.001', false],
+    ])('gives its stop and target the size of the position when the exchange holds %s', async (_difference, positionAmt, sizeIncreased) => {
+      const entry = await openEntry('0.002');
+      letTheExchangeHold({ positionAmt });
+
+      await syncPositions();
+
+      expect(openSizes('STOP_MARKET')).toEqual([parseFloat(positionAmt)]);
+      expect(openSizes('TAKE_PROFIT_MARKET')).toEqual([parseFloat(positionAmt)]);
+      expect(vi.mocked(stream.scheduleDebouncedSlTpUpdate).mock.calls).toEqual([[entry.id, walletId, SYMBOL, { sizeIncreased }]]);
+    });
+
+    it.each([
+      ['stop', { takeProfit: null, takeProfitAlgoId: null }, [0.005], []],
+      ['target', { stopLoss: null, stopLossAlgoId: null }, [], [0.005]],
+    ])('resizes the %s of an entry that has only that', async (_leg, columns, stops, targets) => {
+      const entry = await openEntry('0.002');
+      const removedAlgoId = 'stopLoss' in columns ? entry.stopLossAlgoId : entry.takeProfitAlgoId;
+      await exchange.client.cancelAlgoOrder(removedAlgoId!);
+      await getTestDatabase().update(tradeExecutions).set(columns).where(eq(tradeExecutions.id, entry.id));
+      letTheExchangeHold({ positionAmt: '0.005' });
+
+      await syncPositions();
+
+      expect(openSizes('STOP_MARKET')).toEqual(stops);
+      expect(openSizes('TAKE_PROFIT_MARKET')).toEqual(targets);
+    });
+
+    it('places nothing for a resized entry without a stop and a target', async () => {
+      const entry = await openEntry('0.002', { isProtected: false });
+      letTheExchangeHold({ positionAmt: '0.005' });
+
+      await syncPositions();
+
+      expect(await readEntries()).toEqual([open(entry, 0.005)]);
+      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['entry price', { entryPrice: '104' }],
+      ['leverage', { leverage: 1 }],
+      ['liquidation price', { liquidationPrice: null }],
+    ])('leaves the stop and the target alone when only the %s changed', async (_column, columns) => {
+      const entry = await openEntry('0.002');
+      await getTestDatabase().update(tradeExecutions).set(columns).where(eq(tradeExecutions.id, entry.id));
+      letTheExchangeHold({ positionAmt: '0.002' });
+
+      await syncPositions();
+
+      const [row] = await readRows();
+      expect([parseFloat(row!.entryPrice), row!.leverage, parseFloat(row!.liquidationPrice!)]).toEqual([100, 5, 41]);
+      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+      expect(exchange.openAlgoOrders('STOP_MARKET').map(({ algoId }) => algoId)).toEqual([entry.stopLossAlgoId]);
+    });
+
     it('leaves a difference seconds old to the user stream, and still takes the leverage', async () => {
       const entry = await openEntry('0.002');
       await getTestDatabase().update(tradeExecutions).set({ leverage: 1 }).where(eq(tradeExecutions.id, entry.id));

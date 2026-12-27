@@ -2,6 +2,8 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useBackendCustomSymbols } from '../hooks/useBackendCustomSymbols';
+import { useBackendKlines } from '../hooks/useBackendKlines';
 import { SymbolSelector } from './SymbolSelector';
 
 vi.mock('../hooks/useActiveWallet', () => ({
@@ -100,6 +102,47 @@ describe('SymbolSelector', () => {
       </ChakraProvider>
     );
   };
+
+  it('opens a custom symbol from the list on spot, the market of its live candles', async () => {
+    const backend = vi.mocked(useBackendCustomSymbols)();
+    vi.mocked(useBackendCustomSymbols).mockReturnValue({
+      ...backend,
+      customSymbols: { ...backend.customSymbols, data: [{ id: 1, symbol: 'POLITIFI', name: 'PolitiFi Index' }] },
+    } as never);
+    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} />);
+
+    await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
+    await user.click(await screen.findByText('PolitiFi Index'));
+
+    expect(mockOnChange).toHaveBeenCalledWith('POLITIFI', 'SPOT', 'CRYPTO');
+    vi.mocked(useBackendCustomSymbols).mockReturnValue(backend);
+  });
+
+  it('opens a searched custom symbol on spot and a searched real symbol on the chosen market', async () => {
+    const backend = vi.mocked(useBackendKlines)();
+    vi.mocked(useBackendKlines).mockReturnValue({
+      ...backend,
+      useSearchSymbols: vi.fn(() => ({
+        data: [
+          { symbol: 'POLITIFI', displayName: 'PolitiFi Index', baseAsset: 'POLITIFI', quoteAsset: 'INDEX', isCustom: true },
+          { symbol: 'POLUSDT', displayName: 'POL/USDT', baseAsset: 'POL', quoteAsset: 'USDT' },
+        ],
+        isLoading: false,
+      })),
+    } as never);
+    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} />);
+    const search = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
+      await user.type(await screen.findByPlaceholderText('symbolSelector.searchPlaceholder'), 'POL');
+      await user.click(await screen.findByText(name));
+    };
+
+    await search('PolitiFi Index FUTURES');
+    await search('POL/USDT FUTURES');
+
+    expect(mockOnChange.mock.calls).toEqual([['POLITIFI', 'SPOT', 'CRYPTO'], ['POLUSDT', 'FUTURES', 'CRYPTO']]);
+    vi.mocked(useBackendKlines).mockReturnValue(backend);
+  });
 
   it('should render symbol selector button', () => {
     renderWithChakra(

@@ -5,6 +5,7 @@ import { serializeError } from '../../../utils/errors';
 import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
 import { feeInQuoteAsset } from '../../commission-in-quote-asset';
+import { isWalletActive } from '../../database/walletQueries';
 import { protectionOrderHandler } from './protection-order-handler';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
@@ -141,6 +142,11 @@ export const executeLiveOrder = async (
         adjustedQuantity,
         leverage: configLeverageForQty,
       });
+    }
+
+    if (!(await isWalletActive(watcher.walletId))) {
+      log('! Wallet is inactive, entry skipped', { walletId: watcher.walletId, symbol: watcher.symbol });
+      return null;
     }
 
     const orderResult = await autoTradingService.executeBinanceOrder(

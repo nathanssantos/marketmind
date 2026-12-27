@@ -8,6 +8,7 @@ import {
   wallets,
 } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
+import { isWalletActive } from '../../database/walletQueries';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { type FilterValidatorDeps, FilterValidator } from '../validation/filter-validator';
@@ -222,6 +223,11 @@ export class OrderExecutor {
         return;
       }
 
+      if (!wallet.isActive) {
+        logBuffer.warn('!', 'Wallet is inactive, entry skipped');
+        return;
+      }
+
       const isLiveExecution = wallet.walletType === 'live' || wallet.walletType === 'testnet';
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
 
@@ -246,10 +252,13 @@ export class OrderExecutor {
             watcher, setup, effectiveTakeProfit, wallet, config, checks.dynamicSize,
             executionId, setupId, orderType, useLimit
           ),
-          (executionId, setupId) => executePaperOrder(
-            watcher, setup, effectiveTakeProfit, wallet, checks.dynamicSize,
-            executionId, setupId, useLimit, expectedEntryWithSlippage
-          )
+          async (executionId, setupId) => {
+            if (!(await isWalletActive(watcher.walletId))) return null;
+            return executePaperOrder(
+              watcher, setup, effectiveTakeProfit, wallet, checks.dynamicSize,
+              executionId, setupId, useLimit, expectedEntryWithSlippage
+            );
+          }
         );
 
         logBuffer.completeSetupValidation('executed', undefined, {

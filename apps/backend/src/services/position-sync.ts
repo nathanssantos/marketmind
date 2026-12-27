@@ -78,6 +78,13 @@ const cancelProtectionOfClosedEntry = async (wallet: Wallet, entry: TradeExecuti
   }
 };
 
+const scheduleProtectionResize = async (resizedRow: TradeExecution, oldQuantity: number): Promise<void> => {
+  const { id, walletId, symbol, quantity, stopLoss, takeProfit } = resizedRow;
+  if (!stopLoss && !takeProfit) return;
+  const { binanceFuturesUserStreamService } = await import('./binance-futures-user-stream');
+  binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(id, walletId, symbol, { sizeIncreased: parseFloat(quantity) > oldQuantity });
+};
+
 const liquidationPriceMoved = (stored: string | null, reported: string | undefined): reported is string => {
   const reportedPrice = parseFloat(reported ?? '');
   if (!Number.isFinite(reportedPrice)) return false;
@@ -337,9 +344,7 @@ export class PositionSyncService {
     }
 
     getWebSocketService()?.emitPositionUpdate(wallet.id, resizedRow);
-    if (!resizedRow.stopLoss && !resizedRow.takeProfit) return;
-    const { binanceFuturesUserStreamService } = await import('./binance-futures-user-stream');
-    binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(entry.id, wallet.id, symbol, { sizeIncreased: quantity > oldQuantity });
+    await scheduleProtectionResize(resizedRow, oldQuantity);
   }
 
   private async refreshLeverageAndLiquidation({ wallet, entry, position, result }: {
@@ -555,6 +560,7 @@ export class PositionSyncService {
             // line and Portfolio panel update without waiting for the
             // next tRPC poll.
             getWebSocketService()?.emitPositionUpdate(wallet.id, corrected);
+            if (qtyChanged) await scheduleProtectionResize(corrected, dbQty);
           } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
             await refreshStoredLiquidationPrice(dbPosition, exchangeLiqPrice);
           }

@@ -28,6 +28,7 @@ interface SymbolInfo {
   displayName: string;
   baseAsset: string;
   quoteAsset: string;
+  isCustom?: boolean;
 }
 
 const POPULAR_SPOT_SYMBOLS: SymbolInfo[] = [
@@ -247,7 +248,7 @@ export function SymbolSelector({
       cursor="pointer"
       bg={value === symbol.symbol ? 'bg.muted' : 'transparent'}
       _hover={{ bg: 'bg.muted' }}
-      onClick={() => handleSelect(symbol.symbol)}
+      onClick={() => handleSelect(symbol.symbol, symbol.isCustom ? { marketType: 'SPOT' } : undefined)}
       borderBottomWidth="1px"
       borderColor="border"
     >
@@ -453,13 +454,7 @@ export function SymbolSelector({
                       cursor="pointer"
                       bg={value === cs.symbol ? 'bg.muted' : 'transparent'}
                       _hover={{ bg: 'bg.muted' }}
-                      // Custom symbols are computed from constituent klines
-                      // server-side regardless of which marketType is passed
-                      // — the value is metadata only. FUTURES is the more
-                      // common default for trading; the backend resolves
-                      // the symbol via customSymbolService.ensureKlinesBackfilled
-                      // before any direct Binance call would happen.
-                      onClick={() => handleSelect(cs.symbol, { marketType: 'FUTURES', assetClass: 'CRYPTO' })}
+                      onClick={() => handleSelect(cs.symbol, { marketType: 'SPOT', assetClass: 'CRYPTO' })}
                       borderBottomWidth="1px"
                       borderColor="border"
                     >
