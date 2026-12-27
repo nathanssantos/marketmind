@@ -7,9 +7,8 @@ import { db } from '../../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { formatQuantityForBinance, roundToDecimals } from '../../utils/formatters';
 import { internalServerError } from '../../utils/trpc-errors';
-import { guardBinanceCall } from '../binance-api-cache';
-import { toFuturesOrder } from '../binance-futures-orders';
-import { isOrderNotFound, isReduceOnlyRejected } from '../binance-errors';
+import { findFuturesOrderByClientId } from '../binance-futures-orders';
+import { isReduceOnlyRejected } from '../binance-errors';
 import { convertStoredEntryFee, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
 import { logger, serializeError } from '../logger';
 import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification } from '../user-stream/emit-position-toast';
@@ -115,22 +114,12 @@ const bookPartialFill = async ({ close, quantityHeld, order }: PartialFill): Pro
   return reducedEntries;
 };
 
-const findByClientId = async ({ getClient, symbol }: FuturesClose, clientOrderId: string): Promise<FuturesOrder | null> => {
-  try {
-    const found = await guardBinanceCall(() => getClient().getOrder({ symbol, origClientOrderId: clientOrderId }));
-    return toFuturesOrder(found);
-  } catch (error) {
-    if (isOrderNotFound(error)) return null;
-    throw error;
-  }
-};
-
 const submitAndReadFinal = async (close: FuturesClose, quantity: string): Promise<FuturesOrder | null> => {
   const clientOrderId = generateFuturesClientOrderId();
   const order = await submitRecoveringUnknownOutcome({
     clientOrderId,
     submit: () => close.submit({ quantity, newClientOrderId: clientOrderId }),
-    findSubmitted: () => findByClientId(close, clientOrderId),
+    findSubmitted: async () => findFuturesOrderByClientId(close.getClient(), { symbol: close.symbol, clientOrderId }),
   });
   return readFinalOrder({ getClient: close.getClient, symbol: close.symbol, order });
 };

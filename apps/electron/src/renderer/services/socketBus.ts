@@ -32,10 +32,13 @@ const RAF_BATCHED_EVENTS: ReadonlySet<ServerEvent> = new Set<ServerEvent>([
   'scalpingMetrics:update',
 ]);
 
+const RETRY_AFTER_REFUSAL_MS = 30_000;
+
 type AnyHandler = (...args: unknown[]) => void;
 
 class SocketBus {
   private socket: Socket<ServerToClientEvents, ClientToServerEvents> | null = null;
+  private retryAfterRefusal: ReturnType<typeof setTimeout> | null = null;
   private rooms = new Map<string, RoomEntry>();
   private listeners = new Map<ServerEvent, Set<AnyHandler>>();
   private installedDispatchers = new Set<ServerEvent>();
@@ -63,19 +66,36 @@ class SocketBus {
     });
 
     this.socket.on('connect', () => {
+      this.cancelRetryAfterRefusal();
       useConnectionStore.getState().setWsConnected(true);
       for (const entry of this.rooms.values()) entry.resubscribe();
     });
-    this.socket.on('disconnect', () => useConnectionStore.getState().setWsConnected(false));
-    this.socket.on('connect_error', () => useConnectionStore.getState().setWsConnected(false));
+    this.socket.on('disconnect', () => this.handleConnectionLost());
+    this.socket.on('connect_error', () => this.handleConnectionLost());
     exposeSocketForE2E(this.socket);
     return this.socket;
   }
 
+  private handleConnectionLost(): void {
+    useConnectionStore.getState().setWsConnected(false);
+    if (!this.socket || this.socket.active || this.retryAfterRefusal) return;
+    this.retryAfterRefusal = setTimeout(() => {
+      this.retryAfterRefusal = null;
+      this.socket?.connect();
+    }, RETRY_AFTER_REFUSAL_MS);
+  }
+
+  private cancelRetryAfterRefusal(): void {
+    if (this.retryAfterRefusal) clearTimeout(this.retryAfterRefusal);
+    this.retryAfterRefusal = null;
+  }
+
   private maybeTeardown(): void {
     if (this.socket && this.rooms.size === 0 && this.listeners.size === 0) {
-      this.socket.disconnect();
+      this.cancelRetryAfterRefusal();
+      const { socket } = this;
       this.socket = null;
+      socket.disconnect();
       this.installedDispatchers.clear();
       useConnectionStore.getState().setWsConnected(false);
       exposeSocketForE2E(null);

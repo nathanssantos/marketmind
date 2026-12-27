@@ -1,10 +1,11 @@
 import type { NoticeTranslation, PositionSide } from '@marketmind/types';
-import { and, eq, gte, or } from 'drizzle-orm';
+import { and, eq, gte, or, type SQL } from 'drizzle-orm';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import type { ProtectionOrderField } from '../execution-manager';
 import { logger, serializeError } from '../logger';
+import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 
 export const REFUSED_LEG_RECHECK_MS = 5000;
@@ -85,6 +86,32 @@ const isLegStillMissing = async ({ execution, field, orderId }: RefusedLeg): Pro
   return heldOrderIds.every((held) => !held || held === orderId);
 };
 
+const isHeldBy = (field: ProtectionOrderField, orderId: string): SQL | undefined =>
+  field === 'stopLoss'
+    ? or(eq(tradeExecutions.stopLossAlgoId, orderId), eq(tradeExecutions.stopLossOrderId, orderId))
+    : or(eq(tradeExecutions.takeProfitAlgoId, orderId), eq(tradeExecutions.takeProfitOrderId, orderId));
+
+const clearRefusedLeg = async ({ walletId, execution: { id, symbol }, field, orderId }: RefusedLeg): Promise<void> => {
+  try {
+    const [cleared] = await db
+      .update(tradeExecutions)
+      .set({
+        ...(field === 'stopLoss'
+          ? { stopLoss: null, stopLossAlgoId: null, stopLossOrderId: null }
+          : { takeProfit: null, takeProfitAlgoId: null, takeProfitOrderId: null }),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.status, 'open'), isHeldBy(field, orderId)))
+      .returning();
+    if (!cleared) return;
+    binancePriceStreamService.invalidateExecutionCache(symbol);
+    getWebSocketService()?.emitPositionUpdate(walletId, cleared);
+    logger.warn({ executionId: id, symbol, orderId, field }, '[FuturesUserStream] Refused protection order removed from the trade');
+  } catch (error) {
+    logger.error({ executionId: id, symbol, orderId, field, error: serializeError(error) }, '[FuturesUserStream] Could not remove a refused protection order from the trade');
+  }
+};
+
 const announceIfStillMissing = async (refusal: RefusedLeg): Promise<void> => {
   const { walletId, execution, field, orderId, reason } = refusal;
   const { id, symbol, side } = execution;
@@ -110,6 +137,11 @@ const announceIfStillMissing = async (refusal: RefusedLeg): Promise<void> => {
   });
 };
 
+const settleRefusedLeg = async (refusal: RefusedLeg): Promise<void> => {
+  await clearRefusedLeg(refusal);
+  await announceIfStillMissing(refusal);
+};
+
 export const announceRefusedLeg = (refusal: RefusedLeg): void => {
   const cause = `${refusal.execution.id}:${refusal.field}`;
   const waiting = refusalsWaitingForRecheck.get(cause);
@@ -119,7 +151,7 @@ export const announceRefusedLeg = (refusal: RefusedLeg): void => {
   setTimeout(() => {
     const settled = refusalsWaitingForRecheck.get(cause);
     refusalsWaitingForRecheck.delete(cause);
-    if (settled) void announceIfStillMissing(settled);
+    if (settled) void settleRefusedLeg(settled);
   }, REFUSED_LEG_RECHECK_MS);
 };
 

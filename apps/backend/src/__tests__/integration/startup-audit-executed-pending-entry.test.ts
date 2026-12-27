@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { generateNewOrderId } from 'binance';
+import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../helpers/test-fixtures';
-import { tradeExecutions } from '../../db/schema';
+import { orders, tradeExecutions } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
 const exchange = {
@@ -60,6 +61,7 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
 }));
 
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { logger } from '../../services/logger';
 import { OrderSyncService } from '../../services/order-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 
@@ -291,5 +293,92 @@ describe('startup audit of a pending entry whose order left the open orders', ()
     await auditPendingEntries(wallet.id);
 
     expect((await readExecution(executionId)).status).toBe('cancelled');
+  });
+});
+
+describe('startup audit of an entry whose move was cut by a restart', () => {
+  const NEW_ORDER_ID = 912345670001;
+  const APP_CLIENT_ID = generateNewOrderId('usdm');
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    vi.clearAllMocks();
+    exchange.getOpenAlgoOrders.mockResolvedValue([]);
+    exchange.getAllOpenOrders.mockResolvedValue([]);
+    exchange.getPositionsV3.mockResolvedValue([]);
+    exchange.getFuturesSymbolConfig.mockResolvedValue([]);
+    exchange.getAccountInformationV3.mockResolvedValue({ positions: [], assets: [] });
+  });
+
+  const letTheNewOrderRest = (type: EntryType, clientOrderId = APP_CLIENT_ID): void => {
+    if (type === 'LIMIT') {
+      exchange.getAllOpenOrders.mockResolvedValue([{
+        ...orderOnExchange({ status: 'NEW', executedQty: '0' }), orderId: NEW_ORDER_ID, clientOrderId, side: 'BUY', type, price: LIMIT_PRICE, reduceOnly: false, closePosition: false,
+      }]);
+      return;
+    }
+    exchange.getOpenAlgoOrders.mockResolvedValue([{ ...algoOrderOnExchange('NEW'), algoId: NEW_ORDER_ID, clientAlgoId: clientOrderId }]);
+  };
+
+  const entryWithoutOrder = async (type: EntryType) => {
+    const entry = await placePendingEntry(type, 'FILLED');
+    await getTestDatabase().update(tradeExecutions).set({ entryOrderId: null }).where(eq(tradeExecutions.id, entry.executionId));
+    return entry;
+  };
+
+  const pendingEntriesOf = (walletId: string) =>
+    getTestDatabase().select().from(tradeExecutions).where(and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.status, 'pending')));
+
+  it.each<EntryType>(['LIMIT', 'STOP_MARKET'])('gives the open %s order back to the entry, which keeps its stop', async (type) => {
+    const { wallet, executionId } = await entryWithoutOrder(type);
+    letTheNewOrderRest(type);
+
+    await auditPendingEntries(wallet.id);
+
+    const pending = await pendingEntriesOf(wallet.id);
+    expect(pending.map((entry) => [entry.id, entry.entryOrderId, parseFloat(entry.stopLoss ?? '0')])).toEqual([[executionId, String(NEW_ORDER_ID), parseFloat(ATTACHED_STOP_LOSS)]]);
+    const [order] = await getTestDatabase().select().from(orders).where(eq(orders.orderId, String(NEW_ORDER_ID)));
+    expect(parseFloat(order?.stopLossIntent ?? '0')).toBe(parseFloat(ATTACHED_STOP_LOSS));
+  });
+
+  it('warns that the stop and target were not recovered when the entry holds none', async () => {
+    const { wallet, executionId } = await entryWithoutOrder('LIMIT');
+    await getTestDatabase().update(tradeExecutions).set({ stopLoss: null }).where(eq(tradeExecutions.id, executionId));
+    letTheNewOrderRest('LIMIT');
+
+    await auditPendingEntries(wallet.id);
+
+    expect((await readExecution(executionId)).entryOrderId).toBe(String(NEW_ORDER_ID));
+    expect(logger.warn).toHaveBeenCalledWith(expect.objectContaining({ symbol: SYMBOL, executionId }), expect.stringContaining('were not recovered'));
+  });
+
+  it('creates an entry of its own for the order when two entries could own it', async () => {
+    const { wallet, executionId } = await entryWithoutOrder('LIMIT');
+    const twin = await readExecution(executionId);
+    await getTestDatabase().insert(tradeExecutions).values({ ...twin, id: generateEntityId() });
+    letTheNewOrderRest('LIMIT');
+
+    await auditPendingEntries(wallet.id);
+
+    expect((await pendingEntriesOf(wallet.id)).map((entry) => [entry.entryOrderId, entry.stopLoss === null]).sort()).toEqual(
+      [[String(NEW_ORDER_ID), true], [null, false], [null, false]].sort());
+  });
+
+  it('creates an entry of its own for an order placed outside the app', async () => {
+    const { wallet, executionId } = await entryWithoutOrder('LIMIT');
+    letTheNewOrderRest('LIMIT', 'web_order');
+
+    await auditPendingEntries(wallet.id);
+
+    expect((await readExecution(executionId)).entryOrderId).toBeNull();
+    expect(await pendingEntriesOf(wallet.id)).toHaveLength(2);
   });
 });

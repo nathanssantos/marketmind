@@ -120,6 +120,18 @@ export async function submitFuturesOrder(
   }
 }
 
+export async function findFuturesOrderByClientId(
+  client: USDMClient,
+  { symbol, clientOrderId }: { symbol: string; clientOrderId: string }
+): Promise<FuturesOrder | null> {
+  try {
+    return toFuturesOrder(await guardBinanceCall(() => client.getOrder({ symbol, origClientOrderId: clientOrderId })));
+  } catch (error) {
+    if (isOrderNotFound(error)) return null;
+    throw error;
+  }
+}
+
 export async function cancelFuturesOrder(
   client: USDMClient,
   symbol: string,

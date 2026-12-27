@@ -176,6 +176,7 @@ import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced
 import { handleAccountUpdate, handleConditionalOrderReject, handleMarginCall } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import { REFUSED_LEG_RECHECK_MS } from '../../services/user-stream/refused-order-notice';
 
 interface StartedWorkSource {
   mock: { results: Array<{ value: unknown }> };
@@ -906,7 +907,11 @@ describe('BinanceFuturesUserStreamService', () => {
   });
 
   describe('handleConditionalOrderReject', () => {
-    it('should clear order IDs when order is rejected', async () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should clear the order id and the price of a rejected order at the recheck', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
       const wallet = await createTestWallet({
@@ -943,17 +948,15 @@ describe('BinanceFuturesUserStreamService', () => {
         reason: 'PRICE_NOT_MET',
       });
 
+      const readExecution = async () => (await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)))[0];
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
       await deliver(event);
+      expect((await readExecution())?.stopLossAlgoId).toBe('111111');
 
-      const [execution] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(eq(tradeExecutions.id, executionId));
-
-      expect(execution!.stopLoss).toBeNull();
-      expect(execution!.stopLossAlgoId).toBeNull();
-      expect(execution!.takeProfitAlgoId).toBe('222222');
-      expect(execution!.status).toBe('open');
+      vi.advanceTimersByTime(REFUSED_LEG_RECHECK_MS);
+      await vi.waitFor(async () =>
+        expect(await readExecution()).toMatchObject({ status: 'open', stopLoss: null, stopLossAlgoId: null, takeProfitAlgoId: '222222' }));
 
       service.stop();
     });

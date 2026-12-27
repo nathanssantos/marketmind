@@ -3,7 +3,7 @@ import { PROTECTION_MODES } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { ALGO_ORDER_DEFAULTS } from '../../constants/algo-orders';
+import { ALGO_ORDER_DEFAULTS, DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
 import { orders, tradeExecutions } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { isOrderNotFound } from '../../services/binance-errors';
@@ -33,8 +33,6 @@ interface ProtectionOrderIds {
   takeProfitAlgoId: string | null;
   takeProfitOrderId: string | null;
 }
-
-const DEAD_ALGO_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'REJECTED', 'EXPIRED']);
 
 const hasProtectionOrders = (execution: ProtectionOrderIds): boolean =>
   Boolean(execution.stopLossAlgoId ?? execution.stopLossOrderId ?? execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
