@@ -1214,6 +1214,7 @@
       "liveDescription": "Live trading uses real funds. Make sure you understand the risks.",
       "selectWallet": "Select a wallet first",
       "syncBalance": "Sync balance from Binance",
+      "options": "Wallet options",
       "marketType": "Market",
       "marketFutures": "Futures",
       "marketSpot": "Spot",

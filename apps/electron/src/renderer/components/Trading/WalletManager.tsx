@@ -325,7 +325,7 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
               <IconButton
                 size="2xs"
                 variant="ghost"
-                aria-label="Sync balance"
+                aria-label={t('trading.wallets.syncBalance')}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSync();
@@ -341,7 +341,7 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
               <IconButton
                 size="2xs"
                 variant="ghost"
-                aria-label="Wallet options"
+                aria-label={t('trading.wallets.options')}
                 onClick={(e) => e.stopPropagation()}
                 disabled={isDeleting}
               >

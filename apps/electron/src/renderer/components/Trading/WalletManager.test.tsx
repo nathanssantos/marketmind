@@ -94,7 +94,7 @@ const renderWalletScreen = (overrides: Record<string, unknown> = {}) => {
 };
 
 const chooseInTheWalletMenu = async (user: ReturnType<typeof userEvent.setup>, item: string): Promise<void> => {
-  await user.click(screen.getByRole('button', { name: 'Wallet options' }));
+  await user.click(screen.getByRole('button', { name: 'trading.wallets.options' }));
   const menu = await screen.findByRole('menu');
   await user.click(within(menu).getByRole('menuitem', { name: item }));
   await waitFor(() => expect(menu).not.toBeVisible());
@@ -304,7 +304,7 @@ describe('WalletManager', () => {
         syncTransfers: vi.fn().mockResolvedValue({}),
       });
 
-      await user.click(screen.getByRole('button', { name: 'Sync balance' }));
+      await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
 
       await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
     });
@@ -334,7 +334,7 @@ describe('WalletManager', () => {
       const user = userEvent.setup({ delay: null });
       const sync = pendingUntilSettled();
       renderWalletScreen({ syncBalance: vi.fn(() => sync.promise), syncTransfers: vi.fn().mockResolvedValue({}) });
-      const syncButton = screen.getByRole('button', { name: 'Sync balance' });
+      const syncButton = screen.getByRole('button', { name: 'trading.wallets.syncBalance' });
 
       await user.click(syncButton);
       await waitFor(() => expect(syncButton).toBeDisabled());
@@ -351,7 +351,7 @@ describe('WalletManager', () => {
         fullResyncIncome: vi.fn(() => backfill.promise),
         syncBalance: vi.fn().mockResolvedValue({}),
       });
-      const syncButton = screen.getByRole('button', { name: 'Sync balance' });
+      const syncButton = screen.getByRole('button', { name: 'trading.wallets.syncBalance' });
 
       await chooseInTheWalletMenu(user, 'trading.wallets.backfillHistory');
       await waitFor(() => expect(syncButton).toBeDisabled());
