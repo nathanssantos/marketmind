@@ -184,7 +184,7 @@ vi.mock('../../auto-trading', () => ({
 }));
 
 vi.mock('../../../exchange', () => ({
-  getFuturesClient: (...args: unknown[]) => mockGetFuturesClient(...args),
+  getFuturesClient: (...args: unknown[]) => ({ getPosition: async () => null, ...mockGetFuturesClient(...args) }),
 }));
 
 vi.mock('../../cooldown', () => ({
@@ -228,6 +228,12 @@ vi.mock('../../protection-orders', () => ({
   cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
   updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
   updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
+}));
+
+vi.mock('../../trading/automatic-entry-record', () => ({
+  openTradesAddUpToPosition: async () => true,
+  reportUnsavedEntry: vi.fn(),
+  sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
 vi.mock('../../binance-futures-client', () => ({

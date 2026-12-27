@@ -1,5 +1,5 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import type { RiskAlertPayload, StreamReconnectedPayload } from '@marketmind/types';
+import type { RiskAlertPayload, StreamReconnectedPayload, TradeNotificationPayload } from '@marketmind/types';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -67,6 +67,7 @@ const STOP_LOSS_FAILURE = 'Stop loss was not placed: [-2019] Margin is insuffici
 const TAKE_PROFIT_FAILURE = 'Take profit was not placed: Order would immediately trigger.';
 const MUTED_ALERT_MESSAGE = 'Position BTCUSDT LONG has NO stop loss protection. Add SL manually!';
 const HOT_REFETCH_DELAY_MS = 200;
+const LOSS_NOTICE_MS = 8_000;
 const DROP_THAT_SHOWS_THE_TOAST_MS = 45_000;
 const LONGEST_DROP_WITHOUT_A_TOAST_MS = 30_000;
 const FUTURE_THAT_STILL_OVERLAPS_THE_SLEEP_MS = 20_000;
@@ -90,6 +91,15 @@ const entryProtectionFailedAlert = (message: string): RiskAlertPayload => ({
   timestamp: 1,
 });
 
+const liquidationAlert = (message: string): RiskAlertPayload => ({
+  type: RISK_ALERT_TYPES.LIQUIDATION_RISK,
+  level: RISK_ALERT_LEVELS.CRITICAL,
+  positionId: 'execution-1',
+  symbol: 'BTCUSDT',
+  message,
+  timestamp: 1,
+});
+
 const renderRealtimeSync = (): void => {
   render(
     <ChakraProvider value={defaultSystem}>
@@ -102,19 +112,16 @@ const renderRealtimeSync = (): void => {
   );
 };
 
-const receivePositionClosed = (): void => {
+const receive = (event: string, payload: unknown): void => {
   act(() => {
-    for (const handler of socketHandlers.get('position:closed') ?? []) {
-      handler({ positionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', exitReason: 'MANUAL', pnl: 0, pnlPercent: 0 });
-    }
+    for (const handler of socketHandlers.get(event) ?? []) handler(payload);
   });
 };
 
-const receiveRiskAlert = (alert: RiskAlertPayload): void => {
-  act(() => {
-    for (const handler of socketHandlers.get('risk:alert') ?? []) handler(alert);
-  });
-};
+const receiveRiskAlert = (alert: RiskAlertPayload): void => receive('risk:alert', alert);
+
+const receivePositionClosed = (): void =>
+  receive('position:closed', { positionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', exitReason: 'MANUAL', pnl: 0, pnlPercent: 0 });
 
 const receiveStreamReconnected = (payload: StreamReconnectedPayload): void => {
   act(() => {
@@ -150,15 +157,179 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     ]);
   });
 
-  it('shows one toast for each protection order that was not placed', async () => {
+  it('joins the refused stop and target of a position in one notice that stays until it is closed', () => {
     renderRealtimeSync();
 
     receiveRiskAlert(entryProtectionFailedAlert(STOP_LOSS_FAILURE));
     receiveRiskAlert(entryProtectionFailedAlert(TAKE_PROFIT_FAILURE));
+    receiveRiskAlert(entryProtectionFailedAlert(STOP_LOSS_FAILURE));
 
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ description: `${STOP_LOSS_FAILURE}\n${TAKE_PROFIT_FAILURE}`, duration: Infinity }),
+    ]);
+  });
+
+  it('shows a new failure alone after the earlier notice of the position was closed', () => {
+    renderRealtimeSync();
+    receiveRiskAlert(entryProtectionFailedAlert(STOP_LOSS_FAILURE));
+    act(() => {
+      toaster.remove(toaster.getVisibleToasts()[0]?.id);
+    });
+
+    receiveRiskAlert(entryProtectionFailedAlert(TAKE_PROFIT_FAILURE));
+
+    expect(toaster.getVisibleToasts()).toEqual([expect.objectContaining({ description: TAKE_PROFIT_FAILURE })]);
+  });
+
+  it('keeps one notice for each position, with the newest failure in front', () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(entryProtectionFailedAlert(STOP_LOSS_FAILURE));
+    receiveRiskAlert({ ...entryProtectionFailedAlert(STOP_LOSS_FAILURE), positionId: 'execution-2' });
+    receiveRiskAlert(entryProtectionFailedAlert(TAKE_PROFIT_FAILURE));
+
+    expect(toaster.getVisibleToasts().map((toast) => toast.description)).toEqual([
+      `${STOP_LOSS_FAILURE}\n${TAKE_PROFIT_FAILURE}`,
+      STOP_LOSS_FAILURE,
+    ]);
+  });
+
+  it('gives each alert without a position its own notice', () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert({ ...entryProtectionFailedAlert(STOP_LOSS_FAILURE), positionId: undefined });
+    receiveRiskAlert({ ...entryProtectionFailedAlert(TAKE_PROFIT_FAILURE), positionId: undefined });
+
+    expect(toaster.getVisibleToasts().map((toast) => toast.description)).toEqual([TAKE_PROFIT_FAILURE, STOP_LOSS_FAILURE]);
+  });
+
+  it('leaves a protection alert that is not critical with the usual duration', () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert({ ...entryProtectionFailedAlert(STOP_LOSS_FAILURE), level: RISK_ALERT_LEVELS.WARNING });
+
+    expect(toaster.getVisibleToasts()).toEqual([expect.objectContaining({ description: STOP_LOSS_FAILURE })]);
+    expect(toaster.getVisibleToasts()[0]?.duration).toBeUndefined();
+  });
+
+  const refusedOrderAlert = (overrides: Partial<RiskAlertPayload>): RiskAlertPayload => ({
+    type: RISK_ALERT_TYPES.ORDER_REJECTED,
+    level: RISK_ALERT_LEVELS.CRITICAL,
+    positionId: 'execution-1',
+    symbol: 'BTCUSDT',
+    message: 'text of the backend',
+    translation: { key: 'stopRejected', params: { symbol: 'BTCUSDT', side: 'LONG', reason: 'Margin is insufficient.' } },
+    timestamp: 1,
+    ...overrides,
+  });
+
+  it('keeps one notice of a refused stop until the position closes', async () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(refusedOrderAlert({ translation: { key: 'stopRejectedWithoutReason', params: { symbol: 'BTCUSDT', side: 'LONG' } } }));
+    receiveRiskAlert(refusedOrderAlert({}));
+    receiveRiskAlert(refusedOrderAlert({
+      translation: { key: 'targetRejected', params: { symbol: 'BTCUSDT', side: 'LONG', reason: 'Order would immediately trigger.' } },
+    }));
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ title: 'Take profit refused', duration: Infinity }),
+      expect.objectContaining({
+        title: 'Stop loss refused',
+        description: 'BTCUSDT LONG: the exchange refused the stop loss order. The position no longer has it. Set it again. Reason: Margin is insufficient.',
+        duration: Infinity,
+      }),
+    ]);
+
+    expect(await screen.findByText('Take profit refused')).toBeInTheDocument();
+    receivePositionClosed();
+
+    await waitFor(() => expect(toaster.getVisibleToasts()).toEqual([]));
+  });
+
+  it('shows a refused entry with the usual duration', () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(refusedOrderAlert({
+      level: RISK_ALERT_LEVELS.WARNING,
+      positionId: undefined,
+      translation: { key: 'entryRejected', params: { symbol: 'BTCUSDT', side: 'SHORT' } },
+    }));
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({
+        type: 'warning',
+        title: 'Entry order refused',
+        description: 'BTCUSDT SHORT: the exchange refused the entry order. No position was opened by it.',
+      }),
+    ]);
+    expect(toaster.getVisibleToasts()[0]?.duration).toBeUndefined();
+  });
+
+  it('updates one notice for repeated margin calls on the same symbol and side', async () => {
+    const marginCall = (positionSide: string, positionAmount: string, message: string): RiskAlertPayload => ({
+      ...liquidationAlert(message),
+      positionId: undefined,
+      data: { positionSide, positionAmount },
+    });
+    renderRealtimeSync();
+
+    receiveRiskAlert(marginCall('BOTH', '0.5', 'Margin call: mark price 100'));
+    receiveRiskAlert(marginCall('LONG', '0.5', 'Margin call: mark price 99'));
+    receiveRiskAlert(marginCall('BOTH', '-0.5', 'Margin call on the short'));
+
+    expect(await screen.findByText('Margin call: mark price 99')).toBeInTheDocument();
+    expect(await screen.findByText('Margin call on the short')).toBeInTheDocument();
+    expect(toaster.getVisibleToasts().map((toast) => toast.description)).toEqual([
+      'Margin call on the short',
+      'Margin call: mark price 99',
+    ]);
+  });
+
+  it('keeps the latest liquidation warning of a position until it is closed', () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(liquidationAlert('2.10% from liquidation'));
+    receiveRiskAlert(liquidationAlert('1.40% from liquidation'));
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ description: '1.40% from liquidation', duration: Infinity }),
+    ]);
+  });
+
+  it.each([
+    ['position:closed', { positionId: 'execution-1' }],
+    ['position:update', { id: 'execution-1', status: 'closed' }],
+  ])('removes the notices of a position when %s says it closed, and only those', async (event, payload) => {
+    renderRealtimeSync();
+    receiveRiskAlert(entryProtectionFailedAlert(STOP_LOSS_FAILURE));
+    receiveRiskAlert(liquidationAlert('1.40% from liquidation'));
+    receiveRiskAlert({ ...entryProtectionFailedAlert(TAKE_PROFIT_FAILURE), positionId: 'execution-2' });
     expect(await screen.findByText(STOP_LOSS_FAILURE)).toBeInTheDocument();
-    expect(await screen.findByText(TAKE_PROFIT_FAILURE)).toBeInTheDocument();
-    expect(toaster.getVisibleToasts()).toHaveLength(2);
+
+    receive(event, payload);
+
+    await waitFor(() =>
+      expect(toaster.getVisibleToasts().map((toast) => toast.description)).toEqual([TAKE_PROFIT_FAILURE]),
+    );
+  });
+
+  it.each([
+    ['LIQUIDATION', 'critical', Infinity],
+    ['STOP_LOSS', 'critical', LOSS_NOTICE_MS],
+    ['STOP_LOSS', 'normal', LOSS_NOTICE_MS],
+  ] as const)('shows a losing close by %s with %s urgency for %s ms', (exitReason, urgency, duration) => {
+    renderRealtimeSync();
+
+    receive('trade:notification', {
+      type: 'POSITION_CLOSED',
+      title: 'Closed',
+      body: 'LONG closed',
+      urgency,
+      data: { executionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', pnl: '-10', exitReason },
+    } satisfies TradeNotificationPayload);
+
+    expect(toaster.getVisibleToasts()).toEqual([expect.objectContaining({ title: 'Closed', duration })]);
   });
 
   it('keeps the other risk alerts that are not critical liquidation warnings out of the toasts', async () => {
