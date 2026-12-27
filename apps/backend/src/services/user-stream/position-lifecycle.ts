@@ -10,7 +10,8 @@ import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
-import { emitPositionClosedEvents, incrementWalletBalanceAndBroadcast } from '../wallet-broadcast';
+import { emitPositionClosedEvents } from '../wallet-broadcast';
+import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
 import { emitPositionClosedToast } from './emit-position-toast';
 
 export async function verifyAlgoFillProcessed(
@@ -119,7 +120,7 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
-    await incrementWalletBalanceAndBroadcast(walletId, pnlResult.netPnl);
+    await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
 
@@ -223,6 +224,7 @@ export async function closeResidualPosition(
       }
 
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+      if (wallet) await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, apiClient);
 
       for (const orphan of otherOpen) {
         try {
@@ -268,10 +270,6 @@ export async function closeResidualPosition(
             .returning({ id: tradeExecutions.id });
 
           if (closeResult.length === 0) continue;
-
-          if (wallet) {
-            await incrementWalletBalanceAndBroadcast(walletId, pnl);
-          }
 
           binancePriceStreamService.invalidateExecutionCache(symbol);
 

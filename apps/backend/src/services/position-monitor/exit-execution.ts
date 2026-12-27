@@ -15,6 +15,7 @@ import { logger } from '../logger';
 import { strategyPerformanceService } from '../strategy-performance';
 import { recordExitOrder } from '../trading/exit-order-record';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallet-snapshot';
 import { getWebSocketService } from '../websocket';
 import { autoTradingScheduler } from '../auto-trading-scheduler';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from './fee-reconciliation';
@@ -224,6 +225,7 @@ export const executeExit = async (
     }
 
     const exitSource = positionSyncedFromExchange ? 'EXCHANGE_SYNC' : 'ALGORITHM';
+    const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
 
     const close = await closeExecutionAndBroadcast(execution, {
       exitPrice: actualExitPrice,
@@ -235,7 +237,7 @@ export const executeExit = async (
       exitFee: actualExitFee,
       exitSource,
       exitReason: reason,
-    });
+    }, { exchangeReportsBalance });
 
     if (!close.closed) {
       // Race-loss — another process (user-stream handler or position-sync)
@@ -243,6 +245,8 @@ export const executeExit = async (
       // covered the renderer; we only skip the downstream cleanup.
       return;
     }
+
+    if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db }, wallet);
 
     binancePriceStreamService.invalidateExecutionCache(execution.symbol);
 

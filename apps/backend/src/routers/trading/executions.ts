@@ -16,6 +16,7 @@ import { serializeError } from '../../utils/errors';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
 import { closeExecutionAndBroadcast, emitPositionClosedEvents } from '../../services/wallet-broadcast';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
 import { withWriteLock } from '../../services/write-op-mutex';
 import { cancelFuturesExecutionOrders, cancelSpotExecutionOrders } from './cancel-execution-helpers';
 
@@ -306,14 +307,8 @@ export const executionsRouter = router({
         totalFees: number;
       }> = [];
 
-      // Each per-exec close goes through closeExecutionAndBroadcast
-      // which (a) updates the row in DB with the close fields, (b)
-      // increments wallet balance + emits wallet:update with the
-      // authoritative post-increment balance via the helper's RETURNING
-      // clause, and (c) emits the order:update + position:closed pair.
-      // Earlier this used a transaction + manual wallet UPDATE, which
-      // bypassed the wallet:update emit — leaving the renderer's
-      // wallet.list cache stale until the next debounced invalidate.
+      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
+
       for (const exec of allExecutionsToClose) {
         const execEntryPrice = parseFloat(exec.entryPrice);
         const execQty = parseFloat(exec.quantity);
@@ -343,7 +338,7 @@ export const executionsRouter = router({
           pnl: finalPnl,
           pnlPercent,
           fees: totalFees,
-        });
+        }, { exchangeReportsBalance });
 
         paperCloseEmits.push({
           executionId: exec.id,
@@ -353,6 +348,8 @@ export const executionsRouter = router({
           totalFees,
         });
       }
+
+      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
 
       await protectionCancellation;
 
