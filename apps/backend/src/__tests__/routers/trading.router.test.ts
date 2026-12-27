@@ -2,6 +2,7 @@ import { TRPCError } from '@trpc/server';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
+import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -26,6 +27,14 @@ vi.mock('binance', async () => {
   return { ...actual, USDMClient: StubUSDMClient, MainClient: StubMainClient };
 });
 
+const MARK_PRICES: Record<string, number> = { BTCUSDT: 95000, ETHUSDT: 3500 };
+
+const markPriceOf = (symbol: string) => {
+  const markPrice = MARK_PRICES[symbol];
+  if (markPrice === undefined) return null;
+  return { symbol, markPrice, indexPrice: markPrice, estimatedSettlePrice: markPrice, lastFundingRate: 0, nextFundingTime: 0, interestRate: 0, time: 0 };
+};
+
 describe('Trading Router', () => {
   beforeAll(async () => {
     await setupTestDatabase();
@@ -37,6 +46,7 @@ describe('Trading Router', () => {
 
   beforeEach(async () => {
     await cleanupTables();
+    vi.spyOn(getBinanceFuturesDataService(), 'getMarkPrice').mockImplementation(async (symbol) => markPriceOf(symbol));
   });
 
   describe('createOrder', () => {
