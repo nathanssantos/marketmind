@@ -11,6 +11,7 @@ import {
 import { encryptApiKey } from '../../services/encryption';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
+import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
 import { badRequest, notFound } from '../../utils/trpc-errors';
 import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
@@ -204,9 +205,8 @@ export const walletCrudRouter = router({
       } catch (error) {
         if (error instanceof TRPCError) throw error;
 
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         throw badRequest(
-          `Failed to connect to Binance ${input.marketType} ${input.walletType}: ${errorMessage}`,
+          `Failed to connect to Binance ${input.marketType} ${input.walletType}: ${serializeError(error)}`,
           error,
         );
       }

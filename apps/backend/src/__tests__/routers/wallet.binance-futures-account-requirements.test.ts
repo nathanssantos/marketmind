@@ -1,111 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wallets } from '../../db/schema';
+import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
 
-const fakeBinance = vi.hoisted(() => {
-  interface ClientOptions {
-    testnet?: boolean;
-  }
-
-  interface BinanceRejection {
-    code: number;
-    message: string;
-  }
-
-  const SERVER_TIME = 1_766_700_000_000;
-  const ENDPOINT_MISSING_ON_TESTNET: BinanceRejection = { code: -5000, message: 'Path /sapi/v1/account/apiRestrictions, Method GET is invalid' };
-
-  const state = {
-    keyRejection: null as BinanceRejection | null,
-    keyPermissions: { enableReading: true, enableFutures: true } as Record<string, unknown>,
-    futuresAccountSettings: { canTrade: true, dualSidePosition: false, multiAssetsMargin: false } as Record<string, unknown>,
-    futuresUsdtMarginBalance: '1500.5',
-    spotUsdtFree: '320.25',
-    signedRequests: [] as string[],
-  };
-
-  const reset = (): void => {
-    state.keyRejection = null;
-    state.keyPermissions = { enableReading: true, enableFutures: true };
-    state.futuresAccountSettings = { canTrade: true, dualSidePosition: false, multiAssetsMargin: false };
-    state.futuresUsdtMarginBalance = '1500.5';
-    state.spotUsdtFree = '320.25';
-    state.signedRequests = [];
-  };
-
-  const answerSignedRequest = <T>(endpoint: string, body: T): T => {
-    state.signedRequests.push(endpoint);
-    if (state.keyRejection) throw state.keyRejection;
-    return body;
-  };
-
-  class FakeUsdmClient {
-    constructor(private readonly options: ClientOptions = {}) {}
-
-    setTimeOffset(): void {}
-
-    getTimeOffset(): number {
-      return 0;
-    }
-
-    async getServerTime(): Promise<number> {
-      return SERVER_TIME;
-    }
-
-    async getFuturesAccountConfig(): Promise<Record<string, unknown>> {
-      return answerSignedRequest(`${this.host()}/fapi/v1/accountConfig`, state.futuresAccountSettings);
-    }
-
-    async getAccountInformationV3(): Promise<{ assets: Array<{ asset: string; marginBalance: string }> }> {
-      return answerSignedRequest(`${this.host()}/fapi/v3/account`, {
-        assets: [{ asset: 'USDT', marginBalance: state.futuresUsdtMarginBalance }],
-      });
-    }
-
-    private host(): string {
-      return this.options.testnet ? 'futures-testnet' : 'futures-live';
-    }
-  }
-
-  class FakeMainClient {
-    constructor(private readonly options: ClientOptions = {}) {}
-
-    setTimeOffset(): void {}
-
-    getTimeOffset(): number {
-      return 0;
-    }
-
-    async testConnectivity(): Promise<Record<string, never>> {
-      return {};
-    }
-
-    async getServerTime(): Promise<number> {
-      return SERVER_TIME;
-    }
-
-    async getApiKeyPermissions(): Promise<Record<string, unknown>> {
-      if (this.options.testnet) throw ENDPOINT_MISSING_ON_TESTNET;
-      return answerSignedRequest('spot-live/sapi/v1/account/apiRestrictions', state.keyPermissions);
-    }
-
-    async getAccountInformation(): Promise<{ balances: Array<{ asset: string; free: string }> }> {
-      return answerSignedRequest(`${this.options.testnet ? 'spot-testnet' : 'spot-live'}/api/v3/account`, {
-        balances: [{ asset: 'USDT', free: state.spotUsdtFree }],
-      });
-    }
-  }
-
-  return { state, reset, SERVER_TIME, FakeUsdmClient, FakeMainClient };
-});
-
-vi.mock('binance', async () => {
-  const actual = await vi.importActual<typeof import('binance')>('binance');
-  return { ...actual, USDMClient: fakeBinance.FakeUsdmClient, MainClient: fakeBinance.FakeMainClient };
-});
+vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
 const KEY_REJECTED_BY_BINANCE = { code: -2015, message: 'Invalid API-key, IP, or permissions for action.' };
 
