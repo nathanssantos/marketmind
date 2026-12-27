@@ -21,6 +21,9 @@ import type { PositionCheckResult } from './types';
 export type { PositionCheckResult } from './types';
 export type { LiquidationRiskCheck } from './types';
 
+const positionGroupKey = ({ walletId, marketType, symbol, side }: TradeExecution): string =>
+  [walletId, marketType, symbol, side].join('-');
+
 export class PositionMonitorService {
   private monitoringTimeout: NodeJS.Timeout | null = null;
   private trailingStopTimeout: NodeJS.Timeout | null = null;
@@ -315,7 +318,7 @@ export class PositionMonitorService {
     if (!firstExecution) return;
 
     const isLong = firstExecution.side === 'LONG';
-    const groupKey = `${firstExecution.symbol}-${firstExecution.side}`;
+    const groupKey = positionGroupKey(firstExecution);
 
     if (this.processingGroups.has(groupKey)) {
       logger.trace({ groupKey }, 'Skipping group check - already processing');
@@ -378,19 +381,15 @@ export class PositionMonitorService {
     }
   }
 
-  groupExecutionsBySymbolAndSidePublic(executions: TradeExecution[]): Map<string, TradeExecution[]> {
-    return this.groupExecutionsBySymbolAndSide(executions);
-  }
-
   async checkLiquidationRisk(futuresExecutions: TradeExecution[]) {
     return checkLiquidationRisk(futuresExecutions);
   }
 
-  private groupExecutionsBySymbolAndSide(executions: TradeExecution[]): Map<string, TradeExecution[]> {
+  groupExecutionsByPosition(executions: TradeExecution[]): Map<string, TradeExecution[]> {
     const groups = new Map<string, TradeExecution[]>();
 
     for (const execution of executions) {
-      const key = `${execution.symbol}-${execution.side}`;
+      const key = positionGroupKey(execution);
       const existing = groups.get(key) ?? [];
       existing.push(execution);
       groups.set(key, existing);

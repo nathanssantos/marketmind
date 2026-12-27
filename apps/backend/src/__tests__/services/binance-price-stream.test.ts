@@ -23,7 +23,7 @@ vi.mock('../../services/logger', () => ({
 
 const mockPositionMonitorService = {
   updatePrice: vi.fn(),
-  groupExecutionsBySymbolAndSidePublic: vi.fn().mockReturnValue(new Map()),
+  groupExecutionsByPosition: vi.fn().mockReturnValue(new Map()),
   checkPositionGroupByPrice: vi.fn(),
 };
 

@@ -57,6 +57,9 @@ const MARKET_TYPE_BY_STREAM_MARKET = new Map<string, MarketType>([
 ]);
 const UNLABELLED_STREAM_MARKET = 'unlabelled';
 
+const marketTypeOfExecution = ({ marketType }: TradeExecution): MarketType =>
+  marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+
 export interface TradeTick {
   symbol: string;
   price: number;
@@ -257,6 +260,9 @@ export class BinancePriceStreamService {
         }
       }
 
+      const { marketType } = update;
+      if (!marketType) return;
+
       const now = Date.now();
       const lastCheck = this.lastPositionCheck.get(update.symbol) ?? 0;
       if (now - lastCheck < POSITION_CHECK_THROTTLE_MS) {
@@ -264,21 +270,24 @@ export class BinancePriceStreamService {
       }
       this.lastPositionCheck.set(update.symbol, now);
 
-      if (update.marketType) {
-        void positionMonitorService.updatePrice({
-          symbol: update.symbol,
-          marketType: update.marketType,
-          price: update.price,
-        });
-      }
+      void positionMonitorService.updatePrice({ symbol: update.symbol, marketType, price: update.price });
 
       const openExecutions = await this.getOpenExecutionsForSymbol(update.symbol);
-      if (openExecutions.length === 0) return;
+      const executionsOnTickMarket = openExecutions.filter((execution) => marketTypeOfExecution(execution) === marketType);
+      if (executionsOnTickMarket.length === 0) return;
 
-      const groups = positionMonitorService.groupExecutionsBySymbolAndSidePublic(openExecutions);
+      const groups = positionMonitorService.groupExecutionsByPosition(executionsOnTickMarket);
 
-      for (const [_groupKey, groupExecutions] of groups) {
-        await positionMonitorService.checkPositionGroupByPrice(groupExecutions, update.price);
+      for (const [groupKey, groupExecutions] of groups) {
+        try {
+          await positionMonitorService.checkPositionGroupByPrice(groupExecutions, update.price);
+        } catch (error) {
+          logger.error({
+            groupKey,
+            price: update.price,
+            error: serializeError(error),
+          }, 'Error checking a position group on a price update');
+        }
       }
     } catch (error) {
       logger.error({
