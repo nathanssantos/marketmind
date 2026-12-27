@@ -1219,7 +1219,9 @@
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key and Secret are required",
       "realCreationUnavailable": "Real wallet creation is not available",
-      "createFailed": "Failed to create wallet"
+      "createFailed": "Failed to create wallet",
+      "deleteRefusedTitle": "Wallet not deleted",
+      "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first."
     },
     "ticket": {
       "title": "Ticket",
@@ -1433,6 +1435,10 @@
       "protectionFailed": "Protection order not placed"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "Delete {{name}}?",
+        "description": "Its trading history in the app is erased. Nothing is closed or cancelled on the exchange."
+      },
       "chartClose": {
         "title": "Close position?",
         "description": "{{side}} entered at {{entry}} · current price {{current}}",

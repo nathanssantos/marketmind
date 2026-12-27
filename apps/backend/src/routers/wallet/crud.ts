@@ -1,13 +1,14 @@
 import type { DatabaseType } from '../../db/client';
-import { DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmind/types';
+import { ACTIVE_TRADE_STATUSES, DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
+  getWalletType,
 } from '../../services/binance-client';
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { binanceUserStreamService } from '../../services/binance-user-stream';
@@ -16,7 +17,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
-import { badRequest, notFound } from '../../utils/trpc-errors';
+import { badRequest, notFound, preconditionFailed } from '../../utils/trpc-errors';
 import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
 import { WALLET_SAFE_COLUMNS } from './shared';
 
@@ -55,6 +56,27 @@ const createInteractiveBrokersWallet = async (
     currentBalance: '0',
     currency: IB_CURRENCY,
   };
+};
+
+const RESTING_ORDER_STATUSES = ['NEW', 'PARTIALLY_FILLED'] as const;
+
+const LIVE_WALLET_STILL_TRADING =
+  'This wallet has open positions or pending orders. Close the positions and cancel the orders before deleting it.';
+
+const hasActiveTradeOrRestingOrder = async (db: DatabaseType, walletId: string): Promise<boolean> => {
+  const [activeTrade] = await db
+    .select({ id: tradeExecutions.id })
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, walletId), inArray(tradeExecutions.status, [...ACTIVE_TRADE_STATUSES])))
+    .limit(1);
+  if (activeTrade) return true;
+
+  const [restingOrder] = await db
+    .select({ orderId: orders.orderId })
+    .from(orders)
+    .where(and(eq(orders.walletId, walletId), inArray(orders.status, [...RESTING_ORDER_STATUSES])))
+    .limit(1);
+  return restingOrder !== undefined;
 };
 
 const stopBackgroundWorkOf = async (walletId: string): Promise<void> => {
@@ -280,6 +302,10 @@ export const walletCrudRouter = router({
         .limit(1);
 
       if (!existing) throw notFound('Wallet');
+
+      if (getWalletType(existing) === 'live' && (await hasActiveTradeOrRestingOrder(ctx.db, input.id))) {
+        throw preconditionFailed(LIVE_WALLET_STILL_TRADING);
+      }
 
       await ctx.db.transaction(async (tx) => {
         await tx.delete(tradeExecutions).where(eq(tradeExecutions.walletId, input.id));

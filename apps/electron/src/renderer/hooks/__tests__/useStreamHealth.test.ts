@@ -26,6 +26,7 @@ const emit = (event: string, payload: unknown) => {
 };
 
 const SILENCE_PAST_LOCAL_THRESHOLD_MS = 76_000;
+const OTHER_MARKET_KLINE_EVERY_MS = 4_000;
 const LOCAL_SILENCE_REASON = 'local-silence-timeout';
 const BACKEND_SILENCE_REASON = 'binance-stream-silent';
 const BTC_1M_FUTURES = { symbol: 'BTCUSDT', interval: '1m', marketType: 'FUTURES' } as const;
@@ -221,6 +222,39 @@ describe('useStreamHealth', () => {
 
     expect(result.current.status).toBe('healthy');
     expect(result.current.reason).toBeNull();
+  });
+
+  it('keeps a local silence timeout when the kline that arrives belongs to the other market', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+
+    goSilentPastLocalThreshold(BTC_1M_FUTURES);
+    expect(result.current.status).toBe('degraded');
+
+    act(() => {
+      emit('kline:update', { symbol: BTC_1M_FUTURES.symbol, interval: BTC_1M_FUTURES.interval, marketType: 'SPOT' });
+    });
+
+    expect(result.current.status).toBe('degraded');
+    expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);
+  });
+
+  it('times out on local silence while only the other market keeps sending klines', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStreamHealth(BTC_1M_FUTURES));
+
+    act(() => {
+      emitKline(BTC_1M_FUTURES);
+    });
+    for (let elapsed = 0; elapsed < SILENCE_PAST_LOCAL_THRESHOLD_MS; elapsed += OTHER_MARKET_KLINE_EVERY_MS) {
+      act(() => {
+        vi.advanceTimersByTime(OTHER_MARKET_KLINE_EVERY_MS);
+        emit('kline:update', { symbol: BTC_1M_FUTURES.symbol, interval: BTC_1M_FUTURES.interval, marketType: 'SPOT' });
+      });
+    }
+
+    expect(result.current.status).toBe('degraded');
+    expect(result.current.reason).toBe(LOCAL_SILENCE_REASON);
   });
 
   it('follows a second local silence and a second resume after the first recovery', () => {
