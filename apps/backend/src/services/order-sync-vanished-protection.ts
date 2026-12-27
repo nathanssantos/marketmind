@@ -7,7 +7,7 @@ import type { ProtectionOrderField } from './execution-manager';
 import { logger, serializeError } from './logger';
 import { getWebSocketService } from './websocket';
 
-export type ProtectionDisappearance = 'WHILE_THE_APP_WAS_CLOSED' | 'WHILE_THE_APP_WAS_OPEN' | 'NOT_CONFIRMED';
+export type ProtectionDisappearance = 'WHILE_THE_APP_WAS_CLOSED' | 'WHILE_THE_APP_WAS_OPEN' | 'TRIGGERED' | 'NOT_CONFIRMED';
 
 const MILLISECONDS_PER_SECOND = 1000;
 const ORDER_TOO_OLD_TO_READ = 'older than';
@@ -31,7 +31,7 @@ export const readProtectionDisappearance = async ({ client, algoId, seenOpenByTh
     const order = await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(algoId) }));
     const status = String(order.algoStatus);
     if (STATUSES_OF_AN_OPEN_ORDER.has(status)) return 'NOT_CONFIRMED';
-    if (!STATUSES_OF_AN_ORDER_TAKEN_OFF.has(status)) return 'WHILE_THE_APP_WAS_OPEN';
+    if (!STATUSES_OF_AN_ORDER_TAKEN_OFF.has(status)) return 'TRIGGERED';
     return Number(order.updateTime) < exchangeTimeWhenTheAppStarted() ? 'WHILE_THE_APP_WAS_CLOSED' : 'WHILE_THE_APP_WAS_OPEN';
   } catch (error) {
     if (isOrderNotFound(error) || binanceErrorText(error).includes(ORDER_TOO_OLD_TO_READ)) {
