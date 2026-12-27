@@ -37,7 +37,7 @@ Each is a `forwardRef`-wrapped re-export of the Chakra primitive with a stable A
 | `Popover` | `popover.tsx` | Floating panel anchored to a trigger |
 | `ProgressBar`, `ProgressRoot` | `progress.tsx` | Linear progress |
 | `Radio`, `RadioGroup` | `radio.tsx` | Radio inputs |
-| `Select` | `select.tsx` | Custom select with portal control and keyboard navigation (listbox roles) |
+| `Select` | `select.tsx` | Custom select with portal control and keyboard navigation (listbox roles). Inside a dialog its list renders above the dialog: clickable, never clipped, fitted to the window |
 | `Separator` | `separator.tsx` | `<hr>` wrapper |
 | `Skeleton` | `skeleton.tsx` | Loading placeholder |
 | `Slider` | `slider.tsx` | Range slider |
@@ -106,6 +106,10 @@ import {
 4. **Default size = compact** — `size="xs"` for buttons, `size="sm"` for inputs/selects, matching the app's density target.
 5. **No `_dark={{ ... }}` overrides** — semantic tokens auto-resolve light/dark.
 6. **TypeScript-first** — every export ships its `*Props` type alongside.
+
+## Version coupling
+
+`@zag-js/dismissable` is pinned to the exact version `@chakra-ui/react` installs (1.43.3 today). `Select` registers its list in the layer stack Chakra's dialogs use, a module-level singleton, so the pin moves together with Chakra: bump both in the same change and confirm `pnpm why @zag-js/dismissable` reports one version. `PatternConfigDialog.browser.test.tsx` fails when the copy splits.
 
 ## Adding a new component
 

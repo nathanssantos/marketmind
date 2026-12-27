@@ -1,4 +1,5 @@
 import type { PositionSide } from '@marketmind/types';
+import { calculateTotalFees } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
@@ -122,6 +123,8 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
+    void cancelStoredProtectionOrders(apiClient, execution);
+
     await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
@@ -237,6 +240,7 @@ export async function closeResidualPosition(
           const exitPrice = actualExitPrice ?? entryPrice;
           const accumulatedFunding = parseFloat(orphan.accumulatedFunding ?? '0');
           const actualEntryFee = parseFloat(orphan.entryFee ?? '0');
+          const estimatedExitFee = calculateTotalFees(entryPrice * quantity, exitPrice * quantity, { marketType: 'FUTURES' }).exitFee;
 
           const pnlResult = calculatePnl({
             entryPrice,
@@ -246,6 +250,7 @@ export async function closeResidualPosition(
             marketType: 'FUTURES',
             leverage: orphan.leverage ?? 1,
             accumulatedFunding,
+            ...(actualEntryFee > 0 ? { entryFee: actualEntryFee, exitFee: estimatedExitFee } : {}),
           });
           const partialClosePnl = parseFloat(orphan.partialClosePnl ?? '0');
           const pnl = pnlResult.netPnl + partialClosePnl;
