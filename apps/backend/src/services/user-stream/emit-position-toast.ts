@@ -206,7 +206,8 @@ const translateLegNotResized = ({ symbol, leg, covered, quantity, reason }: LegN
 export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationPayload {
   const { symbol, leg, reason } = notice;
   const quantity = formatStoredNumber(notice.quantity);
-  const covered = notice.covered === null ? null : formatStoredNumber(notice.covered);
+  const onlyPriceRefused = notice.covered !== null && parseFloat(notice.covered) === parseFloat(notice.quantity);
+  const covered = notice.covered === null || onlyPriceRefused ? null : formatStoredNumber(notice.covered);
   const state = covered === null
     ? `could not be resized to the ${quantity} position`
     : `still covers ${covered} of the ${quantity} position`;
@@ -215,6 +216,21 @@ export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationP
     title: LEG_NOT_RESIZED_TITLES[leg],
     message: `${symbol}: the ${PROTECTION_LEG_NAMES[leg]} ${state}. The app will try again. Reason: ${reason}`,
     translation: translateLegNotResized({ symbol, leg, covered, quantity, reason }),
+  };
+}
+
+const LEG_RESIZE_GIVEN_UP_TITLES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'Stop loss still not resized',
+  TAKE_PROFIT: 'Take profit still not resized',
+};
+
+export function buildLegResizeGivenUpToast({ symbol, leg, quantity: storedQuantity, reason }: LegNotResized): AppNotificationPayload {
+  const quantity = formatStoredNumber(storedQuantity);
+  return {
+    type: 'error',
+    title: LEG_RESIZE_GIVEN_UP_TITLES[leg],
+    message: `${symbol}: the ${PROTECTION_LEG_NAMES[leg]} could not be adjusted to the ${quantity} position, and the app stopped trying. Set it again. Reason: ${reason}`,
+    translation: { key: leg === 'STOP_LOSS' ? 'stopResizeGivenUp' : 'targetResizeGivenUp', params: { symbol, quantity, reason } },
   };
 }
 

@@ -67,7 +67,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private pyramidQueues = new Map<string, Array<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>>();
   private pyramidActive = new Set<string>();
   private protectionResizeScheduler = createProtectionResizeScheduler(
-    (executionId, walletId, symbol, legPrices) => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices),
+    (executionId, walletId, symbol, legPrices, legs) => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs),
   );
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
