@@ -785,7 +785,6 @@ export class OrderSyncService {
           orderId: row.orderId,
           executedQty,
           avgPrice,
-          orderFilledCompletely,
           lastChangedAt,
           exchangePositionAmount: exchangePositionAmounts.get(row.symbol) ?? 0,
         });

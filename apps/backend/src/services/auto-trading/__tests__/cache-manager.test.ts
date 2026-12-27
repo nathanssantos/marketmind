@@ -37,8 +37,21 @@ vi.mock('../../../constants', () => ({
     CONFIG_TTL_MS: 30_000,
     FUNDING_RATE_TTL_MS: 300_000,
   },
+  KLINE_FILL_MAX_WAIT_MS: 5_000,
 }));
 
+vi.mock('../../kline-prefetch', () => ({
+  prefetchKlines: vi.fn().mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
+}));
+
+vi.mock('../../kline-maintenance', () => ({
+  getKlineMaintenance: () => ({ forceCheckSymbol: vi.fn().mockReturnValue(new Promise(() => {})) }),
+}));
+
+vi.mock('../../logger', () => ({ logger: { warn: vi.fn() } }));
+
+import { prefetchKlines } from '../../kline-prefetch';
+import { logger } from '../../logger';
 import { CacheManager } from '../cache-manager';
 import { db } from '../../../db';
 
@@ -139,8 +152,8 @@ describe('CacheManager', () => {
     it('should fetch and cache HTF klines', async () => {
       vi.mocked(db.query.klines.findMany).mockResolvedValue([] as never);
 
-      await manager.getHtfKlines('ETHUSDT', '4h');
-      await manager.getHtfKlines('ETHUSDT', '4h');
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
     });
@@ -148,10 +161,34 @@ describe('CacheManager', () => {
     it('should use separate keys for different symbols', async () => {
       vi.mocked(db.query.klines.findMany).mockResolvedValue([] as never);
 
-      await manager.getHtfKlines('ETHUSDT', '4h');
-      await manager.getHtfKlines('BTCUSDT', '4h');
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('a fill that does not answer', () => {
+    const storedKline = { symbol: 'ETHUSDT', interval: '4h', openTime: new Date(1000), closeTime: new Date(2000), open: '100', high: '101', low: '99', close: '100', volume: '1000' };
+
+    it.each([
+      ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' })],
+      ['BTC', (cache: CacheManager) => cache.getBtcKlines('4h', 'FUTURES')],
+    ])('holds the %s read back for the maximum wait only, then the stored candles are read', async (_, read) => {
+      vi.mocked(prefetchKlines).mockReturnValueOnce(new Promise(() => {}));
+      vi.mocked(db.query.klines.findMany).mockResolvedValue([storedKline] as never);
+      const answered = vi.fn();
+      void read(manager).then(answered);
+
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(answered).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(answered).toHaveBeenCalledWith([expect.objectContaining({ close: '100', closeTime: 2000 })]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ interval: '4h', newestStoredCloseTime: new Date(2000).toISOString() }),
+        expect.any(String),
+      );
     });
   });
 

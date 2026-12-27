@@ -223,8 +223,8 @@ describe('LIMIT entry that fills on a live futures wallet', () => {
     await handleOrderUpdate(stream, wallet.id, limitOrderFilled());
 
     await expectOpenExecutionWithExchangeBreakEven(wallet.id, executionId);
-    const openedUpdate = mockEmitPositionUpdate.mock.calls.find(([, payload]) => payload.id === executionId && payload.status === 'open');
-    expect(parseFloat(openedUpdate?.[1].breakevenPrice)).toBe(parseFloat(EXCHANGE_BREAK_EVEN));
+    const openUpdates = mockEmitPositionUpdate.mock.calls.filter(([, payload]) => payload.id === executionId && payload.status === 'open');
+    expect(parseFloat(openUpdates.at(-1)?.[1].breakevenPrice)).toBe(parseFloat(EXCHANGE_BREAK_EVEN));
   });
 
   it('ends with the same break-even when the fill event arrives before the account update', async () => {
