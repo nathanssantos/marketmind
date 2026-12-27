@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
-import { tradeExecutions } from '../../db/schema';
+import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
+import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 
 const exchange = {
   getOpenAlgoOrders: vi.fn(),
@@ -14,6 +14,7 @@ const exchange = {
   getAccountTrades: vi.fn(),
   getOrder: vi.fn(),
   getAlgoOrder: vi.fn(),
+  cancelAlgoOrder: vi.fn(),
 };
 const algoOrderBook = createFakeFuturesExchange();
 const mockEmitNotification = vi.fn();
@@ -66,11 +67,15 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
 }));
 
 import { getBinanceTimeOffset } from '../../services/binance-time-sync';
+import { logger } from '../../services/logger';
 import { OrderSyncService } from '../../services/order-sync';
+import { PositionSyncService } from '../../services/position-sync';
+import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY } from '../../services/position-sync-pending-entries';
 import { runStartupAudit } from '../../services/startup-audit';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.003';
+const TWICE_THE_QUANTITY = '0.006';
 const ENTRY_PRICE = '50000';
 const STOP_LOSS = '48000';
 const TAKE_PROFIT = '52000';
@@ -94,11 +99,11 @@ const NOTICE = {
   },
 };
 
-const letTheExchangeHoldThePosition = (): void => {
+const letTheExchangeHoldThePosition = (positionAmt = QUANTITY, updateTime = Date.now()): void => {
   exchange.getPositionsV3.mockResolvedValue([{
     symbol: SYMBOL,
     positionSide: 'BOTH',
-    positionAmt: QUANTITY,
+    positionAmt,
     entryPrice: ENTRY_PRICE,
     breakEvenPrice: ENTRY_PRICE,
     markPrice: ENTRY_PRICE,
@@ -107,7 +112,7 @@ const letTheExchangeHoldThePosition = (): void => {
     isolatedMargin: '0',
     notional: '150',
     isolatedWallet: '0',
-    updateTime: Date.now(),
+    updateTime,
   }]);
 };
 
@@ -174,6 +179,7 @@ describe('order sync of an open position whose linked order is not on the exchan
     vi.mocked(getBinanceTimeOffset).mockReturnValue(0);
     exchange.getOpenAlgoOrders.mockImplementation(async () =>
       (await algoOrderBook.client.getOpenAlgoOrders()).map((order) => ({ ...order, algoId: Number(order.algoId), orderType: order.type })));
+    exchange.cancelAlgoOrder.mockImplementation(({ algoId }: { algoId: number }) => algoOrderBook.client.cancelAlgoOrder(String(algoId)));
     exchange.getAllOpenOrders.mockResolvedValue([]);
     exchange.getFuturesSymbolConfig.mockResolvedValue([]);
     exchange.getAccountInformationV3.mockResolvedValue({ positions: [], assets: [] });
@@ -341,5 +347,149 @@ describe('order sync of an open position whose linked order is not on the exchan
     await syncOrders(startTheApp());
 
     expect(mockEmitNotification).toHaveBeenCalledTimes(1);
+  });
+
+  describe.each<{ field: Field; linkedId: 'stopLossAlgoId' | 'takeProfitAlgoId'; type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET'; firstPrice: string; secondPrice: string }>([
+    { field: 'stopLoss', linkedId: 'stopLossAlgoId', type: 'STOP_MARKET', firstPrice: STOP_LOSS, secondPrice: '47000' },
+    { field: 'takeProfit', linkedId: 'takeProfitAlgoId', type: 'TAKE_PROFIT_MARKET', firstPrice: TAKE_PROFIT, secondPrice: '53000' },
+  ])('the $field of two open trades, with one free order that fits the second trade', ({ field, linkedId, type, firstPrice, secondPrice }) => {
+    it.each([{ firstIsWrittenFirst: true }, { firstIsWrittenFirst: false }])('goes to the second trade, and only the first one is reported, first written first: $firstIsWrittenFirst', async ({ firstIsWrittenFirst }) => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'test-api-key', apiSecret: 'test-api-secret' });
+      const freeOrder = algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type, triggerPrice: secondPrice, quantity: QUANTITY, reduceOnly: true });
+      const openTrade = (price: string, vanishedId: string) =>
+        createTestTradeExecution({ userId: user.id, walletId: wallet.id, symbol: SYMBOL, side: 'LONG', entryPrice: ENTRY_PRICE, quantity: QUANTITY, [field]: price, [linkedId]: vanishedId });
+      const openFirst = () => openTrade(firstPrice, '3000000600');
+      const openSecond = () => openTrade(secondPrice, '3000000601');
+      const written = firstIsWrittenFirst
+        ? { first: await openFirst(), second: await openSecond() }
+        : { second: await openSecond(), first: await openFirst() };
+      letTheExchangeHoldThePosition(TWICE_THE_QUANTITY);
+      letTheExchangeReportTheMissingOrderAs('CANCELED', Date.now() - ONE_DAY_MS);
+
+      const app = startTheApp();
+      await syncOrders(app);
+      await syncOrders(app);
+
+      expect(await linkedAlgoIdOf(written.first.id, field)).toBeNull();
+      expect(await linkedAlgoIdOf(written.second.id, field)).toBe(freeOrder.algoId);
+      expect(mockEmitNotification.mock.calls).toEqual([[wallet.id, NOTICE[field]]]);
+    });
+  });
+
+  describe('while the open trades of one side add up to more than the position', () => {
+    const OLDER_STOP_LOSS = '47000';
+
+    const stopOneOfTwoTrades = async ({ freeStopPlacedByTheApp = false } = {}) => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'test-api-key', apiSecret: 'test-api-secret' });
+      await createTestAutoTradingConfig({ userId: user.id, walletId: wallet.id });
+      await getTestDatabase().update(autoTradingConfig).set({ autoCancelOrphans: true }).where(eq(autoTradingConfig.walletId, wallet.id));
+      const place = (triggerPrice: string, clientAlgoId?: string) =>
+        algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice, quantity: QUANTITY, reduceOnly: true, ...(clientAlgoId ? { clientAlgoId } : {}) });
+      const openTrade = (stopLoss: string, stopLossAlgoId: string) =>
+        createTestTradeExecution({ userId: user.id, walletId: wallet.id, symbol: SYMBOL, side: 'LONG', entryPrice: ENTRY_PRICE, quantity: QUANTITY, stopLoss, stopLossAlgoId });
+      const olderStop = place(OLDER_STOP_LOSS);
+      const missingStop = place(STOP_LOSS);
+      const olderTrade = await openTrade(OLDER_STOP_LOSS, olderStop.algoId);
+      const stoppedTrade = await openTrade(STOP_LOSS, missingStop.algoId);
+      await takeOffTheExchange(missingStop.algoId);
+      const freeStop = place('46000', freeStopPlacedByTheApp ? undefined : 'web_a1B2c3D4e5F6');
+      letTheExchangeHoldThePosition(QUANTITY, Date.now() - ONE_HOUR_MS);
+      exchange.getAlgoOrder.mockImplementation(async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'FINISHED', actualOrderId: '6000000001', updateTime: Date.now() - ONE_HOUR_MS }));
+      exchange.getOrder.mockImplementation(async ({ orderId }: { orderId: number }) => ({ orderId, symbol: SYMBOL, status: 'FILLED', executedQty: QUANTITY, avgPrice: STOP_LOSS }));
+      exchange.getAccountTrades.mockResolvedValue([]);
+
+      const expectBothLinksKept = async (): Promise<void> => {
+        expect(await linkedAlgoIdOf(stoppedTrade.id, 'stopLoss')).toBe(missingStop.algoId);
+        expect(await linkedAlgoIdOf(olderTrade.id, 'stopLoss')).toBe(olderStop.algoId);
+        expect(algoOrderBook.openAlgoOrders('STOP_MARKET').map((order) => order.algoId)).toEqual([olderStop.algoId, freeStop.algoId]);
+      };
+      const expectPositionSyncToCloseTheStoppedTrade = async (): Promise<void> => {
+        const positionSync = await new PositionSyncService().syncWallet(wallet);
+        expect(positionSync.errors).toEqual([]);
+        expect((await readExecution(stoppedTrade.id)).status).toBe('closed');
+        expect((await readExecution(olderTrade.id)).status).toBe('open');
+        expect(await linkedAlgoIdOf(olderTrade.id, 'stopLoss')).toBe(olderStop.algoId);
+      };
+      return { wallet, stoppedTrade, expectBothLinksKept, expectPositionSyncToCloseTheStoppedTrade };
+    };
+
+    it('order sync keeps the link of a stop that fired, so position sync closes the trade that stop belonged to', async () => {
+      const { expectBothLinksKept, expectPositionSyncToCloseTheStoppedTrade } = await stopOneOfTwoTrades();
+
+      const [orderSync] = await syncOrders(startTheApp());
+
+      expect(orderSync?.errors).toEqual([]);
+      await expectBothLinksKept();
+      await expectPositionSyncToCloseTheStoppedTrade();
+    });
+
+    it('the startup audit keeps it too and cancels nothing, when position sync could not read the position at boot', async () => {
+      const { wallet, expectBothLinksKept, expectPositionSyncToCloseTheStoppedTrade } = await stopOneOfTwoTrades({ freeStopPlacedByTheApp: true });
+      exchange.getPositionsV3.mockRejectedValue(new Error('Position not readable'));
+      const syncAtBoot = await new PositionSyncService().syncWallet(wallet);
+      expect(syncAtBoot.errors).toHaveLength(1);
+      letTheExchangeHoldThePosition(QUANTITY, Date.now() - ONE_HOUR_MS);
+
+      await auditProtectionOf(wallet.id);
+
+      await expectBothLinksKept();
+      await expectPositionSyncToCloseTheStoppedTrade();
+    });
+
+    it('the startup audit links no free order to a trade without protection', async () => {
+      const { wallet, stoppedTrade } = await stopOneOfTwoTrades({ freeStopPlacedByTheApp: true });
+      await getTestDatabase().update(tradeExecutions).set({ stopLossAlgoId: null }).where(eq(tradeExecutions.id, stoppedTrade.id));
+
+      await auditProtectionOf(wallet.id);
+
+      expect(await linkedAlgoIdOf(stoppedTrade.id, 'stopLoss')).toBeNull();
+    });
+
+    it('changes nothing when the position cannot be read', async () => {
+      const { wallet, expectBothLinksKept } = await stopOneOfTwoTrades({ freeStopPlacedByTheApp: true });
+      exchange.getPositionsV3.mockRejectedValue(new Error('Position not readable'));
+
+      const [orderSync] = await syncOrders(startTheApp());
+      const [audit] = await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+      expect(orderSync?.errors).toHaveLength(1);
+      expect(audit?.errors).toHaveLength(1);
+      await expectBothLinksKept();
+    });
+
+    it('still reports once a stop taken off while the app was closed, and clears it when the sizes agree again', async () => {
+      const { wallet, stoppedTrade, expectBothLinksKept } = await stopOneOfTwoTrades();
+      letTheExchangeReportTheMissingOrderAs('CANCELED', Date.now() - ONE_DAY_MS);
+      const app = startTheApp();
+
+      await syncOrders(app);
+      await syncOrders(app);
+
+      expect(mockEmitNotification.mock.calls).toEqual([[wallet.id, NOTICE.stopLoss]]);
+      await expectBothLinksKept();
+
+      for (const { algoId } of algoOrderBook.openAlgoOrders('STOP_MARKET').slice(1)) await takeOffTheExchange(algoId);
+      letTheExchangeHoldThePosition(TWICE_THE_QUANTITY);
+      await syncOrders(app);
+
+      expect(await linkedAlgoIdOf(stoppedTrade.id, 'stopLoss')).toBeNull();
+      expect(mockEmitNotification).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs one warning when position sync does not correct the difference for several cycles in a row', async () => {
+      const { wallet } = await stopOneOfTwoTrades();
+      const app = startTheApp();
+      const warningsOfTheWait = () =>
+        vi.mocked(logger.warn).mock.calls.filter(([, message]) => String(message).includes('still add up to more than the position'));
+
+      for (let cycle = 1; cycle < MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY; cycle += 1) await syncOrders(app);
+      expect(warningsOfTheWait()).toEqual([]);
+
+      for (let cycle = 1; cycle <= MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY; cycle += 1) await syncOrders(app);
+      expect(warningsOfTheWait()).toEqual([[expect.objectContaining({ walletId: wallet.id, symbol: SYMBOL, side: 'LONG' }), expect.any(String)]]);
+      expect(mockEmitNotification).not.toHaveBeenCalled();
+    });
   });
 });

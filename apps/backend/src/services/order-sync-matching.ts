@@ -80,18 +80,27 @@ export const protectionPriceMatchesExchange = ({ storedPrice, exchangeTriggerPri
   return Math.round(storedPrice / tickSize) === Math.round(exchangeTriggerPrice / tickSize);
 };
 
-export interface LinkableProtectionOrder {
+type ProtectionOrderType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
+
+export interface LinkableProtectionOrder extends ProtectionCandidate {
+  algoId: string;
+  symbol: string;
   type: string;
   clientAlgoId?: string | null;
   quantity: string;
   triggerPrice?: string;
 }
 
-export interface StoredProtection {
-  quantity: string;
-  price: string | null;
+export interface TradeSeekingProtection {
+  id: string;
+  symbol: string;
+  side: PositionSide;
+  quantity: string | null;
+  stopLoss: string | null;
+  takeProfit: string | null;
 }
 
+const STORED_PRICE_FIELD = { STOP_MARKET: 'stopLoss', TAKE_PROFIT_MARKET: 'takeProfit' } as const;
 const PLACED_BY_THE_APP_WEIGHT = 4;
 const SAME_PRICE_WEIGHT = 2;
 const SAME_QUANTITY_WEIGHT = 1;
@@ -99,22 +108,35 @@ const SAME_QUANTITY_WEIGHT = 1;
 const isSameAmount = (first: string | null | undefined, second: string | null | undefined): boolean =>
   Math.abs(parseFloat(first ?? '') - parseFloat(second ?? '')) <= EXACT_PRICE_TOLERANCE;
 
-const weighProtectionOrder = (order: LinkableProtectionOrder, stored: StoredProtection | undefined): number =>
+const weighProtectionOrder = (order: LinkableProtectionOrder, trade: TradeSeekingProtection, type: ProtectionOrderType): number =>
   (isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId) ? PLACED_BY_THE_APP_WEIGHT : 0)
-  + (isSameAmount(order.triggerPrice, stored?.price) ? SAME_PRICE_WEIGHT : 0)
-  + (isSameAmount(order.quantity, stored?.quantity) ? SAME_QUANTITY_WEIGHT : 0);
+  + (isSameAmount(order.triggerPrice, trade[STORED_PRICE_FIELD[type]]) ? SAME_PRICE_WEIGHT : 0)
+  + (isSameAmount(order.quantity, trade.quantity) ? SAME_QUANTITY_WEIGHT : 0);
 
-export const chooseProtectionOrder = <Order extends LinkableProtectionOrder>({ orders, type, stored }: {
+export const assignProtectionOrders = <Order extends LinkableProtectionOrder>({ orders, type, trades, linkedAlgoIds }: {
   orders: ReadonlyArray<Order>;
-  type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
-  stored?: StoredProtection;
-}): Order | undefined =>
-  orders
-    .filter((order) => order.type === type)
-    .reduce<Order | undefined>(
-      (chosen, order) => (!chosen || weighProtectionOrder(order, stored) > weighProtectionOrder(chosen, stored) ? order : chosen),
-      undefined
-    );
+  type: ProtectionOrderType;
+  trades: ReadonlyArray<TradeSeekingProtection>;
+  linkedAlgoIds: ReadonlySet<string>;
+}): Map<string, Order> => {
+  const freeOrders = orders.filter((order) => order.type === type && !linkedAlgoIds.has(order.algoId));
+  const pairsByFit = trades
+    .flatMap((trade) =>
+      freeOrders
+        .filter((order) => order.symbol === trade.symbol && canOnlyClosePosition(order, trade.side))
+        .map((order) => ({ tradeId: trade.id, order, weight: weighProtectionOrder(order, trade, type) }))
+    )
+    .sort((first, second) => second.weight - first.weight);
+
+  const orderByTradeId = new Map<string, Order>();
+  const takenAlgoIds = new Set<string>();
+  for (const { tradeId, order } of pairsByFit) {
+    if (orderByTradeId.has(tradeId) || takenAlgoIds.has(order.algoId)) continue;
+    orderByTradeId.set(tradeId, order);
+    takenAlgoIds.add(order.algoId);
+  }
+  return orderByTradeId;
+};
 
 export interface PendingEntryLookup {
   entryOrderId: string;
