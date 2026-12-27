@@ -1,4 +1,8 @@
-import type { OrderStatus, WalletCurrency } from '@marketmind/types';
+import type { Order, OrderStatus, WalletCurrency } from '@marketmind/types';
+import { isOrderPending } from '@shared/utils';
+
+export const restsOnTheExchange = (order: Order): boolean =>
+  isOrderPending(order) || order.status === 'PARTIALLY_FILLED';
 
 export const getStatusColor = (status: OrderStatus): string => {
   const colors: Record<OrderStatus, string> = {
