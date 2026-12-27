@@ -4,10 +4,14 @@ import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { logger } from '../logger';
 import { collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
+import { readProtectionDisappearance } from '../order-sync-vanished-protection';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { AuditContext } from './audit-types';
 import { findProtectionOrders } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
+
+const canClearLinkWithoutNotice = async (client: AuditContext['client'], algoId: string): Promise<boolean> =>
+  (await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: false })) === 'WHILE_THE_APP_WAS_OPEN';
 
 export async function auditProtection(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrderIds, openOrderIds, openAlgoOrders, linkedAlgoIds } = ctx;
@@ -23,7 +27,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       takeProfitOrderId?: null;
     } = {};
 
-    if (dbExec.stopLossAlgoId && !openAlgoOrderIds.has(dbExec.stopLossAlgoId)) {
+    if (dbExec.stopLossAlgoId && !openAlgoOrderIds.has(dbExec.stopLossAlgoId) && (await canClearLinkWithoutNotice(client, dbExec.stopLossAlgoId))) {
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, algoId: dbExec.stopLossAlgoId },
         '[startup-audit] Cleared stale SL algo ID'
@@ -33,7 +37,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       hasStaleIds = true;
     }
 
-    if (dbExec.takeProfitAlgoId && !openAlgoOrderIds.has(dbExec.takeProfitAlgoId)) {
+    if (dbExec.takeProfitAlgoId && !openAlgoOrderIds.has(dbExec.takeProfitAlgoId) && (await canClearLinkWithoutNotice(client, dbExec.takeProfitAlgoId))) {
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, algoId: dbExec.takeProfitAlgoId },
         '[startup-audit] Cleared stale TP algo ID'
