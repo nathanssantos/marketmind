@@ -184,4 +184,19 @@ describe('wallet.delete stops what runs in the background for the wallet', () =>
     expect(autoTradingScheduler.getWatcherStatus(kept.id)).toEqual(ONE_WATCHER_RUNNING);
     expect(await storedWatchersOf(kept.id)).toHaveLength(1);
   });
+
+  it('keeps the stream and the watchers of a live wallet that is refused because it has an open trade', async () => {
+    const { caller } = await signedIn();
+    const wallet = await createLiveWallet(caller, 'FUTURES', 'key-a');
+    await createTestTradeExecution({ userId: wallet.userId, walletId: wallet.id, status: 'open' });
+    await binanceFuturesUserStreamService.subscribeWallet(wallet);
+    await startWatcher(wallet);
+
+    await expect(caller.wallet.delete({ id: wallet.id })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+
+    expect(binanceFuturesUserStreamService.isWalletSubscribed(wallet.id)).toBe(true);
+    expect(fakeBinance.state.openUserDataStreams).toEqual(['futures-live:key-a']);
+    expect(autoTradingScheduler.getWatcherStatus(wallet.id)).toEqual(ONE_WATCHER_RUNNING);
+    expect(await storedWatchersOf(wallet.id)).toHaveLength(1);
+  });
 });

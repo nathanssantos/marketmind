@@ -32,20 +32,14 @@ const placeOrderWithRetry = async (
 
 const buildProtectionUpdate = (
   result: ProtectionOrderResult | null,
-  price: number | null,
   prefix: 'stopLoss' | 'takeProfit',
 ): Record<string, unknown> => {
-  const update: Record<string, unknown> = {};
-  if (result) {
-    update[`${prefix}AlgoId`] = result.isAlgoOrder ? (result.algoId ?? null) : null;
-    update[`${prefix}OrderId`] = result.isAlgoOrder ? null : (result.orderId ?? null);
-    update[`${prefix}IsAlgo`] = result.isAlgoOrder;
-  } else if (price) {
-    update[`${prefix}AlgoId`] = null;
-    update[`${prefix}OrderId`] = null;
-    update[`${prefix}IsAlgo`] = false;
-  }
-  return update;
+  if (!result) return {};
+  return {
+    [`${prefix}AlgoId`]: result.isAlgoOrder ? (result.algoId ?? null) : null,
+    [`${prefix}OrderId`]: result.isAlgoOrder ? null : (result.orderId ?? null),
+    [`${prefix}IsAlgo`]: result.isAlgoOrder,
+  };
 };
 
 export const executeDebouncedSlTpUpdate = async (
@@ -85,8 +79,8 @@ export const executeDebouncedSlTpUpdate = async (
         )
       : null;
 
-    const slUpdate = newSlResult ? buildProtectionUpdate(newSlResult, slPrice, 'stopLoss') : {};
-    const tpUpdate = buildProtectionUpdate(newTpResult, tpPrice, 'takeProfit');
+    const slUpdate = buildProtectionUpdate(newSlResult, 'stopLoss');
+    const tpUpdate = buildProtectionUpdate(newTpResult, 'takeProfit');
 
     await db.update(tradeExecutions).set({
       ...slUpdate,

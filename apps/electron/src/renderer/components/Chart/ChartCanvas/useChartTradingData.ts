@@ -9,7 +9,8 @@ import { useSocketEvent } from '@renderer/hooks/socket';
 import { trpc } from '@renderer/utils/trpc';
 import { QUERY_CONFIG } from '@shared/constants/queryConfig';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BackendExecution, TrailingStopLineConfig } from '../useOrderLinesRenderer';
+import type { BackendExecution, TrailingStopLine } from '../useOrderLinesRenderer';
+import { resolveTrailingStopLines } from '../trailingStopLines';
 import {
   useOptimisticOrderOverrides,
   type OptimisticOverride,
@@ -105,26 +106,6 @@ export const useChartTradingData = ({
     { walletId: backendWalletId ?? '' },
     { enabled: !!backendWalletId, refetchInterval: configPolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
   );
-
-  const trailingStopLineConfig = useMemo((): TrailingStopLineConfig | null => {
-    const useOverride = symbolTrailingConfig?.useIndividualConfig ?? false;
-    const src = useOverride ? symbolTrailingConfig : walletAutoTradingConfig;
-    const enabled = (useOverride ? symbolTrailingConfig?.trailingStopEnabled : walletAutoTradingConfig?.trailingStopEnabled) ?? true;
-    if (!enabled) return null;
-    return {
-      enabled: true,
-      activationPercentLong: src?.trailingActivationPercentLong
-        ? parseFloat(src.trailingActivationPercentLong)
-        : walletAutoTradingConfig?.trailingActivationPercentLong
-          ? parseFloat(walletAutoTradingConfig.trailingActivationPercentLong)
-          : 0.9,
-      activationPercentShort: src?.trailingActivationPercentShort
-        ? parseFloat(src.trailingActivationPercentShort)
-        : walletAutoTradingConfig?.trailingActivationPercentShort
-          ? parseFloat(walletAutoTradingConfig.trailingActivationPercentShort)
-          : 0.8,
-    };
-  }, [symbolTrailingConfig, walletAutoTradingConfig]);
 
   const filteredBackendExecutions = useMemo((): BackendExecution[] => {
     if (!backendExecutions || !symbol) return [];
@@ -229,6 +210,15 @@ export const useChartTradingData = ({
         return { ...e, ...ov.patches };
       });
   }, [filteredBackendExecutions, optimisticExecutions, symbol, orphanOrderExecutions, trackedOrderExecutions, overrideVersion, closingVersion]);
+
+  const trailingStopLines = useMemo(
+    (): TrailingStopLine[] => resolveTrailingStopLines({
+      executions: allExecutions,
+      symbolConfig: symbolTrailingConfig,
+      walletConfig: walletAutoTradingConfig,
+    }),
+    [allExecutions, symbolTrailingConfig, walletAutoTradingConfig],
+  );
 
   useEffect(() => {
     const overrides = optimisticOverridesRef.current;
@@ -396,7 +386,7 @@ export const useChartTradingData = ({
     hasTradingEnabled,
     backendExecutions,
     allExecutions,
-    trailingStopLineConfig,
+    trailingStopLines,
     watcherStatus,
     optimisticExecutions,
     setOptimisticExecutions,

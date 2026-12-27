@@ -343,7 +343,8 @@ export const ROOMS = {
   positions: (walletId: string): string => `positions:${walletId}`,
   wallet: (walletId: string): string => `wallet:${walletId}`,
   prices: (symbol: string): string => `prices:${symbol}`,
-  klines: (symbol: string, interval: string): string => `klines:${symbol}:${interval}`,
+  klines: (symbol: string, interval: string, marketType?: MarketType): string =>
+    `klines:${marketType === 'SPOT' ? 'SPOT' : 'FUTURES'}:${symbol}:${interval}`,
   user: (userId: string): string => `user:${userId}`,
   autoTradingLogs: (walletId: string): string => `autoTradingLogs:${walletId}`,
   bookTicker: (symbol: string): string => `bookTicker:${symbol}`,
