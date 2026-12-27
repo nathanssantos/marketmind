@@ -28,6 +28,7 @@ const fakeExchange = vi.hoisted(() => {
   };
 
   const exchangeClient = {
+    getPosition: async () => ({ positionAmt: String(state.positionAmt), entryPrice: '50000' }),
     submitOrder: vi.fn(async (params: { symbol: string; side: 'BUY' | 'SELL'; type: string; quantity: string | number }) => {
       state.requests.push(`order ${params.type} ${params.side}`);
       const quantity = Number(params.quantity);
@@ -80,6 +81,13 @@ const fakeExchange = vi.hoisted(() => {
       state.restingOrders.delete(String(orderId));
       return {};
     }),
+    getOrder: vi.fn(async ({ orderId }: { orderId: number }) => ({
+      orderId,
+      status: state.restingOrders.has(String(orderId)) ? 'NEW' : 'CANCELED',
+      origQty: '0.01',
+      executedQty: '0',
+      avgPrice: '0',
+    })),
     cancelAlgoOrder: vi.fn(async ({ algoId }: { algoId: number }) => {
       state.requests.push('cancel algo');
       state.liveAlgoOrders.delete(String(algoId));

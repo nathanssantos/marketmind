@@ -84,10 +84,10 @@ const createLiveFuturesWallet = async (options: { cancelsOrphans: boolean }): Pr
   return wallet;
 };
 
-const letTheExchangeHoldAPosition = (side: PositionSide): void => {
+const letTheExchangeHoldAPosition = (side: PositionSide, quantity = ORDER_QUANTITY): void => {
   mockGetPositions.mockResolvedValue([{
     symbol: SYMBOL,
-    positionAmt: side === 'LONG' ? ORDER_QUANTITY : `-${ORDER_QUANTITY}`,
+    positionAmt: side === 'LONG' ? quantity : `-${quantity}`,
     entryPrice: POSITION_ENTRY_PRICE,
     leverage: 1,
   }]);
@@ -196,6 +196,50 @@ describe('startup audit linking an exchange order as the protection of a positio
           expect((await readExecution(execution.id))[LINKED_ID_COLUMN[type]]).toBe(placed.wanted.algoId);
         }
       });
+    });
+  });
+
+  describe.each<{ type: ProtectionType; priceColumn: 'stopLoss' | 'takeProfit' }>([
+    { type: 'STOP_MARKET', priceColumn: 'stopLoss' },
+    { type: 'TAKE_PROFIT_MARKET', priceColumn: 'takeProfit' },
+  ])('with two open executions on one symbol, $type', ({ type, priceColumn }) => {
+    const linkedIdColumn = LINKED_ID_COLUMN[type];
+    const QUANTITY_OF_BOTH = '0.02';
+    const OWN_PRICE = '46000';
+    const NEIGHBOUR_PRICE = '45000';
+    const place = (triggerPrice: string, options: { byHand?: boolean } = {}) =>
+      algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type, triggerPrice, quantity: ORDER_QUANTITY, reduceOnly: true, ...(options.byHand ? { clientAlgoId: 'web_a1B2c3D4e5F6' } : {}) });
+    const openExecution = (wallet: TestWallet, price: string, algoId?: string) =>
+      createTestTradeExecution({ userId: wallet.userId, walletId: wallet.id, symbol: SYMBOL, side: 'LONG', quantity: ORDER_QUANTITY, [priceColumn]: price, ...(algoId ? { [linkedIdColumn]: algoId } : {}) });
+
+    it('links the free order even when the order of the other execution fits better', async () => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      letTheExchangeHoldAPosition('LONG', QUANTITY_OF_BOTH);
+      const neighbourOrder = place(OWN_PRICE);
+      const freeOrder = place(NEIGHBOUR_PRICE, { byHand: true });
+      const neighbour = await openExecution(wallet, OWN_PRICE, neighbourOrder.algoId);
+      const execution = await openExecution(wallet, OWN_PRICE);
+
+      const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+      expect(summary?.errors).toEqual([]);
+      expect((await readExecution(execution.id))[linkedIdColumn]).toBe(freeOrder.algoId);
+      expect((await readExecution(neighbour.id))[linkedIdColumn]).toBe(neighbourOrder.algoId);
+    });
+
+    it.each([{ ownerWrittenFirst: true }, { ownerWrittenFirst: false }])('links the only free order to the execution whose price it has, written first: $ownerWrittenFirst', async ({ ownerWrittenFirst }) => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      letTheExchangeHoldAPosition('LONG', QUANTITY_OF_BOTH);
+      const freeOrder = place(OWN_PRICE);
+      const firstWritten = await openExecution(wallet, ownerWrittenFirst ? OWN_PRICE : NEIGHBOUR_PRICE);
+      const lastWritten = await openExecution(wallet, ownerWrittenFirst ? NEIGHBOUR_PRICE : OWN_PRICE);
+      const [owner, neighbour] = ownerWrittenFirst ? [firstWritten, lastWritten] : [lastWritten, firstWritten];
+
+      const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+      expect(summary?.errors).toEqual([]);
+      expect((await readExecution(owner.id))[linkedIdColumn]).toBe(freeOrder.algoId);
+      expect((await readExecution(neighbour.id))[linkedIdColumn]).toBeNull();
     });
   });
 

@@ -121,7 +121,8 @@ vi.mock('../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => e),
 }));
 
-vi.mock('../../utils/formatters', () => ({
+vi.mock('../../utils/formatters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/formatters')>()),
   formatPrice: vi.fn((p: number) => p.toString()),
 }));
 
@@ -1258,7 +1259,7 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
 
-    it('should leave the stored stop untouched and notify nothing when the Binance order update fails', async () => {
+    it('should leave the stored stop untouched and only warn that it was not moved when the Binance order update fails', async () => {
       const exec = makeExecution({
         marketType: 'FUTURES',
         stopLossAlgoId: '12345',
@@ -1276,7 +1277,9 @@ describe('TrailingStopService - Manager Methods', () => {
       });
 
       mockUpdateStopLossOrder.mockRejectedValue(new Error('Binance error'));
+      const emitNotification = vi.fn();
       mockGetWebSocketService.mockReturnValue({
+        emitNotification,
         emitTradeNotification: mockEmitTradeNotification,
         emitPositionUpdate: mockEmitPositionUpdate,
       });
@@ -1290,6 +1293,7 @@ describe('TrailingStopService - Manager Methods', () => {
         expect.stringContaining('Failed to update SL order')
       );
       expect(mockDbUpdate).not.toHaveBeenCalled();
+      expect(emitNotification.mock.calls).toEqual([['wallet-live', expect.objectContaining({ title: 'Trailing stop not moved' })]]);
       expect(mockEmitTradeNotification).not.toHaveBeenCalled();
       expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
     });

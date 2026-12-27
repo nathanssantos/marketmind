@@ -1,0 +1,353 @@
+import { vi } from 'vitest';
+import type { FuturesOrderUpdate } from '../../services/user-stream/types';
+
+const EXCHANGE_TIME = 1_700_000_000_000;
+const FIRST_ORDER_ID = 9001;
+const FIRST_ALGO_ID = 7001;
+const QUANTITY_DECIMALS = 8;
+const COMMISSION_PER_UNIT = 10;
+const MARK_PRICE = 50_000;
+const RESTING_STATUSES = ['NEW', 'PARTIALLY_FILLED'];
+const UNKNOWN_ORDER = { code: -2011, message: 'Unknown order sent.' };
+
+type Side = 'BUY' | 'SELL';
+type EndOfAnOrder = 'CANCELED' | 'EXPIRED' | 'REJECTED';
+
+interface OrderRequest {
+  symbol: string;
+  side: Side;
+  type: string;
+  quantity?: number;
+  price?: number;
+  newClientOrderId?: string;
+}
+
+interface AlgoRequest {
+  symbol: string;
+  side: Side;
+  type: string;
+  quantity?: string;
+  triggerPrice?: string;
+  reduceOnly?: string;
+  clientAlgoId?: string;
+}
+
+interface AccountOrder {
+  orderId: number;
+  clientOrderId: string;
+  symbol: string;
+  side: Side;
+  type: string;
+  status: string;
+  price: number;
+  originalQuantity: number;
+  executedQuantity: number;
+}
+
+interface AccountAlgoOrder {
+  algoId: number;
+  clientAlgoId: string;
+  symbol: string;
+  side: Side;
+  type: string;
+  quantity: string;
+  triggerPrice?: string;
+  reduceOnly: boolean;
+}
+
+interface AccountTrade {
+  orderId: number;
+  side: Side;
+  quantity: number;
+  price: number;
+  commission: number;
+}
+
+interface AccountState {
+  signedQuantity: number;
+  entryPrice: number;
+  orders: AccountOrder[];
+  trades: AccountTrade[];
+  workingAlgoOrders: AccountAlgoOrder[];
+  algoOrdersSubmitted: AccountAlgoOrder[];
+  beforeEachAlgoSubmission: () => Promise<void>;
+}
+
+const freshState = (): AccountState => ({
+  signedQuantity: 0,
+  entryPrice: 0,
+  orders: [],
+  trades: [],
+  workingAlgoOrders: [],
+  algoOrdersSubmitted: [],
+  beforeEachAlgoSubmission: async () => {},
+});
+
+let state = freshState();
+
+const round = (value: number): number => Number(value.toFixed(QUANTITY_DECIMALS));
+
+const execute = (order: AccountOrder, quantity: number, price: number): AccountTrade => {
+  const signedTrade = order.side === 'BUY' ? quantity : -quantity;
+  const signedQuantity = round(state.signedQuantity + signedTrade);
+  const grows = Math.sign(state.signedQuantity) !== -Math.sign(signedTrade);
+  if (grows) state.entryPrice = round((Math.abs(state.signedQuantity) * state.entryPrice + quantity * price) / Math.abs(signedQuantity));
+  state.signedQuantity = signedQuantity;
+  order.executedQuantity = round(order.executedQuantity + quantity);
+  order.status = order.executedQuantity >= order.originalQuantity ? 'FILLED' : 'PARTIALLY_FILLED';
+  const trade = { orderId: order.orderId, side: order.side, quantity, price, commission: round(quantity * COMMISSION_PER_UNIT) };
+  state.trades.push(trade);
+  return trade;
+};
+
+const averagePriceOf = (order: AccountOrder): number => {
+  const trades = state.trades.filter((trade) => trade.orderId === order.orderId);
+  if (trades.length === 0) return 0;
+  return round(trades.reduce((sum, trade) => sum + trade.quantity * trade.price, 0) / order.executedQuantity);
+};
+
+const orderRow = (order: AccountOrder) => ({
+  orderId: order.orderId,
+  clientOrderId: order.clientOrderId,
+  symbol: order.symbol,
+  side: order.side,
+  type: order.type,
+  origType: order.type,
+  status: order.status,
+  price: String(order.price),
+  avgPrice: String(averagePriceOf(order)),
+  origQty: String(order.originalQuantity),
+  executedQty: String(order.executedQuantity),
+  cumQuote: '0',
+  timeInForce: 'GTC',
+  reduceOnly: false,
+  closePosition: false,
+  positionSide: 'BOTH',
+  stopPrice: '0',
+  workingType: 'CONTRACT_PRICE',
+  priceProtect: false,
+  time: EXCHANGE_TIME,
+  updateTime: EXCHANGE_TIME,
+});
+
+const algoRow = (order: AccountAlgoOrder) => ({
+  algoId: order.algoId,
+  clientAlgoId: order.clientAlgoId,
+  algoType: 'CONDITIONAL',
+  orderType: order.type,
+  symbol: order.symbol,
+  side: order.side,
+  positionSide: 'BOTH',
+  quantity: order.quantity,
+  triggerPrice: order.triggerPrice,
+  algoStatus: 'NEW',
+  reduceOnly: order.reduceOnly,
+  closePosition: false,
+  createTime: EXCHANGE_TIME,
+  updateTime: EXCHANGE_TIME,
+});
+
+const findOrder = (orderId: number | string): AccountOrder => {
+  const order = state.orders.find((candidate) => candidate.orderId === Number(orderId));
+  if (!order) throw UNKNOWN_ORDER;
+  return order;
+};
+
+const orderReport = (order: AccountOrder, execType: string, trade?: AccountTrade): FuturesOrderUpdate => ({
+  e: 'ORDER_TRADE_UPDATE',
+  E: EXCHANGE_TIME,
+  T: EXCHANGE_TIME,
+  o: {
+    s: order.symbol,
+    c: order.clientOrderId,
+    S: order.side,
+    o: order.type,
+    f: 'GTC',
+    q: String(order.originalQuantity),
+    p: String(order.price),
+    ap: String(averagePriceOf(order)),
+    sp: '0',
+    x: execType,
+    X: order.status,
+    i: order.orderId,
+    l: String(trade?.quantity ?? 0),
+    z: String(order.executedQuantity),
+    L: String(trade?.price ?? 0),
+    n: String(trade?.commission ?? 0),
+    N: 'USDT',
+    T: EXCHANGE_TIME,
+    t: state.trades.length,
+    rp: '0',
+    ps: 'BOTH',
+  },
+});
+
+class FakeFuturesAccountClient {
+  setTimeOffset(): void {}
+
+  getTimeOffset(): number {
+    return 0;
+  }
+
+  async setMarginType() {
+    return { code: 200, msg: 'success' };
+  }
+
+  async getFuturesSymbolConfig() {
+    return [{ symbol: 'BTCUSDT', marginType: 'CROSSED', leverage: '10' }];
+  }
+
+  async getMarkPrice({ symbol }: { symbol: string }) {
+    return { symbol, markPrice: String(MARK_PRICE) };
+  }
+
+  async getAccountInformationV3() {
+    return { positions: [], assets: [] };
+  }
+
+  async getPositionsV3() {
+    if (state.signedQuantity === 0) return [];
+    const entryPrice = String(state.entryPrice);
+    return [{
+      symbol: 'BTCUSDT',
+      positionSide: 'BOTH',
+      positionAmt: String(state.signedQuantity),
+      entryPrice,
+      breakEvenPrice: entryPrice,
+      markPrice: String(MARK_PRICE),
+      unRealizedProfit: '0',
+      liquidationPrice: '45000',
+      isolatedMargin: '0',
+      notional: String(state.signedQuantity * MARK_PRICE),
+      isolatedWallet: '0',
+      updateTime: EXCHANGE_TIME,
+    }];
+  }
+
+  async submitNewOrder(request: OrderRequest) {
+    const order: AccountOrder = {
+      orderId: FIRST_ORDER_ID + state.orders.length,
+      clientOrderId: request.newClientOrderId ?? `client-order-${state.orders.length}`,
+      symbol: request.symbol,
+      side: request.side,
+      type: request.type,
+      status: 'NEW',
+      price: Number(request.price ?? 0),
+      originalQuantity: Number(request.quantity ?? 0),
+      executedQuantity: 0,
+    };
+    state.orders.push(order);
+    if (order.type === 'MARKET') execute(order, order.originalQuantity, MARK_PRICE);
+    return orderRow(order);
+  }
+
+  async cancelOrder({ orderId }: { orderId: number }) {
+    const order = findOrder(orderId);
+    if (!RESTING_STATUSES.includes(order.status)) throw UNKNOWN_ORDER;
+    order.status = 'CANCELED';
+    return orderRow(order);
+  }
+
+  async getOrder({ orderId, origClientOrderId }: { orderId?: number; origClientOrderId?: string }) {
+    const order = state.orders.find((candidate) => candidate.orderId === orderId || candidate.clientOrderId === origClientOrderId);
+    if (!order) throw { code: -2013, message: 'Order does not exist.' };
+    return orderRow(order);
+  }
+
+  async getAllOpenOrders() {
+    return state.orders.filter((order) => RESTING_STATUSES.includes(order.status)).map(orderRow);
+  }
+
+  async getAccountTrades({ symbol, orderId }: { symbol: string; orderId?: number }) {
+    return state.trades
+      .filter((trade) => orderId === undefined || trade.orderId === Number(orderId))
+      .map((trade, index) => ({
+        symbol,
+        id: index + 1,
+        orderId: trade.orderId,
+        side: trade.side,
+        price: String(trade.price),
+        qty: String(trade.quantity),
+        realizedPnl: '0',
+        commission: String(trade.commission),
+        commissionAsset: 'USDT',
+        time: EXCHANGE_TIME,
+      }));
+  }
+
+  async submitNewAlgoOrder(request: AlgoRequest) {
+    await state.beforeEachAlgoSubmission();
+    const order: AccountAlgoOrder = {
+      algoId: FIRST_ALGO_ID + state.algoOrdersSubmitted.length,
+      clientAlgoId: request.clientAlgoId ?? `client-algo-${state.algoOrdersSubmitted.length}`,
+      symbol: request.symbol,
+      side: request.side,
+      type: request.type,
+      quantity: String(request.quantity ?? '0'),
+      triggerPrice: request.triggerPrice,
+      reduceOnly: request.reduceOnly === 'true',
+    };
+    state.algoOrdersSubmitted.push(order);
+    state.workingAlgoOrders.push(order);
+    return algoRow(order);
+  }
+
+  async cancelAlgoOrder({ algoId }: { algoId: number }) {
+    if (!state.workingAlgoOrders.some((order) => order.algoId === Number(algoId))) throw UNKNOWN_ORDER;
+    state.workingAlgoOrders = state.workingAlgoOrders.filter((order) => order.algoId !== Number(algoId));
+    return { algoId };
+  }
+
+  async getOpenAlgoOrders() {
+    return state.workingAlgoOrders.map(algoRow);
+  }
+}
+
+export const fakeFuturesAccount = {
+  MARK_PRICE,
+  COMMISSION_PER_UNIT,
+  Client: FakeFuturesAccountClient,
+  reset: (): void => {
+    state = freshState();
+  },
+  hold: (signedQuantity: number, entryPrice: number): void => {
+    state.signedQuantity = signedQuantity;
+    state.entryPrice = entryPrice;
+  },
+  positionQuantity: (): number => Math.abs(state.signedQuantity),
+  lastOrderId: (): string => String(state.orders.at(-1)?.orderId),
+  restingQuantity: (orderId: string): number => {
+    const order = findOrder(orderId);
+    return RESTING_STATUSES.includes(order.status) ? round(order.originalQuantity - order.executedQuantity) : 0;
+  },
+  fill: (orderId: string, quantity: number, price: number): FuturesOrderUpdate => {
+    const order = findOrder(orderId);
+    return orderReport(order, 'TRADE', execute(order, quantity, price));
+  },
+  fillWithoutAReport: (orderId: string, quantity: number, price: number): void => {
+    const order = findOrder(orderId);
+    execute(order, quantity, price);
+  },
+  end: (orderId: string, status: EndOfAnOrder): FuturesOrderUpdate => {
+    const order = findOrder(orderId);
+    order.status = status;
+    return orderReport(order, status);
+  },
+  workingProtection: (): Array<[type: string, triggerPrice: number, quantity: number]> =>
+    state.workingAlgoOrders
+      .filter((order) => order.reduceOnly)
+      .map((order): [string, number, number] => [order.type, parseFloat(order.triggerPrice ?? '0'), parseFloat(order.quantity)])
+      .sort(([firstType, firstPrice, firstQuantity], [secondType, secondPrice, secondQuantity]) =>
+        firstType.localeCompare(secondType) || firstPrice - secondPrice || firstQuantity - secondQuantity),
+  workingAlgoIds: (): string[] => state.workingAlgoOrders.map((order) => String(order.algoId)),
+  algoOrdersSubmitted: (): number => state.algoOrdersSubmitted.length,
+  beforeEachAlgoSubmission: (hold: () => Promise<void>): void => {
+    state.beforeEachAlgoSubmission = hold;
+  },
+};
+
+export const binanceSdkWithFakeFuturesAccount = async (): Promise<Record<string, unknown>> => ({
+  ...(await vi.importActual<typeof import('binance')>('binance')),
+  USDMClient: FakeFuturesAccountClient,
+  MainClient: FakeFuturesAccountClient,
+});

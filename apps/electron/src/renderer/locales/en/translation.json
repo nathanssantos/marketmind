@@ -1443,6 +1443,7 @@
       "chartClose": {
         "title": "Close position?",
         "description": "{{side}} entered at {{entry}} · current price {{current}}",
+        "allEntries": "This closes all {{count}} open entries on {{symbol}}. On the exchange they are one position.",
         "submit": "Close position"
       },
       "chartRemoveSlTp": {

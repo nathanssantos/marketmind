@@ -51,6 +51,7 @@ const closeAsOrphanThroughTheAudit = (wallet: Wallet, execution: TradeExecution)
     openOrders: [],
     openAlgoOrders: [],
     linkedAlgoIds: new Set(),
+    reducedPositions: [],
     accountInfo: { totalWalletBalance: '0', availableBalance: '0' },
   });
 

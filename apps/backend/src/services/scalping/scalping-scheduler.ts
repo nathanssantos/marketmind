@@ -14,7 +14,7 @@ import { binanceDepthStreamService } from '../binance-depth-stream';
 import { binanceFuturesKlineStreamService } from '../binance-kline-stream';
 import { getWebSocketService } from '../websocket';
 import { logger } from '../logger';
-import { walletQueries } from '../database/walletQueries';
+import { isWalletActive, walletQueries } from '../database/walletQueries';
 import { getFuturesClient } from '../../exchange';
 import { serializeError } from '../../utils/errors';
 import { SCALPING_ENGINE } from '../../constants/scalping';
@@ -34,6 +34,7 @@ interface ActiveSession {
   directionMode: 'auto' | 'long_only' | 'short_only';
   unsubscribers: Array<() => void>;
   isAutoTrading: boolean;
+  isExitOnly: boolean;
   balanceCache: BalanceCache | null;
 }
 
@@ -41,11 +42,15 @@ export class ScalpingScheduler {
   private sessions = new Map<string, ActiveSession>();
   private lastEvaluation = new Map<string, number>();
 
-  async startScalping(walletId: string): Promise<void> {
-    if (this.sessions.has(walletId)) {
+  async startScalping(walletId: string, { isExitOnly = false }: { isExitOnly?: boolean } = {}): Promise<void> {
+    const running = this.sessions.get(walletId);
+    if (running && !running.isExitOnly) {
       logger.warn({ walletId }, 'Scalping already running for wallet');
       return;
     }
+
+    if (!isExitOnly && !(await isWalletActive(walletId))) throw new Error('Wallet is inactive');
+    if (running) this.closeSession(running);
 
     const config = await db.query.scalpingConfig.findFirst({
       where: eq(scalpingConfig.walletId, walletId),
@@ -112,12 +117,13 @@ export class ScalpingScheduler {
 
       const positionUnsub = getPositionEventBus().onPositionClosed((event) => {
         if (event.walletId !== walletId) return;
-        void executionEngine!.handlePositionClosed(event.symbol, event.pnl);
+        void executionEngine!.handlePositionClosed(event.symbol, event.pnl).then(() => this.endExitOnlySession(walletId));
       });
       unsubscribers.push(positionUnsub);
 
       signalEngine.onSignal((signal) => {
-        void executionEngine!.executeSignal(signal);
+        if (this.sessions.get(walletId)?.isExitOnly) return;
+        void executionEngine!.executeSignal(signal).then(() => this.endExitOnlySession(walletId));
 
         const wsService = getWebSocketService();
         if (wsService) {
@@ -190,6 +196,7 @@ export class ScalpingScheduler {
       directionMode: (config.directionMode) ?? 'auto',
       unsubscribers,
       isAutoTrading,
+      isExitOnly,
       balanceCache: null,
     });
 
@@ -207,12 +214,27 @@ export class ScalpingScheduler {
       strategies: enabledStrategies,
       autoTrading: isAutoTrading,
     }, 'Scalping started');
+
+    await this.endExitOnlySession(walletId);
   }
 
-  async stopScalping(walletId: string): Promise<void> {
+  async stopEntries(walletId: string): Promise<void> {
     const session = this.sessions.get(walletId);
     if (!session) return;
 
+    session.isExitOnly = true;
+    await this.endExitOnlySession(walletId);
+  }
+
+  private async endExitOnlySession(walletId: string): Promise<void> {
+    const session = this.sessions.get(walletId);
+    if (!session?.isExitOnly) return;
+    if (session.executionEngine && session.executionEngine.getActivePositionCount() > 0) return;
+
+    await this.stopScalping(walletId);
+  }
+
+  private closeSession(session: ActiveSession): void {
     for (const unsub of session.unsubscribers) unsub();
 
     for (const symbol of session.symbols) {
@@ -225,12 +247,19 @@ export class ScalpingScheduler {
         binanceFuturesKlineStreamService.unsubscribe(symbol, session.signalInterval);
       }
 
-      this.lastEvaluation.delete(`${walletId}:${symbol}`);
+      this.lastEvaluation.delete(`${session.walletId}:${symbol}`);
     }
 
     session.klineIndicatorManager?.clear();
     session.executionEngine?.stop();
-    this.sessions.delete(walletId);
+    this.sessions.delete(session.walletId);
+  }
+
+  async stopScalping(walletId: string): Promise<void> {
+    const session = this.sessions.get(walletId);
+    if (!session) return;
+
+    this.closeSession(session);
 
     try {
       await db.update(scalpingConfig)
@@ -293,7 +322,7 @@ export class ScalpingScheduler {
     for (const config of configs) {
       const symbols: string[] = JSON.parse(config.symbols);
       try {
-        await this.startScalping(config.walletId);
+        await this.startScalping(config.walletId, { isExitOnly: !(await isWalletActive(config.walletId)) });
         logger.info({ walletId: config.walletId, symbols }, 'Scalping restored from DB');
       } catch (error) {
         logger.error({ walletId: config.walletId, symbols, error }, 'Failed to restore scalping session');
