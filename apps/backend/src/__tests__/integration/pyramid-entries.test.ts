@@ -31,7 +31,9 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.01 }]]),
-    validateQuantityAgainstMinQty: async () => ({ isValid: true, minQty: 0.001, minValue: 5 }),
+    validateQuantityAgainstMinQty: async (_symbol: string, quantity: number, price: number) => ({
+      isValid: quantity >= 0.001 && quantity * price >= 5, minQty: 0.001, minValue: 5,
+    }),
   }),
 }));
 
@@ -144,6 +146,40 @@ describe('the entries of an automatic position', () => {
     expect(await openPosition()).toMatchObject({
       quantity: '244.00000000', entryCount: 3, firstEntryQuantity: '100.00000000', lastEntryPrice: '104.00000000',
     });
+  });
+
+  it.each([
+    ['static', 1, 100, 80],
+    ['static', 5, 20, 16],
+    ['static', 10, 10, 8],
+    ['static', 20, 5, 4],
+    ['fibonacci', 1, 100, 80],
+    ['fibonacci', 10, 10, 2.529],
+  ] as const)('in %s mode are divided by the leverage once at %sx', async (pyramidingMode, leverage, first, add) => {
+    await openWallet('live', { pyramidingMode, leverage, leverageAwarePyramid: true });
+
+    await buyAt({ price: 100, stopLoss: 95 });
+    await buyAt({ price: 105, stopLoss: 95 });
+
+    expect(exchange.filledEntries()).toEqual([first, add]);
+    expect(parseFloat((await openPosition()).quantity)).toBeCloseTo(first + add);
+  });
+
+  it.each([
+    ['the exposure cap', {}, 485, [10, 4.901]],
+    ['the entry limit', { maxPyramidEntries: 2 }, 0, [10, 8]],
+    ['the wallet balance', { maxGlobalExposurePercent: '10.5' }, 90, [10]],
+  ] as const)('stop at %s at 10x', async (_, overrides, addedByHand, sent) => {
+    await openWallet('live', { leverage: 10, ...overrides });
+    await buyAtEach(100);
+    if (addedByHand > 0) {
+      exchange.holdPosition(SYMBOL, 10 + addedByHand, 100);
+      await addByHand(addedByHand, 100);
+    }
+
+    await buyAtEach(102, 104);
+
+    expect(exchange.filledEntries()).toEqual(sent);
   });
 
   it('keep the minimum distance from the last one, not from the average', async () => {

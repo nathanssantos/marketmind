@@ -15,10 +15,7 @@ export const runEntryPlacement = async (executionId: string, place: () => Promis
   }
 };
 
-export const waitForEntryPlacement = async (executionId: string): Promise<void> => {
-  const ended = placementsRunning.get(executionId);
-  if (!ended) return;
-
+const waitAtMostTheLimit = async (executionId: string, ended: Promise<void>): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waitedEnough = new Promise<void>((resolve) => {
     timer = setTimeout(() => {
@@ -28,4 +25,9 @@ export const waitForEntryPlacement = async (executionId: string): Promise<void> 
   });
   await Promise.race([ended, waitedEnough]);
   clearTimeout(timer);
+};
+
+export const waitForEntryPlacement = (executionId: string): Promise<void> | null => {
+  const ended = placementsRunning.get(executionId);
+  return ended ? waitAtMostTheLimit(executionId, ended) : null;
 };

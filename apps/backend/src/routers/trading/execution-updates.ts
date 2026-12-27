@@ -1,8 +1,7 @@
 import type { MarketType, ProtectionUpdateLeg } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { ALGO_ORDER_DEFAULTS } from '../../constants/algo-orders';
-import { orders, tradeExecutions } from '../../db/schema';
+import { tradeExecutions } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
@@ -10,6 +9,7 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { formatPriceForBinance } from '../../utils/formatters';
 import { clearProtectionOrderIds } from '../../services/execution-manager';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
+import { moveLiveEntry } from '../../services/trading/move-live-entry';
 import { finishPendingLinkWrite } from '../../services/user-stream/protection-link-write';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
@@ -250,13 +250,10 @@ export const executionUpdatesRouter = router({
       }
 
       const wallet = await walletQueries.getById(execution.walletId);
-      const isAlgoEntry = execution.entryOrderType === 'STOP_MARKET' || execution.entryOrderType === 'TAKE_PROFIT_MARKET';
       const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
       const filters = symbolFiltersMap.get(execution.symbol);
       const tickSize = filters?.tickSize?.toString();
       const formattedPrice = formatPriceForBinance(input.newPrice, tickSize);
-
-      const formattedQty = execution.quantity;
 
       if (isPaperWallet(wallet)) {
         await ctx.db
@@ -269,162 +266,23 @@ export const executionUpdatesRouter = router({
           newOrderId: null,
           symbol: execution.symbol,
           newPrice: formattedPrice,
-          newQty: formattedQty,
+          newQty: execution.quantity,
         };
       }
 
-      const { createBinanceFuturesClient, cancelFuturesAlgoOrder, cancelFuturesOrder, submitFuturesAlgoOrder, submitFuturesOrder } = await import('../../services/binance-futures-client');
-      const apiClient = createBinanceFuturesClient(wallet);
-
-      const binarySide = execution.side === 'LONG' ? 'BUY' : 'SELL';
-      const oldEntryOrderId = execution.entryOrderId;
-
-      if (oldEntryOrderId) {
-        // Detach entryOrderId from the exec BEFORE cancelling on Binance.
-        // The WS `ORDER_TRADE_UPDATE x=CANCELED` that arrives within ms
-        // hits `handle-order-update.ts` CANCELED branch, whose UPDATE
-        // matches `entryOrderId=oldOrderId AND status='pending'` —
-        // without this detach the WHERE clause matches and flips THIS
-        // exec to status='cancelled' (then emits position:update with
-        // status='cancelled'). The mutation continues, sets entryOrderId
-        // to the new orderId BUT does NOT reset status, so the exec
-        // ends up permanently 'cancelled' in the DB and getActiveExecutions
-        // drops it on the next refetch — user sees the chart line vanish
-        // briefly and (worse) the underlying pending exec is gone even
-        // though the order on Binance is live. Detaching here is the
-        // minimum surgical fix: WHERE clause finds no match → no flip,
-        // no spurious position:update.
-        await ctx.db
-          .update(tradeExecutions)
-          .set({ entryOrderId: null, updatedAt: new Date() })
-          .where(eq(tradeExecutions.id, input.id));
-
-        try {
-          if (isAlgoEntry) {
-            await cancelFuturesAlgoOrder(apiClient, oldEntryOrderId);
-          } else {
-            await cancelFuturesOrder(apiClient, execution.symbol, oldEntryOrderId);
-          }
-          logger.info({ orderId: oldEntryOrderId, symbol: execution.symbol }, 'Cancelled old entry order before replacing for pending entry move');
-        } catch (error) {
-          logger.warn({
-            orderId: oldEntryOrderId,
-            symbol: execution.symbol,
-            error: serializeError(error),
-          }, 'Failed to cancel old entry order (may already be filled/cancelled)');
-        }
-      }
-
-      let newOrderId: string;
-
-      try {
-        if (isAlgoEntry) {
-          const algoOrder = await submitFuturesAlgoOrder(apiClient, {
-            symbol: execution.symbol,
-            side: binarySide,
-            type: execution.entryOrderType as 'STOP_MARKET' | 'TAKE_PROFIT_MARKET',
-            triggerPrice: formattedPrice,
-            quantity: formattedQty,
-            workingType: ALGO_ORDER_DEFAULTS.workingType,
-            priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
-          });
-          newOrderId = algoOrder.algoId;
-          await ctx.db.insert(orders).values({
-            orderId: algoOrder.algoId,
-            userId: ctx.user.id,
-            walletId: execution.walletId,
-            symbol: algoOrder.symbol,
-            side: algoOrder.side,
-            type: algoOrder.type,
-            price: algoOrder.triggerPrice ?? formattedPrice,
-            origQty: algoOrder.quantity,
-            executedQty: '0',
-            status: 'NEW',
-            time: algoOrder.createTime,
-            updateTime: algoOrder.updateTime,
-            marketType: 'FUTURES',
-            stopLossIntent: execution.stopLoss ?? null,
-            takeProfitIntent: execution.takeProfit ?? null,
-          });
-        } else {
-          const futuresOrder = await submitFuturesOrder(apiClient, {
-            symbol: execution.symbol,
-            side: binarySide,
-            type: 'LIMIT',
-            quantity: formattedQty,
-            price: formattedPrice,
-            timeInForce: 'GTC',
-          });
-          newOrderId = futuresOrder.orderId;
-          await ctx.db.insert(orders).values({
-            orderId: futuresOrder.orderId,
-            userId: ctx.user.id,
-            walletId: execution.walletId,
-            symbol: futuresOrder.symbol,
-            side: futuresOrder.side,
-            type: futuresOrder.type,
-            price: futuresOrder.price,
-            origQty: futuresOrder.origQty,
-            executedQty: '0',
-            status: 'NEW',
-            timeInForce: futuresOrder.timeInForce,
-            time: futuresOrder.time,
-            updateTime: futuresOrder.updateTime,
-            marketType: 'FUTURES',
-            stopLossIntent: execution.stopLoss ?? null,
-            takeProfitIntent: execution.takeProfit ?? null,
-          });
-        }
-      } catch (error) {
-        await ctx.db
-          .update(tradeExecutions)
-          .set({ entryOrderId: null, updatedAt: new Date() })
-          .where(eq(tradeExecutions.id, input.id));
-
-        logger.error({
-          executionId: execution.id,
-          symbol: execution.symbol,
-          error: serializeError(error),
-        }, 'Failed to create new entry order for pending entry move');
-        throw internalServerError(
-          error instanceof Error ? error.message : 'Failed to create new entry order',
-          error,
-        );
-      }
-
-      await ctx.db
-        .update(tradeExecutions)
-        .set({
-          entryOrderId: newOrderId,
-          entryPrice: formattedPrice,
-          limitEntryPrice: formattedPrice,
-          quantity: formattedQty,
-          entryFee: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(tradeExecutions.id, input.id));
-
-      logger.info({
+      const { oldOrderId, newOrderId, quantity } = await moveLiveEntry({
+        wallet,
         executionId: execution.id,
         symbol: execution.symbol,
-        newOrderId,
         newPrice: formattedPrice,
-        newQty: formattedQty,
-      }, 'Updated pending entry order price and quantity');
-
-      // Return both orderIds so the renderer can immediately remove
-      // the cancelled order from its open-orders cache (and not wait
-      // for the eventually-consistent refetch). Without this, the
-      // chart paints both the old and new entry lines for ~200-500ms
-      // after the move — the user perceives it as a "ghost copy" of
-      // the order at the previous price that disappears later.
+      });
       return {
         success: true,
-        oldOrderId: oldEntryOrderId ?? null,
+        oldOrderId,
         newOrderId,
         symbol: execution.symbol,
         newPrice: formattedPrice,
-        newQty: formattedQty,
+        newQty: quantity,
       };
     }),
 

@@ -4,9 +4,9 @@ import { ENTRY_PLACEMENT_WAIT_MS, runEntryPlacement, waitForEntryPlacement } fro
 
 const EXECUTION_ID = 'execution-1';
 
-const observe = (wait: Promise<void>): { ended: () => boolean } => {
+const observe = (wait: Promise<void> | null): { ended: () => boolean } => {
   let ended = false;
-  void wait.then(() => {
+  void wait?.then(() => {
     ended = true;
   });
   return { ended: () => ended };
@@ -23,9 +23,7 @@ describe('waiting for the protection an entry is placing', () => {
   });
 
   it('does not wait when nothing is being placed', async () => {
-    const wait = observe(waitForEntryPlacement(EXECUTION_ID));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(wait.ended()).toBe(true);
+    expect(waitForEntryPlacement(EXECUTION_ID)).toBeNull();
   });
 
   it('ends as soon as the placement ends', async () => {

@@ -142,7 +142,7 @@ describe('orders left on the symbol after the last open entry of a live futures 
     await handleExitFill(stream, entry.walletId, entry, SYMBOL, EXIT_ORDER_ID, STOP_PRICE, STOP_PRICE, QUANTITY, EXIT_FEE, true, false, false, false, {
       fromOwnProtectionOrder: true,
       lastFilledQuantity: parseFloat(QUANTITY),
-      commissionAsset: 'USDT',
+      commissionAsset: 'USDT', filledAt: Date.now(),
       otherEntriesOnSide: await otherOpenEntriesOf(entry),
     });
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));

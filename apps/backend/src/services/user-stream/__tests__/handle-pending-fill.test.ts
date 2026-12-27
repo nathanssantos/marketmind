@@ -31,21 +31,24 @@ const mockDbSelect = vi.fn(() => ({
   from: () => ({
     where: () => ({
       limit: async () => rowsReadInOrder.shift()?.() ?? [],
+      for: async () => [storedExecution],
     }),
   }),
 }));
 
 const mockDbDelete = vi.fn().mockReturnValue({
-  where: vi.fn().mockResolvedValue(undefined),
+  where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([{ id: 'pending-exec-1' }]) }),
 });
 
-vi.mock('../../../db', () => ({
-  db: {
+vi.mock('../../../db', () => {
+  const database = {
     update: (table: unknown) => mockDbUpdate(table),
     select: () => mockDbSelect(),
     delete: (...args: unknown[]) => mockDbDelete(...args),
-  },
-}));
+    transaction: (work: (transaction: unknown) => Promise<unknown>) => work(database),
+  };
+  return { db: database };
+});
 
 vi.mock('../../../db/schema', () => ({
   tradeExecutions: TRADE_EXECUTIONS,
@@ -138,7 +141,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   getCachedWallet: vi.fn().mockResolvedValue({ id: 'wallet-1', userId: 'user-1' }),
   invalidateWalletCache: vi.fn(),
   withPyramidLock: vi.fn(async (_w, _s, fn) => fn()),
-  mergeIntoExistingPosition: vi.fn().mockResolvedValue(undefined),
+  mergeIntoExistingPosition: vi.fn().mockResolvedValue(true),
   syncPositionFromExchange: vi.fn(),
   scheduleDebouncedSlTpUpdate: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
@@ -179,11 +182,12 @@ const fillPending = async (
     quantityToProtect: quantity,
     commission,
     commissionAsset: 'USDT',
+    filledAt: 0,
   });
 };
 
 const feeAmountsWritten = (): unknown[] =>
-  writtenValues.flatMap(({ entryFee }) => (entryFee as { queryChunks?: unknown[] } | null | undefined)?.queryChunks ?? []);
+  writtenValues.flatMap(({ entryFee }) => (entryFee ? [entryFee] : []));
 
 describe('handlePendingFill', () => {
   beforeEach(() => {

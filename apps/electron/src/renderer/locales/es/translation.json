@@ -1537,6 +1537,7 @@
       "short": "VENTA",
       "failed": "Error al crear orden",
       "cancelFailed": "Error al cancelar orden",
+      "entryAlreadyTriggered": "Esta entrada ya se activó y ya no se puede cancelar.",
       "cancelSuccess": "Orden cancelada",
       "closeFailed": "Error al cerrar orden",
       "slTpUpdateFailed": "Error al actualizar SL/TP",
@@ -1939,7 +1940,22 @@
       "button": "Parada de Emergencia",
       "confirmTitle": "Confirmar Parada de Emergencia",
       "confirmDescription": "Esto detendrá todos los watchers, cancelará todas las órdenes abiertas y cerrará todas las posiciones abiertas a precio de mercado. Esta acción no se puede deshacer.",
-      "confirm": "Sí, Detener Todo"
+      "confirm": "Sí, Detener Todo",
+      "unfinishedTitle": "La parada de emergencia no terminó",
+      "didNotRunToTheEnd": "La parada de emergencia no llegó hasta el final. Puede haber posiciones y órdenes abiertas. Compruébalo en el exchange. Motivo: {{reason}}",
+      "problems": {
+        "automationNotStopped": "No se pudo desactivar el auto-trading por completo, así que puede abrir nuevas posiciones: {{reason}}",
+        "positionNotClosed": "{{symbol}} no se cerró: {{reason}}",
+        "positionPartlyClosed": "Solo se cerró {{executed}} de {{quantity}} {{symbol}}. El resto sigue abierto en el exchange.",
+        "closeNotConfirmed": "No se pudo confirmar el cierre de {{symbol}}. Compruébalo en el exchange.",
+        "orderNotCancelled": "{{symbol}}: no se pudo cancelar una orden abierta: {{reason}}",
+        "ordersNotReadable": "No se pudieron leer las órdenes abiertas, así que algunas pueden seguir en el exchange: {{reason}}",
+        "positionsNotReadable": "No se pudieron leer las posiciones al final, así que una puede seguir abierta en el exchange: {{reason}}",
+        "exitPriceNotFound": "{{symbol}}: la posición ya no está en el exchange, pero no se encontró su precio de salida. La operación sigue abierta en la app hasta la próxima sincronización.",
+        "entryStillInProgress": "{{symbol}}: una entrada automática seguía en curso cuando terminó la parada, así que todavía puede abrir una posición. Comprueba este símbolo en el exchange.",
+        "entryOutcomeUnknown": "{{symbol}}: se canceló una entrada, pero la app no pudo confirmar si una parte se ejecutó. Comprueba este símbolo en el exchange.",
+        "spotPositionsNotClosed": "Las posiciones spot deben cerrarse manualmente en el exchange"
+      }
     },
     "dynamicSelection": {
       "title": "Selección Dinámica de Símbolos",

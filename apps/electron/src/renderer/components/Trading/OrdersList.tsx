@@ -6,6 +6,7 @@ import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
+import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { useUIStore, type OrdersFilterOption, type OrdersSortOption } from '@renderer/store/uiStore';
 import { getOrderId } from '@shared/utils';
@@ -15,6 +16,7 @@ import { useToast } from '@renderer/hooks/useToast';
 import { BsGrid, BsTable } from 'react-icons/bs';
 import { useShallow } from 'zustand/react/shallow';
 import { entriesClosedTogether } from './entriesClosedTogether';
+import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import { OrderCard } from './OrderCard';
 import { OrdersTableContent } from './OrdersTableContent';
 
@@ -96,7 +98,7 @@ const OrdersListComponent = () => {
       // Surface entry/exit fees so OrderCard can break them out.
       // Important for the user to see what was actually paid in fees,
       // since on small wins/losses fees can dominate the net P&L.
-      entryFee: e.entryFee ?? undefined,
+      entryFee: isEntryFeeInQuoteAsset(e) ? (e.entryFee ?? undefined) : undefined,
       exitFee: e.exitFee ?? undefined,
       totalFees: e.fees ?? undefined,
       closedAt: e.closedAt ? new Date(e.closedAt) : undefined,
@@ -149,7 +151,7 @@ const OrdersListComponent = () => {
       }
       toastSuccess(t('trading.order.cancelSuccess'));
     } catch (error) {
-      toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+      toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
     }
   }, [orders, activeWalletId, cancelExecution, cancelBackendOrder, toastSuccess, toastError, t]);
 

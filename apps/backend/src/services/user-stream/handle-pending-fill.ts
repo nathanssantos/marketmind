@@ -3,8 +3,10 @@ import { db } from '../../db';
 import { orders, tradeExecutions, type TradeExecution } from '../../db/schema';
 import { logger } from '../logger';
 import { getWebSocketService } from '../websocket';
-import { completeOpenedEntry, countEntryFillFee, type EntryFillFeeReport } from './complete-opened-entry';
+import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
+import { addFeeOfFilledOrder, storedFeeOf } from './entry-fill-fee';
 import { readOpenFuturesExecution, readPendingEntry } from './entry-order-rows';
+import type { TrackedFill } from './fill-reports';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
 export interface PendingFill extends EntryFillFeeReport {
@@ -13,6 +15,8 @@ export interface PendingFill extends EntryFillFeeReport {
   executedQuantity: number;
   quantityToMerge: number;
   quantityToProtect: number;
+  trackedFill?: TrackedFill;
+  mayBeCountedAlready?: boolean;
 }
 
 const storeOrderAsFilled = async (fill: PendingFill): Promise<void> => {
@@ -27,7 +31,7 @@ const storeOrderAsFilled = async (fill: PendingFill): Promise<void> => {
   getWebSocketService()?.emitOrderUpdate(walletId, { orderId, symbol, status: 'FILLED', executedQty, avgPrice: fillPrice.toString() });
 };
 
-const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Promise<void> => {
+const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Promise<string | null> => {
   const [opened] = await db
     .update(tradeExecutions)
     .set({
@@ -35,12 +39,13 @@ const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Pro
       entryPrice: fill.fillPrice.toString(),
       quantity: Math.min(fill.quantityToProtect, parseFloat(pending.quantity)).toString(),
       entryFee: null,
+      commissionAsset: null,
       openedAt: new Date(),
       updatedAt: new Date(),
     })
     .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
     .returning();
-  if (!opened) return;
+  if (!opened) return null;
 
   logger.info(
     { executionId: opened.id, symbol: fill.symbol, orderId: fill.orderId, fillPrice: fill.fillPrice, quantity: opened.quantity },
@@ -48,15 +53,16 @@ const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Pro
   );
 
   await storeOrderAsFilled(fill);
-  await completeOpenedEntry({ ...fill, execution: opened, feeCountedBefore: pending.entryFee });
+  await completeOpenedEntry({ ...fill, execution: opened });
+  return opened.id;
 };
 
-const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, existingOpen: TradeExecution): Promise<void> => {
+const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, existingOpen: TradeExecution): Promise<string | null> => {
   const { ctx, walletId, symbol, orderId, fillPrice, executedQuantity, quantityToMerge, quantityToProtect } = fill;
   const restingQuantity = parseFloat(pending.quantity);
   const completesTheEntry = existingOpen.entryOrderId === orderId;
 
-  await ctx.mergeIntoExistingPosition(
+  const merged = await ctx.mergeIntoExistingPosition(
     walletId,
     symbol,
     existingOpen.id,
@@ -64,8 +70,9 @@ const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, exis
     fillPrice,
     pending.id,
     'Pyramided via LIMIT order into existing position',
-    { announcedQuantity: completesTheEntry ? 0 : executedQuantity },
+    { announcedQuantity: completesTheEntry ? 0 : executedQuantity, trackedFill: fill.trackedFill, mayBeCountedAlready: fill.mayBeCountedAlready },
   );
+  if (!merged) return null;
   await applyTicketProtectionOfFilledAdd({
     ctx,
     walletId,
@@ -77,28 +84,42 @@ const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, exis
     addedQuantity: Math.min(quantityToProtect, restingQuantity),
   });
   if (completesTheEntry) await storeOrderAsFilled(fill);
-  await countEntryFillFee(fill, existingOpen.id, pending.entryFee);
+  return existingOpen.id;
 };
 
-export const handlePendingFill = (fill: PendingFill): Promise<void> =>
+const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: TradeExecution } | null> =>
   fill.ctx.withPyramidLock(fill.walletId, fill.symbol, async () => {
     const pending = await readPendingEntry(fill.pendingExecutionId);
-    if (!pending) return;
+    if (!pending) return null;
 
     const existingOpen = await readOpenFuturesExecution(fill.walletId, fill.symbol);
     if (!existingOpen) {
-      await openPendingEntry(fill, pending);
-      return;
+      const openedId = await openPendingEntry(fill, pending);
+      return openedId ? { executionId: openedId, pending } : null;
     }
 
     if (existingOpen.side !== pending.side) {
-      await db.delete(tradeExecutions).where(eq(tradeExecutions.id, pending.id));
+      const deleted = await db
+        .delete(tradeExecutions)
+        .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
+        .returning({ id: tradeExecutions.id });
+      if (deleted.length === 0) return null;
       logger.info(
         { executionId: pending.id, symbol: fill.symbol, orderId: fill.orderId, existingSide: existingOpen.side },
         '[FuturesUserStream] Reduce order filled — deleted pending execution, close handled via rp path'
       );
-      return;
+      return null;
     }
 
-    await mergePendingFill(fill, pending, existingOpen);
+    const mergedInto = await mergePendingFill(fill, pending, existingOpen);
+    if (mergedInto) return { executionId: mergedInto, pending };
+
+    const stillPending = await readPendingEntry(fill.pendingExecutionId);
+    const openedId = stillPending ? await openPendingEntry(fill, stillPending) : null;
+    return openedId ? { executionId: openedId, pending } : null;
   });
+
+export const handlePendingFill = async (fill: PendingFill): Promise<void> => {
+  const opened = await openFill(fill);
+  if (opened) await addFeeOfFilledOrder(feeLookupOf(fill), opened.executionId, storedFeeOf(opened.pending));
+};

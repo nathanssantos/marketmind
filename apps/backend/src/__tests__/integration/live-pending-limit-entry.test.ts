@@ -137,7 +137,7 @@ const createUserStreamContext = (wallet: Awaited<ReturnType<typeof createTestWal
   getCachedWallet: vi.fn().mockResolvedValue(wallet),
   invalidateWalletCache: vi.fn(),
   withPyramidLock: async (_walletId, _symbol, fn) => fn(),
-  mergeIntoExistingPosition: vi.fn().mockResolvedValue(undefined),
+  mergeIntoExistingPosition: vi.fn().mockResolvedValue(true),
   syncPositionFromExchange: vi.fn().mockResolvedValue(false),
   scheduleDebouncedSlTpUpdate: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),

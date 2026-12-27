@@ -1,80 +1,99 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, type SQL } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { db } from '../../db';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
+import { guardBinanceCall } from '../binance-api-cache';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
-import { logger } from '../logger';
+import { binancePriceStreamService } from '../binance-price-stream';
+import type { ProtectionOrderField } from '../execution-manager';
+import { logger, serializeError } from '../logger';
 import { assignProtectionOrders, collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
 import { belongsToReducedPosition } from '../order-sync-reduced-positions';
 import { readProtectionDisappearance } from '../order-sync-vanished-protection';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
-import type { AuditContext } from './audit-types';
+import type { AuditContext, TradeExecutionRecord } from './audit-types';
+import { hasEndedWithNothingExecuted, isUnknownToTheExchange } from './pending-entry-outcome';
 import { readTicketOrderIds } from './ticket-orders';
 
-const canClearLinkWithoutNotice = async (client: AuditContext['client'], algoId: string): Promise<boolean> =>
-  (await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: false })) === 'WHILE_THE_APP_WAS_OPEN';
+const PROTECTION_FIELDS: readonly ProtectionOrderField[] = ['stopLoss', 'takeProfit'];
+
+interface ProtectionLink {
+  algoId: string | null;
+  orderId: string | null;
+}
+
+const hasConditionalOrderEnded = async ({ client, openAlgoOrderIds }: AuditContext, algoId: string): Promise<boolean> =>
+  !openAlgoOrderIds.has(algoId)
+  && (await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: false })) === 'WHILE_THE_APP_WAS_OPEN';
+
+const hasRegularOrderEnded = async ({ client, openOrderIds, openAlgoOrderIds }: AuditContext, symbol: string, orderId: string): Promise<boolean> => {
+  if (openOrderIds.has(orderId) || openAlgoOrderIds.has(orderId)) return false;
+  try {
+    return hasEndedWithNothingExecuted(await guardBinanceCall(() => client.getOrder({ symbol, orderId: Number(orderId) })));
+  } catch (error) {
+    if (isUnknownToTheExchange(error)) return true;
+    logger.warn({ symbol, orderId, error: serializeError(error) }, '[startup-audit] Linked protection order could not be read — link kept');
+    return false;
+  }
+};
+
+const linkOf = (execution: TradeExecutionRecord, field: ProtectionOrderField): ProtectionLink =>
+  field === 'stopLoss'
+    ? { algoId: execution.stopLossAlgoId, orderId: execution.stopLossOrderId }
+    : { algoId: execution.takeProfitAlgoId, orderId: execution.takeProfitOrderId };
+
+const haveAllOrdersEnded = async (ctx: AuditContext, symbol: string, { algoId, orderId }: ProtectionLink): Promise<boolean> => {
+  if (!algoId && !orderId) return false;
+  if (algoId && !(await hasConditionalOrderEnded(ctx, algoId))) return false;
+  return !orderId || hasRegularOrderEnded(ctx, symbol, orderId);
+};
+
+const holds = (column: PgColumn, id: string | null): SQL => (id === null ? isNull(column) : eq(column, id));
+
+const removeEndedProtection = async (executionId: string, field: ProtectionOrderField, { algoId, orderId }: ProtectionLink): Promise<boolean> => {
+  const isStop = field === 'stopLoss';
+  const removed = await db
+    .update(tradeExecutions)
+    .set({
+      ...(isStop
+        ? { stopLoss: null, stopLossAlgoId: null, stopLossOrderId: null, stopLossIsAlgo: null }
+        : { takeProfit: null, takeProfitAlgoId: null, takeProfitOrderId: null, takeProfitIsAlgo: null }),
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(tradeExecutions.id, executionId),
+        eq(tradeExecutions.status, 'open'),
+        holds(isStop ? tradeExecutions.stopLossAlgoId : tradeExecutions.takeProfitAlgoId, algoId),
+        holds(isStop ? tradeExecutions.stopLossOrderId : tradeExecutions.takeProfitOrderId, orderId)
+      )
+    )
+    .returning({ id: tradeExecutions.id });
+  return removed.length > 0;
+};
 
 export async function auditProtection(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrderIds, openOrderIds, openAlgoOrders, linkedAlgoIds, reducedPositions } = ctx;
+  const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrders, linkedAlgoIds, reducedPositions } = ctx;
   const executionsToCheck = dbOpenExecutions.filter((execution) => !belongsToReducedPosition(execution, reducedPositions));
 
   for (const dbExec of executionsToCheck) {
-    let hasStaleIds = false;
-    const protectionUpdates: {
-      stopLossAlgoId?: null;
-      stopLossIsAlgo?: null;
-      takeProfitAlgoId?: null;
-      takeProfitIsAlgo?: null;
-      stopLossOrderId?: null;
-      takeProfitOrderId?: null;
-    } = {};
+    let hasEndedProtection = false;
 
-    if (dbExec.stopLossAlgoId && !openAlgoOrderIds.has(dbExec.stopLossAlgoId) && (await canClearLinkWithoutNotice(client, dbExec.stopLossAlgoId))) {
+    for (const field of PROTECTION_FIELDS) {
+      const link = linkOf(dbExec, field);
+      if (!(await haveAllOrdersEnded(ctx, dbExec.symbol, link))) continue;
+      if (!dryRun && !(await removeEndedProtection(dbExec.id, field, link))) continue;
+
+      hasEndedProtection = true;
       logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, algoId: dbExec.stopLossAlgoId },
-        '[startup-audit] Cleared stale SL algo ID'
+        { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, field, ...link, dryRun },
+        '[startup-audit] Protection order ended on the exchange — removed from the trade with its price'
       );
-      protectionUpdates.stopLossAlgoId = null;
-      protectionUpdates.stopLossIsAlgo = null;
-      hasStaleIds = true;
     }
 
-    if (dbExec.takeProfitAlgoId && !openAlgoOrderIds.has(dbExec.takeProfitAlgoId) && (await canClearLinkWithoutNotice(client, dbExec.takeProfitAlgoId))) {
-      logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, algoId: dbExec.takeProfitAlgoId },
-        '[startup-audit] Cleared stale TP algo ID'
-      );
-      protectionUpdates.takeProfitAlgoId = null;
-      protectionUpdates.takeProfitIsAlgo = null;
-      hasStaleIds = true;
-    }
-
-    if (dbExec.stopLossOrderId && !openOrderIds.has(dbExec.stopLossOrderId)) {
-      logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, orderId: dbExec.stopLossOrderId },
-        '[startup-audit] Cleared stale SL order ID'
-      );
-      protectionUpdates.stopLossOrderId = null;
-      hasStaleIds = true;
-    }
-
-    if (dbExec.takeProfitOrderId && !openOrderIds.has(dbExec.takeProfitOrderId)) {
-      logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, orderId: dbExec.takeProfitOrderId },
-        '[startup-audit] Cleared stale TP order ID'
-      );
-      protectionUpdates.takeProfitOrderId = null;
-      hasStaleIds = true;
-    }
-
-    if (hasStaleIds) {
-      if (!dryRun) {
-        await db
-          .update(tradeExecutions)
-          .set({ ...protectionUpdates, updatedAt: new Date() })
-          .where(eq(tradeExecutions.id, dbExec.id));
-      }
-      summary.fixed++;
-    }
+    if (!hasEndedProtection) continue;
+    if (!dryRun) binancePriceStreamService.invalidateExecutionCache(dbExec.symbol);
+    summary.fixed++;
   }
 
   const pendingEntries = await db

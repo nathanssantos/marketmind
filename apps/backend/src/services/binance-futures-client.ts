@@ -433,6 +433,7 @@ export {
     cancelFuturesOrder,
     closePosition,
     findFuturesAlgoOrderByClientId,
+    findFuturesOrderByClientId,
     getAlgoOrder,
     getOpenAlgoOrders,
     getOpenOrders,
@@ -445,6 +446,7 @@ export {
     getIncomeHistory,
     getLastClosingTrade,
     getOrderEntryFee,
+    getOrderFill,
     getRecentTrades,
     getSymbolLeverageBrackets,
 } from './binance-futures-queries';

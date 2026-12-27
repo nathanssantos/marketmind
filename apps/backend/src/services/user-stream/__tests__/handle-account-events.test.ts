@@ -37,9 +37,8 @@ vi.mock('../../protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockClearProtectionOrderIds = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../execution-manager', () => ({
-  clearProtectionOrderIds: (...args: unknown[]) => mockClearProtectionOrderIds(...args),
+vi.mock('../../binance-price-stream', () => ({
+  binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
 vi.mock('../../logger', () => ({

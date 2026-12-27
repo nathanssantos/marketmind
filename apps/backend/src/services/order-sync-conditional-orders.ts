@@ -12,6 +12,7 @@ export type AlgoOrderOnExchange = Awaited<ReturnType<USDMClient['getAlgoOrder']>
 type ReplayedAlgoStatus = Extract<FuturesAlgoOrderUpdate['o']['X'], 'TRIGGERED' | 'FINISHED'>;
 
 const ALGO_FIRED = 'FIRED';
+const ALGO_STATUSES_OF_A_TRIGGERED_ORDER: ReadonlySet<string> = new Set(['TRIGGERING', 'TRIGGERED', 'FINISHED']);
 const ORDER_STILL_OPEN = 'NEW';
 const ORDER_FILLED = 'FILLED';
 const STATUSES_STILL_IN_THE_MATCHING_ENGINE: ReadonlySet<string> = new Set([ORDER_STILL_OPEN, 'PARTIALLY_FILLED']);
@@ -40,6 +41,7 @@ export interface ExchangeOrderReading {
   avgPrice: string;
   executedQty: string;
   updateTime?: number;
+  hasTriggered?: boolean;
   filledAlgoOrder?: AlgoOrderOnExchange;
 }
 
@@ -56,12 +58,16 @@ const readingWithoutFill = (status: string): ExchangeOrderReading => ({
   executedQty: NOTHING_EXECUTED,
 });
 
-export const readConditionalOrderOnExchange = async ({ client, walletId, row }: {
+interface ConditionalOrderToRead {
   client: USDMClient;
   walletId: string;
   row: StaleOrderRow;
-}): Promise<ExchangeOrderReading> => {
-  const algoOrder = await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(row.orderId) }));
+}
+
+const readOrderPlacedByTheTrigger = async (
+  { client, walletId, row }: ConditionalOrderToRead,
+  algoOrder: AlgoOrderOnExchange,
+): Promise<ExchangeOrderReading> => {
   const algoStatus = String(algoOrder.algoStatus);
   const status = ORDER_STATUS_BY_ALGO_STATUS[algoStatus] ?? `${UNKNOWN_ALGO_STATUS_PREFIX}${algoStatus}`;
   if (status !== ALGO_FIRED) return readingWithoutFill(status);
@@ -94,6 +100,13 @@ export const readConditionalOrderOnExchange = async ({ client, walletId, row }: 
     );
     return readingWithoutFill(ORDER_STILL_OPEN);
   }
+};
+
+export const readConditionalOrderOnExchange = async (order: ConditionalOrderToRead): Promise<ExchangeOrderReading> => {
+  const { client, row } = order;
+  const algoOrder = await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(row.orderId) }));
+  const hasTriggered = ALGO_STATUSES_OF_A_TRIGGERED_ORDER.has(String(algoOrder.algoStatus));
+  return { ...(await readOrderPlacedByTheTrigger(order, algoOrder)), hasTriggered };
 };
 
 const toAlgoUpdateEvent = ({ algoOrder, executedQty }: FilledAlgoOrder, status: ReplayedAlgoStatus): FuturesAlgoOrderUpdate => {
