@@ -1558,7 +1558,7 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Excluir {{name}}?",
-        "description": "O histórico de trading dela no app é apagado. Nada é fechado nem cancelado na corretora."
+        "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora."
       },
       "chartClose": {
         "title": "Fechar posição?",

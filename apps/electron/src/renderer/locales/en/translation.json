@@ -1437,7 +1437,7 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Its trading history in the app is erased. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
       },
       "chartClose": {
         "title": "Close position?",

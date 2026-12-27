@@ -1575,7 +1575,7 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Supprimer {{name}} ?",
-        "description": "Son historique de trading dans l'app est effacé. Rien n'est fermé ni annulé sur l'exchange."
+        "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange."
       },
       "chartClose": {
         "title": "Fermer la position ?",

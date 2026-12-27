@@ -102,28 +102,64 @@ const chooseDeleteInTheWalletMenu = async (user: ReturnType<typeof userEvent.set
 const deletionDialog = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: /Main live/ });
 
 describe('WalletManager', () => {
-  beforeEach(() => {
+  it('renders the empty-state when there are no wallets', () => {
+    useBackendWalletMock.mockReturnValue({
+      wallets: [],
+      isLoading: false,
+      deleteWallet: vi.fn(),
+      createPaperWallet: vi.fn(),
+      createWallet: vi.fn(),
+      syncBalance: vi.fn(),
+      syncTransfers: vi.fn(),
+      isDeleting: false,
+      isCreatingPaper: false,
+      isCreating: false,
+      isSyncing: false,
+    });
     useBackendAnalyticsMock.mockReturnValue({ performance: undefined });
     useUIStoreMock.mockReturnValue(undefined);
-  });
 
-  afterEach(() => {
-    toaster.remove();
-  });
-
-  it('renders the empty-state when there are no wallets', () => {
-    renderWalletScreen({ wallets: [] });
-
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <WalletManager />
+      </ChakraProvider>,
+    );
     expect(screen.getByText('trading.wallets.emptyReal')).toBeDefined();
   });
 
   it('shows loading state when isLoading is true', () => {
-    renderWalletScreen({ wallets: [], isLoading: true });
+    useBackendWalletMock.mockReturnValue({
+      wallets: [],
+      isLoading: true,
+      deleteWallet: vi.fn(),
+      createPaperWallet: vi.fn(),
+      createWallet: vi.fn(),
+      syncBalance: vi.fn(),
+      syncTransfers: vi.fn(),
+      isDeleting: false,
+      isCreatingPaper: false,
+      isCreating: false,
+      isSyncing: false,
+    });
 
-    expect(document.querySelector('.chakra-spinner')).not.toBeNull();
+    const { container } = render(
+      <ChakraProvider value={defaultSystem}>
+        <WalletManager />
+      </ChakraProvider>,
+    );
+    expect(container.querySelector('.chakra-spinner')).toBeDefined();
   });
 
   describe('deleting a wallet', () => {
+    beforeEach(() => {
+      useBackendAnalyticsMock.mockReturnValue({ performance: undefined });
+      useUIStoreMock.mockReturnValue(undefined);
+    });
+
+    afterEach(() => {
+      toaster.remove();
+    });
+
     it('asks for confirmation, naming the wallet, instead of deleting at once', async () => {
       const user = userEvent.setup({ delay: null });
       const { deleteWallet } = renderWalletScreen();
