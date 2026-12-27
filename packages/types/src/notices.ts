@@ -1,0 +1,23 @@
+export const NOTICE_PARAMS = {
+  leftoverClosed: ['symbol', 'quantity'],
+  leftoverNotClosed: ['symbol', 'quantity', 'reason'],
+  oldStopStillOpen: ['symbol', 'orderId', 'price'],
+  oldTargetStillOpen: ['symbol', 'orderId', 'price'],
+  oldStopNotCancelled: ['symbol', 'orderId', 'price', 'reason'],
+  oldTargetNotCancelled: ['symbol', 'orderId', 'price', 'reason'],
+  stopNotMoved: ['symbol', 'from', 'to', 'reason'],
+  stopNotResized: ['symbol', 'covered', 'quantity', 'reason'],
+  targetNotResized: ['symbol', 'covered', 'quantity', 'reason'],
+  stopResizeFailed: ['symbol', 'quantity', 'reason'],
+  targetResizeFailed: ['symbol', 'quantity', 'reason'],
+} as const;
+
+export type NoticeKey = keyof typeof NOTICE_PARAMS;
+
+export type NoticeParams = {
+  [Key in NoticeKey]: Record<(typeof NOTICE_PARAMS)[Key][number], string>;
+};
+
+export type NoticeTranslation = {
+  [Key in NoticeKey]: { key: Key; params: NoticeParams[Key] };
+}[NoticeKey];
