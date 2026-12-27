@@ -192,12 +192,13 @@ describe('BinancePriceStreamService', () => {
         symbol: 'BTCUSDT',
         price: '50000.00',
         tradeTime: 1700000000000,
+        wsMarket: 'usdm',
       };
 
       messageHandler(tradeMessage);
       await vi.runOnlyPendingTimersAsync();
 
-      expect(mockPositionMonitorService.updatePrice).toHaveBeenCalledWith('BTCUSDT', 50000);
+      expect(mockPositionMonitorService.updatePrice).toHaveBeenCalledWith({ symbol: 'BTCUSDT', marketType: 'FUTURES', price: 50000 });
     });
 
     it('should handle trade message with short field names', async () => {
@@ -211,12 +212,13 @@ describe('BinancePriceStreamService', () => {
         s: 'ETHUSDT',
         p: 3000.5,
         T: 1700000000000,
+        wsMarket: 'spot',
       };
 
       messageHandler(tradeMessage);
       await vi.runOnlyPendingTimersAsync();
 
-      expect(mockPositionMonitorService.updatePrice).toHaveBeenCalledWith('ETHUSDT', 3000.5);
+      expect(mockPositionMonitorService.updatePrice).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'SPOT', price: 3000.5 });
     });
 
     it('should ignore non-object messages', () => {
