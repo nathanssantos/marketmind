@@ -1,0 +1,170 @@
+import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ColorModeProvider } from '@renderer/components/ui/color-mode';
+
+const WALLET_ID = 'wallet-1';
+const SYMBOL = 'BTCUSDT';
+const OPEN_TRAILING_STOP = 'open trailing stop';
+const TRAILING_SWITCH_LABEL = 'watcherManager.trailingStop.enabled';
+
+interface SymbolRow {
+  useIndividualConfig: boolean;
+  trailingStopEnabled: boolean | null;
+}
+
+const { symbolConfigQuery, updateSymbolTrailingConfig } = vi.hoisted(() => ({
+  symbolConfigQuery: vi.fn(),
+  updateSymbolTrailingConfig: vi.fn(),
+}));
+
+const walletConfigWithTrailingOn = {
+  trailingStopEnabled: true,
+  trailingActivationPercentLong: '0.9',
+  trailingActivationPercentShort: '1.272',
+  trailingDistancePercentLong: '0.6',
+  trailingDistancePercentShort: '0.15',
+  useAdaptiveTrailing: true,
+  trailingDistanceMode: 'fixed',
+  trailingStopOffsetPercent: '0.002',
+  trailingActivationModeLong: 'auto',
+  trailingActivationModeShort: 'auto',
+  trailingStopIndicatorInterval: '30m',
+};
+
+vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
+vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), info: vi.fn() }) }));
+vi.mock('@renderer/components/Chart/TimeframeSelector', () => ({ TimeframeSelector: () => null }));
+vi.mock('@renderer/utils/trpc', () => ({
+  trpc: {
+    useUtils: () => ({ trading: { getSymbolTrailingConfig: { invalidate: vi.fn() } } }),
+    auth: { me: { useQuery: () => ({ data: { id: 'test-user' }, isLoading: false, error: null }) } },
+    preferences: {
+      getByCategory: { useQuery: () => ({ data: {}, isLoading: false, isSuccess: true, error: null }) },
+      set: { useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }) },
+    },
+    trading: {
+      getSymbolTrailingConfig: { useQuery: () => ({ data: symbolConfigQuery() }) },
+      updateSymbolTrailingConfig: { useMutation: () => ({ mutate: updateSymbolTrailingConfig, isPending: false }) },
+    },
+    autoTrading: { getConfig: { useQuery: () => ({ data: walletConfigWithTrailingOn }) } },
+  },
+}));
+
+import { TrailingStopPopover } from './TrailingStopPopover';
+
+const symbolRow = ({ useIndividualConfig, trailingStopEnabled }: SymbolRow) => ({
+  useIndividualConfig,
+  trailingStopEnabled,
+  trailingActivationPercentLong: null,
+  trailingActivationPercentShort: null,
+  trailingDistancePercentLong: null,
+  trailingDistancePercentShort: null,
+  useAdaptiveTrailing: null,
+  trailingDistanceMode: null,
+  trailingStopOffsetPercent: null,
+  trailingActivationModeLong: null,
+  trailingActivationModeShort: null,
+  manualTrailingActivatedLong: false,
+  manualTrailingActivatedShort: false,
+  indicatorInterval: null,
+});
+
+const openTicketTrailingStop = async (storedSymbolRow: SymbolRow | null): Promise<void> => {
+  symbolConfigQuery.mockReturnValue(storedSymbolRow ? symbolRow(storedSymbolRow) : null);
+  render(
+    <ChakraProvider value={defaultSystem}>
+      <ColorModeProvider>
+        <TrailingStopPopover symbol={SYMBOL} triggerElement={<button type="button">{OPEN_TRAILING_STOP}</button>} />
+      </ColorModeProvider>
+    </ChakraProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: OPEN_TRAILING_STOP }));
+  await screen.findByText(TRAILING_SWITCH_LABEL);
+};
+
+const trailingSwitch = (): HTMLElement => {
+  let row: HTMLElement | null = screen.getByText(TRAILING_SWITCH_LABEL);
+  while (row && within(row).queryAllByRole('checkbox').length === 0) row = row.parentElement;
+  if (!row) throw new Error('The trailing stop row has no switch');
+  return within(row).getByRole('checkbox');
+};
+
+const flipTrailingSwitchAndLetTheUpdateGoOut = async (): Promise<void> => {
+  vi.useFakeTimers();
+  fireEvent.click(trailingSwitch());
+  await act(async () => {
+    await vi.runAllTimersAsync();
+  });
+  vi.useRealTimers();
+};
+
+describe('TrailingStopPopover in the trade ticket', () => {
+  beforeEach(() => {
+    symbolConfigQuery.mockReset();
+  });
+
+  describe('shows whether a position opened from the ticket would trail on the symbol', () => {
+    it('shows trailing off when the symbol has no own config, whatever the wallet default says', async () => {
+      await openTicketTrailingStop(null);
+
+      expect(trailingSwitch()).not.toBeChecked();
+    });
+
+    it('shows trailing off when the symbol uses its own config but never turned trailing on', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: null });
+
+      expect(trailingSwitch()).not.toBeChecked();
+    });
+
+    it('shows trailing off when the symbol stored trailing on but does not use its own config', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: false, trailingStopEnabled: true });
+
+      expect(trailingSwitch()).not.toBeChecked();
+    });
+
+    it('shows trailing off when the symbol turned its own trailing off', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: false });
+
+      expect(trailingSwitch()).not.toBeChecked();
+    });
+
+    it('shows trailing on when the symbol turned its own trailing on', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: true });
+
+      expect(trailingSwitch()).toBeChecked();
+    });
+  });
+
+  describe('turning trailing on', () => {
+    it('stores trailing on for a symbol whose own config never touched the switch', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: null });
+
+      await flipTrailingSwitchAndLetTheUpdateGoOut();
+
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, trailingStopEnabled: true });
+    });
+
+    it('stores trailing on again after the chart turned it off for the symbol', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: false });
+
+      await flipTrailingSwitchAndLetTheUpdateGoOut();
+
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, trailingStopEnabled: true });
+    });
+  });
+
+  describe('turning trailing off', () => {
+    it('stores trailing off for the symbol', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: true });
+
+      await flipTrailingSwitchAndLetTheUpdateGoOut();
+
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, trailingStopEnabled: false });
+    });
+  });
+});

@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../../db/schema';
+import { positions, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../../db/schema';
 import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/opportunity-cost-manager';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -300,5 +300,55 @@ describe('wallet balance after a close outside the user stream', () => {
       expect(balances.totalWalletBalance).toBeCloseTo(BALANCE_BEFORE_CLOSE + closed.pnl, BALANCE_DECIMALS);
       expect(exchange.getAccountInfo).not.toHaveBeenCalled();
     });
+  });
+
+  describe('close of a row of the positions table', () => {
+    const closePositionRowOn = async (kind: WalletKind) => {
+      const { wallet, caller } = await openPositionOn(kind);
+      const { id } = await caller.trading.createPosition({
+        walletId: wallet.id,
+        symbol: SYMBOL,
+        side: 'LONG',
+        entryPrice: ENTRY_PRICE,
+        entryQty: POSITION_QUANTITY,
+      });
+
+      await caller.trading.closePosition({ id, exitPrice: EXIT_PRICE });
+
+      const [row] = await getTestDatabase().select().from(positions).where(eq(positions.id, id));
+      return { wallet, status: row?.status, pnl: parseFloat(row?.pnl ?? '0') };
+    };
+
+    it('stores the balance the exchange reports on a live Binance futures wallet', async () => {
+      const { wallet, status } = await closePositionRowOn('live futures');
+
+      expect(status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual(exchangeReportedBalance);
+    });
+
+    it('leaves the stored balance untouched on a live Binance futures wallet when the exchange balance cannot be read', async () => {
+      exchange.getAccountInfo.mockRejectedValue(new Error('exchange unreachable'));
+
+      const { wallet, status } = await closePositionRowOn('live futures');
+
+      expect(status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: BALANCE_BEFORE_CLOSE,
+        totalWalletBalance: null,
+      });
+    });
+
+    it.each<WalletKind>(['paper futures', 'live spot'])(
+      'adds the recorded PnL on a %s wallet and never asks the exchange for the balance',
+      async (kind) => {
+        const { wallet, status, pnl } = await closePositionRowOn(kind);
+
+        const balances = await readBalances(wallet.id);
+        expect(status).toBe('closed');
+        expect(pnl).not.toBe(0);
+        expect(balances.currentBalance).toBeCloseTo(BALANCE_BEFORE_CLOSE + pnl, BALANCE_DECIMALS);
+        expect(exchange.getAccountInfo).not.toHaveBeenCalled();
+      },
+    );
   });
 });

@@ -1,6 +1,11 @@
 import { renderHook } from '@testing-library/react';
+import type { SymbolTrailingConfig, WalletTrailingConfig } from '@marketmind/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatChartPrice } from '@renderer/utils/formatters';
+import { ORDER_LINE_LAYOUT } from '@shared/constants/chartColors';
 import type { CanvasManager } from '../../utils/canvas/CanvasManager';
+import type { BackendExecution, TrailingStopLine } from './orderLineTypes';
+import { resolveTrailingStopLines } from './trailingStopLines';
 import { useOrderLinesRenderer } from './useOrderLinesRenderer';
 import { clearPriceTagBuffer, queuePriceTag } from './utils/priceTagBuffer';
 
@@ -22,7 +27,7 @@ describe('useOrderLinesRenderer', () => {
       save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
       arcTo: vi.fn(), stroke: vi.fn(), fill: vi.fn(), fillText: vi.fn(), fillRect: vi.fn(), closePath: vi.fn(),
       rect: vi.fn(), clip: vi.fn(), setLineDash: vi.fn(), measureText: vi.fn(() => ({ width: 50 })),
-      roundRect: vi.fn(), arc: vi.fn(), globalAlpha: 1,
+      roundRect: vi.fn(), arc: vi.fn(), bezierCurveTo: vi.fn(), globalAlpha: 1,
       lineWidth: 1, strokeStyle: '', fillStyle: '', font: '', lineCap: 'butt', lineJoin: 'miter',
       textAlign: 'left' as CanvasTextAlign, textBaseline: 'alphabetic' as CanvasTextBaseline,
     } as unknown as CanvasRenderingContext2D;
@@ -106,6 +111,170 @@ describe('useOrderLinesRenderer', () => {
       const { result } = renderHook(() => useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null)));
       const clickedId = result.current.getClickedOrderId(0, 0);
       expect(clickedId).toBeNull();
+    });
+  });
+
+  describe('trailing stop lines', () => {
+    const CHART_WIDTH = 728;
+    const X_INSIDE_THE_CLOSE_BUTTON = ORDER_LINE_LAYOUT.LABEL_PADDING + 1;
+    const priceToY = (price: number): number => 300 - (price - 100) * 5;
+
+    const openLong: BackendExecution = {
+      id: 'exec-1',
+      symbol: 'BTCUSDT',
+      side: 'LONG',
+      entryPrice: '100',
+      quantity: '1',
+      stopLoss: null,
+      takeProfit: null,
+      status: 'open',
+      setupType: null,
+    };
+
+    const longLine: TrailingStopLine = { side: 'LONG', entryPrice: 100, activationPrice: 118 };
+    const secondLongLine: TrailingStopLine = { side: 'LONG', entryPrice: 110, activationPrice: 125 };
+    const shortLine: TrailingStopLine = { side: 'SHORT', entryPrice: 100, activationPrice: 84 };
+
+    const renderWithLines = (trailingStopLines: TrailingStopLine[]) => {
+      vi.mocked(drawPriceTag).mockClear();
+      const { result } = renderHook(() =>
+        useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null), [openLong], undefined, true, undefined, undefined, trailingStopLines),
+      );
+      result.current.renderOrderLines();
+      return result.current;
+    };
+
+    const drawnLabels = (): string[] => vi.mocked(mockCtx.fillText).mock.calls.map(([text]) => text);
+    const priceTagAt = (y: number): string | undefined => vi.mocked(drawPriceTag).mock.calls.find((call) => call[2] === y)?.[1];
+    const horizontalLineDrawnAt = (y: number): boolean =>
+      vi.mocked(mockCtx.moveTo).mock.calls.some(([x, lineY]) => x === 0 && lineY === y) &&
+      vi.mocked(mockCtx.lineTo).mock.calls.some(([x, lineY]) => x === CHART_WIDTH && lineY === y);
+
+    it('draws the line, the label and the price tag at the activation price', () => {
+      renderWithLines([longLine]);
+
+      expect(horizontalLineDrawnAt(priceToY(118))).toBe(true);
+      expect(drawnLabels()).toContain('TS (+18.0%)');
+      expect(priceTagAt(priceToY(118))).toBe(formatChartPrice(118));
+    });
+
+    it('labels a SHORT with how far below the entry the trailing starts', () => {
+      renderWithLines([shortLine]);
+
+      expect(horizontalLineDrawnAt(priceToY(84))).toBe(true);
+      expect(drawnLabels()).toContain('TS (-16.0%)');
+      expect(priceTagAt(priceToY(84))).toBe(formatChartPrice(84));
+    });
+
+    it('asks to turn the trailing stop off when the X on the line is clicked', () => {
+      const renderer = renderWithLines([longLine]);
+
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(118))).toBe('ts-disable');
+    });
+
+    it('has no X where the line used to sit, at the entry times the level', () => {
+      const renderer = renderWithLines([longLine]);
+
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(90))).toBeNull();
+    });
+
+    it('draws no line, no label and no X when no execution trails', () => {
+      const renderer = renderWithLines([]);
+
+      expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual([]);
+      expect(horizontalLineDrawnAt(priceToY(118))).toBe(false);
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(118))).toBeNull();
+    });
+
+    it('draws every line and asks to turn the trailing stop off from the X of any of them', () => {
+      const renderer = renderWithLines([longLine, secondLongLine]);
+
+      expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual(['TS (+18.0%)', 'TS (+13.6%)']);
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(118))).toBe('ts-disable');
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(125))).toBe('ts-disable');
+    });
+
+    it('skips a line whose activation price is outside the visible price range', () => {
+      const renderer = renderWithLines([{ side: 'LONG', entryPrice: 100, activationPrice: 500 }]);
+
+      expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual([]);
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(500))).toBeNull();
+    });
+
+    describe('for the executions and configs the chart reads', () => {
+      const walletConfig: WalletTrailingConfig = {
+        trailingStopEnabled: true,
+        trailingActivationPercentLong: '0.9',
+        trailingActivationPercentShort: '0.8',
+        trailingActivationModeLong: 'auto',
+        trailingActivationModeShort: 'auto',
+      };
+      const symbolOwnConfig: SymbolTrailingConfig = {
+        useIndividualConfig: true,
+        trailingStopEnabled: true,
+        trailingActivationPercentLong: null,
+        trailingActivationPercentShort: null,
+        trailingActivationModeLong: null,
+        trailingActivationModeShort: null,
+        manualTrailingActivatedLong: false,
+        manualTrailingActivatedShort: false,
+      };
+      const longWithTakeProfit: BackendExecution = { ...openLong, takeProfit: '120' };
+      const shortWithTakeProfit: BackendExecution = { ...openLong, side: 'SHORT', takeProfit: '80' };
+
+      const renderFor = (execution: BackendExecution, symbolConfig: SymbolTrailingConfig | null) =>
+        renderWithLines(resolveTrailingStopLines({ executions: [execution], symbolConfig, walletConfig }));
+
+      it('draws nothing for a position opened by hand on the wallet default', () => {
+        const renderer = renderFor(longWithTakeProfit, null);
+
+        expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual([]);
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(118))).toBeNull();
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(90))).toBeNull();
+      });
+
+      it('draws a LONG in automatic mode at 90% of the way to the take profit', () => {
+        const renderer = renderFor(longWithTakeProfit, symbolOwnConfig);
+
+        expect(horizontalLineDrawnAt(priceToY(118))).toBe(true);
+        expect(drawnLabels()).toContain('TS (+18.0%)');
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(118))).toBe('ts-disable');
+      });
+
+      it('draws a SHORT in automatic mode at 80% of the way to the take profit', () => {
+        const renderer = renderFor(shortWithTakeProfit, symbolOwnConfig);
+
+        expect(horizontalLineDrawnAt(priceToY(84))).toBe(true);
+        expect(drawnLabels()).toContain('TS (-16.0%)');
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(84))).toBe('ts-disable');
+      });
+
+      it('draws nothing in automatic mode without a take profit', () => {
+        const renderer = renderFor(openLong, symbolOwnConfig);
+
+        expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual([]);
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(90))).toBeNull();
+      });
+
+      it('draws a LONG in manual mode at the entry times the symbol ratio', () => {
+        const manualLong = { ...symbolOwnConfig, trailingActivationModeLong: 'manual' as const, trailingActivationPercentLong: '1.25' };
+
+        const renderer = renderFor(openLong, manualLong);
+
+        expect(horizontalLineDrawnAt(priceToY(125))).toBe(true);
+        expect(drawnLabels()).toContain('TS (+25.0%)');
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(125))).toBe('ts-disable');
+      });
+
+      it('draws a SHORT in manual mode at the entry times the symbol ratio', () => {
+        const manualShort = { ...symbolOwnConfig, trailingActivationModeShort: 'manual' as const, trailingActivationPercentShort: '0.75' };
+
+        const renderer = renderFor({ ...openLong, side: 'SHORT' }, manualShort);
+
+        expect(horizontalLineDrawnAt(priceToY(75))).toBe(true);
+        expect(drawnLabels()).toContain('TS (-25.0%)');
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(75))).toBe('ts-disable');
+      });
     });
   });
 

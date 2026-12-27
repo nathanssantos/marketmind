@@ -1,32 +1,32 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
+import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 import { orders, tradeExecutions } from '../../db/schema';
-import type { FuturesAlgoOrder } from '../../exchange/futures-client';
 import { generateEntityId } from '../../utils/id';
 
-const mockGetOpenAlgoOrders = vi.fn();
 const mockGetPositions = vi.fn();
 const mockGetOpenOrders = vi.fn();
 const mockGetOrder = vi.fn();
-const mockCancelProtectionOrder = vi.fn();
 const mockEmitRiskAlert = vi.fn();
 const mockGetSymbolFilters = vi.fn();
+const algoOrderBook = createFakeFuturesExchange();
+
+vi.mock('../../exchange', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../exchange')>()),
+  getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
+}));
 
 vi.mock('../../services/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({ getOrder: (...args: unknown[]) => mockGetOrder(...args) })),
-  getOpenAlgoOrders: (...args: unknown[]) => mockGetOpenAlgoOrders(...args),
+  getOpenAlgoOrders: () => algoOrderBook.client.getOpenAlgoOrders(),
   getPositions: (...args: unknown[]) => mockGetPositions(...args),
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
 }));
 
 vi.mock('../../services/binance-futures-orders', () => ({
   getOpenOrders: (...args: unknown[]) => mockGetOpenOrders(...args),
-}));
-
-vi.mock('../../services/protection-orders', () => ({
-  cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
 }));
 
 vi.mock('../../services/min-notional-filter', () => ({
@@ -53,14 +53,12 @@ import { logger } from '../../services/logger';
 import { OrderSyncService } from '../../services/order-sync';
 
 const SYMBOL = 'BTCUSDT';
+const OTHER_SYMBOL = 'ETHUSDT';
 const SYMBOL_TICK_SIZE = 0.1;
 const SYNC_SUMMARY_LOG = '[OrderSync] Sync found issues';
+const ORDER_QUANTITY = '0.01';
 
-const PENDING_ENTRY_ALGO_ID = '3000000411';
 const PENDING_ENTRY_TRIGGER_PRICE = '52000';
-const UNTRACKED_ALGO_ID = '3000000999';
-const STOP_LOSS_ALGO_ID = '3000000501';
-const TAKE_PROFIT_ALGO_ID = '3000000502';
 const VANISHED_STOP_LOSS_ALGO_ID = '3000000400';
 
 const STOP_LOSS_AS_REQUESTED = '49123.456789';
@@ -83,16 +81,32 @@ const createLiveFuturesWallet = async () => {
   return { user, wallet };
 };
 
+const placeEntryOrderOnExchange = () =>
+  algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'BUY', type: 'STOP_MARKET', triggerPrice: PENDING_ENTRY_TRIGGER_PRICE, quantity: ORDER_QUANTITY });
+
+const placeStopLossOnExchange = (triggerPrice: string) =>
+  algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice, quantity: ORDER_QUANTITY, reduceOnly: true });
+
+const placeTakeProfitOnExchange = (triggerPrice: string) =>
+  algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'TAKE_PROFIT_MARKET', triggerPrice, quantity: ORDER_QUANTITY, reduceOnly: true });
+
+const placeUntrackedStopOnExchange = (symbol: string, triggerPrice: string) =>
+  algoOrderBook.placeAlgoOrder({ symbol, side: 'SELL', type: 'STOP_MARKET', triggerPrice, quantity: ORDER_QUANTITY, reduceOnly: true });
+
+const algoOrderIdsOnExchange = (): string[] =>
+  [...algoOrderBook.openAlgoOrders('STOP_MARKET'), ...algoOrderBook.openAlgoOrders('TAKE_PROFIT_MARKET')].map((order) => order.algoId);
+
 const createPendingConditionalEntry = async (userId: string, walletId: string) => {
+  const entryOrder = placeEntryOrderOnExchange();
   await createTestOrder({
     userId,
     walletId,
-    orderId: PENDING_ENTRY_ALGO_ID,
+    orderId: entryOrder.algoId,
     symbol: SYMBOL,
     side: 'BUY',
     type: 'STOP_MARKET',
     price: PENDING_ENTRY_TRIGGER_PRICE,
-    origQty: '0.01',
+    origQty: ORDER_QUANTITY,
     executedQty: '0',
     status: 'NEW',
   });
@@ -103,45 +117,20 @@ const createPendingConditionalEntry = async (userId: string, walletId: string) =
     walletId,
     symbol: SYMBOL,
     side: 'LONG',
-    entryOrderId: PENDING_ENTRY_ALGO_ID,
+    entryOrderId: entryOrder.algoId,
     entryOrderType: 'STOP_MARKET',
     entryPrice: PENDING_ENTRY_TRIGGER_PRICE,
     limitEntryPrice: PENDING_ENTRY_TRIGGER_PRICE,
-    quantity: '0.01',
+    quantity: ORDER_QUANTITY,
     status: 'pending',
     openedAt: new Date(),
     marketType: 'FUTURES',
     leverage: 10,
   });
-  return executionId;
+  return { executionId, entryAlgoId: entryOrder.algoId };
 };
 
-const exchangeAlgoOrder = (overrides: Partial<FuturesAlgoOrder>): FuturesAlgoOrder => ({
-  algoId: PENDING_ENTRY_ALGO_ID,
-  clientAlgoId: 'client-algo-id',
-  symbol: SYMBOL,
-  side: 'BUY',
-  positionSide: 'BOTH',
-  type: 'STOP_MARKET',
-  quantity: '0.01',
-  triggerPrice: PENDING_ENTRY_TRIGGER_PRICE,
-  algoStatus: 'NEW',
-  reduceOnly: false,
-  closePosition: false,
-  createTime: Date.now(),
-  updateTime: Date.now(),
-  ...overrides,
-});
-
-const pendingEntryOnExchange = () => exchangeAlgoOrder({});
-
-const stopLossOnExchange = (triggerPrice: string) =>
-  exchangeAlgoOrder({ algoId: STOP_LOSS_ALGO_ID, side: 'SELL', type: 'STOP_MARKET', triggerPrice, reduceOnly: true });
-
-const takeProfitOnExchange = (triggerPrice: string) =>
-  exchangeAlgoOrder({ algoId: TAKE_PROFIT_ALGO_ID, side: 'SELL', type: 'TAKE_PROFIT_MARKET', triggerPrice, reduceOnly: true });
-
-const openPositionOnExchange = () => [{ symbol: SYMBOL, positionAmt: '0.01' }];
+const openPositionOnExchange = () => [{ symbol: SYMBOL, positionAmt: ORDER_QUANTITY }];
 
 const readExecution = async (executionId: string) => {
   const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
@@ -174,10 +163,9 @@ describe('order sync of a live futures wallet', () => {
   beforeEach(async () => {
     await cleanupTables();
     vi.clearAllMocks();
-    mockGetOpenAlgoOrders.mockResolvedValue([]);
+    algoOrderBook.reset();
     mockGetPositions.mockResolvedValue([]);
     mockGetOpenOrders.mockResolvedValue([]);
-    mockCancelProtectionOrder.mockResolvedValue(true);
     mockGetSymbolFilters.mockResolvedValue(new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: SYMBOL_TICK_SIZE }]]));
   });
 
@@ -185,7 +173,6 @@ describe('order sync of a live futures wallet', () => {
     it('does not report the entry order as an orphan', async () => {
       const { user, wallet } = await createLiveFuturesWallet();
       await createPendingConditionalEntry(user.id, wallet.id);
-      mockGetOpenAlgoOrders.mockResolvedValue([pendingEntryOnExchange()]);
 
       const result = await syncOnlyWallet({ autoCancelOrphans: false });
 
@@ -195,33 +182,28 @@ describe('order sync of a live futures wallet', () => {
       expect(logger.warn).not.toHaveBeenCalledWith(expect.anything(), SYNC_SUMMARY_LOG);
     });
 
-    it('does not cancel the entry order when cancelling orphans is on', async () => {
+    it('leaves the entry order on the exchange when cancelling orphans is on', async () => {
       const { user, wallet } = await createLiveFuturesWallet();
-      const executionId = await createPendingConditionalEntry(user.id, wallet.id);
-      mockGetOpenAlgoOrders.mockResolvedValue([pendingEntryOnExchange()]);
+      const { executionId, entryAlgoId } = await createPendingConditionalEntry(user.id, wallet.id);
 
       const result = await syncOnlyWallet({ autoCancelOrphans: true });
 
-      expect(mockCancelProtectionOrder).not.toHaveBeenCalled();
+      expect(algoOrderIdsOnExchange()).toEqual([entryAlgoId]);
       expect(result.cancelledOrphans).toBe(0);
       expect((await readExecution(executionId)).status).toBe('pending');
-      expect((await readOrder(PENDING_ENTRY_ALGO_ID)).status).toBe('NEW');
+      expect((await readOrder(entryAlgoId)).status).toBe('NEW');
     });
 
-    it('still reports and cancels an algo order that no execution refers to', async () => {
+    it('still reports an algo order that no execution refers to and takes it off the exchange', async () => {
       const { user, wallet } = await createLiveFuturesWallet();
-      await createPendingConditionalEntry(user.id, wallet.id);
-      mockGetOpenAlgoOrders.mockResolvedValue([
-        pendingEntryOnExchange(),
-        exchangeAlgoOrder({ algoId: UNTRACKED_ALGO_ID, symbol: 'ETHUSDT', side: 'SELL', triggerPrice: '2900', reduceOnly: true }),
-      ]);
+      const { entryAlgoId } = await createPendingConditionalEntry(user.id, wallet.id);
+      const untrackedOrder = placeUntrackedStopOnExchange(OTHER_SYMBOL, '2900');
 
       const result = await syncOnlyWallet({ autoCancelOrphans: true });
 
-      expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([UNTRACKED_ALGO_ID]);
+      expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([untrackedOrder.algoId]);
       expect(result.cancelledOrphans).toBe(1);
-      expect(mockCancelProtectionOrder).toHaveBeenCalledTimes(1);
-      expect(mockCancelProtectionOrder).toHaveBeenCalledWith(expect.objectContaining({ algoId: UNTRACKED_ALGO_ID, symbol: 'ETHUSDT' }));
+      expect(algoOrderIdsOnExchange()).toEqual([entryAlgoId]);
     });
 
     it('does not adopt the entry order as the stop loss of an open position on the same symbol', async () => {
@@ -235,7 +217,6 @@ describe('order sync of a live futures wallet', () => {
         stopLoss: '48500',
         stopLossAlgoId: VANISHED_STOP_LOSS_ALGO_ID,
       });
-      mockGetOpenAlgoOrders.mockResolvedValue([pendingEntryOnExchange()]);
       mockGetPositions.mockResolvedValue(openPositionOnExchange());
 
       await syncOnlyWallet({ autoCancelOrphans: false });
@@ -247,28 +228,26 @@ describe('order sync of a live futures wallet', () => {
   });
 
   describe('with an open position protected by a stop loss and a take profit', () => {
-    const createProtectedPosition = async () => {
+    const createProtectedPosition = async (stopLossOnExchange: string) => {
       const { user, wallet } = await createLiveFuturesWallet();
+      const stopLossOrder = placeStopLossOnExchange(stopLossOnExchange);
+      const takeProfitOrder = placeTakeProfitOnExchange(TAKE_PROFIT_ON_EXCHANGE);
       const execution = await createTestTradeExecution({
         userId: user.id,
         walletId: wallet.id,
         symbol: SYMBOL,
         side: 'LONG',
         stopLoss: STOP_LOSS_AS_REQUESTED,
-        stopLossAlgoId: STOP_LOSS_ALGO_ID,
+        stopLossAlgoId: stopLossOrder.algoId,
         takeProfit: TAKE_PROFIT_AS_REQUESTED,
-        takeProfitAlgoId: TAKE_PROFIT_ALGO_ID,
+        takeProfitAlgoId: takeProfitOrder.algoId,
       });
       mockGetPositions.mockResolvedValue(openPositionOnExchange());
-      return execution;
+      return { execution, stopLossAlgoId: stopLossOrder.algoId, takeProfitAlgoId: takeProfitOrder.algoId };
     };
 
     it('changes nothing when both orders sit on the exchange at the tick their stored prices round to', async () => {
-      const before = await createProtectedPosition();
-      mockGetOpenAlgoOrders.mockResolvedValue([
-        stopLossOnExchange(STOP_LOSS_ON_EXCHANGE),
-        takeProfitOnExchange(TAKE_PROFIT_ON_EXCHANGE),
-      ]);
+      const { execution: before, stopLossAlgoId, takeProfitAlgoId } = await createProtectedPosition(STOP_LOSS_ON_EXCHANGE);
 
       const result = await syncOnlyWallet({ autoCancelOrphans: false });
 
@@ -279,18 +258,14 @@ describe('order sync of a live futures wallet', () => {
 
       const after = await readExecution(before.id);
       expect(after.stopLoss).toBe(STOP_LOSS_AS_STORED);
-      expect(after.stopLossAlgoId).toBe(STOP_LOSS_ALGO_ID);
+      expect(after.stopLossAlgoId).toBe(stopLossAlgoId);
       expect(after.takeProfit).toBe(TAKE_PROFIT_AS_STORED);
-      expect(after.takeProfitAlgoId).toBe(TAKE_PROFIT_ALGO_ID);
+      expect(after.takeProfitAlgoId).toBe(takeProfitAlgoId);
       expect(after.updatedAt.getTime()).toBe(before.updatedAt.getTime());
     });
 
     it('takes the exchange trigger price and names the change when the stop loss sits at another tick', async () => {
-      const before = await createProtectedPosition();
-      mockGetOpenAlgoOrders.mockResolvedValue([
-        stopLossOnExchange(STOP_LOSS_MOVED_ON_EXCHANGE),
-        takeProfitOnExchange(TAKE_PROFIT_ON_EXCHANGE),
-      ]);
+      const { execution: before, stopLossAlgoId, takeProfitAlgoId } = await createProtectedPosition(STOP_LOSS_MOVED_ON_EXCHANGE);
 
       const result = await syncOnlyWallet({ autoCancelOrphans: false });
 
@@ -298,8 +273,8 @@ describe('order sync of a live futures wallet', () => {
         executionId: before.id,
         symbol: SYMBOL,
         field: 'stopLoss',
-        oldAlgoId: STOP_LOSS_ALGO_ID,
-        newAlgoId: STOP_LOSS_ALGO_ID,
+        oldAlgoId: stopLossAlgoId,
+        newAlgoId: stopLossAlgoId,
         oldTriggerPrice: STOP_LOSS_AS_STORED,
         newTriggerPrice: STOP_LOSS_MOVED_ON_EXCHANGE,
       };
@@ -311,28 +286,24 @@ describe('order sync of a live futures wallet', () => {
 
       const after = await readExecution(before.id);
       expect(parseFloat(after.stopLoss ?? '')).toBe(parseFloat(STOP_LOSS_MOVED_ON_EXCHANGE));
-      expect(after.stopLossAlgoId).toBe(STOP_LOSS_ALGO_ID);
+      expect(after.stopLossAlgoId).toBe(stopLossAlgoId);
       expect(after.stopLossOrderId).toBeNull();
       expect(after.takeProfit).toBe(TAKE_PROFIT_AS_STORED);
-      expect(after.takeProfitAlgoId).toBe(TAKE_PROFIT_ALGO_ID);
+      expect(after.takeProfitAlgoId).toBe(takeProfitAlgoId);
       expect(after.status).toBe('open');
     });
 
     it('names each orphan in the summary log', async () => {
-      await createProtectedPosition();
-      mockGetOpenAlgoOrders.mockResolvedValue([
-        stopLossOnExchange(STOP_LOSS_ON_EXCHANGE),
-        takeProfitOnExchange(TAKE_PROFIT_ON_EXCHANGE),
-        exchangeAlgoOrder({ algoId: UNTRACKED_ALGO_ID, side: 'SELL', triggerPrice: '47000', reduceOnly: true }),
-      ]);
+      await createProtectedPosition(STOP_LOSS_ON_EXCHANGE);
+      const untrackedOrder = placeUntrackedStopOnExchange(SYMBOL, '47000');
 
       const result = await syncOnlyWallet({ autoCancelOrphans: false });
 
-      expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([UNTRACKED_ALGO_ID]);
+      expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([untrackedOrder.algoId]);
       expect(logger.warn).toHaveBeenCalledWith(
         expect.objectContaining({
           orphanOrders: 1,
-          orphanOrderDetails: [expect.objectContaining({ algoId: UNTRACKED_ALGO_ID, symbol: SYMBOL, type: 'STOP_MARKET', hasPositionOnExchange: true })],
+          orphanOrderDetails: [expect.objectContaining({ algoId: untrackedOrder.algoId, symbol: SYMBOL, type: 'STOP_MARKET', hasPositionOnExchange: true })],
         }),
         SYNC_SUMMARY_LOG,
       );
