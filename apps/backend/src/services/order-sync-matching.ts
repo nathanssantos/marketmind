@@ -1,4 +1,11 @@
+import type { PositionSide } from '@marketmind/types';
+
 const EXACT_PRICE_TOLERANCE = 0.00001;
+const CONDITIONAL_ORDER_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
+export const OPEN_ORDER_ROW_STATUS = 'NEW';
+
+export const isConditionalOrderType = (type: string | null | undefined): boolean =>
+  Boolean(type) && CONDITIONAL_ORDER_TYPES.has(String(type));
 
 export interface PendingEntryReference {
   entryOrderId: string | null;
@@ -6,6 +13,56 @@ export interface PendingEntryReference {
 
 export const collectPendingEntryOrderIds = (pendingExecutions: ReadonlyArray<PendingEntryReference>): Set<string> =>
   new Set(pendingExecutions.flatMap((execution) => (execution.entryOrderId ? [execution.entryOrderId] : [])));
+
+export interface ProtectionAlgoOrderReference {
+  stopLossAlgoId: string | null;
+  takeProfitAlgoId: string | null;
+}
+
+export const collectProtectionAlgoOrderIds = (openExecutions: ReadonlyArray<ProtectionAlgoOrderReference>): Set<string> =>
+  new Set(
+    openExecutions.flatMap((execution) =>
+      [execution.stopLossAlgoId, execution.takeProfitAlgoId].filter((algoId): algoId is string => Boolean(algoId))
+    )
+  );
+
+export interface OrderRow {
+  orderId: string;
+  type?: string | null;
+  status?: string | null;
+}
+
+export const collectTicketOrderIds = (walletOrderRows: ReadonlyArray<OrderRow>): Set<string> =>
+  new Set(
+    walletOrderRows
+      .filter((row) => row.status === OPEN_ORDER_ROW_STATUS && isConditionalOrderType(row.type))
+      .map((row) => row.orderId)
+  );
+
+export interface AppOwnAlgoOrders {
+  protectionAlgoOrderIds: ReadonlySet<string>;
+  pendingEntryOrderIds: ReadonlySet<string>;
+  ticketOrderIds: ReadonlySet<string>;
+  symbolsWithPosition: ReadonlySet<string>;
+}
+
+export const isAppOwnAlgoOrder = (order: { algoId: string; symbol: string }, own: AppOwnAlgoOrders): boolean =>
+  own.protectionAlgoOrderIds.has(order.algoId) ||
+  own.pendingEntryOrderIds.has(order.algoId) ||
+  (own.ticketOrderIds.has(order.algoId) && own.symbolsWithPosition.has(order.symbol));
+
+type OrderSide = 'BUY' | 'SELL';
+
+const ORDER_SIDE_THAT_CLOSES: Record<PositionSide, OrderSide> = { LONG: 'SELL', SHORT: 'BUY' };
+
+export interface ProtectionCandidate {
+  side: OrderSide;
+  reduceOnly: boolean;
+  closePosition: boolean;
+}
+
+export const canOnlyClosePosition = (order: ProtectionCandidate, positionSide: PositionSide): boolean =>
+  (order.reduceOnly || order.closePosition) && order.side === ORDER_SIDE_THAT_CLOSES[positionSide];
 
 export interface ProtectionPriceComparison {
   storedPrice: number;

@@ -247,7 +247,7 @@ describe('BinanceFuturesClient Service', () => {
       expect(result).toHaveLength(1);
       expect(result[0]!.symbol).toBe('BTCUSDT');
       expect(result[0]!.leverage).toBe(10);
-      expect(result[0]!.marginType).toBe('isolated');
+      expect(result[0]!.marginType).toBe('ISOLATED');
     });
 
     it('falls back to deriving leverage from notional/initialMargin when symbolConfig misses entry', async () => {
@@ -273,7 +273,7 @@ describe('BinanceFuturesClient Service', () => {
       const result = await getPositions(client);
 
       expect(result[0]!.leverage).toBe(10);
-      expect(result[0]!.marginType).toBe('cross');
+      expect(result[0]!.marginType).toBe('CROSSED');
     });
 
     it('reports leverage=1 as a last-resort fallback when both sources miss', async () => {
@@ -304,7 +304,7 @@ describe('BinanceFuturesClient Service', () => {
       __resetSymbolConfigCache();
       const result = await getPositions(client);
 
-      expect(result[0]!.marginType).toBe('isolated');
+      expect(result[0]!.marginType).toBe('ISOLATED');
       expect(result[0]!.leverage).toBe(5);
     });
 
@@ -365,7 +365,7 @@ describe('BinanceFuturesClient Service', () => {
       expect(result).not.toBeNull();
       expect(result!.symbol).toBe('BTCUSDT');
       expect(result!.leverage).toBe(10);
-      expect(result!.marginType).toBe('cross');
+      expect(result!.marginType).toBe('CROSSED');
     });
 
     it('falls back to notional/initialMargin math when symbolConfig misses', async () => {
@@ -526,7 +526,74 @@ describe('BinanceFuturesClient Service', () => {
 
       expect(result.positions).toHaveLength(1);
       expect(result.positions[0]!.leverage).toBe(10);
-      expect(result.positions[0]!.marginType).toBe('cross');
+      expect(result.positions[0]!.marginType).toBe('CROSSED');
+    });
+  });
+
+  describe('margin type reported to the rest of the code', () => {
+    const SYMBOL = 'BTCUSDT';
+    const exchangePosition = (isolatedWallet: string) => ({
+      symbol: SYMBOL,
+      positionSide: 'BOTH',
+      positionAmt: '0.1',
+      entryPrice: '50000',
+      breakEvenPrice: '50020',
+      markPrice: '51000',
+      unRealizedProfit: '100',
+      unrealizedProfit: '100',
+      liquidationPrice: '45000',
+      isolatedMargin: isolatedWallet,
+      isolatedWallet,
+      notional: '5100',
+      initialMargin: '510',
+      updateTime: 1766780000000,
+    });
+
+    const exchangeAnswers = (options: { symbolConfigMarginType?: 'ISOLATED' | 'CROSSED'; isolatedWallet: string }) => {
+      const position = exchangePosition(options.isolatedWallet);
+      mockMethods.getPositionsV3.mockResolvedValue([position]);
+      mockMethods.getFuturesSymbolConfig.mockResolvedValue(
+        options.symbolConfigMarginType
+          ? [{ symbol: SYMBOL, marginType: options.symbolConfigMarginType, isAutoAddMargin: false, leverage: 10, maxNotionalValue: '230000000' }]
+          : [],
+      );
+      mockMethods.getAccountInformationV3.mockResolvedValue({ assets: [], positions: [position] });
+    };
+
+    const reportedBy = {
+      getPositions: async () => (await getPositions(createBinanceFuturesClientForPrices()))[0]?.marginType,
+      getPosition: async () => (await getPosition(createBinanceFuturesClientForPrices(), SYMBOL))?.marginType,
+      getAccountInfo: async () => (await getAccountInfo(createBinanceFuturesClientForPrices())).positions[0]?.marginType,
+    };
+
+    describe.each(Object.keys(reportedBy) as Array<keyof typeof reportedBy>)('%s', (reader) => {
+      beforeEach(() => {
+        __resetSymbolConfigCache();
+      });
+
+      it('reports ISOLATED when the exchange symbol config says ISOLATED', async () => {
+        exchangeAnswers({ symbolConfigMarginType: 'ISOLATED', isolatedWallet: '510' });
+
+        expect(await reportedBy[reader]()).toBe('ISOLATED');
+      });
+
+      it('reports CROSSED when the exchange symbol config says CROSSED', async () => {
+        exchangeAnswers({ symbolConfigMarginType: 'CROSSED', isolatedWallet: '0' });
+
+        expect(await reportedBy[reader]()).toBe('CROSSED');
+      });
+
+      it('reports ISOLATED when the symbol config is missing and the position holds isolated margin', async () => {
+        exchangeAnswers({ isolatedWallet: '510' });
+
+        expect(await reportedBy[reader]()).toBe('ISOLATED');
+      });
+
+      it('reports CROSSED when the symbol config is missing and the position holds no isolated margin', async () => {
+        exchangeAnswers({ isolatedWallet: '0' });
+
+        expect(await reportedBy[reader]()).toBe('CROSSED');
+      });
     });
   });
 

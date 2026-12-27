@@ -9,13 +9,21 @@ import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange } from './ex
 import { logger, serializeError } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 import {
-  isConditionalOrderType,
   openPendingEntryOfFilledAlgoOrder,
   readConditionalOrderOnExchange,
   storeFillDetailsOfFilledAlgoOrder,
   type AlgoOrderOnExchange,
 } from './order-sync-conditional-orders';
-import { collectPendingEntryOrderIds, protectionPriceMatchesExchange } from './order-sync-matching';
+import {
+  canOnlyClosePosition,
+  collectPendingEntryOrderIds,
+  collectProtectionAlgoOrderIds,
+  collectTicketOrderIds,
+  isAppOwnAlgoOrder,
+  isConditionalOrderType,
+  OPEN_ORDER_ROW_STATUS,
+  protectionPriceMatchesExchange,
+} from './order-sync-matching';
 import { cancelProtectionOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
@@ -144,7 +152,7 @@ export class OrderSyncService {
 
       const client = createBinanceFuturesClient(wallet);
 
-      const [trackedExecutions, exchangeOrders, exchangePositions, exchangeRegularOrders] = await Promise.all([
+      const [trackedExecutions, walletOpenOrderRows, exchangeOrders, exchangePositions, exchangeRegularOrders] = await Promise.all([
         db
           .select()
           .from(tradeExecutions)
@@ -155,6 +163,10 @@ export class OrderSyncService {
               eq(tradeExecutions.marketType, 'FUTURES')
             )
           ),
+        db
+          .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
+          .from(orders)
+          .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS))),
         getOpenAlgoOrders(client),
         getPositions(client, { walletId: wallet.id }),
         getBinanceOpenOrders(client),
@@ -172,13 +184,18 @@ export class OrderSyncService {
         exchangePositions.filter(p => parseFloat(p.positionAmt) !== 0).map(p => p.symbol)
       );
 
-      const dbAlgoIds = new Set<string>();
+      const ticketOrderIds = collectTicketOrderIds(walletOpenOrderRows);
+      const appOwnAlgoOrders = {
+        protectionAlgoOrderIds: collectProtectionAlgoOrderIds(dbOpenPositions),
+        pendingEntryOrderIds,
+        ticketOrderIds,
+        symbolsWithPosition: symbolsWithPositionOnExchange,
+      };
+
       const dbOrdersBySymbol = new Map<string, typeof dbOpenPositions[0]>();
 
       for (const position of dbOpenPositions) {
         dbOrdersBySymbol.set(position.symbol, position);
-        if (position.stopLossAlgoId) dbAlgoIds.add(position.stopLossAlgoId);
-        if (position.takeProfitAlgoId) dbAlgoIds.add(position.takeProfitAlgoId);
       }
 
       const exchangeOrdersBySymbol = new Map<string, FuturesAlgoOrder[]>();
@@ -188,8 +205,8 @@ export class OrderSyncService {
         exchangeOrdersBySymbol.set(order.symbol, orders);
       }
 
-      for (const order of algoOrdersExcludingPendingEntries) {
-        if (!dbAlgoIds.has(order.algoId)) {
+      for (const order of exchangeOrders) {
+        if (!isAppOwnAlgoOrder(order, appOwnAlgoOrders)) {
           const hasPositionOnExchange = symbolsWithPositionOnExchange.has(order.symbol);
 
           result.orphanOrders.push({
@@ -228,6 +245,9 @@ export class OrderSyncService {
 
       for (const [symbol, position] of dbOrdersBySymbol) {
         const exchangeOrdersForSymbol = exchangeOrdersBySymbol.get(symbol) ?? [];
+        const ordersOpenToAdoption = exchangeOrdersForSymbol.filter(
+          (o) => !ticketOrderIds.has(o.algoId) && canOnlyClosePosition(o, position.side)
+        );
 
         if (position.stopLossAlgoId) {
           const slOrder = exchangeOrdersForSymbol.find(
@@ -235,7 +255,7 @@ export class OrderSyncService {
           );
 
           if (!slOrder) {
-            const anySlOrder = exchangeOrdersForSymbol.find((o) => o.type === 'STOP_MARKET');
+            const anySlOrder = ordersOpenToAdoption.find((o) => o.type === 'STOP_MARKET');
 
             if (this.autoFixMismatches && anySlOrder) {
               try {
@@ -372,7 +392,7 @@ export class OrderSyncService {
           );
 
           if (!tpOrder) {
-            const anyTpOrder = exchangeOrdersForSymbol.find((o) => o.type === 'TAKE_PROFIT_MARKET');
+            const anyTpOrder = ordersOpenToAdoption.find((o) => o.type === 'TAKE_PROFIT_MARKET');
 
             if (this.autoFixMismatches && anyTpOrder) {
               try {
