@@ -1,15 +1,20 @@
 import type { MarketType } from '@marketmind/types';
-import { OPPORTUNITY_COST_CONFIG } from '@marketmind/types';
+import { OPPORTUNITY_COST_CONFIG, RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import type { TradeExecution } from '../db/schema';
+import type { TradeExecution, Wallet } from '../db/schema';
 import { autoTradingConfig, tradeExecutions, wallets } from '../db/schema';
 import { calculatePnl } from '@marketmind/utils';
 import { serializeError } from '../utils/errors';
+import { formatPriceForBinance } from '../utils/formatters';
+import { BinanceIpBannedError } from './binance-api-cache';
 import { isPaperWallet } from './binance-client';
 import { emitPositionClose } from './income-events';
 import { logger } from './logger';
+import { getMinNotionalFilterService } from './min-notional-filter';
 import { priceCache } from './price-cache';
+import type { ProtectionOrderResult } from './protection-orders';
+import { updateStopLossOrder } from './protection-orders';
 import { closeExecutionAndBroadcast } from './wallet-broadcast';
 import { getWebSocketService } from './websocket';
 import {
@@ -23,10 +28,19 @@ import {
 
 export type { OpportunityCostConfig, StaleTradeCheck, BarIncrementResult };
 
+const REASON_LEFT_ALONE = {
+  autoCloseOnExchangeWallet: 'Stale trade left open: auto close does not act on a wallet that trades on an exchange',
+  noExchangeStopToTighten: 'Stop not tightened: the position has no stop order on the exchange to move',
+  spotExchangeWallet: 'Stop not tightened: stop tightening does not act on a spot wallet that trades on an exchange',
+} as const;
+
+type ReasonLeftAlone = keyof typeof REASON_LEFT_ALONE;
+
 export class OpportunityCostManagerService {
   private readonly ALERT_COOLDOWN_MS = OPPORTUNITY_COST_CONFIG.ALERT_COOLDOWN_MS;
   private readonly MAX_LOCK_PERCENT = OPPORTUNITY_COST_CONFIG.MAX_LOCK_PERCENT;
-  private readonly executionsReportedAsNotAutoClosed = new Set<string>();
+  private readonly reasonsLeftAloneReported = new Set<string>();
+  private readonly executionsAlertedForRefusedStop = new Set<string>();
 
   async checkAllPositions(): Promise<StaleTradeCheck[]> {
     const results: StaleTradeCheck[] = [];
@@ -227,7 +241,14 @@ export class OpportunityCostManagerService {
         await this.sendStaleTradeAlert(execution, check);
         break;
 
-      case 'TIGHTEN':
+      case 'TIGHTEN': {
+        const wallet = await this.walletOf(execution);
+
+        if (wallet && !isPaperWallet(wallet)) {
+          await this.tightenExchangeStop(execution, wallet, check);
+          break;
+        }
+
         if (check.newStopLoss) {
           await this.applyStopTightening(execution, check.newStopLoss, check.reason);
           if (wsService) {
@@ -238,16 +259,13 @@ export class OpportunityCostManagerService {
           }
         }
         break;
+      }
 
       case 'CLOSE': {
-        const [wallet] = await db
-          .select()
-          .from(wallets)
-          .where(eq(wallets.id, execution.walletId))
-          .limit(1);
+        const wallet = await this.walletOf(execution);
 
         if (wallet && !isPaperWallet(wallet)) {
-          this.reportOnceThatExchangeTradeIsNotAutoClosed(execution, wallet.walletType, check);
+          this.warnOnceWhyLeftAlone('autoCloseOnExchangeWallet', execution, wallet);
           break;
         }
 
@@ -317,21 +335,130 @@ export class OpportunityCostManagerService {
     }
   }
 
-  private reportOnceThatExchangeTradeIsNotAutoClosed(
-    execution: TradeExecution,
-    walletType: string | null,
-    check: StaleTradeCheck,
-  ): void {
-    if (this.executionsReportedAsNotAutoClosed.has(execution.id)) return;
-    this.executionsReportedAsNotAutoClosed.add(execution.id);
+  private async walletOf(execution: TradeExecution): Promise<Wallet | undefined> {
+    const [wallet] = await db
+      .select()
+      .from(wallets)
+      .where(eq(wallets.id, execution.walletId))
+      .limit(1);
+    return wallet;
+  }
+
+  private warnOnceWhyLeftAlone(reason: ReasonLeftAlone, execution: TradeExecution, wallet: Wallet): void {
+    const reported = `${reason}:${execution.id}`;
+    if (this.reasonsLeftAloneReported.has(reported)) return;
+    this.reasonsLeftAloneReported.add(reported);
 
     logger.warn({
       executionId: execution.id,
       walletId: execution.walletId,
-      walletType,
+      walletType: wallet.walletType,
       symbol: execution.symbol,
-      barsInTrade: check.barsInTrade,
-    }, 'Stale trade left open: auto close does not act on a wallet that trades on an exchange');
+      barsInTrade: execution.barsInTrade ?? 0,
+    }, REASON_LEFT_ALONE[reason]);
+  }
+
+  private async tightenExchangeStop(execution: TradeExecution, wallet: Wallet, check: StaleTradeCheck): Promise<void> {
+    if ((execution.marketType ?? 'FUTURES') !== 'FUTURES') {
+      this.warnOnceWhyLeftAlone('spotExchangeWallet', execution, wallet);
+      return;
+    }
+
+    const currentStop = parseNumeric(execution.stopLoss);
+    const hasStopOrderOnExchange = Boolean(execution.stopLossAlgoId ?? execution.stopLossOrderId);
+    if (!currentStop || !hasStopOrderOnExchange) {
+      this.warnOnceWhyLeftAlone('noExchangeStopToTighten', execution, wallet);
+      return;
+    }
+
+    if (!check.newStopLoss) return;
+
+    const tightenedStop = await this.roundToExchangeTick(execution.symbol, check.newStopLoss);
+    const isTighter = execution.side === 'LONG' ? tightenedStop > currentStop : tightenedStop < currentStop;
+    if (!isTighter) return;
+
+    const movedStop = await this.moveExchangeStop(execution, wallet, { from: currentStop, to: tightenedStop });
+    if (!movedStop) return;
+
+    const movedStopOnRow = {
+      stopLoss: tightenedStop.toString(),
+      stopLossAlgoId: movedStop.algoId ?? null,
+      stopLossOrderId: movedStop.orderId ?? null,
+      stopLossIsAlgo: movedStop.isAlgoOrder,
+    };
+
+    await db
+      .update(tradeExecutions)
+      .set({
+        ...movedStopOnRow,
+        originalStopLoss: (parseNumeric(execution.originalStopLoss) || currentStop).toString(),
+        updatedAt: new Date(),
+      })
+      .where(eq(tradeExecutions.id, execution.id));
+
+    logger.info({
+      executionId: execution.id,
+      symbol: execution.symbol,
+      oldStopLoss: currentStop,
+      newStopLoss: tightenedStop,
+      reason: check.reason,
+    }, 'Moved the exchange stop to the tightened price');
+
+    getWebSocketService()?.emitPositionUpdate(execution.walletId, { ...execution, ...movedStopOnRow });
+  }
+
+  private async roundToExchangeTick(symbol: string, price: number): Promise<number> {
+    const futuresFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+    return parseFloat(formatPriceForBinance(price, futuresFilters.get(symbol)?.tickSize?.toString()));
+  }
+
+  private async moveExchangeStop(
+    execution: TradeExecution,
+    wallet: Wallet,
+    stop: { from: number; to: number },
+  ): Promise<ProtectionOrderResult | null> {
+    try {
+      const movedStop = await updateStopLossOrder({
+        wallet,
+        symbol: execution.symbol,
+        side: execution.side,
+        quantity: parseNumeric(execution.quantity),
+        triggerPrice: stop.to,
+        marketType: 'FUTURES',
+        currentAlgoId: execution.stopLossAlgoId,
+        currentOrderId: execution.stopLossOrderId,
+      });
+      this.executionsAlertedForRefusedStop.delete(execution.id);
+      return movedStop;
+    } catch (error) {
+      if (error instanceof BinanceIpBannedError) throw error;
+      this.reportRefusedStop(execution, stop, error);
+      return null;
+    }
+  }
+
+  private reportRefusedStop(execution: TradeExecution, stop: { from: number; to: number }, error: unknown): void {
+    const refusal = serializeError(error);
+
+    logger.error({
+      executionId: execution.id,
+      symbol: execution.symbol,
+      stopLoss: stop.from,
+      refusedStopLoss: stop.to,
+      error: refusal,
+    }, 'Exchange refused the tightened stop: the stop order and the row stay as they were');
+
+    if (this.executionsAlertedForRefusedStop.has(execution.id)) return;
+    this.executionsAlertedForRefusedStop.add(execution.id);
+
+    getWebSocketService()?.emitRiskAlert(execution.walletId, {
+      type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
+      level: RISK_ALERT_LEVELS.WARNING,
+      positionId: execution.id,
+      symbol: execution.symbol,
+      message: `Stop loss was not moved to ${stop.to} and stays at ${stop.from}: ${refusal}`,
+      timestamp: Date.now(),
+    });
   }
 
   private calculateTightenedStop(
