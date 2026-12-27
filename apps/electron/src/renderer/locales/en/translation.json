@@ -739,6 +739,7 @@
         "staleThreshold": "Stale Price Threshold",
         "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
+        "chooseAction": "Choose an action",
         "alertOnly": "Alert Only",
         "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",

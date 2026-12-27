@@ -365,6 +365,7 @@ export const WatcherManager = () => {
       <OpportunityCostSection
         config={config}
         walletId={walletId}
+        walletType={activeWallet?.walletType}
         onConfigUpdate={handleConfigUpdate}
         onFilterToggle={handleFilterToggle}
         isPending={updateConfig.isPending}
