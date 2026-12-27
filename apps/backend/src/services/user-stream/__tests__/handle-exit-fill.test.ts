@@ -28,12 +28,14 @@ const mockGetAllTradeFeesForPosition = vi.fn().mockResolvedValue(null);
 const mockGetOrderEntryFee = vi.fn().mockResolvedValue(null);
 const mockGetPosition = vi.fn().mockResolvedValue(null);
 const mockCancelFuturesAlgoOrder = vi.fn().mockResolvedValue(undefined);
+const mockCancelFuturesOrder = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('../../binance-futures-client', () => ({
   getAllTradeFeesForPosition: (...args: unknown[]) => mockGetAllTradeFeesForPosition(...args),
   getOrderEntryFee: (...args: unknown[]) => mockGetOrderEntryFee(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
   cancelFuturesAlgoOrder: (...args: unknown[]) => mockCancelFuturesAlgoOrder(...args),
+  cancelFuturesOrder: (...args: unknown[]) => mockCancelFuturesOrder(...args),
 }));
 
 vi.mock('../../logger', () => ({
@@ -242,17 +244,31 @@ describe('handleExitFill', () => {
     expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'sl-algo-1');
   });
 
-  it('should skip OCO cancellation for algo trigger fills', async () => {
+  it('cancels the protection order still stored on the row when the fill comes from an algo trigger', async () => {
     mockGetPosition.mockResolvedValueOnce(null);
 
     const ctx = createMockCtx();
-    const execution = createMockExecution({ exitReason: 'TRAILING_STOP' });
+    const execution = createMockExecution({ exitReason: 'STOP_LOSS', stopLossAlgoId: null });
 
     await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, true
+      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', false, false, true
+    );
+
+    expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['tp-algo-1']);
+  });
+
+  it('cancels nothing on a partial close', async () => {
+    mockGetPosition.mockResolvedValueOnce({ positionAmt: '0.05', entryPrice: '50500' });
+
+    const ctx = createMockCtx();
+    const execution = createMockExecution({ stopLossOrderId: '998' });
+
+    await handleExitFill(
+      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.05', '0.25', false, true, false
     );
 
     expect(mockCancelFuturesAlgoOrder).not.toHaveBeenCalled();
+    expect(mockCancelFuturesOrder).not.toHaveBeenCalled();
   });
 
   it('should classify fill as LIQUIDATION when isLiquidation flag is true', async () => {
@@ -385,22 +401,28 @@ describe('handleExitFill', () => {
     expect(ctx.cancelPendingEntryOrders).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1');
   });
 
-  it('should retry cancelling opposite order on transient errors', async () => {
-    // The opposite-order cancel now runs as a fire-and-forget background
-    // task (post v1.18.0) so the position:closed broadcast isn't gated on
-    // its retries — the function under test resolves before the retry has
-    // fired. Use vi.waitFor to poll until the background pass completes.
+  it('closes the position without waiting for the cancel of its protection orders', async () => {
+    mockGetPosition.mockResolvedValueOnce(null);
+    const cancelThatNeverAnswers = new Promise<void>(() => undefined);
+    mockCancelFuturesAlgoOrder.mockReturnValueOnce(cancelThatNeverAnswers).mockReturnValueOnce(cancelThatNeverAnswers);
+
+    const ctx = createMockCtx();
+    const execution = createMockExecution();
+
+    await handleExitFill(
+      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false
+    );
+
+    expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['sl-algo-1', 'tp-algo-1']);
+    expect(mockEmitPositionClosed).toHaveBeenCalled();
+  });
+
+  it('retries the cancel of a stored protection order after a transient error', async () => {
     vi.useRealTimers();
     mockGetPosition.mockResolvedValueOnce(null);
+    mockCancelFuturesOrder.mockRejectedValueOnce(new Error('Network error'));
 
-    const mockApiClient = {
-      cancelOrder: vi.fn()
-        .mockRejectedValueOnce(new Error('Network error'))
-        .mockResolvedValueOnce({ status: 'CANCELED' }),
-    };
-    const ctx = createMockCtx({
-      connections: new Map([['wallet-1', { wsClient: {} as never, apiClient: mockApiClient as never }]]),
-    });
+    const ctx = createMockCtx();
     const execution = createMockExecution({
       stopLossAlgoId: null,
       stopLossOrderId: '999',
@@ -415,27 +437,9 @@ describe('handleExitFill', () => {
     );
 
     await vi.waitFor(
-      () => expect(mockApiClient.cancelOrder).toHaveBeenCalledTimes(2),
+      () => expect(mockCancelFuturesOrder.mock.calls.map((call) => call[2])).toEqual(['999', '999']),
       { timeout: 1000, interval: 25 },
     );
-  });
-
-  it('should treat "Unknown order" as successful cancel', async () => {
-    mockGetPosition.mockResolvedValueOnce(null);
-    mockCancelFuturesAlgoOrder.mockRejectedValueOnce(new Error('Unknown order'));
-
-    const ctx = createMockCtx();
-    const execution = createMockExecution({
-      takeProfitAlgoId: 'tp-algo-1',
-      takeProfitIsAlgo: true,
-    });
-
-    await handleExitFill(
-      ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false
-    );
-
-    expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledTimes(1);
-    expect(mockEmitPositionClosed).toHaveBeenCalled();
   });
 
 });

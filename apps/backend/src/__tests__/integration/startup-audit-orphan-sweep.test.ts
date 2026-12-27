@@ -41,6 +41,7 @@ import { runStartupAudit } from '../../services/startup-audit';
 const SYMBOL = 'BTCUSDT';
 const ENTRY_TRIGGER_PRICE = '52000';
 const STOP_LOSS_PRICE = '48000';
+const TICKET_STOP_TRIGGER_PRICE = '47500';
 const ORDER_QUANTITY = '0.01';
 
 const placeEntryOrderOnExchange = () =>
@@ -115,6 +116,30 @@ const createOpenPositionWithLinkedStop = async (userId: string, walletId: string
   return { execution, stopLossAlgoId: stopOrder.algoId };
 };
 
+const placeTicketStop = async (userId: string, walletId: string, exchangeOrder: { reduceOnly: boolean }) => {
+  const ticketOrder = algoOrderBook.placeAlgoOrder({
+    symbol: SYMBOL,
+    side: 'SELL',
+    type: 'STOP_MARKET',
+    triggerPrice: TICKET_STOP_TRIGGER_PRICE,
+    quantity: ORDER_QUANTITY,
+    reduceOnly: exchangeOrder.reduceOnly,
+  });
+  await createTestOrder({
+    userId,
+    walletId,
+    orderId: ticketOrder.algoId,
+    symbol: SYMBOL,
+    side: 'SELL',
+    type: 'STOP_MARKET',
+    price: TICKET_STOP_TRIGGER_PRICE,
+    origQty: ORDER_QUANTITY,
+    executedQty: '0',
+    status: 'NEW',
+  });
+  return ticketOrder.algoId;
+};
+
 const createOpenPositionWithoutProtection = async (userId: string, walletId: string) =>
   createTestTradeExecution({ userId, walletId, symbol: SYMBOL, side: 'LONG' });
 
@@ -178,6 +203,27 @@ describe('startup audit of a wallet that cancels orphan orders', () => {
       .where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.entryOrderId, entryOrder.algoId)));
     expect(adoptedEntries.map((execution) => execution.status)).toEqual(['pending']);
     expect(algoOrderIdsOnExchange()).toEqual([stopLossAlgoId, entryOrder.algoId]);
+  });
+
+  it('leaves a reduce-only order placed from the ticket on the exchange when its symbol has an open position', async () => {
+    const { user, wallet } = await createWalletThatCancelsOrphans();
+    const { stopLossAlgoId } = await createOpenPositionWithLinkedStop(user.id, wallet.id);
+    const ticketAlgoId = await placeTicketStop(user.id, wallet.id, { reduceOnly: true });
+
+    await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+    expect(algoOrderIdsOnExchange()).toEqual([stopLossAlgoId, ticketAlgoId]);
+  });
+
+  it('does not link an order placed from the ticket as the stop loss of an open position without protection', async () => {
+    const { user, wallet } = await createWalletThatCancelsOrphans();
+    const openPosition = await createOpenPositionWithoutProtection(user.id, wallet.id);
+    const ticketAlgoId = await placeTicketStop(user.id, wallet.id, { reduceOnly: false });
+
+    await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+    expect((await readExecution(openPosition.id)).stopLossAlgoId).toBeNull();
+    expect(algoOrderIdsOnExchange()).toEqual([ticketAlgoId]);
   });
 
   it('still takes off the exchange an algo order that no execution refers to', async () => {
