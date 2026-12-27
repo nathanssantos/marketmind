@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { cancelAllProtectionOrders } from '../protection-orders';
-import { clearProtectionOrderIds, type ProtectionOrderField } from '../execution-manager';
+import { clearProtectionOrderIds } from '../execution-manager';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
@@ -30,6 +30,13 @@ import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { rememberPositionReports } from './fill-reports';
 import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
+import {
+  announceEntryNotFilled,
+  announceRefusedConditionalOrder,
+  announceRefusedLeg,
+  findOpenTradeHoldingOrder,
+  hasTradeJustClosed,
+} from './refused-order-notice';
 
 export async function handleAccountUpdate(
   ctx: UserStreamContext,
@@ -404,96 +411,51 @@ export async function handleConditionalOrderReject(
   walletId: string,
   event: FuturesConditionalOrderReject
 ): Promise<void> {
-  const { or: orderReject } = event;
-  const { s: symbol, i: orderId, r: reason } = orderReject;
+  const { s: symbol, i, r: reason } = event.or;
+  const orderId = String(i);
 
   try {
-    const [pendingEntry] = await db
-      .select()
-      .from(tradeExecutions)
+    const [cancelledEntry] = await db
+      .update(tradeExecutions)
+      .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
       .where(
         and(
           eq(tradeExecutions.walletId, walletId),
           eq(tradeExecutions.status, 'pending'),
-          eq(tradeExecutions.entryOrderId, String(orderId))
+          eq(tradeExecutions.entryOrderId, orderId)
         )
       )
-      .limit(1);
+      .returning({ side: tradeExecutions.side });
 
-    if (pendingEntry) {
-      await db
-        .update(tradeExecutions)
-        .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-        .where(eq(tradeExecutions.id, pendingEntry.id));
+    if (cancelledEntry) {
       logger.warn(
         { walletId, symbol, orderId, reason },
         '[FuturesUserStream] Entry conditional order rejected — pending execution cancelled'
       );
+      announceEntryNotFilled({ walletId, symbol, side: cancelledEntry.side, orderId, outcome: 'REJECTED' });
       return;
     }
   } catch (error) {
     logger.error({ walletId, orderId, error: serializeError(error) }, '[FuturesUserStream] Error checking entry execution for conditional reject');
   }
 
-  logger.error(
-    {
-      walletId,
-      symbol,
-      orderId,
-      reason,
-    },
-    '[FuturesUserStream] ! CRITICAL: Conditional order (TP/SL) was REJECTED'
-  );
-
-  const wsService = getWebSocketService();
-  if (wsService) {
-    wsService.emitRiskAlert(walletId, {
-      type: 'ORDER_REJECTED',
-      level: 'critical',
-      symbol,
-      message: `TP/SL order rejected: ${reason}`,
-      data: { orderId, reason },
-      timestamp: Date.now(),
-    });
-  }
+  logger.error({ walletId, symbol, orderId, reason }, '[FuturesUserStream] ! CRITICAL: Conditional order was REJECTED');
 
   try {
-    const [execution] = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.status, 'open'),
-          eq(tradeExecutions.marketType, 'FUTURES')
-        )
-      )
-      .limit(1);
-
-    if (execution) {
-      const rejectOrderIdStr = String(orderId);
-      const isSLReject = execution.stopLossOrderId === rejectOrderIdStr || execution.stopLossAlgoId === rejectOrderIdStr;
-      const isTPReject = execution.takeProfitOrderId === rejectOrderIdStr || execution.takeProfitAlgoId === rejectOrderIdStr;
-
-      if (isSLReject || isTPReject) {
-        const field: ProtectionOrderField = isSLReject ? 'stopLoss' : 'takeProfit';
-        await clearProtectionOrderIds(execution.id, field);
-
-        logger.error(
-          {
-            executionId: execution.id,
-            symbol,
-            orderId,
-            isSLReject,
-            isTPReject,
-            reason,
-            clearedField: field,
-          },
-          '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED - IDs cleared, MANUAL INTERVENTION REQUIRED'
-        );
-      }
+    const holder = await findOpenTradeHoldingOrder({ walletId, symbol, orderId });
+    if (holder) {
+      const { execution, field } = holder;
+      announceRefusedLeg({ walletId, execution, field, orderId, reason });
+      await clearProtectionOrderIds(execution.id, field);
+      logger.error(
+        { executionId: execution.id, symbol, orderId, reason, clearedField: field },
+        '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED - IDs cleared'
+      );
+      return;
     }
+
+    if (await hasTradeJustClosed(walletId, symbol)) return;
+    announceRefusedConditionalOrder({ walletId, symbol, orderId, reason });
   } catch (error) {
     logger.error(
       { walletId, orderId, error: serializeError(error) },

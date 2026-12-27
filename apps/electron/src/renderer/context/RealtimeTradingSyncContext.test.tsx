@@ -212,6 +212,60 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     expect(toaster.getVisibleToasts()[0]?.duration).toBeUndefined();
   });
 
+  const refusedOrderAlert = (overrides: Partial<RiskAlertPayload>): RiskAlertPayload => ({
+    type: RISK_ALERT_TYPES.ORDER_REJECTED,
+    level: RISK_ALERT_LEVELS.CRITICAL,
+    positionId: 'execution-1',
+    symbol: 'BTCUSDT',
+    message: 'text of the backend',
+    translation: { key: 'stopRejected', params: { symbol: 'BTCUSDT', side: 'LONG', reason: 'Margin is insufficient.' } },
+    timestamp: 1,
+    ...overrides,
+  });
+
+  it('keeps one notice of a refused stop until the position closes', async () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(refusedOrderAlert({ translation: { key: 'stopRejectedWithoutReason', params: { symbol: 'BTCUSDT', side: 'LONG' } } }));
+    receiveRiskAlert(refusedOrderAlert({}));
+    receiveRiskAlert(refusedOrderAlert({
+      translation: { key: 'targetRejected', params: { symbol: 'BTCUSDT', side: 'LONG', reason: 'Order would immediately trigger.' } },
+    }));
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ title: 'Take profit refused', duration: Infinity }),
+      expect.objectContaining({
+        title: 'Stop loss refused',
+        description: 'BTCUSDT LONG: the exchange refused the stop loss order. The position no longer has it. Set it again. Reason: Margin is insufficient.',
+        duration: Infinity,
+      }),
+    ]);
+
+    expect(await screen.findByText('Take profit refused')).toBeInTheDocument();
+    receivePositionClosed();
+
+    await waitFor(() => expect(toaster.getVisibleToasts()).toEqual([]));
+  });
+
+  it('shows a refused entry with the usual duration', () => {
+    renderRealtimeSync();
+
+    receiveRiskAlert(refusedOrderAlert({
+      level: RISK_ALERT_LEVELS.WARNING,
+      positionId: undefined,
+      translation: { key: 'entryRejected', params: { symbol: 'BTCUSDT', side: 'SHORT' } },
+    }));
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({
+        type: 'warning',
+        title: 'Entry order refused',
+        description: 'BTCUSDT SHORT: the exchange refused the entry order. No position was opened by it.',
+      }),
+    ]);
+    expect(toaster.getVisibleToasts()[0]?.duration).toBeUndefined();
+  });
+
   it('updates one notice for repeated margin calls on the same symbol and side', async () => {
     const marginCall = (positionSide: string, positionAmount: string, message: string): RiskAlertPayload => ({
       ...liquidationAlert(message),

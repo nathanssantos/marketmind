@@ -127,7 +127,10 @@ export class ProtectionOrderHandler {
       const hasTP = takeProfitOrderId !== null || takeProfitAlgoId !== null;
 
       if (!hasSL || !hasTP) {
-        this.emitIncompleteProtectionAlert(watcher, setup, hasSL, hasTP, stopLossAlgoId, takeProfitAlgoId);
+        log('! CRITICAL: Incomplete protection orders', { symbol: watcher.symbol, hasSL, hasTP, stopLossAlgoId, takeProfitAlgoId });
+      }
+      if (hasSL && !tpRetryResult.success) {
+        this.emitTargetNotPlacedAlert(watcher, setup.direction, serializeError(tpRetryResult.lastError));
       }
     } else {
       try {
@@ -432,40 +435,16 @@ export class ProtectionOrderHandler {
     return { shouldReturn: false };
   }
 
-  private emitIncompleteProtectionAlert(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    hasSL: boolean,
-    hasTP: boolean,
-    stopLossAlgoId: string | null,
-    takeProfitAlgoId: string | null
-  ): void {
-    log('! CRITICAL: Incomplete protection orders - emitting alert', {
-      symbol: watcher.symbol,
-      hasSL,
-      hasTP,
-      stopLossAlgoId,
-      takeProfitAlgoId,
+  private emitTargetNotPlacedAlert({ walletId, symbol }: ActiveWatcher, side: TradingSetup['direction'], reason: string): void {
+    getWebSocketService()?.emitRiskAlert(walletId, {
+      type: RISK_ALERT_TYPES.ORDER_REJECTED,
+      level: RISK_ALERT_LEVELS.CRITICAL,
+      symbol,
+      message: `${symbol} ${side}: the stop loss is set, but the take profit was refused. Reason: ${reason}`,
+      translation: { key: 'targetNotPlaced', params: { symbol, side, reason } },
+      data: { side, reason },
+      timestamp: Date.now(),
     });
-
-    const wsServiceProtection = getWebSocketService();
-    if (wsServiceProtection) {
-      wsServiceProtection.emitRiskAlert(watcher.walletId, {
-        type: 'ORDER_REJECTED',
-        level: 'critical',
-        symbol: watcher.symbol,
-        message: `CRITICAL: Position ${watcher.symbol} ${setup.direction} has incomplete protection. SL: ${hasSL ? 'OK' : 'MISSING'}, TP: ${hasTP ? 'OK' : 'MISSING'}. Please add missing orders manually!`,
-        data: {
-          reason: 'incomplete_protection_orders',
-          side: setup.direction,
-          hasSL,
-          hasTP,
-          stopLossAlgoId,
-          takeProfitAlgoId,
-        },
-        timestamp: Date.now(),
-      });
-    }
   }
 }
 

@@ -3146,6 +3146,38 @@
     "targetNoLongerOnExchange": {
       "title": "Take Profit ya no está en el exchange",
       "message": "{{symbol}}: el Take Profit en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
+    },
+    "targetNotPlaced": {
+      "title": "Take Profit no colocado",
+      "message": "{{symbol}} {{side}}: el Stop Loss está colocado, pero el Take Profit fue rechazado. Motivo: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop Loss rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take Profit rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Take Profit. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop Loss rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take Profit rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Take Profit. La posición ya no lo tiene. Defínelo de nuevo."
+    },
+    "conditionalOrderRejected": {
+      "title": "Orden condicional rechazada",
+      "message": "{{symbol}}: el exchange rechazó la orden condicional {{orderId}}. Motivo: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Orden de entrada rechazada",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de entrada. No abrió ninguna posición."
+    },
+    "entryExpired": {
+      "title": "Orden de entrada vencida",
+      "message": "{{symbol}} {{side}}: la orden de entrada venció antes de ejecutarse."
     }
   },
   "panels": {

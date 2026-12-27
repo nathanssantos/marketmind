@@ -1,6 +1,8 @@
 import { toaster } from './toaster';
 
-type NoticeKind = 'entry-protection' | 'liquidation';
+const NOTICE_KINDS = ['entry-protection', 'liquidation', 'stop-refused', 'target-refused'] as const;
+
+type NoticeKind = (typeof NOTICE_KINDS)[number];
 
 interface PositionNotice {
   kind: NoticeKind;
@@ -46,7 +48,7 @@ export const addLineForPosition = (notice: PositionNotice): void => {
 };
 
 export const removeNoticesOfPosition = (positionId: string): void => {
-  for (const id of [noticeId('entry-protection', positionId), noticeId('liquidation', positionId)]) {
+  for (const id of NOTICE_KINDS.map((kind) => noticeId(kind, positionId))) {
     linesByNotice.delete(id);
     if (toaster.isVisible(id)) toaster.dismiss(id);
   }

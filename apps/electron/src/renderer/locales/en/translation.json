@@ -3118,6 +3118,38 @@
     "targetNoLongerOnExchange": {
       "title": "Take profit no longer on the exchange",
       "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    },
+    "targetNotPlaced": {
+      "title": "Take profit not placed",
+      "message": "{{symbol}} {{side}}: the stop loss is set, but the take profit was refused. Reason: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop loss refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again. Reason: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take profit refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the take profit order. The position no longer has it. Set it again. Reason: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop loss refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take profit refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the take profit order. The position no longer has it. Set it again."
+    },
+    "conditionalOrderRejected": {
+      "title": "Conditional order refused",
+      "message": "{{symbol}}: the exchange refused the conditional order {{orderId}}. Reason: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Entry order refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the entry order. No position was opened by it."
+    },
+    "entryExpired": {
+      "title": "Entry order expired",
+      "message": "{{symbol}} {{side}}: the entry order expired before it was filled."
     }
   },
   "streamReconnected": {
