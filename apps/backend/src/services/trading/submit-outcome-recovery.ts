@@ -74,6 +74,7 @@ export const submitRecoveringUnknownOutcome = async <T>(recoverable: Recoverable
 
 const PAUSE_BEFORE_THE_SECOND_LOOK_MS = 1_000;
 const OUTAGE_CHECK_INTERVAL_MS = 500;
+const OUTAGE_WAIT_LIMIT_MS = 30_000;
 
 type SubmittedOrder<T> = { state: 'FOUND'; order: T } | { state: 'ABSENT' } | { state: 'NOT_READ' };
 
@@ -86,8 +87,13 @@ export interface SettledSubmit<T> {
   wasSubmittedTwice: boolean;
 }
 
-export const waitForTheOutageToEnd = async (): Promise<void> => {
-  while (binanceApiCache.isOutage()) await wait(OUTAGE_CHECK_INTERVAL_MS);
+export const outageEndsInTime = async (): Promise<boolean> => {
+  const waitUntil = Date.now() + OUTAGE_WAIT_LIMIT_MS;
+  while (binanceApiCache.isOutage()) {
+    if (Date.now() >= waitUntil) return false;
+    await wait(OUTAGE_CHECK_INTERVAL_MS);
+  }
+  return true;
 };
 
 const lookUpSubmitted = async <T>({ clientOrderId, findSubmitted }: RecoverableSubmit<T>): Promise<SubmittedOrder<T>> => {
@@ -116,7 +122,7 @@ const findUnlessAbsentTwice = async <T>(submission: RepeatableSubmit<T>, submitE
   const found = takeWhenFound(await lookUpSubmitted(submission));
   if (found) return found;
   await wait(PAUSE_BEFORE_THE_SECOND_LOOK_MS);
-  await waitForTheOutageToEnd();
+  if (!(await outageEndsInTime())) throw submitError;
   return takeWhenFound(await lookUpSubmitted(submission));
 };
 

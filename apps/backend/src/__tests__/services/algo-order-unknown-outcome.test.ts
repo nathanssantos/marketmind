@@ -99,6 +99,15 @@ const settle = async <T>(call: Promise<T>): Promise<{ result?: T; error?: unknow
   return outcome;
 };
 
+const LONGER_THAN_THE_WAIT_MS = 60_000;
+const SHORTER_THAN_THE_WAIT_MS = 15_000;
+const TIME_BETWEEN_FAILING_CALLS_MS = 1_000;
+
+const keepTheNetworkDown = (forMs: number): void => {
+  const callsThatFail = setInterval(() => binanceApiCache.markNetworkOutage({ code: 'ECONNRESET' }), TIME_BETWEEN_FAILING_CALLS_MS);
+  setTimeout(() => clearInterval(callsThatFail), forMs);
+};
+
 const UNKNOWN_OUTCOMES: Answer[] = ['NEVER_ANSWERS', 'TIMES_OUT_ON_THE_EXCHANGE', 'LOSES_THE_CONNECTION'];
 
 describe('an algo order request whose outcome is unknown', () => {
@@ -170,6 +179,27 @@ describe('an algo order request whose outcome is unknown', () => {
       expect(exchange.sentClientIds()).toHaveLength(1);
     });
 
+    it('goes out once more when the network comes back within the wait', async () => {
+      exchange.nextSubmits({ answer: 'LOSES_THE_CONNECTION' });
+      keepTheNetworkDown(SHORTER_THAN_THE_WAIT_MS);
+
+      const { result } = await settle(submitFuturesAlgoOrder(exchange.client, STOP));
+
+      expect(exchange.sentClientIds()).toHaveLength(2);
+      expect(exchange.workingAlgoIds()).toEqual([result?.algoId]);
+    });
+
+    it('fails with the first error and is not sent again when the network stays down', async () => {
+      exchange.nextSubmits({ answer: 'LOSES_THE_CONNECTION' });
+      keepTheNetworkDown(LONGER_THAN_THE_WAIT_MS);
+
+      const { error } = await settle(submitFuturesAlgoOrder(exchange.client, STOP));
+
+      expect(error).toMatchObject({ message: 'socket hang up' });
+      expect(exchange.sentClientIds()).toHaveLength(1);
+      expect(exchange.workingAlgoIds()).toEqual([]);
+    });
+
     it('is not placed again after a refusal', async () => {
       exchange.nextSubmits({ answer: 'REFUSES' });
 
@@ -226,6 +256,18 @@ describe('an algo order request whose outcome is unknown', () => {
 
       expect(exchange.workingAlgoIds()).toEqual([]);
       expect(exchange.cancelsSent()).toBe(2);
+    });
+
+    it('fails with the first error and is not sent again when the network stays down', async () => {
+      const algoId = await workingStop();
+      exchange.nextCancels({ answer: 'LOSES_THE_CONNECTION' });
+      keepTheNetworkDown(LONGER_THAN_THE_WAIT_MS);
+
+      const { error } = await settle(cancelFuturesAlgoOrder(exchange.client, algoId));
+
+      expect(error).toMatchObject({ message: 'socket hang up' });
+      expect(exchange.cancelsSent()).toBe(1);
+      expect(exchange.workingAlgoIds()).toEqual([algoId]);
     });
 
     it('fails when the order still works after the second request', async () => {
