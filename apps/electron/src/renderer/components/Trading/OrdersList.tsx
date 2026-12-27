@@ -16,6 +16,7 @@ import { useToast } from '@renderer/hooks/useToast';
 import { BsGrid, BsTable } from 'react-icons/bs';
 import { useShallow } from 'zustand/react/shallow';
 import { entriesClosedTogether } from './entriesClosedTogether';
+import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import { OrderCard } from './OrderCard';
 import { OrdersTableContent } from './OrdersTableContent';
 
@@ -97,7 +98,7 @@ const OrdersListComponent = () => {
       // Surface entry/exit fees so OrderCard can break them out.
       // Important for the user to see what was actually paid in fees,
       // since on small wins/losses fees can dominate the net P&L.
-      entryFee: e.entryFee ?? undefined,
+      entryFee: isEntryFeeInQuoteAsset(e) ? (e.entryFee ?? undefined) : undefined,
       exitFee: e.exitFee ?? undefined,
       totalFees: e.fees ?? undefined,
       closedAt: e.closedAt ? new Date(e.closedAt) : undefined,

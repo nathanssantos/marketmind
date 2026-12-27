@@ -4,6 +4,7 @@ import {
   computeEffectiveCapital,
   computeStopProtectedPnl,
   computeTotalExposure,
+  computeTotalFees,
   computeTotalMargin,
   computeTpProjectedProfit,
   hasLeveragedPosition,
@@ -394,6 +395,48 @@ describe('computeTpProjectedProfit', () => {
     ], 0);
     expect(out.positionsWithTp).toBe(2);
     expect(out.total).toBe(30);
+  });
+});
+
+describe('entry fees paid in another asset', () => {
+  const TAKER_RATE = 0.001;
+  const EXIT_FEE_PER_UNIT = 0.1;
+  const flat = (overrides: Partial<OpenExecutionInput>) =>
+    exec({ quantity: '1', entryPrice: '100', stopLoss: '100', takeProfit: '100', ...overrides });
+  const feesOf = (executions: OpenExecutionInput[]) => {
+    const positions = buildPortfolioPositions(executions, { BTCUSDT: 100 }, {});
+    return [
+      computeTotalFees(positions, TAKER_RATE),
+      -computeStopProtectedPnl(positions, TAKER_RATE).total,
+      -computeTpProjectedProfit(positions, TAKER_RATE).total,
+    ];
+  };
+
+  it.each([
+    ['estimates the entry when its only fee is in another asset', [flat({ entryFee: '0.5', commissionAsset: 'BNB' })], 0.1, 1],
+    ['uses the real fee in the quote asset', [flat({ entryFee: '0.02', commissionAsset: 'USDT' })], 0.02, 1],
+    ['uses the stored fee of an old row without an asset', [flat({ entryFee: '0.02' })], 0.02, 1],
+    ['uses the stored fee when the asset is null', [flat({ entryFee: '0.02', commissionAsset: null })], 0.02, 1],
+    [
+      'estimates only the entry with the fee in another asset',
+      [flat({ entryFee: '0.02', commissionAsset: 'USDT' }), flat({ quantity: '2', entryFee: '0.5', commissionAsset: 'BNB' })],
+      0.02 + 0.2,
+      3,
+    ],
+    [
+      'estimates every entry when none has a known fee',
+      [flat({}), flat({ quantity: '2', entryFee: '0.5', commissionAsset: 'BNB' })],
+      0.1 + 0.2,
+      3,
+    ],
+    [
+      'sums old rows as before when one of them has no fee',
+      [flat({ entryFee: '0.02' }), flat({ quantity: '2' })],
+      0.02,
+      3,
+    ],
+  ])('%s', (_case, executions, entryFees, quantity) => {
+    for (const fees of feesOf(executions)) expect(fees).toBeCloseTo(entryFees + EXIT_FEE_PER_UNIT * quantity, 10);
   });
 });
 

@@ -1,3 +1,4 @@
+import type { FeeAsPaid } from '../services/commission-in-quote-asset';
 import type { FuturesAccount, FuturesLeverage, FuturesOrder, FuturesOrderType, FuturesPosition, MarginType, PositionSide } from '@marketmind/types';
 import type { ExchangeId } from './types';
 
@@ -107,6 +108,10 @@ export interface AllTradeFeesResult {
   entryPrice: number;
   exitPrice: number;
   realizedPnl: number;
+  isEntryFeePartial?: boolean;
+  isExitFeePartial?: boolean;
+  entryFeeAsPaid?: FeeAsPaid;
+  exitFeeAsPaid?: FeeAsPaid;
 }
 
 export interface OrderEntryFeeResult {

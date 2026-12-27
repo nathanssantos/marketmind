@@ -23,6 +23,7 @@ export interface PortfolioPosition {
   leverage: number;
   /** Real entry-side fees already paid (summed across executions in the group). */
   entryFee: number;
+  notionalWithUnknownEntryFee?: number;
 }
 
 export interface PortfolioProps {

@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { OptimisticOverride } from './useChartTradingData';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { protectionUpdateNotice } from '@renderer/utils/protectionUpdateNotice';
+import { protectionUpdateOf } from '@renderer/utils/trpcErrorCode';
 import {
   createOptimisticEntry,
   submitEntryOrder,
@@ -35,7 +37,11 @@ export interface UseChartTradingActionsProps {
   closingSnapshotsRef: MutableRefObject<Map<string, BackendExecution>>;
   setClosingVersion: React.Dispatch<React.SetStateAction<number>>;
   applyOptimistic: (id: string, patches: OptimisticOverride['patches'], previousValues: OptimisticOverride['previousValues']) => void;
-  clearOptimistic: (id: string, expectedPatches?: OptimisticOverride['patches']) => void;
+  clearOptimistic: (
+    id: string,
+    expectedPatches?: OptimisticOverride['patches'],
+    confirmedPatches?: OptimisticOverride['patches'],
+  ) => void;
   blockOrderId: (orderId: string) => void;
   unblockOrderId: (orderId: string) => void;
   latestKlinesPriceRef: MutableRefObject<number>;
@@ -557,10 +563,14 @@ export const useChartTradingActions = ({
       manager?.markDirty('overlays');
 
       updateExecutionSLTP(id, updatePayload).then(() => {
+        clearOptimistic(id, patches);
         orderFlashMapRef.current.set(flashKey, performance.now());
       }).catch((error) => {
-        clearOptimistic(id, patches);
-        toastError(t('trading.order.slTpUpdateFailed'), error instanceof Error ? error.message : undefined);
+        const update = protectionUpdateOf(error);
+        clearOptimistic(id, patches, Object.fromEntries((update?.changed ?? []).map(({ leg, price }) => [leg, price])));
+        const notice = update ? protectionUpdateNotice(t, update) : null;
+        if (notice) toastError(notice.title, notice.description);
+        else toastError(t('trading.order.slTpUpdateFailed'), error instanceof Error ? error.message : undefined);
       }).finally(() => {
         orderLoadingMapRef.current.delete(id);
         manager?.markDirty('overlays');

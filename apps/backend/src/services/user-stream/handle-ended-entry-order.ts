@@ -3,10 +3,10 @@ import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { getWebSocketService } from '../websocket';
 import type { EntryFillFeeReport } from './complete-opened-entry';
-import { handleEntryPart } from './handle-entry-part';
+import { handleEntryPart, waitForPartsUnderWay } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
 
-export interface EndedEntryOrder extends EntryFillFeeReport {
+export interface EndedEntryOrder extends Omit<EntryFillFeeReport, 'filledAt'> {
   orderQuantity: number;
   executedQuantity: number;
   averagePrice: number;
@@ -33,11 +33,12 @@ const openWhatWasExecuted = async (order: EndedEntryOrder, pendingExecutionId: s
   const { orderQuantity, executedQuantity, averagePrice } = order;
   if (executedQuantity === 0) return;
   if (executedQuantity < orderQuantity) {
-    await handleEntryPart({ ...order, pendingExecutionId, lastFilledPrice: averagePrice });
+    await handleEntryPart({ ...order, filledAt: Date.now(), pendingExecutionId, lastFilledPrice: averagePrice });
     return;
   }
   await handlePendingFill({
     ...order,
+    filledAt: Date.now(),
     pendingExecutionId,
     fillPrice: averagePrice,
     quantityToMerge: executedQuantity,
@@ -54,6 +55,7 @@ export const handleEndedEntryOrder = async (order: EndedEntryOrder): Promise<voi
   if (pending) await openWhatWasExecuted(order, pending.id);
   if (order.executedQuantity >= order.orderQuantity) return;
 
+  if (pending) await waitForPartsUnderWay(pending.id);
   const cancelledEntries = pending ? await cancelPendingEntry(order) : [];
 
   const wsService = getWebSocketService();

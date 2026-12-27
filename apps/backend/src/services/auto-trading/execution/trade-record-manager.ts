@@ -12,6 +12,7 @@ import {
 } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { cooldownService } from '../../cooldown';
+import { storedFiboLevels, usedFiboLevels, type FiboLevel } from '../../fibonacci-pyramid-evaluator';
 import { positionMonitorService } from '../../position-monitor';
 import { getWebSocketService } from '../../websocket';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection-orders';
@@ -35,7 +36,8 @@ export const createAndExecuteTrade = async (
   logBuffer: WatcherLogBuffer,
   sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[],
   executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>,
-  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>
+  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>,
+  reachedFiboLevels: FiboLevel[] = []
 ): Promise<void> => {
   const setupId = `setup-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -230,6 +232,9 @@ export const createAndExecuteTrade = async (
       triggerIndicatorValues: setup.triggerIndicatorValues ? JSON.stringify(setup.triggerIndicatorValues) : null,
       fibonacciProjection: setup.fibonacciProjection ? JSON.stringify(setup.fibonacciProjection) : null,
       liquidationPrice: liqPrice,
+      entryCount: 1,
+      firstEntryQuantity: actualQuantity.toFixed(8),
+      lastEntryPrice: actualEntryPrice.toString(),
     });
 
     const isPyramid = sameDirectionPositions.length > 0;
@@ -237,7 +242,7 @@ export const createAndExecuteTrade = async (
 
     if (isPyramid && primaryExecution && !useLimit) {
       await handlePyramidMerge({
-        watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, logBuffer,
+        watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, reachedFiboLevels, logBuffer,
         entryProtection: { stopLossAlgoId, stopLossOrderId, stopLossIsAlgo, takeProfitAlgoId, takeProfitOrderId, takeProfitIsAlgo },
       });
     } else {
@@ -291,6 +296,7 @@ interface PyramidMergeParams {
   actualEntryPrice: number;
   actualQuantity: number;
   primaryExecution: typeof tradeExecutions.$inferSelect;
+  reachedFiboLevels: FiboLevel[];
   logBuffer: WatcherLogBuffer;
   entryProtection: LinkedProtectionOrders;
 }
@@ -303,6 +309,7 @@ const handlePyramidMerge = async ({
   actualEntryPrice,
   actualQuantity,
   primaryExecution,
+  reachedFiboLevels,
   logBuffer,
   entryProtection,
 }: PyramidMergeParams): Promise<void> => {
@@ -333,6 +340,10 @@ const handlePyramidMerge = async ({
     entryPrice: newAvgPrice.toString(),
     quantity: newTotalQty.toString(),
     liquidationPrice: pyramidLiqPrice ?? primaryExecution.liquidationPrice,
+    entryCount: (primaryExecution.entryCount ?? 1) + 1,
+    firstEntryQuantity: primaryExecution.firstEntryQuantity ?? primaryExecution.quantity,
+    lastEntryPrice: actualEntryPrice.toString(),
+    usedFibonacciLevels: storedFiboLevels([...usedFiboLevels(primaryExecution.usedFibonacciLevels), ...reachedFiboLevels]),
     updatedAt: new Date(),
   }).where(eq(tradeExecutions.id, primaryExecution.id));
 
