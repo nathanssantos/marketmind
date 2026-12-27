@@ -6,11 +6,11 @@ import type { TradeExecution } from '../db/schema';
 import { autoTradingConfig, tradeExecutions, wallets } from '../db/schema';
 import { calculatePnl } from '@marketmind/utils';
 import { serializeError } from '../utils/errors';
+import { isPaperWallet } from './binance-client';
 import { emitPositionClose } from './income-events';
 import { logger } from './logger';
 import { priceCache } from './price-cache';
 import { closeExecutionAndBroadcast } from './wallet-broadcast';
-import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from './wallet-snapshot';
 import { getWebSocketService } from './websocket';
 import {
   type OpportunityCostConfig,
@@ -26,6 +26,7 @@ export type { OpportunityCostConfig, StaleTradeCheck, BarIncrementResult };
 export class OpportunityCostManagerService {
   private readonly ALERT_COOLDOWN_MS = OPPORTUNITY_COST_CONFIG.ALERT_COOLDOWN_MS;
   private readonly MAX_LOCK_PERCENT = OPPORTUNITY_COST_CONFIG.MAX_LOCK_PERCENT;
+  private readonly executionsReportedAsNotAutoClosed = new Set<string>();
 
   async checkAllPositions(): Promise<StaleTradeCheck[]> {
     const results: StaleTradeCheck[] = [];
@@ -239,6 +240,17 @@ export class OpportunityCostManagerService {
         break;
 
       case 'CLOSE': {
+        const [wallet] = await db
+          .select()
+          .from(wallets)
+          .where(eq(wallets.id, execution.walletId))
+          .limit(1);
+
+        if (wallet && !isPaperWallet(wallet)) {
+          this.reportOnceThatExchangeTradeIsNotAutoClosed(execution, wallet.walletType, check);
+          break;
+        }
+
         logger.info({
           executionId: execution.id,
           symbol: execution.symbol,
@@ -264,13 +276,6 @@ export class OpportunityCostManagerService {
 
         const finalPnl = pnlResult.netPnl + partialClosePnl;
 
-        const [closedWallet] = await db
-          .select()
-          .from(wallets)
-          .where(eq(wallets.id, execution.walletId))
-          .limit(1);
-        const liveFuturesWallet = closedWallet && isLiveBinanceFuturesWallet(closedWallet) ? closedWallet : null;
-
         await closeExecutionAndBroadcast(execution, {
           exitPrice: currentPrice,
           exitReason: 'STALE_TRADE',
@@ -278,13 +283,11 @@ export class OpportunityCostManagerService {
           pnl: finalPnl,
           pnlPercent: pnlResult.pnlPercent,
           fees: pnlResult.totalFees,
-        }, { exchangeReportsBalance: liveFuturesWallet !== null });
+        });
 
-        if (liveFuturesWallet) await refreshLiveBinanceFuturesWalletBalance({ db }, liveFuturesWallet);
-
-        if (closedWallet) {
+        if (wallet) {
           await emitPositionClose({
-            wallet: closedWallet,
+            wallet,
             execution: { id: execution.id, userId: execution.userId, symbol: execution.symbol },
             grossPnl: pnlResult.grossPnl,
             totalFees: pnlResult.totalFees,
@@ -312,6 +315,23 @@ export class OpportunityCostManagerService {
         // No action — health check passed without issues
         break;
     }
+  }
+
+  private reportOnceThatExchangeTradeIsNotAutoClosed(
+    execution: TradeExecution,
+    walletType: string | null,
+    check: StaleTradeCheck,
+  ): void {
+    if (this.executionsReportedAsNotAutoClosed.has(execution.id)) return;
+    this.executionsReportedAsNotAutoClosed.add(execution.id);
+
+    logger.warn({
+      executionId: execution.id,
+      walletId: execution.walletId,
+      walletType,
+      symbol: execution.symbol,
+      barsInTrade: check.barsInTrade,
+    }, 'Stale trade left open: auto close does not act on a wallet that trades on an exchange');
   }
 
   private calculateTightenedStop(

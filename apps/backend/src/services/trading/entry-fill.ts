@@ -41,6 +41,7 @@ export const storeExchangeEntryFill = async (request: ExchangeEntryFillRequest):
     .update(tradeExecutions)
     .set({
       entryFee: fill.entryFee.toString(),
+      ...(fill.commissionAsset ? { commissionAsset: fill.commissionAsset } : {}),
       ...(entryPriceSource === 'PLACEHOLDER' && fill.avgPrice > 0 ? { entryPrice: fill.avgPrice.toString() } : {}),
       updatedAt: new Date(),
     })

@@ -15,13 +15,12 @@ export interface OpenedEntryProtectionRequest {
   walletId: string;
   executionId: string;
   entryOrderId: string;
-  attachedProtectionScheduled: boolean;
+  entryQuantity: number;
 }
 
 const NO_LEVELS: ProtectionLevels = { stopLoss: null, takeProfit: null };
 
-const attachedLevelsToPlace = (execution: OpenedExecution, attachedProtectionScheduled: boolean): ProtectionLevels => {
-  if (attachedProtectionScheduled) return NO_LEVELS;
+const attachedLevelsToPlace = (execution: OpenedExecution): ProtectionLevels => {
   const hasStopLossOrder = !!(execution.stopLossAlgoId ?? execution.stopLossOrderId);
   const hasTakeProfitOrder = !!(execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
   return {
@@ -47,7 +46,7 @@ const orderIdsPlacedBy = (attached: EntryProtectionResult): Partial<OpenedExecut
 });
 
 export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectionRequest): Promise<void> => {
-  const { ctx, walletId, executionId, entryOrderId, attachedProtectionScheduled } = request;
+  const { ctx, walletId, executionId, entryOrderId, entryQuantity } = request;
 
   const [execution] = await db
     .select()
@@ -62,7 +61,7 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
     .where(and(eq(orders.walletId, walletId), eq(orders.orderId, entryOrderId)))
     .limit(1);
 
-  const attachedLevels = attachedLevelsToPlace(execution, attachedProtectionScheduled);
+  const attachedLevels = attachedLevelsToPlace(execution);
   const independentLevels = independentLevelsToPlace(entryOrder);
   if (!hasLevels(attachedLevels) && !hasLevels(independentLevels)) return;
 
@@ -77,7 +76,7 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
     userId: execution.userId,
     symbol: execution.symbol,
     side: execution.side,
-    quantity: parseFloat(execution.quantity),
+    quantity: entryQuantity,
     marketType: 'FUTURES' as const,
   };
 
