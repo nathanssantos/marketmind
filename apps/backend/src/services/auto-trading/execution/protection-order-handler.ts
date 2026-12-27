@@ -10,6 +10,7 @@ import { tradeExecutions, type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { withRetrySafe } from '../../../utils/retry';
 import { autoTradingService } from '../../auto-trading';
+import { logger } from '../../logger';
 import { ocoOrderService } from '../../oco-orders';
 import { getWebSocketService } from '../../websocket';
 import type { ActiveWatcher } from '../types';
@@ -374,27 +375,34 @@ export class ProtectionOrderHandler {
           timestamp: Date.now(),
         });
 
-        await db.insert(tradeExecutions).values({
-          id: executionId,
-          userId: watcher.userId,
-          walletId: watcher.walletId,
-          setupId,
-          setupType: setup.type,
-          symbol: watcher.symbol,
-          side: setup.direction,
-          entryPrice: actualEntryPrice.toString(),
-          quantity: actualQuantity.toFixed(8),
-          stopLoss: setup.stopLoss?.toString(),
-          takeProfit: effectiveTakeProfit?.toString(),
-          openedAt: new Date(),
-          closedAt: new Date(),
-          status: 'cancelled',
-          exitReason: EXIT_REASON.SL_CREATION_FAILED,
-          exitPrice: closeResult.avgPrice.toString(),
-          marketType: watcher.marketType,
-          entryInterval: watcher.interval,
-          entryOrderId,
-        });
+        try {
+          await db.insert(tradeExecutions).values({
+            id: executionId,
+            userId: watcher.userId,
+            walletId: watcher.walletId,
+            setupId,
+            setupType: setup.type,
+            symbol: watcher.symbol,
+            side: setup.direction,
+            entryPrice: actualEntryPrice.toString(),
+            quantity: actualQuantity.toFixed(8),
+            stopLoss: setup.stopLoss?.toString(),
+            takeProfit: effectiveTakeProfit?.toString(),
+            openedAt: new Date(),
+            closedAt: new Date(),
+            status: 'cancelled',
+            exitReason: EXIT_REASON.SL_CREATION_FAILED,
+            exitPrice: closeResult.avgPrice.toString(),
+            marketType: watcher.marketType,
+            entryInterval: watcher.interval,
+            entryOrderId,
+          });
+        } catch (writeError) {
+          logger.error(
+            { walletId: watcher.walletId, symbol: watcher.symbol, executionId, entryOrderId, error: serializeError(writeError) },
+            '[ProtectionOrderHandler] Entry closed on the exchange was not stored',
+          );
+        }
 
         return { shouldReturn: true };
       }

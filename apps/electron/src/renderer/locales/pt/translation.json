@@ -3036,6 +3036,10 @@
     "urgency": "Urgency"
   },
   "notices": {
+    "entryNotSaved": {
+      "title": "Entrada automática não registrada",
+      "message": "{{symbol}}: uma entrada automática de {{quantity}} foi executada na corretora, mas o app não conseguiu registrá-la. Confira a posição e o stop na corretora. O app não envia mais entradas automáticas em {{symbol}} por enquanto."
+    },
     "leftoverClosed": {
       "title": "Resto da posição fechado",
       "message": "{{symbol}}: o resto de {{quantity}} que sobrou do fechamento foi fechado a mercado."

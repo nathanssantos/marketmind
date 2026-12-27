@@ -3055,6 +3055,10 @@
     "urgency": "Urgency"
   },
   "notices": {
+    "entryNotSaved": {
+      "title": "Entrée automatique non enregistrée",
+      "message": "{{symbol}} : une entrée automatique de {{quantity}} a été exécutée sur l'exchange, mais l'application n'a pas pu l'enregistrer. Vérifiez la position et son stop sur l'exchange. Pour l'instant, l'application n'envoie plus d'entrées automatiques sur {{symbol}}."
+    },
     "leftoverClosed": {
       "title": "Reste de la position fermé",
       "message": "{{symbol}} : le reste de {{quantity}} après la fermeture a été fermé au marché."

@@ -1,4 +1,5 @@
 export const NOTICE_PARAMS = {
+  entryNotSaved: ['symbol', 'quantity'],
   leftoverClosed: ['symbol', 'quantity'],
   leftoverNotClosed: ['symbol', 'quantity', 'reason'],
   oldStopStillOpen: ['symbol', 'orderId', 'price'],
