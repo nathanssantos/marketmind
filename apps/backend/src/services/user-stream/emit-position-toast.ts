@@ -303,3 +303,19 @@ export function buildOldProtectionOrderNotCancelledToast(notice: OldProtectionOr
     ...translateOldOrderNotCancelled(notice),
   };
 }
+
+export interface TrailingStopNotMovedNotice {
+  symbol: string;
+  stopLoss: string;
+  reason: string;
+}
+
+export function buildTrailingStopNotMovedToast({ symbol, stopLoss, reason }: TrailingStopNotMovedNotice): AppNotificationPayload {
+  const price = formatStoredNumber(stopLoss);
+  return {
+    type: 'error',
+    title: 'Trailing stop not moved',
+    message: `${symbol}: the trailing stop could not move the stop loss. It stays at ${price} on the exchange, and the app will keep trying. Reason: ${reason}`,
+    translation: { key: 'trailingStopNotMoved', params: { symbol, price, reason } },
+  };
+}

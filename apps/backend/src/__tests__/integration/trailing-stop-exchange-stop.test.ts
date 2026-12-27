@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { klines, priceCache, tradeExecutions } from '../../db/schema';
+import { BinanceIpBannedError } from '../../services/binance-api-cache';
 import { trailingStopService } from '../../services/trailing-stop';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
@@ -25,6 +26,8 @@ const KLINE_HALF_RANGE = 0.1;
 const POSITION_AGE_MS = 10 * TIME_MS.HOUR;
 const EXCHANGE_REJECTION = 'Order would immediately trigger.';
 const EXCHANGE_UNREACHABLE = 'Network timeout';
+const FURTHER_TRAILED_STOP = 110;
+const BAN_WAIT_SECONDS = 60;
 const PAPER_STOP_ID = 'paper-stop-1';
 
 const exchange = createFakeFuturesExchange();
@@ -263,6 +266,69 @@ describe('trailing stop against the stop that lives on the exchange', () => {
           translation: { key: 'oldStopStillOpen', params: { symbol: SYMBOL, orderId: previousStop.algoId, price: String(INITIAL_STOP) } },
         },
       }]);
+    });
+  });
+
+  describe('the notice of a trailing stop that could not be moved', () => {
+    const notMovedNotice = (walletId: string, stopOnTheExchange: number, reason: string) => ({
+      walletId,
+      notification: {
+        type: 'error',
+        title: 'Trailing stop not moved',
+        message: `BTCUSDT: the trailing stop could not move the stop loss. It stays at ${stopOnTheExchange} on the exchange, and the app will keep trying. Reason: ${reason}`,
+        translation: { key: 'trailingStopNotMoved', params: { symbol: SYMBOL, price: String(stopOnTheExchange), reason } },
+      },
+    });
+
+    it('is sent once while the move keeps failing, with the row at the price that rests on the exchange', async () => {
+      const { execution } = await openLivePositionWithExchangeStop();
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
+
+      const firstMove = await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      const secondMove = await applyStopLossUpdate(execution, FURTHER_TRAILED_STOP, INITIAL_STOP);
+
+      expect([firstMove, secondMove]).toEqual([false, false]);
+      expect(notifications).toEqual([notMovedNotice(execution.walletId, INITIAL_STOP, EXCHANGE_REJECTION)]);
+      expect(exchange.openAlgoOrders('STOP_MARKET').map((order) => order.triggerPrice)).toEqual([String(INITIAL_STOP)]);
+      expect(storedStop(await readExecution(execution.id))).toBe(INITIAL_STOP);
+    });
+
+    it('is sent again for a failure that comes after a successful move', async () => {
+      const { execution } = await openLivePositionWithExchangeStop();
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
+      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      exchange.acceptNewOrders();
+      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+      expect(notifications).toHaveLength(1);
+
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
+      await applyStopLossUpdate(await readExecution(execution.id), FURTHER_TRAILED_STOP, TRAILED_STOP);
+
+      expect(notifications).toEqual([
+        notMovedNotice(execution.walletId, INITIAL_STOP, EXCHANGE_REJECTION),
+        notMovedNotice(execution.walletId, TRAILED_STOP, EXCHANGE_REJECTION),
+      ]);
+    });
+
+    it('is sent for each position that fails', async () => {
+      const first = await openLivePositionWithExchangeStop();
+      const second = await openLivePositionWithExchangeStop();
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
+
+      await applyStopLossUpdate(first.execution, TRAILED_STOP, INITIAL_STOP);
+      await applyStopLossUpdate(second.execution, TRAILED_STOP, INITIAL_STOP);
+
+      expect(notifications.map(({ walletId }) => walletId)).toEqual([first.execution.walletId, second.execution.walletId]);
+    });
+
+    it('is sent when a ban stops the move, and the ban still reaches the caller', async () => {
+      const { execution } = await openLivePositionWithExchangeStop();
+      const ban = new BinanceIpBannedError(BAN_WAIT_SECONDS);
+      exchange.rejectNewOrders(ban);
+
+      await expect(applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP)).rejects.toBe(ban);
+
+      expect(notifications).toEqual([notMovedNotice(execution.walletId, INITIAL_STOP, ban.message)]);
     });
   });
 
