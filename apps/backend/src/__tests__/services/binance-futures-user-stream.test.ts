@@ -61,10 +61,12 @@ vi.mock('binance', () => {
 
 const mockGetPosition = vi.fn().mockResolvedValue(null);
 const mockCancelFuturesAlgoOrder = vi.fn().mockResolvedValue({ status: 'CANCELLED' });
+const mockCancelAlgoOrderOnTheClient = vi.fn().mockResolvedValue({ code: '200', msg: 'success' });
 
 vi.mock('../../services/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     cancelOrder: vi.fn().mockResolvedValue({ status: 'CANCELED' }),
+    cancelAlgoOrder: (...args: unknown[]) => mockCancelAlgoOrderOnTheClient(...args),
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
@@ -1098,7 +1100,7 @@ describe('BinanceFuturesUserStreamService', () => {
       service.stop();
     });
 
-    it('should cancel pending STOP_MARKET entry orders via cancelFuturesAlgoOrder', async () => {
+    it('should cancel pending STOP_MARKET entry orders with an algo order cancel', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
       const wallet = await createTestWallet({
@@ -1156,7 +1158,7 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      mockCancelFuturesAlgoOrder.mockClear();
+      mockCancelAlgoOrderOnTheClient.mockClear();
 
       const event = createFuturesOrderUpdateEvent({
         symbol: 'SOLUSDT',
@@ -1176,10 +1178,7 @@ describe('BinanceFuturesUserStreamService', () => {
         .where(eq(tradeExecutions.id, pendingExecutionId));
 
       expect(pendingExec!.status).toBe('cancelled');
-      expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(
-        expect.anything(),
-        algoEntryOrderId
-      );
+      expect(mockCancelAlgoOrderOnTheClient).toHaveBeenCalledWith({ algoId: Number(algoEntryOrderId) });
 
       service.stop();
     });
