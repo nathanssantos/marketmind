@@ -32,7 +32,6 @@ vi.mock('../../services/websocket', () => ({
 
 vi.mock('../../env', () => ({
   env: {
-    ENABLE_LIVE_TRADING: false,
     DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
     ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   },

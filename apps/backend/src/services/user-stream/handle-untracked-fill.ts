@@ -232,6 +232,11 @@ export async function handleManualOrderFill(
     return;
   }
 
+  if (manualOrder.reduceOnly) {
+    logger.info({ walletId, symbol, orderId }, '[FuturesUserStream] Reduce-only fill with no open execution - nothing to open');
+    return;
+  }
+
   const direction: PositionSide = orderSide === 'BUY' ? 'LONG' : 'SHORT';
   const oppositeDirection = direction === 'LONG' ? 'SHORT' : 'LONG';
   const fillPrice = parseFloat(avgPrice || lastFilledPrice);
