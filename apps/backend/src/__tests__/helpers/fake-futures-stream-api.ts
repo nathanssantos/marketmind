@@ -34,6 +34,7 @@ interface EndedRegularOrder {
 interface EndedAlgoOrder {
   algoStatus: string;
   placedOrderId?: string;
+  firedAt?: number;
 }
 
 interface RegularOrderParams {
@@ -103,7 +104,7 @@ export interface FakeFuturesStreamApi {
   fillPartOfRegularOrder: (orderId: string, filledQuantity: string) => void;
   endRegularOrderUnfilled: (orderId: string, end: UnfilledOrderEnd) => Promise<void>;
   cancelRegularOrderAfterAPartialFill: (orderId: string, filledQuantity: string) => Promise<void>;
-  fireAlgoOrder: (algoId: string, filledQuantity: string) => Promise<void>;
+  fireAlgoOrder: (algoId: string, filledQuantity: string, firedAt?: number) => Promise<void>;
   endAlgoOrderUnfilled: (algoId: string, end: UnfilledOrderEnd) => Promise<void>;
   failOrderLookups: (error: Error) => void;
   reset: () => void;
@@ -265,7 +266,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       if (orderLookupFailure) throw orderLookupFailure;
       const requestedId = String(algoId);
       const ended = endedAlgoOrders.get(requestedId);
-      if (ended) return { algoId, symbol, algoStatus: ended.algoStatus, actualOrderId: ended.placedOrderId ?? '' };
+      if (ended) return { algoId, symbol, algoStatus: ended.algoStatus, actualOrderId: ended.placedOrderId ?? '', updateTime: ended.firedAt ?? UNUSED_TIMESTAMP };
       if (!(await openAlgoOrders()).some((order) => order.algoId === requestedId)) throw missingOrder();
       return { algoId, symbol, algoStatus: ALGO_ORDER_STILL_OPEN, actualOrderId: '' };
     },
@@ -364,11 +365,11 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       await exchange.client.cancelOrder(symbol, orderId);
       endedRegularOrders.set(orderId, { status: ORDER_CANCELED, executedQuantity: filledQuantity });
     },
-    fireAlgoOrder: async (algoId, filledQuantity) => {
+    fireAlgoOrder: async (algoId, filledQuantity, firedAt = Date.now()) => {
       const placedOrderId = String(FIRST_ORDER_ID_PLACED_BY_AN_ALGO_ORDER + endedAlgoOrders.size);
       await exchange.client.cancelAlgoOrder(algoId);
       endedRegularOrders.set(placedOrderId, { status: ORDER_FILLED, executedQuantity: filledQuantity });
-      endedAlgoOrders.set(algoId, { algoStatus: ALGO_ORDER_FIRED, placedOrderId });
+      endedAlgoOrders.set(algoId, { algoStatus: ALGO_ORDER_FIRED, placedOrderId, firedAt });
     },
     endAlgoOrderUnfilled: async (algoId, end) => {
       await exchange.client.cancelAlgoOrder(algoId);

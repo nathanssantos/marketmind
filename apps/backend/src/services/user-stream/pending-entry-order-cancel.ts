@@ -2,7 +2,7 @@ import type { USDMClient } from 'binance';
 import { guardBinanceCall } from '../binance-api-cache';
 import { isOrderNotFound } from '../binance-errors';
 import { logger, serializeError } from '../logger';
-import { readConditionalOrderOnExchange } from '../order-sync-conditional-orders';
+import { readConditionalOrderOnExchange, type AlgoOrderOnExchange, type FilledAlgoOrder } from '../order-sync-conditional-orders';
 
 const STATUSES_OF_AN_ORDER_THAT_ENDED: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED']);
 const NOTHING_EXECUTED = '0';
@@ -17,13 +17,15 @@ export interface PendingEntryOrder {
 
 export type PendingEntryCancel =
   | { outcome: 'CANCELLED' }
-  | { outcome: 'ALREADY_TRIGGERED' }
+  | { outcome: 'ALREADY_TRIGGERED'; fill?: FilledAlgoOrder }
   | { outcome: 'NOT_CANCELLED'; error: unknown };
 
 interface EntryOrderReading {
   status?: string;
   executedQty?: string | number;
+  avgPrice?: string | number;
   hasTriggered?: boolean;
+  filledAlgoOrder?: AlgoOrderOnExchange;
 }
 
 const requestCancel = ({ apiClient, symbol, orderId, isConditional }: PendingEntryOrder): Promise<unknown> =>
@@ -37,11 +39,16 @@ const readOrder = ({ apiClient, walletId, symbol, orderId, isConditional }: Pend
     : guardBinanceCall(() => apiClient.getOrder({ symbol, orderId: Number(orderId) }));
 
 const readOutcomeOfAnOrderNotFound = async (order: PendingEntryOrder, cancelError: unknown): Promise<PendingEntryCancel> => {
-  const { status, executedQty, hasTriggered } = await readOrder(order);
+  const { status, executedQty, avgPrice, hasTriggered, filledAlgoOrder } = await readOrder(order);
   const executedQuantity = parseFloat(String(executedQty ?? NOTHING_EXECUTED));
 
   if (STATUSES_OF_AN_ORDER_THAT_ENDED.has(String(status ?? '').toUpperCase()) && executedQuantity === 0) return { outcome: 'CANCELLED' };
-  return hasTriggered ? { outcome: 'ALREADY_TRIGGERED' } : { outcome: 'NOT_CANCELLED', error: cancelError };
+  if (!hasTriggered) return { outcome: 'NOT_CANCELLED', error: cancelError };
+  if (!filledAlgoOrder) return { outcome: 'ALREADY_TRIGGERED' };
+  return {
+    outcome: 'ALREADY_TRIGGERED',
+    fill: { walletId: order.walletId, algoOrder: filledAlgoOrder, executedQty: String(executedQty), avgPrice: String(avgPrice) },
+  };
 };
 
 export const cancelPendingEntryOrder = async (order: PendingEntryOrder): Promise<PendingEntryCancel> => {
