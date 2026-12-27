@@ -1,10 +1,9 @@
 import { and, eq } from 'drizzle-orm';
-import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
 import { placeEntryProtection, type EntryProtectionResult, type ProtectionLevels } from '../trading/entry-protection';
 import { logger } from '../logger';
-import { getWebSocketService } from '../websocket';
+import { emitEntryProtectionFailures } from './entry-protection-alert';
 import type { UserStreamContext } from './types';
 
 type OpenedExecution = typeof tradeExecutions.$inferSelect;
@@ -91,15 +90,10 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
       .where(eq(tradeExecutions.id, executionId));
   }
 
-  const wsService = getWebSocketService();
-  for (const protectionFailure of [...attached.errors, ...independent.errors]) {
-    wsService?.emitRiskAlert(walletId, {
-      type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
-      level: RISK_ALERT_LEVELS.CRITICAL,
-      positionId: executionId,
-      symbol: execution.symbol,
-      message: protectionFailure,
-      timestamp: Date.now(),
-    });
-  }
+  emitEntryProtectionFailures({
+    walletId,
+    positionId: executionId,
+    symbol: execution.symbol,
+    failures: [...attached.errors, ...independent.errors],
+  });
 };
