@@ -659,6 +659,7 @@ const ChartCanvasInternal = ({
         onConfirmClose={() => { void handleConfirmCloseOrder(orderToClose); }}
         allExecutions={allExecutions}
         manager={manager}
+        symbol={symbol ?? ''}
       />
       <PositionActionsPopover
         open={!!positionActionsAnchor}

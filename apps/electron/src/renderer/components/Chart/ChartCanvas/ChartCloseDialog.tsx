@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { parseCloseTarget } from './closeOrderTargetParser';
 
 interface ChartCloseDialogProps {
   orderToClose: string | null;
@@ -12,6 +13,7 @@ interface ChartCloseDialogProps {
   onConfirmClose: () => void;
   allExecutions: BackendExecution[];
   manager: CanvasManager | null;
+  symbol: string;
 }
 
 interface ChartCloseVariant {
@@ -20,11 +22,31 @@ interface ChartCloseVariant {
   confirmLabel: string;
 }
 
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+const buildTrailingStopDisableVariant = (symbol: string, t: Translate): ChartCloseVariant => ({
+  title: t('trading.dialogs.chartDisableTrailingStop.title', { symbol }),
+  description: (
+    <Stack gap={2}>
+      <Text fontSize="sm" color="fg.muted">
+        {t('trading.dialogs.chartDisableTrailingStop.section.scope.description')}
+      </Text>
+      <Text fontSize="sm" color="fg.muted">
+        {t('trading.dialogs.chartDisableTrailingStop.section.exchange.description')}
+      </Text>
+      <Text fontSize="sm" color="fg.muted">
+        {t('trading.dialogs.chartDisableTrailingStop.section.reenable.description')}
+      </Text>
+    </Stack>
+  ),
+  confirmLabel: t('trading.dialogs.chartDisableTrailingStop.submit'),
+});
+
 const buildVariant = (
   orderToClose: string,
   allExecutions: BackendExecution[],
   manager: CanvasManager | null,
-  t: (key: string, vars?: Record<string, unknown>) => string,
+  t: Translate,
 ): ChartCloseVariant | null => {
   if (orderToClose.startsWith('sltp:')) {
     const firstColon = orderToClose.indexOf(':');
@@ -89,10 +111,13 @@ export const ChartCloseDialog = ({
   onConfirmClose,
   allExecutions,
   manager,
+  symbol,
 }: ChartCloseDialogProps): ReactElement => {
   const { t } = useTranslation();
 
-  const variant = orderToClose ? buildVariant(orderToClose, allExecutions, manager, t) : null;
+  const isTrailingStopDisable = parseCloseTarget(orderToClose).kind === 'ts-disable';
+  const closeVariant = orderToClose && !isTrailingStopDisable ? buildVariant(orderToClose, allExecutions, manager, t) : null;
+  const variant = isTrailingStopDisable ? buildTrailingStopDisableVariant(symbol, t) : closeVariant;
 
   return (
     <ConfirmationDialog
