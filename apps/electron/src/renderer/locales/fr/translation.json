@@ -2709,8 +2709,6 @@
     "title": "Trailing Stop",
     "useIndividualConfig": "Config individuelle",
     "useIndividualConfigDescription": "Remplacer les paramètres globaux de trailing stop pour ce symbole",
-    "useGlobalConfig": "Config globale",
-    "useGlobalConfigDescription": "Utilisation des paramètres de trailing stop du portefeuille",
     "activateTrailingLong": "Activer Trailing LONG",
     "activateTrailingShort": "Activer Trailing SHORT",
     "trailingStopEnabled": "Trailing Stop activé pour {{symbol}}",

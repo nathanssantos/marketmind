@@ -2720,8 +2720,6 @@
     "title": "Trailing Stop",
     "useIndividualConfig": "Config individual",
     "useIndividualConfigDescription": "Sobrescribir ajustes globales de trailing stop para este símbolo",
-    "useGlobalConfig": "Config global",
-    "useGlobalConfigDescription": "Usando ajustes de trailing stop de la cartera",
     "activateTrailingLong": "Activar Trailing LONG",
     "activateTrailingShort": "Activar Trailing SHORT",
     "trailingStopEnabled": "Trailing Stop activado para {{symbol}}",
