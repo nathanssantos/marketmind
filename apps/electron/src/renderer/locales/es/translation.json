@@ -760,10 +760,8 @@
           "title": "Filtro SuperTrend",
           "description": "Solo opera en la dirección del indicador SuperTrend (detección de tendencia basada en ATR)."
         },
-        "smartMoneyFilters": "Filtros Smart Money",
         "fvg": {
-          "title": "Filtro FVG",
-          "description": "Solo entra en trades cerca de Fair Value Gaps no rellenos (zonas de desequilibrio institucional usadas como soporte/resistencia)."
+          "title": "Filtro FVG"
         },
         "opportunityCost": {
           "title": "Gestión de Costo de Oportunidad",
@@ -839,6 +837,7 @@
         "staleThreshold": "Stale Price Threshold",
         "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
+        "chooseAction": "Elige una acción",
         "alertOnly": "Alert Only",
         "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",
@@ -3174,6 +3173,14 @@
     "positionAlreadyClosed": {
       "title": "La posición ya estaba cerrada",
       "message": "{{symbol}}: esta posición ya no estaba abierta en el exchange. La app cerró la operación con el precio de salida, las comisiones y el resultado del exchange."
+    },
+    "stopNoLongerOnExchange": {
+      "title": "Stop Loss ya no está en el exchange",
+      "message": "{{symbol}}: el Stop Loss en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
+    },
+    "targetNoLongerOnExchange": {
+      "title": "Take Profit ya no está en el exchange",
+      "message": "{{symbol}}: el Take Profit en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
     }
   }
 }
