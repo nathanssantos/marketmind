@@ -149,6 +149,8 @@ interface CloseExecutionPatch {
   exitSource: string;
   pnl: number;
   pnlPercent: number;
+  quantity?: number;
+  entryPrice?: number;
   fees?: number;
   entryFee?: number;
   exitFee?: number;
@@ -207,6 +209,8 @@ export const closeExecutionAndBroadcast = async (
       exitSource: patch.exitSource,
       pnl: patch.pnl.toString(),
       pnlPercent: patch.pnlPercent.toString(),
+      ...(patch.quantity !== undefined ? { quantity: patch.quantity.toString() } : {}),
+      ...(patch.entryPrice !== undefined ? { entryPrice: patch.entryPrice.toString() } : {}),
       ...(patch.fees !== undefined ? { fees: patch.fees.toString() } : {}),
       ...(patch.entryFee !== undefined ? { entryFee: patch.entryFee.toString() } : {}),
       ...(patch.exitFee !== undefined ? { exitFee: patch.exitFee.toString() } : {}),

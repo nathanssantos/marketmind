@@ -57,8 +57,9 @@ const openLivePositionWithStopAndTarget = async () => {
     takeProfit: String(TARGET),
     takeProfitAlgoId: previousTarget.algoId,
   });
-  const moveBoth = () => createAuthenticatedCaller(user, session).trading.updateTradeExecutionSLTP({ id: execution.id, stopLoss: MOVED_STOP, takeProfit: MOVED_TARGET });
-  return { execution, previousStop, previousTarget, moveBoth };
+  const moveTo = (levels: { stopLoss: number; takeProfit: number }) => createAuthenticatedCaller(user, session).trading.updateTradeExecutionSLTP({ id: execution.id, ...levels });
+  const moveBoth = () => moveTo({ stopLoss: MOVED_STOP, takeProfit: MOVED_TARGET });
+  return { execution, previousStop, previousTarget, moveTo, moveBoth };
 };
 
 const readExecution = async (id: string) => {
@@ -95,6 +96,18 @@ describe('trading.updateTradeExecutionSLTP moving the stop and the target in one
     expect(stored.takeProfitAlgoId).toBe(targets[0]?.algoId);
     expect(parseFloat(stored.stopLoss ?? '0')).toBe(MOVED_STOP);
     expect(parseFloat(stored.takeProfit ?? '0')).toBe(MOVED_TARGET);
+  });
+
+  it('stores and returns the prices the exchange has when the levels fall between two ticks', async () => {
+    const { execution, moveTo } = await openLivePositionWithStopAndTarget();
+
+    const result = await moveTo({ stopLoss: 97.12349, takeProfit: 125.45678 });
+
+    const stored = await readExecution(execution.id);
+    expect(openOrders('STOP_MARKET').map(({ triggerPrice }) => triggerPrice)).toEqual(['97.123']);
+    expect(openOrders('TAKE_PROFIT_MARKET').map(({ triggerPrice }) => triggerPrice)).toEqual(['125.457']);
+    expect([parseFloat(stored.stopLoss ?? '0'), parseFloat(stored.takeProfit ?? '0')]).toEqual([97.123, 125.457]);
+    expect([result.stopLoss, result.takeProfit]).toEqual(['97.123', '125.457']);
   });
 
   it('records the moved stop on the row and reports the failure when only the target is rejected', async () => {

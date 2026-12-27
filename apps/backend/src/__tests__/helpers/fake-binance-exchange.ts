@@ -167,6 +167,14 @@ class FakeUsdmClient {
     return answerSignedRequest(`${this.host()}/fapi/v1/order`, fillFuturesMarketOrder(request));
   }
 
+  async setLeverage(): Promise<Record<string, never>> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/leverage`, {});
+  }
+
+  async setMarginType(): Promise<Record<string, never>> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/marginType`, {});
+  }
+
   async getFuturesSymbolConfig(): Promise<unknown[]> {
     return answerSignedRequest(`${this.host()}/fapi/v1/symbolConfig`, []);
   }

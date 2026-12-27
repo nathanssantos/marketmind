@@ -1,23 +1,42 @@
 import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { calculateTotalFees } from '@marketmind/types';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
-import { getOrderEntryFee, getLastClosingTrade, getAllTradeFeesForPosition, getPosition, closePosition } from '../binance-futures-client';
+import { getOrderEntryFee, getLastClosingTrade, getAllTradeFeesForPosition, getPosition } from '../binance-futures-client';
 import { roundToDecimals } from '../../utils/formatters';
 import { logger, serializeError } from '../logger';
 import { positionSyncService } from '../position-sync';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import { getPositionEventBus } from '../scalping/position-event-bus';
-import type { ResidualCloseOptions, UserStreamContext } from './types';
+import type { UserStreamContext } from './types';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
-import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification, emitPositionClosedToast } from './emit-position-toast';
+import { emitPositionClosedToast } from './emit-position-toast';
+import { sizeOnSide } from './fill-reports';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelExchangeOrder, cancelStoredProtectionOrders, storedProtectionOrdersOf } from './cancel-exchange-orders';
+
+const isEntryStillHeld = async (apiClient: USDMClient, execution: typeof tradeExecutions.$inferSelect): Promise<boolean> => {
+  const { id, walletId, symbol, side } = execution;
+  const otherEntries = await db
+    .select({ quantity: tradeExecutions.quantity })
+    .from(tradeExecutions)
+    .where(and(
+      eq(tradeExecutions.walletId, walletId),
+      eq(tradeExecutions.symbol, symbol),
+      eq(tradeExecutions.side, side),
+      eq(tradeExecutions.status, 'open'),
+      eq(tradeExecutions.marketType, 'FUTURES'),
+      ne(tradeExecutions.id, id)
+    ));
+  const position = await getPosition(apiClient, symbol);
+  const sizeOfOtherEntries = otherEntries.reduce((sum, { quantity }) => sum + parseFloat(quantity), 0);
+  return roundToDecimals(sizeOnSide(parseFloat(position?.positionAmt ?? '0'), side) - sizeOfOtherEntries) > 0;
+};
 
 export async function verifyAlgoFillProcessed(
   ctx: UserStreamContext,
@@ -55,7 +74,17 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
-    const closingTrade = await getLastClosingTrade(apiClient, symbol, side, openedAt);
+    const isStillHeld = await isEntryStillHeld(apiClient, execution).catch((error: unknown) => {
+      logger.warn({ walletId, executionId, symbol, error: serializeError(error) }, '[FuturesUserStream] Position not read after an algo trigger - scheduling retry');
+      return null;
+    });
+    if (isStillHeld) {
+      logger.warn({ walletId, executionId, symbol }, '[FuturesUserStream] Entry still held on the exchange after an algo trigger - the trade stays open');
+      if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol);
+      return;
+    }
+
+    const closingTrade = isStillHeld === null ? null : await getLastClosingTrade(apiClient, symbol, side, openedAt);
 
     if (!closingTrade) {
       logger.warn({ walletId, executionId, symbol }, '[FuturesUserStream] No closing trade found yet - scheduling retry');
@@ -227,31 +256,11 @@ const cancelRestingOrdersOfTheApp = async (apiClient: USDMClient, walletId: stri
   );
 };
 
-interface ExchangePositionAfterAClose {
-  closedExecutionId: string;
-  exitFilledQuantity: number | undefined;
-  positionAmt: number;
-}
-
-const leftoverQuantityOfTheClosedEntry = async ({ closedExecutionId, exitFilledQuantity, positionAmt }: ExchangePositionAfterAClose): Promise<number> => {
-  if (exitFilledQuantity === undefined || positionAmt === 0) return 0;
-
-  const [closedEntry] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, closedExecutionId)).limit(1);
-  if (!closedEntry) return 0;
-
-  const positionSide: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
-  if (closedEntry.side !== positionSide) return 0;
-
-  const quantityTheExitLeft = parseFloat(closedEntry.quantity) - exitFilledQuantity;
-  return roundToDecimals(Math.max(0, Math.min(quantityTheExitLeft, Math.abs(positionAmt))));
-};
-
 export async function closeResidualPosition(
   ctx: UserStreamContext,
   walletId: string,
   symbol: string,
-  executionId: string,
-  options?: ResidualCloseOptions
+  executionId: string
 ): Promise<void> {
   try {
     const apiClient = ctx.connections.get(walletId)?.apiClient;
@@ -394,37 +403,10 @@ export async function closeResidualPosition(
 
     if (otherOpen.length > 0) return;
 
-    const leftoverQuantity = await leftoverQuantityOfTheClosedEntry({
-      closedExecutionId: executionId,
-      exitFilledQuantity: options?.exitFilledQuantity,
-      positionAmt,
-    });
-
-    if (leftoverQuantity > 0) {
-      const leftoverAmt = positionAmt > 0 ? leftoverQuantity : -leftoverQuantity;
+    if (positionAmt !== 0) {
       logger.warn(
-        { walletId, symbol, executionId, residualQty: leftoverAmt },
-        '[FuturesUserStream] Residual position detected after close - closing automatically'
-      );
-      const leftover = { symbol, quantity: String(leftoverQuantity) };
-      try {
-        await closePosition(apiClient, symbol, String(leftoverAmt));
-        logger.info(
-          { walletId, symbol, executionId, closedQty: leftoverAmt },
-          '[FuturesUserStream] Residual position closed successfully'
-        );
-        getWebSocketService()?.emitNotification(walletId, buildLeftoverClosedNotification(leftover));
-      } catch (closeError) {
-        const reason = serializeError(closeError);
-        logger.error({ walletId, symbol, executionId, error: reason }, '[FuturesUserStream] Residual position could not be closed');
-        getWebSocketService()?.emitNotification(walletId, buildLeftoverNotClosedNotification({ ...leftover, reason }));
-      }
-    }
-
-    if (roundToDecimals(Math.abs(positionAmt) - leftoverQuantity) > 0) {
-      logger.warn(
-        { walletId, symbol, executionId, positionAmt, leftoverQuantity },
-        '[FuturesUserStream] Position on the exchange is not the leftover of the closed entry - no order cancelled, left for the position sync'
+        { walletId, symbol, executionId, positionAmt },
+        '[FuturesUserStream] Position still on the exchange after a close - no order sent or cancelled, left for the position sync'
       );
       return;
     }
