@@ -8,6 +8,7 @@ import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
+import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 
 const storeEntryFillDetailsFromExchange = async (
   ctx: UserStreamContext,
@@ -237,18 +238,30 @@ export async function handleAlgoOrderUpdate(
 
       ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
 
-      await db
+      const [openedEntry] = await db
         .update(tradeExecutions)
         .set({
           status: 'open',
           openedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(tradeExecutions.id, pendingEntryExecution.id));
+        .where(and(eq(tradeExecutions.id, pendingEntryExecution.id), eq(tradeExecutions.status, 'pending')))
+        .returning({ id: tradeExecutions.id });
 
+      if (!openedEntry) return;
+
+      let syncedFromExchange = false;
       try {
-        await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
+        syncedFromExchange = await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
       } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
+
+      await placeProtectionOfOpenedEntry({
+        ctx,
+        walletId,
+        executionId: pendingEntryExecution.id,
+        entryOrderId: String(algoId),
+        attachedProtectionScheduled: syncedFromExchange,
+      });
 
       const wsService = getWebSocketService();
       if (wsService) {
