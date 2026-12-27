@@ -51,21 +51,17 @@ vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => 
       distanceToNextPercent: 2.5,
       reason: 'Fibonacci 1 level reached',
     })),
-    initializeFiboState: vi.fn(),
-    clearFiboState: vi.fn(),
   };
 });
 
 import { positionMonitorService } from '../../services/position-monitor';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { evaluateDynamicConditions } from '../../services/dynamic-pyramid-evaluator';
-import { evaluateFiboPyramidTrigger, initializeFiboState, clearFiboState } from '../../services/fibonacci-pyramid-evaluator';
+import { evaluateFiboPyramidTrigger } from '../../services/fibonacci-pyramid-evaluator';
 
 const mockedGetCurrentPrice = vi.mocked(positionMonitorService.getCurrentPrice);
 const mockedEvaluateDynamic = vi.mocked(evaluateDynamicConditions);
 const mockedEvaluateFibo = vi.mocked(evaluateFiboPyramidTrigger);
-const mockedInitFibo = vi.mocked(initializeFiboState);
-const mockedClearFibo = vi.mocked(clearFiboState);
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -536,7 +532,7 @@ describe('PyramidingService Extended', () => {
       );
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        'BTCUSDT', 'LONG', expect.any(Number), 49000, 52000,
+        expect.stringMatching(/^exec-/), 'LONG', expect.any(Number), 49000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -562,7 +558,7 @@ describe('PyramidingService Extended', () => {
       );
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        'BTCUSDT', 'LONG', expect.any(Number), 48000, 52000,
+        expect.stringMatching(/^exec-/), 'LONG', expect.any(Number), 48000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -1137,18 +1133,6 @@ describe('PyramidingService Extended', () => {
 
       expect(result.canPyramid).toBe(true);
       expect(result.profitPercent).toBeCloseTo(0.04, 2);
-    });
-  });
-
-  describe('initializeFiboTracking / clearFiboTracking', () => {
-    it('should delegate to initializeFiboState', () => {
-      service.initializeFiboTracking('BTCUSDT', 'LONG', 50000);
-      expect(mockedInitFibo).toHaveBeenCalledWith('BTCUSDT', 'LONG', 50000);
-    });
-
-    it('should delegate to clearFiboState', () => {
-      service.clearFiboTracking('BTCUSDT', 'SHORT');
-      expect(mockedClearFibo).toHaveBeenCalledWith('BTCUSDT', 'SHORT');
     });
   });
 });

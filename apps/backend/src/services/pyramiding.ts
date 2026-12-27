@@ -10,12 +10,7 @@ import {
     type DynamicPyramidEvaluation,
     type PyramidCandidate,
 } from './dynamic-pyramid-evaluator';
-import {
-    clearFiboState,
-    initializeFiboState,
-    type FiboLevel,
-    type FiboPyramidEvaluation,
-} from './fibonacci-pyramid-evaluator';
+import type { FiboLevel, FiboPyramidEvaluation } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 
@@ -446,14 +441,6 @@ export class PyramidingService {
       leverage: tradingConfig.leverage ?? 1,
       leverageAware: tradingConfig.leverageAwarePyramid,
     };
-  }
-
-  initializeFiboTracking(symbol: string, direction: PositionSide, entryPrice: number): void {
-    initializeFiboState(symbol, direction, entryPrice);
-  }
-
-  clearFiboTracking(symbol: string, direction: PositionSide): void {
-    clearFiboState(symbol, direction);
   }
 }
 
