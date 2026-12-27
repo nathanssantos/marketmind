@@ -1581,7 +1581,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Supprimer {{name}} ?",
-        "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange."
+        "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange.",
+        "exchangeKeyRefused": "Binance a refusé la clé API de ce portefeuille. Ses positions et ordres ouverts restent sur Binance. Vous devrez les fermer là-bas."
       },
       "chartClose": {
         "title": "Fermer la position ?",

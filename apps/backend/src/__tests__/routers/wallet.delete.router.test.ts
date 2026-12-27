@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   incomeEvents,
   mcpTradingAudit,
@@ -13,6 +13,7 @@ import {
 import type { User, Wallet } from '../../db/schema';
 import { recordExitOrder } from '../../services/trading/exit-order-record';
 import { generateEntityId } from '../../utils/id';
+import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import type { TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -24,6 +25,8 @@ import {
   createTestTradeExecution,
   createTestWallet,
 } from '../helpers/test-fixtures';
+
+vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
 const TABLES_WITH_WALLET_ROWS = [
   'orders',
@@ -144,6 +147,7 @@ describe('wallet.delete', () => {
   });
 
   beforeEach(async () => {
+    fakeBinance.reset();
     await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
   });

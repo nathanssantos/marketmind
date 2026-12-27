@@ -102,8 +102,8 @@ export const useBackendWallet = () => {
   );
   
   const deleteWallet = useCallback(
-    async (id: string) => {
-      return deleteMutation.mutateAsync({ id });
+    async (input: { id: string; leaveExchangePositionsOpen: boolean }) => {
+      return deleteMutation.mutateAsync(input);
     },
     [deleteMutation]
   );
