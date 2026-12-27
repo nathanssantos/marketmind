@@ -189,6 +189,26 @@ describe('Auto-Trading Router', () => {
       ).rejects.toThrow(TRPCError);
     });
 
+    it('still accepts the margin top-up settings an older app version sends', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id });
+      const caller = createAuthenticatedCaller(user, session);
+
+      await caller.autoTrading.getConfig({ walletId: wallet.id });
+
+      const result = await caller.autoTrading.updateConfig({
+        walletId: wallet.id,
+        maxConcurrentPositions: 10,
+        marginTopUpEnabled: true,
+        marginTopUpThreshold: '30',
+        marginTopUpPercent: '10',
+        marginTopUpMaxCount: 3,
+      });
+
+      expect(result.success).toBe(true);
+      expect((await caller.autoTrading.getConfig({ walletId: wallet.id })).maxConcurrentPositions).toBe(10);
+    });
+
     it('should update only specified fields', async () => {
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id });

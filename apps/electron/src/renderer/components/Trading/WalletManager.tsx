@@ -12,12 +12,13 @@ import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuChartBar, LuHistory, LuRefreshCw, LuShieldCheck, LuTrash2 } from 'react-icons/lu';
 import { useUIStore } from '../../store/uiStore';
 import { toaster } from '@renderer/utils/toaster';
-import { trpcErrorCodeOf } from '@renderer/utils/trpcErrorCode';
+import { trpcErrorCodeOf, trpcRefusalOf } from '@renderer/utils/trpcErrorCode';
 import { CreateWalletDialog } from './CreateWalletDialog';
 
 type WalletType = 'paper' | 'testnet' | 'live' | null;
 
 const WALLET_STILL_TRADING_CODE = 'PRECONDITION_FAILED';
+const EXCHANGE_KEY_REFUSED = 'EXCHANGE_KEY_REFUSED';
 
 const reasonOf = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
 
@@ -112,14 +113,26 @@ export const WalletManager = () => {
   };
 
   const [walletPendingDeletion, setWalletPendingDeletion] = useState<ExtendedWallet | null>(null);
+  const [isExchangeKeyRefused, setIsExchangeKeyRefused] = useState(false);
   const isDeletionInFlight = useRef(false);
+
+  const closeDeletionDialog = () => {
+    setWalletPendingDeletion(null);
+    setIsExchangeKeyRefused(false);
+  };
 
   const handleConfirmDeletion = async () => {
     if (!walletPendingDeletion || isDeletionInFlight.current) return;
     isDeletionInFlight.current = true;
     try {
-      await deleteWallet(walletPendingDeletion.id);
+      await deleteWallet({ id: walletPendingDeletion.id, leaveExchangePositionsOpen: isExchangeKeyRefused });
+      closeDeletionDialog();
     } catch (error) {
+      if (trpcRefusalOf(error) === EXCHANGE_KEY_REFUSED && !isExchangeKeyRefused) {
+        setIsExchangeKeyRefused(true);
+        return;
+      }
+      closeDeletionDialog();
       const wasRefused = trpcErrorCodeOf(error) === WALLET_STILL_TRADING_CODE;
       toaster.create({
         type: 'error',
@@ -128,7 +141,6 @@ export const WalletManager = () => {
       });
     } finally {
       isDeletionInFlight.current = false;
-      setWalletPendingDeletion(null);
     }
   };
 
@@ -232,12 +244,13 @@ export const WalletManager = () => {
 
       <ConfirmationDialog
         isOpen={walletPendingDeletion !== null}
-        onClose={() => setWalletPendingDeletion(null)}
+        onClose={closeDeletionDialog}
         onConfirm={() => { void handleConfirmDeletion(); }}
         title={t('trading.dialogs.deleteWallet.title', { name: walletPendingDeletion?.name ?? '' })}
-        description={t('trading.dialogs.deleteWallet.description')}
+        description={t(isExchangeKeyRefused ? 'trading.dialogs.deleteWallet.exchangeKeyRefused' : 'trading.dialogs.deleteWallet.description')}
         confirmLabel={t('trading.wallets.delete')}
         isDestructive
+        ignoreHeldEnter
         isLoading={isDeleting}
       />
     </Stack>

@@ -1,5 +1,5 @@
 import type { WebsocketClient } from 'binance';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { MockInstance } from 'vitest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeExecution } from '../../db/schema';
@@ -97,6 +97,14 @@ const orderRowStatusOf = async (orderId: string): Promise<string | undefined> =>
   return stored?.status;
 };
 
+const otherOpenEntriesOf = async (entry: TradeExecution): Promise<TradeExecution[]> => {
+  const open = await getTestDatabase()
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, entry.walletId), eq(tradeExecutions.status, 'open')));
+  return open.filter(({ id }) => id !== entry.id);
+};
+
 describe('orders left on the symbol after the last open entry of a live futures wallet closes', () => {
   let stream: BinanceFuturesUserStreamService;
   let postCloseWork: MockInstance[];
@@ -126,7 +134,12 @@ describe('orders left on the symbol after the last open entry of a live futures 
   };
 
   const closeByItsStop = async (entry: TradeExecution): Promise<void> => {
-    await handleExitFill(stream, entry.walletId, entry, SYMBOL, EXIT_ORDER_ID, STOP_PRICE, STOP_PRICE, QUANTITY, EXIT_FEE, true, false, false);
+    await handleExitFill(stream, entry.walletId, entry, SYMBOL, EXIT_ORDER_ID, STOP_PRICE, STOP_PRICE, QUANTITY, EXIT_FEE, true, false, false, false, {
+      fromOwnProtectionOrder: true,
+      lastFilledQuantity: parseFloat(QUANTITY),
+      commissionAsset: 'USDT',
+      otherEntriesOnSide: await otherOpenEntriesOf(entry),
+    });
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));
     await Promise.all(vi.mocked(cancelStoredProtectionOrders).mock.results.map((result): unknown => result.value));
   };

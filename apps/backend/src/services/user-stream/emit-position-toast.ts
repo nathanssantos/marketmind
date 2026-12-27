@@ -1,4 +1,6 @@
-import type { AppNotificationPayload, PositionSide, TradeNotificationPayload } from '@marketmind/types';
+import type { AppNotificationPayload, NoticeTranslation, PositionSide, TradeNotificationPayload } from '@marketmind/types';
+import { formatNumberForBinance } from '../../utils/formatters';
+import type { ProtectionLeg } from '../trading/entry-protection';
 
 interface ToastEmitter {
   emitTradeNotification(walletId: string, payload: TradeNotificationPayload): void;
@@ -176,6 +178,46 @@ export function emitPositionPartialCloseToast(
   wsService.emitTradeNotification(walletId, buildPositionPartialCloseToast(input));
 }
 
+export interface LegNotResized {
+  symbol: string;
+  leg: ProtectionLeg;
+  covered: string | null;
+  quantity: string;
+  reason: string;
+}
+
+const PROTECTION_LEG_NAMES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'stop loss',
+  TAKE_PROFIT: 'take profit',
+};
+
+const LEG_NOT_RESIZED_TITLES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'Stop loss not resized',
+  TAKE_PROFIT: 'Take profit not resized',
+};
+
+const formatStoredNumber = (value: string): string => formatNumberForBinance(parseFloat(value));
+
+const translateLegNotResized = ({ symbol, leg, covered, quantity, reason }: LegNotResized): NoticeTranslation =>
+  covered === null
+    ? { key: leg === 'STOP_LOSS' ? 'stopResizeFailed' : 'targetResizeFailed', params: { symbol, quantity, reason } }
+    : { key: leg === 'STOP_LOSS' ? 'stopNotResized' : 'targetNotResized', params: { symbol, covered, quantity, reason } };
+
+export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationPayload {
+  const { symbol, leg, reason } = notice;
+  const quantity = formatStoredNumber(notice.quantity);
+  const covered = notice.covered === null ? null : formatStoredNumber(notice.covered);
+  const state = covered === null
+    ? `could not be resized to the ${quantity} position`
+    : `still covers ${covered} of the ${quantity} position`;
+  return {
+    type: 'error',
+    title: LEG_NOT_RESIZED_TITLES[leg],
+    message: `${symbol}: the ${PROTECTION_LEG_NAMES[leg]} ${state}. The app will try again. Reason: ${reason}`,
+    translation: translateLegNotResized({ symbol, leg, covered, quantity, reason }),
+  };
+}
+
 export interface LeftoverPosition {
   symbol: string;
   quantity: string;
@@ -196,5 +238,52 @@ export function buildLeftoverNotClosedNotification({ symbol, quantity, reason }:
     title: 'Leftover position not closed',
     message: `${symbol}: ${quantity} was left on the exchange after the close. The market order to close it was refused: ${reason}`,
     translation: { key: 'leftoverNotClosed', params: { symbol, quantity, reason } },
+  };
+}
+
+export interface OldProtectionOrderNotice {
+  symbol: string;
+  leg: ProtectionLeg;
+  orderId: string;
+  triggerPrice?: string | null;
+  attempts: number;
+}
+
+const OLD_ORDER_STILL_OPEN_TITLES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'Old stop loss still on the exchange',
+  TAKE_PROFIT: 'Old take profit still on the exchange',
+};
+
+const describeOrder = ({ orderId, triggerPrice }: OldProtectionOrderNotice): string =>
+  triggerPrice ? `order at ${formatStoredNumber(triggerPrice)} (id ${orderId})` : `order (id ${orderId})`;
+
+const oldOrderParams = ({ symbol, orderId, triggerPrice }: OldProtectionOrderNotice) =>
+  triggerPrice ? { symbol, orderId, price: formatStoredNumber(triggerPrice) } : null;
+
+const translateOldOrderStillOpen = (notice: OldProtectionOrderNotice): { translation?: NoticeTranslation } => {
+  const params = oldOrderParams(notice);
+  return params ? { translation: { key: notice.leg === 'STOP_LOSS' ? 'oldStopStillOpen' : 'oldTargetStillOpen', params } } : {};
+};
+
+const translateOldOrderNotCancelled = (notice: OldProtectionOrderNotice & { reason: string }): { translation?: NoticeTranslation } => {
+  const params = oldOrderParams(notice);
+  return params ? { translation: { key: notice.leg === 'STOP_LOSS' ? 'oldStopNotCancelled' : 'oldTargetNotCancelled', params: { ...params, reason: notice.reason } } } : {};
+};
+
+export function buildOldProtectionOrderStillOpenToast(notice: OldProtectionOrderNotice): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: OLD_ORDER_STILL_OPEN_TITLES[notice.leg],
+    message: `${notice.symbol}: the new ${PROTECTION_LEG_NAMES[notice.leg]} is in place, but the old ${describeOrder(notice)} could not be cancelled. The app will try again ${notice.attempts} times over the next few minutes.`,
+    ...translateOldOrderStillOpen(notice),
+  };
+}
+
+export function buildOldProtectionOrderNotCancelledToast(notice: OldProtectionOrderNotice & { reason: string }): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: OLD_ORDER_STILL_OPEN_TITLES[notice.leg],
+    message: `${notice.symbol}: the old ${PROTECTION_LEG_NAMES[notice.leg]} ${describeOrder(notice)} is still on the exchange after ${notice.attempts} more attempts. Cancel it on Binance. Reason: ${notice.reason}`,
+    ...translateOldOrderNotCancelled(notice),
   };
 }

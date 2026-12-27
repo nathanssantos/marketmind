@@ -42,6 +42,13 @@ export const binanceErrorText = (error: unknown): string => {
   return text.toLowerCase();
 };
 
+const API_KEY_REFUSAL_CODES = new Set([-2014, -2015]);
+
+export const isApiKeyRefused = (error: unknown): boolean => {
+  const code = binanceErrorCode(error);
+  return code !== undefined && API_KEY_REFUSAL_CODES.has(code);
+};
+
 /**
  * -1021: request timestamp outside the server's recvWindow (clock skew).
  * recvWindow does NOT help in the "ahead" direction — handled by the
