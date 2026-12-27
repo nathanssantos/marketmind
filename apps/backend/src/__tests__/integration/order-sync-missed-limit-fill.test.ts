@@ -83,6 +83,9 @@ const ENTRY_ORDER_ID = 912345670000;
 const LIMIT_PRICE = '49300';
 const QUANTITY = '0.003';
 const PARTLY_FILLED_QUANTITY = '0.001';
+const QUANTITY_LEFT_BY_THE_FIRST_PART = '0.002';
+const QUANTITY_OF_TWO_PARTS = '0.002';
+const SECOND_OF_TWO_PARTS = '0.001';
 const FILL_PRICE = '49290.5';
 const ENTRY_FEE = '0.02957430';
 const COMMISSION_ASSET = 'USDT';
@@ -171,7 +174,7 @@ const placeLimitOrder = async (wallet: TestWallet): Promise<void> => {
   });
 };
 
-const placeLimitEntry = async (wallet: TestWallet): Promise<string> => {
+const placeLimitEntry = async (wallet: TestWallet, restingQuantity: string = QUANTITY): Promise<string> => {
   await placeLimitOrder(wallet);
   const executionId = generateEntityId();
   await getTestDatabase().insert(tradeExecutions).values({
@@ -182,7 +185,7 @@ const placeLimitEntry = async (wallet: TestWallet): Promise<string> => {
     side: 'LONG',
     entryPrice: LIMIT_PRICE,
     limitEntryPrice: LIMIT_PRICE,
-    quantity: QUANTITY,
+    quantity: restingQuantity,
     entryOrderId: String(ENTRY_ORDER_ID),
     entryOrderType: 'LIMIT',
     stopLoss: ATTACHED_STOP_LOSS,
@@ -213,6 +216,21 @@ const openPositionWithLinkedStop = async (wallet: TestWallet, quantity: string, 
     stopLoss: ATTACHED_STOP_LOSS,
     stopLossAlgoId: stopOrder.algoId,
   });
+};
+
+const letTheStreamOpenTheFirstPart = async (wallet: TestWallet): Promise<void> => {
+  await placeLimitEntry(wallet, QUANTITY_LEFT_BY_THE_FIRST_PART);
+  const openPart = await openPositionWithLinkedStop(wallet, PARTLY_FILLED_QUANTITY, FILL_PRICE);
+  await getTestDatabase()
+    .update(tradeExecutions)
+    .set({ entryOrderId: String(ENTRY_ORDER_ID), entryOrderType: 'LIMIT' })
+    .where(eq(tradeExecutions.id, openPart.id));
+};
+
+const letTheOrderSettleWithItsEntryStillPending = async (): Promise<void> => {
+  const database = getTestDatabase();
+  await database.update(orders).set({ status: 'FILLED' }).where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
+  await database.update(tradeExecutions).set({ createdAt: new Date(Date.now() - ONE_HOUR_MS) }).where(eq(tradeExecutions.status, 'pending'));
 };
 
 const readOrderStatus = async (): Promise<string> => {
@@ -337,32 +355,7 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
 
     it('only loses its pending rest when the stream had already opened the executed part and the order was then cancelled', async () => {
       const wallet = await createLiveFuturesWallet();
-      await placeLimitEntry(wallet);
-      const stopOfTheOpenPart = algoOrderBook.placeAlgoOrder({
-        symbol: SYMBOL,
-        side: 'SELL',
-        type: 'STOP_MARKET',
-        triggerPrice: ATTACHED_STOP_LOSS,
-        quantity: PARTLY_FILLED_QUANTITY,
-        reduceOnly: true,
-      });
-      await getTestDatabase().insert(tradeExecutions).values({
-        id: generateEntityId(),
-        userId: wallet.userId,
-        walletId: wallet.id,
-        symbol: SYMBOL,
-        side: 'LONG',
-        entryPrice: FILL_PRICE,
-        quantity: PARTLY_FILLED_QUANTITY,
-        entryOrderId: String(ENTRY_ORDER_ID),
-        entryOrderType: 'LIMIT',
-        stopLoss: ATTACHED_STOP_LOSS,
-        stopLossAlgoId: stopOfTheOpenPart.algoId,
-        status: 'open',
-        openedAt: new Date(EXCHANGE_TIME),
-        marketType: 'FUTURES',
-        leverage: LEVERAGE,
-      });
+      await letTheStreamOpenTheFirstPart(wallet);
       connectUserStream(wallet.id);
       letTheExchangeReportTheOrderAs('CANCELED', PARTLY_FILLED_QUANTITY);
       letTheExchangeHoldAPosition(PARTLY_FILLED_QUANTITY, FILL_PRICE);
@@ -372,7 +365,7 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
       expect(await describeWallet(wallet)).toEqual({
         orderStatus: 'CANCELED',
         executions: [
-          { status: 'cancelled', quantity: parseFloat(QUANTITY), entryPrice: parseFloat(LIMIT_PRICE), entryFee: 0, linksAStopOnExchange: false },
+          { status: 'cancelled', quantity: parseFloat(QUANTITY_LEFT_BY_THE_FIRST_PART), entryPrice: parseFloat(LIMIT_PRICE), entryFee: 0, linksAStopOnExchange: false },
           { status: 'open', quantity: parseFloat(PARTLY_FILLED_QUANTITY), entryPrice: parseFloat(FILL_PRICE), entryFee: 0, linksAStopOnExchange: true },
         ],
         stopsOnExchange: oneStopFor(PARTLY_FILLED_QUANTITY),
@@ -485,6 +478,128 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
         .where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.status, 'open')));
       expect(openExecutions.map((execution) => execution.id)).toEqual([executionId]);
       expect((await describeWallet(wallet)).stopsOnExchange).toEqual(oneStopFor(QUANTITY));
+    });
+  });
+
+  describe('an entry whose first part the stream had already opened', () => {
+    const everythingOpened = {
+      status: 'open',
+      quantity: parseFloat(QUANTITY),
+      entryPrice: parseFloat(FILL_PRICE),
+      linksAStopOnExchange: true,
+    };
+
+    it.each([
+      { stream: 'is connected again', connected: true },
+      { stream: 'is still down', connected: false },
+    ])('gets only the missing part, with one stop for the whole order, when the order filled and the stream $stream', async ({ connected }) => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      if (connected) connectUserStream(wallet.id);
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.orderStatus).toBe('FILLED');
+      expect(summary.executions).toEqual([expect.objectContaining(everythingOpened)]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(QUANTITY));
+    });
+
+    it.each([
+      { stream: 'is connected again', connected: true },
+      { stream: 'is still down', connected: false },
+    ])('counts the missing part once when position sync already took it and the stream $stream', async ({ connected }) => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      if (connected) connectUserStream(wallet.id);
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await positionSyncService.syncWallet(wallet);
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.executions).toEqual([expect.objectContaining(everythingOpened)]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(QUANTITY));
+    });
+
+    it.each([
+      { order: 'filled', finalStatus: 'FILLED', executed: QUANTITY, missingPart: QUANTITY_LEFT_BY_THE_FIRST_PART, stream: 'is connected again', connected: true },
+      { order: 'filled', finalStatus: 'FILLED', executed: QUANTITY, missingPart: QUANTITY_LEFT_BY_THE_FIRST_PART, stream: 'is still down', connected: false },
+      { order: 'ended early', finalStatus: 'CANCELED', executed: QUANTITY_OF_TWO_PARTS, missingPart: SECOND_OF_TWO_PARTS, stream: 'is connected again', connected: true },
+      { order: 'ended early', finalStatus: 'CANCELED', executed: QUANTITY_OF_TWO_PARTS, missingPart: SECOND_OF_TWO_PARTS, stream: 'is still down', connected: false },
+    ])('gets an independent stop for the missing part only when the order $order and the stream $stream', async ({ finalStatus, executed, missingPart, connected }) => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      await getTestDatabase().update(tradeExecutions).set({ stopLoss: null, stopLossAlgoId: null }).where(eq(tradeExecutions.walletId, wallet.id));
+      await getTestDatabase()
+        .update(orders)
+        .set({ protectionMode: 'INDEPENDENT', stopLossIntent: ATTACHED_STOP_LOSS })
+        .where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
+      if (connected) connectUserStream(wallet.id);
+      letTheExchangeReportTheOrderAs(finalStatus, executed);
+      letTheExchangeHoldAPosition(executed, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.executions.map(({ status, quantity }) => ({ status, quantity }))).toEqual([{ status: 'open', quantity: parseFloat(executed) }]);
+      expect(summary.stopsOnExchange.map((stop) => stop.quantity).sort()).toEqual([
+        parseFloat(PARTLY_FILLED_QUANTITY),
+        parseFloat(missingPart),
+      ]);
+    });
+
+    it('gets only the rest when the order is already stored as filled and its entry is still pending', async () => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      await letTheOrderSettleWithItsEntryStillPending();
+      connectUserStream(wallet.id);
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.executions.map(({ status, quantity }) => [status, quantity])).toEqual([['open', parseFloat(QUANTITY)]]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(QUANTITY));
+    });
+
+    it.each([
+      ['no quantity', null],
+      ['a quantity that is not a number', 'unknown'],
+    ])('opens nothing more and stays pending when the order is stored with %s', async (_stored, origQty) => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      await getTestDatabase().update(orders).set({ origQty }).where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.orderStatus).toBe('NEW');
+      expect(summary.executions.map(({ status, quantity }) => [status, quantity])).toEqual([
+        ['open', parseFloat(PARTLY_FILLED_QUANTITY)],
+        ['pending', parseFloat(QUANTITY_LEFT_BY_THE_FIRST_PART)],
+      ]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(PARTLY_FILLED_QUANTITY));
+    });
+
+    it.each(['CANCELED', 'EXPIRED'])('gets the later part the stream missed when the rest ended %s', async (finalStatus) => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      connectUserStream(wallet.id);
+      letTheExchangeReportTheOrderAs(finalStatus, QUANTITY_OF_TWO_PARTS);
+      letTheExchangeHoldAPosition(QUANTITY_OF_TWO_PARTS, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.executions).toEqual([expect.objectContaining({ ...everythingOpened, quantity: parseFloat(QUANTITY_OF_TWO_PARTS) })]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(QUANTITY_OF_TWO_PARTS));
     });
   });
 
@@ -605,33 +720,32 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
       expect(summary.stopsOnExchange).toEqual(oneStopFor(QUANTITY_AFTER_THE_ADD));
     });
 
-    it('waits for the stream when the open row already holds the fill, and is then counted once with its own stop', async () => {
+    it('is counted once, with its own stop, when the open row already holds the fill and the wallet has no stream connection', async () => {
       const wallet = await createLiveFuturesWallet();
       await placeLimitAdd(wallet, QUANTITY_AFTER_THE_ADD, ENTRY_PRICE_AFTER_THE_ADD);
       await giveTheAddItsOwnStop();
 
       await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.orderStatus).toBe('FILLED');
+      expect(summary.executions).toEqual(onePositionOf(0).executions);
+      expect(stopsOfTheAdd()).toEqual(ownStopForTheAdd);
+    });
+
+    it('warns once while the exchange reports no position to size the add by', async () => {
+      const wallet = await createLiveFuturesWallet();
+      await placeLimitAdd(wallet, QUANTITY_BEFORE_THE_ADD, ENTRY_PRICE_BEFORE_THE_ADD);
+      await giveTheAddItsOwnStop();
+      exchange.getPositionsV3.mockResolvedValue([]);
+
+      await syncOrdersOf(wallet);
       await syncOrdersOf(wallet);
 
-      const whileDisconnected = await describeWallet(wallet);
-      expect(whileDisconnected.orderStatus).toBe('NEW');
-      expect(whileDisconnected.executions.map(({ status, quantity }) => ({ status, quantity }))).toEqual([
-        { status: 'open', quantity: parseFloat(QUANTITY_AFTER_THE_ADD) },
-        { status: 'pending', quantity: parseFloat(QUANTITY) },
-      ]);
-      expect(stopsOfTheAdd()).toEqual([]);
       const warningsAboutTheAdd = vi.mocked(logger.warn).mock.calls.filter(([details]) => (details as { orderId?: string }).orderId === String(ENTRY_ORDER_ID));
       expect(warningsAboutTheAdd.map(([details]) => details)).toEqual([
         { walletId: wallet.id, symbol: SYMBOL, orderId: String(ENTRY_ORDER_ID), ownStopNotPlaced: true },
       ]);
-
-      connectUserStream(wallet.id);
-      await syncOrdersOf(wallet);
-
-      const afterTheStreamIsBack = await describeWallet(wallet);
-      expect(afterTheStreamIsBack.orderStatus).toBe('FILLED');
-      expect(afterTheStreamIsBack.executions).toEqual(onePositionOf(parseFloat(ENTRY_FEE)).executions);
-      expect(stopsOfTheAdd()).toEqual(ownStopForTheAdd);
     });
 
     it('stays pending when the position on the exchange could not be read', async () => {

@@ -11,6 +11,7 @@ export const DEFAULT_COMMISSION_ASSET = 'USDT';
 export interface FilledOrderFee {
   amount: number;
   asset: string;
+  coversTheWholeOrder: boolean;
 }
 
 export interface FilledOrderFeeLookup {
@@ -34,13 +35,16 @@ export const readFilledOrderFee = async (lookup: FilledOrderFeeLookup): Promise<
   const eventFee = parseFloat(eventCommission || '0');
 
   const connection = ctx.connections.get(walletId);
-  if (!connection) return { amount: eventFee, asset };
+  if (!connection) return { amount: eventFee, asset, coversTheWholeOrder: false };
 
   const exchangeFill = await getOrderEntryFee(connection.apiClient, symbol, String(orderId)).catch(() => null);
-  if (!exchangeFill || !(exchangeFill.entryFee > 0)) return { amount: eventFee, asset };
+  if (!exchangeFill || !(exchangeFill.entryFee > 0)) return { amount: eventFee, asset, coversTheWholeOrder: false };
 
-  return { amount: exchangeFill.entryFee, asset };
+  return { amount: exchangeFill.entryFee, asset, coversTheWholeOrder: true };
 };
+
+export const feeNotCountedYet = (fee: FilledOrderFee, counted: number): FilledOrderFee =>
+  fee.coversTheWholeOrder ? { ...fee, amount: Math.max(0, fee.amount - counted) } : fee;
 
 export const addFilledOrderFeeToEntryFee = async ({ walletId, executionId, fee }: FilledOrderFeeAddition): Promise<void> => {
   if (!(fee.amount > 0)) return;
