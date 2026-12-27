@@ -383,6 +383,10 @@ export abstract class BinanceKlineStreamBase {
     this.restoreDegradedSubscriptions(subs);
   }
 
+  hasSubscription(symbol: string, interval: string): boolean {
+    return this.subscriptions.has(this.key(symbol, interval));
+  }
+
   getActiveSubscriptions(): Array<{ symbol: string; interval: string; clients: number }> {
     return Array.from(this.subscriptions.values()).map((sub) => ({
       symbol: sub.symbol,

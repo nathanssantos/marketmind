@@ -13,8 +13,9 @@ import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 
-const { klineStream } = vi.hoisted(() => ({
-  klineStream: { subscribe: vi.fn(), unsubscribe: vi.fn() },
+const { klineStream, forceCheckSymbol } = vi.hoisted(() => ({
+  forceCheckSymbol: vi.fn().mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 }),
+  klineStream: { subscribe: vi.fn(), unsubscribe: vi.fn(), hasSubscription: vi.fn(() => true) },
 }));
 
 vi.mock('binance', async () => {
@@ -28,6 +29,10 @@ vi.mock('binance', async () => {
 
 vi.mock('../../services/exchange-stream-factory', () => ({
   getKlineStreamService: vi.fn(async () => klineStream),
+}));
+
+vi.mock('../../services/kline-maintenance', () => ({
+  getKlineMaintenance: () => ({ forceCheckSymbol }),
 }));
 
 vi.mock('../../services/kline-prefetch', () => ({
