@@ -1,3 +1,5 @@
+import type { PositionSide } from '@marketmind/types';
+
 const EXACT_PRICE_TOLERANCE = 0.00001;
 const CONDITIONAL_ORDER_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
 export const OPEN_ORDER_ROW_STATUS = 'NEW';
@@ -48,6 +50,19 @@ export const isAppOwnAlgoOrder = (order: { algoId: string; symbol: string }, own
   own.protectionAlgoOrderIds.has(order.algoId) ||
   own.pendingEntryOrderIds.has(order.algoId) ||
   (own.ticketOrderIds.has(order.algoId) && own.symbolsWithPosition.has(order.symbol));
+
+type OrderSide = 'BUY' | 'SELL';
+
+const ORDER_SIDE_THAT_CLOSES: Record<PositionSide, OrderSide> = { LONG: 'SELL', SHORT: 'BUY' };
+
+export interface ProtectionCandidate {
+  side: OrderSide;
+  reduceOnly: boolean;
+  closePosition: boolean;
+}
+
+export const canOnlyClosePosition = (order: ProtectionCandidate, positionSide: PositionSide): boolean =>
+  (order.reduceOnly || order.closePosition) && order.side === ORDER_SIDE_THAT_CLOSES[positionSide];
 
 export interface ProtectionPriceComparison {
   storedPrice: number;
