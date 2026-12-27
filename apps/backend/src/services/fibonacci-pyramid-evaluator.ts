@@ -24,7 +24,7 @@ export interface FiboPyramidEvaluation {
 }
 
 export interface TriggeredFiboState {
-  symbol: string;
+  positionId: string;
   direction: PositionSide;
   entryPrice: number;
   triggeredLevels: Set<FiboLevel>;
@@ -34,34 +34,34 @@ const FIBO_LEVEL_VALUES = FIBONACCI_TARGET_VALUES;
 
 const triggeredFiboStateMap = new Map<string, TriggeredFiboState>();
 
-const getStateKey = (symbol: string, direction: PositionSide): string => {
-  return `${symbol}-${direction}`;
+const getStateKey = (positionId: string, direction: PositionSide): string => {
+  return `${positionId}-${direction}`;
 };
 
 export const initializeFiboState = (
-  symbol: string,
+  positionId: string,
   direction: PositionSide,
   entryPrice: number
 ): void => {
-  const key = getStateKey(symbol, direction);
+  const key = getStateKey(positionId, direction);
   triggeredFiboStateMap.set(key, {
-    symbol,
+    positionId,
     direction,
     entryPrice,
     triggeredLevels: new Set(),
   });
 };
 
-export const clearFiboState = (symbol: string, direction: PositionSide): void => {
-  const key = getStateKey(symbol, direction);
+export const clearFiboState = (positionId: string, direction: PositionSide): void => {
+  const key = getStateKey(positionId, direction);
   triggeredFiboStateMap.delete(key);
 };
 
 export const getFiboState = (
-  symbol: string,
+  positionId: string,
   direction: PositionSide
 ): TriggeredFiboState | undefined => {
-  const key = getStateKey(symbol, direction);
+  const key = getStateKey(positionId, direction);
   return triggeredFiboStateMap.get(key);
 };
 
@@ -80,19 +80,19 @@ export const calculateFiboTargetPrice = (
 };
 
 export const evaluateFiboPyramidTrigger = (
-  symbol: string,
+  positionId: string,
   direction: PositionSide,
   entryPrice: number,
   stopLoss: number,
   currentPrice: number,
   config: FiboPyramidConfig
 ): FiboPyramidEvaluation => {
-  const key = getStateKey(symbol, direction);
+  const key = getStateKey(positionId, direction);
   let state = triggeredFiboStateMap.get(key);
 
   if (!state) {
     state = {
-      symbol,
+      positionId,
       direction,
       entryPrice,
       triggeredLevels: new Set(),
@@ -155,7 +155,7 @@ export const evaluateFiboPyramidTrigger = (
       state.triggeredLevels.add(level);
 
       logger.info({
-        symbol,
+        positionId,
         direction,
         level,
         levelPrice: levelPrice.toFixed(4),
@@ -217,10 +217,10 @@ export const getFiboLevelsWithPrices = (
 };
 
 export const getTriggeredLevelsCount = (
-  symbol: string,
+  positionId: string,
   direction: PositionSide
 ): number => {
-  const state = getFiboState(symbol, direction);
+  const state = getFiboState(positionId, direction);
   return state?.triggeredLevels.size ?? 0;
 };
 

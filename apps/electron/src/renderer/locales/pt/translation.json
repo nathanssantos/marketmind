@@ -807,6 +807,7 @@
         "leverageAwareDesc": "Reduzir automaticamente tamanho pyramid com maior alavancagem.",
         "fiboLevels": "Presets de Níveis Fibonacci",
         "fiboLevelsDesc": "Selecione quais níveis de extensão Fibo disparam novas entradas pyramid.",
+        "fiboDefault": "Padrão (1.0, 1.272, 1.618)",
         "fiboGolden": "Apenas Razão Áurea (1.618)",
         "fiboGoldenDesc": "Entrada única na extensão razão áurea.",
         "fiboConservative": "Conservador (1.0, 1.618)",

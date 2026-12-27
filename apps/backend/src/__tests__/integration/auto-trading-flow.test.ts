@@ -459,8 +459,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         wallet.id,
         'BTCUSDT',
         'LONG',
-        51000,
-        0.8
+        51000
       );
 
       expect(evalResult).toBeDefined();
