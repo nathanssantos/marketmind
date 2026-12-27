@@ -235,6 +235,8 @@ export async function handleAlgoOrderUpdate(
         '[FuturesUserStream] Algo entry order TRIGGERED — activating pending execution'
       );
 
+      ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
+
       await db
         .update(tradeExecutions)
         .set({
@@ -247,8 +249,6 @@ export async function handleAlgoOrderUpdate(
       try {
         await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
       } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
-
-      ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
 
       const wsService = getWebSocketService();
       if (wsService) {

@@ -7,6 +7,7 @@ import { tradeExecutions } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
 const mockEmitPositionUpdate = vi.fn();
+const mockEmitTradeNotification = vi.fn();
 
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: vi.fn(() => ({
@@ -15,7 +16,7 @@ vi.mock('../../services/websocket', () => ({
     emitOrderCancelled: vi.fn(),
     emitWalletUpdate: vi.fn(),
     emitRiskAlert: vi.fn(),
-    emitTradeNotification: vi.fn(),
+    emitTradeNotification: mockEmitTradeNotification,
     emitPositionClosed: vi.fn(),
   })),
 }));
@@ -245,6 +246,17 @@ const createDeferred = (): { promise: Promise<void>; resolve: () => void } => {
   return { promise, resolve };
 };
 
+const holdTheNextPositionRead = (position: ExchangePositionRow): { reached: Promise<void>; release: () => void } => {
+  const reached = createDeferred();
+  const released = createDeferred();
+  exchange.getPositionsV3.mockImplementationOnce(async () => {
+    reached.resolve();
+    await released.promise;
+    return [position];
+  });
+  return { reached: reached.promise, release: released.resolve };
+};
+
 const holdTheNextQuantityWrite = (): { reached: Promise<void>; release: () => void } => {
   const pool = getTestDatabase().$client;
   const runQuery = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
@@ -420,6 +432,50 @@ describe('conditional entry that fills on a live futures wallet', () => {
     const [execution] = await readExecutionsOf(wallet.id);
     expect(execution).toMatchObject({ id: executionId, commissionAsset: COMMISSION_ASSET, liquidationPrice: null, breakevenPrice: null });
     expect(parseFloat(execution!.entryFee ?? '0')).toBe(parseFloat(ENTRY_FEE));
+  });
+
+  it('does not announce an add to the position when the fill event lands while the entry is being opened', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+    letTheExchangeFillTheEntry();
+    const positionReadOfTheOpening = holdTheNextPositionRead(openPositionOnExchange);
+
+    const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await positionReadOfTheOpening.reached;
+    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    positionReadOfTheOpening.release();
+    await opening;
+
+    const executions = await readExecutionsOf(wallet.id);
+    expect(executions).toHaveLength(1);
+    expect(executions[0]).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(executions[0]!.entryPrice)).toBe(parseFloat(FILL_PRICE));
+    expect(parseFloat(executions[0]!.quantity)).toBe(parseFloat(QUANTITY));
+    const announcedNotifications = mockEmitTradeNotification.mock.calls.map(([, notification]) => notification.type);
+    expect(announcedNotifications).not.toContain('POSITION_PYRAMIDED');
+  });
+
+  it('never shows the entry at twice its size when the position cannot be read as the fill event lands', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+    letTheExchangeFillTheEntry();
+    const positionReadOfTheOpening = holdTheNextPositionRead(openPositionOnExchange);
+    exchange.getPositionsV3.mockRejectedValueOnce(new Error('exchange unavailable'));
+
+    const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await positionReadOfTheOpening.reached;
+    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    positionReadOfTheOpening.release();
+    await opening;
+
+    const [execution] = await readExecutionsOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(execution!.entryPrice)).toBe(parseFloat(FILL_PRICE));
+    const shownQuantities = mockEmitPositionUpdate.mock.calls
+      .filter(([, position]) => position.id === executionId)
+      .map(([, position]) => parseFloat(position.quantity));
+    expect(shownQuantities.length).toBeGreaterThan(0);
+    expect(new Set(shownQuantities)).toEqual(new Set([parseFloat(QUANTITY)]));
   });
 
   it('keeps the entry fee when the stop loss of that position triggers and fills later', async () => {
