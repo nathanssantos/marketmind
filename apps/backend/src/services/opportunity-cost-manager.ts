@@ -10,6 +10,7 @@ import { emitPositionClose } from './income-events';
 import { logger } from './logger';
 import { priceCache } from './price-cache';
 import { closeExecutionAndBroadcast } from './wallet-broadcast';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from './wallet-snapshot';
 import { getWebSocketService } from './websocket';
 import {
   type OpportunityCostConfig,
@@ -263,6 +264,13 @@ export class OpportunityCostManagerService {
 
         const finalPnl = pnlResult.netPnl + partialClosePnl;
 
+        const [closedWallet] = await db
+          .select()
+          .from(wallets)
+          .where(eq(wallets.id, execution.walletId))
+          .limit(1);
+        const liveFuturesWallet = closedWallet && isLiveBinanceFuturesWallet(closedWallet) ? closedWallet : null;
+
         await closeExecutionAndBroadcast(execution, {
           exitPrice: currentPrice,
           exitReason: 'STALE_TRADE',
@@ -270,13 +278,9 @@ export class OpportunityCostManagerService {
           pnl: finalPnl,
           pnlPercent: pnlResult.pnlPercent,
           fees: pnlResult.totalFees,
-        });
+        }, { exchangeReportsBalance: liveFuturesWallet !== null });
 
-        const [closedWallet] = await db
-          .select()
-          .from(wallets)
-          .where(eq(wallets.id, execution.walletId))
-          .limit(1);
+        if (liveFuturesWallet) await refreshLiveBinanceFuturesWalletBalance({ db }, liveFuturesWallet);
 
         if (closedWallet) {
           await emitPositionClose({

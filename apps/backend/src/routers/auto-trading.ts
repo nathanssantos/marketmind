@@ -17,6 +17,11 @@ import {
 } from '../db/schema';
 import { autoTradingService } from '../services/auto-trading';
 import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
+import {
+  isLiveBinanceFuturesWallet,
+  refreshLiveBinanceFuturesWalletBalance,
+  syncAndBroadcastLiveWalletSnapshot,
+} from '../services/wallet-snapshot';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
@@ -668,6 +673,9 @@ export const autoTradingRouter = router({
         leverage,
       });
 
+      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
+      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
+
       await closeExecutionAndBroadcast(execution, {
         exitPrice,
         exitReason: 'MANUAL',
@@ -676,7 +684,9 @@ export const autoTradingRouter = router({
         pnlPercent,
         fees: totalFees,
         exitOrderId: input.exitOrderId,
-      });
+      }, { exchangeReportsBalance });
+
+      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
 
       const isWin = netPnl > 0;
       log(`${isWin ? '✓ WIN' : '✗ LOSS'} Execution closed`, {
@@ -1649,7 +1659,7 @@ export const autoTradingRouter = router({
                 pnl: netPnl,
                 pnlPercent,
                 fees: totalFees,
-              });
+              }, { exchangeReportsBalance: true });
 
               log(`> Emergency closed execution`, {
                 executionId: execution.id,
@@ -1676,6 +1686,8 @@ export const autoTradingRouter = router({
               });
             }
           }
+
+          await syncAndBroadcastLiveWalletSnapshot({ db: ctx.db }, wallet, client);
         } catch (error) {
           const errorMsg = serializeError(error);
           result.errors.push(`Exchange operation failed: ${errorMsg}`);
