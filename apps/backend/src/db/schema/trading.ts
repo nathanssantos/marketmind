@@ -1,4 +1,5 @@
 import type { EntryOrderType, MarketType, PositionSide } from '@marketmind/types';
+import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -102,7 +103,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   trailingStopMode: varchar('trailing_stop_mode', { length: 10 }).$type<'local' | 'binance'>().default('local'),
   trailingStopEnabled: boolean('trailing_stop_enabled').default(true).notNull(),
   trailingActivationPercentLong: numeric('trailing_activation_percent_long', { precision: 5, scale: 4 }).default('0.9').notNull(),
-  trailingActivationPercentShort: numeric('trailing_activation_percent_short', { precision: 5, scale: 4 }).default('1.272').notNull(),
+  trailingActivationPercentShort: numeric('trailing_activation_percent_short', { precision: 5, scale: 4 }).default(String(TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort)).notNull(),
   trailingDistancePercentLong: numeric('trailing_distance_percent_long', { precision: 5, scale: 4 }).default('0.6').notNull(),
   trailingDistancePercentShort: numeric('trailing_distance_percent_short', { precision: 5, scale: 4 }).default('0.15').notNull(),
   useAdaptiveTrailing: boolean('use_adaptive_trailing').default(true).notNull(),

@@ -15,6 +15,7 @@ const ENTRY_PRICE = 50000;
 const STOP_FILL_PRICE = 49000;
 const QUANTITY = 0.1;
 const STORED_ENTRY_FEE = 2;
+const FEE_OF_AN_ADD = 1.5;
 const LOSS_AT_THE_STOP = -100;
 const PNL_DECIMALS = 8;
 
@@ -51,16 +52,28 @@ describe('resolveOrphanedExecutionExit', () => {
     exchange.getAllTradeFeesForPosition.mockReset();
   });
 
-  it('takes the exit price and both fees from the exchange fills of the execution', async () => {
+  it('takes the exit price and both fees from the exchange fills of an execution that stores no entry fee', async () => {
     exchangeFills({ entryFee: 2.1, exitFee: 1.96, exitPrice: STOP_FILL_PRICE });
 
-    const exit = await resolveOrphanedExecutionExit(client, executionWith());
+    const exit = await resolveOrphanedExecutionExit(client, executionWith({ entryFee: null }));
 
     expect(exit.exitPrice).toBe(STOP_FILL_PRICE);
     expect(exit.entryFee).toBe(2.1);
     expect(exit.exitFee).toBe(1.96);
     expect(exit.totalFees).toBeCloseTo(4.06, PNL_DECIMALS);
     expect(exit.pnl).toBeCloseTo(LOSS_AT_THE_STOP - 4.06, PNL_DECIMALS);
+  });
+
+  it('keeps the stored entry fee, which carries the fee of an add, over the fee of the first entry order', async () => {
+    const storedEntryFee = STORED_ENTRY_FEE + FEE_OF_AN_ADD;
+    exchangeFills({ entryFee: STORED_ENTRY_FEE, exitFee: 1.96, exitPrice: STOP_FILL_PRICE });
+
+    const exit = await resolveOrphanedExecutionExit(client, executionWith({ entryFee: String(storedEntryFee) }));
+
+    expect(exit.entryFee).toBe(storedEntryFee);
+    expect(exit.exitFee).toBe(1.96);
+    expect(exit.totalFees).toBeCloseTo(storedEntryFee + 1.96, PNL_DECIMALS);
+    expect(exit.pnl).toBeCloseTo(LOSS_AT_THE_STOP - storedEntryFee - 1.96, PNL_DECIMALS);
   });
 
   it('asks the exchange for the fills of this execution only: its symbol, side, opening time and order ids', async () => {

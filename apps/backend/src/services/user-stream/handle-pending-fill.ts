@@ -1,5 +1,4 @@
 import { and, eq } from 'drizzle-orm';
-import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
 import { getPosition } from '../binance-futures-client';
@@ -11,6 +10,8 @@ import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
 import { emitPositionOpenedToast } from './emit-position-toast';
 import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
+import { emitEntryProtectionFailures } from './entry-protection-alert';
+import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
 export async function handlePendingFill(
   ctx: UserStreamContext,
@@ -47,6 +48,16 @@ export async function handlePendingFill(
     await ctx.withPyramidLock(walletId, symbol, async () => {
       await ctx.mergeIntoExistingPosition(walletId, symbol, existingOpen.id, fillQty, fillPrice, pendingExecution.id, 'Pyramided via LIMIT order into existing position');
       await addFilledOrderFeeToEntryFee({ walletId, executionId: existingOpen.id, fee: filledOrderFee });
+    });
+    await applyTicketProtectionOfFilledAdd({
+      ctx,
+      walletId,
+      positionId: existingOpen.id,
+      userId: pendingExecution.userId,
+      symbol,
+      side: pendingExecution.side,
+      addOrderId: String(orderId),
+      addedQuantity: fillQty,
     });
     return;
   }
@@ -222,16 +233,7 @@ export async function handlePendingFill(
       source: 'LIMIT_FILL',
     });
 
-    for (const protectionFailure of protectionFailures) {
-      wsService.emitRiskAlert(walletId, {
-        type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
-        level: RISK_ALERT_LEVELS.CRITICAL,
-        positionId: pendingExecution.id,
-        symbol,
-        message: protectionFailure,
-        timestamp: Date.now(),
-      });
-    }
+    emitEntryProtectionFailures({ walletId, positionId: pendingExecution.id, symbol, failures: protectionFailures });
 
     // Patch the orders cache so the pending limit-order line on the chart
     // disappears the same render frame the position appears. Without this

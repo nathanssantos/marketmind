@@ -1,0 +1,1 @@
+ALTER TABLE "auto_trading_config" ALTER COLUMN "trailing_activation_percent_short" SET DEFAULT '0.9';

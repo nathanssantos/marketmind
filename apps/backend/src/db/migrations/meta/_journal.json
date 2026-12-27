@@ -22,6 +22,20 @@
       "when": 1798344309135,
       "tag": "0002_price_cache_key_width",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798347231666,
+      "tag": "0003_trailing_short_activation_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798347248988,
+      "tag": "0004_trailing_short_default_rows",
+      "breakpoints": true
     }
   ]
 }

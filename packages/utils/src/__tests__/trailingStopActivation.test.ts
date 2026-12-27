@@ -18,6 +18,8 @@ const SWING_LOW = 90;
 const SWING_HIGH = 100;
 const FIBONACCI_ACTIVATION_LEVEL = '1.5';
 const ENTRY_INSIDE_THE_SWING = 96;
+const SHORT_ENTRY_PRICE = 50_000;
+const SHORT_TARGET = 40_000;
 
 const projectionWithSwings: FibonacciProjectionData = {
   swingLow: { price: SWING_LOW, index: 0, timestamp: 0 },
@@ -112,9 +114,28 @@ describe('resolveTrailingActivationPrice', () => {
       expect(resolveTrailingActivationPrice({ execution: longOpenedByAutoTrading, symbolConfig, walletConfig })).toBe(118);
     });
 
-    it('uses 0.9 for a LONG and 0.8 for a SHORT when no config stores a level', () => {
+    it('uses 0.9 for a LONG and for a SHORT when no config stores a level', () => {
       expect(resolveTrailingActivationPrice({ execution: longOpenedByAutoTrading, symbolConfig: null, walletConfig: null })).toBe(118);
-      expect(resolveTrailingActivationPrice({ execution: shortOpenedByAutoTrading, symbolConfig: null, walletConfig: null })).toBe(84);
+      expect(resolveTrailingActivationPrice({ execution: shortOpenedByAutoTrading, symbolConfig: null, walletConfig: null })).toBe(82);
+    });
+
+    it('puts a SHORT on the default level before its take profit', () => {
+      const execution = { ...shortOpenedByAutoTrading, entryPrice: SHORT_ENTRY_PRICE, takeProfit: SHORT_TARGET };
+
+      const activationPrice = resolveTrailingActivationPrice({ execution, symbolConfig: null, walletConfig: null });
+
+      expect(activationPrice).toBe(41_000);
+      expect(activationPrice).toBeGreaterThan(SHORT_TARGET);
+    });
+
+    it('puts a SHORT on an explicit 1.272 level beyond its take profit', () => {
+      const execution = { ...shortOpenedByAutoTrading, entryPrice: SHORT_ENTRY_PRICE, takeProfit: SHORT_TARGET };
+      const walletOnOldFactoryLevel = { ...walletConfig, trailingActivationPercentShort: '1.272' };
+
+      const activationPrice = resolveTrailingActivationPrice({ execution, symbolConfig: null, walletConfig: walletOnOldFactoryLevel });
+
+      expect(activationPrice).toBe(37_280);
+      expect(activationPrice).toBeLessThan(SHORT_TARGET);
     });
   });
 

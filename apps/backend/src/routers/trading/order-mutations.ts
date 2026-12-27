@@ -17,6 +17,7 @@ import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/for
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 import { listLegsUnmetByProtectionInPlace, placeEntryProtection } from '../../services/trading/entry-protection';
+import { applyTicketProtectionToPositionAdd } from '../../services/trading/position-add-protection';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { withWriteLock } from '../../services/write-op-mutex';
@@ -531,6 +532,19 @@ export const orderMutationsRouter = router({
                 openedAt: new Date(),
                 leverage: futuresLeverage,
               });
+            }
+
+            if (existingSameSide && sameSideOpenBeforeSubmit && hasProtection) {
+              protectionErrors.push(...await applyTicketProtectionToPositionAdd({
+                wallet,
+                userId: ctx.user.id,
+                symbol: orderInput.symbol,
+                side: intendedSide,
+                addedQuantity: fillQty,
+                stopLoss: input.stopLoss,
+                takeProfit: input.takeProfit,
+                protectionMode: input.protectionMode,
+              }));
             }
 
             if (marketExecutionId) {
