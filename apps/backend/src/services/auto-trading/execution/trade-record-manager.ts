@@ -350,7 +350,7 @@ const handlePyramidMerge = async ({
 
     if (primaryExecution.stopLoss) {
       try {
-        const slResult = await updateStopLossOrder({ wallet, symbol: watcher.symbol, side: setup.direction, quantity: newTotalQty, triggerPrice: parseFloat(primaryExecution.stopLoss), marketType, currentAlgoId: linkedToPosition.stopLossAlgoId, currentOrderId: linkedToPosition.stopLossOrderId });
+        const slResult = await updateStopLossOrder({ wallet, symbol: watcher.symbol, side: setup.direction, quantity: newTotalQty, triggerPrice: parseFloat(primaryExecution.stopLoss), marketType, currentAlgoId: linkedToPosition.stopLossAlgoId, currentOrderId: linkedToPosition.stopLossOrderId, currentTriggerPrice: primaryExecution.stopLoss, executionId: primaryExecution.id });
         newSlAlgoId = slResult.isAlgoOrder ? (slResult.algoId ?? null) : null;
         newSlOrderId = !slResult.isAlgoOrder ? (slResult.orderId ?? null) : null;
         newSlIsAlgo = slResult.isAlgoOrder;
@@ -362,7 +362,7 @@ const handlePyramidMerge = async ({
 
     if (primaryExecution.takeProfit) {
       try {
-        const tpResult = await updateTakeProfitOrder({ wallet, symbol: watcher.symbol, side: setup.direction, quantity: newTotalQty, triggerPrice: parseFloat(primaryExecution.takeProfit), marketType, currentAlgoId: linkedToPosition.takeProfitAlgoId, currentOrderId: linkedToPosition.takeProfitOrderId });
+        const tpResult = await updateTakeProfitOrder({ wallet, symbol: watcher.symbol, side: setup.direction, quantity: newTotalQty, triggerPrice: parseFloat(primaryExecution.takeProfit), marketType, currentAlgoId: linkedToPosition.takeProfitAlgoId, currentOrderId: linkedToPosition.takeProfitOrderId, currentTriggerPrice: primaryExecution.takeProfit, executionId: primaryExecution.id });
         newTpAlgoId = tpResult.isAlgoOrder ? (tpResult.algoId ?? null) : null;
         newTpOrderId = !tpResult.isAlgoOrder ? (tpResult.orderId ?? null) : null;
         newTpIsAlgo = tpResult.isAlgoOrder;

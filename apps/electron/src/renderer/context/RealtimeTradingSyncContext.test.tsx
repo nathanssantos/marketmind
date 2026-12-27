@@ -1,13 +1,33 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import type { RiskAlertPayload } from '@marketmind/types';
+import type { RiskAlertPayload, StreamReconnectedPayload } from '@marketmind/types';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { socketHandlers } = vi.hoisted(() => ({
-  socketHandlers: new Map<string, Set<(payload: unknown) => void>>(),
-}));
+const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
+  const invalidated: string[] = [];
+  const recordingUtilsAt = (path: string[]): unknown =>
+    new Proxy(() => undefined, {
+      get: (_target, key) => {
+        if (typeof key !== 'string' || key === 'then') return undefined;
+        if (key === 'invalidate') {
+          return () => {
+            invalidated.push(path.join('.'));
+            return Promise.resolve();
+          };
+        }
+        return recordingUtilsAt([...path, key]);
+      },
+    });
+  return {
+    socketHandlers: new Map<string, Set<(payload: unknown) => void>>(),
+    invalidatedQueries: invalidated,
+    queryUtils: recordingUtilsAt([]),
+  };
+});
+
+vi.unmock('react-i18next');
 
 vi.mock('../services/socketBus', () => ({
   socketBus: {
@@ -27,7 +47,7 @@ vi.mock('../services/socketBus', () => ({
 
 vi.mock('../utils/trpc', () => ({
   trpc: {
-    useUtils: () => ({}),
+    useUtils: () => queryUtils,
     trading: {
       getTradeExecutions: { useQuery: () => ({ data: [] }) },
       getOrders: { useQuery: () => ({ data: [] }) },
@@ -36,14 +56,30 @@ vi.mock('../utils/trpc', () => ({
 }));
 
 import { ToastShelf } from '../components/Toast/ToastShelf';
+import '../i18n';
+import { SLEEP_CHECK_INTERVAL_MS } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 import { RealtimeTradingSyncProvider } from './RealtimeTradingSyncContext';
 
 const WALLET_ID = 'wallet-1';
-const PROTECTION_FAILED_TITLE = 'trading.order.protectionFailed';
+const PROTECTION_FAILED_TITLE = 'Protection order not placed';
 const STOP_LOSS_FAILURE = 'Stop loss was not placed: [-2019] Margin is insufficient.';
 const TAKE_PROFIT_FAILURE = 'Take profit was not placed: Order would immediately trigger.';
 const MUTED_ALERT_MESSAGE = 'Position BTCUSDT LONG has NO stop loss protection. Add SL manually!';
+const HOT_REFETCH_DELAY_MS = 200;
+const DROP_THAT_SHOWS_THE_TOAST_MS = 45_000;
+const LONGEST_DROP_WITHOUT_A_TOAST_MS = 30_000;
+const FUTURE_THAT_STILL_OVERLAPS_THE_SLEEP_MS = 20_000;
+const ONE_HOUR_MS = 3_600_000;
+const NIGHT_MS = 28_800_000;
+const LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS = 60_000;
+const NIGHT_LONG_GAP_TOAST = expect.objectContaining({ description: 'The connection to Binance dropped for 28800 seconds. The data has been updated.' });
+const GAP_TOAST = expect.objectContaining({
+  type: 'info',
+  title: 'Connection to Binance restored',
+  description: 'The connection to Binance dropped for 45 seconds. The data has been updated.',
+});
+const TRADING_QUERIES_REFETCHED = ['trading.getPositions', 'trading.getTradeExecutions', 'trading.getOrders', 'wallet.list'];
 
 const entryProtectionFailedAlert = (message: string): RiskAlertPayload => ({
   type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
@@ -66,9 +102,26 @@ const renderRealtimeSync = (): void => {
   );
 };
 
+const receivePositionClosed = (): void => {
+  act(() => {
+    for (const handler of socketHandlers.get('position:closed') ?? []) {
+      handler({ positionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', exitReason: 'MANUAL', pnl: 0, pnlPercent: 0 });
+    }
+  });
+};
+
 const receiveRiskAlert = (alert: RiskAlertPayload): void => {
   act(() => {
     for (const handler of socketHandlers.get('risk:alert') ?? []) handler(alert);
+  });
+};
+
+const receiveStreamReconnected = (payload: StreamReconnectedPayload): void => {
+  act(() => {
+    for (const handler of socketHandlers.get('stream:reconnected') ?? []) handler(payload);
+  });
+  act(() => {
+    vi.advanceTimersByTime(HOT_REFETCH_DELAY_MS);
   });
 };
 
@@ -123,5 +176,190 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     expect(await screen.findByText(STOP_LOSS_FAILURE)).toBeInTheDocument();
     expect(screen.queryByText(MUTED_ALERT_MESSAGE)).not.toBeInTheDocument();
     expect(toaster.getVisibleToasts()).toHaveLength(1);
+  });
+});
+
+describe('RealtimeTradingSyncProvider — a position that closes', () => {
+  beforeEach(() => {
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    socketHandlers.clear();
+  });
+
+  it('refetches the symbol trailing config, whose clicked price ends with the position', async () => {
+    renderRealtimeSync();
+
+    receivePositionClosed();
+
+    await waitFor(() => expect(invalidatedQueries).toContain('trading.getSymbolTrailingConfig'));
+  });
+});
+
+describe('RealtimeTradingSyncProvider — user stream reconnects', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    act(() => {
+      toaster.remove();
+    });
+    socketHandlers.clear();
+    vi.useRealTimers();
+  });
+
+  const awakeFor = (durationMs: number): void => {
+    act(() => {
+      vi.advanceTimersByTime(durationMs);
+    });
+  };
+
+  const sleepFor = (durationMs: number): void => {
+    vi.setSystemTime(Date.now() + durationMs);
+  };
+
+  const reconnectAfterDownSince = (from: number, backendClockAheadMs = 0): void =>
+    receiveStreamReconnected({
+      source: 'user',
+      reason: 'reconnected',
+      down: { from: from + backendClockAheadMs, to: Date.now() + backendClockAheadMs },
+    });
+
+  it('refetches the trading data and tells how long the connection was down with the computer awake', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it('refetches the trading data without a toast after a short drop', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    awakeFor(LONGEST_DROP_WITHOUT_A_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([]);
+  });
+
+  it('refetches the trading data without a toast when a quiet stream gets a message and never went down', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'recovered_message' });
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([]);
+  });
+
+  it.each([
+    ['before the first check after waking', 0],
+    ['after the first check after waking', SLEEP_CHECK_INTERVAL_MS],
+  ])('shows no toast when the computer slept through the drop and the news arrives %s', (_when, awakeAfterwardsMs) => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    sleepFor(NIGHT_MS);
+    awakeFor(awakeAfterwardsMs);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([]);
+  });
+
+  it('counts only the time awake when a long drop also contains a sleep', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+    sleepFor(NIGHT_MS);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it('still shows a drop that began after the computer woke up', () => {
+    renderRealtimeSync();
+    sleepFor(NIGHT_MS);
+    awakeFor(SLEEP_CHECK_INTERVAL_MS);
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it.each([
+    ['ahead', ONE_HOUR_MS],
+    ['behind', -ONE_HOUR_MS],
+  ])('shows the whole drop, whatever the sleep, when the clock of the backend is far %s', (_direction, backendClockAheadMs) => {
+    renderRealtimeSync();
+    sleepFor(NIGHT_MS);
+    awakeFor(SLEEP_CHECK_INTERVAL_MS);
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt, backendClockAheadMs);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it.each([
+    ['nothing while the sync after the reconnect takes up to a minute', LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS, []],
+    ['the whole drop when that sync takes longer', LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS + 1, [NIGHT_LONG_GAP_TOAST]],
+  ])('after a drop slept through, shows %s', (_outcome, syncMs, toasts) => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    sleepFor(NIGHT_MS);
+    const reconnectedAt = Date.now();
+    awakeFor(syncMs);
+
+    receiveStreamReconnected({ source: 'user', reason: 'reconnected', down: { from: lostAt, to: reconnectedAt } });
+
+    expect(toaster.getVisibleToasts()).toEqual(toasts);
+  });
+
+  it('shows a drop reported in the future even when the computer slept until now', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now() + NIGHT_MS - DROP_THAT_SHOWS_THE_TOAST_MS;
+    sleepFor(NIGHT_MS);
+
+    reconnectAfterDownSince(lostAt, FUTURE_THAT_STILL_OVERLAPS_THE_SLEEP_MS);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it('refetches twice and shows one toast when a quiet stream hears that its session expired and then reconnects', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'recovered_message' });
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    invalidatedQueries.length = 0;
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+    receiveStreamReconnected({ source: 'user', reason: 'listenkey_expired', down: { from: lostAt, to: Date.now() } });
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ description: 'The Binance session expired and was renewed. The data has been updated.' }),
+    ]);
+  });
+
+  it('still tells when the session with the exchange expired', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'listenkey_expired' });
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ description: 'The Binance session expired and was renewed. The data has been updated.' }),
+    ]);
   });
 });

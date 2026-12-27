@@ -19,6 +19,8 @@ const symbolOwnConfig: SymbolTrailingConfig = {
   trailingActivationPercentShort: null,
   trailingActivationModeLong: null,
   trailingActivationModeShort: null,
+  trailingActivationPriceLong: null,
+  trailingActivationPriceShort: null,
   manualTrailingActivatedLong: false,
   manualTrailingActivatedShort: false,
 };
@@ -85,10 +87,27 @@ describe('resolveTrailingStopLines', () => {
       expect(line).toEqual({ side: 'SHORT', entryPrice: 100, activationPrice: 82 });
     });
 
-    it('draws no line for a position without a take profit', () => {
+    it('gives a line without a level to each side whose position has no take profit', () => {
       const executions = [{ ...longOpenedByHand, takeProfit: null }, { ...shortOpenedByHand, takeProfit: null }];
 
-      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([]);
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: null },
+        { side: 'SHORT', entryPrice: 100, activationPrice: null },
+      ]);
+    });
+
+    it('gives no line without a level to a side that has a level from another entry', () => {
+      const executions = [{ ...longOpenedByHand, takeProfit: null }, { ...longOpenedByHand, id: 'long-2' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+      ]);
+    });
+
+    it('gives no line without a level while the wallet config is still loading', () => {
+      const executions = [{ ...longOpenedByHand, takeProfit: null }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig: undefined })).toEqual([]);
     });
 
     it('moves the line with the take profit', () => {
@@ -131,10 +150,29 @@ describe('resolveTrailingStopLines', () => {
       ]);
     });
 
-    it('draws no line once the symbol was activated by hand', () => {
+    it('draws one line at the clicked price for two entries opened at different prices', () => {
+      const symbolConfig = { ...manualLong, trailingActivationPriceLong: '118.5' };
+      const executions = [longOpenedByHand, { ...longOpenedByHand, id: 'long-2', entryPrice: '110' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118.5 },
+      ]);
+    });
+
+    it('keeps the line at the activation price after trailing started', () => {
       const symbolConfig = { ...manualLong, manualTrailingActivatedLong: true };
 
-      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig, walletConfig })).toEqual([]);
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 125 },
+      ]);
+    });
+
+    it('gives a line without a level when trailing was switched on at once and no level is stored', () => {
+      const symbolConfig = { ...manualLong, trailingActivationPercentLong: null, manualTrailingActivatedLong: true };
+
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: null },
+      ]);
     });
   });
 

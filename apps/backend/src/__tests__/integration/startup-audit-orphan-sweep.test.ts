@@ -219,6 +219,22 @@ describe('startup audit of a wallet that cancels orphan orders', () => {
     expect(algoOrderIdsOnExchange()).toEqual([ticketAlgoId]);
   });
 
+  it.each([
+    { origin: 'was placed by hand on the exchange', clientAlgoId: 'web_a1B2c3D4e5F6' },
+    { origin: 'has a client id the exchange does not report', clientAlgoId: '' },
+  ])('reports an algo order without an execution that $origin and leaves it on the exchange, next to one of the app that it takes off', async ({ clientAlgoId }) => {
+    const { user, wallet } = await createWalletThatCancelsOrphans();
+    const { stopLossAlgoId } = await createOpenPositionWithLinkedStop(user.id, wallet.id);
+    placeReduceOnlyStopOnExchange('47000');
+    const foreignOrder = algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: '46000', quantity: ORDER_QUANTITY, reduceOnly: true, clientAlgoId });
+
+    const [summary] = await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+    expect(algoOrderIdsOnExchange()).toEqual([stopLossAlgoId, foreignOrder.algoId]);
+    expect(summary?.warnings).toEqual([expect.stringContaining(foreignOrder.algoId)]);
+    expect(summary?.fixed).toBe(1);
+  });
+
   it('still takes off the exchange an algo order that no execution refers to', async () => {
     const { user, wallet } = await createWalletThatCancelsOrphans();
     const { stopLossAlgoId } = await createOpenPositionWithLinkedStop(user.id, wallet.id);

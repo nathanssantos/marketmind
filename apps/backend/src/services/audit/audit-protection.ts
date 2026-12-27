@@ -4,9 +4,14 @@ import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { logger } from '../logger';
 import { collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
+import { readProtectionDisappearance } from '../order-sync-vanished-protection';
+import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { AuditContext } from './audit-types';
 import { findProtectionOrders } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
+
+const canClearLinkWithoutNotice = async (client: AuditContext['client'], algoId: string): Promise<boolean> =>
+  (await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: false })) === 'WHILE_THE_APP_WAS_OPEN';
 
 export async function auditProtection(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrderIds, openOrderIds, openAlgoOrders, linkedAlgoIds } = ctx;
@@ -22,7 +27,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       takeProfitOrderId?: null;
     } = {};
 
-    if (dbExec.stopLossAlgoId && !openAlgoOrderIds.has(dbExec.stopLossAlgoId)) {
+    if (dbExec.stopLossAlgoId && !openAlgoOrderIds.has(dbExec.stopLossAlgoId) && (await canClearLinkWithoutNotice(client, dbExec.stopLossAlgoId))) {
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, algoId: dbExec.stopLossAlgoId },
         '[startup-audit] Cleared stale SL algo ID'
@@ -32,7 +37,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       hasStaleIds = true;
     }
 
-    if (dbExec.takeProfitAlgoId && !openAlgoOrderIds.has(dbExec.takeProfitAlgoId)) {
+    if (dbExec.takeProfitAlgoId && !openAlgoOrderIds.has(dbExec.takeProfitAlgoId) && (await canClearLinkWithoutNotice(client, dbExec.takeProfitAlgoId))) {
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, algoId: dbExec.takeProfitAlgoId },
         '[startup-audit] Cleared stale TP algo ID'
@@ -96,7 +101,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
   );
 
   for (const dbExec of executionsWithNoProtection) {
-    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol: dbExec.symbol, positionSide: dbExec.side, openAlgoOrders: algoOrdersOpenToLinking });
+    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol: dbExec.symbol, positionSide: dbExec.side, openAlgoOrders: algoOrdersOpenToLinking, execution: dbExec });
     const slToLink = slAlgoId && openAlgoOrderIds.has(slAlgoId) && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
     const tpToLink = tpAlgoId && openAlgoOrderIds.has(tpAlgoId) && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
 
@@ -143,6 +148,12 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
     for (const algoOrder of openAlgoOrders) {
       if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders)) continue;
       if (!openSymbols.has(algoOrder.symbol)) continue;
+
+      if (!isFuturesClientOrderIdIssuedByTheApp(algoOrder.clientAlgoId)) {
+        summary.warnings.push(`Orphan algo ${algoOrder.algoId} for ${algoOrder.symbol} was not placed by the app and was left on the exchange`);
+        logger.warn({ walletId: wallet.id, algoId: algoOrder.algoId, symbol: algoOrder.symbol }, '[startup-audit] Orphan algo order not placed by the app left on the exchange');
+        continue;
+      }
 
       logger.info(
         { walletId: wallet.id, symbol: algoOrder.symbol, algoId: algoOrder.algoId, type: algoOrder.type, triggerPrice: algoOrder.triggerPrice },

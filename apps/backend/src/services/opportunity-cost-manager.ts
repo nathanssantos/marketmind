@@ -427,6 +427,8 @@ export class OpportunityCostManagerService {
         marketType: 'FUTURES',
         currentAlgoId: execution.stopLossAlgoId,
         currentOrderId: execution.stopLossOrderId,
+        currentTriggerPrice: execution.stopLoss,
+        executionId: execution.id,
       });
       this.executionsAlertedForRefusedStop.delete(execution.id);
       return movedStop;
@@ -457,6 +459,10 @@ export class OpportunityCostManagerService {
       positionId: execution.id,
       symbol: execution.symbol,
       message: `Stop loss was not moved to ${stop.to} and stays at ${stop.from}: ${refusal}`,
+      translation: {
+        key: 'stopNotMoved',
+        params: { symbol: execution.symbol, from: String(stop.from), to: String(stop.to), reason: refusal },
+      },
       timestamp: Date.now(),
     });
   }

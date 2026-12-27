@@ -9,9 +9,21 @@ import {
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
+import { placementColumnsAfter, withPlacementsInForce } from '../../services/trailing-stop-placement';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
-import { internalServerError } from '../../utils/trpc-errors';
+import { badRequest, internalServerError } from '../../utils/trpc-errors';
+import { intervalSchema } from '../kline/shared';
+
+const PRICE_DECIMALS_STORED = 8;
+
+const staysPositiveWhenStored = (price: string): boolean =>
+  Number.isFinite(Number(price)) && Number(Number(price).toFixed(PRICE_DECIMALS_STORED)) > 0;
+
+const refuseActivationPriceThatCannotBeStored = (price: string | null | undefined): void => {
+  if (typeof price !== 'string' || staysPositiveWhenStored(price)) return;
+  throw badRequest(`The trailing activation price must be positive with up to ${PRICE_DECIMALS_STORED} decimals, received "${price}"`);
+};
 
 const STOCK_SYMBOL_FILTERS = { minNotional: 1, minQty: 1, stepSize: 1, tickSize: 0.01 } as const;
 
@@ -111,7 +123,7 @@ export const marketDataRouter = router({
         ),
       });
 
-      return override ?? null;
+      return override ? withPlacementsInForce(override) : null;
     }),
 
   updateSymbolTrailingConfig: protectedProcedure
@@ -123,6 +135,8 @@ export const marketDataRouter = router({
         trailingStopEnabled: z.boolean().nullable().optional(),
         trailingActivationPercentLong: z.string().nullable().optional(),
         trailingActivationPercentShort: z.string().nullable().optional(),
+        trailingActivationPriceLong: z.string().nullable().optional(),
+        trailingActivationPriceShort: z.string().nullable().optional(),
         trailingDistancePercentLong: z.string().nullable().optional(),
         trailingDistancePercentShort: z.string().nullable().optional(),
         useAdaptiveTrailing: z.boolean().nullable().optional(),
@@ -133,13 +147,15 @@ export const marketDataRouter = router({
         trailingActivationModeShort: z.enum(['auto', 'manual']).nullable().optional(),
         manualTrailingActivatedLong: z.boolean().nullable().optional(),
         manualTrailingActivatedShort: z.boolean().nullable().optional(),
-        indicatorInterval: z.string().nullable().optional(),
+        indicatorInterval: intervalSchema.nullable().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
       await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
       const { walletId, symbol, ...fields } = input;
+      refuseActivationPriceThatCannotBeStored(fields.trailingActivationPriceLong);
+      refuseActivationPriceThatCannotBeStored(fields.trailingActivationPriceShort);
 
       const existing = await ctx.db.query.symbolTrailingStopOverrides.findFirst({
         where: and(
@@ -151,7 +167,7 @@ export const marketDataRouter = router({
       if (existing) {
         const [updated] = await ctx.db
           .update(symbolTrailingStopOverrides)
-          .set({ ...fields, updatedAt: new Date() })
+          .set({ ...fields, ...placementColumnsAfter(await withPlacementsInForce(existing), fields), updatedAt: new Date() })
           .where(eq(symbolTrailingStopOverrides.id, existing.id))
           .returning();
         return updated!;
@@ -164,19 +180,14 @@ export const marketDataRouter = router({
           symbol,
           useIndividualConfig: fields.useIndividualConfig ?? false,
           trailingStopEnabled: fields.trailingStopEnabled ?? null,
-          trailingActivationPercentLong: fields.trailingActivationPercentLong ?? null,
-          trailingActivationPercentShort: fields.trailingActivationPercentShort ?? null,
           trailingDistancePercentLong: fields.trailingDistancePercentLong ?? null,
           trailingDistancePercentShort: fields.trailingDistancePercentShort ?? null,
           useAdaptiveTrailing: fields.useAdaptiveTrailing ?? null,
           useProfitLockDistance: fields.useProfitLockDistance ?? null,
           trailingDistanceMode: fields.trailingDistanceMode ?? null,
           trailingStopOffsetPercent: fields.trailingStopOffsetPercent ?? null,
-          trailingActivationModeLong: fields.trailingActivationModeLong ?? null,
-          trailingActivationModeShort: fields.trailingActivationModeShort ?? null,
-          manualTrailingActivatedLong: fields.manualTrailingActivatedLong ?? null,
-          manualTrailingActivatedShort: fields.manualTrailingActivatedShort ?? null,
           indicatorInterval: fields.indicatorInterval ?? null,
+          ...placementColumnsAfter(null, fields),
         })
         .returning();
       return created!;

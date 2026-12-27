@@ -1,15 +1,16 @@
 import type { PositionSide } from '@marketmind/types';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { logger } from '../logger';
 import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
+import { findEntriesExplainingPosition } from '../position-sync-pending-entries';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId, findProtectionOrders } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
 
 export async function auditPositions(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, dbOpenExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
+  const { wallet, dryRun, summary, dbOpenExecutions, dbPendingExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
 
   for (const dbExec of dbOpenExecutions) {
     const exchangePos = exchangePositionsBySymbol.get(dbExec.symbol);
@@ -24,7 +25,7 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
       const exitReason = exitPrice > 0 ? 'AUDIT_SYNC' : 'SYNC_INCOMPLETE';
 
       if (!dryRun) {
-        await db
+        const [closedNow] = await db
           .update(tradeExecutions)
           .set({
             status: 'closed',
@@ -43,7 +44,16 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
             closedAt: new Date(),
             updatedAt: new Date(),
           })
-          .where(eq(tradeExecutions.id, dbExec.id));
+          .where(and(eq(tradeExecutions.id, dbExec.id), eq(tradeExecutions.status, 'open')))
+          .returning({ id: tradeExecutions.id });
+
+        if (!closedNow) {
+          logger.info(
+            { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
+            '[startup-audit] Orphaned execution was closed by another path meanwhile — left as it is'
+          );
+          continue;
+        }
       }
 
       logger.info(
@@ -63,6 +73,16 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
     const positionAmt = parseFloat(String(position.positionAmt));
     const entryPrice = parseFloat(String(position.entryPrice));
     const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
+    const pendingEntries = dbPendingExecutions.filter((entry) => entry.symbol === symbol && entry.side === side);
+    const explainingEntries = await findEntriesExplainingPosition({ client: ctx.client, symbol, pendingEntries });
+    if (explainingEntries.length > 0) {
+      logger.info(
+        { walletId: wallet.id, symbol, side, explainingEntries },
+        '[startup-audit] Position on the exchange is explained by a pending entry — left for position sync'
+      );
+      continue;
+    }
+
     const executionId = generateExecutionId();
 
     const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol, positionSide: side, openAlgoOrders: algoOrdersOpenToLinking });
