@@ -8,6 +8,13 @@ import { getOpenOrders as getBinanceOpenOrders } from './binance-futures-orders'
 import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange } from './execution-manager';
 import { logger, serializeError } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
+import {
+  isConditionalOrderType,
+  openPendingEntryOfFilledAlgoOrder,
+  readConditionalOrderOnExchange,
+  storeFillDetailsOfFilledAlgoOrder,
+  type AlgoOrderOnExchange,
+} from './order-sync-conditional-orders';
 import { collectPendingEntryOrderIds, protectionPriceMatchesExchange } from './order-sync-matching';
 import { cancelProtectionOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
@@ -536,7 +543,7 @@ export class OrderSyncService {
     ]);
 
     const dbActiveOrders = await db
-      .select({ orderId: orders.orderId, symbol: orders.symbol })
+      .select({ orderId: orders.orderId, symbol: orders.symbol, type: orders.type })
       .from(orders)
       .where(
         and(
@@ -571,8 +578,13 @@ export class OrderSyncService {
       let realStatus: 'FILLED' | 'CANCELED' | 'EXPIRED' | 'STILL_LIVE' = 'EXPIRED';
       let avgPrice = '0';
       let executedQty = '0';
+      let filledAlgoOrder: AlgoOrderOnExchange | undefined;
       try {
-        const order = await guardBinanceCall(() => client.getOrder({ symbol: row.symbol, orderId: Number(row.orderId) }));
+        const conditionalOrder = isConditionalOrderType(row.type)
+          ? await readConditionalOrderOnExchange({ client, walletId, row })
+          : null;
+        const order = conditionalOrder ?? await guardBinanceCall(() => client.getOrder({ symbol: row.symbol, orderId: Number(row.orderId) }));
+        filledAlgoOrder = conditionalOrder?.filledAlgoOrder;
         const binanceStatus = String(order.status ?? '').toUpperCase();
         if (binanceStatus === 'FILLED') {
           realStatus = 'FILLED';
@@ -644,6 +656,12 @@ export class OrderSyncService {
 
       if (realStatus === 'STILL_LIVE') continue;
 
+      if (filledAlgoOrder && !(await openPendingEntryOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty }))) {
+        filled--;
+        skippedStillLive++;
+        continue;
+      }
+
       const updateValues: { status: string; updateTime: number; avgPrice?: string; executedQty?: string } = {
         status: realStatus,
         updateTime: Date.now(),
@@ -713,6 +731,9 @@ export class OrderSyncService {
           });
         }
       }
+
+      if (filledAlgoOrder) await storeFillDetailsOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty });
+
       fixed++;
     }
 
