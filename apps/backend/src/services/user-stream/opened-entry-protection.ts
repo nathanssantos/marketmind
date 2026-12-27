@@ -1,9 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
-import { orders, tradeExecutions } from '../../db/schema';
+import { orders, tradeExecutions, type Wallet } from '../../db/schema';
 import { placeEntryProtection, type EntryProtectionResult, type ProtectionLevels } from '../trading/entry-protection';
 import { logger } from '../logger';
+import { cancelProtectionOrder } from '../protection-orders';
 import { emitEntryProtectionFailures } from './entry-protection-alert';
+import { runEntryPlacement } from './entry-placement';
 import type { UserStreamContext } from './types';
 
 type OpenedExecution = typeof tradeExecutions.$inferSelect;
@@ -35,16 +37,48 @@ const independentLevelsToPlace = (entryOrder: EntryOrderProtection | undefined):
 
 const hasLevels = (levels: ProtectionLevels): boolean => !!levels.stopLoss || !!levels.takeProfit;
 
-const orderIdsPlacedBy = (attached: EntryProtectionResult): Partial<OpenedExecution> => ({
-  ...(attached.stopLossAlgoId ?? attached.stopLossOrderId
-    ? { stopLossAlgoId: attached.stopLossAlgoId, stopLossOrderId: attached.stopLossOrderId, stopLossIsAlgo: attached.stopLossIsAlgo }
-    : {}),
-  ...(attached.takeProfitAlgoId ?? attached.takeProfitOrderId
-    ? { takeProfitAlgoId: attached.takeProfitAlgoId, takeProfitOrderId: attached.takeProfitOrderId, takeProfitIsAlgo: attached.takeProfitIsAlgo }
-    : {}),
-});
+type PlacedLegOrder = { algoId: string | null; orderId: string | null; isAlgo: boolean };
 
-export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectionRequest): Promise<void> => {
+const isPlaced = ({ algoId, orderId }: PlacedLegOrder): boolean => !!(algoId ?? orderId);
+
+const linkStopLoss = (executionId: string, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
+  db
+    .update(tradeExecutions)
+    .set({ stopLossAlgoId: algoId, stopLossOrderId: orderId, stopLossIsAlgo: isAlgo, updatedAt: new Date() })
+    .where(and(eq(tradeExecutions.id, executionId), isNull(tradeExecutions.stopLossAlgoId), isNull(tradeExecutions.stopLossOrderId)))
+    .returning({ id: tradeExecutions.id });
+
+const linkTakeProfit = (executionId: string, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
+  db
+    .update(tradeExecutions)
+    .set({ takeProfitAlgoId: algoId, takeProfitOrderId: orderId, takeProfitIsAlgo: isAlgo, updatedAt: new Date() })
+    .where(and(eq(tradeExecutions.id, executionId), isNull(tradeExecutions.takeProfitAlgoId), isNull(tradeExecutions.takeProfitOrderId)))
+    .returning({ id: tradeExecutions.id });
+
+const isStillLinked = async (executionId: string, { algoId, orderId }: PlacedLegOrder): Promise<boolean> => {
+  const [execution] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)).limit(1);
+  if (!execution) return false;
+  return algoId
+    ? [execution.stopLossAlgoId, execution.takeProfitAlgoId].includes(algoId)
+    : [execution.stopLossOrderId, execution.takeProfitOrderId].includes(orderId);
+};
+
+const linkPlacedOrders = async (wallet: Wallet, execution: OpenedExecution, attached: EntryProtectionResult): Promise<void> => {
+  const { id: executionId, symbol } = execution;
+  const placements = [
+    { link: linkStopLoss, order: { algoId: attached.stopLossAlgoId, orderId: attached.stopLossOrderId, isAlgo: attached.stopLossIsAlgo } },
+    { link: linkTakeProfit, order: { algoId: attached.takeProfitAlgoId, orderId: attached.takeProfitOrderId, isAlgo: attached.takeProfitIsAlgo } },
+  ];
+  for (const { link, order } of placements) {
+    if (!isPlaced(order)) continue;
+    const linked = await link(executionId, order);
+    if (linked.length > 0 || await isStillLinked(executionId, order)) continue;
+    logger.warn({ executionId, symbol, ...order }, '[FuturesUserStream] Entry protection finished after another order took its place, cancelling the late one');
+    await cancelProtectionOrder({ wallet, symbol, marketType: 'FUTURES', algoId: order.algoId, orderId: order.orderId });
+  }
+};
+
+const placeLevelsOfOpenedEntry = async (request: OpenedEntryProtectionRequest): Promise<void> => {
   const { ctx, walletId, executionId, entryOrderId, entryQuantity } = request;
 
   const [execution] = await db
@@ -82,13 +116,7 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
   const attached = await placeEntryProtection({ ...position, ...attachedLevels, protectionMode: 'OCO' });
   const independent = await placeEntryProtection({ ...position, ...independentLevels, protectionMode: 'INDEPENDENT' });
 
-  const placedOrderIds = orderIdsPlacedBy(attached);
-  if (Object.keys(placedOrderIds).length > 0) {
-    await db
-      .update(tradeExecutions)
-      .set({ ...placedOrderIds, updatedAt: new Date() })
-      .where(eq(tradeExecutions.id, executionId));
-  }
+  await linkPlacedOrders(wallet, execution, attached);
 
   emitEntryProtectionFailures({
     walletId,
@@ -97,3 +125,6 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
     failures: [...attached.errors, ...independent.errors],
   });
 };
+
+export const placeProtectionOfOpenedEntry = (request: OpenedEntryProtectionRequest): Promise<void> =>
+  runEntryPlacement(request.executionId, () => placeLevelsOfOpenedEntry(request));

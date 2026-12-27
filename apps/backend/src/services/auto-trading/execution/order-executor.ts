@@ -9,6 +9,7 @@ import {
 } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { isWalletActive } from '../../database/walletQueries';
+import { claimAutomaticEntry } from '../../trading/automatic-entry-claims';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { type FilterValidatorDeps, FilterValidator } from '../validation/filter-validator';
@@ -27,6 +28,8 @@ import {
 import { createAndExecuteTrade } from './trade-record-manager';
 import { executeLiveOrder } from './live-order-executor';
 import { executePaperOrder } from './paper-order-executor';
+
+const SYMBOL_CLOSED_TO_ENTRIES = 'Another automatic entry on the symbol is not settled';
 
 export interface OrderExecutorDeps extends FilterValidatorDeps {
   getCachedConfig: (walletId: string, userId?: string) => Promise<typeof autoTradingConfig.$inferSelect | null>;
@@ -206,6 +209,8 @@ export class OrderExecutor {
     const rrValidation = validateRiskReward(setup, effectiveTakeProfit, tpCalculationMode, config, logBuffer);
     if (!rrValidation.valid) return;
 
+    let releaseEntry: (() => void) | null = null;
+
     try {
       if (!config?.isEnabled) {
         logBuffer.warn('!', 'Auto-trading disabled during execution');
@@ -229,6 +234,14 @@ export class OrderExecutor {
       }
 
       const isLiveExecution = wallet.walletType === 'live' || wallet.walletType === 'testnet';
+      if (isLiveExecution) {
+        releaseEntry = claimAutomaticEntry(watcher);
+        if (!releaseEntry) {
+          logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: SYMBOL_CLOSED_TO_ENTRIES });
+          logBuffer.completeSetupValidation('blocked', SYMBOL_CLOSED_TO_ENTRIES);
+          return;
+        }
+      }
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
 
       const checks = await validateExecutionChecks(
@@ -274,6 +287,8 @@ export class OrderExecutor {
         error: serializeError(error),
       });
       logBuffer.completeSetupValidation('failed', 'Execution error');
+    } finally {
+      releaseEntry?.();
     }
   }
 }

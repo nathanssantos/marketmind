@@ -14,6 +14,7 @@ const mockDbInsert = vi.fn().mockReturnValue({
 
 vi.mock('../../../db', () => ({
   db: {
+    select: () => ({ from: () => ({ where: async () => [] }) }),
     update: (...args: unknown[]) => mockDbUpdate(...args),
     insert: (...args: unknown[]) => mockDbInsert(...args),
   },
@@ -232,7 +233,7 @@ describe('handleExitFill', () => {
       ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
     );
 
-    expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'tp-algo-1');
+    await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'tp-algo-1'));
   });
 
   it('should cancel opposite SL order when TP fills', async () => {
@@ -248,7 +249,7 @@ describe('handleExitFill', () => {
       ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '52000', '52000', '0.1', '0.5', false, true, false, false, onlyFillOf('0.1')
     );
 
-    expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'sl-algo-1');
+    await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(expect.anything(), 'sl-algo-1'));
   });
 
   it('cancels the protection order still stored on the row when the fill comes from an algo trigger', async () => {
@@ -261,7 +262,7 @@ describe('handleExitFill', () => {
       ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', false, false, true, false, onlyFillOf('0.1')
     );
 
-    expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['tp-algo-1']);
+    await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['tp-algo-1']));
   });
 
   it('cancels nothing on a partial close', async () => {
@@ -433,8 +434,8 @@ describe('handleExitFill', () => {
       ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '49000', '49000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
     );
 
-    expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['sl-algo-1', 'tp-algo-1']);
     expect(mockEmitPositionClosed).toHaveBeenCalled();
+    await vi.waitFor(() => expect(mockCancelFuturesAlgoOrder.mock.calls.map((call) => call[1])).toEqual(['sl-algo-1', 'tp-algo-1']));
   });
 
   it('retries the cancel of a stored protection order after a transient error', async () => {

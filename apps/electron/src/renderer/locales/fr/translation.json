@@ -1274,7 +1274,7 @@
       "backfillHistory": "Recharger l'historique",
       "runFullAudit": "Lancer l'audit complet de Binance",
       "auditDone": "Audit terminé : {{inserted}} nouveaux événements de revenu, {{fixed}} lignes corrigées",
-      "auditFailed": "Échec de l'audit — consultez les journaux",
+      "auditFailed": "Échec de l'audit",
       "delete": "Supprimer le Portefeuille",
       "performanceTitle": "Performances - {{name}}",
       "currentBalance": "Solde Actuel",
@@ -1319,6 +1319,7 @@
       "deleteRefusedDescription": "Il a des positions ouvertes ou des ordres en attente. Fermez les positions et annulez les ordres d'abord.",
       "deleteFailed": "Échec de la suppression du portefeuille",
       "syncFailed": "Échec de la synchronisation du solde",
+      "syncTransfersFailed": "Échec de la synchronisation des transferts",
       "backfillFailed": "Échec du rechargement de l'historique"
     },
     "ticket": {
@@ -3068,6 +3069,10 @@
     "urgency": "Urgency"
   },
   "notices": {
+    "entryNotSaved": {
+      "title": "Entrée automatique non enregistrée",
+      "message": "{{symbol}} : une entrée automatique de {{quantity}} a été exécutée sur l'exchange, mais l'application n'a pas pu l'enregistrer. Vérifiez la position et son stop sur l'exchange. Pour l'instant, l'application n'envoie plus d'entrées automatiques sur {{symbol}}."
+    },
     "leftoverClosed": {
       "title": "Reste de la position fermé",
       "message": "{{symbol}} : le reste de {{quantity}} après la fermeture a été fermé au marché."
@@ -3083,6 +3088,30 @@
     "oldTargetStillOpen": {
       "title": "Ancien objectif toujours sur l'exchange",
       "message": "{{symbol}} : l'ordre {{orderId}} de l'ancien objectif, à {{price}}, n'a pas été annulé. L'app va réessayer."
+    },
+    "stopLeftAfterClose": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais son ordre de stop loss à {{price}} (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "targetLeftAfterClose": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais son ordre de take profit à {{price}} (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "orderLeftAfterClose": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais un ordre à {{price}} (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais un ordre (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "orderNotCancelled": {
+      "title": "Ordre non annulé",
+      "message": "{{symbol}} : l'ordre {{orderId}}, à {{price}}, est toujours sur l'exchange après la dernière tentative. Annulez l'ordre sur l'exchange. Motif : {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Ordre non annulé",
+      "message": "{{symbol}} : l'ordre {{orderId}} est toujours sur l'exchange après la dernière tentative. Annulez l'ordre sur l'exchange. Motif : {{reason}}"
     },
     "oldStopNotCancelled": {
       "title": "Ancien stop non annulé",
@@ -3119,6 +3148,10 @@
     "targetResizeGivenUp": {
       "title": "Take Profit toujours non ajusté",
       "message": "{{symbol}} : le Take Profit n'a pas pu être ajusté à la position de {{quantity}}, et l'app a arrêté d'essayer. Définissez-le à nouveau. Motif : {{reason}}"
+    },
+    "resizeNotRun": {
+      "title": "Protection non ajustée",
+      "message": "{{symbol}} : la position a changé de taille, mais l'application n'a pas pu ajuster ses ordres de protection et a cessé d'essayer. Vérifiez-les sur Binance."
     },
     "trailingStopNotMoved": {
       "title": "Trailing stop non déplacé",

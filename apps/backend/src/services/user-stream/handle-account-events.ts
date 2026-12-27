@@ -26,7 +26,9 @@ import type {
   FuturesAccountConfigUpdate,
   FuturesConditionalOrderReject,
 } from './types';
+import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
+import { cancelStoredProtectionOrders } from './orders-after-close';
 import { rememberPositionReports } from './fill-reports';
 import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
@@ -211,18 +213,22 @@ async function syncPositionsFromAccountUpdate(
             void (async () => {
               try {
                 const [stillOpen] = await db
-                  .select({ id: tradeExecutions.id })
+                  .select()
                   .from(tradeExecutions)
                   .where(and(eq(tradeExecutions.id, execId), eq(tradeExecutions.status, 'open')))
                   .limit(1);
                 if (!stillOpen) return;
-                await closeExecutionAndBroadcast(exec, {
-                  exitPrice: null,
+                const apiClient = ctx.connections.get(walletId)?.apiClient;
+                const exit = apiClient ? await resolveOrphanedExecutionExit(apiClient, stillOpen) : null;
+                const { closed } = await closeExecutionAndBroadcast(stillOpen, {
                   exitReason: 'EXCHANGE_FLAT',
                   exitSource: 'EXCHANGE_SYNC',
-                  pnl: 0,
-                  pnlPercent: 0,
-                });
+                  ...(exit && exit.exitPrice > 0
+                    ? { exitPrice: exit.exitPrice, pnl: exit.pnl, pnlPercent: exit.pnlPercent, fees: exit.totalFees, entryFee: exit.entryFee, exitFee: exit.exitFee }
+                    : { exitPrice: null, pnl: 0, pnlPercent: 0 }),
+                }, { exchangeReportsBalance: true });
+                if (!closed) return;
+                if (apiClient) void cancelStoredProtectionOrders(apiClient, stillOpen);
                 logger.warn(
                   { walletId, executionId: execId, symbol },
                   '[FuturesUserStream] ACCOUNT_UPDATE flat-close fallback fired — no ORDER_TRADE_UPDATE arrived for this close',

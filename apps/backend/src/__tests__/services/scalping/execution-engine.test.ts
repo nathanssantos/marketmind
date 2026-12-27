@@ -53,6 +53,12 @@ vi.mock('../../../services/database/walletQueries', () => ({
   },
 }));
 
+vi.mock('../../../services/trading/automatic-entry-record', () => ({
+  openTradesAddUpToPosition: async () => true,
+  reportUnsavedEntry: vi.fn(),
+  sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
+}));
+
 vi.mock('../../../services/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: vi.fn().mockResolvedValue(new Map([

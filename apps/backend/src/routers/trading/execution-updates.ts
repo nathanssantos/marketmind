@@ -10,9 +10,21 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { formatPriceForBinance } from '../../utils/formatters';
 import { clearProtectionOrderIds } from '../../services/execution-manager';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
+import { finishPendingLinkWrite } from '../../services/user-stream/protection-link-write';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound, protectionUpdateRefused } from '../../utils/trpc-errors';
+
+const RESIZED_ORDERS_NOT_SAVED = 'The new stop loss and take profit could not be saved yet. Nothing was changed. Try again in a moment.';
+
+const finishPendingLinkWriteOrRefuse = async (executionId: string): Promise<void> => {
+  try {
+    await finishPendingLinkWrite(executionId);
+  } catch (error) {
+    logger.error({ executionId, error: serializeError(error) }, 'SL/TP change refused, the ids of the resized orders are not written yet');
+    throw internalServerError(RESIZED_ORDERS_NOT_SAVED);
+  }
+};
 
 export const executionUpdatesRouter = router({
   updateTradeExecutionSLTP: protectedProcedure
@@ -27,6 +39,7 @@ export const executionUpdatesRouter = router({
       if (input.stopLoss === undefined && input.takeProfit === undefined) {
         throw badRequest('At least one of stopLoss or takeProfit must be provided');
       }
+      await finishPendingLinkWriteOrRefuse(input.id);
 
       const [execution] = await ctx.db
         .select()
@@ -422,6 +435,8 @@ export const executionUpdatesRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      for (const executionId of input.executionIds) await finishPendingLinkWriteOrRefuse(executionId);
+
       const results: { executionId: string; success: boolean; error?: string }[] = [];
       let resolvedWalletId: string | null = null;
 

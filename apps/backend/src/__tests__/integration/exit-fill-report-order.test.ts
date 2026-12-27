@@ -17,6 +17,7 @@ const TARGET_PRICE = '120';
 const FEE = '0.0001';
 const FIRST_FILL_TIME = 1_782_000_000_000;
 const REDUCING_ORDER_ID = 912_345_670_003;
+const FLAT_CLOSE_WAIT = { timeout: 8000, interval: 50 };
 const REAL_RESIZE_WAIT = { timeout: 4500, interval: 50 };
 
 const exchange = createFakeFuturesExchange();
@@ -129,6 +130,11 @@ describe('exit fill and account report of the same reduction', () => {
       partialProfit: Number(parseFloat(row.partialClosePnl ?? '0').toFixed(6)),
       profit: row.pnl === null ? null : Number(parseFloat(row.pnl).toFixed(6)),
     }));
+  };
+
+  const readBalance = async (): Promise<number> => {
+    const [wallet] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, walletId));
+    return parseFloat(wallet?.currentBalance ?? '0');
   };
 
   const reports = (positionAmt: string, fill: Fill): Reports => {
@@ -538,6 +544,25 @@ describe('exit fill and account report of the same reduction', () => {
       expect(await readEntries()).toMatchObject([{ id: entry.id, status: 'open', quantity: 0.003, partialProfit: 0 }]);
       expect(openSizes('STOP_MARKET')).toEqual([0.003]);
       expect(openSizes('TAKE_PROFIT_MARKET')).toEqual([0.003]);
+    });
+
+    it('is closed once, with the exit of the exchange, when the flat report comes only after the reads ended', async () => {
+      const entry = await openEntry('0.003');
+      await closeInFull(entry);
+      await expectNothingTouched(entry);
+
+      api.leaveOnExchange('0');
+      api.recordClosingTrade({ side: 'SELL', price: EXIT_PRICE, quantity: '0.003', realizedPnl: '0.03', commission: FEE });
+      const balance = await readBalance();
+      await handleAccountUpdate(stream, walletId, accountReport('0', FIRST_FILL_TIME + 7000));
+      await handleAccountUpdate(stream, walletId, accountReport('0', FIRST_FILL_TIME + 7001));
+      await vi.waitFor(async () => expect(await readEntries()).toMatchObject([{ status: 'closed' }]), FLAT_CLOSE_WAIT);
+
+      await expectClosedOnce(entry);
+      const [row] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, entry.id));
+      expect(parseFloat(row?.exitPrice ?? '0')).toBe(parseFloat(EXIT_PRICE));
+      expect(await readBalance()).toBe(balance);
+      await vi.waitFor(() => expect([...openSizes('STOP_MARKET'), ...openSizes('TAKE_PROFIT_MARKET')]).toEqual([]));
     });
 
     it('is closed by the next position sync when the reads stay old and no report ever arrives', async () => {
