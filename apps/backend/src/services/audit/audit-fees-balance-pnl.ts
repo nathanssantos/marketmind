@@ -125,9 +125,6 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     const newPnlPercent = exitPrice > 0 && marginValue > 0
       ? (newPnl / marginValue) * 100
       : 0;
-    const oldPnl = parseFloat(exec.pnl ?? '0');
-    const pnlDelta = newPnl - oldPnl;
-
     if (!dryRun) {
       await db
         .update(tradeExecutions)
@@ -140,16 +137,6 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
           updatedAt: new Date(),
         })
         .where(eq(tradeExecutions.id, exec.id));
-
-      if (Math.abs(pnlDelta) > FEES_DELTA_THRESHOLD) {
-        const currentBalance = parseFloat(wallet.currentBalance ?? '0');
-        const newBalance = currentBalance + pnlDelta;
-        await db
-          .update(wallets)
-          .set({ currentBalance: newBalance.toString(), updatedAt: new Date() })
-          .where(eq(wallets.id, wallet.id));
-        wallet.currentBalance = newBalance.toString();
-      }
     }
 
     summary.fixed++;
