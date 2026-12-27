@@ -616,6 +616,9 @@ importers:
       '@marketmind/utils':
         specifier: workspace:*
         version: link:../utils
+      '@zag-js/dismissable':
+        specifier: 1.43.3
+        version: 1.43.3
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

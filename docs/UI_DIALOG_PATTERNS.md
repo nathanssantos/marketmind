@@ -135,7 +135,7 @@ Audit gate: `pnpm lint:dialogs:strict` enforces all of the above.
       <Input size="xs" {...} />
     </Field>
     <Field label={t('...')}>
-      <Select size="xs" usePortal={false} {...} />
+      <Select size="xs" {...} />
     </Field>
     <Field label={t('...')}>
       <NumberInput size="xs" {...} />
@@ -149,7 +149,7 @@ Audit gate: `pnpm lint:dialogs:strict` enforces all of the above.
 **Rules.**
 - `<Stack gap={3}>` for the body (between fields).
 - Inputs at `size="xs"` — uniform. Never mix `xs` and `sm` in the same dialog.
-- `<Select>` always with `usePortal={false}` inside dialogs (Chakra DialogPositioner intercepts portal clicks — known issue, in feedback memory).
+- `<Select>` needs no `usePortal` inside a dialog. Its list renders above the dialog, where nothing clips it: it stays clickable, fits the window (opening upward when there is no room below) and closes when the dialog scrolls. The exception is a searchable Select (`enableSearch`), which still needs `usePortal={false}` there so its search box can take the focus.
 - Inline error: `<Callout tone="danger" compact>` at the BOTTOM of the body, below the last field. Not as a toast, not above the title.
 - Use `useFormState<T>` when the form has ≥ 3 fields — handles initial state, reset on close, and a typed `setField`.
 
@@ -168,7 +168,7 @@ Audit gate: `pnpm lint:dialogs:strict` enforces all of the above.
 ```tsx
 <Stack gap={3}>
   <Field label={t('feature.dialogs.X.type')}>
-    <Select value={type} onChange={setType} options={…} usePortal={false} />
+    <Select value={type} onChange={setType} options={…} />
   </Field>
 
   {type === 'paper' && (
@@ -530,8 +530,8 @@ Run the axe-core spec (`apps/electron/e2e/a11y-dialogs.spec.ts`) after rewriting
 | Long text (description, JSON blob) | `<Textarea size="xs">` |
 | Password | `<PasswordInput size="xs">` |
 | Number with min/max/step | `<NumberInput size="xs">` |
-| Choice from < 6 options | `<Select size="xs" usePortal={false}>` |
-| Choice from > 5 options OR with search | `<Select size="xs" usePortal={false}>` with searchable variant (TBD — track in v1.7) |
+| Choice from < 6 options | `<Select size="xs">` |
+| Choice from > 5 options OR with search | `<Select size="xs">`; with `enableSearch` add `usePortal={false}` (searchable variant TBD — track in v1.7) |
 | Boolean toggle | `<Switch size="sm">` |
 | Multi-select boolean (e.g. enable subset) | `<Checkbox.Group>` |
 | Single choice from 2–4 options (visual buttons, e.g. theme picker) | `<Group attached>` of `<Button>`s with `variant="solid"` for selected, `"outline"` for others |
@@ -561,7 +561,7 @@ This is the quick "do not commit" list — most of these are caught by `audit-di
 - Mutation error displayed as a toast while the form is still open. Use `<Callout tone="danger">` in the body.
 - Auto-opening a dialog on app mount or route change. Dialogs open from explicit user action (UX rule #13).
 - Nesting modals more than 1 level deep (UX rule #10).
-- `usePortal={true}` on `<Select>` inside a dialog. The DialogPositioner intercepts the click. (Memory: `feedback_select_in_dialog.md`.)
+- `usePortal` on a plain `<Select>` inside a dialog. It has no effect there: the list always renders above the dialog. Only a searchable Select (`enableSearch`) needs `usePortal={false}`.
 
 ---
 
