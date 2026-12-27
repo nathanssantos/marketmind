@@ -10,9 +10,13 @@ import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } f
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.01';
+const HALF_QUANTITY = '0.005';
+const FLAT = '0';
 const ENTRY_PRICE = '100';
 const STOP_PRICE = '95';
 const TARGET_PRICE = '120';
+const PRICE_IN_PROFIT = '110';
+const PRICE_AT_A_LOSS = '97';
 const EXIT_FEE = '0.0005';
 const LEVERAGE = 1;
 const EXIT_ORDER_ID = 912345678901;
@@ -20,6 +24,7 @@ const TRIGGERED_ALGO_ID = '4000001122339999';
 const FILLED_REGULAR_ORDER_ID = '912345679999';
 
 type ProtectionLeg = 'stopLoss' | 'takeProfit';
+type ExitFill = { closedBy: ProtectionLeg; price: string; quantity: string };
 type ProtectionOrderType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
 type ProtectionLinks = Pick<
   TradeExecution,
@@ -41,10 +46,12 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { handleExitFill } from '../../services/user-stream/handle-exit-fill';
 
-const positionKeptOpenByTheOtherEntry = {
+let quantityOnExchangeAfterTheFill = FLAT;
+
+const positionOnExchange = () => ({
   symbol: SYMBOL,
   positionSide: 'BOTH',
-  positionAmt: QUANTITY,
+  positionAmt: quantityOnExchangeAfterTheFill,
   entryPrice: ENTRY_PRICE,
   breakEvenPrice: ENTRY_PRICE,
   markPrice: ENTRY_PRICE,
@@ -54,12 +61,12 @@ const positionKeptOpenByTheOtherEntry = {
   notional: '0',
   isolatedWallet: '0',
   updateTime: 0,
-};
+});
 
 const streamApiOverTheExchange = {
   cancelAlgoOrder: ({ algoId }: { algoId: number }) => exchange.client.cancelAlgoOrder(String(algoId)),
   cancelOrder: ({ symbol, orderId }: { symbol: string; orderId: number }) => exchange.client.cancelOrder(symbol, String(orderId)),
-  getPositionsV3: async () => [positionKeptOpenByTheOtherEntry],
+  getPositionsV3: async () => [positionOnExchange()],
   getFuturesSymbolConfig: async () => [{ symbol: SYMBOL, marginType: 'CROSSED', leverage: LEVERAGE }],
   getAccountInformationV3: async () => ({ positions: [] }),
 } as unknown as USDMClient;
@@ -98,33 +105,53 @@ const readExecution = async (executionId: string): Promise<TradeExecution> => {
   return stored;
 };
 
-describe('protection order of the other leg when an exit fill closes a futures entry', () => {
+describe('protection orders on the exchange after an exit fill on a futures entry', () => {
   let stream: BinanceFuturesUserStreamService;
   let postCloseWork: MockInstance[];
+  let resizeOfBothLegs: MockInstance;
 
-  const exitFillOf = async (entry: TradeExecution, filledLeg: ProtectionLeg): Promise<void> => {
-    const exitPrice = filledLeg === 'stopLoss' ? STOP_PRICE : TARGET_PRICE;
+  const exitFill = async (entry: TradeExecution, fill: ExitFill): Promise<void> => {
     await handleExitFill(
       stream,
       entry.walletId,
       entry,
       SYMBOL,
       EXIT_ORDER_ID,
-      exitPrice,
-      exitPrice,
-      QUANTITY,
+      fill.price,
+      fill.price,
+      fill.quantity,
       EXIT_FEE,
-      filledLeg === 'stopLoss',
-      filledLeg === 'takeProfit',
+      fill.closedBy === 'stopLoss',
+      fill.closedBy === 'takeProfit',
       false,
     );
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));
   };
 
-  const openLiveSymbolSharedWithAnotherEntry = async () => {
+  const exitFillOf = (entry: TradeExecution, filledLeg: ProtectionLeg): Promise<void> =>
+    exitFill(entry, { closedBy: filledLeg, price: filledLeg === 'stopLoss' ? STOP_PRICE : TARGET_PRICE, quantity: QUANTITY });
+
+  const partialCloseOf = (entry: TradeExecution, outcome: 'inProfit' | 'atALoss'): Promise<void> => {
+    quantityOnExchangeAfterTheFill = HALF_QUANTITY;
+    return exitFill(entry, {
+      closedBy: outcome === 'inProfit' ? 'takeProfit' : 'stopLoss',
+      price: outcome === 'inProfit' ? PRICE_IN_PROFIT : PRICE_AT_A_LOSS,
+      quantity: HALF_QUANTITY,
+    });
+  };
+
+  const openLiveWallet = async (): Promise<EntryOwner> => {
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
-    const owner = { userId: user.id, walletId: wallet.id };
+    stream.connections.set(wallet.id, {
+      wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient,
+      apiClient: streamApiOverTheExchange,
+    });
+    return { userId: user.id, walletId: wallet.id };
+  };
+
+  const openLiveSymbolSharedWithAnotherEntry = async () => {
+    const owner = await openLiveWallet();
     const otherEntryOrders = { stopLoss: placeOnExchange('STOP_MARKET').algoId, takeProfit: placeOnExchange('TAKE_PROFIT_MARKET').algoId };
     await openEntry(owner, {
       stopLossAlgoId: otherEntryOrders.stopLoss,
@@ -132,10 +159,7 @@ describe('protection order of the other leg when an exit fill closes a futures e
       takeProfitAlgoId: otherEntryOrders.takeProfit,
       takeProfitIsAlgo: true,
     });
-    stream.connections.set(wallet.id, {
-      wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient,
-      apiClient: streamApiOverTheExchange,
-    });
+    quantityOnExchangeAfterTheFill = QUANTITY;
     return { owner, otherEntryOrders };
   };
 
@@ -150,8 +174,10 @@ describe('protection order of the other leg when an exit fill closes a futures e
   beforeEach(async () => {
     await cleanupTables();
     exchange.reset();
+    quantityOnExchangeAfterTheFill = FLAT;
     stream = new BinanceFuturesUserStreamService();
     postCloseWork = [vi.spyOn(stream, 'cancelPendingEntryOrders'), vi.spyOn(stream, 'closeResidualPosition')];
+    resizeOfBothLegs = vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -205,6 +231,48 @@ describe('protection order of the other leg when an exit fill closes a futures e
       await vi.waitFor(() => expect(exchange.openRegularOrderIds()).toEqual([]));
       expect(openAlgoIds('STOP_MARKET')).toEqual([otherEntryOrders.stopLoss]);
       expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([otherEntryOrders.takeProfit]);
+    });
+  });
+
+  describe.each([
+    { rowKind: 'a row that stores algo ids without the algo order kind', storesAlgoKind: false },
+    { rowKind: 'a row that stores the algo order kind', storesAlgoKind: true },
+  ])('when the fill closes only part of a live entry on $rowKind', ({ storesAlgoKind }) => {
+    const openProtectedLiveEntry = async () => {
+      const owner = await openLiveWallet();
+      const orders = { stopLoss: placeOnExchange('STOP_MARKET').algoId, takeProfit: placeOnExchange('TAKE_PROFIT_MARKET').algoId };
+      const entry = await openEntry(owner, {
+        stopLossAlgoId: orders.stopLoss,
+        stopLossIsAlgo: storesAlgoKind,
+        takeProfitAlgoId: orders.takeProfit,
+        takeProfitIsAlgo: storesAlgoKind,
+      });
+      return { entry, orders };
+    };
+
+    const expectBothLegsUntouchedAndTheirResizeHandedOver = async (entry: TradeExecution, orders: { stopLoss: string; takeProfit: string }) => {
+      expect(openAlgoIds('STOP_MARKET')).toEqual([orders.stopLoss]);
+      expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([orders.takeProfit]);
+      expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
+      expect(resizeOfBothLegs.mock.calls).toEqual([[entry.id, entry.walletId, SYMBOL]]);
+      const stored = await readExecution(entry.id);
+      expect([stored.status, parseFloat(stored.quantity)]).toEqual(['open', parseFloat(HALF_QUANTITY)]);
+    };
+
+    it('keeps the stop loss and the take profit on the exchange after a partial close in profit', async () => {
+      const { entry, orders } = await openProtectedLiveEntry();
+
+      await partialCloseOf(entry, 'inProfit');
+
+      await expectBothLegsUntouchedAndTheirResizeHandedOver(entry, orders);
+    });
+
+    it('keeps the stop loss and the take profit on the exchange after a partial close at a loss', async () => {
+      const { entry, orders } = await openProtectedLiveEntry();
+
+      await partialCloseOf(entry, 'atALoss');
+
+      await expectBothLegsUntouchedAndTheirResizeHandedOver(entry, orders);
     });
   });
 

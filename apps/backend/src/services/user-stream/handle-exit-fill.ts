@@ -60,7 +60,8 @@ export async function handleExitFill(
   // fill". Now the cancel runs in parallel; if every retry fails, the next
   // reconcileOrdersTable cycle picks up the orphan and a CRITICAL log is
   // emitted for ops visibility.
-  if (orderToCancel && apiClient && !isAlgoTriggerFill) {
+  const cancelOppositeOrder = (): void => {
+    if (!orderToCancel || !apiClient || isAlgoTriggerFill) return;
     void (async () => {
       const maxRetries = 3;
       let cancelSuccess = false;
@@ -103,7 +104,7 @@ export async function handleExitFill(
         }
       }
     })();
-  }
+  };
 
   const exitPrice = parseFloat(avgPrice || lastFilledPrice);
   const closedQty = parseFloat(executedQty);
@@ -184,6 +185,8 @@ export async function handleExitFill(
       logger.warn({ walletId, symbol }, '[FuturesUserStream] Failed to check exchange position for partial close detection');
     }
   }
+
+  cancelOppositeOrder();
 
   const quantity = closedQty;
   // Use the WS event's `n` (commission) as the EXIT fee directly — it
