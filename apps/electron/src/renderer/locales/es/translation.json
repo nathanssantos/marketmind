@@ -3167,6 +3167,14 @@
       "title": "Take Profit no ajustado",
       "message": "{{symbol}}: el Take Profit no se pudo ajustar a la posición de {{quantity}}. La app lo intentará de nuevo. Motivo: {{reason}}"
     },
+    "stopResizeGivenUp": {
+      "title": "Stop Loss sigue sin ajustar",
+      "message": "{{symbol}}: el Stop Loss no se pudo ajustar a la posición de {{quantity}}, y la app dejó de intentarlo. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take Profit sigue sin ajustar",
+      "message": "{{symbol}}: el Take Profit no se pudo ajustar a la posición de {{quantity}}, y la app dejó de intentarlo. Defínelo de nuevo. Motivo: {{reason}}"
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop no movido",
       "message": "{{symbol}}: el trailing stop no pudo mover el Stop Loss. Sigue en {{price}} en el exchange, y la app seguirá intentándolo. Motivo: {{reason}}"
