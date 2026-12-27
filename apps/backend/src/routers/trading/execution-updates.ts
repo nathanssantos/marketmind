@@ -51,6 +51,8 @@ export const executionUpdatesRouter = router({
       let newStopLossAlgoId: string | null = execution.stopLossAlgoId;
       let newTakeProfitOrderId: string | null = execution.takeProfitOrderId;
       let newTakeProfitAlgoId: string | null = execution.takeProfitAlgoId;
+      let newStopLossIsAlgo = execution.stopLossIsAlgo;
+      let newTakeProfitIsAlgo = execution.takeProfitIsAlgo;
 
       if (shouldExecuteReal) {
         try {
@@ -66,6 +68,7 @@ export const executionUpdatesRouter = router({
               currentOrderId: execution.stopLossOrderId,
             });
 
+            newStopLossIsAlgo = result.isAlgoOrder;
             if (isFutures) {
               newStopLossAlgoId = result.algoId ?? null;
             } else {
@@ -85,6 +88,7 @@ export const executionUpdatesRouter = router({
               currentOrderId: execution.takeProfitOrderId,
             });
 
+            newTakeProfitIsAlgo = result.isAlgoOrder;
             if (isFutures) {
               newTakeProfitAlgoId = result.algoId ?? null;
             } else {
@@ -109,15 +113,18 @@ export const executionUpdatesRouter = router({
         stopLoss?: string;
         stopLossOrderId?: string | null;
         stopLossAlgoId?: string | null;
+        stopLossIsAlgo?: boolean | null;
         takeProfit?: string;
         takeProfitOrderId?: string | null;
         takeProfitAlgoId?: string | null;
+        takeProfitIsAlgo?: boolean | null;
       } = {
         updatedAt: new Date(),
       };
 
       if (input.stopLoss !== undefined) {
         updateData.stopLoss = input.stopLoss.toString();
+        updateData.stopLossIsAlgo = newStopLossIsAlgo;
         if (isFutures) {
           updateData.stopLossAlgoId = newStopLossAlgoId;
         } else {
@@ -127,6 +134,7 @@ export const executionUpdatesRouter = router({
 
       if (input.takeProfit !== undefined) {
         updateData.takeProfit = input.takeProfit.toString();
+        updateData.takeProfitIsAlgo = newTakeProfitIsAlgo;
         if (isFutures) {
           updateData.takeProfitAlgoId = newTakeProfitAlgoId;
         } else {

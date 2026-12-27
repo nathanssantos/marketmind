@@ -374,8 +374,8 @@ export class TrailingStopService {
             offsetPercent: offsetPercent > 0 ? `${(offsetPercent * 100).toFixed(2)}%` : undefined,
           }, 'Trailing stop updated');
 
-          await this.applyStopLossUpdate(execution, update.newStopLoss, update.oldStopLoss, update.isFirstActivation, update.currentExtremePrice);
-          updates.push(update);
+          const applied = await this.applyStopLossUpdate(execution, update.newStopLoss, update.oldStopLoss, update.isFirstActivation, update.currentExtremePrice);
+          if (applied) updates.push(update);
         }
       }
     }

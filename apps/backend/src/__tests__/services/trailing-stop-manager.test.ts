@@ -1215,17 +1215,34 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
 
-    it('should skip Binance order update when stopLossIsAlgo is false', async () => {
+    it('should update the Binance order and record its kind when the algo id is stored without the algo flag', async () => {
       const exec = makeExecution({
         marketType: 'FUTURES',
         stopLossAlgoId: '12345',
         stopLossIsAlgo: false,
+        walletId: 'wallet-live',
       });
 
-      setupUpdateChain();
+      const wallet = { id: 'wallet-live', walletType: 'live', name: 'Live' };
+      mockDbSelect.mockReturnValue({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue([wallet]),
+          }),
+        }),
+      });
+
+      mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999', isAlgoOrder: true });
+      const updateChain = setupUpdateChain();
+
       await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
 
-      expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ triggerPrice: 101, currentAlgoId: '12345' })
+      );
+      expect(updateChain.setFn).toHaveBeenCalledWith(
+        expect.objectContaining({ stopLoss: '101', stopLossAlgoId: '99999', stopLossOrderId: null, stopLossIsAlgo: true })
+      );
     });
 
     it('should skip Binance order update when no stopLossAlgoId', async () => {
@@ -1241,7 +1258,7 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
 
-    it('should log error but continue when Binance order update fails', async () => {
+    it('should leave the stored stop untouched and notify nothing when the Binance order update fails', async () => {
       const exec = makeExecution({
         marketType: 'FUTURES',
         stopLossAlgoId: '12345',
@@ -1259,15 +1276,22 @@ describe('TrailingStopService - Manager Methods', () => {
       });
 
       mockUpdateStopLossOrder.mockRejectedValue(new Error('Binance error'));
+      mockGetWebSocketService.mockReturnValue({
+        emitTradeNotification: mockEmitTradeNotification,
+        emitPositionUpdate: mockEmitPositionUpdate,
+      });
       setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      const applied = await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
 
+      expect(applied).toBe(false);
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ executionId: 'exec-1' }),
         expect.stringContaining('Failed to update SL order')
       );
-      expect(mockDbUpdate).toHaveBeenCalled();
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+      expect(mockEmitTradeNotification).not.toHaveBeenCalled();
+      expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
     });
 
     it('should emit WebSocket notifications when WebSocket service is available', async () => {

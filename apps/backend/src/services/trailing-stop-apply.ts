@@ -6,6 +6,8 @@ import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
 import { logger } from './logger';
 import { BinanceIpBannedError } from './binance-api-cache';
+import { isPaperWallet } from './binance-client';
+import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
 
@@ -15,15 +17,15 @@ export const applyStopLossUpdate = async (
   oldStopLoss: number | null,
   isFirstActivation?: boolean,
   currentExtremePrice?: number
-): Promise<void> => {
-  let newAlgoId: string | null = null;
+): Promise<boolean> => {
+  let replacementOrder: ProtectionOrderResult | null = null;
 
-  if (execution.marketType === 'FUTURES' && execution.stopLossAlgoId && execution.stopLossIsAlgo) {
+  if (execution.marketType === 'FUTURES' && (execution.stopLossAlgoId || execution.stopLossOrderId)) {
     try {
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, execution.walletId)).limit(1);
 
-      if (wallet?.walletType === 'live') {
-        const result = await updateStopLossOrder({
+      if (wallet && !isPaperWallet(wallet)) {
+        replacementOrder = await updateStopLossOrder({
           wallet,
           symbol: execution.symbol,
           side: execution.side,
@@ -31,13 +33,14 @@ export const applyStopLossUpdate = async (
           triggerPrice: newStopLoss,
           marketType: 'FUTURES',
           currentAlgoId: execution.stopLossAlgoId,
+          currentOrderId: execution.stopLossOrderId,
         });
-        newAlgoId = result.algoId ?? null;
-        logger.info({ algoId: newAlgoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
+        logger.info({ algoId: replacementOrder.algoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
       }
     } catch (error) {
       if (error instanceof BinanceIpBannedError) throw error;
       logger.error({ error: serializeError(error), executionId: execution.id }, '[TrailingStop] Failed to update SL order on Binance');
+      return false;
     }
   }
 
@@ -45,7 +48,11 @@ export const applyStopLossUpdate = async (
 
   const updateData: Record<string, unknown> = {
     stopLoss: newStopLoss.toString(),
-    ...(newAlgoId && { stopLossAlgoId: newAlgoId }),
+    ...(replacementOrder && {
+      stopLossAlgoId: replacementOrder.algoId ?? null,
+      stopLossOrderId: replacementOrder.orderId ?? null,
+      stopLossIsAlgo: replacementOrder.isAlgoOrder,
+    }),
     updatedAt: new Date(),
   };
 
@@ -107,4 +114,6 @@ export const applyStopLossUpdate = async (
       stopLoss: newStopLoss.toString(),
     });
   }
+
+  return true;
 };

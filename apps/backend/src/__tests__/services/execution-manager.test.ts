@@ -470,5 +470,25 @@ describe('Execution Manager - Database Operations', () => {
       expect(execution?.takeProfitAlgoId).toBe('222222');
       expect(parseFloat(execution?.takeProfit || '0')).toBe(56500);
     });
+
+    it('should record the stop loss as an algo order when linking it from the exchange', async () => {
+      const executionId = await createTestExecution();
+
+      await syncProtectionOrderIdFromExchange(executionId, 'stopLoss', '111111', 47500);
+
+      const execution = await getExecutionById(executionId);
+      expect(execution?.stopLossIsAlgo).toBe(true);
+      expect(execution?.takeProfitIsAlgo).toBe(false);
+    });
+
+    it('should record the take profit as an algo order when linking it from the exchange', async () => {
+      const executionId = await createTestExecution();
+
+      await syncProtectionOrderIdFromExchange(executionId, 'takeProfit', '222222', 56500);
+
+      const execution = await getExecutionById(executionId);
+      expect(execution?.takeProfitIsAlgo).toBe(true);
+      expect(execution?.stopLossIsAlgo).toBe(false);
+    });
   });
 });
