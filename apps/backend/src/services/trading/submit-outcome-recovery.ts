@@ -1,10 +1,12 @@
-import { generateNewOrderId } from 'binance';
+import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import { serializeError } from '../../utils/errors';
 import { BinanceIpBannedError, BinanceNetworkOutageError } from '../binance-api-cache';
 import { binanceErrorCode, binanceErrorText } from '../binance-errors';
 import { logger } from '../logger';
 
 const FUTURES_ORDER_ID_NETWORK = 'usdm';
+const BROKER_ID_MARKER = 'x-';
+const SDK_ORDER_ID_PREFIX_VERSIONS = ['v1', 'v2'] as const;
 
 const OUTCOME_UNKNOWN_CODES: ReadonlySet<number> = new Set([-1000, -1001, -1006, -1007]);
 const OUTCOME_UNKNOWN_TEXTS = ['status unknown', 'unknown error'] as const;
@@ -21,6 +23,11 @@ export interface RecoverableSubmit<T> {
 }
 
 export const generateFuturesClientOrderId = (): string => generateNewOrderId(FUTURES_ORDER_ID_NETWORK);
+
+export const isFuturesClientOrderIdIssuedByTheApp = (clientOrderId: string | null | undefined): boolean =>
+  !!clientOrderId
+  && SDK_ORDER_ID_PREFIX_VERSIONS.some((version) =>
+    clientOrderId.startsWith(`${BROKER_ID_MARKER}${getOrderIdPrefix(FUTURES_ORDER_ID_NETWORK, version)}`));
 
 export const isSubmitOutcomeUnknown = (error: unknown): boolean => {
   if (error instanceof BinanceIpBannedError || error instanceof BinanceNetworkOutageError) return false;

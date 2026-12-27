@@ -1334,6 +1334,9 @@
       "totalPnL": "P&L Total",
       "viewPerformance": "Ver Rendimiento",
       "backfillHistory": "Recargar historial",
+      "runFullAudit": "Ejecutar auditoría completa de Binance",
+      "auditDone": "Auditoría completada: {{inserted}} eventos de ingresos nuevos, {{fixed}} registros corregidos",
+      "auditFailed": "Error en la auditoría — consulte los registros",
       "delete": "Eliminar Cartera",
       "performanceTitle": "Rendimiento - {{name}}",
       "currentBalance": "Saldo Actual",
@@ -1366,7 +1369,8 @@
       "emptyReal": "No wallets yet. Create a paper trading wallet to test auto-trading.",
       "realMode": "Paper Trading Mode - Create a wallet to test auto-trading without real funds.",
       "selectWallet": "Select a wallet first",
-      "syncBalance": "Sync balance from Binance",
+      "syncBalance": "Sincronizar saldo con Binance",
+      "options": "Opciones de la cartera",
       "marketType": "Mercado",
       "marketFutures": "Futuros",
       "marketSpot": "Spot",
@@ -1374,7 +1378,10 @@
       "realCreationUnavailable": "Creación de cartera real no disponible",
       "createFailed": "Error al crear la cartera",
       "deleteRefusedTitle": "Cartera no eliminada",
-      "deleteRefusedDescription": "Tiene posiciones abiertas u órdenes pendientes. Cierre las posiciones y cancele las órdenes primero."
+      "deleteRefusedDescription": "Tiene posiciones abiertas u órdenes pendientes. Cierre las posiciones y cancele las órdenes primero.",
+      "deleteFailed": "Error al eliminar la cartera",
+      "syncFailed": "Error al sincronizar el saldo",
+      "backfillFailed": "Error al recargar el historial"
     },
     "ticket": {
       "title": "Orden",
@@ -1586,7 +1593,7 @@
     "dialogs": {
       "deleteWallet": {
         "title": "¿Eliminar {{name}}?",
-        "description": "Su historial de trading en la app se borra. No se cierra ni se cancela nada en el exchange."
+        "description": "Borra su historial en la app. No se cierra ni se cancela nada en el exchange."
       },
       "chartClose": {
         "title": "¿Cerrar posición?",

@@ -1214,6 +1214,7 @@
       "liveDescription": "Live trading uses real funds. Make sure you understand the risks.",
       "selectWallet": "Select a wallet first",
       "syncBalance": "Sync balance from Binance",
+      "options": "Wallet options",
       "marketType": "Market",
       "marketFutures": "Futures",
       "marketSpot": "Spot",
@@ -1221,7 +1222,10 @@
       "realCreationUnavailable": "Real wallet creation is not available",
       "createFailed": "Failed to create wallet",
       "deleteRefusedTitle": "Wallet not deleted",
-      "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first."
+      "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first.",
+      "deleteFailed": "Failed to delete wallet",
+      "syncFailed": "Failed to sync balance",
+      "backfillFailed": "Failed to backfill history"
     },
     "ticket": {
       "title": "Ticket",
@@ -1437,7 +1441,7 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Its trading history in the app is erased. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
       },
       "chartClose": {
         "title": "Close position?",
