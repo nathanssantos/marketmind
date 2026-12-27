@@ -3050,5 +3050,59 @@
     "orderBook": {
       "title": "Order Book"
     }
+  },
+  "notices": {
+    "leftoverClosed": {
+      "title": "Leftover closed",
+      "message": "{{symbol}}: the {{quantity}} left after the close was closed at market."
+    },
+    "leftoverNotClosed": {
+      "title": "Leftover not closed",
+      "message": "{{symbol}}: {{quantity}} is still open on the exchange. Reason: {{reason}}"
+    },
+    "oldStopStillOpen": {
+      "title": "Old stop still on the exchange",
+      "message": "{{symbol}}: the old stop order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "oldTargetStillOpen": {
+      "title": "Old target still on the exchange",
+      "message": "{{symbol}}: the old target order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "oldStopNotCancelled": {
+      "title": "Old stop not cancelled",
+      "message": "{{symbol}}: the old stop order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "oldTargetNotCancelled": {
+      "title": "Old target not cancelled",
+      "message": "{{symbol}}: the old target order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "stopNotMoved": {
+      "title": "Stop loss not moved",
+      "message": "{{symbol}}: the stop loss was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
+    },
+    "stopNotResized": {
+      "title": "Stop loss not resized",
+      "message": "{{symbol}}: the stop loss still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "targetNotResized": {
+      "title": "Take profit not resized",
+      "message": "{{symbol}}: the take profit still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopResizeFailed": {
+      "title": "Stop loss not resized",
+      "message": "{{symbol}}: the stop loss could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "targetResizeFailed": {
+      "title": "Take profit not resized",
+      "message": "{{symbol}}: the take profit could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "trailingStopNotMoved": {
+      "title": "Trailing stop not moved",
+      "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
+    },
+    "positionAlreadyClosed": {
+      "title": "Position already closed",
+      "message": "{{symbol}}: this position was no longer open on the exchange. The app closed the trade with the exit price, fees and result from the exchange."
+    }
   }
 }
