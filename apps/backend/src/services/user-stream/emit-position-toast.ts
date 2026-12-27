@@ -1,4 +1,6 @@
-import type { AppNotificationPayload, PositionSide, TradeNotificationPayload } from '@marketmind/types';
+import type { AppNotificationPayload, NoticeTranslation, PositionSide, TradeNotificationPayload } from '@marketmind/types';
+import { formatNumberForBinance } from '../../utils/formatters';
+import type { ProtectionLeg } from '../trading/entry-protection';
 
 interface ToastEmitter {
   emitTradeNotification(walletId: string, payload: TradeNotificationPayload): void;
@@ -174,6 +176,46 @@ export function emitPositionPartialCloseToast(
   input: PositionPartialCloseToastInput,
 ): void {
   wsService.emitTradeNotification(walletId, buildPositionPartialCloseToast(input));
+}
+
+export interface LegNotResized {
+  symbol: string;
+  leg: ProtectionLeg;
+  covered: string | null;
+  quantity: string;
+  reason: string;
+}
+
+const PROTECTION_LEG_NAMES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'stop loss',
+  TAKE_PROFIT: 'take profit',
+};
+
+const LEG_NOT_RESIZED_TITLES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'Stop loss not resized',
+  TAKE_PROFIT: 'Take profit not resized',
+};
+
+const formatStoredNumber = (value: string): string => formatNumberForBinance(parseFloat(value));
+
+const translateLegNotResized = ({ symbol, leg, covered, quantity, reason }: LegNotResized): NoticeTranslation =>
+  covered === null
+    ? { key: leg === 'STOP_LOSS' ? 'stopResizeFailed' : 'targetResizeFailed', params: { symbol, quantity, reason } }
+    : { key: leg === 'STOP_LOSS' ? 'stopNotResized' : 'targetNotResized', params: { symbol, covered, quantity, reason } };
+
+export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationPayload {
+  const { symbol, leg, reason } = notice;
+  const quantity = formatStoredNumber(notice.quantity);
+  const covered = notice.covered === null ? null : formatStoredNumber(notice.covered);
+  const state = covered === null
+    ? `could not be resized to the ${quantity} position`
+    : `still covers ${covered} of the ${quantity} position`;
+  return {
+    type: 'error',
+    title: LEG_NOT_RESIZED_TITLES[leg],
+    message: `${symbol}: the ${PROTECTION_LEG_NAMES[leg]} ${state}. The app will try again. Reason: ${reason}`,
+    translation: translateLegNotResized({ symbol, leg, covered, quantity, reason }),
+  };
 }
 
 export interface LeftoverPosition {
