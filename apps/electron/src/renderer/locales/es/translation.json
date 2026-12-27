@@ -3188,6 +3188,18 @@
       "title": "Take Profit no colocado",
       "message": "{{symbol}} {{side}}: el Stop Loss está colocado, pero el Take Profit fue rechazado. Motivo: {{reason}}"
     },
+    "positionUnprotected": {
+      "title": "Posición sin Stop Loss",
+      "message": "{{symbol}} {{side}}: el Stop Loss fue rechazado y la app no pudo cerrar la posición. Sigue abierta sin Stop Loss. Define uno o cierra la posición. Motivo: {{reason}}"
+    },
+    "entryClosedWithoutStop": {
+      "title": "Posición cerrada por la app",
+      "message": "{{symbol}} {{side}}: el Stop Loss fue rechazado, así que la app cerró la posición a {{exitPrice}}. Motivo: {{reason}}"
+    },
+    "entryClosedWithoutStopNoPrice": {
+      "title": "Posición cerrada por la app",
+      "message": "{{symbol}} {{side}}: el Stop Loss fue rechazado, así que la app cerró la posición. Motivo: {{reason}}"
+    },
     "stopRejected": {
       "title": "Stop Loss rechazado",
       "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"

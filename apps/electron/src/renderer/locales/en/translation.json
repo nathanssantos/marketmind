@@ -3160,6 +3160,18 @@
       "title": "Take profit not placed",
       "message": "{{symbol}} {{side}}: the stop loss is set, but the take profit was refused. Reason: {{reason}}"
     },
+    "positionUnprotected": {
+      "title": "Position without a stop loss",
+      "message": "{{symbol}} {{side}}: the stop loss was refused and the app could not close the position. It is still open without a stop loss. Set one or close the position. Reason: {{reason}}"
+    },
+    "entryClosedWithoutStop": {
+      "title": "Position closed by the app",
+      "message": "{{symbol}} {{side}}: the stop loss was refused, so the app closed the position at {{exitPrice}}. Reason: {{reason}}"
+    },
+    "entryClosedWithoutStopNoPrice": {
+      "title": "Position closed by the app",
+      "message": "{{symbol}} {{side}}: the stop loss was refused, so the app closed the position. Reason: {{reason}}"
+    },
     "stopRejected": {
       "title": "Stop loss refused",
       "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again. Reason: {{reason}}"
