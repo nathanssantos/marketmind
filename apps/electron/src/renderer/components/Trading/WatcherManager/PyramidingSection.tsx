@@ -94,7 +94,6 @@ export const PyramidingSection = ({
               ]}
               onChange={handlePyramidModeChange}
               size="sm"
-              usePortal={false}
             />
           </Field>
 
@@ -252,7 +251,6 @@ export const PyramidingSection = ({
                       ]}
                       onChange={handleFiboLevelsChange}
                       size="sm"
-                      usePortal={false}
                     />
                   </Field>
                 </Box>

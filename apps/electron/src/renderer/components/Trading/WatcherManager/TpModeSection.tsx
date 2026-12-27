@@ -62,7 +62,6 @@ export const TpModeSection = ({
             ]}
             onChange={(v) => onTpModeChange({ value: v })}
             size="sm"
-            usePortal={false}
           />
         </Field>
 
@@ -84,7 +83,6 @@ export const TpModeSection = ({
                 ]}
                 onChange={(v) => onFibonacciSwingRangeChange({ value: v })}
                 size="sm"
-                usePortal={false}
               />
             </Field>
 
@@ -94,7 +92,6 @@ export const TpModeSection = ({
                 options={fibLevelOptions}
                 onChange={(v) => onFibonacciLevelLongChange({ value: v })}
                 size="sm"
-                usePortal={false}
               />
             </Field>
 
@@ -104,7 +101,6 @@ export const TpModeSection = ({
                 options={fibLevelOptions}
                 onChange={(v) => onFibonacciLevelShortChange({ value: v })}
                 size="sm"
-                usePortal={false}
               />
             </Field>
           </Stack>

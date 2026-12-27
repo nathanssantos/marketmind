@@ -261,6 +261,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
@@ -329,6 +330,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
@@ -371,6 +373,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };

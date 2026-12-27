@@ -1,13 +1,31 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import type { RiskAlertPayload } from '@marketmind/types';
+import type { RiskAlertPayload, StreamReconnectedPayload } from '@marketmind/types';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { socketHandlers } = vi.hoisted(() => ({
-  socketHandlers: new Map<string, Set<(payload: unknown) => void>>(),
-}));
+const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
+  const invalidated: string[] = [];
+  const recordingUtilsAt = (path: string[]): unknown =>
+    new Proxy(() => undefined, {
+      get: (_target, key) => {
+        if (typeof key !== 'string' || key === 'then') return undefined;
+        if (key === 'invalidate') {
+          return () => {
+            invalidated.push(path.join('.'));
+            return Promise.resolve();
+          };
+        }
+        return recordingUtilsAt([...path, key]);
+      },
+    });
+  return {
+    socketHandlers: new Map<string, Set<(payload: unknown) => void>>(),
+    invalidatedQueries: invalidated,
+    queryUtils: recordingUtilsAt([]),
+  };
+});
 
 vi.mock('../services/socketBus', () => ({
   socketBus: {
@@ -27,7 +45,7 @@ vi.mock('../services/socketBus', () => ({
 
 vi.mock('../utils/trpc', () => ({
   trpc: {
-    useUtils: () => ({}),
+    useUtils: () => queryUtils,
     trading: {
       getTradeExecutions: { useQuery: () => ({ data: [] }) },
       getOrders: { useQuery: () => ({ data: [] }) },
@@ -44,6 +62,10 @@ const PROTECTION_FAILED_TITLE = 'trading.order.protectionFailed';
 const STOP_LOSS_FAILURE = 'Stop loss was not placed: [-2019] Margin is insufficient.';
 const TAKE_PROFIT_FAILURE = 'Take profit was not placed: Order would immediately trigger.';
 const MUTED_ALERT_MESSAGE = 'Position BTCUSDT LONG has NO stop loss protection. Add SL manually!';
+const HOT_REFETCH_DELAY_MS = 200;
+const SILENCE_THAT_SHOWS_THE_TOAST_MS = 45_000;
+const LONGEST_SILENCE_WITHOUT_A_TOAST_MS = 30_000;
+const TRADING_QUERIES_REFETCHED = ['trading.getPositions', 'trading.getTradeExecutions', 'trading.getOrders', 'wallet.list'];
 
 const entryProtectionFailedAlert = (message: string): RiskAlertPayload => ({
   type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
@@ -69,6 +91,15 @@ const renderRealtimeSync = (): void => {
 const receiveRiskAlert = (alert: RiskAlertPayload): void => {
   act(() => {
     for (const handler of socketHandlers.get('risk:alert') ?? []) handler(alert);
+  });
+};
+
+const receiveStreamReconnected = (payload: StreamReconnectedPayload): void => {
+  act(() => {
+    for (const handler of socketHandlers.get('stream:reconnected') ?? []) handler(payload);
+  });
+  act(() => {
+    vi.advanceTimersByTime(HOT_REFETCH_DELAY_MS);
   });
 };
 
@@ -123,5 +154,43 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     expect(await screen.findByText(STOP_LOSS_FAILURE)).toBeInTheDocument();
     expect(screen.queryByText(MUTED_ALERT_MESSAGE)).not.toBeInTheDocument();
     expect(toaster.getVisibleToasts()).toHaveLength(1);
+  });
+});
+
+describe('RealtimeTradingSyncProvider — user stream reconnects', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    act(() => {
+      toaster.remove();
+    });
+    socketHandlers.clear();
+    vi.useRealTimers();
+  });
+
+  it.each(['recovered_message', 'reconnected'] as const)(
+    'refetches the trading data and shows the gap toast when the stream reports %s after a long silence',
+    (reason) => {
+      renderRealtimeSync();
+
+      receiveStreamReconnected({ source: 'user', reason, silenceMs: SILENCE_THAT_SHOWS_THE_TOAST_MS });
+
+      expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+      expect(toaster.getVisibleToasts()).toEqual([
+        expect.objectContaining({ type: 'info', title: 'Trading data refreshed', description: 'Reconnected after 45s gap.' }),
+      ]);
+    },
+  );
+
+  it('refetches the trading data without a toast when the stream reconnected after a short silence', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'reconnected', silenceMs: LONGEST_SILENCE_WITHOUT_A_TOAST_MS });
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([]);
   });
 });

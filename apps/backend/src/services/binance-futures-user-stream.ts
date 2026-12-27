@@ -372,6 +372,15 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     }
   }
 
+  private endStreamSilence(walletId: string): number | undefined {
+    const health = this.walletHealth.get(walletId);
+    if (!health) return undefined;
+    const silenceMs = Date.now() - health.lastMessageAt;
+    health.lastMessageAt = Date.now();
+    health.healthStatus = 'healthy';
+    return silenceMs;
+  }
+
   private recordUserStreamActivity(walletId: string): void {
     const existing = this.walletHealth.get(walletId);
     if (!existing) return;
@@ -468,18 +477,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         );
       });
 
-      // The SDK fires `'open'` on every socket attach — both the initial
-      // connect and every internal reconnect from its pong-timeout path.
-      // Refresh lastMessageAt here so the UI doesn't show `degraded` after
-      // a clean SDK-driven reconnect on an otherwise-idle wallet.
       wsClient.on('open', (ctx) => {
-        const health = this.walletHealth.get(wallet.id);
-        if (health) {
-          health.lastMessageAt = Date.now();
-          if (health.healthStatus === 'degraded') {
-            health.healthStatus = 'healthy';
-          }
-        }
+        this.endStreamSilence(wallet.id);
         logger.warn({ walletId: wallet.id, wsKey: (ctx as { wsKey?: string } | undefined)?.wsKey }, '[FuturesUserStream] Socket open');
       });
 
@@ -501,6 +500,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       });
 
       wsClient.on('reconnected', () => {
+        const silenceMs = this.endStreamSilence(wallet.id);
         logger.info({ walletId: wallet.id }, '[FuturesUserStream] Reconnected - triggering full sync');
 
         void (async () => {
@@ -575,6 +575,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
               '[FuturesUserStream] Post-reconnect sync failed'
             );
           }
+
+          getWebSocketService()?.emitStreamReconnected(wallet.id, {
+            source: 'user',
+            reason: 'reconnected',
+            ...(silenceMs === undefined ? {} : { silenceMs }),
+          });
         })();
       });
 

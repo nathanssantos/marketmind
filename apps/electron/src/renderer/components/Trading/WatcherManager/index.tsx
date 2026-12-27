@@ -199,7 +199,6 @@ export const WatcherManager = () => {
             ]}
             onChange={(v) => handleTradingModeChange(v as 'auto' | 'semi_assisted')}
             size="xs"
-            usePortal={false}
           />
         </Field>
       </FormSection>
