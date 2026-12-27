@@ -5,7 +5,7 @@ import { serializeError } from '../../../utils/errors';
 import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
 import { feeInQuoteAsset } from '../../commission-in-quote-asset';
-import { isWalletActive } from '../../database/walletQueries';
+import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
 import { protectionOrderHandler } from './protection-order-handler';
 import type { ActiveWatcher } from '../types';
@@ -155,6 +155,11 @@ export const executeLiveOrder = async (
 
     if (!(await isWalletActive(watcher.walletId))) {
       log('! Wallet is inactive, entry skipped', { walletId: watcher.walletId, symbol: watcher.symbol });
+      return null;
+    }
+
+    if (!(await isAutoTradingEnabled(watcher.walletId))) {
+      log('! Auto-trading was switched off, entry skipped', { walletId: watcher.walletId, symbol: watcher.symbol });
       return null;
     }
 

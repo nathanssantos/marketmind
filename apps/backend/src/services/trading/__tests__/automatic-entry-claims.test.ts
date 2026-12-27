@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  automaticEntriesInProgress,
   automaticEntryOfOrderStored,
   claimAutomaticEntry,
   closeAfterUnknownSubmit,
@@ -54,6 +55,25 @@ describe('automatic entry claims', () => {
     release?.();
     expect(isAutomaticEntryInProgress(TARGET)).toBe(false);
     expect(claimAutomaticEntry(TARGET)).not.toBeNull();
+  });
+
+  it('lists the entries in progress of one wallet, each with its finished signal', async () => {
+    const release = claimAutomaticEntry(TARGET);
+    claimAutomaticEntry({ ...TARGET, walletId: 'wallet-2' });
+    const entries = automaticEntriesInProgress(TARGET.walletId);
+    let finished = false;
+    void entries[0]?.finished.then(() => {
+      finished = true;
+    });
+    await settle();
+
+    expect(entries.map(({ symbol }) => symbol)).toEqual([TARGET.symbol]);
+    expect(finished).toBe(false);
+
+    release?.();
+    await settle();
+    expect(finished).toBe(true);
+    expect(automaticEntriesInProgress(TARGET.walletId)).toEqual([]);
   });
 
   it('is not released by an entry that already ended', () => {

@@ -1909,7 +1909,22 @@
       "button": "Parada de Emergência",
       "confirmTitle": "Confirmar Parada de Emergência",
       "confirmDescription": "Isso irá parar todos os watchers, cancelar todas as ordens abertas e fechar todas as posições abertas a preço de mercado. Esta ação não pode ser desfeita.",
-      "confirm": "Sim, Parar Tudo"
+      "confirm": "Sim, Parar Tudo",
+      "unfinishedTitle": "A parada de emergência não terminou",
+      "didNotRunToTheEnd": "A parada de emergência não foi até o fim. Pode haver posições e ordens abertas. Confira na corretora. Motivo: {{reason}}",
+      "problems": {
+        "automationNotStopped": "Não foi possível desligar o auto-trading por completo, então ele pode abrir novas posições: {{reason}}",
+        "positionNotClosed": "{{symbol}} não foi fechada: {{reason}}",
+        "positionPartlyClosed": "Só {{executed}} de {{quantity}} {{symbol}} foi fechado. O resto continua aberto na corretora.",
+        "closeNotConfirmed": "Não foi possível confirmar o fechamento de {{symbol}}. Confira na corretora.",
+        "orderNotCancelled": "{{symbol}}: uma ordem aberta não pôde ser cancelada: {{reason}}",
+        "ordersNotReadable": "Não foi possível ler as ordens abertas, então algumas ainda podem estar na corretora: {{reason}}",
+        "positionsNotReadable": "Não foi possível ler as posições no final, então pode haver uma ainda aberta na corretora: {{reason}}",
+        "exitPriceNotFound": "{{symbol}}: a posição não está mais na corretora, mas o preço de saída não foi encontrado. A operação continua aberta no app até a próxima sincronização.",
+        "entryStillInProgress": "{{symbol}}: uma entrada automática ainda estava em andamento quando a parada terminou, então ela ainda pode abrir uma posição. Confira esse ativo na corretora.",
+        "entryOutcomeUnknown": "{{symbol}}: uma entrada foi cancelada, mas o app não conseguiu confirmar se parte dela foi executada. Confira esse ativo na corretora.",
+        "spotPositionsNotClosed": "As posições spot precisam ser fechadas manualmente na corretora"
+      }
     },
     "dynamicSelection": {
       "title": "Seleção Dinâmica de Símbolos",

@@ -1928,7 +1928,22 @@
       "button": "Arrêt d'Urgence",
       "confirmTitle": "Confirmer l'Arrêt d'Urgence",
       "confirmDescription": "Cela arrêtera tous les watchers, annulera toutes les ordres ouverts et fermera toutes les positions ouvertes au prix du marché. Cette action ne peut pas être annulée.",
-      "confirm": "Oui, Tout Arrêter"
+      "confirm": "Oui, Tout Arrêter",
+      "unfinishedTitle": "L'arrêt d'urgence n'est pas terminé",
+      "didNotRunToTheEnd": "L'arrêt d'urgence n'est pas allé jusqu'au bout. Des positions et des ordres peuvent être encore ouverts. Vérifiez-les sur l'exchange. Raison : {{reason}}",
+      "problems": {
+        "automationNotStopped": "L'auto-trading n'a pas pu être complètement désactivé, il peut donc ouvrir de nouvelles positions : {{reason}}",
+        "positionNotClosed": "{{symbol}} n'a pas été fermée : {{reason}}",
+        "positionPartlyClosed": "Seulement {{executed}} sur {{quantity}} {{symbol}} ont été fermés. Le reste est encore ouvert sur l'exchange.",
+        "closeNotConfirmed": "La fermeture de {{symbol}} n'a pas pu être confirmée. Vérifiez-la sur l'exchange.",
+        "orderNotCancelled": "{{symbol}} : un ordre ouvert n'a pas pu être annulé : {{reason}}",
+        "ordersNotReadable": "Les ordres ouverts n'ont pas pu être lus, certains peuvent donc encore être sur l'exchange : {{reason}}",
+        "positionsNotReadable": "Les positions n'ont pas pu être lues à la fin, une position peut donc encore être ouverte sur l'exchange : {{reason}}",
+        "exitPriceNotFound": "{{symbol}} : la position n'est plus sur l'exchange, mais son prix de sortie n'a pas été trouvé. L'opération reste ouverte dans l'app jusqu'à la prochaine synchronisation.",
+        "entryStillInProgress": "{{symbol}} : une entrée automatique était encore en cours à la fin de l'arrêt, elle peut donc encore ouvrir une position. Vérifiez ce symbole sur l'exchange.",
+        "entryOutcomeUnknown": "{{symbol}} : une entrée a été annulée, mais l'app n'a pas pu confirmer si une partie a été exécutée. Vérifiez ce symbole sur l'exchange.",
+        "spotPositionsNotClosed": "Les positions spot doivent être fermées manuellement sur l'exchange"
+      }
     },
     "dynamicSelection": {
       "title": "Sélection Dynamique de Symboles",

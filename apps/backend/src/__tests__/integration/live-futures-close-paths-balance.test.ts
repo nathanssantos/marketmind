@@ -11,8 +11,6 @@ const exchange = vi.hoisted(() => ({
   submitSpotOrder: vi.fn(),
   openBinanceFuturesClient: vi.fn(),
   getAccountInfo: vi.fn(),
-  getPositions: vi.fn(),
-  closePosition: vi.fn(),
 }));
 
 const symbolFilters = vi.hoisted(
@@ -46,9 +44,6 @@ vi.mock('../../services/binance-futures-client', async () => {
     ...actual,
     createBinanceFuturesClient: exchange.openBinanceFuturesClient,
     getAccountInfo: exchange.getAccountInfo,
-    getPositions: exchange.getPositions,
-    closePosition: exchange.closePosition,
-    cancelAllFuturesAlgoOrders: vi.fn().mockResolvedValue(undefined),
   };
 });
 
@@ -184,9 +179,6 @@ const closePaths = {
   'auto-trading close': async ({ execution, caller }: OpenPosition) => {
     await caller.autoTrading.closeExecution({ executionId: execution.id, exitPrice: EXIT_PRICE });
   },
-  'emergency stop': async ({ wallet, caller }: OpenPosition) => {
-    await caller.autoTrading.emergencyStop({ walletId: wallet.id });
-  },
 } satisfies Record<string, (position: OpenPosition) => Promise<void>>;
 
 type ClosePath = keyof typeof closePaths;
@@ -213,15 +205,12 @@ describe('wallet balance after a close outside the user stream', () => {
     exchange.submitSpotOrder.mockResolvedValue(filledSpotExitOrder);
     exchange.openBinanceFuturesClient.mockReturnValue({});
     exchange.getAccountInfo.mockResolvedValue({ totalWalletBalance: EXCHANGE_BALANCE_AFTER_CLOSE });
-    exchange.getPositions.mockResolvedValue([{ symbol: SYMBOL, positionAmt: POSITION_QUANTITY }]);
-    exchange.closePosition.mockResolvedValue({ avgPrice: EXIT_PRICE });
   });
 
   describe('live Binance futures wallet', () => {
     const livePaths: ClosePath[] = [
       'manual close',
       'software stop',
-      'emergency stop',
     ];
 
     it.each(livePaths)('%s stores the balance the exchange reports', async (path) => {

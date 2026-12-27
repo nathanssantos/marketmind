@@ -181,10 +181,11 @@ export class AutoTradingScheduler {
   }
 
   async stopAllWatchersForWallet(walletId: string): Promise<void> {
-    await this.watcherManager.stopAllWatchersForWallet(walletId);
+    const watchersForgotten = this.watcherManager.stopAllWatchersForWallet(walletId);
     await this.rotationManager.stopDynamicRotation(walletId, false);
     this.rotationManager.cleanupWalletMaps(walletId);
     this.cacheManager.invalidateConfig(walletId);
+    await watchersForgotten;
   }
 
   getWatcherStatus(walletId: string) {
