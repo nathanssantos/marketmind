@@ -8,6 +8,7 @@ import { executeLiveOrder } from '../../services/auto-trading/execution/live-ord
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
 import { encryptApiKey } from '../../services/encryption';
+import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { KlineIndicatorManager } from '../../services/scalping/kline-indicator-manager';
 import { getPositionEventBus } from '../../services/scalping/position-event-bus';
 import { getScalpingScheduler, ScalpingScheduler } from '../../services/scalping/scalping-scheduler';
@@ -59,6 +60,7 @@ vi.mock('../../services/exchange-stream-factory', () => ({
 vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/kline-prefetch')>()),
   prefetchKlines: async () => ({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
+  prefetchKlinesAsync: () => undefined,
   checkKlineAvailability: async () => ({ hasSufficient: true, totalAvailable: 1, required: 1, apiExhausted: false }),
 }));
 
@@ -168,6 +170,7 @@ describe('auto-trading of an inactive wallet', () => {
     await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
     fakeBinance.reset();
+    vi.spyOn(getKlineMaintenance(), 'forceCheckSymbol').mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 });
     vi.spyOn(KlineIndicatorManager.prototype, 'initialize').mockResolvedValue(undefined);
     vi.spyOn(SignalEngine.prototype, 'onSignal').mockImplementation((handler) => {
       emitSignalHandlers.push(handler);
