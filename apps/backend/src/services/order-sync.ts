@@ -1,4 +1,4 @@
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../db';
 import { autoTradingConfig, orders, tradeExecutions, wallets, type Wallet } from '../db/schema';
 import { BinanceIpBannedError, guardBinanceCall } from './binance-api-cache';
@@ -7,6 +7,8 @@ import { createBinanceFuturesClient, getOpenAlgoOrders, getPositions, isPaperWal
 import { getOpenOrders as getBinanceOpenOrders } from './binance-futures-orders';
 import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange } from './execution-manager';
 import { logger, serializeError } from './logger';
+import { getMinNotionalFilterService } from './min-notional-filter';
+import { collectPendingEntryOrderIds, protectionPriceMatchesExchange } from './order-sync-matching';
 import { cancelProtectionOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
@@ -77,6 +79,8 @@ export class OrderSyncService {
               orphanOrders: result.orphanOrders.length,
               fixedOrders: result.fixedOrders.length,
               cancelledOrphans: result.cancelledOrphans,
+              orphanOrderDetails: result.orphanOrders,
+              fixedOrderDetails: result.fixedOrders,
             }, '[OrderSync] Sync found issues');
           }
         } catch (error) {
@@ -133,14 +137,14 @@ export class OrderSyncService {
 
       const client = createBinanceFuturesClient(wallet);
 
-      const [dbOpenPositions, exchangeOrders, exchangePositions, exchangeRegularOrders] = await Promise.all([
+      const [trackedExecutions, exchangeOrders, exchangePositions, exchangeRegularOrders] = await Promise.all([
         db
           .select()
           .from(tradeExecutions)
           .where(
             and(
               eq(tradeExecutions.walletId, wallet.id),
-              eq(tradeExecutions.status, 'open'),
+              inArray(tradeExecutions.status, ['open', 'pending']),
               eq(tradeExecutions.marketType, 'FUTURES')
             )
           ),
@@ -150,6 +154,12 @@ export class OrderSyncService {
       ]);
 
       await this.reconcileOrdersTable(wallet.id, wallet, exchangeRegularOrders, exchangeOrders);
+
+      const dbOpenPositions = trackedExecutions.filter((execution) => execution.status === 'open');
+      const pendingEntryOrderIds = collectPendingEntryOrderIds(
+        trackedExecutions.filter((execution) => execution.status === 'pending')
+      );
+      const algoOrdersExcludingPendingEntries = exchangeOrders.filter((order) => !pendingEntryOrderIds.has(order.algoId));
 
       const symbolsWithPositionOnExchange = new Set(
         exchangePositions.filter(p => parseFloat(p.positionAmt) !== 0).map(p => p.symbol)
@@ -165,13 +175,13 @@ export class OrderSyncService {
       }
 
       const exchangeOrdersBySymbol = new Map<string, FuturesAlgoOrder[]>();
-      for (const order of exchangeOrders) {
+      for (const order of algoOrdersExcludingPendingEntries) {
         const orders = exchangeOrdersBySymbol.get(order.symbol) ?? [];
         orders.push(order);
         exchangeOrdersBySymbol.set(order.symbol, orders);
       }
 
-      for (const order of exchangeOrders) {
+      for (const order of algoOrdersExcludingPendingEntries) {
         if (!dbAlgoIds.has(order.algoId)) {
           const hasPositionOnExchange = symbolsWithPositionOnExchange.has(order.symbol);
 
@@ -233,6 +243,7 @@ export class OrderSyncService {
                   symbol,
                   field: 'stopLoss',
                   oldAlgoId: position.stopLossAlgoId,
+                  oldTriggerPrice: position.stopLoss,
                   newAlgoId: anySlOrder.algoId,
                   newTriggerPrice: anySlOrder.triggerPrice ?? '',
                 });
@@ -257,6 +268,7 @@ export class OrderSyncService {
                   symbol,
                   field: 'stopLoss',
                   oldAlgoId: position.stopLossAlgoId,
+                  oldTriggerPrice: position.stopLoss,
                   newAlgoId: '',
                   newTriggerPrice: '',
                 });
@@ -287,7 +299,7 @@ export class OrderSyncService {
           } else {
             const dbSL = position.stopLoss ? parseFloat(position.stopLoss) : 0;
             const exchangeSL = parseFloat(slOrder.triggerPrice ?? '0');
-            if (Math.abs(dbSL - exchangeSL) > 0.00001) {
+            if (!(await this.protectionPriceIsInSync({ symbol, storedPrice: dbSL, exchangeTriggerPrice: exchangeSL }))) {
               if (this.autoFixMismatches) {
                 try {
                   await syncProtectionOrderIdFromExchange(position.id, 'stopLoss', slOrder.algoId, exchangeSL);
@@ -296,6 +308,7 @@ export class OrderSyncService {
                     symbol,
                     field: 'stopLoss',
                     oldAlgoId: position.stopLossAlgoId,
+                    oldTriggerPrice: position.stopLoss,
                     newAlgoId: slOrder.algoId,
                     newTriggerPrice: slOrder.triggerPrice ?? '',
                   });
@@ -348,6 +361,7 @@ export class OrderSyncService {
                   symbol,
                   field: 'takeProfit',
                   oldAlgoId: position.takeProfitAlgoId,
+                  oldTriggerPrice: position.takeProfit,
                   newAlgoId: anyTpOrder.algoId,
                   newTriggerPrice: anyTpOrder.triggerPrice ?? '',
                 });
@@ -372,6 +386,7 @@ export class OrderSyncService {
                   symbol,
                   field: 'takeProfit',
                   oldAlgoId: position.takeProfitAlgoId,
+                  oldTriggerPrice: position.takeProfit,
                   newAlgoId: '',
                   newTriggerPrice: '',
                 });
@@ -402,7 +417,7 @@ export class OrderSyncService {
           } else {
             const dbTP = position.takeProfit ? parseFloat(position.takeProfit) : 0;
             const exchangeTP = parseFloat(tpOrder.triggerPrice ?? '0');
-            if (Math.abs(dbTP - exchangeTP) > 0.00001) {
+            if (!(await this.protectionPriceIsInSync({ symbol, storedPrice: dbTP, exchangeTriggerPrice: exchangeTP }))) {
               if (this.autoFixMismatches) {
                 try {
                   await syncProtectionOrderIdFromExchange(position.id, 'takeProfit', tpOrder.algoId, exchangeTP);
@@ -411,6 +426,7 @@ export class OrderSyncService {
                     symbol,
                     field: 'takeProfit',
                     oldAlgoId: position.takeProfitAlgoId,
+                    oldTriggerPrice: position.takeProfit,
                     newAlgoId: tpOrder.algoId,
                     newTriggerPrice: tpOrder.triggerPrice ?? '',
                   });
@@ -483,6 +499,21 @@ export class OrderSyncService {
     }
 
     return result;
+  }
+
+  private async protectionPriceIsInSync({ symbol, storedPrice, exchangeTriggerPrice }: {
+    symbol: string;
+    storedPrice: number;
+    exchangeTriggerPrice: number;
+  }): Promise<boolean> {
+    if (protectionPriceMatchesExchange({ storedPrice, exchangeTriggerPrice })) return true;
+
+    const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+    return protectionPriceMatchesExchange({
+      storedPrice,
+      exchangeTriggerPrice,
+      tickSize: symbolFilters.get(symbol)?.tickSize,
+    });
   }
 
   /**
