@@ -96,7 +96,7 @@ describe('initializeFiboState / clearFiboState / getFiboState', () => {
     const state = getFiboState('BTCUSDT', 'LONG');
 
     expect(state).toBeDefined();
-    expect(state?.symbol).toBe('BTCUSDT');
+    expect(state?.positionId).toBe('BTCUSDT');
     expect(state?.direction).toBe('LONG');
     expect(state?.entryPrice).toBe(50000);
     expect(state?.triggeredLevels.size).toBe(0);

@@ -84,14 +84,11 @@ export const calculateTotalExposure = (executions: ExecutionLike[]): number => {
   }, 0);
 };
 
+export const oldestEntry = <T extends ExecutionLike>(executions: T[]): T | undefined =>
+  [...executions].sort((a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime())[0];
+
 export const calculateBaseSize = (executions: ExecutionLike[]): number => {
-  if (executions.length === 0) return 0;
-
-  const sorted = [...executions].sort(
-    (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
-  );
-
-  return parseFloat(sorted[0]?.quantity ?? '0');
+  return parseFloat(oldestEntry(executions)?.quantity ?? '0');
 };
 
 export const roundQuantity = (quantity: number): number => {
