@@ -1,20 +1,23 @@
 import { Box, Flex, Portal, Spinner, Stack, Text } from '@chakra-ui/react';
 import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
 import type { ExchangeId, MarketType, Wallet } from '@marketmind/types';
-import { Badge, CreateActionButton, EmptyState, FormSection, IconButton, LoadingSpinner, Separator, TooltipWrapper } from '@renderer/components/ui';
+import { Badge, ConfirmationDialog, CreateActionButton, EmptyState, FormSection, IconButton, LoadingSpinner, Separator, TooltipWrapper } from '@renderer/components/ui';
 import { BrlValue } from '@renderer/components/BrlValue';
 import { useBackendAnalytics } from '@renderer/hooks/useBackendAnalytics';
 import { useBackendWallet } from '@renderer/hooks/useBackendWallet';
 import { useDisclosure } from '@renderer/hooks';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuChartBar, LuHistory, LuRefreshCw, LuShieldCheck, LuTrash2 } from 'react-icons/lu';
 import { useUIStore } from '../../store/uiStore';
 import { toaster } from '@renderer/utils/toaster';
+import { trpcErrorCodeOf } from '@renderer/utils/trpcErrorCode';
 import { CreateWalletDialog } from './CreateWalletDialog';
 
 type WalletType = 'paper' | 'testnet' | 'live' | null;
+
+const WALLET_STILL_TRADING_CODE = 'PRECONDITION_FAILED';
 
 interface ExtendedWallet extends Wallet {
   walletType: WalletType;
@@ -106,8 +109,25 @@ export const WalletManager = () => {
     await createWallet(params);
   };
 
-  const handleDeleteWallet = async (id: string) => {
-    await deleteWallet(id);
+  const [walletPendingDeletion, setWalletPendingDeletion] = useState<ExtendedWallet | null>(null);
+  const isDeletionInFlight = useRef(false);
+
+  const handleConfirmDeletion = async () => {
+    if (!walletPendingDeletion || isDeletionInFlight.current) return;
+    isDeletionInFlight.current = true;
+    try {
+      await deleteWallet(walletPendingDeletion.id);
+    } catch (error) {
+      if (trpcErrorCodeOf(error) !== WALLET_STILL_TRADING_CODE) throw error;
+      toaster.create({
+        type: 'error',
+        title: t('trading.wallets.deleteRefusedTitle'),
+        description: t('trading.wallets.deleteRefusedDescription'),
+      });
+    } finally {
+      isDeletionInFlight.current = false;
+      setWalletPendingDeletion(null);
+    }
   };
 
   const handleSyncBalance = async (id: string) => {
@@ -184,7 +204,7 @@ export const WalletManager = () => {
               key={wallet.id}
               wallet={wallet}
               isActive={wallet.id === activeWalletId}
-              onDelete={() => { void handleDeleteWallet(wallet.id); }}
+              onDelete={() => setWalletPendingDeletion(wallet)}
               onViewPerformance={() => useUIStore.getState().setAnalyticsOpen(true)}
               onSync={() => { void handleSyncBalance(wallet.id); }}
               onFullResync={() => { void handleFullResync(wallet.id); }}
@@ -204,6 +224,16 @@ export const WalletManager = () => {
         isCreating={isCreatingPaper || isCreating}
       />
 
+      <ConfirmationDialog
+        isOpen={walletPendingDeletion !== null}
+        onClose={() => setWalletPendingDeletion(null)}
+        onConfirm={() => { void handleConfirmDeletion(); }}
+        title={t('trading.dialogs.deleteWallet.title', { name: walletPendingDeletion?.name ?? '' })}
+        description={t('trading.dialogs.deleteWallet.description')}
+        confirmLabel={t('trading.wallets.delete')}
+        isDestructive
+        isLoading={isDeleting}
+      />
     </Stack>
   );
 };
