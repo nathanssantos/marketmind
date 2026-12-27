@@ -20,11 +20,13 @@ const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set(['FILLED', 'CANCELED',
 
 const waitForNextRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, EXCHANGE_SETTLEMENT.READ_INTERVAL_MS));
 
-export const readFinalOrder = async ({ getClient, symbol, order }: {
+type SentOrder = Pick<FuturesOrder, 'orderId' | 'status' | 'executedQty'>;
+
+export const readFinalOrder = async <Order extends SentOrder>({ getClient, symbol, order }: {
   getClient: () => USDMClient;
   symbol: string;
-  order: FuturesOrder;
-}): Promise<FuturesOrder | null> => {
+  order: Order;
+}): Promise<Order | null> => {
   if (FINAL_ORDER_STATUSES.has(order.status)) return order;
 
   for (let read = 1; read <= EXCHANGE_SETTLEMENT.MAX_READS; read += 1) {
@@ -45,7 +47,7 @@ export const readFinalOrder = async ({ getClient, symbol, order }: {
 export const readFinalExecutedQuantity = async ({ client, symbol, order }: {
   client: USDMClient;
   symbol: string;
-  order: FuturesOrder;
+  order: SentOrder;
 }): Promise<number | null> => {
   const finalOrder = await readFinalOrder({ getClient: () => client, symbol, order });
   return finalOrder && parseFloat(finalOrder.executedQty);

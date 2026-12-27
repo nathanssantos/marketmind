@@ -1,16 +1,38 @@
 import type { TradeExecution, Wallet } from '../../db/schema';
 import { getFuturesClient, getSpotClient } from '../../exchange';
+import { isOrderNotFound } from '../../services/binance-errors';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { logger } from '../../services/logger';
+import { cancelLiveConditionalEntry, errorOfTheExchange } from '../../services/trading/cancel-live-conditional-entry';
 import { serializeError } from '../../utils/errors';
+
+const isConditionalEntry = ({ entryOrderType }: TradeExecution): boolean =>
+  entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
+
+const cancelFuturesEntryOrder = async (execution: TradeExecution, wallet: Wallet, orderId: string): Promise<void> => {
+  const { symbol } = execution;
+  const isConditional = isConditionalEntry(execution);
+  if (isConditional && execution.status === 'pending') return cancelLiveConditionalEntry({ wallet, symbol, orderId });
+
+  try {
+    if (isConditional) {
+      const { createBinanceFuturesClient, cancelFuturesAlgoOrder } = await import('../../services/binance-futures-client');
+      await cancelFuturesAlgoOrder(createBinanceFuturesClient(wallet), orderId);
+    } else {
+      await getFuturesClient(wallet).cancelOrder(symbol, orderId);
+    }
+    logger.info({ orderId, symbol }, 'Cancelled entry order during execution cancel');
+  } catch (error) {
+    if (execution.status === 'pending' && !isOrderNotFound(error)) throw errorOfTheExchange(error);
+    logger.warn({ orderId, symbol, error: serializeError(error) }, 'Failed to cancel entry order (may already be filled/cancelled)');
+  }
+};
 
 export const cancelFuturesExecutionOrders = async (
   execution: TradeExecution,
   wallet: Wallet,
 ): Promise<void> => {
-  const { createBinanceFuturesClient, cancelFuturesAlgoOrder } = await import('../../services/binance-futures-client');
-  const apiClient = createBinanceFuturesClient(wallet);
-  const client = getFuturesClient(wallet);
+  if (execution.entryOrderId) await cancelFuturesEntryOrder(execution, wallet, execution.entryOrderId);
 
   await cancelAllProtectionOrders({
     wallet,
@@ -21,24 +43,6 @@ export const cancelFuturesExecutionOrders = async (
     takeProfitAlgoId: execution.takeProfitAlgoId,
     takeProfitOrderId: execution.takeProfitOrderId,
   });
-
-  if (execution.entryOrderId) {
-    const isAlgoEntry = execution.entryOrderType === 'STOP_MARKET' || execution.entryOrderType === 'TAKE_PROFIT_MARKET';
-    try {
-      if (isAlgoEntry) {
-        await cancelFuturesAlgoOrder(apiClient, execution.entryOrderId);
-      } else {
-        await client.cancelOrder(execution.symbol, execution.entryOrderId);
-      }
-      logger.info({ orderId: execution.entryOrderId, symbol: execution.symbol }, 'Cancelled entry order during execution cancel');
-    } catch (error) {
-      logger.warn({
-        orderId: execution.entryOrderId,
-        symbol: execution.symbol,
-        error: serializeError(error),
-      }, 'Failed to cancel entry order (may already be filled/cancelled)');
-    }
-  }
 };
 
 export const cancelSpotExecutionOrders = async (

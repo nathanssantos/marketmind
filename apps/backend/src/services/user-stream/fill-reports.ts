@@ -105,3 +105,17 @@ export const sizeOnSide = (positionAmt: number, side: PositionSide): number =>
 
 export const latestReportedSize = (walletId: string, symbol: string, side: PositionSide): number =>
   sizeOnSide(reportsBySymbol.get(keyOf(walletId, symbol))?.latestAmt ?? 0, side);
+
+export type FillCoverage = 'COVERED' | 'NOT_COVERED' | 'UNKNOWN';
+
+export const coverageOfFill = (fill: TrackedFill, quantity: number): FillCoverage => {
+  const { waiting, unclaimed } = reportsOf(fill.key);
+  if (fill.report || !waiting.includes(fill)) return 'COVERED';
+  if (roundToDecimals(Math.abs(fill.change)) !== roundToDecimals(quantity)) return 'UNKNOWN';
+  return unclaimed.some((report) => belongsInTime(fill, report)) ? 'UNKNOWN' : 'NOT_COVERED';
+};
+
+export const isSizeReportedAfter = (fill: TrackedFill): boolean => {
+  const { waiting, unclaimed } = reportsOf(fill.key);
+  return !!fill.report || !waiting.includes(fill) || unclaimed.some((report) => report.transactionTime > fill.transactionTime);
+};

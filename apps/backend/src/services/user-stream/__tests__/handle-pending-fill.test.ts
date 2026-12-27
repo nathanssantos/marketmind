@@ -37,7 +37,7 @@ const mockDbSelect = vi.fn(() => ({
 }));
 
 const mockDbDelete = vi.fn().mockReturnValue({
-  where: vi.fn().mockResolvedValue(undefined),
+  where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([{ id: 'pending-exec-1' }]) }),
 });
 
 vi.mock('../../../db', () => {
@@ -141,7 +141,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   getCachedWallet: vi.fn().mockResolvedValue({ id: 'wallet-1', userId: 'user-1' }),
   invalidateWalletCache: vi.fn(),
   withPyramidLock: vi.fn(async (_w, _s, fn) => fn()),
-  mergeIntoExistingPosition: vi.fn().mockResolvedValue(undefined),
+  mergeIntoExistingPosition: vi.fn().mockResolvedValue(true),
   syncPositionFromExchange: vi.fn(),
   scheduleDebouncedSlTpUpdate: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),

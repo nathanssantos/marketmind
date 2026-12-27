@@ -2,6 +2,7 @@ import type { MarketType, Order } from '@marketmind/types';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
 import { useToast } from '@renderer/hooks/useToast';
+import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { trpc } from '@renderer/utils/trpc';
 import { useQueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
@@ -259,7 +260,7 @@ export const useChartTradingActions = ({
           })
           .catch((error) => {
             clearOptimistic(target.rawId, cancelPatches);
-            toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+            toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
           })
           .finally(() => {
             setTimeout(() => {
@@ -285,7 +286,7 @@ export const useChartTradingActions = ({
             manager?.markDirty('overlays');
           }).catch((error: unknown) => {
             clearOptimistic(exec.id, cancelPatches);
-            toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+            toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
           }).finally(() => {
             setTimeout(() => {
               orderLoadingMapRef.current.delete(exec.id);
@@ -353,7 +354,7 @@ export const useChartTradingActions = ({
           await cancelProtectionOrder(executionIds, type);
         } catch (error) {
           executionIds.forEach(id => clearOptimistic(id, { [patchField]: null }));
-          toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+          toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
         } finally {
           // Defer the loading-clear so the flash gets to play out instead of
           // being yanked off-screen the same tick the mutation resolves.
@@ -473,7 +474,7 @@ export const useChartTradingActions = ({
         .catch((error) => {
           clearOptimistic(id, cancelPatches);
           setOptimisticExecutions(prev => prev.filter(e => e.id !== optimisticExecution.id));
-          toastError(t('trading.order.entryUpdateFailed'), error instanceof Error ? error.message : undefined);
+          toastError(t('trading.order.entryUpdateFailed'), cancelFailureReason(error, t));
         })
         .finally(() => {
           orderLoadingMapRef.current.delete(optimisticExecution.id);

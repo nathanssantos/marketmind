@@ -108,6 +108,13 @@ export const useBackendTradingMutations = () => {
         setTimeout(() => unblockOrderId(String(orderId)), 30_000);
       }
     },
+    onError: (_error, { orderId }) => {
+      unblockOrderId(String(orderId));
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+      void utils.futuresTrading.getOpenDbOrderIds.invalidate();
+      void utils.trading.getOrders.invalidate();
+    },
     onSuccess: (data) => {
       fanOutOpenExecutions(data);
       invalidateTradingAnalytics();
@@ -154,8 +161,14 @@ export const useBackendTradingMutations = () => {
           blockOrderId(oid);
           setTimeout(() => unblockOrderId(oid), 30_000);
         }
-        break;
+        return { blockedOrderIds: idsToBlock };
       }
+      return { blockedOrderIds: [] };
+    },
+    onError: (_error, _input, hidden) => {
+      for (const orderId of hidden?.blockedOrderIds ?? []) unblockOrderId(orderId);
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
     },
     onSuccess: (data) => {
       fanOutOpenExecutions(data);

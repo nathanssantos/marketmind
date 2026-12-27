@@ -200,21 +200,14 @@ const createDeferred = (): { promise: Promise<void>; resolve: () => void } => {
   return { promise, resolve };
 };
 
-const holdTheNextQuantityWrite = (): { reached: Promise<void>; release: () => void } => {
-  const pool = getTestDatabase().$client;
-  const runQuery = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+const failTheNextPositionReadOnRelease = (): { reached: Promise<void>; release: () => void } => {
   const reached = createDeferred();
   const released = createDeferred();
-  const querySpy = vi.spyOn(pool, 'query');
-  querySpy.mockImplementation((async (...args: unknown[]) => {
-    const text = (args[0] as { text?: string }).text ?? '';
-    if (text.startsWith('update "trade_executions"') && text.includes('"quantity"')) {
-      querySpy.mockRestore();
-      reached.resolve();
-      await released.promise;
-    }
-    return runQuery(...args);
-  }) as never);
+  exchange.getPositionsV3.mockImplementationOnce(async () => {
+    reached.resolve();
+    await released.promise;
+    throw new Error('exchange unavailable');
+  });
   return { reached: reached.promise, release: released.resolve };
 };
 
@@ -328,11 +321,11 @@ describe('liquidation price of a live futures position when the exchange reports
     connect(wallet.id);
     exchange.getPositionsV3.mockRejectedValue(new Error('exchange unavailable'));
 
-    const mergeWrite = holdTheNextQuantityWrite();
+    const positionReadOfTheMerge = failTheNextPositionReadOnRelease();
     const merging = handleOrderUpdate(stream, wallet.id, orderFilled(ADD_ORDER_ID, 'MARKET'));
-    await mergeWrite.reached;
+    await positionReadOfTheMerge.reached;
     await getTestDatabase().update(tradeExecutions).set({ liquidationPrice: NO_LIQUIDATION_PRICE }).where(eq(tradeExecutions.id, executionId));
-    mergeWrite.release();
+    positionReadOfTheMerge.release();
     await merging;
 
     const execution = await readTheOnlyExecutionOf(wallet.id);
