@@ -1,5 +1,5 @@
 import type { PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, orders } from '../../db/schema';
 import { getConfiguredLeverage, getPosition } from '../binance-futures-client';
@@ -7,211 +7,63 @@ import { generateEntityId } from '../../utils/id';
 import { logger } from '../logger';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
-import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
-import { emitPositionClosedToast, emitPositionOpenedToast } from './emit-position-toast';
-import { emitPositionClosedEvents, incrementWalletBalanceAndBroadcast } from '../wallet-broadcast';
-import { cancelStoredProtectionOrders } from './cancel-exchange-orders';
+import { emitPositionOpenedToast } from './emit-position-toast';
+import type { TrackedFill } from './fill-reports';
+import { handleExitFill, type ExitBookedAs } from './handle-exit-fill';
 
-export async function handleUntrackedReduceFill(
-  ctx: UserStreamContext,
-  walletId: string,
-  symbol: string,
-  orderSide: 'BUY' | 'SELL',
-  orderId: number,
-  avgPrice: string,
-  lastFilledPrice: string,
-  executedQty: string,
-  realizedProfit: string,
-  commission: string,
-): Promise<boolean> {
+const REDUCE_ORDER_EXIT: ExitBookedAs = { exitSource: 'MANUAL', exitReason: 'REDUCE_ORDER', toastSource: 'UNTRACKED_FILL' };
+
+export interface UntrackedReduceFill {
+  symbol: string;
+  orderSide: 'BUY' | 'SELL';
+  orderId: number;
+  avgPrice: string;
+  lastFilledPrice: string;
+  executedQty: string;
+  lastFilledQuantity: number;
+  realizedProfit: string;
+  commission: string;
+  commissionAsset: string;
+  isLiquidation: boolean;
+  trackedFill: TrackedFill | undefined;
+}
+
+export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId: string, fill: UntrackedReduceFill): Promise<boolean> => {
+  const { symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission, isLiquidation } = fill;
   const rp = parseFloat(realizedProfit || '0');
   if (rp === 0) return false;
 
-  const reduceDirection: PositionSide = orderSide === 'BUY' ? 'SHORT' : 'LONG';
-  const [oppositeExec] = await db
+  const reducedSide: PositionSide = orderSide === 'BUY' ? 'SHORT' : 'LONG';
+  const [oldestEntry, ...otherEntriesOnSide] = await db
     .select()
     .from(tradeExecutions)
     .where(
       and(
         eq(tradeExecutions.walletId, walletId),
         eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.side, reduceDirection),
+        eq(tradeExecutions.side, reducedSide),
         eq(tradeExecutions.status, 'open'),
         eq(tradeExecutions.marketType, 'FUTURES')
       )
     )
-    .limit(1);
+    .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.createdAt), asc(tradeExecutions.id));
 
-  if (!oppositeExec) {
+  if (!oldestEntry) {
     logger.warn({ walletId, symbol, orderId, rp }, '[FuturesUserStream] Untracked close fill — no opposite execution found, ignoring');
     return true;
   }
 
-  const exitPrice = parseFloat(avgPrice || lastFilledPrice);
-  const closedQty = parseFloat(executedQty);
-  const entryPrice = parseFloat(oppositeExec.entryPrice);
-  const execQty = parseFloat(oppositeExec.quantity);
-
-  // PnL on the closed portion. When the order's executedQty exceeds
-  // the position size (flip case), only the position-size portion
-  // realizes PnL; the excess opens a new opposite-side position with
-  // realizedPnl=0 on its leg. Use min(closedQty, execQty) so we don't
-  // over-attribute PnL on a flip.
-  const closedAgainstPosition = Math.min(closedQty, execQty);
-  const partialPnl = oppositeExec.side === 'LONG'
-    ? (exitPrice - entryPrice) * closedAgainstPosition
-    : (entryPrice - exitPrice) * closedAgainstPosition;
-
-  const connection = ctx.connections.get(walletId);
-  let remainingQty = execQty - closedQty;
-  let exchangeEntryPrice = entryPrice;
-  // Sign-aware: positive = LONG, negative = SHORT, 0 = flat. Without
-  // this we lost track of position direction on flips — the handler
-  // would update the DB exec's quantity to 0.5 while keeping
-  // side='LONG' even when Binance had already flipped to SHORT 0.5
-  // (this caused phantom-PnL incidents like 2026-05-07T23:38).
-  let exchangePositionAmt = oppositeExec.side === 'LONG' ? execQty : -execQty;
-
-  if (connection) {
-    try {
-      const exchangePos = await getPosition(connection.apiClient, symbol);
-      if (exchangePos) {
-        exchangePositionAmt = parseFloat(exchangePos.positionAmt);
-        remainingQty = Math.abs(exchangePositionAmt);
-        exchangeEntryPrice = parseFloat(exchangePos.entryPrice) || entryPrice;
-      }
-    } catch (_e) {
-      logger.warn({ walletId, symbol }, '[FuturesUserStream] Failed to fetch exchange position for untracked reduce fill');
-    }
-  }
-
-  // Flip detection: Binance's positionAmt sign disagrees with our
-  // tracked exec's side. The position closed and re-opened in the
-  // opposite direction within the same fill (one-way mode + non-
-  // reduceOnly order). Treat as a full close of the existing exec;
-  // the new opposite-side position gets picked up by handleManualOrderFill
-  // on the next ORDER_TRADE_UPDATE or by position-sync's reconciliation.
-  const expectedSign = oppositeExec.side === 'LONG' ? 1 : -1;
-  const actualSign = exchangePositionAmt > 0 ? 1 : exchangePositionAmt < 0 ? -1 : 0;
-  const flipped = actualSign !== 0 && actualSign !== expectedSign;
-
-  if (flipped) {
-    logger.warn(
-      { walletId, symbol, executionId: oppositeExec.id, oldSide: oppositeExec.side, exchangeAmt: exchangePositionAmt, closedQty },
-      '[FuturesUserStream] Flip detected on untracked reduce fill — closing original exec fully; new opposite-side exec will be created by next ORDER_TRADE_UPDATE / position-sync',
-    );
-  }
-
-  if (!flipped && remainingQty > 0 && remainingQty < execQty) {
-    const existingPartialPnl = parseFloat(oppositeExec.partialClosePnl ?? '0');
-    const newPartialClosePnl = existingPartialPnl + partialPnl;
-
-    await db
-      .update(tradeExecutions)
-      .set({
-        quantity: remainingQty.toString(),
-        entryPrice: exchangeEntryPrice.toString(),
-        partialClosePnl: newPartialClosePnl.toString(),
-        updatedAt: new Date(),
-      })
-      .where(eq(tradeExecutions.id, oppositeExec.id));
-
-    await incrementWalletBalanceAndBroadcast(walletId, partialPnl);
-
-    logger.info(
-      { executionId: oppositeExec.id, symbol, closedQty, remainingQty, partialPnl: partialPnl.toFixed(4) },
-      '[FuturesUserStream] Untracked reduce fill — partial close applied'
-    );
-
-    const hasProtection = oppositeExec.stopLoss ?? oppositeExec.takeProfit;
-    if (hasProtection) ctx.scheduleDebouncedSlTpUpdate(oppositeExec.id, walletId, symbol);
-
-    binancePriceStreamService.invalidateExecutionCache(symbol);
-
-    const wsService = getWebSocketService();
-    if (wsService) {
-      wsService.emitPositionUpdate(walletId, {
-        ...oppositeExec,
-        quantity: remainingQty.toString(),
-        entryPrice: exchangeEntryPrice.toString(),
-      });
-    }
-  } else {
-    const existingPartialPnl = parseFloat(oppositeExec.partialClosePnl ?? '0');
-    const totalPnl = partialPnl + existingPartialPnl;
-    const exitFee = parseFloat(commission || '0');
-
-    await db
-      .update(tradeExecutions)
-      .set({
-        status: 'closed',
-        exitPrice: exitPrice.toString(),
-        closedAt: new Date(),
-        pnl: totalPnl.toString(),
-        fees: exitFee.toString(),
-        exitFee: exitFee.toString(),
-        exitSource: 'MANUAL',
-        exitReason: 'REDUCE_ORDER',
-        stopLossAlgoId: null,
-        stopLossOrderId: null,
-        takeProfitAlgoId: null,
-        takeProfitOrderId: null,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(tradeExecutions.id, oppositeExec.id), eq(tradeExecutions.status, 'open')));
-
-    if (connection) void cancelStoredProtectionOrders(connection.apiClient, oppositeExec);
-
-    await incrementWalletBalanceAndBroadcast(walletId, partialPnl);
-
-    logger.info(
-      { executionId: oppositeExec.id, symbol, totalPnl: totalPnl.toFixed(4), exitPrice },
-      '[FuturesUserStream] Untracked reduce fill — full close applied'
-    );
-
-    binancePriceStreamService.invalidateExecutionCache(symbol);
-
-    emitPositionClosedEvents({
-      walletId,
-      execution: oppositeExec,
-      symbol,
-      exitPrice,
-      pnl: totalPnl,
-      pnlPercent: 0,
-      exitReason: 'REDUCE_ORDER',
-    });
-
-    const wsService = getWebSocketService();
-    if (wsService) {
-      emitPositionClosedToast(wsService, walletId, {
-        executionId: oppositeExec.id,
-        symbol,
-        side: oppositeExec.side,
-        exitPrice,
-        pnl: totalPnl,
-        pnlPercent: 0,
-        exitReason: 'REDUCE_ORDER',
-        source: 'UNTRACKED_FILL',
-      });
-    }
-
-    getPositionEventBus().emitPositionClosed({
-      walletId,
-      symbol,
-      side: oppositeExec.side,
-      pnl: totalPnl,
-      executionId: oppositeExec.id,
-    });
-
-    void ctx.cancelPendingEntryOrders(walletId, symbol, oppositeExec.id);
-    setTimeout(() => {
-      void ctx.closeResidualPosition(walletId, symbol, oppositeExec.id);
-    }, 3000);
-  }
-
+  await handleExitFill(ctx, walletId, oldestEntry, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, false, false, false, isLiquidation, {
+    trackedFill: fill.trackedFill,
+    fromOwnProtectionOrder: false,
+    lastFilledQuantity: fill.lastFilledQuantity,
+    commissionAsset: fill.commissionAsset,
+    otherEntriesOnSide,
+    bookedAs: REDUCE_ORDER_EXIT,
+  });
   return true;
-}
+};
 
 export async function handleManualOrderFill(
   ctx: UserStreamContext,

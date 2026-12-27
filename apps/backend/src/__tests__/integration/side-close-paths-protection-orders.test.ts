@@ -34,6 +34,10 @@ vi.mock('../../services/user-stream/cancel-exchange-orders', async (importOrigin
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
+vi.mock('../../services/income-events/syncFromBinance', () => ({
+  syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
+}));
+
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/cancel-exchange-orders';
 import { handleUntrackedReduceFill } from '../../services/user-stream/handle-untracked-fill';
@@ -121,7 +125,20 @@ describe('protection orders of an entry closed outside the exit fill handler', (
   it('cancels the stop loss and the take profit when an untracked reduce fill closes the entry', async () => {
     const { entry } = await openProtectedLiveEntry();
 
-    await handleUntrackedReduceFill(stream, entry.walletId, SYMBOL, 'SELL', REDUCE_ORDER_ID, STOP_PRICE, STOP_PRICE, QUANTITY, REALIZED_LOSS, EXIT_FEE);
+    await handleUntrackedReduceFill(stream, entry.walletId, {
+      symbol: SYMBOL,
+      orderSide: 'SELL',
+      orderId: REDUCE_ORDER_ID,
+      avgPrice: STOP_PRICE,
+      lastFilledPrice: STOP_PRICE,
+      executedQty: QUANTITY,
+      lastFilledQuantity: Number(QUANTITY),
+      realizedProfit: REALIZED_LOSS,
+      commission: EXIT_FEE,
+      commissionAsset: 'USDT',
+      isLiquidation: false,
+      trackedFill: undefined,
+    });
     await settledProtectionCancels();
 
     expect((await readExecution(entry.id)).status).toBe('closed');
