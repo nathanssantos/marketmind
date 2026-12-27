@@ -143,14 +143,18 @@ export const orderMutationsRouter = router({
         if (hasProtection && input.marketType === 'SPOT') {
           throw badRequest('Stop loss and take profit from the ticket are not available on live spot wallets yet');
         }
-        const attachedStopLoss = hasProtection && input.protectionMode === 'OCO' ? input.stopLoss : undefined;
-        const attachedTakeProfit = hasProtection && input.protectionMode === 'OCO' ? input.takeProfit : undefined;
         const protectionErrors: string[] = [];
 
         const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters(input.marketType);
         const filters = symbolFiltersMap.get(input.symbol);
         const tickSize = filters?.tickSize?.toString();
         const stepSize = filters?.stepSize?.toString();
+        const priceAsSent = (price: string | undefined): string | undefined =>
+          price ? formatPriceForBinance(parseFloat(price), tickSize) : undefined;
+        const sentStopLoss = priceAsSent(input.stopLoss);
+        const sentTakeProfit = priceAsSent(input.takeProfit);
+        const attachedStopLoss = input.protectionMode === 'OCO' ? sentStopLoss : undefined;
+        const attachedTakeProfit = input.protectionMode === 'OCO' ? sentTakeProfit : undefined;
 
         let futuresLeverage = 1;
         if (input.marketType === 'FUTURES') {
@@ -260,8 +264,8 @@ export const orderMutationsRouter = router({
             setupType: orderInput.setupType,
             marketType: orderInput.marketType,
             reduceOnly: orderInput.reduceOnly,
-            stopLossIntent: hasProtection ? input.stopLoss : undefined,
-            takeProfitIntent: hasProtection ? input.takeProfit : undefined,
+            stopLossIntent: sentStopLoss,
+            takeProfitIntent: sentTakeProfit,
             protectionMode: hasProtection ? input.protectionMode : undefined,
           });
 
@@ -386,13 +390,13 @@ export const orderMutationsRouter = router({
           setupType: orderInput.setupType,
           marketType: orderInput.marketType,
           reduceOnly: orderInput.reduceOnly,
-          stopLossIntent: hasProtection ? input.stopLoss : undefined,
-          takeProfitIntent: hasProtection ? input.takeProfit : undefined,
+          stopLossIntent: sentStopLoss,
+          takeProfitIntent: sentTakeProfit,
           protectionMode: hasProtection ? input.protectionMode : undefined,
         });
 
         if (binanceOrder.status === 'NEW' && !orderInput.reduceOnly) {
-          const rawTargetPrice = orderInput.stopPrice ?? orderInput.price ?? binanceOrder.price;
+          const rawTargetPrice = priceAsSent(orderInput.stopPrice ?? orderInput.price) ?? binanceOrder.price;
           const targetPrice = rawTargetPrice && rawTargetPrice !== '0' ? rawTargetPrice : null;
           if (targetPrice) {
             const intendedSide: PositionSide = orderInput.side === 'BUY' ? 'LONG' : 'SHORT';
@@ -541,15 +545,15 @@ export const orderMutationsRouter = router({
                 symbol: orderInput.symbol,
                 side: intendedSide,
                 addedQuantity: fillQty,
-                stopLoss: input.stopLoss,
-                takeProfit: input.takeProfit,
+                stopLoss: sentStopLoss,
+                takeProfit: sentTakeProfit,
                 protectionMode: input.protectionMode,
               }));
             }
 
             if (marketExecutionId) {
               if (hasProtection && openedByAnotherPath && hasProtectionOrders(openedByAnotherPath)) {
-                protectionErrors.push(...listLegsUnmetByProtectionInPlace(input, openedByAnotherPath));
+                protectionErrors.push(...listLegsUnmetByProtectionInPlace({ stopLoss: sentStopLoss, takeProfit: sentTakeProfit }, openedByAnotherPath));
               } else if (hasProtection) {
                 const protection = await placeEntryProtection({
                   wallet,
@@ -558,8 +562,8 @@ export const orderMutationsRouter = router({
                   side: intendedSide,
                   quantity: fillQty,
                   marketType: orderInput.marketType,
-                  stopLoss: input.stopLoss,
-                  takeProfit: input.takeProfit,
+                  stopLoss: sentStopLoss,
+                  takeProfit: sentTakeProfit,
                   protectionMode: input.protectionMode,
                 });
                 protectionErrors.push(...protection.errors);

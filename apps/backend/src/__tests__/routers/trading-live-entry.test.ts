@@ -664,6 +664,76 @@ describe('Live futures entry through trading.createOrder', () => {
     });
   });
 
+  describe('when the ticket carries prices between two ticks', () => {
+    const levelsOf = (row: { stopLoss: string | null; takeProfit: string | null }) => [parseFloat(row.stopLoss ?? '0'), parseFloat(row.takeProfit ?? '0')];
+    const ticket = { symbol: SYMBOL, side: 'BUY' as const, quantity: ENTRY_QUANTITY, stopLoss: '48999.94', takeProfit: '52000.06' };
+    const LEVELS_ON_THE_EXCHANGE = [48999.9, 52000.1];
+
+    it('stores the entry price and the levels of a LIMIT entry as the exchange has them', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+
+      await caller.trading.createOrder({ ...ticket, walletId: wallet.id, type: 'LIMIT', price: '49328.16' });
+
+      const [execution] = await executionsOf(wallet.id);
+      const [order] = await ordersOf(wallet.id);
+      expect(exchange.state.orders[0]!.price).toBe('49328.2');
+      expect([parseFloat(execution!.entryPrice), parseFloat(execution!.limitEntryPrice!)]).toEqual([49328.2, 49328.2]);
+      expect(levelsOf(execution!)).toEqual(LEVELS_ON_THE_EXCHANGE);
+      expect(parseFloat(execution!.originalStopLoss!)).toBe(48999.9);
+      expect([order!.stopLossIntent, order!.takeProfitIntent].map((level) => parseFloat(level!))).toEqual(LEVELS_ON_THE_EXCHANGE);
+    });
+
+    it('stores the levels of a conditional entry as they will be sent', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+
+      await caller.trading.createOrder({ ...ticket, walletId: wallet.id, type: 'STOP_MARKET', stopPrice: '51000.04' });
+
+      const [execution] = await executionsOf(wallet.id);
+      const [order] = await ordersOf(wallet.id);
+      expect(exchange.state.algoOrders[0]!.triggerPrice).toBe('51000');
+      expect(parseFloat(execution!.entryPrice)).toBe(51_000);
+      expect(levelsOf(execution!)).toEqual(LEVELS_ON_THE_EXCHANGE);
+      expect(parseFloat(execution!.originalStopLoss!)).toBe(48999.9);
+      expect([order!.stopLossIntent, order!.takeProfitIntent].map((level) => parseFloat(level!))).toEqual(LEVELS_ON_THE_EXCHANGE);
+    });
+
+    it('stores the levels of a MARKET entry at the trigger prices of the orders it placed', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+
+      await caller.trading.createOrder({ ...ticket, walletId: wallet.id, type: 'MARKET', referencePrice: TICKET_REFERENCE_PRICE });
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(levelsOf(execution!)).toEqual(LEVELS_ON_THE_EXCHANGE);
+      expect(levelsOf(execution!)).toEqual([
+        parseFloat(protectionOrderOfType('STOP_MARKET')!.triggerPrice!),
+        parseFloat(protectionOrderOfType('TAKE_PROFIT_MARKET')!.triggerPrice!),
+      ]);
+      expect(parseFloat(execution!.originalStopLoss!)).toBe(48999.9);
+    });
+
+    it('takes the protection another path placed at the rounded levels as the requested one', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+      exchange.state.beforeOrderIsAnswered = async () => {
+        await adoptPositionAsPositionSync(wallet, { stopLoss: '48999.9', takeProfit: '52000.1', stopLossAlgoId: 'placed-by-position-sync' });
+      };
+
+      const result = await caller.trading.createOrder({ ...ticket, walletId: wallet.id, type: 'MARKET', referencePrice: TICKET_REFERENCE_PRICE });
+
+      expect(result.protectionErrors).toEqual([]);
+      expect(protectionOrdersOnExchange()).toHaveLength(0);
+    });
+
+    it('stores no level the ticket did not carry', async () => {
+      const { caller, wallet } = await setupLiveFuturesWallet();
+
+      await caller.trading.createOrder({ walletId: wallet.id, symbol: SYMBOL, side: 'BUY', type: 'LIMIT', quantity: ENTRY_QUANTITY, price: '49328.16', takeProfit: '52000.06' });
+
+      const [execution] = await executionsOf(wallet.id);
+      expect(execution).toMatchObject({ stopLoss: null, originalStopLoss: null });
+      expect(parseFloat(execution!.takeProfit!)).toBe(52000.1);
+    });
+  });
+
   describe('when the answer to the submit never arrives', () => {
     it('reports a MARKET entry the exchange accepted as placed, without a second order', async () => {
       const { caller, wallet } = await setupLiveFuturesWallet();
