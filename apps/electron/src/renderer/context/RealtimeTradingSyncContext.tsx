@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   AppNotificationPayload,
+  NoticeKey,
   PositionClosedPayload,
   RiskAlertPayload,
   StreamReconnectedPayload,
@@ -71,6 +72,13 @@ interface RealtimeTradingSyncProviderProps {
   allWalletIds?: readonly string[];
   children: ReactNode;
 }
+
+const REFUSED_ORDER_ALERTS: ReadonlySet<RiskAlertPayload['type']> = new Set([
+  RISK_ALERT_TYPES.ORDER_REJECTED,
+  RISK_ALERT_TYPES.UNPROTECTED_POSITION,
+]);
+
+const STOP_REFUSALS: ReadonlySet<NoticeKey> = new Set(['stopRejected', 'stopRejectedWithoutReason']);
 
 const marginCallPosition = ({ symbol, data }: RiskAlertPayload): string | undefined => {
   const positionSide = data?.['positionSide'];
@@ -425,6 +433,25 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
         return;
       }
       toaster.create({ type: 'error', title, description: message, meta: { symbol: alert.symbol } });
+      return;
+    }
+    if (REFUSED_ORDER_ALERTS.has(alert.type) && alert.translation) {
+      const { title, message } = noticeText(t, alert.translation, {
+        title: t('trading.order.protectionFailed'),
+        message: alert.message,
+      });
+      const { symbol } = alert;
+      if (alert.level !== RISK_ALERT_LEVELS.CRITICAL) {
+        toaster.create({ type: 'warning', title, description: message, meta: { symbol } });
+        return;
+      }
+      showLatestForPosition({
+        kind: STOP_REFUSALS.has(alert.translation.key) ? 'stop-refused' : 'target-refused',
+        positionId: alert.positionId,
+        title,
+        description: message,
+        symbol,
+      });
       return;
     }
     if (alert.type !== 'LIQUIDATION_RISK' || alert.level !== 'critical') return;
