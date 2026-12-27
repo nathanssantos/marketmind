@@ -1440,7 +1440,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
+        "exchangeKeyRefused": "Binance refused this wallet's API key. Its open positions and orders stay on Binance. You will have to close them there."
       },
       "chartClose": {
         "title": "Close position?",
