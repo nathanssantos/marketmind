@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RISK_ALERT_TYPES } from '../../constants';
 import { orders, tradeExecutions, type Wallet } from '../../db/schema';
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { binanceFuturesUserStreamService, BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { encryptApiKey } from '../../services/encryption';
 import { priceCache } from '../../services/price-cache';
 import { checkPaperPendingOrders } from '../../services/trading/paper-order-engine';
@@ -561,6 +561,7 @@ describe('an add to an open futures position with SL/TP from the ticket and the 
     beforeEach(() => {
       stream = new BinanceFuturesUserStreamService();
       vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
+      vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
     });
 
     afterEach(() => {

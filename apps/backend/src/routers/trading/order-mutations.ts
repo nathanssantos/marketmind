@@ -541,6 +541,7 @@ export const orderMutationsRouter = router({
             if (existingSameSide && sameSideOpenBeforeSubmit && hasProtection) {
               protectionErrors.push(...await applyTicketProtectionToPositionAdd({
                 wallet,
+                positionId: existingSameSide.id,
                 userId: ctx.user.id,
                 symbol: orderInput.symbol,
                 side: intendedSide,

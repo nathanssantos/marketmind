@@ -412,6 +412,10 @@ export const fakeFuturesAccount = {
     execute(marketOrder, marketOrder.originalQuantity, price);
     return String(entry.algoId);
   },
+  reportOfTheLastOrder: (): FuturesOrderUpdate => {
+    const order = state.orders.at(-1)!;
+    return orderReport(order, 'TRADE', state.trades.at(-1));
+  },
   workingProtection: (): Array<[type: string, triggerPrice: number, quantity: number]> =>
     state.workingAlgoOrders
       .filter((order) => order.reduceOnly)
