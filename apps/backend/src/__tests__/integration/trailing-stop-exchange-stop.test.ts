@@ -321,6 +321,21 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       expect(notifications.map(({ walletId }) => walletId)).toEqual([first.execution.walletId, second.execution.walletId]);
     });
 
+    it('is not sent for a position that has a stop price and no stop order, and is still sent once an order rests there', async () => {
+      const { execution } = await openLivePosition();
+      const database = getTestDatabase();
+      await database.update(tradeExecutions).set({ stopLoss: String(INITIAL_STOP) }).where(eq(tradeExecutions.id, execution.id));
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION));
+
+      await applyStopLossUpdate(await readExecution(execution.id), TRAILED_STOP, INITIAL_STOP);
+      expect(notifications).toEqual([]);
+
+      const placedLater = placeExchangeStop(INITIAL_STOP);
+      await database.update(tradeExecutions).set({ stopLoss: String(INITIAL_STOP), stopLossAlgoId: placedLater.algoId }).where(eq(tradeExecutions.id, execution.id));
+      await applyStopLossUpdate(await readExecution(execution.id), TRAILED_STOP, INITIAL_STOP);
+      expect(notifications).toEqual([notMovedNotice(execution.walletId, INITIAL_STOP, EXCHANGE_REJECTION)]);
+    });
+
     it('is sent when a ban stops the move, and the ban still reaches the caller', async () => {
       const { execution } = await openLivePositionWithExchangeStop();
       const ban = new BinanceIpBannedError(BAN_WAIT_SECONDS);
