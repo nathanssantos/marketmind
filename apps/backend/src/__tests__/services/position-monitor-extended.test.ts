@@ -540,7 +540,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
   describe('updatePrice', () => {
     it('should upsert price in cache table', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
 
       const [cached] = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
@@ -550,8 +550,8 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
 
     it('should update existing price on conflict', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
-      await service.updatePrice('BTCUSDT', 52000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 52000 });
 
       const results = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
@@ -563,10 +563,10 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
   describe('invalidatePriceCache', () => {
     it('should invalidate specific symbol cache', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
-      await service.updatePrice('ETHUSDT', 3000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
+      await service.updatePrice({ symbol: 'ETHUSDT', marketType: 'SPOT', price: 3000 });
 
-      await service.invalidatePriceCache('BTCUSDT');
+      await service.invalidatePriceCache({ symbol: 'BTCUSDT', marketType: 'SPOT' });
 
       const [btc] = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
@@ -578,8 +578,8 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
 
     it('should invalidate all cache when no symbol provided', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
-      await service.updatePrice('ETHUSDT', 3000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
+      await service.updatePrice({ symbol: 'ETHUSDT', marketType: 'SPOT', price: 3000 });
 
       await service.invalidatePriceCache();
 

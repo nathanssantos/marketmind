@@ -6,6 +6,7 @@ import { logger } from '../logger';
 import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId, findProtectionOrders } from './audit-types';
+import { readTicketOrderIds } from './ticket-orders';
 
 export async function auditPositions(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, dbOpenExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
@@ -55,13 +56,16 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
     }
   }
 
+  const ticketOrderIds = await readTicketOrderIds(wallet.id);
+  const algoOrdersOpenToLinking = openAlgoOrders.filter((order) => !ticketOrderIds.has(order.algoId));
+
   for (const [symbol, position] of exchangePositionsBySymbol) {
     const positionAmt = parseFloat(String(position.positionAmt));
     const entryPrice = parseFloat(String(position.entryPrice));
     const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
     const executionId = generateExecutionId();
 
-    const { slAlgoId, tpAlgoId } = findProtectionOrders(symbol, openAlgoOrders);
+    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol, positionSide: side, openAlgoOrders: algoOrdersOpenToLinking });
     const slAlgoToLink = slAlgoId && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
     const tpAlgoToLink = tpAlgoId && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
 

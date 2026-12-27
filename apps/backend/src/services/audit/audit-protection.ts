@@ -1,11 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
-import { autoTradingConfig, orders, tradeExecutions } from '../../db/schema';
+import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { logger } from '../logger';
-import { collectPendingEntryOrderIds, collectTicketOrderIds, isAppOwnAlgoOrder, OPEN_ORDER_ROW_STATUS } from '../order-sync-matching';
+import { collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
 import type { AuditContext } from './audit-types';
 import { findProtectionOrders } from './audit-types';
+import { readTicketOrderIds } from './ticket-orders';
 
 export async function auditProtection(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrderIds, openOrderIds, openAlgoOrders, linkedAlgoIds } = ctx;
@@ -81,11 +82,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       )
     );
   const pendingEntryOrderIds = collectPendingEntryOrderIds(pendingEntries);
-  const walletOpenOrderRows = await db
-    .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
-    .from(orders)
-    .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS)));
-  const ticketOrderIds = collectTicketOrderIds(walletOpenOrderRows);
+  const ticketOrderIds = await readTicketOrderIds(wallet.id);
   const algoOrdersOpenToLinking = openAlgoOrders.filter(
     (order) => !pendingEntryOrderIds.has(order.algoId) && !ticketOrderIds.has(order.algoId)
   );
@@ -99,7 +96,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
   );
 
   for (const dbExec of executionsWithNoProtection) {
-    const { slAlgoId, tpAlgoId } = findProtectionOrders(dbExec.symbol, algoOrdersOpenToLinking);
+    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol: dbExec.symbol, positionSide: dbExec.side, openAlgoOrders: algoOrdersOpenToLinking });
     const slToLink = slAlgoId && openAlgoOrderIds.has(slAlgoId) && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
     const tpToLink = tpAlgoId && openAlgoOrderIds.has(tpAlgoId) && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
 

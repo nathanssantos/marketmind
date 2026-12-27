@@ -1,5 +1,5 @@
 import { Stack } from '@chakra-ui/react';
-import { AUTO_TRADING_CONFIG } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG, TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import type { MarketType, TimeInterval } from '@marketmind/types';
 import { EmptyState, Field, FormSection, Select } from '@renderer/components/ui';
 import { useBackendAutoTrading, useCapitalLimits, useFilteredSymbolsForQuickStart, useRotationStatus, useTriggerRotation } from '@renderer/hooks/useBackendAutoTrading';
@@ -296,7 +296,7 @@ export const WatcherManager = () => {
         onTrailingStopEnabledChange={(enabled) => handleConfigUpdate({ trailingStopEnabled: enabled })}
         trailingActivationPercentLong={Number(config?.trailingActivationPercentLong ?? 0.9)}
         onTrailingActivationPercentLongChange={(value) => handleConfigUpdate({ trailingActivationPercentLong: value.toString() })}
-        trailingActivationPercentShort={Number(config?.trailingActivationPercentShort ?? 0.8)}
+        trailingActivationPercentShort={Number(config?.trailingActivationPercentShort ?? TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort)}
         onTrailingActivationPercentShortChange={(value) => handleConfigUpdate({ trailingActivationPercentShort: value.toString() })}
         trailingDistancePercentLong={Number(config?.trailingDistancePercentLong ?? 0.4)}
         onTrailingDistancePercentLongChange={(value) => handleConfigUpdate({ trailingDistancePercentLong: value.toString() })}

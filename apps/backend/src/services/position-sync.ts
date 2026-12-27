@@ -1,9 +1,10 @@
 import type { OrphanedPositionEntry, PositionSyncResult, UnknownPositionEntry, UpdatedPositionEntry, WalletSyncEntry } from '@marketmind/logger';
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { db } from '../db';
-import { tradeExecutions, wallets, type Wallet } from '../db/schema';
+import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
+import { roundToDecimals } from '../utils/formatters';
 import { BinanceIpBannedError } from './binance-api-cache';
 import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
@@ -14,6 +15,64 @@ import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
 import { getWebSocketService } from './websocket';
+
+const STORED_PRICE_DECIMALS = 8;
+
+const liquidationPriceMoved = (stored: string | null, reported: string | undefined): reported is string => {
+  const reportedPrice = parseFloat(reported ?? '');
+  if (!Number.isFinite(reportedPrice)) return false;
+  return roundToDecimals(reportedPrice, STORED_PRICE_DECIMALS) !== roundToDecimals(parseFloat(stored ?? '0'), STORED_PRICE_DECIMALS);
+};
+
+const correctExecutionAsRead = async (
+  executionAsRead: TradeExecution,
+  correction: Record<string, unknown>,
+): Promise<TradeExecution | null> => {
+  const [corrected] = await db
+    .update(tradeExecutions)
+    .set(correction)
+    .where(
+      and(
+        eq(tradeExecutions.id, executionAsRead.id),
+        eq(tradeExecutions.status, 'open'),
+        eq(tradeExecutions.quantity, executionAsRead.quantity),
+        eq(tradeExecutions.entryPrice, executionAsRead.entryPrice),
+        executionAsRead.leverage === null
+          ? isNull(tradeExecutions.leverage)
+          : eq(tradeExecutions.leverage, executionAsRead.leverage),
+        executionAsRead.liquidationPrice === null
+          ? isNull(tradeExecutions.liquidationPrice)
+          : eq(tradeExecutions.liquidationPrice, executionAsRead.liquidationPrice),
+      ),
+    )
+    .returning();
+
+  return corrected ?? null;
+};
+
+export const refreshStoredLiquidationPrice = async (
+  executionAsRead: TradeExecution,
+  exchangeLiquidationPrice: string,
+): Promise<TradeExecution | null> => {
+  const [refreshed] = await db
+    .update(tradeExecutions)
+    .set({ liquidationPrice: exchangeLiquidationPrice, updatedAt: new Date() })
+    .where(
+      and(
+        eq(tradeExecutions.id, executionAsRead.id),
+        eq(tradeExecutions.status, 'open'),
+        executionAsRead.liquidationPrice === null
+          ? isNull(tradeExecutions.liquidationPrice)
+          : eq(tradeExecutions.liquidationPrice, executionAsRead.liquidationPrice),
+      ),
+    )
+    .returning();
+
+  if (!refreshed) return null;
+
+  getWebSocketService()?.emitPositionUpdate(executionAsRead.walletId, refreshed);
+  return refreshed;
+};
 
 export class PositionSyncService {
   private isRunning = false;
@@ -306,6 +365,8 @@ export class PositionSyncService {
           // is closed and re-opened.
           const leverageChanged = exchangeLeverage > 0 && dbLeverage !== exchangeLeverage;
 
+          exchangePositionsBySymbol.delete(dbPosition.symbol);
+
           if (qtyChanged || priceChanged || liqPriceMissing || leverageChanged) {
             const updateSet: Record<string, unknown> = {
               liquidationPrice: exchangeLiqPrice,
@@ -315,10 +376,14 @@ export class PositionSyncService {
             if (priceChanged) updateSet['entryPrice'] = exchangeEntryPrice.toString();
             if (leverageChanged) updateSet['leverage'] = exchangeLeverage;
 
-            await db
-              .update(tradeExecutions)
-              .set(updateSet)
-              .where(eq(tradeExecutions.id, dbPosition.id));
+            const corrected = await correctExecutionAsRead(dbPosition, updateSet);
+            if (!corrected) {
+              logger.info(
+                { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+                '[PositionSync] Execution changed since the snapshot — correction skipped',
+              );
+              continue;
+            }
 
             result.changes.updatedPositions.push(dbPosition.id);
 
@@ -356,19 +421,10 @@ export class PositionSyncService {
             // Push the corrected exec to the renderer so the chart
             // line and Portfolio panel update without waiting for the
             // next tRPC poll.
-            const wsService = getWebSocketService();
-            if (wsService) {
-              wsService.emitPositionUpdate(wallet.id, {
-                ...dbPosition,
-                ...(qtyChanged ? { quantity: exchangeQty.toString() } : {}),
-                ...(priceChanged ? { entryPrice: exchangeEntryPrice.toString() } : {}),
-                ...(leverageChanged ? { leverage: exchangeLeverage } : {}),
-                ...(exchangeLiqPrice ? { liquidationPrice: exchangeLiqPrice } : {}),
-              });
-            }
+            getWebSocketService()?.emitPositionUpdate(wallet.id, corrected);
+          } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
+            await refreshStoredLiquidationPrice(dbPosition, exchangeLiqPrice);
           }
-
-          exchangePositionsBySymbol.delete(dbPosition.symbol);
         }
       }
 

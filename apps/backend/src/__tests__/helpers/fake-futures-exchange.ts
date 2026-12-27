@@ -19,6 +19,7 @@ export interface FakeFuturesExchange {
   openAlgoOrders: (type: AlgoOrderType) => FuturesAlgoOrder[];
   openCountAfterEachRequest: (type: AlgoOrderType) => number[];
   rejectNewOrders: (error: Error, onlyOfType?: AlgoOrderType) => void;
+  acceptNewOrders: () => void;
   rejectCancels: (error: Error) => void;
   reset: () => void;
 }
@@ -103,6 +104,9 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
       openOrdersAfterEachRequest.map((orders) => orders.filter((order) => order.type === type).length),
     rejectNewOrders: (error, onlyOfType) => {
       newOrderRejection = { error, onlyOfType };
+    },
+    acceptNewOrders: () => {
+      newOrderRejection = null;
     },
     rejectCancels: (error) => {
       cancelRejection = error;

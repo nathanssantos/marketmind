@@ -13,8 +13,9 @@ interface SymbolRow {
   trailingStopEnabled: boolean | null;
 }
 
-const { symbolConfigQuery, updateSymbolTrailingConfig } = vi.hoisted(() => ({
+const { symbolConfigQuery, walletConfigQuery, updateSymbolTrailingConfig } = vi.hoisted(() => ({
   symbolConfigQuery: vi.fn(),
+  walletConfigQuery: vi.fn(),
   updateSymbolTrailingConfig: vi.fn(),
 }));
 
@@ -48,7 +49,7 @@ vi.mock('@renderer/utils/trpc', () => ({
       getSymbolTrailingConfig: { useQuery: () => ({ data: symbolConfigQuery() }) },
       updateSymbolTrailingConfig: { useMutation: () => ({ mutate: updateSymbolTrailingConfig, isPending: false }) },
     },
-    autoTrading: { getConfig: { useQuery: () => ({ data: walletConfigWithTrailingOn }) } },
+    autoTrading: { getConfig: { useQuery: () => ({ data: walletConfigQuery() }) } },
   },
 }));
 
@@ -103,6 +104,18 @@ const flipTrailingSwitchAndLetTheUpdateGoOut = async (): Promise<void> => {
 describe('TrailingStopPopover in the trade ticket', () => {
   beforeEach(() => {
     symbolConfigQuery.mockReset();
+    walletConfigQuery.mockReset();
+    walletConfigQuery.mockReturnValue(walletConfigWithTrailingOn);
+  });
+
+  describe('when no config stores an activation level', () => {
+    it('shows 90% for the LONG and for the SHORT', async () => {
+      walletConfigQuery.mockReturnValue(undefined);
+
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: true });
+
+      expect(screen.getAllByText('90.0%')).toHaveLength(2);
+    });
   });
 
   describe('shows whether a position opened from the ticket would trail on the symbol', () => {
