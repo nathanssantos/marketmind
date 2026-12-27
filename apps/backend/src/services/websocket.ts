@@ -53,6 +53,7 @@ const isCustomSymbol = (symbol: string): boolean => {
 export interface SocketData {
   userId?: number;
   sessionToken?: string;
+  heldKlineStreams?: Map<string, KlineSubscribePayload>;
 }
 
 type TypedSocket = IOSocket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
@@ -72,6 +73,30 @@ const skipCustomSymbol = (symbol: string, action: () => void): void => {
 
 const klineStreamFor = (marketType: MarketType | undefined): BinanceKlineStreamBase =>
   marketType === 'SPOT' ? binanceKlineStreamService : binanceFuturesKlineStreamService;
+
+const heldKlineStreamKey = ({ symbol, interval, marketType }: KlineSubscribePayload): string => {
+  const market: MarketType = klineStreamFor(marketType) === binanceKlineStreamService ? 'SPOT' : 'FUTURES';
+  return `${market}:${symbol}:${interval}`;
+};
+
+const holdKlineStream = (socket: TypedSocket, target: KlineSubscribePayload): void =>
+  skipCustomSymbol(target.symbol, () => {
+    const held = (socket.data.heldKlineStreams ??= new Map());
+    const key = heldKlineStreamKey(target);
+    if (held.has(key)) return;
+    held.set(key, target);
+    klineStreamFor(target.marketType).subscribe(target.symbol, target.interval);
+  });
+
+const releaseKlineStream = (socket: TypedSocket, target: KlineSubscribePayload): void => {
+  if (!socket.data.heldKlineStreams?.delete(heldKlineStreamKey(target))) return;
+  klineStreamFor(target.marketType).unsubscribe(target.symbol, target.interval);
+};
+
+const releaseHeldKlineStreams = (socket: TypedSocket): void => {
+  const held = Array.from(socket.data.heldKlineStreams?.values() ?? []);
+  for (const target of held) releaseKlineStream(socket, target);
+};
 
 const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
   {
@@ -118,14 +143,8 @@ const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
       const d = data as KlineSubscribePayload;
       return ROOMS.klines(d.symbol, d.interval);
     },
-    onJoin: (data) => {
-      const d = data as KlineSubscribePayload;
-      skipCustomSymbol(d.symbol, () => klineStreamFor(d.marketType).subscribe(d.symbol, d.interval));
-    },
-    onLeave: (data) => {
-      const d = data as KlineSubscribePayload;
-      skipCustomSymbol(d.symbol, () => klineStreamFor(d.marketType).unsubscribe(d.symbol, d.interval));
-    },
+    onJoin: (data, socket) => holdKlineStream(socket, data as KlineSubscribePayload),
+    onLeave: (data, socket) => releaseKlineStream(socket, data as KlineSubscribePayload),
   },
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeSetups,
@@ -222,6 +241,7 @@ export class WebSocketService {
       for (const handler of ROOM_HANDLERS) {
         this.registerRoomHandler(socket, handler);
       }
+      socket.on('disconnect', () => releaseHeldKlineStreams(socket));
     });
   }
 
