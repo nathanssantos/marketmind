@@ -243,7 +243,10 @@ const withoutAppliedLegPrices = (
   };
 };
 
-export const createProtectionResizeScheduler = (run: ProtectionResizeRun): ProtectionResizeScheduler => {
+export const createProtectionResizeScheduler = (
+  run: ProtectionResizeRun,
+  waitBeforeTheSeries: (executionId: string) => Promise<void> | null = () => null,
+): ProtectionResizeScheduler => {
   const resizes = new Map<string, ScheduledResize>();
   const lastRunOfSymbol = new Map<string, Promise<void>>();
 
@@ -275,13 +278,7 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
     resize.cancelWait = pendingRetry.cancel;
   };
 
-  const fire = (key: string, walletId: string, symbol: string): void => {
-    const resize = resizes.get(key);
-    if (!resize) return;
-
-    resize.cancelWait = null;
-    resize.joinsSizeIncrease = false;
-    resize.lastRunAt = Date.now();
+  const runInSeries = ({ resize, key, walletId, symbol }: { resize: ScheduledResize; key: string; walletId: string; symbol: string }): void => {
     const symbolKey = `${walletId}:${symbol}`;
     const previousRun = lastRunOfSymbol.get(symbolKey) ?? Promise.resolve();
     const thisRun = previousRun.then(async () => {
@@ -298,6 +295,23 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       }
     });
     lastRunOfSymbol.set(symbolKey, thisRun);
+  };
+
+  const fire = (key: string, walletId: string, symbol: string): void => {
+    const resize = resizes.get(key);
+    if (!resize) return;
+
+    resize.cancelWait = null;
+    resize.joinsSizeIncrease = false;
+    resize.lastRunAt = Date.now();
+    const placement = waitBeforeTheSeries(resize.executionId);
+    if (!placement) {
+      runInSeries({ resize, key, walletId, symbol });
+      return;
+    }
+    void placement.then(() => {
+      if (resizes.get(key) === resize) runInSeries({ resize, key, walletId, symbol });
+    });
   };
 
   return {

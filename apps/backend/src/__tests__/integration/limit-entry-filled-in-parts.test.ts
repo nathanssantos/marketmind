@@ -38,6 +38,7 @@ import { openPendingEntryOfFilledOrder } from '../../services/order-sync-missed-
 import { positionSyncService } from '../../services/position-sync';
 import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY } from '../../services/position-sync-pending-entries';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import * as entryPlacement from '../../services/user-stream/entry-placement';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import { handlePendingFill } from '../../services/user-stream/handle-pending-fill';
@@ -190,6 +191,16 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     });
   };
 
+  const nextWaitForThePlacement = (): Promise<void> => {
+    const wait = entryPlacement.waitForEntryPlacement;
+    return new Promise((resolve) => {
+      vi.spyOn(entryPlacement, 'waitForEntryPlacement').mockImplementationOnce((executionId) => {
+        resolve();
+        return wait(executionId);
+      });
+    });
+  };
+
   const nextProtectionResize = (): Promise<{ running: Promise<unknown> }> => {
     const resizing = stream as unknown as { resizeProtection: (...resize: unknown[]) => Promise<unknown> };
     const resizeProtection = resizing.resizeProtection.bind(stream);
@@ -267,6 +278,11 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     expect(quantity).toBeCloseTo(fakeFuturesAccount.positionQuantity(), 8);
     expect(fakeFuturesAccount.workingProtection()).toEqual(stopAndTargetFor(quantity));
     expect([execution.stopLossAlgoId, execution.takeProfitAlgoId]).toEqual(fakeFuturesAccount.workingAlgoIds());
+  };
+
+  const expectOnePositionProtectedForWhatIsStored = async (quantity: number): Promise<void> => {
+    expect(parseFloat((await onlyOpenExecution()).quantity)).toBe(quantity);
+    expect(fakeFuturesAccount.workingProtection()).toEqual(stopAndTargetFor(quantity));
   };
 
   const expectThePendingRowToHoldWhatRests = async (orderId: string): Promise<void> => {
@@ -521,6 +537,57 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
         expect(await executionsWith('pending')).toEqual([]);
       });
 
+      const endsOfTheOrder: Array<[string, (orderId: string) => Promise<unknown>]> = [
+        ['the cancel report comes', (orderId) => report(fakeFuturesAccount.end(orderId, 'CANCELED'))],
+        ['the owner cancels the rest in the app', (orderId) => caller.trading.cancelOrder({ walletId: wallet.id, symbol: SYMBOL, orderId, marketType: 'FUTURES' })],
+      ];
+      const positionsThatCannotBeRead: Array<[string, () => () => void]> = [
+        ['has no stream connection', () => {
+          const connection = stream.connections.get(wallet.id)!;
+          stream.connections.clear();
+          return () => stream.connections.set(wallet.id, connection);
+        }],
+        ['gets no answer to the position read', () => {
+          const read = vi.spyOn(fakeFuturesAccount.Client.prototype, 'getPositionsV3').mockRejectedValue({ code: -1000, message: 'An unknown error occurred.' });
+          return () => read.mockRestore();
+        }],
+      ];
+      const casesWithoutThePosition = endsOfTheOrder.flatMap(([end, endTheOrder]) =>
+        positionsThatCannotBeRead.map(([state, blockTheRead]) => ({ end, state, endTheOrder, blockTheRead })));
+
+      it.each(casesWithoutThePosition)('never counts it twice when $end and the wallet $state', async ({ endTheOrder, blockTheRead }) => {
+        const orderId = await waitUntilThePositionSyncTakesTheSecondPart();
+        await runTheResizeAskedFor();
+        const readAgain = blockTheRead();
+
+        await endTheOrder(orderId);
+
+        expect(parseFloat((await onlyOpenExecution()).quantity)).toBe(FIRST_PART + SECOND_PART);
+        expect(resizeAsked).toBeNull();
+        expect(await executionsWith('pending')).toEqual([]);
+
+        readAgain();
+        await positionSyncService.syncWallet(wallet);
+        await runTheResizeAskedFor();
+        await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+      });
+
+      it.each(casesWithoutThePosition)('is taken and protected by the next position sync when $end before any sync and the wallet $state', async ({ endTheOrder, blockTheRead }) => {
+        const orderId = await placeProtectedLimitOrder();
+        await reportFill(orderId, FIRST_PART);
+        fakeFuturesAccount.fillWithoutAReport(orderId, SECOND_PART, LIMIT_PRICE);
+        const readAgain = blockTheRead();
+
+        await endTheOrder(orderId);
+        await expectOnePositionProtectedForWhatIsStored(FIRST_PART);
+
+        readAgain();
+        await positionSyncService.syncWallet(wallet);
+        await runTheResizeAskedFor();
+        await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+        expect(await executionsWith('pending')).toEqual([]);
+      });
+
       it('counts it once when the next report comes after all', async () => {
         const orderId = await waitUntilThePositionSyncTakesTheSecondPart();
 
@@ -556,13 +623,34 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       const firstPart = reportFill(orderId, FIRST_PART);
       await stopRequested.promise;
       fakeFuturesAccount.fillWithoutAReport(orderId, SECOND_PART, LIMIT_PRICE);
+      const waitStarted = nextWaitForThePlacement();
       const resizeStarted = nextProtectionResize();
       await handleAccountUpdate(stream, wallet.id, accountUpdateOfThePosition());
-      const { running: resize } = await resizeStarted;
+      await waitStarted;
       stopReleased.resolve();
-      await Promise.all([firstPart, resize]);
+      await firstPart;
+      const { running: resize } = await resizeStarted;
+      await resize;
 
       await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+    });
+
+    it('opens the part as a position of its own when the open position closes while the part is merged into it', async () => {
+      const heldExecutionId = await holdProtectedPosition();
+      const orderId = await placeProtectedLimitOrder();
+      const account = new fakeFuturesAccount.Client();
+      const readPositions = account.getPositionsV3.bind(account);
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'getPositionsV3').mockImplementationOnce(async () => {
+        for (const algoId of fakeFuturesAccount.workingAlgoIds()) await account.cancelAlgoOrder({ algoId: Number(algoId) });
+        fakeFuturesAccount.hold(FIRST_PART, LIMIT_PRICE);
+        await getTestDatabase().update(tradeExecutions).set({ status: 'closed', closedAt: new Date() }).where(eq(tradeExecutions.id, heldExecutionId));
+        return readPositions();
+      });
+
+      await reportFill(orderId, FIRST_PART);
+
+      await expectOnePositionProtectedFor(FIRST_PART);
+      await expectThePendingRowToHoldWhatRests(orderId);
     });
 
     it('places one stop and one target per part when the OCO switch is off', async () => {

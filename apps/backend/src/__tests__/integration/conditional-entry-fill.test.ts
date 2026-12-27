@@ -307,6 +307,17 @@ describe('conditional entry that fills on a live futures wallet', () => {
     stream.stop();
   });
 
+  const nextRequestForThePositionLock = (): Promise<void> => {
+    const requested = createDeferred();
+    const withPyramidLock = stream.withPyramidLock.bind(stream);
+    vi.spyOn(stream, 'withPyramidLock').mockImplementationOnce((walletId, symbol, fn) => {
+      const running = withPyramidLock(walletId, symbol, fn);
+      requested.resolve();
+      return running;
+    });
+    return requested.promise;
+  };
+
   it('stores the entry fee, its asset and the exchange break-even when the fill events arrive before the algo is reported as triggered', async () => {
     const { wallet, executionId } = await placeConditionalEntry();
     connect(wallet.id);
@@ -442,9 +453,11 @@ describe('conditional entry that fills on a live futures wallet', () => {
 
     const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
     await positionReadOfTheOpening.reached;
-    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    const fillQueued = nextRequestForThePositionLock();
+    const fill = handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    await fillQueued;
     positionReadOfTheOpening.release();
-    await opening;
+    await Promise.all([opening, fill]);
 
     const executions = await readExecutionsOf(wallet.id);
     expect(executions).toHaveLength(1);
@@ -464,9 +477,11 @@ describe('conditional entry that fills on a live futures wallet', () => {
 
     const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
     await positionReadOfTheOpening.reached;
-    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    const fillQueued = nextRequestForThePositionLock();
+    const fill = handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    await fillQueued;
     positionReadOfTheOpening.release();
-    await opening;
+    await Promise.all([opening, fill]);
 
     const [execution] = await readExecutionsOf(wallet.id);
     expect(execution).toMatchObject({ id: executionId, status: 'open' });

@@ -7,6 +7,7 @@ import { getWebSocketService } from '../websocket';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { bookFilledOrderFee, readFeeToBook, storedFeeOf, type CountedFee } from './entry-fill-fee';
 import { quantityNotOpenedYet, readOpenFuturesExecution, readPendingEntry, roundQuantity } from './entry-order-rows';
+import type { TrackedFill } from './fill-reports';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
 export interface EntryPart extends EntryFillFeeReport {
@@ -15,6 +16,8 @@ export interface EntryPart extends EntryFillFeeReport {
   executedQuantity: number;
   averagePrice: number;
   lastFilledPrice: number;
+  trackedFill?: TrackedFill;
+  mayBeCountedAlready?: boolean;
 }
 
 interface PartToOpen {
@@ -77,7 +80,7 @@ const growExecutionByPart = async (
   const { ctx, walletId, symbol, orderId } = part;
   await updatePendingEntry(db, pending.id, { quantity: stillResting });
   emitStillResting(walletId, pending, stillResting);
-  await ctx.mergeIntoExistingPosition(
+  const merged = await ctx.mergeIntoExistingPosition(
     walletId,
     symbol,
     existingOpen.id,
@@ -85,8 +88,10 @@ const growExecutionByPart = async (
     price,
     undefined,
     'Part of a resting LIMIT order merged into the open position',
-    { announcedQuantity: 0 },
+    { announcedQuantity: 0, trackedFill: part.trackedFill, mayBeCountedAlready: part.mayBeCountedAlready },
   );
+  if (!merged) return openExecutionOfPart(part, pending, { quantity, price, stillResting });
+
   await applyTicketProtectionOfFilledAdd({
     ctx,
     walletId,

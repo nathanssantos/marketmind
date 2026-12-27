@@ -4,6 +4,7 @@ const SHORT_WAIT_MS = 250;
 const DEBOUNCE_MS = 3000;
 const EXECUTION_ID = 'execution-1';
 const STUCK_EXECUTION_ID = 'execution-stuck';
+const HELD_EXECUTION_ID = 'execution-held';
 const WALLET_ID = 'wallet-1';
 const SYMBOL = 'BTCUSDT';
 const TICKET_STOP = '96.5';
@@ -66,6 +67,17 @@ describe('futures user stream protection resize wait', () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(mockExecuteResize).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold the resize of another entry of the symbol while an entry places its orders', async () => {
+    const service = new BinanceFuturesUserStreamService();
+    void runEntryPlacement(HELD_EXECUTION_ID, () => new Promise<void>(() => undefined));
+
+    service.scheduleDebouncedSlTpUpdate(HELD_EXECUTION_ID, WALLET_ID, SYMBOL, { sizeIncreased: true });
+    service.scheduleDebouncedSlTpUpdate(EXECUTION_ID, WALLET_ID, SYMBOL, { sizeIncreased: true });
+    await vi.advanceTimersByTimeAsync(SHORT_WAIT_MS);
+
+    expect(mockExecuteResize.mock.calls.map(([, executionId]) => executionId)).toEqual([EXECUTION_ID]);
   });
 
   it('hands the prices the add carries for the legs to the run', async () => {

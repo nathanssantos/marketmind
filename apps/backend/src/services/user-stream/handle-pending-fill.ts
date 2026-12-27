@@ -6,6 +6,7 @@ import { getWebSocketService } from '../websocket';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { addFeeOfFilledOrder, storedFeeOf } from './entry-fill-fee';
 import { readOpenFuturesExecution, readPendingEntry } from './entry-order-rows';
+import type { TrackedFill } from './fill-reports';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
 export interface PendingFill extends EntryFillFeeReport {
@@ -14,6 +15,8 @@ export interface PendingFill extends EntryFillFeeReport {
   executedQuantity: number;
   quantityToMerge: number;
   quantityToProtect: number;
+  trackedFill?: TrackedFill;
+  mayBeCountedAlready?: boolean;
 }
 
 const storeOrderAsFilled = async (fill: PendingFill): Promise<void> => {
@@ -54,12 +57,12 @@ const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Pro
   return opened.id;
 };
 
-const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, existingOpen: TradeExecution): Promise<string> => {
+const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, existingOpen: TradeExecution): Promise<string | null> => {
   const { ctx, walletId, symbol, orderId, fillPrice, executedQuantity, quantityToMerge, quantityToProtect } = fill;
   const restingQuantity = parseFloat(pending.quantity);
   const completesTheEntry = existingOpen.entryOrderId === orderId;
 
-  await ctx.mergeIntoExistingPosition(
+  const merged = await ctx.mergeIntoExistingPosition(
     walletId,
     symbol,
     existingOpen.id,
@@ -67,8 +70,9 @@ const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, exis
     fillPrice,
     pending.id,
     'Pyramided via LIMIT order into existing position',
-    { announcedQuantity: completesTheEntry ? 0 : executedQuantity },
+    { announcedQuantity: completesTheEntry ? 0 : executedQuantity, trackedFill: fill.trackedFill, mayBeCountedAlready: fill.mayBeCountedAlready },
   );
+  if (!merged) return null;
   await applyTicketProtectionOfFilledAdd({
     ctx,
     walletId,
@@ -95,7 +99,11 @@ const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: Tr
     }
 
     if (existingOpen.side !== pending.side) {
-      await db.delete(tradeExecutions).where(eq(tradeExecutions.id, pending.id));
+      const deleted = await db
+        .delete(tradeExecutions)
+        .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
+        .returning({ id: tradeExecutions.id });
+      if (deleted.length === 0) return null;
       logger.info(
         { executionId: pending.id, symbol: fill.symbol, orderId: fill.orderId, existingSide: existingOpen.side },
         '[FuturesUserStream] Reduce order filled — deleted pending execution, close handled via rp path'
@@ -103,7 +111,8 @@ const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: Tr
       return null;
     }
 
-    return { executionId: await mergePendingFill(fill, pending, existingOpen), pending };
+    const mergedInto = await mergePendingFill(fill, pending, existingOpen);
+    return mergedInto ? { executionId: mergedInto, pending } : null;
   });
 
 export const handlePendingFill = async (fill: PendingFill): Promise<void> => {
