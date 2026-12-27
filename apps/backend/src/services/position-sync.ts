@@ -534,7 +534,16 @@ export class PositionSyncService {
             });
           }
 
-          await processIntentOrderForAdoptedPosition(wallet, symbol, side, positionAmt, executionId);
+          await processIntentOrderForAdoptedPosition({
+            wallet,
+            walletId: wallet.id,
+            client,
+            symbol,
+            side,
+            positionAmt,
+            positionSide: String(position.positionSide),
+            executionId,
+          });
         } catch (adoptError) {
           logger.error(
             { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },

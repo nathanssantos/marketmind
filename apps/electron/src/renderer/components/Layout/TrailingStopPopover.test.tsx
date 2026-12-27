@@ -1,5 +1,6 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ColorModeProvider } from '@renderer/components/ui/color-mode';
 
@@ -93,18 +94,15 @@ const trailingSwitch = (): HTMLElement => {
 };
 
 const flipTrailingSwitchAndLetTheUpdateGoOut = async (): Promise<void> => {
-  vi.useFakeTimers();
-  fireEvent.click(trailingSwitch());
-  await act(async () => {
-    await vi.runAllTimersAsync();
-  });
-  vi.useRealTimers();
+  await userEvent.click(trailingSwitch());
+  await waitFor(() => expect(updateSymbolTrailingConfig).toHaveBeenCalled());
 };
 
 describe('TrailingStopPopover in the trade ticket', () => {
   beforeEach(() => {
     symbolConfigQuery.mockReset();
     walletConfigQuery.mockReset();
+    updateSymbolTrailingConfig.mockReset();
     walletConfigQuery.mockReturnValue(walletConfigWithTrailingOn);
   });
 
@@ -151,13 +149,26 @@ describe('TrailingStopPopover in the trade ticket', () => {
   });
 
   describe('turning trailing on', () => {
+    it.each([
+      { stored: 'has no own config', row: null },
+      { stored: 'has its own config off', row: { useIndividualConfig: false, trailingStopEnabled: null } },
+      { stored: 'has its own config off and trailing already stored on', row: { useIndividualConfig: false, trailingStopEnabled: true } },
+    ])('turns the own config on in the same write when the symbol $stored', async ({ row }) => {
+      await openTicketTrailingStop(row);
+
+      await flipTrailingSwitchAndLetTheUpdateGoOut();
+
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, useIndividualConfig: true, trailingStopEnabled: true });
+    });
+
     it('stores trailing on for a symbol whose own config never touched the switch', async () => {
       await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: null });
 
       await flipTrailingSwitchAndLetTheUpdateGoOut();
 
       expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
-      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, trailingStopEnabled: true });
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, useIndividualConfig: true, trailingStopEnabled: true });
     });
 
     it('stores trailing on again after the chart turned it off for the symbol', async () => {
@@ -166,18 +177,18 @@ describe('TrailingStopPopover in the trade ticket', () => {
       await flipTrailingSwitchAndLetTheUpdateGoOut();
 
       expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
-      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, trailingStopEnabled: true });
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, useIndividualConfig: true, trailingStopEnabled: true });
     });
   });
 
   describe('turning trailing off', () => {
-    it('stores trailing off for the symbol', async () => {
+    it('stores trailing off and leaves the own config on, with the values typed in it', async () => {
       await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: true });
 
       await flipTrailingSwitchAndLetTheUpdateGoOut();
 
       expect(updateSymbolTrailingConfig).toHaveBeenCalledTimes(1);
-      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, trailingStopEnabled: false });
+      expect(updateSymbolTrailingConfig).toHaveBeenCalledWith({ walletId: WALLET_ID, symbol: SYMBOL, useIndividualConfig: true, trailingStopEnabled: false });
     });
   });
 });

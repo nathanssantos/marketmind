@@ -107,7 +107,7 @@ export interface StreamReconnectedPayload {
   // others can be added later (e.g. 'kline').
   source: 'user';
   reason: 'recovered_message' | 'forced_reconnect' | 'listenkey_expired' | 'reconnected';
-  silenceMs?: number;
+  down?: { from: number; to: number };
 }
 
 export interface RiskAlertPayload {

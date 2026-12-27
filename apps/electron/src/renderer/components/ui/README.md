@@ -83,7 +83,7 @@ See `docs/UI_STYLE_GUIDE.md` for the full import rules and style hierarchy.
 |-----------|-------------|
 | `Dialog` | Modal dialog (compound: `Root`, `Backdrop`, `Positioner`, `Content`, `Header`, `Title`, `Body`, `Footer`, `CloseTrigger`, `ActionTrigger`) |
 | `FormDialog` | Form-specific dialog |
-| `ConfirmationDialog` | Confirm/cancel dialog |
+| `ConfirmationDialog` | Confirm/cancel dialog. `ignoreHeldEnter` stops a held Enter key from confirming twice (default: off) |
 | `Popover` | Popover overlay |
 | `TooltipWrapper` | Tooltip on hover |
 

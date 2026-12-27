@@ -1581,7 +1581,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Supprimer {{name}} ?",
-        "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange."
+        "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange.",
+        "exchangeKeyRefused": "Binance a refusé la clé API de ce portefeuille. Cela arrive aussi quand votre IP a changé ou quand il manque une autorisation à la clé. Si vous le supprimez, ses positions et ordres ouverts restent sur Binance, sans le suivi de l'application. Vous devrez les fermer là-bas."
       },
       "chartClose": {
         "title": "Fermer la position ?",
@@ -3154,6 +3155,14 @@
     "targetResizeFailed": {
       "title": "Take Profit non ajusté",
       "message": "{{symbol}} : le Take Profit n'a pas pu être ajusté à la position de {{quantity}}. L'app va réessayer. Motif : {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop Loss toujours non ajusté",
+      "message": "{{symbol}} : le Stop Loss n'a pas pu être ajusté à la position de {{quantity}}, et l'app a arrêté d'essayer. Définissez-le à nouveau. Motif : {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take Profit toujours non ajusté",
+      "message": "{{symbol}} : le Take Profit n'a pas pu être ajusté à la position de {{quantity}}, et l'app a arrêté d'essayer. Définissez-le à nouveau. Motif : {{reason}}"
     },
     "trailingStopNotMoved": {
       "title": "Trailing stop non déplacé",

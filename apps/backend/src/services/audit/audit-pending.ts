@@ -5,6 +5,7 @@ import { orders, tradeExecutions } from '../../db/schema';
 import { logger } from '../logger';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId, PENDING_GRACE_PERIOD_MS } from './audit-types';
+import { canOrderSyncSettlePendingEntry } from './pending-entry-outcome';
 
 export async function auditPending(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, dbPendingExecutions, openOrderIds, openAlgoOrderIds, openAlgoOrders, linkedAlgoIds } = ctx;
@@ -19,6 +20,14 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
     if (age < PENDING_GRACE_PERIOD_MS) continue;
 
     if (!openOrderIds.has(entryOrderId) && !openAlgoOrderIds.has(entryOrderId)) {
+      if (await canOrderSyncSettlePendingEntry({ client: ctx.client, execution: dbPending, entryOrderId })) {
+        logger.info(
+          { walletId: wallet.id, symbol: dbPending.symbol, executionId: dbPending.id, entryOrderId },
+          '[startup-audit] Pending execution left to order sync (entry order executed or not known to have ended)'
+        );
+        continue;
+      }
+
       logger.info(
         { walletId: wallet.id, symbol: dbPending.symbol, executionId: dbPending.id, entryOrderId },
         '[startup-audit] Cancelled orphaned pending execution (entry order gone)'
@@ -28,7 +37,7 @@ export async function auditPending(ctx: AuditContext): Promise<void> {
         await db
           .update(tradeExecutions)
           .set({ status: 'cancelled', updatedAt: new Date() })
-          .where(eq(tradeExecutions.id, dbPending.id));
+          .where(and(eq(tradeExecutions.id, dbPending.id), eq(tradeExecutions.status, 'pending')));
       }
 
       summary.fixed++;

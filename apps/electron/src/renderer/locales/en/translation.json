@@ -1440,7 +1440,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
+        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
       },
       "chartClose": {
         "title": "Close position?",
@@ -3094,6 +3095,14 @@
     "targetResizeFailed": {
       "title": "Take profit not resized",
       "message": "{{symbol}}: the take profit could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop loss still not resized",
+      "message": "{{symbol}}: the stop loss could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take profit still not resized",
+      "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
     },
     "trailingStopNotMoved": {
       "title": "Trailing stop not moved",

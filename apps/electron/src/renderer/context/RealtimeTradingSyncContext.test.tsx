@@ -54,6 +54,7 @@ vi.mock('../utils/trpc', () => ({
 }));
 
 import { ToastShelf } from '../components/Toast/ToastShelf';
+import { SLEEP_CHECK_INTERVAL_MS } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 import { RealtimeTradingSyncProvider } from './RealtimeTradingSyncContext';
 
@@ -63,8 +64,18 @@ const STOP_LOSS_FAILURE = 'Stop loss was not placed: [-2019] Margin is insuffici
 const TAKE_PROFIT_FAILURE = 'Take profit was not placed: Order would immediately trigger.';
 const MUTED_ALERT_MESSAGE = 'Position BTCUSDT LONG has NO stop loss protection. Add SL manually!';
 const HOT_REFETCH_DELAY_MS = 200;
-const SILENCE_THAT_SHOWS_THE_TOAST_MS = 45_000;
-const LONGEST_SILENCE_WITHOUT_A_TOAST_MS = 30_000;
+const DROP_THAT_SHOWS_THE_TOAST_MS = 45_000;
+const LONGEST_DROP_WITHOUT_A_TOAST_MS = 30_000;
+const FUTURE_THAT_STILL_OVERLAPS_THE_SLEEP_MS = 20_000;
+const ONE_HOUR_MS = 3_600_000;
+const NIGHT_MS = 28_800_000;
+const LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS = 60_000;
+const NIGHT_LONG_GAP_TOAST = expect.objectContaining({ description: 'Reconnected after 28800s gap.' });
+const GAP_TOAST = expect.objectContaining({
+  type: 'info',
+  title: 'Trading data refreshed',
+  description: 'Reconnected after 45s gap.',
+});
 const TRADING_QUERIES_REFETCHED = ['trading.getPositions', 'trading.getTradeExecutions', 'trading.getOrders', 'wallet.list'];
 
 const entryProtectionFailedAlert = (message: string): RiskAlertPayload => ({
@@ -171,26 +182,155 @@ describe('RealtimeTradingSyncProvider — user stream reconnects', () => {
     vi.useRealTimers();
   });
 
-  it.each(['recovered_message', 'reconnected'] as const)(
-    'refetches the trading data and shows the gap toast when the stream reports %s after a long silence',
-    (reason) => {
-      renderRealtimeSync();
+  const awakeFor = (durationMs: number): void => {
+    act(() => {
+      vi.advanceTimersByTime(durationMs);
+    });
+  };
 
-      receiveStreamReconnected({ source: 'user', reason, silenceMs: SILENCE_THAT_SHOWS_THE_TOAST_MS });
+  const sleepFor = (durationMs: number): void => {
+    vi.setSystemTime(Date.now() + durationMs);
+  };
 
-      expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
-      expect(toaster.getVisibleToasts()).toEqual([
-        expect.objectContaining({ type: 'info', title: 'Trading data refreshed', description: 'Reconnected after 45s gap.' }),
-      ]);
-    },
-  );
+  const reconnectAfterDownSince = (from: number, backendClockAheadMs = 0): void =>
+    receiveStreamReconnected({
+      source: 'user',
+      reason: 'reconnected',
+      down: { from: from + backendClockAheadMs, to: Date.now() + backendClockAheadMs },
+    });
 
-  it('refetches the trading data without a toast when the stream reconnected after a short silence', () => {
+  it('refetches the trading data and tells how long the connection was down with the computer awake', () => {
     renderRealtimeSync();
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
 
-    receiveStreamReconnected({ source: 'user', reason: 'reconnected', silenceMs: LONGEST_SILENCE_WITHOUT_A_TOAST_MS });
+    reconnectAfterDownSince(lostAt);
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it('refetches the trading data without a toast after a short drop', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    awakeFor(LONGEST_DROP_WITHOUT_A_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt);
 
     expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
     expect(toaster.getVisibleToasts()).toEqual([]);
+  });
+
+  it('refetches the trading data without a toast when a quiet stream gets a message and never went down', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'recovered_message' });
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([]);
+  });
+
+  it.each([
+    ['before the first check after waking', 0],
+    ['after the first check after waking', SLEEP_CHECK_INTERVAL_MS],
+  ])('shows no toast when the computer slept through the drop and the news arrives %s', (_when, awakeAfterwardsMs) => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    sleepFor(NIGHT_MS);
+    awakeFor(awakeAfterwardsMs);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([]);
+  });
+
+  it('counts only the time awake when a long drop also contains a sleep', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+    sleepFor(NIGHT_MS);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it('still shows a drop that began after the computer woke up', () => {
+    renderRealtimeSync();
+    sleepFor(NIGHT_MS);
+    awakeFor(SLEEP_CHECK_INTERVAL_MS);
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it.each([
+    ['ahead', ONE_HOUR_MS],
+    ['behind', -ONE_HOUR_MS],
+  ])('shows the whole drop, whatever the sleep, when the clock of the backend is far %s', (_direction, backendClockAheadMs) => {
+    renderRealtimeSync();
+    sleepFor(NIGHT_MS);
+    awakeFor(SLEEP_CHECK_INTERVAL_MS);
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+
+    reconnectAfterDownSince(lostAt, backendClockAheadMs);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it.each([
+    ['nothing while the sync after the reconnect takes up to a minute', LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS, []],
+    ['the whole drop when that sync takes longer', LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS + 1, [NIGHT_LONG_GAP_TOAST]],
+  ])('after a drop slept through, shows %s', (_outcome, syncMs, toasts) => {
+    renderRealtimeSync();
+    const lostAt = Date.now();
+    sleepFor(NIGHT_MS);
+    const reconnectedAt = Date.now();
+    awakeFor(syncMs);
+
+    receiveStreamReconnected({ source: 'user', reason: 'reconnected', down: { from: lostAt, to: reconnectedAt } });
+
+    expect(toaster.getVisibleToasts()).toEqual(toasts);
+  });
+
+  it('shows a drop reported in the future even when the computer slept until now', () => {
+    renderRealtimeSync();
+    const lostAt = Date.now() + NIGHT_MS - DROP_THAT_SHOWS_THE_TOAST_MS;
+    sleepFor(NIGHT_MS);
+
+    reconnectAfterDownSince(lostAt, FUTURE_THAT_STILL_OVERLAPS_THE_SLEEP_MS);
+
+    expect(toaster.getVisibleToasts()).toEqual([GAP_TOAST]);
+  });
+
+  it('refetches twice and shows one toast when a quiet stream hears that its session expired and then reconnects', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'recovered_message' });
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    invalidatedQueries.length = 0;
+    const lostAt = Date.now();
+    awakeFor(DROP_THAT_SHOWS_THE_TOAST_MS);
+    receiveStreamReconnected({ source: 'user', reason: 'listenkey_expired', down: { from: lostAt, to: Date.now() } });
+
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ description: 'Reconnected to Binance after a session timeout.' }),
+    ]);
+  });
+
+  it('still tells when the session with the exchange expired', () => {
+    renderRealtimeSync();
+
+    receiveStreamReconnected({ source: 'user', reason: 'listenkey_expired' });
+
+    expect(toaster.getVisibleToasts()).toEqual([
+      expect.objectContaining({ description: 'Reconnected to Binance after a session timeout.' }),
+    ]);
   });
 });

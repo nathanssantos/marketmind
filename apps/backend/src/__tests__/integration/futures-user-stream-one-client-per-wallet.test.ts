@@ -144,7 +144,7 @@ describe('the futures user stream client of a wallet', () => {
     expect(orderSyncService.syncWallet).toHaveBeenCalledTimes(1);
     expect(mockSyncWalletIncome).toHaveBeenCalledTimes(1);
     expect(mockEmitStreamReconnected.mock.calls).toEqual([
-      [wallet.id, { source: 'user', reason: 'listenkey_expired', silenceMs: expect.any(Number) }],
+      [wallet.id, { source: 'user', reason: 'listenkey_expired', down: { from: expect.any(Number), to: expect.any(Number) } }],
     ]);
     expect(mockEmitStreamReconnected.mock.invocationCallOrder[0]).toBeGreaterThan(mockSyncWalletIncome.mock.invocationCallOrder[0]!);
   });

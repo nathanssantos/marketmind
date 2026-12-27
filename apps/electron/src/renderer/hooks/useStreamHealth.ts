@@ -1,10 +1,9 @@
 import type { MarketType } from '@marketmind/types';
 import { useEffect, useRef, useState } from 'react';
+import { SLEEP_CHECK_INTERVAL_MS, SLEEP_GAP_MS } from '../utils/sleepRecorder';
 import { useSocketEvent } from './socket';
 
 const LOCAL_SILENCE_THRESHOLD_MS = 60_000;
-const LOCAL_CHECK_INTERVAL_MS = 15_000;
-const LOCAL_CHECK_SUSPENSION_GAP_MS = 30_000;
 
 export type StreamHealthStatus = 'healthy' | 'degraded';
 
@@ -80,7 +79,7 @@ export const useStreamHealth = ({
     let lastCheckAt = Date.now();
     const checkLocalSilence = (): void => {
       const now = Date.now();
-      const wasSuspended = now - lastCheckAt > LOCAL_CHECK_SUSPENSION_GAP_MS;
+      const wasSuspended = now - lastCheckAt > SLEEP_GAP_MS;
       lastCheckAt = now;
       const last = lastMessageAtRef.current;
       if (last === null) return;
@@ -91,7 +90,7 @@ export const useStreamHealth = ({
         setReason((prev) => prev ?? 'local-silence-timeout');
       }
     };
-    const id = setInterval(checkLocalSilence, LOCAL_CHECK_INTERVAL_MS);
+    const id = setInterval(checkLocalSilence, SLEEP_CHECK_INTERVAL_MS);
     return () => clearInterval(id);
   }, [enabled, symbol, interval]);
 

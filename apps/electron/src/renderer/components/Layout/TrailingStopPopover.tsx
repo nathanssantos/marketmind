@@ -168,10 +168,11 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
     return `${t('positionTrailingStop.title')}\nLONG: ${longMode}\nSHORT: ${shortMode}`;
   }, [isTrailingActive, effectiveValues, t]);
 
-  const handleClick = useCallback(() => {
-    const newEnabled = !isTrailingActive;
-    debouncedUpdate({ trailingStopEnabled: newEnabled, useIndividualConfig: true });
-  }, [isTrailingActive, debouncedUpdate]);
+  const setSymbolTrailing = useCallback((enabled: boolean) => {
+    debouncedUpdate({ trailingStopEnabled: enabled, useIndividualConfig: true });
+  }, [debouncedUpdate]);
+
+  const handleClick = useCallback(() => setSymbolTrailing(!isTrailingActive), [isTrailingActive, setSymbolTrailing]);
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -259,34 +260,32 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
             />
           </HStack>
 
-          <Box opacity={useIndividualConfig ? 1 : 0.5} pointerEvents={useIndividualConfig ? 'auto' : 'none'}>
-            <TrailingStopSection
-              compact
-              trailingStopEnabled={effectiveValues.trailingStopEnabled}
-              onTrailingStopEnabledChange={(enabled) => debouncedUpdate({ trailingStopEnabled: enabled })}
-              trailingActivationPercentLong={effectiveValues.trailingActivationPercentLong}
-              onTrailingActivationPercentLongChange={(value) => debouncedUpdate({ trailingActivationPercentLong: value.toString() })}
-              trailingActivationPercentShort={effectiveValues.trailingActivationPercentShort}
-              onTrailingActivationPercentShortChange={(value) => debouncedUpdate({ trailingActivationPercentShort: value.toString() })}
-              trailingDistancePercentLong={effectiveValues.trailingDistancePercentLong}
-              onTrailingDistancePercentLongChange={(value) => debouncedUpdate({ trailingDistancePercentLong: value.toString() })}
-              trailingDistancePercentShort={effectiveValues.trailingDistancePercentShort}
-              onTrailingDistancePercentShortChange={(value) => debouncedUpdate({ trailingDistancePercentShort: value.toString() })}
-              indicatorInterval={effectiveValues.indicatorInterval as TimeInterval}
-              onIndicatorIntervalChange={(interval) => debouncedUpdate({ indicatorInterval: interval })}
-              useAdaptiveTrailing={effectiveValues.useAdaptiveTrailing}
-              onUseAdaptiveTrailingChange={(enabled) => debouncedUpdate({ useAdaptiveTrailing: enabled })}
-              trailingDistanceMode={effectiveValues.trailingDistanceMode}
-              onTrailingDistanceModeChange={(mode) => debouncedUpdate({ trailingDistanceMode: mode })}
-              trailingStopOffsetPercent={effectiveValues.trailingStopOffsetPercent}
-              onTrailingStopOffsetPercentChange={(value) => debouncedUpdate({ trailingStopOffsetPercent: value.toString() })}
-              isPending={updateMutation.isPending}
-              activationModeLong={effectiveValues.activationModeLong}
-              onActivationModeLongChange={(mode) => debouncedUpdate({ trailingActivationModeLong: mode })}
-              activationModeShort={effectiveValues.activationModeShort}
-              onActivationModeShortChange={(mode) => debouncedUpdate({ trailingActivationModeShort: mode })}
-            />
-          </Box>
+          <TrailingStopSection
+            compact
+            trailingStopEnabled={effectiveValues.trailingStopEnabled}
+            onTrailingStopEnabledChange={setSymbolTrailing}
+            trailingActivationPercentLong={effectiveValues.trailingActivationPercentLong}
+            onTrailingActivationPercentLongChange={(value) => debouncedUpdate({ trailingActivationPercentLong: value.toString() })}
+            trailingActivationPercentShort={effectiveValues.trailingActivationPercentShort}
+            onTrailingActivationPercentShortChange={(value) => debouncedUpdate({ trailingActivationPercentShort: value.toString() })}
+            trailingDistancePercentLong={effectiveValues.trailingDistancePercentLong}
+            onTrailingDistancePercentLongChange={(value) => debouncedUpdate({ trailingDistancePercentLong: value.toString() })}
+            trailingDistancePercentShort={effectiveValues.trailingDistancePercentShort}
+            onTrailingDistancePercentShortChange={(value) => debouncedUpdate({ trailingDistancePercentShort: value.toString() })}
+            indicatorInterval={effectiveValues.indicatorInterval as TimeInterval}
+            onIndicatorIntervalChange={(interval) => debouncedUpdate({ indicatorInterval: interval })}
+            useAdaptiveTrailing={effectiveValues.useAdaptiveTrailing}
+            onUseAdaptiveTrailingChange={(enabled) => debouncedUpdate({ useAdaptiveTrailing: enabled })}
+            trailingDistanceMode={effectiveValues.trailingDistanceMode}
+            onTrailingDistanceModeChange={(mode) => debouncedUpdate({ trailingDistanceMode: mode })}
+            trailingStopOffsetPercent={effectiveValues.trailingStopOffsetPercent}
+            onTrailingStopOffsetPercentChange={(value) => debouncedUpdate({ trailingStopOffsetPercent: value.toString() })}
+            isPending={updateMutation.isPending}
+            activationModeLong={effectiveValues.activationModeLong}
+            onActivationModeLongChange={(mode) => debouncedUpdate({ trailingActivationModeLong: mode })}
+            activationModeShort={effectiveValues.activationModeShort}
+            onActivationModeShortChange={(mode) => debouncedUpdate({ trailingActivationModeShort: mode })}
+          />
 
           {useIndividualConfig && effectiveValues.activationModeLong === 'manual' && (
             <HStack justify="space-between" px={2} py={1.5} borderRadius="md" borderWidth="1px" borderColor="border">

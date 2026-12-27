@@ -1,5 +1,6 @@
 import type { Wallet } from '../../db/schema';
 import type { FuturesAlgoOrder, FuturesAlgoOrderParams, IExchangeFuturesClient } from '../../exchange';
+import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
 
 const FIRST_ALGO_ID = 7_000_000_001;
 const FIRST_REGULAR_ORDER_ID = 3_000_000_001;
@@ -41,7 +42,7 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
   const placeAlgoOrder = (params: FuturesAlgoOrderParams): FuturesAlgoOrder => {
     const order: FuturesAlgoOrder = {
       algoId: String(nextAlgoId),
-      clientAlgoId: `fake-${nextAlgoId}`,
+      clientAlgoId: params.clientAlgoId ?? generateFuturesClientOrderId(),
       symbol: params.symbol,
       side: params.side,
       positionSide: params.positionSide ?? 'BOTH',

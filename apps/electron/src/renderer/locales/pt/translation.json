@@ -1564,7 +1564,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Excluir {{name}}?",
-        "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora."
+        "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora.",
+        "exchangeKeyRefused": "A Binance recusou a chave de API desta carteira. Isso também acontece quando o seu IP mudou ou quando falta uma permissão na chave. Se você excluir, as posições e ordens abertas continuam na Binance, sem o acompanhamento do app. Você terá que fechá-las por lá."
       },
       "chartClose": {
         "title": "Fechar posição?",
@@ -3135,6 +3136,14 @@
     "targetResizeFailed": {
       "title": "Take Profit não ajustado",
       "message": "{{symbol}}: o Take Profit não pôde ser ajustado para a posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop Loss continua sem ajuste",
+      "message": "{{symbol}}: o Stop Loss não pôde ser ajustado para a posição de {{quantity}}, e o app parou de tentar. Defina de novo. Motivo: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take Profit continua sem ajuste",
+      "message": "{{symbol}}: o Take Profit não pôde ser ajustado para a posição de {{quantity}}, e o app parou de tentar. Defina de novo. Motivo: {{reason}}"
     },
     "trailingStopNotMoved": {
       "title": "Trailing stop não movido",
