@@ -223,7 +223,6 @@ interface ScheduledResize {
   joinsSizeIncrease: boolean;
   legPrices: ProtectionLegPrices;
   lastRunAt: number | null;
-  inFlight: Promise<void>;
   retries: number;
   legs: readonly ProtectionLeg[];
   announcedLegs: Set<ProtectionLeg>;
@@ -246,6 +245,7 @@ const withoutAppliedLegPrices = (
 
 export const createProtectionResizeScheduler = (run: ProtectionResizeRun): ProtectionResizeScheduler => {
   const resizes = new Map<string, ScheduledResize>();
+  const lastRunOfSymbol = new Map<string, Promise<void>>();
 
   const announceGivenUp = ({ lastRefusals }: ScheduledResize, walletId: string, symbol: string): void => {
     const notices = lastRefusals.length > 0 ? lastRefusals.map(buildLegResizeGivenUpToast) : [buildResizeNotRunToast(symbol)];
@@ -282,31 +282,33 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
     resize.cancelWait = null;
     resize.joinsSizeIncrease = false;
     resize.lastRunAt = Date.now();
-    resize.inFlight = resize.inFlight.then(async () => {
+    const symbolKey = `${walletId}:${symbol}`;
+    const previousRun = lastRunOfSymbol.get(symbolKey) ?? Promise.resolve();
+    const thisRun = previousRun.then(async () => {
       const { executionId, legs } = resize;
       const applied = { ...resize.legPrices };
       try {
         const outcome = await run(executionId, walletId, symbol, applied, legs).catch((error: unknown) => ({ ...NOTHING_PLACED, reasonNotRun: serializeError(error) }));
-        const superseded = resizes.get(key) !== resize || resize.executionId !== executionId;
-        if (superseded) return;
+        const cancelled = resizes.get(key) !== resize;
+        if (cancelled) return;
         resize.legPrices = withoutAppliedLegPrices(resize.legPrices, applied, outcome);
         if (outcome.refusals.length > 0 || outcome.reasonNotRun !== undefined) followUpFailedTry(resize, key, walletId, symbol, outcome);
       } catch (error) {
         logger.error({ error: serializeError(error), executionId, symbol }, '[FuturesUserStream] Protection resize run failed');
       }
     });
+    lastRunOfSymbol.set(symbolKey, thisRun);
   };
 
   return {
     schedule: (executionId, walletId, symbol, options = {}) => {
-      const key = `${walletId}:${symbol}`;
+      const key = `${walletId}:${symbol}:${executionId}`;
       const resize: ScheduledResize = resizes.get(key) ?? {
         executionId,
         cancelWait: null,
         joinsSizeIncrease: false,
         legPrices: {},
         lastRunAt: null,
-        inFlight: Promise.resolve(),
         retries: 0,
         legs: BOTH_LEGS,
         announcedLegs: new Set(),
@@ -314,14 +316,12 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
       };
       resizes.set(key, resize);
 
-      const pendingLegPrices = resize.executionId === executionId ? resize.legPrices : {};
-      resize.executionId = executionId;
       resize.retries = 0;
       resize.legs = BOTH_LEGS;
       resize.announcedLegs = new Set();
       resize.lastRefusals = [];
       resize.legPrices = {
-        ...pendingLegPrices,
+        ...resize.legPrices,
         ...(options.legPrices?.stopLoss === undefined ? {} : { stopLoss: options.legPrices.stopLoss }),
         ...(options.legPrices?.takeProfit === undefined ? {} : { takeProfit: options.legPrices.takeProfit }),
       };

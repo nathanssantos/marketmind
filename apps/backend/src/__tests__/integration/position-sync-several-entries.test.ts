@@ -48,7 +48,7 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
 import { logger } from '../../services/logger';
 import { PositionSyncService } from '../../services/position-sync';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { executeDebouncedSlTpUpdate, RESIZE_DEBOUNCE_MS } from '../../services/user-stream/debounced-sltp-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 type Side = 'LONG' | 'SHORT';
@@ -527,6 +527,30 @@ describe('position sync of several open entries on one side', () => {
       await syncPositions();
 
       expect(await readEntries()).toEqual([open(long, 0.002)]);
+    });
+  });
+
+  describe('when both sides of the symbol changed since the last sync', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('resizes the stop and the target of the long and of the short', async () => {
+      vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await openEntry('0.005', { side: 'LONG' });
+      await openEntry('0.001', { side: 'LONG' });
+      await openEntry('0.007', { side: 'SHORT' });
+      await openEntry('0.001', { side: 'SHORT' });
+      letTheExchangeHold({ positionAmt: '0.004', positionSide: 'LONG' }, { positionAmt: '-0.005', positionSide: 'SHORT' });
+
+      await syncPositions();
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS);
+
+      await vi.waitFor(() => {
+        expect(openSizes('STOP_MARKET')).toEqual([0.001, 0.001, 0.003, 0.004]);
+        expect(openSizes('TAKE_PROFIT_MARKET')).toEqual([0.001, 0.001, 0.003, 0.004]);
+      });
     });
   });
 });
