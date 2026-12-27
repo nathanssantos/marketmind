@@ -21,6 +21,7 @@ import { getBinanceFuturesDataService } from '../../services/binance-futures-dat
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger, serializeError } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
@@ -508,8 +509,6 @@ export const positionMutationsRouter = router({
           const flipSide = positionAmt > 0 ? 'SELL' : 'BUY';
           const formattedQty = formatQuantityForBinance(quantity, stepSize);
 
-          await cancelAllSymbolOrders(client, input.symbol);
-
           // reduceOnly:true keeps the close from accidentally opening a new
           // position in the opposite direction — e.g. if a concurrent order
           // already flipped the live position to flat or to the other side,
@@ -522,8 +521,21 @@ export const positionMutationsRouter = router({
             reduceOnly: true,
           });
 
+          const executedQuantity = await readFinalExecutedQuantity({ client, symbol: input.symbol, order: closeResult });
+          if (executedQuantity === null) {
+            throw internalServerError('The close could not be confirmed, so the position was not reversed.');
+          }
+          if (executedQuantity < parseFloat(formattedQty)) {
+            await syncLiveWalletSnapshot(ctx, wallet, client);
+            throw internalServerError(`Only ${executedQuantity} of ${formattedQty} was closed, so the position was not reversed.`);
+          }
+
           let openResult;
           try {
+            await cancelOpenOrdersOfTheApp(client, input.symbol);
+            if (!(await isSymbolFlatOnExchange(client, input.symbol))) {
+              throw new Error('The symbol still has a position on the exchange');
+            }
             openResult = await submitFuturesOrder(client, {
               symbol: input.symbol,
               side: flipSide,
@@ -568,7 +580,7 @@ export const positionMutationsRouter = router({
             openOrderId: openResult.orderId,
             newSide: positionAmt > 0 ? 'SHORT' : 'LONG',
             quantity: formattedQty,
-          }, 'Position reversed: cancel orders → close → open');
+          }, 'Position reversed: close → cancel app orders → open');
 
           // Pull the post-orders account state immediately. Both close
           // and open changed margin/balance — the frontend's max-order
