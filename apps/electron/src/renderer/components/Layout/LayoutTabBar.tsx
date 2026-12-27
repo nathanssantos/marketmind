@@ -241,7 +241,6 @@ export const LayoutTabBar = memo(() => {
         submitLabel={dialog.mode === 'create' ? 'Create' : 'Save'}
         submitDisabled={!dialog.value.trim()}
         size="sm"
-        bodyOverflow="visible"
       >
         <Stack gap={3}>
           {dialog.mode === 'create' && (
@@ -252,7 +251,6 @@ export const LayoutTabBar = memo(() => {
                 value={dialog.template}
                 onChange={handleTemplateChange}
                 options={templateOptions}
-                usePortal={false}
               />
             </ChakraField.Root>
           )}

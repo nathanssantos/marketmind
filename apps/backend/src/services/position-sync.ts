@@ -9,6 +9,7 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
 import { resolveOrphanedExecutionExit } from './orphaned-execution-exit';
+import { PendingEntryWaits } from './position-sync-pending-entries';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { emitPositionClosedEvents } from './wallet-broadcast';
@@ -22,6 +23,32 @@ const liquidationPriceMoved = (stored: string | null, reported: string | undefin
   const reportedPrice = parseFloat(reported ?? '');
   if (!Number.isFinite(reportedPrice)) return false;
   return roundToDecimals(reportedPrice, STORED_PRICE_DECIMALS) !== roundToDecimals(parseFloat(stored ?? '0'), STORED_PRICE_DECIMALS);
+};
+
+const correctExecutionAsRead = async (
+  executionAsRead: TradeExecution,
+  correction: Record<string, unknown>,
+): Promise<TradeExecution | null> => {
+  const [corrected] = await db
+    .update(tradeExecutions)
+    .set(correction)
+    .where(
+      and(
+        eq(tradeExecutions.id, executionAsRead.id),
+        eq(tradeExecutions.status, 'open'),
+        eq(tradeExecutions.quantity, executionAsRead.quantity),
+        eq(tradeExecutions.entryPrice, executionAsRead.entryPrice),
+        executionAsRead.leverage === null
+          ? isNull(tradeExecutions.leverage)
+          : eq(tradeExecutions.leverage, executionAsRead.leverage),
+        executionAsRead.liquidationPrice === null
+          ? isNull(tradeExecutions.liquidationPrice)
+          : eq(tradeExecutions.liquidationPrice, executionAsRead.liquidationPrice),
+      ),
+    )
+    .returning();
+
+  return corrected ?? null;
 };
 
 export const refreshStoredLiquidationPrice = async (
@@ -51,6 +78,7 @@ export const refreshStoredLiquidationPrice = async (
 export class PositionSyncService {
   private isRunning = false;
   private syncInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly pendingEntryWaits = new PendingEntryWaits();
 
   async start(): Promise<void> {
     if (this.isRunning) return;
@@ -167,6 +195,7 @@ export class PositionSyncService {
 
   async syncWallet(wallet: Wallet): Promise<SyncResult> {
     const result = createEmptySyncResult(wallet.id);
+    const sync = this.pendingEntryWaits.startSync(wallet.id);
 
     try {
       const client = createBinanceFuturesClient(wallet);
@@ -339,6 +368,8 @@ export class PositionSyncService {
           // is closed and re-opened.
           const leverageChanged = exchangeLeverage > 0 && dbLeverage !== exchangeLeverage;
 
+          exchangePositionsBySymbol.delete(dbPosition.symbol);
+
           if (qtyChanged || priceChanged || liqPriceMissing || leverageChanged) {
             const updateSet: Record<string, unknown> = {
               liquidationPrice: exchangeLiqPrice,
@@ -348,10 +379,14 @@ export class PositionSyncService {
             if (priceChanged) updateSet['entryPrice'] = exchangeEntryPrice.toString();
             if (leverageChanged) updateSet['leverage'] = exchangeLeverage;
 
-            await db
-              .update(tradeExecutions)
-              .set(updateSet)
-              .where(eq(tradeExecutions.id, dbPosition.id));
+            const corrected = await correctExecutionAsRead(dbPosition, updateSet);
+            if (!corrected) {
+              logger.info(
+                { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+                '[PositionSync] Execution changed since the snapshot — correction skipped',
+              );
+              continue;
+            }
 
             result.changes.updatedPositions.push(dbPosition.id);
 
@@ -389,28 +424,22 @@ export class PositionSyncService {
             // Push the corrected exec to the renderer so the chart
             // line and Portfolio panel update without waiting for the
             // next tRPC poll.
-            const wsService = getWebSocketService();
-            if (wsService) {
-              wsService.emitPositionUpdate(wallet.id, {
-                ...dbPosition,
-                ...(qtyChanged ? { quantity: exchangeQty.toString() } : {}),
-                ...(priceChanged ? { entryPrice: exchangeEntryPrice.toString() } : {}),
-                ...(leverageChanged ? { leverage: exchangeLeverage } : {}),
-                ...(exchangeLiqPrice ? { liquidationPrice: exchangeLiqPrice } : {}),
-              });
-            }
+            getWebSocketService()?.emitPositionUpdate(wallet.id, corrected);
           } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
             await refreshStoredLiquidationPrice(dbPosition, exchangeLiqPrice);
           }
-
-          exchangePositionsBySymbol.delete(dbPosition.symbol);
         }
       }
 
+      const cycle = this.pendingEntryWaits.numberCycle(sync);
+
       for (const [symbol, position] of exchangePositionsBySymbol) {
+        const positionAmt = parseFloat(String(position.positionAmt));
+        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
+        if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
+
         result.changes.unknownPositions.push(symbol);
 
-        const positionAmt = parseFloat(String(position.positionAmt));
         const entryPrice = parseFloat(String(position.entryPrice));
         const notionalValue = Math.abs(positionAmt * entryPrice);
 
@@ -423,8 +452,6 @@ export class PositionSyncService {
           leverage: position.leverage || 1,
           marginType: position.marginType || 'ISOLATED',
         });
-
-        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
 
         // Race guard: dbOpenPositions was read at the start of this
         // sync. If user-stream's handleManualOrderFill committed an
@@ -519,6 +546,8 @@ export class PositionSyncService {
         { walletId: wallet.id, walletName: wallet.name, error: errorMsg },
         '[PositionSync] Failed to sync wallet positions'
       );
+    } finally {
+      this.pendingEntryWaits.endSync(sync);
     }
 
     return result;

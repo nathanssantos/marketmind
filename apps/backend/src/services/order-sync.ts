@@ -729,7 +729,7 @@ export class OrderSyncService {
 
       if (realStatus === 'STILL_LIVE') continue;
 
-      if (filledAlgoOrder && !(await openPendingEntryOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty }))) {
+      if (filledAlgoOrder && !(await openPendingEntryOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty, avgPrice }))) {
         filled--;
         skippedStillLive++;
         continue;
@@ -805,7 +805,7 @@ export class OrderSyncService {
         }
       }
 
-      if (filledAlgoOrder) await storeFillDetailsOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty });
+      if (filledAlgoOrder) await storeFillDetailsOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty, avgPrice });
 
       fixed++;
     }

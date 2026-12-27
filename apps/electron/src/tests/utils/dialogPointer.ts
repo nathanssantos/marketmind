@@ -29,6 +29,7 @@ export const findSettledDialog = async (pageContainer: HTMLElement): Promise<HTM
     expect(pageContainer.getAttribute('aria-hidden')).toBe('true');
     expect(document.body.style.pointerEvents).toBe('none');
   });
+  await Promise.allSettled(dialog.getAnimations().map((animation) => animation.finished));
   return dialog;
 };
 

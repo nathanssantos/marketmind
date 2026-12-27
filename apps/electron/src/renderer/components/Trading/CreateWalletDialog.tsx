@@ -127,7 +127,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
       submitColorPalette={walletType === 'live' ? 'red' : 'blue'}
       submitDisabled={!isValid}
       isLoading={isCreating}
-      bodyOverflow="visible"
     >
       <Stack gap={3}>
         <Field label={t('trading.wallets.exchange')}>
@@ -145,7 +144,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
               { value: 'BINANCE', label: 'Binance (Crypto)' },
               { value: 'INTERACTIVE_BROKERS', label: 'Interactive Brokers (Stocks)' },
             ]}
-            usePortal={false}
           />
         </Field>
 
@@ -162,7 +160,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
               { value: 'paper', label: t('trading.wallets.ibPaper') },
               { value: 'live', label: t('trading.wallets.ibLive') },
             ]}
-            usePortal={false}
           />
         </Field>
 
@@ -176,7 +173,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
                 { value: 'FUTURES', label: t('trading.wallets.marketFutures') },
                 { value: 'SPOT', label: t('trading.wallets.marketSpot') },
               ]}
-              usePortal={false}
             />
           </Field>
         )}
@@ -230,7 +226,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
                   { value: 'gateway', label: t('trading.wallets.ibGateway') },
                   { value: 'tws', label: t('trading.wallets.ibTws') },
                 ]}
-                usePortal={false}
               />
             </Field>
 
@@ -263,7 +258,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
                 value={currency}
                 onChange={(value) => setCurrency(value as WalletCurrency)}
                 options={CURRENCY_SELECT_OPTIONS}
-                usePortal={false}
               />
             </Field>
           </>

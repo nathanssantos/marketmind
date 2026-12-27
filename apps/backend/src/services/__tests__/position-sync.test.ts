@@ -8,11 +8,20 @@ const mockDbSelect = vi.fn(() => ({
 
 const mockDbUpdate = vi.fn(() => ({
   set: vi.fn().mockReturnThis(),
-  where: vi.fn().mockResolvedValue([]),
+  where: vi.fn(() => Object.assign(Promise.resolve([]), { returning: vi.fn().mockResolvedValue([{ id: 'exec-1' }]) })),
 }));
 
 const mockDbInsert = vi.fn(() => ({
   values: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock('../position-sync-pending-entries', () => ({
+  PendingEntryWaits: class {
+    startSync = vi.fn();
+    endSync = vi.fn();
+    numberCycle = vi.fn();
+    explains = vi.fn().mockResolvedValue(false);
+  },
 }));
 
 vi.mock('../../db', () => ({

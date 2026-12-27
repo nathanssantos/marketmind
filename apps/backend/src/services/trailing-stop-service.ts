@@ -1,11 +1,11 @@
 import { calculateSwingPoints } from '../lib/indicators';
-import type { FibonacciProjectionData, Interval, Kline as KlineType, TrailingStopOptimizationConfig } from '@marketmind/types';
+import type { FibonacciProjectionData, Interval, Kline as KlineType, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
 import { executionTrails, resolveManualTrailingActivation, resolveTrailingActivationMode } from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
 import type { SymbolTrailingStopOverride, TradeExecution } from '../db/schema';
-import { autoTradingConfig, klines, setupDetections, symbolTrailingStopOverrides, tradeExecutions } from '../db/schema';
+import { autoTradingConfig, klines, setupDetections, symbolTrailingStopOverrides, tradeExecutions, wallets } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
 import { logger } from './logger';
@@ -22,12 +22,16 @@ import {
     type TrailingStopInput,
     type TrailingStopUpdate,
 } from './trailing-stop-config';
+import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { getCurrentPrice } from './trailing-stop-price';
 import { calculateATRPercent, getVolatilityProfile } from './volatility-profile';
 import { getWebSocketService } from './websocket';
 
+const MIN_KLINES_TO_TRAIL = 20;
+
 export class TrailingStopService {
   private config: TrailingStopOptimizationConfig;
+  private executionsWarnedAboutMissingKlines = new Set<string>();
 
   constructor(config?: Partial<TrailingStopOptimizationConfig>) {
     this.config = { ...DEFAULT_TRAILING_STOP_CONFIG, ...config };
@@ -44,17 +48,45 @@ export class TrailingStopService {
   private getCurrentPrice = getCurrentPrice;
   private applyStopLossUpdate = applyStopLossUpdate;
 
-  async updateTrailingStops(): Promise<TrailingStopUpdate[]> {
-    const updates: TrailingStopUpdate[] = [];
-
+  private async openExecutionsThatTrail(): Promise<TradeExecution[]> {
     const openExecutions = await db
       .select()
       .from(tradeExecutions)
       .where(eq(tradeExecutions.status, 'open'));
 
-    if (openExecutions.length === 0) return updates;
+    if (openExecutions.length === 0) return openExecutions;
 
-    const enabledExecutions = await this.filterByTrailingStopEnabled(openExecutions);
+    return this.filterByTrailingStopEnabled(openExecutions);
+  }
+
+  async klineStreamsRead(): Promise<TrailingKlineStream[]> {
+    const executions = await this.openExecutionsThatTrail();
+    if (executions.length === 0) return [];
+
+    const walletRows = await db
+      .select({ id: wallets.id, exchange: wallets.exchange })
+      .from(wallets)
+      .where(inArray(wallets.id, [...new Set(executions.map(e => e.walletId))]));
+    const interactiveBrokersWallets = new Set(walletRows.filter(w => w.exchange === 'INTERACTIVE_BROKERS').map(w => w.id));
+
+    const streams: TrailingKlineStream[] = [];
+    for (const execution of executions) {
+      const interval = await this.resolveIndicatorInterval(execution);
+      if (!interval) continue;
+      streams.push({
+        exchange: interactiveBrokersWallets.has(execution.walletId) ? 'INTERACTIVE_BROKERS' : 'BINANCE',
+        marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
+        symbol: execution.symbol,
+        interval,
+      });
+    }
+    return streams;
+  }
+
+  async updateTrailingStops(): Promise<TrailingStopUpdate[]> {
+    const updates: TrailingStopUpdate[] = [];
+
+    const enabledExecutions = await this.openExecutionsThatTrail();
 
     if (enabledExecutions.length === 0) return updates;
 
@@ -127,56 +159,64 @@ export class TrailingStopService {
     return groups;
   }
 
+  private async resolveIndicatorInterval(execution: TradeExecution): Promise<string | null> {
+    const override = await db.query.symbolTrailingStopOverrides.findFirst({
+      where: and(
+        eq(symbolTrailingStopOverrides.walletId, execution.walletId),
+        eq(symbolTrailingStopOverrides.symbol, execution.symbol)
+      ),
+    });
+    const walletCfg = await db.query.autoTradingConfig.findFirst({
+      where: eq(autoTradingConfig.walletId, execution.walletId),
+    });
+
+    const configuredInterval = override?.useIndividualConfig && override.indicatorInterval
+      ? override.indicatorInterval
+      : walletCfg?.trailingStopIndicatorInterval ?? null;
+
+    if (configuredInterval) return configuredInterval;
+    if (!execution.setupId) return '30m';
+
+    const setup = await db.query.setupDetections.findFirst({
+      where: eq(setupDetections.id, execution.setupId),
+    });
+
+    if (!setup) {
+      logger.warn({ executionId: execution.id, setupId: execution.setupId }, 'Setup not found for execution');
+      return null;
+    }
+
+    return setup.interval;
+  }
+
+  private warnOnceAboutMissingKlines(executions: TradeExecution[], stored: { symbol: string; interval: string; marketType: string; storedKlines: number }): void {
+    for (const execution of executions) {
+      if (this.executionsWarnedAboutMissingKlines.has(execution.id)) continue;
+      this.executionsWarnedAboutMissingKlines.add(execution.id);
+      logger.warn({ executionId: execution.id, ...stored, neededKlines: MIN_KLINES_TO_TRAIL }, 'Trailing stop skipped: too few stored candles on its interval');
+    }
+  }
+
   private async processSymbolGroup(
     symbol: string,
     executions: TradeExecution[]
   ): Promise<TrailingStopUpdate[]> {
     const updates: TrailingStopUpdate[] = [];
 
-    const executionsByInterval = new Map<string, TradeExecution[]>();
+    const executionsByCandles = new Map<string, { interval: string; marketType: MarketType; executions: TradeExecution[] }>();
 
     for (const execution of executions) {
-      const walletId = execution.walletId;
-      const override = await db.query.symbolTrailingStopOverrides.findFirst({
-        where: and(
-          eq(symbolTrailingStopOverrides.walletId, walletId),
-          eq(symbolTrailingStopOverrides.symbol, symbol)
-        ),
-      });
-      const walletCfg = await db.query.autoTradingConfig.findFirst({
-        where: eq(autoTradingConfig.walletId, walletId),
-      });
+      const interval = await this.resolveIndicatorInterval(execution);
+      if (!interval) continue;
 
-      const configuredInterval = override?.useIndividualConfig && override.indicatorInterval
-        ? override.indicatorInterval
-        : walletCfg?.trailingStopIndicatorInterval ?? null;
-
-      let interval: string;
-
-      if (configuredInterval) {
-        interval = configuredInterval;
-      } else if (!execution.setupId) {
-        interval = '30m';
-      } else {
-        const setup = await db.query.setupDetections.findFirst({
-          where: eq(setupDetections.id, execution.setupId),
-        });
-
-        if (!setup) {
-          logger.warn({ executionId: execution.id, setupId: execution.setupId }, 'Setup not found for execution');
-          continue;
-        }
-
-        interval = setup.interval;
-      }
-
-      const existing = executionsByInterval.get(interval) ?? [];
-      existing.push(execution);
-      executionsByInterval.set(interval, existing);
+      const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+      const candlesKey = `${marketType}:${interval}`;
+      const group = executionsByCandles.get(candlesKey) ?? { interval, marketType, executions: [] };
+      group.executions.push(execution);
+      executionsByCandles.set(candlesKey, group);
     }
 
-    for (const [interval, groupExecutions] of executionsByInterval) {
-      const execMarketType = groupExecutions[0]?.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+    for (const { interval, marketType: execMarketType, executions: groupExecutions } of executionsByCandles.values()) {
       const klinesData = await db.query.klines.findMany({
         where: and(
           eq(klines.symbol, symbol),
@@ -184,10 +224,13 @@ export class TrailingStopService {
           eq(klines.marketType, execMarketType)
         ),
         orderBy: [desc(klines.openTime)],
-        limit: 100,
+        limit: TRAILING_STOP_KLINES_READ,
       });
 
-      if (klinesData.length < 20) continue;
+      if (klinesData.length < MIN_KLINES_TO_TRAIL) {
+        this.warnOnceAboutMissingKlines(groupExecutions, { symbol, interval, marketType: execMarketType, storedKlines: klinesData.length });
+        continue;
+      }
 
       klinesData.reverse();
 
@@ -234,17 +277,17 @@ export class TrailingStopService {
         };
       }
 
-      const groupWalletId = groupExecutions[0]?.walletId;
-      const symbolOverride = groupWalletId
-        ? await db.query.symbolTrailingStopOverrides.findFirst({
-            where: and(
-              eq(symbolTrailingStopOverrides.walletId, groupWalletId),
-              eq(symbolTrailingStopOverrides.symbol, symbol)
-            ),
-          })
-        : null;
+      const symbolOverrides = await db
+        .select()
+        .from(symbolTrailingStopOverrides)
+        .where(and(
+          inArray(symbolTrailingStopOverrides.walletId, [...new Set(groupExecutions.map(e => e.walletId))]),
+          eq(symbolTrailingStopOverrides.symbol, symbol)
+        ));
+      const symbolOverrideByWallet = new Map(symbolOverrides.map(override => [override.walletId, override]));
 
       for (const execution of groupExecutions) {
+        const symbolOverride = symbolOverrideByWallet.get(execution.walletId);
         const walletConfig = await db.query.autoTradingConfig.findFirst({
           where: eq(autoTradingConfig.walletId, execution.walletId),
         });
