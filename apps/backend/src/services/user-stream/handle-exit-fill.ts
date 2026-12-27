@@ -20,12 +20,19 @@ import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-p
 
 type OpenTrade = typeof tradeExecutions.$inferSelect;
 
+export interface ExitBookedAs {
+  exitSource: 'ALGORITHM' | 'MANUAL';
+  exitReason: string | null;
+  toastSource: 'EXIT_FILL' | 'UNTRACKED_FILL';
+}
+
 export interface ExitFillContext {
   trackedFill?: TrackedFill;
   fromOwnProtectionOrder: boolean;
   lastFilledQuantity: number;
   commissionAsset: string;
   otherEntriesOnSide: OpenTrade[];
+  bookedAs?: ExitBookedAs;
 }
 
 interface BookedExit {
@@ -42,7 +49,7 @@ interface PartialExit extends BookedExit {
 }
 
 interface FullExit extends BookedExit {
-  exitReason: string | null;
+  bookedAs: ExitBookedAs;
 }
 
 const bookPartialExit = async ({ ctx, walletId, symbol, share, exitPrice, exitFee, entryPriceOnExchange }: PartialExit): Promise<void> => {
@@ -96,7 +103,8 @@ const bookPartialExit = async ({ ctx, walletId, symbol, share, exitPrice, exitFe
   });
 };
 
-const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, exitReason }: FullExit): Promise<boolean> => {
+const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, bookedAs }: FullExit): Promise<boolean> => {
+  const { exitSource, exitReason, toastSource } = bookedAs;
   const { execution, closedQuantity } = share;
   const entryFee = parseFloat(execution.entryFee ?? '0');
   const pnlResult = calculatePnl({
@@ -125,7 +133,7 @@ const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, exitR
       fees: (entryFee + exitFee).toString(),
       entryFee: entryFee.toString(),
       exitFee: exitFee.toString(),
-      exitSource: 'ALGORITHM',
+      exitSource,
       exitReason,
       stopLossAlgoId: null,
       stopLossOrderId: null,
@@ -159,7 +167,7 @@ const bookFullExit = async ({ walletId, symbol, share, exitPrice, exitFee, exitR
       pnl,
       pnlPercent,
       exitReason: reasonShown,
-      source: 'EXIT_FILL',
+      source: toastSource,
     });
   }
 
@@ -249,8 +257,10 @@ export async function handleExitFill(
     : parseFloat(commission || '0');
   const feeOf = (share: ExitFillShare<OpenTrade>): number => (quantityShared > 0 ? (orderFee * share.closedQuantity) / quantityShared : 0);
 
+  const bookedAs = fill.bookedAs ?? { exitSource: 'ALGORITHM', exitReason: null, toastSource: 'EXIT_FILL' };
   const exitReasonOf = (entry: OpenTrade): string | null => {
     if (isLiquidation) return 'LIQUIDATION';
+    if (bookedAs.exitReason) return bookedAs.exitReason;
     if (isAlgoTriggerFill && entry.id === execution.id) return entry.exitReason;
     return isSLOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
   };
@@ -273,7 +283,7 @@ export async function handleExitFill(
     }
 
     if (apiClient) void cancelStoredProtectionOrders(apiClient, share.execution);
-    const booked = await bookFullExit({ walletId, symbol, share, exitPrice, exitFee: feeOf(share), exitReason: exitReasonOf(share.execution) });
+    const booked = await bookFullExit({ walletId, symbol, share, exitPrice, exitFee: feeOf(share), bookedAs: { ...bookedAs, exitReason: exitReasonOf(share.execution) } });
     isAnyEntryClosed ||= booked;
   }
 
