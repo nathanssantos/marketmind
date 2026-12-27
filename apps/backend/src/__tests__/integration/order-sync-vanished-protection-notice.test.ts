@@ -204,6 +204,23 @@ describe('order sync of an open position whose linked order is not on the exchan
       expect(await linkedAlgoIdOf(executionId, other)).toBe(algoIdOf[other]);
     });
 
+    it.each(['EXPIRED', 'REJECTED'])('is removed with its price and reported once after a restart when the exchange had it as %s', async (algoStatus) => {
+      const { walletId, executionId, algoIdOf } = await openPositionWithBothOrders();
+      await takeOffTheExchange(algoIdOf[field]);
+      letTheExchangeReportTheMissingOrderAs(algoStatus, Date.now() - ONE_DAY_MS);
+
+      await auditProtectionOf(walletId);
+      expect(await linkedAlgoIdOf(executionId, field)).toBe(algoIdOf[field]);
+      await syncOrders(startTheApp());
+
+      const execution = await readExecution(executionId);
+      expect(execution[field]).toBeNull();
+      expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
+      expect(execution[other]).not.toBeNull();
+      expect(await linkedAlgoIdOf(executionId, other)).toBe(algoIdOf[other]);
+      expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
+    });
+
     it('is reported when the exchange no longer knows an order this process never saw open', async () => {
       const { walletId, algoIdOf } = await openPositionWithBothOrders();
       await takeOffTheExchange(algoIdOf[field]);

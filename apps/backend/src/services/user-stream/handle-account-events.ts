@@ -2,7 +2,6 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { cancelAllProtectionOrders } from '../protection-orders';
-import { clearProtectionOrderIds } from '../execution-manager';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
@@ -455,10 +454,9 @@ export async function handleConditionalOrderReject(
     if (holder) {
       const { execution, field } = holder;
       announceRefusedLeg({ walletId, execution, field, orderId, reason });
-      await clearProtectionOrderIds(execution.id, field);
       logger.error(
-        { executionId: execution.id, symbol, orderId, reason, clearedField: field },
-        '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED - IDs cleared'
+        { executionId: execution.id, symbol, orderId, reason, field },
+        '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED'
       );
       return;
     }
