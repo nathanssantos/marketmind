@@ -41,9 +41,11 @@ const storeEntryFillDetailsFromExchange = async (
   ]);
 
   const exchangeBreakEven = parseFloat(exchangePosition?.breakEvenPrice ?? '0');
+  const exchangeLiquidation = parseFloat(exchangePosition?.liquidationPrice ?? '');
   const fillDetails = {
     ...(entryFill ? { entryFee: entryFill.entryFee.toString(), commissionAsset: entryFill.commissionAsset } : {}),
     ...(exchangeBreakEven > 0 ? { breakevenPrice: exchangeBreakEven.toString() } : {}),
+    ...(Number.isFinite(exchangeLiquidation) ? { liquidationPrice: exchangeLiquidation.toString() } : {}),
   };
 
   if (Object.keys(fillDetails).length === 0) return;

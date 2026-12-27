@@ -274,12 +274,11 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }
 
       const lp = parseFloat(exchangePos.liquidationPrice || '0');
-      const syncLiquidationPrice = lp > 0 ? lp.toString() : freshExec.liquidationPrice;
 
       await db.update(tradeExecutions).set({
         quantity: exchangeQty.toString(),
         entryPrice: exchangePrice.toString(),
-        liquidationPrice: syncLiquidationPrice,
+        ...(lp > 0 ? { liquidationPrice: lp.toString() } : {}),
         updatedAt: new Date(),
       }).where(eq(tradeExecutions.id, executionId));
 
