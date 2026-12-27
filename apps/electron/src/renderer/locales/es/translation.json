@@ -2079,16 +2079,6 @@
         "title": "Riesgo Máximo por Stop",
         "description": "Filtra operaciones donde el stop loss potencial supera este % del portafolio"
       },
-      "marginTopUp": {
-        "title": "Refuerzo de Margen",
-        "description": "Agregar margen automáticamente para evitar liquidación",
-        "threshold": "Umbral de Activación",
-        "thresholdDescription": "Ratio de margen en el cual se activa el refuerzo",
-        "amount": "Monto del Refuerzo",
-        "amountDescription": "Porcentaje del margen de la posición a agregar por refuerzo",
-        "maxCount": "Máx. Refuerzos por Posición",
-        "maxCountDescription": "Número máximo de refuerzos de margen permitidos por posición"
-      },
       "autoCancelOrphans": {
         "title": "Cancelar Órdenes Huérfanas Automáticamente",
         "description": "Cancela automáticamente órdenes en Binance que no tienen posición correspondiente en el sistema"

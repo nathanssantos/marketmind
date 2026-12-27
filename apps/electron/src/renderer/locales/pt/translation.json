@@ -2049,16 +2049,6 @@
         "title": "Risco Máximo por Stop",
         "description": "Filtra operações onde o stop loss potencial excede este % do portfólio"
       },
-      "marginTopUp": {
-        "title": "Reforço de Margem",
-        "description": "Adicionar margem automaticamente para evitar liquidação",
-        "threshold": "Limite de Ativação",
-        "thresholdDescription": "Taxa de margem na qual o reforço é acionado",
-        "amount": "Valor do Reforço",
-        "amountDescription": "Percentual da margem da posição a adicionar por reforço",
-        "maxCount": "Máx. Reforços por Posição",
-        "maxCountDescription": "Número máximo de reforços de margem permitidos por posição"
-      },
       "autoCancelOrphans": {
         "title": "Cancelar Ordens Órfãs Automaticamente",
         "description": "Cancela automaticamente ordens na Binance que não têm posição correspondente no sistema"

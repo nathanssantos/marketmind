@@ -1926,16 +1926,6 @@
         "title": "Max Risk Per Stop",
         "description": "Filters trades where the potential stop loss exceeds this % of the portfolio"
       },
-      "marginTopUp": {
-        "title": "Margin Top-Up",
-        "description": "Auto-add margin to prevent liquidation",
-        "threshold": "Trigger Threshold",
-        "thresholdDescription": "Margin ratio at which top-up is triggered",
-        "amount": "Top-Up Amount",
-        "amountDescription": "Percentage of position margin to add per top-up",
-        "maxCount": "Max Top-Ups Per Position",
-        "maxCountDescription": "Maximum number of margin top-ups allowed per position"
-      },
       "autoCancelOrphans": {
         "title": "Auto-Cancel Orphan Orders",
         "description": "Automatically cancel orders on Binance that have no matching position in the system"

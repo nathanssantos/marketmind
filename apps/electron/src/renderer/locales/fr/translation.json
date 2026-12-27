@@ -2068,16 +2068,6 @@
         "title": "Risque Maximum par Stop",
         "description": "Filtre les trades où la perte potentielle au stop dépasse ce % du portefeuille"
       },
-      "marginTopUp": {
-        "title": "Rechargement de Marge",
-        "description": "Ajouter automatiquement de la marge pour éviter la liquidation",
-        "threshold": "Seuil d'Activation",
-        "thresholdDescription": "Ratio de marge auquel le rechargement est déclenché",
-        "amount": "Montant du Rechargement",
-        "amountDescription": "Pourcentage de la marge de position à ajouter par rechargement",
-        "maxCount": "Max. Rechargements par Position",
-        "maxCountDescription": "Nombre maximum de rechargements de marge autorisés par position"
-      },
       "autoCancelOrphans": {
         "title": "Annuler Automatiquement les Ordres Orphelins",
         "description": "Annule automatiquement les ordres sur Binance qui n'ont pas de position correspondante dans le système"
