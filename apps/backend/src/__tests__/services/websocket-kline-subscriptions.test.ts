@@ -13,16 +13,25 @@ import { connectSocketIoTestClient, type SocketIoTestClient } from '../helpers/s
 import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance-kline-stream';
 import { WebSocketService } from '../../services/websocket';
 
-const { mockOn, mockCloseAll } = vi.hoisted(() => ({ mockOn: vi.fn(), mockCloseAll: vi.fn() }));
-
-vi.mock('binance', () => ({
-  WebsocketClient: class MockWebsocketClient {
-    on = mockOn;
-    closeAll = mockCloseAll;
-    subscribeSpotKline = vi.fn();
-    subscribeKlines = vi.fn();
-  },
+const { mockOn, mockCloseAll, mockUnsubscribe } = vi.hoisted(() => ({
+  mockOn: vi.fn(),
+  mockCloseAll: vi.fn(),
+  mockUnsubscribe: vi.fn(),
 }));
+
+vi.mock('binance', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('binance')>();
+  return {
+    ...actual,
+    WebsocketClient: class MockWebsocketClient {
+      on = mockOn;
+      closeAll = mockCloseAll;
+      subscribeSpotKline = vi.fn();
+      subscribeKlines = vi.fn();
+      unsubscribe = mockUnsubscribe;
+    },
+  };
+});
 
 vi.mock('../../services/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
@@ -60,6 +69,9 @@ const LOOPBACK_HOST = '127.0.0.1';
 const ANY_FREE_PORT = 0;
 const RECONNECTS = 3;
 const WATCHED_KLINE_AT_MS = 45_000;
+const WATCHDOG_TICK_MS = 15_000;
+const BTC_FUTURES_TOPIC = 'btcusdt@kline_1h';
+const FUTURES_KLINE_CONNECTION = 'usdmMarket';
 const SILENCE_UNTIL_FORCED_RECONNECT_MS = 76_000;
 const KLINE_OPEN_TIME = 1_700_000_000_000;
 const KLINE_CLOSE_TIME = 1_700_003_599_999;
@@ -322,6 +334,26 @@ describe('kline stream holders over the websocket', () => {
     await untilRoomSize(BTC_FUTURES, 0);
 
     expect(holders(BTC_FUTURES)).toBe(0);
+  });
+
+  it('unsubscribes on the exchange only after the last socket holding a stream is gone', async () => {
+    const staying = await connect();
+    const dropping = await connect();
+    subscribe(staying, BTC_FUTURES);
+    subscribe(dropping, BTC_FUTURES);
+    await untilRoomSize(BTC_FUTURES, 2);
+
+    dropping.drop();
+    await untilConnectedSockets(1);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+    expect(mockUnsubscribe).not.toHaveBeenCalled();
+
+    staying.drop();
+    await untilConnectedSockets(0);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(mockUnsubscribe).toHaveBeenCalledWith([BTC_FUTURES_TOPIC], FUTURES_KLINE_CONNECTION);
   });
 
   it('keeps a stream held by a backend consumer when a client that never subscribed unsubscribes', async () => {
