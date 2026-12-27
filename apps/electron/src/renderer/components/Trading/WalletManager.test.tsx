@@ -395,6 +395,42 @@ describe('WalletManager', () => {
       await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
     });
 
+    it('names the transfers when only their sync fails', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({
+        syncBalance: vi.fn().mockResolvedValue({}),
+        syncTransfers: vi.fn().mockRejectedValue(failedOnTheServer(SYNC_REASON)),
+      });
+
+      await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
+
+      await expectSingleToast('trading.wallets.syncTransfersFailed', SYNC_REASON);
+    });
+
+    it('names the balance, once, when the balance and the transfers both fail', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({
+        syncBalance: vi.fn().mockRejectedValue(failedOnTheServer(SYNC_REASON)),
+        syncTransfers: vi.fn().mockRejectedValue(failedOnTheServer(BACKFILL_REASON)),
+      });
+
+      await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
+
+      await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
+    });
+
+    it('names the balance when the history was backfilled and only the balance sync fails', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({
+        fullResyncIncome: vi.fn().mockResolvedValue({}),
+        syncBalance: vi.fn().mockRejectedValue(failedOnTheServer(SYNC_REASON)),
+      });
+
+      await chooseInTheWalletMenu(user, 'trading.wallets.backfillHistory');
+
+      await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
+    });
+
     it('shows the reason the backend gave when the history backfill fails', async () => {
       const user = userEvent.setup({ delay: null });
       const { syncBalance } = renderWalletScreen({
