@@ -22,6 +22,7 @@ import type {
   FuturesConditionalOrderReject,
   PositionSyncOptions,
   ProtectionResize,
+  ResidualCloseOptions,
   UserStreamContext,
 } from './user-stream/types';
 import { handleOrderUpdate as handleOrderUpdateFn } from './user-stream/handle-order-update';
@@ -306,8 +307,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     return cancelPendingEntryOrdersFn(this, walletId, symbol, closedExecutionId);
   }
 
-  async closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void> {
-    return closeResidualPositionFn(this, walletId, symbol, executionId);
+  async closeResidualPosition(walletId: string, symbol: string, executionId: string, options?: ResidualCloseOptions): Promise<void> {
+    return closeResidualPositionFn(this, walletId, symbol, executionId, options);
   }
 
   async verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void> {

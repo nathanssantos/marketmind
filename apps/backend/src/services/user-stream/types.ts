@@ -260,6 +260,10 @@ export interface PositionSyncOptions {
   protectionResize?: ProtectionResize;
 }
 
+export interface ResidualCloseOptions {
+  exitFilledQuantity?: number;
+}
+
 export interface UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }>;
   getCachedWallet(walletId: string): Promise<Wallet | null>;
@@ -269,7 +273,7 @@ export interface UserStreamContext {
   syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
   scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;
-  closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void>;
+  closeResidualPosition(walletId: string, symbol: string, executionId: string, options?: ResidualCloseOptions): Promise<void>;
   verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void>;
   recentAlgoEntrySymbols: Map<string, number>;
 }
