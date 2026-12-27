@@ -104,7 +104,7 @@ export async function handleAccountUpdate(
     // this sync, DB drifts and only resolves on the periodic
     // positionSyncService run (30s).
     if (positionUpdates.length > 0 && !!ctx.connections.get(walletId)) {
-      await syncPositionsFromAccountUpdate(walletId, positionUpdates);
+      await syncPositionsFromAccountUpdate(ctx, walletId, positionUpdates);
     }
   } catch (error) {
     logger.error(
@@ -136,6 +136,7 @@ export async function handleAccountUpdate(
  * status-guarded UPDATE and the patch path applies tolerances.
  */
 async function syncPositionsFromAccountUpdate(
+  ctx: UserStreamContext,
   walletId: string,
   positionUpdates: FuturesAccountUpdate['a']['P'],
 ): Promise<void> {
@@ -273,9 +274,14 @@ async function syncPositionsFromAccountUpdate(
         '[FuturesUserStream] Reconciled exec qty/entryPrice from ACCOUNT_UPDATE',
       );
 
-      if (wsService && updated[0]) {
-        wsService.emitPositionUpdate(walletId, updated[0]);
-      }
+      const [reconciled] = updated;
+      if (!reconciled) continue;
+
+      wsService?.emitPositionUpdate(walletId, reconciled);
+
+      const sizeIncreased = qtyChanged && exchangeAbsQty > dbQty;
+      const hasProtection = reconciled.stopLoss ?? reconciled.takeProfit;
+      if (sizeIncreased && hasProtection) ctx.scheduleDebouncedSlTpUpdate(reconciled.id, walletId, symbol, { sizeIncreased });
     } catch (err) {
       logger.error(
         { walletId, symbol: pos.s, error: serializeError(err) },
