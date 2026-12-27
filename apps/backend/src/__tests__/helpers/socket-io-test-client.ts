@@ -19,11 +19,12 @@ export interface SocketIoTestClient {
   received: ReceivedSocketEvent[];
 }
 
-export const connectSocketIoTestClient = (port: number): Promise<SocketIoTestClient> =>
+export const connectSocketIoTestClient = (port: number, cookie?: string): Promise<SocketIoTestClient> =>
   new Promise((resolve, reject) => {
     const received: ReceivedSocketEvent[] = [];
     const ws = new WebSocket(
       `ws://${LOOPBACK_HOST}:${port}/socket.io/?EIO=${ENGINE_IO_PROTOCOL_VERSION}&transport=websocket`,
+      { headers: cookie ? { cookie } : {} },
     );
 
     ws.on('error', reject);
