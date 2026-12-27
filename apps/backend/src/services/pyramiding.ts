@@ -10,12 +10,7 @@ import {
     type DynamicPyramidEvaluation,
     type PyramidCandidate,
 } from './dynamic-pyramid-evaluator';
-import {
-    clearFiboState,
-    initializeFiboState,
-    type FiboLevel,
-    type FiboPyramidEvaluation,
-} from './fibonacci-pyramid-evaluator';
+import type { FiboLevel, FiboPyramidEvaluation } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 
@@ -35,6 +30,7 @@ import {
     evaluateDynamicPyramid,
     evaluateFibonacciPyramid,
 } from './pyramid-mode-evaluators';
+import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
 import { positionMonitorService } from './position-monitor';
 
 export class PyramidingService {
@@ -58,7 +54,6 @@ export class PyramidingService {
     symbol: string,
     direction: PositionSide,
     currentPrice: number,
-    mlConfidence?: number,
     config?: Partial<PyramidConfig>
   ): Promise<PyramidEvaluation> {
     const pyramidConfig = { ...this.config, ...config };
@@ -170,12 +165,7 @@ export class PyramidingService {
       };
     }
 
-    const baseSize = calculateBaseSize(openExecutions);
-    let scaledSize = baseSize * Math.pow(pyramidConfig.scaleFactor, openExecutions.length);
-
-    if (mlConfidence && mlConfidence > 0.7) {
-      scaledSize *= pyramidConfig.mlConfidenceBoost;
-    }
+    const scaledSize = pyramidEntrySize(openExecutions, pyramidConfig);
 
     const totalExposure = calculateTotalExposure(openExecutions) + scaledSize * currentPrice;
     const maxPositionSize = parseFloat(tradingConfig.maxPositionSize);
@@ -196,9 +186,8 @@ export class PyramidingService {
       'Avg Entry': avgEntryPrice.toFixed(4),
       'Current Price': currentPrice.toFixed(4),
       'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
-      'Base Size': baseSize.toFixed(6),
-      'Scale Factor': pyramidConfig.scaleFactor.toFixed(2),
-      'ML Boost': mlConfidence && mlConfidence > 0.7 ? `${pyramidConfig.mlConfidenceBoost.toFixed(2)}x` : 'N/A',
+      'Base Size': calculateBaseSize(openExecutions).toFixed(6),
+      'Scale Factor': pyramidScaleFactor(pyramidConfig).toFixed(2),
       'Pyramid Size': result.suggestedSize.toFixed(6),
       'Exposure %': `${result.exposurePercent.toFixed(1)}%`,
     });
@@ -318,17 +307,16 @@ export class PyramidingService {
       ? (currentPrice - avgEntryPrice) / avgEntryPrice
       : (avgEntryPrice - currentPrice) / avgEntryPrice;
 
-    if (profitPercent < this.config.profitThreshold) {
+    const pyramidConfig = this.buildPyramidConfigFromDb(tradingConfig);
+
+    if (profitPercent < pyramidConfig.profitThreshold) {
       return {
         quantity: 0, sizePercent: 0,
-        reason: `Position not in profit (${(profitPercent * 100).toFixed(2)}%), waiting for ${(this.config.profitThreshold * 100).toFixed(1)}%`,
+        reason: `Position not in profit (${(profitPercent * 100).toFixed(2)}%), waiting for ${(pyramidConfig.profitThreshold * 100).toFixed(1)}%`,
       };
     }
 
-    const baseQuantity = parseFloat(openExecutions[0]?.quantity ?? '0');
-    const pyramidSize = baseQuantity * Math.pow(this.config.scaleFactor, openExecutions.length);
-
-    const pyramidValue = pyramidSize * entryPrice;
+    const pyramidValue = pyramidEntrySize(openExecutions, pyramidConfig) * entryPrice;
     const maxPyramidValue = Math.min(pyramidValue, remainingCapacity);
     const finalQuantity = maxPyramidValue / entryPrice;
     const roundedFinalQuantity = roundQuantity(finalQuantity);
@@ -371,8 +359,7 @@ export class PyramidingService {
     direction: PositionSide,
     currentPrice: number,
     klines: Kline[],
-    stopLoss: number | null,
-    mlConfidence?: number
+    stopLoss: number | null
   ): Promise<PyramidEvaluation> {
     const [tradingConfig] = await db
       .select()
@@ -415,13 +402,13 @@ export class PyramidingService {
     switch (pyramidConfig.mode) {
       case 'dynamic':
         return evaluateDynamicPyramid(
-          (u, w, s, d, p, m, c) => this.evaluatePyramid(u, w, s, d, p, m, c),
-          userId, walletId, symbol, direction, currentPrice, klines, pyramidConfig, mlConfidence
+          (u, w, s, d, p, c) => this.evaluatePyramid(u, w, s, d, p, c),
+          userId, walletId, symbol, direction, currentPrice, klines, pyramidConfig
         );
       case 'fibonacci':
-        return evaluateFibonacciPyramid(userId, walletId, symbol, direction, currentPrice, stopLoss, pyramidConfig, mlConfidence);
+        return evaluateFibonacciPyramid(userId, walletId, symbol, direction, currentPrice, stopLoss, pyramidConfig);
       default:
-        return this.evaluatePyramid(userId, walletId, symbol, direction, currentPrice, mlConfidence, pyramidConfig);
+        return this.evaluatePyramid(userId, walletId, symbol, direction, currentPrice, pyramidConfig);
     }
   }
 
@@ -443,7 +430,6 @@ export class PyramidingService {
       minDistance: parseFloat(tradingConfig.pyramidMinDistance),
       maxEntries: tradingConfig.maxPyramidEntries,
       scaleFactor: parseFloat(tradingConfig.pyramidScaleFactor),
-      mlConfidenceBoost: this.config.mlConfidenceBoost,
       mode: tradingConfig.pyramidingMode,
       useAtr: tradingConfig.pyramidUseAtr,
       useAdx: tradingConfig.pyramidUseAdx,
@@ -455,14 +441,6 @@ export class PyramidingService {
       leverage: tradingConfig.leverage ?? 1,
       leverageAware: tradingConfig.leverageAwarePyramid,
     };
-  }
-
-  initializeFiboTracking(symbol: string, direction: PositionSide, entryPrice: number): void {
-    initializeFiboState(symbol, direction, entryPrice);
-  }
-
-  clearFiboTracking(symbol: string, direction: PositionSide): void {
-    clearFiboState(symbol, direction);
   }
 }
 

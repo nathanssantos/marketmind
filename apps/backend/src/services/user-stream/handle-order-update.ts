@@ -4,8 +4,8 @@ import { tradeExecutions } from '../../db/schema';
 import { detectExitReason, isClosingSide } from '../execution-manager';
 import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
-import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { handleEndedEntryOrder } from './handle-ended-entry-order';
 import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
@@ -85,26 +85,17 @@ export async function handleOrderUpdate(
     // reconcileOrdersTable 30s later — but that didn't cascade to
     // the tradeExecution, so the chart line stayed visible.
     if (status === 'CANCELED' || status === 'EXPIRED' || status === 'REJECTED') {
-      const cancelled = await db
-        .update(tradeExecutions)
-        .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-        .where(
-          and(
-            eq(tradeExecutions.walletId, walletId),
-            eq(tradeExecutions.status, 'pending'),
-            eq(tradeExecutions.entryOrderId, String(orderId))
-          )
-        )
-        .returning();
-
-      const wsService = getWebSocketService();
-      if (wsService) {
-        wsService.emitOrderCancelled(walletId, String(orderId));
-        for (const exec of cancelled) {
-          wsService.emitOrderUpdate(walletId, { id: exec.id, status: 'cancelled' });
-          wsService.emitPositionUpdate(walletId, exec);
-        }
-      }
+      await handleEndedEntryOrder({
+        ctx,
+        walletId,
+        symbol,
+        orderId: String(orderId),
+        orderQuantity: parseFloat(event.o.q),
+        executedQuantity: parseFloat(executedQty),
+        averagePrice: parseFloat(avgPrice),
+        commission: '0',
+        commissionAsset: '',
+      });
       return;
     }
 
@@ -223,7 +214,10 @@ export async function handleOrderUpdate(
       const execution = executionTheFillBelongsTo ?? openExecutions[0];
 
       if (!execution) {
-        const handled = await handleUntrackedReduceFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission);
+        const handled = await handleUntrackedReduceFill(ctx, walletId, {
+          symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission, commissionAsset, isLiquidation, trackedFill,
+          lastFilledQuantity: parseFloat(event.o.l),
+        });
         if (handled) return;
 
         await handleManualOrderFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, openExecutions.length);

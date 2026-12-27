@@ -3,7 +3,6 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { tradeExecutions } from '../db/schema';
 import {
-  calculateLeverageAdjustedScaleFactor,
   evaluateDynamicConditions,
   type DynamicPyramidConfig,
 } from './dynamic-pyramid-evaluator';
@@ -16,20 +15,22 @@ import {
   calculateBaseSize,
   calculateWeightedAvgPrice,
   logPyramidDecision,
+  oldestEntry,
   roundQuantity,
   type PyramidConfig,
   type PyramidEvaluation,
 } from './pyramid-calculations';
+import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
 
 export const evaluateDynamicPyramid = async (
   evaluateStatic: (
     userId: string, walletId: string, symbol: string,
     direction: PositionSide, currentPrice: number,
-    mlConfidence?: number, config?: Partial<PyramidConfig>
+    config?: Partial<PyramidConfig>
   ) => Promise<PyramidEvaluation>,
   userId: string, walletId: string, symbol: string,
   direction: PositionSide, currentPrice: number,
-  klines: Kline[], config: PyramidConfig, mlConfidence?: number
+  klines: Kline[], config: PyramidConfig
 ): Promise<PyramidEvaluation> => {
   const dynamicConfig: DynamicPyramidConfig = {
     useAtr: config.useAtr, useAdx: config.useAdx, useRsi: config.useRsi,
@@ -65,10 +66,9 @@ export const evaluateDynamicPyramid = async (
   const adjustedConfig: Partial<PyramidConfig> = {
     ...config,
     minDistance: dynamicEval.adjustedMinDistance,
-    scaleFactor: dynamicEval.adjustedScaleFactor,
   };
 
-  const staticEval = await evaluateStatic(userId, walletId, symbol, direction, currentPrice, mlConfidence, adjustedConfig);
+  const staticEval = await evaluateStatic(userId, walletId, symbol, direction, currentPrice, adjustedConfig);
 
   if (staticEval.canPyramid) {
     logPyramidDecision('APPROVED', symbol, direction, {
@@ -96,7 +96,7 @@ export const evaluateDynamicPyramid = async (
 export const evaluateFibonacciPyramid = async (
   userId: string, walletId: string, symbol: string,
   direction: PositionSide, currentPrice: number,
-  stopLoss: number | null, config: PyramidConfig, _mlConfidence?: number
+  stopLoss: number | null, config: PyramidConfig
 ): Promise<PyramidEvaluation> => {
   const openExecutions = await db
     .select()
@@ -111,7 +111,8 @@ export const evaluateFibonacciPyramid = async (
       )
     );
 
-  if (openExecutions.length === 0) {
+  const firstEntry = oldestEntry(openExecutions);
+  if (!firstEntry) {
     return { canPyramid: false, reason: 'No existing position to pyramid into', suggestedSize: 0, currentEntries: 0, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
   }
 
@@ -131,7 +132,7 @@ export const evaluateFibonacciPyramid = async (
     leverageAware: config.leverageAware, baseScaleFactor: config.scaleFactor,
   };
 
-  const fiboEval = evaluateFiboPyramidTrigger(symbol, direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
+  const fiboEval = evaluateFiboPyramidTrigger(firstEntry.id, direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
 
   const profitPercent = direction === 'LONG'
     ? (currentPrice - avgEntryPrice) / avgEntryPrice
@@ -154,17 +155,15 @@ export const evaluateFibonacciPyramid = async (
     };
   }
 
-  const scaleFactor = calculateLeverageAdjustedScaleFactor(config.scaleFactor, config.leverage, config.leverageAware);
-
-  const baseSize = calculateBaseSize(openExecutions);
-  const scaledSize = baseSize * Math.pow(scaleFactor, openExecutions.length);
+  const scaleFactor = pyramidScaleFactor(config);
+  const scaledSize = pyramidEntrySize(openExecutions, config);
 
   logPyramidDecision('APPROVED', symbol, direction, {
     Mode: 'fibonacci', 'Fibo Level': fiboEval.triggerLevel ?? '-',
     'Entry #': `${openExecutions.length + 1}/${config.maxEntries}`,
     'Avg Entry': avgEntryPrice.toFixed(4), 'Current Price': currentPrice.toFixed(4),
     'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
-    'Base Size': baseSize.toFixed(6), 'Scale Factor': scaleFactor.toFixed(2),
+    'Base Size': calculateBaseSize(openExecutions).toFixed(6), 'Scale Factor': scaleFactor.toFixed(2),
     'Pyramid Size': roundQuantity(scaledSize).toFixed(6),
     Leverage: config.leverage, 'Next Level': fiboEval.nextLevel ?? 'N/A',
   });

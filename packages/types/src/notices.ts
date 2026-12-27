@@ -13,6 +13,7 @@ export const NOTICE_PARAMS = {
   stopResizeGivenUp: ['symbol', 'quantity', 'reason'],
   targetResizeGivenUp: ['symbol', 'quantity', 'reason'],
   trailingStopNotMoved: ['symbol', 'price', 'reason'],
+  trailingStopWithoutStop: ['symbol'],
   positionAlreadyClosed: ['symbol'],
   stopNoLongerOnExchange: ['symbol', 'price'],
   targetNoLongerOnExchange: ['symbol', 'price'],
