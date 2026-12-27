@@ -7,6 +7,7 @@ import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
@@ -223,6 +224,7 @@ export const positionsRouter = router({
 
       const currentBalance = parseFloat(wallet.currentBalance ?? '0');
       const newBalance = currentBalance + netPnl;
+      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
 
       await ctx.db.transaction(async (tx) => {
         await tx
@@ -237,6 +239,8 @@ export const positionsRouter = router({
           })
           .where(eq(positions.id, input.id));
 
+        if (exchangeReportsBalance) return;
+
         await tx
           .update(wallets)
           .set({
@@ -245,6 +249,8 @@ export const positionsRouter = router({
           })
           .where(eq(wallets.id, wallet.id));
       });
+
+      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
 
       return {
         pnl: netPnl.toString(),
