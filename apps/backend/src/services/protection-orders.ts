@@ -53,45 +53,31 @@ async function getSymbolFilters(symbol: string, marketType: MarketType) {
   };
 }
 
+async function cancelOnFutures(order: { symbol: string; algoId?: string; orderId?: string }, cancel: () => Promise<unknown>): Promise<boolean> {
+  const kind = order.algoId ? 'algo' : 'regular';
+  try {
+    await cancel();
+    logger.info(order, `[ProtectionOrders] Cancelled futures ${kind} order`);
+    return true;
+  } catch (error) {
+    if (error instanceof BinanceIpBannedError) throw error;
+    if (isOrderNotFound(error)) {
+      logger.info(order, `[ProtectionOrders] Futures ${kind} order already executed or cancelled`);
+      return true;
+    }
+    logger.warn({ ...order, error: serializeError(error) }, `[ProtectionOrders] Failed to cancel futures ${kind} order`);
+    return false;
+  }
+}
+
 export async function cancelProtectionOrder(params: CancelProtectionOrderParams): Promise<boolean> {
   const { wallet, symbol, marketType, algoId, orderId } = params;
 
   if (marketType === 'FUTURES') {
-    if (algoId) {
-      try {
-        const client = getFuturesClient(wallet);
-        await client.cancelAlgoOrder(algoId);
-        logger.info({ algoId, symbol }, '[ProtectionOrders] Cancelled futures algo order');
-        return true;
-      } catch (error) {
-        if (error instanceof BinanceIpBannedError) throw error;
-        if (isOrderNotFound(error)) {
-          logger.info({ algoId, symbol }, '[ProtectionOrders] Futures algo order already executed or cancelled');
-          return true;
-        }
-        logger.warn({ algoId, symbol, error: serializeError(error) }, '[ProtectionOrders] Failed to cancel futures algo order');
-        return false;
-      }
-    }
-
-    if (orderId) {
-      try {
-        const client = getFuturesClient(wallet);
-        await client.cancelOrder(symbol, orderId);
-        logger.info({ orderId, symbol }, '[ProtectionOrders] Cancelled futures regular order');
-        return true;
-      } catch (error) {
-        if (error instanceof BinanceIpBannedError) throw error;
-        if (isOrderNotFound(error)) {
-          logger.info({ orderId, symbol }, '[ProtectionOrders] Futures order already executed or cancelled');
-          return true;
-        }
-        logger.warn({ orderId, symbol, error: serializeError(error) }, '[ProtectionOrders] Failed to cancel futures order');
-        return false;
-      }
-    }
-
-    return false;
+    if (!algoId && !orderId) return false;
+    const algoOrderGone = !algoId || await cancelOnFutures({ algoId, symbol }, () => getFuturesClient(wallet).cancelAlgoOrder(algoId));
+    const regularOrderGone = !orderId || await cancelOnFutures({ orderId, symbol }, () => getFuturesClient(wallet).cancelOrder(symbol, orderId));
+    return algoOrderGone && regularOrderGone;
   }
 
   if (!orderId) return false;
@@ -256,15 +242,19 @@ async function isOldOrderGone(oldOrder: CancelProtectionOrderParams, label: stri
   }
 }
 
-async function reasonFuturesOrderStays({ wallet, symbol, algoId, orderId }: CancelProtectionOrderParams): Promise<string | null> {
+async function reasonCancelFails(cancel: () => Promise<unknown>): Promise<string | null> {
   try {
-    const client = getFuturesClient(wallet);
-    if (algoId) await client.cancelAlgoOrder(algoId);
-    else if (orderId) await client.cancelOrder(symbol, orderId);
+    await cancel();
     return null;
   } catch (error) {
     return isOrderNotFound(error) ? null : serializeError(error);
   }
+}
+
+async function reasonFuturesOrderStays({ wallet, symbol, algoId, orderId }: CancelProtectionOrderParams): Promise<string | null> {
+  const reasonAlgoOrderStays = algoId ? await reasonCancelFails(() => getFuturesClient(wallet).cancelAlgoOrder(algoId)) : null;
+  const reasonRegularOrderStays = orderId ? await reasonCancelFails(() => getFuturesClient(wallet).cancelOrder(symbol, orderId)) : null;
+  return reasonAlgoOrderStays ?? reasonRegularOrderStays;
 }
 
 async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {

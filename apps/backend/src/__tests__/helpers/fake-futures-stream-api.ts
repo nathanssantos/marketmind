@@ -10,6 +10,7 @@ const MISSING_ORDER_MESSAGE = 'Order does not exist.';
 const SDK_ORDER_ID_NETWORK = 'usdm';
 const HAND_PLACED_CLIENT_ID_PREFIX = 'web_';
 const FLAT = '0';
+const REGULAR_ORDER_QUANTITY = '0.01';
 const UNUSED_AMOUNT = '0';
 const UNUSED_TIMESTAMP = 0;
 const FIRST_MARKET_ORDER_ID = 5_000_000_001;
@@ -18,6 +19,7 @@ const ALGO_ORDER_STILL_OPEN = 'NEW';
 const ALGO_ORDER_FIRED = 'FINISHED';
 const ORDER_STILL_OPEN = 'NEW';
 const ORDER_FILLED = 'FILLED';
+const ORDER_FILLED_IN_PART = 'PARTIALLY_FILLED';
 const ORDER_CANCELED = 'CANCELED';
 
 export type OrderIssuer = 'app' | 'hand';
@@ -98,6 +100,7 @@ export interface FakeFuturesStreamApi {
   holdNextPositionRead: () => HeldRead;
   holdNextOpenOrdersRead: () => HeldRead;
   fillRegularOrder: (orderId: string, quantity: string) => Promise<void>;
+  fillPartOfRegularOrder: (orderId: string, filledQuantity: string) => void;
   endRegularOrderUnfilled: (orderId: string, end: UnfilledOrderEnd) => Promise<void>;
   cancelRegularOrderAfterAPartialFill: (orderId: string, filledQuantity: string) => Promise<void>;
   fireAlgoOrder: (algoId: string, filledQuantity: string) => Promise<void>;
@@ -143,6 +146,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
   let positionReadGate: ReadGate | null = null;
   let openOrdersReadGate: ReadGate | null = null;
   let endedRegularOrders = new Map<string, EndedRegularOrder>();
+  let partsFilled = new Map<string, string>();
   let endedAlgoOrders = new Map<string, EndedAlgoOrder>();
   let orderLookupFailure: Error | null = null;
 
@@ -168,6 +172,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       cancelRequests = [...cancelRequests, requestedId];
       if (!exchange.openRegularOrderIds().includes(requestedId)) throw unknownOrder();
       await exchange.client.cancelOrder(symbol, requestedId);
+      endedRegularOrders.set(requestedId, { status: ORDER_CANCELED, executedQuantity: partsFilled.get(requestedId) ?? UNUSED_AMOUNT });
     },
     submitNewOrder: async ({ side, quantity, reduceOnly }: { side: 'BUY' | 'SELL'; quantity: number; reduceOnly?: string }) => {
       if (marketOrderRefusal) throw marketOrderRefusal;
@@ -246,9 +251,15 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       if (orderLookupFailure) throw orderLookupFailure;
       const requestedId = String(orderId);
       const ended = endedRegularOrders.get(requestedId);
-      if (ended) return { orderId, symbol, status: ended.status, executedQty: ended.executedQuantity, avgPrice: entryPrice };
+      if (ended) {
+        const origQty = ended.status === ORDER_FILLED ? ended.executedQuantity : REGULAR_ORDER_QUANTITY;
+        return { orderId, symbol, status: ended.status, origQty, executedQty: ended.executedQuantity, avgPrice: entryPrice };
+      }
       if (!exchange.openRegularOrderIds().includes(requestedId)) throw missingOrder();
-      return { orderId, symbol, status: ORDER_STILL_OPEN, executedQty: UNUSED_AMOUNT, avgPrice: UNUSED_AMOUNT };
+      const part = partsFilled.get(requestedId);
+      return part
+        ? { orderId, symbol, status: ORDER_FILLED_IN_PART, origQty: REGULAR_ORDER_QUANTITY, executedQty: part, avgPrice: entryPrice }
+        : { orderId, symbol, status: ORDER_STILL_OPEN, origQty: REGULAR_ORDER_QUANTITY, executedQty: UNUSED_AMOUNT, avgPrice: UNUSED_AMOUNT };
     },
     getAlgoOrder: async ({ algoId }: { algoId: number }) => {
       if (orderLookupFailure) throw orderLookupFailure;
@@ -270,8 +281,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
         time: UNUSED_TIMESTAMP,
       })),
     getPositionsV3: async () => {
-      await waitAt(positionReadGate);
+      const gate = positionReadGate;
       positionReadGate = null;
+      await waitAt(gate);
       return [
         {
           symbol,
@@ -341,6 +353,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       await exchange.client.cancelOrder(symbol, orderId);
       endedRegularOrders.set(orderId, { status: ORDER_FILLED, executedQuantity: quantity });
     },
+    fillPartOfRegularOrder: (orderId, filledQuantity) => {
+      partsFilled.set(orderId, filledQuantity);
+    },
     endRegularOrderUnfilled: async (orderId, end) => {
       await exchange.client.cancelOrder(symbol, orderId);
       endedRegularOrders.set(orderId, { status: end, executedQuantity: UNUSED_AMOUNT });
@@ -374,6 +389,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       positionReadGate = null;
       openOrdersReadGate = null;
       endedRegularOrders = new Map();
+      partsFilled = new Map();
       endedAlgoOrders = new Map();
       orderLookupFailure = null;
     },

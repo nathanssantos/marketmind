@@ -1,5 +1,5 @@
 import { Text, VStack } from '@chakra-ui/react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@marketmind/ui';
 import {
@@ -52,7 +52,7 @@ export const ConfirmationDialog = ({
     onConfirm();
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen || isLoading) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
