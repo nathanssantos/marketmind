@@ -8,6 +8,7 @@ const QUANTITY_DECIMALS = 8;
 const COMMISSION_PER_UNIT = 10;
 const MARK_PRICE = 50_000;
 const RESTING_STATUSES = ['NEW', 'PARTIALLY_FILLED'];
+const CLIENT_ID_OF_THE_APP = 'x-15PC4ZJy';
 const UNKNOWN_ORDER = { code: -2011, message: 'Unknown order sent.' };
 
 type Side = 'BUY' | 'SELL';
@@ -279,7 +280,7 @@ class FakeFuturesAccountClient {
     await state.beforeEachAlgoSubmission();
     const order: AccountAlgoOrder = {
       algoId: FIRST_ALGO_ID + state.algoOrdersSubmitted.length,
-      clientAlgoId: request.clientAlgoId ?? `client-algo-${state.algoOrdersSubmitted.length}`,
+      clientAlgoId: request.clientAlgoId ?? `${CLIENT_ID_OF_THE_APP}-${state.algoOrdersSubmitted.length}`,
       symbol: request.symbol,
       side: request.side,
       type: request.type,
