@@ -248,6 +248,17 @@ describe('an automatic entry on a live wallet', () => {
     vi.spyOn(Client.prototype, 'submitNewOrder');
   };
 
+  const REFUSAL = { symbol: SYMBOL, side: 'LONG', reason: REFUSED_BY_BINANCE.message };
+
+  const closedNotice = () =>
+    expect.objectContaining({
+      level: 'warning',
+      translation: { key: 'entryClosedWithoutStop', params: { ...REFUSAL, exitPrice: String(PRICE) } },
+    });
+
+  const unprotectedNotice = (positionId: string) =>
+    expect.objectContaining({ level: 'critical', positionId, translation: { key: 'positionUnprotected', params: REFUSAL } });
+
   const alertsOfType = (type: string) => riskAlerts.mock.calls.filter(([, alert]) => alert.type === type).map(([, alert]) => alert);
 
   const ENTRIES: Array<[string, { prepare: () => Promise<void>; enter: () => Promise<void> }]> = [
@@ -518,6 +529,16 @@ describe('an automatic entry on a live wallet', () => {
       expect(await tradesWith('open')).toEqual([]);
       expect(await tradesWith('cancelled')).toEqual([expect.objectContaining({ entryOrderId })]);
       expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([]);
+      expect(alertsOfType('ORDER_REJECTED')).toEqual([closedNotice()]);
+    });
+
+    it('is closed with the same notice when it had no target', async () => {
+      refuseProtection(isStop);
+
+      await enterFromWatcher({ takeProfit: undefined });
+
+      expect(fakeFuturesAccount.positionQuantity()).toBe(0);
+      expect(alertsOfType('ORDER_REJECTED')).toEqual([closedNotice()]);
     });
 
     it('opens what filled after the close when a later report says more was executed', async () => {
@@ -540,6 +561,7 @@ describe('an automatic entry on a live wallet', () => {
 
       expect(fakeFuturesAccount.positionQuantity()).toBe(0);
       expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([]);
+      expect(alertsOfType('ORDER_REJECTED')).toEqual([closedNotice()]);
       expect(await tradesWith('open')).toEqual([]);
     });
 
@@ -549,9 +571,18 @@ describe('an automatic entry on a live wallet', () => {
 
       await enterFromWatcher();
 
-      expect(alertsOfType('UNPROTECTED_POSITION')).toHaveLength(1);
+      const [open] = await tradesWith('open');
+      expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([unprotectedNotice(open!.id)]);
       expect((await tradesWith('open')).map((trade) => parseFloat(trade.quantity))).toEqual([fakeFuturesAccount.positionQuantity()]);
     });
+  });
+
+  it('whose target alone is refused says why', async () => {
+    refuseProtection((type) => !isStop(type));
+
+    await enterFromWatcher();
+
+    expect(alertsOfType('ORDER_REJECTED')).toEqual([expect.objectContaining({ translation: { key: 'targetNotPlaced', params: REFUSAL } })]);
   });
 
   describe('of scalping whose stop and target are refused', () => {
@@ -580,7 +611,38 @@ describe('an automatic entry on a live wallet', () => {
       expect(quantity).toBeGreaterThan(0);
       expect((await tradesWith('open')).map((trade) => parseFloat(trade.quantity))).toEqual([quantity]);
       expect(engine.hasActivePosition(SYMBOL)).toBe(true);
-      expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([expect.objectContaining({ level: 'critical', symbol: SYMBOL })]);
+      const [open] = await tradesWith('open');
+      expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([unprotectedNotice(open!.id)]);
+      expect(alertsOfType('ORDER_REJECTED')).toEqual([]);
+    });
+  });
+
+  describe('of scalping whose stop alone is refused', () => {
+    it('stays open with its target and gives one notice, after the trade is stored as open', async () => {
+      refuseProtection(isStop);
+      const statusesAtTheNotice: Array<Promise<Array<string | null>>> = [];
+      riskAlerts.mockImplementation(() => {
+        statusesAtTheNotice.push(getTestDatabase().select().from(tradeExecutions).then((rows) => rows.map(({ status }) => status)));
+      });
+
+      await enterFromScalping();
+
+      const [open] = await tradesWith('open');
+      expect(fakeFuturesAccount.positionQuantity()).toBeGreaterThan(0);
+      expect(parseFloat(open!.quantity)).toBe(fakeFuturesAccount.positionQuantity());
+      expect(open!.stopLossAlgoId).toBeNull();
+      const openAlgoOrders = await new Client().getOpenAlgoOrders();
+      expect(openAlgoOrders.map(({ algoId }) => String(algoId))).toEqual([open!.takeProfitAlgoId]);
+      expect(riskAlerts.mock.calls.map(([, alert]) => alert)).toEqual([
+        expect.objectContaining({
+          type: 'ENTRY_PROTECTION_FAILED',
+          level: 'critical',
+          positionId: open!.id,
+          message: `Stop loss was not placed: ${REFUSED_BY_BINANCE.message}`,
+        }),
+      ]);
+      expect(await Promise.all(statusesAtTheNotice)).toEqual([['open']]);
+      riskAlerts.mockReset();
     });
   });
 

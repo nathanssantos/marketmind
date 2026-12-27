@@ -16,6 +16,7 @@ const STOP_LOSS = 95;
 const TAKE_PROFIT = 110;
 const DRAGGED_STOP_LOSS = 97;
 const DRAGGED_TAKE_PROFIT = 115;
+const TARGET_REJECTION = 'Target would immediately trigger.';
 const EXCHANGE_REJECTION = 'Order would immediately trigger.';
 const ACTIVE_EXECUTIONS = 'autoTrading.getActiveExecutions';
 const TRADE_EXECUTIONS = 'trading.getTradeExecutions';
@@ -25,6 +26,8 @@ const SL_TP_UPDATE = 'trading.updateTradeExecutionSLTP';
 const TRAILING_UPDATE = 'trading.updateSymbolTrailingConfig';
 const PRICE_REFUSAL = 'The trailing activation price must be positive with up to 8 decimals, received "1e-9"';
 const PATHS_ANSWERED_WITH_A_LIST = new Set([OPEN_ORDERS, OPEN_ALGO_ORDERS, 'futuresTrading.getOpenDbOrderIds']);
+
+vi.unmock('react-i18next');
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 
@@ -45,6 +48,8 @@ vi.mock('@renderer/hooks/useOrderQuantity', () => ({
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
+import '@renderer/i18n';
+import i18n from 'i18next';
 import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { trpc } from '@renderer/utils/trpc';
@@ -79,6 +84,7 @@ interface SlTpUpdateRequest {
 interface FakeBackend {
   row: StoredExecution;
   timesAnswered: Map<string, number>;
+  holdTheLists: boolean;
   answerSlTpUpdate: ReturnType<typeof vi.fn<(request: SlTpUpdateRequest) => Promise<unknown>>>;
 }
 
@@ -98,12 +104,14 @@ const createFakeBackend = (): FakeBackend => ({
     openedAt: new Date(0).toISOString(),
   },
   timesAnswered: new Map(),
+  holdTheLists: false,
   answerSlTpUpdate: vi.fn<(request: SlTpUpdateRequest) => Promise<unknown>>(),
 });
 
 const answerOf = async (backend: FakeBackend, path: string, input: unknown): Promise<unknown> => {
   if (path === SL_TP_UPDATE) return backend.answerSlTpUpdate(input as SlTpUpdateRequest);
   if (path === TRAILING_UPDATE) throw new Error(PRICE_REFUSAL);
+  if (backend.holdTheLists) return new Promise(() => undefined);
   if (path === ACTIVE_EXECUTIONS || path === TRADE_EXECUTIONS) return [{ ...backend.row }];
   if (PATHS_ANSWERED_WITH_A_LIST.has(path)) return [];
   return null;
@@ -211,7 +219,9 @@ const renderChartSlTpLines = (backend: FakeBackend) => {
     });
   };
 
-  return { drawnPrices, dragTo, placeTrailingAt };
+  const readTheListsAgain = (): Promise<void> => act(() => queryClient.invalidateQueries());
+
+  return { drawnPrices, dragTo, placeTrailingAt, readTheListsAgain };
 };
 
 const priceOf = (price: number): string => formatChartPrice(price);
@@ -277,7 +287,88 @@ describe('chart SL and TP lines after a rejected update', () => {
     chart.dragTo({ stopLoss: DRAGGED_STOP_LOSS });
 
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-    expect(toastError).toHaveBeenCalledWith('trading.order.slTpUpdateFailed', EXCHANGE_REJECTION);
+    expect(toastError).toHaveBeenCalledWith('Failed to update SL/TP', EXCHANGE_REJECTION);
+  });
+
+  const refusedByTheExchange = (protectionUpdate: unknown): TRPCClientError<never> =>
+    TRPCClientError.from({
+      error: { message: EXCHANGE_REJECTION, code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500, protectionUpdate } },
+    });
+  const refusedStop = { leg: 'stopLoss', reason: EXCHANGE_REJECTION };
+  const refusedTarget = { leg: 'takeProfit', reason: TARGET_REJECTION };
+
+  it.each([
+    [
+      'the stop loss',
+      { refused: [refusedStop], changed: [{ leg: 'takeProfit', price: '115' }] },
+      ['Stop loss not changed', `The exchange refused the stop loss. The take profit was changed. Reason: ${EXCHANGE_REJECTION}`],
+    ],
+    [
+      'the take profit',
+      { refused: [refusedTarget], changed: [{ leg: 'stopLoss', price: '97' }] },
+      ['Take profit not changed', `The exchange refused the take profit. The stop loss was changed. Reason: ${TARGET_REJECTION}`],
+    ],
+    [
+      'both',
+      { refused: [refusedStop, refusedTarget], changed: [] },
+      ['Stop loss and take profit not changed', `The exchange refused both. Stop loss: ${EXCHANGE_REJECTION}. Take profit: ${TARGET_REJECTION}`],
+    ],
+    ['the only one that was sent', { refused: [refusedStop], changed: [] }, ['Failed to update SL/TP', EXCHANGE_REJECTION]],
+  ])('says in the toast that the exchange refused %s', async (_refused, protectionUpdate, toast) => {
+    const backend = createFakeBackend();
+    const chart = await chartShowingTheStoredLines(backend);
+    backend.answerSlTpUpdate.mockRejectedValue(refusedByTheExchange(protectionUpdate));
+
+    chart.dragTo({ stopLoss: DRAGGED_STOP_LOSS, takeProfit: DRAGGED_TAKE_PROFIT });
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith(...toast);
+  });
+
+  it('keeps the accepted take profit on screen, at the price of the exchange, before the lists are read again', async () => {
+    const backend = createFakeBackend();
+    const chart = await chartShowingTheStoredLines(backend);
+    backend.holdTheLists = true;
+    backend.answerSlTpUpdate.mockRejectedValue(refusedByTheExchange({ refused: [refusedStop], changed: [{ leg: 'takeProfit', price: '114.5' }] }));
+
+    chart.dragTo({ stopLoss: DRAGGED_STOP_LOSS, takeProfit: DRAGGED_TAKE_PROFIT });
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+
+    expect(chart.drawnPrices()).toEqual(expect.arrayContaining([priceOf(STOP_LOSS), priceOf(114.5)]));
+    expect(chart.drawnPrices()).not.toContain(priceOf(TAKE_PROFIT));
+    expect(chart.drawnPrices()).not.toContain(priceOf(DRAGGED_STOP_LOSS));
+  });
+
+  it('follows the take profit when it moves again after a call that changed only the take profit', async () => {
+    const backend = createFakeBackend();
+    const chart = await chartShowingTheStoredLines(backend);
+    backend.answerSlTpUpdate.mockImplementation(async () => {
+      backend.row = { ...backend.row, takeProfit: '115.00000000' };
+      throw refusedByTheExchange({ refused: [refusedStop], changed: [{ leg: 'takeProfit', price: '115' }] });
+    });
+    chart.dragTo({ stopLoss: DRAGGED_STOP_LOSS, takeProfit: DRAGGED_TAKE_PROFIT });
+    await waitFor(() => expect(backend.timesAnswered.get(ACTIVE_EXECUTIONS)).toBe(2));
+    await waitFor(() => expect(chart.drawnPrices()).toContain(priceOf(DRAGGED_TAKE_PROFIT)));
+
+    backend.row = { ...backend.row, takeProfit: '118.00000000' };
+    await chart.readTheListsAgain();
+
+    await waitFor(() => expect(chart.drawnPrices()).toContain(priceOf(118)));
+    expect(chart.drawnPrices()).not.toContain(priceOf(DRAGGED_TAKE_PROFIT));
+  });
+
+  it('draws the price the exchange has when it rounded the dragged one', async () => {
+    const backend = createFakeBackend();
+    const chart = await chartShowingTheStoredLines(backend);
+    backend.answerSlTpUpdate.mockImplementation(async () => {
+      backend.row = { ...backend.row, stopLoss: '97.50000000' };
+      return { success: true, stopLoss: '97.5', walletId: WALLET_ID, openExecutions: [{ ...backend.row }] };
+    });
+
+    chart.dragTo({ stopLoss: 97.46 });
+
+    await waitFor(() => expect(chart.drawnPrices()).toContain(priceOf(97.5)));
+    expect(chart.drawnPrices()).not.toContain(priceOf(97.46));
   });
 
   it('draws the line at the dragged price while the call is in flight', async () => {
@@ -331,6 +422,6 @@ describe('chart trailing placement after a refused price', () => {
     chart.placeTrailingAt('1e-9');
 
     await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
-    expect(toastError).toHaveBeenCalledWith('positionTrailingStop.activationFailed', PRICE_REFUSAL);
+    expect(toastError).toHaveBeenCalledWith(i18n.t('positionTrailingStop.activationFailed'), PRICE_REFUSAL);
   });
 });
