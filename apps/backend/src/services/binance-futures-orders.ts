@@ -13,9 +13,9 @@ import { logger, serializeError } from './logger';
 import {
   generateFuturesClientOrderId,
   isSubmitOutcomeUnknown,
+  outageEndsInTime,
   submitAgainWhenAbsent,
   submitRecoveringUnknownOutcome,
-  waitForTheOutageToEnd,
 } from './trading/submit-outcome-recovery';
 
 const ALGO_REQUEST_LIMIT_MS = 10_000;
@@ -305,7 +305,7 @@ const settleUnknownCancel = async (client: USDMClient, algoId: string, cancel: (
   const isWorking = (): Promise<boolean> => isAlgoOrderWorking(client, algoId).catch(() => { throw cancelError; });
 
   if (!(await isWorking())) return;
-  await waitForTheOutageToEnd();
+  if (!(await outageEndsInTime())) throw cancelError;
   try {
     await cancel();
   } catch (secondError) {

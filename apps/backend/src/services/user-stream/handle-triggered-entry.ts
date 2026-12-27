@@ -104,12 +104,13 @@ const openEntry = async (entry: TriggeredEntry, pending: TradeExecution): Promis
   logger.info({ executionId: pending.id, algoId, symbol }, '[FuturesUserStream] Algo entry order TRIGGERED — pending execution activated');
 
   await ctx.syncPositionFromExchange(walletId, symbol, pending.id, 'Synced fill price after algo activation', { protectionResize: 'NEVER' });
+  const [filled] = await db.select({ quantity: tradeExecutions.quantity }).from(tradeExecutions).where(eq(tradeExecutions.id, pending.id)).limit(1);
   await placeProtectionOfOpenedEntry({
     ctx,
     walletId,
     executionId: pending.id,
     entryOrderId: algoId,
-    entryQuantity: parseFloat(pending.quantity),
+    entryQuantity: parseFloat(filled?.quantity ?? pending.quantity),
   });
   await emitCurrentRow(walletId, pending.id);
 };

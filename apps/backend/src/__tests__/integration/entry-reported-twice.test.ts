@@ -181,11 +181,11 @@ describe('an entry order of a live futures wallet whose report is handled twice'
     return () => handleTrigger(report);
   };
 
-  const closeThePositionDuringTheNextRead = (executionId: string, read: 'answers' | 'fails'): void => {
+  const closeThePositionDuringTheNextRead = (executionToClose: () => string, read: 'answers' | 'fails', quantityLeft = ENTRY_QUANTITY): void => {
     const readPositions = fakeFuturesAccount.Client.prototype.getPositionsV3;
     vi.spyOn(fakeFuturesAccount.Client.prototype, 'getPositionsV3').mockImplementationOnce(async function readAfterTheClose(this: InstanceType<typeof fakeFuturesAccount.Client>) {
-      fakeFuturesAccount.hold(ENTRY_QUANTITY, fakeFuturesAccount.MARK_PRICE);
-      await getTestDatabase().update(tradeExecutions).set({ status: 'closed', closedAt: new Date() }).where(eq(tradeExecutions.id, executionId));
+      fakeFuturesAccount.hold(quantityLeft, fakeFuturesAccount.MARK_PRICE);
+      await getTestDatabase().update(tradeExecutions).set({ status: 'closed', closedAt: new Date() }).where(eq(tradeExecutions.id, executionToClose()));
       if (read === 'fails') throw new Error('exchange unavailable');
       return readPositions.call(this);
     });
@@ -302,7 +302,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
       await placeEntry(type, protectionMode);
       const [pending] = (await readRows()).filter((row) => row.status === 'pending');
       const handleReport = type === 'LIMIT' ? reportOfTheLimitFill() : reportOfTheTrigger();
-      closeThePositionDuringTheNextRead(closingId, read);
+      closeThePositionDuringTheNextRead(() => closingId, read);
 
       await handleReport();
 
@@ -310,6 +310,24 @@ describe('an entry order of a live futures wallet whose report is handled twice'
       expect(others).toHaveLength(0);
       expect(opened).toMatchObject({ id: pending!.id, status: 'open', side: 'LONG' });
       expect(parseFloat(opened!.quantity)).toBe(ENTRY_QUANTITY);
+      expectOneStopAndOneTargetSubmitted();
+    });
+
+    it('opens as a position of its own beside another entry of the same side that stays open', async () => {
+      const heldIds = [await holdUnprotectedPosition('LONG'), await holdUnprotectedPosition('LONG')];
+      await placeEntry(type, 'OCO');
+      const [pending] = (await readRows()).filter((row) => row.status === 'pending');
+      const handleReport = type === 'LIMIT' ? reportOfTheLimitFill() : reportOfTheTrigger();
+      const merges = vi.spyOn(stream, 'mergeIntoExistingPosition');
+      const syncs = vi.spyOn(stream, 'syncPositionFromExchange');
+      const positionOfTheAdd = (): string => (merges.mock.calls[0] ?? syncs.mock.calls[0])![2];
+      closeThePositionDuringTheNextRead(positionOfTheAdd, 'answers', HELD_QUANTITY + ENTRY_QUANTITY);
+
+      await handleReport();
+
+      const stayingId = heldIds.find((id) => id !== positionOfTheAdd());
+      const open = (await readRows()).filter((row) => row.status === 'open');
+      expect(new Map(open.map((row) => [row.id, parseFloat(row.quantity)]))).toEqual(new Map([[stayingId, HELD_QUANTITY], [pending!.id, ENTRY_QUANTITY]]));
       expectOneStopAndOneTargetSubmitted();
     });
   });
