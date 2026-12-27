@@ -1323,6 +1323,9 @@
       "totalPnL": "P&L Total",
       "viewPerformance": "Voir les Performances",
       "backfillHistory": "Recharger l'historique",
+      "runFullAudit": "Lancer l'audit complet de Binance",
+      "auditDone": "Audit terminé : {{inserted}} nouveaux événements de revenu, {{fixed}} lignes corrigées",
+      "auditFailed": "Échec de l'audit — consultez les journaux",
       "delete": "Supprimer le Portefeuille",
       "performanceTitle": "Performances - {{name}}",
       "currentBalance": "Solde Actuel",
@@ -1355,13 +1358,19 @@
       "emptyReal": "No wallets yet. Create a paper trading wallet to test auto-trading.",
       "realMode": "Paper Trading Mode - Create a wallet to test auto-trading without real funds.",
       "selectWallet": "Select a wallet first",
-      "syncBalance": "Sync balance from Binance",
+      "syncBalance": "Synchroniser le solde avec Binance",
+      "options": "Options du portefeuille",
       "marketType": "Marché",
       "marketFutures": "Futures",
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key et Secret sont obligatoires",
       "realCreationUnavailable": "Création de portefeuille réel indisponible",
-      "createFailed": "Échec de la création du portefeuille"
+      "createFailed": "Échec de la création du portefeuille",
+      "deleteRefusedTitle": "Portefeuille non supprimé",
+      "deleteRefusedDescription": "Il a des positions ouvertes ou des ordres en attente. Fermez les positions et annulez les ordres d'abord.",
+      "deleteFailed": "Échec de la suppression du portefeuille",
+      "syncFailed": "Échec de la synchronisation du solde",
+      "backfillFailed": "Échec du rechargement de l'historique"
     },
     "ticket": {
       "title": "Ordre",
@@ -1571,6 +1580,10 @@
       "protectionFailed": "Ordre de protection non envoyé"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "Supprimer {{name}} ?",
+        "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange."
+      },
       "chartClose": {
         "title": "Fermer la position ?",
         "description": "{{side}} ouverte à {{entry}} · prix actuel {{current}}",

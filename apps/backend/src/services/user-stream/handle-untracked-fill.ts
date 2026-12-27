@@ -315,8 +315,8 @@ export async function handleManualOrderFill(
     try {
       const pos = await getPosition(conn.apiClient, symbol);
       if (pos) {
-        const lp = parseFloat(pos.liquidationPrice || '0');
-        if (lp > 0) manualLiquidationPrice = lp.toString();
+        const lp = parseFloat(pos.liquidationPrice);
+        if (Number.isFinite(lp)) manualLiquidationPrice = lp.toString();
       }
     } catch { /* best-effort */ }
   }

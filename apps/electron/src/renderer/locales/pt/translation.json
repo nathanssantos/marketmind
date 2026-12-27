@@ -1308,6 +1308,9 @@
       "totalPnL": "L&P Total",
       "viewPerformance": "Ver Desempenho",
       "backfillHistory": "Recarregar histórico",
+      "runFullAudit": "Executar auditoria completa da Binance",
+      "auditDone": "Auditoria concluída: {{inserted}} novos eventos de receita, {{fixed}} registros corrigidos",
+      "auditFailed": "Falha na auditoria — veja os logs",
       "delete": "Excluir Carteira",
       "performanceTitle": "Desempenho - {{name}}",
       "currentBalance": "Saldo Atual",
@@ -1338,13 +1341,19 @@
       "liveWarning": "Aviso: Dinheiro Real",
       "liveDescription": "Trading real usa fundos reais. Garanta que você entende os riscos.",
       "selectWallet": "Select a wallet first",
-      "syncBalance": "Sync balance from Binance",
+      "syncBalance": "Sincronizar saldo com a Binance",
+      "options": "Opções da carteira",
       "marketType": "Mercado",
       "marketFutures": "Futuros",
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key e Secret são obrigatórios",
       "realCreationUnavailable": "Criação de carteira real indisponível",
-      "createFailed": "Falha ao criar carteira"
+      "createFailed": "Falha ao criar carteira",
+      "deleteRefusedTitle": "Carteira não excluída",
+      "deleteRefusedDescription": "Ela tem posições abertas ou ordens pendentes. Feche as posições e cancele as ordens primeiro.",
+      "deleteFailed": "Falha ao excluir carteira",
+      "syncFailed": "Falha ao sincronizar saldo",
+      "backfillFailed": "Falha ao recarregar histórico"
     },
     "ticket": {
       "title": "Ordem",
@@ -1554,6 +1563,10 @@
       "protectionFailed": "Ordem de proteção não enviada"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "Excluir {{name}}?",
+        "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora."
+      },
       "chartClose": {
         "title": "Fechar posição?",
         "description": "{{side}} aberta em {{entry}} · preço atual {{current}}",

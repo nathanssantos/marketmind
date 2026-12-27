@@ -61,6 +61,7 @@ export const useStreamHealth = ({
     'kline:update',
     (kline) => {
       if (kline.symbol !== symbol || kline.interval !== interval) return;
+      if (kline.marketType && kline.marketType !== marketType) return;
       lastMessageAtRef.current = Date.now();
       if (degradedSourceRef.current !== 'local-silence') return;
       degradedSourceRef.current = null;

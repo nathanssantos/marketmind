@@ -2,7 +2,7 @@ import type { PositionSide } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { calculateTotalFees } from '@marketmind/types';
 import { db } from '../../db';
-import { tradeExecutions, wallets } from '../../db/schema';
+import { tradeExecutions } from '../../db/schema';
 import { getBinanceFuturesDataService } from '../binance-futures-data';
 import { logger } from '../logger';
 import type { AuditContext } from './audit-types';
@@ -56,16 +56,6 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
       }
 
       if (!dryRun) {
-        if (exitPrice > 0) {
-          const currentBalance = parseFloat(wallet.currentBalance ?? '0');
-          const newBalance = currentBalance + pnl;
-          await db
-            .update(wallets)
-            .set({ currentBalance: newBalance.toString(), updatedAt: new Date() })
-            .where(eq(wallets.id, wallet.id));
-          wallet.currentBalance = newBalance.toString();
-        }
-
         await db
           .update(tradeExecutions)
           .set({

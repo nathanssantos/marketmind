@@ -1,0 +1,166 @@
+import type { SymbolTrailingConfig, WalletTrailingConfig } from '@marketmind/utils';
+import { describe, expect, it } from 'vitest';
+import type { BackendExecution } from './orderLineTypes';
+import { resolveTrailingStopLines } from './trailingStopLines';
+
+const walletConfig: WalletTrailingConfig = {
+  trailingStopEnabled: true,
+  trailingActivationPercentLong: '0.9',
+  trailingActivationPercentShort: '0.8',
+  trailingActivationModeLong: 'auto',
+  trailingActivationModeShort: 'auto',
+};
+
+const symbolOwnConfig: SymbolTrailingConfig = {
+  useIndividualConfig: true,
+  trailingStopEnabled: true,
+  trailingActivationPercentLong: null,
+  trailingActivationPercentShort: null,
+  trailingActivationModeLong: null,
+  trailingActivationModeShort: null,
+  manualTrailingActivatedLong: false,
+  manualTrailingActivatedShort: false,
+};
+
+const longOpenedByHand: BackendExecution = {
+  id: 'long-1',
+  symbol: 'BTCUSDT',
+  side: 'LONG',
+  entryPrice: '100',
+  quantity: '1',
+  stopLoss: '95',
+  takeProfit: '120',
+  status: 'open',
+  setupType: null,
+};
+
+const shortOpenedByHand: BackendExecution = { ...longOpenedByHand, id: 'short-1', side: 'SHORT', stopLoss: '105', takeProfit: '80' };
+const longOpenedByAutoTrading: BackendExecution = { ...longOpenedByHand, id: 'auto-long-1', setupType: 'larry-williams-9-1' };
+
+describe('resolveTrailingStopLines', () => {
+  describe('when the position does not trail', () => {
+    it('draws no line for a position opened by hand on the wallet default', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig: null, walletConfig })).toEqual([]);
+    });
+
+    it('draws no line once the symbol turns its own trailing off', () => {
+      const symbolConfig = { ...symbolOwnConfig, trailingStopEnabled: false };
+
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand, longOpenedByAutoTrading], symbolConfig, walletConfig })).toEqual([]);
+    });
+
+    it('draws no line while the configs are still loading', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig: undefined, walletConfig: undefined })).toEqual([]);
+    });
+  });
+
+  describe('in automatic mode', () => {
+    it('draws the line of a LONG at the wallet level of the way to the take profit', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+      ]);
+    });
+
+    it('draws the line of a SHORT at the wallet level of the way to the take profit', () => {
+      expect(resolveTrailingStopLines({ executions: [shortOpenedByHand], symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'SHORT', entryPrice: 100, activationPrice: 84 },
+      ]);
+    });
+
+    it('draws the line of an auto-trading position on the wallet config alone', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByAutoTrading], symbolConfig: null, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+      ]);
+    });
+
+    it('draws no line for a position without a take profit', () => {
+      const executions = [{ ...longOpenedByHand, takeProfit: null }, { ...shortOpenedByHand, takeProfit: null }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([]);
+    });
+
+    it('moves the line with the take profit', () => {
+      const executions = [{ ...longOpenedByHand, takeProfit: '110' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 109 },
+      ]);
+    });
+
+    it('draws the line at the Fibonacci level when the position carries a projection', () => {
+      const fibonacciProjection = {
+        swingLow: { price: 90, index: 0, timestamp: 0 },
+        swingHigh: { price: 100, index: 1, timestamp: 1 },
+        levels: [{ level: 1.618, price: 106.18, label: '1.618' }],
+        range: 10,
+        primaryLevel: 1.618,
+      };
+      const executions = [{ ...longOpenedByAutoTrading, entryPrice: '96', fibonacciProjection }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: null, walletConfig: { ...walletConfig, trailingActivationPercentLong: '1.5' } })).toEqual([
+        { side: 'LONG', entryPrice: 96, activationPrice: 105 },
+      ]);
+    });
+  });
+
+  describe('in manual mode', () => {
+    const manualLong = { ...symbolOwnConfig, trailingActivationModeLong: 'manual' as const, trailingActivationPercentLong: '1.25' };
+    const manualShort = { ...symbolOwnConfig, trailingActivationModeShort: 'manual' as const, trailingActivationPercentShort: '0.75' };
+
+    it('draws the line of a LONG at the entry times the symbol ratio', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig: manualLong, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 125 },
+      ]);
+    });
+
+    it('draws the line of a SHORT at the entry times the symbol ratio', () => {
+      expect(resolveTrailingStopLines({ executions: [shortOpenedByHand], symbolConfig: manualShort, walletConfig })).toEqual([
+        { side: 'SHORT', entryPrice: 100, activationPrice: 75 },
+      ]);
+    });
+
+    it('draws no line once the symbol was activated by hand', () => {
+      const symbolConfig = { ...manualLong, manualTrailingActivatedLong: true };
+
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig, walletConfig })).toEqual([]);
+    });
+  });
+
+  describe('with several executions', () => {
+    it('draws a line for the LONG and a line for the SHORT', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand, shortOpenedByHand], symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+        { side: 'SHORT', entryPrice: 100, activationPrice: 84 },
+      ]);
+    });
+
+    it('draws one line for two executions that activate at the same price', () => {
+      const executions = [longOpenedByHand, { ...longOpenedByHand, id: 'long-2' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+      ]);
+    });
+
+    it('draws one line per price for two executions that activate at different prices', () => {
+      const executions = [longOpenedByHand, { ...longOpenedByHand, id: 'long-2', entryPrice: '110' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+        { side: 'LONG', entryPrice: 110, activationPrice: 119 },
+      ]);
+    });
+
+    it('draws only the lines of the executions that trail', () => {
+      expect(resolveTrailingStopLines({ executions: [longOpenedByHand, longOpenedByAutoTrading], symbolConfig: null, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118 },
+      ]);
+    });
+
+    it('draws no line for an entry that has not filled yet', () => {
+      const executions = [{ ...longOpenedByHand, status: 'pending' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig: symbolOwnConfig, walletConfig })).toEqual([]);
+    });
+  });
+});

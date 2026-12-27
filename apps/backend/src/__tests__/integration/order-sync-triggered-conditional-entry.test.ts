@@ -1,6 +1,7 @@
 import type { USDMClient, WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../helpers/test-fixtures';
 import { orders, tradeExecutions } from '../../db/schema';
@@ -17,7 +18,7 @@ const exchange = {
   getAlgoOrder: vi.fn(),
 };
 const mockEmitOrderUpdate = vi.fn();
-const mockCreateStopLossOrder = vi.fn();
+const algoOrderBook = createFakeFuturesExchange();
 
 vi.mock('../../services/binance-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/binance-client')>()),
@@ -29,18 +30,15 @@ vi.mock('../../services/user-stream/handle-algo-update', async (importOriginal) 
   return { handleAlgoOrderUpdate: vi.fn(actual.handleAlgoOrderUpdate) };
 });
 
-vi.mock('../../services/protection-orders', () => ({
-  createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
-  createTakeProfitOrder: vi.fn(),
-  updateStopLossOrder: vi.fn(),
-  updateTakeProfitOrder: vi.fn(),
-  cancelProtectionOrder: vi.fn(),
-  cancelAllOpenProtectionOrdersOnExchange: vi.fn(),
-  cancelAllProtectionOrders: vi.fn(),
+vi.mock('../../exchange', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../exchange')>()),
+  getFuturesClient: (wallet: Parameters<typeof algoOrderBook.clientFor>[0]) => algoOrderBook.clientFor(wallet),
 }));
 
 vi.mock('../../services/min-notional-filter', () => ({
-  getMinNotionalFilterService: vi.fn(() => ({ getSymbolFilters: vi.fn().mockResolvedValue(new Map()) })),
+  getMinNotionalFilterService: vi.fn(() => ({
+    getSymbolFilters: vi.fn().mockResolvedValue(new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]])),
+  })),
 }));
 
 vi.mock('../../services/websocket', () => ({
@@ -87,7 +85,6 @@ const QUANTITY = '0.003';
 const HALF_QUANTITY = '0.0015';
 const FILL_PRICE = '49322.1';
 const ATTACHED_STOP_LOSS = '48000';
-const PLACED_STOP_LOSS_ALGO_ID = '4000009999';
 const ENTRY_FEE = '0.07398315';
 const COMMISSION_ASSET = 'USDT';
 const EXCHANGE_BREAK_EVEN = '49346.76105';
@@ -262,6 +259,7 @@ describe('order sync of a conditional entry that left the open algo orders', () 
     exchange.getFuturesSymbolConfig.mockResolvedValue([{ symbol: SYMBOL, marginType: 'CROSSED', leverage: LEVERAGE }]);
     exchange.getAccountInformationV3.mockResolvedValue({ positions: [] });
     letTheExchangeAnswer({});
+    algoOrderBook.reset();
   });
 
   afterEach(() => {
@@ -307,11 +305,10 @@ describe('order sync of a conditional entry that left the open algo orders', () 
 
   it('places the attached stop loss on the exchange when the wallet stream is connected and the fill differs from the trigger price', async () => {
     const { wallet, executionId } = await placeConditionalEntry('pending', ATTACHED_STOP_LOSS);
-    const debouncedPlacements: Array<Promise<void>> = [];
-    vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((scheduledExecutionId, walletId, symbol) => {
-      debouncedPlacements.push(executeDebouncedSlTpUpdate(binanceFuturesUserStreamService, scheduledExecutionId, walletId, symbol));
+    const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate>> = [];
+    vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((...scheduled) => {
+      debouncedUpdates.push(scheduled);
     });
-    mockCreateStopLossOrder.mockResolvedValue({ algoId: PLACED_STOP_LOSS_ALGO_ID, orderId: null, isAlgoOrder: true });
     connectUserStream(wallet.id);
     letTheExchangeHoldTheFilledPosition();
     letTheExchangeAnswer({
@@ -320,18 +317,18 @@ describe('order sync of a conditional entry that left the open algo orders', () 
     });
 
     await syncOnlyWallet();
-    await Promise.all(debouncedPlacements);
+    for (const [scheduledExecutionId, walletId, symbol] of debouncedUpdates) {
+      await executeDebouncedSlTpUpdate(binanceFuturesUserStreamService, scheduledExecutionId, walletId, symbol);
+    }
 
-    expect(mockCreateStopLossOrder).toHaveBeenCalledWith(expect.objectContaining({
-      symbol: SYMBOL,
-      side: 'LONG',
-      quantity: parseFloat(QUANTITY),
-      triggerPrice: parseFloat(ATTACHED_STOP_LOSS),
-      marketType: 'FUTURES',
-    }));
+    const stopsOnExchange = algoOrderBook.openAlgoOrders('STOP_MARKET');
+    expect(stopsOnExchange).toHaveLength(1);
+    expect(stopsOnExchange[0]).toMatchObject({ symbol: SYMBOL, side: 'SELL', reduceOnly: true });
+    expect(parseFloat(stopsOnExchange[0]?.quantity ?? '0')).toBe(parseFloat(QUANTITY));
+    expect(parseFloat(stopsOnExchange[0]?.triggerPrice ?? '0')).toBe(parseFloat(ATTACHED_STOP_LOSS));
     const execution = await readExecution(executionId);
     expect(execution.status).toBe('open');
-    expect(execution.stopLossAlgoId).toBe(PLACED_STOP_LOSS_ALGO_ID);
+    expect(execution.stopLossAlgoId).toBe(stopsOnExchange[0]?.algoId);
     expect(parseFloat(execution.stopLoss ?? '0')).toBe(parseFloat(ATTACHED_STOP_LOSS));
   });
 
