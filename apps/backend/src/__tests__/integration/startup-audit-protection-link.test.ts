@@ -1,0 +1,175 @@
+import type { PositionSide } from '@marketmind/types';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
+import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
+import { autoTradingConfig, tradeExecutions } from '../../db/schema';
+
+const mockGetPositions = vi.fn();
+const algoOrderBook = createFakeFuturesExchange();
+
+const exchangeClient = {
+  cancelAlgoOrder: ({ algoId }: { algoId: number }) => algoOrderBook.client.cancelAlgoOrder(String(algoId)),
+};
+
+vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+  createBinanceFuturesClient: vi.fn(() => exchangeClient),
+  isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
+  getOpenAlgoOrders: () => algoOrderBook.client.getOpenAlgoOrders(),
+  getPositions: (...args: unknown[]) => mockGetPositions(...args),
+  getOpenOrders: vi.fn().mockResolvedValue([]),
+  getAccountInfo: vi.fn().mockResolvedValue({ totalWalletBalance: '10000', availableBalance: '10000' }),
+}));
+
+vi.mock('../../services/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
+  serializeError: vi.fn((error: unknown) => String(error)),
+}));
+
+import { runStartupAudit } from '../../services/startup-audit';
+
+const SYMBOL = 'BTCUSDT';
+const ORDER_QUANTITY = '0.01';
+const ORDER_TRIGGER_PRICE = '48000';
+const POSITION_ENTRY_PRICE = '50000';
+
+type OrderSide = 'BUY' | 'SELL';
+type ProtectionType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
+type TestWallet = Awaited<ReturnType<typeof createTestWallet>>;
+
+interface OrderOnExchange {
+  type: ProtectionType;
+  side: OrderSide;
+  reduceOnly?: boolean;
+  closePosition?: boolean;
+}
+
+const LINKED_ID_COLUMN = { STOP_MARKET: 'stopLossAlgoId', TAKE_PROFIT_MARKET: 'takeProfitAlgoId' } as const;
+
+const placeOnExchange = ({ type, side, reduceOnly = false, closePosition = false }: OrderOnExchange) =>
+  algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side, type, triggerPrice: ORDER_TRIGGER_PRICE, quantity: ORDER_QUANTITY, reduceOnly, closePosition });
+
+const algoOrderIdsOnExchange = (): string[] =>
+  [...algoOrderBook.openAlgoOrders('STOP_MARKET'), ...algoOrderBook.openAlgoOrders('TAKE_PROFIT_MARKET')].map((order) => order.algoId);
+
+const createLiveFuturesWallet = async (options: { cancelsOrphans: boolean }): Promise<TestWallet> => {
+  const { user } = await createAuthenticatedUser();
+  const wallet = await createTestWallet({
+    userId: user.id,
+    walletType: 'live',
+    marketType: 'FUTURES',
+    apiKey: 'test-api-key',
+    apiSecret: 'test-api-secret',
+  });
+  if (!options.cancelsOrphans) return wallet;
+  await createTestAutoTradingConfig({ userId: user.id, walletId: wallet.id });
+  await getTestDatabase().update(autoTradingConfig).set({ autoCancelOrphans: true }).where(eq(autoTradingConfig.walletId, wallet.id));
+  return wallet;
+};
+
+const letTheExchangeHoldAPosition = (side: PositionSide): void => {
+  mockGetPositions.mockResolvedValue([{
+    symbol: SYMBOL,
+    positionAmt: side === 'LONG' ? ORDER_QUANTITY : `-${ORDER_QUANTITY}`,
+    entryPrice: POSITION_ENTRY_PRICE,
+    leverage: 1,
+  }]);
+};
+
+const openPositionWithoutProtection = async (wallet: TestWallet, side: PositionSide) => {
+  letTheExchangeHoldAPosition(side);
+  return createTestTradeExecution({ userId: wallet.userId, walletId: wallet.id, symbol: SYMBOL, side });
+};
+
+const readExecution = async (executionId: string) => {
+  const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+  if (!execution) throw new Error(`Execution ${executionId} not found`);
+  return execution;
+};
+
+const readOpenExecutionsOf = async (walletId: string) =>
+  getTestDatabase().select().from(tradeExecutions).where(and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.status, 'open')));
+
+describe('startup audit linking an exchange order as the protection of a position', () => {
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    vi.clearAllMocks();
+    algoOrderBook.reset();
+    mockGetPositions.mockResolvedValue([]);
+  });
+
+  describe('for an open execution that has no protection linked', () => {
+    it.each<{ positionSide: PositionSide; order: OrderOnExchange }>([
+      { positionSide: 'LONG', order: { type: 'STOP_MARKET', side: 'SELL', reduceOnly: true } },
+      { positionSide: 'LONG', order: { type: 'TAKE_PROFIT_MARKET', side: 'SELL', closePosition: true } },
+      { positionSide: 'SHORT', order: { type: 'STOP_MARKET', side: 'BUY', reduceOnly: true } },
+    ])('links a $order.type $order.side order that can only close a $positionSide position and leaves it on the exchange', async ({ positionSide, order }) => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: true });
+      const execution = await openPositionWithoutProtection(wallet, positionSide);
+      const orderOnExchange = placeOnExchange(order);
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+      expect((await readExecution(execution.id))[LINKED_ID_COLUMN[order.type]]).toBe(orderOnExchange.algoId);
+      expect(algoOrderIdsOnExchange()).toEqual([orderOnExchange.algoId]);
+    });
+
+    it.each<{ positionSide: PositionSide; order: OrderOnExchange; reason: string }>([
+      { positionSide: 'LONG', order: { type: 'STOP_MARKET', side: 'SELL' }, reason: 'able to open a position' },
+      { positionSide: 'LONG', order: { type: 'TAKE_PROFIT_MARKET', side: 'BUY' }, reason: 'able to open a position' },
+      { positionSide: 'LONG', order: { type: 'STOP_MARKET', side: 'BUY', reduceOnly: true }, reason: 'on the opening side' },
+      { positionSide: 'SHORT', order: { type: 'STOP_MARKET', side: 'SELL', closePosition: true }, reason: 'on the opening side' },
+    ])('does not link a $order.type $order.side order $reason to a $positionSide position', async ({ positionSide, order }) => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      const execution = await openPositionWithoutProtection(wallet, positionSide);
+      const orderOnExchange = placeOnExchange(order);
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['protection'] });
+
+      const row = await readExecution(execution.id);
+      expect(row.stopLossAlgoId).toBeNull();
+      expect(row.takeProfitAlgoId).toBeNull();
+      expect(algoOrderIdsOnExchange()).toEqual([orderOnExchange.algoId]);
+    });
+  });
+
+  describe('for a position the app has no execution for', () => {
+    it('links the reduce-only stop on the closing side to the execution it creates', async () => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      letTheExchangeHoldAPosition('LONG');
+      const stopOnExchange = placeOnExchange({ type: 'STOP_MARKET', side: 'SELL', reduceOnly: true });
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const [created] = await readOpenExecutionsOf(wallet.id);
+      expect(created?.side).toBe('LONG');
+      expect(created?.stopLossAlgoId).toBe(stopOnExchange.algoId);
+    });
+
+    it.each<{ order: OrderOnExchange; reason: string }>([
+      { order: { type: 'STOP_MARKET', side: 'SELL' }, reason: 'able to open a position' },
+      { order: { type: 'STOP_MARKET', side: 'BUY', reduceOnly: true }, reason: 'on the opening side' },
+    ])('does not link a $order.type $order.side order $reason to the execution it creates', async ({ order }) => {
+      const wallet = await createLiveFuturesWallet({ cancelsOrphans: false });
+      letTheExchangeHoldAPosition('LONG');
+      placeOnExchange(order);
+
+      await runStartupAudit({ walletId: wallet.id, checks: ['positions'] });
+
+      const [created] = await readOpenExecutionsOf(wallet.id);
+      expect(created?.side).toBe('LONG');
+      expect(created?.stopLossAlgoId).toBeNull();
+      expect(created?.takeProfitAlgoId).toBeNull();
+    });
+  });
+});

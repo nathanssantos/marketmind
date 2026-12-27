@@ -1,4 +1,6 @@
 import type { PositionSide } from '@marketmind/types';
+import type { USDMClient } from 'binance';
+import { calculateTotalFees } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
@@ -122,6 +124,8 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
+    void cancelStoredProtectionOrders(apiClient, execution);
+
     await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
@@ -183,6 +187,28 @@ export async function verifyAlgoFillProcessed(
   }
 }
 
+const cancelRestingOrdersOfTheApp = async (apiClient: USDMClient, walletId: string, symbol: string): Promise<void> => {
+  const pendingEntries = await db
+    .select()
+    .from(tradeExecutions)
+    .where(
+      and(
+        eq(tradeExecutions.walletId, walletId),
+        eq(tradeExecutions.symbol, symbol),
+        eq(tradeExecutions.status, 'pending'),
+        eq(tradeExecutions.marketType, 'FUTURES')
+      )
+    );
+  const orderIdsOfPendingEntries = new Set(
+    pendingEntries.flatMap((pending) => [
+      ...(pending.entryOrderId ? [pending.entryOrderId] : []),
+      ...storedProtectionOrdersOf(pending).map((order) => order.orderId),
+    ])
+  );
+
+  await cancelOpenOrdersPlacedByTheApp(apiClient, symbol, orderIdsOfPendingEntries);
+};
+
 export async function closeResidualPosition(
   ctx: UserStreamContext,
   walletId: string,
@@ -237,6 +263,7 @@ export async function closeResidualPosition(
           const exitPrice = actualExitPrice ?? entryPrice;
           const accumulatedFunding = parseFloat(orphan.accumulatedFunding ?? '0');
           const actualEntryFee = parseFloat(orphan.entryFee ?? '0');
+          const estimatedExitFee = calculateTotalFees(entryPrice * quantity, exitPrice * quantity, { marketType: 'FUTURES' }).exitFee;
 
           const pnlResult = calculatePnl({
             entryPrice,
@@ -246,6 +273,7 @@ export async function closeResidualPosition(
             marketType: 'FUTURES',
             leverage: orphan.leverage ?? 1,
             accumulatedFunding,
+            ...(actualEntryFee > 0 ? { entryFee: actualEntryFee, exitFee: estimatedExitFee } : {}),
           });
           const partialClosePnl = parseFloat(orphan.partialClosePnl ?? '0');
           const pnl = pnlResult.netPnl + partialClosePnl;
@@ -322,6 +350,7 @@ export async function closeResidualPosition(
       }
 
       await protectionOrderCancels;
+      await cancelRestingOrdersOfTheApp(apiClient, walletId, symbol);
       return;
     }
 
@@ -339,25 +368,7 @@ export async function closeResidualPosition(
       );
     }
 
-    const pendingEntries = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.status, 'pending'),
-          eq(tradeExecutions.marketType, 'FUTURES')
-        )
-      );
-    const orderIdsOfPendingEntries = new Set(
-      pendingEntries.flatMap((pending) => [
-        ...(pending.entryOrderId ? [pending.entryOrderId] : []),
-        ...storedProtectionOrdersOf(pending).map((order) => order.orderId),
-      ])
-    );
-
-    await cancelOpenOrdersPlacedByTheApp(apiClient, symbol, orderIdsOfPendingEntries);
+    await cancelRestingOrdersOfTheApp(apiClient, walletId, symbol);
   } catch (error) {
     logger.error(
       { walletId, symbol, executionId, error: serializeError(error) },

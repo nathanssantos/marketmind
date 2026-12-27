@@ -1,13 +1,14 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { cancelFuturesAlgoOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
+import { cancelFuturesAlgoOrder, cancelFuturesOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
+import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 
 const storeEntryFillDetailsFromExchange = async (
@@ -196,16 +197,31 @@ export async function handleAlgoOrderUpdate(
         .limit(1);
 
       if (existingOpen) {
-        await ctx.withPyramidLock(walletId, symbol, async () => {
-          await db.delete(tradeExecutions).where(eq(tradeExecutions.id, pendingEntryExecution.id));
+        const removedPendingAdd = await ctx.withPyramidLock(walletId, symbol, async () => {
+          const removedRows = await db
+            .delete(tradeExecutions)
+            .where(eq(tradeExecutions.id, pendingEntryExecution.id))
+            .returning({ id: tradeExecutions.id });
           await ctx.syncPositionFromExchange(walletId, symbol, existingOpen.id, 'Synced after algo pyramid trigger');
           const wsService = getWebSocketService();
           if (wsService) {
             const [updated] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingOpen.id)).limit(1);
             if (updated) wsService.emitPositionUpdate(walletId, updated);
           }
+          return removedRows.length > 0;
         });
         ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
+        if (!removedPendingAdd) return;
+        await applyTicketProtectionOfFilledAdd({
+          ctx,
+          walletId,
+          positionId: existingOpen.id,
+          userId: pendingEntryExecution.userId,
+          symbol,
+          side: pendingEntryExecution.side,
+          addOrderId: String(algoId),
+          addedQuantity: parseFloat(pendingEntryExecution.quantity),
+        });
         return;
       }
 
@@ -250,9 +266,8 @@ export async function handleAlgoOrderUpdate(
 
       if (!openedEntry) return;
 
-      let syncedFromExchange = false;
       try {
-        syncedFromExchange = await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
+        await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation', { protectionResize: 'NEVER' });
       } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
 
       await placeProtectionOfOpenedEntry({
@@ -260,7 +275,7 @@ export async function handleAlgoOrderUpdate(
         walletId,
         executionId: pendingEntryExecution.id,
         entryOrderId: String(algoId),
-        attachedProtectionScheduled: syncedFromExchange,
+        entryQuantity: parseFloat(pendingEntryExecution.quantity),
       });
 
       const wsService = getWebSocketService();
@@ -310,9 +325,10 @@ export async function handleAlgoOrderUpdate(
       return;
     }
 
-    const orderToCancel = isSLOrder
-      ? (execution.takeProfitAlgoId ?? execution.takeProfitOrderId)
-      : (execution.stopLossAlgoId ?? execution.stopLossOrderId);
+    const oppositeAlgoId = isSLOrder ? execution.takeProfitAlgoId : execution.stopLossAlgoId;
+    const oppositeOrderId = isSLOrder ? execution.takeProfitOrderId : execution.stopLossOrderId;
+    const oppositeIsAlgo = Boolean(oppositeAlgoId);
+    const orderToCancel = oppositeIsAlgo ? oppositeAlgoId : oppositeOrderId;
     const exitReason = isSLOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
 
     logger.info(
@@ -336,12 +352,14 @@ export async function handleAlgoOrderUpdate(
 
         for (let attempt = 1; attempt <= maxRetries && !cancelSuccess; attempt++) {
           try {
-            await cancelFuturesAlgoOrder(apiClient, orderToCancel);
+            if (oppositeIsAlgo) await cancelFuturesAlgoOrder(apiClient, orderToCancel);
+            else await cancelFuturesOrder(apiClient, symbol, orderToCancel);
             cancelSuccess = true;
             logger.info(
               {
                 executionId: execution.id,
                 cancelledAlgoId: orderToCancel,
+                isAlgoOrder: oppositeIsAlgo,
                 reason: isSLOrder ? 'SL triggered, cancelling TP algo' : 'TP triggered, cancelling SL algo',
               },
               '[FuturesUserStream] Opposite algo order cancelled'

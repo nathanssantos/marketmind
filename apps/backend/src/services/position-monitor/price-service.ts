@@ -8,13 +8,23 @@ import { createBinanceClientForPrices, createBinanceFuturesClientForPrices } fro
 import { getBinanceFuturesDataService } from '../binance-futures-data';
 import { logger } from '../logger';
 import { priceCache } from '../price-cache';
+import { priceRowKey } from '../price-row-key';
+
+export interface MarketSymbol {
+  symbol: string;
+  marketType: MarketType;
+}
+
+export interface MarketPrice extends MarketSymbol {
+  price: number;
+}
 
 export const getCurrentPrice = async (symbol: string, marketType: MarketType = 'FUTURES'): Promise<number> => {
   try {
     const inMemoryCached = priceCache.getPrice(symbol, marketType);
     if (inMemoryCached !== null) return inMemoryCached;
 
-    const cacheKey = marketType === 'FUTURES' ? `${symbol}_FUTURES` : symbol;
+    const cacheKey = priceRowKey(symbol, marketType);
 
     const [cached] = await db
       .select()
@@ -82,12 +92,12 @@ export const getCurrentPrice = async (symbol: string, marketType: MarketType = '
   }
 };
 
-export const updatePrice = async (symbol: string, price: number): Promise<void> => {
+export const updatePrice = async ({ symbol, marketType, price }: MarketPrice): Promise<void> => {
   try {
     await db
       .insert(priceCacheTable)
       .values({
-        symbol,
+        symbol: priceRowKey(symbol, marketType),
         price: price.toString(),
         timestamp: new Date(),
       })
@@ -102,25 +112,26 @@ export const updatePrice = async (symbol: string, price: number): Promise<void> 
   } catch (error) {
     logger.error({
       symbol,
+      marketType,
       price,
       error: serializeError(error),
     }, 'Failed to update price cache');
   }
 };
 
-export const invalidatePriceCache = async (symbol?: string): Promise<void> => {
+export const invalidatePriceCache = async (marketSymbol?: MarketSymbol): Promise<void> => {
   try {
-    if (symbol) {
+    if (marketSymbol) {
       await db
         .update(priceCacheTable)
         .set({ timestamp: new Date(0) })
-        .where(eq(priceCacheTable.symbol, symbol));
+        .where(eq(priceCacheTable.symbol, priceRowKey(marketSymbol.symbol, marketSymbol.marketType)));
     } else {
       await db.update(priceCacheTable).set({ timestamp: new Date(0) });
     }
   } catch (error) {
     logger.error({
-      symbol,
+      ...marketSymbol,
       error: serializeError(error),
     }, 'Failed to invalidate price cache');
   }

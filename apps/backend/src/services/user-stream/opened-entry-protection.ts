@@ -1,10 +1,9 @@
 import { and, eq } from 'drizzle-orm';
-import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
 import { placeEntryProtection, type EntryProtectionResult, type ProtectionLevels } from '../trading/entry-protection';
 import { logger } from '../logger';
-import { getWebSocketService } from '../websocket';
+import { emitEntryProtectionFailures } from './entry-protection-alert';
 import type { UserStreamContext } from './types';
 
 type OpenedExecution = typeof tradeExecutions.$inferSelect;
@@ -15,13 +14,12 @@ export interface OpenedEntryProtectionRequest {
   walletId: string;
   executionId: string;
   entryOrderId: string;
-  attachedProtectionScheduled: boolean;
+  entryQuantity: number;
 }
 
 const NO_LEVELS: ProtectionLevels = { stopLoss: null, takeProfit: null };
 
-const attachedLevelsToPlace = (execution: OpenedExecution, attachedProtectionScheduled: boolean): ProtectionLevels => {
-  if (attachedProtectionScheduled) return NO_LEVELS;
+const attachedLevelsToPlace = (execution: OpenedExecution): ProtectionLevels => {
   const hasStopLossOrder = !!(execution.stopLossAlgoId ?? execution.stopLossOrderId);
   const hasTakeProfitOrder = !!(execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
   return {
@@ -47,7 +45,7 @@ const orderIdsPlacedBy = (attached: EntryProtectionResult): Partial<OpenedExecut
 });
 
 export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectionRequest): Promise<void> => {
-  const { ctx, walletId, executionId, entryOrderId, attachedProtectionScheduled } = request;
+  const { ctx, walletId, executionId, entryOrderId, entryQuantity } = request;
 
   const [execution] = await db
     .select()
@@ -62,7 +60,7 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
     .where(and(eq(orders.walletId, walletId), eq(orders.orderId, entryOrderId)))
     .limit(1);
 
-  const attachedLevels = attachedLevelsToPlace(execution, attachedProtectionScheduled);
+  const attachedLevels = attachedLevelsToPlace(execution);
   const independentLevels = independentLevelsToPlace(entryOrder);
   if (!hasLevels(attachedLevels) && !hasLevels(independentLevels)) return;
 
@@ -77,7 +75,7 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
     userId: execution.userId,
     symbol: execution.symbol,
     side: execution.side,
-    quantity: parseFloat(execution.quantity),
+    quantity: entryQuantity,
     marketType: 'FUTURES' as const,
   };
 
@@ -92,15 +90,10 @@ export const placeProtectionOfOpenedEntry = async (request: OpenedEntryProtectio
       .where(eq(tradeExecutions.id, executionId));
   }
 
-  const wsService = getWebSocketService();
-  for (const protectionFailure of [...attached.errors, ...independent.errors]) {
-    wsService?.emitRiskAlert(walletId, {
-      type: RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED,
-      level: RISK_ALERT_LEVELS.CRITICAL,
-      positionId: executionId,
-      symbol: execution.symbol,
-      message: protectionFailure,
-      timestamp: Date.now(),
-    });
-  }
+  emitEntryProtectionFailures({
+    walletId,
+    positionId: executionId,
+    symbol: execution.symbol,
+    failures: [...attached.errors, ...independent.errors],
+  });
 };

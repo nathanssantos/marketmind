@@ -113,6 +113,7 @@ export interface OrderEntryFeeResult {
   entryFee: number;
   avgPrice: number;
   totalQty: number;
+  commissionAsset?: string;
 }
 
 export interface LeverageBracket {

@@ -246,6 +246,46 @@ describe('orders left on the symbol after the last open entry of a live futures 
     expect(await openOrderIdsOnExchange()).toEqual([handPlacedOrder]);
   });
 
+  describe('when it closes the other entries of a symbol whose exchange position is already flat', () => {
+    const openOtherEntry = (owner: EntryOwner) =>
+      createTestTradeExecution({
+        ...owner,
+        symbol: SYMBOL,
+        side: 'LONG',
+        entryPrice: ENTRY_PRICE,
+        quantity: QUANTITY,
+        stopLoss: STOP_PRICE,
+        stopLossAlgoId: api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: STOP_PRICE, quantity: QUANTITY, reduceOnly: true }),
+        leverage: LEVERAGE,
+      });
+
+    it('cancels the resting orders and the pending entries the app placed and leaves an order placed by hand', async () => {
+      const { owner, entry } = await openLiveEntry();
+      const otherEntry = await openOtherEntry(owner);
+      placeTicketReduceOrders();
+      const appEntry = await recordPendingEntry(owner, 'LIMIT', placeEntryOrder('LIMIT', 'app'), 'placedByTheApp');
+      const handPlacedOrder = placeEntryOrder('LIMIT', 'hand');
+
+      await closeByItsStop(entry);
+
+      expect(await executionStatusOf(otherEntry.id)).toBe('closed');
+      expect(await executionStatusOf(appEntry)).toBe('cancelled');
+      expect(await openOrderIdsOnExchange()).toEqual([handPlacedOrder]);
+    });
+
+    it('cancels no resting order by guess when the open orders cannot be read', async () => {
+      const { owner, entry } = await openLiveEntry();
+      const otherEntry = await openOtherEntry(owner);
+      const ticketOrders = placeTicketReduceOrders();
+      api.failOpenOrderReads(new Error(EXCHANGE_UNREACHABLE));
+
+      await closeByItsStop(entry);
+
+      expect(await executionStatusOf(otherEntry.id)).toBe('closed');
+      expect((await openOrderIdsOnExchange()).sort()).toEqual([ticketOrders.limit, ticketOrders.conditional].sort());
+    });
+  });
+
   it('sends no order and cancels none while another entry of the symbol is still open on the exchange', async () => {
     const { owner, entry } = await openLiveEntry();
     const otherEntryOrders = [

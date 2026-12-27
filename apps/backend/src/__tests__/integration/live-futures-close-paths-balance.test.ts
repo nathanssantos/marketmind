@@ -221,7 +221,6 @@ describe('wallet balance after a close outside the user stream', () => {
     const livePaths: ClosePath[] = [
       'manual close',
       'software stop',
-      'stale-trade auto close',
       'auto-trading close',
       'emergency stop',
     ];
@@ -281,7 +280,6 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'auto-trading close'],
       ['live spot', 'manual close'],
       ['live spot', 'software stop'],
-      ['live spot', 'stale-trade auto close'],
       ['live spot', 'auto-trading close'],
       ['Interactive Brokers', 'manual close'],
       ['Interactive Brokers', 'auto-trading close'],

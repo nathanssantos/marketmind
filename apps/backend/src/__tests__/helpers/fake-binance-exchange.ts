@@ -10,6 +10,28 @@ export interface BinanceRejection {
   message: string;
 }
 
+export interface FakeFuturesPosition {
+  symbol: string;
+  positionAmt: string;
+  entryPrice: string;
+}
+
+export interface FakeFuturesOrder {
+  symbol: string;
+  side: 'BUY' | 'SELL';
+  type: string;
+  quantity: number;
+  reduceOnly: boolean;
+}
+
+interface NewFuturesOrderRequest {
+  symbol: string;
+  side: 'BUY' | 'SELL';
+  type: string;
+  quantity: number;
+  reduceOnly?: 'true' | 'false';
+}
+
 interface FakeBinanceState {
   keyRejection: BinanceRejection | Error | null;
   publicRejection: BinanceRejection | Error | null;
@@ -19,6 +41,8 @@ interface FakeBinanceState {
   spotUsdtFree: string;
   signedRequests: string[];
   openUserDataStreams: string[];
+  futuresPositions: FakeFuturesPosition[];
+  futuresOrders: FakeFuturesOrder[];
 }
 
 const SERVER_TIME = 1_766_700_000_000;
@@ -37,6 +61,8 @@ const freshState = (): FakeBinanceState => ({
   spotUsdtFree: '320.25',
   signedRequests: [],
   openUserDataStreams: [],
+  futuresPositions: [],
+  futuresOrders: [],
 });
 
 let state = freshState();
@@ -45,6 +71,55 @@ const answerSignedRequest = <T>(endpoint: string, body: T): T => {
   state.signedRequests.push(endpoint);
   if (state.keyRejection) throw state.keyRejection;
   return body;
+};
+
+const FIRST_FUTURES_ORDER_ID = 5_000_000_001;
+
+const signedAmount = (position: FakeFuturesPosition): number => parseFloat(position.positionAmt);
+
+const positionRow = (position: FakeFuturesPosition): Record<string, unknown> => ({
+  symbol: position.symbol,
+  positionSide: 'BOTH',
+  positionAmt: position.positionAmt,
+  entryPrice: position.entryPrice,
+  breakEvenPrice: position.entryPrice,
+  markPrice: position.entryPrice,
+  unRealizedProfit: '0',
+  liquidationPrice: '0',
+  isolatedMargin: '0',
+  notional: String(signedAmount(position) * parseFloat(position.entryPrice)),
+  isolatedWallet: '0',
+  updateTime: SERVER_TIME,
+});
+
+const fillFuturesMarketOrder = (request: NewFuturesOrderRequest): Record<string, unknown> => {
+  const order: FakeFuturesOrder = {
+    symbol: request.symbol,
+    side: request.side,
+    type: request.type,
+    quantity: request.quantity,
+    reduceOnly: request.reduceOnly === 'true',
+  };
+  state.futuresOrders = [...state.futuresOrders, order];
+  const signedQuantity = order.side === 'BUY' ? order.quantity : -order.quantity;
+  state.futuresPositions = state.futuresPositions
+    .map((position) =>
+      position.symbol === order.symbol
+        ? { ...position, positionAmt: String(signedAmount(position) + signedQuantity) }
+        : position,
+    )
+    .filter((position) => signedAmount(position) !== 0);
+  return {
+    orderId: FIRST_FUTURES_ORDER_ID + state.futuresOrders.length,
+    symbol: order.symbol,
+    status: 'FILLED',
+    side: order.side,
+    type: order.type,
+    origQty: String(order.quantity),
+    executedQty: String(order.quantity),
+    reduceOnly: order.reduceOnly,
+    updateTime: SERVER_TIME,
+  };
 };
 
 const answerPublicRequest = <T>(body: T): T => {
@@ -79,6 +154,14 @@ class FakeUsdmClient {
     return answerSignedRequest(`${this.host()}/fapi/v1/positionSide/dual`, {
       dualSidePosition: state.futuresAccountSettings['dualSidePosition'],
     });
+  }
+
+  async getPositionsV3(): Promise<Array<Record<string, unknown>>> {
+    return answerSignedRequest(`${this.host()}/fapi/v3/positionRisk`, state.futuresPositions.map(positionRow));
+  }
+
+  async submitNewOrder(request: NewFuturesOrderRequest): Promise<Record<string, unknown>> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/order`, fillFuturesMarketOrder(request));
   }
 
   async getFuturesSymbolConfig(): Promise<unknown[]> {

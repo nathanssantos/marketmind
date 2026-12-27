@@ -34,7 +34,7 @@ export const resolveOrphanedExecutionExit = async (
     return { exitPrice: UNKNOWN_EXIT_PRICE, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: storedEntryFee, exitFee: 0 };
   }
 
-  const entryFee = exchangeFills.entryFee > 0 ? exchangeFills.entryFee : storedEntryFee;
+  const entryFee = storedEntryFee > 0 ? storedEntryFee : exchangeFills.entryFee;
   const exitFee = exchangeFills.exitFee > 0 ? exchangeFills.exitFee : 0;
   const pnlResult = calculatePnl({
     entryPrice: parseFloat(execution.entryPrice),
