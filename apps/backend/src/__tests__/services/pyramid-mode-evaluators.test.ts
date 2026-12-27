@@ -47,6 +47,7 @@ vi.mock('../../services/pyramid-calculations', () => ({
   calculateBaseSize: vi.fn(() => 1.0),
   calculateWeightedAvgPrice: vi.fn(() => 100),
   logPyramidDecision: vi.fn(),
+  oldestEntry: vi.fn((entries: unknown[]) => entries[0]),
   roundQuantity: vi.fn((q: number) => Math.floor(q * 100000) / 100000),
 }));
 
@@ -85,7 +86,6 @@ const defaultConfig: PyramidConfig = {
   minDistance: 0.005,
   maxEntries: 5,
   scaleFactor: 0.8,
-  mlConfidenceBoost: 1.2,
   mode: 'dynamic',
   useAtr: true,
   useAdx: true,
@@ -163,8 +163,8 @@ describe('evaluateDynamicPyramid', () => {
     expect(result.adjustedScaleFactor).toBe(0.75);
     expect(result.adjustedMinDistance).toBe(0.003);
     expect(mockEvaluateStatic).toHaveBeenCalledWith(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, undefined,
-      expect.objectContaining({ minDistance: 0.003, scaleFactor: 0.75 })
+      'u1', 'w1', 'BTCUSDT', 'LONG', 110,
+      expect.objectContaining({ minDistance: 0.003, scaleFactor: 0.8 })
     );
   });
 
@@ -201,32 +201,6 @@ describe('evaluateDynamicPyramid', () => {
     expect(result.adxValue).toBe(35);
   });
 
-  it('should pass mlConfidence to evaluateStatic', async () => {
-    mockedEvaluateDynamicConditions.mockResolvedValue({
-      canPyramid: true,
-      reason: 'OK',
-      adjustedMinDistance: 0.005,
-      adjustedScaleFactor: 0.8,
-      adxValue: 30,
-      rsiValue: 50,
-      atrValue: 0.02,
-      atrRatio: 1,
-    });
-    mockEvaluateStatic.mockResolvedValue({
-      canPyramid: true, reason: 'OK', suggestedSize: 0.5,
-      currentEntries: 1, maxEntries: 5, profitPercent: 0.02, exposurePercent: 10,
-    });
-
-    await evaluateDynamicPyramid(
-      mockEvaluateStatic, 'u1', 'w1', 'BTCUSDT', 'LONG', 110,
-      createKlines(50), defaultConfig, 0.85
-    );
-
-    expect(mockEvaluateStatic).toHaveBeenCalledWith(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, 0.85,
-      expect.any(Object)
-    );
-  });
 });
 
 describe('evaluateFibonacciPyramid', () => {
@@ -252,6 +226,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should reject when maximum entries reached', async () => {
     const executions = Array.from({ length: 5 }, () => ({
+      id: 'position-1',
       entryPrice: '100',
       quantity: '1',
       side: 'LONG',
@@ -276,7 +251,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should reject when stop loss is zero and not provided', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: null },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: null },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -295,7 +270,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should use provided stop loss over execution stop loss', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '85' },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '85' },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -320,13 +295,13 @@ describe('evaluateFibonacciPyramid', () => {
     );
 
     expect(mockedEvaluateFiboPyramidTrigger).toHaveBeenCalledWith(
-      'BTCUSDT', 'LONG', 100, 90, 110, expect.any(Object)
+      'position-1', 'LONG', 100, 90, 110, expect.any(Object)
     );
   });
 
   it('should reject when fibonacci trigger evaluation fails', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '90' },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '90' },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -355,7 +330,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should approve and calculate scaled size when fibonacci trigger passes', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '90' },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '90' },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -389,7 +364,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should calculate LONG profit percent correctly', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '90' },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '90' },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -416,7 +391,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should calculate SHORT profit percent correctly', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'SHORT', openedAt: new Date(), stopLoss: '110' },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'SHORT', openedAt: new Date(), stopLoss: '110' },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -443,7 +418,7 @@ describe('evaluateFibonacciPyramid', () => {
 
   it('should fall back to execution stop loss when provided stop loss is null', async () => {
     const executions = [
-      { entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '92' },
+      { id: 'position-1', entryPrice: '100', quantity: '1', side: 'LONG', openedAt: new Date(), stopLoss: '92' },
     ];
 
     vi.mocked(db.select).mockReturnValue({
@@ -466,7 +441,7 @@ describe('evaluateFibonacciPyramid', () => {
     );
 
     expect(mockedEvaluateFiboPyramidTrigger).toHaveBeenCalledWith(
-      'BTCUSDT', 'LONG', 100, 92, 105, expect.any(Object)
+      'position-1', 'LONG', 100, 92, 105, expect.any(Object)
     );
   });
 });
