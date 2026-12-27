@@ -136,6 +136,7 @@ export async function handleOrderUpdate(
           commission,
           commissionAsset,
           filledAt: event.o.T,
+          trackedFill,
         });
       }
       return;
@@ -171,6 +172,7 @@ export async function handleOrderUpdate(
           commission,
           commissionAsset,
           filledAt: event.o.T,
+          trackedFill,
         });
         return;
       }
@@ -327,7 +329,7 @@ export async function handleOrderUpdate(
             await ctx.withPyramidLock(walletId, symbol, async () => {
               const fillPrice = parseFloat(avgPrice || lastFilledPrice);
               const fillQty = parseFloat(executedQty || '0');
-              await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position');
+              await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position', { trackedFill });
             });
             await addFeeOfFilledOrder(orderFeeLookup, execution.id, nothingCounted(symbol));
             return;

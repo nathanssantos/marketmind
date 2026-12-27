@@ -4,6 +4,7 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { getWebSocketService } from '../websocket';
+import { withinReadLimit } from '../bounded-exchange-call';
 import { emitPositionOpenedToast } from './emit-position-toast';
 import type { FilledOrderFeeLookup } from './entry-fill-fee';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
@@ -41,7 +42,7 @@ const readExchangeLevels = async (
   const connection = ctx.connections.get(walletId);
   if (!connection) return {};
 
-  const position = await getPosition(connection.apiClient, symbol).catch(() => null);
+  const position = await withinReadLimit(getPosition(connection.apiClient, symbol)).catch(() => null);
   const liquidationPrice = parseFloat(position?.liquidationPrice ?? '');
   const breakevenPrice = parseFloat(position?.breakEvenPrice ?? '0');
   return {

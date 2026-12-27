@@ -378,6 +378,25 @@ export const fakeFuturesAccount = {
     order.status = status;
     return orderReport(order, status);
   },
+  triggerConditionalEntry: (price: number): string => {
+    const entry = state.workingAlgoOrders.find((order) => !order.reduceOnly);
+    if (!entry) throw new Error('No conditional entry on the fake account');
+    state.workingAlgoOrders = state.workingAlgoOrders.filter((order) => order !== entry);
+    const marketOrder: AccountOrder = {
+      orderId: FIRST_ORDER_ID + state.orders.length,
+      clientOrderId: entry.clientAlgoId,
+      symbol: entry.symbol,
+      side: entry.side,
+      type: 'MARKET',
+      status: 'NEW',
+      price: 0,
+      originalQuantity: parseFloat(entry.quantity),
+      executedQuantity: 0,
+    };
+    state.orders.push(marketOrder);
+    execute(marketOrder, marketOrder.originalQuantity, price);
+    return String(entry.algoId);
+  },
   workingProtection: (): Array<[type: string, triggerPrice: number, quantity: number]> =>
     state.workingAlgoOrders
       .filter((order) => order.reduceOnly)
