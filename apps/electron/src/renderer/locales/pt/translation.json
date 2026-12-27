@@ -749,10 +749,8 @@
           "title": "Filtro SuperTrend",
           "description": "Só opera na direção do indicador SuperTrend (detecção de tendência baseada em ATR)."
         },
-        "smartMoneyFilters": "Filtros Smart Money",
         "fvg": {
-          "title": "Filtro FVG",
-          "description": "Só entra em trades próximos a Fair Value Gaps não preenchidos (zonas de desequilíbrio institucional usadas como suporte/resistência)."
+          "title": "Filtro FVG"
         },
         "opportunityCost": {
           "title": "Gestão de Custo de Oportunidade",
