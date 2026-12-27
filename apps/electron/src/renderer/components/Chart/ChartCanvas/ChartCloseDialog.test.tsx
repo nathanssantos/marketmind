@@ -1,5 +1,5 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ChartCloseDialog } from './ChartCloseDialog';
 import type { BackendExecution } from '../useOrderLinesRenderer';
@@ -46,6 +46,7 @@ describe('ChartCloseDialog', () => {
           onConfirmClose={vi.fn()}
           allExecutions={[]}
           manager={null}
+          symbol="BTCUSDT"
         />,
       ),
     );
@@ -61,6 +62,7 @@ describe('ChartCloseDialog', () => {
           onConfirmClose={vi.fn()}
           allExecutions={[mockExec]}
           manager={mockManager}
+          symbol="BTCUSDT"
         />,
       ),
     );
@@ -78,10 +80,32 @@ describe('ChartCloseDialog', () => {
           onConfirmClose={vi.fn()}
           allExecutions={[mockExec]}
           manager={mockManager}
+          symbol="BTCUSDT"
         />,
       ),
     );
     expect(screen.getByText('trading.dialogs.chartRemoveSlTp.title')).toBeInTheDocument();
     expect(screen.getByText('trading.dialogs.chartRemoveSlTp.submit')).toBeInTheDocument();
+  });
+
+  it('renders the trailing stop confirmation with its three facts and the turn-off action', () => {
+    render(
+      wrap(
+        <ChartCloseDialog
+          orderToClose="ts-disable"
+          onOpenChange={vi.fn()}
+          onConfirmClose={vi.fn()}
+          allExecutions={[mockExec]}
+          manager={mockManager}
+          symbol="BTCUSDT"
+        />,
+      ),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'trading.dialogs.chartDisableTrailingStop.title' });
+    expect(within(dialog).getByText('trading.dialogs.chartDisableTrailingStop.section.scope.description')).toBeInTheDocument();
+    expect(within(dialog).getByText('trading.dialogs.chartDisableTrailingStop.section.exchange.description')).toBeInTheDocument();
+    expect(within(dialog).getByText('trading.dialogs.chartDisableTrailingStop.section.reenable.description')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'trading.dialogs.chartDisableTrailingStop.submit' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'common.cancel' })).toBeInTheDocument();
   });
 });
