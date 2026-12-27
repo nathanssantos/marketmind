@@ -21,6 +21,22 @@ interface OrderRequest {
   quantity?: number;
   price?: number;
   newClientOrderId?: string;
+  reduceOnly?: string;
+}
+
+export interface MarketOrderPlan {
+  fills?: number;
+  at?: number;
+  leaves?: 'EXPIRED' | 'PARTIALLY_FILLED' | 'NEW';
+  refusal?: Error;
+  lostAnswer?: Error;
+  beforeTheAnswer?: (orderId: string) => Promise<void>;
+}
+
+export interface MarketOrderReceived {
+  side: Side;
+  quantity: number;
+  reduceOnly: boolean;
 }
 
 interface AlgoRequest {
@@ -72,6 +88,8 @@ interface AccountState {
   workingAlgoOrders: AccountAlgoOrder[];
   algoOrdersSubmitted: AccountAlgoOrder[];
   beforeEachAlgoSubmission: () => Promise<void>;
+  marketOrderPlans: MarketOrderPlan[];
+  marketOrdersReceived: MarketOrderReceived[];
 }
 
 const freshState = (): AccountState => ({
@@ -82,6 +100,8 @@ const freshState = (): AccountState => ({
   workingAlgoOrders: [],
   algoOrdersSubmitted: [],
   beforeEachAlgoSubmission: async () => {},
+  marketOrderPlans: [],
+  marketOrdersReceived: [],
 });
 
 let state = freshState();
@@ -226,6 +246,11 @@ class FakeFuturesAccountClient {
   }
 
   async submitNewOrder(request: OrderRequest) {
+    const plan = request.type === 'MARKET' ? state.marketOrderPlans.shift() : undefined;
+    if (request.type === 'MARKET') {
+      state.marketOrdersReceived.push({ side: request.side, quantity: Number(request.quantity), reduceOnly: request.reduceOnly === 'true' });
+    }
+    if (plan?.refusal) throw plan.refusal;
     const order: AccountOrder = {
       orderId: FIRST_ORDER_ID + state.orders.length,
       clientOrderId: request.newClientOrderId ?? `client-order-${state.orders.length}`,
@@ -238,7 +263,13 @@ class FakeFuturesAccountClient {
       executedQuantity: 0,
     };
     state.orders.push(order);
-    if (order.type === 'MARKET') execute(order, order.originalQuantity, MARK_PRICE);
+    if (order.type === 'MARKET') {
+      const quantity = plan?.fills ?? order.originalQuantity;
+      if (quantity > 0) execute(order, quantity, plan?.at ?? MARK_PRICE);
+      if (plan?.leaves) order.status = plan.leaves;
+      await plan?.beforeTheAnswer?.(String(order.orderId));
+      if (plan?.lostAnswer) throw plan.lostAnswer;
+    }
     return orderRow(order);
   }
 
@@ -316,6 +347,15 @@ export const fakeFuturesAccount = {
     state.entryPrice = entryPrice;
   },
   positionQuantity: (): number => Math.abs(state.signedQuantity),
+  planMarketOrders: (...plans: MarketOrderPlan[]): void => {
+    state.marketOrderPlans = plans;
+  },
+  marketOrdersReceived: (): MarketOrderReceived[] => state.marketOrdersReceived,
+  reportOf: (orderId: string): FuturesOrderUpdate => {
+    const order = findOrder(orderId);
+    const lastTrade = state.trades.filter((trade) => trade.orderId === order.orderId).at(-1);
+    return orderReport(order, RESTING_STATUSES.includes(order.status) || order.status === 'FILLED' ? 'TRADE' : order.status, lastTrade);
+  },
   lastOrderId: (): string => String(state.orders.at(-1)?.orderId),
   restingQuantity: (orderId: string): number => {
     const order = findOrder(orderId);
