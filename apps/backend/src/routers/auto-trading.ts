@@ -533,6 +533,12 @@ export const autoTradingRouter = router({
         throw notFound('Execution');
       }
 
+      const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) {
+        log('! Cannot cancel - wallet trades on an exchange', { executionId: input.executionId, walletType: wallet.walletType });
+        throw badRequest('This only marks the trade as cancelled in the app and sends no order to the exchange. Close the position instead.');
+      }
+
       if (execution.status !== 'open') {
         log('! Cannot cancel - execution not open', { executionId: input.executionId, status: execution.status });
         throw badRequest('Can only cancel open executions');

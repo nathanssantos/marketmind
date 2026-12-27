@@ -256,11 +256,19 @@ describe('wallet balance after a close outside the user stream', () => {
     });
   });
 
-  describe('auto-trading close on a wallet that trades on an exchange', () => {
-    const REFUSAL = {
-      code: 'BAD_REQUEST',
+  describe.each([
+    {
+      command: 'close',
+      run: ({ execution, caller }: OpenPosition) => caller.autoTrading.closeExecution({ executionId: execution.id, exitPrice: EXIT_PRICE }),
       message: 'This only marks the trade as closed in the app and sends no order to the exchange. Close the position instead.',
-    };
+    },
+    {
+      command: 'cancel',
+      run: ({ execution, caller }: OpenPosition) => caller.autoTrading.cancelExecution({ executionId: execution.id }),
+      message: 'This only marks the trade as cancelled in the app and sends no order to the exchange. Close the position instead.',
+    },
+  ])('auto-trading $command on a wallet that trades on an exchange', ({ run, message }) => {
+    const REFUSAL = { code: 'BAD_REQUEST', message };
     const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'live spot', 'Interactive Brokers'];
 
     const readRows = async ({ wallet, execution }: OpenPosition) => {
@@ -275,7 +283,7 @@ describe('wallet balance after a close outside the user stream', () => {
       const position = await openPositionOn(kind);
       const rowsBefore = await readRows(position);
 
-      await expect(closePaths['auto-trading close'](position)).rejects.toMatchObject(REFUSAL);
+      await expect(run(position)).rejects.toMatchObject(REFUSAL);
 
       expect(position.execution.status).toBe('open');
       expect(await readRows(position)).toEqual(rowsBefore);
@@ -286,7 +294,7 @@ describe('wallet balance after a close outside the user stream', () => {
       const position = await openPositionOn(kind);
       await getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.id, position.execution.id));
 
-      await expect(closePaths['auto-trading close'](position)).rejects.toMatchObject(REFUSAL);
+      await expect(run(position)).rejects.toMatchObject(REFUSAL);
     });
   });
 
