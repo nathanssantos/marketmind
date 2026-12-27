@@ -26,6 +26,7 @@ vi.mock('../../services/binance-futures-client', () => ({
   })),
   getAllTradeFeesForPosition: vi.fn(),
   getLastClosingTrade: vi.fn(),
+  getAccountInfo: vi.fn().mockResolvedValue({ totalWalletBalance: '10000' }),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
 }));
 

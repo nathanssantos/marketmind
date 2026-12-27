@@ -225,12 +225,7 @@ export const useChartTradingActions = ({
 
       case 'ts-disable':
         if (!backendWalletId || !symbol) return;
-        updateTsConfig.mutate({
-          walletId: backendWalletId,
-          symbol,
-          useIndividualConfig: true,
-          trailingStopEnabled: false,
-        });
+        setOrderToClose(orderId);
         return;
 
       case 'sltp':
@@ -297,9 +292,25 @@ export const useChartTradingActions = ({
         return;
       }
     }
-  }, [allExecutions, cancelExecution, setOrderToClose, manager, backendWalletId, symbol, cancelFuturesOrderMutation, applyOptimistic, clearOptimistic, toastError, t, updateTsConfig, orderLoadingMapRef, orderFlashMapRef]);
+  }, [allExecutions, cancelExecution, setOrderToClose, manager, backendWalletId, symbol, cancelFuturesOrderMutation, applyOptimistic, clearOptimistic, toastError, t, orderLoadingMapRef, orderFlashMapRef]);
+
+  const disableSymbolTrailingStop = useCallback((): void => {
+    if (!backendWalletId || !symbol) return;
+    updateTsConfig.mutate({
+      walletId: backendWalletId,
+      symbol,
+      useIndividualConfig: true,
+      trailingStopEnabled: false,
+    });
+  }, [backendWalletId, symbol, updateTsConfig]);
 
   const handleConfirmCloseOrder = useCallback(async (orderToClose: string | null): Promise<void> => {
+    if (parseCloseTarget(orderToClose).kind === 'ts-disable') {
+      setOrderToClose(null);
+      disableSymbolTrailingStop();
+      return;
+    }
+
     if (!orderToClose || !manager) return;
 
     // Dismiss the modal immediately on confirm. The order itself stays
@@ -379,7 +390,7 @@ export const useChartTradingActions = ({
         }, ORDER_LINE_ANIMATION.FLASH_DURATION_MS);
       }
     }
-  }, [manager, allExecutions, closeExecution, cancelProtectionOrder, toastError, t, applyOptimistic, clearOptimistic, orderLoadingMapRef, orderFlashMapRef, closingSnapshotsRef, setClosingVersion, setOrderToClose]);
+  }, [manager, allExecutions, closeExecution, cancelProtectionOrder, toastError, t, applyOptimistic, clearOptimistic, orderLoadingMapRef, orderFlashMapRef, closingSnapshotsRef, setClosingVersion, setOrderToClose, disableSymbolTrailingStop]);
 
   const handleUpdateOrder = useCallback((id: string, updates: Partial<Order>) => {
     if (!id) return;

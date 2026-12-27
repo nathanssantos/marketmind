@@ -7,6 +7,7 @@ import { tradeExecutions } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
 const mockEmitPositionUpdate = vi.fn();
+const mockEmitTradeNotification = vi.fn();
 
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: vi.fn(() => ({
@@ -15,7 +16,7 @@ vi.mock('../../services/websocket', () => ({
     emitOrderCancelled: vi.fn(),
     emitWalletUpdate: vi.fn(),
     emitRiskAlert: vi.fn(),
-    emitTradeNotification: vi.fn(),
+    emitTradeNotification: mockEmitTradeNotification,
     emitPositionClosed: vi.fn(),
   })),
 }));
@@ -56,6 +57,7 @@ const EXIT_FEE = '0.07350000';
 const COMMISSION_ASSET = 'USDT';
 const EXCHANGE_BREAK_EVEN = '49346.76105';
 const LIQUIDATION_PRICE = '41200.5';
+const NO_LIQUIDATION_PRICE = '0';
 const WALLET_BALANCE_BEFORE = '1000';
 const WALLET_BALANCE_AFTER_FEE = '999.92601685';
 const LEVERAGE = 10;
@@ -99,8 +101,8 @@ const tradeOf = (orderId: number, commission: string): ExchangeTradeRow => ({
   time: EVENT_TIME,
 }) as unknown as ExchangeTradeRow;
 
-const letTheExchangeFillTheEntry = (): void => {
-  exchange.getPositionsV3.mockResolvedValue([openPositionOnExchange]);
+const letTheExchangeFillTheEntry = (position: ExchangePositionRow = openPositionOnExchange): void => {
+  exchange.getPositionsV3.mockResolvedValue([position]);
   exchange.getAccountTrades.mockImplementation(async ({ orderId }: { orderId: number }) => {
     if (orderId === TRIGGERED_ORDER_ID) return [tradeOf(TRIGGERED_ORDER_ID, ENTRY_FEE)];
     if (orderId === STOP_LOSS_ORDER_ID) return [tradeOf(STOP_LOSS_ORDER_ID, EXIT_FEE)];
@@ -135,7 +137,7 @@ const algoUpdate = (algoId: number, status: AlgoStatus, matchingEngine: { orderI
   },
 });
 
-const triggeredMarketOrderUpdate = (state: 'NEW' | 'FILLED'): FuturesOrderUpdate => ({
+const triggeredMarketOrderUpdate = (state: 'NEW' | 'FILLED', fillPrice: string = FILL_PRICE): FuturesOrderUpdate => ({
   e: 'ORDER_TRADE_UPDATE',
   E: EVENT_TIME,
   T: EVENT_TIME,
@@ -147,14 +149,14 @@ const triggeredMarketOrderUpdate = (state: 'NEW' | 'FILLED'): FuturesOrderUpdate
     f: 'GTC',
     q: QUANTITY,
     p: '0',
-    ap: state === 'FILLED' ? FILL_PRICE : '0',
+    ap: state === 'FILLED' ? fillPrice : '0',
     sp: '0',
     x: state === 'FILLED' ? 'TRADE' : 'NEW',
     X: state,
     i: TRIGGERED_ORDER_ID,
     l: state === 'FILLED' ? QUANTITY : '0',
     z: state === 'FILLED' ? QUANTITY : '0',
-    L: state === 'FILLED' ? FILL_PRICE : '0',
+    L: state === 'FILLED' ? fillPrice : '0',
     n: state === 'FILLED' ? ENTRY_FEE : '0',
     N: COMMISSION_ASSET,
     T: EVENT_TIME,
@@ -164,14 +166,14 @@ const triggeredMarketOrderUpdate = (state: 'NEW' | 'FILLED'): FuturesOrderUpdate
   },
 });
 
-const accountUpdateAfterTheFill = (): FuturesAccountUpdate => ({
+const accountUpdateAfterTheFill = (fillPrice: string = FILL_PRICE): FuturesAccountUpdate => ({
   e: 'ACCOUNT_UPDATE',
   E: EVENT_TIME,
   T: EVENT_TIME,
   a: {
     m: 'ORDER',
     B: [{ a: 'USDT', wb: WALLET_BALANCE_AFTER_FEE, cw: WALLET_BALANCE_AFTER_FEE, bc: '0' }],
-    P: [{ s: SYMBOL, pa: QUANTITY, ep: FILL_PRICE, bep: EXCHANGE_BREAK_EVEN, cr: '0', up: '0', mt: 'cross', iw: '0', ps: 'BOTH' }],
+    P: [{ s: SYMBOL, pa: QUANTITY, ep: fillPrice, bep: EXCHANGE_BREAK_EVEN, cr: '0', up: '0', mt: 'cross', iw: '0', ps: 'BOTH' }],
   },
 });
 
@@ -233,6 +235,44 @@ const expectOpenExecutionWithExchangeFillDetails = async (walletId: string, exec
   expect(parseFloat(execution!.quantity)).toBe(parseFloat(QUANTITY));
   expect(parseFloat(execution!.entryFee ?? '0')).toBe(parseFloat(ENTRY_FEE));
   expect(parseFloat(execution!.breakevenPrice ?? '0')).toBe(parseFloat(EXCHANGE_BREAK_EVEN));
+  expect(parseFloat(execution!.liquidationPrice ?? '0')).toBe(parseFloat(LIQUIDATION_PRICE));
+};
+
+const createDeferred = (): { promise: Promise<void>; resolve: () => void } => {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+};
+
+const holdTheNextPositionRead = (position: ExchangePositionRow): { reached: Promise<void>; release: () => void } => {
+  const reached = createDeferred();
+  const released = createDeferred();
+  exchange.getPositionsV3.mockImplementationOnce(async () => {
+    reached.resolve();
+    await released.promise;
+    return [position];
+  });
+  return { reached: reached.promise, release: released.resolve };
+};
+
+const holdTheNextQuantityWrite = (): { reached: Promise<void>; release: () => void } => {
+  const pool = getTestDatabase().$client;
+  const runQuery = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
+  const reached = createDeferred();
+  const released = createDeferred();
+  const querySpy = vi.spyOn(pool, 'query');
+  querySpy.mockImplementation((async (...args: unknown[]) => {
+    const text = (args[0] as { text?: string }).text ?? '';
+    if (text.startsWith('update "trade_executions"') && text.includes('"quantity"')) {
+      querySpy.mockRestore();
+      reached.resolve();
+      await released.promise;
+    }
+    return runQuery(...args);
+  }) as never);
+  return { reached: reached.promise, release: released.resolve };
 };
 
 describe('conditional entry that fills on a live futures wallet', () => {
@@ -328,6 +368,114 @@ describe('conditional entry that fills on a live futures wallet', () => {
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
 
     await expectOpenExecutionWithExchangeFillDetails(wallet.id, executionId);
+  });
+
+  it('stores the liquidation price when the entry fills exactly at its trigger price', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+
+    letTheExchangeFillTheEntry({ ...openPositionOnExchange, entryPrice: TRIGGER_PRICE });
+    await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFill(TRIGGER_PRICE));
+    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED', TRIGGER_PRICE));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'FINISHED', { orderId: TRIGGERED_ORDER_ID, avgPrice: TRIGGER_PRICE, executedQty: QUANTITY }));
+
+    const [execution] = await readExecutionsOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(execution!.entryPrice)).toBe(parseFloat(TRIGGER_PRICE));
+    expect(parseFloat(execution!.liquidationPrice ?? '0')).toBe(parseFloat(LIQUIDATION_PRICE));
+  });
+
+  it('stores a liquidation price of zero when the exchange reports none for the position', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+
+    letTheExchangeFillTheEntry({ ...openPositionOnExchange, liquidationPrice: NO_LIQUIDATION_PRICE });
+    await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFill());
+    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'FINISHED', { orderId: TRIGGERED_ORDER_ID, avgPrice: FILL_PRICE, executedQty: QUANTITY }));
+
+    const [execution] = await readExecutionsOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, status: 'open' });
+    expect(execution!.liquidationPrice).not.toBeNull();
+    expect(parseFloat(execution!.liquidationPrice ?? '')).toBe(0);
+  });
+
+  it('keeps the liquidation price the exchange reported when the position sync of the triggered report writes last', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+    letTheExchangeFillTheEntry({ ...openPositionOnExchange, liquidationPrice: NO_LIQUIDATION_PRICE });
+
+    const positionSyncWrite = holdTheNextQuantityWrite();
+    const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await positionSyncWrite.reached;
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'FINISHED', { orderId: TRIGGERED_ORDER_ID, avgPrice: FILL_PRICE, executedQty: QUANTITY }));
+    positionSyncWrite.release();
+    await opening;
+
+    const [execution] = await readExecutionsOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(execution!.entryPrice)).toBe(parseFloat(FILL_PRICE));
+    expect(execution!.liquidationPrice).not.toBeNull();
+    expect(parseFloat(execution!.liquidationPrice ?? '')).toBe(0);
+  });
+
+  it('stores the entry fee and leaves the liquidation price unset when the position cannot be read', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+    letTheExchangeFillTheEntry();
+    exchange.getPositionsV3.mockRejectedValue(new Error('exchange unavailable'));
+
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'FINISHED', { orderId: TRIGGERED_ORDER_ID, avgPrice: FILL_PRICE, executedQty: QUANTITY }));
+
+    const [execution] = await readExecutionsOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, commissionAsset: COMMISSION_ASSET, liquidationPrice: null, breakevenPrice: null });
+    expect(parseFloat(execution!.entryFee ?? '0')).toBe(parseFloat(ENTRY_FEE));
+  });
+
+  it('does not announce an add to the position when the fill event lands while the entry is being opened', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+    letTheExchangeFillTheEntry();
+    const positionReadOfTheOpening = holdTheNextPositionRead(openPositionOnExchange);
+
+    const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await positionReadOfTheOpening.reached;
+    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    positionReadOfTheOpening.release();
+    await opening;
+
+    const executions = await readExecutionsOf(wallet.id);
+    expect(executions).toHaveLength(1);
+    expect(executions[0]).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(executions[0]!.entryPrice)).toBe(parseFloat(FILL_PRICE));
+    expect(parseFloat(executions[0]!.quantity)).toBe(parseFloat(QUANTITY));
+    const announcedNotifications = mockEmitTradeNotification.mock.calls.map(([, notification]) => notification.type);
+    expect(announcedNotifications).not.toContain('POSITION_PYRAMIDED');
+  });
+
+  it('never shows the entry at twice its size when the position cannot be read as the fill event lands', async () => {
+    const { wallet, executionId } = await placeConditionalEntry();
+    connect(wallet.id);
+    letTheExchangeFillTheEntry();
+    const positionReadOfTheOpening = holdTheNextPositionRead(openPositionOnExchange);
+    exchange.getPositionsV3.mockRejectedValueOnce(new Error('exchange unavailable'));
+
+    const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate(ALGO_ID, 'TRIGGERED', { orderId: TRIGGERED_ORDER_ID }));
+    await positionReadOfTheOpening.reached;
+    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderUpdate('FILLED'));
+    positionReadOfTheOpening.release();
+    await opening;
+
+    const [execution] = await readExecutionsOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(execution!.entryPrice)).toBe(parseFloat(FILL_PRICE));
+    const shownQuantities = mockEmitPositionUpdate.mock.calls
+      .filter(([, position]) => position.id === executionId)
+      .map(([, position]) => parseFloat(position.quantity));
+    expect(shownQuantities.length).toBeGreaterThan(0);
+    expect(new Set(shownQuantities)).toEqual(new Set([parseFloat(QUANTITY)]));
   });
 
   it('keeps the entry fee when the stop loss of that position triggers and fills later', async () => {

@@ -8,6 +8,7 @@ import { createBinanceFuturesClient, getPositions as getFuturesPositions } from 
 import { getWebSocketService } from '../../services/websocket';
 import { logger } from '../../services/logger';
 import { protectedProcedure, router } from '../../trpc';
+import { serializeError } from '../../utils/errors';
 import { internalServerError, notFound } from '../../utils/trpc-errors';
 
 export const walletSyncRouter = router({
@@ -124,9 +125,8 @@ export const walletSyncRouter = router({
           debug: debugInfo,
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         throw internalServerError(
-          `Failed to sync balance from Binance ${wallet.walletType}: ${errorMessage}`,
+          `Failed to sync balance from Binance ${wallet.walletType}: ${serializeError(error)}`,
           error,
         );
       }
@@ -172,8 +172,7 @@ export const walletSyncRouter = router({
           walletsProcessed: 1,
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        throw internalServerError(`Failed to sync transfers: ${errorMessage}`, error);
+        throw internalServerError(`Failed to sync transfers: ${serializeError(error)}`, error);
       }
     }),
 
@@ -210,8 +209,7 @@ export const walletSyncRouter = router({
           linked: result.linked,
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        throw internalServerError(`Failed to backfill income: ${errorMessage}`, error);
+        throw internalServerError(`Failed to backfill income: ${serializeError(error)}`, error);
       }
     }),
 
@@ -270,8 +268,7 @@ export const walletSyncRouter = router({
           auditWarnings: auditSummary?.warnings ?? [],
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        throw internalServerError(`Full audit failed: ${errorMessage}`, error);
+        throw internalServerError(`Full audit failed: ${serializeError(error)}`, error);
       }
     }),
 });

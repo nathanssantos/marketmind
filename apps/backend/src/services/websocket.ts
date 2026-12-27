@@ -283,8 +283,8 @@ export class WebSocketService {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionUpdate, position);
   }
 
-  public emitWalletUpdate(walletId: string, wallet: unknown): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, wallet);
+  public emitWalletUpdate(walletId: string, wallet: object): void {
+    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, { ...wallet, walletId });
   }
 
   public emitPriceUpdate(symbol: string, price: number, timestamp: number): void {

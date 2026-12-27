@@ -16,9 +16,9 @@ const {
   mockWsService,
   mockProtectionOrderHandler,
   mockFilterValidator,
-  mockCancelAllOpenProtectionOrdersOnExchange,
-  mockCreateStopLossOrder,
-  mockCreateTakeProfitOrder,
+  mockCancelProtectionOrder,
+  mockUpdateStopLossOrder,
+  mockUpdateTakeProfitOrder,
   mockCreateBinanceFuturesClient,
   mockGetPosition,
   mockLogger,
@@ -91,9 +91,9 @@ const {
   mockFilterValidator: {
     validateFilters: vi.fn().mockResolvedValue({ passed: true, filterResults: {} }),
   },
-  mockCancelAllOpenProtectionOrdersOnExchange: vi.fn().mockResolvedValue(undefined),
-  mockCreateStopLossOrder: vi.fn().mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true }),
-  mockCreateTakeProfitOrder: vi.fn().mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true }),
+  mockCancelProtectionOrder: vi.fn().mockResolvedValue(true),
+  mockUpdateStopLossOrder: vi.fn().mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true }),
+  mockUpdateTakeProfitOrder: vi.fn().mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true }),
   mockCreateBinanceFuturesClient: vi.fn().mockReturnValue({}),
   mockGetPosition: vi.fn().mockResolvedValue(null),
   mockLogger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -220,9 +220,9 @@ vi.mock('../execution/protection-order-handler', () => ({
 }));
 
 vi.mock('../../protection-orders', () => ({
-  cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
-  createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
-  createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
+  cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
+  updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
+  updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
 }));
 
 vi.mock('../../binance-futures-client', () => ({
@@ -2280,6 +2280,8 @@ describe('OrderExecutor', () => {
     const ADDED_PRICE = 100.5;
     const SL_PRICE = '95';
     const TP_PRICE = '110';
+    const PRIMARY_STOP_LOSS_ALGO_ID = 50;
+    const PRIMARY_TAKE_PROFIT_ALGO_ID = 60;
 
     const createPrimaryExecution = (overrides: Record<string, unknown> = {}) => ({
       id: PRIMARY_EXECUTION_ID,
@@ -2292,8 +2294,8 @@ describe('OrderExecutor', () => {
       entryPrice: PRIMARY_ENTRY_PRICE,
       stopLoss: SL_PRICE,
       takeProfit: TP_PRICE,
-      stopLossAlgoId: 50,
-      takeProfitAlgoId: 60,
+      stopLossAlgoId: PRIMARY_STOP_LOSS_ALGO_ID,
+      takeProfitAlgoId: PRIMARY_TAKE_PROFIT_ALGO_ID,
       stopLossOrderId: null,
       takeProfitOrderId: null,
       stopLossIsAlgo: true,
@@ -2351,9 +2353,9 @@ describe('OrderExecutor', () => {
 
       mockPositionMonitorService.getCurrentPrice.mockResolvedValue(ADDED_PRICE);
 
-      mockCreateStopLossOrder.mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true });
-      mockCreateTakeProfitOrder.mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true });
-      mockCancelAllOpenProtectionOrdersOnExchange.mockResolvedValue(undefined);
+      mockUpdateStopLossOrder.mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true });
+      mockUpdateTakeProfitOrder.mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true });
+      mockCancelProtectionOrder.mockResolvedValue(true);
       mockGetPosition.mockResolvedValue(null);
     });
 
@@ -2406,7 +2408,7 @@ describe('OrderExecutor', () => {
       expect(mockDbDelete).toHaveBeenCalled();
     });
 
-    it('should cancel old SL/TP and re-place with total qty', async () => {
+    it('should replace the linked SL/TP with orders for the total qty', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ pyramidingEnabled: true }),
       );
@@ -2420,31 +2422,28 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockCancelAllOpenProtectionOrdersOnExchange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'ETHUSDT',
-          marketType: 'FUTURES',
-        }),
-      );
-
       const oldQty = parseFloat(PRIMARY_QTY);
       const expectedTotalQty = oldQty + ADDED_QTY;
 
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'ETHUSDT',
           side: 'LONG',
           quantity: expectedTotalQty,
           triggerPrice: parseFloat(SL_PRICE),
+          marketType: 'FUTURES',
+          currentAlgoId: PRIMARY_STOP_LOSS_ALGO_ID,
         }),
       );
 
-      expect(mockCreateTakeProfitOrder).toHaveBeenCalledWith(
+      expect(mockUpdateTakeProfitOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'ETHUSDT',
           side: 'LONG',
           quantity: expectedTotalQty,
           triggerPrice: parseFloat(TP_PRICE),
+          marketType: 'FUTURES',
+          currentAlgoId: PRIMARY_TAKE_PROFIT_ALGO_ID,
         }),
       );
     });
@@ -2483,7 +2482,7 @@ describe('OrderExecutor', () => {
         );
       }
 
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: exchangeQty }),
       );
     });
@@ -2508,7 +2507,7 @@ describe('OrderExecutor', () => {
       const expectedTotalQty = oldQty + ADDED_QTY;
 
       expect(mockDbUpdate).toHaveBeenCalled();
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: expectedTotalQty }),
       );
       expect(mockLogger.warn).toHaveBeenCalled();
@@ -2534,9 +2533,9 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockCancelAllOpenProtectionOrdersOnExchange).not.toHaveBeenCalled();
-      expect(mockCreateStopLossOrder).not.toHaveBeenCalled();
-      expect(mockCreateTakeProfitOrder).not.toHaveBeenCalled();
+      expect(mockCancelProtectionOrder).not.toHaveBeenCalled();
+      expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
+      expect(mockUpdateTakeProfitOrder).not.toHaveBeenCalled();
     });
 
     it('should emit websocket pyramid notification with correct data', async () => {

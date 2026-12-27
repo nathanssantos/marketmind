@@ -37,7 +37,7 @@ Each is a `forwardRef`-wrapped re-export of the Chakra primitive with a stable A
 | `Popover` | `popover.tsx` | Floating panel anchored to a trigger |
 | `ProgressBar`, `ProgressRoot` | `progress.tsx` | Linear progress |
 | `Radio`, `RadioGroup` | `radio.tsx` | Radio inputs |
-| `Select` | `select.tsx` | Custom select with portal control |
+| `Select` | `select.tsx` | Custom select with portal control and keyboard navigation (listbox roles) |
 | `Separator` | `separator.tsx` | `<hr>` wrapper |
 | `Skeleton` | `skeleton.tsx` | Loading placeholder |
 | `Slider` | `slider.tsx` | Range slider |

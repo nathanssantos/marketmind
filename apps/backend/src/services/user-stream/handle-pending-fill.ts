@@ -144,6 +144,7 @@ export async function handlePendingFill(
   }
 
   let activationLiquidationPrice: string | undefined;
+  let activationBreakevenPrice: string | undefined;
   const activationConn = ctx.connections.get(walletId);
   if (activationConn) {
     try {
@@ -151,6 +152,8 @@ export async function handlePendingFill(
       if (pos) {
         const lp = parseFloat(pos.liquidationPrice || '0');
         if (lp > 0) activationLiquidationPrice = lp.toString();
+        const exchangeBreakEven = parseFloat(pos.breakEvenPrice ?? '0');
+        if (exchangeBreakEven > 0) activationBreakevenPrice = exchangeBreakEven.toString();
       }
     } catch { /* best-effort */ }
   }
@@ -172,6 +175,7 @@ export async function handlePendingFill(
       stopLossIsAlgo: activationSlIsAlgo,
       takeProfitIsAlgo: activationTpIsAlgo,
       liquidationPrice: activationLiquidationPrice,
+      breakevenPrice: activationBreakevenPrice,
     })
     .where(eq(tradeExecutions.id, pendingExecution.id));
 
@@ -208,6 +212,7 @@ export async function handlePendingFill(
       stopLossIsAlgo: activationSlIsAlgo,
       takeProfitIsAlgo: activationTpIsAlgo,
       liquidationPrice: activationLiquidationPrice ?? null,
+      breakevenPrice: activationBreakevenPrice ?? pendingExecution.breakevenPrice,
     });
 
     // v1.6 Track F.4 — POSITION_OPENED toast for limit-entry fills.

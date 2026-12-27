@@ -11,6 +11,7 @@ const exchange = vi.hoisted(() => ({
   getPositions: vi.fn(),
   getAllTradeFeesForPosition: vi.fn(),
   getAccountInfo: vi.fn(),
+  getLastClosingTrade: vi.fn(),
 }));
 
 const rendererSocket = vi.hoisted(() => ({
@@ -33,6 +34,8 @@ vi.mock('../../services/binance-futures-client', async () => {
     getPositions: exchange.getPositions,
     getAllTradeFeesForPosition: exchange.getAllTradeFeesForPosition,
     getAccountInfo: exchange.getAccountInfo,
+    getLastClosingTrade: exchange.getLastClosingTrade,
+    getOrderEntryFee: vi.fn().mockResolvedValue(null),
     closePosition: vi.fn(),
     cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
   };
@@ -66,6 +69,7 @@ vi.mock('../../services/auto-trading', () => ({ autoTradingService: {} }));
 const { handleAccountUpdate } = await import('../../services/user-stream/handle-account-events');
 const { handleOrderUpdate } = await import('../../services/user-stream/handle-order-update');
 const { PositionSyncService } = await import('../../services/position-sync');
+const { closeResidualPosition, verifyAlgoFillProcessed } = await import('../../services/user-stream/position-lifecycle');
 
 const SYMBOL = 'BTCUSDT';
 const TAKE_PROFIT_ORDER_ID = 987654321;
@@ -81,12 +85,12 @@ const BALANCE_BEFORE_CLOSE = '9998';
 const EXCHANGE_BALANCE_AFTER_FULL_CLOSE = '10095.96';
 const EXCHANGE_BALANCE_AFTER_PARTIAL_CLOSE = '10046.98';
 
-const accountUpdate = (exchangeWalletBalance: string): FuturesAccountUpdate => ({
+const accountUpdate = (exchangeWalletBalance: string, reason = 'ORDER'): FuturesAccountUpdate => ({
   e: 'ACCOUNT_UPDATE',
   E: EVENT_TIME,
   T: EVENT_TIME,
   a: {
-    m: 'ORDER',
+    m: reason,
     B: [{ a: 'USDT', wb: exchangeWalletBalance, cw: exchangeWalletBalance, bc: '0' }],
     P: [],
   },
@@ -195,6 +199,7 @@ describe('live futures wallet balance after a position closes', () => {
     exchange.getPosition.mockResolvedValue(null);
     exchange.getPositions.mockResolvedValue([]);
     exchange.getAllTradeFeesForPosition.mockResolvedValue(null);
+    exchange.getAccountInfo.mockResolvedValue({ totalWalletBalance: EXCHANGE_BALANCE_AFTER_FULL_CLOSE });
   });
 
   describe('full close reported by the user stream', () => {
@@ -294,7 +299,6 @@ describe('live futures wallet balance after a position closes', () => {
         exitPrice: parseFloat(EXIT_PRICE),
         realizedPnl: 100,
       });
-      exchange.getAccountInfo.mockResolvedValue({ totalWalletBalance: EXCHANGE_BALANCE_AFTER_FULL_CLOSE });
     });
 
     it('equals the exchange balance when the account update of the close was already applied', async () => {
@@ -352,6 +356,151 @@ describe('live futures wallet balance after a position closes', () => {
         totalWalletBalance: null,
       });
       expect(rendererSocket.emitWalletUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('close recovered from the exchange trade history after the fill event was missed', () => {
+    beforeEach(() => {
+      exchange.getLastClosingTrade.mockResolvedValue({
+        price: parseFloat(EXIT_PRICE),
+        realizedPnl: 100,
+        commission: parseFloat(FULL_EXIT_FEE),
+      });
+    });
+
+    it('equals the exchange balance when the account update of the close was already applied', async () => {
+      const { wallet, executionId } = await createLiveWalletWithOpenLong();
+      const ctx = createUserStreamContext(wallet);
+      await handleAccountUpdate(ctx, wallet.id, accountUpdate(EXCHANGE_BALANCE_AFTER_FULL_CLOSE));
+
+      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+
+      const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      expect(execution?.status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+        totalWalletBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+      });
+    });
+
+    it('equals the exchange balance when the account update of the close never arrived', async () => {
+      const { wallet, executionId } = await createLiveWalletWithOpenLong();
+      const ctx = createUserStreamContext(wallet);
+
+      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+
+      const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      expect(execution?.status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+        totalWalletBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+      });
+    });
+
+    it('leaves the stored balance untouched when the exchange balance cannot be read', async () => {
+      exchange.getAccountInfo.mockRejectedValue(new Error('exchange unreachable'));
+      const { wallet, executionId } = await createLiveWalletWithOpenLong();
+      const ctx = createUserStreamContext(wallet);
+
+      await verifyAlgoFillProcessed(ctx, wallet.id, executionId, SYMBOL, 'LONG', EVENT_TIME, 'TAKE_PROFIT');
+
+      const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      expect(execution?.status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: parseFloat(BALANCE_BEFORE_CLOSE),
+        totalWalletBalance: null,
+      });
+    });
+  });
+
+  describe('sibling executions closed after the exchange position went flat', () => {
+    beforeEach(() => {
+      exchange.getAllTradeFeesForPosition.mockResolvedValue({
+        entryFee: parseFloat(ENTRY_FEE),
+        exitFee: parseFloat(FULL_EXIT_FEE),
+        totalFees: parseFloat(ENTRY_FEE) + parseFloat(FULL_EXIT_FEE),
+        entryPrice: parseFloat(ENTRY_PRICE),
+        exitPrice: parseFloat(EXIT_PRICE),
+        realizedPnl: 100,
+      });
+    });
+
+    it('equals the exchange balance instead of adding the PnL of each sibling', async () => {
+      const { wallet, executionId } = await createLiveWalletWithOpenLong();
+      const ctx = createUserStreamContext(wallet);
+      await handleAccountUpdate(ctx, wallet.id, accountUpdate(EXCHANGE_BALANCE_AFTER_FULL_CLOSE));
+
+      await closeResidualPosition(ctx, wallet.id, SYMBOL, generateEntityId());
+
+      const [sibling] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      expect(sibling?.status).toBe('closed');
+      expect(parseFloat(sibling?.pnl ?? '0')).not.toBe(0);
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+        totalWalletBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+      });
+    });
+
+    it('equals the exchange balance when the account update of the close never arrived', async () => {
+      const { wallet, executionId } = await createLiveWalletWithOpenLong();
+      const ctx = createUserStreamContext(wallet);
+
+      await closeResidualPosition(ctx, wallet.id, SYMBOL, generateEntityId());
+
+      const [sibling] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      expect(sibling?.status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+        totalWalletBalance: parseFloat(EXCHANGE_BALANCE_AFTER_FULL_CLOSE),
+      });
+    });
+
+    it('leaves the stored balance untouched when the exchange balance cannot be read', async () => {
+      exchange.getAccountInfo.mockRejectedValue(new Error('exchange unreachable'));
+      const { wallet, executionId } = await createLiveWalletWithOpenLong();
+      const ctx = createUserStreamContext(wallet);
+
+      await closeResidualPosition(ctx, wallet.id, SYMBOL, generateEntityId());
+
+      const [sibling] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      expect(sibling?.status).toBe('closed');
+      expect(await readBalances(wallet.id)).toEqual({
+        currentBalance: parseFloat(BALANCE_BEFORE_CLOSE),
+        totalWalletBalance: null,
+      });
+    });
+  });
+});
+
+describe('live futures wallet balance after a transfer', () => {
+  const EXCHANGE_BALANCE_AFTER_DEPOSIT = '10498';
+  const EXCHANGE_BALANCE_AFTER_WITHDRAWAL = '9498';
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['DEPOSIT', EXCHANGE_BALANCE_AFTER_DEPOSIT],
+    ['WITHDRAW', EXCHANGE_BALANCE_AFTER_WITHDRAWAL],
+  ])('stores the exchange balance in both columns when the user stream reports a %s', async (reason, exchangeBalance) => {
+    const { wallet } = await createLiveWalletWithOpenLong();
+    const ctx = createUserStreamContext(wallet);
+
+    await handleAccountUpdate(ctx, wallet.id, accountUpdate(exchangeBalance, reason));
+
+    expect(await readBalances(wallet.id)).toEqual({
+      currentBalance: parseFloat(exchangeBalance),
+      totalWalletBalance: parseFloat(exchangeBalance),
     });
   });
 });
