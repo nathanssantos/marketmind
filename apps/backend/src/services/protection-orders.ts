@@ -210,25 +210,33 @@ async function cancelWithRetry(params: CancelProtectionOrderParams, label: strin
 
 const MARGIN_RELEASE_DELAY_MS = 300;
 
-async function createStopLossOrderWithMarginRetry(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
+interface ReplaceableProtectionLeg {
+  label: 'SL' | 'TP';
+  create: (params: ProtectionOrderParams) => Promise<ProtectionOrderResult>;
+}
+
+const STOP_LOSS_LEG: ReplaceableProtectionLeg = { label: 'SL', create: createStopLossOrder };
+const TAKE_PROFIT_LEG: ReplaceableProtectionLeg = { label: 'TP', create: createTakeProfitOrder };
+
+async function createWithMarginRetry(params: ProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {
   try {
-    return await createStopLossOrder(params);
+    return await leg.create(params);
   } catch (error) {
     const msg = serializeError(error);
     if (msg.includes('margin') || msg.includes('Margin') || msg.includes('insufficient')) {
-      logger.warn({ symbol: params.symbol, error: msg }, '[ProtectionOrders] SL creation failed (margin) — retrying after delay');
+      logger.warn({ symbol: params.symbol, error: msg }, `[ProtectionOrders] ${leg.label} creation failed (margin) — retrying after delay`);
       await new Promise(r => setTimeout(r, SCALPING_EXECUTION.MARGIN_RETRY_DELAY_MS));
       try {
-        return await createStopLossOrder(params);
+        return await leg.create(params);
       } catch (_retryErr) {
-        logger.error({ symbol: params.symbol }, '[ProtectionOrders] SL creation retry failed — position may be unprotected');
+        logger.error({ symbol: params.symbol }, `[ProtectionOrders] ${leg.label} creation retry failed — position may be unprotected`);
       }
     }
     throw error;
   }
 }
 
-export async function updateStopLossOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {
+async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {
   const { currentAlgoId, currentOrderId, ...createParams } = params;
   const currentOrder: CancelProtectionOrderParams = {
     wallet: params.wallet,
@@ -239,53 +247,31 @@ export async function updateStopLossOrder(params: UpdateProtectionOrderParams): 
   };
 
   if (params.marketType !== 'FUTURES') {
-    await cancelWithRetry(currentOrder, 'SL');
+    await cancelWithRetry(currentOrder, leg.label);
     if (currentAlgoId || currentOrderId) await new Promise(r => setTimeout(r, MARGIN_RELEASE_DELAY_MS));
-    return createStopLossOrderWithMarginRetry(createParams);
+    return createWithMarginRetry(createParams, leg);
   }
 
-  const replacement = await createStopLossOrderWithMarginRetry(createParams);
+  const replacement = await createWithMarginRetry(createParams, leg);
 
   try {
-    await cancelWithRetry(currentOrder, 'SL');
+    await cancelWithRetry(currentOrder, leg.label);
   } catch (error) {
     logger.error(
       { symbol: params.symbol, algoId: currentAlgoId, orderId: currentOrderId, error: serializeError(error) },
-      '[ProtectionOrders] Old SL cancel threw after the new SL was placed (ghost risk)',
+      `[ProtectionOrders] Old ${leg.label} cancel threw after the new ${leg.label} was placed (ghost risk)`,
     );
   }
 
   return replacement;
 }
 
+export async function updateStopLossOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {
+  return replaceProtectionOrder(params, STOP_LOSS_LEG);
+}
+
 export async function updateTakeProfitOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {
-  const { currentAlgoId, currentOrderId, ...createParams } = params;
-
-  await cancelWithRetry({
-    wallet: params.wallet,
-    symbol: params.symbol,
-    marketType: params.marketType,
-    algoId: currentAlgoId,
-    orderId: currentOrderId,
-  }, 'TP');
-
-  if (currentAlgoId || currentOrderId) await new Promise(r => setTimeout(r, MARGIN_RELEASE_DELAY_MS));
-
-  try {
-    return await createTakeProfitOrder(createParams);
-  } catch (error) {
-    const msg = serializeError(error);
-    if (msg.includes('margin') || msg.includes('Margin') || msg.includes('insufficient')) {
-      logger.warn({ symbol: params.symbol, error: msg }, '[ProtectionOrders] TP creation failed (margin) — retrying after delay');
-      await new Promise(r => setTimeout(r, SCALPING_EXECUTION.MARGIN_RETRY_DELAY_MS));
-      try {
-        return await createTakeProfitOrder(createParams);
-      } catch (_retryErr) {
-        logger.error({ symbol: params.symbol }, '[ProtectionOrders] TP creation retry failed — position may be unprotected');
-      }
-    }
-    throw error;
-  }
+  return replaceProtectionOrder(params, TAKE_PROFIT_LEG);
 }
 
 export async function cancelAllOpenProtectionOrdersOnExchange(params: {
