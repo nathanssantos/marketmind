@@ -1528,6 +1528,18 @@
       "cancelSuccess": "Ordre annulé",
       "closeFailed": "Échec de la fermeture",
       "slTpUpdateFailed": "Échec de la mise à jour SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop Loss non modifié",
+        "message": "L'exchange a refusé le Stop Loss. Le Take Profit a été modifié. Motif : {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take Profit non modifié",
+        "message": "L'exchange a refusé le Take Profit. Le Stop Loss a été modifié. Motif : {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop Loss et Take Profit non modifiés",
+        "message": "L'exchange a refusé les deux. Stop Loss : {{stopLossReason}}. Take Profit : {{takeProfitReason}}"
+      },
       "slTpCreateFailed": "Échec de la création du SL/TP",
       "entryUpdateFailed": "Échec du déplacement de l'ordre en attente",
       "protectionFailed": "Ordre de protection non envoyé"

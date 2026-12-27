@@ -1430,6 +1430,18 @@
       "cancelSuccess": "Order cancelled",
       "closeFailed": "Failed to close order",
       "slTpUpdateFailed": "Failed to update SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop loss not changed",
+        "message": "The exchange refused the stop loss. The take profit was changed. Reason: {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take profit not changed",
+        "message": "The exchange refused the take profit. The stop loss was changed. Reason: {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop loss and take profit not changed",
+        "message": "The exchange refused both. Stop loss: {{stopLossReason}}. Take profit: {{takeProfitReason}}"
+      },
       "slTpCreateFailed": "Failed to create SL/TP",
       "entryUpdateFailed": "Failed to move pending order",
       "protectionFailed": "Protection order not placed"

@@ -1511,6 +1511,18 @@
       "cancelSuccess": "Ordem cancelada",
       "closeFailed": "Falha ao fechar ordem",
       "slTpUpdateFailed": "Falha ao atualizar SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop Loss não alterado",
+        "message": "A corretora recusou o Stop Loss. O Take Profit foi alterado. Motivo: {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take Profit não alterado",
+        "message": "A corretora recusou o Take Profit. O Stop Loss foi alterado. Motivo: {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop Loss e Take Profit não alterados",
+        "message": "A corretora recusou os dois. Stop Loss: {{stopLossReason}}. Take Profit: {{takeProfitReason}}"
+      },
       "slTpCreateFailed": "Falha ao criar SL/TP",
       "entryUpdateFailed": "Falha ao mover ordem pendente",
       "protectionFailed": "Ordem de proteção não enviada"

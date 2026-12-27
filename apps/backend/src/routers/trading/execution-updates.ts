@@ -1,4 +1,4 @@
-import type { MarketType } from '@marketmind/types';
+import type { MarketType, ProtectionUpdateLeg } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { ALGO_ORDER_DEFAULTS } from '../../constants/algo-orders';
@@ -12,7 +12,7 @@ import { clearProtectionOrderIds } from '../../services/execution-manager';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
-import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
+import { badRequest, internalServerError, notFound, protectionUpdateRefused } from '../../utils/trpc-errors';
 
 export const executionUpdatesRouter = router({
   updateTradeExecutionSLTP: protectedProcedure
@@ -57,7 +57,7 @@ export const executionUpdatesRouter = router({
       let storedTakeProfit = input.takeProfit?.toString();
       let recordsStopLoss = input.stopLoss !== undefined;
       let recordsTakeProfit = input.takeProfit !== undefined;
-      const exchangeFailures: unknown[] = [];
+      const refusedLegs: Array<{ leg: ProtectionUpdateLeg; error: unknown }> = [];
 
       if (shouldExecuteReal) {
         try {
@@ -85,7 +85,7 @@ export const executionUpdatesRouter = router({
           }
         } catch (error) {
           recordsStopLoss = false;
-          exchangeFailures.push(error);
+          refusedLegs.push({ leg: 'stopLoss', error });
         }
 
         try {
@@ -113,7 +113,7 @@ export const executionUpdatesRouter = router({
           }
         } catch (error) {
           recordsTakeProfit = false;
-          exchangeFailures.push(error);
+          refusedLegs.push({ leg: 'takeProfit', error });
         }
       }
 
@@ -158,16 +158,23 @@ export const executionUpdatesRouter = router({
           .where(eq(tradeExecutions.id, input.id));
       }
 
-      if (exchangeFailures.length > 0) {
-        const [exchangeFailure] = exchangeFailures;
-        logger.error({
-          executionId: execution.id,
-          error: serializeError(exchangeFailure),
-        }, 'Failed to update SL/TP orders on Binance');
+      const [firstRefusal] = refusedLegs;
+      if (firstRefusal) {
+        const refused = refusedLegs.map(({ leg, error }) => ({ leg, reason: serializeError(error) }));
+        for (const { leg, reason } of refused) {
+          logger.error({ executionId: execution.id, leg, error: reason }, 'Failed to update a SL/TP order on Binance');
+        }
 
-        throw internalServerError(
-          exchangeFailure instanceof Error ? exchangeFailure.message : 'Failed to update orders on Binance',
-          exchangeFailure,
+        throw protectionUpdateRefused(
+          firstRefusal.error instanceof Error ? firstRefusal.error.message : 'Failed to update orders on Binance',
+          {
+            refused,
+            changed: [
+              ...(recordsStopLoss && storedStopLoss ? [{ leg: 'stopLoss' as const, price: storedStopLoss }] : []),
+              ...(recordsTakeProfit && storedTakeProfit ? [{ leg: 'takeProfit' as const, price: storedTakeProfit }] : []),
+            ],
+          },
+          firstRefusal.error,
         );
       }
 
