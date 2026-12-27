@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
-import { env } from '../../env';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -28,10 +27,6 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
 }));
-
-const setLiveTradingEnabled = (enabled: boolean): void => {
-  (env as Record<string, unknown>)['ENABLE_LIVE_TRADING'] = enabled;
-};
 
 const openPosition = async (walletType: 'live' | 'paper', protection: { stopLossAlgoId?: string; takeProfitAlgoId?: string } = {}) => {
   const { user, session } = await createAuthenticatedUser();
@@ -62,11 +57,9 @@ const readExecution = async (id: string) => {
 describe('trading.updateTradeExecutionSLTP protection order kind', () => {
   beforeAll(async () => {
     await setupTestDatabase();
-    setLiveTradingEnabled(true);
   });
 
   afterAll(async () => {
-    setLiveTradingEnabled(false);
     await teardownTestDatabase();
   });
 

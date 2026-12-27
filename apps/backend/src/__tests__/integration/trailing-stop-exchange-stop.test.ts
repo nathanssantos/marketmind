@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { klines, priceCache, tradeExecutions } from '../../db/schema';
-import { env } from '../../env';
 import { trailingStopService } from '../../services/trailing-stop';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
@@ -40,10 +39,6 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: TICK_SIZE }]]),
   }),
 }));
-
-const setLiveTradingEnabled = (enabled: boolean): void => {
-  (env as Record<string, unknown>)['ENABLE_LIVE_TRADING'] = enabled;
-};
 
 const placeExchangeStop = (triggerPrice: number) =>
   exchange.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: String(triggerPrice), quantity: QUANTITY, reduceOnly: true });
@@ -122,11 +117,9 @@ const openLivePositionReadyToTrail = async () => {
 describe('trailing stop against the stop that lives on the exchange', () => {
   beforeAll(async () => {
     await setupTestDatabase();
-    setLiveTradingEnabled(true);
   });
 
   afterAll(async () => {
-    setLiveTradingEnabled(false);
     await teardownTestDatabase();
   });
 
