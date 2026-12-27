@@ -214,7 +214,10 @@ export async function handleOrderUpdate(
       const execution = executionTheFillBelongsTo ?? openExecutions[0];
 
       if (!execution) {
-        const handled = await handleUntrackedReduceFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission);
+        const handled = await handleUntrackedReduceFill(ctx, walletId, {
+          symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission, commissionAsset, isLiquidation, trackedFill,
+          lastFilledQuantity: parseFloat(event.o.l),
+        });
         if (handled) return;
 
         await handleManualOrderFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, openExecutions.length);
