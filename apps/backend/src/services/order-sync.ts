@@ -19,7 +19,7 @@ import { collectPendingEntryOrderIds, protectionPriceMatchesExchange } from './o
 import { cancelProtectionOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
-import { type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
+import { type FixedOrder, type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
 
 export class OrderSyncService {
   private isRunning = false;
@@ -239,22 +239,27 @@ export class OrderSyncService {
 
             if (this.autoFixMismatches && anySlOrder) {
               try {
-                await syncProtectionOrderIdFromExchange(
+                const written = await syncProtectionOrderIdFromExchange(
                   position.id,
                   'stopLoss',
                   anySlOrder.algoId,
-                  parseFloat(anySlOrder.triggerPrice ?? '0')
+                  parseFloat(anySlOrder.triggerPrice ?? '0'),
+                  { stopLoss: position.stopLossAlgoId }
                 );
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
-                  field: 'stopLoss',
-                  oldAlgoId: position.stopLossAlgoId,
-                  oldTriggerPrice: position.stopLoss,
-                  newAlgoId: anySlOrder.algoId,
-                  newTriggerPrice: anySlOrder.triggerPrice ?? '',
+                this.recordProtectionFix({
+                  result,
+                  written,
+                  appliedLog: '[OrderSync] Auto-fixed SL order ID from exchange',
+                  fix: {
+                    executionId: position.id,
+                    symbol,
+                    field: 'stopLoss',
+                    oldAlgoId: position.stopLossAlgoId,
+                    oldTriggerPrice: position.stopLoss,
+                    newAlgoId: anySlOrder.algoId,
+                    newTriggerPrice: anySlOrder.triggerPrice ?? '',
+                  },
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.stopLossAlgoId, newAlgoId: anySlOrder.algoId }, '[OrderSync] Auto-fixed SL order ID from exchange');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix SL order');
                 result.mismatchedOrders.push({
@@ -269,17 +274,21 @@ export class OrderSyncService {
               }
             } else if (this.autoFixMismatches) {
               try {
-                await clearProtectionOrderIds(position.id, 'stopLoss');
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
-                  field: 'stopLoss',
-                  oldAlgoId: position.stopLossAlgoId,
-                  oldTriggerPrice: position.stopLoss,
-                  newAlgoId: '',
-                  newTriggerPrice: '',
+                const written = await clearProtectionOrderIds(position.id, 'stopLoss', { stopLoss: position.stopLossAlgoId });
+                this.recordProtectionFix({
+                  result,
+                  written,
+                  appliedLog: '[OrderSync] Cleared stale SL order ID (no matching order on exchange)',
+                  fix: {
+                    executionId: position.id,
+                    symbol,
+                    field: 'stopLoss',
+                    oldAlgoId: position.stopLossAlgoId,
+                    oldTriggerPrice: position.stopLoss,
+                    newAlgoId: '',
+                    newTriggerPrice: '',
+                  },
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.stopLossAlgoId }, '[OrderSync] Cleared stale SL order ID (no matching order on exchange)');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to clear SL order ID');
                 result.mismatchedOrders.push({
@@ -309,17 +318,27 @@ export class OrderSyncService {
             if (!(await this.protectionPriceIsInSync({ symbol, storedPrice: dbSL, exchangeTriggerPrice: exchangeSL }))) {
               if (this.autoFixMismatches) {
                 try {
-                  await syncProtectionOrderIdFromExchange(position.id, 'stopLoss', slOrder.algoId, exchangeSL);
-                  result.fixedOrders.push({
-                    executionId: position.id,
-                    symbol,
-                    field: 'stopLoss',
-                    oldAlgoId: position.stopLossAlgoId,
-                    oldTriggerPrice: position.stopLoss,
-                    newAlgoId: slOrder.algoId,
-                    newTriggerPrice: slOrder.triggerPrice ?? '',
+                  const written = await syncProtectionOrderIdFromExchange(
+                    position.id,
+                    'stopLoss',
+                    slOrder.algoId,
+                    exchangeSL,
+                    { stopLoss: position.stopLossAlgoId }
+                  );
+                  this.recordProtectionFix({
+                    result,
+                    written,
+                    appliedLog: '[OrderSync] Auto-fixed SL trigger price from exchange',
+                    fix: {
+                      executionId: position.id,
+                      symbol,
+                      field: 'stopLoss',
+                      oldAlgoId: position.stopLossAlgoId,
+                      oldTriggerPrice: position.stopLoss,
+                      newAlgoId: slOrder.algoId,
+                      newTriggerPrice: slOrder.triggerPrice ?? '',
+                    },
                   });
-                  logger.info({ executionId: position.id, symbol, dbValue: dbSL, exchangeValue: exchangeSL }, '[OrderSync] Auto-fixed SL trigger price from exchange');
                 } catch (fixError) {
                   logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix SL trigger price');
                   result.mismatchedOrders.push({
@@ -357,22 +376,27 @@ export class OrderSyncService {
 
             if (this.autoFixMismatches && anyTpOrder) {
               try {
-                await syncProtectionOrderIdFromExchange(
+                const written = await syncProtectionOrderIdFromExchange(
                   position.id,
                   'takeProfit',
                   anyTpOrder.algoId,
-                  parseFloat(anyTpOrder.triggerPrice ?? '0')
+                  parseFloat(anyTpOrder.triggerPrice ?? '0'),
+                  { takeProfit: position.takeProfitAlgoId }
                 );
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
-                  field: 'takeProfit',
-                  oldAlgoId: position.takeProfitAlgoId,
-                  oldTriggerPrice: position.takeProfit,
-                  newAlgoId: anyTpOrder.algoId,
-                  newTriggerPrice: anyTpOrder.triggerPrice ?? '',
+                this.recordProtectionFix({
+                  result,
+                  written,
+                  appliedLog: '[OrderSync] Auto-fixed TP order ID from exchange',
+                  fix: {
+                    executionId: position.id,
+                    symbol,
+                    field: 'takeProfit',
+                    oldAlgoId: position.takeProfitAlgoId,
+                    oldTriggerPrice: position.takeProfit,
+                    newAlgoId: anyTpOrder.algoId,
+                    newTriggerPrice: anyTpOrder.triggerPrice ?? '',
+                  },
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.takeProfitAlgoId, newAlgoId: anyTpOrder.algoId }, '[OrderSync] Auto-fixed TP order ID from exchange');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix TP order');
                 result.mismatchedOrders.push({
@@ -387,17 +411,21 @@ export class OrderSyncService {
               }
             } else if (this.autoFixMismatches) {
               try {
-                await clearProtectionOrderIds(position.id, 'takeProfit');
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
-                  field: 'takeProfit',
-                  oldAlgoId: position.takeProfitAlgoId,
-                  oldTriggerPrice: position.takeProfit,
-                  newAlgoId: '',
-                  newTriggerPrice: '',
+                const written = await clearProtectionOrderIds(position.id, 'takeProfit', { takeProfit: position.takeProfitAlgoId });
+                this.recordProtectionFix({
+                  result,
+                  written,
+                  appliedLog: '[OrderSync] Cleared stale TP order ID (no matching order on exchange)',
+                  fix: {
+                    executionId: position.id,
+                    symbol,
+                    field: 'takeProfit',
+                    oldAlgoId: position.takeProfitAlgoId,
+                    oldTriggerPrice: position.takeProfit,
+                    newAlgoId: '',
+                    newTriggerPrice: '',
+                  },
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.takeProfitAlgoId }, '[OrderSync] Cleared stale TP order ID (no matching order on exchange)');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to clear TP order ID');
                 result.mismatchedOrders.push({
@@ -427,17 +455,27 @@ export class OrderSyncService {
             if (!(await this.protectionPriceIsInSync({ symbol, storedPrice: dbTP, exchangeTriggerPrice: exchangeTP }))) {
               if (this.autoFixMismatches) {
                 try {
-                  await syncProtectionOrderIdFromExchange(position.id, 'takeProfit', tpOrder.algoId, exchangeTP);
-                  result.fixedOrders.push({
-                    executionId: position.id,
-                    symbol,
-                    field: 'takeProfit',
-                    oldAlgoId: position.takeProfitAlgoId,
-                    oldTriggerPrice: position.takeProfit,
-                    newAlgoId: tpOrder.algoId,
-                    newTriggerPrice: tpOrder.triggerPrice ?? '',
+                  const written = await syncProtectionOrderIdFromExchange(
+                    position.id,
+                    'takeProfit',
+                    tpOrder.algoId,
+                    exchangeTP,
+                    { takeProfit: position.takeProfitAlgoId }
+                  );
+                  this.recordProtectionFix({
+                    result,
+                    written,
+                    appliedLog: '[OrderSync] Auto-fixed TP trigger price from exchange',
+                    fix: {
+                      executionId: position.id,
+                      symbol,
+                      field: 'takeProfit',
+                      oldAlgoId: position.takeProfitAlgoId,
+                      oldTriggerPrice: position.takeProfit,
+                      newAlgoId: tpOrder.algoId,
+                      newTriggerPrice: tpOrder.triggerPrice ?? '',
+                    },
                   });
-                  logger.info({ executionId: position.id, symbol, dbValue: dbTP, exchangeValue: exchangeTP }, '[OrderSync] Auto-fixed TP trigger price from exchange');
                 } catch (fixError) {
                   logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix TP trigger price');
                   result.mismatchedOrders.push({
@@ -506,6 +544,21 @@ export class OrderSyncService {
     }
 
     return result;
+  }
+
+  private recordProtectionFix({ result, written, appliedLog, fix }: {
+    result: OrderSyncResult;
+    written: boolean;
+    appliedLog: string;
+    fix: FixedOrder;
+  }): void {
+    if (!written) {
+      logger.info(fix, '[OrderSync] Protection changed since the snapshot — fix skipped');
+      return;
+    }
+
+    result.fixedOrders.push(fix);
+    logger.info(fix, appliedLog);
   }
 
   private async protectionPriceIsInSync({ symbol, storedPrice, exchangeTriggerPrice }: {
