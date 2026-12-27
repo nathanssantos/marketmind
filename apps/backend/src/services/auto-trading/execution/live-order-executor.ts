@@ -56,7 +56,7 @@ export const executeLiveOrder = async (
   effectiveTakeProfit: number | undefined,
   wallet: Wallet,
   config: typeof autoTradingConfig.$inferSelect,
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string },
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string; isAdd?: boolean },
   executionId: string,
   setupId: string,
   orderType: 'MARKET',
@@ -140,7 +140,7 @@ export const executeLiveOrder = async (
   });
 
   try {
-    const configLeverageForQty = config.leverage ?? 1;
+    const configLeverageForQty = dynamicSize.isAdd ? 1 : config.leverage ?? 1;
     const adjustedQuantity = watcher.marketType === 'FUTURES'
       ? dynamicSize.quantity / configLeverageForQty
       : dynamicSize.quantity;
