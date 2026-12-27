@@ -27,6 +27,7 @@ export * from './scalping';
 export * from './screener';
 export * from './liquidityHeatmap';
 export * from './indicators';
+export * from './notices';
 export * from './socket-events';
 export * from './test-fixtures';
 export * from './ui';

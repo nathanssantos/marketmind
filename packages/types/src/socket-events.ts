@@ -2,6 +2,7 @@ import type { PositionSide } from './direction';
 import type { AggTrade, BookTickerUpdate, DepthUpdate, MarkPriceUpdate, ScalpingMetrics, ScalpingSignal } from './scalping';
 import type { LiquidityHeatmapBucket, LiquidityHeatmapSnapshot } from './liquidityHeatmap';
 import type { MarketType } from './futures';
+import type { NoticeTranslation } from './notices';
 import type { RiskAlertLevel, RiskAlertType } from './trading-config';
 
 export const CLIENT_TO_SERVER_EVENTS = {
@@ -115,6 +116,7 @@ export interface RiskAlertPayload {
   positionId?: string;
   symbol?: string;
   message: string;
+  translation?: NoticeTranslation;
   data?: Record<string, unknown>;
   timestamp: number;
 }
@@ -216,6 +218,7 @@ export interface AppNotificationPayload {
   type: 'info' | 'warning' | 'success' | 'error';
   title: string;
   message: string;
+  translation?: NoticeTranslation;
 }
 
 export interface BackfillProgressPayload {
