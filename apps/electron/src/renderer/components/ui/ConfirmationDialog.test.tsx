@@ -1,9 +1,9 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { configure, fireEvent, getConfig, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactElement } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { type ReactElement, useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmationDialog } from './ConfirmationDialog';
 
@@ -192,5 +192,57 @@ describe('ConfirmationDialog', () => {
     fireEvent.keyDown(window, { key: 'Enter', repeat: true });
 
     expect(onConfirm).toHaveBeenCalledTimes(confirmations);
+  });
+
+  describe('when the question changes after a request', () => {
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const { asyncWrapper, eventWrapper } = getConfig();
+
+    beforeEach(() => {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+      configure({ asyncWrapper: (run) => run(), eventWrapper: (run) => run() });
+    });
+
+    afterEach(() => {
+      configure({ asyncWrapper, eventWrapper });
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+    });
+
+    const renderQuestionThatChanges = (request: Promise<void>, onConfirm: (question: string) => void): void => {
+      const Question = () => {
+        const [question, setQuestion] = useState('First question');
+        const confirm = () => {
+          onConfirm(question);
+          void request.then(() => setQuestion('Second question'));
+        };
+        return <ConfirmationDialog isOpen onClose={vi.fn()} onConfirm={confirm} title="Confirm" description={question} />;
+      };
+      renderWithChakra(<Question />);
+    };
+
+    it('should confirm the question on screen, even in the same instant it appears', async () => {
+      const onConfirm = vi.fn();
+      let answer = (): void => undefined;
+      renderQuestionThatChanges(new Promise<void>((resolve) => { answer = resolve; }), onConfirm);
+      await vi.waitFor(() => {
+        fireEvent.keyDown(window, { key: 'Enter' });
+        expect(onConfirm).toHaveBeenCalled();
+      });
+      onConfirm.mockClear();
+      const pressedOnTheSecondQuestion = new Promise<void>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!screen.queryByText('Second question')) return;
+          observer.disconnect();
+          fireEvent.keyDown(window, { key: 'Enter' });
+          resolve();
+        });
+        observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+
+      answer();
+      await pressedOnTheSecondQuestion;
+
+      expect(onConfirm.mock.calls).toEqual([['Second question']]);
+    });
   });
 });
