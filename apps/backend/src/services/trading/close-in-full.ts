@@ -10,6 +10,7 @@ import { internalServerError } from '../../utils/trpc-errors';
 import { guardBinanceCall } from '../binance-api-cache';
 import { toFuturesOrder } from '../binance-futures-orders';
 import { isOrderNotFound, isReduceOnlyRejected } from '../binance-errors';
+import { convertStoredEntryFee, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
 import { logger, serializeError } from '../logger';
 import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification } from '../user-stream/emit-position-toast';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
@@ -154,7 +155,27 @@ const totalsOf = (orders: FuturesOrder[], entries: ReducedEntry[], restIsClosed:
   return totals;
 };
 
-const bookTheRest = async ({ getClient }: FuturesClose, orders: [FuturesOrder, FuturesOrder], entries: ReducedEntry[]): Promise<void> => {
+type AnsweredEntryFees = Map<string, number>;
+
+const startReadingEntryFees = ({ getClient }: FuturesClose, entries: ReducedEntry[]): AnsweredEntryFees => {
+  const answered: AnsweredEntryFees = new Map();
+  for (const { execution } of entries) {
+    convertStoredEntryFee(getClient(), execution)
+      .then((entryFee) => answered.set(execution.id, entryFee))
+      .catch((error: unknown) => logger.warn({ executionId: execution.id, error: serializeError(error) }, 'Entry fee could not be converted, an estimate is used'));
+  }
+  return answered;
+};
+
+interface RestToBook {
+  close: FuturesClose;
+  orders: [FuturesOrder, FuturesOrder];
+  entries: ReducedEntry[];
+  entryFees: AnsweredEntryFees;
+}
+
+const bookTheRest = async ({ close, orders, entries, entryFees }: RestToBook): Promise<void> => {
+  const { getClient, symbol } = close;
   const [, lastOrder] = orders;
   const lastPrice = parseFloat(lastOrder.avgPrice);
   const exitPrice = averagePriceOf(orders);
@@ -162,8 +183,8 @@ const bookTheRest = async ({ getClient }: FuturesClose, orders: [FuturesOrder, F
   for (const { execution, closedQuantity } of entries) {
     const entryPrice = parseFloat(execution.entryPrice);
     const quantity = parseFloat(execution.quantity);
-    const storedEntryFee = parseFloat(execution.entryFee ?? '0');
-    const entryFee = storedEntryFee > 0 ? storedEntryFee : calculateTotalFees(entryPrice * (quantity + closedQuantity), 0, { marketType: 'FUTURES' }).entryFee;
+    const paidEntryFee = entryFees.get(execution.id) ?? 0;
+    const entryFee = paidEntryFee > 0 ? paidEntryFee : calculateTotalFees(entryPrice * (quantity + closedQuantity), 0, { marketType: 'FUTURES' }).entryFee;
     const { exitFee } = calculateTotalFees(0, lastPrice * quantity, { marketType: 'FUTURES' });
     const { netPnl, pnlPercent } = calculatePnl({
       entryPrice,
@@ -186,6 +207,7 @@ const bookTheRest = async ({ getClient }: FuturesClose, orders: [FuturesOrder, F
       pnlPercent,
       fees: entryFee + exitFee,
       entryFee,
+      ...(execution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(symbol) } : {}),
       exitFee,
     }, { exchangeReportsBalance: true });
     if (!closed) {
@@ -263,6 +285,7 @@ export const closeInFull = async (close: FuturesClose): Promise<FuturesCloseResu
 
   await recordExitOrder({ wallet, marketType: 'FUTURES', order: firstOrder });
   const entries = await bookPartialFill({ close, quantityHeld, order: firstOrder });
+  const entryFees = startReadingEntryFees(close, entries);
   const leftover = await closeLeftover({ close, quantityLeft });
   const afterTheFirst = totalsOf([firstOrder], entries, false);
   if (leftover.outcome === 'ALREADY_GONE') return { outcome: 'REST_ALREADY_GONE', orders: [firstOrder], closedInParts: afterTheFirst };
@@ -279,7 +302,7 @@ export const closeInFull = async (close: FuturesClose): Promise<FuturesCloseResu
   const orders: [FuturesOrder, FuturesOrder] = [firstOrder, secondOrder];
   const stillLeft = roundToDecimals(leftover.quantitySent - parseFloat(secondOrder.executedQty));
   if (stillLeft <= 0) {
-    await bookTheRest(close, orders, entries);
+    await bookTheRest({ close, orders, entries, entryFees });
     socket?.emitNotification(wallet.id, buildLeftoverClosedNotification({ symbol, quantity: String(leftover.quantitySent) }));
     return { outcome: 'CLOSED', orders, closedInParts: totalsOf(orders, entries, true) };
   }

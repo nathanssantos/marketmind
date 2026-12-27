@@ -2,6 +2,7 @@ import type { USDMClient } from 'binance';
 import { calculatePnl } from '@marketmind/utils';
 import type { TradeExecution } from '../db/schema';
 import { getAllTradeFeesForPosition } from './binance-futures-client';
+import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from './commission-in-quote-asset';
 
 export interface OrphanedExecutionExit {
   exitPrice: number;
@@ -9,6 +10,7 @@ export interface OrphanedExecutionExit {
   pnlPercent: number;
   totalFees: number;
   entryFee: number;
+  entryFeeAsset: string | null;
   exitFee: number;
 }
 
@@ -18,7 +20,6 @@ export const resolveOrphanedExecutionExit = async (
   client: USDMClient,
   execution: TradeExecution,
 ): Promise<OrphanedExecutionExit> => {
-  const storedEntryFee = parseFloat(execution.entryFee ?? '0');
   const openedAt = execution.openedAt?.getTime() || execution.createdAt?.getTime() || Date.now();
   const exchangeFills = await getAllTradeFeesForPosition(
     client,
@@ -31,9 +32,10 @@ export const resolveOrphanedExecutionExit = async (
   ).catch(() => null);
 
   if (!exchangeFills || exchangeFills.exitPrice <= 0) {
-    return { exitPrice: UNKNOWN_EXIT_PRICE, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: storedEntryFee, exitFee: 0 };
+    return { exitPrice: UNKNOWN_EXIT_PRICE, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: parseFloat(execution.entryFee ?? '0'), entryFeeAsset: execution.commissionAsset, exitFee: 0 };
   }
 
+  const storedEntryFee = storedEntryFeeInQuoteAsset(execution);
   const entryFee = storedEntryFee > 0 ? storedEntryFee : exchangeFills.entryFee;
   const exitFee = exchangeFills.exitFee > 0 ? exchangeFills.exitFee : 0;
   const pnlResult = calculatePnl({
@@ -54,6 +56,7 @@ export const resolveOrphanedExecutionExit = async (
     pnlPercent: pnlResult.pnlPercent,
     totalFees: pnlResult.totalFees,
     entryFee,
+    entryFeeAsset: quoteAssetOfFuturesSymbol(execution.symbol),
     exitFee,
   };
 };
