@@ -3112,6 +3112,10 @@
       "title": "Trailing stop non déplacé",
       "message": "{{symbol}} : le trailing stop n'a pas pu déplacer le Stop Loss. Il reste à {{price}} sur l'exchange, et l'app continuera d'essayer. Motif : {{reason}}"
     },
+    "trailingStopWithoutStop": {
+      "title": "Trailing stop sans stop à déplacer",
+      "message": "{{symbol}} : le trailing est activé, mais cette position n'a pas de stop loss sur l'exchange. Définissez un stop loss et le trailing le déplacera."
+    },
     "positionAlreadyClosed": {
       "title": "Position déjà fermée",
       "message": "{{symbol}} : cette position n'était plus ouverte sur l'exchange. L'app a fermé l'opération avec le prix de sortie, les frais et le résultat de l'exchange."

@@ -9,6 +9,7 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { isPaperWallet } from './binance-client';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
+import { hasStopOrder, warnOnceOfAMissingStop } from './trailing-stop-missing-order';
 import { buildTrailingStopNotMovedToast } from './user-stream/emit-position-toast';
 import { getWebSocketService } from './websocket';
 
@@ -20,6 +21,11 @@ const warnOnceOfAFailedMove = ({ id, walletId, symbol, stopLoss }: TradeExecutio
   getWebSocketService()?.emitNotification(walletId, buildTrailingStopNotMovedToast({ symbol, stopLoss, reason: serializeError(error) }));
 };
 
+const livesOnTheExchange = async ({ walletId }: TradeExecution): Promise<boolean> => {
+  const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId));
+  return wallet !== undefined && !isPaperWallet(wallet);
+};
+
 export const applyStopLossUpdate = async (
   execution: TradeExecution,
   newStopLoss: number,
@@ -29,7 +35,12 @@ export const applyStopLossUpdate = async (
 ): Promise<boolean> => {
   let replacementOrder: ProtectionOrderResult | null = null;
 
-  if (execution.marketType === 'FUTURES' && (execution.stopLossAlgoId || execution.stopLossOrderId)) {
+  if (execution.marketType === 'FUTURES' && !hasStopOrder(execution) && (await livesOnTheExchange(execution))) {
+    await warnOnceOfAMissingStop(execution);
+    return false;
+  }
+
+  if (execution.marketType === 'FUTURES' && hasStopOrder(execution)) {
     try {
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, execution.walletId)).limit(1);
 

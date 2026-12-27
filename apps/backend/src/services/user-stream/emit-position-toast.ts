@@ -328,3 +328,12 @@ export function buildTrailingStopNotMovedToast({ symbol, stopLoss, reason }: Tra
     translation: { key: 'trailingStopNotMoved', params: { symbol, price, reason } },
   };
 }
+
+export function buildTrailingStopWithoutStopToast(symbol: string): AppNotificationPayload {
+  return {
+    type: 'warning',
+    title: 'Trailing stop has nothing to move',
+    message: `${symbol}: trailing is on, but this position has no stop loss on the exchange. Set a stop loss and the trailing will move it.`,
+    translation: { key: 'trailingStopWithoutStop', params: { symbol } },
+  };
+}
