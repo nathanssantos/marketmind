@@ -1,19 +1,24 @@
+import type { Wallet } from '../../db/schema';
 import type { FuturesAlgoOrder, FuturesAlgoOrderParams, IExchangeFuturesClient } from '../../exchange';
 
 const FIRST_ALGO_ID = 7_000_000_001;
 const FIRST_REGULAR_ORDER_ID = 3_000_000_001;
 const ORDER_TIMESTAMP = 1_700_000_000_000;
+const PAPER_WALLET_REFUSAL = 'Paper wallets cannot execute real exchange orders';
 
 export type FakeFuturesClient = Pick<IExchangeFuturesClient, 'submitAlgoOrder' | 'cancelAlgoOrder' | 'getOpenAlgoOrders' | 'cancelOrder'>;
 
+type AlgoOrderType = FuturesAlgoOrderParams['type'];
+
 export interface FakeFuturesExchange {
   client: FakeFuturesClient;
+  clientFor: (wallet: Pick<Wallet, 'walletType'>) => FakeFuturesClient;
   placeAlgoOrder: (params: FuturesAlgoOrderParams) => FuturesAlgoOrder;
   placeRegularOrder: () => string;
   openRegularOrderIds: () => string[];
-  openAlgoOrders: (type: FuturesAlgoOrderParams['type']) => FuturesAlgoOrder[];
-  openCountAfterEachRequest: (type: FuturesAlgoOrderParams['type']) => number[];
-  rejectNewOrders: (error: Error) => void;
+  openAlgoOrders: (type: AlgoOrderType) => FuturesAlgoOrder[];
+  openCountAfterEachRequest: (type: AlgoOrderType) => number[];
+  rejectNewOrders: (error: Error, onlyOfType?: AlgoOrderType) => void;
   rejectCancels: (error: Error) => void;
   reset: () => void;
 }
@@ -24,7 +29,7 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
   let openOrders: FuturesAlgoOrder[] = [];
   let openRegularOrderIds: string[] = [];
   let openOrdersAfterEachRequest: FuturesAlgoOrder[][] = [];
-  let newOrderRejection: Error | null = null;
+  let newOrderRejection: { error: Error; onlyOfType?: AlgoOrderType } | null = null;
   let cancelRejection: Error | null = null;
 
   const placeAlgoOrder = (params: FuturesAlgoOrderParams): FuturesAlgoOrder => {
@@ -61,9 +66,9 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
 
   const client: FakeFuturesClient = {
     submitAlgoOrder: async (params) => {
-      if (newOrderRejection) {
+      if (newOrderRejection && (!newOrderRejection.onlyOfType || newOrderRejection.onlyOfType === params.type)) {
         recordRequest();
-        throw newOrderRejection;
+        throw newOrderRejection.error;
       }
       const order = placeAlgoOrder(params);
       recordRequest();
@@ -86,14 +91,18 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
 
   return {
     client,
+    clientFor: (wallet) => {
+      if (wallet.walletType === 'paper') throw new Error(PAPER_WALLET_REFUSAL);
+      return client;
+    },
     placeAlgoOrder,
     placeRegularOrder,
     openRegularOrderIds: () => openRegularOrderIds,
     openAlgoOrders: (type) => openOrders.filter((order) => order.type === type),
     openCountAfterEachRequest: (type) =>
       openOrdersAfterEachRequest.map((orders) => orders.filter((order) => order.type === type).length),
-    rejectNewOrders: (error) => {
-      newOrderRejection = error;
+    rejectNewOrders: (error, onlyOfType) => {
+      newOrderRejection = { error, onlyOfType };
     },
     rejectCancels: (error) => {
       cancelRejection = error;

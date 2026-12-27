@@ -1361,7 +1361,9 @@
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key et Secret sont obligatoires",
       "realCreationUnavailable": "Création de portefeuille réel indisponible",
-      "createFailed": "Échec de la création du portefeuille"
+      "createFailed": "Échec de la création du portefeuille",
+      "deleteRefusedTitle": "Portefeuille non supprimé",
+      "deleteRefusedDescription": "Il a des positions ouvertes ou des ordres en attente. Fermez les positions et annulez les ordres d'abord."
     },
     "ticket": {
       "title": "Ordre",
@@ -1571,6 +1573,10 @@
       "protectionFailed": "Ordre de protection non envoyé"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "Supprimer {{name}} ?",
+        "description": "Son historique de trading dans l'app est effacé. Rien n'est fermé ni annulé sur l'exchange."
+      },
       "chartClose": {
         "title": "Fermer la position ?",
         "description": "{{side}} ouverte à {{entry}} · prix actuel {{current}}",

@@ -187,6 +187,13 @@ describe('handlePendingFill', () => {
         }),
       }),
     });
+    mockDbUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
 
     const ctx = createMockCtx();
     const pending = createMockPending({ side: 'LONG' });

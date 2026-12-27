@@ -14,6 +14,7 @@ import type { User, Wallet } from '../../db/schema';
 import { recordExitOrder } from '../../services/trading/exit-order-record';
 import { generateEntityId } from '../../utils/id';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
+import type { TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import {
   createAuthenticatedUser,
@@ -247,5 +248,84 @@ describe('wallet.delete', () => {
       kept: { wallet: await walletRowOf(kept.id), rows: await rowsOf(kept.id) },
       sibling: { wallet: await walletRowOf(sibling.id), rows: await rowsOf(sibling.id) },
     }).toEqual(before);
+  });
+
+  describe('a wallet the app still trades on', () => {
+    const walletOfType = async (user: User, walletType: 'live' | 'testnet' | 'paper'): Promise<Wallet> =>
+      createTestWallet({
+        userId: user.id,
+        name: walletType,
+        walletType,
+        marketType: 'FUTURES',
+        ...(walletType === 'paper' ? {} : { apiKey: `${walletType}-key`, apiSecret: `${walletType}-secret` }),
+      });
+
+    const expectRefusedWithEverythingKept = async (caller: TestCaller, wallet: Wallet): Promise<void> => {
+      const before = { wallet: await walletRowOf(wallet.id), rows: await rowsOf(wallet.id) };
+
+      await expect(caller.wallet.delete({ id: wallet.id })).rejects.toMatchObject({
+        code: 'PRECONDITION_FAILED',
+      });
+
+      expect(before.wallet).toHaveLength(1);
+      expect({ wallet: await walletRowOf(wallet.id), rows: await rowsOf(wallet.id) }).toEqual(before);
+    };
+
+    it.each(['open', 'pending'] as const)('refuses to delete a live wallet that has a trade %s and keeps every row', async (status) => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await walletOfType(user, 'live');
+      await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status });
+
+      await expectRefusedWithEverythingKept(createAuthenticatedCaller(user, session), wallet);
+    });
+
+    it.each(['NEW', 'PARTIALLY_FILLED'] as const)('refuses to delete a live wallet whose only activity is an order resting as %s', async (status) => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await walletOfType(user, 'live');
+      await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: newOrderId(), type: 'LIMIT', status });
+
+      await expectRefusedWithEverythingKept(createAuthenticatedCaller(user, session), wallet);
+    });
+
+    it('deletes a live wallet whose trades are closed or cancelled and whose orders are settled', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await walletOfType(user, 'live');
+      await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'closed' });
+      await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'cancelled' });
+      for (const status of ['FILLED', 'CANCELED', 'EXPIRED', 'REJECTED']) {
+        await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: newOrderId(), status });
+      }
+
+      const result = await createAuthenticatedCaller(user, session).wallet.delete({ id: wallet.id });
+
+      expect(result).toEqual({ success: true });
+      expect(await walletRowOf(wallet.id)).toHaveLength(0);
+    });
+
+    it.each(['paper', 'testnet'] as const)('deletes a %s wallet that has an open trade and a resting order', async (walletType) => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await walletOfType(user, walletType);
+      await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'open' });
+      await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: newOrderId(), type: 'LIMIT', status: 'NEW' });
+
+      const result = await createAuthenticatedCaller(user, session).wallet.delete({ id: wallet.id });
+
+      expect(result).toEqual({ success: true });
+      expect(await walletRowOf(wallet.id)).toHaveLength(0);
+      expect(rowCountsOf(await rowsOf(wallet.id))).toEqual(NO_ROWS);
+    });
+
+    it('answers not found for a live wallet of another user, with or without open trades', async () => {
+      const { user: owner } = await createAuthenticatedUser({ email: 'owner@test.com' });
+      const { user: stranger, session: strangerSession } = await createAuthenticatedUser({ email: 'stranger@test.com' });
+      const wallet = await walletOfType(owner, 'live');
+      await createTestTradeExecution({ userId: owner.id, walletId: wallet.id, status: 'open' });
+
+      await expect(createAuthenticatedCaller(stranger, strangerSession).wallet.delete({ id: wallet.id })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+
+      expect(await walletRowOf(wallet.id)).toHaveLength(1);
+    });
   });
 });

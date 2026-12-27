@@ -11,7 +11,7 @@ export const useKlineSubscription = (
   useEffect(() => {
     if (!symbol || !interval) return;
     return socketBus.subscribeRoom({
-      dedupKey: ROOMS.klines(symbol, interval),
+      dedupKey: ROOMS.klines(symbol, interval, marketType),
       subscribe: () => socketBus.emit(CLIENT_TO_SERVER_EVENTS.subscribeKlines, { symbol, interval, marketType }),
       unsubscribe: () => socketBus.emit(CLIENT_TO_SERVER_EVENTS.unsubscribeKlines, { symbol, interval, marketType }),
     });
