@@ -1,4 +1,4 @@
-import type { PositionSide } from '@marketmind/types';
+import type { PositionSide, StreamReconnectedPayload } from '@marketmind/types';
 import type { USDMClient} from 'binance';
 import { WebsocketClient } from 'binance';
 import type { WsKey } from 'binance/lib/util/websockets/websocket-util';
@@ -38,6 +38,7 @@ interface WalletHealthState {
   lastReconnectAt: number;
   healthStatus: 'healthy' | 'degraded';
   listenKeyExpired: boolean;
+  connectionLostAt: number | null;
 }
 
 const RESIZES_PROTECTION: Record<ProtectionResize, (quantityChanged: boolean) => boolean> = {
@@ -60,6 +61,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }> = new Map();
   private walletsBeingSubscribed = new Set<string>();
   private releasedClients = new WeakSet<WebsocketClient>();
+  private restCallsOfClient = new WeakMap<WebsocketClient, AbortController>();
   private isRunning = false;
   private walletSubscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
@@ -67,8 +69,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private pyramidQueues = new Map<string, Array<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>>();
   private pyramidActive = new Set<string>();
   private protectionResizeScheduler = createProtectionResizeScheduler(
-    (executionId, walletId, symbol, legPrices) =>
-      this.withPyramidLock(walletId, symbol, () => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices)),
+    (executionId, walletId, symbol, legPrices, legs) =>
+      this.withPyramidLock(walletId, symbol, () => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs)),
   );
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
@@ -391,13 +393,19 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     }
   }
 
-  private endStreamSilence(walletId: string): number | undefined {
+  private endStreamSilence(walletId: string): void {
     const health = this.walletHealth.get(walletId);
-    if (!health) return undefined;
-    const silenceMs = Date.now() - health.lastMessageAt;
+    if (!health) return;
     health.lastMessageAt = Date.now();
     health.healthStatus = 'healthy';
-    return silenceMs;
+  }
+
+  private endConnectionLoss(walletId: string): StreamReconnectedPayload['down'] {
+    const health = this.walletHealth.get(walletId);
+    const from = health?.connectionLostAt ?? null;
+    if (!health || from === null) return undefined;
+    health.connectionLostAt = null;
+    return { from, to: Date.now() };
   }
 
   private markListenKeyExpired(walletId: string): void {
@@ -430,7 +438,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       wsService?.emitStreamReconnected(walletId, {
         source: 'user',
         reason: 'recovered_message',
-        silenceMs,
       });
     }
   }
@@ -502,10 +509,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       const apiKey = decryptApiKey(wallet.apiKeyEncrypted);
       const apiSecret = decryptApiKey(wallet.apiSecretEncrypted);
 
+      const restCalls = new AbortController();
       const wsClient = new WebsocketClient(
-        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet' },
+        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet', requestOptions: { signal: restCalls.signal } },
         silentWsLogger
       );
+      this.restCallsOfClient.set(wsClient, restCalls);
 
       const whileInUse = <StreamEvent>(listener: (event: StreamEvent) => void) => (event: StreamEvent): void => {
         if (this.releasedClients.has(wsClient)) {
@@ -539,6 +548,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         if (health) {
           health.healthStatus = 'degraded';
           health.lastReconnectAt = Date.now();
+          health.connectionLostAt ??= Date.now();
         }
         logger.warn({ walletId: wallet.id }, '[FuturesUserStream] SDK reconnecting');
       }));
@@ -552,8 +562,9 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }));
 
       wsClient.on('reconnected', whileInUse(() => {
-        const silenceMs = this.endStreamSilence(wallet.id);
         const reason = this.takeReconnectReason(wallet.id);
+        this.endStreamSilence(wallet.id);
+        const down = this.endConnectionLoss(wallet.id);
         logger.info({ walletId: wallet.id }, '[FuturesUserStream] Reconnected - triggering full sync');
 
         void (async () => {
@@ -632,7 +643,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
           getWebSocketService()?.emitStreamReconnected(wallet.id, {
             source: 'user',
             reason,
-            ...(silenceMs === undefined ? {} : { silenceMs }),
+            ...(down ? { down } : {}),
           });
         })();
       }));
@@ -656,6 +667,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         lastReconnectAt: 0,
         healthStatus: 'healthy',
         listenKeyExpired: false,
+        connectionLostAt: null,
       });
 
       logger.warn({ walletId: wallet.id, walletType }, '[FuturesUserStream] Subscribed successfully');
@@ -695,6 +707,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private releaseClient(wsClient: WebsocketClient): void {
     this.releasedClients.add(wsClient);
     wsClient.closeAll(true);
+    this.restCallsOfClient.get(wsClient)?.abort();
   }
 
   private async closeStreamIfWalletWasDeleted(walletId: string): Promise<void> {

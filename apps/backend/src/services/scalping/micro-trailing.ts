@@ -128,6 +128,8 @@ export const checkMicroTrailing = async (
       marketType: 'FUTURES',
       currentAlgoId: execution.stopLossAlgoId,
       currentOrderId: execution.stopLossOrderId,
+      currentTriggerPrice: execution.stopLoss,
+      executionId,
     });
 
     await db.update(tradeExecutions)

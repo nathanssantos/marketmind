@@ -227,6 +227,12 @@ const letTheStreamOpenTheFirstPart = async (wallet: TestWallet): Promise<void> =
     .where(eq(tradeExecutions.id, openPart.id));
 };
 
+const letTheOrderSettleWithItsEntryStillPending = async (): Promise<void> => {
+  const database = getTestDatabase();
+  await database.update(orders).set({ status: 'FILLED' }).where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
+  await database.update(tradeExecutions).set({ createdAt: new Date(Date.now() - ONE_HOUR_MS) }).where(eq(tradeExecutions.status, 'pending'));
+};
+
 const readOrderStatus = async (): Promise<string> => {
   const [order] = await getTestDatabase().select().from(orders).where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
   if (!order) throw new Error('Entry order row not found');
@@ -544,6 +550,42 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
         parseFloat(PARTLY_FILLED_QUANTITY),
         parseFloat(missingPart),
       ]);
+    });
+
+    it('gets only the rest when the order is already stored as filled and its entry is still pending', async () => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      await letTheOrderSettleWithItsEntryStillPending();
+      connectUserStream(wallet.id);
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.executions.map(({ status, quantity }) => [status, quantity])).toEqual([['open', parseFloat(QUANTITY)]]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(QUANTITY));
+    });
+
+    it.each([
+      ['no quantity', null],
+      ['a quantity that is not a number', 'unknown'],
+    ])('opens nothing more and stays pending when the order is stored with %s', async (_stored, origQty) => {
+      const wallet = await createLiveFuturesWallet();
+      await letTheStreamOpenTheFirstPart(wallet);
+      await getTestDatabase().update(orders).set({ origQty }).where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      const summary = await describeWallet(wallet);
+      expect(summary.orderStatus).toBe('NEW');
+      expect(summary.executions.map(({ status, quantity }) => [status, quantity])).toEqual([
+        ['open', parseFloat(PARTLY_FILLED_QUANTITY)],
+        ['pending', parseFloat(QUANTITY_LEFT_BY_THE_FIRST_PART)],
+      ]);
+      expect(summary.stopsOnExchange).toEqual(oneStopFor(PARTLY_FILLED_QUANTITY));
     });
 
     it.each(['CANCELED', 'EXPIRED'])('gets the later part the stream missed when the rest ended %s', async (finalStatus) => {

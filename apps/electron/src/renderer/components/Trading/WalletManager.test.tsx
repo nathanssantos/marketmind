@@ -60,6 +60,11 @@ const refusedBecauseStillTrading = (): TRPCClientError<never> =>
     error: { message: BACKEND_REFUSAL_TEXT, code: -32012, data: { code: 'PRECONDITION_FAILED', httpStatus: 412 } },
   });
 
+const refusedBecauseOfTheKey = (): TRPCClientError<never> =>
+  TRPCClientError.from({
+    error: { message: 'Binance refused the API key', code: -32012, data: { code: 'PRECONDITION_FAILED', httpStatus: 412, refusal: 'EXCHANGE_KEY_REFUSED' } },
+  });
+
 const walletHook = (overrides: Record<string, unknown> = {}) => ({
   wallets: [LIVE_WALLET],
   isLoading: false,
@@ -223,7 +228,7 @@ describe('WalletManager', () => {
 
       await waitFor(() => expect(dialog).not.toBeVisible());
       expect(deleteWallet).toHaveBeenCalledTimes(1);
-      expect(deleteWallet).toHaveBeenCalledWith('wallet-1');
+      expect(deleteWallet).toHaveBeenCalledWith({ id: 'wallet-1', leaveExchangePositionsOpen: false });
     });
 
     it('deletes once when the confirmation is clicked twice before the deletion settles', async () => {
@@ -277,6 +282,87 @@ describe('WalletManager', () => {
       expect(screen.queryByText(BACKEND_REFUSAL_TEXT)).not.toBeInTheDocument();
       await waitFor(() => expect(dialog).not.toBeVisible());
       expect(screen.getByText('Main live')).toBeInTheDocument();
+    });
+
+    describe('when Binance refuses the key of a wallet with open activity', () => {
+      const askToDelete = async (deleteWallet: ReturnType<typeof vi.fn>) => {
+        const user = userEvent.setup({ delay: null });
+        renderWalletScreen({ deleteWallet });
+        await chooseDeleteInTheWalletMenu(user);
+        const dialog = await deletionDialog();
+        const confirm = within(dialog).getByRole('button', { name: 'trading.wallets.delete' });
+        await user.click(confirm);
+        await within(dialog).findByText('trading.dialogs.deleteWallet.exchangeKeyRefused');
+        return { user, dialog, confirm };
+      };
+
+      it('keeps the dialog open with the warning in place of the description', async () => {
+        const deleteWallet = vi.fn().mockRejectedValue(refusedBecauseOfTheKey());
+
+        const { dialog, confirm } = await askToDelete(deleteWallet);
+
+        expect(dialog).toBeVisible();
+        expect(within(dialog).queryByText('trading.dialogs.deleteWallet.description')).not.toBeInTheDocument();
+        expect(confirm).toBeEnabled();
+        expect(shownToasts()).toHaveLength(0);
+        expect(deleteWallet.mock.calls).toEqual([[{ id: 'wallet-1', leaveExchangePositionsOpen: false }]]);
+      });
+
+      it('deletes when the warning is confirmed', async () => {
+        const deleteWallet = vi.fn().mockRejectedValueOnce(refusedBecauseOfTheKey()).mockResolvedValue({ success: true });
+        const { user, dialog, confirm } = await askToDelete(deleteWallet);
+
+        await user.click(confirm);
+
+        await waitFor(() => expect(dialog).not.toBeVisible());
+        expect(deleteWallet).toHaveBeenCalledTimes(2);
+        expect(deleteWallet).toHaveBeenLastCalledWith({ id: 'wallet-1', leaveExchangePositionsOpen: true });
+        expect(shownToasts()).toHaveLength(0);
+      });
+
+      it('does not confirm the warning with the Enter key still held from the first confirmation', async () => {
+        const user = userEvent.setup({ delay: null });
+        const deleteWallet = vi.fn().mockRejectedValue(refusedBecauseOfTheKey());
+        renderWalletScreen({ deleteWallet });
+        await chooseDeleteInTheWalletMenu(user);
+        const dialog = await deletionDialog();
+
+        fireEvent.keyDown(dialog, { key: 'Enter' });
+        await within(dialog).findByText('trading.dialogs.deleteWallet.exchangeKeyRefused');
+        const wasHeldKeySwallowed = !fireEvent.keyDown(dialog, { key: 'Enter', repeat: true });
+
+        expect(wasHeldKeySwallowed).toBe(true);
+        expect(deleteWallet).toHaveBeenCalledTimes(1);
+
+        fireEvent.keyDown(dialog, { key: 'Enter' });
+
+        expect(deleteWallet).toHaveBeenCalledTimes(2);
+        expect(deleteWallet).toHaveBeenLastCalledWith({ id: 'wallet-1', leaveExchangePositionsOpen: true });
+      });
+
+      it('says the wallet still trades when the key works again by the second confirmation', async () => {
+        const deleteWallet = vi.fn().mockRejectedValueOnce(refusedBecauseOfTheKey()).mockRejectedValue(refusedBecauseStillTrading());
+        const { user, dialog, confirm } = await askToDelete(deleteWallet);
+
+        await user.click(confirm);
+
+        await expectSingleToast('trading.wallets.deleteRefusedTitle', 'trading.wallets.deleteRefusedDescription');
+        await waitFor(() => expect(dialog).not.toBeVisible());
+      });
+
+      it('starts again without the warning after it is cancelled', async () => {
+        const deleteWallet = vi.fn().mockRejectedValue(refusedBecauseOfTheKey());
+        const { user, dialog } = await askToDelete(deleteWallet);
+        await user.click(within(dialog).getByRole('button', { name: 'common.cancel' }));
+        await waitFor(() => expect(dialog).not.toBeVisible());
+
+        await chooseDeleteInTheWalletMenu(user);
+
+        const reopened = await deletionDialog();
+        expect(within(reopened).getByText('trading.dialogs.deleteWallet.description')).toBeInTheDocument();
+        await user.click(within(reopened).getByRole('button', { name: 'trading.wallets.delete' }));
+        expect(deleteWallet).toHaveBeenLastCalledWith({ id: 'wallet-1', leaveExchangePositionsOpen: false });
+      });
     });
 
     it('shows the reason the backend gave when the deletion fails for another cause', async () => {

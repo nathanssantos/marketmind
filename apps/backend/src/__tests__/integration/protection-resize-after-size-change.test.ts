@@ -5,7 +5,7 @@ import { tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrderParams } from '../../exchange';
 import { createAndExecuteTrade } from '../../services/auto-trading/execution/trade-record-manager';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import type { UserStreamContext } from '../../services/user-stream/types';
 import type { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
@@ -32,6 +32,13 @@ const ADD_TARGET_AS_SENT = '124.568';
 
 type ProtectionType = Extract<FuturesAlgoOrderParams['type'], 'STOP_MARKET' | 'TAKE_PROFIT_MARKET'>;
 type TestWallet = Awaited<ReturnType<typeof createTestWallet>>;
+
+const { socket } = vi.hoisted(() => ({ socket: { service: null as { emitNotification: ReturnType<typeof vi.fn> } | null } }));
+
+vi.mock('../../services/websocket', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/websocket')>()),
+  getWebSocketService: () => socket.service,
+}));
 
 const exchange = createFakeFuturesExchange();
 const spot = createFakeSpotExchange();
@@ -221,6 +228,7 @@ describe('resizing the stop and the target after the position size changes', () 
     await cleanupTables();
     exchange.reset();
     spot.reset();
+    socket.service = null;
   });
 
   describe('after a manual add is merged into the position', () => {
@@ -317,7 +325,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const outcome = await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL, { stopLoss: ADD_STOP, takeProfit: ADD_TARGET });
 
       const stored = await readExecution(position.execution.id);
-      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED' });
+      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] });
       expect(exchange.acceptedSubmissions('STOP_MARKET')).toHaveLength(1);
       expect(exchange.acceptedSubmissions('TAKE_PROFIT_MARKET')).toHaveLength(1);
       expect(openOrders('STOP_MARKET').map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_ADD, ADD_STOP_AS_SENT]]);
@@ -337,7 +345,7 @@ describe('resizing the stop and the target after the position size changes', () 
 
       const stops = openOrders('STOP_MARKET');
       const stored = await readExecution(execution.id);
-      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'NOT_REQUESTED' });
+      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'NOT_REQUESTED', refusals: [] });
       expect(stops.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_ADD, ADD_STOP_AS_SENT]]);
       expect(stored.stopLossAlgoId).toBe(stops[0]?.algoId);
       expect(stored.stopLossIsAlgo).toBe(true);
@@ -353,11 +361,66 @@ describe('resizing the stop and the target after the position size changes', () 
       const outcome = await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL, { stopLoss: ADD_STOP, takeProfit: ADD_TARGET });
 
       const stored = await readExecution(position.execution.id);
-      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'PLACED' });
+      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'PLACED', refusals: [{ symbol: SYMBOL, leg: 'STOP_LOSS', covered: SIZE_BEFORE_ADD, quantity: position.execution.quantity, reason: EXCHANGE_REJECTION }] });
       expect(openOrders('STOP_MARKET')).toEqual([{ algoId: position.linkedStop?.algoId, quantity: SIZE_BEFORE_ADD, triggerPrice: String(STOP) }]);
       expect(parseFloat(stored.stopLoss ?? '0')).toBe(STOP);
       expect(stored.stopLossAlgoId).toBe(position.linkedStop?.algoId);
       expect(parseFloat(stored.takeProfit ?? '0')).toBe(parseFloat(ADD_TARGET_AS_SENT));
+    });
+
+    it('announces the old order of each leg that cannot be cancelled', async () => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      const emitNotification = vi.fn();
+      socket.service = { emitNotification };
+      exchange.rejectCancels(new Error('Network timeout'));
+
+      await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL);
+
+      expect(emitNotification.mock.calls.map(([walletId, { message }]) => [walletId, message])).toEqual([
+        [position.wallet.id, expect.stringContaining(`the new stop loss is in place, but the old order at ${STOP} (id ${position.linkedStop?.algoId})`)],
+        [position.wallet.id, expect.stringContaining(`the new take profit is in place, but the old order at ${TARGET} (id ${position.linkedTarget?.algoId})`)],
+      ]);
+    });
+
+    it.each([
+      ['STOP_LOSS', 'STOP_MARKET', 'TAKE_PROFIT_MARKET'],
+      ['TAKE_PROFIT', 'TAKE_PROFIT_MARKET', 'STOP_MARKET'],
+    ] as const)('replaces only the %s order when only that leg is sent again', async (leg, replacedType, keptType) => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      const keptOrders = openOrders(keptType);
+
+      await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL, {}, [leg]);
+
+      const stored = await readExecution(position.execution.id);
+      const [replaced, ...others] = openOrders(replacedType);
+      expect(others).toEqual([]);
+      expect(replaced?.quantity).toBe(SIZE_AFTER_ADD);
+      expect(openOrders(keptType)).toEqual(keptOrders);
+      expect([stored.stopLossAlgoId, stored.takeProfitAlgoId].sort()).toEqual([replaced?.algoId, keptOrders[0]?.algoId].sort());
+    });
+
+    it('announces the refusal of the exchange and keeps the order and the price of the row', async () => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      const ctx = userStreamContextFor(position.wallet);
+      const emitNotification = vi.fn();
+      socket.service = { emitNotification };
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
+      const scheduler = createProtectionResizeScheduler((executionId, walletId, symbol, legPrices, legs) => executeDebouncedSlTpUpdate(ctx, executionId, walletId, symbol, legPrices, legs));
+
+      scheduler.schedule(position.execution.id, position.wallet.id, SYMBOL, { sizeIncreased: true, legPrices: { stopLoss: ADD_STOP } });
+      await vi.waitFor(() => expect(emitNotification).toHaveBeenCalled(), { timeout: 5000 });
+      scheduler.cancelAll();
+
+      const stored = await readExecution(position.execution.id);
+      expect(emitNotification.mock.calls).toEqual([[position.wallet.id, {
+        type: 'error',
+        title: 'Stop loss not resized',
+        message: `BTCUSDT: the stop loss still covers 0.003 of the 0.005 position. The app will try again. Reason: ${EXCHANGE_REJECTION}`,
+        translation: { key: 'stopNotResized', params: { symbol: SYMBOL, covered: SIZE_BEFORE_ADD, quantity: SIZE_AFTER_ADD, reason: EXCHANGE_REJECTION } },
+      }]]);
+      expect(openOrders('STOP_MARKET').map(({ algoId }) => algoId)).toEqual([position.linkedStop?.algoId]);
+      expect(parseFloat(stored.stopLoss ?? '0')).toBe(STOP);
+      expect(openOrders('TAKE_PROFIT_MARKET').map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
     });
 
     it('sends nothing and says so when the execution is no longer open', async () => {
@@ -366,8 +429,112 @@ describe('resizing the stop and the target after the position size changes', () 
 
       const outcome = await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL, { stopLoss: ADD_STOP });
 
-      expect(outcome).toEqual({ executionOpen: false, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED' });
+      expect(outcome).toEqual({ executionOpen: false, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] });
       expect(exchange.acceptedSubmissions('STOP_MARKET')).toEqual([]);
+    });
+  });
+
+  describe('when a linked order already has the wanted size and price', () => {
+    const LEGS = [
+      ['stop', 'STOP_MARKET', 'TAKE_PROFIT_MARKET'],
+      ['target', 'TAKE_PROFIT_MARKET', 'STOP_MARKET'],
+    ] as const;
+    const submissions = () => [exchange.acceptedSubmissions('STOP_MARKET').length, exchange.acceptedSubmissions('TAKE_PROFIT_MARKET').length];
+    const linkedOrderIds = async (id: string) => {
+      const { stopLossAlgoId, takeProfitAlgoId } = await readExecution(id);
+      return { STOP_MARKET: stopLossAlgoId, TAKE_PROFIT_MARKET: takeProfitAlgoId };
+    };
+    const updateRow = (id: string, values: Partial<typeof tradeExecutions.$inferInsert>) =>
+      getTestDatabase().update(tradeExecutions).set(values).where(eq(tradeExecutions.id, id));
+    const linkOrderOfWantedSize = async (id: string, type: ProtectionType) => {
+      const order = placeOnExchange(type, type === 'STOP_MARKET' ? STOP : TARGET, SIZE_AFTER_ADD);
+      await updateRow(id, type === 'STOP_MARKET' ? { stopLossAlgoId: order.algoId } : { takeProfitAlgoId: order.algoId });
+      return order.algoId;
+    };
+
+    it('sends nothing when both legs are as wanted', async () => {
+      const { execution, linkedStop, linkedTarget, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+
+      const outcome = await resize();
+
+      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] });
+      expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
+      expect(await linkedOrderIds(execution.id)).toEqual({ STOP_MARKET: linkedStop?.algoId, TAKE_PROFIT_MARKET: linkedTarget?.algoId });
+    });
+
+    it.each(LEGS)('leaves the %s alone and replaces only the other leg', async (_leg, keptType, replacedType) => {
+      const { execution, resize } = await resizeAfterManualAdd();
+      const keptId = await linkOrderOfWantedSize(execution.id, keptType);
+
+      await resize();
+
+      expect(exchange.acceptedSubmissions(keptType)).toEqual([]);
+      expect(openOrders(keptType).map(({ algoId }) => algoId)).toContain(keptId);
+      expect(openOrders(replacedType).map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
+      const linked = await linkedOrderIds(execution.id);
+      expect([linked[keptType], linked[replacedType]]).toEqual([keptId, openOrders(replacedType)[0]?.algoId]);
+    });
+
+    it('takes a size and a price between two steps as the ones the exchange has', async () => {
+      const { execution, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      await updateRow(execution.id, { quantity: '0.0030004', stopLoss: '95.0004', takeProfit: '119.9996' });
+
+      await resize();
+
+      expect(submissions()).toEqual([0, 0]);
+    });
+
+    it('replaces a leg whose size is right and whose price is not', async () => {
+      const { execution, wallet } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+
+      await executeDebouncedSlTpUpdate(userStreamContextFor(wallet), execution.id, wallet.id, SYMBOL, { stopLoss: ADD_STOP });
+
+      expect(submissions()).toEqual([1, 0]);
+      expect(openOrders('STOP_MARKET').map(({ triggerPrice }) => triggerPrice)).toEqual([ADD_STOP_AS_SENT]);
+    });
+
+    it('replaces both legs when the open orders cannot be read', async () => {
+      const { resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      vi.spyOn(exchange.client, 'getOpenAlgoOrders').mockRejectedValueOnce(new Error('Network timeout'));
+
+      await resize();
+
+      expect(submissions()).toEqual([1, 1]);
+      expect([openOrders('STOP_MARKET'), openOrders('TAKE_PROFIT_MARKET')].map((orders) => orders.length)).toEqual([1, 1]);
+    });
+
+    it('does not take the equal stop of another entry for the one the row lost', async () => {
+      const { execution, linkedStop, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      const stopOfAnotherEntry = placeOnExchange('STOP_MARKET', STOP, SIZE_BEFORE_ADD);
+      await exchange.client.cancelAlgoOrder(linkedStop?.algoId ?? '');
+
+      await resize();
+
+      const stopIds = openOrders('STOP_MARKET').map(({ algoId }) => algoId);
+      expect(submissions()).toEqual([1, 0]);
+      expect(stopIds).toHaveLength(2);
+      expect(stopIds).toContain(stopOfAnotherEntry.algoId);
+      expect((await linkedOrderIds(execution.id)).STOP_MARKET).not.toBe(stopOfAnotherEntry.algoId);
+    });
+
+    it('replaces a leg that also holds a regular order', async () => {
+      const { execution, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      await updateRow(execution.id, { stopLossOrderId: exchange.placeRegularOrder() });
+
+      await resize();
+
+      expect(submissions()).toEqual([1, 0]);
+    });
+
+    it('places no stop for a position that has none', async () => {
+      const { execution, linkedStop, resize } = await resizeAfterManualAdd();
+      await exchange.client.cancelAlgoOrder(linkedStop?.algoId ?? '');
+      await updateRow(execution.id, { stopLoss: null, stopLossAlgoId: null });
+
+      await resize();
+
+      expect(submissions()).toEqual([0, 1]);
+      expect(openOrders('STOP_MARKET')).toEqual([]);
     });
   });
 

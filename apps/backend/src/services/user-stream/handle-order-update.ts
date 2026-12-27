@@ -10,6 +10,7 @@ import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
+import { trackFill } from './fill-reports';
 import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
 
 const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
@@ -20,6 +21,7 @@ export async function handleOrderUpdate(
   event: FuturesOrderUpdate
 ): Promise<void> {
   const handlerStartedAt = Date.now();
+  const trackedFill = event.o.x === 'TRADE' ? trackFill(walletId, event) : undefined;
   try {
     const {
       o: {
@@ -321,7 +323,13 @@ export async function handleOrderUpdate(
         }
       }
 
-      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation);
+      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation, {
+        trackedFill,
+        fromOwnProtectionOrder: !!executionByOrderId || !!isAlgoTriggerFill,
+        lastFilledQuantity: parseFloat(event.o.l),
+        commissionAsset,
+        otherEntriesOnSide: openExecutions.filter((e) => e.id !== execution.id && e.side === execution.side),
+      });
     }
     logHandlerAction({
       handler: 'order-update',

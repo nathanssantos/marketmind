@@ -230,7 +230,7 @@ describe('handleUntrackedReduceFill', () => {
     expect(ctx.cancelPendingEntryOrders).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1');
   });
 
-  it('tells the delayed cleanup how much the reduce order filled', async () => {
+  it('gives the delayed cleanup no quantity to sell', async () => {
     const oppositeExec = createMockExecution();
     mockDbSelect.mockReturnValue({
       from: vi.fn().mockReturnValue({
@@ -250,7 +250,7 @@ describe('handleUntrackedReduceFill', () => {
     );
     await vi.runOnlyPendingTimersAsync();
 
-    expect(ctx.closeResidualPosition).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1', { exitFilledQuantity: 0.07 });
+    expect(ctx.closeResidualPosition).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', 'exec-1');
   });
 
   it('should correctly determine reduce direction from order side', async () => {

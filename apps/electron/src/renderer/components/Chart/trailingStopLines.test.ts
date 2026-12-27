@@ -19,6 +19,8 @@ const symbolOwnConfig: SymbolTrailingConfig = {
   trailingActivationPercentShort: null,
   trailingActivationModeLong: null,
   trailingActivationModeShort: null,
+  trailingActivationPriceLong: null,
+  trailingActivationPriceShort: null,
   manualTrailingActivatedLong: false,
   manualTrailingActivatedShort: false,
 };
@@ -128,6 +130,15 @@ describe('resolveTrailingStopLines', () => {
     it('draws the line of a SHORT at the entry times the symbol ratio', () => {
       expect(resolveTrailingStopLines({ executions: [shortOpenedByHand], symbolConfig: manualShort, walletConfig })).toEqual([
         { side: 'SHORT', entryPrice: 100, activationPrice: 75 },
+      ]);
+    });
+
+    it('draws one line at the clicked price for two entries opened at different prices', () => {
+      const symbolConfig = { ...manualLong, trailingActivationPriceLong: '118.5' };
+      const executions = [longOpenedByHand, { ...longOpenedByHand, id: 'long-2', entryPrice: '110' }];
+
+      expect(resolveTrailingStopLines({ executions, symbolConfig, walletConfig })).toEqual([
+        { side: 'LONG', entryPrice: 100, activationPrice: 118.5 },
       ]);
     });
 

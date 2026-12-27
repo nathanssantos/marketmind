@@ -427,6 +427,8 @@ export class OpportunityCostManagerService {
         marketType: 'FUTURES',
         currentAlgoId: execution.stopLossAlgoId,
         currentOrderId: execution.stopLossOrderId,
+        currentTriggerPrice: execution.stopLoss,
+        executionId: execution.id,
       });
       this.executionsAlertedForRefusedStop.delete(execution.id);
       return movedStop;

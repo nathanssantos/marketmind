@@ -737,15 +737,11 @@
         "maxHoldingPeriod": "Maximum Holding Period",
         "bars": "bars",
         "staleThreshold": "Stale Price Threshold",
-        "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
         "chooseAction": "Choose an action",
         "alertOnly": "Alert Only",
-        "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",
-        "tightenStopDescription": "Progressively tighten stop loss.",
         "autoClose": "Auto Close",
-        "autoCloseDescription": "Automatically close stale trades.",
         "timeBasedTightening": {
           "title": "Time-Based Stop Tightening",
           "description": "Progressively tighten stops as trade ages (when in profit)."
@@ -1440,7 +1436,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
+        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
       },
       "chartClose": {
         "title": "Close position?",
@@ -1925,16 +1922,6 @@
       "maxRiskPerStop": {
         "title": "Max Risk Per Stop",
         "description": "Filters trades where the potential stop loss exceeds this % of the portfolio"
-      },
-      "marginTopUp": {
-        "title": "Margin Top-Up",
-        "description": "Auto-add margin to prevent liquidation",
-        "threshold": "Trigger Threshold",
-        "thresholdDescription": "Margin ratio at which top-up is triggered",
-        "amount": "Top-Up Amount",
-        "amountDescription": "Percentage of position margin to add per top-up",
-        "maxCount": "Max Top-Ups Per Position",
-        "maxCountDescription": "Maximum number of margin top-ups allowed per position"
       },
       "autoCancelOrphans": {
         "title": "Auto-Cancel Orphan Orders",
@@ -2979,6 +2966,7 @@
     "addPanel": "Add panel",
     "alreadyOnGrid": "Already on grid",
     "editLayout": "Edit layout",
+    "deletePanel": "Delete panel",
     "organize": "Organize grid",
     "organizeCompact": "Compact",
     "organizeColumns": "By columns",
@@ -3095,6 +3083,14 @@
       "title": "Take profit not resized",
       "message": "{{symbol}}: the take profit could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
     },
+    "stopResizeGivenUp": {
+      "title": "Stop loss still not resized",
+      "message": "{{symbol}}: the stop loss could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take profit still not resized",
+      "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop not moved",
       "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
@@ -3110,6 +3106,16 @@
     "targetNoLongerOnExchange": {
       "title": "Take profit no longer on the exchange",
       "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Connection to Binance restored",
+      "message": "The connection to Binance dropped for {{seconds}} seconds. The data has been updated."
+    },
+    "sessionRenewed": {
+      "title": "Binance session renewed",
+      "message": "The Binance session expired and was renewed. The data has been updated."
     }
   }
 }

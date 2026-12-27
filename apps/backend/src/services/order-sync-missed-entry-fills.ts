@@ -2,8 +2,8 @@ import type { PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { orders, tradeExecutions, type TradeExecution } from '../db/schema';
-import { getBinanceTimeOffset } from './binance-time-sync';
 import { logger, serializeError } from './logger';
+import { isFillLeftToTheStream } from './order-sync-stream-grace';
 
 export type EntryOpening = 'OPENED' | 'NOTHING_TO_OPEN' | 'LEFT_PENDING';
 
@@ -11,17 +11,16 @@ export interface FilledEntryOrder {
   walletId: string;
   symbol: string;
   orderId: string;
-  orderQuantity: string | null;
   executedQty: string;
   avgPrice: string;
   lastChangedAt: number;
   exchangePositionAmount: number;
 }
 
-const FILL_LEFT_TO_THE_STREAM_MS = 15_000;
 const COMMISSION_NOT_REPORTED = '0';
 const COMMISSION_ASSET_NOT_REPORTED = '';
 const ENTRY_NOT_OPENED_LOG = '[OrderSync] Filled entry order could not be opened — order and execution left untouched';
+const ORDERED_QUANTITY_UNKNOWN_LOG = '[OrderSync] Filled entry order has no stored quantity, so what is already open is unknown — order and execution left untouched';
 const ADD_WITHOUT_POSITION_LOG = '[OrderSync] Filled add not replayed without its position on the exchange — order and execution left untouched';
 
 const pendingAddsAlreadyReported = new Set<string>();
@@ -39,6 +38,16 @@ const readPendingExecutionOfEntryOrder = async (walletId: string, orderId: strin
     )
     .limit(1);
   return execution;
+};
+
+const readOrderedQuantity = async (walletId: string, orderId: string): Promise<number | null> => {
+  const [order] = await db
+    .select({ quantity: orders.origQty })
+    .from(orders)
+    .where(and(eq(orders.walletId, walletId), eq(orders.orderId, orderId)))
+    .limit(1);
+  const quantity = parseFloat(order?.quantity ?? '');
+  return quantity > 0 ? quantity : null;
 };
 
 const readQuantityOnOpenRows = async ({ walletId, symbol, side }: {
@@ -75,7 +84,7 @@ const reportWaitingAddOnce = async (pendingExecutionId: string, entry: Pick<Fill
 };
 
 export const openPendingEntryOfFilledOrder = async (filledOrder: FilledEntryOrder): Promise<EntryOpening> => {
-  const { walletId, symbol, orderId, orderQuantity, executedQty, avgPrice, lastChangedAt, exchangePositionAmount } = filledOrder;
+  const { walletId, symbol, orderId, executedQty, avgPrice, lastChangedAt, exchangePositionAmount } = filledOrder;
   const entry = { walletId, orderId, symbol };
   const executedQuantity = parseFloat(executedQty);
 
@@ -89,16 +98,21 @@ export const openPendingEntryOfFilledOrder = async (filledOrder: FilledEntryOrde
       import('./user-stream/entry-order-rows'),
     ]);
 
+    const orderQuantity = await readOrderedQuantity(walletId, orderId);
+    if (orderQuantity === null) {
+      logger.warn(entry, ORDERED_QUANTITY_UNKNOWN_LOG);
+      return 'LEFT_PENDING';
+    }
+
     const restingQuantity = parseFloat(pendingExecution.quantity);
     const quantityToOpen = quantityNotOpenedYet({
-      orderQuantity: orderQuantity === null ? restingQuantity : parseFloat(orderQuantity),
+      orderQuantity,
       executedQuantity,
       restingQuantity,
     });
     if (quantityToOpen === 0) return 'NOTHING_TO_OPEN';
 
-    const exchangeTime = Date.now() + getBinanceTimeOffset();
-    if (exchangeTime - lastChangedAt < FILL_LEFT_TO_THE_STREAM_MS) return 'LEFT_PENDING';
+    if (isFillLeftToTheStream(lastChangedAt)) return 'LEFT_PENDING';
 
     const quantityOnOpenRows = await readQuantityOnOpenRows({ walletId, symbol, side: pendingExecution.side });
     const quantityOnExchange = pendingExecution.side === 'LONG' ? exchangePositionAmount : -exchangePositionAmount;

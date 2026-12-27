@@ -144,6 +144,7 @@ vi.mock('../../services/logger', () => ({
 }));
 
 import { OrderSyncService } from '../../services/order-sync';
+import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
 import type { FuturesAlgoOrder } from '../../exchange/futures-client';
 
 interface TestWallet {
@@ -218,9 +219,13 @@ const createTestExecution = (overrides: Partial<TestExecution> = {}): TestExecut
   ...overrides,
 });
 
+const clientThatReportsCancelledAlgoOrders = {
+  getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
+};
+
 const createAlgoOrder = (overrides: Partial<FuturesAlgoOrder> = {}): FuturesAlgoOrder => ({
   algoId: '100',
-  clientAlgoId: 'client-100',
+  clientAlgoId: generateFuturesClientOrderId(),
   symbol: 'BTCUSDT',
   side: 'SELL',
   positionSide: 'BOTH',
@@ -248,7 +253,7 @@ describe('OrderSyncService', () => {
     mockAutoTradingConfigData = [];
     mockOrdersData = [];
 
-    mockCreateBinanceFuturesClient.mockReturnValue({});
+    mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
     mockGetOpenAlgoOrders.mockResolvedValue([]);
     mockGetPositions.mockResolvedValue([]);
     mockGetBinanceOpenOrders.mockResolvedValue([]);
@@ -1037,7 +1042,7 @@ describe('OrderSyncService', () => {
       vi.clearAllMocks();
       mockGetOpenAlgoOrders.mockResolvedValue([orphanOrder]);
       mockGetPositions.mockResolvedValue([]);
-      mockCreateBinanceFuturesClient.mockReturnValue({});
+      mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
 
@@ -1063,7 +1068,7 @@ describe('OrderSyncService', () => {
       vi.clearAllMocks();
       mockGetOpenAlgoOrders.mockResolvedValue([]);
       mockGetPositions.mockResolvedValue([]);
-      mockCreateBinanceFuturesClient.mockReturnValue({});
+      mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
       mockClearProtectionOrderIds.mockResolvedValue(true);
@@ -1096,7 +1101,7 @@ describe('OrderSyncService', () => {
       vi.clearAllMocks();
       mockGetOpenAlgoOrders.mockResolvedValue([orphanOrder]);
       mockGetPositions.mockResolvedValue([]);
-      mockCreateBinanceFuturesClient.mockReturnValue({});
+      mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
       mockCancelProtectionOrder.mockResolvedValue(true);
