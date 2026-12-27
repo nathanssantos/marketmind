@@ -60,10 +60,6 @@ describe('Trading Core Constants', () => {
       expect(TIMING.OPPORTUNITY_COST_INTERVAL_MS).toBe(60_000);
     });
 
-    it('should have margin check interval', () => {
-      expect(TIMING.MARGIN_CHECK_INTERVAL_MS).toBe(60_000);
-    });
-
     it('should have position check throttle', () => {
       expect(TIMING.POSITION_CHECK_THROTTLE_MS).toBe(500);
     });

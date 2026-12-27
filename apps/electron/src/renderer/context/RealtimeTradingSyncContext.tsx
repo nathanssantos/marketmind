@@ -386,10 +386,12 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     if (downMs > LONGEST_DROP_WITHOUT_NOTICE_MS || data.reason === 'listenkey_expired') {
       toaster.create({
         type: 'info',
-        title: 'Trading data refreshed',
-        description: data.reason === 'listenkey_expired'
-          ? 'Reconnected to Binance after a session timeout.'
-          : `Reconnected after ${Math.floor(downMs / MS_PER_SECOND)}s gap.`,
+        ...(data.reason === 'listenkey_expired'
+          ? { title: t('streamReconnected.sessionRenewed.title'), description: t('streamReconnected.sessionRenewed.message') }
+          : {
+              title: t('streamReconnected.connectionDropped.title'),
+              description: t('streamReconnected.connectionDropped.message', { seconds: Math.floor(downMs / MS_PER_SECOND) }),
+            }),
         duration: 5000,
       });
     }
