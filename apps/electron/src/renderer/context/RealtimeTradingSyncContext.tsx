@@ -6,7 +6,7 @@ import type {
   StreamReconnectedPayload,
   TradeNotificationPayload,
 } from '@marketmind/types';
-import { RISK_ALERT_TYPES } from '@marketmind/types';
+import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { createPlatformAdapter } from '../adapters/factory';
@@ -28,6 +28,7 @@ import { usePriceStore } from '../store/priceStore';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { downWhileAwakeMs } from '../utils/connectionDrop';
 import { noticeText } from '../utils/noticeText';
+import { addLineForPosition, removeNoticesOfPosition, showLatestForPosition } from '../utils/positionNotice';
 import { createSleepRecorder } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 
@@ -70,6 +71,13 @@ interface RealtimeTradingSyncProviderProps {
   allWalletIds?: readonly string[];
   children: ReactNode;
 }
+
+const marginCallPosition = ({ symbol, data }: RiskAlertPayload): string | undefined => {
+  const positionSide = data?.['positionSide'];
+  if (!symbol || typeof positionSide !== 'string') return undefined;
+  const sideOfAmount = Number(data?.['positionAmount']) < 0 ? 'SHORT' : 'LONG';
+  return `${symbol}:${positionSide === 'BOTH' ? sideOfAmount : positionSide}`;
+};
 
 export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }: RealtimeTradingSyncProviderProps) => {
   const recentAlertsRef = useRef<Map<string, number>>(new Map());
@@ -256,6 +264,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     // on the well-behaved path (handleExitFill / closeTradeExecution)
     // still drives the proper trio — this branch is just a safety net.
     if (payload?.id && payload.status === 'closed') {
+      removeNoticesOfPosition(payload.id);
       const toNum = (v: unknown): number | undefined =>
         typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : undefined;
       closeExecutionInCaches({
@@ -279,6 +288,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
 
   useSocketEvent('position:closed', (data: PositionClosedPayload) => {
     closeExecutionInCaches(data);
+    removeNoticesOfPosition(data.positionId);
     scheduleRef.current('positions', 'wallet', 'setupStats', 'equityCurve');
   }, !!walletId);
 
@@ -403,12 +413,17 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
         title: t('trading.order.protectionFailed'),
         message: alert.message,
       });
-      toaster.create({
-        type: 'error',
-        title,
-        description: message,
-        meta: { symbol: alert.symbol },
-      });
+      if (alert.level === RISK_ALERT_LEVELS.CRITICAL) {
+        addLineForPosition({
+          kind: 'entry-protection',
+          positionId: alert.positionId,
+          title,
+          description: message,
+          symbol: alert.symbol,
+        });
+        return;
+      }
+      toaster.create({ type: 'error', title, description: message, meta: { symbol: alert.symbol } });
       return;
     }
     if (alert.type !== 'LIQUIDATION_RISK' || alert.level !== 'critical') return;
@@ -419,17 +434,11 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     if (Date.now() - lastShown < COOLDOWN_MS) return;
     recentAlertsRef.current.set(dedupKey, Date.now());
 
-    const toastType =
-      alert.level === 'critical' || (alert.level as string) === 'danger'
-        ? 'error'
-        : alert.level === 'warning'
-          ? 'warning'
-          : 'info';
-    toaster.create({
-      type: toastType,
+    showLatestForPosition({
+      kind: 'liquidation',
+      positionId: alert.positionId ?? marginCallPosition(alert),
       title: alert.symbol ? `${alert.type.replace(/_/g, ' ')} — ${alert.symbol}` : alert.type.replace(/_/g, ' '),
       description: alert.message,
-      duration: alert.level === 'critical' ? undefined : 10000,
     });
   }, !!walletId);
 
@@ -452,7 +461,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
         title: notification.title,
         description: notification.body,
         type: toastType,
-        duration: notification.urgency === 'critical' ? undefined : 8000,
+        duration: notification.data.exitReason === 'LIQUIDATION' ? Infinity : 8000,
         meta: { symbol: notification.data.symbol },
       });
     }
