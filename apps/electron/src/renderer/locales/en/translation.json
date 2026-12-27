@@ -3091,6 +3091,10 @@
       "title": "Take profit still not resized",
       "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
     },
+    "resizeNotRun": {
+      "title": "Protection not adjusted",
+      "message": "{{symbol}}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance."
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop not moved",
       "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
