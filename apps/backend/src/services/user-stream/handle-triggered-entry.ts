@@ -88,6 +88,7 @@ const addToOpenExecution = async (
     side: pending.side,
     addOrderId: algoId,
     addedQuantity: parseFloat(pending.quantity),
+    levelsForThePosition: pending,
   });
   return outcome;
 };

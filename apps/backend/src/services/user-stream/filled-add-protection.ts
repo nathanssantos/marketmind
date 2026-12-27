@@ -1,9 +1,9 @@
 import type { PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
-import { orders } from '../../db/schema';
+import { orders, type TradeExecution } from '../../db/schema';
 import { logger } from '../logger';
-import { applyTicketProtectionToPositionAdd } from '../trading/position-add-protection';
+import { moveProtectionToTheTicket, placeIndependentProtectionOfAdd } from '../trading/position-add-protection';
 import { emitEntryProtectionFailures } from './entry-protection-alert';
 import type { UserStreamContext } from './types';
 
@@ -16,17 +16,23 @@ export interface FilledPositionAdd {
   side: PositionSide;
   addOrderId: string;
   addedQuantity: number;
+  levelsForThePosition: Pick<TradeExecution, 'stopLoss' | 'takeProfit'> | null;
 }
 
 export const applyTicketProtectionOfFilledAdd = async (add: FilledPositionAdd): Promise<void> => {
-  const { ctx, walletId, positionId, symbol, addOrderId } = add;
+  const { ctx, walletId, positionId, symbol, addOrderId, levelsForThePosition } = add;
+
+  if (levelsForThePosition) {
+    const { stopLoss, takeProfit } = levelsForThePosition;
+    await moveProtectionToTheTicket({ ctx, walletId, symbol, positionId, stopLoss, takeProfit });
+  }
 
   const [addOrder] = await db
     .select({ protectionMode: orders.protectionMode, stopLossIntent: orders.stopLossIntent, takeProfitIntent: orders.takeProfitIntent })
     .from(orders)
     .where(and(eq(orders.walletId, walletId), eq(orders.orderId, addOrderId)))
     .limit(1);
-  if (!addOrder?.protectionMode) return;
+  if (addOrder?.protectionMode !== 'INDEPENDENT') return;
 
   const wallet = await ctx.getCachedWallet(walletId);
   if (!wallet) {
@@ -34,7 +40,7 @@ export const applyTicketProtectionOfFilledAdd = async (add: FilledPositionAdd): 
     return;
   }
 
-  const failures = await applyTicketProtectionToPositionAdd({
+  const failures = await placeIndependentProtectionOfAdd({
     wallet,
     userId: add.userId,
     symbol,
@@ -42,7 +48,6 @@ export const applyTicketProtectionOfFilledAdd = async (add: FilledPositionAdd): 
     addedQuantity: add.addedQuantity,
     stopLoss: addOrder.stopLossIntent,
     takeProfit: addOrder.takeProfitIntent,
-    protectionMode: addOrder.protectionMode,
   });
   emitEntryProtectionFailures({ walletId, positionId, symbol, failures });
 };
