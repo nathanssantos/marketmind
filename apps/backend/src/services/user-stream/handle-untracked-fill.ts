@@ -11,6 +11,7 @@ import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
 import { emitPositionClosedToast, emitPositionOpenedToast } from './emit-position-toast';
 import { emitPositionClosedEvents, incrementWalletBalanceAndBroadcast } from '../wallet-broadcast';
+import { cancelStoredProtectionOrders } from './cancel-exchange-orders';
 
 export async function handleUntrackedReduceFill(
   ctx: UserStreamContext,
@@ -159,6 +160,8 @@ export async function handleUntrackedReduceFill(
         updatedAt: new Date(),
       })
       .where(and(eq(tradeExecutions.id, oppositeExec.id), eq(tradeExecutions.status, 'open')));
+
+    if (connection) void cancelStoredProtectionOrders(connection.apiClient, oppositeExec);
 
     await incrementWalletBalanceAndBroadcast(walletId, partialPnl);
 
