@@ -37,6 +37,7 @@ export const handleOutboundAccountPosition = async (
         reason: 'OUTBOUND_ACCOUNT_POSITION',
         asset: USDT_ASSET,
         newBalance,
+        currentBalance: newBalance.toString(),
         eventTime: event.E,
       });
     }

@@ -85,12 +85,12 @@ const BALANCE_BEFORE_CLOSE = '9998';
 const EXCHANGE_BALANCE_AFTER_FULL_CLOSE = '10095.96';
 const EXCHANGE_BALANCE_AFTER_PARTIAL_CLOSE = '10046.98';
 
-const accountUpdate = (exchangeWalletBalance: string): FuturesAccountUpdate => ({
+const accountUpdate = (exchangeWalletBalance: string, reason = 'ORDER'): FuturesAccountUpdate => ({
   e: 'ACCOUNT_UPDATE',
   E: EVENT_TIME,
   T: EVENT_TIME,
   a: {
-    m: 'ORDER',
+    m: reason,
     B: [{ a: 'USDT', wb: exchangeWalletBalance, cw: exchangeWalletBalance, bc: '0' }],
     P: [],
   },
@@ -468,6 +468,39 @@ describe('live futures wallet balance after a position closes', () => {
         currentBalance: parseFloat(BALANCE_BEFORE_CLOSE),
         totalWalletBalance: null,
       });
+    });
+  });
+});
+
+describe('live futures wallet balance after a transfer', () => {
+  const EXCHANGE_BALANCE_AFTER_DEPOSIT = '10498';
+  const EXCHANGE_BALANCE_AFTER_WITHDRAWAL = '9498';
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['DEPOSIT', EXCHANGE_BALANCE_AFTER_DEPOSIT],
+    ['WITHDRAW', EXCHANGE_BALANCE_AFTER_WITHDRAWAL],
+  ])('stores the exchange balance in both columns when the user stream reports a %s', async (reason, exchangeBalance) => {
+    const { wallet } = await createLiveWalletWithOpenLong();
+    const ctx = createUserStreamContext(wallet);
+
+    await handleAccountUpdate(ctx, wallet.id, accountUpdate(exchangeBalance, reason));
+
+    expect(await readBalances(wallet.id)).toEqual({
+      currentBalance: parseFloat(exchangeBalance),
+      totalWalletBalance: parseFloat(exchangeBalance),
     });
   });
 });

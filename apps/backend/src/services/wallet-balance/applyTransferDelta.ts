@@ -36,7 +36,7 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
   const eventDate = new Date(eventTime);
 
   try {
-    const resolvedBalance = await db.transaction(async (tx) => {
+    const stored = await db.transaction(async (tx) => {
       const depositsExpr = isDeposit
         ? sql`COALESCE(${wallets.totalDeposits}, '0')::numeric + ${absDelta}`
         : sql`COALESCE(${wallets.totalDeposits}, '0')::numeric`;
@@ -46,18 +46,22 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
       const balanceExpr = newBalance !== undefined
         ? sql`${newBalance}`
         : sql`COALESCE(${wallets.currentBalance}, '0')::numeric + ${deltaAmount}`;
+      const totalBalanceExpr = newBalance !== undefined
+        ? balanceExpr
+        : sql`COALESCE(${wallets.totalWalletBalance}, ${wallets.currentBalance}, '0')::numeric + ${deltaAmount}`;
 
       const [updated] = await tx
         .update(wallets)
         .set({
           currentBalance: balanceExpr,
+          totalWalletBalance: totalBalanceExpr,
           totalDeposits: depositsExpr,
           totalWithdrawals: withdrawalsExpr,
           lastTransferSyncAt: eventDate,
           updatedAt: new Date(),
         })
         .where(eq(wallets.id, walletId))
-        .returning({ currentBalance: wallets.currentBalance });
+        .returning({ currentBalance: wallets.currentBalance, totalWalletBalance: wallets.totalWalletBalance });
 
       await tx
         .insert(incomeEvents)
@@ -74,8 +78,9 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
         })
         .onConflictDoNothing({ target: [incomeEvents.walletId, incomeEvents.binanceTranId, incomeEvents.incomeType] });
 
-      return updated?.currentBalance ? parseFloat(updated.currentBalance) : (newBalance ?? 0);
+      return updated;
     });
+    const resolvedBalance = stored?.currentBalance ? parseFloat(stored.currentBalance) : (newBalance ?? 0);
 
     const wsService = getWebSocketService();
     if (wsService) {
@@ -85,6 +90,8 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
         delta: deltaAmount,
         newBalance: resolvedBalance,
         eventTime,
+        currentBalance: stored?.currentBalance,
+        totalWalletBalance: stored?.totalWalletBalance,
       });
     }
 
