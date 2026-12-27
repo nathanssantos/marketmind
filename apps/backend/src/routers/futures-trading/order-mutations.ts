@@ -26,6 +26,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
+import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { withWriteLock } from '../../services/write-op-mutex';
@@ -274,7 +275,10 @@ export const orderMutationsRouter = router({
 
         const client = createBinanceFuturesClient(wallet);
         if (isAlgoOrder) {
-          await cancelFuturesAlgoOrder(client, input.orderId);
+          const isEntry = await isEntryOrder({ wallet, orderId: input.orderId });
+          await (isEntry
+            ? cancelLiveConditionalEntry({ wallet, symbol: input.symbol, orderId: input.orderId })
+            : cancelFuturesAlgoOrder(client, input.orderId));
         } else {
           await cancelFuturesOrder(client, input.symbol, input.orderId);
         }
@@ -325,7 +329,7 @@ export const orderMutationsRouter = router({
         // reads from there directly.
         return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
+        throw errorOfTheExchange(error);
       }
     }),
 

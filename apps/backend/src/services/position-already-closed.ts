@@ -15,6 +15,7 @@ interface GonePosition {
   client: USDMClient;
   symbol: string;
   side?: PositionSide;
+  signal?: AbortSignal;
 }
 
 interface TradeWithExit {
@@ -53,7 +54,7 @@ const bookExit = async ({ execution, exit }: TradeWithExit, wallet: Wallet): Pro
   return true;
 };
 
-export const closeTradesOfGonePosition = async ({ wallet, client, symbol, side }: GonePosition): Promise<TradesClosedFromExchangeExit | null> => {
+export const closeTradesOfGonePosition = async ({ wallet, client, symbol, side, signal }: GonePosition): Promise<TradesClosedFromExchangeExit | null> => {
   const openTrades = await db
     .select()
     .from(tradeExecutions)
@@ -72,7 +73,10 @@ export const closeTradesOfGonePosition = async ({ wallet, client, symbol, side }
   if (trades.some(({ exit }) => exit.exitPrice <= 0)) return null;
 
   let bookedHere = false;
-  for (const trade of trades) bookedHere = (await bookExit(trade, wallet)) || bookedHere;
+  for (const trade of trades) {
+    signal?.throwIfAborted();
+    bookedHere = (await bookExit(trade, wallet)) || bookedHere;
+  }
 
   const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
   if (bookedHere) getWebSocketService()?.emitNotification(wallet.id, buildPositionAlreadyClosedNotification(symbol));

@@ -6,6 +6,7 @@ import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useOrdersFilters } from '@renderer/hooks/useOrdersFilters';
+import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { useUIStore, type OrdersFilterOption, type OrdersSortOption } from '@renderer/store/uiStore';
 import { getOrderId } from '@shared/utils';
@@ -150,7 +151,7 @@ const OrdersListComponent = () => {
       }
       toastSuccess(t('trading.order.cancelSuccess'));
     } catch (error) {
-      toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+      toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
     }
   }, [orders, activeWalletId, cancelExecution, cancelBackendOrder, toastSuccess, toastError, t]);
 
