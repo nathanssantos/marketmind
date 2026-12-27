@@ -158,8 +158,8 @@ vi.mock('../../services/user-stream/handle-account-events', async (importOrigina
   };
 });
 
-vi.mock('../../services/user-stream/cancel-exchange-orders', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/user-stream/cancel-exchange-orders')>();
+vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/orders-after-close')>();
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
@@ -169,7 +169,7 @@ vi.mock('../../services/user-stream/debounced-sltp-update', async (importOrigina
 });
 
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { cancelStoredProtectionOrders } from '../../services/user-stream/cancel-exchange-orders';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate, handleConditionalOrderReject, handleMarginCall } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
@@ -189,6 +189,7 @@ const streamWorkSources: StartedWorkSource[] = [
   vi.mocked(cancelStoredProtectionOrders),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'cancelPendingEntryOrders'),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'closeResidualPosition'),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtection: () => Promise<unknown> }, 'resizeProtection'),
 ];
 
 const startedStreamWork = (): unknown[] =>
