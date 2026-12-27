@@ -12,6 +12,7 @@ import { logger } from '../../services/logger';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { internalServerError } from '../../utils/trpc-errors';
+import { intervalSchema } from '../kline/shared';
 
 const STOCK_SYMBOL_FILTERS = { minNotional: 1, minQty: 1, stepSize: 1, tickSize: 0.01 } as const;
 
@@ -133,7 +134,7 @@ export const marketDataRouter = router({
         trailingActivationModeShort: z.enum(['auto', 'manual']).nullable().optional(),
         manualTrailingActivatedLong: z.boolean().nullable().optional(),
         manualTrailingActivatedShort: z.boolean().nullable().optional(),
-        indicatorInterval: z.string().nullable().optional(),
+        indicatorInterval: intervalSchema.nullable().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
