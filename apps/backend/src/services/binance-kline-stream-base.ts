@@ -260,7 +260,7 @@ export abstract class BinanceKlineStreamBase {
   }
 
   private key(symbol: string, interval: string): string {
-    return `${symbol}_${interval}`.toLowerCase();
+    return `${symbol.toLowerCase()}_${interval}`;
   }
 
   subscribe(symbol: string, interval: string): void {
