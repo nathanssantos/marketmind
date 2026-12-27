@@ -144,6 +144,7 @@ vi.mock('../../services/logger', () => ({
 }));
 
 import { OrderSyncService } from '../../services/order-sync';
+import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
 import type { FuturesAlgoOrder } from '../../exchange/futures-client';
 
 interface TestWallet {
@@ -220,7 +221,7 @@ const createTestExecution = (overrides: Partial<TestExecution> = {}): TestExecut
 
 const createAlgoOrder = (overrides: Partial<FuturesAlgoOrder> = {}): FuturesAlgoOrder => ({
   algoId: '100',
-  clientAlgoId: 'client-100',
+  clientAlgoId: generateFuturesClientOrderId(),
   symbol: 'BTCUSDT',
   side: 'SELL',
   positionSide: 'BOTH',
