@@ -5,14 +5,34 @@ import type { FakeFuturesExchange } from './fake-futures-exchange';
 
 const UNKNOWN_ORDER_CODE = -2011;
 const UNKNOWN_ORDER_MESSAGE = 'Unknown order sent.';
+const MISSING_ORDER_CODE = -2013;
+const MISSING_ORDER_MESSAGE = 'Order does not exist.';
 const SDK_ORDER_ID_NETWORK = 'usdm';
 const HAND_PLACED_CLIENT_ID_PREFIX = 'web_';
 const FLAT = '0';
 const UNUSED_AMOUNT = '0';
 const UNUSED_TIMESTAMP = 0;
 const FIRST_MARKET_ORDER_ID = 5_000_000_001;
+const FIRST_ORDER_ID_PLACED_BY_AN_ALGO_ORDER = 6_000_000_001;
+const ALGO_ORDER_STILL_OPEN = 'NEW';
+const ALGO_ORDER_FIRED = 'FINISHED';
+const ORDER_STILL_OPEN = 'NEW';
+const ORDER_FILLED = 'FILLED';
+const ORDER_CANCELED = 'CANCELED';
 
 export type OrderIssuer = 'app' | 'hand';
+
+export type UnfilledOrderEnd = 'CANCELED' | 'EXPIRED';
+
+interface EndedRegularOrder {
+  status: string;
+  executedQuantity: string;
+}
+
+interface EndedAlgoOrder {
+  algoStatus: string;
+  placedOrderId?: string;
+}
 
 interface RegularOrderParams {
   issuedBy?: OrderIssuer;
@@ -77,10 +97,18 @@ export interface FakeFuturesStreamApi {
   refuseMarketOrders: (error: Error) => void;
   holdNextPositionRead: () => HeldRead;
   holdNextOpenOrdersRead: () => HeldRead;
+  fillRegularOrder: (orderId: string, quantity: string) => Promise<void>;
+  endRegularOrderUnfilled: (orderId: string, end: UnfilledOrderEnd) => Promise<void>;
+  cancelRegularOrderAfterAPartialFill: (orderId: string, filledQuantity: string) => Promise<void>;
+  fireAlgoOrder: (algoId: string, filledQuantity: string) => Promise<void>;
+  endAlgoOrderUnfilled: (algoId: string, end: UnfilledOrderEnd) => Promise<void>;
+  failOrderLookups: (error: Error) => void;
   reset: () => void;
 }
 
 const unknownOrder = (): Error => Object.assign(new Error(UNKNOWN_ORDER_MESSAGE), { code: UNKNOWN_ORDER_CODE });
+
+const missingOrder = (): Error => Object.assign(new Error(MISSING_ORDER_MESSAGE), { code: MISSING_ORDER_CODE });
 
 const clientIdIssuedBy = (issuer: OrderIssuer, orderId: string): string =>
   issuer === 'app' ? generateNewOrderId(SDK_ORDER_ID_NETWORK) : `${HAND_PLACED_CLIENT_ID_PREFIX}${orderId}`;
@@ -114,6 +142,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
   let marketOrderRefusal: Error | null = null;
   let positionReadGate: ReadGate | null = null;
   let openOrdersReadGate: ReadGate | null = null;
+  let endedRegularOrders = new Map<string, EndedRegularOrder>();
+  let endedAlgoOrders = new Map<string, EndedAlgoOrder>();
+  let orderLookupFailure: Error | null = null;
 
   const clientIdOf = (orderId: string): string => {
     const known = clientIds.get(orderId);
@@ -211,6 +242,22 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
         updateTime: order.updateTime,
       }));
     },
+    getOrder: async ({ orderId }: { orderId: number }) => {
+      if (orderLookupFailure) throw orderLookupFailure;
+      const requestedId = String(orderId);
+      const ended = endedRegularOrders.get(requestedId);
+      if (ended) return { orderId, symbol, status: ended.status, executedQty: ended.executedQuantity, avgPrice: entryPrice };
+      if (!exchange.openRegularOrderIds().includes(requestedId)) throw missingOrder();
+      return { orderId, symbol, status: ORDER_STILL_OPEN, executedQty: UNUSED_AMOUNT, avgPrice: UNUSED_AMOUNT };
+    },
+    getAlgoOrder: async ({ algoId }: { algoId: number }) => {
+      if (orderLookupFailure) throw orderLookupFailure;
+      const requestedId = String(algoId);
+      const ended = endedAlgoOrders.get(requestedId);
+      if (ended) return { algoId, symbol, algoStatus: ended.algoStatus, actualOrderId: ended.placedOrderId ?? '' };
+      if (!(await openAlgoOrders()).some((order) => order.algoId === requestedId)) throw missingOrder();
+      return { algoId, symbol, algoStatus: ALGO_ORDER_STILL_OPEN, actualOrderId: '' };
+    },
     getAccountTrades: async () =>
       accountTrades.map((trade) => ({
         symbol,
@@ -290,6 +337,31 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       openOrdersReadGate = gate;
       return held;
     },
+    fillRegularOrder: async (orderId, quantity) => {
+      await exchange.client.cancelOrder(symbol, orderId);
+      endedRegularOrders.set(orderId, { status: ORDER_FILLED, executedQuantity: quantity });
+    },
+    endRegularOrderUnfilled: async (orderId, end) => {
+      await exchange.client.cancelOrder(symbol, orderId);
+      endedRegularOrders.set(orderId, { status: end, executedQuantity: UNUSED_AMOUNT });
+    },
+    cancelRegularOrderAfterAPartialFill: async (orderId, filledQuantity) => {
+      await exchange.client.cancelOrder(symbol, orderId);
+      endedRegularOrders.set(orderId, { status: ORDER_CANCELED, executedQuantity: filledQuantity });
+    },
+    fireAlgoOrder: async (algoId, filledQuantity) => {
+      const placedOrderId = String(FIRST_ORDER_ID_PLACED_BY_AN_ALGO_ORDER + endedAlgoOrders.size);
+      await exchange.client.cancelAlgoOrder(algoId);
+      endedRegularOrders.set(placedOrderId, { status: ORDER_FILLED, executedQuantity: filledQuantity });
+      endedAlgoOrders.set(algoId, { algoStatus: ALGO_ORDER_FIRED, placedOrderId });
+    },
+    endAlgoOrderUnfilled: async (algoId, end) => {
+      await exchange.client.cancelAlgoOrder(algoId);
+      endedAlgoOrders.set(algoId, { algoStatus: end });
+    },
+    failOrderLookups: (error) => {
+      orderLookupFailure = error;
+    },
     reset: () => {
       cancelRequests = [];
       marketOrders = [];
@@ -301,6 +373,9 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       marketOrderRefusal = null;
       positionReadGate = null;
       openOrdersReadGate = null;
+      endedRegularOrders = new Map();
+      endedAlgoOrders = new Map();
+      orderLookupFailure = null;
     },
   };
 };
