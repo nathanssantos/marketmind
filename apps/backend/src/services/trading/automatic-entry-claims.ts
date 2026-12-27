@@ -70,6 +70,18 @@ export const finishSendingAutomaticEntry = (target: AutomaticEntryTarget, orderI
 
 export const isAutomaticEntryInProgress = (target: AutomaticEntryTarget): boolean => entriesInProgress.has(keyOf(target));
 
+interface AutomaticEntryInProgress {
+  symbol: string;
+  finished: Promise<void>;
+}
+
+export const automaticEntriesInProgress = (walletId: string): AutomaticEntryInProgress[] => {
+  const walletPrefix = keyOf({ walletId, symbol: '' });
+  return [...entriesInProgress]
+    .filter(([key]) => key.startsWith(walletPrefix))
+    .map(([key, { finished }]) => ({ symbol: key.slice(walletPrefix.length), finished: finished.given }));
+};
+
 const finishedStoring = async (entry: EntryInProgress, orderId: string): Promise<void> => {
   await entry.sent.given;
   if (entry.orderId === orderId) await entry.finished.given;

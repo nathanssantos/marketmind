@@ -54,7 +54,7 @@ export const protectionUpdateRefused = (reason: string, report: ProtectionUpdate
 export const protectionUpdateOf = (error: TRPCError): ProtectionUpdateReport | undefined =>
   error.cause instanceof ProtectionUpdateCause ? error.cause.report : undefined;
 
-export type Refusal = 'EXCHANGE_KEY_REFUSED';
+export type Refusal = 'EXCHANGE_KEY_REFUSED' | 'ENTRY_ALREADY_TRIGGERED';
 
 class RefusalCause extends Error {
   constructor(readonly refusal: Refusal) {

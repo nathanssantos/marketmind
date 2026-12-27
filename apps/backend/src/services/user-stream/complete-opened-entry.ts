@@ -4,8 +4,9 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { getWebSocketService } from '../websocket';
+import { withinReadLimit } from '../bounded-exchange-call';
 import { emitPositionOpenedToast } from './emit-position-toast';
-import { addFilledOrderFeeToEntryFee, feeNotCountedYet, readFilledOrderFee } from './entry-fill-fee';
+import type { FilledOrderFeeLookup } from './entry-fill-fee';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 import type { UserStreamContext } from './types';
 
@@ -16,33 +17,22 @@ export interface EntryFillFeeReport {
   orderId: string;
   commission: string;
   commissionAsset: string;
+  filledAt: number;
 }
 
-export interface OpenedEntry extends EntryFillFeeReport {
+export interface OpenedEntry extends Pick<EntryFillFeeReport, 'ctx' | 'walletId' | 'symbol' | 'orderId'> {
   execution: TradeExecution;
-  feeCountedBefore: string | null;
 }
 
-export const countEntryFillFee = async (
-  report: EntryFillFeeReport,
-  executionId: string,
-  feeCountedBefore: string | null
-): Promise<number> => {
-  const counted = parseFloat(feeCountedBefore ?? '0');
-  const fee = feeNotCountedYet(
-    await readFilledOrderFee({
-      ctx: report.ctx,
-      walletId: report.walletId,
-      symbol: report.symbol,
-      orderId: Number(report.orderId),
-      eventCommission: report.commission,
-      eventCommissionAsset: report.commissionAsset,
-    }),
-    counted
-  );
-  await addFilledOrderFeeToEntryFee({ walletId: report.walletId, executionId, fee });
-  return counted + fee.amount;
-};
+export const feeLookupOf = ({ ctx, walletId, symbol, orderId, commission, commissionAsset, filledAt }: EntryFillFeeReport): FilledOrderFeeLookup => ({
+  ctx,
+  walletId,
+  symbol,
+  orderId: Number(orderId),
+  eventCommission: commission,
+  eventCommissionAsset: commissionAsset,
+  filledAt,
+});
 
 const readExchangeLevels = async (
   ctx: UserStreamContext,
@@ -52,7 +42,7 @@ const readExchangeLevels = async (
   const connection = ctx.connections.get(walletId);
   if (!connection) return {};
 
-  const position = await getPosition(connection.apiClient, symbol).catch(() => null);
+  const position = await withinReadLimit(getPosition(connection.apiClient, symbol)).catch(() => null);
   const liquidationPrice = parseFloat(position?.liquidationPrice ?? '');
   const breakevenPrice = parseFloat(position?.breakEvenPrice ?? '0');
   return {
@@ -61,8 +51,8 @@ const readExchangeLevels = async (
   };
 };
 
-export const completeOpenedEntry = async (entry: OpenedEntry): Promise<number> => {
-  const { ctx, walletId, symbol, orderId, execution, feeCountedBefore } = entry;
+export const completeOpenedEntry = async (entry: OpenedEntry): Promise<void> => {
+  const { ctx, walletId, symbol, orderId, execution } = entry;
   const entryPrice = parseFloat(execution.entryPrice);
   const quantity = parseFloat(execution.quantity);
 
@@ -89,13 +79,10 @@ export const completeOpenedEntry = async (entry: OpenedEntry): Promise<number> =
 
   await placeProtectionOfOpenedEntry({ ctx, walletId, executionId: execution.id, entryOrderId: orderId, entryQuantity: quantity });
 
-  const feeCounted = await countEntryFillFee(entry, execution.id, feeCountedBefore);
   const [completed] = await db
     .update(tradeExecutions)
     .set({ ...(await readExchangeLevels(ctx, walletId, symbol)), updatedAt: new Date() })
     .where(eq(tradeExecutions.id, execution.id))
     .returning();
   if (completed) wsService?.emitPositionUpdate(walletId, completed);
-
-  return feeCounted;
 };

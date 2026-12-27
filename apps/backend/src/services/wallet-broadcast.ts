@@ -153,6 +153,7 @@ interface CloseExecutionPatch {
   entryPrice?: number;
   fees?: number;
   entryFee?: number;
+  commissionAsset?: string;
   exitFee?: number;
   exitOrderId?: string | null;
   partialClosePnl?: number;
@@ -213,6 +214,7 @@ export const closeExecutionAndBroadcast = async (
       ...(patch.entryPrice !== undefined ? { entryPrice: patch.entryPrice.toString() } : {}),
       ...(patch.fees !== undefined ? { fees: patch.fees.toString() } : {}),
       ...(patch.entryFee !== undefined ? { entryFee: patch.entryFee.toString() } : {}),
+      ...(patch.commissionAsset !== undefined ? { commissionAsset: patch.commissionAsset } : {}),
       ...(patch.exitFee !== undefined ? { exitFee: patch.exitFee.toString() } : {}),
       ...(patch.exitOrderId !== undefined ? { exitOrderId: patch.exitOrderId } : {}),
       ...(patch.partialClosePnl !== undefined

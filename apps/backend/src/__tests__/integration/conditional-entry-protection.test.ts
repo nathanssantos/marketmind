@@ -347,6 +347,17 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     });
   };
 
+  const nextRequestForThePositionLock = (): Promise<void> => {
+    const requested = createDeferred();
+    const withPyramidLock = stream.withPyramidLock.bind(stream);
+    vi.spyOn(stream, 'withPyramidLock').mockImplementationOnce((walletId, symbol, fn) => {
+      const running = withPyramidLock(walletId, symbol, fn);
+      requested.resolve();
+      return running;
+    });
+    return requested.promise;
+  };
+
   const runTheScheduledProtectionUpdates = async (): Promise<ProtectionResizeOutcome[]> => {
     const lastPerPosition = new Map(scheduledProtectionUpdates.map((update) => [`${update.walletId}:${update.symbol}`, update]));
     scheduledProtectionUpdates = [];
@@ -449,9 +460,11 @@ describe('protection of a conditional entry that opens on a live futures wallet'
 
     const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
     await positionReadReached.promise;
-    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
+    const fillQueued = nextRequestForThePositionLock();
+    const fill = handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
+    await fillQueued;
     positionRead.resolve();
-    await opening;
+    await Promise.all([opening, fill]);
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
     await runTheScheduledProtectionUpdates();
 
@@ -515,23 +528,23 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     letTheExchangeFillTheEntryAt(TRIGGER_PRICE);
     const pool = getTestDatabase().$client;
     const runQuery = pool.query.bind(pool) as (...args: unknown[]) => Promise<unknown>;
-    const bothAboutToOpen = createDeferred();
+    const firstAboutToOpen = createDeferred();
     const releaseTheOpenings = createDeferred();
-    let openingsHeld = 0;
     const querySpy = vi.spyOn(pool, 'query');
     querySpy.mockImplementation((async (...args: unknown[]) => {
       const text = (args[0] as { text?: string }).text ?? '';
       if (text.startsWith('update "trade_executions"') && text.includes('"opened_at"')) {
-        openingsHeld += 1;
-        if (openingsHeld === 2) bothAboutToOpen.resolve();
+        firstAboutToOpen.resolve();
         await releaseTheOpenings.promise;
       }
       return runQuery(...args);
     }) as never);
 
     const firstReport = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
+    await firstAboutToOpen.promise;
+    const replayQueued = nextRequestForThePositionLock();
     const replayedReport = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
-    await bothAboutToOpen.promise;
+    await replayQueued;
     releaseTheOpenings.resolve();
     await Promise.all([firstReport, replayedReport]);
     querySpy.mockRestore();

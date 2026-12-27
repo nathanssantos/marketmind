@@ -156,6 +156,10 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
         setTimeout(() => unblockOrderId(String(orderId)), 30_000);
       }
     },
+    onError: (_error, { orderId }) => {
+      unblockOrderId(String(orderId));
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+    },
     onSuccess: (data) => {
       fanOutOpenExecutions(data);
       applyWalletSnapshot(data);

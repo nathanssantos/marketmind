@@ -153,6 +153,7 @@ const onlyFillOf = (quantity: string) => ({
   fromOwnProtectionOrder: false,
   lastFilledQuantity: parseFloat(quantity),
   commissionAsset: 'USDT',
+  filledAt: 0,
   otherEntriesOnSide: [],
 });
 
@@ -380,11 +381,18 @@ describe('handleExitFill', () => {
     expect(setCall).toHaveBeenCalledWith(expect.objectContaining({ exitReason: 'TRAILING_STOP' }));
   });
 
-  it('should include partialClosePnl in final PnL calculation', async () => {
+  it('announces the profit stored on the closed trade', async () => {
     mockGetPosition.mockResolvedValueOnce(null);
+    mockDbUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([{ id: 'exec-1', pnl: '148', pnlPercent: '29.6' }]),
+        }),
+      }),
+    });
 
     const ctx = createMockCtx();
-    const execution = createMockExecution({ partialClosePnl: '50' });
+    const execution = createMockExecution();
 
     await handleExitFill(
       ctx, 'wallet-1', execution as never, 'BTCUSDT', 100, '51000', '51000', '0.1', '0.5', true, false, false, false, onlyFillOf('0.1')
