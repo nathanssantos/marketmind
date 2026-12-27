@@ -16,7 +16,7 @@ export const applyStopLossUpdate = async (
   oldStopLoss: number | null,
   isFirstActivation?: boolean,
   currentExtremePrice?: number
-): Promise<void> => {
+): Promise<boolean> => {
   let replacementOrder: ProtectionOrderResult | null = null;
 
   if (execution.marketType === 'FUTURES' && (execution.stopLossAlgoId || execution.stopLossOrderId)) {
@@ -39,6 +39,7 @@ export const applyStopLossUpdate = async (
     } catch (error) {
       if (error instanceof BinanceIpBannedError) throw error;
       logger.error({ error: serializeError(error), executionId: execution.id }, '[TrailingStop] Failed to update SL order on Binance');
+      return false;
     }
   }
 
@@ -112,4 +113,6 @@ export const applyStopLossUpdate = async (
       stopLoss: newStopLoss.toString(),
     });
   }
+
+  return true;
 };

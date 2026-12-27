@@ -199,7 +199,7 @@ async function cancelWithRetry(params: CancelProtectionOrderParams, label: strin
     logger.warn({ symbol: params.symbol, algoId: params.algoId, orderId: params.orderId }, `[ProtectionOrders] Old ${label} cancel failed — retrying`);
     const retried = await cancelProtectionOrder(params);
     if (!retried) {
-      logger.error({ symbol: params.symbol, algoId: params.algoId, orderId: params.orderId }, `[ProtectionOrders] Old ${label} cancel failed after retry — creating new anyway (ghost risk)`);
+      logger.error({ symbol: params.symbol, algoId: params.algoId, orderId: params.orderId }, `[ProtectionOrders] Old ${label} cancel failed after retry — two ${label} orders may be live (ghost risk)`);
     }
     return retried;
   } catch (error) {
@@ -210,34 +210,45 @@ async function cancelWithRetry(params: CancelProtectionOrderParams, label: strin
 
 const MARGIN_RELEASE_DELAY_MS = 300;
 
-export async function updateStopLossOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {
-  const { currentAlgoId, currentOrderId, ...createParams } = params;
-
-  await cancelWithRetry({
-    wallet: params.wallet,
-    symbol: params.symbol,
-    marketType: params.marketType,
-    algoId: currentAlgoId,
-    orderId: currentOrderId,
-  }, 'SL');
-
-  if (currentAlgoId || currentOrderId) await new Promise(r => setTimeout(r, MARGIN_RELEASE_DELAY_MS));
-
+async function createStopLossOrderWithMarginRetry(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
   try {
-    return await createStopLossOrder(createParams);
+    return await createStopLossOrder(params);
   } catch (error) {
     const msg = serializeError(error);
     if (msg.includes('margin') || msg.includes('Margin') || msg.includes('insufficient')) {
       logger.warn({ symbol: params.symbol, error: msg }, '[ProtectionOrders] SL creation failed (margin) — retrying after delay');
       await new Promise(r => setTimeout(r, SCALPING_EXECUTION.MARGIN_RETRY_DELAY_MS));
       try {
-        return await createStopLossOrder(createParams);
+        return await createStopLossOrder(params);
       } catch (_retryErr) {
         logger.error({ symbol: params.symbol }, '[ProtectionOrders] SL creation retry failed — position may be unprotected');
       }
     }
     throw error;
   }
+}
+
+export async function updateStopLossOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {
+  const { currentAlgoId, currentOrderId, ...createParams } = params;
+
+  const replacement = await createStopLossOrderWithMarginRetry(createParams);
+
+  try {
+    await cancelWithRetry({
+      wallet: params.wallet,
+      symbol: params.symbol,
+      marketType: params.marketType,
+      algoId: currentAlgoId,
+      orderId: currentOrderId,
+    }, 'SL');
+  } catch (error) {
+    logger.error(
+      { symbol: params.symbol, algoId: currentAlgoId, orderId: currentOrderId, error: serializeError(error) },
+      '[ProtectionOrders] Old SL cancel threw after the new SL was placed (ghost risk)',
+    );
+  }
+
+  return replacement;
 }
 
 export async function updateTakeProfitOrder(params: UpdateProtectionOrderParams): Promise<ProtectionOrderResult> {

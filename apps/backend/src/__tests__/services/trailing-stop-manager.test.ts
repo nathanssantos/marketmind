@@ -1258,7 +1258,7 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
 
-    it('should log error but continue when Binance order update fails', async () => {
+    it('should leave the stored stop untouched and notify nothing when the Binance order update fails', async () => {
       const exec = makeExecution({
         marketType: 'FUTURES',
         stopLossAlgoId: '12345',
@@ -1276,15 +1276,22 @@ describe('TrailingStopService - Manager Methods', () => {
       });
 
       mockUpdateStopLossOrder.mockRejectedValue(new Error('Binance error'));
+      mockGetWebSocketService.mockReturnValue({
+        emitTradeNotification: mockEmitTradeNotification,
+        emitPositionUpdate: mockEmitPositionUpdate,
+      });
       setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      const applied = await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
 
+      expect(applied).toBe(false);
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ executionId: 'exec-1' }),
         expect.stringContaining('Failed to update SL order')
       );
-      expect(mockDbUpdate).toHaveBeenCalled();
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+      expect(mockEmitTradeNotification).not.toHaveBeenCalled();
+      expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
     });
 
     it('should emit WebSocket notifications when WebSocket service is available', async () => {

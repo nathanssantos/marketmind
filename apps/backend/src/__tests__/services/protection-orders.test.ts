@@ -58,6 +58,7 @@ import {
   type ProtectionOrderParams,
   type UpdateProtectionOrderParams,
 } from '../../services/protection-orders';
+import { BinanceIpBannedError } from '../../services/binance-api-cache';
 import { logger } from '../../services/logger';
 
 const MOCK_ALGO_ID = '12345';
@@ -65,6 +66,8 @@ const MOCK_ORDER_ID = '67890';
 const NEW_ALGO_ID = '99999';
 const TRIGGER_PRICE = 50000;
 const QUANTITY = 0.1;
+const NEW_ORDER_REJECTION = 'Order would immediately trigger.';
+const BAN_WAIT_SECONDS = 60;
 
 const createMockWallet = (overrides: Partial<Wallet> = {}): Wallet => ({
   id: 'wallet-1',
@@ -185,6 +188,29 @@ describe('protection-orders', () => {
         expect.stringContaining('retrying'),
       );
       expect(result.algoId).toBe(NEW_ALGO_ID);
+    });
+
+    it('should leave the current SL on the exchange when the new SL is rejected', async () => {
+      mockSubmitAlgoOrder.mockRejectedValueOnce(new Error(NEW_ORDER_REJECTION));
+
+      await expect(updateStopLossOrder(createUpdateParams())).rejects.toThrow(NEW_ORDER_REJECTION);
+
+      expect(mockSubmitAlgoOrder).toHaveBeenCalledTimes(1);
+      expect(mockCancelAlgoOrder).not.toHaveBeenCalled();
+    });
+
+    it('should return the new SL when cancelling the current one hits an IP ban', async () => {
+      mockSubmitAlgoOrder.mockResolvedValueOnce({ algoId: NEW_ALGO_ID });
+      mockCancelAlgoOrder.mockRejectedValueOnce(new BinanceIpBannedError(BAN_WAIT_SECONDS));
+
+      const result = await updateStopLossOrder(createUpdateParams());
+
+      expect(result.algoId).toBe(NEW_ALGO_ID);
+      expect(result.isAlgoOrder).toBe(true);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ symbol: 'BTCUSDT', algoId: MOCK_ALGO_ID }),
+        expect.stringContaining('ghost risk'),
+      );
     });
   });
 
