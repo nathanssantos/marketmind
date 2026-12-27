@@ -1,110 +1,63 @@
-import { describe, expect, it } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDebounce } from './useDebounce';
 
+const DELAY_MS = 100;
+
+const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+const renderDebounced = <T,>(initial: T) =>
+  renderHook(({ value }: { value: T }) => useDebounce(value, DELAY_MS), { initialProps: { value: initial } });
+
 describe('useDebounce', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('should return initial value immediately', () => {
-    const { result } = renderHook(() => useDebounce('initial', 100));
+    const { result } = renderDebounced('initial');
 
     expect(result.current).toBe('initial');
   });
 
-  it('should debounce value changes', async () => {
-    const { result, rerender } = renderHook(
-      ({ value, delay }) => useDebounce(value, delay),
-      { initialProps: { value: 'initial', delay: 100 } }
-    );
+  it('should change the value only when the whole delay has passed', () => {
+    const { result, rerender } = renderDebounced('initial');
 
+    rerender({ value: 'updated' });
+    advance(DELAY_MS - 1);
     expect(result.current).toBe('initial');
 
-    rerender({ value: 'updated', delay: 100 });
-    expect(result.current).toBe('initial');
-
-    await waitFor(
-      () => {
-        expect(result.current).toBe('updated');
-      },
-      { timeout: 200 }
-    );
+    advance(1);
+    expect(result.current).toBe('updated');
   });
 
-  it('should reset timer on rapid value changes', async () => {
-    const { result, rerender } = renderHook(
-      ({ value, delay }) => useDebounce(value, delay),
-      { initialProps: { value: 'initial', delay: 50 } }
-    );
+  it('should return only the last of several rapid changes, one delay after it', () => {
+    const { result, rerender } = renderDebounced('initial');
 
-    rerender({ value: 'update1', delay: 50 });
-    await new Promise(resolve => setTimeout(resolve, 20));
+    for (const value of ['update1', 'update2', 'update3']) {
+      rerender({ value });
+      advance(DELAY_MS - 1);
+      expect(result.current).toBe('initial');
+    }
 
-    rerender({ value: 'update2', delay: 50 });
-    await new Promise(resolve => setTimeout(resolve, 20));
-
-    rerender({ value: 'update3', delay: 50 });
-    expect(result.current).toBe('initial');
-
-    await waitFor(
-      () => {
-        expect(result.current).toBe('update3');
-      },
-      { timeout: 300 }
-    );
+    advance(1);
+    expect(result.current).toBe('update3');
   });
 
-  it('should work with numbers', async () => {
-    const { result, rerender } = renderHook(
-      ({ value, delay }) => useDebounce(value, delay),
-      { initialProps: { value: 0, delay: 100 } }
-    );
+  it.each([
+    { kind: 'numbers', initial: 0, updated: 42 },
+    { kind: 'objects', initial: { name: 'John', age: 30 }, updated: { name: 'Jane', age: 25 } },
+    { kind: 'arrays', initial: [1, 2, 3], updated: [4, 5, 6] },
+  ])('should work with $kind', ({ initial, updated }) => {
+    const { result, rerender } = renderDebounced<unknown>(initial);
+    expect(result.current).toBe(initial);
 
-    expect(result.current).toBe(0);
-
-    rerender({ value: 42, delay: 100 });
-
-    await waitFor(
-      () => {
-        expect(result.current).toBe(42);
-      },
-      { timeout: 200 }
-    );
-  });
-
-  it('should work with objects', async () => {
-    const initialObj = { name: 'John', age: 30 };
-    const updatedObj = { name: 'Jane', age: 25 };
-
-    const { result, rerender } = renderHook(
-      ({ value, delay }) => useDebounce(value, delay),
-      { initialProps: { value: initialObj, delay: 100 } }
-    );
-
-    expect(result.current).toBe(initialObj);
-
-    rerender({ value: updatedObj, delay: 100 });
-
-    await waitFor(
-      () => {
-        expect(result.current).toBe(updatedObj);
-      },
-      { timeout: 200 }
-    );
-  });
-
-  it('should work with arrays', async () => {
-    const { result, rerender } = renderHook(
-      ({ value, delay }) => useDebounce(value, delay),
-      { initialProps: { value: [1, 2, 3], delay: 100 } }
-    );
-
-    expect(result.current).toEqual([1, 2, 3]);
-
-    rerender({ value: [4, 5, 6], delay: 100 });
-
-    await waitFor(
-      () => {
-        expect(result.current).toEqual([4, 5, 6]);
-      },
-      { timeout: 200 }
-    );
+    rerender({ value: updated });
+    advance(DELAY_MS);
+    expect(result.current).toBe(updated);
   });
 });
