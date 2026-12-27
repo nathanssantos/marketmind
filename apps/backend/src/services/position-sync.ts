@@ -228,12 +228,13 @@ export class PositionSyncService {
           let exitPrice = 0;
           let totalFees = 0;
           let actualEntryFee = parseFloat(dbPosition.entryFee ?? '0');
+          let entryFeeAsset = dbPosition.commissionAsset;
           let actualExitFee = 0;
           const entryPrice = parseFloat(dbPosition.entryPrice);
           const quantity = parseFloat(dbPosition.quantity);
 
           try {
-            ({ exitPrice, pnl, pnlPercent, totalFees, entryFee: actualEntryFee, exitFee: actualExitFee } =
+            ({ exitPrice, pnl, pnlPercent, totalFees, entryFee: actualEntryFee, entryFeeAsset, exitFee: actualExitFee } =
               await resolveOrphanedExecutionExit(client, dbPosition));
 
             if (exitPrice <= 0) {
@@ -296,6 +297,7 @@ export class PositionSyncService {
               pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
               fees: totalFees > 0 ? totalFees.toString() : null,
               entryFee: actualEntryFee > 0 ? actualEntryFee.toString() : null,
+              commissionAsset: entryFeeAsset,
               exitFee: actualExitFee > 0 ? actualExitFee.toString() : null,
               stopLossAlgoId: null,
               stopLossOrderId: null,

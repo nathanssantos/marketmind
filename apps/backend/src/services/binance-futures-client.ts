@@ -445,6 +445,7 @@ export {
     getIncomeHistory,
     getLastClosingTrade,
     getOrderEntryFee,
+    getOrderFill,
     getRecentTrades,
     getSymbolLeverageBrackets,
 } from './binance-futures-queries';

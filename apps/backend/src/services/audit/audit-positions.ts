@@ -21,7 +21,7 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
         '[startup-audit] Orphaned open execution — closing'
       );
 
-      const { exitPrice, pnl, pnlPercent, totalFees, entryFee, exitFee } = await resolveOrphanedExecutionExit(ctx.client, dbExec);
+      const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = await resolveOrphanedExecutionExit(ctx.client, dbExec);
       const exitReason = exitPrice > 0 ? 'AUDIT_SYNC' : 'SYNC_INCOMPLETE';
 
       if (!dryRun) {
@@ -36,6 +36,7 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
             pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
             fees: totalFees > 0 ? totalFees.toString() : null,
             entryFee: entryFee > 0 ? entryFee.toString() : null,
+            commissionAsset: entryFeeAsset,
             exitFee: exitFee > 0 ? exitFee.toString() : null,
             stopLossAlgoId: null,
             stopLossOrderId: null,
