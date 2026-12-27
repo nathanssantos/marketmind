@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BinanceKlineStreamService, BinanceFuturesKlineStreamService, type KlineUpdate } from '../../services/binance-kline-stream';
+import { logger } from '../../services/logger';
 
 const mockOn = vi.fn();
 const mockCloseAll = vi.fn();
@@ -918,6 +919,156 @@ describe('kline streams nobody holds', () => {
 
     expect(emitKlineUpdate).toHaveBeenCalledTimes(1);
     expect(futures.getActiveSubscriptions()).toEqual([]);
+  });
+});
+
+describe('kline stream watchdog across a suspended process', () => {
+  const WATCHDOG_TICK_MS = 15_000;
+  const SUSPENDED_FOR_MS = 900_000;
+  const STILL_INSIDE_THE_THRESHOLD_MS = 60_000;
+  const SILENCE_UNTIL_FORCED_RECONNECT_MS = 76_000;
+  const SILENCE_SHORT_OF_THE_THRESHOLD_MS = 45_000;
+  const LATE_BY_LESS_THAN_ONE_TICK_MS = 14_000;
+  const KLINE_OPEN_TIME = 1_700_000_000_000;
+  const KLINE_CLOSE_TIME = 1_700_003_599_999;
+  const BTC = 'BTCUSDT';
+  const ONE_HOUR = '1h';
+
+  type Listener = (payload: unknown) => void;
+  type KlineStream = BinanceFuturesKlineStreamService | BinanceKlineStreamService;
+  type HealthEvent = [marketType: string, status: string];
+
+  const emitKlineUpdate = vi.fn();
+  const emitStreamHealth = vi.fn();
+
+  let started: KlineStream[];
+
+  const startWatching = (service: KlineStream): KlineStream => {
+    started.push(service);
+    service.start();
+    service.subscribe(BTC, ONE_HOUR);
+    return service;
+  };
+
+  const suspendProcessFor = (durationMs: number): void => {
+    vi.setSystemTime(Date.now() + durationMs);
+  };
+
+  const sleepThroughOneTickAndWake = (): void => {
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+    suspendProcessFor(SUSPENDED_FOR_MS);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+  };
+
+  const deliverKline = (): void => {
+    const registrations = mockOn.mock.calls.filter((call) => call[0] === 'message');
+    const listener = registrations[registrations.length - 1]![1] as Listener;
+    listener({
+      e: 'kline',
+      k: {
+        s: BTC,
+        i: ONE_HOUR,
+        t: KLINE_OPEN_TIME,
+        T: KLINE_CLOSE_TIME,
+        o: '50000',
+        h: '50500',
+        l: '49500',
+        c: '50200',
+        v: '1000',
+        q: '50000000',
+        n: 5000,
+        V: '500',
+        Q: '25000000',
+        x: false,
+      },
+    });
+  };
+
+  const healthEvents = (): HealthEvent[] =>
+    emitStreamHealth.mock.calls.map((call) => {
+      const payload = call[0] as { marketType: string; status: string };
+      return [payload.marketType, payload.status];
+    });
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    started = [];
+    const { getWebSocketService } = await import('../../services/websocket');
+    (getWebSocketService as ReturnType<typeof vi.fn>).mockReturnValue({ emitKlineUpdate, emitStreamHealth });
+  });
+
+  afterEach(() => {
+    for (const service of started) service.stop();
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['futures', () => new BinanceFuturesKlineStreamService()],
+    ['spot', () => new BinanceKlineStreamService()],
+  ])('does not flag a %s stream for the time the process was suspended', (_market, createService) => {
+    startWatching(createService());
+
+    sleepThroughOneTickAndWake();
+
+    expect(emitStreamHealth).not.toHaveBeenCalled();
+    expect(mockCloseAll).not.toHaveBeenCalled();
+  });
+
+  it('flags a stream that stays silent for the whole threshold counted from the wake', () => {
+    startWatching(new BinanceFuturesKlineStreamService());
+    sleepThroughOneTickAndWake();
+
+    vi.advanceTimersByTime(STILL_INSIDE_THE_THRESHOLD_MS);
+    expect(emitStreamHealth).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+    expect(healthEvents()).toEqual([['FUTURES', 'degraded']]);
+    expect(mockCloseAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('flags a later silence after the usual threshold once klines flowed again after the wake', () => {
+    startWatching(new BinanceFuturesKlineStreamService());
+    sleepThroughOneTickAndWake();
+    deliverKline();
+
+    vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+
+    expect(healthEvents()).toEqual([['FUTURES', 'degraded']]);
+  });
+
+  it('keeps a stream that was degraded before the suspension degraded and reconnects it at the wake', () => {
+    startWatching(new BinanceFuturesKlineStreamService());
+    vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+    expect(healthEvents()).toEqual([['FUTURES', 'degraded']]);
+    expect(mockCloseAll).toHaveBeenCalledTimes(1);
+
+    suspendProcessFor(SUSPENDED_FOR_MS);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(healthEvents()).toEqual([['FUTURES', 'degraded']]);
+    expect(mockCloseAll).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a tick that is late by less than one interval as plain silence', () => {
+    startWatching(new BinanceFuturesKlineStreamService());
+    vi.advanceTimersByTime(SILENCE_SHORT_OF_THE_THRESHOLD_MS);
+
+    suspendProcessFor(LATE_BY_LESS_THAN_ONE_TICK_MS);
+    vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+
+    expect(healthEvents()).toEqual([['FUTURES', 'degraded']]);
+  });
+
+  it('logs how long the watchdog was not running when it resumes', () => {
+    startWatching(new BinanceFuturesKlineStreamService());
+
+    sleepThroughOneTickAndWake();
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ marketType: 'FUTURES', watchdogGapMs: SUSPENDED_FOR_MS + WATCHDOG_TICK_MS }),
+      expect.any(String),
+    );
   });
 });
 
