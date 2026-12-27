@@ -8,6 +8,8 @@ export const NOTICE_PARAMS = {
   stopNotMoved: ['symbol', 'from', 'to', 'reason'],
   stopNotResized: ['symbol', 'covered', 'quantity', 'reason'],
   targetNotResized: ['symbol', 'covered', 'quantity', 'reason'],
+  stopResizeFailed: ['symbol', 'quantity', 'reason'],
+  targetResizeFailed: ['symbol', 'quantity', 'reason'],
 } as const;
 
 export type NoticeKey = keyof typeof NOTICE_PARAMS;
