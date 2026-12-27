@@ -51,6 +51,8 @@ const writeWhileTheRowNamesTheReplacedOrders = async ({ executionId, legs }: Pro
   }
 };
 
+export const hasPendingLinkWrite = (executionId: string): boolean => pendingWrites.has(executionId);
+
 export const finishPendingLinkWrite = async (executionId: string): Promise<void> => {
   const pending = pendingWrites.get(executionId);
   if (!pending) return;

@@ -499,6 +499,54 @@ describe('protection resize scheduler', () => {
     });
   });
 
+  describe('two entries of one symbol', () => {
+    interface RunOfEntry {
+      executionId: string;
+      startedAtMs: number;
+      endedAtMs: number;
+    }
+
+    const createSchedulerOfTwoEntries = (firstOutcomeOf: Record<string, ProtectionResizeOutcome> = {}) => {
+      const startedAt = Date.now();
+      const runs: RunOfEntry[] = [];
+      const scheduler = createProtectionResizeScheduler(async (executionId) => {
+        const isFirstRun = !runs.some((run) => run.executionId === executionId);
+        const run = { executionId, startedAtMs: Date.now() - startedAt, endedAtMs: Infinity };
+        runs.push(run);
+        await new Promise((resolve) => setTimeout(resolve, RUN_DURATION_MS));
+        run.endedAtMs = Date.now() - startedAt;
+        return (isFirstRun ? firstOutcomeOf[executionId] : undefined) ?? BOTH_LEGS_PLACED;
+      });
+      const schedule = (executionId: string) => scheduler.schedule(executionId, WALLET_ID, SYMBOL);
+      return { schedule, runs };
+    };
+
+    it('are both resized, one after the other, when the second is asked for during the wait of the first', async () => {
+      const { schedule, runs } = createSchedulerOfTwoEntries();
+
+      schedule(EXECUTION_ID);
+      schedule(NEXT_EXECUTION_ID);
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + 2 * RUN_DURATION_MS);
+
+      const firstRunEndsAt = RESIZE_DEBOUNCE_MS + RUN_DURATION_MS;
+      expect(runs).toEqual([
+        { executionId: EXECUTION_ID, startedAtMs: RESIZE_DEBOUNCE_MS, endedAtMs: firstRunEndsAt },
+        { executionId: NEXT_EXECUTION_ID, startedAtMs: firstRunEndsAt, endedAtMs: firstRunEndsAt + RUN_DURATION_MS },
+      ]);
+    });
+
+    it('keep the retry of a refused leg of the first when the second is resized', async () => {
+      const { schedule, runs } = createSchedulerOfTwoEntries({ [EXECUTION_ID]: STOP_REFUSED });
+
+      schedule(EXECUTION_ID);
+      await vi.advanceTimersByTimeAsync(RESIZE_DEBOUNCE_MS + RUN_DURATION_MS);
+      schedule(NEXT_EXECUTION_ID);
+      await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+      expect(runs.map(({ executionId }) => executionId)).toEqual([EXECUTION_ID, NEXT_EXECUTION_ID, EXECUTION_ID]);
+    });
+  });
+
   it('keeps each wallet and symbol on its own wait', async () => {
     const { schedule, runs } = createRecordedScheduler();
 

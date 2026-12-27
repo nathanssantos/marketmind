@@ -1,4 +1,5 @@
 export const NOTICE_PARAMS = {
+  entryNotSaved: ['symbol', 'quantity'],
   leftoverClosed: ['symbol', 'quantity'],
   leftoverNotClosed: ['symbol', 'quantity', 'reason'],
   oldStopStillOpen: ['symbol', 'orderId', 'price'],
@@ -24,6 +25,14 @@ export const NOTICE_PARAMS = {
   positionAlreadyClosed: ['symbol'],
   stopNoLongerOnExchange: ['symbol', 'price'],
   targetNoLongerOnExchange: ['symbol', 'price'],
+  targetNotPlaced: ['symbol', 'side', 'reason'],
+  stopRejected: ['symbol', 'side', 'reason'],
+  targetRejected: ['symbol', 'side', 'reason'],
+  stopRejectedWithoutReason: ['symbol', 'side'],
+  targetRejectedWithoutReason: ['symbol', 'side'],
+  conditionalOrderRejected: ['symbol', 'orderId', 'reason'],
+  entryRejected: ['symbol', 'side'],
+  entryExpired: ['symbol', 'side'],
 } as const;
 
 export type NoticeKey = keyof typeof NOTICE_PARAMS;
