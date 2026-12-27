@@ -127,12 +127,12 @@ const openPosition = async ({
     enabledSetupTypes: JSON.stringify(['larry-williams-9-1']),
   });
 
-  const stopOnExchange = stopOrder === 'algo order on the exchange' && storedStop !== null
+  const stopOnExchange = stopOrder === 'algo order on the exchange'
     ? exchange.placeAlgoOrder({
       symbol: SYMBOL,
       side: direction.closeSide,
       type: 'STOP_MARKET',
-      triggerPrice: String(storedStop),
+      triggerPrice: String(storedStop ?? direction.stop),
       quantity: QUANTITY,
       reduceOnly: true,
     })
@@ -322,6 +322,7 @@ describe('stop tightening against the stop that lives on the exchange', () => {
   describe('a position of an exchange wallet with no futures stop order to move', () => {
     it.each([
       ['a futures position with a stored stop and no stop order', { stopOrder: 'none' }],
+      ['a futures position with a stop order and no stored stop', { storedStop: null }],
       ['a long futures position with no stop at all', { storedStop: null, stopOrder: 'none' }],
       ['a short futures position with no stop at all', { direction: SHORT, storedStop: null, stopOrder: 'none' }],
       ['a spot position', { marketType: 'SPOT', stopOrder: 'regular order id' }],
