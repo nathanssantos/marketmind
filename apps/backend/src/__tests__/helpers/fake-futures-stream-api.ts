@@ -10,12 +10,19 @@ const HAND_PLACED_CLIENT_ID_PREFIX = 'web_';
 const FLAT = '0';
 const UNUSED_AMOUNT = '0';
 const UNUSED_TIMESTAMP = 0;
+const FIRST_MARKET_ORDER_ID = 5_000_000_001;
 
 export type OrderIssuer = 'app' | 'hand';
 
 interface RegularOrderParams {
   issuedBy?: OrderIssuer;
   reduceOnly?: boolean;
+}
+
+export interface MarketOrderReceived {
+  side: 'BUY' | 'SELL';
+  quantity: string;
+  reduceOnly: boolean;
 }
 
 interface FakeFuturesStreamApiOptions {
@@ -31,6 +38,7 @@ export interface FakeFuturesStreamApi {
   placeAlgoOrder: (params: FuturesAlgoOrderParams, issuedBy?: OrderIssuer) => string;
   cancelRequestsFor: (orderId: string) => string[];
   cancelRequestsReceived: () => string[];
+  marketOrdersReceived: () => MarketOrderReceived[];
   leaveOnExchange: (quantity: string) => void;
   failOpenOrderReads: (error: Error) => void;
   answerOpenOrderReads: () => void;
@@ -44,6 +52,7 @@ const clientIdIssuedBy = (issuer: OrderIssuer, orderId: string): string =>
 
 export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, leverage }: FakeFuturesStreamApiOptions): FakeFuturesStreamApi => {
   let cancelRequests: string[] = [];
+  let marketOrders: MarketOrderReceived[] = [];
   let clientIds = new Map<string, string>();
   let reduceOnlyRegularOrderIds = new Set<string>();
   let quantityOnExchange = FLAT;
@@ -71,6 +80,25 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       cancelRequests = [...cancelRequests, requestedId];
       if (!exchange.openRegularOrderIds().includes(requestedId)) throw unknownOrder();
       await exchange.client.cancelOrder(symbol, requestedId);
+    },
+    submitNewOrder: async ({ side, quantity, reduceOnly }: { side: 'BUY' | 'SELL'; quantity: number; reduceOnly?: string }) => {
+      const filledQuantity = String(quantity);
+      marketOrders = [...marketOrders, { side, quantity: filledQuantity, reduceOnly: reduceOnly === 'true' }];
+      quantityOnExchange = FLAT;
+      return {
+        orderId: FIRST_MARKET_ORDER_ID + marketOrders.length,
+        symbol,
+        status: 'FILLED',
+        clientOrderId: clientIdIssuedBy('app', symbol),
+        price: UNUSED_AMOUNT,
+        avgPrice: entryPrice,
+        origQty: filledQuantity,
+        executedQty: filledQuantity,
+        type: 'MARKET',
+        side,
+        reduceOnly: reduceOnly === 'true',
+        updateTime: UNUSED_TIMESTAMP,
+      };
     },
     cancelAllOpenOrders: async () => {
       for (const orderId of exchange.openRegularOrderIds()) await exchange.client.cancelOrder(symbol, orderId);
@@ -156,6 +184,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     },
     cancelRequestsFor: (orderId) => cancelRequests.filter((requestedId) => requestedId === orderId),
     cancelRequestsReceived: () => cancelRequests,
+    marketOrdersReceived: () => marketOrders,
     leaveOnExchange: (quantity) => {
       quantityOnExchange = quantity;
     },
@@ -167,6 +196,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
     },
     reset: () => {
       cancelRequests = [];
+      marketOrders = [];
       clientIds = new Map();
       reduceOnlyRegularOrderIds = new Set();
       quantityOnExchange = FLAT;

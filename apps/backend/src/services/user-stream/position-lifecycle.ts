@@ -14,7 +14,7 @@ import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
 import { emitPositionClosedToast } from './emit-position-toast';
 import { cancelOpenOrdersPlacedByTheApp } from './app-placed-orders';
-import { storedProtectionOrdersOf } from './cancel-exchange-orders';
+import { cancelStoredProtectionOrders, storedProtectionOrdersOf } from './cancel-exchange-orders';
 
 export async function verifyAlgoFillProcessed(
   ctx: UserStreamContext,
@@ -214,6 +214,8 @@ export async function closeResidualPosition(
         '[FuturesUserStream] Binance position is zero but sibling executions remain open - closing all'
       );
 
+      const protectionOrderCancels = Promise.all(otherOpen.map((orphan) => cancelStoredProtectionOrders(apiClient, orphan)));
+
       let actualExitPrice: number | null = null;
       try {
         const firstOrphan = otherOpen[0]!;
@@ -318,6 +320,8 @@ export async function closeResidualPosition(
           );
         }
       }
+
+      await protectionOrderCancels;
       return;
     }
 
