@@ -86,8 +86,8 @@ const pricedCases: PricedCase[] = [
     scenario: { side: 'SHORT', entryPrice: ENTRY_PRICE, takeProfit: SHORT_TAKE_PROFIT, config: { activationPercentShort: 0.8 } },
   },
   {
-    name: 'SHORT with a take profit and no configured level uses 0.8',
-    activationPrice: 84,
+    name: 'SHORT with a take profit and no configured level uses 0.9',
+    activationPrice: 82,
     scenario: { side: 'SHORT', entryPrice: ENTRY_PRICE, takeProfit: SHORT_TAKE_PROFIT, config: {} },
   },
   {
