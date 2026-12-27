@@ -48,10 +48,10 @@ export async function handleExitFill(
   const apiClient = ctx.connections.get(walletId)?.apiClient;
 
   const shouldCancelTP = isSLOrder;
-  const oppositeIsAlgo = shouldCancelTP ? execution.takeProfitIsAlgo : execution.stopLossIsAlgo;
-  const orderToCancel = shouldCancelTP
-    ? (execution.takeProfitIsAlgo ? execution.takeProfitAlgoId : execution.takeProfitOrderId)
-    : (execution.stopLossIsAlgo ? execution.stopLossAlgoId : execution.stopLossOrderId);
+  const oppositeAlgoId = shouldCancelTP ? execution.takeProfitAlgoId : execution.stopLossAlgoId;
+  const oppositeOrderId = shouldCancelTP ? execution.takeProfitOrderId : execution.stopLossOrderId;
+  const oppositeIsAlgo = Boolean(oppositeAlgoId);
+  const orderToCancel = oppositeIsAlgo ? oppositeAlgoId : oppositeOrderId;
 
   // Cancel opposite SL/TP in the BACKGROUND. The previous shape awaited up
   // to 3 retries × 100-300ms backoff = ~1.5s worst case before the position-
