@@ -7,6 +7,7 @@ import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { TrailingStopKlineHolds } from '../../services/trailing-stop-kline-holds';
 import type { TrailingKlineStream } from '../../services/trailing-stop-klines';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
+import { storedCandleChecksStarted } from '../helpers/stored-candle-checks';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
 
@@ -46,8 +47,10 @@ const exchangeCandlesFrom = (url: string): unknown[][] => {
 const heldStreams = () => binanceFuturesKlineStreamService.getActiveSubscriptions();
 const heldBy = (clients: number) => [{ symbol: CHART.symbol, interval: CHART.interval, clients }];
 
-const storedCandleChecksDone = () =>
-  Promise.all(vi.mocked(getKlineMaintenance().forceCheckSymbol).mock.results.map((result) => result.value));
+const storedCandleChecksDone = async (): Promise<void> => {
+  await storedCandleChecksStarted();
+  await Promise.all(vi.mocked(getKlineMaintenance().forceCheckSymbol).mock.results.map((result) => result.value));
+};
 
 const newestStoredOpenTime = async (): Promise<number | undefined> => {
   const [newest] = await getTestDatabase().select().from(klines)

@@ -5,6 +5,7 @@ import { prefetchKlines } from '../../services/kline-prefetch';
 import { logger } from '../../services/logger';
 import { TrailingStopKlineHolds } from '../../services/trailing-stop-kline-holds';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from '../../services/trailing-stop-klines';
+import { storedCandleChecksStarted } from '../helpers/stored-candle-checks';
 
 const { binanceStream, interactiveBrokersStream, forceCheckSymbol } = vi.hoisted(() => ({
   forceCheckSymbol: vi.fn(),
@@ -104,9 +105,12 @@ describe('kline holds of the trailing stops', () => {
   it('does not wait for the check of the stored candles', async () => {
     forceCheckSymbol.mockReturnValue(new Promise(() => {}));
 
+    await holds.reconcile([BTC_30M]);
+    await storedCandleChecksStarted();
     await holds.reconcile([BTC_30M, ETH_1H]);
 
     expect(binanceStream.subscribe).toHaveBeenCalledTimes(2);
+    await storedCandleChecksStarted();
     expect(forceCheckSymbol.mock.calls).toEqual([
       ['BTCUSDT', '30m', 'FUTURES'],
       ['ETHUSDT', '1h', 'FUTURES'],
@@ -123,6 +127,7 @@ describe('kline holds of the trailing stops', () => {
     await loseAndRetake();
     vi.setSystemTime(HELD_CANDLES_REPAIR_MIN_INTERVAL_MS - 1);
     await loseAndRetake();
+    await storedCandleChecksStarted();
     expect(forceCheckSymbol).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(HELD_CANDLES_REPAIR_MIN_INTERVAL_MS);
@@ -130,6 +135,7 @@ describe('kline holds of the trailing stops', () => {
     vi.useRealTimers();
 
     expect(binanceStream.subscribe).toHaveBeenCalledTimes(4);
+    await storedCandleChecksStarted();
     expect(forceCheckSymbol).toHaveBeenCalledTimes(2);
   });
 
@@ -146,6 +152,7 @@ describe('kline holds of the trailing stops', () => {
   it('never checks Interactive Brokers candles against Binance', async () => {
     await holds.reconcile([AAPL_30M]);
 
+    await storedCandleChecksStarted();
     expect(forceCheckSymbol).not.toHaveBeenCalled();
   });
 
