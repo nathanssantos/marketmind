@@ -217,3 +217,26 @@ export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationP
     translation: translateLegNotResized({ symbol, leg, covered, quantity, reason }),
   };
 }
+
+export interface LeftoverPosition {
+  symbol: string;
+  quantity: string;
+}
+
+export function buildLeftoverClosedNotification({ symbol, quantity }: LeftoverPosition): AppNotificationPayload {
+  return {
+    type: 'warning',
+    title: 'Leftover position closed',
+    message: `${symbol}: ${quantity} was left on the exchange after the close. The app closed it with a market order.`,
+    translation: { key: 'leftoverClosed', params: { symbol, quantity } },
+  };
+}
+
+export function buildLeftoverNotClosedNotification({ symbol, quantity, reason }: LeftoverPosition & { reason: string }): AppNotificationPayload {
+  return {
+    type: 'warning',
+    title: 'Leftover position not closed',
+    message: `${symbol}: ${quantity} was left on the exchange after the close. The market order to close it was refused: ${reason}`,
+    translation: { key: 'leftoverNotClosed', params: { symbol, quantity, reason } },
+  };
+}

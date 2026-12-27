@@ -2,14 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockOn = vi.fn();
 const mockCloseAll = vi.fn();
-const mockSubscribeAggregateTrades = vi.fn();
+const mockSubscribe = vi.fn(() => Promise.resolve());
+const mockUnsubscribe = vi.fn(() => Promise.resolve());
 
 vi.mock('binance', () => ({
   WebsocketClient: class MockWebsocketClient {
     on = mockOn;
     closeAll = mockCloseAll;
-    subscribeAggregateTrades = mockSubscribeAggregateTrades;
+    subscribe = mockSubscribe;
+    unsubscribe = mockUnsubscribe;
   },
+  getWsKeyForProductGroup: (market: string) => market,
 }));
 
 vi.mock('../../services/logger', () => ({
@@ -23,7 +26,7 @@ vi.mock('../../services/logger', () => ({
 
 const mockPositionMonitorService = {
   updatePrice: vi.fn(),
-  groupExecutionsBySymbolAndSidePublic: vi.fn().mockReturnValue(new Map()),
+  groupExecutionsByPosition: vi.fn().mockReturnValue(new Map()),
   checkPositionGroupByPrice: vi.fn(),
 };
 
@@ -127,23 +130,23 @@ describe('BinancePriceStreamService', () => {
       service.start();
       service.subscribeSymbol('BTCUSDT');
 
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('btcusdt', 'usdm');
+      expect(mockSubscribe).toHaveBeenCalledWith(['btcusdt@aggTrade'], 'usdm');
       expect(service.getSubscribedSymbols()).toContain('btcusdt');
     });
 
     it('should not subscribe if client not initialized', () => {
       service.subscribeSymbol('BTCUSDT');
 
-      expect(mockSubscribeAggregateTrades).not.toHaveBeenCalled();
+      expect(mockSubscribe).not.toHaveBeenCalled();
     });
 
     it('should not resubscribe to already subscribed symbol', () => {
       service.start();
       service.subscribeSymbol('BTCUSDT');
-      mockSubscribeAggregateTrades.mockClear();
+      mockSubscribe.mockClear();
       service.subscribeSymbol('BTCUSDT');
 
-      expect(mockSubscribeAggregateTrades).not.toHaveBeenCalled();
+      expect(mockSubscribe).not.toHaveBeenCalled();
     });
   });
 
@@ -331,7 +334,7 @@ describe('BinancePriceStreamService', () => {
     it('should resubscribe on reconnection', async () => {
       service.start();
       service.subscribeSymbol('BTCUSDT');
-      mockSubscribeAggregateTrades.mockClear();
+      mockSubscribe.mockClear();
 
       const reconnectHandler = mockOn.mock.calls.find((c) => c[0] === 'reconnected')?.[1];
       expect(reconnectHandler).toBeDefined();
@@ -339,7 +342,7 @@ describe('BinancePriceStreamService', () => {
       reconnectHandler();
       await vi.runOnlyPendingTimersAsync();
 
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalled();
+      expect(mockSubscribe).toHaveBeenCalled();
     });
 
     it('should ignore duplicate reconnection events', () => {
@@ -349,11 +352,11 @@ describe('BinancePriceStreamService', () => {
       const reconnectHandler = mockOn.mock.calls.find((c) => c[0] === 'reconnected')?.[1];
 
       reconnectHandler();
-      mockSubscribeAggregateTrades.mockClear();
+      mockSubscribe.mockClear();
 
       reconnectHandler();
 
-      expect(mockSubscribeAggregateTrades).not.toHaveBeenCalled();
+      expect(mockSubscribe).not.toHaveBeenCalled();
     });
 
     // Regression for 2026-05-14 reconnect loop. With no open execs in DB
@@ -376,17 +379,13 @@ describe('BinancePriceStreamService', () => {
       service.start();
       service.subscribeSymbol('BTCUSDT');
       service.subscribeSymbol('ETHUSDT');
-      mockSubscribeAggregateTrades.mockClear();
+      mockSubscribe.mockClear();
 
       const reconnectHandler = mockOn.mock.calls.find((c) => c[0] === 'reconnected')?.[1];
       reconnectHandler();
       await vi.runOnlyPendingTimersAsync();
 
-      // Both symbols must resubscribe to 'usdm', NOT 'spot'.
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('btcusdt', 'usdm');
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('ethusdt', 'usdm');
-      expect(mockSubscribeAggregateTrades).not.toHaveBeenCalledWith('btcusdt', 'spot');
-      expect(mockSubscribeAggregateTrades).not.toHaveBeenCalledWith('ethusdt', 'spot');
+      expect(mockSubscribe.mock.calls).toEqual([[['btcusdt@aggTrade', 'ethusdt@aggTrade'], 'usdm']]);
 
       mockWebSocketService.getActiveRooms.mockReturnValue([]);
     });
@@ -406,8 +405,8 @@ describe('BinancePriceStreamService', () => {
       service.start();
       await vi.runOnlyPendingTimersAsync();
 
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('btcusdt', 'spot');
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('ethusdt', 'usdm');
+      expect(mockSubscribe).toHaveBeenCalledWith(['btcusdt@aggTrade'], 'spot');
+      expect(mockSubscribe).toHaveBeenCalledWith(['ethusdt@aggTrade'], 'usdm');
     });
 
     it('should unsubscribe from symbols without open positions', async () => {
@@ -446,9 +445,7 @@ describe('BinancePriceStreamService', () => {
       service.start();
       await vi.runOnlyPendingTimersAsync();
 
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('wlfiusdt', 'usdm');
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('trumpusdt', 'usdm');
-      expect(mockSubscribeAggregateTrades).toHaveBeenCalledWith('pnutusdt', 'usdm');
+      expect(mockSubscribe).toHaveBeenCalledWith(['wlfiusdt@aggTrade', 'trumpusdt@aggTrade', 'pnutusdt@aggTrade'], 'usdm');
 
       mockCustomSymbolBridge.getComponentSymbols.mockReturnValue([]);
     });
