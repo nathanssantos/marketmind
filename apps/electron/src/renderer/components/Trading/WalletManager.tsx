@@ -144,27 +144,28 @@ export const WalletManager = () => {
     }
   };
 
+  const showFailure = (title: string, error: unknown): void => {
+    toaster.create({ type: 'error', title, description: reasonOf(error) });
+  };
+
   const handleSyncBalance = async (id: string) => {
     setSyncingWalletId(id);
-    try {
-      await Promise.all([
-        syncBalance(id),
-        syncTransfers(id),
-      ]);
-    } catch (error) {
-      toaster.create({ type: 'error', title: t('trading.wallets.syncFailed'), description: reasonOf(error) });
-    } finally {
-      setSyncingWalletId(null);
-    }
+    const [balance, transfers] = await Promise.allSettled([syncBalance(id), syncTransfers(id)]);
+    setSyncingWalletId(null);
+
+    if (balance.status === 'rejected') return showFailure(t('trading.wallets.syncFailed'), balance.reason);
+    if (transfers.status === 'rejected') showFailure(t('trading.wallets.syncTransfersFailed'), transfers.reason);
   };
 
   const handleFullResync = async (id: string) => {
     setSyncingWalletId(id);
+    let failureTitle = t('trading.wallets.backfillFailed');
     try {
       await fullResyncIncome(id);
+      failureTitle = t('trading.wallets.syncFailed');
       await syncBalance(id);
     } catch (error) {
-      toaster.create({ type: 'error', title: t('trading.wallets.backfillFailed'), description: reasonOf(error) });
+      showFailure(failureTitle, error);
     } finally {
       setSyncingWalletId(null);
     }

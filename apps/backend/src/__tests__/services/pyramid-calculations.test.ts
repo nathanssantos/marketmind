@@ -25,7 +25,6 @@ import {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   logPyramidDecision,
   getExposureSummary,
   calculateInitialPositionSize,
@@ -176,22 +175,6 @@ describe('calculatePyramidProfitPercent', () => {
   it('should return 0 when current price equals entry', () => {
     expect(calculatePyramidProfitPercent(100, 100, 'LONG')).toBe(0);
     expect(calculatePyramidProfitPercent(100, 100, 'SHORT')).toBe(0);
-  });
-});
-
-describe('calculatePyramidSize', () => {
-  it('should scale size with scaleFactor and entryCount', () => {
-    expect(calculatePyramidSize(1.0, 0, 0.8)).toBeCloseTo(1.0);
-    expect(calculatePyramidSize(1.0, 1, 0.8)).toBeCloseTo(0.8);
-    expect(calculatePyramidSize(1.0, 2, 0.8)).toBeCloseTo(0.64);
-  });
-
-  it('should handle zero baseSize', () => {
-    expect(calculatePyramidSize(0, 1, 0.8)).toBe(0);
-  });
-
-  it('should handle scaleFactor of 1 (no scaling)', () => {
-    expect(calculatePyramidSize(2.0, 3, 1.0)).toBe(2.0);
   });
 });
 

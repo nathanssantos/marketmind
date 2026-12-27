@@ -223,7 +223,7 @@ export const executeLiveOrder = async (
 
       const hasStopLossProtection = stopLossOrderId !== null || stopLossAlgoId !== null;
       if (!hasStopLossProtection && entryOrderId !== null && orderFilled) {
-        const compensationResult = await protectionOrderHandler.handleFailedProtection(
+        const compensationResult = await protectionOrderHandler.handleFailedProtection({
           watcher,
           setup,
           effectiveTakeProfit,
@@ -232,8 +232,9 @@ export const executeLiveOrder = async (
           actualQuantity,
           executionId,
           setupId,
-          entryOrderId
-        );
+          entryOrderId,
+          stopLossRefusal: protectionResult.stopLossRefusal,
+        });
         if (compensationResult.shouldReturn) return null;
       }
     } else if (orderFilled && setup.stopLoss) {
@@ -250,7 +251,7 @@ export const executeLiveOrder = async (
 
       const hasStopLossProtection = stopLossOrderId !== null || stopLossAlgoId !== null;
       if (!hasStopLossProtection && entryOrderId !== null && orderFilled) {
-        const compensationResult = await protectionOrderHandler.handleFailedProtection(
+        const compensationResult = await protectionOrderHandler.handleFailedProtection({
           watcher,
           setup,
           effectiveTakeProfit,
@@ -259,8 +260,9 @@ export const executeLiveOrder = async (
           actualQuantity,
           executionId,
           setupId,
-          entryOrderId
-        );
+          entryOrderId,
+          stopLossRefusal: slResult.stopLossRefusal,
+        });
         if (compensationResult.shouldReturn) return null;
       }
     }

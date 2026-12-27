@@ -5,7 +5,6 @@ import {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
 } from '../services/pyramiding';
@@ -144,15 +143,6 @@ describe('Pyramiding Pure Functions', () => {
       expect(calculatePyramidProfitPercent(100, 100, 'LONG')).toBe(0);
       expect(calculatePyramidProfitPercent(100, 100, 'SHORT')).toBe(0);
     });
-  });
-
-  describe('calculatePyramidSize', () => {
-    it('should apply scale factor correctly', () => {
-      expect(calculatePyramidSize(1, 0, 0.8)).toBe(1);
-      expect(calculatePyramidSize(1, 1, 0.8)).toBe(0.8);
-      expect(calculatePyramidSize(1, 2, 0.8)).toBeCloseTo(0.64, 4);
-    });
-
   });
 
   describe('DEFAULT_PYRAMIDING_CONFIG', () => {
