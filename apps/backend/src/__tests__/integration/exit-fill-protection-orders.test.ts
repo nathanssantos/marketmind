@@ -1,17 +1,17 @@
-import type { USDMClient, WebsocketClient } from 'binance';
+import type { WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import type { MockInstance } from 'vitest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
+import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.01';
 const HALF_QUANTITY = '0.005';
-const FLAT = '0';
 const ENTRY_PRICE = '100';
 const STOP_PRICE = '95';
 const TARGET_PRICE = '120';
@@ -22,8 +22,6 @@ const LEVERAGE = 1;
 const EXIT_ORDER_ID = 912345678901;
 const TRIGGERED_ALGO_ID = '4000001122339999';
 const FILLED_REGULAR_ORDER_ID = '912345679999';
-const UNKNOWN_ORDER_CODE = -2011;
-const UNKNOWN_ORDER_MESSAGE = 'Unknown order sent.';
 
 type ProtectionLeg = 'stopLoss' | 'takeProfit';
 type ExitFill = {
@@ -41,7 +39,7 @@ type EntryOwner = { userId: string; walletId: string };
 type ProtectionOrders = { stopLoss: string; takeProfit: string };
 
 const exchange = createFakeFuturesExchange();
-const cancelRequestsReceived: string[] = [];
+const api = createFakeFuturesStreamApi({ exchange, symbol: SYMBOL, entryPrice: ENTRY_PRICE, leverage: LEVERAGE });
 
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
@@ -61,55 +59,15 @@ import { BinanceFuturesUserStreamService } from '../../services/binance-futures-
 import { cancelStoredProtectionOrders } from '../../services/user-stream/cancel-exchange-orders';
 import { handleExitFill } from '../../services/user-stream/handle-exit-fill';
 
-let quantityOnExchangeAfterTheFill = FLAT;
-
-const positionOnExchange = () => ({
-  symbol: SYMBOL,
-  positionSide: 'BOTH',
-  positionAmt: quantityOnExchangeAfterTheFill,
-  entryPrice: ENTRY_PRICE,
-  breakEvenPrice: ENTRY_PRICE,
-  markPrice: ENTRY_PRICE,
-  unRealizedProfit: '0',
-  liquidationPrice: '0',
-  isolatedMargin: '0',
-  notional: '0',
-  isolatedWallet: '0',
-  updateTime: 0,
-});
-
-const unknownOrder = (): Error => Object.assign(new Error(UNKNOWN_ORDER_MESSAGE), { code: UNKNOWN_ORDER_CODE });
-
-const isOpenAlgoOrder = async (algoId: string): Promise<boolean> =>
-  (await exchange.client.getOpenAlgoOrders(SYMBOL)).some((order) => order.algoId === algoId);
-
-const streamApiOverTheExchange = {
-  cancelAlgoOrder: async ({ algoId }: { algoId: number }) => {
-    const requestedId = String(algoId);
-    cancelRequestsReceived.push(requestedId);
-    if (!(await isOpenAlgoOrder(requestedId))) throw unknownOrder();
-    await exchange.client.cancelAlgoOrder(requestedId);
-  },
-  cancelOrder: async ({ symbol, orderId }: { symbol: string; orderId: number }) => {
-    const requestedId = String(orderId);
-    cancelRequestsReceived.push(requestedId);
-    if (!exchange.openRegularOrderIds().includes(requestedId)) throw unknownOrder();
-    await exchange.client.cancelOrder(symbol, requestedId);
-  },
-  getPositionsV3: async () => [positionOnExchange()],
-  getFuturesSymbolConfig: async () => [{ symbol: SYMBOL, marginType: 'CROSSED', leverage: LEVERAGE }],
-  getAccountInformationV3: async () => ({ positions: [] }),
-} as unknown as USDMClient;
-
 const placeOnExchange = (type: ProtectionOrderType): string =>
-  exchange.placeAlgoOrder({
+  api.placeAlgoOrder({
     symbol: SYMBOL,
     side: 'SELL',
     type,
     triggerPrice: type === 'STOP_MARKET' ? STOP_PRICE : TARGET_PRICE,
     quantity: QUANTITY,
     reduceOnly: true,
-  }).algoId;
+  });
 
 const placeBothOnExchange = (): ProtectionOrders => ({
   stopLoss: placeOnExchange('STOP_MARKET'),
@@ -117,8 +75,6 @@ const placeBothOnExchange = (): ProtectionOrders => ({
 });
 
 const openAlgoIds = (type: ProtectionOrderType): string[] => exchange.openAlgoOrders(type).map((order) => order.algoId);
-
-const cancelRequestsFor = (orderId: string): string[] => cancelRequestsReceived.filter((requestedId) => requestedId === orderId);
 
 const openEntry = async (owner: EntryOwner, links: Partial<EntryLinks>): Promise<TradeExecution> => {
   const entry = await createTestTradeExecution({
@@ -171,7 +127,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     exitFill(entry, { attributedTo: filledLeg, price: filledLeg === 'stopLoss' ? STOP_PRICE : TARGET_PRICE, quantity: QUANTITY });
 
   const partialCloseOf = (entry: TradeExecution, outcome: 'inProfit' | 'atALoss'): Promise<void> => {
-    quantityOnExchangeAfterTheFill = HALF_QUANTITY;
+    api.leaveOnExchange(HALF_QUANTITY);
     return exitFill(entry, {
       attributedTo: outcome === 'inProfit' ? 'takeProfit' : 'stopLoss',
       price: outcome === 'inProfit' ? PRICE_IN_PROFIT : PRICE_AT_A_LOSS,
@@ -184,7 +140,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
     stream.connections.set(wallet.id, {
       wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient,
-      apiClient: streamApiOverTheExchange,
+      apiClient: api.apiClient,
     });
     return { userId: user.id, walletId: wallet.id };
   };
@@ -198,7 +154,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
       takeProfitAlgoId: otherEntryOrders.takeProfit,
       takeProfitIsAlgo: true,
     });
-    quantityOnExchangeAfterTheFill = QUANTITY;
+    api.leaveOnExchange(QUANTITY);
     return { owner, otherEntryOrders };
   };
 
@@ -224,9 +180,8 @@ describe('protection orders on the exchange after an exit fill on a futures entr
   beforeEach(async () => {
     await cleanupTables();
     exchange.reset();
-    cancelRequestsReceived.length = 0;
+    api.reset();
     vi.mocked(cancelStoredProtectionOrders).mockClear();
-    quantityOnExchangeAfterTheFill = FLAT;
     stream = new BinanceFuturesUserStreamService();
     postCloseWork = [vi.spyOn(stream, 'cancelPendingEntryOrders'), vi.spyOn(stream, 'closeResidualPosition')];
     resizeOfBothLegs = vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
@@ -273,7 +228,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
 
     it('cancels a stop loss stored as a regular order id through the regular order cancel', async () => {
       const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
-      const entry = await openEntry(owner, { stopLossOrderId: exchange.placeRegularOrder(), takeProfitOrderId: FILLED_REGULAR_ORDER_ID });
+      const entry = await openEntry(owner, { stopLossOrderId: api.placeRegularOrder(), takeProfitOrderId: FILLED_REGULAR_ORDER_ID });
 
       await exitFillOf(entry, 'takeProfit');
 
@@ -282,11 +237,11 @@ describe('protection orders on the exchange after an exit fill on a futures entr
 
     it('asks the exchange only once to cancel a filled order it no longer knows', async () => {
       const { owner } = await openLiveSymbolSharedWithAnotherEntry();
-      const entry = await openEntry(owner, { stopLossOrderId: exchange.placeRegularOrder(), takeProfitOrderId: FILLED_REGULAR_ORDER_ID });
+      const entry = await openEntry(owner, { stopLossOrderId: api.placeRegularOrder(), takeProfitOrderId: FILLED_REGULAR_ORDER_ID });
 
       await exitFillOf(entry, 'takeProfit');
 
-      expect(cancelRequestsFor(FILLED_REGULAR_ORDER_ID)).toEqual([FILLED_REGULAR_ORDER_ID]);
+      expect(api.cancelRequestsFor(FILLED_REGULAR_ORDER_ID)).toEqual([FILLED_REGULAR_ORDER_ID]);
       expect(exchange.openRegularOrderIds()).toEqual([]);
     });
 
@@ -321,7 +276,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
       const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
       const entry = await openEntry(owner, {
         stopLossAlgoId: placeOnExchange('STOP_MARKET'),
-        stopLossOrderId: exchange.placeRegularOrder(),
+        stopLossOrderId: api.placeRegularOrder(),
         takeProfitAlgoId: TRIGGERED_ALGO_ID,
       });
 
@@ -359,7 +314,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     const expectBothLegsUntouchedAndTheirResizeHandedOver = async (entry: TradeExecution, orders: ProtectionOrders) => {
       expect(openAlgoIds('STOP_MARKET')).toEqual([orders.stopLoss]);
       expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([orders.takeProfit]);
-      expect(cancelRequestsReceived).toEqual([]);
+      expect(api.cancelRequestsReceived()).toEqual([]);
       expect(resizeOfBothLegs.mock.calls).toEqual([[entry.id, entry.walletId, SYMBOL]]);
       const stored = await readExecution(entry.id);
       expect([stored.status, parseFloat(stored.quantity)]).toEqual(['open', parseFloat(HALF_QUANTITY)]);

@@ -1,3 +1,4 @@
+import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
@@ -6,6 +7,7 @@ import { BinanceIpBannedError, BinanceNetworkOutageError } from '../../binance-a
 import {
   SUBMIT_OUTCOME_LOOKUP,
   generateFuturesClientOrderId,
+  isFuturesClientOrderIdIssuedByTheApp,
   isSubmitOutcomeUnknown,
   submitRecoveringUnknownOutcome,
 } from '../submit-outcome-recovery';
@@ -24,6 +26,38 @@ describe('generateFuturesClientOrderId', () => {
 
   it('produces a different id for every order', () => {
     expect(generateFuturesClientOrderId()).not.toBe(generateFuturesClientOrderId());
+  });
+});
+
+describe('isFuturesClientOrderIdIssuedByTheApp', () => {
+  it.each(['usdm', 'usdmtest'] as const)('recognises the id the SDK writes on a %s order sent without one', (network) => {
+    expect(isFuturesClientOrderIdIssuedByTheApp(generateNewOrderId(network))).toBe(true);
+  });
+
+  it('recognises the id the app generates for its own orders', () => {
+    expect(isFuturesClientOrderIdIssuedByTheApp(generateFuturesClientOrderId())).toBe(true);
+  });
+
+  it('recognises an id that carries the second prefix the SDK accepts', () => {
+    const firstPrefix = getOrderIdPrefix('usdm', 'v1');
+    const secondPrefix = getOrderIdPrefix('usdm', 'v2');
+    const clientOrderId = generateNewOrderId('usdm').replace(firstPrefix, secondPrefix);
+
+    expect(secondPrefix).not.toBe(firstPrefix);
+    expect(clientOrderId).toContain(secondPrefix);
+    expect(isFuturesClientOrderIdIssuedByTheApp(clientOrderId)).toBe(true);
+  });
+
+  it.each([
+    ['an id Binance assigns on the web', 'web_Hk3nYq8LxT2vB7mZ'],
+    ['an id Binance assigns on the iOS app', 'ios_Hk3nYq8LxT2vB7mZ'],
+    ['an id Binance assigns on the Android app', 'android_Hk3nYq8LxT2vB7mZ'],
+    ['an id the SDK writes on a spot order', generateNewOrderId('spot')],
+    ['an empty id', ''],
+    ['a missing id', undefined],
+    ['a null id', null],
+  ])('does not recognise %s', (_label, clientOrderId) => {
+    expect(isFuturesClientOrderIdIssuedByTheApp(clientOrderId)).toBe(false);
   });
 });
 
