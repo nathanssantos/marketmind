@@ -145,8 +145,8 @@ export async function handlePendingFill(
     try {
       const pos = await getPosition(activationConn.apiClient, symbol);
       if (pos) {
-        const lp = parseFloat(pos.liquidationPrice || '0');
-        if (lp > 0) activationLiquidationPrice = lp.toString();
+        const lp = parseFloat(pos.liquidationPrice);
+        if (Number.isFinite(lp)) activationLiquidationPrice = lp.toString();
         const exchangeBreakEven = parseFloat(pos.breakEvenPrice ?? '0');
         if (exchangeBreakEven > 0) activationBreakevenPrice = exchangeBreakEven.toString();
       }

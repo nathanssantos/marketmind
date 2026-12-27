@@ -172,8 +172,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       try {
         const pos = await getPosition(pyramidConn.apiClient, symbol);
         if (pos) {
-          const lp = parseFloat(pos.liquidationPrice || '0');
-          if (lp > 0) pyramidLiquidationPrice = lp.toString();
+          const lp = parseFloat(pos.liquidationPrice);
+          if (Number.isFinite(lp)) pyramidLiquidationPrice = lp.toString();
           const exQty = Math.abs(parseFloat(pos.positionAmt || '0'));
           const exEp = parseFloat(pos.entryPrice || '0');
           if (exQty > 0 && exEp > 0) {
@@ -197,7 +197,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     await db.update(tradeExecutions).set({
       entryPrice: newAvgPrice.toString(),
       quantity: newQty.toString(),
-      liquidationPrice: pyramidLiquidationPrice ?? freshExec.liquidationPrice,
+      ...(pyramidLiquidationPrice === undefined ? {} : { liquidationPrice: pyramidLiquidationPrice }),
       updatedAt: new Date(),
     }).where(eq(tradeExecutions.id, freshExec.id));
 
@@ -273,12 +273,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         return false;
       }
 
-      const lp = parseFloat(exchangePos.liquidationPrice || '0');
+      const lp = parseFloat(exchangePos.liquidationPrice);
 
       await db.update(tradeExecutions).set({
         quantity: exchangeQty.toString(),
         entryPrice: exchangePrice.toString(),
-        ...(lp > 0 ? { liquidationPrice: lp.toString() } : {}),
+        ...(Number.isFinite(lp) ? { liquidationPrice: lp.toString() } : {}),
         updatedAt: new Date(),
       }).where(eq(tradeExecutions.id, executionId));
 
