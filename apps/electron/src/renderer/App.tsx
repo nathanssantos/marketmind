@@ -21,6 +21,7 @@ import { useKlinePagination } from './hooks/useKlinePagination';
 import { useKlineLiveStream } from './hooks/useKlineLiveStream';
 import { useBackendWallet } from './hooks/useBackendWallet';
 import { useChartData } from './hooks/useChartData';
+import { useCustomSymbolsOnSpot } from './hooks/useCustomSymbolsOnSpot';
 import { useLayoutSync } from './hooks/useLayoutSync';
 
 import { useOrderNotifications } from './hooks/useOrderNotifications';
@@ -92,6 +93,7 @@ function AppContent(): ReactElement {
   useCurrencyAutoRefresh();
   useOrderNotifications();
   useSetupToasts();
+  useCustomSymbolsOnSpot();
   useAutoActivateDefaultIndicators();
   useAutoActivateDefaultPatterns();
 

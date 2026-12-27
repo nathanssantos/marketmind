@@ -3,6 +3,7 @@ import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { MAINTENANCE_KLINES } from '../../constants';
 import { db } from '../../db';
 import { klines, pairMaintenanceLog } from '../../db/schema';
+import { hasCandleClosed } from '../../utils/candle-close';
 import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI, getIntervalMilliseconds } from '../binance-historical';
 import { getCustomSymbolService } from '../custom-symbol-service';
 import { logger, serializeError } from '../logger';
@@ -149,6 +150,7 @@ export const fillGap = async (gap: GapInfo, silent = false): Promise<number> => 
 
   try {
     const fetchFn = gap.marketType === 'FUTURES' ? fetchFuturesKlinesFromAPI : fetchHistoricalKlinesFromAPI;
+    const requestedAt = Date.now();
     const fetchedKlines = await fetchFn(gap.symbol, gap.interval, gap.gapStart, gap.gapEnd);
 
     if (fetchedKlines.length === 0) {
@@ -182,6 +184,7 @@ export const fillGap = async (gap: GapInfo, silent = false): Promise<number> => 
     let inserted = 0;
 
     for (const kline of fetchedKlines) {
+      if (!hasCandleClosed(kline.closeTime, requestedAt)) continue;
       try {
         await db
           .insert(klines)

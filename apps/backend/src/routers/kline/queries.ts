@@ -17,7 +17,6 @@ import {
   assetClassSchema,
   intervalSchema,
   marketTypeSchema,
-  subscribeToStream,
   symbolsCache,
   triggerCorruptionCheck,
 } from './shared';
@@ -74,8 +73,6 @@ export const queryProcedures = {
       });
 
       result.sort((a, b) => new Date(a.openTime).getTime() - new Date(b.openTime).getTime());
-
-      subscribeToStream(input.symbol, input.interval, marketType);
 
       triggerCorruptionCheck(input.symbol, input.interval, marketType);
 

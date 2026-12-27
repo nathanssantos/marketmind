@@ -32,7 +32,7 @@ import { getAltcoinSeasonIndexService } from '../services/altcoin-season-index';
 import { getBTCDominanceDataService } from '../services/btc-dominance-data';
 import { getFearGreedDataService } from '../services/fear-greed-data';
 import { getOnChainDataService } from '../services/on-chain-data';
-import { walletQueries } from '../services/database/walletQueries';
+import { assertWalletIsActive, walletQueries } from '../services/database/walletQueries';
 import { getCurrentIndicatorValues } from '../services/dynamic-pyramid-evaluator';
 import { getDynamicSymbolRotationService } from '../services/dynamic-symbol-rotation';
 import { checkKlineAvailability } from '../services/kline-prefetch';
@@ -293,6 +293,8 @@ export const autoTradingRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       log('> executeSetup called', { setupId: input.setupId, walletId: input.walletId });
+
+      assertWalletIsActive(await walletQueries.getByIdAndUser(input.walletId, ctx.user.id));
 
       const [setup] = await ctx.db
         .select()
@@ -724,6 +726,8 @@ export const autoTradingRouter = router({
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
+      assertWalletIsActive(wallet);
+
       if (wallet.marketType && wallet.marketType !== input.marketType) {
         throw badRequest(`Cannot start ${input.marketType} watcher on ${wallet.marketType} wallet`);
       }
@@ -881,6 +885,7 @@ export const autoTradingRouter = router({
       });
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      assertWalletIsActive(wallet);
       const walletExchange = (wallet.exchange as ExchangeId) ?? 'BINANCE';
 
       if (wallet.marketType && wallet.marketType !== input.marketType) {
@@ -1387,6 +1392,7 @@ export const autoTradingRouter = router({
       log('> triggerSymbolRotation called', { walletId: input.walletId });
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      assertWalletIsActive(wallet);
 
       const [config] = await ctx.db
         .select()

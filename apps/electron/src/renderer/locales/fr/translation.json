@@ -529,7 +529,7 @@
       "confluenceScoreChart": "Graphique de confluence",
       "confluenceScoreChartHelper": "Seuils de conviction par côté rendus sur le graphique de net score. La bande entre eux est ombrée comme zone neutre pour rendre évident qu'il faut éviter les setups intermédiaires.",
       "skipMarketConfirm": "Envoyer les ordres au marché sans confirmation",
-      "skipMarketConfirmHelper": "Le ticket envoie les ordres au marché en un clic. Les ordres limite et stop demandent toujours confirmation."
+      "skipMarketConfirmHelper": "Le panneau Ordre envoie les ordres au marché en un clic. Les ordres limite et stop demandent toujours confirmation."
     },
     "tradingSimulator": {
       "title": "Paramètres du Simulateur de Trading",
@@ -1540,6 +1540,7 @@
       "chartClose": {
         "title": "Fermer la position ?",
         "description": "{{side}} ouverte à {{entry}} · prix actuel {{current}}",
+        "allEntries": "Cela ferme les {{count}} entrées ouvertes sur {{symbol}}. Sur l'exchange, elles forment une seule position.",
         "submit": "Fermer la position"
       },
       "chartRemoveSlTp": {
@@ -1559,7 +1560,7 @@
             "description": "Rien n'est envoyé ni annulé sur l'exchange. Le Stop Loss et le Take Profit actuels restent tels quels."
           },
           "reenable": {
-            "description": "Vous pouvez le réactiver depuis Trailing Stop, dans le ticket."
+            "description": "Vous pouvez le réactiver depuis Trailing Stop, dans le panneau Ordre."
           }
         },
         "submit": "Désactiver le Trailing Stop"
@@ -2653,8 +2654,6 @@
     "title": "Trailing Stop",
     "useIndividualConfig": "Config individuelle",
     "useIndividualConfigDescription": "Remplacer les paramètres globaux de trailing stop pour ce symbole",
-    "useGlobalConfig": "Config globale",
-    "useGlobalConfigDescription": "Utilisation des paramètres de trailing stop du portefeuille",
     "activateTrailingLong": "Activer Trailing LONG",
     "activateTrailingShort": "Activer Trailing SHORT",
     "trailingStopEnabled": "Trailing Stop activé pour {{symbol}}",
