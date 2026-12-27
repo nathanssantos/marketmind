@@ -158,7 +158,7 @@ export const executeDebouncedSlTpUpdate = async (
     const stopLoss = stopLossPrice
       ? await placeLegWithRetry(
           'STOP_LOSS',
-          () => updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(stopLossPrice), marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId }),
+          () => updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(stopLossPrice), marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId, currentTriggerPrice: execution.stopLoss, executionId }),
           symbol, executionId,
         )
       : LEG_NOT_REQUESTED;
@@ -166,7 +166,7 @@ export const executeDebouncedSlTpUpdate = async (
     const takeProfit = takeProfitPrice
       ? await placeLegWithRetry(
           'TAKE_PROFIT',
-          () => updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(takeProfitPrice), marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId }),
+          () => updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(takeProfitPrice), marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId, currentTriggerPrice: execution.takeProfit, executionId }),
           symbol, executionId,
         )
       : LEG_NOT_REQUESTED;
