@@ -20,24 +20,35 @@ const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set(['FILLED', 'CANCELED',
 
 const waitForNextRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, EXCHANGE_SETTLEMENT.READ_INTERVAL_MS));
 
-export const readFinalExecutedQuantity = async ({ client, symbol, order }: {
-  client: USDMClient;
+export const readFinalOrder = async ({ getClient, symbol, order }: {
+  getClient: () => USDMClient;
   symbol: string;
-  order: Pick<FuturesOrder, 'orderId' | 'status' | 'executedQty'>;
-}): Promise<number | null> => {
-  if (FINAL_ORDER_STATUSES.has(order.status)) return parseFloat(order.executedQty);
+  order: FuturesOrder;
+}): Promise<FuturesOrder | null> => {
+  if (FINAL_ORDER_STATUSES.has(order.status)) return order;
 
   for (let read = 1; read <= EXCHANGE_SETTLEMENT.MAX_READS; read += 1) {
     await waitForNextRead();
     try {
-      const current = await guardBinanceCall(() => client.getOrder({ symbol, orderId: Number(order.orderId) }));
-      if (FINAL_ORDER_STATUSES.has(current.status)) return parseFloat(String(current.executedQty));
+      const current = await guardBinanceCall(() => getClient().getOrder({ symbol, orderId: Number(order.orderId) }));
+      if (FINAL_ORDER_STATUSES.has(current.status)) {
+        return { ...order, status: current.status, executedQty: String(current.executedQty), avgPrice: String(current.avgPrice) };
+      }
     } catch (error) {
-      logger.warn({ symbol, orderId: order.orderId, read, error: serializeError(error) }, '[Reverse] Close order could not be read');
+      logger.warn({ symbol, orderId: order.orderId, read, error: serializeError(error) }, 'Close order could not be read');
     }
   }
 
   return null;
+};
+
+export const readFinalExecutedQuantity = async ({ client, symbol, order }: {
+  client: USDMClient;
+  symbol: string;
+  order: FuturesOrder;
+}): Promise<number | null> => {
+  const finalOrder = await readFinalOrder({ getClient: () => client, symbol, order });
+  return finalOrder && parseFloat(finalOrder.executedQty);
 };
 
 export const cancelOpenOrdersOfTheApp = async (client: USDMClient, symbol: string): Promise<void> => {

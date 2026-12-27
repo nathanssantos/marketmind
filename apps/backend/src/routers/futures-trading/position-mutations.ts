@@ -1,17 +1,18 @@
+import type { FuturesOrder, FuturesPosition } from '@marketmind/types';
 import { calculateLiquidationPrice } from '@marketmind/types';
 
 import { calculatePnl } from '@marketmind/utils';
 import { TRPCError } from '@trpc/server';
+import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { badRequest, conflict, internalServerError, notFound } from '../../utils/trpc-errors';
 import { assertFuturesWallet } from '../../utils/trading-validation';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
 import type { db as dbType } from '../../db';
-import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
+import { orders, positions, tradeExecutions, wallets, type Wallet } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
-  closePosition as closeExchangePosition,
   createBinanceFuturesClient,
   getPosition,
   isPaperWallet,
@@ -22,11 +23,13 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger, serializeError } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { closeTradesOfGonePosition } from '../../services/position-already-closed';
+import { closeInFull, sideOf, type FuturesCloseResult } from '../../services/trading/close-in-full';
 import { readPositionToClose } from '../../services/trading/position-to-close';
 import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
 import { cancelOrdersAfterClose, readOrdersToCancelAfterClose } from '../../services/user-stream/orders-after-close';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
+import { withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
@@ -49,6 +52,32 @@ const listOpenExecutions = (ctx: { db: typeof dbType; user: { id: string } }, wa
       eq(tradeExecutions.userId, ctx.user.id),
       eq(tradeExecutions.status, 'open'),
     ));
+
+const closeLivePosition = async ({ wallet, client, symbol, position }: {
+  wallet: Wallet;
+  client: USDMClient;
+  symbol: string;
+  position: FuturesPosition;
+}): Promise<{ outcome: FuturesCloseResult['outcome']; order: FuturesOrder }> => {
+  const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+  const { outcome, orders: [firstOrder, secondOrder] } = await closeInFull({
+    wallet,
+    getClient: () => client,
+    symbol,
+    position,
+    stepSize: symbolFilters.get(symbol)?.stepSize?.toString(),
+    readPosition: () => getPosition(client, symbol),
+    submit: (order) => submitFuturesOrder(client, {
+      symbol,
+      side: sideOf(position) === 'LONG' ? 'SELL' : 'BUY',
+      type: 'MARKET',
+      reduceOnly: true,
+      ...order,
+    }),
+  });
+  if (outcome === 'REST_ALREADY_GONE') await closeTradesOfGonePosition({ wallet, client, symbol });
+  return { outcome, order: secondOrder ?? firstOrder };
+};
 
 export const positionMutationsRouter = router({
   createPosition: protectedProcedure
@@ -284,55 +313,57 @@ export const positionMutationsRouter = router({
           };
         }
 
-        const client = createBinanceFuturesClient(wallet);
-        const position = await readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) });
+        const { success, orderId, openExecutions, walletSnapshot } = await withWriteLock(input.walletId, input.symbol, async () => {
+          const client = createBinanceFuturesClient(wallet);
+          const position = await readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) });
 
-        if (!position) {
-          const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
-          if (!gone) throw notFound('Open position for this symbol');
+          if (!position) {
+            const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
+            if (!gone) throw notFound('Open position for this symbol');
 
-          return {
-            success: true,
-            orderId: null,
+            return {
+              success: true,
+              orderId: null,
+              openExecutions: await listOpenExecutions(ctx, input.walletId),
+              walletSnapshot: gone.walletSnapshot,
+            };
+          }
+
+          const { outcome, order: result } = await closeLivePosition({ wallet, client, symbol: input.symbol, position });
+
+          logger.info({
             walletId: input.walletId,
-            openExecutions: await listOpenExecutions(ctx, input.walletId),
-            walletSnapshot: gone.walletSnapshot,
-          };
-        }
+            symbol: input.symbol,
+            orderId: result.orderId,
+            side: result.side,
+            quantity: result.origQty,
+            outcome,
+          }, 'Futures position close finished');
 
-        const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-        const stepSize = symbolFilters.get(input.symbol)?.stepSize?.toString();
-        const result = await closeExchangePosition(client, input.symbol, position.positionAmt, stepSize);
+          // Pull the post-close account state immediately. The user-stream
+          // event will eventually deliver the same data, but a synchronous
+          // refresh here makes `wallet.list` accurate before the mutation
+          // resolves — `useOrderQuantity`'s sizing math reflects the new
+          // capital on the very next click.
+          const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
 
-        logger.info({
-          walletId: input.walletId,
-          symbol: input.symbol,
-          orderId: result.orderId,
-          side: result.side,
-          quantity: result.origQty,
-        }, 'Futures position closed');
+          // Phase 6 (binance audit): `getPositions` no longer caches —
+          // every call fetches fresh from REST. Phase 5 made `getOpenOrders`
+          // DB-backed, and the WS algo-update handler keeps the orders rows
+          // current for orphaned TP/SL brackets after a close. Nothing to
+          // invalidate here anymore.
 
-        // Pull the post-close account state immediately. The user-stream
-        // event will eventually deliver the same data, but a synchronous
-        // refresh here makes `wallet.list` accurate before the mutation
-        // resolves — `useOrderQuantity`'s sizing math reflects the new
-        // capital on the very next click.
-        const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
+          const openExecutions = await ctx.db.select().from(tradeExecutions)
+            .where(and(
+              eq(tradeExecutions.walletId, input.walletId),
+              eq(tradeExecutions.userId, ctx.user.id),
+              eq(tradeExecutions.status, 'open'),
+            ));
 
-        // Phase 6 (binance audit): `getPositions` no longer caches —
-        // every call fetches fresh from REST. Phase 5 made `getOpenOrders`
-        // DB-backed, and the WS algo-update handler keeps the orders rows
-        // current for orphaned TP/SL brackets after a close. Nothing to
-        // invalidate here anymore.
+          return { success: outcome !== 'REST_STILL_OPEN', orderId: result.orderId, openExecutions, walletSnapshot };
+        });
 
-        const openExecutions = await ctx.db.select().from(tradeExecutions)
-          .where(and(
-            eq(tradeExecutions.walletId, input.walletId),
-            eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.status, 'open'),
-          ));
-
-        return { success: true, orderId: result.orderId, walletId: input.walletId, openExecutions, walletSnapshot };
+        return { success, orderId, walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
         throw mapBinanceErrorToTRPC(error);
       }
@@ -736,56 +767,60 @@ export const positionMutationsRouter = router({
           return { success: true, pnl: netPnl, pnlPercent, walletId: input.walletId, openExecutions: paperOpenExecutions, walletSnapshot };
         }
 
-        const client = createBinanceFuturesClient(wallet);
-        const symbolOrders = { apiClient: client, walletId: input.walletId, symbol: input.symbol };
-        const [position, ordersBeforeTheClose] = await Promise.all([
-          readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) }),
-          readOrdersToCancelAfterClose(symbolOrders),
-        ]);
+        const { success, orderId, openExecutions, walletSnapshot } = await withWriteLock(input.walletId, input.symbol, async () => {
+          const client = createBinanceFuturesClient(wallet);
+          const symbolOrders = { apiClient: client, walletId: input.walletId, symbol: input.symbol };
+          const [position, ordersBeforeTheClose] = await Promise.all([
+            readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) }),
+            readOrdersToCancelAfterClose(symbolOrders),
+          ]);
 
-        if (!position) {
-          const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
-          if (!gone) throw notFound('Open position for this symbol');
+          if (!position) {
+            const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
+            if (!gone) throw notFound('Open position for this symbol');
 
-          await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: true });
+            await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: true });
 
-          return {
-            success: true,
-            orderId: null,
+            return {
+              success: true,
+              orderId: null,
+              openExecutions: await listOpenExecutions(ctx, input.walletId),
+              walletSnapshot: gone.walletSnapshot,
+            };
+          }
+
+          const { outcome, order: result } = await closeLivePosition({ wallet, client, symbol: input.symbol, position });
+          if (outcome !== 'REST_STILL_OPEN') {
+            await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: outcome === 'REST_ALREADY_GONE' });
+          }
+
+          logger.info({
             walletId: input.walletId,
-            openExecutions: await listOpenExecutions(ctx, input.walletId),
-            walletSnapshot: gone.walletSnapshot,
-          };
-        }
+            symbol: input.symbol,
+            orderId: result.orderId,
+            outcome,
+          }, 'Position close and cancel of its orders finished');
 
-        const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-        const stepSize = symbolFilters.get(input.symbol)?.stepSize?.toString();
-        const result = await closeExchangePosition(client, input.symbol, position.positionAmt, stepSize);
-        await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: false });
+          // Synchronous wallet refresh — same rationale as `closePosition`
+          // and `reversePosition` live paths. Without this, the frontend
+          // sees stale capital until the user-stream WS catches up.
+          const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
 
-        logger.info({
-          walletId: input.walletId,
-          symbol: input.symbol,
-          orderId: result.orderId,
-        }, 'Position closed and all orders cancelled');
+          // Phase 6 (binance audit): no cache layer for POSITIONS / OPEN_ORDERS
+          // anymore — getPositions is REST-direct, getOpenOrders reads from
+          // the DB. Both refetches after this mutation see fresh state.
 
-        // Synchronous wallet refresh — same rationale as `closePosition`
-        // and `reversePosition` live paths. Without this, the frontend
-        // sees stale capital until the user-stream WS catches up.
-        const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
+          const openExecutions = await ctx.db.select().from(tradeExecutions)
+            .where(and(
+              eq(tradeExecutions.walletId, input.walletId),
+              eq(tradeExecutions.userId, ctx.user.id),
+              eq(tradeExecutions.status, 'open'),
+            ));
 
-        // Phase 6 (binance audit): no cache layer for POSITIONS / OPEN_ORDERS
-        // anymore — getPositions is REST-direct, getOpenOrders reads from
-        // the DB. Both refetches after this mutation see fresh state.
+          return { success: outcome !== 'REST_STILL_OPEN', orderId: result.orderId, openExecutions, walletSnapshot };
+        });
 
-        const openExecutions = await ctx.db.select().from(tradeExecutions)
-          .where(and(
-            eq(tradeExecutions.walletId, input.walletId),
-            eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.status, 'open'),
-          ));
-
-        return { success: true, orderId: result.orderId, walletId: input.walletId, openExecutions, walletSnapshot };
+        return { success, orderId, walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
         throw mapBinanceErrorToTRPC(error);
       }

@@ -41,6 +41,13 @@ export const readPositionToClose = async ({ symbol, read }: PositionRead): Promi
   }
 };
 
+export const splitQuantity = (weights: number[], total: number): number[] => {
+  const sumOfWeights = sumOf(weights);
+  if (sumOfWeights === 0) return weights.map(() => 0);
+  const allButLast = weights.slice(0, -1).map((weight) => roundToDecimals((weight * total) / sumOfWeights));
+  return [...allButLast, roundToDecimals(total - sumOf(allButLast))];
+};
+
 export const bookEntriesAtClosedQuantity = ({ symbol, entries, closedQuantity, exchangeEntryPrice }: ClosedPosition): BookedEntry[] => {
   const storedQuantity = sumOf(entries.map(({ quantity }) => quantity));
   const closed = roundToDecimals(closedQuantity);
@@ -53,8 +60,7 @@ export const bookEntriesAtClosedQuantity = ({ symbol, entries, closedQuantity, e
   }
   const priceOfEveryEntry = closedMoreThanStored && pricePaidOnExchange > 0 ? pricePaidOnExchange : null;
 
-  const allButLast = entries.slice(0, -1).map(({ quantity }) => roundToDecimals((quantity * closed) / storedQuantity));
-  const quantities = [...allButLast, roundToDecimals(closed - sumOf(allButLast))];
+  const quantities = splitQuantity(entries.map(({ quantity }) => quantity), closed);
   return entries.map(({ entryPrice, quantity }, index) => ({
     entryPrice: priceOfEveryEntry ?? entryPrice,
     quantity: quantities[index] ?? quantity,

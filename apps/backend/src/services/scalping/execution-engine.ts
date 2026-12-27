@@ -13,6 +13,8 @@ import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders
 import { isWalletActive, walletQueries } from '../database/walletQueries';
 import { claimAutomaticEntry } from '../trading/automatic-entry-claims';
 import { openTradesAddUpToPosition, reportUnsavedEntry, sendAutomaticEntry } from '../trading/automatic-entry-record';
+import { legFailure } from '../trading/entry-protection';
+import { emitEntryProtectionFailures } from '../user-stream/entry-protection-alert';
 import { getWebSocketService } from '../websocket';
 import { buildOrderParams, checkMicroTrailing, type MicroTrailingState } from './micro-trailing';
 
@@ -144,6 +146,7 @@ export class ExecutionEngine {
       let slResult: { algoId?: string | null; orderId?: string | null } = {};
       let tpResult: { algoId?: string | null; orderId?: string | null } = {};
       let slFailed = false;
+      let slRefusal = '';
       let tpFailed = false;
 
       try {
@@ -170,6 +173,7 @@ export class ExecutionEngine {
           slResult = results[0].value;
         } else {
           slFailed = true;
+          slRefusal = serializeError(results[0].reason);
           logger.error({ error: serializeError(results[0].reason), symbol: signal.symbol }, 'Failed to create SL for scalping');
         }
 
@@ -181,6 +185,7 @@ export class ExecutionEngine {
         }
       } catch (protectionError) {
         slFailed = true;
+        slRefusal = serializeError(protectionError);
         tpFailed = true;
         logger.error({ error: serializeError(protectionError), symbol: signal.symbol }, 'Failed to create protection orders for scalping');
       }
@@ -201,7 +206,7 @@ export class ExecutionEngine {
             .where(eq(tradeExecutions.id, executionId));
           return;
         }
-        this.alertUnprotectedPosition(signal, executionId, executedQty, orderResult.price);
+        this.alertUnprotectedPosition({ signal, executionId, quantity: executedQty, entryPrice: orderResult.price, reason: slRefusal });
       }
 
       if (slFailed) {
@@ -225,6 +230,14 @@ export class ExecutionEngine {
 
       positionOpened = true;
       unsavedQuantity = null;
+      if (slFailed && !tpFailed) {
+        emitEntryProtectionFailures({
+          walletId: this.config.walletId,
+          positionId: executionId,
+          symbol: signal.symbol,
+          failures: [legFailure('STOP_LOSS', slRefusal)],
+        });
+      }
 
       logger.info({
         executionId,
@@ -260,12 +273,20 @@ export class ExecutionEngine {
     }
   }
 
-  private alertUnprotectedPosition(signal: ScalpingSignal, executionId: string, quantity: number, entryPrice: string): void {
+  private alertUnprotectedPosition({ signal, executionId, quantity, entryPrice, reason }: {
+    signal: ScalpingSignal;
+    executionId: string;
+    quantity: number;
+    entryPrice: string;
+    reason: string;
+  }): void {
     getWebSocketService()?.emitRiskAlert(this.config.walletId, {
       type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
       level: RISK_ALERT_LEVELS.CRITICAL,
       symbol: signal.symbol,
       message: `CRITICAL: Position ${signal.symbol} ${signal.direction} is UNPROTECTED. SL creation failed and compensation failed. MANUAL INTERVENTION REQUIRED!`,
+      positionId: executionId,
+      translation: { key: 'positionUnprotected', params: { symbol: signal.symbol, side: signal.direction, reason } },
       data: {
         reason: 'sl_creation_failed_compensation_failed',
         side: signal.direction,

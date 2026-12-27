@@ -1,7 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
-import { resetAllFiboStates } from '../../services/fibonacci-pyramid-evaluator';
 import { pyramidingService } from '../../services/pyramiding';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
@@ -28,6 +27,9 @@ describe('the Fibonacci levels a position has used', () => {
       entryPrice: '100', stopLoss: String(STOP_LOSS), quantity: '1', openedAt: new Date(),
     });
 
+  const useLevel = (id: string, usedFibonacciLevels: string) =>
+    getTestDatabase().update(tradeExecutions).set({ usedFibonacciLevels }).where(eq(tradeExecutions.id, id));
+
   const levelUsedAt = async (price: number, wallet = walletId) => {
     const evaluation = await pyramidingService.evaluatePyramidByMode(userId, wallet, 'ETHUSDT', 'LONG', price, [], STOP_LOSS);
     return evaluation.canPyramid ? evaluation.fiboTriggerLevel : null;
@@ -38,14 +40,14 @@ describe('the Fibonacci levels a position has used', () => {
 
   beforeEach(async () => {
     await cleanupTables();
-    resetAllFiboStates();
     userId = (await createTestUser()).user.id;
     walletId = await openWallet();
     await openPosition('first');
   });
 
   it('are free again for the position opened after a close', async () => {
-    expect(await levelUsedAt(PRICE_AT_LEVEL_1)).toBe('1');
+    await useLevel('first', '1');
+    expect(await levelUsedAt(PRICE_AT_LEVEL_1)).toBeNull();
     await getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.id, 'first'));
     await openPosition('second');
 
@@ -56,16 +58,9 @@ describe('the Fibonacci levels a position has used', () => {
     const otherWallet = await openWallet();
     await openPosition('other', otherWallet);
 
-    expect(await levelUsedAt(PRICE_AT_LEVEL_1)).toBe('1');
-
-    expect(await levelUsedAt(PRICE_AT_LEVEL_1, otherWallet)).toBe('1');
-  });
-
-  it('stay used after an add is merged into the position', async () => {
-    expect(await levelUsedAt(PRICE_AT_LEVEL_1)).toBe('1');
-    await getTestDatabase().update(tradeExecutions).set({ quantity: '1.8' }).where(eq(tradeExecutions.id, 'first'));
+    await useLevel('first', '1');
 
     expect(await levelUsedAt(PRICE_AT_LEVEL_1)).toBeNull();
-    expect(await levelUsedAt(107)).toBe('1.272');
+    expect(await levelUsedAt(PRICE_AT_LEVEL_1, otherWallet)).toBe('1');
   });
 });
