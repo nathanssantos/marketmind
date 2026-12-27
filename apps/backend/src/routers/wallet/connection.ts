@@ -5,6 +5,7 @@ import { wallets } from '../../db/schema';
 import { createBinanceClient, createBinanceFuturesClient, getWalletType, isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient } from '../../exchange';
 import { protectedProcedure, router } from '../../trpc';
+import { serializeError } from '../../utils/errors';
 import { internalServerError, notFound } from '../../utils/trpc-errors';
 import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
 
@@ -76,7 +77,7 @@ export const walletConnectionRouter = router({
           connected: false,
           walletType: wallet.walletType,
           marketType: wallet.marketType,
-          error: error instanceof Error ? error.message : 'Unknown error',
+          error: serializeError(error),
         };
       }
     }),

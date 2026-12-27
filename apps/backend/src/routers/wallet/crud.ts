@@ -3,7 +3,7 @@ import { DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, positions, wallets } from '../../db/schema';
+import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
@@ -11,6 +11,7 @@ import {
 import { encryptApiKey } from '../../services/encryption';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
+import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
 import { badRequest, notFound } from '../../utils/trpc-errors';
 import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
@@ -204,9 +205,8 @@ export const walletCrudRouter = router({
       } catch (error) {
         if (error instanceof TRPCError) throw error;
 
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         throw badRequest(
-          `Failed to connect to Binance ${input.marketType} ${input.walletType}: ${errorMessage}`,
+          `Failed to connect to Binance ${input.marketType} ${input.walletType}: ${serializeError(error)}`,
           error,
         );
       }
@@ -272,9 +272,12 @@ export const walletCrudRouter = router({
 
       if (!existing) throw notFound('Wallet');
 
-      await ctx.db.delete(orders).where(eq(orders.walletId, input.id));
-      await ctx.db.delete(positions).where(eq(positions.walletId, input.id));
-      await ctx.db.delete(wallets).where(eq(wallets.id, input.id));
+      await ctx.db.transaction(async (tx) => {
+        await tx.delete(tradeExecutions).where(eq(tradeExecutions.walletId, input.id));
+        await tx.delete(orders).where(eq(orders.walletId, input.id));
+        await tx.delete(positions).where(eq(positions.walletId, input.id));
+        await tx.delete(wallets).where(eq(wallets.id, input.id));
+      });
 
       return { success: true };
     }),

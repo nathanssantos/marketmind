@@ -1,6 +1,5 @@
 import type { MainClient, USDMClient } from 'binance';
 import { z } from 'zod';
-import { serializeError } from '../../utils/errors';
 import { badRequest } from '../../utils/trpc-errors';
 
 const BINANCE_FUTURES_ACCOUNT_REFUSALS = {
@@ -33,22 +32,14 @@ export interface BinanceFuturesAccountClients {
   liveKeyPermissions: Pick<MainClient, 'getApiKeyPermissions'> | null;
 }
 
-const askBinance = async <T>(request: () => Promise<T>): Promise<T> => {
-  try {
-    return await request();
-  } catch (error) {
-    throw error instanceof Error ? error : new Error(serializeError(error));
-  }
-};
-
 const keyCanTradeFutures = async (client: Pick<MainClient, 'getApiKeyPermissions'>): Promise<boolean> => {
-  const permissions = apiKeyPermissionsSchema.safeParse(await askBinance(() => client.getApiKeyPermissions()));
+  const permissions = apiKeyPermissionsSchema.safeParse(await client.getApiKeyPermissions());
   if (!permissions.success) throw badRequest(BINANCE_FUTURES_ACCOUNT_REFUSALS.KEY_PERMISSIONS_NOT_REPORTED);
   return permissions.data.enableFutures;
 };
 
 const listAccountSettingRefusals = async (client: Pick<USDMClient, 'getFuturesAccountConfig'>): Promise<string[]> => {
-  const settings = futuresAccountSettingsSchema.safeParse(await askBinance(() => client.getFuturesAccountConfig()));
+  const settings = futuresAccountSettingsSchema.safeParse(await client.getFuturesAccountConfig());
   if (!settings.success) throw badRequest(BINANCE_FUTURES_ACCOUNT_REFUSALS.ACCOUNT_SETTINGS_NOT_REPORTED);
 
   const { canTrade, dualSidePosition, multiAssetsMargin } = settings.data;
