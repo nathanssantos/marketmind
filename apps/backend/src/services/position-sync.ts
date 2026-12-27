@@ -1,9 +1,10 @@
 import type { OrphanedPositionEntry, PositionSyncResult, UnknownPositionEntry, UpdatedPositionEntry, WalletSyncEntry } from '@marketmind/logger';
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { db } from '../db';
-import { tradeExecutions, wallets, type Wallet } from '../db/schema';
+import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
+import { roundToDecimals } from '../utils/formatters';
 import { BinanceIpBannedError } from './binance-api-cache';
 import { createBinanceFuturesClient, isPaperWallet, getPositions, closePosition } from './binance-futures-client';
 import { logger, serializeError } from './logger';
@@ -14,6 +15,38 @@ import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
 import { getWebSocketService } from './websocket';
+
+const STORED_PRICE_DECIMALS = 8;
+
+const liquidationPriceMoved = (stored: string | null, reported: string | undefined): reported is string => {
+  const reportedPrice = parseFloat(reported ?? '');
+  if (!Number.isFinite(reportedPrice)) return false;
+  return roundToDecimals(reportedPrice, STORED_PRICE_DECIMALS) !== roundToDecimals(parseFloat(stored ?? '0'), STORED_PRICE_DECIMALS);
+};
+
+export const refreshStoredLiquidationPrice = async (
+  executionAsRead: TradeExecution,
+  exchangeLiquidationPrice: string,
+): Promise<TradeExecution | null> => {
+  const [refreshed] = await db
+    .update(tradeExecutions)
+    .set({ liquidationPrice: exchangeLiquidationPrice, updatedAt: new Date() })
+    .where(
+      and(
+        eq(tradeExecutions.id, executionAsRead.id),
+        eq(tradeExecutions.status, 'open'),
+        executionAsRead.liquidationPrice === null
+          ? isNull(tradeExecutions.liquidationPrice)
+          : eq(tradeExecutions.liquidationPrice, executionAsRead.liquidationPrice),
+      ),
+    )
+    .returning();
+
+  if (!refreshed) return null;
+
+  getWebSocketService()?.emitPositionUpdate(executionAsRead.walletId, refreshed);
+  return refreshed;
+};
 
 export class PositionSyncService {
   private isRunning = false;
@@ -366,6 +399,8 @@ export class PositionSyncService {
                 ...(exchangeLiqPrice ? { liquidationPrice: exchangeLiqPrice } : {}),
               });
             }
+          } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
+            await refreshStoredLiquidationPrice(dbPosition, exchangeLiqPrice);
           }
 
           exchangePositionsBySymbol.delete(dbPosition.symbol);
