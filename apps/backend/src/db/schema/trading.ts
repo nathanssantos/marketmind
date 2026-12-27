@@ -290,6 +290,10 @@ export const tradeExecutions = pgTable('trade_executions', {
   opportunityCostAlertSentAt: timestamp('opportunity_cost_alert_sent_at', { mode: 'date' }),
   originalStopLoss: numeric('original_stop_loss', { precision: 20, scale: 8 }),
   partialClosePnl: numeric('partial_close_pnl', { precision: 20, scale: 8 }).default('0'),
+  entryCount: integer('entry_count'),
+  firstEntryQuantity: numeric('first_entry_quantity', { precision: 20, scale: 8 }),
+  lastEntryPrice: numeric('last_entry_price', { precision: 20, scale: 8 }),
+  usedFibonacciLevels: text('used_fibonacci_levels'),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({

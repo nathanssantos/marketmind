@@ -1,7 +1,6 @@
 import type { Kline } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
-import { resetAllFiboStates } from '../../services/fibonacci-pyramid-evaluator';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
 import { pyramidingService } from '../../services/pyramiding';
@@ -50,7 +49,6 @@ describe('the size of an automatic add', () => {
 
   beforeEach(async () => {
     await cleanupTables();
-    resetAllFiboStates();
     vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(ADD_PRICE);
     vi.spyOn(getMinNotionalFilterService(), 'validateQuantityAgainstMinQty').mockImplementation(async (_symbol, quantity) => ({
       isValid: quantity >= MIN_QUANTITY, minQty: MIN_QUANTITY, minValue: 5,

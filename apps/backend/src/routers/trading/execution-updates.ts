@@ -90,11 +90,8 @@ export const executionUpdatesRouter = router({
 
             storedStopLoss = result.triggerPrice ?? storedStopLoss;
             newStopLossIsAlgo = result.isAlgoOrder;
-            if (isFutures) {
-              newStopLossAlgoId = result.algoId ?? null;
-            } else {
-              newStopLossOrderId = result.orderId ?? null;
-            }
+            newStopLossAlgoId = result.algoId ?? null;
+            newStopLossOrderId = result.orderId ?? null;
           }
         } catch (error) {
           recordsStopLoss = false;
@@ -118,11 +115,8 @@ export const executionUpdatesRouter = router({
 
             storedTakeProfit = result.triggerPrice ?? storedTakeProfit;
             newTakeProfitIsAlgo = result.isAlgoOrder;
-            if (isFutures) {
-              newTakeProfitAlgoId = result.algoId ?? null;
-            } else {
-              newTakeProfitOrderId = result.orderId ?? null;
-            }
+            newTakeProfitAlgoId = result.algoId ?? null;
+            newTakeProfitOrderId = result.orderId ?? null;
           }
         } catch (error) {
           recordsTakeProfit = false;
@@ -147,21 +141,15 @@ export const executionUpdatesRouter = router({
       if (input.stopLoss !== undefined && recordsStopLoss) {
         updateData.stopLoss = storedStopLoss;
         updateData.stopLossIsAlgo = newStopLossIsAlgo;
-        if (isFutures) {
-          updateData.stopLossAlgoId = newStopLossAlgoId;
-        } else {
-          updateData.stopLossOrderId = newStopLossOrderId;
-        }
+        updateData.stopLossAlgoId = newStopLossAlgoId;
+        updateData.stopLossOrderId = newStopLossOrderId;
       }
 
       if (input.takeProfit !== undefined && recordsTakeProfit) {
         updateData.takeProfit = storedTakeProfit;
         updateData.takeProfitIsAlgo = newTakeProfitIsAlgo;
-        if (isFutures) {
-          updateData.takeProfitAlgoId = newTakeProfitAlgoId;
-        } else {
-          updateData.takeProfitOrderId = newTakeProfitOrderId;
-        }
+        updateData.takeProfitAlgoId = newTakeProfitAlgoId;
+        updateData.takeProfitOrderId = newTakeProfitOrderId;
       }
 
       if (recordsStopLoss || recordsTakeProfit) {

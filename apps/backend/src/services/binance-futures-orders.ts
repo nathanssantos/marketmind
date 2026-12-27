@@ -10,6 +10,32 @@ import { guardBinanceCall } from './binance-api-cache';
 import { isOrderNotFound } from './binance-errors';
 import { logger, serializeError } from './logger';
 
+type OrderOnTheExchange = Awaited<ReturnType<USDMClient['getOrder']>>;
+
+export const toFuturesOrder = (o: OrderOnTheExchange): FuturesOrder => ({
+  orderId: String(o.orderId),
+  symbol: o.symbol,
+  status: o.status,
+  clientOrderId: o.clientOrderId,
+  price: String(o.price),
+  avgPrice: String(o.avgPrice),
+  origQty: String(o.origQty),
+  executedQty: String(o.executedQty),
+  cumQuote: String(o.cumQuote || '0'),
+  timeInForce: o.timeInForce,
+  type: o.type,
+  reduceOnly: o.reduceOnly,
+  closePosition: o.closePosition,
+  side: o.side,
+  positionSide: (o.positionSide || 'BOTH'),
+  stopPrice: String(o.stopPrice || '0'),
+  workingType: o.workingType || 'CONTRACT_PRICE',
+  priceProtect: o.priceProtect || false,
+  origType: o.origType || o.type,
+  time: o.time,
+  updateTime: o.updateTime,
+});
+
 export async function submitFuturesOrder(
   client: USDMClient,
   params: FuturesOrderParams
@@ -138,29 +164,7 @@ export async function getOpenOrders(
       ? await guardBinanceCall(() => client.getAllOpenOrders({ symbol }))
       : await guardBinanceCall(() => client.getAllOpenOrders());
 
-    return orders.map((o) => ({
-      orderId: String(o.orderId),
-      symbol: o.symbol,
-      status: o.status,
-      clientOrderId: o.clientOrderId,
-      price: String(o.price),
-      avgPrice: String(o.avgPrice),
-      origQty: String(o.origQty),
-      executedQty: String(o.executedQty),
-      cumQuote: String(o.cumQuote || '0'),
-      timeInForce: o.timeInForce,
-      type: o.type,
-      reduceOnly: o.reduceOnly,
-      closePosition: o.closePosition,
-      side: o.side,
-      positionSide: (o.positionSide || 'BOTH'),
-      stopPrice: String(o.stopPrice || '0'),
-      workingType: o.workingType || 'CONTRACT_PRICE',
-      priceProtect: o.priceProtect || false,
-      origType: o.origType || o.type,
-      time: o.time,
-      updateTime: o.updateTime,
-    }));
+    return orders.map(toFuturesOrder);
   } catch (error) {
     logger.error({ error: serializeError(error), symbol }, 'Failed to get open futures orders');
     throw error;

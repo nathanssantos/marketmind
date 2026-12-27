@@ -43,6 +43,13 @@
       "when": 1798352062443,
       "tag": "0005_trailing_activation_price",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798368935030,
+      "tag": "0006_pyramid_entry_tracking",
+      "breakpoints": true
     }
   ]
 }
