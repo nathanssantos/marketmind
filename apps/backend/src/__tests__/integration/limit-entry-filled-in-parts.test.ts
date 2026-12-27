@@ -190,6 +190,18 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     });
   };
 
+  const nextProtectionResize = (): Promise<{ running: Promise<unknown> }> => {
+    const resizing = stream as unknown as { resizeProtection: (...resize: unknown[]) => Promise<unknown> };
+    const resizeProtection = resizing.resizeProtection.bind(stream);
+    return new Promise((resolve) => {
+      vi.spyOn(resizing, 'resizeProtection').mockImplementationOnce((...resize) => {
+        const running = resizeProtection(...resize);
+        resolve({ running });
+        return running;
+      });
+    });
+  };
+
   const runTheResizeAskedFor = async (): Promise<number> => {
     const submittedBefore = fakeFuturesAccount.algoOrdersSubmitted();
     if (resizeAsked) await executeDebouncedSlTpUpdate(stream, resizeAsked, wallet.id, SYMBOL);
@@ -544,9 +556,9 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
       const firstPart = reportFill(orderId, FIRST_PART);
       await stopRequested.promise;
       fakeFuturesAccount.fillWithoutAReport(orderId, SECOND_PART, LIMIT_PRICE);
-      const resizeQueued = nextRequestForThePositionLock();
+      const resizeStarted = nextProtectionResize();
       await handleAccountUpdate(stream, wallet.id, accountUpdateOfThePosition());
-      const { running: resize } = await resizeQueued;
+      const { running: resize } = await resizeStarted;
       stopReleased.resolve();
       await Promise.all([firstPart, resize]);
 

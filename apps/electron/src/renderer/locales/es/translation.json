@@ -3067,6 +3067,10 @@
     "urgency": "Urgency"
   },
   "notices": {
+    "entryNotSaved": {
+      "title": "Entrada automática no registrada",
+      "message": "{{symbol}}: una entrada automática de {{quantity}} se ejecutó en el exchange, pero la app no pudo registrarla. Revisa la posición y su stop en el exchange. Por ahora, la app no envía más entradas automáticas en {{symbol}}."
+    },
     "leftoverClosed": {
       "title": "Resto de la posición cerrado",
       "message": "{{symbol}}: el resto de {{quantity}} que quedó tras el cierre se cerró a mercado."
@@ -3082,6 +3086,30 @@
     "oldTargetStillOpen": {
       "title": "Objetivo anterior aún en el exchange",
       "message": "{{symbol}}: la orden {{orderId}} del objetivo anterior, en {{price}}, no se canceló. La app lo intentará de nuevo."
+    },
+    "stopLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero la orden de stop loss en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "targetLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero la orden de take profit en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero una orden en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero una orden (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderNotCancelled": {
+      "title": "Orden no cancelada",
+      "message": "{{symbol}}: la orden {{orderId}}, en {{price}}, sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Orden no cancelada",
+      "message": "{{symbol}}: la orden {{orderId}} sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
     },
     "oldStopNotCancelled": {
       "title": "Stop anterior no cancelado",
@@ -3142,6 +3170,38 @@
     "targetNoLongerOnExchange": {
       "title": "Take Profit ya no está en el exchange",
       "message": "{{symbol}}: el Take Profit en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
+    },
+    "targetNotPlaced": {
+      "title": "Take Profit no colocado",
+      "message": "{{symbol}} {{side}}: el Stop Loss está colocado, pero el Take Profit fue rechazado. Motivo: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop Loss rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take Profit rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Take Profit. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop Loss rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take Profit rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Take Profit. La posición ya no lo tiene. Defínelo de nuevo."
+    },
+    "conditionalOrderRejected": {
+      "title": "Orden condicional rechazada",
+      "message": "{{symbol}}: el exchange rechazó la orden condicional {{orderId}}. Motivo: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Orden de entrada rechazada",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de entrada. No abrió ninguna posición."
+    },
+    "entryExpired": {
+      "title": "Orden de entrada vencida",
+      "message": "{{symbol}} {{side}}: la orden de entrada venció antes de ejecutarse."
     }
   },
   "panels": {

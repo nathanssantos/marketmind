@@ -39,13 +39,13 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: async () => ({ fetched: 0, inserted: 0, linked: 0 }),
 }));
 
-vi.mock('../../services/user-stream/cancel-exchange-orders', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/user-stream/cancel-exchange-orders')>();
+vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/orders-after-close')>();
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { cancelStoredProtectionOrders } from '../../services/user-stream/cancel-exchange-orders';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { handleExitFill } from '../../services/user-stream/handle-exit-fill';
 
 const placeEntryOrder = (kind: EntryOrderKind, issuedBy: OrderIssuer): string =>
