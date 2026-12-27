@@ -135,10 +135,15 @@ describe('useOrderLinesRenderer', () => {
     const secondLongLine: TrailingStopLine = { side: 'LONG', entryPrice: 110, activationPrice: 125 };
     const shortLine: TrailingStopLine = { side: 'SHORT', entryPrice: 100, activationPrice: 84 };
 
-    const renderWithLines = (trailingStopLines: TrailingStopLine[]) => {
+    const TAG_SPACE = ORDER_LINE_LAYOUT.LABEL_HEIGHT + ORDER_LINE_LAYOUT.LABEL_BORDER_WIDTH;
+    const TOP_TAG_Y = TAG_SPACE / 2;
+    const BOTTOM_TAG_Y = 575 - TAG_SPACE / 2;
+    const trailingLabels = (): string[] => drawnLabels().filter((label) => label.startsWith('TS'));
+
+    const renderWithLines = (trailingStopLines: TrailingStopLine[], execution: BackendExecution = openLong) => {
       vi.mocked(drawPriceTag).mockClear();
       const { result } = renderHook(() =>
-        useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null), [openLong], undefined, true, undefined, undefined, trailingStopLines),
+        useOrderLinesRenderer(mockManager, true, createHoveredOrderIdRef(null), [execution], undefined, true, undefined, undefined, trailingStopLines),
       );
       result.current.renderOrderLines();
       return result.current;
@@ -189,16 +194,50 @@ describe('useOrderLinesRenderer', () => {
     it('draws every line and asks to turn the trailing stop off from the X of any of them', () => {
       const renderer = renderWithLines([longLine, secondLongLine]);
 
-      expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual(['TS (+18.0%)', 'TS (+13.6%)']);
+      expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual(['TS (+13.6%)', 'TS (+18.0%)']);
       expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(118))).toBe('ts-disable');
       expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(125))).toBe('ts-disable');
     });
 
-    it('skips a line whose activation price is outside the visible price range', () => {
-      const renderer = renderWithLines([{ side: 'LONG', entryPrice: 100, activationPrice: 500 }]);
+    it.each([
+      { edge: 'top', activationPrice: 500, tagY: TOP_TAG_Y },
+      { edge: 'bottom', activationPrice: 10, tagY: BOTTOM_TAG_Y },
+    ])('pins the tag with its X to the $edge edge, with no line and no price tag, when the level is past it', ({ activationPrice, tagY }) => {
+      const renderer = renderWithLines([{ side: 'LONG', entryPrice: 100, activationPrice }]);
 
-      expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual([]);
-      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(500))).toBeNull();
+      expect(trailingLabels()).toHaveLength(1);
+      expect(horizontalLineDrawnAt(priceToY(activationPrice))).toBe(false);
+      expect(priceTagAt(priceToY(activationPrice))).toBeUndefined();
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, tagY)).toBe('ts-disable');
+    });
+
+    it.each([
+      { protection: 'stop loss', type: 'stopLoss' as const, edge: 'top', price: 158, activationPrice: 500 },
+      { protection: 'take profit', type: 'takeProfit' as const, edge: 'top', price: 158, activationPrice: 500 },
+      { protection: 'stop loss', type: 'stopLoss' as const, edge: 'bottom', price: 47, activationPrice: 10 },
+      { protection: 'stop loss', type: 'stopLoss' as const, edge: 'top, with no level', price: 158, activationPrice: null },
+    ])('leaves the X of a $protection tag at the $edge to the $protection', ({ type, price, activationPrice }) => {
+      const renderer = renderWithLines([{ side: 'LONG', entryPrice: 100, activationPrice }], { ...openLong, [type]: String(price) });
+      const clicksDownTheTags = Array.from({ length: 575 }, (_, y) => renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, y));
+
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(price))).toBe(`sltp:${type}:exec-1`);
+      expect(clicksDownTheTags.filter((target) => target === `sltp:${type}:exec-1`).length).toBeGreaterThanOrEqual(ORDER_LINE_LAYOUT.CLOSE_BUTTON_SIZE);
+      expect(clicksDownTheTags).toContain('ts-disable');
+    });
+
+    it('leaves the actions button of an entry tag at the edge to the entry', () => {
+      const renderer = renderWithLines([{ side: 'LONG', entryPrice: 158, activationPrice: 500 }], { ...openLong, entryPrice: '158' });
+
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(158))).toBeNull();
+      expect(renderer.getClickedPositionActions(X_INSIDE_THE_CLOSE_BUTTON, priceToY(158))).not.toBeNull();
+    });
+
+    it('shows the tag with its X in the top left corner, with no line, when there is no level', () => {
+      const renderer = renderWithLines([{ side: 'LONG', entryPrice: 100, activationPrice: null }]);
+
+      expect(trailingLabels()).toEqual(['TS']);
+      expect(vi.mocked(mockCtx.setLineDash).mock.calls).not.toContainEqual([[6, 4]]);
+      expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, TOP_TAG_Y)).toBe('ts-disable');
     });
 
     describe('for the executions and configs the chart reads', () => {
@@ -251,10 +290,11 @@ describe('useOrderLinesRenderer', () => {
         expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(84))).toBe('ts-disable');
       });
 
-      it('draws nothing in automatic mode without a take profit', () => {
+      it('draws the tag alone in automatic mode without a take profit', () => {
         const renderer = renderFor(openLong, symbolOwnConfig);
 
-        expect(drawnLabels().filter((label) => label.startsWith('TS'))).toEqual([]);
+        expect(trailingLabels()).toEqual(['TS']);
+        expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, TOP_TAG_Y)).toBe('ts-disable');
         expect(renderer.getClickedOrderId(X_INSIDE_THE_CLOSE_BUTTON, priceToY(90))).toBeNull();
       });
 
