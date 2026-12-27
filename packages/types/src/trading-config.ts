@@ -38,7 +38,7 @@ export const TRAILING_STOP_CONFIG = {
   FIBO_BREAKEVEN_LEVEL: 1.272,
   FIBO_PROGRESSIVE_LEVEL: 1.272,
   TP_PROGRESS_THRESHOLD_LONG: 0.90,
-  TP_PROGRESS_THRESHOLD_SHORT: 0.80,
+  TP_PROGRESS_THRESHOLD_SHORT: 0.90,
 } as const;
 
 export type TrailingDistanceMode = 'auto' | 'fixed';
@@ -54,8 +54,8 @@ export interface TrailingStopUserConfig {
 }
 
 export const TRAILING_STOP_USER_DEFAULTS: TrailingStopUserConfig = {
-  trailingActivationPercentLong: 0.9,
-  trailingActivationPercentShort: 1.272,
+  trailingActivationPercentLong: TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_LONG,
+  trailingActivationPercentShort: TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_SHORT,
   trailingDistancePercentLong: 0.6,
   trailingDistancePercentShort: 0.15,
   trailingDistanceMode: 'fixed',

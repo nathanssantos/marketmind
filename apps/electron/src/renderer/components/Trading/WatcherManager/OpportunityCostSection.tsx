@@ -110,7 +110,6 @@ export const OpportunityCostSection = ({
                   });
                 }}
                 size="xs"
-                usePortal={false}
               />
             </Field>
 

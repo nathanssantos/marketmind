@@ -1,3 +1,4 @@
+import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import type { SymbolTrailingConfig, WalletTrailingConfig } from '@marketmind/utils';
 import { describe, expect, it } from 'vitest';
 import type { BackendExecution } from './orderLineTypes';
@@ -71,6 +72,17 @@ describe('resolveTrailingStopLines', () => {
       expect(resolveTrailingStopLines({ executions: [longOpenedByAutoTrading], symbolConfig: null, walletConfig })).toEqual([
         { side: 'LONG', entryPrice: 100, activationPrice: 118 },
       ]);
+    });
+
+    it('draws the line of a SHORT on the factory default between the entry and the take profit', () => {
+      const walletOnFactoryDefaults = {
+        ...walletConfig,
+        trailingActivationPercentShort: String(TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort),
+      };
+
+      const [line] = resolveTrailingStopLines({ executions: [shortOpenedByHand], symbolConfig: symbolOwnConfig, walletConfig: walletOnFactoryDefaults });
+
+      expect(line).toEqual({ side: 'SHORT', entryPrice: 100, activationPrice: 82 });
     });
 
     it('draws no line for a position without a take profit', () => {

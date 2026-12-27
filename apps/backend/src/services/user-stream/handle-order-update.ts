@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { detectExitReason, isClosingSide } from '../execution-manager';
@@ -10,6 +10,8 @@ import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
 import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
+
+const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
 
 export async function handleOrderUpdate(
   ctx: UserStreamContext,
@@ -177,7 +179,8 @@ export async function handleOrderUpdate(
             eq(tradeExecutions.status, 'open'),
             eq(tradeExecutions.marketType, 'FUTURES')
           )
-        );
+        )
+        .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.createdAt), asc(tradeExecutions.id));
 
       const orderIdStr = String(orderId);
       // CRITICAL: use `||` not `??`. The previous chain `(field && field === id) ?? next`
@@ -196,11 +199,14 @@ export async function handleOrderUpdate(
         e.takeProfitAlgoId === orderIdStr
       );
 
-      const executionByExitReason = !executionByOrderId
+      const executionByEntryOrderId = openExecutions.find(e => e.entryOrderId === orderIdStr);
+
+      const executionByExitReason = !executionByOrderId && !executionByEntryOrderId
         ? openExecutions.find(e => e.exitReason === 'STOP_LOSS' || e.exitReason === 'TAKE_PROFIT')
         : undefined;
 
-      const execution = executionByOrderId ?? executionByExitReason ?? openExecutions[0];
+      const executionTheFillBelongsTo = executionByOrderId ?? executionByEntryOrderId ?? executionByExitReason;
+      const execution = executionTheFillBelongsTo ?? openExecutions[0];
 
       if (!execution) {
         const handled = await handleUntrackedReduceFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission);
@@ -208,6 +214,13 @@ export async function handleOrderUpdate(
 
         await handleManualOrderFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, openExecutions.length);
         return;
+      }
+
+      if (!executionTheFillBelongsTo && openExecutions.length > 1) {
+        logger.warn(
+          { walletId, symbol, orderId, executionId: execution.id, openEntries: openExecutions.length, attribution: OLDEST_OPEN_ENTRY_ATTRIBUTION },
+          '[FuturesUserStream] Fill matched no stored order id - attributed to the oldest open entry of the symbol'
+        );
       }
 
       // Same `||` reasoning as above — `??` here would let a SL match wrongly suppress

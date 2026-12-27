@@ -33,6 +33,13 @@ export const formatNumberForBinance = (value: number, precision: number = 8): st
   return trimmed || '0';
 };
 
+const MAX_INCREMENT_DECIMALS = 12;
+
+const decimalPlacesOf = (increment: number): number => {
+  const [, fraction = ''] = increment.toFixed(MAX_INCREMENT_DECIMALS).split('.');
+  return fraction.replace(/0+$/, '').length;
+};
+
 export const formatQuantityForBinance = (quantity: number, stepSize?: string): string => {
   if (!stepSize) {
     return formatNumberForBinance(quantity, 8);
@@ -43,9 +50,7 @@ export const formatQuantityForBinance = (quantity: number, stepSize?: string): s
     return formatNumberForBinance(quantity, 8);
   }
 
-  const precision = stepSize.includes('.')
-    ? stepSize.split('.')[1]?.replace(/0+$/, '').length ?? 0
-    : 0;
+  const precision = decimalPlacesOf(stepSizeNum);
 
   const rawSteps = quantity / stepSizeNum;
   const rounded = Math.round(rawSteps * 1e10) / 1e10;
@@ -64,9 +69,7 @@ export const formatPriceForBinance = (price: number, tickSize?: string): string 
     return formatNumberForBinance(price, 8);
   }
 
-  const precision = tickSize.includes('.')
-    ? tickSize.split('.')[1]?.replace(/0+$/, '').length ?? 0
-    : 0;
+  const precision = decimalPlacesOf(tickSizeNum);
 
   const adjusted = Math.round(price / tickSizeNum) * tickSizeNum;
 
