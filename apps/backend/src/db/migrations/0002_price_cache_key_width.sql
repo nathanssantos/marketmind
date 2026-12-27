@@ -1,0 +1,1 @@
+ALTER TABLE "price_cache" ALTER COLUMN "symbol" SET DATA TYPE varchar(32);

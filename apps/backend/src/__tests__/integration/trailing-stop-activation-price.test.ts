@@ -39,7 +39,9 @@ const LONG_PRICE_IN_SMALL_PROFIT = 50_500;
 
 const SHORT_STOP = 51_000;
 const SHORT_TAKE_PROFIT = 40_000;
-const SHORT_PRICE_AT_THE_WALLET_LEVEL = 37_280;
+const SHORT_PRICE_AT_THE_DEFAULT_LEVEL = 41_000;
+const OLD_FACTORY_SHORT_LEVEL = '1.272';
+const SHORT_PRICE_AT_THE_OLD_FACTORY_LEVEL = 37_280;
 const SHORT_MANUAL_RATIO = '0.75';
 const SHORT_PRICE_AT_THE_MANUAL_RATIO = 37_500;
 const SHORT_PRICE_IN_SMALL_PROFIT = 49_500;
@@ -186,15 +188,34 @@ describe('price at which the trailing stop pass starts moving the stop, and the 
       expect(movedAtThePrice).toBe(true);
     });
 
-    it('starts a SHORT at the wallet level of the way to the take profit', async () => {
+    it('starts a SHORT on the default wallet level at 90% of the way to the take profit, before the take profit', async () => {
       const position = await openPositionFromTicket('SHORT', SHORT_TAKE_PROFIT);
       await setSymbolTrailing(position.account, {});
       const chartPrice = await priceTheChartDrawsFor(position);
 
-      const movedOneTickBefore = await stopMovedByAPassAt(SHORT_PRICE_AT_THE_WALLET_LEVEL + TICK, position);
-      const movedAtThePrice = await stopMovedByAPassAt(SHORT_PRICE_AT_THE_WALLET_LEVEL, position);
+      const movedOneTickBefore = await stopMovedByAPassAt(SHORT_PRICE_AT_THE_DEFAULT_LEVEL + TICK, position);
+      const movedAtThePrice = await stopMovedByAPassAt(SHORT_PRICE_AT_THE_DEFAULT_LEVEL, position);
 
-      expect(chartPrice).toBe(SHORT_PRICE_AT_THE_WALLET_LEVEL);
+      expect(chartPrice).toBe(SHORT_PRICE_AT_THE_DEFAULT_LEVEL);
+      expect(chartPrice).toBeGreaterThan(SHORT_TAKE_PROFIT);
+      expect(movedOneTickBefore).toBe(false);
+      expect(movedAtThePrice).toBe(true);
+    });
+
+    it('starts a SHORT whose wallet keeps the 1.272 level at 127.2% of the way, beyond the take profit', async () => {
+      const position = await openPositionFromTicket('SHORT', SHORT_TAKE_PROFIT);
+      await setSymbolTrailing(position.account, {});
+      await position.account.caller.autoTrading.updateConfig({
+        walletId: position.account.walletId,
+        trailingActivationPercentShort: OLD_FACTORY_SHORT_LEVEL,
+      });
+      const chartPrice = await priceTheChartDrawsFor(position);
+
+      const movedOneTickBefore = await stopMovedByAPassAt(SHORT_PRICE_AT_THE_OLD_FACTORY_LEVEL + TICK, position);
+      const movedAtThePrice = await stopMovedByAPassAt(SHORT_PRICE_AT_THE_OLD_FACTORY_LEVEL, position);
+
+      expect(chartPrice).toBe(SHORT_PRICE_AT_THE_OLD_FACTORY_LEVEL);
+      expect(chartPrice).toBeLessThan(SHORT_TAKE_PROFIT);
       expect(movedOneTickBefore).toBe(false);
       expect(movedAtThePrice).toBe(true);
     });

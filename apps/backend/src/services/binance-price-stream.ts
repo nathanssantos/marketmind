@@ -48,7 +48,14 @@ export interface PriceUpdate {
   symbol: string;
   price: number;
   timestamp: number;
+  marketType: MarketType | null;
 }
+
+const MARKET_TYPE_BY_STREAM_MARKET = new Map<string, MarketType>([
+  ['spot', 'SPOT'],
+  ['usdm', 'FUTURES'],
+]);
+const UNLABELLED_STREAM_MARKET = 'unlabelled';
 
 export interface TradeTick {
   symbol: string;
@@ -71,6 +78,7 @@ export class BinancePriceStreamService {
   private isReconnecting = false;
   private subscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private lastPositionCheck: Map<string, number> = new Map();
+  private readonly reportedUntradedStreamMarkets = new Set<string>();
   private openExecutionsCache: Map<string, { executions: TradeExecution[]; timestamp: number }> = new Map();
   private priceObservers: Array<(symbol: string, price: number, timestamp: number) => void> = [];
   private tradeTickObservers: TradeTickHandler[] = [];
@@ -208,6 +216,7 @@ export class BinancePriceStreamService {
           symbol,
           price,
           timestamp,
+          marketType: this.marketTypeOfStreamMessage(message),
         });
       }
     } catch (error) {
@@ -255,7 +264,13 @@ export class BinancePriceStreamService {
       }
       this.lastPositionCheck.set(update.symbol, now);
 
-      void positionMonitorService.updatePrice(update.symbol, update.price);
+      if (update.marketType) {
+        void positionMonitorService.updatePrice({
+          symbol: update.symbol,
+          marketType: update.marketType,
+          price: update.price,
+        });
+      }
 
       const openExecutions = await this.getOpenExecutionsForSymbol(update.symbol);
       if (openExecutions.length === 0) return;
@@ -272,6 +287,17 @@ export class BinancePriceStreamService {
         error: serializeError(error),
       }, 'Error processing price update');
     }
+  }
+
+  private marketTypeOfStreamMessage(message: Record<string, unknown>): MarketType | null {
+    const streamMarket = typeof message['wsMarket'] === 'string' ? message['wsMarket'] : UNLABELLED_STREAM_MARKET;
+    const marketType = MARKET_TYPE_BY_STREAM_MARKET.get(streamMarket);
+    if (marketType) return marketType;
+    if (this.reportedUntradedStreamMarkets.has(streamMarket)) return null;
+
+    this.reportedUntradedStreamMarkets.add(streamMarket);
+    logger.warn({ wsMarket: streamMarket }, 'Price tick from a market the app does not trade: no price row is written for it');
+    return null;
   }
 
   private async getOpenExecutionsForSymbol(symbol: string): Promise<TradeExecution[]> {
