@@ -34,7 +34,6 @@ export const StopModeSection = ({
           ]}
           onChange={(v) => onInitialStopModeChange({ value: v })}
           size="sm"
-          usePortal={false}
         />
       </Field>
     </FormSection>

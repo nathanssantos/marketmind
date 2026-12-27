@@ -749,10 +749,8 @@
           "title": "Filtro SuperTrend",
           "description": "Só opera na direção do indicador SuperTrend (detecção de tendência baseada em ATR)."
         },
-        "smartMoneyFilters": "Filtros Smart Money",
         "fvg": {
-          "title": "Filtro FVG",
-          "description": "Só entra em trades próximos a Fair Value Gaps não preenchidos (zonas de desequilíbrio institucional usadas como suporte/resistência)."
+          "title": "Filtro FVG"
         },
         "opportunityCost": {
           "title": "Gestão de Custo de Oportunidade",
@@ -828,6 +826,7 @@
         "staleThreshold": "Stale Price Threshold",
         "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
+        "chooseAction": "Escolha uma ação",
         "alertOnly": "Alert Only",
         "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",
@@ -1565,7 +1564,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Excluir {{name}}?",
-        "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora."
+        "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora.",
+        "exchangeKeyRefused": "A Binance recusou a chave de API desta carteira. Isso também acontece quando o seu IP mudou ou quando falta uma permissão na chave. Se você excluir, as posições e ordens abertas continuam na Binance, sem o acompanhamento do app. Você terá que fechá-las por lá."
       },
       "chartClose": {
         "title": "Fechar posição?",
@@ -3091,5 +3091,75 @@
   "aiTrading": {
     "confidence": "Confidence",
     "urgency": "Urgency"
+  },
+  "notices": {
+    "leftoverClosed": {
+      "title": "Resto da posição fechado",
+      "message": "{{symbol}}: o resto de {{quantity}} que sobrou do fechamento foi fechado a mercado."
+    },
+    "leftoverNotClosed": {
+      "title": "Resto da posição não fechado",
+      "message": "{{symbol}}: {{quantity}} continua em aberto na corretora. Motivo: {{reason}}"
+    },
+    "oldStopStillOpen": {
+      "title": "Stop antigo ainda na corretora",
+      "message": "{{symbol}}: a ordem {{orderId}} do stop antigo, em {{price}}, não foi cancelada. O app vai tentar de novo."
+    },
+    "oldTargetStillOpen": {
+      "title": "Alvo antigo ainda na corretora",
+      "message": "{{symbol}}: a ordem {{orderId}} do alvo antigo, em {{price}}, não foi cancelada. O app vai tentar de novo."
+    },
+    "oldStopNotCancelled": {
+      "title": "Stop antigo não cancelado",
+      "message": "{{symbol}}: a ordem {{orderId}} do stop antigo, em {{price}}, continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
+    },
+    "oldTargetNotCancelled": {
+      "title": "Alvo antigo não cancelado",
+      "message": "{{symbol}}: a ordem {{orderId}} do alvo antigo, em {{price}}, continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
+    },
+    "stopNotMoved": {
+      "title": "Stop Loss não movido",
+      "message": "{{symbol}}: o Stop Loss não foi movido para {{to}} e continua em {{from}}. Motivo: {{reason}}"
+    },
+    "stopNotResized": {
+      "title": "Stop Loss não ajustado",
+      "message": "{{symbol}}: o Stop Loss ainda cobre {{covered}} da posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
+    },
+    "targetNotResized": {
+      "title": "Take Profit não ajustado",
+      "message": "{{symbol}}: o Take Profit ainda cobre {{covered}} da posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
+    },
+    "stopResizeFailed": {
+      "title": "Stop Loss não ajustado",
+      "message": "{{symbol}}: o Stop Loss não pôde ser ajustado para a posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
+    },
+    "targetResizeFailed": {
+      "title": "Take Profit não ajustado",
+      "message": "{{symbol}}: o Take Profit não pôde ser ajustado para a posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop Loss continua sem ajuste",
+      "message": "{{symbol}}: o Stop Loss não pôde ser ajustado para a posição de {{quantity}}, e o app parou de tentar. Defina de novo. Motivo: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take Profit continua sem ajuste",
+      "message": "{{symbol}}: o Take Profit não pôde ser ajustado para a posição de {{quantity}}, e o app parou de tentar. Defina de novo. Motivo: {{reason}}"
+    },
+    "trailingStopNotMoved": {
+      "title": "Trailing stop não movido",
+      "message": "{{symbol}}: o trailing stop não conseguiu mover o Stop Loss. Ele continua em {{price}} na corretora, e o app vai continuar tentando. Motivo: {{reason}}"
+    },
+    "positionAlreadyClosed": {
+      "title": "Posição já estava fechada",
+      "message": "{{symbol}}: essa posição não estava mais aberta na corretora. O app fechou a operação com o preço de saída, as taxas e o resultado da corretora."
+    },
+    "stopNoLongerOnExchange": {
+      "title": "Stop Loss não está mais na corretora",
+      "message": "{{symbol}}: o Stop Loss em {{price}} não está mais na corretora. Se não foi você que tirou, defina de novo."
+    },
+    "targetNoLongerOnExchange": {
+      "title": "Take Profit não está mais na corretora",
+      "message": "{{symbol}}: o Take Profit em {{price}} não está mais na corretora. Se não foi você que tirou, defina de novo."
+    }
   }
 }

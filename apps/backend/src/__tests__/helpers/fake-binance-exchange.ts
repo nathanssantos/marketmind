@@ -35,6 +35,7 @@ interface NewFuturesOrderRequest {
 interface FakeBinanceState {
   keyRejection: BinanceRejection | Error | null;
   publicRejection: BinanceRejection | Error | null;
+  isSilent: boolean;
   keyPermissions: Record<string, unknown>;
   futuresAccountSettings: Record<string, unknown>;
   futuresUsdtMarginBalance: string;
@@ -55,6 +56,7 @@ const KEY_PERMISSIONS_MISSING_ON_TESTNET: BinanceRejection = {
 const freshState = (): FakeBinanceState => ({
   keyRejection: null,
   publicRejection: null,
+  isSilent: false,
   keyPermissions: { enableReading: true, enableFutures: true },
   futuresAccountSettings: { canTrade: true, dualSidePosition: false, multiAssetsMargin: false },
   futuresUsdtMarginBalance: '1500.5',
@@ -67,8 +69,9 @@ const freshState = (): FakeBinanceState => ({
 
 let state = freshState();
 
-const answerSignedRequest = <T>(endpoint: string, body: T): T => {
+const answerSignedRequest = <T>(endpoint: string, body: T): T | Promise<T> => {
   state.signedRequests.push(endpoint);
+  if (state.isSilent) return new Promise<T>(() => undefined);
   if (state.keyRejection) throw state.keyRejection;
   return body;
 };

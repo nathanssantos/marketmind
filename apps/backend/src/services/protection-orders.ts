@@ -7,6 +7,8 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { isOrderNotFound } from './binance-errors';
 import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
+import { followUpOldProtectionOrder } from './old-protection-order';
+import type { ProtectionLeg } from './trading/entry-protection';
 import { ALGO_ORDER_DEFAULTS } from '../constants/algo-orders';
 import { SCALPING_EXECUTION } from '../constants/scalping';
 
@@ -22,12 +24,15 @@ export interface ProtectionOrderParams {
 export interface UpdateProtectionOrderParams extends ProtectionOrderParams {
   currentAlgoId?: string | null;
   currentOrderId?: string | null;
+  currentTriggerPrice?: string | null;
+  executionId?: string;
 }
 
 export interface ProtectionOrderResult {
   algoId?: string | null;
   orderId?: string | null;
   isAlgoOrder: boolean;
+  triggerPrice?: string;
 }
 
 export interface CancelProtectionOrderParams {
@@ -129,12 +134,13 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
     });
 
     logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, '[ProtectionOrders] Created futures SL algo order');
-    return { algoId: order.algoId, isAlgoOrder: true };
+    return { algoId: order.algoId, isAlgoOrder: true, triggerPrice: formattedPrice };
   }
 
   const client = getSpotClient(wallet);
   const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
-  const formattedPrice = parseFloat(formatPriceForBinance(triggerPrice, tickSize));
+  const sentPrice = formatPriceForBinance(triggerPrice, tickSize);
+  const formattedPrice = parseFloat(sentPrice);
   const order = await client.submitOrder({
     symbol,
     side: closeSide,
@@ -146,7 +152,7 @@ export async function createStopLossOrder(params: ProtectionOrderParams): Promis
   });
 
   logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, '[ProtectionOrders] Created spot SL order');
-  return { orderId: order.orderId, isAlgoOrder: false };
+  return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
 }
 
 export async function createTakeProfitOrder(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
@@ -171,12 +177,13 @@ export async function createTakeProfitOrder(params: ProtectionOrderParams): Prom
     });
 
     logger.info({ algoId: order.algoId, symbol, triggerPrice: formattedPrice }, '[ProtectionOrders] Created futures TP algo order');
-    return { algoId: order.algoId, isAlgoOrder: true };
+    return { algoId: order.algoId, isAlgoOrder: true, triggerPrice: formattedPrice };
   }
 
   const client = getSpotClient(wallet);
   const formattedQuantity = parseFloat(formatQuantityForBinance(quantity, stepSize));
-  const formattedPrice = parseFloat(formatPriceForBinance(triggerPrice, tickSize));
+  const sentPrice = formatPriceForBinance(triggerPrice, tickSize);
+  const formattedPrice = parseFloat(sentPrice);
   const order = await client.submitOrder({
     symbol,
     side: closeSide,
@@ -188,7 +195,7 @@ export async function createTakeProfitOrder(params: ProtectionOrderParams): Prom
   });
 
   logger.info({ orderId: order.orderId, symbol, stopPrice: formattedPrice }, '[ProtectionOrders] Created spot TP order');
-  return { orderId: order.orderId, isAlgoOrder: false };
+  return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
 }
 
 async function cancelWithRetry(params: CancelProtectionOrderParams, label: string): Promise<boolean> {
@@ -211,12 +218,13 @@ async function cancelWithRetry(params: CancelProtectionOrderParams, label: strin
 const MARGIN_RELEASE_DELAY_MS = 300;
 
 interface ReplaceableProtectionLeg {
+  leg: ProtectionLeg;
   label: 'SL' | 'TP';
   create: (params: ProtectionOrderParams) => Promise<ProtectionOrderResult>;
 }
 
-const STOP_LOSS_LEG: ReplaceableProtectionLeg = { label: 'SL', create: createStopLossOrder };
-const TAKE_PROFIT_LEG: ReplaceableProtectionLeg = { label: 'TP', create: createTakeProfitOrder };
+const STOP_LOSS_LEG: ReplaceableProtectionLeg = { leg: 'STOP_LOSS', label: 'SL', create: createStopLossOrder };
+const TAKE_PROFIT_LEG: ReplaceableProtectionLeg = { leg: 'TAKE_PROFIT', label: 'TP', create: createTakeProfitOrder };
 
 async function createWithMarginRetry(params: ProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {
   try {
@@ -236,8 +244,31 @@ async function createWithMarginRetry(params: ProtectionOrderParams, leg: Replace
   }
 }
 
+async function isOldOrderGone(oldOrder: CancelProtectionOrderParams, label: string): Promise<boolean> {
+  try {
+    return await cancelWithRetry(oldOrder, label);
+  } catch (error) {
+    logger.error(
+      { symbol: oldOrder.symbol, algoId: oldOrder.algoId, orderId: oldOrder.orderId, error: serializeError(error) },
+      `[ProtectionOrders] Old ${label} cancel threw after the new ${label} was placed (ghost risk)`,
+    );
+    return false;
+  }
+}
+
+async function reasonFuturesOrderStays({ wallet, symbol, algoId, orderId }: CancelProtectionOrderParams): Promise<string | null> {
+  try {
+    const client = getFuturesClient(wallet);
+    if (algoId) await client.cancelAlgoOrder(algoId);
+    else if (orderId) await client.cancelOrder(symbol, orderId);
+    return null;
+  } catch (error) {
+    return isOrderNotFound(error) ? null : serializeError(error);
+  }
+}
+
 async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {
-  const { currentAlgoId, currentOrderId, ...createParams } = params;
+  const { currentAlgoId, currentOrderId, currentTriggerPrice, executionId, ...createParams } = params;
   const currentOrder: CancelProtectionOrderParams = {
     wallet: params.wallet,
     symbol: params.symbol,
@@ -254,13 +285,17 @@ async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: 
 
   const replacement = await createWithMarginRetry(createParams, leg);
 
-  try {
-    await cancelWithRetry(currentOrder, leg.label);
-  } catch (error) {
-    logger.error(
-      { symbol: params.symbol, algoId: currentAlgoId, orderId: currentOrderId, error: serializeError(error) },
-      `[ProtectionOrders] Old ${leg.label} cancel threw after the new ${leg.label} was placed (ghost risk)`,
-    );
+  const oldOrderId = currentAlgoId ?? currentOrderId;
+  if (oldOrderId && !(await isOldOrderGone(currentOrder, leg.label))) {
+    followUpOldProtectionOrder({
+      walletId: params.wallet.id,
+      symbol: params.symbol,
+      leg: leg.leg,
+      orderId: oldOrderId,
+      triggerPrice: currentTriggerPrice,
+      executionId,
+      cancel: () => reasonFuturesOrderStays(currentOrder),
+    });
   }
 
   return replacement;

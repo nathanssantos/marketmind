@@ -725,10 +725,8 @@
           "title": "SuperTrend Filter",
           "description": "Only trade in the direction of SuperTrend indicator (ATR-based trend detection)."
         },
-        "smartMoneyFilters": "Smart Money Filters",
         "fvg": {
-          "title": "FVG Filter",
-          "description": "Only enter trades near unfilled Fair Value Gaps (institutional imbalance zones used as support/resistance)."
+          "title": "FVG Filter"
         }
       },
       "opportunityCost": {
@@ -741,6 +739,7 @@
         "staleThreshold": "Stale Price Threshold",
         "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
+        "chooseAction": "Choose an action",
         "alertOnly": "Alert Only",
         "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",
@@ -1441,7 +1440,8 @@
     "dialogs": {
       "deleteWallet": {
         "title": "Delete {{name}}?",
-        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange."
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
+        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
       },
       "chartClose": {
         "title": "Close position?",
@@ -3049,6 +3049,76 @@
     },
     "orderBook": {
       "title": "Order Book"
+    }
+  },
+  "notices": {
+    "leftoverClosed": {
+      "title": "Leftover closed",
+      "message": "{{symbol}}: the {{quantity}} left after the close was closed at market."
+    },
+    "leftoverNotClosed": {
+      "title": "Leftover not closed",
+      "message": "{{symbol}}: {{quantity}} is still open on the exchange. Reason: {{reason}}"
+    },
+    "oldStopStillOpen": {
+      "title": "Old stop still on the exchange",
+      "message": "{{symbol}}: the old stop order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "oldTargetStillOpen": {
+      "title": "Old target still on the exchange",
+      "message": "{{symbol}}: the old target order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "oldStopNotCancelled": {
+      "title": "Old stop not cancelled",
+      "message": "{{symbol}}: the old stop order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "oldTargetNotCancelled": {
+      "title": "Old target not cancelled",
+      "message": "{{symbol}}: the old target order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "stopNotMoved": {
+      "title": "Stop loss not moved",
+      "message": "{{symbol}}: the stop loss was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
+    },
+    "stopNotResized": {
+      "title": "Stop loss not resized",
+      "message": "{{symbol}}: the stop loss still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "targetNotResized": {
+      "title": "Take profit not resized",
+      "message": "{{symbol}}: the take profit still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopResizeFailed": {
+      "title": "Stop loss not resized",
+      "message": "{{symbol}}: the stop loss could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "targetResizeFailed": {
+      "title": "Take profit not resized",
+      "message": "{{symbol}}: the take profit could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop loss still not resized",
+      "message": "{{symbol}}: the stop loss could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take profit still not resized",
+      "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "trailingStopNotMoved": {
+      "title": "Trailing stop not moved",
+      "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
+    },
+    "positionAlreadyClosed": {
+      "title": "Position already closed",
+      "message": "{{symbol}}: this position was no longer open on the exchange. The app closed the trade with the exit price, fees and result from the exchange."
+    },
+    "stopNoLongerOnExchange": {
+      "title": "Stop loss no longer on the exchange",
+      "message": "{{symbol}}: the stop loss at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    },
+    "targetNoLongerOnExchange": {
+      "title": "Take profit no longer on the exchange",
+      "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
     }
   }
 }

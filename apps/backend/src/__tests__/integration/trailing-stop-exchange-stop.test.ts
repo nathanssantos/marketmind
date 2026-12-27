@@ -1,3 +1,4 @@
+import type { AppNotificationPayload } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
@@ -27,6 +28,19 @@ const EXCHANGE_UNREACHABLE = 'Network timeout';
 const PAPER_STOP_ID = 'paper-stop-1';
 
 const exchange = createFakeFuturesExchange();
+const notifications = vi.hoisted(() => [] as Array<{ walletId: string; notification: AppNotificationPayload }>);
+
+vi.mock('../../services/websocket', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/websocket')>()),
+  getWebSocketService: () => ({
+    emitNotification: (walletId: string, notification: AppNotificationPayload) => {
+      notifications.push({ walletId, notification });
+    },
+    emitTradeNotification: () => undefined,
+    emitPositionUpdate: () => undefined,
+    emitRiskAlert: () => undefined,
+  }),
+}));
 
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
@@ -126,6 +140,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
   beforeEach(async () => {
     await cleanupTables();
     exchange.reset();
+    notifications.length = 0;
   });
 
   it('moves the exchange stop of a live position whose stop was set from the chart', async () => {
@@ -239,6 +254,15 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       expect(newStop?.triggerPrice).toBe(String(TRAILED_STOP));
       expect(stored.stopLossAlgoId).toBe(newStop?.algoId);
       expect(storedStop(stored)).toBe(TRAILED_STOP);
+      expect(notifications).toEqual([{
+        walletId: execution.walletId,
+        notification: {
+          type: 'error',
+          title: 'Old stop loss still on the exchange',
+          message: `BTCUSDT: the new stop loss is in place, but the old order at ${INITIAL_STOP} (id ${previousStop.algoId}) could not be cancelled. The app will try again 3 times over the next few minutes.`,
+          translation: { key: 'oldStopStillOpen', params: { symbol: SYMBOL, orderId: previousStop.algoId, price: String(INITIAL_STOP) } },
+        },
+      }]);
     });
   });
 

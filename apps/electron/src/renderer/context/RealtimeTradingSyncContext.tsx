@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   AppNotificationPayload,
   PositionClosedPayload,
@@ -26,6 +26,9 @@ import {
 import { trpc } from '../utils/trpc';
 import { usePriceStore } from '../store/priceStore';
 import { usePreferencesStore } from '../store/preferencesStore';
+import { downWhileAwakeMs } from '../utils/connectionDrop';
+import { noticeText } from '../utils/noticeText';
+import { createSleepRecorder } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 
 /**
@@ -50,6 +53,8 @@ import { toaster } from '../utils/toaster';
  */
 const HOT_FLUSH_MS = 200;
 const COLD_FLUSH_MS = 2000;
+const LONGEST_DROP_WITHOUT_NOTICE_MS = 30_000;
+const MS_PER_SECOND = 1000;
 
 const COLD_KEYS = new Set(['setupStats', 'equityCurve']);
 
@@ -72,10 +77,13 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const hasDisconnectedRef = useRef<boolean>(false);
+  const [sleepRecorder] = useState(createSleepRecorder);
   const pendingHot = useRef(new Set<string>());
   const pendingCold = useRef(new Set<string>());
   const hotTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => sleepRecorder.start(), [sleepRecorder]);
 
   const flushHot = useCallback(() => {
     if (!walletId) return;
@@ -375,13 +383,14 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   // while offline; force-refresh everything.
   useSocketEvent('stream:reconnected', (data: StreamReconnectedPayload) => {
     scheduleRef.current('positions', 'orders', 'wallet', 'setupStats', 'equityCurve');
-    if ((data.silenceMs ?? 0) > 30_000 || data.reason === 'listenkey_expired') {
+    const downMs = downWhileAwakeMs(data.down, sleepRecorder);
+    if (downMs > LONGEST_DROP_WITHOUT_NOTICE_MS || data.reason === 'listenkey_expired') {
       toaster.create({
         type: 'info',
         title: 'Trading data refreshed',
         description: data.reason === 'listenkey_expired'
           ? 'Reconnected to Binance after a session timeout.'
-          : `Reconnected after ${Math.floor((data.silenceMs ?? 0) / 1000)}s gap.`,
+          : `Reconnected after ${Math.floor(downMs / MS_PER_SECOND)}s gap.`,
         duration: 5000,
       });
     }
@@ -389,10 +398,14 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
 
   useSocketEvent('risk:alert', (alert: RiskAlertPayload) => {
     if (alert.type === RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED) {
+      const { title, message } = noticeText(t, alert.translation, {
+        title: t('trading.order.protectionFailed'),
+        message: alert.message,
+      });
       toaster.create({
         type: 'error',
-        title: t('trading.order.protectionFailed'),
-        description: alert.message,
+        title,
+        description: message,
         meta: { symbol: alert.symbol },
       });
       return;
@@ -468,11 +481,8 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   }, !!walletId);
 
   useSocketEvent('notification', (notification: AppNotificationPayload) => {
-    toaster.create({
-      type: notification.type,
-      title: notification.title,
-      description: notification.message,
-    });
+    const { title, message } = noticeText(t, notification.translation, notification);
+    toaster.create({ type: notification.type, title, description: message });
   }, !!walletId);
 
   // Reconnect-aware refetch: on socket reconnect, force a full trading-query refresh.

@@ -1,14 +1,13 @@
 import type { MarketType } from '@marketmind/types';
-import { WebsocketClient, getWsKeyForProductGroup } from 'binance';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { priceCache as priceRows } from '../../db/schema';
-import { BinancePriceStreamService } from '../../services/binance-price-stream';
 import { logger } from '../../services/logger';
 import { positionMonitorService } from '../../services/position-monitor';
 import { getCurrentPrice as positionMonitorPrice } from '../../services/position-monitor/price-service';
 import { priceCache as pricesInMemory } from '../../services/price-cache';
 import { getCurrentPrice as trailingStopPrice } from '../../services/trailing-stop-price';
+import { createPriceStreamHarness } from '../helpers/price-stream-harness';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 
 const REST_PRICE = vi.hoisted(() => ({ SPOT: 49_900, FUTURES: 50_050 }));
@@ -36,22 +35,6 @@ const restPriceOverFetch = (url: string): Promise<Response> => {
   return Promise.reject(new Error(`No fake answer for ${url}`));
 };
 
-type SdkStreamMarket = Parameters<typeof getWsKeyForProductGroup>[0];
-
-interface Tick {
-  symbol: string;
-  from: SdkStreamMarket;
-  price: number;
-}
-
-interface ReceivesStreamFrames {
-  onWsMessage(frame: { type: 'message'; data: string }, wsKey: string, socket: undefined): void;
-}
-
-interface ProcessesTicks {
-  processPriceUpdate(update: unknown): Promise<void>;
-}
-
 const NOW = new Date('2026-06-01T12:00:00.000Z');
 const STALE = new Date(0);
 const TICK_PRICE = 50_000;
@@ -63,9 +46,7 @@ const TWENTY_CHARACTER_SYMBOL = 'SYNTHETICSYMBOLXUSDT';
 const LONG_FUTURES_SYMBOLS = [THIRTEEN_CHARACTER_SYMBOL, TWENTY_CHARACTER_SYMBOL];
 
 describe('price row per market', () => {
-  const openStreams: BinancePriceStreamService[] = [];
-  let subscribed: MockInstance<WebsocketClient['subscribeAggregateTrades']>;
-  let rowWrites: MockInstance<typeof positionMonitorService.updatePrice>;
+  const { receive: streamReceives, stopAll } = createPriceStreamHarness();
   let warn: MockInstance<typeof logger.warn>;
 
   beforeAll(setupTestDatabase);
@@ -76,39 +57,15 @@ describe('price row per market', () => {
     pricesInMemory.clear();
     vi.useFakeTimers({ toFake: ['Date'], now: NOW });
     vi.stubGlobal('fetch', restPriceOverFetch);
-    subscribed = vi.spyOn(WebsocketClient.prototype, 'subscribeAggregateTrades').mockResolvedValue(undefined);
-    rowWrites = vi.spyOn(positionMonitorService, 'updatePrice');
     warn = vi.spyOn(logger, 'warn');
   });
 
   afterEach(() => {
-    for (const stream of openStreams.splice(0)) stream.stop();
+    stopAll();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
-
-  const streamReceives = async (ticks: Tick[]): Promise<void> => {
-    const stream = new BinancePriceStreamService();
-    openStreams.push(stream);
-    const reconciled = vi.spyOn(stream, 'reconcileSubscriptions');
-    const processed = vi.spyOn(stream as unknown as ProcessesTicks, 'processPriceUpdate');
-    stream.start();
-    await reconciled.mock.results[0]?.value;
-
-    for (const { symbol, from, price } of ticks) {
-      stream.subscribeSymbol(symbol);
-      const sdkClient = subscribed.mock.contexts.at(-1) as unknown as ReceivesStreamFrames;
-      const trade = { e: 'aggTrade', E: NOW.getTime(), s: symbol, a: 1, p: String(price), q: '1', f: 1, l: 1, T: NOW.getTime(), m: false };
-      sdkClient.onWsMessage(
-        { type: 'message', data: JSON.stringify({ stream: `${symbol.toLowerCase()}@aggTrade`, data: trade }) },
-        getWsKeyForProductGroup(from, 'aggTrade'),
-        undefined,
-      );
-    }
-
-    await Promise.all([...processed.mock.results, ...rowWrites.mock.results].map((call) => call.value));
-  };
 
   const storedPrices = async (): Promise<Record<string, number>> => {
     const rows = await getTestDatabase().select().from(priceRows);
