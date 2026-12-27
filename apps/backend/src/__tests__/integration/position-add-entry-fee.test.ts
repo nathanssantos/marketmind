@@ -37,7 +37,18 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
   getPositionEventBus: vi.fn(() => ({ emitPositionClosed: vi.fn() })),
 }));
 
+vi.mock('../../services/position-monitor/price-service', () => ({
+  getCurrentPrice: vi.fn(async () => PRICE_BELOW_THE_ADD_LIMIT),
+  updatePrice: vi.fn(),
+  invalidatePriceCache: vi.fn(),
+}));
+
+vi.mock('../../services/watcher-batch-logger', () => ({
+  outputPendingOrdersCheckResults: vi.fn(),
+}));
+
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { checkPendingOrders } from '../../services/position-monitor/pending-orders';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -54,6 +65,7 @@ const ENTRY_PRICE = '49322.1';
 const ENTRY_FEE = '0.07398315';
 const ADD_QUANTITY = '0.003';
 const ADD_PRICE = '49328.2';
+const PRICE_BELOW_THE_ADD_LIMIT = 49288;
 const LIMIT_ADD_FEE = '0.02959692';
 const MARKET_ADD_FIRST_TRADE_FEE = '0.0493282';
 const MARKET_ADD_LAST_TRADE_FEE = '0.0246641';
@@ -304,6 +316,25 @@ describe('entry fee of a live futures position after an add', () => {
     expect(parseFloat(execution.entryFee ?? '0')).toBeCloseTo(parseFloat(ENTRY_FEE) + parseFloat(LIMIT_ADD_FEE), FEE_PRECISION);
     const lastUpdateWithTheFee = mockEmitPositionUpdate.mock.calls.filter(([, position]) => position.id === executionId && position.entryFee).at(-1);
     expect(parseFloat(lastUpdateWithTheFee?.[1].entryFee)).toBeCloseTo(parseFloat(ENTRY_FEE) + parseFloat(LIMIT_ADD_FEE), FEE_PRECISION);
+  });
+
+  it('never shows a pending LIMIT add as a second open position while its fill event is late', async () => {
+    const { user, wallet, executionId } = await openPosition({ entryFee: ENTRY_FEE, commissionAsset: 'USDT' });
+    await placePendingAdd({ userId: user.id, walletId: wallet.id }, { orderId: LIMIT_ADD_ORDER_ID, type: 'LIMIT' });
+    connect(wallet.id);
+    letTheExchangeReportTheTrades({ [LIMIT_ADD_ORDER_ID]: [tradeOf(LIMIT_ADD_ORDER_ID, ADD_QUANTITY, LIMIT_ADD_FEE, 'USDT')] });
+
+    await checkPendingOrders();
+
+    const whileTheEventIsLate = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
+    expect(whileTheEventIsLate.map((execution) => execution.status).sort()).toEqual(['open', 'pending']);
+
+    await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheAdd());
+    await handleOrderUpdate(stream, wallet.id, addOrderFilled({ id: LIMIT_ADD_ORDER_ID, type: 'LIMIT', lastTradeFee: LIMIT_ADD_FEE, feeAsset: 'USDT' }));
+
+    const execution = await readTheOnlyExecutionOf(wallet.id);
+    expect(execution).toMatchObject({ id: executionId, status: 'open' });
+    expect(parseFloat(execution.quantity)).toBe(parseFloat(POSITION_QUANTITY_AFTER_ADD));
   });
 
   it('adds the fee of every trade of a MARKET add, not only the last one the fill event carries', async () => {
