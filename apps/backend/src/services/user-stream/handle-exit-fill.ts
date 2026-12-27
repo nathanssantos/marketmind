@@ -15,7 +15,7 @@ import { latestReportedSize, type TrackedFill } from './fill-reports';
 import { readPositionAfterFill } from './position-after-fill';
 import { filledTheWholeEntry } from './exit-order-memory';
 import { sellLeftover } from './leftover-sale';
-import { cancelStoredProtectionOrders } from './cancel-exchange-orders';
+import { cancelStoredProtectionOrders } from './orders-after-close';
 import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-position-toast';
 
 type OpenTrade = typeof tradeExecutions.$inferSelect;
