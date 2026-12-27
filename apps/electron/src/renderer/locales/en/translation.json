@@ -3095,6 +3095,14 @@
       "title": "Take profit not resized",
       "message": "{{symbol}}: the take profit could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
     },
+    "stopResizeGivenUp": {
+      "title": "Stop loss still not resized",
+      "message": "{{symbol}}: the stop loss could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take profit still not resized",
+      "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
     "trailingStopNotMoved": {
       "title": "Trailing stop not moved",
       "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
