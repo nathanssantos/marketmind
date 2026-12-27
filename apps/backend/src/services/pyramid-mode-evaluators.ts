@@ -15,6 +15,7 @@ import {
   calculateBaseSize,
   calculateWeightedAvgPrice,
   logPyramidDecision,
+  oldestEntry,
   roundQuantity,
   type PyramidConfig,
   type PyramidEvaluation,
@@ -110,7 +111,8 @@ export const evaluateFibonacciPyramid = async (
       )
     );
 
-  if (openExecutions.length === 0) {
+  const firstEntry = oldestEntry(openExecutions);
+  if (!firstEntry) {
     return { canPyramid: false, reason: 'No existing position to pyramid into', suggestedSize: 0, currentEntries: 0, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
   }
 
@@ -130,7 +132,7 @@ export const evaluateFibonacciPyramid = async (
     leverageAware: config.leverageAware, baseScaleFactor: config.scaleFactor,
   };
 
-  const fiboEval = evaluateFiboPyramidTrigger(symbol, direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
+  const fiboEval = evaluateFiboPyramidTrigger(firstEntry.id, direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
 
   const profitPercent = direction === 'LONG'
     ? (currentPrice - avgEntryPrice) / avgEntryPrice

@@ -779,6 +779,7 @@
         "leverageAwareDesc": "Automatically reduce pyramid size with higher leverage.",
         "fiboLevels": "Fibonacci Level Presets",
         "fiboLevelsDesc": "Select which Fibo extension levels trigger new pyramid entries.",
+        "fiboDefault": "Default (1.0, 1.272, 1.618)",
         "fiboGolden": "Golden Ratio Only (1.618)",
         "fiboGoldenDesc": "Single entry at the golden ratio extension.",
         "fiboConservative": "Conservative (1.0, 1.618)",
