@@ -265,12 +265,16 @@ export interface ResidualCloseOptions {
   exitFilledQuantity?: number;
 }
 
+export interface PositionMergeOptions {
+  announcedQuantity?: number;
+}
+
 export interface UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }>;
   getCachedWallet(walletId: string): Promise<Wallet | null>;
   invalidateWalletCache(walletId: string): void;
   withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T>;
-  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string): Promise<void>;
+  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string, options?: PositionMergeOptions): Promise<void>;
   syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
   scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;

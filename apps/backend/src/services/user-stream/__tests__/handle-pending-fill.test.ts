@@ -1,18 +1,39 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mockDbUpdate = vi.fn().mockReturnValue({
-  set: vi.fn().mockReturnValue({
-    where: vi.fn().mockResolvedValue(undefined),
-  }),
-});
+type Row = Record<string, unknown>;
 
-const mockDbSelect = vi.fn().mockReturnValue({
-  from: vi.fn().mockReturnValue({
-    where: vi.fn().mockReturnValue({
-      limit: vi.fn().mockResolvedValue([]),
+const { TRADE_EXECUTIONS } = vi.hoisted(() => ({
+  TRADE_EXECUTIONS: {
+    id: 'trade_executions.id',
+    walletId: 'walletId',
+    symbol: 'symbol',
+    status: 'status',
+    marketType: 'marketType',
+    side: 'side',
+    entryFee: 'entryFee',
+    commissionAsset: 'commissionAsset',
+  },
+}));
+
+let storedExecution: Row = {};
+let rowsReadInOrder: Array<() => unknown[]> = [];
+let writtenValues: Row[] = [];
+
+const mockDbUpdate = vi.fn((table: unknown) => ({
+  set: (values: Row) => {
+    writtenValues.push(values);
+    if (table === TRADE_EXECUTIONS) storedExecution = { ...storedExecution, ...values };
+    return { where: () => Object.assign(Promise.resolve(undefined), { returning: async () => [storedExecution] }) };
+  },
+}));
+
+const mockDbSelect = vi.fn(() => ({
+  from: () => ({
+    where: () => ({
+      limit: async () => rowsReadInOrder.shift()?.() ?? [],
     }),
   }),
-});
+}));
 
 const mockDbDelete = vi.fn().mockReturnValue({
   where: vi.fn().mockResolvedValue(undefined),
@@ -20,14 +41,14 @@ const mockDbDelete = vi.fn().mockReturnValue({
 
 vi.mock('../../../db', () => ({
   db: {
-    update: (...args: unknown[]) => mockDbUpdate(...args),
-    select: (...args: unknown[]) => mockDbSelect(...args),
+    update: (table: unknown) => mockDbUpdate(table),
+    select: () => mockDbSelect(),
     delete: (...args: unknown[]) => mockDbDelete(...args),
   },
 }));
 
 vi.mock('../../../db/schema', () => ({
-  tradeExecutions: { id: 'trade_executions.id', walletId: 'walletId', symbol: 'symbol', status: 'status', marketType: 'marketType', side: 'side' },
+  tradeExecutions: TRADE_EXECUTIONS,
   orders: { walletId: 'orders.wallet_id', orderId: 'orders.order_id', status: 'orders.status', executedQty: 'orders.executed_qty', updateTime: 'orders.update_time' },
 }));
 
@@ -42,7 +63,7 @@ vi.mock('../../binance-futures-client', () => ({
 const mockCreateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: 'sl-999', isAlgoOrder: true });
 const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: 'tp-999', isAlgoOrder: true });
 
-const mockPlaceEntryProtection = vi.fn().mockResolvedValue({ errors: [] });
+const mockPlaceIndependentProtection = vi.fn().mockResolvedValue({ errors: [] });
 
 vi.mock('../../../exchange', () => ({
   getFuturesClient: vi.fn(),
@@ -52,10 +73,14 @@ vi.mock('../../min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(),
 }));
 
-vi.mock('../../trading/entry-protection', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../trading/entry-protection')>()),
-  placeEntryProtection: (...args: unknown[]) => mockPlaceEntryProtection(...args),
-}));
+vi.mock('../../trading/entry-protection', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../trading/entry-protection')>();
+  return {
+    ...original,
+    placeEntryProtection: (request: Parameters<typeof original.placeEntryProtection>[0]) =>
+      request.protectionMode === 'INDEPENDENT' ? mockPlaceIndependentProtection(request) : original.placeEntryProtection(request),
+  };
+});
 
 vi.mock('../../protection-orders', () => ({
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
@@ -123,50 +148,67 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   ...overrides,
 });
 
+interface FillOptions {
+  ctx?: UserStreamContext;
+  existingOpen?: Row;
+  entryOrder?: Row;
+  quantity?: number;
+  commission?: string;
+}
+
+const fillPending = async (
+  pending: Row,
+  { ctx = createMockCtx(), existingOpen, entryOrder, quantity = 0.1, commission = '0.25' }: FillOptions = {}
+): Promise<void> => {
+  storedExecution = pending;
+  rowsReadInOrder = [
+    () => [pending],
+    () => (existingOpen ? [existingOpen] : []),
+    ...(existingOpen ? [] : [() => [storedExecution]]),
+    () => (entryOrder ? [entryOrder] : []),
+  ];
+  await handlePendingFill({
+    ctx,
+    walletId: 'wallet-1',
+    pendingExecutionId: 'pending-1',
+    symbol: 'BTCUSDT',
+    orderId: '12345',
+    fillPrice: 50000,
+    executedQuantity: quantity,
+    quantityToMerge: quantity,
+    quantityToProtect: quantity,
+    commission,
+    commissionAsset: 'USDT',
+  });
+};
+
+const feeAmountsWritten = (): unknown[] =>
+  writtenValues.flatMap(({ entryFee }) => (entryFee as { queryChunks?: unknown[] } | null | undefined)?.queryChunks ?? []);
+
 describe('handlePendingFill', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockDbSelect.mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([]),
-        }),
-      }),
-    });
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    writtenValues = [];
   });
 
   it('should activate pending execution with fill price and quantity', async () => {
     const ctx = createMockCtx();
     const pending = createMockPending();
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
-    expect(mockDbUpdate).toHaveBeenCalled();
-    const setCall = mockDbUpdate.mock.results[0]?.value.set;
-    expect(setCall).toHaveBeenCalledWith(expect.objectContaining({
+    expect(writtenValues[0]).toMatchObject({
       status: 'open',
       entryPrice: '50000',
       quantity: '0.1',
-    }));
+    });
   });
 
   it('emits position:update with the post-fill quantity (not the stale pending qty)', async () => {
-    // Regression guard: previously the emit spread `pendingExecution`
-    // (selected before db.update) which left the renderer's setData
-    // merge with the old quantity until the next refetch caught up.
     const ctx = createMockCtx();
-    const pending = createMockPending({ quantity: '0' });
+    const pending = createMockPending({ quantity: '0.7' });
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.5', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx, quantity: 0.5 });
 
     expect(mockEmitPositionUpdate).toHaveBeenCalled();
     const [, payload] = mockEmitPositionUpdate.mock.calls[0]!;
@@ -180,50 +222,25 @@ describe('handlePendingFill', () => {
 
   it('should merge into existing position when same-side open execution exists', async () => {
     const existingOpen = { id: 'existing-1', side: 'LONG' };
-    mockDbSelect.mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([existingOpen]),
-        }),
-      }),
-    });
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          returning: vi.fn().mockResolvedValue([]),
-        }),
-      }),
-    });
 
     const ctx = createMockCtx();
     const pending = createMockPending({ side: 'LONG' });
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx, existingOpen });
 
     expect(ctx.withPyramidLock).toHaveBeenCalledWith('wallet-1', 'BTCUSDT', expect.any(Function));
     expect(ctx.mergeIntoExistingPosition).toHaveBeenCalledWith(
-      'wallet-1', 'BTCUSDT', 'existing-1', 0.1, 50000, 'pending-1', expect.any(String)
+      'wallet-1', 'BTCUSDT', 'existing-1', 0.1, 50000, 'pending-1', expect.any(String), { announcedQuantity: 0.1 }
     );
   });
 
   it('should delete pending execution when opposite-side open execution exists', async () => {
     const existingOpen = { id: 'existing-1', side: 'SHORT' };
-    mockDbSelect.mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([existingOpen]),
-        }),
-      }),
-    });
 
     const ctx = createMockCtx();
     const pending = createMockPending({ side: 'LONG' });
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx, existingOpen });
 
     expect(mockDbDelete).toHaveBeenCalled();
     expect(mockDbUpdate).not.toHaveBeenCalled();
@@ -237,9 +254,7 @@ describe('handlePendingFill', () => {
       takeProfit: '53000',
     });
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
     expect(mockCreateStopLossOrder).toHaveBeenCalledWith(expect.objectContaining({
       symbol: 'BTCUSDT',
@@ -259,9 +274,7 @@ describe('handlePendingFill', () => {
       takeProfit: '53000',
     });
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
     expect(mockCreateStopLossOrder).toHaveBeenCalledWith(expect.objectContaining({ triggerPrice: 48000 }));
     expect(mockCreateTakeProfitOrder).toHaveBeenCalledWith(expect.objectContaining({ triggerPrice: 53000 }));
@@ -277,9 +290,7 @@ describe('handlePendingFill', () => {
       takeProfitAlgoId: 'existing-tp',
     });
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
     expect(mockCreateStopLossOrder).not.toHaveBeenCalled();
     expect(mockCreateTakeProfitOrder).not.toHaveBeenCalled();
@@ -293,14 +304,9 @@ describe('handlePendingFill', () => {
     const ctx = createMockCtx();
     const pending = createMockPending();
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
-    const setCall = mockDbUpdate.mock.results[0]?.value.set;
-    expect(setCall).toHaveBeenCalledWith(expect.objectContaining({
-      liquidationPrice: '42000',
-    }));
+    expect(writtenValues).toContainEqual(expect.objectContaining({ liquidationPrice: '42000' }));
   });
 
   it('should use event commission when REST fee fetch fails', async () => {
@@ -309,14 +315,9 @@ describe('handlePendingFill', () => {
     const ctx = createMockCtx();
     const pending = createMockPending();
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.5', 'USDT'
-    );
+    await fillPending(pending, { ctx, commission: '0.5' });
 
-    const setCall = mockDbUpdate.mock.results[0]?.value.set;
-    expect(setCall).toHaveBeenCalledWith(expect.objectContaining({
-      entryFee: '0.5',
-    }));
+    expect(feeAmountsWritten()).toContain('0.5');
   });
 
   it('should use REST API fee when available and greater than 0', async () => {
@@ -325,23 +326,16 @@ describe('handlePendingFill', () => {
     const ctx = createMockCtx();
     const pending = createMockPending();
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
-    const setCall = mockDbUpdate.mock.results[0]?.value.set;
-    expect(setCall).toHaveBeenCalledWith(expect.objectContaining({
-      entryFee: '1.2',
-    }));
+    expect(feeAmountsWritten()).toContain('1.2');
   });
 
   it('should emit position update via WebSocket', async () => {
     const ctx = createMockCtx();
     const pending = createMockPending();
 
-    await handlePendingFill(
-      ctx, 'wallet-1', pending as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
+    await fillPending(pending, { ctx });
 
     expect(mockEmitPositionUpdate).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
       status: 'open',
@@ -351,19 +345,8 @@ describe('handlePendingFill', () => {
 });
 
 describe('handlePendingFill — protection that could not be placed', () => {
-  const selectReturning = (rows: unknown[]) => ({
-    from: vi.fn().mockReturnValue({
-      where: vi.fn().mockReturnValue({
-        limit: vi.fn().mockResolvedValue(rows),
-      }),
-    }),
-  });
-
-  const fillPendingEntry = async (pendingOverrides: Record<string, unknown>) => {
-    await handlePendingFill(
-      createMockCtx(), 'wallet-1', createMockPending(pendingOverrides) as never, 'BTCUSDT', 'BUY', 12345, '50000', '50000', '0.1', '0.25', 'USDT'
-    );
-  };
+  const fillPendingEntry = (pendingOverrides: Row, entryOrder?: Row): Promise<void> =>
+    fillPending(createMockPending(pendingOverrides), { entryOrder });
 
   const protectionFailedAlert = (message: string) => ({
     type: 'ENTRY_PROTECTION_FAILED',
@@ -376,15 +359,10 @@ describe('handlePendingFill — protection that could not be placed', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockDbSelect.mockReturnValue(selectReturning([]));
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    writtenValues = [];
     mockCreateStopLossOrder.mockResolvedValue({ orderId: null, algoId: 'sl-999', isAlgoOrder: true });
     mockCreateTakeProfitOrder.mockResolvedValue({ orderId: null, algoId: 'tp-999', isAlgoOrder: true });
-    mockPlaceEntryProtection.mockResolvedValue({ errors: [] });
+    mockPlaceIndependentProtection.mockResolvedValue({ errors: [] });
   });
 
   it('raises a critical risk alert when the stop loss is refused on fill', async () => {
@@ -432,14 +410,11 @@ describe('handlePendingFill — protection that could not be placed', () => {
   });
 
   it('raises an alert for each independent protection order that was not placed', async () => {
-    mockDbSelect
-      .mockReturnValueOnce(selectReturning([]))
-      .mockReturnValueOnce(selectReturning([{ protectionMode: 'INDEPENDENT', stopLossIntent: '48000', takeProfitIntent: '53000' }]));
-    mockPlaceEntryProtection.mockResolvedValueOnce({
+    mockPlaceIndependentProtection.mockResolvedValueOnce({
       errors: ['Stop loss was not placed: stop loss refused', 'Take profit was not placed: take profit refused'],
     });
 
-    await fillPendingEntry({});
+    await fillPendingEntry({}, { protectionMode: 'INDEPENDENT', stopLossIntent: '48000', takeProfitIntent: '53000' });
 
     expect(mockEmitRiskAlert.mock.calls).toEqual([
       ['wallet-1', protectionFailedAlert('Stop loss was not placed: stop loss refused')],
