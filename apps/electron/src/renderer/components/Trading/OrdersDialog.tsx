@@ -4,6 +4,7 @@ import { Field as ChakraField } from '@chakra-ui/react/field';
 import { MM } from '@marketmind/tokens';
 import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
+import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
 import { trpc } from '@renderer/utils/trpc';
 import { useUIStore, type OrdersFilterOption } from '@renderer/store/uiStore';
@@ -13,8 +14,11 @@ import { useTranslation } from 'react-i18next';
 import { BsGrid, BsTable } from 'react-icons/bs';
 import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
+import { CloseTradeDialog } from './CloseTradeDialog';
 import { OrderCard } from './OrderCard';
+import { TRADE_ROW_ORDER_ID } from './orderHelpers';
 import { OrdersTableContent } from './OrdersTableContent';
+import { useOrderRowActions } from './useOrderRowActions';
 
 const PAGE_SIZE = 25;
 
@@ -87,7 +91,7 @@ const OrdersDialogComponent = () => {
 
     const ordersFromExecutions = (executionsData ?? []).map((e): Order => ({
       symbol: e.symbol,
-      orderId: '0',
+      orderId: TRADE_ROW_ORDER_ID,
       orderListId: '0',
       clientOrderId: e.id,
       price: e.entryPrice,
@@ -145,19 +149,28 @@ const OrdersDialogComponent = () => {
 
   const handleClose = useCallback(() => setOrdersDialogOpen(false), [setOrdersDialogOpen]);
 
-  const handleCancel = useCallback((_id: string) => {}, []);
-  const handleClose2 = useCallback((_id: string, _price: number) => {}, []);
+  const { cancelOrder: sendCancel, closeExecution: sendClose } = useBackendTrading(
+    isOrdersDialogOpen ? activeWalletId ?? '' : '', undefined, 'FUTURES', { skipPrices: true },
+  );
+  const { cancelOrder, requestClose, closeDialog } = useOrderRowActions({
+    orders,
+    tradeExecutions: executionsData ?? [],
+    wallet: rawActiveWallet,
+    sendCancel,
+    sendClose,
+  });
 
   const isLoading = isLoadingOrders || isLoadingExecutions;
 
   return (
-    <DialogShell
-      isOpen={isOrdersDialogOpen}
-      onClose={handleClose}
-      size="xl"
-      title={t('trading.orders.dialogTitle')}
-      hideFooter
-    >
+    <>
+      <DialogShell
+        isOpen={isOrdersDialogOpen}
+        onClose={handleClose}
+        size="xl"
+        title={t('trading.orders.dialogTitle')}
+        hideFooter
+      >
             <Box p={MM.spacing.sectionPadding} bg="bg.muted" borderRadius={MM.borderRadius.card}>
               <Flex gap={4} fontSize={MM.font.body.size} flexWrap="wrap">
                 <Flex gap={MM.spacing.inline.gap}>
@@ -228,8 +241,8 @@ const OrdersDialogComponent = () => {
                 <OrdersTableContent
                   orders={pageOrders}
                   currency={activeWallet.currency}
-                  onCancel={handleCancel}
-                  onClose={handleClose2}
+                  onCancel={cancelOrder}
+                  onClose={requestClose}
                   onNavigateToSymbol={globalActions?.navigateToSymbol}
                 />
               ) : (
@@ -239,8 +252,8 @@ const OrdersDialogComponent = () => {
                       key={order.id}
                       order={order}
                       currency={activeWallet.currency}
-                      onCancel={handleCancel}
-                      onClose={handleClose2}
+                      onCancel={cancelOrder}
+                      onClose={requestClose}
                       onNavigateToSymbol={globalActions?.navigateToSymbol}
                     />
                   ))}
@@ -273,7 +286,9 @@ const OrdersDialogComponent = () => {
                 </IconButton>
               </Flex>
             )}
-    </DialogShell>
+      </DialogShell>
+      <CloseTradeDialog {...closeDialog} />
+    </>
   );
 };
 

@@ -3,19 +3,19 @@ import { BrlValue } from '@renderer/components/BrlValue';
 import { Flex, Portal, Stack, Text } from '@chakra-ui/react';
 import { MenuContent, MenuItem, MenuPositioner, MenuRoot, MenuTrigger } from '@chakra-ui/react/menu';
 import type { MarketType, Order, WalletCurrency } from '@marketmind/types';
-import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuBot, LuX } from 'react-icons/lu';
-import { getStatusColor, getStatusTranslationKey, restsOnTheExchange } from './orderHelpers';
+import { getStatusColor, getStatusTranslationKey, isOpenTrade, restsOnTheExchange } from './orderHelpers';
 import { StrategyInfoPopover } from './StrategyInfoPopover';
 
 export interface OrderCardProps {
   order: Order;
   currency: WalletCurrency;
   onCancel: (id: string) => void;
-  onClose: (id: string, price: number) => void;
+  onClose: (id: string) => void;
   onNavigateToSymbol?: (symbol: string, marketType?: MarketType) => void;
 }
 
@@ -24,7 +24,7 @@ const getTypePalette = (isLong: boolean): string => isLong ? 'green' : 'red';
 export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateToSymbol }: OrderCardProps) => {
   const { t } = useTranslation();
   const canCancel = restsOnTheExchange(order);
-  const canClose = isOrderActive(order);
+  const canClose = isOpenTrade(order);
   const hasActions = canClose || canCancel;
 
   return (
@@ -106,7 +106,7 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
                   {canClose && (
                     <MenuItem
                       value="close"
-                      onClick={() => onClose(getOrderId(order), order.currentPrice ?? getOrderPrice(order))}
+                      onClick={() => onClose(getOrderId(order))}
                       px={4}
                       py={2.5}
                       _hover={{ bg: 'bg.muted' }}

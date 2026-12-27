@@ -1,5 +1,10 @@
 import type { Order, OrderStatus, WalletCurrency } from '@marketmind/types';
-import { isOrderPending } from '@shared/utils';
+import { isOrderActive, isOrderPending } from '@shared/utils';
+
+export const TRADE_ROW_ORDER_ID = '0';
+
+export const isOpenTrade = (order: Order): boolean =>
+  order.orderId === TRADE_ROW_ORDER_ID && isOrderActive(order);
 
 export const restsOnTheExchange = (order: Order): boolean =>
   isOrderPending(order) || order.status === 'PARTIALLY_FILLED';
