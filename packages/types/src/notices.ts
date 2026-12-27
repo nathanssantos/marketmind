@@ -10,6 +10,8 @@ export const NOTICE_PARAMS = {
   targetNotResized: ['symbol', 'covered', 'quantity', 'reason'],
   stopResizeFailed: ['symbol', 'quantity', 'reason'],
   targetResizeFailed: ['symbol', 'quantity', 'reason'],
+  trailingStopNotMoved: ['symbol', 'price', 'reason'],
+  positionAlreadyClosed: ['symbol'],
 } as const;
 
 export type NoticeKey = keyof typeof NOTICE_PARAMS;
