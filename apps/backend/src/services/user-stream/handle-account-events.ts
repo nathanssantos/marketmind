@@ -27,6 +27,7 @@ import type {
   FuturesConditionalOrderReject,
 } from './types';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
+import { rememberPositionReports } from './fill-reports';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
 
 export async function handleAccountUpdate(
@@ -35,6 +36,8 @@ export async function handleAccountUpdate(
   event: FuturesAccountUpdate
 ): Promise<void> {
   try {
+    rememberPositionReports(walletId, event);
+
     const { E: eventTime, a: accountData } = event;
     const { m: reason, B: balances, P: positionUpdates } = accountData;
 
@@ -229,15 +232,16 @@ async function syncPositionsFromAccountUpdate(
 
       // Non-zero on exchange — find the open exec matching the side
       // and reconcile qty/entryPrice if drift exceeds tolerance.
-      const matchingExec = openExecs.find((e) => e.side === closingSide);
+      const [matchingExec, ...otherExecsOnSide] = openExecs.filter((e) => e.side === closingSide);
       if (!matchingExec) continue;
+      const isTheOnlyEntry = otherExecsOnSide.length === 0;
 
       const dbQty = parseFloat(matchingExec.quantity);
       const dbEntryPrice = parseFloat(matchingExec.entryPrice);
       const dbBep = matchingExec.breakevenPrice ? parseFloat(matchingExec.breakevenPrice) : null;
       const exchangeBep = pos.bep ? parseFloat(pos.bep) : null;
-      const qtyChanged = Math.abs(dbQty - exchangeAbsQty) > QTY_TOLERANCE;
-      const priceChanged = Math.abs(dbEntryPrice - exchangeEntryPrice) > PRICE_TOLERANCE;
+      const qtyChanged = isTheOnlyEntry && Math.abs(dbQty - exchangeAbsQty) > QTY_TOLERANCE;
+      const priceChanged = isTheOnlyEntry && Math.abs(dbEntryPrice - exchangeEntryPrice) > PRICE_TOLERANCE;
       const bepChanged = exchangeBep !== null && exchangeBep > 0
         && (dbBep === null || Math.abs(dbBep - exchangeBep) > PRICE_TOLERANCE);
 
