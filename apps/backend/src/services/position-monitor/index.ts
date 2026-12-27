@@ -14,6 +14,7 @@ import { checkLiquidationRisk } from './liquidation-checks';
 import { checkPendingOrders } from './pending-orders';
 import { checkPaperPendingOrders } from '../trading/paper-order-engine';
 import { getCurrentPrice, updatePrice, invalidatePriceCache } from './price-service';
+import type { MarketPrice, MarketSymbol } from './price-service';
 import { executeExit } from './exit-execution';
 import type { PositionCheckResult } from './types';
 
@@ -258,12 +259,12 @@ export class PositionMonitorService {
     return getCurrentPrice(symbol, marketType);
   }
 
-  async updatePrice(symbol: string, price: number): Promise<void> {
-    return updatePrice(symbol, price);
+  async updatePrice(marketPrice: MarketPrice): Promise<void> {
+    return updatePrice(marketPrice);
   }
 
-  async invalidatePriceCache(symbol?: string): Promise<void> {
-    return invalidatePriceCache(symbol);
+  async invalidatePriceCache(marketSymbol?: MarketSymbol): Promise<void> {
+    return invalidatePriceCache(marketSymbol);
   }
 
   async checkPositionByPrice(

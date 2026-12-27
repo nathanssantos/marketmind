@@ -99,7 +99,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
   );
 
   for (const dbExec of executionsWithNoProtection) {
-    const { slAlgoId, tpAlgoId } = findProtectionOrders(dbExec.symbol, algoOrdersOpenToLinking);
+    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol: dbExec.symbol, positionSide: dbExec.side, openAlgoOrders: algoOrdersOpenToLinking });
     const slToLink = slAlgoId && openAlgoOrderIds.has(slAlgoId) && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
     const tpToLink = tpAlgoId && openAlgoOrderIds.has(tpAlgoId) && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
 

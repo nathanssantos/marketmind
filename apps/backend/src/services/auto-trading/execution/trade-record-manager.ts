@@ -264,7 +264,7 @@ export const createAndExecuteTrade = async (
     );
   } catch { /* best-effort */ }
 
-  await positionMonitorService.invalidatePriceCache(watcher.symbol);
+  await positionMonitorService.invalidatePriceCache({ symbol: watcher.symbol, marketType: watcher.marketType });
 };
 
 type LinkedProtectionOrders = Pick<

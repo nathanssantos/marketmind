@@ -1,7 +1,8 @@
-import type { FuturesOrder } from '@marketmind/types';
+import type { FuturesOrder, PositionSide } from '@marketmind/types';
 import type { wallets, tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrder } from '../binance-futures-client';
 import type { createBinanceFuturesClient } from '../binance-futures-client';
+import { canOnlyClosePosition } from '../order-sync-matching';
 
 export interface AuditSummary {
   walletId: string;
@@ -58,12 +59,13 @@ export function generateExecutionId(): string {
   return `exec-audit-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function findProtectionOrders(
-  symbol: string,
-  openAlgoOrders: FuturesAlgoOrder[]
-): { slAlgoId: string | null; tpAlgoId: string | null } {
+export function findProtectionOrders({ symbol, positionSide, openAlgoOrders }: {
+  symbol: string;
+  positionSide: PositionSide;
+  openAlgoOrders: FuturesAlgoOrder[];
+}): { slAlgoId: string | null; tpAlgoId: string | null } {
   const symbolAlgoOrders = openAlgoOrders.filter(
-    (o) => o.symbol === symbol && !o.reduceOnly && !o.closePosition
+    (o) => o.symbol === symbol && canOnlyClosePosition(o, positionSide)
   );
   const slOrder = symbolAlgoOrders.find((o) => o.type === 'STOP_MARKET');
   const tpOrder = symbolAlgoOrders.find((o) => o.type === 'TAKE_PROFIT_MARKET');

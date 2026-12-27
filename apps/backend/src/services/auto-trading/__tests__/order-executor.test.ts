@@ -1354,7 +1354,7 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should invalidate price cache after trade execution', async () => {
+    it('should invalidate the price of the watcher market after trade execution', async () => {
       setupDbForPaperTrading();
 
       await executor.executeSetupSafe(
@@ -1365,7 +1365,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith('ETHUSDT');
+      expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'FUTURES' });
     });
 
     it('should handle cooldown setCooldown failure silently', async () => {
