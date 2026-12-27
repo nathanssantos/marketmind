@@ -22,17 +22,26 @@ const LEVERAGE = 1;
 const EXIT_ORDER_ID = 912345678901;
 const TRIGGERED_ALGO_ID = '4000001122339999';
 const FILLED_REGULAR_ORDER_ID = '912345679999';
+const UNKNOWN_ORDER_CODE = -2011;
+const UNKNOWN_ORDER_MESSAGE = 'Unknown order sent.';
 
 type ProtectionLeg = 'stopLoss' | 'takeProfit';
-type ExitFill = { closedBy: ProtectionLeg; price: string; quantity: string };
+type ExitFill = {
+  attributedTo: ProtectionLeg | 'algoTrigger';
+  price: string;
+  quantity: string;
+  isLiquidation?: boolean;
+};
 type ProtectionOrderType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
-type ProtectionLinks = Pick<
+type EntryLinks = Pick<
   TradeExecution,
-  'stopLossAlgoId' | 'stopLossOrderId' | 'stopLossIsAlgo' | 'takeProfitAlgoId' | 'takeProfitOrderId' | 'takeProfitIsAlgo'
+  'stopLossAlgoId' | 'stopLossOrderId' | 'stopLossIsAlgo' | 'takeProfitAlgoId' | 'takeProfitOrderId' | 'takeProfitIsAlgo' | 'exitReason'
 >;
 type EntryOwner = { userId: string; walletId: string };
+type ProtectionOrders = { stopLoss: string; takeProfit: string };
 
 const exchange = createFakeFuturesExchange();
+const cancelRequestsReceived: string[] = [];
 
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
@@ -43,7 +52,13 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: async () => ({ fetched: 0, inserted: 0, linked: 0 }),
 }));
 
+vi.mock('../../services/user-stream/cancel-exchange-orders', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/cancel-exchange-orders')>();
+  return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
+});
+
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/cancel-exchange-orders';
 import { handleExitFill } from '../../services/user-stream/handle-exit-fill';
 
 let quantityOnExchangeAfterTheFill = FLAT;
@@ -63,15 +78,30 @@ const positionOnExchange = () => ({
   updateTime: 0,
 });
 
+const unknownOrder = (): Error => Object.assign(new Error(UNKNOWN_ORDER_MESSAGE), { code: UNKNOWN_ORDER_CODE });
+
+const isOpenAlgoOrder = async (algoId: string): Promise<boolean> =>
+  (await exchange.client.getOpenAlgoOrders(SYMBOL)).some((order) => order.algoId === algoId);
+
 const streamApiOverTheExchange = {
-  cancelAlgoOrder: ({ algoId }: { algoId: number }) => exchange.client.cancelAlgoOrder(String(algoId)),
-  cancelOrder: ({ symbol, orderId }: { symbol: string; orderId: number }) => exchange.client.cancelOrder(symbol, String(orderId)),
+  cancelAlgoOrder: async ({ algoId }: { algoId: number }) => {
+    const requestedId = String(algoId);
+    cancelRequestsReceived.push(requestedId);
+    if (!(await isOpenAlgoOrder(requestedId))) throw unknownOrder();
+    await exchange.client.cancelAlgoOrder(requestedId);
+  },
+  cancelOrder: async ({ symbol, orderId }: { symbol: string; orderId: number }) => {
+    const requestedId = String(orderId);
+    cancelRequestsReceived.push(requestedId);
+    if (!exchange.openRegularOrderIds().includes(requestedId)) throw unknownOrder();
+    await exchange.client.cancelOrder(symbol, requestedId);
+  },
   getPositionsV3: async () => [positionOnExchange()],
   getFuturesSymbolConfig: async () => [{ symbol: SYMBOL, marginType: 'CROSSED', leverage: LEVERAGE }],
   getAccountInformationV3: async () => ({ positions: [] }),
 } as unknown as USDMClient;
 
-const placeOnExchange = (type: ProtectionOrderType) =>
+const placeOnExchange = (type: ProtectionOrderType): string =>
   exchange.placeAlgoOrder({
     symbol: SYMBOL,
     side: 'SELL',
@@ -79,11 +109,18 @@ const placeOnExchange = (type: ProtectionOrderType) =>
     triggerPrice: type === 'STOP_MARKET' ? STOP_PRICE : TARGET_PRICE,
     quantity: QUANTITY,
     reduceOnly: true,
-  });
+  }).algoId;
+
+const placeBothOnExchange = (): ProtectionOrders => ({
+  stopLoss: placeOnExchange('STOP_MARKET'),
+  takeProfit: placeOnExchange('TAKE_PROFIT_MARKET'),
+});
 
 const openAlgoIds = (type: ProtectionOrderType): string[] => exchange.openAlgoOrders(type).map((order) => order.algoId);
 
-const openEntry = async (owner: EntryOwner, links: Partial<ProtectionLinks>): Promise<TradeExecution> => {
+const cancelRequestsFor = (orderId: string): string[] => cancelRequestsReceived.filter((requestedId) => requestedId === orderId);
+
+const openEntry = async (owner: EntryOwner, links: Partial<EntryLinks>): Promise<TradeExecution> => {
   const entry = await createTestTradeExecution({
     ...owner,
     symbol: SYMBOL,
@@ -121,20 +158,22 @@ describe('protection orders on the exchange after an exit fill on a futures entr
       fill.price,
       fill.quantity,
       EXIT_FEE,
-      fill.closedBy === 'stopLoss',
-      fill.closedBy === 'takeProfit',
-      false,
+      fill.attributedTo === 'stopLoss',
+      fill.attributedTo === 'takeProfit',
+      fill.attributedTo === 'algoTrigger',
+      fill.isLiquidation ?? false,
     );
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));
+    await Promise.all(vi.mocked(cancelStoredProtectionOrders).mock.results.map((result): unknown => result.value));
   };
 
   const exitFillOf = (entry: TradeExecution, filledLeg: ProtectionLeg): Promise<void> =>
-    exitFill(entry, { closedBy: filledLeg, price: filledLeg === 'stopLoss' ? STOP_PRICE : TARGET_PRICE, quantity: QUANTITY });
+    exitFill(entry, { attributedTo: filledLeg, price: filledLeg === 'stopLoss' ? STOP_PRICE : TARGET_PRICE, quantity: QUANTITY });
 
   const partialCloseOf = (entry: TradeExecution, outcome: 'inProfit' | 'atALoss'): Promise<void> => {
     quantityOnExchangeAfterTheFill = HALF_QUANTITY;
     return exitFill(entry, {
-      closedBy: outcome === 'inProfit' ? 'takeProfit' : 'stopLoss',
+      attributedTo: outcome === 'inProfit' ? 'takeProfit' : 'stopLoss',
       price: outcome === 'inProfit' ? PRICE_IN_PROFIT : PRICE_AT_A_LOSS,
       quantity: HALF_QUANTITY,
     });
@@ -152,7 +191,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
 
   const openLiveSymbolSharedWithAnotherEntry = async () => {
     const owner = await openLiveWallet();
-    const otherEntryOrders = { stopLoss: placeOnExchange('STOP_MARKET').algoId, takeProfit: placeOnExchange('TAKE_PROFIT_MARKET').algoId };
+    const otherEntryOrders = placeBothOnExchange();
     await openEntry(owner, {
       stopLossAlgoId: otherEntryOrders.stopLoss,
       stopLossIsAlgo: true,
@@ -161,6 +200,17 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     });
     quantityOnExchangeAfterTheFill = QUANTITY;
     return { owner, otherEntryOrders };
+  };
+
+  const openEntryWithBothOrdersOnExchange = (owner: EntryOwner): Promise<TradeExecution> => {
+    const orders = placeBothOnExchange();
+    return openEntry(owner, { stopLossAlgoId: orders.stopLoss, takeProfitAlgoId: orders.takeProfit });
+  };
+
+  const expectOnlyTheOrdersOfTheOtherEntry = (otherEntryOrders: ProtectionOrders): void => {
+    expect(openAlgoIds('STOP_MARKET')).toEqual([otherEntryOrders.stopLoss]);
+    expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([otherEntryOrders.takeProfit]);
+    expect(exchange.openRegularOrderIds()).toEqual([]);
   };
 
   beforeAll(async () => {
@@ -174,6 +224,8 @@ describe('protection orders on the exchange after an exit fill on a futures entr
   beforeEach(async () => {
     await cleanupTables();
     exchange.reset();
+    cancelRequestsReceived.length = 0;
+    vi.mocked(cancelStoredProtectionOrders).mockClear();
     quantityOnExchangeAfterTheFill = FLAT;
     stream = new BinanceFuturesUserStreamService();
     postCloseWork = [vi.spyOn(stream, 'cancelPendingEntryOrders'), vi.spyOn(stream, 'closeResidualPosition')];
@@ -184,27 +236,25 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     stream.stop();
   });
 
-  describe('on a live symbol where another open entry keeps its own protection orders', () => {
+  describe('when the fill closes a live entry on a symbol where another open entry keeps its own protection orders', () => {
     it('cancels the take profit algo order when the stop loss fills on a row that stores algo ids without the algo order kind', async () => {
       const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
-      const entry = await openEntry(owner, { stopLossAlgoId: TRIGGERED_ALGO_ID, takeProfitAlgoId: placeOnExchange('TAKE_PROFIT_MARKET').algoId });
+      const entry = await openEntry(owner, { stopLossAlgoId: TRIGGERED_ALGO_ID, takeProfitAlgoId: placeOnExchange('TAKE_PROFIT_MARKET') });
       expect([entry.stopLossIsAlgo, entry.takeProfitIsAlgo]).toEqual([false, false]);
 
       await exitFillOf(entry, 'stopLoss');
 
-      await vi.waitFor(() => expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([otherEntryOrders.takeProfit]));
-      expect(openAlgoIds('STOP_MARKET')).toEqual([otherEntryOrders.stopLoss]);
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
     });
 
     it('cancels the stop loss algo order when the take profit fills on a row that stores algo ids without the algo order kind', async () => {
       const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
-      const entry = await openEntry(owner, { stopLossAlgoId: placeOnExchange('STOP_MARKET').algoId, takeProfitAlgoId: TRIGGERED_ALGO_ID });
+      const entry = await openEntry(owner, { stopLossAlgoId: placeOnExchange('STOP_MARKET'), takeProfitAlgoId: TRIGGERED_ALGO_ID });
       expect([entry.stopLossIsAlgo, entry.takeProfitIsAlgo]).toEqual([false, false]);
 
       await exitFillOf(entry, 'takeProfit');
 
-      await vi.waitFor(() => expect(openAlgoIds('STOP_MARKET')).toEqual([otherEntryOrders.stopLoss]));
-      expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([otherEntryOrders.takeProfit]);
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
     });
 
     it('cancels the take profit algo order of a row that stores the algo order kind', async () => {
@@ -212,14 +262,13 @@ describe('protection orders on the exchange after an exit fill on a futures entr
       const entry = await openEntry(owner, {
         stopLossAlgoId: TRIGGERED_ALGO_ID,
         stopLossIsAlgo: true,
-        takeProfitAlgoId: placeOnExchange('TAKE_PROFIT_MARKET').algoId,
+        takeProfitAlgoId: placeOnExchange('TAKE_PROFIT_MARKET'),
         takeProfitIsAlgo: true,
       });
 
       await exitFillOf(entry, 'stopLoss');
 
-      await vi.waitFor(() => expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([otherEntryOrders.takeProfit]));
-      expect(openAlgoIds('STOP_MARKET')).toEqual([otherEntryOrders.stopLoss]);
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
     });
 
     it('cancels a stop loss stored as a regular order id through the regular order cancel', async () => {
@@ -228,9 +277,66 @@ describe('protection orders on the exchange after an exit fill on a futures entr
 
       await exitFillOf(entry, 'takeProfit');
 
-      await vi.waitFor(() => expect(exchange.openRegularOrderIds()).toEqual([]));
-      expect(openAlgoIds('STOP_MARKET')).toEqual([otherEntryOrders.stopLoss]);
-      expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([otherEntryOrders.takeProfit]);
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
+    });
+
+    it('asks the exchange only once to cancel a filled order it no longer knows', async () => {
+      const { owner } = await openLiveSymbolSharedWithAnotherEntry();
+      const entry = await openEntry(owner, { stopLossOrderId: exchange.placeRegularOrder(), takeProfitOrderId: FILLED_REGULAR_ORDER_ID });
+
+      await exitFillOf(entry, 'takeProfit');
+
+      expect(cancelRequestsFor(FILLED_REGULAR_ORDER_ID)).toEqual([FILLED_REGULAR_ORDER_ID]);
+      expect(exchange.openRegularOrderIds()).toEqual([]);
+    });
+
+    it('cancels the stop loss and the take profit when a regular fill closes the entry in profit', async () => {
+      const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
+      const entry = await openEntryWithBothOrdersOnExchange(owner);
+
+      await exitFill(entry, { attributedTo: 'takeProfit', price: PRICE_IN_PROFIT, quantity: QUANTITY });
+
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
+    });
+
+    it('cancels the stop loss and the take profit when a regular fill closes the entry at a loss', async () => {
+      const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
+      const entry = await openEntryWithBothOrdersOnExchange(owner);
+
+      await exitFill(entry, { attributedTo: 'stopLoss', price: PRICE_AT_A_LOSS, quantity: QUANTITY });
+
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
+    });
+
+    it('cancels the stop loss and the take profit when a liquidation closes the entry', async () => {
+      const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
+      const entry = await openEntryWithBothOrdersOnExchange(owner);
+
+      await exitFill(entry, { attributedTo: 'stopLoss', price: PRICE_AT_A_LOSS, quantity: QUANTITY, isLiquidation: true });
+
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
+    });
+
+    it('cancels both orders of a leg that stores an algo id and a regular order id', async () => {
+      const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
+      const entry = await openEntry(owner, {
+        stopLossAlgoId: placeOnExchange('STOP_MARKET'),
+        stopLossOrderId: exchange.placeRegularOrder(),
+        takeProfitAlgoId: TRIGGERED_ALGO_ID,
+      });
+
+      await exitFillOf(entry, 'takeProfit');
+
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
+    });
+
+    it('cancels the order still stored on the row when the fill comes from an algo order that already triggered', async () => {
+      const { owner, otherEntryOrders } = await openLiveSymbolSharedWithAnotherEntry();
+      const entry = await openEntry(owner, { takeProfitAlgoId: placeOnExchange('TAKE_PROFIT_MARKET'), exitReason: 'STOP_LOSS' });
+
+      await exitFill(entry, { attributedTo: 'algoTrigger', price: STOP_PRICE, quantity: QUANTITY });
+
+      expectOnlyTheOrdersOfTheOtherEntry(otherEntryOrders);
     });
   });
 
@@ -240,7 +346,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
   ])('when the fill closes only part of a live entry on $rowKind', ({ storesAlgoKind }) => {
     const openProtectedLiveEntry = async () => {
       const owner = await openLiveWallet();
-      const orders = { stopLoss: placeOnExchange('STOP_MARKET').algoId, takeProfit: placeOnExchange('TAKE_PROFIT_MARKET').algoId };
+      const orders = placeBothOnExchange();
       const entry = await openEntry(owner, {
         stopLossAlgoId: orders.stopLoss,
         stopLossIsAlgo: storesAlgoKind,
@@ -250,10 +356,10 @@ describe('protection orders on the exchange after an exit fill on a futures entr
       return { entry, orders };
     };
 
-    const expectBothLegsUntouchedAndTheirResizeHandedOver = async (entry: TradeExecution, orders: { stopLoss: string; takeProfit: string }) => {
+    const expectBothLegsUntouchedAndTheirResizeHandedOver = async (entry: TradeExecution, orders: ProtectionOrders) => {
       expect(openAlgoIds('STOP_MARKET')).toEqual([orders.stopLoss]);
       expect(openAlgoIds('TAKE_PROFIT_MARKET')).toEqual([orders.takeProfit]);
-      expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
+      expect(cancelRequestsReceived).toEqual([]);
       expect(resizeOfBothLegs.mock.calls).toEqual([[entry.id, entry.walletId, SYMBOL]]);
       const stored = await readExecution(entry.id);
       expect([stored.status, parseFloat(stored.quantity)]).toEqual(['open', parseFloat(HALF_QUANTITY)]);
@@ -279,7 +385,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
   it('sends nothing to the exchange for a paper entry, whose wallet the user stream never connects', async () => {
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
-    const orderSharingTheStoredId = placeOnExchange('TAKE_PROFIT_MARKET').algoId;
+    const orderSharingTheStoredId = placeOnExchange('TAKE_PROFIT_MARKET');
     const entry = await openEntry({ userId: user.id, walletId: wallet.id }, { stopLossAlgoId: TRIGGERED_ALGO_ID, takeProfitAlgoId: orderSharingTheStoredId });
 
     await exitFillOf(entry, 'stopLoss');
