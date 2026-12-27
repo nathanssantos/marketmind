@@ -1593,6 +1593,21 @@
         "submit": "Eliminar {{type}}",
         "typeStopLoss": "Stop Loss",
         "typeTakeProfit": "Take Profit"
+      },
+      "chartDisableTrailingStop": {
+        "title": "¿Desactivar Trailing Stop para {{symbol}}?",
+        "section": {
+          "scope": {
+            "description": "Desactiva el Trailing Stop de este símbolo en esta cartera, para esta posición y las siguientes."
+          },
+          "exchange": {
+            "description": "No se envía ni se cancela nada en el exchange. El Stop Loss y el Take Profit actuales quedan como están."
+          },
+          "reenable": {
+            "description": "Puede volver a activarlo en Trailing Stop, en la boleta."
+          }
+        },
+        "submit": "Desactivar Trailing Stop"
       }
     },
     "active": "ACTIVO",

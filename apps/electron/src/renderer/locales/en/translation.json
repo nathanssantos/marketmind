@@ -1444,6 +1444,21 @@
         "submit": "Remove {{type}}",
         "typeStopLoss": "Stop Loss",
         "typeTakeProfit": "Take Profit"
+      },
+      "chartDisableTrailingStop": {
+        "title": "Turn off Trailing Stop for {{symbol}}?",
+        "section": {
+          "scope": {
+            "description": "Turns Trailing Stop off for this symbol on this wallet, for this and future positions."
+          },
+          "exchange": {
+            "description": "Nothing is sent to or cancelled on the exchange. The current Stop Loss and Take Profit stay as they are."
+          },
+          "reenable": {
+            "description": "You can turn it back on from Trailing Stop in the ticket."
+          }
+        },
+        "submit": "Turn off Trailing Stop"
       }
     },
     "active": "ACTIVE",

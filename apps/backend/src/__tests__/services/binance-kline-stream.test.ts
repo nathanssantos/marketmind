@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BinanceKlineStreamService, BinanceFuturesKlineStreamService, type KlineUpdate } from '../../services/binance-kline-stream';
 
 const mockOn = vi.fn();
@@ -468,28 +468,6 @@ describe('BinanceFuturesKlineStreamService', () => {
       vi.useRealTimers();
     });
 
-    it('resets the reconnect cooldown once the stream recovers', async () => {
-      vi.useFakeTimers();
-      const { getWebSocketService } = await import('../../services/websocket');
-      (getWebSocketService as ReturnType<typeof vi.fn>).mockReturnValue({ emitKlineUpdate: vi.fn(), emitStreamHealth: vi.fn() });
-
-      service.start();
-      service.subscribe('BTCUSDT', '1m');
-      vi.advanceTimersByTime(76_000);
-      expect(mockCloseAll).toHaveBeenCalledTimes(1);
-
-      const subsMap = (service as unknown as { subscriptions: Map<string, { lastMessageAt: number; healthStatus: string }> }).subscriptions;
-      const restored = subsMap.get('btcusdt_1m')!;
-      restored.healthStatus = 'degraded';
-      restored.lastMessageAt = Date.now();
-      vi.advanceTimersByTime(15_000);
-
-      vi.advanceTimersByTime(120_000);
-      expect(mockCloseAll).toHaveBeenCalledTimes(2);
-
-      vi.useRealTimers();
-    });
-
     it('runs the post-reconnect gap check after a forced reconnect', async () => {
       vi.useFakeTimers();
       const { getWebSocketService } = await import('../../services/websocket');
@@ -543,6 +521,186 @@ describe('BinanceFuturesKlineStreamService', () => {
       expect(subsMap.get('btcusdt_1m')?.healthStatus).toBe('healthy');
       expect(subsMap.get('ethusdt_1m')?.healthStatus).toBe('healthy');
       expect(emitStreamHealth).not.toHaveBeenCalled();
+    });
+
+    describe('across a reconnect', () => {
+      const WATCHDOG_TICK_MS = 15_000;
+      const SILENCE_UNTIL_FORCED_RECONNECT_MS = 76_000;
+      const SILENCE_UNTIL_DEGRADED_INSIDE_COOLDOWN_MS = 75_000;
+      const SILENCE_PAST_BASE_COOLDOWN_MS = 135_000;
+      const SILENCE_INSIDE_DOUBLED_COOLDOWN_MS = 120_000;
+      const ETH_KLINE_BEFORE_RECONNECT_AT_MS = 45_000;
+      const FRESH_SILENCE_WINDOW_STILL_OPEN_MS = 60_000;
+      const KLINE_OPEN_TIME = 1_700_000_000_000;
+      const KLINE_CLOSE_TIME = 1_700_003_599_999;
+      const BTC = 'BTCUSDT';
+      const ETH = 'ETHUSDT';
+      const INTERVAL = '1h';
+
+      type Listener = (payload: unknown) => void;
+      type HealthEvent = [symbol: string, status: string];
+
+      const emitStreamHealth = vi.fn();
+      const emitKlineUpdate = vi.fn();
+
+      const latestListener = (event: string): Listener => {
+        const registrations = mockOn.mock.calls.filter((call) => call[0] === event);
+        return registrations[registrations.length - 1]![1] as Listener;
+      };
+
+      const deliverKline = (symbol: string): void => {
+        latestListener('message')({
+          e: 'kline',
+          k: {
+            s: symbol,
+            i: INTERVAL,
+            t: KLINE_OPEN_TIME,
+            T: KLINE_CLOSE_TIME,
+            o: '50000',
+            h: '50500',
+            l: '49500',
+            c: '50200',
+            v: '1000',
+            q: '50000000',
+            n: 5000,
+            V: '500',
+            Q: '25000000',
+            x: false,
+          },
+        });
+      };
+
+      const healthEvents = (): HealthEvent[] =>
+        emitStreamHealth.mock.calls.map((call) => {
+          const payload = call[0] as { symbol: string; status: string };
+          return [payload.symbol, payload.status];
+        });
+
+      const healthEventsFor = (symbol: string): HealthEvent[] =>
+        healthEvents().filter(([eventSymbol]) => eventSymbol === symbol);
+
+      const reachDegradedInsideCooldown = (): void => {
+        vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+        deliverKline(BTC);
+        vi.advanceTimersByTime(SILENCE_UNTIL_DEGRADED_INSIDE_COOLDOWN_MS);
+      };
+
+      const forceReconnectWhileEthIsHealthy = (): void => {
+        service.subscribe(ETH, INTERVAL);
+        vi.advanceTimersByTime(ETH_KLINE_BEFORE_RECONNECT_AT_MS);
+        deliverKline(ETH);
+        vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS - ETH_KLINE_BEFORE_RECONNECT_AT_MS);
+      };
+
+      beforeEach(async () => {
+        vi.useFakeTimers();
+        const { getWebSocketService } = await import('../../services/websocket');
+        (getWebSocketService as ReturnType<typeof vi.fn>).mockReturnValue({ emitKlineUpdate, emitStreamHealth });
+        service.start();
+        service.subscribe(BTC, INTERVAL);
+      });
+
+      afterEach(() => {
+        service.stop();
+        vi.useRealTimers();
+      });
+
+      it('reports healthy when klines resume after a forced reconnect', () => {
+        vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+        expect(healthEvents()).toEqual([[BTC, 'degraded']]);
+
+        deliverKline(BTC);
+
+        expect(emitKlineUpdate).toHaveBeenCalledTimes(1);
+        expect(healthEvents()).toEqual([[BTC, 'degraded'], [BTC, 'healthy']]);
+      });
+
+      it('keeps the room on a single degraded while the stream stays silent after a forced reconnect', () => {
+        vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+        vi.advanceTimersByTime(SILENCE_INSIDE_DOUBLED_COOLDOWN_MS);
+
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+        expect(healthEvents()).toEqual([[BTC, 'degraded']]);
+      });
+
+      it('resets the reconnect cooldown once the stream recovers', () => {
+        vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+
+        deliverKline(BTC);
+        vi.advanceTimersByTime(SILENCE_PAST_BASE_COOLDOWN_MS);
+
+        expect(mockCloseAll).toHaveBeenCalledTimes(2);
+      });
+
+      it('reports healthy when klines resume after the SDK reconnects by itself', () => {
+        reachDegradedInsideCooldown();
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+        expect(healthEvents().pop()).toEqual([BTC, 'degraded']);
+        emitStreamHealth.mockClear();
+
+        latestListener('reconnected')({});
+        deliverKline(BTC);
+
+        expect(healthEvents()).toEqual([[BTC, 'healthy']]);
+      });
+
+      it('waits for a kline before reporting healthy after the SDK reconnects by itself', () => {
+        reachDegradedInsideCooldown();
+        emitStreamHealth.mockClear();
+
+        latestListener('reconnected')({});
+        vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+        expect(healthEvents()).toEqual([]);
+
+        deliverKline(BTC);
+        expect(healthEvents()).toEqual([[BTC, 'healthy']]);
+      });
+
+      it('gives the SDK reconnect a full silence window before forcing another reconnect', () => {
+        reachDegradedInsideCooldown();
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+
+        latestListener('reconnected')({});
+        vi.advanceTimersByTime(FRESH_SILENCE_WINDOW_STILL_OPEN_MS);
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+
+        vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+        expect(mockCloseAll).toHaveBeenCalledTimes(2);
+      });
+
+      it('re-creates a healthy subscription without announcing it degraded when another one forces the reconnect', () => {
+        forceReconnectWhileEthIsHealthy();
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+        expect(healthEvents()).toEqual([[BTC, 'degraded']]);
+
+        deliverKline(ETH);
+        deliverKline(BTC);
+
+        expect(healthEvents()).toEqual([[BTC, 'degraded'], [BTC, 'healthy']]);
+      });
+
+      it('gives a subscription that was healthy at the reconnect a fresh silence window', () => {
+        forceReconnectWhileEthIsHealthy();
+
+        vi.advanceTimersByTime(FRESH_SILENCE_WINDOW_STILL_OPEN_MS);
+        expect(healthEventsFor(ETH)).toEqual([]);
+
+        vi.advanceTimersByTime(WATCHDOG_TICK_MS);
+        expect(healthEventsFor(ETH)).toEqual([[ETH, 'degraded']]);
+      });
+
+      it('still runs the post-reconnect gap check when a degraded subscription cannot be re-created', () => {
+        mockSubscribeKlines.mockImplementationOnce(() => {
+          throw new Error('subscribe rejected');
+        });
+
+        vi.advanceTimersByTime(SILENCE_UNTIL_FORCED_RECONNECT_MS);
+
+        expect(mockCloseAll).toHaveBeenCalledTimes(1);
+        expect(onReconnectMock).toHaveBeenCalledWith('FUTURES');
+      });
     });
   });
 });

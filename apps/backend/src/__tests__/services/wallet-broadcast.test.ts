@@ -132,6 +132,30 @@ describe('closeExecutionAndBroadcast', () => {
     expect(reloaded?.exitPrice).toBeNull();
   });
 
+  it('closes the exec without moving the wallet balance when the exchange reports the balance', async () => {
+    const { user } = await createAuthenticatedUser();
+    const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
+    const exec = await insertOpenExec(user.id, wallet.id);
+
+    const result = await closeExecutionAndBroadcast(
+      exec,
+      { exitPrice: 80500, exitReason: 'TAKE_PROFIT', exitSource: 'ALGORITHM', pnl: 50, pnlPercent: 0.625 },
+      { exchangeReportsBalance: true },
+    );
+
+    expect(result.closed).toBe(true);
+    expect(result.walletBalance).toBeNull();
+
+    const db = getTestDatabase();
+    const [walletRow] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
+    expect(parseFloat(walletRow?.currentBalance ?? 'NaN')).toBe(10000);
+    expect(walletRow?.totalWalletBalance).toBeNull();
+
+    const [reloaded] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, exec.id));
+    expect(reloaded?.status).toBe('closed');
+    expect(parseFloat(reloaded?.pnl ?? '0')).toBe(50);
+  });
+
   it('emitPositionClosedEvents and incrementWalletBalanceAndBroadcast remain exported for direct call sites', () => {
     expect(typeof emitPositionClosedEvents).toBe('function');
     expect(typeof incrementWalletBalanceAndBroadcast).toBe('function');

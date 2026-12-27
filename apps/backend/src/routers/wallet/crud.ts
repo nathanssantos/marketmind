@@ -4,10 +4,13 @@ import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
+import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
 } from '../../services/binance-client';
+import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { binanceUserStreamService } from '../../services/binance-user-stream';
 import { encryptApiKey } from '../../services/encryption';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
@@ -52,6 +55,12 @@ const createInteractiveBrokersWallet = async (
     currentBalance: '0',
     currency: IB_CURRENCY,
   };
+};
+
+const stopBackgroundWorkOf = async (walletId: string): Promise<void> => {
+  binanceFuturesUserStreamService.unsubscribeWallet(walletId);
+  binanceUserStreamService.unsubscribeWallet(walletId);
+  await autoTradingScheduler.stopAllWatchersForWallet(walletId);
 };
 
 export const walletCrudRouter = router({
@@ -278,6 +287,8 @@ export const walletCrudRouter = router({
         await tx.delete(positions).where(eq(positions.walletId, input.id));
         await tx.delete(wallets).where(eq(wallets.id, input.id));
       });
+
+      await stopBackgroundWorkOf(input.id);
 
       return { success: true };
     }),

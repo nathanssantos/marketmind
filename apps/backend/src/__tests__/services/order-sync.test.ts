@@ -118,6 +118,14 @@ vi.mock('../../services/protection-orders', () => ({
   cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
 }));
 
+const mockGetSymbolFilters = vi.fn();
+
+vi.mock('../../services/min-notional-filter', () => ({
+  getMinNotionalFilterService: () => ({
+    getSymbolFilters: (...args: unknown[]) => mockGetSymbolFilters(...args),
+  }),
+}));
+
 const mockEmitRiskAlert = vi.fn();
 const mockGetWebSocketService = vi.fn();
 
@@ -249,6 +257,7 @@ describe('OrderSyncService', () => {
       emitRiskAlert: mockEmitRiskAlert,
     });
     mockCancelProtectionOrder.mockResolvedValue(true);
+    mockGetSymbolFilters.mockResolvedValue(new Map());
     mockSyncProtectionOrderIdFromExchange.mockResolvedValue(undefined);
     mockClearProtectionOrderIds.mockResolvedValue(undefined);
   });

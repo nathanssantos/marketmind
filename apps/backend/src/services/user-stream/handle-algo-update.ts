@@ -41,9 +41,11 @@ const storeEntryFillDetailsFromExchange = async (
   ]);
 
   const exchangeBreakEven = parseFloat(exchangePosition?.breakEvenPrice ?? '0');
+  const exchangeLiquidation = parseFloat(exchangePosition?.liquidationPrice ?? '');
   const fillDetails = {
     ...(entryFill ? { entryFee: entryFill.entryFee.toString(), commissionAsset: entryFill.commissionAsset } : {}),
     ...(exchangeBreakEven > 0 ? { breakevenPrice: exchangeBreakEven.toString() } : {}),
+    ...(Number.isFinite(exchangeLiquidation) ? { liquidationPrice: exchangeLiquidation.toString() } : {}),
   };
 
   if (Object.keys(fillDetails).length === 0) return;
@@ -233,6 +235,8 @@ export async function handleAlgoOrderUpdate(
         '[FuturesUserStream] Algo entry order TRIGGERED — activating pending execution'
       );
 
+      ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
+
       await db
         .update(tradeExecutions)
         .set({
@@ -245,8 +249,6 @@ export async function handleAlgoOrderUpdate(
       try {
         await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
       } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
-
-      ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
 
       const wsService = getWebSocketService();
       if (wsService) {

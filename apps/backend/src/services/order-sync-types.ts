@@ -24,6 +24,7 @@ export interface FixedOrder {
   field: 'stopLoss' | 'takeProfit';
   oldAlgoId: string | null;
   newAlgoId: string;
+  oldTriggerPrice: string | null;
   newTriggerPrice: string;
 }
 

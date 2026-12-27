@@ -156,6 +156,10 @@ interface CloseExecutionPatch {
   partialClosePnl?: number;
 }
 
+interface CloseExecutionOptions {
+  exchangeReportsBalance?: boolean;
+}
+
 interface CloseExecutionResult {
   /** True when the exec was newly closed by this call. False on race-loss. */
   closed: boolean;
@@ -192,6 +196,7 @@ interface CloseExecutionResult {
 export const closeExecutionAndBroadcast = async (
   execution: ExecutionRow,
   patch: CloseExecutionPatch,
+  options: CloseExecutionOptions = {},
 ): Promise<CloseExecutionResult> => {
   const closeResult = await db
     .update(tradeExecutions)
@@ -252,7 +257,7 @@ export const closeExecutionAndBroadcast = async (
   // wallet.list in the same render frame. The helper itself is a no-op
   // when delta is 0, returning null — that's fine for SYNC_INCOMPLETE-
   // style closes that don't move balance.
-  const walletBalance = patch.pnl !== 0
+  const walletBalance = patch.pnl !== 0 && !options.exchangeReportsBalance
     ? await incrementWalletBalanceAndBroadcast(execution.walletId, patch.pnl)
     : null;
 

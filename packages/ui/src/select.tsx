@@ -7,7 +7,8 @@ import {
     Text,
     VStack,
 } from '@chakra-ui/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 export interface SelectOption {
   value: string;
@@ -36,6 +37,28 @@ export interface SelectProps {
   usePortal?: boolean;
 }
 
+const NO_OPTION_INDEX = -1;
+const FIRST_OPTION_INDEX = 0;
+const SPACE_KEY = ' ';
+const TEXT_CARET_KEYS = ['Home', 'End'];
+
+type ActiveIndexResolver = (currentIndex: number, lastIndex: number) => number;
+
+const NEXT_ACTIVE_INDEX_BY_KEY: Record<string, ActiveIndexResolver> = {
+  ArrowDown: (currentIndex, lastIndex) => Math.min(currentIndex + 1, lastIndex),
+  ArrowUp: (currentIndex, lastIndex) =>
+    currentIndex === NO_OPTION_INDEX ? lastIndex : Math.max(currentIndex - 1, FIRST_OPTION_INDEX),
+  Home: () => FIRST_OPTION_INDEX,
+  End: (_currentIndex, lastIndex) => lastIndex,
+};
+
+const UNSELECTED_OPENING_INDEX_BY_KEY: Record<string, (lastIndex: number) => number> = {
+  ArrowDown: () => FIRST_OPTION_INDEX,
+  ArrowUp: (lastIndex) => lastIndex,
+  Enter: () => NO_OPTION_INDEX,
+  [SPACE_KEY]: () => NO_OPTION_INDEX,
+};
+
 export const Select = ({
   value,
   options,
@@ -58,8 +81,14 @@ export const Select = ({
 }: SelectProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
+  const [activeValue, setActiveValue] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
+  const baseId = useId();
+  const triggerId = `${baseId}-trigger`;
+  const listboxId = `${baseId}-listbox`;
   const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0, width: 0 });
 
   useEffect(() => {
@@ -109,10 +138,85 @@ export const Select = ({
 
   const selectedOption = options.find((opt) => opt.value === value);
 
+  const navigableOptions = isLoading ? [] : filteredOptions;
+  const hasNavigableOptions = navigableOptions.length > 0;
+  const lastIndex = navigableOptions.length - 1;
+  const selectedIndex = navigableOptions.findIndex((opt) => opt.value === value);
+  const activeIndex = navigableOptions.findIndex((opt) => opt.value === activeValue);
+  const getOptionId = (index: number) => `${listboxId}-option-${index}`;
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+
+      event.stopPropagation();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    };
+
+    window.addEventListener('keydown', handleEscape, true);
+
+    return () => {
+      window.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const activeOptionElement = listboxRef.current?.children.item(activeIndex);
+    if (!(activeOptionElement instanceof HTMLElement)) return;
+
+    if (enableSearch) {
+      activeOptionElement.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+
+    activeOptionElement.focus();
+  }, [isOpen, activeIndex, enableSearch]);
+
   const handleSelect = (optionValue: string) => {
+    if (dropdownRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
     onChange(optionValue);
     setIsOpen(false);
     setSearchQuery('');
+  };
+
+  const handleClosedKeyDown = (event: ReactKeyboardEvent) => {
+    const resolveUnselectedOpeningIndex = UNSELECTED_OPENING_INDEX_BY_KEY[event.key];
+    if (!resolveUnselectedOpeningIndex) return;
+
+    event.preventDefault();
+    const openingIndex = selectedIndex === NO_OPTION_INDEX ? resolveUnselectedOpeningIndex(lastIndex) : selectedIndex;
+    setActiveValue(navigableOptions[openingIndex]?.value ?? null);
+    setIsOpen(true);
+  };
+
+  const handleOpenKeyDown = (event: ReactKeyboardEvent) => {
+    const isTypingInSearch = event.target instanceof HTMLInputElement;
+
+    if (event.key === 'Tab') {
+      triggerRef.current?.focus();
+      setIsOpen(false);
+      return;
+    }
+
+    const resolveNextActiveIndex = NEXT_ACTIVE_INDEX_BY_KEY[event.key];
+    if (resolveNextActiveIndex) {
+      if (isTypingInSearch && TEXT_CARET_KEYS.includes(event.key)) return;
+      event.preventDefault();
+      const currentIndex = activeIndex === NO_OPTION_INDEX ? selectedIndex : activeIndex;
+      setActiveValue(navigableOptions[resolveNextActiveIndex(currentIndex, lastIndex)]?.value ?? null);
+      return;
+    }
+
+    const isCommitKey = event.key === 'Enter' || (event.key === SPACE_KEY && !isTypingInSearch);
+    const activeOption = navigableOptions[activeIndex];
+    if (!isCommitKey || !activeOption) return;
+
+    event.preventDefault();
+    handleSelect(activeOption.value);
   };
 
   const sizeStyles = {
@@ -126,10 +230,106 @@ export const Select = ({
 
   const isBordered = variant === 'bordered';
 
+  const dropdownContent = (
+    <>
+      {enableSearch && (
+        <Box p={3} borderBottomWidth="1px" borderColor="border">
+          <Input
+            placeholder={searchPlaceholder}
+            value={searchQuery}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            size="sm"
+            bg="bg.muted"
+            borderColor="border"
+            _focus={{ borderColor: 'accent.solid' }}
+            autoFocus
+            px={3}
+            {...(hasNavigableOptions ? { 'aria-controls': listboxId } : {})}
+            {...(activeIndex === NO_OPTION_INDEX ? {} : { 'aria-activedescendant': getOptionId(activeIndex) })}
+          />
+        </Box>
+      )}
+
+      {isLoading && (
+        <Box p={4} textAlign="center">
+          <Spinner size="sm" color="blue.fg" />
+        </Box>
+      )}
+
+      {!isLoading && filteredOptions.length === 0 && (
+        <Box p={4} textAlign="center">
+          <Text color="fg.muted" fontSize="sm">
+            {emptyMessage}
+          </Text>
+        </Box>
+      )}
+
+      {!isLoading && filteredOptions.length > 0 && (
+        <>
+          {sectionLabel && (
+            <Box px={3} py={2} bg="bg.muted">
+              <Text fontSize="xs" color="fg.muted" fontWeight="medium">
+                {sectionLabel}
+              </Text>
+            </Box>
+          )}
+          <VStack
+            gap={0}
+            align="stretch"
+            ref={listboxRef}
+            id={listboxId}
+            role="listbox"
+            aria-labelledby={triggerId}
+          >
+            {filteredOptions.map((option, index) => (
+              <Box
+                key={option.value}
+                id={getOptionId(index)}
+                role="option"
+                aria-selected={value === option.value}
+                {...(index === activeIndex && !enableSearch ? { tabIndex: -1 } : {})}
+                px={4}
+                py={2.5}
+                cursor="pointer"
+                bg={value === option.value || index === activeIndex ? 'bg.muted' : 'transparent'}
+                _hover={{ bg: 'bg.muted' }}
+                onClick={() => handleSelect(option.value)}
+                borderBottomWidth="1px"
+                borderColor="border"
+              >
+                <VStack align="start" gap={0}>
+                  <Text fontWeight="medium" fontSize="sm" color="fg">
+                    {option.label}
+                  </Text>
+                  {option.description && (
+                    <Text fontSize="xs" color="fg.muted">
+                      {option.description}
+                    </Text>
+                  )}
+                </VStack>
+              </Box>
+            ))}
+          </VStack>
+        </>
+      )}
+    </>
+  );
+
   return (
-    <Box position="relative" w="100%" minW={minWidth} ref={containerRef}>
+    <Box
+      position="relative"
+      w="100%"
+      minW={minWidth}
+      ref={containerRef}
+      onKeyDown={isOpen ? handleOpenKeyDown : handleClosedKeyDown}
+    >
       <Box
         as="button"
+        ref={triggerRef}
+        id={triggerId}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        {...(isOpen && hasNavigableOptions ? { 'aria-controls': listboxId } : {})}
         w="100%"
         px={currentSize.px}
         py={currentSize.py}
@@ -140,7 +340,10 @@ export const Select = ({
         cursor="pointer"
         borderRadius="md"
         _hover={{ bg: 'bg.muted', borderColor: isBordered ? 'fg.muted' : undefined }}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          setActiveValue(null);
+          setIsOpen(!isOpen);
+        }}
       >
         <HStack justify="space-between">
           <VStack align="start" gap={0}>
@@ -181,73 +384,7 @@ export const Select = ({
               maxH="400px"
               overflowY="auto"
             >
-            {enableSearch && (
-              <Box p={3} borderBottomWidth="1px" borderColor="border">
-                <Input
-                  placeholder={searchPlaceholder}
-                  value={searchQuery}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  size="sm"
-                  bg="bg.muted"
-                  borderColor="border"
-                  _focus={{ borderColor: 'accent.solid' }}
-                  autoFocus
-                  px={3}
-                />
-              </Box>
-            )}
-
-            {isLoading && (
-              <Box p={4} textAlign="center">
-                <Spinner size="sm" color="blue.fg" />
-              </Box>
-            )}
-
-            {!isLoading && filteredOptions.length === 0 && (
-              <Box p={4} textAlign="center">
-                <Text color="fg.muted" fontSize="sm">
-                  {emptyMessage}
-                </Text>
-              </Box>
-            )}
-
-            {!isLoading && filteredOptions.length > 0 && (
-              <>
-                {sectionLabel && (
-                  <Box px={3} py={2} bg="bg.muted">
-                    <Text fontSize="xs" color="fg.muted" fontWeight="medium">
-                      {sectionLabel}
-                    </Text>
-                  </Box>
-                )}
-                <VStack gap={0} align="stretch">
-                  {filteredOptions.map((option) => (
-                    <Box
-                      key={option.value}
-                      px={4}
-                      py={2.5}
-                      cursor="pointer"
-                      bg={value === option.value ? 'bg.muted' : 'transparent'}
-                      _hover={{ bg: 'bg.muted' }}
-                      onClick={() => handleSelect(option.value)}
-                      borderBottomWidth="1px"
-                      borderColor="border"
-                    >
-                      <VStack align="start" gap={0}>
-                        <Text fontWeight="medium" fontSize="sm" color="fg">
-                          {option.label}
-                        </Text>
-                        {option.description && (
-                          <Text fontSize="xs" color="fg.muted">
-                            {option.description}
-                          </Text>
-                        )}
-                      </VStack>
-                    </Box>
-                  ))}
-                </VStack>
-              </>
-            )}
+              {dropdownContent}
             </Box>
           </Portal>
         ) : (
@@ -269,73 +406,7 @@ export const Select = ({
             mt={openUpwards ? 0 : 2}
             mb={openUpwards ? 2 : 0}
           >
-            {enableSearch && (
-              <Box p={3} borderBottomWidth="1px" borderColor="border">
-                <Input
-                  placeholder={searchPlaceholder}
-                  value={searchQuery}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  size="sm"
-                  bg="bg.muted"
-                  borderColor="border"
-                  _focus={{ borderColor: 'accent.solid' }}
-                  autoFocus
-                  px={3}
-                />
-              </Box>
-            )}
-
-            {isLoading && (
-              <Box p={4} textAlign="center">
-                <Spinner size="sm" color="blue.fg" />
-              </Box>
-            )}
-
-            {!isLoading && filteredOptions.length === 0 && (
-              <Box p={4} textAlign="center">
-                <Text color="fg.muted" fontSize="sm">
-                  {emptyMessage}
-                </Text>
-              </Box>
-            )}
-
-            {!isLoading && filteredOptions.length > 0 && (
-              <>
-                {sectionLabel && (
-                  <Box px={3} py={2} bg="bg.muted">
-                    <Text fontSize="xs" color="fg.muted" fontWeight="medium">
-                      {sectionLabel}
-                    </Text>
-                  </Box>
-                )}
-                <VStack gap={0} align="stretch">
-                  {filteredOptions.map((option) => (
-                    <Box
-                      key={option.value}
-                      px={4}
-                      py={2.5}
-                      cursor="pointer"
-                      bg={value === option.value ? 'bg.muted' : 'transparent'}
-                      _hover={{ bg: 'bg.muted' }}
-                      onClick={() => handleSelect(option.value)}
-                      borderBottomWidth="1px"
-                      borderColor="border"
-                    >
-                      <VStack align="start" gap={0}>
-                        <Text fontWeight="medium" fontSize="sm" color="fg">
-                          {option.label}
-                        </Text>
-                        {option.description && (
-                          <Text fontSize="xs" color="fg.muted">
-                            {option.description}
-                          </Text>
-                        )}
-                      </VStack>
-                    </Box>
-                  ))}
-                </VStack>
-              </>
-            )}
+            {dropdownContent}
           </Box>
         )
       )}
