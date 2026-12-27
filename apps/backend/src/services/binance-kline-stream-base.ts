@@ -31,6 +31,7 @@ interface KlineStreamSubscription {
   symbol: string;
   interval: string;
   clientCount: number;
+  subscribedAt: number;
   lastMessageAt: number;
   healthStatus: 'healthy' | 'degraded';
   lastReconnectAt: number;
@@ -142,8 +143,9 @@ export abstract class BinanceKlineStreamBase {
       }
     }
 
-    const anyDegraded = Array.from(this.subscriptions.values()).some((sub) => sub.healthStatus === 'degraded');
-    if (anyDegraded && now - this.getLatestReconnectAt() > this.forcedReconnectCooldownMs()) {
+    const anyDegradedPastItsSilenceWindow = Array.from(this.subscriptions.values())
+      .some((sub) => sub.healthStatus === 'degraded' && now - sub.subscribedAt > STREAM_STALE_THRESHOLD_MS);
+    if (anyDegradedPastItsSilenceWindow && now - this.getLatestReconnectAt() > this.forcedReconnectCooldownMs()) {
       this.forceReconnect();
     }
   }
@@ -202,8 +204,19 @@ export abstract class BinanceKlineStreamBase {
         restored.lastReconnectAt = now;
       }
     }
+    this.restoreDegradedSubscriptions(subsSnapshot);
 
     this.reconnectionGuard.onReconnect(this.marketType);
+  }
+
+  private restoreDegradedSubscriptions(previous: KlineStreamSubscription[]): void {
+    for (const sub of previous) {
+      if (sub.healthStatus !== 'degraded') continue;
+      const restored = this.subscriptions.get(this.key(sub.symbol, sub.interval));
+      if (!restored) continue;
+      restored.healthStatus = sub.healthStatus;
+      restored.lastMessageAt = sub.lastMessageAt;
+    }
   }
 
   private key(symbol: string, interval: string): string {
@@ -231,11 +244,13 @@ export abstract class BinanceKlineStreamBase {
       this.subscribeOnClient(symbol, interval);
 
       const inheritDegraded = this.isMarketCurrentlyDegraded();
+      const subscribedAt = Date.now();
       const newSub: KlineStreamSubscription = {
         symbol,
         interval,
         clientCount: 1,
-        lastMessageAt: Date.now(),
+        subscribedAt,
+        lastMessageAt: subscribedAt,
         healthStatus: inheritDegraded ? 'degraded' : 'healthy',
         lastReconnectAt: 0,
       };
@@ -322,6 +337,7 @@ export abstract class BinanceKlineStreamBase {
       const restored = this.subscriptions.get(this.key(sub.symbol, sub.interval));
       if (restored) restored.clientCount = sub.clientCount;
     }
+    this.restoreDegradedSubscriptions(subs);
   }
 
   getActiveSubscriptions(): Array<{ symbol: string; interval: string; clients: number }> {
