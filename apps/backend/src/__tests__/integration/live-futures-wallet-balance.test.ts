@@ -20,6 +20,7 @@ const rendererSocket = vi.hoisted(() => ({
   emitOrderUpdate: vi.fn(),
   emitPositionClosed: vi.fn(),
   emitTradeNotification: vi.fn(),
+  emitNotification: vi.fn(),
   emitRiskAlert: vi.fn(),
 }));
 
@@ -38,6 +39,7 @@ vi.mock('../../services/binance-futures-client', async () => {
     getOrderEntryFee: vi.fn().mockResolvedValue(null),
     closePosition: vi.fn(),
     cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
+    cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
   };
 });
 

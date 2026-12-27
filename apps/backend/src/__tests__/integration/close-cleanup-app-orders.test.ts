@@ -30,6 +30,11 @@ type PendingEntryOrigin = 'placedByTheApp' | 'adoptedByTheAudit';
 const exchange = createFakeFuturesExchange();
 const api = createFakeFuturesStreamApi({ exchange, symbol: SYMBOL, entryPrice: ENTRY_PRICE, leverage: LEVERAGE });
 
+vi.mock('../../services/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+  createBinanceFuturesClient: () => api.apiClient,
+}));
+
 vi.mock('../../exchange', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../exchange')>()),
   getFuturesClient: () => exchange.client,

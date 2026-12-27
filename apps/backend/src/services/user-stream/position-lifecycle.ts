@@ -284,6 +284,17 @@ export async function closeResidualPosition(
         )
       );
 
+    const [closedEntry] = await db
+      .select({ closedAt: tradeExecutions.closedAt })
+      .from(tradeExecutions)
+      .where(eq(tradeExecutions.id, executionId))
+      .limit(1);
+    const closedAt = closedEntry?.closedAt;
+    if (closedAt && otherOpen.some((entry) => entry.openedAt >= closedAt)) {
+      logger.info({ walletId, symbol, executionId }, '[FuturesUserStream] An entry opened after this close - nothing left to clean up');
+      return;
+    }
+
     if (otherOpen.length > 0 && positionAmt === 0) {
       logger.warn(
         { walletId, symbol, executionId, orphanedCount: otherOpen.length },
