@@ -218,6 +218,15 @@ export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationP
   };
 }
 
+export function buildPositionAlreadyClosedNotification(symbol: string): AppNotificationPayload {
+  return {
+    type: 'info',
+    title: 'Position already closed',
+    message: `${symbol}: this position was no longer open on the exchange. The app closed the trade with the exit price, fees and result from the exchange.`,
+    translation: { key: 'positionAlreadyClosed', params: { symbol } },
+  };
+}
+
 export interface LeftoverPosition {
   symbol: string;
   quantity: string;
