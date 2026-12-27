@@ -6,7 +6,7 @@ import { db } from '../db';
 import { tradeExecutions, wallets, type Wallet } from '../db/schema';
 import { calculatePnl } from '@marketmind/utils';
 import { BinanceIpBannedError } from './binance-api-cache';
-import { createBinanceFuturesClient, isPaperWallet, getPositions, closePosition, getAllTradeFeesForPosition } from './binance-futures-client';
+import { createBinanceFuturesClient, isPaperWallet, getPositions, getAllTradeFeesForPosition } from './binance-futures-client';
 import { logger, serializeError } from './logger';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
@@ -418,105 +418,87 @@ export class PositionSyncService {
           marginType: position.marginType || 'ISOLATED',
         });
 
-        const DUST_NOTIONAL_THRESHOLD = 5;
-        const isDust = notionalValue < DUST_NOTIONAL_THRESHOLD;
+        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
 
-        if (isDust) {
-          try {
-            await closePosition(client, symbol, String(position.positionAmt));
-            logger.info(
-              { walletId: wallet.id, symbol, positionAmt, notionalValue: notionalValue.toFixed(4) },
-              '[PositionSync] Auto-closed dust position'
-            );
-          } catch (closeError) {
-            logger.warn(
-              { walletId: wallet.id, symbol, positionAmt, error: serializeError(closeError) },
-              '[PositionSync] Failed to auto-close dust position'
-            );
-          }
-        } else {
-          const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
-
-          // Race guard: dbOpenPositions was read at the start of this
-          // sync. If user-stream's handleManualOrderFill committed an
-          // exec between then and now, our snapshot is stale — re-check
-          // immediately before insert. Without this the Portfolio
-          // briefly summed two open execs (handleManualOrderFill +
-          // position-sync) and showed double exposure for the symbol.
-          const [recentlyInserted] = await db
-            .select({ id: tradeExecutions.id })
-            .from(tradeExecutions)
-            .where(
-              and(
-                eq(tradeExecutions.walletId, wallet.id),
-                eq(tradeExecutions.symbol, symbol),
-                eq(tradeExecutions.side, side),
-                eq(tradeExecutions.status, 'open'),
-                eq(tradeExecutions.marketType, 'FUTURES')
-              )
+        // Race guard: dbOpenPositions was read at the start of this
+        // sync. If user-stream's handleManualOrderFill committed an
+        // exec between then and now, our snapshot is stale — re-check
+        // immediately before insert. Without this the Portfolio
+        // briefly summed two open execs (handleManualOrderFill +
+        // position-sync) and showed double exposure for the symbol.
+        const [recentlyInserted] = await db
+          .select({ id: tradeExecutions.id })
+          .from(tradeExecutions)
+          .where(
+            and(
+              eq(tradeExecutions.walletId, wallet.id),
+              eq(tradeExecutions.symbol, symbol),
+              eq(tradeExecutions.side, side),
+              eq(tradeExecutions.status, 'open'),
+              eq(tradeExecutions.marketType, 'FUTURES')
             )
-            .limit(1);
+          )
+          .limit(1);
 
-          if (recentlyInserted) {
-            logger.info(
-              { walletId: wallet.id, symbol, side, existing: recentlyInserted.id },
-              '[PositionSync] Skipped unknown-position insert — same-side exec was inserted by user-stream concurrently'
-            );
-            continue;
-          }
+        if (recentlyInserted) {
+          logger.info(
+            { walletId: wallet.id, symbol, side, existing: recentlyInserted.id },
+            '[PositionSync] Skipped unknown-position insert — same-side exec was inserted by user-stream concurrently'
+          );
+          continue;
+        }
 
-          const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+        const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-          try {
-            await db.insert(tradeExecutions).values({
-              id: executionId,
-              userId: wallet.userId,
-              walletId: wallet.id,
+        try {
+          await db.insert(tradeExecutions).values({
+            id: executionId,
+            userId: wallet.userId,
+            walletId: wallet.id,
+            symbol,
+            side,
+            entryPrice: entryPrice.toString(),
+            quantity: Math.abs(positionAmt).toFixed(8),
+            openedAt: new Date(),
+            status: 'open',
+            entryOrderType: 'MARKET',
+            marketType: 'FUTURES',
+            leverage: position.leverage || 1,
+            highestPriceSinceEntry: entryPrice.toString(),
+            lowestPriceSinceEntry: entryPrice.toString(),
+            exitSource: 'MANUAL',
+          });
+
+          logger.info(
+            { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },
+            '[PositionSync] Adopted unknown position into DB'
+          );
+
+          const wsService = getWebSocketService();
+          if (wsService) {
+            wsService.emitRiskAlert(wallet.id, {
+              type: 'UNKNOWN_POSITION',
+              level: 'warning',
               symbol,
-              side,
-              entryPrice: entryPrice.toString(),
-              quantity: Math.abs(positionAmt).toFixed(8),
-              openedAt: new Date(),
-              status: 'open',
-              entryOrderType: 'MARKET',
-              marketType: 'FUTURES',
-              leverage: position.leverage || 1,
-              highestPriceSinceEntry: entryPrice.toString(),
-              lowestPriceSinceEntry: entryPrice.toString(),
-              exitSource: 'MANUAL',
+              message: `Unknown position adopted: ${symbol} ${side} ${Math.abs(positionAmt)} qty ($${notionalValue.toFixed(2)}) - now tracked as ${executionId}.`,
+              data: {
+                positionAmt: position.positionAmt,
+                entryPrice: position.entryPrice,
+                unrealizedPnl: position.unrealizedPnl,
+                leverage: position.leverage,
+                marginType: position.marginType,
+                executionId,
+              },
+              timestamp: Date.now(),
             });
-
-            logger.info(
-              { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },
-              '[PositionSync] Adopted unknown position into DB'
-            );
-
-            const wsService = getWebSocketService();
-            if (wsService) {
-              wsService.emitRiskAlert(wallet.id, {
-                type: 'UNKNOWN_POSITION',
-                level: 'warning',
-                symbol,
-                message: `Unknown position adopted: ${symbol} ${side} ${Math.abs(positionAmt)} qty ($${notionalValue.toFixed(2)}) - now tracked as ${executionId}.`,
-                data: {
-                  positionAmt: position.positionAmt,
-                  entryPrice: position.entryPrice,
-                  unrealizedPnl: position.unrealizedPnl,
-                  leverage: position.leverage,
-                  marginType: position.marginType,
-                  executionId,
-                },
-                timestamp: Date.now(),
-              });
-            }
-
-            await processIntentOrderForAdoptedPosition(wallet, symbol, side, positionAmt, executionId);
-          } catch (adoptError) {
-            logger.error(
-              { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },
-              '[PositionSync] Failed to adopt unknown position'
-            );
           }
+
+          await processIntentOrderForAdoptedPosition(wallet, symbol, side, positionAmt, executionId);
+        } catch (adoptError) {
+          logger.error(
+            { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },
+            '[PositionSync] Failed to adopt unknown position'
+          );
         }
       }
     } catch (error) {
