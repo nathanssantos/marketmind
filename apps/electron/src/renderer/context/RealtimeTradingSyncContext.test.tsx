@@ -2,7 +2,7 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import type { RiskAlertPayload, StreamReconnectedPayload } from '@marketmind/types';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
@@ -102,6 +102,14 @@ const renderRealtimeSync = (): void => {
   );
 };
 
+const receivePositionClosed = (): void => {
+  act(() => {
+    for (const handler of socketHandlers.get('position:closed') ?? []) {
+      handler({ positionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', exitReason: 'MANUAL', pnl: 0, pnlPercent: 0 });
+    }
+  });
+};
+
 const receiveRiskAlert = (alert: RiskAlertPayload): void => {
   act(() => {
     for (const handler of socketHandlers.get('risk:alert') ?? []) handler(alert);
@@ -168,6 +176,24 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     expect(await screen.findByText(STOP_LOSS_FAILURE)).toBeInTheDocument();
     expect(screen.queryByText(MUTED_ALERT_MESSAGE)).not.toBeInTheDocument();
     expect(toaster.getVisibleToasts()).toHaveLength(1);
+  });
+});
+
+describe('RealtimeTradingSyncProvider — a position that closes', () => {
+  beforeEach(() => {
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    socketHandlers.clear();
+  });
+
+  it('refetches the symbol trailing config, whose clicked price ends with the position', async () => {
+    renderRealtimeSync();
+
+    receivePositionClosed();
+
+    await waitFor(() => expect(invalidatedQueries).toContain('trading.getSymbolTrailingConfig'));
   });
 });
 

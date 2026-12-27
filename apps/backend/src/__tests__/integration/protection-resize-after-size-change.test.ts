@@ -417,6 +417,110 @@ describe('resizing the stop and the target after the position size changes', () 
     });
   });
 
+  describe('when a linked order already has the wanted size and price', () => {
+    const LEGS = [
+      ['stop', 'STOP_MARKET', 'TAKE_PROFIT_MARKET'],
+      ['target', 'TAKE_PROFIT_MARKET', 'STOP_MARKET'],
+    ] as const;
+    const submissions = () => [exchange.acceptedSubmissions('STOP_MARKET').length, exchange.acceptedSubmissions('TAKE_PROFIT_MARKET').length];
+    const linkedOrderIds = async (id: string) => {
+      const { stopLossAlgoId, takeProfitAlgoId } = await readExecution(id);
+      return { STOP_MARKET: stopLossAlgoId, TAKE_PROFIT_MARKET: takeProfitAlgoId };
+    };
+    const updateRow = (id: string, values: Partial<typeof tradeExecutions.$inferInsert>) =>
+      getTestDatabase().update(tradeExecutions).set(values).where(eq(tradeExecutions.id, id));
+    const linkOrderOfWantedSize = async (id: string, type: ProtectionType) => {
+      const order = placeOnExchange(type, type === 'STOP_MARKET' ? STOP : TARGET, SIZE_AFTER_ADD);
+      await updateRow(id, type === 'STOP_MARKET' ? { stopLossAlgoId: order.algoId } : { takeProfitAlgoId: order.algoId });
+      return order.algoId;
+    };
+
+    it('sends nothing when both legs are as wanted', async () => {
+      const { execution, linkedStop, linkedTarget, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+
+      const outcome = await resize();
+
+      expect(outcome).toEqual({ executionOpen: true, stopLoss: 'PLACED', takeProfit: 'PLACED', refusals: [] });
+      expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
+      expect(await linkedOrderIds(execution.id)).toEqual({ STOP_MARKET: linkedStop?.algoId, TAKE_PROFIT_MARKET: linkedTarget?.algoId });
+    });
+
+    it.each(LEGS)('leaves the %s alone and replaces only the other leg', async (_leg, keptType, replacedType) => {
+      const { execution, resize } = await resizeAfterManualAdd();
+      const keptId = await linkOrderOfWantedSize(execution.id, keptType);
+
+      await resize();
+
+      expect(exchange.acceptedSubmissions(keptType)).toEqual([]);
+      expect(openOrders(keptType).map(({ algoId }) => algoId)).toContain(keptId);
+      expect(openOrders(replacedType).map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
+      const linked = await linkedOrderIds(execution.id);
+      expect([linked[keptType], linked[replacedType]]).toEqual([keptId, openOrders(replacedType)[0]?.algoId]);
+    });
+
+    it('takes a size and a price between two steps as the ones the exchange has', async () => {
+      const { execution, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      await updateRow(execution.id, { quantity: '0.0030004', stopLoss: '95.0004', takeProfit: '119.9996' });
+
+      await resize();
+
+      expect(submissions()).toEqual([0, 0]);
+    });
+
+    it('replaces a leg whose size is right and whose price is not', async () => {
+      const { execution, wallet } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+
+      await executeDebouncedSlTpUpdate(userStreamContextFor(wallet), execution.id, wallet.id, SYMBOL, { stopLoss: ADD_STOP });
+
+      expect(submissions()).toEqual([1, 0]);
+      expect(openOrders('STOP_MARKET').map(({ triggerPrice }) => triggerPrice)).toEqual([ADD_STOP_AS_SENT]);
+    });
+
+    it('replaces both legs when the open orders cannot be read', async () => {
+      const { resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      vi.spyOn(exchange.client, 'getOpenAlgoOrders').mockRejectedValueOnce(new Error('Network timeout'));
+
+      await resize();
+
+      expect(submissions()).toEqual([1, 1]);
+      expect([openOrders('STOP_MARKET'), openOrders('TAKE_PROFIT_MARKET')].map((orders) => orders.length)).toEqual([1, 1]);
+    });
+
+    it('does not take the equal stop of another entry for the one the row lost', async () => {
+      const { execution, linkedStop, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      const stopOfAnotherEntry = placeOnExchange('STOP_MARKET', STOP, SIZE_BEFORE_ADD);
+      await exchange.client.cancelAlgoOrder(linkedStop?.algoId ?? '');
+
+      await resize();
+
+      const stopIds = openOrders('STOP_MARKET').map(({ algoId }) => algoId);
+      expect(submissions()).toEqual([1, 0]);
+      expect(stopIds).toHaveLength(2);
+      expect(stopIds).toContain(stopOfAnotherEntry.algoId);
+      expect((await linkedOrderIds(execution.id)).STOP_MARKET).not.toBe(stopOfAnotherEntry.algoId);
+    });
+
+    it('replaces a leg that also holds a regular order', async () => {
+      const { execution, resize } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
+      await updateRow(execution.id, { stopLossOrderId: exchange.placeRegularOrder() });
+
+      await resize();
+
+      expect(submissions()).toEqual([1, 0]);
+    });
+
+    it('places no stop for a position that has none', async () => {
+      const { execution, linkedStop, resize } = await resizeAfterManualAdd();
+      await exchange.client.cancelAlgoOrder(linkedStop?.algoId ?? '');
+      await updateRow(execution.id, { stopLoss: null, stopLossAlgoId: null });
+
+      await resize();
+
+      expect(submissions()).toEqual([0, 1]);
+      expect(openOrders('STOP_MARKET')).toEqual([]);
+    });
+  });
+
   describe('after a partial close leaves a smaller position', () => {
     it('resizes the stop and the target down with both on the exchange at every step', async () => {
       const { execution, resize } = await resizeLinkedProtectionTo(SIZE_AFTER_PARTIAL_CLOSE);

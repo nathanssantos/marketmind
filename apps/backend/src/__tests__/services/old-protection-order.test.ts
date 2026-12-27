@@ -160,16 +160,31 @@ describe('an old protection order that could not be cancelled', () => {
     expect(notifications).toHaveLength(1);
   });
 
-  it('is left to the close cleanup once the position is closed', async () => {
+  it('is still cancelled by its id after the position is closed, and the stop of another entry is left alone', async () => {
+    const stopOfAnotherEntry = exchange.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: String(LEGS['stop loss'].oldPrice), quantity: String(QUANTITY), reduceOnly: true });
+    exchange.rejectCancels(new Error(EXCHANGE_UNREACHABLE));
+    const oldOrderId = await replaceLeg('stop loss');
+    stored.status = 'closed';
+    exchange.acceptCancels();
+
+    await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
+
+    const openIds = exchange.openAlgoOrders('STOP_MARKET').map((order) => order.algoId);
+    expect(openIds).not.toContain(oldOrderId);
+    expect(openIds).toContain(stopOfAnotherEntry.algoId);
+    expect(openIds).toHaveLength(2);
+    expect(notifications).toHaveLength(1);
+  });
+
+  it('is announced again after the last retry when the position closed in between', async () => {
     exchange.rejectCancels(new Error(EXCHANGE_UNREACHABLE));
     await replaceLeg('stop loss');
-    await vi.advanceTimersByTimeAsync(FIRST_RETRY_MS);
     stored.status = 'closed';
 
     await vi.advanceTimersByTimeAsync(WELL_AFTER_THE_LAST_RETRY_MS);
 
-    expect(cancelRetries()).toBe(1);
-    expect(notifications).toHaveLength(1);
+    expect(cancelRetries()).toBe(3);
+    expect(notifications.map(({ notification }) => notification.translation?.key)).toEqual(['oldStopStillOpen', 'oldStopNotCancelled']);
   });
 
   it('is not cancelled again before a ban has ended', async () => {

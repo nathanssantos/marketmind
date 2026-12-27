@@ -106,6 +106,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
       void utils.trading.getTradeExecutions.invalidate();
       void utils.autoTrading.getActiveExecutions.invalidate();
       void utils.autoTrading.getExecutionHistory.invalidate();
+      void utils.trading.getSymbolTrailingConfig.invalidate();
     }
     if (keys.has('orders')) {
       void utils.trading.getOrders.invalidate();

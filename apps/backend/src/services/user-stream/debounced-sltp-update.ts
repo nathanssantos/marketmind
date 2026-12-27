@@ -10,6 +10,7 @@ import { getFuturesClient } from '../../exchange';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import { getWebSocketService } from '../websocket';
 import { buildLegNotResizedToast, type LegNotResized } from './emit-position-toast';
+import { type LinkedOrder, readProtectionOrdersInPlace } from './protection-orders-in-place';
 import type { UserStreamContext } from './types';
 
 export const SIZE_INCREASE_COALESCE_MS = 250;
@@ -49,11 +50,6 @@ export interface ProtectionResizeScheduler {
 interface LegPlacement {
   result: ProtectionOrderResult | null;
   refusalReason: string | null;
-}
-
-interface LinkedOrder {
-  algoId: string | null;
-  orderId: string | null;
 }
 
 const NOTHING_PLACED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] };
@@ -154,11 +150,14 @@ export const executeDebouncedSlTpUpdate = async (
     if (!stopLossPrice && !takeProfitPrice) return NOTHING_PLACED;
 
     const qty = parseFloat(execution.quantity);
+    const linkedStopLoss: LinkedOrder = { algoId: execution.stopLossAlgoId, orderId: execution.stopLossOrderId };
+    const linkedTakeProfit: LinkedOrder = { algoId: execution.takeProfitAlgoId, orderId: execution.takeProfitOrderId };
+    const findOrderInPlace = await readProtectionOrdersInPlace({ wallet: walletRow, symbol, quantity: qty, linkedOrders: [linkedStopLoss, linkedTakeProfit] });
 
     const stopLoss = stopLossPrice
       ? await placeLegWithRetry(
           'STOP_LOSS',
-          () => updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(stopLossPrice), marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId, currentTriggerPrice: execution.stopLoss, executionId }),
+          async () => findOrderInPlace(linkedStopLoss, stopLossPrice) ?? updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(stopLossPrice), marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId, currentTriggerPrice: execution.stopLoss, executionId }),
           symbol, executionId,
         )
       : LEG_NOT_REQUESTED;
@@ -166,7 +165,7 @@ export const executeDebouncedSlTpUpdate = async (
     const takeProfit = takeProfitPrice
       ? await placeLegWithRetry(
           'TAKE_PROFIT',
-          () => updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(takeProfitPrice), marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId, currentTriggerPrice: execution.takeProfit, executionId }),
+          async () => findOrderInPlace(linkedTakeProfit, takeProfitPrice) ?? updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(takeProfitPrice), marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId, currentTriggerPrice: execution.takeProfit, executionId }),
           symbol, executionId,
         )
       : LEG_NOT_REQUESTED;
@@ -191,8 +190,8 @@ export const executeDebouncedSlTpUpdate = async (
         symbol,
         quantity: execution.quantity,
         legs: [
-          { leg: 'STOP_LOSS', reason: stopLoss.refusalReason, linked: { algoId: execution.stopLossAlgoId, orderId: execution.stopLossOrderId } },
-          { leg: 'TAKE_PROFIT', reason: takeProfit.refusalReason, linked: { algoId: execution.takeProfitAlgoId, orderId: execution.takeProfitOrderId } },
+          { leg: 'STOP_LOSS', reason: stopLoss.refusalReason, linked: linkedStopLoss },
+          { leg: 'TAKE_PROFIT', reason: takeProfit.refusalReason, linked: linkedTakeProfit },
         ],
       }),
     };
