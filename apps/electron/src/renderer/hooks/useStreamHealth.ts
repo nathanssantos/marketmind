@@ -7,6 +7,8 @@ const LOCAL_CHECK_INTERVAL_MS = 15_000;
 
 export type StreamHealthStatus = 'healthy' | 'degraded';
 
+type DegradedSource = 'backend' | 'local-silence';
+
 export interface UseStreamHealthResult {
   status: StreamHealthStatus;
   reason: string | null;
@@ -30,18 +32,21 @@ export const useStreamHealth = ({
   const [reason, setReason] = useState<string | null>(null);
   const [lastMessageAt, setLastMessageAt] = useState<number | null>(null);
   const lastMessageAtRef = useRef<number | null>(null);
+  const degradedSourceRef = useRef<DegradedSource | null>(null);
 
   useEffect(() => {
     setStatus('healthy');
     setReason(null);
     setLastMessageAt(null);
     lastMessageAtRef.current = null;
+    degradedSourceRef.current = null;
   }, [symbol, interval, marketType]);
 
   useSocketEvent(
     'stream:health',
     (payload) => {
       if (payload.symbol !== symbol || payload.interval !== interval || payload.marketType !== marketType) return;
+      degradedSourceRef.current = payload.status === 'degraded' ? 'backend' : null;
       setStatus(payload.status);
       setReason(payload.reason ?? null);
       if (payload.lastMessageAt) {
@@ -57,6 +62,10 @@ export const useStreamHealth = ({
     (kline) => {
       if (kline.symbol !== symbol || kline.interval !== interval) return;
       lastMessageAtRef.current = Date.now();
+      if (degradedSourceRef.current !== 'local-silence') return;
+      degradedSourceRef.current = null;
+      setStatus('healthy');
+      setReason(null);
     },
     enabled && !!symbol && !!interval,
   );
@@ -67,6 +76,7 @@ export const useStreamHealth = ({
       const last = lastMessageAtRef.current;
       if (last === null) return;
       if (Date.now() - last > LOCAL_SILENCE_THRESHOLD_MS) {
+        degradedSourceRef.current ??= 'local-silence';
         setStatus((prev) => (prev === 'degraded' ? prev : 'degraded'));
         setReason((prev) => prev ?? 'local-silence-timeout');
       }
