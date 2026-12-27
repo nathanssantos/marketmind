@@ -8,7 +8,20 @@ import type {
 import { formatQuantityForBinance } from '../utils/formatters';
 import { guardBinanceCall } from './binance-api-cache';
 import { isOrderNotFound } from './binance-errors';
+import { withinTimeLimit } from './bounded-exchange-call';
 import { logger, serializeError } from './logger';
+import {
+  generateFuturesClientOrderId,
+  isSubmitOutcomeUnknown,
+  submitAgainWhenAbsent,
+  submitRecoveringUnknownOutcome,
+  waitForTheOutageToEnd,
+} from './trading/submit-outcome-recovery';
+
+const ALGO_REQUEST_LIMIT_MS = 10_000;
+const ALGO_LOOKUP_LIMIT_MS = 3_000;
+const WORKING_ALGO_STATUS = 'NEW';
+const REFUSED_ALGO_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED']);
 
 type OrderOnTheExchange = Awaited<ReturnType<USDMClient['getOrder']>>;
 
@@ -183,16 +196,32 @@ export async function getOpenOrders(
   }
 }
 
+const cancelOtherOrdersOfTheSameSubmit = async (client: USDMClient, kept: FuturesAlgoOrder, clientAlgoId: string): Promise<void> => {
+  const { algoId, symbol } = kept;
+  try {
+    const openOrders = await getOpenAlgoOrders(client, symbol);
+    for (const order of openOrders) {
+      if (order.clientAlgoId !== clientAlgoId || order.algoId === algoId) continue;
+      logger.warn({ symbol, keptAlgoId: algoId, algoId: order.algoId, clientAlgoId }, '[Futures] Both submits of an algo order are on the exchange, cancelling one');
+      await cancelFuturesAlgoOrder(client, order.algoId);
+    }
+  } catch (error) {
+    logger.error({ error: serializeError(error), symbol, algoId, clientAlgoId }, '[Futures] Could not make sure that only one order of a repeated submit is left');
+  }
+};
+
 export async function submitFuturesAlgoOrder(
   client: USDMClient,
   params: FuturesAlgoOrderParams
 ): Promise<FuturesAlgoOrder> {
   try {
+    const clientAlgoId = params.clientAlgoId ?? generateFuturesClientOrderId();
     const algoParams: Parameters<typeof client.submitNewAlgoOrder>[0] = {
       algoType: 'CONDITIONAL',
       symbol: params.symbol,
       side: params.side,
       type: params.type,
+      clientAlgoId,
     };
 
     if (params.quantity) algoParams.quantity = params.quantity;
@@ -203,52 +232,100 @@ export async function submitFuturesAlgoOrder(
     if (params.closePosition !== undefined) algoParams.closePosition = params.closePosition ? 'true' : 'false';
     if (params.activationPrice) algoParams.activatePrice = params.activationPrice;
     if (params.callbackRate) algoParams.callbackRate = params.callbackRate;
-    if (params.clientAlgoId) algoParams.clientAlgoId = params.clientAlgoId;
     if (params.workingType) algoParams.workingType = params.workingType;
     if (params.priceProtect !== undefined) algoParams.priceProtect = params.priceProtect ? 'true' : 'false';
     if (params.positionSide) algoParams.positionSide = params.positionSide;
 
-    const result = await guardBinanceCall(() => client.submitNewAlgoOrder(algoParams));
+    const submit = async (): Promise<FuturesAlgoOrder> => {
+      const result = await guardBinanceCall(() => withinTimeLimit(client.submitNewAlgoOrder(algoParams), ALGO_REQUEST_LIMIT_MS));
+      return {
+        algoId: String(result.algoId),
+        clientAlgoId: result.clientAlgoId,
+        symbol: result.symbol,
+        side: result.side,
+        positionSide: (result.positionSide || 'BOTH'),
+        type: result.orderType,
+        quantity: String(result.quantity),
+        triggerPrice: result.triggerPrice ? String(result.triggerPrice) : undefined,
+        price: result.price ? String(result.price) : undefined,
+        activationPrice: result.activatePrice ? String(result.activatePrice) : undefined,
+        callbackRate: result.callbackRate ? String(result.callbackRate) : undefined,
+        algoStatus: result.algoStatus,
+        reduceOnly: result.reduceOnly,
+        closePosition: result.closePosition,
+        createTime: result.createTime,
+        updateTime: result.updateTime,
+      };
+    };
+    const submission = {
+      clientOrderId: clientAlgoId,
+      submit,
+      findSubmitted: () => withinTimeLimit(findFuturesAlgoOrderByClientId(client, clientAlgoId), ALGO_LOOKUP_LIMIT_MS),
+      isRefused: ({ algoStatus }: FuturesAlgoOrder) => !!algoStatus && REFUSED_ALGO_STATUSES.has(algoStatus),
+    };
+
+    const onlyReducesThePosition = !!params.reduceOnly || !!params.closePosition;
+    const callerRecoversTheOutcome = !!params.clientAlgoId;
+    let order: FuturesAlgoOrder;
+    if (onlyReducesThePosition) {
+      const settled = await submitAgainWhenAbsent(submission);
+      ({ order } = settled);
+      if (settled.wasSubmittedTwice) await cancelOtherOrdersOfTheSameSubmit(client, order, clientAlgoId);
+    } else {
+      order = await (callerRecoversTheOutcome ? submit() : submitRecoveringUnknownOutcome(submission));
+    }
 
     logger.info({
-      algoId: result.algoId,
-      symbol: result.symbol,
-      side: result.side,
-      type: result.orderType,
-      triggerPrice: result.triggerPrice,
-      quantity: result.quantity,
+      algoId: order.algoId,
+      symbol: order.symbol,
+      side: order.side,
+      type: order.type,
+      triggerPrice: order.triggerPrice,
+      quantity: order.quantity,
     }, '[Futures] Algo order submitted successfully');
-
-    return {
-      algoId: String(result.algoId),
-      clientAlgoId: result.clientAlgoId,
-      symbol: result.symbol,
-      side: result.side,
-      positionSide: (result.positionSide || 'BOTH'),
-      type: result.orderType,
-      quantity: String(result.quantity),
-      triggerPrice: result.triggerPrice ? String(result.triggerPrice) : undefined,
-      price: result.price ? String(result.price) : undefined,
-      activationPrice: result.activatePrice ? String(result.activatePrice) : undefined,
-      callbackRate: result.callbackRate ? String(result.callbackRate) : undefined,
-      algoStatus: result.algoStatus,
-      reduceOnly: result.reduceOnly,
-      closePosition: result.closePosition,
-      createTime: result.createTime,
-      updateTime: result.updateTime,
-    };
+    return order;
   } catch (error) {
     logger.error({ error: serializeError(error), params }, '[Futures] Failed to submit algo order');
     throw error;
   }
 }
 
+const isAlgoOrderWorking = async (client: USDMClient, algoId: string): Promise<boolean> => {
+  try {
+    const order = await withinTimeLimit(client.getAlgoOrder({ algoId: Number(algoId) }), ALGO_LOOKUP_LIMIT_MS);
+    return order.algoStatus === WORKING_ALGO_STATUS;
+  } catch (error) {
+    if (isOrderNotFound(error)) return false;
+    throw error;
+  }
+};
+
+const settleUnknownCancel = async (client: USDMClient, algoId: string, cancel: () => Promise<unknown>, cancelError: unknown): Promise<void> => {
+  logger.warn({ algoId, error: serializeError(cancelError) }, '[Futures] Cancel outcome unknown, reading the status of the algo order');
+  const isWorking = (): Promise<boolean> => isAlgoOrderWorking(client, algoId).catch(() => { throw cancelError; });
+
+  if (!(await isWorking())) return;
+  await waitForTheOutageToEnd();
+  try {
+    await cancel();
+  } catch (secondError) {
+    if (isOrderNotFound(secondError)) return;
+    if (!isSubmitOutcomeUnknown(secondError) || await isWorking()) throw secondError;
+  }
+};
+
 export async function cancelFuturesAlgoOrder(
   client: USDMClient,
   algoId: string
 ): Promise<void> {
+  const cancel = () => guardBinanceCall(() => withinTimeLimit(client.cancelAlgoOrder({ algoId: Number(algoId) }), ALGO_REQUEST_LIMIT_MS));
   try {
-    await guardBinanceCall(() => client.cancelAlgoOrder({ algoId: Number(algoId) }));
+    try {
+      await cancel();
+    } catch (cancelError) {
+      if (isOrderNotFound(cancelError) || !isSubmitOutcomeUnknown(cancelError)) throw cancelError;
+      await settleUnknownCancel(client, algoId, cancel, cancelError);
+    }
     logger.info({ algoId }, '[Futures] Algo order cancelled successfully');
   } catch (error) {
     if (isOrderNotFound(error)) {
