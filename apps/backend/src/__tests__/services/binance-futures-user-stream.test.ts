@@ -82,12 +82,16 @@ const mockCancelAllProtectionOrders = vi.fn().mockResolvedValue(undefined);
 const mockCancelAllOpenProtectionOrdersOnExchange = vi.fn().mockResolvedValue(undefined);
 const mockCreateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999001', isAlgoOrder: true });
 const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999002', isAlgoOrder: true });
+const mockUpdateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999003', isAlgoOrder: true });
+const mockUpdateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999004', isAlgoOrder: true });
 
 vi.mock('../../services/protection-orders', () => ({
   cancelAllProtectionOrders: (...args: unknown[]) => mockCancelAllProtectionOrders(...args),
   cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
+  updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
+  updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
 }));
 
 vi.mock('../../services/position-sync', () => ({
@@ -1429,8 +1433,8 @@ describe('BinanceFuturesUserStreamService', () => {
       await service.subscribeWallet(wallet);
 
       mockCancelAllOpenProtectionOrdersOnExchange.mockClear();
-      mockCreateStopLossOrder.mockClear();
-      mockCreateTakeProfitOrder.mockClear();
+      mockUpdateStopLossOrder.mockClear();
+      mockUpdateTakeProfitOrder.mockClear();
 
       const event = createFuturesOrderUpdateEvent({
         symbol: 'XRPUSDT',
@@ -1455,24 +1459,21 @@ describe('BinanceFuturesUserStreamService', () => {
 
       await new Promise(resolve => setTimeout(resolve, SLTP_DEBOUNCE_DELAY_MS));
 
-      expect(mockCancelAllOpenProtectionOrdersOnExchange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'XRPUSDT',
-          marketType: 'FUTURES',
-        })
-      );
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockCancelAllOpenProtectionOrdersOnExchange).not.toHaveBeenCalled();
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'XRPUSDT',
           quantity: parseFloat(remainingQty),
           triggerPrice: parseFloat(slPrice),
+          currentOrderId: '555001',
         })
       );
-      expect(mockCreateTakeProfitOrder).toHaveBeenCalledWith(
+      expect(mockUpdateTakeProfitOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'XRPUSDT',
           quantity: parseFloat(remainingQty),
           triggerPrice: parseFloat(tpPrice),
+          currentOrderId: '555002',
         })
       );
 
