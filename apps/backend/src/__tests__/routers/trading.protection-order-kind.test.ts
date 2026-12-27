@@ -28,7 +28,7 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
   }),
 }));
 
-const openPosition = async (walletType: 'live' | 'paper', protection: { stopLossAlgoId?: string; takeProfitAlgoId?: string } = {}) => {
+const openPosition = async (walletType: 'live' | 'paper', protection: { stopLossAlgoId?: string; stopLossOrderId?: string; takeProfitAlgoId?: string; takeProfitOrderId?: string } = {}) => {
   const { user, session } = await createAuthenticatedUser();
   const wallet = walletType === 'live'
     ? await createTestWallet({ userId: user.id, walletType: 'live', apiKey: 'live-key', apiSecret: 'live-secret' })
@@ -42,8 +42,9 @@ const openPosition = async (walletType: 'live' | 'paper', protection: { stopLoss
     quantity: QUANTITY,
     status: 'open',
     marketType: 'FUTURES',
-    ...(protection.stopLossAlgoId ? { stopLoss: String(STOP_LOSS), stopLossAlgoId: protection.stopLossAlgoId } : {}),
-    ...(protection.takeProfitAlgoId ? { takeProfit: String(TAKE_PROFIT), takeProfitAlgoId: protection.takeProfitAlgoId } : {}),
+    ...(protection.stopLossAlgoId || protection.stopLossOrderId ? { stopLoss: String(STOP_LOSS) } : {}),
+    ...(protection.takeProfitAlgoId || protection.takeProfitOrderId ? { takeProfit: String(TAKE_PROFIT) } : {}),
+    ...protection,
   });
   return { caller: createAuthenticatedCaller(user, session), execution };
 };
@@ -110,6 +111,32 @@ describe('trading.updateTradeExecutionSLTP protection order kind', () => {
     expect(stored.takeProfitAlgoId).toBe(exchangeTakeProfits[0]?.algoId);
     expect(stored.stopLossIsAlgo).toBe(true);
     expect(stored.takeProfitIsAlgo).toBe(true);
+  });
+
+  it.each([
+    ['a regular order only', false],
+    ['an algo order and a regular order', true],
+  ])('leaves one id on each leg and one order on the exchange when the row held %s', async (_held, holdsAlgoOrders) => {
+    const placeAlgoLeg = (type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET', price: number) =>
+      holdsAlgoOrders ? exchange.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type, triggerPrice: String(price), quantity: QUANTITY, reduceOnly: true }).algoId : undefined;
+    const { caller, execution } = await openPosition('live', {
+      stopLossAlgoId: placeAlgoLeg('STOP_MARKET', STOP_LOSS),
+      stopLossOrderId: exchange.placeRegularOrder(),
+      takeProfitAlgoId: placeAlgoLeg('TAKE_PROFIT_MARKET', TAKE_PROFIT),
+      takeProfitOrderId: exchange.placeRegularOrder(),
+    });
+
+    await caller.trading.updateTradeExecutionSLTP({ id: execution.id, stopLoss: EDITED_STOP_LOSS, takeProfit: EDITED_TAKE_PROFIT });
+
+    const [stop, ...otherStops] = exchange.openAlgoOrders('STOP_MARKET');
+    const [target, ...otherTargets] = exchange.openAlgoOrders('TAKE_PROFIT_MARKET');
+    expect([otherStops, otherTargets, exchange.openRegularOrderIds()]).toEqual([[], [], []]);
+    expect(await readExecution(execution.id)).toMatchObject({
+      stopLossAlgoId: stop?.algoId,
+      stopLossOrderId: null,
+      takeProfitAlgoId: target?.algoId,
+      takeProfitOrderId: null,
+    });
   });
 
   it('places nothing on the exchange and records no order kind for a paper position', async () => {
