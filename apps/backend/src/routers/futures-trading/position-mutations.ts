@@ -11,7 +11,6 @@ import type { db as dbType } from '../../db';
 import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
-  cancelAllSymbolOrders,
   closePosition as closeExchangePosition,
   createBinanceFuturesClient,
   getPosition,
@@ -25,6 +24,7 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { closeTradesOfGonePosition } from '../../services/position-already-closed';
 import { readPositionToClose } from '../../services/trading/position-to-close';
 import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
+import { cancelOrdersAfterClose, readOrdersToCancelAfterClose } from '../../services/user-stream/orders-after-close';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
@@ -737,13 +737,17 @@ export const positionMutationsRouter = router({
         }
 
         const client = createBinanceFuturesClient(wallet);
-        const position = await readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) });
+        const symbolOrders = { apiClient: client, walletId: input.walletId, symbol: input.symbol };
+        const [position, ordersBeforeTheClose] = await Promise.all([
+          readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) }),
+          readOrdersToCancelAfterClose(symbolOrders),
+        ]);
 
         if (!position) {
           const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
           if (!gone) throw notFound('Open position for this symbol');
 
-          await cancelAllSymbolOrders(client, input.symbol);
+          await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: true });
 
           return {
             success: true,
@@ -757,7 +761,7 @@ export const positionMutationsRouter = router({
         const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
         const stepSize = symbolFilters.get(input.symbol)?.stepSize?.toString();
         const result = await closeExchangePosition(client, input.symbol, position.positionAmt, stepSize);
-        await cancelAllSymbolOrders(client, input.symbol);
+        await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: false });
 
         logger.info({
           walletId: input.walletId,

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { RetryResult } from '../../../utils/retry';
 import type { TradingSetup } from '@marketmind/types';
 
 vi.mock('../../../constants', () => ({
@@ -168,7 +169,7 @@ describe('ProtectionOrderHandler', () => {
       expect(mockWsService.emitRiskAlert).not.toHaveBeenCalled();
     });
 
-    it('should emit incomplete protection alert when SL fails and TP succeeds', async () => {
+    it('returns only the take profit when the stop loss is refused', async () => {
       const watcher = createWatcher({ marketType: 'FUTURES' });
       const setup = createSetup({ direction: 'SHORT' });
       const wallet = createWallet();
@@ -182,23 +183,9 @@ describe('ProtectionOrderHandler', () => {
       expect(result.stopLossOrderId).toBeNull();
       expect(result.stopLossAlgoId).toBeNull();
       expect(result.takeProfitOrderId).toBe('201');
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledOnce();
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({
-          type: 'ORDER_REJECTED',
-          level: 'critical',
-          symbol: 'BTCUSDT',
-          data: expect.objectContaining({
-            reason: 'incomplete_protection_orders',
-            hasSL: false,
-            hasTP: true,
-          }),
-        })
-      );
     });
 
-    it('should emit incomplete protection alert when SL succeeds and TP fails', async () => {
+    it('returns only the stop loss when the take profit is refused', async () => {
       const watcher = createWatcher({ marketType: 'FUTURES' });
       const setup = createSetup();
       const wallet = createWallet();
@@ -211,19 +198,9 @@ describe('ProtectionOrderHandler', () => {
 
       expect(result.stopLossOrderId).toBe('101');
       expect(result.takeProfitOrderId).toBeNull();
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledOnce();
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({
-          data: expect.objectContaining({
-            hasSL: true,
-            hasTP: false,
-          }),
-        })
-      );
     });
 
-    it('should emit incomplete protection alert when both SL and TP fail', async () => {
+    it('returns no order when both are refused', async () => {
       const watcher = createWatcher({ marketType: 'FUTURES' });
       const setup = createSetup();
       const wallet = createWallet();
@@ -238,16 +215,6 @@ describe('ProtectionOrderHandler', () => {
       expect(result.takeProfitOrderId).toBeNull();
       expect(result.stopLossAlgoId).toBeNull();
       expect(result.takeProfitAlgoId).toBeNull();
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledOnce();
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({
-          data: expect.objectContaining({
-            hasSL: false,
-            hasTP: false,
-          }),
-        })
-      );
     });
 
     it('should call withRetrySafe with correct retry options for FUTURES SL', async () => {
@@ -802,75 +769,37 @@ describe('ProtectionOrderHandler', () => {
     });
   });
 
-  describe('emitIncompleteProtectionAlert (via placeProtectionOrders)', () => {
-    it('should include stopLossAlgoId and takeProfitAlgoId in alert data', async () => {
-      const watcher = createWatcher({ marketType: 'FUTURES' });
-      const setup = createSetup();
-      const wallet = createWallet();
+  describe('notice of a refused take profit (via placeProtectionOrders)', () => {
+    const placed: RetryResult<unknown> = { success: true, result: { algoId: '5001', isAlgoOrder: true } };
+    const refused: RetryResult<unknown> = { success: false, lastError: new Error('Order would immediately trigger.') };
 
-      mockWithRetrySafe
-        .mockResolvedValueOnce({ success: true, result: { algoId: '5001', isAlgoOrder: true } })
-        .mockResolvedValueOnce({ success: false, lastError: new Error('TP failed') });
-
-      await handler.placeProtectionOrders(watcher, setup, 52000, wallet, 0.1);
-
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({
-          data: expect.objectContaining({
-            stopLossAlgoId: '5001',
-            takeProfitAlgoId: null,
-            hasSL: true,
-            hasTP: false,
-          }),
-        })
-      );
-    });
-
-    it('should include setup direction in the alert message', async () => {
+    it('says the take profit was refused, with the reason, when the stop loss is set', async () => {
       const watcher = createWatcher({ marketType: 'FUTURES', symbol: 'ETHUSDT' });
-      const setup = createSetup({ direction: 'SHORT' });
-      const wallet = createWallet();
+      mockWithRetrySafe.mockResolvedValueOnce(placed).mockResolvedValueOnce(refused);
 
-      mockWithRetrySafe
-        .mockResolvedValueOnce({ success: false, lastError: new Error('SL failed') })
-        .mockResolvedValueOnce({ success: true, result: { orderId: '5002', isAlgoOrder: false } });
+      await handler.placeProtectionOrders(watcher, createSetup({ direction: 'SHORT' }), 48000, createWallet(), 1);
 
-      await handler.placeProtectionOrders(watcher, setup, 48000, wallet, 1.0);
-
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        watcher.walletId,
-        expect.objectContaining({
-          symbol: 'ETHUSDT',
-          message: expect.stringContaining('SHORT'),
-          data: expect.objectContaining({ side: 'SHORT' }),
-        })
-      );
+      expect(mockWsService.emitRiskAlert).toHaveBeenCalledTimes(1);
+      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(watcher.walletId, expect.objectContaining({
+        type: 'ORDER_REJECTED',
+        level: 'critical',
+        translation: {
+          key: 'targetNotPlaced',
+          params: { symbol: 'ETHUSDT', side: 'SHORT', reason: expect.stringContaining('Order would immediately trigger.') },
+        },
+      }));
     });
 
-    it('should include SL MISSING and TP OK in message when SL fails', async () => {
-      const watcher = createWatcher({ marketType: 'FUTURES' });
-      const setup = createSetup();
-      const wallet = createWallet();
+    it.each([
+      ['only the stop loss is refused', refused, placed],
+      ['both are refused', refused, refused],
+      ['both are placed', placed, placed],
+    ])('stays silent when %s', async (_case, stopResult, targetResult) => {
+      mockWithRetrySafe.mockResolvedValueOnce(stopResult).mockResolvedValueOnce(targetResult);
 
-      mockWithRetrySafe
-        .mockResolvedValueOnce({ success: false, lastError: new Error('SL failed') })
-        .mockResolvedValueOnce({ success: true, result: { orderId: '5003', isAlgoOrder: false } });
+      await handler.placeProtectionOrders(createWatcher({ marketType: 'FUTURES' }), createSetup(), 52000, createWallet(), 0.1);
 
-      await handler.placeProtectionOrders(watcher, setup, 52000, wallet, 0.1);
-
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({
-          message: expect.stringContaining('SL: MISSING'),
-        })
-      );
-      expect(mockWsService.emitRiskAlert).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({
-          message: expect.stringContaining('TP: OK'),
-        })
-      );
+      expect(mockWsService.emitRiskAlert).not.toHaveBeenCalled();
     });
   });
 

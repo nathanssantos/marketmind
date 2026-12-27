@@ -19,7 +19,8 @@ import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
 import { emitPositionClosedToast } from './emit-position-toast';
 import { sizeOnSide } from './fill-reports';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
-import { cancelExchangeOrder, cancelStoredProtectionOrders, storedProtectionOrdersOf } from './cancel-exchange-orders';
+import { cancelExchangeOrder, storedProtectionOrdersOf } from './cancel-exchange-orders';
+import { cancelStoredProtectionOrders } from './orders-after-close';
 
 const isEntryStillHeld = async (apiClient: USDMClient, execution: typeof tradeExecutions.$inferSelect): Promise<boolean> => {
   const { id, walletId, symbol, side } = execution;

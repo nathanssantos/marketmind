@@ -21,6 +21,7 @@ import {
 import { PendingEntryWaits } from './position-sync-pending-entries';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
+import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
 import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
@@ -574,6 +575,7 @@ export class PositionSyncService {
         const positionAmt = parseFloat(String(position.positionAmt));
         const side = sideOfPosition(position);
         if (sidesWithOpenEntries.has(sideKey(symbol, side))) continue;
+        if (isAutomaticEntryInProgress({ walletId: wallet.id, symbol })) continue;
         if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
 
         result.changes.unknownPositions.push(symbol);

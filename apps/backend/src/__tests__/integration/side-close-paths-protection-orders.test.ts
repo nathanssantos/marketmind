@@ -29,8 +29,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/user-stream/cancel-exchange-orders', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/user-stream/cancel-exchange-orders')>();
+vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/orders-after-close')>();
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
@@ -39,7 +39,7 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
 }));
 
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { cancelStoredProtectionOrders } from '../../services/user-stream/cancel-exchange-orders';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { handleUntrackedReduceFill } from '../../services/user-stream/handle-untracked-fill';
 import { verifyAlgoFillProcessed } from '../../services/user-stream/position-lifecycle';
 

@@ -17,6 +17,7 @@ import { getWebSocketService } from '../../websocket';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection-orders';
 import { createBinanceFuturesClient, getPosition } from '../../binance-futures-client';
 import { logger } from '../../logger';
+import { reportUnsavedEntry } from '../../trading/automatic-entry-record';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
@@ -249,6 +250,7 @@ export const createAndExecuteTrade = async (
       executionId,
       error: serializeError(dbError),
     });
+    if (isLiveExecution) reportUnsavedEntry(watcher, actualQuantity, dbError);
     throw dbError;
   }
 

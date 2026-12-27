@@ -11,6 +11,7 @@ import { cancelExchangeOrder } from './cancel-exchange-orders';
 import { rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
+import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
 
 const storeEntryFillDetailsFromExchange = async (
   ctx: UserStreamContext,
@@ -90,31 +91,30 @@ export async function handleAlgoOrderUpdate(
   });
 
   if (status === 'REJECTED' || status === 'EXPIRED') {
-    await db
+    const orderId = String(algoId);
+    const [cancelledEntry] = await db
       .update(tradeExecutions)
       .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
       .where(
         and(
           eq(tradeExecutions.walletId, walletId),
           eq(tradeExecutions.status, 'pending'),
-          eq(tradeExecutions.entryOrderId, String(algoId))
+          eq(tradeExecutions.entryOrderId, orderId)
         )
-      );
-    logger.warn({ walletId, symbol, algoId, status }, '[FuturesUserStream] Algo entry order rejected/expired — pending execution cancelled');
-    const wsService = getWebSocketService();
-    if (wsService) {
-      wsService.emitRiskAlert(walletId, {
-        type: 'ORDER_REJECTED',
-        level: 'critical',
-        symbol,
-        message: status === 'REJECTED'
-          ? `Entry order REJECTED by Binance — insufficient margin or invalid price at trigger time. Order for ${symbol} cancelled.`
-          : `Entry order EXPIRED for ${symbol}. Order was not filled within its validity window.`,
-        data: { algoId, orderType, status },
-        timestamp: Date.now(),
-      });
-      wsService.emitPositionUpdate(walletId, { id: String(algoId), status: 'cancelled' });
+      )
+      .returning({ side: tradeExecutions.side });
+    getWebSocketService()?.emitPositionUpdate(walletId, { id: orderId, status: 'cancelled' });
+
+    const executedQuantity = parseFloat(algoData.aq) || 0;
+    if (cancelledEntry) {
+      logger.warn({ walletId, symbol, algoId, status, executedQuantity }, '[FuturesUserStream] Algo entry order rejected/expired — pending execution cancelled');
+      if (executedQuantity === 0) announceEntryNotFilled({ walletId, symbol, side: cancelledEntry.side, orderId, outcome: status });
+      return;
     }
+
+    const holder = await findOpenTradeHoldingOrder({ walletId, symbol, orderId });
+    logger.warn({ walletId, symbol, algoId, status, executionId: holder?.execution.id, field: holder?.field }, '[FuturesUserStream] Algo order rejected/expired');
+    if (holder) announceRefusedLeg({ walletId, ...holder, orderId });
     return;
   }
 
