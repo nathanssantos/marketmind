@@ -72,6 +72,14 @@ class FakeUsdmClient {
     });
   }
 
+  async getFuturesSymbolConfig(): Promise<unknown[]> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/symbolConfig`, []);
+  }
+
+  async getIncomeHistory(): Promise<unknown[]> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/income`, []);
+  }
+
   private host(): string {
     return this.options.testnet ? 'futures-testnet' : 'futures-live';
   }
