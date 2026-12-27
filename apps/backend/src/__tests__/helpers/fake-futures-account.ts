@@ -342,8 +342,8 @@ class FakeFuturesAccountClient {
     return { algoId };
   }
 
-  async getAlgoOrder({ algoId }: { algoId: number }) {
-    const order = state.algoOrdersSubmitted.find((candidate) => candidate.algoId === Number(algoId));
+  async getAlgoOrder({ algoId, clientAlgoId }: { algoId?: number; clientAlgoId?: string }) {
+    const order = state.algoOrdersSubmitted.find((candidate) => candidate.algoId === Number(algoId) || candidate.clientAlgoId === clientAlgoId);
     if (!order) throw { code: -2013, message: 'Order does not exist.' };
     return { ...algoRow(order), ...state.endedAlgoOrders.get(order.algoId) };
   }

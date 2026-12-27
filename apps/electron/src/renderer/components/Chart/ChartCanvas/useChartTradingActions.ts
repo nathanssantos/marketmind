@@ -529,7 +529,7 @@ export const useChartTradingActions = ({
         orderFlashMapRef.current.set(id, performance.now());
       }).catch((error) => {
         clearOptimistic(id, patches);
-        toastError(t('trading.order.entryUpdateFailed'), error instanceof Error ? error.message : undefined);
+        toastError(t('trading.order.entryUpdateFailed'), cancelFailureReason(error, t));
       }).finally(() => {
         orderLoadingMapRef.current.delete(id);
         manager?.markDirty('overlays');

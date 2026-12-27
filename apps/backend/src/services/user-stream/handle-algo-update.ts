@@ -8,6 +8,7 @@ import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
+import { waitForEntryMove } from './entry-move';
 import { rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { handleTriggeredEntry } from './handle-triggered-entry';
 import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
@@ -88,6 +89,7 @@ export async function handleAlgoOrderUpdate(
     action: 'received',
     extra: { symbol, status, orderType, positionSide },
   });
+  await waitForEntryMove({ walletId, symbol, orderId: String(algoId), clientOrderId: algoData.caid });
 
   if (status === 'REJECTED' || status === 'EXPIRED') {
     const orderId = String(algoId);
