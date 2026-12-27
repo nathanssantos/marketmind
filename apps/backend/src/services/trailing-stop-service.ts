@@ -1,5 +1,5 @@
 import { calculateSwingPoints } from '../lib/indicators';
-import type { FibonacciProjectionData, Interval, Kline as KlineType, TrailingStopOptimizationConfig } from '@marketmind/types';
+import type { FibonacciProjectionData, Interval, Kline as KlineType, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
 import { executionTrails, resolveManualTrailingActivation, resolveTrailingActivationMode } from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
@@ -203,19 +203,20 @@ export class TrailingStopService {
   ): Promise<TrailingStopUpdate[]> {
     const updates: TrailingStopUpdate[] = [];
 
-    const executionsByInterval = new Map<string, TradeExecution[]>();
+    const executionsByCandles = new Map<string, { interval: string; marketType: MarketType; executions: TradeExecution[] }>();
 
     for (const execution of executions) {
       const interval = await this.resolveIndicatorInterval(execution);
       if (!interval) continue;
 
-      const existing = executionsByInterval.get(interval) ?? [];
-      existing.push(execution);
-      executionsByInterval.set(interval, existing);
+      const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+      const candlesKey = `${marketType}:${interval}`;
+      const group = executionsByCandles.get(candlesKey) ?? { interval, marketType, executions: [] };
+      group.executions.push(execution);
+      executionsByCandles.set(candlesKey, group);
     }
 
-    for (const [interval, groupExecutions] of executionsByInterval) {
-      const execMarketType = groupExecutions[0]?.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+    for (const { interval, marketType: execMarketType, executions: groupExecutions } of executionsByCandles.values()) {
       const klinesData = await db.query.klines.findMany({
         where: and(
           eq(klines.symbol, symbol),
@@ -276,17 +277,17 @@ export class TrailingStopService {
         };
       }
 
-      const groupWalletId = groupExecutions[0]?.walletId;
-      const symbolOverride = groupWalletId
-        ? await db.query.symbolTrailingStopOverrides.findFirst({
-            where: and(
-              eq(symbolTrailingStopOverrides.walletId, groupWalletId),
-              eq(symbolTrailingStopOverrides.symbol, symbol)
-            ),
-          })
-        : null;
+      const symbolOverrides = await db
+        .select()
+        .from(symbolTrailingStopOverrides)
+        .where(and(
+          inArray(symbolTrailingStopOverrides.walletId, [...new Set(groupExecutions.map(e => e.walletId))]),
+          eq(symbolTrailingStopOverrides.symbol, symbol)
+        ));
+      const symbolOverrideByWallet = new Map(symbolOverrides.map(override => [override.walletId, override]));
 
       for (const execution of groupExecutions) {
+        const symbolOverride = symbolOverrideByWallet.get(execution.walletId);
         const walletConfig = await db.query.autoTradingConfig.findFirst({
           where: eq(autoTradingConfig.walletId, execution.walletId),
         });

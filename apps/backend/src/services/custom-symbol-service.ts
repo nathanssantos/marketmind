@@ -17,6 +17,7 @@ import {
   mapDbComponentToState,
   mapDbSymbolToState,
 } from './custom-symbol-helpers';
+import type { PriceUpdate } from './binance-price-stream';
 import { logger } from './logger';
 import { smartBackfillKlines } from './binance-historical';
 import { getWebSocketService } from './websocket';
@@ -230,20 +231,20 @@ export class CustomSymbolService {
 
     const { binancePriceStreamService } = await import('./binance-price-stream');
 
-    binancePriceStreamService.onPriceUpdate((symbol: string, price: number, timestamp: number) => {
-      this.onComponentPriceUpdate(symbol, price, timestamp);
-    });
+    binancePriceStreamService.onPriceUpdate((update) => this.onComponentPriceUpdate(update));
 
     for (const state of this.definitions.values()) {
       for (const component of state.components) {
-        binancePriceStreamService.subscribeSymbol(component.symbol);
+        binancePriceStreamService.subscribeSymbol(component.symbol, component.marketType);
       }
     }
   }
 
-  private onComponentPriceUpdate(symbol: string, price: number, timestamp: number): void {
+  private onComponentPriceUpdate({ symbol, marketType, price, timestamp }: PriceUpdate): void {
     for (const state of this.definitions.values()) {
-      const component = state.components.find(c => c.symbol.toUpperCase() === symbol.toUpperCase());
+      const component = state.components.find(
+        (c) => c.symbol.toUpperCase() === symbol.toUpperCase() && c.marketType === marketType,
+      );
       if (!component) continue;
 
       component.currentPrice = price;

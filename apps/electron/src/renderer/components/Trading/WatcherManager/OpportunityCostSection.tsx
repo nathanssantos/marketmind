@@ -1,4 +1,5 @@
 import { Flex, HStack, Stack, Text } from '@chakra-ui/react';
+import type { WalletType } from '@marketmind/types';
 import { Badge, Field, FormRow, FormSection, NumberInput, Select, Switch } from '@renderer/components/ui';
 import { useTranslation } from 'react-i18next';
 import { FilterToggle } from './FilterToggle';
@@ -7,6 +8,7 @@ import type { WatcherConfig } from './types';
 export interface OpportunityCostSectionProps {
   config: WatcherConfig | undefined;
   walletId: string;
+  walletType: WalletType | null | undefined;
   onConfigUpdate: (updates: Partial<WatcherConfig>) => void;
   onFilterToggle: (filterKey: string, value: boolean) => void;
   isPending: boolean;
@@ -15,11 +17,13 @@ export interface OpportunityCostSectionProps {
 export const OpportunityCostSection = ({
   config,
   walletId,
+  walletType,
   onConfigUpdate,
   onFilterToggle,
   isPending,
 }: OpportunityCostSectionProps) => {
   const { t } = useTranslation();
+  const isExchangeWallet = walletType === 'live' || walletType === 'testnet';
 
   return (
     <FormSection
@@ -101,8 +105,11 @@ export const OpportunityCostSection = ({
                 options={[
                   { value: 'ALERT_ONLY', label: t('settings.algorithmicAutoTrading.opportunityCost.alertOnly') },
                   { value: 'TIGHTEN_STOP', label: t('settings.algorithmicAutoTrading.opportunityCost.tightenStop') },
-                  { value: 'AUTO_CLOSE', label: t('settings.algorithmicAutoTrading.opportunityCost.autoClose') },
+                  ...(isExchangeWallet
+                    ? []
+                    : [{ value: 'AUTO_CLOSE', label: t('settings.algorithmicAutoTrading.opportunityCost.autoClose') }]),
                 ]}
+                placeholder={t('settings.algorithmicAutoTrading.opportunityCost.chooseAction')}
                 onChange={(v) => {
                   if (!walletId) return;
                   onConfigUpdate({
@@ -110,7 +117,6 @@ export const OpportunityCostSection = ({
                   });
                 }}
                 size="xs"
-                usePortal={false}
               />
             </Field>
 

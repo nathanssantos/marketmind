@@ -26,6 +26,7 @@ import {
 import { trpc } from '../utils/trpc';
 import { usePriceStore } from '../store/priceStore';
 import { usePreferencesStore } from '../store/preferencesStore';
+import { noticeText } from '../utils/noticeText';
 import { toaster } from '../utils/toaster';
 
 /**
@@ -388,10 +389,14 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
 
   useSocketEvent('risk:alert', (alert: RiskAlertPayload) => {
     if (alert.type === RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED) {
+      const { title, message } = noticeText(t, alert.translation, {
+        title: t('trading.order.protectionFailed'),
+        message: alert.message,
+      });
       toaster.create({
         type: 'error',
-        title: t('trading.order.protectionFailed'),
-        description: alert.message,
+        title,
+        description: message,
         meta: { symbol: alert.symbol },
       });
       return;
@@ -467,11 +472,8 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   }, !!walletId);
 
   useSocketEvent('notification', (notification: AppNotificationPayload) => {
-    toaster.create({
-      type: notification.type,
-      title: notification.title,
-      description: notification.message,
-    });
+    const { title, message } = noticeText(t, notification.translation, notification);
+    toaster.create({ type: notification.type, title, description: message });
   }, !!walletId);
 
   // Reconnect-aware refetch: on socket reconnect, force a full trading-query refresh.

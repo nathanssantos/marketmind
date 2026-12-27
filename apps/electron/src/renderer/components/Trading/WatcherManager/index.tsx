@@ -199,7 +199,6 @@ export const WatcherManager = () => {
             ]}
             onChange={(v) => handleTradingModeChange(v as 'auto' | 'semi_assisted')}
             size="xs"
-            usePortal={false}
           />
         </Field>
       </FormSection>
@@ -366,6 +365,7 @@ export const WatcherManager = () => {
       <OpportunityCostSection
         config={config}
         walletId={walletId}
+        walletType={activeWallet?.walletType}
         onConfigUpdate={handleConfigUpdate}
         onFilterToggle={handleFilterToggle}
         isPending={updateConfig.isPending}

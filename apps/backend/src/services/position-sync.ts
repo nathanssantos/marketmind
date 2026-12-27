@@ -9,6 +9,7 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
 import { resolveOrphanedExecutionExit } from './orphaned-execution-exit';
+import { PendingEntryWaits } from './position-sync-pending-entries';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { emitPositionClosedEvents } from './wallet-broadcast';
@@ -77,6 +78,7 @@ export const refreshStoredLiquidationPrice = async (
 export class PositionSyncService {
   private isRunning = false;
   private syncInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly pendingEntryWaits = new PendingEntryWaits();
 
   async start(): Promise<void> {
     if (this.isRunning) return;
@@ -193,6 +195,7 @@ export class PositionSyncService {
 
   async syncWallet(wallet: Wallet): Promise<SyncResult> {
     const result = createEmptySyncResult(wallet.id);
+    const sync = this.pendingEntryWaits.startSync(wallet.id);
 
     try {
       const client = createBinanceFuturesClient(wallet);
@@ -220,8 +223,6 @@ export class PositionSyncService {
         const exchangePosition = exchangePositionsBySymbol.get(dbPosition.symbol);
 
         if (!exchangePosition) {
-          result.changes.orphanedPositions.push(dbPosition.id);
-
           let pnl = 0;
           let pnlPercent = 0;
           let exitPrice = 0;
@@ -252,11 +253,6 @@ export class PositionSyncService {
                 '[PositionSync] Could not derive exit price from Binance trades — leaving exec SYNC_INCOMPLETE (run reconcile script to backfill)',
               );
             }
-
-            if (exitPrice > 0) {
-              const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
-              result.changes.balanceUpdated ||= walletSnapshot !== null;
-            }
           } catch (error) {
             logger.warn(
               { walletId: wallet.id, symbol: dbPosition.symbol, error: serializeError(error) },
@@ -285,19 +281,7 @@ export class PositionSyncService {
             }
           }
 
-          result.detailedOrphaned?.push({
-            walletId: wallet.id,
-            executionId: dbPosition.id,
-            symbol: dbPosition.symbol,
-            side: dbPosition.side,
-            entryPrice,
-            exitPrice,
-            quantity,
-            pnl,
-            pnlPercent,
-          });
-
-          await db
+          const [closedNow] = await db
             .update(tradeExecutions)
             .set({
               status: 'closed',
@@ -320,7 +304,34 @@ export class PositionSyncService {
               closedAt: new Date(),
               updatedAt: new Date(),
             })
-            .where(eq(tradeExecutions.id, dbPosition.id));
+            .where(and(eq(tradeExecutions.id, dbPosition.id), eq(tradeExecutions.status, 'open')))
+            .returning({ id: tradeExecutions.id });
+
+          if (!closedNow) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Orphaned execution was closed by another path meanwhile — left as it is',
+            );
+            continue;
+          }
+
+          result.changes.orphanedPositions.push(dbPosition.id);
+          result.detailedOrphaned?.push({
+            walletId: wallet.id,
+            executionId: dbPosition.id,
+            symbol: dbPosition.symbol,
+            side: dbPosition.side,
+            entryPrice,
+            exitPrice,
+            quantity,
+            pnl,
+            pnlPercent,
+          });
+
+          if (exitPrice > 0) {
+            const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
+            result.changes.balanceUpdated ||= walletSnapshot !== null;
+          }
 
           // Emit the FULL close trio (order:update + position:closed)
           // — not just position:update with status='closed'. The
@@ -428,10 +439,15 @@ export class PositionSyncService {
         }
       }
 
+      const cycle = this.pendingEntryWaits.numberCycle(sync);
+
       for (const [symbol, position] of exchangePositionsBySymbol) {
+        const positionAmt = parseFloat(String(position.positionAmt));
+        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
+        if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
+
         result.changes.unknownPositions.push(symbol);
 
-        const positionAmt = parseFloat(String(position.positionAmt));
         const entryPrice = parseFloat(String(position.entryPrice));
         const notionalValue = Math.abs(positionAmt * entryPrice);
 
@@ -444,8 +460,6 @@ export class PositionSyncService {
           leverage: position.leverage || 1,
           marginType: position.marginType || 'ISOLATED',
         });
-
-        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
 
         // Race guard: dbOpenPositions was read at the start of this
         // sync. If user-stream's handleManualOrderFill committed an
@@ -540,6 +554,8 @@ export class PositionSyncService {
         { walletId: wallet.id, walletName: wallet.name, error: errorMsg },
         '[PositionSync] Failed to sync wallet positions'
       );
+    } finally {
+      this.pendingEntryWaits.endSync(sync);
     }
 
     return result;
