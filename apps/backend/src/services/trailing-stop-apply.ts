@@ -34,6 +34,8 @@ export const applyStopLossUpdate = async (
           marketType: 'FUTURES',
           currentAlgoId: execution.stopLossAlgoId,
           currentOrderId: execution.stopLossOrderId,
+          currentTriggerPrice: execution.stopLoss,
+          executionId: execution.id,
         });
         logger.info({ algoId: replacementOrder.algoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
       }

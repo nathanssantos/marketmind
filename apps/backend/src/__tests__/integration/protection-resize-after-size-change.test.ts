@@ -368,6 +368,20 @@ describe('resizing the stop and the target after the position size changes', () 
       expect(parseFloat(stored.takeProfit ?? '0')).toBe(parseFloat(ADD_TARGET_AS_SENT));
     });
 
+    it('announces the old order of each leg that cannot be cancelled', async () => {
+      const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+      const emitNotification = vi.fn();
+      socket.service = { emitNotification };
+      exchange.rejectCancels(new Error('Network timeout'));
+
+      await executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL);
+
+      expect(emitNotification.mock.calls.map(([walletId, { message }]) => [walletId, message])).toEqual([
+        [position.wallet.id, expect.stringContaining(`the new stop loss is in place, but the old order at ${STOP} (id ${position.linkedStop?.algoId})`)],
+        [position.wallet.id, expect.stringContaining(`the new take profit is in place, but the old order at ${TARGET} (id ${position.linkedTarget?.algoId})`)],
+      ]);
+    });
+
     it('announces the refusal of the exchange and keeps the order and the price of the row', async () => {
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       const ctx = userStreamContextFor(position.wallet);

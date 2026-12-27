@@ -23,6 +23,8 @@ export interface FakeFuturesExchange {
   rejectNewOrders: (error: Error, onlyOfType?: AlgoOrderType) => void;
   acceptNewOrders: () => void;
   rejectCancels: (error: Error) => void;
+  acceptCancels: () => void;
+  cancelRequests: () => number;
   reset: () => void;
 }
 
@@ -35,6 +37,7 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
   let acceptedSubmissions: FuturesAlgoOrder[] = [];
   let newOrderRejection: { error: Error; onlyOfType?: AlgoOrderType } | null = null;
   let cancelRejection: Error | null = null;
+  let cancelRequests = 0;
 
   const placeAlgoOrder = (params: FuturesAlgoOrderParams): FuturesAlgoOrder => {
     const order: FuturesAlgoOrder = {
@@ -80,6 +83,7 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
       return order;
     },
     cancelAlgoOrder: async (algoId) => {
+      cancelRequests += 1;
       if (cancelRejection) {
         recordRequest();
         throw cancelRejection;
@@ -89,6 +93,7 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
     },
     getOpenAlgoOrders: async (symbol) => openOrders.filter((order) => !symbol || order.symbol === symbol),
     cancelOrder: async (_symbol, orderId) => {
+      cancelRequests += 1;
       if (cancelRejection) throw cancelRejection;
       openRegularOrderIds = openRegularOrderIds.filter((openOrderId) => openOrderId !== orderId);
     },
@@ -116,6 +121,10 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
     rejectCancels: (error) => {
       cancelRejection = error;
     },
+    acceptCancels: () => {
+      cancelRejection = null;
+    },
+    cancelRequests: () => cancelRequests,
     reset: () => {
       openOrders = [];
       openRegularOrderIds = [];
@@ -123,6 +132,7 @@ export const createFakeFuturesExchange = (): FakeFuturesExchange => {
       acceptedSubmissions = [];
       newOrderRejection = null;
       cancelRejection = null;
+      cancelRequests = 0;
     },
   };
 };

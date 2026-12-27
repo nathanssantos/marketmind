@@ -1,4 +1,4 @@
-import type { RiskAlertPayload } from '@marketmind/types';
+import type { AppNotificationPayload, RiskAlertPayload } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
@@ -17,6 +17,7 @@ const QUANTITY = '0.01';
 const ENTRY_PRICE = 100;
 const TICK_SIZE = 0.01;
 const BARS_IN_TRADE = 25;
+const EXCHANGE_UNREACHABLE = 'Network timeout';
 const EXCHANGE_REFUSAL = 'Order would immediately trigger.';
 
 const LONG = {
@@ -63,6 +64,7 @@ type WalletKind = keyof typeof WALLET_OPTIONS_BY_KIND;
 
 const exchange = createFakeFuturesExchange();
 const riskAlerts = vi.hoisted(() => [] as Array<{ walletId: string; alert: RiskAlertPayload }>);
+const notifications = vi.hoisted(() => [] as Array<{ walletId: string; notification: AppNotificationPayload }>);
 const market = vi.hoisted(() => ({ price: 0 }));
 
 vi.mock('../../exchange', async (importOriginal) => ({
@@ -85,6 +87,9 @@ vi.mock('../../services/websocket', async (importOriginal) => ({
   getWebSocketService: () => ({
     emitRiskAlert: (walletId: string, alert: RiskAlertPayload) => {
       riskAlerts.push({ walletId, alert });
+    },
+    emitNotification: (walletId: string, notification: AppNotificationPayload) => {
+      notifications.push({ walletId, notification });
     },
     emitPositionUpdate: () => undefined,
   }),
@@ -185,6 +190,7 @@ describe('stop tightening against the stop that lives on the exchange', () => {
     await cleanupTables();
     exchange.reset();
     riskAlerts.length = 0;
+    notifications.length = 0;
     vi.spyOn(priceCache, 'fetchPrice').mockImplementation(() => Promise.resolve(market.price));
     warn = vi.spyOn(logger, 'warn');
     tightening = new OpportunityCostManagerService();
@@ -259,6 +265,21 @@ describe('stop tightening against the stop that lives on the exchange', () => {
       expect(stopOrderCountAfterEachRequest()).toEqual([]);
       expect(stopsOnExchange()).toMatchObject([{ algoId: stopOnExchange?.algoId, triggerPrice: STOP_ALREADY_TIGHTER }]);
       expect(await readExecution(executionId)).toEqual(before);
+    });
+  });
+
+  describe('when the old stop cannot be cancelled', () => {
+    it('stores the tightened stop and announces the old order with its price', async () => {
+      const { executionId, walletId, stopOnExchange } = await openPosition({ walletKind: 'live' });
+      exchange.rejectCancels(new Error(EXCHANGE_UNREACHABLE));
+
+      await tightening.checkAllPositions();
+
+      expect(stopsOnExchange().map((stop) => stop.triggerPrice)).toEqual([LONG.stop, LONG.tightenedStop]);
+      expect(Number((await readExecution(executionId)).stopLoss)).toBe(LONG.tightenedStop);
+      expect(notifications.map(({ walletId: receiver, notification }) => [receiver, notification.translation])).toEqual([
+        [walletId, { key: 'oldStopStillOpen', params: { symbol: SYMBOL, orderId: stopOnExchange?.algoId, price: String(LONG.stop) } }],
+      ]);
     });
   });
 

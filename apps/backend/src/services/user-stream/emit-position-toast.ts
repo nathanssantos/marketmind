@@ -240,3 +240,50 @@ export function buildLeftoverNotClosedNotification({ symbol, quantity, reason }:
     translation: { key: 'leftoverNotClosed', params: { symbol, quantity, reason } },
   };
 }
+
+export interface OldProtectionOrderNotice {
+  symbol: string;
+  leg: ProtectionLeg;
+  orderId: string;
+  triggerPrice?: string | null;
+  attempts: number;
+}
+
+const OLD_ORDER_STILL_OPEN_TITLES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'Old stop loss still on the exchange',
+  TAKE_PROFIT: 'Old take profit still on the exchange',
+};
+
+const describeOrder = ({ orderId, triggerPrice }: OldProtectionOrderNotice): string =>
+  triggerPrice ? `order at ${formatStoredNumber(triggerPrice)} (id ${orderId})` : `order (id ${orderId})`;
+
+const oldOrderParams = ({ symbol, orderId, triggerPrice }: OldProtectionOrderNotice) =>
+  triggerPrice ? { symbol, orderId, price: formatStoredNumber(triggerPrice) } : null;
+
+const translateOldOrderStillOpen = (notice: OldProtectionOrderNotice): { translation?: NoticeTranslation } => {
+  const params = oldOrderParams(notice);
+  return params ? { translation: { key: notice.leg === 'STOP_LOSS' ? 'oldStopStillOpen' : 'oldTargetStillOpen', params } } : {};
+};
+
+const translateOldOrderNotCancelled = (notice: OldProtectionOrderNotice & { reason: string }): { translation?: NoticeTranslation } => {
+  const params = oldOrderParams(notice);
+  return params ? { translation: { key: notice.leg === 'STOP_LOSS' ? 'oldStopNotCancelled' : 'oldTargetNotCancelled', params: { ...params, reason: notice.reason } } } : {};
+};
+
+export function buildOldProtectionOrderStillOpenToast(notice: OldProtectionOrderNotice): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: OLD_ORDER_STILL_OPEN_TITLES[notice.leg],
+    message: `${notice.symbol}: the new ${PROTECTION_LEG_NAMES[notice.leg]} is in place, but the old ${describeOrder(notice)} could not be cancelled. The app will try again ${notice.attempts} times over the next few minutes.`,
+    ...translateOldOrderStillOpen(notice),
+  };
+}
+
+export function buildOldProtectionOrderNotCancelledToast(notice: OldProtectionOrderNotice & { reason: string }): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: OLD_ORDER_STILL_OPEN_TITLES[notice.leg],
+    message: `${notice.symbol}: the old ${PROTECTION_LEG_NAMES[notice.leg]} ${describeOrder(notice)} is still on the exchange after ${notice.attempts} more attempts. Cancel it on Binance. Reason: ${notice.reason}`,
+    ...translateOldOrderNotCancelled(notice),
+  };
+}
