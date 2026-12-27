@@ -89,11 +89,13 @@ export async function updateProtectionOrderId(
 
   if (field === 'stopLoss') {
     updates.stopLossAlgoId = newAlgoId;
+    updates.stopLossIsAlgo = newAlgoId !== null;
     if (newTriggerPrice !== undefined) {
       updates.stopLoss = newTriggerPrice.toString();
     }
   } else {
     updates.takeProfitAlgoId = newAlgoId;
+    updates.takeProfitIsAlgo = newAlgoId !== null;
     if (newTriggerPrice !== undefined) {
       updates.takeProfit = newTriggerPrice.toString();
     }
