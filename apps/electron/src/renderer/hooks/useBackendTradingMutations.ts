@@ -291,9 +291,15 @@ export const useBackendTradingMutations = () => {
           // still-listed cancelled orderId from Binance.
           blockOrderId(oid);
           setTimeout(() => unblockOrderId(oid), 30_000);
-          break;
+          return { blockedOrderId: oid };
         }
       }
+      return { blockedOrderId: null };
+    },
+    onError: (_error, _input, hidden) => {
+      if (hidden?.blockedOrderId) unblockOrderId(hidden.blockedOrderId);
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
     },
     onSuccess: (data) => {
       // Belt-and-suspenders: the cancel ack from Binance might bring a
