@@ -15,7 +15,12 @@ vi.mock('../../../auto-trading', () => ({
   },
 }));
 
-vi.mock('../../../../exchange', () => ({ getFuturesClient: () => ({ getOrderEntryFee: mocks.getOrderEntryFee }) }));
+vi.mock('../../../../exchange', () => ({ getFuturesClient: () => ({ getOrderEntryFee: mocks.getOrderEntryFee, getPosition: async () => null }) }));
+
+vi.mock('../../../trading/automatic-entry-record', () => ({
+  openTradesAddUpToPosition: async () => true,
+  sendAutomaticEntry: ({ send }: { send: () => Promise<unknown> }) => send(),
+}));
 
 vi.mock('../protection-order-handler', () => ({
   protectionOrderHandler: {

@@ -38,6 +38,17 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
+const sent = {
+  emitOrderUpdate: vi.fn(),
+  emitPositionUpdate: vi.fn(),
+  emitPositionClosed: vi.fn(),
+  emitRiskAlert: vi.fn(),
+  emitNotification: vi.fn(),
+  emitTradeNotification: vi.fn(),
+};
+
+vi.mock('../../services/websocket', () => ({ getWebSocketService: () => sent }));
+
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -87,6 +98,11 @@ describe('the fee of an exit fill paid in BNB', () => {
     }
   };
 
+  const expectOneCloseAnnounced = (pnl: number): void => {
+    expect(sent.emitPositionClosed.mock.calls).toEqual([[walletId, expect.objectContaining({ pnl: expect.closeTo(pnl, CENTS) })]]);
+    expect(sent.emitOrderUpdate).toHaveBeenCalledTimes(1);
+  };
+
   const holdThePriceOfBnb = (): { asked: Promise<void>; release: () => void } => {
     let release: () => void = () => undefined;
     const released = new Promise<void>((resolve) => {
@@ -115,6 +131,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     exchange.reset();
     api.reset();
     forgetCommissionPrices();
+    for (const emit of Object.values(sent)) emit.mockClear();
     readCandles.mockReset();
     readCandles.mockImplementation(async ({ startTime }) => candleOf(startTime));
     Object.assign(api.apiClient, { getKlines: readCandles });
@@ -150,6 +167,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     await reportExit('1', '0');
 
     await expectAmounts({ entryFee: 0, exitFee: 0, fees: 0, pnl: GROSS_PROFIT });
+    expectOneCloseAnnounced(GROSS_PROFIT);
     expect(await readTrade()).toMatchObject({ status: 'closed', commissionAsset: 'USDT' });
   });
 
@@ -187,6 +205,53 @@ describe('the fee of an exit fill paid in BNB', () => {
     await exit;
 
     expect((await readTrade()).status).toBe('closed');
+  });
+
+  it('closes the trade, with no stop left to resize, before the price is read, and books the fees after it', async () => {
+    await openEntry({ partialClosePnl: '2' });
+    const price = holdThePriceOfBnb();
+
+    const exit = reportExit('1', '0');
+    await price.asked;
+    expect(await readTrade()).toMatchObject({ status: 'closed', stopLossAlgoId: null, exitReason: 'TAKE_PROFIT', commissionAsset: 'BNB' });
+    await expectAmounts({ entryFee: ENTRY_FEE_IN_BNB, exitFee: 0, pnl: GROSS_PROFIT + 2 });
+    expect(sent.emitPositionClosed).not.toHaveBeenCalled();
+    price.release();
+    await exit;
+
+    await expectAmounts({ entryFee: ENTRY_FEE, exitFee: EXIT_FEE, fees: ENTRY_FEE + EXIT_FEE, pnl: GROSS_PROFIT + 2 - ENTRY_FEE - EXIT_FEE });
+    expect((await readTrade()).commissionAsset).toBe('USDT');
+    expectOneCloseAnnounced(GROSS_PROFIT + 2 - ENTRY_FEE - EXIT_FEE);
+  });
+
+  it('closes every entry of the order before the first price is read', async () => {
+    await openEntry();
+    await openEntry();
+    const price = holdThePriceOfBnb();
+
+    const exit = reportExit('2', '0');
+    await price.asked;
+    expect((await readTrades()).map(({ status }) => status)).toEqual(['closed', 'closed']);
+    price.release();
+    await exit;
+
+    const trades = await readTrades();
+    expect(trades.reduce((sum, { exitFee }) => sum + parseFloat(exitFee ?? '0'), 0)).toBeCloseTo(EXIT_FEE, CENTS);
+    expect(sent.emitPositionClosed).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the fees another path wrote while the price was read, and announces the profit stored', async () => {
+    const entry = await openEntry();
+    const price = holdThePriceOfBnb();
+    const exit = reportExit('1', '0');
+    await price.asked;
+    await getTestDatabase().update(tradeExecutions).set({ entryFee: '0.11', exitFee: '0.22', fees: '0.33', pnl: '9.67', commissionAsset: 'USDT' }).where(eq(tradeExecutions.id, entry.id));
+
+    price.release();
+    await exit;
+
+    await expectAmounts({ entryFee: 0.11, exitFee: 0.22, fees: 0.33, pnl: 9.67 });
+    expectOneCloseAnnounced(9.67);
   });
 
   it('adds the result of a reduction to a trade that closed while the price was read', async () => {
