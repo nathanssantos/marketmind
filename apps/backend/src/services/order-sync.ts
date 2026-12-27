@@ -27,6 +27,7 @@ import {
 import { openPendingEntryOfFilledOrder } from './order-sync-missed-entry-fills';
 import { readSettledOrdersOfPendingEntries } from './order-sync-settled-entry-orders';
 import { cancelProtectionOrder } from './protection-orders';
+import { isFuturesClientOrderIdIssuedByTheApp } from './trading/submit-outcome-recovery';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
 import { type FixedOrder, type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
@@ -229,7 +230,7 @@ export class OrderSyncService {
             hasPositionOnExchange,
           });
 
-          const shouldCancel = effectiveAutoCancelOrphans && !hasPositionOnExchange;
+          const shouldCancel = effectiveAutoCancelOrphans && !hasPositionOnExchange && isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId);
 
           if (shouldCancel) {
             try {

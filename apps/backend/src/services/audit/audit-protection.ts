@@ -4,6 +4,7 @@ import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { logger } from '../logger';
 import { collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
+import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { AuditContext } from './audit-types';
 import { findProtectionOrders } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
@@ -143,6 +144,12 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
     for (const algoOrder of openAlgoOrders) {
       if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders)) continue;
       if (!openSymbols.has(algoOrder.symbol)) continue;
+
+      if (!isFuturesClientOrderIdIssuedByTheApp(algoOrder.clientAlgoId)) {
+        summary.warnings.push(`Orphan algo ${algoOrder.algoId} for ${algoOrder.symbol} was not placed by the app and was left on the exchange`);
+        logger.warn({ walletId: wallet.id, algoId: algoOrder.algoId, symbol: algoOrder.symbol }, '[startup-audit] Orphan algo order not placed by the app left on the exchange');
+        continue;
+      }
 
       logger.info(
         { walletId: wallet.id, symbol: algoOrder.symbol, algoId: algoOrder.algoId, type: algoOrder.type, triggerPrice: algoOrder.triggerPrice },
