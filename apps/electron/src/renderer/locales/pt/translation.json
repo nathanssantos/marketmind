@@ -1308,6 +1308,7 @@
       "totalPnL": "L&P Total",
       "viewPerformance": "Ver Desempenho",
       "backfillHistory": "Recarregar histórico",
+      "auditFailed": "Falha na auditoria — veja os logs",
       "delete": "Excluir Carteira",
       "performanceTitle": "Desempenho - {{name}}",
       "currentBalance": "Saldo Atual",
@@ -1346,7 +1347,10 @@
       "realCreationUnavailable": "Criação de carteira real indisponível",
       "createFailed": "Falha ao criar carteira",
       "deleteRefusedTitle": "Carteira não excluída",
-      "deleteRefusedDescription": "Ela tem posições abertas ou ordens pendentes. Feche as posições e cancele as ordens primeiro."
+      "deleteRefusedDescription": "Ela tem posições abertas ou ordens pendentes. Feche as posições e cancele as ordens primeiro.",
+      "deleteFailed": "Falha ao excluir carteira",
+      "syncFailed": "Falha ao sincronizar saldo",
+      "backfillFailed": "Falha ao recarregar histórico"
     },
     "ticket": {
       "title": "Ordem",

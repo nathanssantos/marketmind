@@ -1221,7 +1221,10 @@
       "realCreationUnavailable": "Real wallet creation is not available",
       "createFailed": "Failed to create wallet",
       "deleteRefusedTitle": "Wallet not deleted",
-      "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first."
+      "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first.",
+      "deleteFailed": "Failed to delete wallet",
+      "syncFailed": "Failed to sync balance",
+      "backfillFailed": "Failed to backfill history"
     },
     "ticket": {
       "title": "Ticket",

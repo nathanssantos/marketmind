@@ -19,6 +19,8 @@ type WalletType = 'paper' | 'testnet' | 'live' | null;
 
 const WALLET_STILL_TRADING_CODE = 'PRECONDITION_FAILED';
 
+const reasonOf = (error: unknown): string | undefined => (error instanceof Error ? error.message : undefined);
+
 interface ExtendedWallet extends Wallet {
   walletType: WalletType;
 }
@@ -118,11 +120,11 @@ export const WalletManager = () => {
     try {
       await deleteWallet(walletPendingDeletion.id);
     } catch (error) {
-      if (trpcErrorCodeOf(error) !== WALLET_STILL_TRADING_CODE) throw error;
+      const wasRefused = trpcErrorCodeOf(error) === WALLET_STILL_TRADING_CODE;
       toaster.create({
         type: 'error',
-        title: t('trading.wallets.deleteRefusedTitle'),
-        description: t('trading.wallets.deleteRefusedDescription'),
+        title: wasRefused ? t('trading.wallets.deleteRefusedTitle') : t('trading.wallets.deleteFailed'),
+        description: wasRefused ? t('trading.wallets.deleteRefusedDescription') : reasonOf(error),
       });
     } finally {
       isDeletionInFlight.current = false;
@@ -137,6 +139,8 @@ export const WalletManager = () => {
         syncBalance(id),
         syncTransfers(id),
       ]);
+    } catch (error) {
+      toaster.create({ type: 'error', title: t('trading.wallets.syncFailed'), description: reasonOf(error) });
     } finally {
       setSyncingWalletId(null);
     }
@@ -147,6 +151,8 @@ export const WalletManager = () => {
     try {
       await fullResyncIncome(id);
       await syncBalance(id);
+    } catch (error) {
+      toaster.create({ type: 'error', title: t('trading.wallets.backfillFailed'), description: reasonOf(error) });
     } finally {
       setSyncingWalletId(null);
     }
@@ -163,8 +169,8 @@ export const WalletManager = () => {
           })
         : t('trading.wallets.auditFailed');
       toaster.create({ type: result.success ? 'success' : 'error', title: summary });
-    } catch {
-      toaster.create({ type: 'error', title: t('trading.wallets.auditFailed') });
+    } catch (error) {
+      toaster.create({ type: 'error', title: t('trading.wallets.auditFailed'), description: reasonOf(error) });
     } finally {
       setSyncingWalletId(null);
     }

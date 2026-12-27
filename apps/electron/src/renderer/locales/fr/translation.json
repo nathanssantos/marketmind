@@ -1323,6 +1323,7 @@
       "totalPnL": "P&L Total",
       "viewPerformance": "Voir les Performances",
       "backfillHistory": "Recharger l'historique",
+      "auditFailed": "Échec de l'audit — consultez les journaux",
       "delete": "Supprimer le Portefeuille",
       "performanceTitle": "Performances - {{name}}",
       "currentBalance": "Solde Actuel",
@@ -1363,7 +1364,10 @@
       "realCreationUnavailable": "Création de portefeuille réel indisponible",
       "createFailed": "Échec de la création du portefeuille",
       "deleteRefusedTitle": "Portefeuille non supprimé",
-      "deleteRefusedDescription": "Il a des positions ouvertes ou des ordres en attente. Fermez les positions et annulez les ordres d'abord."
+      "deleteRefusedDescription": "Il a des positions ouvertes ou des ordres en attente. Fermez les positions et annulez les ordres d'abord.",
+      "deleteFailed": "Échec de la suppression du portefeuille",
+      "syncFailed": "Échec de la synchronisation du solde",
+      "backfillFailed": "Échec du rechargement de l'historique"
     },
     "ticket": {
       "title": "Ordre",
