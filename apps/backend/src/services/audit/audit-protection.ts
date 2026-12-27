@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
-import { autoTradingConfig, tradeExecutions } from '../../db/schema';
+import { autoTradingConfig, orders, tradeExecutions } from '../../db/schema';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { logger } from '../logger';
-import { collectPendingEntryOrderIds } from '../order-sync-matching';
+import { collectPendingEntryOrderIds, collectTicketOrderIds, isAppOwnAlgoOrder, OPEN_ORDER_ROW_STATUS } from '../order-sync-matching';
 import type { AuditContext } from './audit-types';
 import { findProtectionOrders } from './audit-types';
 
@@ -81,7 +81,14 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       )
     );
   const pendingEntryOrderIds = collectPendingEntryOrderIds(pendingEntries);
-  const algoOrdersExcludingPendingEntries = openAlgoOrders.filter((order) => !pendingEntryOrderIds.has(order.algoId));
+  const walletOpenOrderRows = await db
+    .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
+    .from(orders)
+    .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS)));
+  const ticketOrderIds = collectTicketOrderIds(walletOpenOrderRows);
+  const algoOrdersOpenToLinking = openAlgoOrders.filter(
+    (order) => !pendingEntryOrderIds.has(order.algoId) && !ticketOrderIds.has(order.algoId)
+  );
 
   const executionsWithNoProtection = dbOpenExecutions.filter(
     (e) =>
@@ -92,7 +99,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
   );
 
   for (const dbExec of executionsWithNoProtection) {
-    const { slAlgoId, tpAlgoId } = findProtectionOrders(dbExec.symbol, algoOrdersExcludingPendingEntries);
+    const { slAlgoId, tpAlgoId } = findProtectionOrders(dbExec.symbol, algoOrdersOpenToLinking);
     const slToLink = slAlgoId && openAlgoOrderIds.has(slAlgoId) && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
     const tpToLink = tpAlgoId && openAlgoOrderIds.has(tpAlgoId) && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
 
@@ -129,9 +136,15 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
 
   if (walletConfig?.autoCancelOrphans) {
     const openSymbols = new Set(dbOpenExecutions.map((e) => e.symbol));
+    const appOwnAlgoOrders = {
+      protectionAlgoOrderIds: linkedAlgoIds,
+      pendingEntryOrderIds,
+      ticketOrderIds,
+      symbolsWithPosition: openSymbols,
+    };
 
-    for (const algoOrder of algoOrdersExcludingPendingEntries) {
-      if (linkedAlgoIds.has(algoOrder.algoId)) continue;
+    for (const algoOrder of openAlgoOrders) {
+      if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders)) continue;
       if (!openSymbols.has(algoOrder.symbol)) continue;
 
       logger.info(
