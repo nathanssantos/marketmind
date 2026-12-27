@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { orders, tradeExecutions, type TradeExecution } from '../db/schema';
 import { logger, serializeError } from './logger';
-import { isFillLeftToTheStream } from './order-sync-stream-grace';
+import { isChangeLeftToTheStream } from './order-sync-stream-grace';
 
 export type EntryOpening = 'OPENED' | 'NOTHING_TO_OPEN' | 'LEFT_PENDING';
 
@@ -112,7 +112,7 @@ export const openPendingEntryOfFilledOrder = async (filledOrder: FilledEntryOrde
     });
     if (quantityToOpen === 0) return 'NOTHING_TO_OPEN';
 
-    if (isFillLeftToTheStream(lastChangedAt)) return 'LEFT_PENDING';
+    if (isChangeLeftToTheStream(lastChangedAt)) return 'LEFT_PENDING';
 
     const quantityOnOpenRows = await readQuantityOnOpenRows({ walletId, symbol, side: pendingExecution.side });
     const quantityOnExchange = pendingExecution.side === 'LONG' ? exchangePositionAmount : -exchangePositionAmount;
