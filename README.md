@@ -28,7 +28,7 @@ Visit the **[landing page](https://marketmind-app.vercel.app)** for a full overv
 
 Your data lives in the app's user-data folder (macOS: `~/Library/Application Support/MarketMind/data`, Windows: `%APPDATA%\MarketMind\data`): the PostgreSQL cluster, logs and `strategies/user`, where you can drop your own `.pine` files. **Settings → About → Your data** opens it. Back it up with the app closed. Updates are installed by the app itself from GitHub releases.
 
-Live order execution stays off until `ENABLE_LIVE_TRADING=true` is set for the backend; the embedded backend runs with the defaults, so it trades paper wallets only. Email features (verification, 2FA, password reset) need a `RESEND_API_KEY` and are off in the embedded build.
+The wallet type decides where orders go. A paper wallet simulates them. A testnet wallet sends them to Binance Testnet, and a live wallet sends **real orders with real money** to your Binance account. There is no other switch. Email features (verification, 2FA, password reset) need a `RESEND_API_KEY` and are off in the embedded build.
 
 ### Key Features
 
@@ -90,23 +90,23 @@ Full reference: [`docs/MCP_SERVERS.md`](docs/MCP_SERVERS.md) · agent recipes: [
 
 ### Frontend
 - **TypeScript** - End-to-end typing
-- **Electron 39** - Cross-platform desktop framework
+- **Electron 44** - Cross-platform desktop framework
 - **React 19** - User interface
 - **Chakra UI v3** - Components and design system
 - **Canvas API** - High-performance chart rendering
-- **Vite 7** - Optimized build tool
+- **Vite 8** - Optimized build tool
 
 ### Backend
-- **Fastify 5.6.2** - High-performance HTTP server
-- **tRPC 11.7.2** - Type-safe RPC framework
-- **Drizzle ORM 0.44.7** - TypeScript SQL ORM
+- **Fastify 5.12.5** - High-performance HTTP server
+- **tRPC 11.19.0** - Type-safe RPC framework
+- **Drizzle ORM 0.45.3** - TypeScript SQL ORM
 - **PostgreSQL 17** - Relational database
 - **TimescaleDB 2.23.1** - Time-series extension
-- **Binance SDK 3.1.5** - Trading integration
+- **Binance SDK 3.6.5** - Trading integration
 
 ### Architecture
 - **Monorepo** - pnpm workspaces
-- **Shared Packages** - 6 packages (@marketmind/types, chart-studies, fibonacci, logger, trading-core, risk, utils)
+- **Shared Packages** - 9 packages (@marketmind/types, chart-studies, fibonacci, logger, trading-core, risk, utils, tokens, ui)
 - **Exchange Abstraction** - Binance (crypto)
 - **Real-time API** - Backend server with tRPC endpoints
 - **Session Auth** - Secure cookie-based authentication

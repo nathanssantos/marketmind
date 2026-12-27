@@ -4,6 +4,7 @@ import { type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
+import { feeInQuoteAsset } from '../../commission-in-quote-asset';
 import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
 import { protectionOrderHandler } from './protection-order-handler';
@@ -24,6 +25,31 @@ export interface LiveOrderResult {
   orderListId: string | null;
 }
 
+interface EntryFill {
+  entryPrice: number | null;
+  entryFee: number | null;
+}
+
+const readEntryFill = async ({ wallet, symbol, entryOrderId }: {
+  wallet: Wallet;
+  symbol: string;
+  entryOrderId: string;
+}): Promise<EntryFill | null> => {
+  try {
+    const fill = await getFuturesClient(wallet).getOrderEntryFee(symbol, entryOrderId);
+    if (!fill) return null;
+
+    log('> Entry fee captured from Binance', { entryOrderId, entryFee: fill.entryFee, commissionAsset: fill.commissionAsset, avgPrice: fill.avgPrice });
+    return {
+      entryPrice: fill.avgPrice > 0 ? fill.avgPrice : null,
+      entryFee: feeInQuoteAsset(symbol, { amount: fill.entryFee, asset: fill.commissionAsset }) || null,
+    };
+  } catch (feeError) {
+    log('! Failed to fetch entry fee, will be captured on close', { entryOrderId, error: serializeError(feeError) });
+    return null;
+  }
+};
+
 export const executeLiveOrder = async (
   watcher: ActiveWatcher,
   setup: TradingSetup,
@@ -39,7 +65,7 @@ export const executeLiveOrder = async (
   let entryOrderId: string;
   let actualEntryPrice: number;
   let actualQuantity: number;
-  let actualEntryFee: number | null = null;
+  let actualEntryFee: number | null;
   let stopLossOrderId: string | null = null;
   let takeProfitOrderId: string | null = null;
   let stopLossAlgoId: string | null = null;
@@ -181,28 +207,9 @@ export const executeLiveOrder = async (
       return null;
     }
 
-    if (orderFilled && entryOrderId && watcher.marketType === 'FUTURES') {
-      try {
-        const client = getFuturesClient(wallet);
-        const feeResult = await client.getOrderEntryFee(watcher.symbol, entryOrderId);
-        if (feeResult) {
-          actualEntryFee = feeResult.entryFee;
-          if (feeResult.avgPrice > 0) {
-            actualEntryPrice = feeResult.avgPrice;
-          }
-          log('> Entry fee captured from Binance', {
-            entryOrderId,
-            entryFee: actualEntryFee,
-            avgPrice: feeResult.avgPrice,
-          });
-        }
-      } catch (feeError) {
-        log('! Failed to fetch entry fee, will be captured on close', {
-          entryOrderId,
-          error: serializeError(feeError),
-        });
-      }
-    }
+    const entryFillReading = orderFilled && entryOrderId && watcher.marketType === 'FUTURES'
+      ? readEntryFill({ wallet, symbol: watcher.symbol, entryOrderId })
+      : Promise.resolve(null);
 
     if (orderFilled && setup.stopLoss && effectiveTakeProfit) {
       const protectionResult = await protectionOrderHandler.placeProtectionOrders(
@@ -223,6 +230,7 @@ export const executeLiveOrder = async (
 
       const hasStopLossProtection = stopLossOrderId !== null || stopLossAlgoId !== null;
       if (!hasStopLossProtection && entryOrderId !== null && orderFilled) {
+        actualEntryPrice = (await entryFillReading)?.entryPrice ?? actualEntryPrice;
         const compensationResult = await protectionOrderHandler.handleFailedProtection({
           watcher,
           setup,
@@ -251,6 +259,7 @@ export const executeLiveOrder = async (
 
       const hasStopLossProtection = stopLossOrderId !== null || stopLossAlgoId !== null;
       if (!hasStopLossProtection && entryOrderId !== null && orderFilled) {
+        actualEntryPrice = (await entryFillReading)?.entryPrice ?? actualEntryPrice;
         const compensationResult = await protectionOrderHandler.handleFailedProtection({
           watcher,
           setup,
@@ -266,6 +275,10 @@ export const executeLiveOrder = async (
         if (compensationResult.shouldReturn) return null;
       }
     }
+
+    const entryFill = await entryFillReading;
+    actualEntryPrice = entryFill?.entryPrice ?? actualEntryPrice;
+    actualEntryFee = entryFill?.entryFee ?? null;
   } catch (orderError) {
     log('✗ Failed to execute Binance order', {
       error: serializeError(orderError),

@@ -50,7 +50,7 @@ Available checks:
 |-------|--------------|-------------------|
 | `positions` | Orphaned DB positions, unknown Binance positions | 0 (uses initial fetch) |
 | `pending` | Stale pending entries, untracked LIMIT/algo orders | 0 (uses initial fetch) |
-| `protection` | Stale/missing SL/TP IDs, orphan algo orders | 0-N (cancel orphans) |
+| `protection` | Stale/missing SL/TP IDs, orphan algo orders | 0-N (cancels orphans the app placed, only with the wallet option on) |
 | `fees` | Fee discrepancies on recent closed trades (last 3 days) | 1 per trade (max 10) |
 | `balance` | DB balance vs Binance wallet balance | 0 (uses initial fetch) |
 

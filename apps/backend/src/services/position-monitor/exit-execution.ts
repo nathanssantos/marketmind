@@ -18,6 +18,7 @@ import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallet-snapshot';
 import { getWebSocketService } from '../websocket';
 import { autoTradingScheduler } from '../auto-trading-scheduler';
+import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../commission-in-quote-asset';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from './fee-reconciliation';
 
 const processingExits = new Set<string>();
@@ -149,7 +150,8 @@ export const executeExit = async (
 
     const exitValue = calculateNotional(exitPrice, quantity);
     const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
-    const actualEntryFeeFromRecord = parseFloat(currentExecution.entryFee ?? '0');
+    const readsFeesFromExchange = shouldExecuteReal && marketType === 'FUTURES';
+    const actualEntryFeeFromRecord = readsFeesFromExchange ? storedEntryFeeInQuoteAsset(currentExecution) : parseFloat(currentExecution.entryFee ?? '0');
     const { exitFee: estimatedExitFee } = calculateTotalFees(0, exitValue, { marketType });
     const totalFees = actualEntryFeeFromRecord + estimatedExitFee;
     const accumulatedFunding = parseFloat(currentExecution.accumulatedFunding ?? '0');
@@ -234,6 +236,7 @@ export const executeExit = async (
       pnlPercent: actualPnlPercent,
       fees: actualFees,
       entryFee: actualEntryFee,
+      ...(readsFeesFromExchange && currentExecution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(execution.symbol) } : {}),
       exitFee: actualExitFee,
       exitSource,
       exitReason: reason,
