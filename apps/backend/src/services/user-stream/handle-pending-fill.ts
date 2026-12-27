@@ -60,6 +60,7 @@ const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Pro
 const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, existingOpen: TradeExecution): Promise<string | null> => {
   const { ctx, walletId, symbol, orderId, fillPrice, executedQuantity, quantityToMerge, quantityToProtect } = fill;
   const restingQuantity = parseFloat(pending.quantity);
+  const addedQuantity = Math.min(quantityToProtect, restingQuantity);
   const completesTheEntry = existingOpen.entryOrderId === orderId;
 
   const merged = await ctx.mergeIntoExistingPosition(
@@ -81,7 +82,8 @@ const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, exis
     symbol,
     side: pending.side,
     addOrderId: orderId,
-    addedQuantity: Math.min(quantityToProtect, restingQuantity),
+    addedQuantity,
+    levelsForThePosition: addedQuantity >= executedQuantity ? pending : null,
   });
   if (completesTheEntry) await storeOrderAsFilled(fill);
   return existingOpen.id;

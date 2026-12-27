@@ -1,23 +1,21 @@
 import react from '@vitejs/plugin-react';
+import { availableParallelism } from 'os';
 import path from 'path';
 import { defineConfig } from 'vitest/config';
 
+const WORKER_CAP = 4;
+const maxWorkers = Math.max(1, Math.min(WORKER_CAP, availableParallelism() - 1));
+
 export default defineConfig({
   plugins: [react()],
-  poolOptions: {
-    threads: {
-      singleThread: false,
-      maxThreads: 4,
-      minThreads: 1,
-    },
-  },
   test: {
     globals: true,
     environment: 'jsdom',
-    setupFiles: './src/tests/setup.ts',
+    setupFiles: ['./src/tests/setup.ts', './src/tests/chakra-first-render.tsx'],
     exclude: ['**/*.browser.test.{ts,tsx}', '**/node_modules/**', '**/e2e/**'],
     css: true,
     pool: 'threads',
+    maxWorkers,
     isolate: true,
     coverage: {
       provider: 'v8',

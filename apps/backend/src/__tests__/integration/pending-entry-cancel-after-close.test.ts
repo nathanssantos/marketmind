@@ -34,6 +34,13 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
+vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+  getMinNotionalFilterService: () => ({
+    getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
+  }),
+}));
+
 vi.mock('../../services/binance-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
