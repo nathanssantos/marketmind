@@ -35,7 +35,7 @@ See `docs/UI_STYLE_GUIDE.md` for the full import rules and style hierarchy.
 | `NumberInput` | Numeric input with min/max/step |
 | `PasswordInput` | Password with show/hide toggle |
 | `Textarea` | Multi-line text input |
-| `Select` | Custom select with search, loading, sections |
+| `Select` | Custom select with search, loading, sections and keyboard navigation (listbox roles) |
 | `Slider` | Range slider |
 | `Switch` | Toggle switch |
 | `Checkbox` | Checkbox |
