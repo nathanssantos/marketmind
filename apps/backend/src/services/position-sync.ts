@@ -9,6 +9,7 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
 import { resolveOrphanedExecutionExit } from './orphaned-execution-exit';
+import { PendingEntryWaits } from './position-sync-pending-entries';
 import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { emitPositionClosedEvents } from './wallet-broadcast';
@@ -77,6 +78,7 @@ export const refreshStoredLiquidationPrice = async (
 export class PositionSyncService {
   private isRunning = false;
   private syncInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly pendingEntryWaits = new PendingEntryWaits();
 
   async start(): Promise<void> {
     if (this.isRunning) return;
@@ -193,6 +195,7 @@ export class PositionSyncService {
 
   async syncWallet(wallet: Wallet): Promise<SyncResult> {
     const result = createEmptySyncResult(wallet.id);
+    const sync = this.pendingEntryWaits.startSync(wallet.id);
 
     try {
       const client = createBinanceFuturesClient(wallet);
@@ -428,10 +431,15 @@ export class PositionSyncService {
         }
       }
 
+      const cycle = this.pendingEntryWaits.numberCycle(sync);
+
       for (const [symbol, position] of exchangePositionsBySymbol) {
+        const positionAmt = parseFloat(String(position.positionAmt));
+        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
+        if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
+
         result.changes.unknownPositions.push(symbol);
 
-        const positionAmt = parseFloat(String(position.positionAmt));
         const entryPrice = parseFloat(String(position.entryPrice));
         const notionalValue = Math.abs(positionAmt * entryPrice);
 
@@ -444,8 +452,6 @@ export class PositionSyncService {
           leverage: position.leverage || 1,
           marginType: position.marginType || 'ISOLATED',
         });
-
-        const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
 
         // Race guard: dbOpenPositions was read at the start of this
         // sync. If user-stream's handleManualOrderFill committed an
@@ -540,6 +546,8 @@ export class PositionSyncService {
         { walletId: wallet.id, walletName: wallet.name, error: errorMsg },
         '[PositionSync] Failed to sync wallet positions'
       );
+    } finally {
+      this.pendingEntryWaits.endSync(sync);
     }
 
     return result;

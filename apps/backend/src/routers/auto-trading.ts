@@ -53,6 +53,7 @@ import { generateEntityId } from '../utils/id';
 import { mapDbKlinesReversed } from '../utils/kline-mapper';
 import { calculatePnl } from '@marketmind/utils';
 import { parseEnabledSetupTypes, transformAutoTradingConfig } from '../utils/profile-transformers';
+import { intervalSchema } from './kline/shared';
 
 const log = (message: string, data?: Record<string, unknown>): void => {
   if (data) {
@@ -167,7 +168,7 @@ export const autoTradingRouter = router({
         trailingStopOffsetPercent: z.string().optional(),
         trailingActivationModeLong: z.enum(['auto', 'manual']).optional(),
         trailingActivationModeShort: z.enum(['auto', 'manual']).optional(),
-        trailingStopIndicatorInterval: z.string().optional(),
+        trailingStopIndicatorInterval: intervalSchema.optional(),
         leverage: z.number().min(AUTO_TRADING_CONFIG.LEVERAGE.MIN).max(AUTO_TRADING_CONFIG.LEVERAGE.MAX).optional(),
         marginType: z.enum(['ISOLATED', 'CROSSED']).optional(),
         opportunityCostEnabled: z.boolean().optional(),
