@@ -3058,6 +3058,30 @@
       "title": "Alvo antigo ainda na corretora",
       "message": "{{symbol}}: a ordem {{orderId}} do alvo antigo, em {{price}}, não foi cancelada. O app vai tentar de novo."
     },
+    "stopLeftAfterClose": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas a ordem de stop loss em {{price}} (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "targetLeftAfterClose": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas a ordem de take profit em {{price}} (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "orderLeftAfterClose": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas uma ordem em {{price}} (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Ordem restante após o fechamento",
+      "message": "{{symbol}}: a posição fechou, mas uma ordem (id {{orderId}}) não pôde ser cancelada. O app vai continuar tentando por alguns minutos. Não abra outra posição em {{symbol}} antes de ela sair."
+    },
+    "orderNotCancelled": {
+      "title": "Ordem não cancelada",
+      "message": "{{symbol}}: a ordem {{orderId}}, em {{price}}, continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Ordem não cancelada",
+      "message": "{{symbol}}: a ordem {{orderId}} continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
+    },
     "oldStopNotCancelled": {
       "title": "Stop antigo não cancelado",
       "message": "{{symbol}}: a ordem {{orderId}} do stop antigo, em {{price}}, continua na corretora depois da última tentativa. Cancele a ordem na corretora. Motivo: {{reason}}"
@@ -3117,6 +3141,38 @@
     "targetNoLongerOnExchange": {
       "title": "Take Profit não está mais na corretora",
       "message": "{{symbol}}: o Take Profit em {{price}} não está mais na corretora. Se não foi você que tirou, defina de novo."
+    },
+    "targetNotPlaced": {
+      "title": "Take Profit não colocado",
+      "message": "{{symbol}} {{side}}: o Stop Loss está colocado, mas o Take Profit foi recusado. Motivo: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop Loss recusado",
+      "message": "{{symbol}} {{side}}: a corretora recusou a ordem de Stop Loss. A posição não tem mais o Stop Loss. Defina de novo. Motivo: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take Profit recusado",
+      "message": "{{symbol}} {{side}}: a corretora recusou a ordem de Take Profit. A posição não tem mais o Take Profit. Defina de novo. Motivo: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop Loss recusado",
+      "message": "{{symbol}} {{side}}: a corretora recusou a ordem de Stop Loss. A posição não tem mais o Stop Loss. Defina de novo."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take Profit recusado",
+      "message": "{{symbol}} {{side}}: a corretora recusou a ordem de Take Profit. A posição não tem mais o Take Profit. Defina de novo."
+    },
+    "conditionalOrderRejected": {
+      "title": "Ordem condicional recusada",
+      "message": "{{symbol}}: a corretora recusou a ordem condicional {{orderId}}. Motivo: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Ordem de entrada recusada",
+      "message": "{{symbol}} {{side}}: a corretora recusou a ordem de entrada. Ela não abriu nenhuma posição."
+    },
+    "entryExpired": {
+      "title": "Ordem de entrada expirada",
+      "message": "{{symbol}} {{side}}: a ordem de entrada expirou antes de ser executada."
     }
   },
   "panels": {

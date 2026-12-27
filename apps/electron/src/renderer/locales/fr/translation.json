@@ -3077,6 +3077,30 @@
       "title": "Ancien objectif toujours sur l'exchange",
       "message": "{{symbol}} : l'ordre {{orderId}} de l'ancien objectif, à {{price}}, n'a pas été annulé. L'app va réessayer."
     },
+    "stopLeftAfterClose": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais son ordre de stop loss à {{price}} (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "targetLeftAfterClose": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais son ordre de take profit à {{price}} (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "orderLeftAfterClose": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais un ordre à {{price}} (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Ordre restant après la clôture",
+      "message": "{{symbol}} : la position est clôturée, mais un ordre (id {{orderId}}) n'a pas pu être annulé. L'app va réessayer pendant quelques minutes. N'ouvrez pas d'autre position sur {{symbol}} tant que l'ordre est là."
+    },
+    "orderNotCancelled": {
+      "title": "Ordre non annulé",
+      "message": "{{symbol}} : l'ordre {{orderId}}, à {{price}}, est toujours sur l'exchange après la dernière tentative. Annulez l'ordre sur l'exchange. Motif : {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Ordre non annulé",
+      "message": "{{symbol}} : l'ordre {{orderId}} est toujours sur l'exchange après la dernière tentative. Annulez l'ordre sur l'exchange. Motif : {{reason}}"
+    },
     "oldStopNotCancelled": {
       "title": "Ancien stop non annulé",
       "message": "{{symbol}} : l'ordre {{orderId}} de l'ancien stop, à {{price}}, est toujours sur l'exchange après la dernière tentative. Annulez l'ordre sur l'exchange. Motif : {{reason}}"
@@ -3136,6 +3160,38 @@
     "targetNoLongerOnExchange": {
       "title": "Take Profit absent de l'exchange",
       "message": "{{symbol}} : le Take Profit à {{price}} n'est plus sur l'exchange. Si vous ne l'avez pas retiré, définissez-le à nouveau."
+    },
+    "targetNotPlaced": {
+      "title": "Take Profit non placé",
+      "message": "{{symbol}} {{side}} : le Stop Loss est placé, mais le Take Profit a été refusé. Motif : {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop Loss refusé",
+      "message": "{{symbol}} {{side}} : l'exchange a refusé l'ordre de Stop Loss. La position n'en a plus. Définissez-le à nouveau. Motif : {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take Profit refusé",
+      "message": "{{symbol}} {{side}} : l'exchange a refusé l'ordre de Take Profit. La position n'en a plus. Définissez-le à nouveau. Motif : {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop Loss refusé",
+      "message": "{{symbol}} {{side}} : l'exchange a refusé l'ordre de Stop Loss. La position n'en a plus. Définissez-le à nouveau."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take Profit refusé",
+      "message": "{{symbol}} {{side}} : l'exchange a refusé l'ordre de Take Profit. La position n'en a plus. Définissez-le à nouveau."
+    },
+    "conditionalOrderRejected": {
+      "title": "Ordre conditionnel refusé",
+      "message": "{{symbol}} : l'exchange a refusé l'ordre conditionnel {{orderId}}. Motif : {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Ordre d'entrée refusé",
+      "message": "{{symbol}} {{side}} : l'exchange a refusé l'ordre d'entrée. Il n'a ouvert aucune position."
+    },
+    "entryExpired": {
+      "title": "Ordre d'entrée expiré",
+      "message": "{{symbol}} {{side}} : l'ordre d'entrée a expiré avant d'être exécuté."
     }
   },
   "panels": {

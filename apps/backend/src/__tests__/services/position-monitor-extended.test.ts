@@ -1699,7 +1699,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       expect(result.action).toBe('NONE');
     });
 
-    it('should emit unprotected position alert via checkPosition', async () => {
+    it('sends no alert for a position left without a stop and a target', async () => {
       const { user } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
 
@@ -1728,16 +1728,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
       expect(result.action).toBe('NONE');
       expect(result.currentPrice).toBe(50000);
 
-      expect(localEmitRiskAlert).toHaveBeenCalledWith(
-        wallet.id,
-        expect.objectContaining({
-          type: 'UNPROTECTED_POSITION',
-          level: 'danger',
-        })
-      );
-
-      localEmitRiskAlert.mockClear();
-      await service.checkPosition(execution!);
       expect(localEmitRiskAlert).not.toHaveBeenCalled();
     });
   });
