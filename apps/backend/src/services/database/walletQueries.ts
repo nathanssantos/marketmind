@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { db } from '../../db';
-import { wallets } from '../../db/schema';
+import { autoTradingConfig, wallets } from '../../db/schema';
 import { badRequest } from '../../utils/trpc-errors';
 
 export type WalletRecord = typeof wallets.$inferSelect;
@@ -99,6 +99,15 @@ export const isWalletActive = async (walletId: string): Promise<boolean> => {
     .where(eq(wallets.id, walletId))
     .limit(1);
   return wallet?.isActive === true;
+};
+
+export const isAutoTradingEnabled = async (walletId: string): Promise<boolean> => {
+  const [config] = await db
+    .select({ isEnabled: autoTradingConfig.isEnabled })
+    .from(autoTradingConfig)
+    .where(eq(autoTradingConfig.walletId, walletId))
+    .limit(1);
+  return config?.isEnabled === true;
 };
 
 export const assertWalletIsActive = ({ isActive }: Pick<WalletRecord, 'isActive'>): void => {

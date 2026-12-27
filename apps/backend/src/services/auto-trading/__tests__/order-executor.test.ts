@@ -206,6 +206,7 @@ vi.mock('../../risk-manager', () => ({
 vi.mock('../../database/walletQueries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../database/walletQueries')>()),
   isWalletActive: async () => true,
+  isAutoTradingEnabled: async () => true,
 }));
 
 vi.mock('../../wallet-lock', () => ({

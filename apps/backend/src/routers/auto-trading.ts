@@ -1,28 +1,29 @@
 import { FIBONACCI_PYRAMID_LEVELS, FIBONACCI_TARGET_LEVELS } from '@marketmind/fibonacci';
 import { colorize } from '@marketmind/logger';
 import { calculateCapitalLimits } from '@marketmind/risk';
-import type { ExchangeId, MarketType, TimeInterval } from '@marketmind/types';
+import type { EmergencyStopProblem, ExchangeId, MarketType, TimeInterval } from '@marketmind/types';
 import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
-import { badRequest, notFound } from '../utils/trpc-errors';
+import { badRequest, conflict, notFound } from '../utils/trpc-errors';
 import { assertSideAllowedOnMarket } from '../utils/trading-validation';
 import { z } from 'zod';
+import { db } from '../db';
 import { DEFAULT_ENABLED_SETUPS, PROTECTION_CONFIG, TRADING_CONFIG } from '../constants';
 import {
     activeWatchers,
     autoTradingConfig,
     klines,
+    scalpingConfig,
     setupDetections,
     tradeExecutions,
 } from '../db/schema';
 import { autoTradingService } from '../services/auto-trading';
 import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
-import { syncAndBroadcastLiveWalletSnapshot } from '../services/wallet-snapshot';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
 import { getTopSymbolsByVolume } from '../services/binance-exchange-info';
-import { cancelAllFuturesAlgoOrders, closePosition, createBinanceFuturesClient, getPositions, isPaperWallet } from '../services/binance-futures-client';
+import { createBinanceFuturesClient, isPaperWallet } from '../services/binance-futures-client';
 import { getBinanceFuturesDataService } from '../services/binance-futures-data';
 import { getAltcoinSeasonIndexService } from '../services/altcoin-season-index';
 import { getBTCDominanceDataService } from '../services/btc-dominance-data';
@@ -39,7 +40,11 @@ import { getOpportunityScoringService } from '../services/opportunity-scoring';
 import { getOrderBookAnalyzerService } from '../services/order-book-analyzer';
 import { getIndicatorHistoryService } from '../services/indicator-history';
 import { riskManagerService } from '../services/risk-manager';
+import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
+import { stopLiveFuturesAccount } from '../services/trading/emergency-stop';
+import { describeEmergencyStopProblem } from '../services/trading/emergency-stop-problems';
 import { protectedProcedure, router } from '../trpc';
+import { mapBinanceErrorToTRPC } from '../utils/binanceErrorHandler';
 import { serializeError } from '../utils/errors';
 import { checkAdxCondition } from '../utils/filters/adx-filter';
 import { applyConfigFieldsToUpdate } from '../utils/config-field-registry';
@@ -62,6 +67,31 @@ const log = (message: string, data?: Record<string, unknown>): void => {
 const logApiTable = (endpoint: string, rows: [string, string | number][]): void => {
   const fields = rows.map(([key, value]) => `${key}=${value}`).join(' · ');
   console.log(`  > ${colorize(endpoint, 'cyan')} · ${colorize(fields, 'dim')}`);
+};
+
+const emergencyStopsInFlight = new Set<string>();
+
+interface StoppedAutomation {
+  watchersStopped: number;
+  problems: EmergencyStopProblem[];
+}
+
+const stopAutomation = async (walletId: string): Promise<StoppedAutomation> => {
+  const switches = await Promise.allSettled([
+    db.update(autoTradingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(autoTradingConfig.walletId, walletId)),
+    db.update(scalpingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(scalpingConfig.walletId, walletId)),
+  ]);
+  const [watchers, scalping] = await Promise.allSettled([
+    autoTradingScheduler.stopAllWatchersForWallet(walletId),
+    getScalpingScheduler().stopScalping(walletId),
+  ]);
+  const problems = [...switches, watchers, scalping].flatMap((step): EmergencyStopProblem[] =>
+    step.status === 'rejected' ? [{ code: 'automationNotStopped', params: { reason: serializeError(step.reason) } }] : []);
+  for (const problem of problems) logger.error({ walletId, error: describeEmergencyStopProblem(problem) }, '[EmergencyStop] Automation not fully stopped');
+  return {
+    watchersStopped: watchers.status === 'fulfilled' ? 1 : 0,
+    problems,
+  };
 };
 
 export const autoTradingRouter = router({
@@ -1551,162 +1581,44 @@ export const autoTradingRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      const { walletId } = input;
+      const wallet = await walletQueries.getByIdAndUser(walletId, ctx.user.id);
 
-      log('! EMERGENCY STOP initiated', { walletId: input.walletId });
-
-      const result = {
-        watchersStopped: 0,
-        algoOrdersCancelled: 0,
-        positionsClosed: 0,
-        errors: [] as string[],
-      };
+      if (emergencyStopsInFlight.has(walletId)) throw conflict('An emergency stop for this wallet is already in progress');
+      emergencyStopsInFlight.add(walletId);
 
       try {
-        await autoTradingScheduler.stopAllWatchersForWallet(input.walletId);
-        result.watchersStopped = 1;
-        log(`✗ Stopped all watchers for wallet`, { walletId: input.walletId });
-      } catch (error) {
-        const errorMsg = serializeError(error);
-        result.errors.push(`Failed to stop watchers: ${errorMsg}`);
-        logger.error({ error: errorMsg }, '[EmergencyStop] Failed to stop watchers');
-      }
+        log('! EMERGENCY STOP initiated', { walletId });
+        const automation = await stopAutomation(walletId);
+        const walletMarketType = wallet.marketType ?? 'FUTURES';
 
-      const walletMarketType = wallet.marketType ?? 'FUTURES';
-
-      const openExecutions = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(
-          and(
-            eq(tradeExecutions.walletId, input.walletId),
-            eq(tradeExecutions.status, 'open'),
-            eq(tradeExecutions.marketType, walletMarketType)
-          )
-        );
-
-      if (!isPaperWallet(wallet) && walletMarketType === 'FUTURES') {
-        try {
-          const client = createBinanceFuturesClient(wallet);
-
-          const uniqueSymbols = [...new Set(openExecutions.map((e) => e.symbol))];
-
-          for (const symbol of uniqueSymbols) {
-            try {
-              await cancelAllFuturesAlgoOrders(client, symbol);
-              result.algoOrdersCancelled++;
-              log(`✗ Cancelled algo orders for ${symbol}`, { walletId: input.walletId, symbol });
-            } catch (error) {
-              const errorMsg = serializeError(error);
-              if (!errorMsg.includes('No algo orders')) {
-                result.errors.push(`Failed to cancel algo orders for ${symbol}: ${errorMsg}`);
-              }
-            }
-          }
-
-          const exitPricesBySymbol = new Map<string, string>();
-
-          const minNotionalFilter = getMinNotionalFilterService();
-          const symbolFilters = await minNotionalFilter.getSymbolFilters('FUTURES');
-
-          const exchangePositions = await getPositions(client, { walletId: wallet.id });
-          for (const position of exchangePositions) {
-            if (parseFloat(position.positionAmt) === 0) continue;
-
-            try {
-              const filters = symbolFilters.get(position.symbol);
-              const stepSize = filters?.stepSize?.toString();
-
-              const closeResult = await closePosition(
-                client,
-                position.symbol,
-                position.positionAmt,
-                stepSize
-              );
-              exitPricesBySymbol.set(position.symbol, closeResult.avgPrice);
-              result.positionsClosed++;
-              log(`▼ Closed position ${position.symbol}`, {
-                walletId: input.walletId,
-                symbol: position.symbol,
-                amount: position.positionAmt,
-                exitPrice: closeResult.avgPrice,
-              });
-            } catch (error) {
-              const errorMsg = serializeError(error);
-              result.errors.push(`Failed to close position ${position.symbol}: ${errorMsg}`);
-              logger.error(
-                { error: errorMsg, symbol: position.symbol },
-                '[EmergencyStop] Failed to close position'
-              );
-            }
-          }
-
-          for (const execution of openExecutions) {
-            const exitPrice = exitPricesBySymbol.get(execution.symbol);
-            if (exitPrice) {
-              const entryPrice = parseFloat(execution.entryPrice);
-              const exitPriceNum = parseFloat(exitPrice);
-              const qty = parseFloat(execution.quantity || '0');
-              const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
-              const leverage = execution.leverage ?? 1;
-
-              const { grossPnl, totalFees, netPnl, pnlPercent } = calculatePnl({
-                entryPrice,
-                exitPrice: exitPriceNum,
-                quantity: qty,
-                side: execution.side,
-                marketType,
-                leverage,
-              });
-
-              await closeExecutionAndBroadcast(execution, {
-                exitPrice: exitPriceNum,
-                exitReason: 'EMERGENCY_STOP',
-                exitSource: 'MANUAL',
-                pnl: netPnl,
-                pnlPercent,
-                fees: totalFees,
-              }, { exchangeReportsBalance: true });
-
-              log(`> Emergency closed execution`, {
-                executionId: execution.id,
-                symbol: execution.symbol,
-                side: execution.side,
-                entryPrice,
-                exitPrice: exitPriceNum,
-                grossPnl: grossPnl.toFixed(2),
-                fees: totalFees.toFixed(2),
-                netPnl: netPnl.toFixed(2),
-                pnlPercent: pnlPercent.toFixed(2),
-              });
-            } else {
-              // Couldn't close on exchange (or exchange returned no exit
-              // price). Record the close locally with pnl=0 — user will
-              // see the position drop from Portfolio; the next
-              // position-sync run reconciles the real exit price.
-              await closeExecutionAndBroadcast(execution, {
-                exitPrice: null,
-                exitReason: 'EMERGENCY_STOP',
-                exitSource: 'MANUAL',
-                pnl: 0,
-                pnlPercent: 0,
-              });
-            }
-          }
-
-          await syncAndBroadcastLiveWalletSnapshot({ db: ctx.db }, wallet, client);
-        } catch (error) {
-          const errorMsg = serializeError(error);
-          result.errors.push(`Exchange operation failed: ${errorMsg}`);
-          logger.error({ error: errorMsg }, '[EmergencyStop] Exchange operation failed');
+        if (!isPaperWallet(wallet) && walletMarketType === 'FUTURES') {
+          const { positionsClosed, problems } = await stopLiveFuturesAccount({ wallet, client: createBinanceFuturesClient(wallet) })
+            .catch((error: unknown) => { throw mapBinanceErrorToTRPC(error); });
+          const allProblems = [...automation.problems, ...problems];
+          const result = { watchersStopped: automation.watchersStopped, positionsClosed, errors: allProblems.map(describeEmergencyStopProblem) };
+          log('! EMERGENCY STOP completed', { walletId, ...result });
+          return { success: allProblems.length === 0, ...result, problems: allProblems };
         }
-      } else {
-        if (!isPaperWallet(wallet) && walletMarketType === 'SPOT') {
+
+        const errors = automation.problems.map(describeEmergencyStopProblem);
+        const openExecutions = await ctx.db
+          .select()
+          .from(tradeExecutions)
+          .where(
+            and(
+              eq(tradeExecutions.walletId, walletId),
+              eq(tradeExecutions.status, 'open'),
+              eq(tradeExecutions.marketType, walletMarketType)
+            )
+          );
+
+        if (!isPaperWallet(wallet)) {
           log('! SPOT wallet emergency stop - positions NOT closed on exchange, manual close required', {
-            walletId: input.walletId,
+            walletId,
             openExecutions: openExecutions.length,
           });
-          result.errors.push('SPOT positions must be manually closed on exchange');
+          errors.push('SPOT positions must be manually closed on exchange');
         }
 
         for (const execution of openExecutions) {
@@ -1718,38 +1630,13 @@ export const autoTradingRouter = router({
             pnlPercent: 0,
           });
         }
+
+        const result = { watchersStopped: automation.watchersStopped, positionsClosed: 0, errors };
+        log('! EMERGENCY STOP completed', { walletId, ...result });
+        return { success: errors.length === 0, ...result, problems: automation.problems };
+      } finally {
+        emergencyStopsInFlight.delete(walletId);
       }
-
-      const [config] = await ctx.db
-        .select()
-        .from(autoTradingConfig)
-        .where(eq(autoTradingConfig.walletId, input.walletId))
-        .limit(1);
-
-      if (config) {
-        await ctx.db
-          .update(autoTradingConfig)
-          .set({
-            isEnabled: false,
-            updatedAt: new Date(),
-          })
-          .where(eq(autoTradingConfig.id, config.id));
-      }
-
-      // The emergency-stop flow just closed every live FUTURES position
-      // Phase 6 (binance audit): no cache layer for POSITIONS / OPEN_ORDERS.
-      // The renderer's refetch right after the mutation settles sees the
-      // flat state on the very next query.
-
-      log('! EMERGENCY STOP completed', {
-        walletId: input.walletId,
-        ...result,
-      });
-
-      return {
-        success: result.errors.length === 0,
-        ...result,
-      };
     }),
 
   getPyramidIndicators: protectedProcedure

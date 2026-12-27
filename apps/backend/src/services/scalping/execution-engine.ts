@@ -32,6 +32,7 @@ export class ExecutionEngine {
   private signalEngine: SignalEngine;
   private activePositions = new Map<string, string>();
   private executingSymbols = new Set<string>();
+  private isStopped = false;
   private blockedSymbols = new Set<string>();
   private lastTrailingUpdate = new Map<string, number>();
   private trailingInFlight = new Set<string>();
@@ -44,6 +45,7 @@ export class ExecutionEngine {
   }
 
   async executeSignal(signal: ScalpingSignal): Promise<void> {
+    if (this.isStopped) return;
     if (this.executingSymbols.has(signal.symbol)) return;
     if (this.blockedSymbols.has(signal.symbol)) return;
     if (this.activePositions.size >= this.config.maxConcurrentPositions) {
@@ -125,6 +127,7 @@ export class ExecutionEngine {
       let orderResult;
       try {
         if (!(await isWalletActive(this.config.walletId))) throw new Error('Wallet is inactive');
+        if (this.isStopped) throw new Error('Scalping was stopped');
         orderResult = await sendAutomaticEntry({
           wallet,
           symbol: signal.symbol,
@@ -428,6 +431,7 @@ export class ExecutionEngine {
   }
 
   stop(): void {
+    this.isStopped = true;
     this.activePositions.clear();
     this.blockedSymbols.clear();
     this.trailingInFlight.clear();
