@@ -737,15 +737,11 @@
         "maxHoldingPeriod": "Maximum Holding Period",
         "bars": "bars",
         "staleThreshold": "Stale Price Threshold",
-        "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
         "chooseAction": "Choose an action",
         "alertOnly": "Alert Only",
-        "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",
-        "tightenStopDescription": "Progressively tighten stop loss.",
         "autoClose": "Auto Close",
-        "autoCloseDescription": "Automatically close stale trades.",
         "timeBasedTightening": {
           "title": "Time-Based Stop Tightening",
           "description": "Progressively tighten stops as trade ages (when in profit)."
@@ -1927,16 +1923,6 @@
         "title": "Max Risk Per Stop",
         "description": "Filters trades where the potential stop loss exceeds this % of the portfolio"
       },
-      "marginTopUp": {
-        "title": "Margin Top-Up",
-        "description": "Auto-add margin to prevent liquidation",
-        "threshold": "Trigger Threshold",
-        "thresholdDescription": "Margin ratio at which top-up is triggered",
-        "amount": "Top-Up Amount",
-        "amountDescription": "Percentage of position margin to add per top-up",
-        "maxCount": "Max Top-Ups Per Position",
-        "maxCountDescription": "Maximum number of margin top-ups allowed per position"
-      },
       "autoCancelOrphans": {
         "title": "Auto-Cancel Orphan Orders",
         "description": "Automatically cancel orders on Binance that have no matching position in the system"
@@ -2978,6 +2964,7 @@
     "addPanel": "Add panel",
     "alreadyOnGrid": "Already on grid",
     "editLayout": "Edit layout",
+    "deletePanel": "Delete panel",
     "organize": "Organize grid",
     "organizeCompact": "Compact",
     "organizeColumns": "By columns",
@@ -3117,6 +3104,16 @@
     "targetNoLongerOnExchange": {
       "title": "Take profit no longer on the exchange",
       "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Connection to Binance restored",
+      "message": "The connection to Binance dropped for {{seconds}} seconds. The data has been updated."
+    },
+    "sessionRenewed": {
+      "title": "Binance session renewed",
+      "message": "The Binance session expired and was renewed. The data has been updated."
     }
   }
 }

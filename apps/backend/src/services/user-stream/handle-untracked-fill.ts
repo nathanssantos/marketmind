@@ -206,7 +206,7 @@ export async function handleUntrackedReduceFill(
 
     void ctx.cancelPendingEntryOrders(walletId, symbol, oppositeExec.id);
     setTimeout(() => {
-      void ctx.closeResidualPosition(walletId, symbol, oppositeExec.id, { exitFilledQuantity: closedQty });
+      void ctx.closeResidualPosition(walletId, symbol, oppositeExec.id);
     }, 3000);
   }
 

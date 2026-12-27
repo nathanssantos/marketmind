@@ -9,7 +9,8 @@ import { isOrderNotFound } from '../binance-errors';
 import { getFuturesClient } from '../../exchange';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import { getWebSocketService } from '../websocket';
-import { buildLegNotResizedToast, type LegNotResized } from './emit-position-toast';
+import { buildLegNotResizedToast, buildLegResizeGivenUpToast, type LegNotResized } from './emit-position-toast';
+import { type LinkedOrder, readProtectionOrdersInPlace } from './protection-orders-in-place';
 import type { UserStreamContext } from './types';
 
 export const SIZE_INCREASE_COALESCE_MS = 250;
@@ -39,7 +40,10 @@ export type ProtectionResizeRun = (
   walletId: string,
   symbol: string,
   legPrices: ProtectionLegPrices,
+  legs: readonly ProtectionLeg[],
 ) => Promise<ProtectionResizeOutcome>;
+
+const BOTH_LEGS: readonly ProtectionLeg[] = ['STOP_LOSS', 'TAKE_PROFIT'];
 
 export interface ProtectionResizeScheduler {
   schedule: (executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions) => void;
@@ -49,11 +53,6 @@ export interface ProtectionResizeScheduler {
 interface LegPlacement {
   result: ProtectionOrderResult | null;
   refusalReason: string | null;
-}
-
-interface LinkedOrder {
-  algoId: string | null;
-  orderId: string | null;
 }
 
 const NOTHING_PLACED: ProtectionResizeOutcome = { executionOpen: true, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] };
@@ -137,6 +136,7 @@ export const executeDebouncedSlTpUpdate = async (
   walletId: string,
   symbol: string,
   legPrices: ProtectionLegPrices = {},
+  legs: readonly ProtectionLeg[] = BOTH_LEGS,
 ): Promise<ProtectionResizeOutcome> => {
   try {
     const [execution] = await db
@@ -149,16 +149,19 @@ export const executeDebouncedSlTpUpdate = async (
     const walletRow = await ctx.getCachedWallet(walletId);
     if (!walletRow) return NOTHING_PLACED;
 
-    const stopLossPrice = legPrices.stopLoss ?? execution.stopLoss;
-    const takeProfitPrice = legPrices.takeProfit ?? execution.takeProfit;
+    const stopLossPrice = legs.includes('STOP_LOSS') ? legPrices.stopLoss ?? execution.stopLoss : null;
+    const takeProfitPrice = legs.includes('TAKE_PROFIT') ? legPrices.takeProfit ?? execution.takeProfit : null;
     if (!stopLossPrice && !takeProfitPrice) return NOTHING_PLACED;
 
     const qty = parseFloat(execution.quantity);
+    const linkedStopLoss: LinkedOrder = { algoId: execution.stopLossAlgoId, orderId: execution.stopLossOrderId };
+    const linkedTakeProfit: LinkedOrder = { algoId: execution.takeProfitAlgoId, orderId: execution.takeProfitOrderId };
+    const findOrderInPlace = await readProtectionOrdersInPlace({ wallet: walletRow, symbol, quantity: qty, linkedOrders: [linkedStopLoss, linkedTakeProfit] });
 
     const stopLoss = stopLossPrice
       ? await placeLegWithRetry(
           'STOP_LOSS',
-          () => updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(stopLossPrice), marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId, currentTriggerPrice: execution.stopLoss, executionId }),
+          async () => findOrderInPlace(linkedStopLoss, stopLossPrice) ?? updateStopLossOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(stopLossPrice), marketType: 'FUTURES', currentAlgoId: execution.stopLossAlgoId, currentOrderId: execution.stopLossOrderId, currentTriggerPrice: execution.stopLoss, executionId }),
           symbol, executionId,
         )
       : LEG_NOT_REQUESTED;
@@ -166,7 +169,7 @@ export const executeDebouncedSlTpUpdate = async (
     const takeProfit = takeProfitPrice
       ? await placeLegWithRetry(
           'TAKE_PROFIT',
-          () => updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(takeProfitPrice), marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId, currentTriggerPrice: execution.takeProfit, executionId }),
+          async () => findOrderInPlace(linkedTakeProfit, takeProfitPrice) ?? updateTakeProfitOrder({ wallet: walletRow, symbol, side: execution.side, quantity: qty, triggerPrice: parseFloat(takeProfitPrice), marketType: 'FUTURES', currentAlgoId: execution.takeProfitAlgoId, currentOrderId: execution.takeProfitOrderId, currentTriggerPrice: execution.takeProfit, executionId }),
           symbol, executionId,
         )
       : LEG_NOT_REQUESTED;
@@ -191,8 +194,8 @@ export const executeDebouncedSlTpUpdate = async (
         symbol,
         quantity: execution.quantity,
         legs: [
-          { leg: 'STOP_LOSS', reason: stopLoss.refusalReason, linked: { algoId: execution.stopLossAlgoId, orderId: execution.stopLossOrderId } },
-          { leg: 'TAKE_PROFIT', reason: takeProfit.refusalReason, linked: { algoId: execution.takeProfitAlgoId, orderId: execution.takeProfitOrderId } },
+          { leg: 'STOP_LOSS', reason: stopLoss.refusalReason, linked: linkedStopLoss },
+          { leg: 'TAKE_PROFIT', reason: takeProfit.refusalReason, linked: linkedTakeProfit },
         ],
       }),
     };
@@ -210,7 +213,8 @@ interface ScheduledResize {
   lastRunAt: number | null;
   inFlight: Promise<void>;
   retries: number;
-  refusalAnnounced: boolean;
+  legs: readonly ProtectionLeg[];
+  announcedLegs: Set<ProtectionLeg>;
 }
 
 const withoutAppliedLegPrices = (
@@ -232,18 +236,21 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
 
   const followUpRefusedLegs = (resize: ScheduledResize, key: string, walletId: string, symbol: string, refusals: LegNotResized[]): void => {
     const { executionId, retries } = resize;
-    if (!resize.refusalAnnounced) {
-      resize.refusalAnnounced = true;
-      for (const refusal of refusals) getWebSocketService()?.emitNotification(walletId, buildLegNotResizedToast(refusal));
+    for (const refusal of refusals) {
+      if (resize.announcedLegs.has(refusal.leg)) continue;
+      resize.announcedLegs.add(refusal.leg);
+      getWebSocketService()?.emitNotification(walletId, buildLegNotResizedToast(refusal));
     }
     if (resize.cancelWait) return;
 
     const pendingRetry = scheduleProtectionRetry(retries, () => fire(key, walletId, symbol));
     if (!pendingRetry) {
       logger.error({ executionId, symbol, refusals, retries }, '[FuturesUserStream] CRITICAL: Protection resize still refused after the last retry');
+      for (const refusal of refusals) getWebSocketService()?.emitNotification(walletId, buildLegResizeGivenUpToast(refusal));
       return;
     }
     resize.retries += 1;
+    resize.legs = refusals.map(({ leg }) => leg);
     resize.cancelWait = pendingRetry.cancel;
   };
 
@@ -255,10 +262,10 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
     resize.joinsSizeIncrease = false;
     resize.lastRunAt = Date.now();
     resize.inFlight = resize.inFlight.then(async () => {
-      const { executionId } = resize;
+      const { executionId, legs } = resize;
       const applied = { ...resize.legPrices };
       try {
-        const outcome = await run(executionId, walletId, symbol, applied);
+        const outcome = await run(executionId, walletId, symbol, applied, legs);
         const superseded = resizes.get(key) !== resize || resize.executionId !== executionId;
         if (superseded) return;
         resize.legPrices = withoutAppliedLegPrices(resize.legPrices, applied, outcome);
@@ -280,14 +287,16 @@ export const createProtectionResizeScheduler = (run: ProtectionResizeRun): Prote
         lastRunAt: null,
         inFlight: Promise.resolve(),
         retries: 0,
-        refusalAnnounced: false,
+        legs: BOTH_LEGS,
+        announcedLegs: new Set(),
       };
       resizes.set(key, resize);
 
       const pendingLegPrices = resize.executionId === executionId ? resize.legPrices : {};
       resize.executionId = executionId;
       resize.retries = 0;
-      resize.refusalAnnounced = false;
+      resize.legs = BOTH_LEGS;
+      resize.announcedLegs = new Set();
       resize.legPrices = {
         ...pendingLegPrices,
         ...(options.legPrices?.stopLoss === undefined ? {} : { stopLoss: options.legPrices.stopLoss }),

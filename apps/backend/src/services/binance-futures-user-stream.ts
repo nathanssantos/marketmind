@@ -60,6 +60,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }> = new Map();
   private walletsBeingSubscribed = new Set<string>();
   private releasedClients = new WeakSet<WebsocketClient>();
+  private restCallsOfClient = new WeakMap<WebsocketClient, AbortController>();
   private isRunning = false;
   private walletSubscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
@@ -67,7 +68,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private pyramidQueues = new Map<string, Array<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>>();
   private pyramidActive = new Set<string>();
   private protectionResizeScheduler = createProtectionResizeScheduler(
-    (executionId, walletId, symbol, legPrices) => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices),
+    (executionId, walletId, symbol, legPrices, legs) => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs),
   );
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
@@ -503,10 +504,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       const apiKey = decryptApiKey(wallet.apiKeyEncrypted);
       const apiSecret = decryptApiKey(wallet.apiSecretEncrypted);
 
+      const restCalls = new AbortController();
       const wsClient = new WebsocketClient(
-        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet' },
+        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet', requestOptions: { signal: restCalls.signal } },
         silentWsLogger
       );
+      this.restCallsOfClient.set(wsClient, restCalls);
 
       const whileInUse = <StreamEvent>(listener: (event: StreamEvent) => void) => (event: StreamEvent): void => {
         if (this.releasedClients.has(wsClient)) {
@@ -699,6 +702,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private releaseClient(wsClient: WebsocketClient): void {
     this.releasedClients.add(wsClient);
     wsClient.closeAll(true);
+    this.restCallsOfClient.get(wsClient)?.abort();
   }
 
   private async closeStreamIfWalletWasDeleted(walletId: string): Promise<void> {
