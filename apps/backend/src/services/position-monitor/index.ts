@@ -3,9 +3,10 @@ import { eq } from 'drizzle-orm';
 import { AUTO_TRADING_TIMING, PROTECTION_CONFIG } from '../../constants';
 import { db } from '../../db';
 import type { TradeExecution } from '../../db/schema';
-import { tradeExecutions } from '../../db/schema';
+import { tradeExecutions, wallets } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import { BinanceIpBannedError, binanceApiCache } from '../binance-api-cache';
+import { isPaperWallet } from '../binance-client';
 import { logger } from '../logger';
 import { runTrailingStopPass } from '../trailing-stop-pass';
 import { opportunityCostManagerService } from '../opportunity-cost-manager';
@@ -23,6 +24,22 @@ export type { LiquidationRiskCheck } from './types';
 const positionGroupKey = ({ walletId, marketType, symbol, side }: TradeExecution): string =>
   [walletId, marketType, symbol, side].join('-');
 
+type ExitReason = 'STOP_LOSS' | 'TAKE_PROFIT';
+
+const ownCrossedLeg = ({ side, stopLoss, takeProfit }: TradeExecution, currentPrice: number): ExitReason | null => {
+  const isLong = side === 'LONG';
+  const stopPrice = stopLoss ? parseFloat(stopLoss) : null;
+  const targetPrice = takeProfit ? parseFloat(takeProfit) : null;
+  if (stopPrice && (isLong ? currentPrice <= stopPrice : currentPrice >= stopPrice)) return 'STOP_LOSS';
+  if (targetPrice && (isLong ? currentPrice >= targetPrice : currentPrice <= targetPrice)) return 'TAKE_PROFIT';
+  return null;
+};
+
+const hasExchangeOrderFor = (execution: TradeExecution, reason: ExitReason): boolean =>
+  reason === 'STOP_LOSS'
+    ? !!(execution.stopLossAlgoId ?? execution.stopLossOrderId)
+    : !!(execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
+
 export class PositionMonitorService {
   private monitoringTimeout: NodeJS.Timeout | null = null;
   private trailingStopTimeout: NodeJS.Timeout | null = null;
@@ -32,6 +49,7 @@ export class PositionMonitorService {
   private readonly OPPORTUNITY_COST_INTERVAL_MS = AUTO_TRADING_TIMING.OPPORTUNITY_COST_INTERVAL_MS;
   private processingGroups: Set<string> = new Set();
   private unprotectedAlerts: Map<string, number> = new Map();
+  private paperByWallet: Map<string, boolean> = new Map();
 
   start(): void {
     if (this.monitoringTimeout) {
@@ -337,19 +355,20 @@ export class PositionMonitorService {
 
     if (!slTriggered && !tpTriggered) return;
 
-    const allDeferredToExchange = executions.every((e) => {
-      if (slTriggered) return !!(e.stopLossAlgoId ?? e.stopLossOrderId);
-      return !!(e.takeProfitAlgoId ?? e.takeProfitOrderId);
-    });
-
-    if (allDeferredToExchange) {
-      logger.trace({ groupKey, slTriggered, tpTriggered }, 'All executions have exchange-side protection - skipping consolidated check');
-      return;
-    }
-
     this.processingGroups.add(groupKey);
 
     try {
+      if (!(await this.isOnPaperWallet(firstExecution))) {
+        await this.exitTradesOnTheirOwnLeg(executions, currentPrice);
+        return;
+      }
+
+      const reason = slTriggered ? 'STOP_LOSS' : 'TAKE_PROFIT';
+      if (executions.every((execution) => hasExchangeOrderFor(execution, reason))) {
+        logger.trace({ groupKey, slTriggered, tpTriggered }, 'All executions have exchange-side protection - skipping consolidated check');
+        return;
+      }
+
       if (slTriggered) {
         logger.info({
           groupKey,
@@ -378,6 +397,28 @@ export class PositionMonitorService {
     } finally {
       this.processingGroups.delete(groupKey);
     }
+  }
+
+  private async exitTradesOnTheirOwnLeg(executions: TradeExecution[], currentPrice: number): Promise<void> {
+    for (const execution of executions) {
+      const reason = ownCrossedLeg(execution, currentPrice);
+      if (!reason || hasExchangeOrderFor(execution, reason)) continue;
+
+      logger.info({ executionId: execution.id, symbol: execution.symbol, reason, currentPrice }, 'Trade crossed its own price with no order on the exchange - closing it');
+      await this.executeExit(execution, currentPrice, reason);
+    }
+  }
+
+  private async isOnPaperWallet({ walletId }: TradeExecution): Promise<boolean> {
+    const known = this.paperByWallet.get(walletId);
+    if (known !== undefined) return known;
+
+    const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+    if (!wallet) return false;
+
+    const isPaper = isPaperWallet(wallet);
+    this.paperByWallet.set(walletId, isPaper);
+    return isPaper;
   }
 
   async checkLiquidationRisk(futuresExecutions: TradeExecution[]) {
