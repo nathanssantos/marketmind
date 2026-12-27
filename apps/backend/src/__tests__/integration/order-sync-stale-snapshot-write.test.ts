@@ -11,7 +11,10 @@ const mockGetOpenOrders = vi.fn();
 const mockGetOrder = vi.fn();
 
 vi.mock('../../services/binance-futures-client', () => ({
-  createBinanceFuturesClient: vi.fn(() => ({ getOrder: (...args: unknown[]) => mockGetOrder(...args) })),
+  createBinanceFuturesClient: vi.fn(() => ({
+    getOrder: (...args: unknown[]) => mockGetOrder(...args),
+    getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
+  })),
   getOpenAlgoOrders: (...args: unknown[]) => mockGetOpenAlgoOrders(...args),
   getPositions: (...args: unknown[]) => mockGetPositions(...args),
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
