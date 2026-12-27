@@ -1,13 +1,61 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { cancelFuturesAlgoOrder } from '../binance-futures-client';
+import { cancelFuturesAlgoOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
+
+const storeEntryFillDetailsFromExchange = async (
+  ctx: UserStreamContext,
+  walletId: string,
+  algoData: FuturesAlgoOrderUpdate['o'],
+): Promise<void> => {
+  const apiClient = ctx.connections.get(walletId)?.apiClient;
+  if (!apiClient) return;
+
+  const { s: symbol, aid: algoId, ai: filledOrderId } = algoData;
+
+  const [entryExecution] = await db
+    .select({ id: tradeExecutions.id })
+    .from(tradeExecutions)
+    .where(
+      and(
+        eq(tradeExecutions.walletId, walletId),
+        eq(tradeExecutions.symbol, symbol),
+        eq(tradeExecutions.marketType, 'FUTURES'),
+        eq(tradeExecutions.entryOrderId, String(algoId)),
+        inArray(tradeExecutions.status, ['pending', 'open'])
+      )
+    )
+    .limit(1);
+
+  if (!entryExecution) return;
+
+  const [entryFill, exchangePosition] = await Promise.all([
+    filledOrderId ? getOrderEntryFee(apiClient, symbol, filledOrderId) : null,
+    getPosition(apiClient, symbol).catch(() => null),
+  ]);
+
+  const exchangeBreakEven = parseFloat(exchangePosition?.breakEvenPrice ?? '0');
+  const fillDetails = {
+    ...(entryFill ? { entryFee: entryFill.entryFee.toString(), commissionAsset: entryFill.commissionAsset } : {}),
+    ...(exchangeBreakEven > 0 ? { breakevenPrice: exchangeBreakEven.toString() } : {}),
+  };
+
+  if (Object.keys(fillDetails).length === 0) return;
+
+  const [updatedExecution] = await db
+    .update(tradeExecutions)
+    .set({ ...fillDetails, updatedAt: new Date() })
+    .where(eq(tradeExecutions.id, entryExecution.id))
+    .returning();
+
+  if (updatedExecution) getWebSocketService()?.emitPositionUpdate(walletId, updatedExecution);
+};
 
 export async function handleAlgoOrderUpdate(
   ctx: UserStreamContext,
@@ -95,6 +143,17 @@ export async function handleAlgoOrderUpdate(
       logger.warn(
         { walletId, symbol, algoId, status, error: serializeError(err) },
         '[FuturesUserStream] Failed to mirror algo terminal status into orders table',
+      );
+    }
+  }
+
+  if (status === 'FINISHED') {
+    try {
+      await storeEntryFillDetailsFromExchange(ctx, walletId, algoData);
+    } catch (err) {
+      logger.warn(
+        { walletId, symbol, algoId, error: serializeError(err) },
+        '[FuturesUserStream] Failed to store entry fee and break-even of a finished algo entry',
       );
     }
   }

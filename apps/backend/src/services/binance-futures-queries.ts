@@ -244,7 +244,7 @@ export async function getOrderEntryFee(
   client: USDMClient,
   symbol: string,
   orderId: string
-): Promise<{ entryFee: number; avgPrice: number; totalQty: number } | null> {
+): Promise<{ entryFee: number; avgPrice: number; totalQty: number; commissionAsset?: string } | null> {
   try {
     const trades = await guardBinanceCall(() => client.getAccountTrades({
       symbol,
@@ -283,6 +283,7 @@ export async function getOrderEntryFee(
       entryFee: totalFee,
       avgPrice,
       totalQty,
+      commissionAsset: trades[0]?.commissionAsset,
     };
   } catch (error) {
     logger.error({ error: serializeError(error), symbol, orderId }, '[Futures] Failed to get order entry fee');

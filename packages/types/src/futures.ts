@@ -49,6 +49,7 @@ export interface FuturesPosition {
   positionSide: PositionSide | 'BOTH';
   positionAmt: string;
   entryPrice: string;
+  breakEvenPrice?: string;
   markPrice: string;
   unrealizedPnl: string;
   liquidationPrice: string;

@@ -332,6 +332,7 @@ export async function getPosition(
       positionSide: position.positionSide,
       positionAmt: String(position.positionAmt),
       entryPrice: String(position.entryPrice),
+      breakEvenPrice: String(position.breakEvenPrice),
       markPrice: String(position.markPrice || '0'),
       unrealizedPnl: String(position.unRealizedProfit),
       liquidationPrice: String(position.liquidationPrice),
