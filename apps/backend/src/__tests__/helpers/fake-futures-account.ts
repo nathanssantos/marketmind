@@ -73,6 +73,11 @@ interface AccountAlgoOrder {
   reduceOnly: boolean;
 }
 
+interface EndOfAnAlgoOrder {
+  algoStatus: 'CANCELED' | 'FINISHED';
+  actualOrderId?: string;
+}
+
 interface AccountTrade {
   orderId: number;
   side: Side;
@@ -88,6 +93,7 @@ interface AccountState {
   trades: AccountTrade[];
   workingAlgoOrders: AccountAlgoOrder[];
   algoOrdersSubmitted: AccountAlgoOrder[];
+  endedAlgoOrders: Map<number, EndOfAnAlgoOrder>;
   beforeEachAlgoSubmission: () => Promise<void>;
   marketOrderPlans: MarketOrderPlan[];
   marketOrdersReceived: MarketOrderReceived[];
@@ -100,6 +106,7 @@ const freshState = (): AccountState => ({
   trades: [],
   workingAlgoOrders: [],
   algoOrdersSubmitted: [],
+  endedAlgoOrders: new Map(),
   beforeEachAlgoSubmission: async () => {},
   marketOrderPlans: [],
   marketOrdersReceived: [],
@@ -331,7 +338,14 @@ class FakeFuturesAccountClient {
   async cancelAlgoOrder({ algoId }: { algoId: number }) {
     if (!state.workingAlgoOrders.some((order) => order.algoId === Number(algoId))) throw UNKNOWN_ORDER;
     state.workingAlgoOrders = state.workingAlgoOrders.filter((order) => order.algoId !== Number(algoId));
+    state.endedAlgoOrders.set(Number(algoId), { algoStatus: 'CANCELED' });
     return { algoId };
+  }
+
+  async getAlgoOrder({ algoId }: { algoId: number }) {
+    const order = state.algoOrdersSubmitted.find((candidate) => candidate.algoId === Number(algoId));
+    if (!order) throw { code: -2013, message: 'Order does not exist.' };
+    return { ...algoRow(order), ...state.endedAlgoOrders.get(order.algoId) };
   }
 
   async getOpenAlgoOrders() {
@@ -394,6 +408,7 @@ export const fakeFuturesAccount = {
       executedQuantity: 0,
     };
     state.orders.push(marketOrder);
+    state.endedAlgoOrders.set(entry.algoId, { algoStatus: 'FINISHED', actualOrderId: String(marketOrder.orderId) });
     execute(marketOrder, marketOrder.originalQuantity, price);
     return String(entry.algoId);
   },
