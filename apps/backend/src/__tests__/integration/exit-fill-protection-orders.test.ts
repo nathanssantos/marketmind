@@ -1,9 +1,10 @@
 import type { WebsocketClient } from 'binance';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { MockInstance } from 'vitest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
+import type { TrackedFill } from '../../services/user-stream/fill-reports';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -29,6 +30,7 @@ type ExitFill = {
   price: string;
   quantity: string;
   isLiquidation?: boolean;
+  reportedSizeLeft?: number;
 };
 type ProtectionOrderType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
 type EntryLinks = Pick<
@@ -92,6 +94,21 @@ const openEntry = async (owner: EntryOwner, links: Partial<EntryLinks>): Promise
   return linked;
 };
 
+const otherOpenEntriesOf = async (entry: TradeExecution): Promise<TradeExecution[]> => {
+  const open = await getTestDatabase()
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, entry.walletId), eq(tradeExecutions.status, 'open')));
+  return open.filter(({ id }) => id !== entry.id);
+};
+
+const reportedFillOf = (quantity: string, positionAmt: number): TrackedFill => ({
+  key: SYMBOL,
+  transactionTime: 0,
+  change: -parseFloat(quantity),
+  report: { transactionTime: 0, positionAmt, entryPrice: 0, change: -parseFloat(quantity) },
+});
+
 const readExecution = async (executionId: string): Promise<TradeExecution> => {
   const [stored] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)).limit(1);
   if (!stored) throw new Error(`Execution ${executionId} not found`);
@@ -118,6 +135,13 @@ describe('protection orders on the exchange after an exit fill on a futures entr
       fill.attributedTo === 'takeProfit',
       fill.attributedTo === 'algoTrigger',
       fill.isLiquidation ?? false,
+      {
+        fromOwnProtectionOrder: [entry.stopLossOrderId, entry.stopLossAlgoId, entry.takeProfitOrderId, entry.takeProfitAlgoId].includes(String(EXIT_ORDER_ID)),
+        lastFilledQuantity: parseFloat(fill.quantity),
+        commissionAsset: 'USDT',
+        otherEntriesOnSide: await otherOpenEntriesOf(entry),
+        ...(fill.reportedSizeLeft === undefined ? {} : { trackedFill: reportedFillOf(fill.quantity, fill.reportedSizeLeft) }),
+      },
     );
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));
     await Promise.all(vi.mocked(cancelStoredProtectionOrders).mock.results.map((result): unknown => result.value));
@@ -343,7 +367,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     const orderSharingTheStoredId = placeOnExchange('TAKE_PROFIT_MARKET');
     const entry = await openEntry({ userId: user.id, walletId: wallet.id }, { stopLossAlgoId: TRIGGERED_ALGO_ID, takeProfitAlgoId: orderSharingTheStoredId });
 
-    await exitFillOf(entry, 'stopLoss');
+    await exitFill(entry, { attributedTo: 'stopLoss', price: STOP_PRICE, quantity: QUANTITY, reportedSizeLeft: 0 });
 
     expect((await readExecution(entry.id)).status).toBe('closed');
     expect(exchange.openCountAfterEachRequest('TAKE_PROFIT_MARKET')).toEqual([]);

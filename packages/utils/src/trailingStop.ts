@@ -24,6 +24,8 @@ export interface SymbolTrailingConfig extends SymbolTrailingSwitch {
   trailingActivationPercentShort: string | null;
   trailingActivationModeLong: TrailingActivationMode | null;
   trailingActivationModeShort: TrailingActivationMode | null;
+  trailingActivationPriceLong: string | null;
+  trailingActivationPriceShort: string | null;
   manualTrailingActivatedLong: boolean | null;
   manualTrailingActivatedShort: boolean | null;
 }
@@ -196,6 +198,9 @@ export const resolveManualTrailingActivation = ({ side, entryPrice, symbolConfig
   const isLong = side === 'LONG';
   const activatedByHand = isLong ? symbolConfig?.manualTrailingActivatedLong : symbolConfig?.manualTrailingActivatedShort;
   if (activatedByHand) return ALWAYS_ACTIVE;
+
+  const storedPrice = isLong ? symbolConfig?.trailingActivationPriceLong : symbolConfig?.trailingActivationPriceShort;
+  if (storedPrice) return { kind: 'atPrice', price: parseFloat(storedPrice) };
 
   const storedRatio = isLong ? symbolConfig?.trailingActivationPercentLong : symbolConfig?.trailingActivationPercentShort;
   const ratio = storedRatio ? parseFloat(storedRatio) : null;

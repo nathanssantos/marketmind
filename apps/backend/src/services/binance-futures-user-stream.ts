@@ -20,6 +20,7 @@ import type {
   FuturesAccountConfigUpdate,
   FuturesAlgoOrderUpdate,
   FuturesConditionalOrderReject,
+  PositionMergeOptions,
   PositionSyncOptions,
   ProtectionResize,
   ResidualCloseOptions,
@@ -60,6 +61,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }> = new Map();
   private walletsBeingSubscribed = new Set<string>();
   private releasedClients = new WeakSet<WebsocketClient>();
+  private restCallsOfClient = new WeakMap<WebsocketClient, AbortController>();
   private isRunning = false;
   private walletSubscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
@@ -67,7 +69,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private pyramidQueues = new Map<string, Array<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>>();
   private pyramidActive = new Set<string>();
   private protectionResizeScheduler = createProtectionResizeScheduler(
-    (executionId, walletId, symbol, legPrices) => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices),
+    (executionId, walletId, symbol, legPrices, legs) =>
+      this.withPyramidLock(walletId, symbol, () => executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs)),
   );
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
@@ -159,7 +162,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     addedQty: number,
     addedPrice: number,
     deleteExecId?: string,
-    logContext?: string
+    logContext?: string,
+    { announcedQuantity = addedQty }: PositionMergeOptions = {}
   ): Promise<void> {
     const [freshExec] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingExecId)).limit(1);
     if (!freshExec) return;
@@ -237,15 +241,17 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       // v1.6 Track F.4 — pyramid toast. User just added to an existing
       // position; explicit feedback so they don't mistake it for a
       // separate fill.
-      emitPositionPyramidedToast(wsService, walletId, {
-        executionId: freshExec.id,
-        symbol,
-        side: freshExec.side,
-        addedQuantity: addedQty,
-        addedPrice,
-        newAvgEntryPrice: newAvgPrice,
-        newQuantity: newQty,
-      });
+      if (announcedQuantity > 0) {
+        emitPositionPyramidedToast(wsService, walletId, {
+          executionId: freshExec.id,
+          symbol,
+          side: freshExec.side,
+          addedQuantity: announcedQuantity,
+          addedPrice,
+          newAvgEntryPrice: newAvgPrice,
+          newQuantity: newQty,
+        });
+      }
     }
 
     logger.info({ executionId: freshExec.id, symbol, newAvgPrice, newQty, deleteExecId }, `[FuturesUserStream] ${logContext ?? 'Pyramided into existing position'} + emitted WS`);
@@ -503,10 +509,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       const apiKey = decryptApiKey(wallet.apiKeyEncrypted);
       const apiSecret = decryptApiKey(wallet.apiSecretEncrypted);
 
+      const restCalls = new AbortController();
       const wsClient = new WebsocketClient(
-        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet' },
+        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet', requestOptions: { signal: restCalls.signal } },
         silentWsLogger
       );
+      this.restCallsOfClient.set(wsClient, restCalls);
 
       const whileInUse = <StreamEvent>(listener: (event: StreamEvent) => void) => (event: StreamEvent): void => {
         if (this.releasedClients.has(wsClient)) {
@@ -699,6 +707,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private releaseClient(wsClient: WebsocketClient): void {
     this.releasedClients.add(wsClient);
     wsClient.closeAll(true);
+    this.restCallsOfClient.get(wsClient)?.abort();
   }
 
   private async closeStreamIfWalletWasDeleted(walletId: string): Promise<void> {

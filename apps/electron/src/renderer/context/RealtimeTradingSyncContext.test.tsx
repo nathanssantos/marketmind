@@ -120,6 +120,9 @@ const receive = (event: string, payload: unknown): void => {
 
 const receiveRiskAlert = (alert: RiskAlertPayload): void => receive('risk:alert', alert);
 
+const receivePositionClosed = (): void =>
+  receive('position:closed', { positionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', exitReason: 'MANUAL', pnl: 0, pnlPercent: 0 });
+
 const receiveStreamReconnected = (payload: StreamReconnectedPayload): void => {
   act(() => {
     for (const handler of socketHandlers.get('stream:reconnected') ?? []) handler(payload);
@@ -290,6 +293,24 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     expect(await screen.findByText(STOP_LOSS_FAILURE)).toBeInTheDocument();
     expect(screen.queryByText(MUTED_ALERT_MESSAGE)).not.toBeInTheDocument();
     expect(toaster.getVisibleToasts()).toHaveLength(1);
+  });
+});
+
+describe('RealtimeTradingSyncProvider — a position that closes', () => {
+  beforeEach(() => {
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    socketHandlers.clear();
+  });
+
+  it('refetches the symbol trailing config, whose clicked price ends with the position', async () => {
+    renderRealtimeSync();
+
+    receivePositionClosed();
+
+    await waitFor(() => expect(invalidatedQueries).toContain('trading.getSymbolTrailingConfig'));
   });
 });
 

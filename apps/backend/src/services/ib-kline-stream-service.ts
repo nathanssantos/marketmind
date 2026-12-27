@@ -49,6 +49,10 @@ class IBKlineStreamService {
     }
   }
 
+  hasSubscription(symbol: string, interval: string): boolean {
+    return this.subscriptions.has(this.getKey(symbol, interval));
+  }
+
   stop(): void {
     this.stream?.stop();
     this.stream = null;

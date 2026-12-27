@@ -6,9 +6,11 @@ import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
+import { trackFill } from './fill-reports';
 import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
 
 const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
@@ -19,6 +21,7 @@ export async function handleOrderUpdate(
   event: FuturesOrderUpdate
 ): Promise<void> {
   const handlerStartedAt = Date.now();
+  const trackedFill = event.o.x === 'TRADE' ? trackFill(walletId, event) : undefined;
   try {
     const {
       o: {
@@ -103,8 +106,6 @@ export async function handleOrderUpdate(
       const {
         o: { q: origQty },
       } = event;
-      const filledQty = parseFloat(executedQty);
-      const originalQty = parseFloat(origQty);
 
       const [pendingExec] = await db
         .select()
@@ -121,30 +122,19 @@ export async function handleOrderUpdate(
         .limit(1);
 
       if (pendingExec) {
-        await db.update(tradeExecutions).set({
-          quantity: filledQty.toString(),
-          updatedAt: new Date(),
-        }).where(eq(tradeExecutions.id, pendingExec.id));
-
-        logger.info({
-          executionId: pendingExec.id,
+        await handleEntryPart({
+          ctx,
+          walletId,
+          pendingExecutionId: pendingExec.id,
           symbol,
-          filledQty,
-          originalQty,
-          remaining: originalQty - filledQty,
-        }, '[FuturesUserStream] Partial fill - updated quantity with filled amount');
-
-        // Emit so the renderer paints the new size immediately rather
-        // than waiting for the next refetch tick. Without this the user
-        // sees the order line at the original qty until the periodic
-        // poll catches up.
-        const wsService = getWebSocketService();
-        if (wsService) {
-          wsService.emitPositionUpdate(walletId, {
-            ...pendingExec,
-            quantity: filledQty.toString(),
-          });
-        }
+          orderId: String(orderId),
+          orderQuantity: parseFloat(origQty),
+          executedQuantity: parseFloat(executedQty),
+          averagePrice: parseFloat(avgPrice || lastFilledPrice),
+          lastFilledPrice: parseFloat(lastFilledPrice || avgPrice),
+          commission,
+          commissionAsset,
+        });
       }
       return;
     }
@@ -165,7 +155,20 @@ export async function handleOrderUpdate(
         .limit(1);
 
       if (pendingExecution) {
-        await handlePendingFill(ctx, walletId, pendingExecution, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, commission, commissionAsset);
+        const executedQuantity = parseFloat(executedQty);
+        await handlePendingFill({
+          ctx,
+          walletId,
+          pendingExecutionId: pendingExecution.id,
+          symbol,
+          orderId: String(orderId),
+          fillPrice: parseFloat(avgPrice || lastFilledPrice),
+          executedQuantity,
+          quantityToMerge: executedQuantity,
+          quantityToProtect: executedQuantity,
+          commission,
+          commissionAsset,
+        });
         return;
       }
 
@@ -320,7 +323,13 @@ export async function handleOrderUpdate(
         }
       }
 
-      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation);
+      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation, {
+        trackedFill,
+        fromOwnProtectionOrder: !!executionByOrderId || !!isAlgoTriggerFill,
+        lastFilledQuantity: parseFloat(event.o.l),
+        commissionAsset,
+        otherEntriesOnSide: openExecutions.filter((e) => e.id !== execution.id && e.side === execution.side),
+      });
     }
     logHandlerAction({
       handler: 'order-update',

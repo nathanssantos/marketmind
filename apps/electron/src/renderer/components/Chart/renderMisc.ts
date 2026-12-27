@@ -14,6 +14,7 @@ import {
 import type { GroupedPosition, TrailingStopLine } from './orderLineTypes';
 import { PRICE_TAG_WIDTH } from './orderLineTypes';
 import type { RenderContext } from './renderContext';
+import { layOutTrailingStopTags } from './trailingStopTags';
 import { PRICE_TAG_HEIGHT, resolvePriceTagCollisions } from './utils/priceTagCollision';
 import { drainPriceTagBuffer } from './utils/priceTagBuffer';
 
@@ -106,39 +107,47 @@ export const renderPendingSetups = (
   });
 };
 
+const trailingStopLabel = ({ entryPrice, activationPrice }: TrailingStopLine): string => {
+  if (activationPrice === null) return 'TS';
+  const percentFromEntry = (activationPrice / entryPrice - 1) * 100;
+  return `TS (${percentFromEntry >= 0 ? '+' : ''}${percentFromEntry.toFixed(1)}%)`;
+};
+
+const drawTrailingStopLevel = (rc: RenderContext, activationPrice: number, levelY: number): void => {
+  const { ctx, chartWidth } = rc;
+  ctx.strokeStyle = ORDER_LINE_COLORS.TRAILING_STOP_LINE;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, levelY);
+  ctx.lineTo(chartWidth, levelY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  rc.priceTags.push({ priceText: formatChartPrice(activationPrice), y: levelY, fillColor: ORDER_LINE_COLORS.TRAILING_STOP_FILL });
+};
+
 export const renderTrailingStops = (
   rc: RenderContext,
   trailingStopLines: TrailingStopLine[]
 ): void => {
-  const { ctx, manager, chartWidth, chartHeight } = rc;
+  const { ctx, manager, chartHeight } = rc;
+  const tags = layOutTrailingStopTags({
+    lines: trailingStopLines,
+    priceToY: (price) => manager.priceToY(price),
+    chartHeight,
+    drawnTags: [...rc.orderHitboxes, ...rc.sltpHitboxes],
+  });
 
-  for (const { side, entryPrice, activationPrice } of trailingStopLines) {
-    const tsY = manager.priceToY(activationPrice);
-    if (tsY < 0 || tsY > chartHeight) continue;
-
-    const activationPctDisplay = ((activationPrice / entryPrice - 1) * 100);
-    const pctSign = activationPctDisplay >= 0 ? '+' : '';
-    const tsDirection: 'up' | 'down' = (side === 'LONG' ? !manager.isFlipped() : manager.isFlipped()) ? 'up' : 'down';
-    const tsLabel = `TS (${pctSign}${activationPctDisplay.toFixed(1)}%)`;
+  for (const { line, levelY, isLevelVisible, tagY } of tags) {
+    const tsDirection: 'up' | 'down' = (line.side === 'LONG' ? !manager.isFlipped() : manager.isFlipped()) ? 'up' : 'down';
 
     ctx.save();
-    ctx.strokeStyle = ORDER_LINE_COLORS.TRAILING_STOP_LINE;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(0, tsY);
-    ctx.lineTo(chartWidth, tsY);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (isLevelVisible && levelY !== null && line.activationPrice !== null) drawTrailingStopLevel(rc, line.activationPrice, levelY);
 
     setStandardFont(ctx);
     const tsCloseBtn = { x: 0, y: 0, size: 14 };
-    drawInfoTag(ctx, tsLabel, tsY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, tsCloseBtn, 'shield', false, 0, null, tsDirection);
+    drawInfoTag(ctx, trailingStopLabel(line), tagY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, tsCloseBtn, 'shield', false, 0, null, tsDirection);
     rc.tsCloseButtons.push(tsCloseBtn);
-
-    const tsPriceText = formatChartPrice(activationPrice);
-    rc.priceTags.push({ priceText: tsPriceText, y: tsY, fillColor: ORDER_LINE_COLORS.TRAILING_STOP_FILL });
-
     ctx.restore();
   }
 };

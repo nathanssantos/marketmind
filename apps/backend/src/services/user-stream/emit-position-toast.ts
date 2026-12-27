@@ -206,7 +206,8 @@ const translateLegNotResized = ({ symbol, leg, covered, quantity, reason }: LegN
 export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationPayload {
   const { symbol, leg, reason } = notice;
   const quantity = formatStoredNumber(notice.quantity);
-  const covered = notice.covered === null ? null : formatStoredNumber(notice.covered);
+  const onlyPriceRefused = notice.covered !== null && parseFloat(notice.covered) === parseFloat(notice.quantity);
+  const covered = notice.covered === null || onlyPriceRefused ? null : formatStoredNumber(notice.covered);
   const state = covered === null
     ? `could not be resized to the ${quantity} position`
     : `still covers ${covered} of the ${quantity} position`;
@@ -215,6 +216,30 @@ export function buildLegNotResizedToast(notice: LegNotResized): AppNotificationP
     title: LEG_NOT_RESIZED_TITLES[leg],
     message: `${symbol}: the ${PROTECTION_LEG_NAMES[leg]} ${state}. The app will try again. Reason: ${reason}`,
     translation: translateLegNotResized({ symbol, leg, covered, quantity, reason }),
+  };
+}
+
+export function buildPositionAlreadyClosedNotification(symbol: string): AppNotificationPayload {
+  return {
+    type: 'info',
+    title: 'Position already closed',
+    message: `${symbol}: this position was no longer open on the exchange. The app closed the trade with the exit price, fees and result from the exchange.`,
+    translation: { key: 'positionAlreadyClosed', params: { symbol } },
+  };
+}
+
+const LEG_RESIZE_GIVEN_UP_TITLES: Record<ProtectionLeg, string> = {
+  STOP_LOSS: 'Stop loss still not resized',
+  TAKE_PROFIT: 'Take profit still not resized',
+};
+
+export function buildLegResizeGivenUpToast({ symbol, leg, quantity: storedQuantity, reason }: LegNotResized): AppNotificationPayload {
+  const quantity = formatStoredNumber(storedQuantity);
+  return {
+    type: 'error',
+    title: LEG_RESIZE_GIVEN_UP_TITLES[leg],
+    message: `${symbol}: the ${PROTECTION_LEG_NAMES[leg]} could not be adjusted to the ${quantity} position, and the app stopped trying. Set it again. Reason: ${reason}`,
+    translation: { key: leg === 'STOP_LOSS' ? 'stopResizeGivenUp' : 'targetResizeGivenUp', params: { symbol, quantity, reason } },
   };
 }
 
@@ -285,5 +310,21 @@ export function buildOldProtectionOrderNotCancelledToast(notice: OldProtectionOr
     title: OLD_ORDER_STILL_OPEN_TITLES[notice.leg],
     message: `${notice.symbol}: the old ${PROTECTION_LEG_NAMES[notice.leg]} ${describeOrder(notice)} is still on the exchange after ${notice.attempts} more attempts. Cancel it on Binance. Reason: ${notice.reason}`,
     ...translateOldOrderNotCancelled(notice),
+  };
+}
+
+export interface TrailingStopNotMovedNotice {
+  symbol: string;
+  stopLoss: string;
+  reason: string;
+}
+
+export function buildTrailingStopNotMovedToast({ symbol, stopLoss, reason }: TrailingStopNotMovedNotice): AppNotificationPayload {
+  const price = formatStoredNumber(stopLoss);
+  return {
+    type: 'error',
+    title: 'Trailing stop not moved',
+    message: `${symbol}: the trailing stop could not move the stop loss. It stays at ${price} on the exchange, and the app will keep trying. Reason: ${reason}`,
+    translation: { key: 'trailingStopNotMoved', params: { symbol, price, reason } },
   };
 }

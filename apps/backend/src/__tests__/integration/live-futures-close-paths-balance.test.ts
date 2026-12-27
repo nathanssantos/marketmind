@@ -23,7 +23,7 @@ vi.mock('../../exchange', async () => {
   const actual = await vi.importActual<typeof import('../../exchange')>('../../exchange');
   return {
     ...actual,
-    getFuturesClient: () => ({ submitOrder: exchange.submitFuturesOrder, cancelOrder: vi.fn(), cancelAlgoOrder: vi.fn() }),
+    getFuturesClient: () => ({ getPosition: async () => ({ positionAmt: POSITION_QUANTITY, entryPrice: ENTRY_PRICE }), submitOrder: exchange.submitFuturesOrder, cancelOrder: vi.fn(), cancelAlgoOrder: vi.fn() }),
     getSpotClient: () => ({ submitOrder: exchange.submitSpotOrder, cancelOrder: vi.fn() }),
   };
 });

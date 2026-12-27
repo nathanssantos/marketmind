@@ -4,6 +4,7 @@ import { db } from '../db';
 import { tradeExecutions } from '../db/schema';
 import { guardBinanceCall } from './binance-api-cache';
 import { logger, serializeError } from './logger';
+import { isChangeLeftToTheStream } from './order-sync-stream-grace';
 import type { FuturesAlgoOrderUpdate } from './user-stream/types';
 
 export type AlgoOrderOnExchange = Awaited<ReturnType<USDMClient['getAlgoOrder']>>;
@@ -174,6 +175,7 @@ export const openPendingEntryOfFilledAlgoOrder = async (filledAlgoOrder: FilledA
 
   try {
     if (!(await hasPendingEntry(walletId, entryOrderId))) return true;
+    if (isChangeLeftToTheStream(algoOrder.updateTime)) return false;
     await recordFillOnPendingEntry(filledAlgoOrder);
     await replayAlgoUpdate(filledAlgoOrder, 'TRIGGERED');
     if (!(await hasPendingEntry(walletId, entryOrderId))) return true;

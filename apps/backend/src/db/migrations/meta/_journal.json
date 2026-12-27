@@ -36,6 +36,13 @@
       "when": 1798347248988,
       "tag": "0004_trailing_short_default_rows",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798352062443,
+      "tag": "0005_trailing_activation_price",
+      "breakpoints": true
     }
   ]
 }

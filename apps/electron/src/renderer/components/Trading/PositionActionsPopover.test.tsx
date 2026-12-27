@@ -11,6 +11,12 @@ const warningMock = vi.fn();
 const useBackendFuturesTradingMock = vi.fn();
 const useToastMock = vi.fn();
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, vars?: Record<string, unknown>) => (vars ? `${key} ${Object.values(vars).join(' ')}` : key),
+  }),
+}));
+
 vi.mock('@renderer/hooks/useBackendFuturesTrading', () => ({
   useBackendFuturesTrading: (walletId: string) => useBackendFuturesTradingMock(walletId),
 }));
@@ -114,6 +120,26 @@ describe('PositionActionsPopover', () => {
     await waitFor(() => expect(closePositionAndCancelOrdersMock).toHaveBeenCalledTimes(1));
     expect(closePositionAndCancelOrdersMock).toHaveBeenCalledWith({ walletId: 'w1', symbol: 'BTCUSDT', positionId: 'pos-1' });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('says how many entries will close and their total size when the side has several', async () => {
+    const user = userEvent.setup();
+    renderPopover({ currentPosition: { id: 'pos-1', side: 'LONG', quantity: '0.5', entriesToClose: 2, quantityToClose: '0.8' } });
+
+    await user.click(await findMenuItem('futures.closePosition'));
+
+    expect(await screen.findByText('futures.closePositionConfirmDescription LONG 0.8 BTCUSDT')).toBeInTheDocument();
+    expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
+  });
+
+  it('does not mention other entries when the side has a single one', async () => {
+    const user = userEvent.setup();
+    renderPopover({ currentPosition: { id: 'pos-1', side: 'LONG', quantity: '0.5', entriesToClose: 1, quantityToClose: '0.5' } });
+
+    await user.click(await findMenuItem('futures.closePosition'));
+
+    expect(await screen.findByText('futures.closePositionConfirmDescription LONG 0.5 BTCUSDT')).toBeInTheDocument();
+    expect(screen.queryByText(/chartClose\.allEntries/)).not.toBeInTheDocument();
   });
 
   it('surfaces a toast and keeps popover open when reverse mutation rejects', async () => {
