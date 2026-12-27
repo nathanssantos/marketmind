@@ -130,15 +130,6 @@ describe('Pyramiding - Pure Utility Functions', () => {
       expect(size).toBeCloseTo(64, 5);
     });
 
-    it('should boost size for high ML confidence', () => {
-      const size = calculatePyramidSize(100, 0, 0.8, 0.8, 1.2);
-      expect(size).toBe(120);
-    });
-
-    it('should not boost for low ML confidence', () => {
-      const size = calculatePyramidSize(100, 0, 0.8, 0.5, 1.2);
-      expect(size).toBe(100);
-    });
   });
 
 });
@@ -324,7 +315,6 @@ describe('PyramidingService', () => {
         'BTCUSDT',
         'LONG',
         50600,
-        undefined,
         { profitThreshold: 0.01, minDistance: 0.02 }
       );
 
