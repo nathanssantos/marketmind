@@ -32,6 +32,7 @@ import { cancelStoredProtectionOrders } from './orders-after-close';
 import { rememberPositionReports } from './fill-reports';
 import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
+import { settleCancelledLiveEntry } from '../trading/cancelled-live-entry';
 import {
   announceEntryNotFilled,
   announceRefusedConditionalOrder,
@@ -519,6 +520,13 @@ export async function cancelPendingEntryOrders(
           continue;
         }
         logger.info({ walletId, symbol, entryOrderId: pending.entryOrderId, isAlgoEntry }, '[FuturesUserStream] Cancelled pending entry order');
+
+        if (!isAlgoEntry) {
+          if (walletRow) await settleCancelledLiveEntry({ wallet: walletRow, symbol, orderId: pending.entryOrderId });
+          const [settled] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, pending.id)).limit(1);
+          if (settled?.status === 'cancelled') await cancelStoredProtectionOrders(apiClient, settled);
+          continue;
+        }
       }
 
       const cancelledEntries = await db
