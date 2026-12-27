@@ -5,6 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { getScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
@@ -17,8 +18,9 @@ import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
-import { badRequest, notFound, preconditionFailed } from '../../utils/trpc-errors';
+import { badRequest, notFound, preconditionFailed, refused } from '../../utils/trpc-errors';
 import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
+import { doesExchangeRefuseKeyOf } from './exchange-key-check';
 import { WALLET_SAFE_COLUMNS } from './shared';
 
 const IB_CURRENCY = 'USD';
@@ -62,6 +64,8 @@ const RESTING_ORDER_STATUSES = ['NEW', 'PARTIALLY_FILLED'] as const;
 
 const LIVE_WALLET_STILL_TRADING =
   'This wallet has open positions or pending orders. Close the positions and cancel the orders before deleting it.';
+const LIVE_WALLET_KEY_REFUSED =
+  'Binance refused the API key of this wallet. Its open positions and orders stay on Binance if it is deleted.';
 
 const hasActiveTradeOrRestingOrder = async (db: DatabaseType, walletId: string): Promise<boolean> => {
   const [activeTrade] = await db
@@ -83,6 +87,7 @@ const stopBackgroundWorkOf = async (walletId: string): Promise<void> => {
   binanceFuturesUserStreamService.unsubscribeWallet(walletId);
   binanceUserStreamService.unsubscribeWallet(walletId);
   await autoTradingScheduler.stopAllWatchersForWallet(walletId);
+  await getScalpingScheduler().stopScalping(walletId);
 };
 
 export const walletCrudRouter = router({
@@ -293,7 +298,7 @@ export const walletCrudRouter = router({
     }),
 
   delete: protectedProcedure
-    .input(z.object({ id: z.string() }))
+    .input(z.object({ id: z.string(), leaveExchangePositionsOpen: z.boolean().default(false) }))
     .mutation(async ({ input, ctx }) => {
       const [existing] = await ctx.db
         .select()
@@ -304,7 +309,8 @@ export const walletCrudRouter = router({
       if (!existing) throw notFound('Wallet');
 
       if (getWalletType(existing) === 'live' && (await hasActiveTradeOrRestingOrder(ctx.db, input.id))) {
-        throw preconditionFailed(LIVE_WALLET_STILL_TRADING);
+        if (!(await doesExchangeRefuseKeyOf(existing))) throw preconditionFailed(LIVE_WALLET_STILL_TRADING);
+        if (!input.leaveExchangePositionsOpen) throw refused('EXCHANGE_KEY_REFUSED', LIVE_WALLET_KEY_REFUSED);
       }
 
       await ctx.db.transaction(async (tx) => {

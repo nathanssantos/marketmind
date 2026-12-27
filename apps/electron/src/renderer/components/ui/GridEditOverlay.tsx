@@ -54,7 +54,7 @@ export const GridEditOverlay = memo(({ panelId, onClose }: GridEditOverlayProps)
       _active={{ cursor: 'grabbing' }}
       data-testid={`grid-edit-overlay-${panelId}`}
     >
-      <TooltipWrapper label={t('panels.deletePanel', { defaultValue: 'Delete panel' })} showArrow>
+      <TooltipWrapper label={t('panels.deletePanel')} showArrow>
         <IconButton
           position="absolute"
           top="50%"
@@ -63,7 +63,7 @@ export const GridEditOverlay = memo(({ panelId, onClose }: GridEditOverlayProps)
           size="md"
           variant="ghost"
           colorPalette="red"
-          aria-label={t('panels.deletePanel', { defaultValue: 'Delete panel' })}
+          aria-label={t('panels.deletePanel')}
           onMouseDown={stopMouseDown}
           onClick={handleClose}
           data-testid={`grid-edit-close-${panelId}`}

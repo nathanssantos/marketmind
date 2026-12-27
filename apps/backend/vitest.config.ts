@@ -7,7 +7,6 @@ const INTEGRATION_SERVICE_TESTS = [
   'src/__tests__/services/risk-manager.test.ts',
   'src/__tests__/services/pyramiding.test.ts',
   'src/__tests__/services/pyramiding-extended.test.ts',
-  'src/__tests__/services/margin-manager.test.ts',
   'src/__tests__/services/execution-manager.test.ts',
   'src/__tests__/services/opportunity-cost-manager.test.ts',
   'src/__tests__/services/cooldown.test.ts',

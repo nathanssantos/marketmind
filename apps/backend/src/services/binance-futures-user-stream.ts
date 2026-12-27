@@ -1,4 +1,4 @@
-import type { PositionSide } from '@marketmind/types';
+import type { PositionSide, StreamReconnectedPayload } from '@marketmind/types';
 import type { USDMClient} from 'binance';
 import { WebsocketClient } from 'binance';
 import type { WsKey } from 'binance/lib/util/websockets/websocket-util';
@@ -36,6 +36,8 @@ interface WalletHealthState {
   lastMessageAt: number;
   lastReconnectAt: number;
   healthStatus: 'healthy' | 'degraded';
+  listenKeyExpired: boolean;
+  connectionLostAt: number | null;
 }
 
 const RESIZES_PROTECTION: Record<ProtectionResize, (quantityChanged: boolean) => boolean> = {
@@ -343,7 +345,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     this.stopHealthWatchdog();
 
     for (const [walletId, connection] of this.connections) {
-      connection.wsClient.closeAll(true);
+      this.releaseClient(connection.wsClient);
       this.connections.delete(walletId);
     }
     this.walletHealth.clear();
@@ -385,13 +387,31 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     }
   }
 
-  private endStreamSilence(walletId: string): number | undefined {
+  private endStreamSilence(walletId: string): void {
     const health = this.walletHealth.get(walletId);
-    if (!health) return undefined;
-    const silenceMs = Date.now() - health.lastMessageAt;
+    if (!health) return;
     health.lastMessageAt = Date.now();
     health.healthStatus = 'healthy';
-    return silenceMs;
+  }
+
+  private endConnectionLoss(walletId: string): StreamReconnectedPayload['down'] {
+    const health = this.walletHealth.get(walletId);
+    const from = health?.connectionLostAt ?? null;
+    if (!health || from === null) return undefined;
+    health.connectionLostAt = null;
+    return { from, to: Date.now() };
+  }
+
+  private markListenKeyExpired(walletId: string): void {
+    const health = this.walletHealth.get(walletId);
+    if (health) health.listenKeyExpired = true;
+  }
+
+  private takeReconnectReason(walletId: string): 'listenkey_expired' | 'reconnected' {
+    const health = this.walletHealth.get(walletId);
+    if (!health?.listenKeyExpired) return 'reconnected';
+    health.listenKeyExpired = false;
+    return 'listenkey_expired';
   }
 
   private recordUserStreamActivity(walletId: string): void {
@@ -412,7 +432,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       wsService?.emitStreamReconnected(walletId, {
         source: 'user',
         reason: 'recovered_message',
-        silenceMs,
       });
     }
   }
@@ -521,6 +540,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         if (health) {
           health.healthStatus = 'degraded';
           health.lastReconnectAt = Date.now();
+          health.connectionLostAt ??= Date.now();
         }
         logger.warn({ walletId: wallet.id }, '[FuturesUserStream] SDK reconnecting');
       }));
@@ -534,7 +554,9 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }));
 
       wsClient.on('reconnected', whileInUse(() => {
-        const silenceMs = this.endStreamSilence(wallet.id);
+        const reason = this.takeReconnectReason(wallet.id);
+        this.endStreamSilence(wallet.id);
+        const down = this.endConnectionLoss(wallet.id);
         logger.info({ walletId: wallet.id }, '[FuturesUserStream] Reconnected - triggering full sync');
 
         void (async () => {
@@ -612,8 +634,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
           getWebSocketService()?.emitStreamReconnected(wallet.id, {
             source: 'user',
-            reason: 'reconnected',
-            ...(silenceMs === undefined ? {} : { silenceMs }),
+            reason,
+            ...(down ? { down } : {}),
           });
         })();
       }));
@@ -636,6 +658,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         lastMessageAt: Date.now(),
         lastReconnectAt: 0,
         healthStatus: 'healthy',
+        listenKeyExpired: false,
+        connectionLostAt: null,
       });
 
       logger.warn({ walletId: wallet.id, walletType }, '[FuturesUserStream] Subscribed successfully');
@@ -730,8 +754,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
           void handleConditionalOrderRejectFn(this, walletId, message as unknown as FuturesConditionalOrderReject);
           break;
         case 'listenKeyExpired':
-          logger.warn({ walletId }, '[FuturesUserStream] Listen key expired - will reconnect');
-          void this.resubscribeWallet(walletId);
+          logger.warn({ walletId }, '[FuturesUserStream] Listen key expired - the SDK reconnects with a fresh one');
+          this.markListenKeyExpired(walletId);
           break;
         case 'TRADE_LITE':
         case 'STRATEGY_UPDATE':
@@ -752,36 +776,10 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     }
   }
 
-  private async resubscribeWallet(walletId: string): Promise<void> {
-    try {
-      this.unsubscribeWallet(walletId);
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      this.invalidateWalletCache(walletId);
-      const wallet = await this.getCachedWallet(walletId);
-      if (wallet && wallet.isActive && !isPaperWallet(wallet) && wallet.marketType === 'FUTURES') {
-        await this.subscribeWallet(wallet);
-        logger.info({ walletId }, '[FuturesUserStream] Successfully resubscribed after listenKey expiry');
-        // v1.6 Track F.2 — listenKey expiry means missed events while
-        // we were offline. Force the renderer to re-fetch state.
-        const wsService = getWebSocketService();
-        wsService?.emitStreamReconnected(walletId, {
-          source: 'user',
-          reason: 'listenkey_expired',
-        });
-      }
-    } catch (error) {
-      logger.error(
-        { walletId, error: serializeError(error) },
-        '[FuturesUserStream] Failed to resubscribe wallet'
-      );
-    }
-  }
-
   unsubscribeWallet(walletId: string): void {
     const connection = this.connections.get(walletId);
     if (connection) {
-      connection.wsClient.closeAll(true);
+      this.releaseClient(connection.wsClient);
       this.connections.delete(walletId);
       this.walletHealth.delete(walletId);
       logger.info({ walletId }, '[FuturesUserStream] Unsubscribed');

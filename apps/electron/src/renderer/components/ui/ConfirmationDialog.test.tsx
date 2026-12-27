@@ -1,6 +1,6 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -171,5 +171,26 @@ describe('ConfirmationDialog', () => {
 
     await user.click(screen.getByText('common.cancel'));
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ignoreHeldEnter: undefined, confirmations: 2 },
+    { ignoreHeldEnter: true, confirmations: 1 },
+  ])('should confirm $confirmations times on an Enter key press that repeats once, with ignoreHeldEnter $ignoreHeldEnter', ({ ignoreHeldEnter, confirmations }) => {
+    const onConfirm = vi.fn();
+    renderWithChakra(
+      <ConfirmationDialog
+        isOpen={true}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+        title="Confirm Action"
+        {...(ignoreHeldEnter ? { ignoreHeldEnter } : {})}
+      />
+    );
+
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.keyDown(window, { key: 'Enter', repeat: true });
+
+    expect(onConfirm).toHaveBeenCalledTimes(confirmations);
   });
 });
