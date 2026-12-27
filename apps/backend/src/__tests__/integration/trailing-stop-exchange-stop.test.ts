@@ -1,11 +1,12 @@
 import type { AppNotificationPayload } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { klines, priceCache, tradeExecutions } from '../../db/schema';
 import { BinanceIpBannedError } from '../../services/binance-api-cache';
 import { trailingStopService } from '../../services/trailing-stop';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
+import { MISSING_STOP_SETTLE_MS } from '../../services/trailing-stop-missing-order';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -31,6 +32,7 @@ const BAN_WAIT_SECONDS = 60;
 const PAPER_STOP_ID = 'paper-stop-1';
 
 const exchange = createFakeFuturesExchange();
+const tradeNotices = vi.hoisted(() => [] as unknown[]);
 const notifications = vi.hoisted(() => [] as Array<{ walletId: string; notification: AppNotificationPayload }>);
 
 vi.mock('../../services/websocket', async (importOriginal) => ({
@@ -39,7 +41,9 @@ vi.mock('../../services/websocket', async (importOriginal) => ({
     emitNotification: (walletId: string, notification: AppNotificationPayload) => {
       notifications.push({ walletId, notification });
     },
-    emitTradeNotification: () => undefined,
+    emitTradeNotification: (_walletId: string, notice: unknown) => {
+      tradeNotices.push(notice);
+    },
     emitPositionUpdate: () => undefined,
     emitRiskAlert: () => undefined,
   }),
@@ -144,6 +148,7 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     await cleanupTables();
     exchange.reset();
     notifications.length = 0;
+    tradeNotices.length = 0;
   });
 
   it('moves the exchange stop of a live position whose stop was set from the chart', async () => {
@@ -389,6 +394,160 @@ describe('trailing stop against the stop that lives on the exchange', () => {
       expect(exchangeStops.map((order) => [order.algoId, order.triggerPrice])).toEqual([[previousStop.algoId, String(INITIAL_STOP)]]);
       expect(storedStop(stored)).toBe(INITIAL_STOP);
       expect(stored.stopLossAlgoId).toBe(previousStop.algoId);
+    });
+  });
+
+  describe('a position that trails and has no stop order', () => {
+    const nothingToMoveNotice = (walletId: string) => ({
+      walletId,
+      notification: {
+        type: 'warning',
+        title: 'Trailing stop has nothing to move',
+        message: 'BTCUSDT: trailing is on, but this position has no stop loss on the exchange. Set a stop loss and the trailing will move it.',
+        translation: { key: 'trailingStopWithoutStop', params: { symbol: SYMBOL } },
+      },
+    });
+
+    const update = (executionId: string, values: Partial<typeof tradeExecutions.$inferInsert>) =>
+      getTestDatabase().update(tradeExecutions).set(values).where(eq(tradeExecutions.id, executionId));
+
+    const openTrailingPositionWithoutStopOrder = async (walletType: 'live' | 'testnet' | 'paper', stopLoss: string | null = String(INITIAL_STOP)) => {
+      const position = await openPositionOn(walletType);
+      await update(position.execution.id, { stopLoss, takeProfit: String(TAKE_PROFIT), openedAt: new Date(Date.now() - POSITION_AGE_MS) });
+      await seedMarketAt(MARK_PRICE);
+      return position;
+    };
+
+    const trailingPass = () => trailingStopService.updateTrailingStops();
+
+    const letTimePass = async (elapsedMs: number) => {
+      vi.setSystemTime(Date.now() + elapsedMs);
+      await getTestDatabase().update(priceCache).set({ timestamp: new Date() });
+    };
+
+    const passAfter = async (elapsedMs: number) => {
+      await letTimePass(elapsedMs);
+      return trailingPass();
+    };
+
+    const requestToTheInternet = vi.fn();
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      requestToTheInternet.mockReset().mockRejectedValue(new Error('No network in this test'));
+      vi.stubGlobal('fetch', requestToTheInternet);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      expect(requestToTheInternet).not.toHaveBeenCalled();
+    });
+
+    it.each<{ walletType: 'live' | 'testnet'; stopLoss: string | null; cause: string }>([
+      { walletType: 'live', stopLoss: String(INITIAL_STOP), cause: 'was refused at the entry' },
+      { walletType: 'live', stopLoss: null, cause: 'was removed by hand' },
+      { walletType: 'testnet', stopLoss: String(INITIAL_STOP), cause: 'was refused at the entry' },
+    ])('is left as it is and announced once on a $walletType wallet when the stop $cause', async ({ walletType, stopLoss }) => {
+      const { execution } = await openTrailingPositionWithoutStopOrder(walletType, stopLoss);
+
+      const updates = [...(await trailingPass()), ...(await passAfter(MISSING_STOP_SETTLE_MS)), ...(await passAfter(MISSING_STOP_SETTLE_MS))];
+
+      const stored = await readExecution(execution.id);
+      expect(updates).toEqual([]);
+      expect(storedStop(stored)).toBe(stopLoss === null ? null : INITIAL_STOP);
+      expect(stored.trailingActivatedAt).toBeNull();
+      expect(stored.highestPriceSinceTrailingActivation).toBeNull();
+      expect(exchange.openAlgoOrders('STOP_MARKET')).toEqual([]);
+      expect(tradeNotices).toEqual([]);
+      expect(notifications).toEqual([nothingToMoveNotice(execution.walletId)]);
+    });
+
+    it('is not announced before the settle time has passed', async () => {
+      await openTrailingPositionWithoutStopOrder('live');
+
+      await trailingPass();
+      await passAfter(MISSING_STOP_SETTLE_MS - 1);
+
+      expect(notifications).toEqual([]);
+    });
+
+    it.each<{ cause: string; values: Partial<typeof tradeExecutions.$inferInsert> }>([
+      { cause: 'its stop was triggered', values: { exitReason: 'STOP_LOSS' } },
+      { cause: 'it closed since the pass read it', values: { status: 'closed' } },
+      { cause: 'its stop was placed since the pass read it', values: { stopLossAlgoId: 'placed-meanwhile' } },
+    ])('is not announced when $cause', async ({ values }) => {
+      const { execution } = await openTrailingPositionWithoutStopOrder('live');
+      const readByThePass = await readExecution(execution.id);
+      await applyStopLossUpdate(readByThePass, TRAILED_STOP, INITIAL_STOP);
+      await update(execution.id, values);
+      await letTimePass(MISSING_STOP_SETTLE_MS);
+
+      const applied = await applyStopLossUpdate(readByThePass, TRAILED_STOP, INITIAL_STOP);
+
+      expect(applied).toBe(false);
+      expect(notifications).toEqual([]);
+    });
+
+    it('trails from the first pass after the owner sets a stop within the settle time, and is never announced', async () => {
+      const { caller, execution } = await openTrailingPositionWithoutStopOrder('live', null);
+      await trailingPass();
+      await letTimePass(MISSING_STOP_SETTLE_MS / 2);
+      await caller.trading.updateTradeExecutionSLTP({ id: execution.id, stopLoss: INITIAL_STOP });
+      const stopSetAt = Date.now();
+
+      const updates = await trailingPass();
+      await passAfter(MISSING_STOP_SETTLE_MS);
+
+      const stored = await readExecution(execution.id);
+      const [exchangeStop, ...otherStops] = exchange.openAlgoOrders('STOP_MARKET');
+      expect(updates.map(({ executionId, isFirstActivation }) => [executionId, isFirstActivation])).toEqual([[execution.id, true]]);
+      expect(otherStops).toEqual([]);
+      expect(Number(exchangeStop?.triggerPrice)).toBeGreaterThan(INITIAL_STOP);
+      expect(stored.stopLossAlgoId).toBe(exchangeStop?.algoId);
+      expect(stored.trailingActivatedAt?.getTime()).toBeGreaterThanOrEqual(stopSetAt);
+      expect(parseFloat(stored.highestPriceSinceTrailingActivation ?? '0')).toBe(MARK_PRICE);
+      expect(notifications).toEqual([]);
+    });
+
+    it('waits the whole settle time again when a stop order appeared and went away', async () => {
+      const { execution } = await openTrailingPositionWithoutStopOrder('live');
+      await trailingPass();
+      await update(execution.id, { stopLossAlgoId: placeExchangeStop(TRAILED_STOP).algoId, stopLoss: String(MARK_PRICE) });
+      await trailingPass();
+      await update(execution.id, { stopLossAlgoId: null, stopLoss: String(INITIAL_STOP) });
+
+      await passAfter(MISSING_STOP_SETTLE_MS);
+      expect(notifications).toEqual([]);
+
+      await passAfter(MISSING_STOP_SETTLE_MS);
+      expect(notifications).toEqual([nothingToMoveNotice(execution.walletId)]);
+    });
+
+    it('is announced again when a stop order appeared after the notice and went away', async () => {
+      const { execution } = await openTrailingPositionWithoutStopOrder('live');
+      await trailingPass();
+      await passAfter(MISSING_STOP_SETTLE_MS);
+      await update(execution.id, { stopLossAlgoId: placeExchangeStop(TRAILED_STOP).algoId, stopLoss: String(MARK_PRICE) });
+      await trailingPass();
+      await update(execution.id, { stopLossAlgoId: null, stopLoss: String(INITIAL_STOP) });
+      expect(notifications).toHaveLength(1);
+
+      await trailingPass();
+      await passAfter(MISSING_STOP_SETTLE_MS);
+
+      expect(notifications).toEqual([nothingToMoveNotice(execution.walletId), nothingToMoveNotice(execution.walletId)]);
+    });
+
+    it('still moves the stored stop on a paper wallet', async () => {
+      const { execution } = await openTrailingPositionWithoutStopOrder('paper');
+
+      const updates = await trailingPass();
+
+      expect(updates).toHaveLength(1);
+      expect(storedStop(await readExecution(execution.id))).toBeGreaterThan(INITIAL_STOP);
+      expect(tradeNotices).toHaveLength(1);
+      expect(notifications).toEqual([]);
     });
   });
 });
