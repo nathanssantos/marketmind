@@ -3,20 +3,21 @@ import { db } from '../../db';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { logger } from '../logger';
-import { collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
+import { assignProtectionOrders, collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
+import { belongsToReducedPosition } from '../order-sync-reduced-positions';
 import { readProtectionDisappearance } from '../order-sync-vanished-protection';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { AuditContext } from './audit-types';
-import { findProtectionOrders } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
 
 const canClearLinkWithoutNotice = async (client: AuditContext['client'], algoId: string): Promise<boolean> =>
   (await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: false })) === 'WHILE_THE_APP_WAS_OPEN';
 
 export async function auditProtection(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrderIds, openOrderIds, openAlgoOrders, linkedAlgoIds } = ctx;
+  const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrderIds, openOrderIds, openAlgoOrders, linkedAlgoIds, reducedPositions } = ctx;
+  const executionsToCheck = dbOpenExecutions.filter((execution) => !belongsToReducedPosition(execution, reducedPositions));
 
-  for (const dbExec of dbOpenExecutions) {
+  for (const dbExec of executionsToCheck) {
     let hasStaleIds = false;
     const protectionUpdates: {
       stopLossAlgoId?: null;
@@ -92,7 +93,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
     (order) => !pendingEntryOrderIds.has(order.algoId) && !ticketOrderIds.has(order.algoId)
   );
 
-  const executionsWithNoProtection = dbOpenExecutions.filter(
+  const executionsWithNoProtection = executionsToCheck.filter(
     (e) =>
       !e.stopLossAlgoId &&
       !e.takeProfitAlgoId &&
@@ -100,10 +101,13 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       !e.takeProfitOrderId
   );
 
+  const linking = { orders: algoOrdersOpenToLinking, trades: executionsWithNoProtection, linkedAlgoIds };
+  const stopByExecutionId = assignProtectionOrders({ ...linking, type: 'STOP_MARKET' });
+  const targetByExecutionId = assignProtectionOrders({ ...linking, type: 'TAKE_PROFIT_MARKET' });
+
   for (const dbExec of executionsWithNoProtection) {
-    const { slAlgoId, tpAlgoId } = findProtectionOrders({ symbol: dbExec.symbol, positionSide: dbExec.side, openAlgoOrders: algoOrdersOpenToLinking, execution: dbExec });
-    const slToLink = slAlgoId && openAlgoOrderIds.has(slAlgoId) && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
-    const tpToLink = tpAlgoId && openAlgoOrderIds.has(tpAlgoId) && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
+    const slToLink = stopByExecutionId.get(dbExec.id)?.algoId ?? null;
+    const tpToLink = targetByExecutionId.get(dbExec.id)?.algoId ?? null;
 
     if (!slToLink && !tpToLink) continue;
 
@@ -148,6 +152,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
     for (const algoOrder of openAlgoOrders) {
       if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders)) continue;
       if (!openSymbols.has(algoOrder.symbol)) continue;
+      if (reducedPositions.some(({ symbol }) => symbol === algoOrder.symbol)) continue;
 
       if (!isFuturesClientOrderIdIssuedByTheApp(algoOrder.clientAlgoId)) {
         summary.warnings.push(`Orphan algo ${algoOrder.algoId} for ${algoOrder.symbol} was not placed by the app and was left on the exchange`);

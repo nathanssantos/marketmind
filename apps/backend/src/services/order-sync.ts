@@ -15,8 +15,7 @@ import {
   type AlgoOrderOnExchange,
 } from './order-sync-conditional-orders';
 import {
-  canOnlyClosePosition,
-  chooseProtectionOrder,
+  assignProtectionOrders,
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
   collectTicketOrderIds,
@@ -26,6 +25,7 @@ import {
   protectionPriceMatchesExchange,
 } from './order-sync-matching';
 import { openPendingEntryOfFilledOrder } from './order-sync-missed-entry-fills';
+import { belongsToReducedPosition, findReducedPositions, ReducedPositionWaits } from './order-sync-reduced-positions';
 import { readSettledOrdersOfPendingEntries } from './order-sync-settled-entry-orders';
 import { notifyProtectionGone, readProtectionDisappearance } from './order-sync-vanished-protection';
 import { cancelProtectionOrder } from './protection-orders';
@@ -40,6 +40,8 @@ export class OrderSyncService {
   private autoCancelOrphans = false;
   private autoFixMismatches = false;
   private readonly algoOrdersSeenOpen = new Set<string>();
+  private readonly algoOrdersReportedGone = new Set<string>();
+  private readonly reducedPositionWaits = new ReducedPositionWaits();
 
   async start(options?: OrderSyncServiceStartOptions): Promise<void> {
     if (this.isRunning) return;
@@ -208,12 +210,6 @@ export class OrderSyncService {
         symbolsWithPosition: symbolsWithPositionOnExchange,
       };
 
-      const dbOrdersBySymbol = new Map<string, typeof dbOpenPositions[0]>();
-
-      for (const position of dbOpenPositions) {
-        dbOrdersBySymbol.set(position.symbol, position);
-      }
-
       const exchangeOrdersBySymbol = new Map<string, FuturesAlgoOrder[]>();
       for (const order of algoOrdersExcludingPendingEntries) {
         const orders = exchangeOrdersBySymbol.get(order.symbol) ?? [];
@@ -259,11 +255,32 @@ export class OrderSyncService {
         }
       }
 
-      for (const [symbol, position] of dbOrdersBySymbol) {
+      const algoOrderIsOpen = (algoId: string, symbol: string, type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET'): boolean =>
+        (exchangeOrdersBySymbol.get(symbol) ?? []).some((order) => order.algoId === algoId && order.type === type);
+      const adoption = {
+        orders: algoOrdersExcludingPendingEntries.filter((order) => !ticketOrderIds.has(order.algoId)),
+        linkedAlgoIds: appOwnAlgoOrders.protectionAlgoOrderIds,
+      };
+      const reducedPositions = findReducedPositions(dbOpenPositions, exchangePositions);
+      this.reducedPositionWaits.count(wallet.id, reducedPositions);
+      const tradesToCheck = dbOpenPositions.filter((trade) => !belongsToReducedPosition(trade, reducedPositions));
+      if (this.autoFixMismatches) {
+        await this.reportProtectionGoneFrom({ client, trades: dbOpenPositions.filter((trade) => belongsToReducedPosition(trade, reducedPositions)), algoOrderIsOpen });
+      }
+      const stopToAdoptByTradeId = assignProtectionOrders({
+        ...adoption,
+        type: 'STOP_MARKET',
+        trades: tradesToCheck.filter((trade) => trade.stopLossAlgoId && !algoOrderIsOpen(trade.stopLossAlgoId, trade.symbol, 'STOP_MARKET')),
+      });
+      const targetToAdoptByTradeId = assignProtectionOrders({
+        ...adoption,
+        type: 'TAKE_PROFIT_MARKET',
+        trades: tradesToCheck.filter((trade) => trade.takeProfitAlgoId && !algoOrderIsOpen(trade.takeProfitAlgoId, trade.symbol, 'TAKE_PROFIT_MARKET')),
+      });
+
+      for (const position of tradesToCheck) {
+        const { symbol } = position;
         const exchangeOrdersForSymbol = exchangeOrdersBySymbol.get(symbol) ?? [];
-        const ordersOpenToAdoption = exchangeOrdersForSymbol.filter(
-          (o) => !ticketOrderIds.has(o.algoId) && canOnlyClosePosition(o, position.side)
-        );
 
         if (position.stopLossAlgoId) {
           const slOrder = exchangeOrdersForSymbol.find(
@@ -271,11 +288,7 @@ export class OrderSyncService {
           );
 
           if (!slOrder) {
-            const anySlOrder = chooseProtectionOrder({
-              orders: ordersOpenToAdoption,
-              type: 'STOP_MARKET',
-              stored: { quantity: position.quantity, price: position.stopLoss },
-            });
+            const anySlOrder = stopToAdoptByTradeId.get(position.id);
 
             if (this.autoFixMismatches && anySlOrder) {
               try {
@@ -405,11 +418,7 @@ export class OrderSyncService {
           );
 
           if (!tpOrder) {
-            const anyTpOrder = chooseProtectionOrder({
-              orders: ordersOpenToAdoption,
-              type: 'TAKE_PROFIT_MARKET',
-              stored: { quantity: position.quantity, price: position.takeProfit },
-            });
+            const anyTpOrder = targetToAdoptByTradeId.get(position.id);
 
             if (this.autoFixMismatches && anyTpOrder) {
               try {
@@ -604,8 +613,36 @@ export class OrderSyncService {
     });
 
     if (written && positionIsOnExchange && disappearance === 'WHILE_THE_APP_WAS_CLOSED') {
-      notifyProtectionGone({ walletId: position.walletId, position, field });
+      this.notifyProtectionGoneOnce({ position, field, algoId });
     }
+  }
+
+  private async reportProtectionGoneFrom({ client, trades, algoOrderIsOpen }: {
+    client: ReturnType<typeof createBinanceFuturesClient>;
+    trades: ReadonlyArray<TradeExecution>;
+    algoOrderIsOpen: (algoId: string, symbol: string, type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET') => boolean;
+  }): Promise<void> {
+    for (const position of trades) {
+      const legs = [
+        { field: 'stopLoss', algoId: position.stopLossAlgoId, type: 'STOP_MARKET' },
+        { field: 'takeProfit', algoId: position.takeProfitAlgoId, type: 'TAKE_PROFIT_MARKET' },
+      ] as const;
+      for (const { field, algoId, type } of legs) {
+        if (!algoId || this.algoOrdersReportedGone.has(algoId) || algoOrderIsOpen(algoId, position.symbol, type)) continue;
+        const disappearance = await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: this.algoOrdersSeenOpen.has(algoId) });
+        if (disappearance === 'WHILE_THE_APP_WAS_CLOSED') this.notifyProtectionGoneOnce({ position, field, algoId });
+      }
+    }
+  }
+
+  private notifyProtectionGoneOnce({ position, field, algoId }: {
+    position: TradeExecution;
+    field: ProtectionOrderField;
+    algoId: string;
+  }): void {
+    if (this.algoOrdersReportedGone.has(algoId)) return;
+    this.algoOrdersReportedGone.add(algoId);
+    notifyProtectionGone({ walletId: position.walletId, position, field });
   }
 
   private recordProtectionFix({ result, written, appliedLog, fix }: {
@@ -785,7 +822,6 @@ export class OrderSyncService {
           orderId: row.orderId,
           executedQty,
           avgPrice,
-          orderFilledCompletely,
           lastChangedAt,
           exchangePositionAmount: exchangePositionAmounts.get(row.symbol) ?? 0,
         });

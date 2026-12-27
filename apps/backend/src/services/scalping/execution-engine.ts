@@ -9,7 +9,7 @@ import { serializeError } from '../../utils/errors';
 import type { SignalEngine } from './signal-engine';
 import { autoTradingService, type OrderParams } from '../auto-trading';
 import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
-import { walletQueries } from '../database/walletQueries';
+import { isWalletActive, walletQueries } from '../database/walletQueries';
 import { buildOrderParams, checkMicroTrailing, type MicroTrailingState } from './micro-trailing';
 
 export interface ExecutionEngineConfig {
@@ -111,6 +111,7 @@ export class ExecutionEngine {
 
       let orderResult;
       try {
+        if (!(await isWalletActive(this.config.walletId))) throw new Error('Wallet is inactive');
         orderResult = await autoTradingService.executeBinanceOrder(
           wallet,
           orderParams,
