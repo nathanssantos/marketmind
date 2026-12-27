@@ -250,9 +250,8 @@ export async function handleAlgoOrderUpdate(
 
       if (!openedEntry) return;
 
-      let syncedFromExchange = false;
       try {
-        syncedFromExchange = await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
+        await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation', { protectionResize: 'NEVER' });
       } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
 
       await placeProtectionOfOpenedEntry({
@@ -260,7 +259,7 @@ export async function handleAlgoOrderUpdate(
         walletId,
         executionId: pendingEntryExecution.id,
         entryOrderId: String(algoId),
-        attachedProtectionScheduled: syncedFromExchange,
+        entryQuantity: parseFloat(pendingEntryExecution.quantity),
       });
 
       const wsService = getWebSocketService();
