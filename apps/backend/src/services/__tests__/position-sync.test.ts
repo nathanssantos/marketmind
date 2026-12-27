@@ -8,7 +8,7 @@ const mockDbSelect = vi.fn(() => ({
 
 const mockDbUpdate = vi.fn(() => ({
   set: vi.fn().mockReturnThis(),
-  where: vi.fn().mockResolvedValue([]),
+  where: vi.fn(() => Object.assign(Promise.resolve([]), { returning: vi.fn().mockResolvedValue([{ id: 'exec-1' }]) })),
 }));
 
 const mockDbInsert = vi.fn(() => ({
