@@ -11,8 +11,11 @@ import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
 import { trackFill } from './fill-reports';
+import { executionOfTriggeredAlgo, rememberOrderFill } from './exit-order-memory';
+import { ownsLeftoverSaleReport } from './leftover-sale';
 import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
 
+const ALGO_ORDER_FILL = 'ALGO_CONDITION';
 const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
 
 export async function handleOrderUpdate(
@@ -22,6 +25,9 @@ export async function handleOrderUpdate(
 ): Promise<void> {
   const handlerStartedAt = Date.now();
   const trackedFill = event.o.x === 'TRADE' ? trackFill(walletId, event) : undefined;
+  if (trackedFill) rememberOrderFill(walletId, event);
+  if (ownsLeftoverSaleReport(event)) return;
+
   try {
     const {
       o: {
@@ -195,16 +201,21 @@ export async function handleOrderUpdate(
       // was never tested. Position stayed open in the DB even though Binance had closed it.
       // Direct equality with `||` chains correctly: null === "200" is false (skip), and
       // we don't need the `field &&` guard since equality with null/undefined is always false.
+      const algoIdStr = event.o.si === undefined ? undefined : String(event.o.si);
+      const isThisOrder = (storedOrderId: string | null): boolean =>
+        !!storedOrderId && (storedOrderId === orderIdStr || storedOrderId === algoIdStr);
+      const triggeredExecutionId = algoIdStr === undefined ? undefined : executionOfTriggeredAlgo(walletId, algoIdStr);
       const executionByOrderId = openExecutions.find(e =>
-        e.stopLossOrderId === orderIdStr ||
-        e.stopLossAlgoId === orderIdStr ||
-        e.takeProfitOrderId === orderIdStr ||
-        e.takeProfitAlgoId === orderIdStr
+        isThisOrder(e.stopLossOrderId) ||
+        isThisOrder(e.stopLossAlgoId) ||
+        isThisOrder(e.takeProfitOrderId) ||
+        isThisOrder(e.takeProfitAlgoId) ||
+        e.id === triggeredExecutionId
       );
 
       const executionByEntryOrderId = openExecutions.find(e => e.entryOrderId === orderIdStr);
 
-      const executionByExitReason = !executionByOrderId && !executionByEntryOrderId
+      const executionByExitReason = event.o.st === ALGO_ORDER_FILL && !executionByOrderId && !executionByEntryOrderId
         ? openExecutions.find(e => e.exitReason === 'STOP_LOSS' || e.exitReason === 'TAKE_PROFIT')
         : undefined;
 
@@ -229,12 +240,10 @@ export async function handleOrderUpdate(
       // Same `||` reasoning as above — `??` here would let a SL match wrongly suppress
       // a TP check (or vice versa) on positions with both legs set.
       let isSLOrder =
-        execution.stopLossOrderId === orderIdStr ||
-        execution.stopLossAlgoId === orderIdStr;
+        isThisOrder(execution.stopLossOrderId) || isThisOrder(execution.stopLossAlgoId);
       let isTPOrder =
-        execution.takeProfitOrderId === orderIdStr ||
-        execution.takeProfitAlgoId === orderIdStr;
-      const isAlgoTriggerFill = !isSLOrder && !isTPOrder && execution.exitReason;
+        isThisOrder(execution.takeProfitOrderId) || isThisOrder(execution.takeProfitAlgoId);
+      const isAlgoTriggerFill = event.o.st === ALGO_ORDER_FILL && !isSLOrder && !isTPOrder && execution.exitReason;
 
       if (!isSLOrder && !isTPOrder && !isAlgoTriggerFill) {
         const rpValue = parseFloat(realizedProfit || '0');
@@ -325,7 +334,7 @@ export async function handleOrderUpdate(
 
       await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation, {
         trackedFill,
-        fromOwnProtectionOrder: !!executionByOrderId || !!isAlgoTriggerFill,
+        fromOwnProtectionOrder: !!executionByOrderId,
         lastFilledQuantity: parseFloat(event.o.l),
         commissionAsset,
         otherEntriesOnSide: openExecutions.filter((e) => e.id !== execution.id && e.side === execution.side),

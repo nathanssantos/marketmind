@@ -378,6 +378,14 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
         });
       });
 
+      it('protects it with the rest of the position once the position sync takes it', async () => {
+        await waitUntilThePositionSyncTakesTheSecondPart();
+
+        await runTheResizeAskedFor();
+
+        await expectOnePositionProtectedFor(FIRST_PART + SECOND_PART);
+      });
+
       it('counts it once when order sync replays the order filled to the end', async () => {
         const orderId = await waitUntilThePositionSyncTakesTheSecondPart();
         fakeFuturesAccount.fillWithoutAReport(orderId, LAST_PART, LIMIT_PRICE);
