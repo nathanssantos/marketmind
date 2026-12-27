@@ -9,6 +9,7 @@ import type { UserStreamContext, FuturesOrderUpdate } from './types';
 import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
+import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
 
 export async function handleOrderUpdate(
   ctx: UserStreamContext,
@@ -283,7 +284,7 @@ export async function handleOrderUpdate(
             if (recentAlgoTime && Date.now() - recentAlgoTime < 10000) {
               ctx.recentAlgoEntrySymbols.delete(recentKey);
               await ctx.withPyramidLock(walletId, symbol, async () => {
-                await ctx.syncPositionFromExchange(walletId, symbol, execution.id, 'Synced position from exchange (algo entry fill followup)');
+                await ctx.syncPositionFromExchange(walletId, symbol, execution.id, 'Synced position from exchange (algo entry fill followup)', { protectionResize: 'ON_QUANTITY_CHANGE' });
               });
               return;
             }
@@ -292,6 +293,8 @@ export async function handleOrderUpdate(
               const fillPrice = parseFloat(avgPrice || lastFilledPrice);
               const fillQty = parseFloat(executedQty || '0');
               await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position');
+              const filledOrderFee = await readFilledOrderFee({ ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset });
+              await addFilledOrderFeeToEntryFee({ walletId, executionId: execution.id, fee: filledOrderFee });
             });
             return;
           }

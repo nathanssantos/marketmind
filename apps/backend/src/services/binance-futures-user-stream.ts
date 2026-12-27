@@ -20,6 +20,8 @@ import type {
   FuturesAccountConfigUpdate,
   FuturesAlgoOrderUpdate,
   FuturesConditionalOrderReject,
+  PositionSyncOptions,
+  ProtectionResize,
   UserStreamContext,
 } from './user-stream/types';
 import { handleOrderUpdate as handleOrderUpdateFn } from './user-stream/handle-order-update';
@@ -34,6 +36,12 @@ interface WalletHealthState {
   lastReconnectAt: number;
   healthStatus: 'healthy' | 'degraded';
 }
+
+const RESIZES_PROTECTION: Record<ProtectionResize, (quantityChanged: boolean) => boolean> = {
+  ON_ANY_CHANGE: () => true,
+  ON_QUANTITY_CHANGE: (quantityChanged) => quantityChanged,
+  NEVER: () => false,
+};
 
 export class BinanceFuturesUserStreamService implements UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }> = new Map();
@@ -172,8 +180,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       try {
         const pos = await getPosition(pyramidConn.apiClient, symbol);
         if (pos) {
-          const lp = parseFloat(pos.liquidationPrice || '0');
-          if (lp > 0) pyramidLiquidationPrice = lp.toString();
+          const lp = parseFloat(pos.liquidationPrice);
+          if (Number.isFinite(lp)) pyramidLiquidationPrice = lp.toString();
           const exQty = Math.abs(parseFloat(pos.positionAmt || '0'));
           const exEp = parseFloat(pos.entryPrice || '0');
           if (exQty > 0 && exEp > 0) {
@@ -197,7 +205,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     await db.update(tradeExecutions).set({
       entryPrice: newAvgPrice.toString(),
       quantity: newQty.toString(),
-      liquidationPrice: pyramidLiquidationPrice ?? freshExec.liquidationPrice,
+      ...(pyramidLiquidationPrice === undefined ? {} : { liquidationPrice: pyramidLiquidationPrice }),
       updatedAt: new Date(),
     }).where(eq(tradeExecutions.id, freshExec.id));
 
@@ -237,7 +245,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     logger.info({ executionId: freshExec.id, symbol, newAvgPrice, newQty, deleteExecId }, `[FuturesUserStream] ${logContext ?? 'Pyramided into existing position'} + emitted WS`);
   }
 
-  async syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string): Promise<boolean> {
+  async syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options: PositionSyncOptions = {}): Promise<boolean> {
     const connection = this.connections.get(walletId);
     if (!connection) return false;
 
@@ -268,21 +276,23 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         return false;
       }
 
-      if (Math.abs(currentQty - exchangeQty) < 1e-6 && Math.abs(currentPrice - exchangePrice) < 1e-8) {
+      const quantityChanged = Math.abs(currentQty - exchangeQty) >= 1e-6;
+      if (!quantityChanged && Math.abs(currentPrice - exchangePrice) < 1e-8) {
         logger.trace({ executionId, symbol }, `[FuturesUserStream] ${logContext} — already in sync`);
         return false;
       }
 
-      const lp = parseFloat(exchangePos.liquidationPrice || '0');
+      const lp = parseFloat(exchangePos.liquidationPrice);
 
       await db.update(tradeExecutions).set({
         quantity: exchangeQty.toString(),
         entryPrice: exchangePrice.toString(),
-        ...(lp > 0 ? { liquidationPrice: lp.toString() } : {}),
+        ...(Number.isFinite(lp) ? { liquidationPrice: lp.toString() } : {}),
         updatedAt: new Date(),
       }).where(eq(tradeExecutions.id, executionId));
 
-      if (freshExec.stopLoss || freshExec.takeProfit) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol);
+      const resizesProtection = RESIZES_PROTECTION[options.protectionResize ?? 'ON_ANY_CHANGE'](quantityChanged);
+      if ((freshExec.stopLoss || freshExec.takeProfit) && resizesProtection) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol);
 
       logger.info({ executionId, symbol, oldQty: currentQty, newQty: exchangeQty, oldPrice: currentPrice, newPrice: exchangePrice }, `[FuturesUserStream] ${logContext}`);
       return true;
@@ -599,6 +609,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       });
 
       logger.warn({ walletId: wallet.id, walletType }, '[FuturesUserStream] Subscribed successfully');
+
+      await this.closeStreamIfWalletWasDeleted(wallet.id);
     } catch (error) {
       logger.error(
         {
@@ -608,6 +620,14 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         '[FuturesUserStream] Failed to subscribe'
       );
     }
+  }
+
+  private async closeStreamIfWalletWasDeleted(walletId: string): Promise<void> {
+    this.invalidateWalletCache(walletId);
+    if (await this.getCachedWallet(walletId)) return;
+
+    this.unsubscribeWallet(walletId);
+    logger.warn({ walletId }, '[FuturesUserStream] Wallet deleted while its stream was being subscribed — stream closed');
   }
 
   private firstMessageLoggedFor = new Set<string>();

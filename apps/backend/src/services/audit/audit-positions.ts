@@ -1,10 +1,9 @@
 import type { PositionSide } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
-import { calculateTotalFees } from '@marketmind/types';
 import { db } from '../../db';
-import { tradeExecutions, wallets } from '../../db/schema';
-import { getBinanceFuturesDataService } from '../binance-futures-data';
+import { tradeExecutions } from '../../db/schema';
 import { logger } from '../logger';
+import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId, findProtectionOrders } from './audit-types';
 
@@ -20,64 +19,22 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
         '[startup-audit] Orphaned open execution — closing'
       );
 
-      let exitPrice = 0;
-      let pnl = 0;
-      let pnlPercent = 0;
-      let totalFees = 0;
-      let estimatedExitFee = 0;
-      const actualEntryFee = parseFloat(dbExec.entryFee ?? '0');
-      const entryPrice = parseFloat(dbExec.entryPrice);
-      const quantity = parseFloat(dbExec.quantity);
-      const accumulatedFunding = parseFloat(dbExec.accumulatedFunding ?? '0');
-      const leverage = dbExec.leverage ?? 1;
-
-      try {
-        const markPriceData = await getBinanceFuturesDataService().getMarkPrice(dbExec.symbol);
-        if (markPriceData) {
-          exitPrice = markPriceData.markPrice;
-          const grossPnl =
-            dbExec.side === 'LONG'
-              ? (exitPrice - entryPrice) * quantity
-              : (entryPrice - exitPrice) * quantity;
-          const exitValue = exitPrice * quantity;
-          const { exitFee } = calculateTotalFees(0, exitValue, { marketType: 'FUTURES' });
-          estimatedExitFee = exitFee;
-          totalFees = actualEntryFee + estimatedExitFee;
-          pnl = grossPnl - totalFees + accumulatedFunding;
-          const entryValue = entryPrice * quantity;
-          const marginValue = entryValue / leverage;
-          pnlPercent = marginValue > 0 ? (pnl / marginValue) * 100 : 0;
-        }
-      } catch {
-        logger.warn(
-          { walletId: wallet.id, symbol: dbExec.symbol },
-          '[startup-audit] Failed to fetch mark price for orphaned execution'
-        );
-      }
+      const { exitPrice, pnl, pnlPercent, totalFees, entryFee, exitFee } = await resolveOrphanedExecutionExit(ctx.client, dbExec);
+      const exitReason = exitPrice > 0 ? 'AUDIT_SYNC' : 'SYNC_INCOMPLETE';
 
       if (!dryRun) {
-        if (exitPrice > 0) {
-          const currentBalance = parseFloat(wallet.currentBalance ?? '0');
-          const newBalance = currentBalance + pnl;
-          await db
-            .update(wallets)
-            .set({ currentBalance: newBalance.toString(), updatedAt: new Date() })
-            .where(eq(wallets.id, wallet.id));
-          wallet.currentBalance = newBalance.toString();
-        }
-
         await db
           .update(tradeExecutions)
           .set({
             status: 'closed',
             exitSource: 'AUDIT',
-            exitReason: 'AUDIT_SYNC',
+            exitReason,
             exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
             pnl: pnl !== 0 ? pnl.toString() : null,
             pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
             fees: totalFees > 0 ? totalFees.toString() : null,
-            entryFee: actualEntryFee > 0 ? actualEntryFee.toString() : null,
-            exitFee: estimatedExitFee > 0 ? estimatedExitFee.toString() : null,
+            entryFee: entryFee > 0 ? entryFee.toString() : null,
+            exitFee: exitFee > 0 ? exitFee.toString() : null,
             stopLossAlgoId: null,
             stopLossOrderId: null,
             takeProfitAlgoId: null,
@@ -89,8 +46,8 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
       }
 
       logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, exitPrice, pnl, dryRun },
-        '[startup-audit] Closed orphaned execution (AUDIT_SYNC)'
+        { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, exitPrice, pnl, exitReason, dryRun },
+        '[startup-audit] Closed orphaned execution'
       );
       summary.fixed++;
     } else {

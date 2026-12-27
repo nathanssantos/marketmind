@@ -1,13 +1,14 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { cancelFuturesAlgoOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
+import { cancelFuturesAlgoOrder, cancelFuturesOrder, getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { isOrderNotFound } from '../binance-errors';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
+import { placeProtectionOfOpenedEntry } from './opened-entry-protection';
 
 const storeEntryFillDetailsFromExchange = async (
   ctx: UserStreamContext,
@@ -237,18 +238,29 @@ export async function handleAlgoOrderUpdate(
 
       ctx.recentAlgoEntrySymbols.set(`${walletId}:${symbol}`, Date.now());
 
-      await db
+      const [openedEntry] = await db
         .update(tradeExecutions)
         .set({
           status: 'open',
           openedAt: new Date(),
           updatedAt: new Date(),
         })
-        .where(eq(tradeExecutions.id, pendingEntryExecution.id));
+        .where(and(eq(tradeExecutions.id, pendingEntryExecution.id), eq(tradeExecutions.status, 'pending')))
+        .returning({ id: tradeExecutions.id });
+
+      if (!openedEntry) return;
 
       try {
-        await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation');
+        await ctx.syncPositionFromExchange(walletId, symbol, pendingEntryExecution.id, 'Synced fill price after algo activation', { protectionResize: 'NEVER' });
       } catch (_e) { /* ORDER_TRADE_UPDATE will correct */ }
+
+      await placeProtectionOfOpenedEntry({
+        ctx,
+        walletId,
+        executionId: pendingEntryExecution.id,
+        entryOrderId: String(algoId),
+        entryQuantity: parseFloat(pendingEntryExecution.quantity),
+      });
 
       const wsService = getWebSocketService();
       if (wsService) {
@@ -297,9 +309,10 @@ export async function handleAlgoOrderUpdate(
       return;
     }
 
-    const orderToCancel = isSLOrder
-      ? (execution.takeProfitAlgoId ?? execution.takeProfitOrderId)
-      : (execution.stopLossAlgoId ?? execution.stopLossOrderId);
+    const oppositeAlgoId = isSLOrder ? execution.takeProfitAlgoId : execution.stopLossAlgoId;
+    const oppositeOrderId = isSLOrder ? execution.takeProfitOrderId : execution.stopLossOrderId;
+    const oppositeIsAlgo = Boolean(oppositeAlgoId);
+    const orderToCancel = oppositeIsAlgo ? oppositeAlgoId : oppositeOrderId;
     const exitReason = isSLOrder ? 'STOP_LOSS' : 'TAKE_PROFIT';
 
     logger.info(
@@ -323,12 +336,14 @@ export async function handleAlgoOrderUpdate(
 
         for (let attempt = 1; attempt <= maxRetries && !cancelSuccess; attempt++) {
           try {
-            await cancelFuturesAlgoOrder(apiClient, orderToCancel);
+            if (oppositeIsAlgo) await cancelFuturesAlgoOrder(apiClient, orderToCancel);
+            else await cancelFuturesOrder(apiClient, symbol, orderToCancel);
             cancelSuccess = true;
             logger.info(
               {
                 executionId: execution.id,
                 cancelledAlgoId: orderToCancel,
+                isAlgoOrder: oppositeIsAlgo,
                 reason: isSLOrder ? 'SL triggered, cancelling TP algo' : 'TP triggered, cancelling SL algo',
               },
               '[FuturesUserStream] Opposite algo order cancelled'

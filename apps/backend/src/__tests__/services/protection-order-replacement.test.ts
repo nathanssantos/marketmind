@@ -6,6 +6,8 @@ const SYMBOL = 'BTCUSDT';
 const HELD_QUANTITY = 0.5;
 const CURRENT_STOP = 95;
 const MOVED_STOP = 97;
+const CURRENT_TARGET = 120;
+const MOVED_TARGET = 125;
 
 const spot = createFakeSpotExchange();
 
@@ -21,7 +23,7 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
   }),
 }));
 
-import { updateStopLossOrder } from '../../services/protection-orders';
+import { updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
 
 const spotWallet = { id: 'wallet-spot', userId: 'user-1', walletType: 'live', marketType: 'SPOT', exchange: 'BINANCE' } as Wallet;
 
@@ -65,6 +67,27 @@ describe('replacing a protection order', () => {
       expect(restingStops.map((order) => order.stopPrice)).toEqual([MOVED_STOP]);
       expect(moved.orderId).toBe(restingStops[0]?.orderId);
       expect(moved.orderId).not.toBe(currentStop.orderId);
+      expect(moved.isAlgoOrder).toBe(false);
+    });
+
+    it('moves a target whose coins are all locked by the current target', async () => {
+      spot.holdBaseAsset(HELD_QUANTITY);
+      const currentTarget = spot.placeOrder({ symbol: SYMBOL, side: 'SELL', type: 'TAKE_PROFIT_LIMIT', quantity: HELD_QUANTITY, stopPrice: CURRENT_TARGET, price: CURRENT_TARGET });
+
+      const moved = await settleWithTimers(updateTakeProfitOrder({
+        wallet: spotWallet,
+        symbol: SYMBOL,
+        side: 'LONG',
+        quantity: HELD_QUANTITY,
+        triggerPrice: MOVED_TARGET,
+        marketType: 'SPOT',
+        currentOrderId: currentTarget.orderId,
+      }));
+
+      const restingTargets = spot.openOrders('TAKE_PROFIT_LIMIT');
+      expect(restingTargets.map((order) => order.stopPrice)).toEqual([MOVED_TARGET]);
+      expect(moved.orderId).toBe(restingTargets[0]?.orderId);
+      expect(moved.orderId).not.toBe(currentTarget.orderId);
       expect(moved.isAlgoOrder).toBe(false);
     });
   });

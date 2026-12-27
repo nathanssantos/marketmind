@@ -93,15 +93,50 @@ const renderWalletScreen = (overrides: Record<string, unknown> = {}) => {
   return hook;
 };
 
-const chooseDeleteInTheWalletMenu = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
-  await user.click(screen.getByRole('button', { name: 'Wallet options' }));
-  await user.click(await screen.findByRole('menuitem', { name: 'trading.wallets.delete' }));
-  await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+const chooseInTheWalletMenu = async (user: ReturnType<typeof userEvent.setup>, item: string): Promise<void> => {
+  await user.click(screen.getByRole('button', { name: 'trading.wallets.options' }));
+  const menu = await screen.findByRole('menu');
+  await user.click(within(menu).getByRole('menuitem', { name: item }));
+  await waitFor(() => expect(menu).not.toBeVisible());
 };
+
+const chooseDeleteInTheWalletMenu = async (user: ReturnType<typeof userEvent.setup>): Promise<void> =>
+  chooseInTheWalletMenu(user, 'trading.wallets.delete');
 
 const deletionDialog = async (): Promise<HTMLElement> => screen.findByRole('dialog', { name: /Main live/ });
 
-describe('WalletManager', () => {
+const SYNC_REASON = 'Failed to sync balance from Binance live: Invalid API-key, IP, or permissions for action.';
+const BACKFILL_REASON = 'Failed to backfill income: Invalid API-key, IP, or permissions for action.';
+const AUDIT_REASON = 'Full audit failed: Invalid API-key, IP, or permissions for action.';
+const DELETION_REASON = 'Failed query: delete from "orders" where "orders"."wallet_id" = $1';
+
+const failedOnTheServer = (message: string): TRPCClientError<never> =>
+  TRPCClientError.from({
+    error: { message, code: -32603, data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: 500 } },
+  });
+
+const pendingUntilSettled = () => {
+  let settle: () => void = () => undefined;
+  const promise = new Promise<Record<string, never>>((resolve) => {
+    settle = () => resolve({});
+  });
+  return { promise, settle };
+};
+
+const shownToasts = (): HTMLElement[] =>
+  Array.from(screen.queryByRole('region', { name: /notifications/i })?.children ?? []).filter(
+    (toast): toast is HTMLElement => toast instanceof HTMLElement,
+  );
+
+const expectSingleToast = async (title: string, description: string): Promise<void> => {
+  await screen.findByText(title);
+  const toasts = shownToasts();
+  expect(toasts).toHaveLength(1);
+  expect(within(toasts[0] as HTMLElement).getByText(title)).toBeInTheDocument();
+  expect(within(toasts[0] as HTMLElement).getByText(description)).toBeInTheDocument();
+};
+
+const prepareWalletScreen = (): void => {
   beforeEach(() => {
     useBackendAnalyticsMock.mockReturnValue({ performance: undefined });
     useUIStoreMock.mockReturnValue(undefined);
@@ -110,20 +145,60 @@ describe('WalletManager', () => {
   afterEach(() => {
     toaster.remove();
   });
+};
 
+describe('WalletManager', () => {
   it('renders the empty-state when there are no wallets', () => {
-    renderWalletScreen({ wallets: [] });
+    useBackendWalletMock.mockReturnValue({
+      wallets: [],
+      isLoading: false,
+      deleteWallet: vi.fn(),
+      createPaperWallet: vi.fn(),
+      createWallet: vi.fn(),
+      syncBalance: vi.fn(),
+      syncTransfers: vi.fn(),
+      isDeleting: false,
+      isCreatingPaper: false,
+      isCreating: false,
+      isSyncing: false,
+    });
+    useBackendAnalyticsMock.mockReturnValue({ performance: undefined });
+    useUIStoreMock.mockReturnValue(undefined);
 
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <WalletManager />
+      </ChakraProvider>,
+    );
     expect(screen.getByText('trading.wallets.emptyReal')).toBeDefined();
   });
 
   it('shows loading state when isLoading is true', () => {
-    renderWalletScreen({ wallets: [], isLoading: true });
+    useBackendWalletMock.mockReturnValue({
+      wallets: [],
+      isLoading: true,
+      deleteWallet: vi.fn(),
+      createPaperWallet: vi.fn(),
+      createWallet: vi.fn(),
+      syncBalance: vi.fn(),
+      syncTransfers: vi.fn(),
+      isDeleting: false,
+      isCreatingPaper: false,
+      isCreating: false,
+      isSyncing: false,
+    });
 
-    expect(document.querySelector('.chakra-spinner')).not.toBeNull();
+    const { container } = render(
+      <ChakraProvider value={defaultSystem}>
+        <WalletManager />
+      </ChakraProvider>,
+    );
+    expect(container.querySelector('.chakra-spinner')).toBeDefined();
   });
 
   describe('deleting a wallet', () => {
+    prepareWalletScreen();
+
     it('asks for confirmation, naming the wallet, instead of deleting at once', async () => {
       const user = userEvent.setup({ delay: null });
       const { deleteWallet } = renderWalletScreen();
@@ -142,9 +217,11 @@ describe('WalletManager', () => {
       const { deleteWallet } = renderWalletScreen();
       await chooseDeleteInTheWalletMenu(user);
 
-      await user.click(within(await deletionDialog()).getByRole('button', { name: 'trading.wallets.delete' }));
+      const dialog = await deletionDialog();
 
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await user.click(within(dialog).getByRole('button', { name: 'trading.wallets.delete' }));
+
+      await waitFor(() => expect(dialog).not.toBeVisible());
       expect(deleteWallet).toHaveBeenCalledTimes(1);
       expect(deleteWallet).toHaveBeenCalledWith('wallet-1');
     });
@@ -166,9 +243,11 @@ describe('WalletManager', () => {
       const { deleteWallet } = renderWalletScreen();
       await chooseDeleteInTheWalletMenu(user);
 
-      await user.click(within(await deletionDialog()).getByRole('button', { name: 'common.cancel' }));
+      const dialog = await deletionDialog();
 
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await user.click(within(dialog).getByRole('button', { name: 'common.cancel' }));
+
+      await waitFor(() => expect(dialog).not.toBeVisible());
       expect(deleteWallet).not.toHaveBeenCalled();
     });
 
@@ -176,11 +255,11 @@ describe('WalletManager', () => {
       const user = userEvent.setup({ delay: null });
       const { deleteWallet } = renderWalletScreen();
       await chooseDeleteInTheWalletMenu(user);
-      await deletionDialog();
+      const dialog = await deletionDialog();
 
       await user.keyboard('{Escape}');
 
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(dialog).not.toBeVisible());
       expect(deleteWallet).not.toHaveBeenCalled();
     });
 
@@ -189,13 +268,111 @@ describe('WalletManager', () => {
       renderWalletScreen({ deleteWallet: vi.fn().mockRejectedValue(refusedBecauseStillTrading()) });
       await chooseDeleteInTheWalletMenu(user);
 
-      await user.click(within(await deletionDialog()).getByRole('button', { name: 'trading.wallets.delete' }));
+      const dialog = await deletionDialog();
+
+      await user.click(within(dialog).getByRole('button', { name: 'trading.wallets.delete' }));
 
       expect(await screen.findByText('trading.wallets.deleteRefusedTitle')).toBeInTheDocument();
       expect(screen.getByText('trading.wallets.deleteRefusedDescription')).toBeInTheDocument();
       expect(screen.queryByText(BACKEND_REFUSAL_TEXT)).not.toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(dialog).not.toBeVisible());
       expect(screen.getByText('Main live')).toBeInTheDocument();
+    });
+
+    it('shows the reason the backend gave when the deletion fails for another cause', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({ deleteWallet: vi.fn().mockRejectedValue(failedOnTheServer(DELETION_REASON)) });
+      await chooseDeleteInTheWalletMenu(user);
+
+      const dialog = await deletionDialog();
+
+      await user.click(within(dialog).getByRole('button', { name: 'trading.wallets.delete' }));
+
+      await expectSingleToast('trading.wallets.deleteFailed', DELETION_REASON);
+      expect(screen.queryByText('trading.wallets.deleteRefusedTitle')).not.toBeInTheDocument();
+      await waitFor(() => expect(dialog).not.toBeVisible());
+    });
+  });
+
+  describe('syncing a wallet with the exchange', () => {
+    prepareWalletScreen();
+
+    it('shows the reason the backend gave when the balance sync fails', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({
+        syncBalance: vi.fn().mockRejectedValue(failedOnTheServer(SYNC_REASON)),
+        syncTransfers: vi.fn().mockResolvedValue({}),
+      });
+
+      await user.click(screen.getByRole('button', { name: 'trading.wallets.syncBalance' }));
+
+      await expectSingleToast('trading.wallets.syncFailed', SYNC_REASON);
+    });
+
+    it('shows the reason the backend gave when the history backfill fails', async () => {
+      const user = userEvent.setup({ delay: null });
+      const { syncBalance } = renderWalletScreen({
+        fullResyncIncome: vi.fn().mockRejectedValue(failedOnTheServer(BACKFILL_REASON)),
+      });
+
+      await chooseInTheWalletMenu(user, 'trading.wallets.backfillHistory');
+
+      await expectSingleToast('trading.wallets.backfillFailed', BACKFILL_REASON);
+      expect(syncBalance).not.toHaveBeenCalled();
+    });
+
+    it('shows the reason the backend gave when the audit fails', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({ runFullAudit: vi.fn().mockRejectedValue(failedOnTheServer(AUDIT_REASON)) });
+
+      await chooseInTheWalletMenu(user, 'trading.wallets.runFullAudit');
+
+      await expectSingleToast('trading.wallets.auditFailed', AUDIT_REASON);
+    });
+
+    it('shows no toast after a balance sync that works', async () => {
+      const user = userEvent.setup({ delay: null });
+      const sync = pendingUntilSettled();
+      renderWalletScreen({ syncBalance: vi.fn(() => sync.promise), syncTransfers: vi.fn().mockResolvedValue({}) });
+      const syncButton = screen.getByRole('button', { name: 'trading.wallets.syncBalance' });
+
+      await user.click(syncButton);
+      await waitFor(() => expect(syncButton).toBeDisabled());
+      sync.settle();
+      await waitFor(() => expect(syncButton).toBeEnabled());
+
+      expect(shownToasts()).toHaveLength(0);
+    });
+
+    it('shows no toast after a history backfill that works', async () => {
+      const user = userEvent.setup({ delay: null });
+      const backfill = pendingUntilSettled();
+      const { syncBalance } = renderWalletScreen({
+        fullResyncIncome: vi.fn(() => backfill.promise),
+        syncBalance: vi.fn().mockResolvedValue({}),
+      });
+      const syncButton = screen.getByRole('button', { name: 'trading.wallets.syncBalance' });
+
+      await chooseInTheWalletMenu(user, 'trading.wallets.backfillHistory');
+      await waitFor(() => expect(syncButton).toBeDisabled());
+      backfill.settle();
+      await waitFor(() => expect(syncButton).toBeEnabled());
+
+      expect(syncBalance).toHaveBeenCalledWith('wallet-1');
+      expect(shownToasts()).toHaveLength(0);
+    });
+
+    it('shows the audit summary and no error after an audit that works', async () => {
+      const user = userEvent.setup({ delay: null });
+      renderWalletScreen({
+        runFullAudit: vi.fn().mockResolvedValue({ success: true, incomeInserted: 2, auditFixed: 1 }),
+      });
+
+      await chooseInTheWalletMenu(user, 'trading.wallets.runFullAudit');
+
+      expect(await screen.findByText('trading.wallets.auditDone {"inserted":2,"fixed":1}')).toBeInTheDocument();
+      expect(shownToasts()).toHaveLength(1);
+      expect(screen.queryByText('trading.wallets.auditFailed')).not.toBeInTheDocument();
     });
   });
 });

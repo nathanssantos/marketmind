@@ -20,6 +20,7 @@ const TARGET = 120;
 const SIZE_BEFORE_ADD = '0.003';
 const ADDED_SIZE = 0.002;
 const SIZE_AFTER_ADD = '0.005';
+const SIZE_AFTER_PARTIAL_CLOSE = '0.001';
 const ADD_FILL_PRICE = 101;
 const ADD_OWN_STOP = 96;
 const ADD_OWN_TARGET = 118;
@@ -100,11 +101,13 @@ const userStreamContextFor = (wallet: TestWallet): UserStreamContext => ({
   recentAlgoEntrySymbols: new Map(),
 });
 
-const resizeAfterManualAdd = async () => {
-  const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
+const resizeLinkedProtectionTo = async (quantity: string) => {
+  const position = await openProtectedPosition('live', quantity);
   const resize = () => executeDebouncedSlTpUpdate(userStreamContextFor(position.wallet), position.execution.id, position.wallet.id, SYMBOL);
   return { ...position, resize };
 };
+
+const resizeAfterManualAdd = () => resizeLinkedProtectionTo(SIZE_AFTER_ADD);
 
 const pyramidSetup = { type: 'larry-williams-9.1', direction: 'LONG', entryPrice: ADD_FILL_PRICE, stopLoss: ADD_OWN_STOP, takeProfit: ADD_OWN_TARGET, confidence: 80, riskRewardRatio: 2 } as TradingSetup;
 
@@ -201,7 +204,7 @@ const pyramidIntoSpotPosition = async () => {
   return { positionStop, addOwnStops, pyramid };
 };
 
-describe('resizing the stop and the target after the position grows', () => {
+describe('resizing the stop and the target after the position size changes', () => {
   beforeAll(async () => {
     await setupTestDatabase();
   });
@@ -258,6 +261,21 @@ describe('resizing the stop and the target after the position grows', () => {
       expect(stored.takeProfitAlgoId).toBe(targets[0]?.algoId);
     });
 
+    it('keeps the old target and its link on the row when the exchange rejects the new target', async () => {
+      const { execution, linkedTarget, resize } = await resizeAfterManualAdd();
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'TAKE_PROFIT_MARKET');
+
+      await resize();
+
+      const stops = openOrders('STOP_MARKET');
+      const stored = await readExecution(execution.id);
+      expect(openOrders('TAKE_PROFIT_MARKET')).toEqual([{ algoId: linkedTarget?.algoId, quantity: SIZE_BEFORE_ADD, triggerPrice: String(TARGET) }]);
+      expect(stored.takeProfitAlgoId).toBe(linkedTarget?.algoId);
+      expect(parseFloat(stored.takeProfit ?? '0')).toBe(TARGET);
+      expect(stops.map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
+      expect(stored.stopLossAlgoId).toBe(stops[0]?.algoId);
+    });
+
     it('leaves unlinked reduce-only orders on the symbol alone when the resize succeeds', async () => {
       const { resize } = await resizeAfterManualAdd();
       const unlinkedStop = placeOnExchange('STOP_MARKET', ADD_OWN_STOP, SIZE_BEFORE_ADD);
@@ -285,6 +303,24 @@ describe('resizing the stop and the target after the position grows', () => {
 
       expect(openOrders('STOP_MARKET').map(({ algoId }) => algoId)).toEqual([linkedStop?.algoId, unlinkedStop.algoId]);
       expect(openOrders('TAKE_PROFIT_MARKET').map(({ algoId }) => algoId)).toContain(unlinkedTarget.algoId);
+    });
+  });
+
+  describe('after a partial close leaves a smaller position', () => {
+    it('resizes the stop and the target down with both on the exchange at every step', async () => {
+      const { execution, resize } = await resizeLinkedProtectionTo(SIZE_AFTER_PARTIAL_CLOSE);
+
+      await resize();
+
+      const stops = openOrders('STOP_MARKET');
+      const targets = openOrders('TAKE_PROFIT_MARKET');
+      const stored = await readExecution(execution.id);
+      expect(fewestOpenDuringRequests('STOP_MARKET')).toBeGreaterThanOrEqual(1);
+      expect(fewestOpenDuringRequests('TAKE_PROFIT_MARKET')).toBeGreaterThanOrEqual(1);
+      expect(stops.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_PARTIAL_CLOSE, String(STOP)]]);
+      expect(targets.map(({ quantity, triggerPrice }) => [quantity, triggerPrice])).toEqual([[SIZE_AFTER_PARTIAL_CLOSE, String(TARGET)]]);
+      expect(stored.stopLossAlgoId).toBe(stops[0]?.algoId);
+      expect(stored.takeProfitAlgoId).toBe(targets[0]?.algoId);
     });
   });
 
@@ -318,6 +354,21 @@ describe('resizing the stop and the target after the position grows', () => {
       ]);
       expect(stored.stopLossAlgoId).toBe(linkedStop?.algoId);
       expect(openOrders('TAKE_PROFIT_MARKET').map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
+    });
+
+    it('keeps the target of the position, the target of the new entry and the link on the row when the full-size target is rejected', async () => {
+      const { execution, linkedTarget, addOwnProtection, pyramid } = await pyramidIntoPosition('live');
+      exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'TAKE_PROFIT_MARKET');
+
+      await pyramid();
+
+      const stored = await readExecution(execution.id);
+      expect(openOrders('TAKE_PROFIT_MARKET')).toEqual([
+        { algoId: linkedTarget?.algoId, quantity: SIZE_BEFORE_ADD, triggerPrice: String(TARGET) },
+        { algoId: addOwnProtection.target?.algoId, quantity: String(ADDED_SIZE), triggerPrice: String(ADD_OWN_TARGET) },
+      ]);
+      expect(stored.takeProfitAlgoId).toBe(linkedTarget?.algoId);
+      expect(openOrders('STOP_MARKET').map(({ quantity }) => quantity)).toEqual([SIZE_AFTER_ADD]);
     });
 
     it('cancels nothing that rests on the exchange for a spot position', async () => {

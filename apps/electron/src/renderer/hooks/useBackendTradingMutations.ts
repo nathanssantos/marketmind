@@ -200,6 +200,12 @@ export const useBackendTradingMutations = () => {
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.futuresTrading.getOpenOrders.invalidate();
     },
+    onError: () => {
+      void utils.autoTrading.getActiveExecutions.invalidate();
+      void utils.trading.getTradeExecutions.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+      void utils.futuresTrading.getOpenOrders.invalidate();
+    },
   });
 
   const cancelProtectionOrderMutation = trpc.trading.cancelIndividualProtectionOrder.useMutation({

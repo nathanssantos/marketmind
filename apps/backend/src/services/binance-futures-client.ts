@@ -142,6 +142,8 @@ const symbolConfigToInfo = (cfg: SymbolConfigLite): LeverageInfo | undefined => 
   return { leverage, isolated };
 };
 
+const marginTypeOf = (info: LeverageInfo | undefined): MarginType => (info?.isolated ? 'ISOLATED' : 'CROSSED');
+
 const buildLeverageMapFromSymbolConfigs = (
   configs: ReadonlyArray<SymbolConfigLite>,
 ): Map<string, LeverageInfo> => {
@@ -241,7 +243,7 @@ export async function getPositions(
         unrealizedPnl: String(p.unRealizedProfit),
         liquidationPrice: String(p.liquidationPrice),
         leverage: info?.leverage ?? 1,
-        marginType: (info?.isolated ? 'isolated' : 'cross') as MarginType,
+        marginType: marginTypeOf(info),
         isolatedMargin: String(p.isolatedMargin),
         notional: String(p.notional),
         isolatedWallet: String(p.isolatedWallet),
@@ -337,7 +339,7 @@ export async function getPosition(
       unrealizedPnl: String(position.unRealizedProfit),
       liquidationPrice: String(position.liquidationPrice),
       leverage: info?.leverage ?? 1,
-      marginType: (info?.isolated ? 'isolated' : 'cross') as MarginType,
+      marginType: marginTypeOf(info),
       isolatedMargin: String(position.isolatedMargin),
       notional: String(position.notional),
       isolatedWallet: String(position.isolatedWallet),
@@ -403,7 +405,7 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
             unrealizedPnl: String(p.unrealizedProfit),
             liquidationPrice: '0',
             leverage: info?.leverage ?? 1,
-            marginType: (info?.isolated ? 'isolated' : 'cross') as MarginType,
+            marginType: marginTypeOf(info),
             isolatedMargin: String((p as unknown as { isolatedMargin?: number }).isolatedMargin ?? 0),
             notional: String(p.notional),
             isolatedWallet: String(p.isolatedWallet),
