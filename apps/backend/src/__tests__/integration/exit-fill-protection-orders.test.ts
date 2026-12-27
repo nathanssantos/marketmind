@@ -139,6 +139,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
         fromOwnProtectionOrder: [entry.stopLossOrderId, entry.stopLossAlgoId, entry.takeProfitOrderId, entry.takeProfitAlgoId].includes(String(EXIT_ORDER_ID)),
         lastFilledQuantity: parseFloat(fill.quantity),
         commissionAsset: 'USDT',
+        filledAt: Date.now(),
         otherEntriesOnSide: await otherOpenEntriesOf(entry),
         ...(fill.reportedSizeLeft === undefined ? {} : { trackedFill: reportedFillOf(fill.quantity, fill.reportedSizeLeft) }),
       },

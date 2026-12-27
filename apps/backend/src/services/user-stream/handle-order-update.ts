@@ -13,7 +13,7 @@ import { handleExitFill } from './handle-exit-fill';
 import { trackFill } from './fill-reports';
 import { executionOfTriggeredAlgo, rememberOrderFill } from './exit-order-memory';
 import { ownsLeftoverSaleReport } from './leftover-sale';
-import { addFilledOrderFeeToEntryFee, readFilledOrderFee } from './entry-fill-fee';
+import { addFeeOfFilledOrder, nothingCounted, readFilledOrderFee, type FilledOrderFeeLookup } from './entry-fill-fee';
 
 const ALGO_ORDER_FILL = 'ALGO_CONDITION';
 const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
@@ -131,6 +131,7 @@ export async function handleOrderUpdate(
           lastFilledPrice: parseFloat(lastFilledPrice || avgPrice),
           commission,
           commissionAsset,
+          filledAt: event.o.T,
         });
       }
       return;
@@ -165,6 +166,7 @@ export async function handleOrderUpdate(
           quantityToProtect: executedQuantity,
           commission,
           commissionAsset,
+          filledAt: event.o.T,
         });
         return;
       }
@@ -183,6 +185,9 @@ export async function handleOrderUpdate(
         .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.createdAt), asc(tradeExecutions.id));
 
       const orderIdStr = String(orderId);
+      const orderFeeLookup: FilledOrderFeeLookup = {
+        ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt: event.o.T,
+      };
       // CRITICAL: use `||` not `??`. The previous chain `(field && field === id) ?? next`
       // was buggy: when `field` is set but doesn't match, the expression evaluates to
       // `false`, which `??` treats as "non-nullish" and short-circuits — never checking
@@ -216,7 +221,7 @@ export async function handleOrderUpdate(
       if (!execution) {
         const handled = await handleUntrackedReduceFill(ctx, walletId, {
           symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission, commissionAsset, isLiquidation, trackedFill,
-          lastFilledQuantity: parseFloat(event.o.l),
+          lastFilledQuantity: parseFloat(event.o.l), filledAt: event.o.T,
         });
         if (handled) return;
 
@@ -277,20 +282,25 @@ export async function handleOrderUpdate(
             // placeholder so position-sync / orphan-close downstream
             // computes correct PnL.
             const wsAvgPrice = parseFloat(avgPrice || lastFilledPrice || '0');
-            const wsCommission = parseFloat(commission || '0');
             const dbEntryPrice = parseFloat(execution.entryPrice ?? '0');
             const priceDelta = Math.abs(wsAvgPrice - dbEntryPrice);
             const needsCorrection = wsAvgPrice > 0 && (dbEntryPrice <= 0 || priceDelta / dbEntryPrice > 0.0001);
             if (needsCorrection) {
               await db.update(tradeExecutions).set({
                 entryPrice: wsAvgPrice.toString(),
-                entryFee: wsCommission > 0 ? wsCommission.toString() : execution.entryFee,
                 updatedAt: new Date(),
               }).where(eq(tradeExecutions.id, execution.id));
               logger.info(
                 { executionId: execution.id, orderId, oldEntry: dbEntryPrice, newEntry: wsAvgPrice, deltaPct: ((priceDelta / dbEntryPrice) * 100).toFixed(3) },
                 '[FuturesUserStream] Corrected entry price for tracked exec from WS avgPrice',
               );
+              const { amount: entryFee, asset } = await readFilledOrderFee(orderFeeLookup);
+              if (entryFee > 0) {
+                await db
+                  .update(tradeExecutions)
+                  .set({ entryFee: entryFee.toString(), commissionAsset: asset, updatedAt: new Date() })
+                  .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')));
+              }
             } else {
               logger.info({ executionId: execution.id, orderId }, '[FuturesUserStream] Entry fill for already-tracked manual execution - within tolerance, skipping');
             }
@@ -312,9 +322,8 @@ export async function handleOrderUpdate(
               const fillPrice = parseFloat(avgPrice || lastFilledPrice);
               const fillQty = parseFloat(executedQty || '0');
               await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position');
-              const filledOrderFee = await readFilledOrderFee({ ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset });
-              await addFilledOrderFeeToEntryFee({ walletId, executionId: execution.id, fee: filledOrderFee });
             });
+            await addFeeOfFilledOrder(orderFeeLookup, execution.id, nothingCounted(symbol));
             return;
           }
 
@@ -331,6 +340,7 @@ export async function handleOrderUpdate(
         fromOwnProtectionOrder: !!executionByOrderId,
         lastFilledQuantity: parseFloat(event.o.l),
         commissionAsset,
+        filledAt: event.o.T,
         otherEntriesOnSide: openExecutions.filter((e) => e.id !== execution.id && e.side === execution.side),
       });
     }

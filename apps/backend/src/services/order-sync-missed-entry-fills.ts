@@ -134,6 +134,7 @@ export const openPendingEntryOfFilledOrder = async (filledOrder: FilledEntryOrde
       quantityToProtect: quantityToOpen,
       commission: COMMISSION_NOT_REPORTED,
       commissionAsset: COMMISSION_ASSET_NOT_REPORTED,
+      filledAt: lastChangedAt,
     });
 
     if (!(await readPendingExecutionOfEntryOrder(walletId, orderId))) {

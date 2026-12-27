@@ -27,6 +27,8 @@ vi.mock('../protection-order-handler', () => ({
 
 vi.mock('../utils', () => ({ log: vi.fn() }));
 
+vi.mock('../../../database/walletQueries', () => ({ isWalletActive: async () => true }));
+
 import { executeLiveOrder } from '../live-order-executor';
 
 const PLACED = { stopLossOrderId: null, takeProfitOrderId: null, stopLossAlgoId: 'stop-1', takeProfitAlgoId: null, stopLossIsAlgo: true, takeProfitIsAlgo: false, orderListId: null };

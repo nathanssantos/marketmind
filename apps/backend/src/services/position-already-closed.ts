@@ -36,6 +36,7 @@ const bookExit = async ({ execution, exit }: TradeWithExit, wallet: Wallet): Pro
     pnlPercent: exit.pnlPercent,
     fees: exit.totalFees,
     entryFee: exit.entryFee,
+    ...(exit.entryFeeAsset ? { commissionAsset: exit.entryFeeAsset } : {}),
     exitFee: exit.exitFee,
   }, { exchangeReportsBalance: true });
   if (!closed) return false;

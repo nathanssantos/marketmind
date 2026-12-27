@@ -25,6 +25,7 @@ export interface UntrackedReduceFill {
   realizedProfit: string;
   commission: string;
   commissionAsset: string;
+  filledAt: number;
   isLiquidation: boolean;
   trackedFill: TrackedFill | undefined;
 }
@@ -59,6 +60,7 @@ export const handleUntrackedReduceFill = async (ctx: UserStreamContext, walletId
     fromOwnProtectionOrder: false,
     lastFilledQuantity: fill.lastFilledQuantity,
     commissionAsset: fill.commissionAsset,
+    filledAt: fill.filledAt,
     otherEntriesOnSide,
     bookedAs: REDUCE_ORDER_EXIT,
   });

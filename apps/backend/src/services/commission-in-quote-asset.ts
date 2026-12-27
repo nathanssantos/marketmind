@@ -59,21 +59,27 @@ const rejectAfter = (milliseconds: number): { rejection: Promise<never>; cancel:
   return { rejection, cancel: () => clearTimeout(timer) };
 };
 
-const readClose = async (client: PriceClient, pair: string, openTime: number): Promise<number | null> => {
-  const timeout = rejectAfter(PRICE_READ_TIMEOUT_MS);
+export const answerWithin = async <Value>(milliseconds: number, reading: Promise<Value>): Promise<Value> => {
+  const timeout = rejectAfter(milliseconds);
   try {
-    const candles = await Promise.race([
+    return await Promise.race([reading, timeout.rejection]);
+  } finally {
+    timeout.cancel();
+  }
+};
+
+const readClose = async (client: PriceClient, pair: string, openTime: number): Promise<number | null> => {
+  try {
+    const candles = await answerWithin(
+      PRICE_READ_TIMEOUT_MS,
       guardBinanceCall(() => client.getKlines({ symbol: pair, interval: '1m', startTime: openTime, limit: 1 })),
-      timeout.rejection,
-    ]);
+    );
     const candle = candles.find(([candleOpenTime]) => Number(candleOpenTime) === openTime);
     const close = parseFloat(String(candle?.[4] ?? ''));
     return close > 0 ? close : null;
   } catch (error) {
     logger.warn({ pair, openTime, error: serializeError(error) }, '[Commission] Price of the fill minute could not be read');
     return null;
-  } finally {
-    timeout.cancel();
   }
 };
 
@@ -167,4 +173,14 @@ export const sumCommissionsInQuoteAsset = async ({ client, symbol, commissions }
   }
 
   return { amount, asset: quoteAsset, unconverted: unconverted.length > 0 ? sumCommissionsAsPaid(symbol, unconverted) : null };
+};
+
+export const convertStoredEntryFee = async (
+  client: PriceClient | undefined,
+  execution: Pick<TradeExecution, 'symbol' | 'entryFee' | 'commissionAsset' | 'openedAt'>,
+): Promise<number> => {
+  if (!client) return storedEntryFeeInQuoteAsset(execution);
+  const { symbol, entryFee, commissionAsset, openedAt } = execution;
+  const commissions = [{ amount: parseFloat(entryFee ?? '0'), asset: commissionAsset, time: openedAt.getTime() }];
+  return (await sumCommissionsInQuoteAsset({ client, symbol, commissions })).amount;
 };

@@ -5,6 +5,7 @@ import { and, eq, inArray, ne } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
+import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
 import { getOrderEntryFee, getLastClosingTrade, getAllTradeFeesForPosition, getPosition } from '../binance-futures-client';
 import { roundToDecimals } from '../../utils/formatters';
 import { logger, serializeError } from '../logger';
@@ -99,12 +100,12 @@ export async function verifyAlgoFillProcessed(
     const entryPrice = parseFloat(execution.entryPrice);
     const quantity = parseFloat(execution.quantity);
     const leverage = execution.leverage ?? 1;
-    let entryFee = parseFloat(execution.entryFee ?? '0');
+    let entryFee = await convertStoredEntryFee(apiClient, execution);
 
     if (entryFee === 0 && execution.entryOrderId) {
       try {
         const feeResult = await getOrderEntryFee(apiClient, symbol, execution.entryOrderId);
-        if (feeResult && feeResult.entryFee > 0) entryFee = feeResult.entryFee;
+        if (feeResult && feeResult.entryFee > 0) entryFee = feeInQuoteAsset(symbol, { amount: feeResult.entryFee, asset: feeResult.commissionAsset });
       } catch (_e) { /* entry fee fetch is best-effort */ }
     }
 
@@ -136,6 +137,7 @@ export async function verifyAlgoFillProcessed(
         pnlPercent: pnlPercent.toString(),
         fees: totalFees.toString(),
         entryFee: entryFee.toString(),
+        ...(execution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(symbol) } : {}),
         exitFee: exitFee.toString(),
         exitSource: 'ALGO_VERIFICATION',
         exitReason,
@@ -309,7 +311,7 @@ export async function closeResidualPosition(
           const quantity = parseFloat(orphan.quantity);
           const exitPrice = actualExitPrice ?? entryPrice;
           const accumulatedFunding = parseFloat(orphan.accumulatedFunding ?? '0');
-          const actualEntryFee = parseFloat(orphan.entryFee ?? '0');
+          const actualEntryFee = await convertStoredEntryFee(apiClient, orphan);
           const estimatedExitFee = calculateTotalFees(entryPrice * quantity, exitPrice * quantity, { marketType: 'FUTURES' }).exitFee;
 
           const pnlResult = calculatePnl({
@@ -336,6 +338,7 @@ export async function closeResidualPosition(
               pnlPercent: pnlResult.pnlPercent.toString(),
               fees: totalFees.toString(),
               entryFee: actualEntryFee.toString(),
+              ...(orphan.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(symbol) } : {}),
               exitFee: (totalFees - actualEntryFee).toString(),
               exitSource: 'EXCHANGE_SYNC',
               exitReason: 'STOP_LOSS',

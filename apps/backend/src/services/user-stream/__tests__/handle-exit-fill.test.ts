@@ -152,6 +152,7 @@ const onlyFillOf = (quantity: string) => ({
   fromOwnProtectionOrder: false,
   lastFilledQuantity: parseFloat(quantity),
   commissionAsset: 'USDT',
+  filledAt: 0,
   otherEntriesOnSide: [],
 });
 
