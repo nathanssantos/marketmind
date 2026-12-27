@@ -216,6 +216,15 @@ type LeftoverAnswer =
   | { outcome: 'ALREADY_GONE' }
   | { outcome: 'NOT_CLOSED'; quantity: number; reason: string };
 
+const isPositionGone = async ({ position, readPosition, symbol }: FuturesClose): Promise<boolean> => {
+  try {
+    return !holdsSide(await readPosition(), sideOf(position));
+  } catch (error) {
+    logger.warn({ symbol, error: serializeError(error) }, 'Position could not be read after the exchange refused to reduce it');
+    return false;
+  }
+};
+
 const closeLeftover = async ({ close, quantityLeft }: LeftoverClose): Promise<LeftoverAnswer> => {
   const { position, readPosition, stepSize, symbol } = close;
   let current: FuturesPosition | null;
@@ -235,7 +244,7 @@ const closeLeftover = async ({ close, quantityLeft }: LeftoverClose): Promise<Le
       ? { outcome: 'ORDER_ENDED', order, quantitySent: parseFloat(quantitySent) }
       : { outcome: 'NOT_CLOSED', quantity, reason: LEFTOVER_CLOSE_NOT_CONFIRMED };
   } catch (error) {
-    if (isReduceOnlyRejected(error)) return { outcome: 'ALREADY_GONE' };
+    if (isReduceOnlyRejected(error) && await isPositionGone(close)) return { outcome: 'ALREADY_GONE' };
     logger.error({ symbol, quantity, error: serializeError(error) }, 'What a close left on the exchange could not be closed');
     return { outcome: 'NOT_CLOSED', quantity, reason: isSubmitOutcomeUnknown(error) ? LEFTOVER_CLOSE_NOT_CONFIRMED : serializeError(error) };
   }

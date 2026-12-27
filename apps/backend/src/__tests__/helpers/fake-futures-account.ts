@@ -29,6 +29,7 @@ export interface MarketOrderPlan {
   at?: number;
   leaves?: 'EXPIRED' | 'PARTIALLY_FILLED' | 'NEW';
   refusal?: Error;
+  beforeTheRefusal?: () => void;
   lostAnswer?: Error;
   beforeTheAnswer?: (orderId: string) => Promise<void>;
 }
@@ -250,7 +251,10 @@ class FakeFuturesAccountClient {
     if (request.type === 'MARKET') {
       state.marketOrdersReceived.push({ side: request.side, quantity: Number(request.quantity), reduceOnly: request.reduceOnly === 'true' });
     }
-    if (plan?.refusal) throw plan.refusal;
+    if (plan?.refusal) {
+      plan.beforeTheRefusal?.();
+      throw plan.refusal;
+    }
     const order: AccountOrder = {
       orderId: FIRST_ORDER_ID + state.orders.length,
       clientOrderId: request.newClientOrderId ?? `client-order-${state.orders.length}`,

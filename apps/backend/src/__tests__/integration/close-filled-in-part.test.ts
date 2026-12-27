@@ -259,12 +259,32 @@ describe('a manual close of a live futures position that fills in part', () => {
     });
 
     it('closes the trade when the second order is refused because nothing is left to reduce', async () => {
-      fakeFuturesAccount.planMarketOrders(FILLS_IN_PART, { refusal: REDUCE_ONLY_REFUSAL });
+      fakeFuturesAccount.planMarketOrders(FILLS_IN_PART, { refusal: REDUCE_ONLY_REFUSAL, beforeTheRefusal: () => fakeFuturesAccount.hold(0, 0) });
 
       await close[route]();
 
       expect((await storedTrade()).status).toBe('closed');
-      expect(fakeFuturesAccount.marketOrdersReceived()).toHaveLength(2);
+      expect(fakeFuturesAccount.workingAlgoIds()).toEqual([]);
+      expect(fakeFuturesAccount.marketOrdersReceived()).toEqual([WHOLE_CLOSE, REST_CLOSE]);
+    });
+
+    it.each([
+      ['the position is still held', () => undefined],
+      ['the position cannot be read again', () => {
+        vi.spyOn(fakeFuturesAccount.Client.prototype, 'getPositionsV3').mockRejectedValue(new Error('Service unavailable'));
+      }],
+    ])('keeps the rest open with its stop when the second order is refused as reduce-only and %s', async (_case, beforeTheRefusal) => {
+      fakeFuturesAccount.planMarketOrders(FILLS_IN_PART, { refusal: REDUCE_ONLY_REFUSAL, beforeTheRefusal });
+
+      await close[route]();
+      expect(fakeFuturesAccount.workingAlgoIds()).toEqual([stopId]);
+      await runResizesDue();
+
+      expect(fakeFuturesAccount.marketOrdersReceived()).toEqual([WHOLE_CLOSE, REST_CLOSE]);
+      expect(await storedTrade()).toMatchObject({ status: 'open', quantity: LEFT });
+      expect(fakeFuturesAccount.workingProtection()).toEqual([['STOP_MARKET', STOP_PRICE, LEFT]]);
+      expect(notifications.sent.map(({ title }) => title)).toEqual([LEFTOVER_NOT_CLOSED]);
+      expect(notifications.sent[0]?.message).toContain(REDUCE_ONLY_REFUSAL.message);
     });
 
     it('asks for no more than the position still holds', async () => {
