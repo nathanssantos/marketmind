@@ -68,6 +68,8 @@ const symbolRow = ({ useIndividualConfig, trailingStopEnabled }: SymbolRow) => (
   trailingStopOffsetPercent: null,
   trailingActivationModeLong: null,
   trailingActivationModeShort: null,
+  trailingActivationPriceLong: null,
+  trailingActivationPriceShort: null,
   manualTrailingActivatedLong: false,
   manualTrailingActivatedShort: false,
   indicatorInterval: null,

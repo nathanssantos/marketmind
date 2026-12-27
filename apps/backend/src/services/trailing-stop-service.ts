@@ -22,6 +22,7 @@ import {
     type TrailingStopInput,
     type TrailingStopUpdate,
 } from './trailing-stop-config';
+import { withPlacementsInForce } from './trailing-stop-placement';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { getCurrentPrice } from './trailing-stop-price';
 import { calculateATRPercent, getVolatilityProfile } from './volatility-profile';
@@ -284,7 +285,8 @@ export class TrailingStopService {
           inArray(symbolTrailingStopOverrides.walletId, [...new Set(groupExecutions.map(e => e.walletId))]),
           eq(symbolTrailingStopOverrides.symbol, symbol)
         ));
-      const symbolOverrideByWallet = new Map(symbolOverrides.map(override => [override.walletId, override]));
+      const overridesInForce = await Promise.all(symbolOverrides.map(withPlacementsInForce));
+      const symbolOverrideByWallet = new Map(overridesInForce.map(override => [override.walletId, override]));
 
       for (const execution of groupExecutions) {
         const symbolOverride = symbolOverrideByWallet.get(execution.walletId);
@@ -306,9 +308,11 @@ export class TrailingStopService {
             const crossed = isLong ? currentPrice >= activationPrice : currentPrice <= activationPrice;
             if (!crossed) continue;
 
-            const flagField = isLong ? 'manualTrailingActivatedLong' : 'manualTrailingActivatedShort';
+            const startedNow = isLong
+              ? { manualTrailingActivatedLong: true, trailingActivationSetAtLong: symbolOverride.trailingActivationSetAtLong ?? new Date() }
+              : { manualTrailingActivatedShort: true, trailingActivationSetAtShort: symbolOverride.trailingActivationSetAtShort ?? new Date() };
             await db.update(symbolTrailingStopOverrides)
-              .set({ [flagField]: true, updatedAt: new Date() })
+              .set({ ...startedNow, updatedAt: new Date() })
               .where(eq(symbolTrailingStopOverrides.id, symbolOverride.id));
 
             logger.info({

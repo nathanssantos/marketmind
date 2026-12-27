@@ -457,6 +457,10 @@ export const symbolTrailingStopOverrides = pgTable('symbol_trailing_stop_overrid
     .$type<'auto' | 'manual'>(),
   trailingActivationModeShort: varchar('trailing_activation_mode_short', { length: 10 })
     .$type<'auto' | 'manual'>(),
+  trailingActivationPriceLong: numeric('trailing_activation_price_long', { precision: 20, scale: 8 }),
+  trailingActivationPriceShort: numeric('trailing_activation_price_short', { precision: 20, scale: 8 }),
+  trailingActivationSetAtLong: timestamp('trailing_activation_set_at_long', { mode: 'date' }),
+  trailingActivationSetAtShort: timestamp('trailing_activation_set_at_short', { mode: 'date' }),
   manualTrailingActivatedLong: boolean('manual_trailing_activated_long').default(false),
   manualTrailingActivatedShort: boolean('manual_trailing_activated_short').default(false),
   indicatorInterval: varchar('indicator_interval', { length: 10 }),
