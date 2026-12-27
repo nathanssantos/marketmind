@@ -344,9 +344,9 @@ const handlePyramidMerge = async ({
     let newSlAlgoId: string | null = linkedToPosition.stopLossAlgoId;
     let newSlOrderId: string | null = linkedToPosition.stopLossOrderId;
     let newSlIsAlgo = linkedToPosition.stopLossIsAlgo;
-    let newTpAlgoId: string | null = null;
-    let newTpOrderId: string | null = null;
-    let newTpIsAlgo = false;
+    let newTpAlgoId: string | null = linkedToPosition.takeProfitAlgoId;
+    let newTpOrderId: string | null = linkedToPosition.takeProfitOrderId;
+    let newTpIsAlgo = linkedToPosition.takeProfitIsAlgo;
 
     if (primaryExecution.stopLoss) {
       try {
