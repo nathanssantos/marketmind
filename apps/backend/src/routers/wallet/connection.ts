@@ -218,9 +218,8 @@ export const walletConnectionRouter = router({
           assets: sortedAssets,
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         throw internalServerError(
-          `Failed to fetch portfolio from Binance ${wallet.walletType} ${wallet.marketType}: ${errorMessage}`,
+          `Failed to fetch portfolio from Binance ${wallet.walletType} ${wallet.marketType}: ${serializeError(error)}`,
           error,
         );
       }

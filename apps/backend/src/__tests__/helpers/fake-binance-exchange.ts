@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 
 interface ClientOptions {
+  api_key?: string;
   testnet?: boolean;
 }
 
@@ -17,6 +18,7 @@ interface FakeBinanceState {
   futuresUsdtMarginBalance: string;
   spotUsdtFree: string;
   signedRequests: string[];
+  openUserDataStreams: string[];
 }
 
 const SERVER_TIME = 1_766_700_000_000;
@@ -34,6 +36,7 @@ const freshState = (): FakeBinanceState => ({
   futuresUsdtMarginBalance: '1500.5',
   spotUsdtFree: '320.25',
   signedRequests: [],
+  openUserDataStreams: [],
 });
 
 let state = freshState();
@@ -72,6 +75,20 @@ class FakeUsdmClient {
     });
   }
 
+  async getCurrentPositionMode(): Promise<{ dualSidePosition: unknown }> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/positionSide/dual`, {
+      dualSidePosition: state.futuresAccountSettings['dualSidePosition'],
+    });
+  }
+
+  async getFuturesSymbolConfig(): Promise<unknown[]> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/symbolConfig`, []);
+  }
+
+  async getIncomeHistory(): Promise<unknown[]> {
+    return answerSignedRequest(`${this.host()}/fapi/v1/income`, []);
+  }
+
   private host(): string {
     return this.options.testnet ? 'futures-testnet' : 'futures-live';
   }
@@ -100,9 +117,53 @@ class FakeMainClient {
   }
 
   async getAccountInformation(): Promise<{ balances: Array<{ asset: string; free: string }> }> {
-    return answerSignedRequest(`${this.options.testnet ? 'spot-testnet' : 'spot-live'}/api/v3/account`, {
+    return answerSignedRequest(`${this.host()}/api/v3/account`, {
       balances: [{ asset: 'USDT', free: state.spotUsdtFree }],
     });
+  }
+
+  async getSpotUserDataListenKey(): Promise<{ listenKey: string }> {
+    return answerSignedRequest(`${this.host()}/api/v3/userDataStream`, {
+      listenKey: `listen-key-of-${this.options.api_key}`,
+    });
+  }
+
+  async keepAliveSpotUserDataListenKey(): Promise<Record<string, never>> {
+    return answerSignedRequest(`${this.host()}/api/v3/userDataStream/keepalive`, {});
+  }
+
+  private host(): string {
+    return this.options.testnet ? 'spot-testnet' : 'spot-live';
+  }
+}
+
+class FakeWebsocketClient {
+  private readonly ownStreams: string[] = [];
+
+  constructor(private readonly options: ClientOptions = {}) {}
+
+  on(): this {
+    return this;
+  }
+
+  async subscribeUsdFuturesUserDataStream(): Promise<Record<string, never>> {
+    this.open(`${this.options.testnet ? 'futures-testnet' : 'futures-live'}:${this.options.api_key}`);
+    return {};
+  }
+
+  async subscribeSpotUserDataStreamWithListenKey(_wsKey: string, listenKey: string): Promise<Record<string, never>> {
+    this.open(`spot:${listenKey}`);
+    return {};
+  }
+
+  closeAll(): void {
+    state.openUserDataStreams = state.openUserDataStreams.filter((stream) => !this.ownStreams.includes(stream));
+    this.ownStreams.length = 0;
+  }
+
+  private open(stream: string): void {
+    this.ownStreams.push(stream);
+    state.openUserDataStreams.push(stream);
   }
 }
 
@@ -120,4 +181,5 @@ export const binanceSdkWithFakeClients = async (): Promise<Record<string, unknow
   ...(await vi.importActual<typeof import('binance')>('binance')),
   USDMClient: FakeUsdmClient,
   MainClient: FakeMainClient,
+  WebsocketClient: FakeWebsocketClient,
 });
