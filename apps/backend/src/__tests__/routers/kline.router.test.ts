@@ -208,7 +208,20 @@ describe('Kline Router', () => {
 
       expect(result.length).toBe(2);
       expect(smartBackfillKlines).toHaveBeenCalledWith('BTCUSDT', '1m', 10, 'SPOT', { endTime: undefined });
-      expect(binanceKlineStreamService.subscribe).toHaveBeenCalledWith('BTCUSDT', '1m');
+    });
+
+    it('should not hold the kline stream of the series it lists', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const caller = createAuthenticatedCaller(user, session);
+      await createTestKline({ symbol: 'BTCUSDT', interval: '1m', marketType: 'SPOT' });
+      await createTestKline({ symbol: 'BTCUSDT', interval: '1m', marketType: 'FUTURES' });
+
+      const spot = await caller.kline.list({ symbol: 'BTCUSDT', interval: '1m', marketType: 'SPOT', limit: 10 });
+      const futures = await caller.kline.list({ symbol: 'BTCUSDT', interval: '1m', marketType: 'FUTURES', limit: 10 });
+
+      expect([spot.length, futures.length]).toEqual([1, 1]);
+      expect(binanceKlineStreamService.subscribe).not.toHaveBeenCalled();
+      expect(binanceFuturesKlineStreamService.subscribe).not.toHaveBeenCalled();
     });
 
     it('should filter by time range', async () => {

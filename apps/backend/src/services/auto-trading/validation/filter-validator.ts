@@ -327,7 +327,12 @@ export class FilterValidator {
       return { passed: true };
     }
 
-    const mappedHtfKlines = await this.deps.getHtfKlines(watcher.symbol, htfInterval, watcher.marketType);
+    const mappedHtfKlines = await this.deps.getHtfKlines({
+      symbol: watcher.symbol,
+      interval: htfInterval,
+      marketType: watcher.marketType,
+      exchange: watcher.exchange,
+    });
 
     if (mappedHtfKlines.length >= MTF_FILTER.MIN_KLINES_FOR_EMA200) {
       const mtfResult = await checkMtfCondition(mappedHtfKlines, setup.direction, htfInterval);
@@ -425,7 +430,7 @@ export class FilterValidator {
     setup: TradingSetup,
     logBuffer: WatcherLogBuffer
   ): Promise<{ passed: boolean }> {
-    return checkStochasticHtfFilter(this.deps, watcher.symbol, watcher.interval, watcher.marketType, setup, logBuffer);
+    return checkStochasticHtfFilter(this.deps, watcher, setup, logBuffer);
   }
 
   private async checkStochasticRecoveryHtfFilterMethod(
@@ -433,7 +438,7 @@ export class FilterValidator {
     setup: TradingSetup,
     logBuffer: WatcherLogBuffer
   ): Promise<{ passed: boolean }> {
-    return checkStochasticRecoveryHtfFilter(this.deps, watcher.symbol, watcher.interval, watcher.marketType, setup, logBuffer);
+    return checkStochasticRecoveryHtfFilter(this.deps, watcher, setup, logBuffer);
   }
 
   private shouldApplyTrendFilter(

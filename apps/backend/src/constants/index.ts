@@ -167,6 +167,10 @@ export type TimeMsConstants = typeof TIME_MS;
 export type IntervalMsConstants = typeof INTERVAL_MS;
 export type UnitMsConstants = typeof UNIT_MS;
 
+export const HELD_CANDLES_REPAIR_MIN_INTERVAL_MS = 30 * TIME_MS.MINUTE;
+
+export const KLINE_FILL_MAX_WAIT_MS = 5 * TIME_MS.SECOND;
+
 export const STARTUP_CONFIG = {
   KLINE_MAINTENANCE_DELAY_MS: 30 * TIME_MS.SECOND,
   ORDER_SYNC_DELAY_MS: 60 * TIME_MS.SECOND,

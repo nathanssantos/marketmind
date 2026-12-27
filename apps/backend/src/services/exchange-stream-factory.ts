@@ -3,6 +3,7 @@ import type { ExchangeId, MarketType } from '@marketmind/types';
 interface KlineStreamSubscriber {
   subscribe(symbol: string, interval: string): void | Promise<void>;
   unsubscribe(symbol: string, interval: string): void;
+  hasSubscription(symbol: string, interval: string): boolean;
 }
 
 export const getKlineStreamService = async (exchange: ExchangeId, marketType: MarketType): Promise<KlineStreamSubscriber> => {
