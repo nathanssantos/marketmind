@@ -67,6 +67,7 @@ vi.mock('../../services/scalping/position-event-bus', () => ({
 
 import { getBinanceTimeOffset } from '../../services/binance-time-sync';
 import { OrderSyncService } from '../../services/order-sync';
+import { runStartupAudit } from '../../services/startup-audit';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.003';
@@ -141,6 +142,11 @@ const startTheApp = (): OrderSyncService => new OrderSyncService();
 
 const syncOrders = (app: OrderSyncService) => app.runOnce({ autoCancelOrphans: false, autoFixMismatches: true });
 
+const auditProtectionOf = async (walletId: string): Promise<void> => {
+  const [summary] = await runStartupAudit({ walletId, checks: ['protection'] });
+  expect(summary?.errors).toEqual([]);
+};
+
 const readExecution = async (executionId: string) => {
   const [execution] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
   if (!execution) throw new Error(`Execution ${executionId} not found`);
@@ -170,7 +176,7 @@ describe('order sync of an open position whose linked order is not on the exchan
       (await algoOrderBook.client.getOpenAlgoOrders()).map((order) => ({ ...order, algoId: Number(order.algoId), orderType: order.type })));
     exchange.getAllOpenOrders.mockResolvedValue([]);
     exchange.getFuturesSymbolConfig.mockResolvedValue([]);
-    exchange.getAccountInformationV3.mockResolvedValue({ positions: [] });
+    exchange.getAccountInformationV3.mockResolvedValue({ positions: [], assets: [] });
   });
 
   describe.each<{ field: Field; other: Field }>([
@@ -266,6 +272,40 @@ describe('order sync of an open position whose linked order is not on the exchan
       letTheExchangeReportTheMissingOrderAs('CANCELED', Date.now() - ONE_DAY_MS);
       await syncOrders(app);
       expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
+    });
+
+    it('stays linked through the startup audit when order sync could not read it, and is reported by the next sync', async () => {
+      const { walletId, executionId, algoIdOf } = await openPositionWithBothOrders();
+      await takeOffTheExchange(algoIdOf[field]);
+      exchange.getAlgoOrder.mockRejectedValue(new Error('socket hang up'));
+      const app = startTheApp();
+
+      await syncOrders(app);
+      await auditProtectionOf(walletId);
+      expect(await linkedAlgoIdOf(executionId, field)).toBe(algoIdOf[field]);
+
+      letTheExchangeReportTheMissingOrderAs('CANCELED', Date.now() - ONE_DAY_MS);
+      await auditProtectionOf(walletId);
+      expect(await linkedAlgoIdOf(executionId, field)).toBe(algoIdOf[field]);
+
+      await syncOrders(app);
+      expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
+      expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
+    });
+
+    it.each([
+      { ending: 'cancelled while the app was open', algoStatus: 'CANCELED' },
+      { ending: 'filled', algoStatus: 'FINISHED' },
+    ])('is cleared by the startup audit without a notice when it was $ending', async ({ algoStatus }) => {
+      const { walletId, executionId, algoIdOf } = await openPositionWithBothOrders();
+      await takeOffTheExchange(algoIdOf[field]);
+      letTheExchangeReportTheMissingOrderAs(algoStatus, Date.now());
+
+      await auditProtectionOf(walletId);
+
+      expect(mockEmitNotification).not.toHaveBeenCalled();
+      expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
+      expect(await linkedAlgoIdOf(executionId, other)).toBe(algoIdOf[other]);
     });
 
     it('stays linked without a notice when the open orders could not be read', async () => {

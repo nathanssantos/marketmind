@@ -54,6 +54,7 @@ const VANISHED_TAKE_PROFIT_ALGO_ID = '3000000401';
 const STORED_STOP_LOSS = '48000';
 const STORED_TAKE_PROFIT = '55000';
 const ORDER_TRIGGER_PRICE = '47000';
+const OTHER_QUANTITY = '0.004';
 
 type OrderSide = 'BUY' | 'SELL';
 type ProtectionType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
@@ -63,6 +64,12 @@ interface OrderOnExchange {
   side: OrderSide;
   reduceOnly?: boolean;
   closePosition?: boolean;
+}
+
+interface CandidateOrder {
+  byHand?: boolean;
+  triggerPrice?: string;
+  quantity?: string;
 }
 
 const placeOnExchange = ({ type, side, reduceOnly = false, closePosition = false }: OrderOnExchange) =>
@@ -156,5 +163,30 @@ describe('order sync adopting an exchange order as the protection of an open pos
     expect(row.takeProfitAlgoId).toBeNull();
     expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([orderOnExchange.algoId]);
     expect(algoOrderBook.openAlgoOrders(order.type).map((open) => open.algoId)).toEqual([orderOnExchange.algoId]);
+  });
+
+  describe.each<{ type: ProtectionType; storedPrice: string }>([
+    { type: 'STOP_MARKET', storedPrice: STORED_STOP_LOSS },
+    { type: 'TAKE_PROFIT_MARKET', storedPrice: STORED_TAKE_PROFIT },
+  ])('with two $type orders on the closing side', ({ type, storedPrice }) => {
+    it.each<{ wanted: string; orders: [CandidateOrder, CandidateOrder] }>([
+      { wanted: 'the one the app placed over one placed by hand that matches the row', orders: [{ triggerPrice: ORDER_TRIGGER_PRICE, quantity: OTHER_QUANTITY }, { byHand: true }] },
+      { wanted: 'the one at the stored price when the app placed both', orders: [{}, { triggerPrice: ORDER_TRIGGER_PRICE }] },
+      { wanted: 'the one for the stored quantity when the app placed both', orders: [{}, { quantity: OTHER_QUANTITY }] },
+      { wanted: 'the one that matches the row when both were placed by hand', orders: [{ byHand: true }, { byHand: true, triggerPrice: ORDER_TRIGGER_PRICE, quantity: OTHER_QUANTITY }] },
+    ])('links $wanted, in both orders of the list', async ({ orders: [wanted, other] }) => {
+      for (const wantedComesFirst of [true, false]) {
+        await cleanupTables();
+        algoOrderBook.reset();
+        const execution = await openPositionWhoseProtectionOrdersAreGone('LONG');
+        const place = ({ byHand = false, triggerPrice = storedPrice, quantity = ORDER_QUANTITY }: CandidateOrder) =>
+          algoOrderBook.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type, triggerPrice, quantity, reduceOnly: true, ...(byHand ? { clientAlgoId: 'web_a1B2c3D4e5F6' } : {}) });
+        const placed = wantedComesFirst ? { wanted: place(wanted), other: place(other) } : { other: place(other), wanted: place(wanted) };
+
+        await syncOnlyWallet();
+
+        expect((await readExecution(execution.id))[LINKED_ID_COLUMN[type]]).toBe(placed.wanted.algoId);
+      }
+    });
   });
 });
