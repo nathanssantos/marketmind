@@ -98,6 +98,9 @@ const TRIGGERED_ORDER_ID = 912345678901;
 const TRIGGER_PRICE = '49300';
 const PRICE_AWAY_FROM_TRIGGER = '49322.1';
 const QUANTITY = '0.003';
+const PARTLY_FILLED_QUANTITY = '0.001';
+const ADD_ORDER_ID = 912345678902;
+const QUANTITY_AFTER_ADD = '0.006';
 const STOP_LOSS = '48800';
 const TAKE_PROFIT = '50300';
 const ENTRY_FEE = '0.07398315';
@@ -116,10 +119,10 @@ const exchange = {
   getAccountTrades: vi.fn(),
 };
 
-const positionFilledAt = (fillPrice: string): ExchangePositionRow => ({
+const positionFilledAt = (fillPrice: string, quantity: string = QUANTITY): ExchangePositionRow => ({
   symbol: SYMBOL,
   positionSide: 'BOTH',
-  positionAmt: QUANTITY,
+  positionAmt: quantity,
   entryPrice: fillPrice,
   breakEvenPrice: fillPrice,
   markPrice: fillPrice,
@@ -173,7 +176,7 @@ const algoUpdate = (status: AlgoStatus): FuturesAlgoOrderUpdate => ({
   },
 });
 
-const triggeredMarketOrderFilledAt = (fillPrice: string): FuturesOrderUpdate => ({
+const marketOrderFilledAt = (fillPrice: string, orderId: number = TRIGGERED_ORDER_ID): FuturesOrderUpdate => ({
   e: 'ORDER_TRADE_UPDATE',
   E: EVENT_TIME,
   T: EVENT_TIME,
@@ -189,7 +192,7 @@ const triggeredMarketOrderFilledAt = (fillPrice: string): FuturesOrderUpdate => 
     sp: '0',
     x: 'TRADE',
     X: 'FILLED',
-    i: TRIGGERED_ORDER_ID,
+    i: orderId,
     l: QUANTITY,
     z: QUANTITY,
     L: fillPrice,
@@ -279,17 +282,17 @@ const readExecution = async (executionId: string) => {
 const stopsOnTheExchange = (): AlgoBookOrder[] => algoBook.filter((order) => order.type === 'STOP_MARKET' && order.reduceOnly);
 const targetsOnTheExchange = (): AlgoBookOrder[] => algoBook.filter((order) => order.type === 'TAKE_PROFIT_MARKET' && order.reduceOnly);
 
-const expectExactlyOneStopAndOneTarget = (): { stop: AlgoBookOrder; target: AlgoBookOrder } => {
+const expectExactlyOneStopAndOneTarget = (quantity: string = QUANTITY): { stop: AlgoBookOrder; target: AlgoBookOrder } => {
   expect(stopsOnTheExchange()).toHaveLength(1);
   expect(targetsOnTheExchange()).toHaveLength(1);
   const [stop] = stopsOnTheExchange();
   const [target] = targetsOnTheExchange();
   expect(stop).toMatchObject({ symbol: SYMBOL, side: 'SELL' });
   expect(parseFloat(stop!.triggerPrice)).toBe(parseFloat(STOP_LOSS));
-  expect(parseFloat(stop!.quantity)).toBe(parseFloat(QUANTITY));
+  expect(parseFloat(stop!.quantity)).toBe(parseFloat(quantity));
   expect(target).toMatchObject({ symbol: SYMBOL, side: 'SELL' });
   expect(parseFloat(target!.triggerPrice)).toBe(parseFloat(TAKE_PROFIT));
-  expect(parseFloat(target!.quantity)).toBe(parseFloat(QUANTITY));
+  expect(parseFloat(target!.quantity)).toBe(parseFloat(quantity));
   return { stop: stop!, target: target! };
 };
 
@@ -304,6 +307,7 @@ const createDeferred = (): { promise: Promise<void>; resolve: () => void } => {
 describe('protection of a conditional entry that opens on a live futures wallet', () => {
   let stream: BinanceFuturesUserStreamService;
   let scheduledProtectionUpdates: Array<{ executionId: string; walletId: string; symbol: string }>;
+  let protectionUpdatesScheduled: number;
 
   beforeAll(async () => {
     await setupTestDatabase();
@@ -325,7 +329,9 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     exchange.getAccountInformationV3.mockResolvedValue({ positions: [] });
     stream = new BinanceFuturesUserStreamService();
     scheduledProtectionUpdates = [];
+    protectionUpdatesScheduled = 0;
     vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
+      protectionUpdatesScheduled += 1;
       scheduledProtectionUpdates.push({ executionId, walletId, symbol });
     });
   });
@@ -358,6 +364,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
   const expectOneStopAndOneTargetPlacedOnce = async (executionId: string): Promise<void> => {
     await expectTheRowToNameTheOrdersOnTheExchange(executionId);
     expect([...algoSubmissions].sort()).toEqual(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
+    expect(protectionUpdatesScheduled).toBe(0);
   };
 
   it('places the stop and the target when the entry fills exactly at its trigger price', async () => {
@@ -366,7 +373,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     letTheExchangeFillTheEntryAt(TRIGGER_PRICE);
 
     await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFillAt(TRIGGER_PRICE));
-    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderFilledAt(TRIGGER_PRICE));
+    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(TRIGGER_PRICE));
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
     await runTheScheduledProtectionUpdates();
@@ -380,7 +387,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     letTheExchangeFillTheEntryAt(PRICE_AWAY_FROM_TRIGGER);
 
     await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFillAt(PRICE_AWAY_FROM_TRIGGER));
-    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
+    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
     await runTheScheduledProtectionUpdates();
@@ -422,7 +429,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     await expectOneStopAndOneTargetPlacedOnce(executionId);
   });
 
-  it('ends with one stop and one target when the fill event lands while the entry is being opened', async () => {
+  it('places them once when the fill event lands while the entry is being opened', async () => {
     const { wallet, executionId } = await placeConditionalEntry({ stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT });
     connect(wallet.id);
     letTheExchangeFillTheEntryAt(PRICE_AWAY_FROM_TRIGGER);
@@ -436,13 +443,61 @@ describe('protection of a conditional entry that opens on a live futures wallet'
 
     const opening = handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
     await positionReadReached.promise;
-    await handleOrderUpdate(stream, wallet.id, triggeredMarketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
+    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
     positionRead.resolve();
     await opening;
     await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
     await runTheScheduledProtectionUpdates();
 
-    await expectTheRowToNameTheOrdersOnTheExchange(executionId);
+    await expectOneStopAndOneTargetPlacedOnce(executionId);
+  });
+
+  it('places them once for the quantity of the entry when the position is only partly filled as the entry opens', async () => {
+    const { wallet, executionId } = await placeConditionalEntry({ stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT });
+    connect(wallet.id);
+    letTheExchangeFillTheEntryAt(PRICE_AWAY_FROM_TRIGGER);
+    exchange.getPositionsV3.mockResolvedValueOnce([positionFilledAt(PRICE_AWAY_FROM_TRIGGER, PARTLY_FILLED_QUANTITY)]);
+
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
+    await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFillAt(PRICE_AWAY_FROM_TRIGGER));
+    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
+    await runTheScheduledProtectionUpdates();
+
+    await expectOneStopAndOneTargetPlacedOnce(executionId);
+    expect(parseFloat((await readExecution(executionId)).quantity)).toBe(parseFloat(QUANTITY));
+  });
+
+  it('places them once when the triggered report is handled before the exchange shows the position', async () => {
+    const { wallet, executionId } = await placeConditionalEntry({ stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT });
+    connect(wallet.id);
+
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
+    letTheExchangeFillTheEntryAt(PRICE_AWAY_FROM_TRIGGER);
+    await handleAccountUpdate(stream, wallet.id, accountUpdateAfterTheFillAt(PRICE_AWAY_FROM_TRIGGER));
+    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(PRICE_AWAY_FROM_TRIGGER));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
+    await runTheScheduledProtectionUpdates();
+
+    await expectOneStopAndOneTargetPlacedOnce(executionId);
+    expect(parseFloat((await readExecution(executionId)).entryPrice)).toBe(parseFloat(PRICE_AWAY_FROM_TRIGGER));
+  });
+
+  it('keeps resizing the stop and the target through the debounced update when an add is merged into the position', async () => {
+    const { wallet, executionId } = await placeConditionalEntry({ stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT });
+    connect(wallet.id);
+    letTheExchangeFillTheEntryAt(TRIGGER_PRICE);
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
+    await expectOneStopAndOneTargetPlacedOnce(executionId);
+    exchange.getPositionsV3.mockResolvedValue([positionFilledAt(TRIGGER_PRICE, QUANTITY_AFTER_ADD)]);
+
+    await handleOrderUpdate(stream, wallet.id, marketOrderFilledAt(TRIGGER_PRICE, ADD_ORDER_ID));
+
+    expect(protectionUpdatesScheduled).toBe(1);
+    await runTheScheduledProtectionUpdates();
+    const { stop, target } = expectExactlyOneStopAndOneTarget(QUANTITY_AFTER_ADD);
+    expect(await readExecution(executionId)).toMatchObject({ stopLossAlgoId: stop.algoId, takeProfitAlgoId: target.algoId });
   });
 
   it('places them once when the triggered report is handled twice at the same time', async () => {
@@ -512,6 +567,27 @@ describe('protection of a conditional entry that opens on a live futures wallet'
         timestamp: expect.any(Number),
       }],
     ]);
+  });
+
+  it('reports the stop that could not be placed also when the entry fills away from its trigger price', async () => {
+    const { wallet, executionId } = await placeConditionalEntry({ stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT });
+    connect(wallet.id);
+    letTheExchangeFillTheEntryAt(PRICE_AWAY_FROM_TRIGGER);
+    refusedAlgoTypes.add('STOP_MARKET');
+
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('TRIGGERED'));
+    await handleAlgoOrderUpdate(stream, wallet.id, algoUpdate('FINISHED'));
+    await runTheScheduledProtectionUpdates();
+
+    expect(stopsOnTheExchange()).toHaveLength(0);
+    expect(targetsOnTheExchange()).toHaveLength(1);
+    expect(await readExecution(executionId)).toMatchObject({ status: 'open', stopLossAlgoId: null, stopLossOrderId: null });
+    expect(mockEmitRiskAlert).toHaveBeenCalledTimes(1);
+    expect(mockEmitRiskAlert).toHaveBeenCalledWith(wallet.id, expect.objectContaining({
+      type: 'ENTRY_PROTECTION_FAILED',
+      positionId: executionId,
+      message: 'Stop loss was not placed: [-2021] Order would immediately trigger.',
+    }));
   });
 
   it('places nothing for an entry that carries no stop and no target', async () => {

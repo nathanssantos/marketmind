@@ -284,7 +284,7 @@ export async function handleOrderUpdate(
             if (recentAlgoTime && Date.now() - recentAlgoTime < 10000) {
               ctx.recentAlgoEntrySymbols.delete(recentKey);
               await ctx.withPyramidLock(walletId, symbol, async () => {
-                await ctx.syncPositionFromExchange(walletId, symbol, execution.id, 'Synced position from exchange (algo entry fill followup)');
+                await ctx.syncPositionFromExchange(walletId, symbol, execution.id, 'Synced position from exchange (algo entry fill followup)', { protectionResize: 'ON_QUANTITY_CHANGE' });
               });
               return;
             }
