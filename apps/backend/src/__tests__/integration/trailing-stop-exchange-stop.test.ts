@@ -25,6 +25,7 @@ const KLINE_HALF_RANGE = 0.1;
 const POSITION_AGE_MS = 10 * TIME_MS.HOUR;
 const EXCHANGE_REJECTION = 'Order would immediately trigger.';
 const EXCHANGE_UNREACHABLE = 'Network timeout';
+const PAPER_STOP_ID = 'paper-stop-1';
 
 const exchange = createFakeFuturesExchange();
 
@@ -47,9 +48,13 @@ const setLiveTradingEnabled = (enabled: boolean): void => {
 const placeExchangeStop = (triggerPrice: number) =>
   exchange.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: String(triggerPrice), quantity: QUANTITY, reduceOnly: true });
 
-const openLivePosition = async (linkedStop: { stopLossAlgoId?: string; stopLossOrderId?: string } = {}) => {
+type LinkedStop = { stopLossAlgoId?: string; stopLossOrderId?: string };
+
+const openPositionOn = async (walletType: 'live' | 'testnet' | 'paper', linkedStop: LinkedStop = {}) => {
   const { user, session } = await createAuthenticatedUser();
-  const wallet = await createTestWallet({ userId: user.id, walletType: 'live', apiKey: 'live-key', apiSecret: 'live-secret' });
+  const wallet = walletType === 'paper'
+    ? await createTestWallet({ userId: user.id, walletType })
+    : await createTestWallet({ userId: user.id, walletType, apiKey: `${walletType}-key`, apiSecret: `${walletType}-secret` });
   const execution = await createTestTradeExecution({
     userId: user.id,
     walletId: wallet.id,
@@ -63,6 +68,8 @@ const openLivePosition = async (linkedStop: { stopLossAlgoId?: string; stopLossO
   });
   return { caller: createAuthenticatedCaller(user, session), execution };
 };
+
+const openLivePosition = (linkedStop: LinkedStop = {}) => openPositionOn('live', linkedStop);
 
 const readExecution = async (id: string) => {
   const [stored] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, id)).limit(1);
@@ -169,6 +176,33 @@ describe('trailing stop against the stop that lives on the exchange', () => {
     expect(stored.stopLossAlgoId).toBe(exchangeStops[0]?.algoId);
     expect(stored.stopLossOrderId).toBeNull();
     expect(stored.stopLossIsAlgo).toBe(true);
+  });
+
+  describe('by wallet type', () => {
+    it('moves the exchange stop of a testnet position like a live one', async () => {
+      const previousStop = placeExchangeStop(INITIAL_STOP);
+      const { execution } = await openPositionOn('testnet', { stopLossAlgoId: previousStop.algoId });
+
+      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+
+      const exchangeStops = exchange.openAlgoOrders('STOP_MARKET');
+      const stored = await readExecution(execution.id);
+      expect(exchangeStops.map((order) => order.triggerPrice)).toEqual([String(TRAILED_STOP)]);
+      expect(exchangeStops[0]?.algoId).not.toBe(previousStop.algoId);
+      expect(storedStop(stored)).toBe(TRAILED_STOP);
+      expect(stored.stopLossAlgoId).toBe(exchangeStops[0]?.algoId);
+    });
+
+    it('moves only the stored stop of a paper position and sends nothing to the exchange', async () => {
+      const { execution } = await openPositionOn('paper', { stopLossAlgoId: PAPER_STOP_ID });
+
+      await applyStopLossUpdate(execution, TRAILED_STOP, INITIAL_STOP);
+
+      const stored = await readExecution(execution.id);
+      expect(exchange.openCountAfterEachRequest('STOP_MARKET')).toEqual([]);
+      expect(storedStop(stored)).toBe(TRAILED_STOP);
+      expect(stored.stopLossAlgoId).toBe(PAPER_STOP_ID);
+    });
   });
 
   describe('while the stop is being moved', () => {

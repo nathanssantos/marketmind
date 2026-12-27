@@ -6,6 +6,7 @@ import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
 import { logger } from './logger';
 import { BinanceIpBannedError } from './binance-api-cache';
+import { isPaperWallet } from './binance-client';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
 import { getWebSocketService } from './websocket';
@@ -23,7 +24,7 @@ export const applyStopLossUpdate = async (
     try {
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, execution.walletId)).limit(1);
 
-      if (wallet?.walletType === 'live') {
+      if (wallet && !isPaperWallet(wallet)) {
         replacementOrder = await updateStopLossOrder({
           wallet,
           symbol: execution.symbol,
