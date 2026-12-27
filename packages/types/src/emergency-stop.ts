@@ -8,6 +8,7 @@ interface EmergencyStopProblemParams {
   positionsNotReadable: { reason: string };
   exitPriceNotFound: { symbol: string };
   entryOutcomeUnknown: { symbol: string };
+  spotPositionsNotClosed: Record<string, never>;
   entryStillInProgress: { symbol: string };
 }
 

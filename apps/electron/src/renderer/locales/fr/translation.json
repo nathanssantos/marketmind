@@ -1941,7 +1941,8 @@
         "positionsNotReadable": "Les positions n'ont pas pu être lues à la fin, une position peut donc encore être ouverte sur l'exchange : {{reason}}",
         "exitPriceNotFound": "{{symbol}} : la position n'est plus sur l'exchange, mais son prix de sortie n'a pas été trouvé. L'opération reste ouverte dans l'app jusqu'à la prochaine synchronisation.",
         "entryStillInProgress": "{{symbol}} : une entrée automatique était encore en cours à la fin de l'arrêt, elle peut donc encore ouvrir une position. Vérifiez ce symbole sur l'exchange.",
-        "entryOutcomeUnknown": "{{symbol}} : une entrée a été annulée, mais l'app n'a pas pu confirmer si une partie a été exécutée. Vérifiez ce symbole sur l'exchange."
+        "entryOutcomeUnknown": "{{symbol}} : une entrée a été annulée, mais l'app n'a pas pu confirmer si une partie a été exécutée. Vérifiez ce symbole sur l'exchange.",
+        "spotPositionsNotClosed": "Les positions spot doivent être fermées manuellement sur l'exchange"
       }
     },
     "dynamicSelection": {

@@ -36,6 +36,7 @@ const EVERY_PROBLEM: EmergencyStopProblem[] = [
   { code: 'exitPriceNotFound', params: { symbol: 'BTCUSDT' } },
   { code: 'entryStillInProgress', params: { symbol: 'BTCUSDT' } },
   { code: 'entryOutcomeUnknown', params: { symbol: 'BTCUSDT' } },
+  { code: 'spotPositionsNotClosed', params: {} },
 ];
 
 const unfinished = (problems: EmergencyStopProblem[], errors: string[]) => ({ success: false, watchersStopped: 1, positionsClosed: 0, errors, problems });

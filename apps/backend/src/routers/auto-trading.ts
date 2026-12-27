@@ -42,6 +42,7 @@ import { getIndicatorHistoryService } from '../services/indicator-history';
 import { riskManagerService } from '../services/risk-manager';
 import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
 import { stopLiveFuturesAccount } from '../services/trading/emergency-stop';
+import { waitForAutomaticEntries } from '../services/trading/emergency-stop-entries';
 import { describeEmergencyStopProblem, withoutRepeatedProblems } from '../services/trading/emergency-stop-problems';
 import { withinRecordsLimit } from '../services/trading/emergency-stop-records';
 import { protectedProcedure, router } from '../trpc';
@@ -1600,7 +1601,7 @@ export const autoTradingRouter = router({
           return { success: allProblems.length === 0, ...result, problems: allProblems };
         }
 
-        const errors = automation.problems.map(describeEmergencyStopProblem);
+        const entriesStillInProgress = isPaperWallet(wallet) ? [] : await waitForAutomaticEntries(walletId);
         const openExecutions = await ctx.db
           .select()
           .from(tradeExecutions)
@@ -1612,15 +1613,16 @@ export const autoTradingRouter = router({
             )
           );
 
-        if (!isPaperWallet(wallet)) {
+        const hasSpotPositionsToClose = !isPaperWallet(wallet) && openExecutions.length > 0;
+        if (hasSpotPositionsToClose) {
           log('! SPOT wallet emergency stop - positions NOT closed on exchange, manual close required', {
             walletId,
             openExecutions: openExecutions.length,
           });
-          errors.push('SPOT positions must be manually closed on exchange');
         }
 
-        for (const execution of openExecutions) {
+        const executionsToClose = isPaperWallet(wallet) ? openExecutions : [];
+        for (const execution of executionsToClose) {
           await closeExecutionAndBroadcast(execution, {
             exitPrice: null,
             exitReason: 'EMERGENCY_STOP',
@@ -1630,9 +1632,14 @@ export const autoTradingRouter = router({
           });
         }
 
-        const result = { watchersStopped: automation.watchersStopped, positionsClosed: 0, errors };
+        const problems: EmergencyStopProblem[] = [
+          ...automation.problems,
+          ...entriesStillInProgress,
+          ...(hasSpotPositionsToClose ? [{ code: 'spotPositionsNotClosed' as const, params: {} }] : []),
+        ];
+        const result = { watchersStopped: automation.watchersStopped, positionsClosed: 0, errors: problems.map(describeEmergencyStopProblem) };
         log('! EMERGENCY STOP completed', { walletId, ...result });
-        return { success: errors.length === 0, ...result, problems: automation.problems };
+        return { success: problems.length === 0, ...result, problems };
       } finally {
         emergencyStopsInFlight.delete(walletId);
       }
