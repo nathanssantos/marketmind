@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
-import type { ResidualCloseOptions } from '../../services/user-stream/types';
 import { generateEntityId } from '../../utils/id';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
@@ -13,14 +12,11 @@ import { createAuthenticatedUser, createTestOrder, createTestTradeExecution, cre
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.01';
 const QUANTITY_THE_EXIT_LEFT = '0.004';
-const LESS_THAN_THE_EXIT_LEFT = '0.003';
 const SHORT_QUANTITY = '-0.004';
 const ENTRY_PRICE = '100';
 const STOP_PRICE = '95';
 const LEVERAGE = 1;
 const FILLED_ENTRY_ORDER_ID = '912345670009';
-const EXIT_THAT_FILLED_THE_WHOLE_ENTRY: ResidualCloseOptions = { exitFilledQuantity: 0.01 };
-const EXIT_THAT_UNDERFILLED: ResidualCloseOptions = { exitFilledQuantity: 0.006 };
 
 type EntryOwner = { userId: string; walletId: string };
 type EntryOrderType = 'LIMIT' | 'STOP_MARKET';
@@ -42,7 +38,7 @@ const openOrderIds = async (): Promise<string[]> => [...exchange.openRegularOrde
 const placeStopOnExchange = (): string =>
   api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: STOP_PRICE, quantity: QUANTITY, reduceOnly: true });
 
-describe('market close of what a closed entry left on the exchange', () => {
+describe('cleanup after an entry closed', () => {
   let stream: BinanceFuturesUserStreamService;
 
   const closedLongEntryOnALiveWallet = async () => {
@@ -58,8 +54,8 @@ describe('market close of what a closed entry left on the exchange', () => {
     return { owner, closedEntry };
   };
 
-  const cleanUpAfter = (closedEntry: TradeExecution, exit?: ResidualCloseOptions): Promise<void> =>
-    stream.closeResidualPosition(closedEntry.walletId, SYMBOL, closedEntry.id, exit);
+  const cleanUpAfter = (closedEntry: TradeExecution): Promise<void> =>
+    stream.closeResidualPosition(closedEntry.walletId, SYMBOL, closedEntry.id);
 
   const openANewProtectedEntry = async (owner: EntryOwner): Promise<string> => {
     const stopOrder = placeStopOnExchange();
@@ -115,41 +111,12 @@ describe('market close of what a closed entry left on the exchange', () => {
     stream.stop();
   });
 
-  describe('when the exit filled less than the entry', () => {
-    it('closes exactly the quantity the exit left', async () => {
-      const { closedEntry } = await closedLongEntryOnALiveWallet();
-      api.leaveOnExchange(QUANTITY_THE_EXIT_LEFT);
-
-      await cleanUpAfter(closedEntry, EXIT_THAT_UNDERFILLED);
-
-      expect(api.marketOrdersReceived()).toEqual([{ side: 'SELL', quantity: QUANTITY_THE_EXIT_LEFT, reduceOnly: true }]);
-    });
-
-    it('closes only that quantity when the exchange holds more, and cancels no order of the app', async () => {
-      const { closedEntry } = await closedLongEntryOnALiveWallet();
-      const appOrder = placeStopOnExchange();
-      api.leaveOnExchange(QUANTITY);
-
-      await cleanUpAfter(closedEntry, EXIT_THAT_UNDERFILLED);
-
-      expect(api.marketOrdersReceived()).toEqual([{ side: 'SELL', quantity: QUANTITY_THE_EXIT_LEFT, reduceOnly: true }]);
-      expect(await openAlgoOrderIds()).toEqual([appOrder]);
-    });
-
-    it('closes no more than the exchange holds on that side', async () => {
-      const { closedEntry } = await closedLongEntryOnALiveWallet();
-      api.leaveOnExchange(LESS_THAN_THE_EXIT_LEFT);
-
-      await cleanUpAfter(closedEntry, EXIT_THAT_UNDERFILLED);
-
-      expect(api.marketOrdersReceived()).toEqual([{ side: 'SELL', quantity: LESS_THAN_THE_EXIT_LEFT, reduceOnly: true }]);
-    });
-
+  describe('when the exchange still holds something', () => {
     it('sends no market order for a position on the other side', async () => {
       const { closedEntry } = await closedLongEntryOnALiveWallet();
       api.leaveOnExchange(SHORT_QUANTITY);
 
-      await cleanUpAfter(closedEntry, EXIT_THAT_UNDERFILLED);
+      await cleanUpAfter(closedEntry);
 
       expect(api.marketOrdersReceived()).toEqual([]);
     });
@@ -157,7 +124,7 @@ describe('market close of what a closed entry left on the exchange', () => {
     it('sends no market order for an entry that opened while the cleanup read the position', async () => {
       const { owner, closedEntry } = await closedLongEntryOnALiveWallet();
       const positionRead = api.holdNextPositionRead();
-      const cleanup = cleanUpAfter(closedEntry, EXIT_THAT_UNDERFILLED);
+      const cleanup = cleanUpAfter(closedEntry);
       await positionRead.reached;
 
       const stopOrder = await openANewProtectedEntry(owner);
@@ -177,7 +144,7 @@ describe('market close of what a closed entry left on the exchange', () => {
       const { owner, closedEntry } = await closedLongEntryOnALiveWallet();
       const { pendingEntryId, stopOrder } = await fillAnEntryStillPendingInTheApp(owner, entryOrderType);
 
-      await cleanUpAfter(closedEntry, EXIT_THAT_FILLED_THE_WHOLE_ENTRY);
+      await cleanUpAfter(closedEntry);
 
       expect(api.marketOrdersReceived()).toEqual([]);
       expect(await openAlgoOrderIds()).toEqual([stopOrder]);
@@ -189,7 +156,7 @@ describe('market close of what a closed entry left on the exchange', () => {
       const appOrder = placeStopOnExchange();
       api.leaveOnExchange(QUANTITY_THE_EXIT_LEFT);
 
-      await cleanUpAfter(closedEntry, EXIT_THAT_FILLED_THE_WHOLE_ENTRY);
+      await cleanUpAfter(closedEntry);
 
       expect(api.marketOrdersReceived()).toEqual([]);
       expect(await openAlgoOrderIds()).toEqual([appOrder]);
@@ -198,7 +165,7 @@ describe('market close of what a closed entry left on the exchange', () => {
     it('cancels no order of the app, stored on an entry or not, when an entry opened while the cleanup read the open orders', async () => {
       const { owner, closedEntry } = await closedLongEntryOnALiveWallet();
       const openOrdersRead = api.holdNextOpenOrdersRead();
-      const cleanup = cleanUpAfter(closedEntry, EXIT_THAT_FILLED_THE_WHOLE_ENTRY);
+      const cleanup = cleanUpAfter(closedEntry);
       await openOrdersRead.reached;
 
       const stopOrder = await openANewProtectedEntry(owner);
@@ -209,16 +176,5 @@ describe('market close of what a closed entry left on the exchange', () => {
       expect(api.marketOrdersReceived()).toEqual([]);
       expect(await openOrderIds()).toEqual([ticketReduceOrder, stopOrder]);
     });
-  });
-
-  it('sends no market order and cancels nothing when nothing is known about the exit', async () => {
-    const { closedEntry } = await closedLongEntryOnALiveWallet();
-    const appOrder = placeStopOnExchange();
-    api.leaveOnExchange(QUANTITY_THE_EXIT_LEFT);
-
-    await cleanUpAfter(closedEntry);
-
-    expect(api.marketOrdersReceived()).toEqual([]);
-    expect(await openAlgoOrderIds()).toEqual([appOrder]);
   });
 });

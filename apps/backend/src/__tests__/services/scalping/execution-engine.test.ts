@@ -41,6 +41,7 @@ vi.mock('../../../services/protection-orders', () => ({
 }));
 
 vi.mock('../../../services/database/walletQueries', () => ({
+  isWalletActive: async () => true,
   walletQueries: {
     getByIdAndUser: vi.fn().mockResolvedValue({
       id: 'wallet-1',
