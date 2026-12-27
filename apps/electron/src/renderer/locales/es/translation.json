@@ -536,7 +536,7 @@
       "extendResistance": "Extender Niveles de Resistencia",
       "extendResistanceHelper": "Extiende líneas de resistencia hacia la derecha",
       "skipMarketConfirm": "Enviar órdenes a mercado sin confirmación",
-      "skipMarketConfirmHelper": "La boleta envía órdenes a mercado con un clic. Las órdenes límite y stop siguen pidiendo confirmación."
+      "skipMarketConfirmHelper": "El panel Orden envía órdenes a mercado con un clic. Las órdenes límite y stop siguen pidiendo confirmación."
     },
     "tradingSimulator": {
       "title": "Configuración del Simulador de Trading",
@@ -1617,7 +1617,7 @@
             "description": "No se envía ni se cancela nada en el exchange. El Stop Loss y el Take Profit actuales quedan como están."
           },
           "reenable": {
-            "description": "Puede volver a activarlo en Trailing Stop, en la boleta."
+            "description": "Puede volver a activarlo en Trailing Stop, en el panel Orden."
           }
         },
         "submit": "Desactivar Trailing Stop"
