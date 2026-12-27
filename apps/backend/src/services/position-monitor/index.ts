@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
-import { AUTO_TRADING_TIMING, PROTECTION_CONFIG, RISK_ALERT_TYPES, RISK_ALERT_LEVELS } from '../../constants';
+import { AUTO_TRADING_TIMING, PROTECTION_CONFIG } from '../../constants';
 import { db } from '../../db';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
@@ -8,7 +8,6 @@ import { serializeError } from '../../utils/errors';
 import { BinanceIpBannedError, binanceApiCache } from '../binance-api-cache';
 import { logger } from '../logger';
 import { runTrailingStopPass } from '../trailing-stop-pass';
-import { getWebSocketService } from '../websocket';
 import { opportunityCostManagerService } from '../opportunity-cost-manager';
 import { checkLiquidationRisk } from './liquidation-checks';
 import { checkPendingOrders } from './pending-orders';
@@ -218,7 +217,7 @@ export class PositionMonitorService {
     }
 
     if (!execution.stopLoss && !execution.takeProfit) {
-      this.emitUnprotectedAlert(execution);
+      this.logUnprotectedPosition(execution);
       return result;
     }
 
@@ -418,7 +417,7 @@ export class PositionMonitorService {
     return isLong ? Math.min(...takeProfits) : Math.max(...takeProfits);
   }
 
-  private emitUnprotectedAlert(execution: TradeExecution): void {
+  private logUnprotectedPosition(execution: TradeExecution): void {
     const alertKey = `unprotected-${execution.id}`;
     const lastAlert = this.unprotectedAlerts.get(alertKey);
     const now = Date.now();
@@ -426,20 +425,6 @@ export class PositionMonitorService {
     if (lastAlert && now - lastAlert <= PROTECTION_CONFIG.UNPROTECTED_ALERT_COOLDOWN_MS) return;
 
     this.unprotectedAlerts.set(alertKey, now);
-
-    const wsService = getWebSocketService();
-    wsService?.emitRiskAlert(execution.walletId, {
-      type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
-      level: RISK_ALERT_LEVELS.DANGER,
-      symbol: execution.symbol,
-      message: `Position ${execution.symbol} ${execution.side} has NO stop loss protection. Add SL manually!`,
-      data: {
-        executionId: execution.id,
-        entryPrice: execution.entryPrice,
-        quantity: execution.quantity,
-      },
-      timestamp: now,
-    });
 
     logger.warn({ executionId: execution.id, symbol: execution.symbol },
       '[PositionMonitor] UNPROTECTED POSITION - no SL/TP');

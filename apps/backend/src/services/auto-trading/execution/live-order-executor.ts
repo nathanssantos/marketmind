@@ -5,6 +5,7 @@ import { serializeError } from '../../../utils/errors';
 import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
 import { isWalletActive } from '../../database/walletQueries';
+import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
 import { protectionOrderHandler } from './protection-order-handler';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
@@ -48,6 +49,14 @@ export const executeLiveOrder = async (
   let orderListId: string | null = null;
 
   if (watcher.marketType === 'FUTURES') {
+    try {
+      const position = await getFuturesClient(wallet).getPosition(watcher.symbol);
+      if (!(await openTradesAddUpToPosition({ walletId: watcher.walletId, symbol: watcher.symbol, position }))) return null;
+    } catch (positionError) {
+      log('✗ Failed to read the position on the exchange, aborting entry', { symbol: watcher.symbol, error: serializeError(positionError) });
+      return null;
+    }
+
     try {
       // Respect the user's manually-configured leverage for this symbol
       // when the auto-trading config doesn't specify one. Previously the
@@ -123,18 +132,25 @@ export const executeLiveOrder = async (
       return null;
     }
 
-    const orderResult = await autoTradingService.executeBinanceOrder(
+    const side = setup.direction === 'LONG' ? 'BUY' : 'SELL';
+    const orderResult = await sendAutomaticEntry({
       wallet,
-      {
-        symbol: watcher.symbol,
-        side: setup.direction === 'LONG' ? 'BUY' : 'SELL',
-        type: orderType,
-        quantity: adjustedQuantity,
-        price: useLimit ? setup.limitEntryPrice : undefined,
-        timeInForce: useLimit ? 'GTC' : undefined,
-      },
-      watcher.marketType
-    );
+      symbol: watcher.symbol,
+      marketType: watcher.marketType,
+      side,
+      send: () => autoTradingService.executeBinanceOrder(
+        wallet,
+        {
+          symbol: watcher.symbol,
+          side,
+          type: orderType,
+          quantity: adjustedQuantity,
+          price: useLimit ? setup.limitEntryPrice : undefined,
+          timeInForce: useLimit ? 'GTC' : undefined,
+        },
+        watcher.marketType
+      ),
+    });
 
     entryOrderId = orderResult.orderId;
     actualEntryPrice = parseFloat(orderResult.price) || setup.entryPrice;

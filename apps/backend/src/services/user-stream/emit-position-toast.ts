@@ -243,6 +243,15 @@ export function buildLegResizeGivenUpToast({ symbol, leg, quantity: storedQuanti
   };
 }
 
+export function buildResizeNotRunToast(symbol: string): AppNotificationPayload {
+  return {
+    type: 'error',
+    title: 'Protection not adjusted',
+    message: `${symbol}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance.`,
+    translation: { key: 'resizeNotRun', params: { symbol } },
+  };
+}
+
 export interface LeftoverPosition {
   symbol: string;
   quantity: string;
@@ -310,6 +319,58 @@ export function buildOldProtectionOrderNotCancelledToast(notice: OldProtectionOr
     title: OLD_ORDER_STILL_OPEN_TITLES[notice.leg],
     message: `${notice.symbol}: the old ${PROTECTION_LEG_NAMES[notice.leg]} ${describeOrder(notice)} is still on the exchange after ${notice.attempts} more attempts. Cancel it on Binance. Reason: ${notice.reason}`,
     ...translateOldOrderNotCancelled(notice),
+  };
+}
+
+export interface OrderLeftAfterCloseNotice {
+  symbol: string;
+  leg: ProtectionLeg | null;
+  orderId: string;
+  price: string | null;
+}
+
+const keepsTrying = (symbol: string): string =>
+  `could not be cancelled. The app will keep trying for a few minutes. Do not open another position on ${symbol} before it is gone.`;
+
+export function buildOrderLeftAfterCloseToast({ symbol, leg, orderId, price }: OrderLeftAfterCloseNotice): AppNotificationPayload {
+  const base = { type: 'error', title: 'Order left after the close' } as const;
+  if (!price) {
+    return {
+      ...base,
+      message: `${symbol}: the position is closed, but an order (id ${orderId}) ${keepsTrying(symbol)}`,
+      translation: { key: 'orderLeftAfterCloseUnpriced', params: { symbol, orderId } },
+    };
+  }
+
+  const params = { symbol, orderId, price: formatStoredNumber(price) };
+  const order = `order at ${params.price} (id ${orderId})`;
+  if (!leg) {
+    return {
+      ...base,
+      message: `${symbol}: the position is closed, but an ${order} ${keepsTrying(symbol)}`,
+      translation: { key: 'orderLeftAfterClose', params },
+    };
+  }
+  return {
+    ...base,
+    message: `${symbol}: the position is closed, but its ${PROTECTION_LEG_NAMES[leg]} ${order} ${keepsTrying(symbol)}`,
+    translation: { key: leg === 'STOP_LOSS' ? 'stopLeftAfterClose' : 'targetLeftAfterClose', params },
+  };
+}
+
+export function buildOrderNotCancelledAfterCloseToast(notice: OrderLeftAfterCloseNotice & { attempts: number; reason: string }): AppNotificationPayload {
+  const { symbol, leg, orderId, price, attempts, reason } = notice;
+  if (leg && price) return buildOldProtectionOrderNotCancelledToast({ symbol, leg, orderId, triggerPrice: price, attempts, reason });
+
+  const shownPrice = price ? formatStoredNumber(price) : null;
+  const order = shownPrice ? `${orderId} at ${shownPrice}` : orderId;
+  return {
+    type: 'error',
+    title: 'Order not cancelled',
+    message: `${symbol}: the order ${order} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: ${reason}`,
+    translation: shownPrice
+      ? { key: 'orderNotCancelled', params: { symbol, orderId, price: shownPrice, reason } }
+      : { key: 'orderNotCancelledUnpriced', params: { symbol, orderId, reason } },
   };
 }
 

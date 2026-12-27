@@ -24,7 +24,21 @@ const INTERVAL = '1h';
 const NO_WATCHER_RUNNING = { active: false, watchers: 0 };
 const ONE_WATCHER_RUNNING = { active: true, watchers: 1 };
 
-vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
+interface FuturesClient {
+  submitNewOrder(request: unknown): Promise<Record<string, unknown>>;
+}
+
+vi.mock('binance', async () => {
+  const sdk = await (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients();
+  return {
+    ...sdk,
+    USDMClient: class extends (sdk['USDMClient'] as new () => FuturesClient) {
+      override async submitNewOrder(request: unknown): Promise<Record<string, unknown>> {
+        return { ...(await super.submitNewOrder(request)), avgPrice: '50000' };
+      }
+    },
+  };
+});
 
 vi.mock('../../services/binance-exchange-info', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/binance-exchange-info')>()),
@@ -293,7 +307,8 @@ describe('auto-trading of an inactive wallet', () => {
 
       emitSignal();
 
-      await vi.waitFor(() => expect(fakeBinance.state.futuresOrders).toHaveLength(1));
+      await vi.waitFor(async () => expect(await tradesOf(wallet.id)).toEqual([expect.objectContaining({ status: 'open' })]));
+      expect(fakeBinance.state.futuresOrders).toHaveLength(1);
     });
 
     it('sends nothing for a signal that finds the wallet inactive, and keeps no trade', async () => {
