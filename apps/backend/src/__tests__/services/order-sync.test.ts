@@ -32,7 +32,7 @@ vi.mock('../../db', () => ({
           };
         }
         return {
-          where: () => Promise.resolve(mockExecutionsData),
+          where: () => Object.assign(Promise.resolve(mockExecutionsData), { limit: () => Promise.resolve(mockExecutionsData) }),
         };
       },
     }),

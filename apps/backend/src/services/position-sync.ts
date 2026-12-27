@@ -223,8 +223,6 @@ export class PositionSyncService {
         const exchangePosition = exchangePositionsBySymbol.get(dbPosition.symbol);
 
         if (!exchangePosition) {
-          result.changes.orphanedPositions.push(dbPosition.id);
-
           let pnl = 0;
           let pnlPercent = 0;
           let exitPrice = 0;
@@ -255,11 +253,6 @@ export class PositionSyncService {
                 '[PositionSync] Could not derive exit price from Binance trades — leaving exec SYNC_INCOMPLETE (run reconcile script to backfill)',
               );
             }
-
-            if (exitPrice > 0) {
-              const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
-              result.changes.balanceUpdated ||= walletSnapshot !== null;
-            }
           } catch (error) {
             logger.warn(
               { walletId: wallet.id, symbol: dbPosition.symbol, error: serializeError(error) },
@@ -288,19 +281,7 @@ export class PositionSyncService {
             }
           }
 
-          result.detailedOrphaned?.push({
-            walletId: wallet.id,
-            executionId: dbPosition.id,
-            symbol: dbPosition.symbol,
-            side: dbPosition.side,
-            entryPrice,
-            exitPrice,
-            quantity,
-            pnl,
-            pnlPercent,
-          });
-
-          await db
+          const [closedNow] = await db
             .update(tradeExecutions)
             .set({
               status: 'closed',
@@ -323,7 +304,34 @@ export class PositionSyncService {
               closedAt: new Date(),
               updatedAt: new Date(),
             })
-            .where(eq(tradeExecutions.id, dbPosition.id));
+            .where(and(eq(tradeExecutions.id, dbPosition.id), eq(tradeExecutions.status, 'open')))
+            .returning({ id: tradeExecutions.id });
+
+          if (!closedNow) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Orphaned execution was closed by another path meanwhile — left as it is',
+            );
+            continue;
+          }
+
+          result.changes.orphanedPositions.push(dbPosition.id);
+          result.detailedOrphaned?.push({
+            walletId: wallet.id,
+            executionId: dbPosition.id,
+            symbol: dbPosition.symbol,
+            side: dbPosition.side,
+            entryPrice,
+            exitPrice,
+            quantity,
+            pnl,
+            pnlPercent,
+          });
+
+          if (exitPrice > 0) {
+            const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
+            result.changes.balanceUpdated ||= walletSnapshot !== null;
+          }
 
           // Emit the FULL close trio (order:update + position:closed)
           // — not just position:update with status='closed'. The

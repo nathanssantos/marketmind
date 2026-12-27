@@ -499,41 +499,35 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
   });
 
-  describe('groupExecutionsBySymbolAndSidePublic', () => {
-    it('should group executions by symbol and side', async () => {
+  describe('groupExecutionsByPosition', () => {
+    it('groups executions of the same wallet, market, symbol and side', async () => {
       const { user } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
+      const otherWallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
+      const position = { userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', side: 'LONG', marketType: 'FUTURES' } as const;
 
-      const exec1 = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-      });
+      const first = await createTestExecution(position);
+      const second = await createTestExecution(position);
+      const onOtherWallet = await createTestExecution({ ...position, walletId: otherWallet.id });
+      const onOtherMarket = await createTestExecution({ ...position, marketType: 'SPOT' });
+      const ofOtherSymbol = await createTestExecution({ ...position, symbol: 'ETHUSDT' });
+      const onOtherSide = await createTestExecution({ ...position, side: 'SHORT' });
 
-      const exec2 = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-      });
+      const groups = service.groupExecutionsByPosition(
+        [first!, onOtherWallet!, onOtherMarket!, ofOtherSymbol!, onOtherSide!, second!],
+      );
 
-      const exec3 = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'ETHUSDT',
-        side: 'SHORT',
-      });
-
-      const groups = service.groupExecutionsBySymbolAndSidePublic([exec1!, exec2!, exec3!]);
-
-      expect(groups.size).toBe(2);
-      expect(groups.get('BTCUSDT-LONG')?.length).toBe(2);
-      expect(groups.get('ETHUSDT-SHORT')?.length).toBe(1);
+      expect([...groups.values()].map((group) => group.map(({ id }) => id))).toEqual([
+        [first!.id, second!.id],
+        [onOtherWallet!.id],
+        [onOtherMarket!.id],
+        [ofOtherSymbol!.id],
+        [onOtherSide!.id],
+      ]);
     });
 
     it('should handle empty array', () => {
-      const groups = service.groupExecutionsBySymbolAndSidePublic([]);
+      const groups = service.groupExecutionsByPosition([]);
       expect(groups.size).toBe(0);
     });
   });
