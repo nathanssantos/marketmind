@@ -599,6 +599,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       });
 
       logger.warn({ walletId: wallet.id, walletType }, '[FuturesUserStream] Subscribed successfully');
+
+      await this.closeStreamIfWalletWasDeleted(wallet.id);
     } catch (error) {
       logger.error(
         {
@@ -608,6 +610,14 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         '[FuturesUserStream] Failed to subscribe'
       );
     }
+  }
+
+  private async closeStreamIfWalletWasDeleted(walletId: string): Promise<void> {
+    this.invalidateWalletCache(walletId);
+    if (await this.getCachedWallet(walletId)) return;
+
+    this.unsubscribeWallet(walletId);
+    logger.warn({ walletId }, '[FuturesUserStream] Wallet deleted while its stream was being subscribed — stream closed');
   }
 
   private firstMessageLoggedFor = new Set<string>();
