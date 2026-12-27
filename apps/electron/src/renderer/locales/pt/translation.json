@@ -1527,6 +1527,7 @@
       },
       "slTpCreateFailed": "Falha ao criar SL/TP",
       "entryUpdateFailed": "Falha ao mover ordem pendente",
+      "orderWithoutTradeNotMoved": "Esta ordem não tem uma operação no app, então não pode ser movida aqui. Nada foi alterado. Cancele a ordem e crie de novo no preço novo.",
       "protectionFailed": "Ordem de proteção não enviada"
     },
     "dialogs": {

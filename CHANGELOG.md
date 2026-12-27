@@ -28,6 +28,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **One stop and one target per entry** — a resize no longer leaves duplicates. Each trade keeps its own orders when a symbol has more than one entry.
 - **No order left behind after a close** — a full close cancels both the stop and the target. A partial close keeps them. A cancel that fails is tried again after 5 s, 30 s and 2 min, with a notice.
 - **An edit names what was refused** — when only one of the stop and the target fails, the message says which one, and the chart keeps the one that changed.
+- **Resting entries stay on the chart** after you move or remove the stop or target of an open position. Before, they lost their stop and target on screen, and dragging one cancelled it.
+- **An order without a trade in the app** can no longer be moved on the chart, because the move cancelled it before the new one was accepted. The chart says so and changes nothing. The X still cancels it, also when it is a conditional order.
+- **A refused cancel puts the line back at once** and shows the reason, for an order and for a stop or target.
 - **A stop or target that disappeared while the app was closed** gives one notice, and leaves the trade with its price.
 - **A stop or target that Binance rejects or lets expire** leaves the trade after 5 s, together with its price. The chart no longer shows a level that has no order.
 - **No answer to a stop or target order** — on futures the app looks the order up by its own id. It sends the order again only when Binance says twice that it does not exist, and then keeps only one. A cancel without an answer is checked the same way. Each request ends after 10 s. When Binance cannot be reached, the app waits up to 30 s and then reports the failure.

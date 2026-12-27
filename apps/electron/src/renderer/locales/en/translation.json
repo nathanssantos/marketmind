@@ -1446,6 +1446,7 @@
       },
       "slTpCreateFailed": "Failed to create SL/TP",
       "entryUpdateFailed": "Failed to move pending order",
+      "orderWithoutTradeNotMoved": "This order has no trade in the app, so it cannot be moved here. Nothing was changed. Cancel it and create it again at the new price.",
       "protectionFailed": "Protection order not placed"
     },
     "dialogs": {
