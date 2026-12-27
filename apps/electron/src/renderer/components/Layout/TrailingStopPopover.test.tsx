@@ -68,6 +68,8 @@ const symbolRow = ({ useIndividualConfig, trailingStopEnabled }: SymbolRow) => (
   trailingStopOffsetPercent: null,
   trailingActivationModeLong: null,
   trailingActivationModeShort: null,
+  trailingActivationPriceLong: null,
+  trailingActivationPriceShort: null,
   manualTrailingActivatedLong: false,
   manualTrailingActivatedShort: false,
   indicatorInterval: null,
@@ -145,6 +147,28 @@ describe('TrailingStopPopover in the trade ticket', () => {
       await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: true });
 
       expect(trailingSwitch()).toBeChecked();
+    });
+  });
+
+  describe('the settings of the symbol', () => {
+    it.each([
+      { stored: 'has no own config', row: null },
+      { stored: 'has its own config off', row: { useIndividualConfig: false, trailingStopEnabled: true } },
+    ])('shows the trailing switch alone when the symbol $stored', async ({ row }) => {
+      await openTicketTrailingStop(row);
+
+      expect(trailingSwitch()).toBeInTheDocument();
+      expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+      expect(screen.queryByText('positionTrailingStop.useGlobalConfig')).not.toBeInTheDocument();
+      expect(screen.queryByText('positionTrailingStop.useIndividualConfig')).not.toBeInTheDocument();
+      expect(screen.queryByText('watcherManager.trailingStop.trailingDistanceLong')).not.toBeInTheDocument();
+    });
+
+    it('shows the settings and the own config switch when trailing is on for the symbol', async () => {
+      await openTicketTrailingStop({ useIndividualConfig: true, trailingStopEnabled: true });
+
+      expect(screen.getByText('positionTrailingStop.useIndividualConfig')).toBeInTheDocument();
+      expect(screen.getByText('watcherManager.trailingStop.trailingDistanceLong')).toBeInTheDocument();
     });
   });
 

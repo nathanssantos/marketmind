@@ -2,7 +2,7 @@ import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
 import type { RiskAlertPayload, StreamReconnectedPayload } from '@marketmind/types';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
@@ -26,6 +26,8 @@ const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
     queryUtils: recordingUtilsAt([]),
   };
 });
+
+vi.unmock('react-i18next');
 
 vi.mock('../services/socketBus', () => ({
   socketBus: {
@@ -54,12 +56,13 @@ vi.mock('../utils/trpc', () => ({
 }));
 
 import { ToastShelf } from '../components/Toast/ToastShelf';
+import '../i18n';
 import { SLEEP_CHECK_INTERVAL_MS } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 import { RealtimeTradingSyncProvider } from './RealtimeTradingSyncContext';
 
 const WALLET_ID = 'wallet-1';
-const PROTECTION_FAILED_TITLE = 'trading.order.protectionFailed';
+const PROTECTION_FAILED_TITLE = 'Protection order not placed';
 const STOP_LOSS_FAILURE = 'Stop loss was not placed: [-2019] Margin is insufficient.';
 const TAKE_PROFIT_FAILURE = 'Take profit was not placed: Order would immediately trigger.';
 const MUTED_ALERT_MESSAGE = 'Position BTCUSDT LONG has NO stop loss protection. Add SL manually!';
@@ -70,11 +73,11 @@ const FUTURE_THAT_STILL_OVERLAPS_THE_SLEEP_MS = 20_000;
 const ONE_HOUR_MS = 3_600_000;
 const NIGHT_MS = 28_800_000;
 const LONGEST_SYNC_STILL_MATCHED_TO_THE_SLEEP_MS = 60_000;
-const NIGHT_LONG_GAP_TOAST = expect.objectContaining({ description: 'Reconnected after 28800s gap.' });
+const NIGHT_LONG_GAP_TOAST = expect.objectContaining({ description: 'The connection to Binance dropped for 28800 seconds. The data has been updated.' });
 const GAP_TOAST = expect.objectContaining({
   type: 'info',
-  title: 'Trading data refreshed',
-  description: 'Reconnected after 45s gap.',
+  title: 'Connection to Binance restored',
+  description: 'The connection to Binance dropped for 45 seconds. The data has been updated.',
 });
 const TRADING_QUERIES_REFETCHED = ['trading.getPositions', 'trading.getTradeExecutions', 'trading.getOrders', 'wallet.list'];
 
@@ -97,6 +100,14 @@ const renderRealtimeSync = (): void => {
       </QueryClientProvider>
     </ChakraProvider>,
   );
+};
+
+const receivePositionClosed = (): void => {
+  act(() => {
+    for (const handler of socketHandlers.get('position:closed') ?? []) {
+      handler({ positionId: 'execution-1', symbol: 'BTCUSDT', side: 'LONG', exitReason: 'MANUAL', pnl: 0, pnlPercent: 0 });
+    }
+  });
 };
 
 const receiveRiskAlert = (alert: RiskAlertPayload): void => {
@@ -165,6 +176,24 @@ describe('RealtimeTradingSyncProvider — risk alerts', () => {
     expect(await screen.findByText(STOP_LOSS_FAILURE)).toBeInTheDocument();
     expect(screen.queryByText(MUTED_ALERT_MESSAGE)).not.toBeInTheDocument();
     expect(toaster.getVisibleToasts()).toHaveLength(1);
+  });
+});
+
+describe('RealtimeTradingSyncProvider — a position that closes', () => {
+  beforeEach(() => {
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    socketHandlers.clear();
+  });
+
+  it('refetches the symbol trailing config, whose clicked price ends with the position', async () => {
+    renderRealtimeSync();
+
+    receivePositionClosed();
+
+    await waitFor(() => expect(invalidatedQueries).toContain('trading.getSymbolTrailingConfig'));
   });
 });
 
@@ -320,7 +349,7 @@ describe('RealtimeTradingSyncProvider — user stream reconnects', () => {
 
     expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
     expect(toaster.getVisibleToasts()).toEqual([
-      expect.objectContaining({ description: 'Reconnected to Binance after a session timeout.' }),
+      expect.objectContaining({ description: 'The Binance session expired and was renewed. The data has been updated.' }),
     ]);
   });
 
@@ -330,7 +359,7 @@ describe('RealtimeTradingSyncProvider — user stream reconnects', () => {
     receiveStreamReconnected({ source: 'user', reason: 'listenkey_expired' });
 
     expect(toaster.getVisibleToasts()).toEqual([
-      expect.objectContaining({ description: 'Reconnected to Binance after a session timeout.' }),
+      expect.objectContaining({ description: 'The Binance session expired and was renewed. The data has been updated.' }),
     ]);
   });
 });

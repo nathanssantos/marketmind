@@ -216,6 +216,8 @@ describe('useOrderLinesRenderer', () => {
         trailingActivationPercentShort: null,
         trailingActivationModeLong: null,
         trailingActivationModeShort: null,
+        trailingActivationPriceLong: null,
+        trailingActivationPriceShort: null,
         manualTrailingActivatedLong: false,
         manualTrailingActivatedShort: false,
       };

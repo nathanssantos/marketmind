@@ -1,13 +1,16 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import type { AppNotificationPayload, NoticeTranslation, RiskAlertPayload } from '@marketmind/types';
+import type { AppNotificationPayload, NoticeTranslation, RiskAlertPayload, StreamReconnectedPayload } from '@marketmind/types';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { socketHandlers } = vi.hoisted(() => ({
-  socketHandlers: new Map<string, Set<(payload: unknown) => void>>(),
-}));
+const { socketHandlers, queryUtils } = vi.hoisted(() => {
+  const utilsThatIgnoreCalls: unknown = new Proxy(() => undefined, {
+    get: (_target, key) => (key === 'then' ? undefined : utilsThatIgnoreCalls),
+  });
+  return { socketHandlers: new Map<string, Set<(payload: unknown) => void>>(), queryUtils: utilsThatIgnoreCalls };
+});
 
 vi.unmock('react-i18next');
 
@@ -29,7 +32,7 @@ vi.mock('../services/socketBus', () => ({
 
 vi.mock('../utils/trpc', () => ({
   trpc: {
-    useUtils: () => ({}),
+    useUtils: () => queryUtils,
     trading: {
       getTradeExecutions: { useQuery: () => ({ data: [] }) },
       getOrders: { useQuery: () => ({ data: [] }) },
@@ -72,7 +75,7 @@ const renderRealtimeSync = (): void => {
   );
 };
 
-const receive = (event: 'notification' | 'risk:alert', payload: AppNotificationPayload | RiskAlertPayload): void => {
+const receive = (event: 'notification' | 'risk:alert' | 'stream:reconnected', payload: AppNotificationPayload | RiskAlertPayload | StreamReconnectedPayload): void => {
   act(() => {
     for (const handler of socketHandlers.get(event) ?? []) handler(payload);
   });
@@ -91,6 +94,28 @@ describe('RealtimeTradingSyncProvider — notices in the app language', () => {
     });
     await switchLanguageTo('en');
     socketHandlers.clear();
+  });
+
+  it.each([
+    [
+      'a connection that dropped',
+      { source: 'user', reason: 'reconnected', down: { from: 0, to: 45_000 } },
+      'Conexão com a Binance restabelecida',
+      'A conexão com a Binance caiu por 45 segundos. Os dados foram atualizados.',
+    ],
+    [
+      'a session that expired',
+      { source: 'user', reason: 'listenkey_expired' },
+      'Sessão da Binance renovada',
+      'A sessão da Binance expirou e foi renovada. Os dados foram atualizados.',
+    ],
+  ] satisfies Array<[string, StreamReconnectedPayload, string, string]>)('tells in Portuguese of %s', async (_what, payload, title, description) => {
+    await switchLanguageTo('pt');
+    renderRealtimeSync();
+
+    receive('stream:reconnected', payload);
+
+    expect(toaster.getVisibleToasts()).toEqual([expect.objectContaining({ type: 'info', title, description })]);
   });
 
   it('shows a risk alert in Portuguese and keeps the reason of the exchange as it came', async () => {

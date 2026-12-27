@@ -22,6 +22,8 @@ const TRADE_EXECUTIONS = 'trading.getTradeExecutions';
 const OPEN_ALGO_ORDERS = 'futuresTrading.getOpenAlgoOrders';
 const OPEN_ORDERS = 'futuresTrading.getOpenOrders';
 const SL_TP_UPDATE = 'trading.updateTradeExecutionSLTP';
+const TRAILING_UPDATE = 'trading.updateSymbolTrailingConfig';
+const PRICE_REFUSAL = 'The trailing activation price must be positive with up to 8 decimals, received "1e-9"';
 const PATHS_ANSWERED_WITH_A_LIST = new Set([OPEN_ORDERS, OPEN_ALGO_ORDERS, 'futuresTrading.getOpenDbOrderIds']);
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
@@ -101,6 +103,7 @@ const createFakeBackend = (): FakeBackend => ({
 
 const answerOf = async (backend: FakeBackend, path: string, input: unknown): Promise<unknown> => {
   if (path === SL_TP_UPDATE) return backend.answerSlTpUpdate(input as SlTpUpdateRequest);
+  if (path === TRAILING_UPDATE) throw new Error(PRICE_REFUSAL);
   if (path === ACTIVE_EXECUTIONS || path === TRADE_EXECUTIONS) return [{ ...backend.row }];
   if (PATHS_ANSWERED_WITH_A_LIST.has(path)) return [];
   return null;
@@ -145,7 +148,7 @@ const createCanvasManager = (): CanvasManager => {
 const useChartSlTpLines = (manager: CanvasManager) => {
   const tradingData = useChartTradingData({ symbol: SYMBOL, marketType: 'FUTURES' });
   trpc.trading.getTradeExecutions.useQuery({ walletId: WALLET_ID, status: 'open', limit: 500 });
-  const { handleUpdateOrder } = useChartTradingActions({
+  const { handleUpdateOrder, updateTsConfig } = useChartTradingActions({
     symbol: SYMBOL,
     marketType: 'FUTURES',
     manager,
@@ -175,7 +178,7 @@ const useChartSlTpLines = (manager: CanvasManager) => {
     tradingData.orderFlashMapRef,
     tradingData.trailingStopLines,
   );
-  return { handleUpdateOrder, renderOrderLines };
+  return { handleUpdateOrder, updateTsConfig, renderOrderLines };
 };
 
 const renderChartSlTpLines = (backend: FakeBackend) => {
@@ -202,7 +205,13 @@ const renderChartSlTpLines = (backend: FakeBackend) => {
     });
   };
 
-  return { drawnPrices, dragTo };
+  const placeTrailingAt = (price: string): void => {
+    act(() => {
+      result.current.updateTsConfig.mutate({ walletId: WALLET_ID, symbol: SYMBOL, trailingActivationModeLong: 'manual', trailingActivationPriceLong: price });
+    });
+  };
+
+  return { drawnPrices, dragTo, placeTrailingAt };
 };
 
 const priceOf = (price: number): string => formatChartPrice(price);
@@ -308,5 +317,20 @@ describe('chart SL and TP lines after a rejected update', () => {
 
     await waitFor(() => expect(backend.answerSlTpUpdate).toHaveBeenCalledTimes(1));
     expect(backend.answerSlTpUpdate).toHaveBeenCalledWith({ id: EXECUTION_ID, stopLoss: DRAGGED_STOP_LOSS, takeProfit: DRAGGED_TAKE_PROFIT });
+  });
+});
+
+describe('chart trailing placement after a refused price', () => {
+  beforeEach(() => {
+    toastError.mockClear();
+  });
+
+  it('shows the error toast with the reason the backend gave', async () => {
+    const chart = await chartShowingTheStoredLines(createFakeBackend());
+
+    chart.placeTrailingAt('1e-9');
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    expect(toastError).toHaveBeenCalledWith('positionTrailingStop.activationFailed', PRICE_REFUSAL);
   });
 });
