@@ -3122,6 +3122,10 @@
       "title": "Trailing stop no movido",
       "message": "{{symbol}}: el trailing stop no pudo mover el Stop Loss. Sigue en {{price}} en el exchange, y la app seguirá intentándolo. Motivo: {{reason}}"
     },
+    "trailingStopWithoutStop": {
+      "title": "Trailing stop sin stop que mover",
+      "message": "{{symbol}}: el trailing está activado, pero esta posición no tiene stop loss en el exchange. Define un stop loss y el trailing lo moverá."
+    },
     "positionAlreadyClosed": {
       "title": "La posición ya estaba cerrada",
       "message": "{{symbol}}: esta posición ya no estaba abierta en el exchange. La app cerró la operación con el precio de salida, las comisiones y el resultado del exchange."
