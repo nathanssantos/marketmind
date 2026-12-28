@@ -41,9 +41,12 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => {
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
 import { positionSyncService } from '../../services/position-sync';
+import { runStartupAudit } from '../../services/startup-audit';
 import { ABSENCE_IS_CERTAIN_AFTER_MS, confirmEntriesInDoubt } from '../../services/trading/confirm-entry-in-doubt';
 import { SUBMIT_OUTCOME_LOOKUP } from '../../services/trading/submit-outcome-recovery';
+import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import type { FuturesAlgoOrderUpdate } from '../../services/user-stream/types';
 import { __resetWriteOpMutexForTests } from '../../services/write-op-mutex';
 
 const SYMBOL = 'BTCUSDT';
@@ -269,13 +272,14 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
   });
 
   describe.each([
-    { side: 'BUY', held: 'LONG', stopLoss: 48_000, takeProfit: 53_000, ownStop: 47_500 },
-    { side: 'SELL', held: 'SHORT', stopLoss: 52_000, takeProfit: 47_000, ownStop: 52_500 },
-  ] as const)('and the position held when it is found ($held)', ({ side, held, stopLoss, takeProfit, ownStop }) => {
+    { side: 'BUY', held: 'LONG', stopLoss: 48_000, takeProfit: 53_000, ownStop: 47_500, limitPrice: LIMIT_PRICE },
+    { side: 'SELL', held: 'SHORT', stopLoss: 52_000, takeProfit: 47_000, ownStop: 52_500, limitPrice: 50_600 },
+  ] as const)('and the position held when it is found ($held)', ({ side, held, stopLoss, takeProfit, ownStop, limitPrice }) => {
     const exchange = new fakeFuturesAccount.Client();
     const levelsOf = (stop: number, target: number, quantity = QUANTITY) => [['STOP_MARKET', stop, quantity], ['TAKE_PROFIT_MARKET', target, quantity]];
     const ticket = (type: EntryType) => ({
       ...ticketOf(type), side, marketType: 'FUTURES' as const, stopLoss: String(stopLoss), takeProfit: String(takeProfit),
+      ...(type === 'LIMIT' ? { price: String(limitPrice) } : {}),
     });
     const sendInDoubt = async (type: EntryType): Promise<void> => {
       loseTheAnswerOf(callOf(type), { arrives: true });
@@ -338,6 +342,78 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
       await confirmNow();
 
       await vi.waitFor(() => expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(ownStop, takeProfit)), { timeout: PROTECTION_MOVE_LIMIT_MS });
+    });
+
+    describe('after the audit gave its order a trade without levels', () => {
+      const auditTheWallet = async (): Promise<TradeExecution> => {
+        const summaries = await runStartupAudit({ walletId: wallet.id, feesRateMs: 0 });
+        expect(summaries).toMatchObject([{ fixed: 1, errors: [] }]);
+        const trades = await readTrades();
+        expect(trades).toMatchObject([{ status: 'pending', side: held, stopLoss: null, takeProfit: null }]);
+        return trades[0]!;
+      };
+      const triggerTheEntry = async (): Promise<void> => {
+        const algoId = Number(fakeFuturesAccount.triggerConditionalEntry(TRIGGER_PRICE));
+        const report = (status: 'TRIGGERED' | 'FINISHED'): FuturesAlgoOrderUpdate => ({
+          e: 'ALGO_UPDATE', E: Date.now(), T: Date.now(),
+          o: {
+            aid: algoId, caid: 'reported-entry', at: 'CONDITIONAL', s: SYMBOL, S: side, o: 'STOP_MARKET', ps: 'BOTH', f: 'GTC', q: String(QUANTITY), X: status,
+            ai: fakeFuturesAccount.lastOrderId(), ap: String(TRIGGER_PRICE), aq: String(QUANTITY), tp: String(TRIGGER_PRICE), p: '0', wt: 'MARK_PRICE', R: false, cp: false, pP: false,
+          },
+        });
+        await handleAlgoOrderUpdate(stream, wallet.id, report('TRIGGERED'));
+        await handleAlgoOrderUpdate(stream, wallet.id, report('FINISHED'));
+      };
+      const fillTheEntry = async (type: 'LIMIT' | 'STOP_MARKET'): Promise<void> => {
+        if (type === 'STOP_MARKET') return triggerTheEntry();
+        await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.fill(fakeFuturesAccount.lastOrderId(), QUANTITY, limitPrice));
+      };
+      const levelsOnTheRow = async () => (await readTrades()).map((trade) => [trade.status, Number(trade.stopLoss), Number(trade.takeProfit), Number(trade.originalStopLoss)]);
+      const intentsOnTheOrder = async () => (await readOrders()).map((order) => [order.orderId, order.status, order.protectionMode, Number(order.stopLossIntent), Number(order.takeProfitIntent)]);
+
+      it.each(['LIMIT', 'STOP_MARKET'] as const)('a %s entry gets the levels of its ticket, and they are placed when it fills', async (type) => {
+        await sendInDoubt(type);
+        const { id, entryOrderId } = await auditTheWallet();
+
+        await confirmNow();
+
+        expect(await levelsOnTheRow()).toEqual([['pending', stopLoss, takeProfit, stopLoss]]);
+        expect(await intentsOnTheOrder()).toEqual([[entryOrderId, 'NEW', 'OCO', stopLoss, takeProfit]]);
+        await fillTheEntry(type);
+        expect(await readTrades()).toMatchObject([{ id, status: 'open' }]);
+        expect(await levelsOnTheRow()).toEqual([['open', stopLoss, takeProfit, stopLoss]]);
+        expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(stopLoss, takeProfit));
+      });
+
+      it.each(['LIMIT', 'STOP_MARKET'] as const)('a %s entry keeps the stop set by hand and gets the target of its ticket', async (type) => {
+        await sendInDoubt(type);
+        const { id, entryOrderId } = await auditTheWallet();
+        await caller.trading.updateTradeExecutionSLTP({ id, stopLoss: ownStop });
+
+        await confirmNow();
+
+        expect(await intentsOnTheOrder()).toEqual([[entryOrderId, 'NEW', 'OCO', ownStop, takeProfit]]);
+        await fillTheEntry(type);
+        expect(await levelsOnTheRow()).toEqual([['open', ownStop, takeProfit, ownStop]]);
+        expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(ownStop, takeProfit));
+      });
+
+      it.each([
+        { setByHand: 'nothing', stopSetByHand: undefined },
+        { setByHand: 'the stop', stopSetByHand: ownStop },
+      ])('an INDEPENDENT entry with $setByHand set by hand gets one stop and one target', async ({ stopSetByHand }) => {
+        loseTheAnswerOf('submitNewOrder', { arrives: true });
+        await expect(caller.trading.createOrder({ ...ticket('LIMIT'), protectionMode: 'INDEPENDENT' })).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+        const { id } = await auditTheWallet();
+        if (stopSetByHand) await caller.trading.updateTradeExecutionSLTP({ id, stopLoss: stopSetByHand });
+
+        await confirmNow();
+
+        expect(await readOrders()).toMatchObject([{ protectionMode: 'INDEPENDENT' }]);
+        expect(await readTrades()).toMatchObject([{ takeProfit: null }]);
+        await fillTheEntry('LIMIT');
+        expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(stopSetByHand ?? stopLoss, takeProfit));
+      });
     });
 
     it('an add to a position that was already open moves its levels', async () => {
