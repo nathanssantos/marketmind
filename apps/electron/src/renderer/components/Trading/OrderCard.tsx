@@ -87,7 +87,7 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
           </Flex>
         </Stack>
         {hasActions && (
-          <MenuRoot id={`order-menu-${getOrderId(order)}`} positioning={{ placement: 'bottom-end' }}>
+          <MenuRoot positioning={{ placement: 'bottom-end' }}>
             <MenuTrigger asChild>
               <IconButton size="2xs" variant="ghost" aria-label="Order options">
                 <BsThreeDotsVertical />

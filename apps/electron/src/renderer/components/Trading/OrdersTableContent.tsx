@@ -227,7 +227,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
             </TradingTableCell>
             <TradingTableCell textAlign="center">
               {(canClose || canCancel) && (
-                <MenuRoot id={`order-table-menu-${getOrderId(order)}`} positioning={{ placement: 'bottom-end' }}>
+                <MenuRoot positioning={{ placement: 'bottom-end' }}>
                   <MenuTrigger asChild>
                     <IconButton size="xs" variant="ghost" aria-label="Order options">
                       <BsThreeDotsVertical />
