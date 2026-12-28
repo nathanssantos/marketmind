@@ -108,6 +108,15 @@ const SAME_QUANTITY_WEIGHT = 1;
 export const isSameAmount = (first: string | null | undefined, second: string | null | undefined): boolean =>
   Math.abs(parseFloat(first ?? '') - parseFloat(second ?? '')) <= EXACT_PRICE_TOLERANCE;
 
+export const isPlacedByHandForLessThan = (
+  tradeQuantity: string | null,
+  { clientAlgoId, closePosition, quantity }: Pick<LinkableProtectionOrder, 'clientAlgoId' | 'closePosition' | 'quantity'>,
+): boolean =>
+  !closePosition
+  && !isFuturesClientOrderIdIssuedByTheApp(clientAlgoId)
+  && !isSameAmount(quantity, tradeQuantity)
+  && parseFloat(quantity) < parseFloat(tradeQuantity ?? '');
+
 const weighProtectionOrder = (order: LinkableProtectionOrder, trade: TradeSeekingProtection, type: ProtectionOrderType): number =>
   (isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId) ? PLACED_BY_THE_APP_WEIGHT : 0)
   + (isSameAmount(order.triggerPrice, trade[STORED_PRICE_FIELD[type]]) ? SAME_PRICE_WEIGHT : 0)
@@ -123,7 +132,7 @@ export const assignProtectionOrders = <Order extends LinkableProtectionOrder>({ 
   const pairsByFit = trades
     .flatMap((trade) =>
       freeOrders
-        .filter((order) => order.symbol === trade.symbol && canOnlyClosePosition(order, trade.side))
+        .filter((order) => order.symbol === trade.symbol && canOnlyClosePosition(order, trade.side) && !isPlacedByHandForLessThan(trade.quantity, order))
         .map((order) => ({ tradeId: trade.id, order, weight: weighProtectionOrder(order, trade, type) }))
     )
     .sort((first, second) => second.weight - first.weight);

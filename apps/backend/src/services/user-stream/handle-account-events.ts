@@ -237,8 +237,14 @@ async function syncPositionsFromAccountUpdate(
                   ...(exit && exit.exitPrice > 0
                     ? { exitPrice: exit.exitPrice, pnl: exit.pnl, pnlPercent: exit.pnlPercent, fees: exit.totalFees, entryFee: exit.entryFee, exitFee: exit.exitFee }
                     : { exitPrice: null, pnl: 0, pnlPercent: 0 }),
-                }, { exchangeReportsBalance: true });
-                if (!closed) return;
+                }, { exchangeReportsBalance: true, onlyIfSizeAndEntryAreAsRead: true });
+                if (!closed) {
+                  logger.info(
+                    { walletId, executionId: execId, symbol },
+                    '[FuturesUserStream] Trade closed or changed since it was read — the flat-close timer leaves it as it is',
+                  );
+                  return;
+                }
                 void cancelStoredProtectionOrders(apiClient, stillOpen);
                 logger.warn(
                   { walletId, executionId: execId, symbol },
