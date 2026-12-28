@@ -46,7 +46,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **The app closes a live trade by itself only on that trade's own stop or target**, and only when that level has no order on the exchange. Before, the price of one entry could close the others on the same side.
 - **A stop or target that triggers is not sold twice** — the app waits 10 s for the fill, and then sells only if Binance still holds the whole entry. If the triggered order fills nothing, the position has no stop during that wait.
 - **Your own orders are safe** — the sync links as a stop or target only an order that can only close, and prefers the one the app placed. A stop or target you placed on Binance for less than the trade stays yours: the app does not link, resize or cancel it, and when it fills the rest of the trade stays open. The option to cancel orphan orders, and the cleanup after a close, cancel only orders the app placed. "Close position and cancel orders" and Emergency Stop cancel yours too.
-- **Very small price and quantity steps** — symbols with a step below 0.000001 no longer lose their decimals. The app stores the price that was sent to the exchange.
+- **Very small price and quantity steps** — symbols with a step below 0.000001 no longer lose their decimals. The app stores the price that was sent to the exchange. Scalping micro-trailing is the exception: it still stores the price before rounding.
 
 ### Closing and reversing
 
@@ -116,7 +116,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Tighten Stop** moves the real stop on futures wallets.
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
-- **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position.
+- **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
 - **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
