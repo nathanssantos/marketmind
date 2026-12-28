@@ -1,8 +1,10 @@
+import type { USDMClient } from 'binance';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { cancelAllProtectionOrders } from '../protection-orders';
 import { logHandlerAction } from '../binance-event-logger';
+import { isSideStillFlat } from '../entry-on-the-exchange';
 import { logger, serializeError } from '../logger';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
@@ -222,6 +224,13 @@ async function syncPositionsFromAccountUpdate(
                 if (!stillOpen) return;
                 const apiClient = ctx.connections.get(walletId)?.apiClient;
                 const exit = apiClient ? await resolveOrphanedExecutionExit(apiClient, stillOpen) : null;
+                if (!apiClient || !(await isSideStillFlat(apiClient, stillOpen))) {
+                  logger.info(
+                    { walletId, executionId: execId, symbol },
+                    '[FuturesUserStream] Position held again or not read — the flat-close timer leaves the trade open',
+                  );
+                  return;
+                }
                 const { closed } = await closeExecutionAndBroadcast(stillOpen, {
                   exitReason: 'EXCHANGE_FLAT',
                   exitSource: 'EXCHANGE_SYNC',
@@ -230,7 +239,7 @@ async function syncPositionsFromAccountUpdate(
                     : { exitPrice: null, pnl: 0, pnlPercent: 0 }),
                 }, { exchangeReportsBalance: true });
                 if (!closed) return;
-                if (apiClient) void cancelStoredProtectionOrders(apiClient, stillOpen);
+                void cancelStoredProtectionOrders(apiClient, stillOpen);
                 logger.warn(
                   { walletId, executionId: execId, symbol },
                   '[FuturesUserStream] ACCOUNT_UPDATE flat-close fallback fired — no ORDER_TRADE_UPDATE arrived for this close',
@@ -484,8 +493,12 @@ const cancelEntryStillHoldingItsOrder = ({ id, entryOrderId }: typeof tradeExecu
     )
     .returning({ id: tradeExecutions.id });
 
+interface PendingEntryCancelContext extends Pick<UserStreamContext, 'getCachedWallet'> {
+  connections: ReadonlyMap<string, { apiClient: USDMClient }>;
+}
+
 export async function cancelPendingEntryOrders(
-  ctx: UserStreamContext,
+  ctx: PendingEntryCancelContext,
   walletId: string,
   symbol: string,
   closedExecutionId: string

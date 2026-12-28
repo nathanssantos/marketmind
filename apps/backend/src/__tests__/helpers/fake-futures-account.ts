@@ -42,6 +42,12 @@ export interface MarketOrderReceived {
   reduceOnly: boolean;
 }
 
+export interface PositionReadPlan {
+  answersFlat?: boolean;
+  refusal?: Error;
+  beforeTheAnswer?: () => Promise<void>;
+}
+
 interface AlgoRequest {
   symbol: string;
   side: Side;
@@ -99,6 +105,8 @@ interface AccountState {
   beforeEachAlgoSubmission: () => Promise<void>;
   marketOrderPlans: MarketOrderPlan[];
   marketOrdersReceived: MarketOrderReceived[];
+  positionReadPlans: PositionReadPlan[];
+  positionReads: number;
 }
 
 const freshState = (): AccountState => ({
@@ -112,6 +120,8 @@ const freshState = (): AccountState => ({
   beforeEachAlgoSubmission: async () => {},
   marketOrderPlans: [],
   marketOrdersReceived: [],
+  positionReadPlans: [],
+  positionReads: 0,
 });
 
 let state = freshState();
@@ -237,7 +247,11 @@ class FakeFuturesAccountClient {
   }
 
   async getPositionsV3() {
-    if (state.signedQuantity === 0) return [];
+    state.positionReads += 1;
+    const plan = state.positionReadPlans.shift();
+    await plan?.beforeTheAnswer?.();
+    if (plan?.refusal) throw plan.refusal;
+    if (state.signedQuantity === 0 || plan?.answersFlat) return [];
     const entryPrice = String(state.entryPrice);
     return [{
       symbol: 'BTCUSDT',
@@ -389,6 +403,29 @@ export const fakeFuturesAccount = {
     state.marketOrderPlans = plans;
   },
   marketOrdersReceived: (): MarketOrderReceived[] => state.marketOrdersReceived,
+  planPositionReads: (...plans: PositionReadPlan[]): void => {
+    state.positionReadPlans = plans;
+  },
+  positionReads: (): number => state.positionReads,
+  triggerProtection: (algoId: string, { fills }: { fills: boolean }): void => {
+    const protection = state.workingAlgoOrders.find((order) => String(order.algoId) === algoId);
+    if (!protection) throw new Error(`No working protection order ${algoId} on the fake account`);
+    state.workingAlgoOrders = state.workingAlgoOrders.filter((order) => order !== protection);
+    const marketOrder: AccountOrder = {
+      orderId: FIRST_ORDER_ID + state.orders.length,
+      clientOrderId: protection.clientAlgoId,
+      symbol: protection.symbol,
+      side: protection.side,
+      type: 'MARKET',
+      status: fills ? 'NEW' : 'EXPIRED',
+      price: 0,
+      originalQuantity: parseFloat(protection.quantity),
+      executedQuantity: 0,
+    };
+    state.orders.push(marketOrder);
+    state.endedAlgoOrders.set(protection.algoId, { algoStatus: 'FINISHED', actualOrderId: String(marketOrder.orderId) });
+    if (fills) execute(marketOrder, marketOrder.originalQuantity, parseFloat(protection.triggerPrice ?? '0'));
+  },
   reportOf: (orderId: string): FuturesOrderUpdate => {
     const order = findOrder(orderId);
     const lastTrade = state.trades.filter((trade) => trade.orderId === order.orderId).at(-1);

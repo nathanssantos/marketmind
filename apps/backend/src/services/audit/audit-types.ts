@@ -31,6 +31,7 @@ export interface AuditContext {
   dryRun: boolean;
   summary: AuditSummary;
   client: ReturnType<typeof createBinanceFuturesClient>;
+  readStartedAt: number;
   dbOpenExecutions: TradeExecutionRecord[];
   dbPendingExecutions: TradeExecutionRecord[];
   exchangePositionsBySymbol: Map<string, { symbol: string; positionAmt: string | number; entryPrice: string | number; leverage?: number }>;
