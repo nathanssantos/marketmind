@@ -289,7 +289,7 @@ test.describe('Screener modal — full flow coverage', () => {
     // Asset class CRYPTO -> STOCKS
     let before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: 'Crypto' }).first().click();
-    await dialog.locator('text=Stocks').first().click();
+    await page.getByRole('option', { name: 'Stocks', exact: true }).click();
     await expect.poll(
       () => getTrpcHitCount(page, 'screener.run'),
       { timeout: 5_000 },
@@ -298,7 +298,7 @@ test.describe('Screener modal — full flow coverage', () => {
     // Market type FUTURES -> SPOT
     before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: 'Futures' }).first().click();
-    await dialog.locator('text=Spot').first().click();
+    await page.getByRole('option', { name: 'Spot', exact: true }).click();
     await expect.poll(
       () => getTrpcHitCount(page, 'screener.run'),
       { timeout: 5_000 },
@@ -307,22 +307,20 @@ test.describe('Screener modal — full flow coverage', () => {
     // Interval 30m -> 1h
     before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: '30m' }).first().click();
-    await dialog.locator('text=1h').first().click();
+    await page.getByRole('option', { name: '1h', exact: true }).click();
     await expect.poll(
       () => getTrpcHitCount(page, 'screener.run'),
       { timeout: 5_000 },
     ).toBeGreaterThan(before);
   });
 
-  test('header Selects use usePortal=false so options render inside the dialog', async ({ page }) => {
+  test('header Select options open above the dialog and can be clicked', async ({ page }) => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
 
-    // Open the asset-class Select. Options must be inside the dialog, not in
-    // a portal sibling — Chakra's DialogPositioner intercepts portal clicks.
     await dialog.locator('button').filter({ hasText: 'Crypto' }).first().click();
-    const stocksOption = dialog.locator('text=Stocks').first();
-    await expect(stocksOption).toBeVisible();
+    const stocksOption = page.getByRole('option', { name: 'Stocks', exact: true });
+    await expect(stocksOption).toBeInViewport({ ratio: 1 });
     await stocksOption.click();
     await expect(dialog.locator('button').filter({ hasText: 'Stocks' }).first()).toBeVisible();
   });
