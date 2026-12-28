@@ -87,7 +87,7 @@ describe('an automatic entry on a live wallet', () => {
     await getTestDatabase().execute(sql.raw('ALTER TABLE orders DROP CONSTRAINT IF EXISTS refused_order'));
   };
 
-  const openWallet = async (walletType: 'live' | 'paper' = 'live', marketType: 'FUTURES' | 'SPOT' = 'FUTURES'): Promise<void> => {
+  const openWallet = async (walletType: 'live' | 'testnet' | 'paper' = 'live', marketType: 'FUTURES' | 'SPOT' = 'FUTURES'): Promise<void> => {
     const { user } = await createTestUser();
     wallet = await createTestWallet({
       userId: user.id, walletType, marketType, initialBalance: '100000', apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret'),
@@ -693,7 +693,7 @@ describe('an automatic entry on a live wallet', () => {
   describe('on spot', () => {
     beforeEach(async () => {
       await cleanupTables();
-      await openWallet('live', 'SPOT');
+      await openWallet('testnet', 'SPOT');
     });
 
     it('stores the order and the trade', async () => {

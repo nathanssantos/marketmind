@@ -90,10 +90,10 @@ const filledSpotExitOrderWithoutTimestamps = {
   executedQty: '0.01',
 };
 
-const createLiveWallet = (userId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
+const createExchangeWallet = (userId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
   createTestWallet({
     userId,
-    walletType: 'live',
+    walletType: marketType === 'SPOT' ? 'testnet' : 'live',
     marketType,
     apiKey: 'encrypted-api-key',
     apiSecret: 'encrypted-api-secret',
@@ -131,7 +131,7 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
   it('closes a live futures execution from the manual close and stores its exit order', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.01' });
     exchangeClients.futures.submitOrder.mockResolvedValue(filledFuturesExitOrder);
 
@@ -162,10 +162,10 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
     });
   });
 
-  it('closes a live spot execution from the manual close and stores its exit order', async () => {
+  it('closes a testnet spot execution from the manual close and stores its exit order', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id, 'SPOT');
+    const wallet = await createExchangeWallet(user.id, 'SPOT');
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,
@@ -206,7 +206,7 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
   it('closes a live futures execution from the software stop and stores its exit order', async () => {
     const db = getTestDatabase();
     const { user } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,
@@ -238,7 +238,7 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
   it('closes the execution when the exit order row was already stored by an order sync', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.01' });
     await createTestOrder({
       userId: user.id,
@@ -262,7 +262,7 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
   it('does not open a position when the fill event of a breakeven manual close arrives after the close', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,

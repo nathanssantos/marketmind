@@ -29,6 +29,7 @@ import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest } from '../../utils/trpc-errors';
+import { assertNotLiveSpot } from '../../utils/trading-validation';
 
 interface ProtectionOrderIds {
   stopLossAlgoId: string | null;
@@ -88,6 +89,7 @@ export const orderMutationsRouter = router({
       if (wallet.marketType && wallet.marketType !== rawInput.marketType) {
         throw badRequest(`Cannot create ${rawInput.marketType} order on ${wallet.marketType} wallet`);
       }
+      assertNotLiveSpot(wallet, rawInput.marketType);
 
       let resolvedQuantity = rawInput.quantity;
       if (rawInput.percent !== undefined) {

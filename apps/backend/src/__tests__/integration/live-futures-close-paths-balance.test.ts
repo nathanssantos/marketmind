@@ -97,15 +97,15 @@ const staleTradeConfig: OpportunityCostConfig = {
   timeTightenPercentPerBar: 0,
 };
 
-type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'live spot' | 'Interactive Brokers';
+type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot' | 'Interactive Brokers';
 
 const walletOptionsByKind: Record<WalletKind, Partial<Parameters<typeof createTestWallet>[0]>> = {
   'live futures': { walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' },
   'testnet futures': { walletType: 'testnet', marketType: 'FUTURES', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
   'paper futures': { walletType: 'paper', marketType: 'FUTURES' },
-  'live spot': { walletType: 'live', marketType: 'SPOT', apiKey: 'live-key', apiSecret: 'live-secret' },
+  'testnet spot': { walletType: 'testnet', marketType: 'SPOT', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
   'Interactive Brokers': {
-    walletType: 'live',
+    walletType: 'testnet',
     marketType: 'SPOT',
     exchange: 'INTERACTIVE_BROKERS',
     apiKey: 'gateway-host',
@@ -258,7 +258,7 @@ describe('wallet balance after a close outside the user stream', () => {
     },
   ])('auto-trading $command on a wallet that trades on an exchange', ({ run, message }) => {
     const REFUSAL = { code: 'BAD_REQUEST', message };
-    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'live spot', 'Interactive Brokers'];
+    const exchangeWallets: WalletKind[] = ['live futures', 'testnet futures', 'testnet spot', 'Interactive Brokers'];
 
     const readRows = async ({ wallet, execution }: OpenPosition) => {
       const database = getTestDatabase();
@@ -293,8 +293,8 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'software stop'],
       ['paper futures', 'stale-trade auto close'],
       ['paper futures', 'auto-trading close'],
-      ['live spot', 'manual close'],
-      ['live spot', 'software stop'],
+      ['testnet spot', 'manual close'],
+      ['testnet spot', 'software stop'],
       ['Interactive Brokers', 'manual close'],
     ];
 
@@ -349,7 +349,7 @@ describe('wallet balance after a close outside the user stream', () => {
       });
     });
 
-    it.each<WalletKind>(['paper futures', 'live spot'])(
+    it.each<WalletKind>(['paper futures', 'testnet spot'])(
       'adds the recorded PnL on a %s wallet and never asks the exchange for the balance',
       async (kind) => {
         const { wallet, status, pnl } = await closePositionRowOn(kind);

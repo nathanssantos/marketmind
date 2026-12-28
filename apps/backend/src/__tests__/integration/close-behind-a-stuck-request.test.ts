@@ -302,7 +302,7 @@ describe('close of a live position behind another request of the symbol', () => 
 
   it('keeps a spot close waiting, because spot has no order that can only reduce', async () => {
     const spot = await createTestWallet({
-      userId: wallet.userId, walletType: 'live', marketType: 'SPOT', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret'),
+      userId: wallet.userId, walletType: 'testnet', marketType: 'SPOT', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret'),
     });
     const { id } = await createTestTradeExecution({ userId: wallet.userId, walletId: spot.id, symbol: SYMBOL, side: 'LONG', entryPrice: '49000', quantity: String(HELD) });
     await getTestDatabase().update(tradeExecutions).set({ marketType: 'SPOT' }).where(eq(tradeExecutions.id, id));

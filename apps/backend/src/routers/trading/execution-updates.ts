@@ -16,6 +16,7 @@ import { finishPendingLinkWrite } from '../../services/user-stream/protection-li
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound, protectionUpdateRefused } from '../../utils/trpc-errors';
+import { assertNotLiveSpot } from '../../utils/trading-validation';
 
 const RESIZED_ORDERS_NOT_SAVED = 'The new stop loss and take profit could not be saved yet. Nothing was changed. Try again in a moment.';
 
@@ -60,6 +61,7 @@ export const executionUpdatesRouter = router({
         const own = { executionId: input.id, userId: ctx.user.id };
         const execution = await readChangeableExecution(own);
         const wallet = await walletQueries.getById(execution.walletId);
+        assertNotLiveSpot(wallet, execution.marketType);
         const isFutures = execution.marketType === 'FUTURES';
         const refusedLegs: Array<{ leg: ProtectionUpdateLeg; error: unknown }> = [];
         const moved: Partial<Record<ProtectionUpdateLeg, MovedLeg>> = {};

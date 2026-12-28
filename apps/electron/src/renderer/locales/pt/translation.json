@@ -1656,7 +1656,8 @@
     },
     "spot": {
       "shortNotAllowed": "Carteiras spot não podem abrir posições vendidas.",
-      "nothingToSell": "Nada para vender: esta carteira não tem este ativo."
+      "nothingToSell": "Nada para vender: esta carteira não tem este ativo.",
+      "liveOrdersOff": "Ordens em carteiras spot reais estão desligadas nesta versão. Use a corretora para comprar ou vender."
     }
   },
   "about": {

@@ -1675,7 +1675,8 @@
     "loadingWallets": "Loading wallets, please wait...",
     "spot": {
       "shortNotAllowed": "Les portefeuilles spot ne peuvent pas ouvrir de positions short.",
-      "nothingToSell": "Rien à vendre : ce portefeuille ne détient pas cet actif."
+      "nothingToSell": "Rien à vendre : ce portefeuille ne détient pas cet actif.",
+      "liveOrdersOff": "Les ordres sur les portefeuilles spot réels sont désactivés dans cette version. Utilisez la plateforme d'échange pour acheter ou vendre."
     }
   },
   "about": {

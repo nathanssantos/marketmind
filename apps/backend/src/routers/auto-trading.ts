@@ -4,7 +4,7 @@ import type { EmergencyStopProblem, ExchangeId, MarketType, TimeInterval } from 
 import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
-import { assertSideAllowedOnMarket } from '../utils/trading-validation';
+import { assertNotLiveSpot, assertSideAllowedOnMarket } from '../utils/trading-validation';
 import { z } from 'zod';
 import { db } from '../db';
 import { DEFAULT_ENABLED_SETUPS, PROTECTION_CONFIG, TRADING_CONFIG } from '../constants';
@@ -320,7 +320,9 @@ export const autoTradingRouter = router({
     .mutation(async ({ input, ctx }) => {
       log('> executeSetup called', { setupId: input.setupId, walletId: input.walletId });
 
-      assertWalletIsActive(await walletQueries.getByIdAndUser(input.walletId, ctx.user.id));
+      const walletOfSetup = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      assertWalletIsActive(walletOfSetup);
+      assertNotLiveSpot(walletOfSetup, input.marketType);
 
       const [setup] = await ctx.db
         .select()
@@ -764,6 +766,7 @@ export const autoTradingRouter = router({
       if (wallet.marketType && wallet.marketType !== input.marketType) {
         throw badRequest(`Cannot start ${input.marketType} watcher on ${wallet.marketType} wallet`);
       }
+      assertNotLiveSpot(wallet, input.marketType);
 
       const klineCheck = await checkKlineAvailability(input.symbol, input.interval, input.marketType);
 
@@ -924,6 +927,7 @@ export const autoTradingRouter = router({
       if (wallet.marketType && wallet.marketType !== input.marketType) {
         throw badRequest(`Cannot start ${input.marketType} watchers on ${wallet.marketType} wallet`);
       }
+      assertNotLiveSpot(wallet, input.marketType);
 
       const [config] = await ctx.db
         .select({
@@ -1742,6 +1746,7 @@ export const autoTradingRouter = router({
 
       const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
       const marketType = (execution.marketType ?? 'FUTURES');
+      assertNotLiveSpot(wallet, marketType);
 
       const currentPrice = await positionMonitorService.getCurrentPrice(execution.symbol, marketType);
 

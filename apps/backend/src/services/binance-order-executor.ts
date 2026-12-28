@@ -11,6 +11,7 @@ import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 import type { OrderParams } from './auto-trading';
 import type { ExchangeOrder } from './trading/order-record';
+import { assertNotLiveSpot } from '../utils/trading-validation';
 
 export interface AcceptedBinanceOrder {
   orderId: string;
@@ -27,6 +28,7 @@ export const executeBinanceOrder = async (
   if (isPaperWallet(wallet)) {
     throw new Error('Paper wallets cannot execute real orders on Binance');
   }
+  assertNotLiveSpot(wallet, marketType);
 
   try {
     const minNotionalFilter = getMinNotionalFilterService();

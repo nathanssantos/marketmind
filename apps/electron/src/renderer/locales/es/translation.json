@@ -1686,7 +1686,8 @@
     "loadingWallets": "Loading wallets, please wait...",
     "spot": {
       "shortNotAllowed": "Las carteras spot no pueden abrir posiciones cortas.",
-      "nothingToSell": "Nada que vender: esta cartera no tiene este activo."
+      "nothingToSell": "Nada que vender: esta cartera no tiene este activo.",
+      "liveOrdersOff": "Las órdenes en carteras spot reales están desactivadas en esta versión. Usa el exchange para comprar o vender."
     }
   },
   "about": {

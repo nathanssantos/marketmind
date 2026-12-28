@@ -123,10 +123,10 @@ const ORDER_ID_TOO_LONG_TO_STORE = '9'.repeat(ORDER_ID_COLUMN_LENGTH + 1);
 const SPOT_STOP_LOSS_ORDER_ID = 'spot-sl-1';
 const SPOT_TAKE_PROFIT_ORDER_ID = 'spot-tp-1';
 
-const createLiveWallet = (userId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
+const createExchangeWallet = (userId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
   createTestWallet({
     userId,
-    walletType: 'live',
+    walletType: marketType === 'SPOT' ? 'testnet' : 'live',
     marketType,
     apiKey: 'encrypted-api-key',
     apiSecret: 'encrypted-api-secret',
@@ -156,7 +156,7 @@ describe('manual close of a live position', () => {
   it('closes sibling futures executions whose quantities add up to a float off the symbol step', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const first = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.1' });
     const second = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.2' });
     fakeExchange.state.futuresPositionAmt = '0.3';
@@ -173,7 +173,7 @@ describe('manual close of a live position', () => {
   it('keeps the futures stop loss and take profit on the exchange when the close is rejected', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,
@@ -201,7 +201,7 @@ describe('manual close of a live position', () => {
   it('cancels the futures stop loss and take profit once the close is filled', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,
@@ -226,7 +226,7 @@ describe('manual close of a live position', () => {
 
   it('still cancels the futures stop loss and take profit when storing the filled close fails', async () => {
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id);
+    const wallet = await createExchangeWallet(user.id);
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,
@@ -250,7 +250,7 @@ describe('manual close of a live position', () => {
   it('cancels the spot stop loss and take profit before the market sell, because open orders lock the balance', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();
-    const wallet = await createLiveWallet(user.id, 'SPOT');
+    const wallet = await createExchangeWallet(user.id, 'SPOT');
     const execution = await createTestTradeExecution({
       userId: user.id,
       walletId: wallet.id,

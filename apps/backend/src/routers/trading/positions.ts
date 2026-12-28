@@ -11,7 +11,7 @@ import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } fr
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
-import { assertSideAllowedOnMarket } from '../../utils/trading-validation';
+import { assertNotLiveSpot, assertSideAllowedOnMarket } from '../../utils/trading-validation';
 import { generateEntityId } from '../../utils/id';
 
 export const positionsRouter = router({
@@ -139,6 +139,7 @@ export const positionsRouter = router({
       if (position.status !== 'open') throw badRequest('Position is not open');
 
       const wallet = await walletQueries.getById(position.walletId);
+      assertNotLiveSpot(wallet, position.marketType);
 
       const entryPrice = parseFloat(position.entryPrice);
       const qty = parseFloat(position.entryQty);

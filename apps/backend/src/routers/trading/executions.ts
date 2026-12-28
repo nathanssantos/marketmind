@@ -29,6 +29,7 @@ import { closeExecutionAndBroadcast, emitPositionClosedEvents } from '../../serv
 import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
 import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { cancelFuturesExecutionOrders, cancelSpotExecutionOrders } from './cancel-execution-helpers';
+import { assertNotLiveSpot } from '../../utils/trading-validation';
 
 const closeGoneTrades = (wallet: Wallet, execution: TradeExecution) =>
   closeTradesOfGonePosition({
@@ -205,6 +206,7 @@ export const executionsRouter = router({
       }
 
       const wallet = await walletQueries.getById(execution.walletId);
+      if (execution.status === 'open') assertNotLiveSpot(wallet, execution.marketType);
 
       const shouldExecuteReal = !isPaperWallet(wallet);
       const isFutures = execution.marketType === 'FUTURES';

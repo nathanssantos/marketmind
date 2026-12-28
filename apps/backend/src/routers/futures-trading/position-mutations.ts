@@ -191,6 +191,7 @@ export const positionMutationsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       try {
         if (isPaperWallet(wallet) && input.positionId) {
@@ -704,6 +705,7 @@ export const positionMutationsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       try {
         if (isPaperWallet(wallet) && input.positionId) {
