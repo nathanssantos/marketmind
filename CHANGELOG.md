@@ -46,6 +46,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **The stop and target stay until the close is filled** — a refused close no longer leaves the position without protection.
 - **A close uses the size on the exchange**, read just before the order.
+- **A futures close waits at most 5 s** for another request of the same symbol, then goes on. An entry you asked for before the close is then not sent, and the message says so. A spot close still waits, because spot has no order that can only reduce.
+- **Each futures order request ends after 10 s** — the app then looks the order up by its own id and does not send a market order twice.
 - **A close that fills in part** sends one more order for the rest. If that fails, the trade stays open for the rest, with its stop, and a notice gives the reason.
 - **Several entries on one side close together** — Binance holds them as one position, and the screen now says so before you confirm.
 - **A position that is already gone** is marked as closed with the exit price, fees and result from the exchange, instead of an error.
@@ -58,6 +60,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **No duplicate entry after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up instead of guessing.
 - **Moving a pending futures entry** sends the new order only after Binance confirms the cancel of the old one. If the cancel fails, the entry keeps its order. A part that already filled opens with its stop and target, and only the rest is sent again. If Binance refuses the new order, the entry is cancelled and the message gives the reason.
+- **Cancelling or syncing an order** reads and changes only the rows of the wallet you are using.
 - **Cancelling an entry that already triggered** is refused, and the message says so. When a cancel fails, the entry comes back on the chart.
 - **A conditional entry that triggers while the app cancels it after a close** is opened with its stop and target.
 - **An add that fills while its position closes** opens as its own position, with its own stop and target.

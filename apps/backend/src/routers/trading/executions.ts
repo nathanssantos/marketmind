@@ -11,21 +11,20 @@ import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { emitPositionClose } from '../../services/income-events';
 import { logger } from '../../services/logger';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { closeTradesOfGonePosition, type TradesClosedFromExchangeExit } from '../../services/position-already-closed';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { entryAlreadyTriggered } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { closeInFull, type CloseTotals, type FuturesCloseResult } from '../../services/trading/close-in-full';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
-import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose } from '../../services/trading/position-to-close';
+import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
 import { closeExecutionAndBroadcast, emitPositionClosedEvents } from '../../services/wallet-broadcast';
 import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { cancelFuturesExecutionOrders, cancelSpotExecutionOrders } from './cancel-execution-helpers';
 
 const closeGoneTrades = (wallet: Wallet, execution: TradeExecution) =>
@@ -157,6 +156,7 @@ export const executionsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const requested = await readTradeExecution({ id: input.id, userId: ctx.user.id });
 
       // Serialize close+create+reverse on the same (walletId, symbol)
@@ -166,7 +166,13 @@ export const executionsRouter = router({
       // 2026-05-08 incident: user did close+open in <13s, neither
       // hit the user-stream cleanly, DB stayed on the first op's
       // partial state.
-      return withWriteLock(requested.walletId, requested.symbol, async () => {
+      const { walletId, symbol, status, marketType } = requested;
+      const canOnlyReduceThePosition = status === 'open' && marketType === 'FUTURES' && isLiveBinanceFuturesWallet(await walletQueries.getById(walletId));
+      const runInTurn = <T>(run: () => Promise<T>): Promise<T> => (canOnlyReduceThePosition
+        ? closeAfterAShortWait({ walletId, symbol, turn, run })
+        : withWriteLock(walletId, symbol, run));
+
+      return runInTurn(async () => {
 
       const execution = await readTradeExecution({ id: input.id, userId: ctx.user.id });
       if (requested.status === 'pending' && execution.status === 'open') throw entryAlreadyTriggered();
@@ -222,7 +228,7 @@ export const executionsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(and(eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
+            .where(and(eq(orders.walletId, execution.walletId), eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
         }
 
         if (!(await settlesAsLiveLimitEntry(wallet, execution))) {
@@ -351,8 +357,7 @@ export const executionsRouter = router({
 
           if (isFutures) {
             const client = getFuturesClient(wallet);
-            const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-            const stepSize = symbolFilters.get(execution.symbol)?.stepSize?.toString();
+            const stepSize = await readStepSizeToClose(execution.symbol);
 
             const submit = (order: { quantity: string; newClientOrderId?: string }) => client.submitOrder({
               symbol: execution.symbol,

@@ -29,7 +29,8 @@ import { generateEntityId } from '../../utils/id';
 import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
+import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
 
 export const orderMutationsRouter = router({
@@ -53,6 +54,7 @@ export const orderMutationsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
@@ -116,6 +118,8 @@ export const orderMutationsRouter = router({
 
         const isConditionalOrder =
           input.type === 'STOP_MARKET' || input.type === 'TAKE_PROFIT_MARKET';
+
+        if (!input.reduceOnly) refuseEntryPassedByAClose({ walletId: input.walletId, symbol: input.symbol, turn });
 
         if (isConditionalOrder) {
           return await handleConditionalOrder(ctx, input, client, tickSize, stepSize, actualLeverage);
@@ -270,7 +274,7 @@ export const orderMutationsRouter = router({
           return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions: paperOpenExecutions };
         }
 
-        const [dbOrder] = await ctx.db.select().from(orders).where(eq(orders.orderId, input.orderId)).limit(1);
+        const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
         const isAlgoOrder = input.isAlgo ?? (dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET'));
 
         const client = createBinanceFuturesClient(wallet);
@@ -292,7 +296,7 @@ export const orderMutationsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(eq(orders.orderId, input.orderId));
+            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId)));
         }
 
         const cancelledExecs = isLeftToTheEntry
@@ -300,7 +304,11 @@ export const orderMutationsRouter = router({
           : await ctx.db
               .update(tradeExecutions)
               .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-              .where(and(eq(tradeExecutions.entryOrderId, input.orderId), eq(tradeExecutions.status, 'pending')))
+              .where(and(
+                eq(tradeExecutions.walletId, input.walletId),
+                eq(tradeExecutions.entryOrderId, input.orderId),
+                eq(tradeExecutions.status, 'pending'),
+              ))
               .returning();
 
         const openExecutions = await ctx.db.select().from(tradeExecutions)
