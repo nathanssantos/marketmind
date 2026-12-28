@@ -225,7 +225,7 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
           )
         }
       >
-        <VStack gap={2} p={3} align="stretch" maxH="80vh" overflowY="auto">
+        <VStack gap={2} p={3} align="stretch" maxH="min(80vh, var(--available-height, 80vh))" overflowY="auto">
           <HStack justify="space-between">
             <Text fontSize="xs" fontWeight="semibold" color="fg">
               {t('positionTrailingStop.title')} - {symbol}
