@@ -248,8 +248,10 @@ const openModal = async (page: Page) => {
 };
 
 const closeModalViaEscape = async (page: Page) => {
+  const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
+  await expect(dialog.locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: SCREENER_DIALOG_NAME })).toHaveCount(0);
+  await expect(dialog).toHaveCount(0);
 };
 
 const waitForRunHit = async (page: Page, atLeast = 1) => {
