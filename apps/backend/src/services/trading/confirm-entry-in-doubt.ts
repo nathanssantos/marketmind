@@ -19,6 +19,7 @@ import { handleEntryPart } from '../user-stream/handle-entry-part';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { FEE_NOT_REPORTED } from './cancelled-live-entry';
 import {
+  announceRestingEntry,
   findMovedEntryOf,
   findMoveInDoubtOf,
   forgetEntryInDoubt,
@@ -101,8 +102,10 @@ const settleFound = async (client: USDMClient, order: Order, found: OrderFound):
   });
   if (!isTakenHere) return 'CONFIRMED';
 
-  if (executionId && isHeld) await openWhatWasExecuted(order, found, executionId);
-  if (executionId) return 'CONFIRMED';
+  if (executionId) {
+    await (isHeld ? openWhatWasExecuted(order, found, executionId) : announceRestingEntry(walletId, executionId));
+    return 'CONFIRMED';
+  }
 
   if (quantity === null) await cancelMovedEntry(client, order);
   else if (order.status === MOVED_ENTRY_IN_DOUBT && WORKING_STATUSES.has(status)) {

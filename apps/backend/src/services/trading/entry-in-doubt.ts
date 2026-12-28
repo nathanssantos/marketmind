@@ -5,6 +5,8 @@ import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet }
 import { generateEntityId } from '../../utils/id';
 import { logger, serializeError } from '../logger';
 import { isConditionalOrderType } from '../order-sync-matching';
+import { readPendingEntry } from '../user-stream/entry-order-rows';
+import { getWebSocketService } from '../websocket';
 import { isFuturesClientOrderIdIssuedByTheApp, SubmitOutcomeUnreadError } from './submit-outcome-recovery';
 
 export const NEW_ENTRY_IN_DOUBT = 'UNCONFIRMED';
@@ -160,7 +162,25 @@ export interface ConfirmedEntry {
   executionId: string | null;
 }
 
-export const giveOrderToEntryInDoubt = (order: Order, confirmed: ConfirmedOrder): Promise<ConfirmedEntry> =>
+const announceOrderFound = async (walletId: string, orderId: string): Promise<void> => {
+  try {
+    const [found] = await db.select().from(orders).where(and(eq(orders.walletId, walletId), eq(orders.orderId, orderId))).limit(1);
+    if (found) getWebSocketService()?.emitOrderCreated(walletId, found);
+  } catch (error) {
+    logger.warn({ walletId, orderId, error: serializeError(error) }, '[EntryInDoubt] Order found on the exchange not announced to the screen');
+  }
+};
+
+export const announceRestingEntry = async (walletId: string, executionId: string): Promise<void> => {
+  try {
+    const entry = await readPendingEntry(executionId);
+    if (entry) getWebSocketService()?.emitPositionUpdate(walletId, entry);
+  } catch (error) {
+    logger.warn({ walletId, executionId, error: serializeError(error) }, '[EntryInDoubt] Entry found on the exchange not announced to the screen');
+  }
+};
+
+const storeConfirmedEntry = (order: Order, confirmed: ConfirmedOrder): Promise<ConfirmedEntry> =>
   db.transaction(async (transaction) => {
     const [taken] = await transaction
       .delete(orders)
@@ -179,6 +199,12 @@ export const giveOrderToEntryInDoubt = (order: Order, confirmed: ConfirmedOrder)
     return { isTakenHere: true, executionId };
   });
 
+export const giveOrderToEntryInDoubt = async (order: Order, confirmed: ConfirmedOrder): Promise<ConfirmedEntry> => {
+  const entry = await storeConfirmedEntry(order, confirmed);
+  if (entry.isTakenHere) await announceOrderFound(order.walletId, confirmed.orderId);
+  return entry;
+};
+
 export const forgetEntryInDoubt = async ({ walletId, orderId }: Pick<Order, 'walletId' | 'orderId'>): Promise<boolean> => {
   const forgotten = await db
     .delete(orders)
@@ -187,12 +213,20 @@ export const forgetEntryInDoubt = async ({ walletId, orderId }: Pick<Order, 'wal
   return forgotten.length > 0;
 };
 
-export const takeReportOfEntryInDoubt = async ({ walletId, clientOrderId, orderId }: { walletId: string; clientOrderId: string; orderId: string }): Promise<void> => {
+interface OrderReport {
+  walletId: string;
+  clientOrderId: string;
+  orderId: string;
+  isStillResting: boolean;
+}
+
+export const takeReportOfEntryInDoubt = async ({ walletId, clientOrderId, orderId, isStillResting }: OrderReport): Promise<void> => {
   try {
     if (!isFuturesClientOrderIdIssuedByTheApp(clientOrderId)) return;
     const entry = await findEntryInDoubt(walletId, clientOrderId);
     if (!entry) return;
-    await giveOrderToEntryInDoubt(entry, { orderId, status: 'NEW', executedQty: '0', quantityToOpen: entry.origQty });
+    const { executionId } = await giveOrderToEntryInDoubt(entry, { orderId, status: 'NEW', executedQty: '0', quantityToOpen: entry.origQty });
+    if (executionId && isStillResting) await announceRestingEntry(walletId, executionId);
   } catch (error) {
     logger.error({ walletId, clientOrderId, orderId, error: serializeError(error) }, '[EntryInDoubt] Report of an entry in doubt not taken, left to the next check');
   }

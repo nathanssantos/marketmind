@@ -6,9 +6,30 @@ import { encryptApiKey } from '../../services/encryption';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
+import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
+
+interface Shown {
+  event: string;
+  status: unknown;
+  rowRead: Promise<unknown>;
+}
+
+const { shown, readRowOf } = vi.hoisted(() => ({ shown: [] as Shown[], readRowOf: { current: async (_event: string, _payload: unknown): Promise<unknown> => undefined } }));
+
+vi.mock('../../services/websocket', async (importOriginal) => {
+  const webSocketService = new Proxy({}, {
+    get: (_target, property) => {
+      if (typeof property !== 'string' || !property.startsWith('emit')) return undefined;
+      return (_walletId: string, payload: { status?: unknown }) => {
+        if (!['emitOrderCreated', 'emitPositionUpdate'].includes(property)) return;
+        shown.push({ event: property, status: payload.status, rowRead: readRowOf.current(property, payload) });
+      };
+    },
+  });
+  return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
+});
 
 vi.mock('../../services/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
@@ -60,6 +81,11 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
     });
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
 
+    readRowOf.current = async (event, payload) => {
+      const { id, orderId } = payload as { id: string; orderId: string };
+      if (event === 'emitOrderCreated') return (await readOrders()).find((order) => order.orderId === orderId)?.status;
+      return (await readTrades()).find((trade) => trade.id === id)?.status;
+    };
     isUnreadable = false;
     for (const lookup of ['getOrder', 'getAlgoOrder'] as const) {
       const read = fakeFuturesAccount.Client.prototype[lookup] as (...params: unknown[]) => Promise<unknown>;
@@ -110,6 +136,13 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
 
   const readTrades = (): Promise<TradeExecution[]> => getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
   const readOrders = () => getTestDatabase().select().from(orders).where(eq(orders.walletId, wallet.id));
+  const shownDuring = async (work: () => Promise<unknown>): Promise<Array<[event: string, status: unknown, rowStatus: unknown]>> => {
+    shown.length = 0;
+    await work();
+    return Promise.all(shown.map(async ({ event, status, rowRead }): Promise<[string, unknown, unknown]> => [event, status, await rowRead]));
+  };
+  const ORDER_SHOWN = ['emitOrderCreated', 'NEW', 'NEW'];
+  const RESTING_ENTRY_SHOWN = ['emitPositionUpdate', 'pending', 'pending'];
   const letTimePass = () => getTestDatabase().update(orders).set({ time: Date.now() - ABSENCE_IS_CERTAIN_AFTER_MS });
   const restingOrders = () => new fakeFuturesAccount.Client().getAllOpenOrders();
   const everyOrderOnTheExchange = async () => (await new fakeFuturesAccount.Client().getAllOrders()).length + fakeFuturesAccount.algoOrdersSubmitted();
@@ -231,7 +264,64 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
     expect(await readOrders()).toEqual([]);
   });
 
+  describe('on the screen', () => {
+    it.each(['LIMIT', 'STOP_MARKET'] as const)('a resting %s entry found by the check shows once, with its trade', async (type) => {
+      await enterInDoubt(type);
+
+      expect(await shownDuring(confirmNow)).toEqual([ORDER_SHOWN, RESTING_ENTRY_SHOWN]);
+      expect(await shownDuring(confirmNow)).toEqual([]);
+    });
+
+    it('a resting entry reported by the stream shows once, with its trade', async () => {
+      await enterInDoubt('LIMIT');
+      isUnreadable = false;
+      const orderId = fakeFuturesAccount.lastOrderId();
+      const report = fakeFuturesAccount.reportOf(orderId);
+      report.o.x = 'NEW';
+
+      expect(await shownDuring(async () => {
+        await handleOrderUpdate(stream, wallet.id, report);
+        await confirmEntriesInDoubt();
+      })).toEqual([ORDER_SHOWN, RESTING_ENTRY_SHOWN]);
+    });
+
+    it.each(['check', 'stream'] as const)('an executed entry found by the %s shows its order once and its trade only as open', async (finder) => {
+      await enterInDoubt();
+      isUnreadable = false;
+
+      const events = await shownDuring(() => finder === 'check'
+        ? confirmEntriesInDoubt()
+        : handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.reportOf(fakeFuturesAccount.lastOrderId())));
+
+      expect(events.filter(([event]) => event === 'emitOrderCreated')).toHaveLength(1);
+      const tradeStatuses = events.filter(([event]) => event === 'emitPositionUpdate').map(([, status]) => status);
+      expect(tradeStatuses).toContain('open');
+      expect(tradeStatuses).not.toContain('pending');
+    });
+
+    it('an entry that reduces an open trade shows only its order', async () => {
+      await enterInDoubt('LIMIT');
+      await createTestTradeExecution({ userId: wallet.userId, walletId: wallet.id, symbol: SYMBOL, side: 'SHORT', entryPrice: '50000', quantity: '0.02', marketType: 'FUTURES' });
+
+      expect(await shownDuring(confirmNow)).toEqual([ORDER_SHOWN]);
+      expect(await readOrders()).toMatchObject([{ reduceOnly: true }]);
+    });
+
+    it('an entry that never arrived leaves nothing', async () => {
+      await enterInDoubt('LIMIT', { arrives: false });
+      await letTimePass();
+
+      expect(await shownDuring(confirmNow)).toEqual([]);
+      expect(await caller.trading.getOrders({ walletId: wallet.id })).toEqual([]);
+    });
+  });
+
   describe('when a resting entry is moved', () => {
+    const cleanupOfTheSymbol = async (): Promise<void> => {
+      await getTestDatabase().delete(tradeExecutions);
+      await getTestDatabase().delete(orders);
+      fakeFuturesAccount.reset();
+    };
     const moveInDoubt = async ({ arrives }: { arrives: boolean }): Promise<TradeExecution> => {
       await routes['trading.createOrder']('LIMIT');
       const [entry] = await readTrades();
@@ -259,6 +349,16 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
       await confirmNow();
 
       expect(await readTrades()).toMatchObject([{ status: 'cancelled' }]);
+    });
+
+    it('shows the moved entry once when its new order is found, and its end once when that order never arrived', async () => {
+      await moveInDoubt({ arrives: true });
+      expect(await shownDuring(confirmNow)).toEqual([ORDER_SHOWN, RESTING_ENTRY_SHOWN]);
+
+      await cleanupOfTheSymbol();
+      await moveInDoubt({ arrives: false });
+      await letTimePass();
+      expect(await shownDuring(confirmNow)).toEqual([['emitPositionUpdate', 'cancelled', 'cancelled']]);
     });
 
     it.each(['closeTradeExecution', 'cancelTradeExecution'] as const)('%s does not drop the entry while its new order is in doubt', async (route) => {
