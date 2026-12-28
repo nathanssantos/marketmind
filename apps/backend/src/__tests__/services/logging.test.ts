@@ -47,6 +47,37 @@ describe('log secrets', () => {
     expect(fileLines[0]).toContain('a=1');
   });
 
+  it('never writes the values bound to a failed query, in any form', () => {
+    const { logger, fileLines, consoleLines } = createHarness();
+    const text = 'Failed query: select "id" from "sessions" where "id" = $1\nparams: LEAKsession,"LEAKquoted"';
+    const queryError = Object.assign(new Error(text), { query: 'select', params: ['LEAKsession'] });
+    logger.error({ error: queryError }, 'as an object');
+    logger.error({ error: `connection refused | ${text}` }, 'as text');
+    logger.error({ outer: { cause: queryError } }, 'nested');
+    logger.error(text);
+    const written = [...fileLines, ...consoleLines].join('');
+    expect(written).not.toContain('LEAK');
+    expect(fileLines.map((line) => JSON.parse(line) as unknown)).toHaveLength(4);
+    expect(fileLines[0]).toContain('sessions');
+    expect(fileLines[0]).toContain('    at ');
+  });
+
+  it('removes a secret kept inside a JSON text', () => {
+    const { logger, fileLines } = createHarness();
+    logger.warn({ body: JSON.stringify({ listenKey: 'LEAKa', symbol: 'BTCUSDT' }) }, 'raw body');
+    expect(fileLines[0]).not.toContain('LEAK');
+    expect(fileLines[0]).toContain('BTCUSDT');
+  });
+
+  it('keeps the method, address and status of a request', () => {
+    class IncomingRequest { method = 'POST'; url = '/trpc/x?token=LEAKt'; }
+    class Reply { statusCode = 500; }
+    expect(sanitizeLogFields({ req: new IncomingRequest(), res: new Reply() })).toEqual({
+      req: { method: 'POST', url: '/trpc/x?token=[redacted]' },
+      res: { statusCode: 500 },
+    });
+  });
+
   it('keeps ordinary fields whose names only resemble a secret', () => {
     const fields = { tokens: 12, keyLevel: 'support', orderId: '4000001', symbol: 'BTCUSDT' };
     expect(sanitizeLogFields(fields)).toEqual(fields);
@@ -95,6 +126,26 @@ describe('what goes to the file and to the console', () => {
   });
 });
 
+describe('fields that share a name with the log itself', () => {
+  it('keeps the log level, the text and never throws', () => {
+    const { logger, fileLines, consoleLines } = createHarness();
+    logger.info({ level: 62000, msg: 5, time: 'x' }, 'Placed protection');
+    expect(JSON.parse(fileLines[0]!)).toMatchObject({ level: 'info', msg: 'Placed protection', field_level: 62000 });
+    expect(consoleLines[0]).toContain('INFO  Placed protection field_level=62000');
+  });
+
+  it('does not let a failing console reach the caller', () => {
+    const lines: string[] = [];
+    const destination = createLogDestination({
+      file: { write: (line) => void lines.push(line) },
+      console: { print: () => { throw new Error('closed'); } },
+      consoleLevel: 'info',
+    });
+    expect(() => destination.write('{"level":"info","time":1,"msg":"x"}\n')).not.toThrow();
+    expect(lines).toHaveLength(1);
+  });
+});
+
 describe('database errors on the console', () => {
   it('names the operation and leaves the query to the file', () => {
     const { logger, fileLines, consoleLines } = createHarness();
@@ -138,6 +189,31 @@ describe('repeated messages on the console', () => {
     logger.error({ orderId: '3', error: 'Margin is insufficient' }, 'Order refused');
     logger.error({ orderId: '3', error: 'Price out of range' }, 'Order refused');
     expect(consoleLines).toHaveLength(6);
+  });
+
+  it('tells apart two events that differ only by leg, reason, inner symbol or interval', () => {
+    const { logger, consoleLines } = createHarness();
+    const same = { executionId: 'e1', error: 'refused' };
+    logger.error({ ...same, leg: 'STOP_LOSS' }, 'Protection failed');
+    logger.error({ ...same, leg: 'TAKE_PROFIT' }, 'Protection failed');
+    logger.warn({ reason: 'A' }, 'Exit refused');
+    logger.warn({ reason: 'B' }, 'Exit refused');
+    logger.error({ gap: { symbol: 'BTCUSDT' } }, 'Gap failed');
+    logger.error({ gap: { symbol: 'ETHUSDT' } }, 'Gap failed');
+    logger.warn('BTCUSDT@5m stale');
+    logger.warn('BTCUSDT@1h stale');
+    expect(consoleLines).toHaveLength(8);
+    expect(consoleLines[5]).toContain('gap.symbol=ETHUSDT');
+  });
+
+  it('counts a retry of the same event even when its attempt and price change', () => {
+    const { logger, consoleLog, consoleLines, advance } = createHarness();
+    logger.warn({ symbol: 'BTCUSDT', attempt: 1, currentPrice: 10 }, 'Retrying');
+    logger.warn({ symbol: 'BTCUSDT', attempt: 2, currentPrice: 11 }, 'Retrying');
+    advance(61_000);
+    consoleLog.flushFinished();
+    expect(consoleLines).toHaveLength(2);
+    expect(consoleLines[1]).toContain('symbol=BTCUSDT');
   });
 });
 

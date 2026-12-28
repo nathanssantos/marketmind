@@ -7,13 +7,23 @@ const SECRET_KEY =
 
 const SECRET_IN_TEXT = /\b(signature|listenKey|api_?key|api_?secret|token|password)=[^&\s"'\\]+/gi;
 const SECRET_HEADER_IN_TEXT = /(x-mbx-apikey\\?["']?\s*[:=]\s*\\?["']?)[A-Za-z0-9]+/gi;
+const SECRET_IN_JSON_TEXT =
+  /("(?:signature|listenKey|api_?key|api_?secret|token|password|sessionId|x-mbx-apikey)\\*"\s*:\s*\\*")[^"\\]+/gi;
+const QUERY_VALUES_IN_TEXT = /(Failed query:[\s\S]*?\bparams: )[\s\S]*?(?=\n\s+at |$)/g;
+const QUERY_VALUES_IN_LINE = /(Failed query:(?:\\.|[^"\\])*?params: )(?:\\.|[^"\\])*?(?=\\n\s+at |")/g;
+const RESERVED_KEYS = new Set(['level', 'time', 'msg', 'pid', 'hostname']);
 const LISTEN_KEY_IN_STREAM_URL = /(\/(?:ws|stream)\/)[A-Za-z0-9]{40,}/g;
 
 export const redactText = (text: string): string =>
   text
     .replace(SECRET_IN_TEXT, `$1=${REDACTED}`)
     .replace(SECRET_HEADER_IN_TEXT, `$1${REDACTED}`)
+    .replace(SECRET_IN_JSON_TEXT, `$1${REDACTED}`)
     .replace(LISTEN_KEY_IN_STREAM_URL, `$1${REDACTED}`);
+
+export const redactLine = (line: string): string => redactText(line).replace(QUERY_VALUES_IN_LINE, `$1${REDACTED}`);
+
+const cleanText = (text: string): string => shorten(redactText(text).replace(QUERY_VALUES_IN_TEXT, `$1${REDACTED}`));
 
 const shorten = (text: string): string =>
   text.length <= MAX_STRING_LENGTH
@@ -28,20 +38,31 @@ const isPlainObject = (value: object): boolean => {
 const hasToJson = (value: object): value is { toJSON: () => unknown } =>
   typeof (value as { toJSON?: unknown }).toJSON === 'function';
 
+const isSecret = (owner: object, key: string, item: unknown): boolean => {
+  if (item === null || item === undefined) return false;
+  return SECRET_KEY.test(key) || (key === 'params' && 'query' in owner);
+};
+
 const sanitizeEntries = (value: object, ancestors: object[]): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(value).map(([key, item]) => [
       key,
-      SECRET_KEY.test(key) && item !== null && item !== undefined ? REDACTED : sanitizeValue(item, ancestors),
+      isSecret(value, key, item) ? REDACTED : sanitizeValue(item, ancestors),
     ]),
   );
 
+const describeHttpMessage = (value: object): Record<string, unknown> | null => {
+  const { method, url, statusCode } = value as { method?: unknown; url?: unknown; statusCode?: unknown };
+  if (typeof method === 'string' && typeof url === 'string') return { method, url: cleanText(url) };
+  return typeof statusCode === 'number' ? { statusCode } : null;
+};
+
 const sanitizeError = (error: Error, ancestors: object[]): Record<string, unknown> => ({
   type: error.name,
-  message: shorten(redactText(error.message)),
-  stack: error.stack ? shorten(redactText(error.stack)) : undefined,
+  message: cleanText(error.message),
+  stack: error.stack ? cleanText(error.stack) : undefined,
   ...(error.cause === undefined ? {} : { cause: sanitizeValue(error.cause, ancestors) }),
-  ...sanitizeEntries({ ...error, message: error.message }, ancestors),
+  ...sanitizeEntries({ ...error }, ancestors),
 });
 
 const sanitizeObject = (value: object, parents: object[]): unknown => {
@@ -59,11 +80,13 @@ const sanitizeObject = (value: object, parents: object[]): unknown => {
   if (value instanceof Set) return sanitizeValue([...value], ancestors);
   if (isPlainObject(value)) return sanitizeEntries(value, ancestors);
   if (hasToJson(value)) return sanitizeValue(value.toJSON(), ancestors);
+  const httpMessage = describeHttpMessage(value);
+  if (httpMessage) return httpMessage;
   return `[${value.constructor?.name ?? 'Object'}]`;
 };
 
 const sanitizeValue = (value: unknown, parents: object[]): unknown => {
-  if (typeof value === 'string') return shorten(redactText(value));
+  if (typeof value === 'string') return cleanText(value);
   if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'function') return '[Function]';
   if (typeof value !== 'object' || value === null) return value;
@@ -72,7 +95,10 @@ const sanitizeValue = (value: unknown, parents: object[]): unknown => {
 
 export const sanitizeLogFields = (fields: Record<string, unknown>): Record<string, unknown> => {
   try {
-    return sanitizeEntries(fields, []);
+    const safeFields = sanitizeEntries(fields, []);
+    return Object.fromEntries(
+      Object.entries(safeFields).map(([key, value]) => [RESERVED_KEYS.has(key) ? `field_${key}` : key, value]),
+    );
   } catch {
     return { logError: 'Log fields could not be read' };
   }

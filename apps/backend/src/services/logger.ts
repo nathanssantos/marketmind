@@ -7,7 +7,9 @@ import { sanitizeLogFields } from './logging/sanitize';
 
 const isProduction = process.env['NODE_ENV'] === 'production';
 const isTest = process.env['NODE_ENV'] === 'test' || process.env['VITEST'] === 'true';
-const logLevel = process.env['LOG_LEVEL'] ?? 'info';
+const requestedLevel = process.env['LOG_LEVEL']?.trim().toLowerCase() ?? 'info';
+const logLevel = requestedLevel === 'silent' || requestedLevel in pino.levels.values ? requestedLevel : 'info';
+const asIs = (value: unknown): unknown => value;
 
 const MAX_ERROR_LENGTH = 500;
 
@@ -74,7 +76,8 @@ const createLogger = (): pino.Logger => {
 
   return pino(
     {
-      level: LOG_FILE.LEVEL,
+      level: logLevel === 'trace' ? logLevel : LOG_FILE.LEVEL,
+      serializers: { err: asIs, req: asIs, res: asIs },
       formatters: {
         level: (label) => ({ level: label }),
         log: sanitizeLogFields,

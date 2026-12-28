@@ -1,9 +1,7 @@
 import { Resend } from 'resend';
 import { env } from '../env';
-import { createLogger } from '@marketmind/logger';
 import { AUTH_EXPIRY } from './auth';
-
-const logger = createLogger('email-service');
+import { logger } from './logger';
 
 const resend = env.RESEND_API_KEY ? new Resend(env.RESEND_API_KEY) : null;
 
@@ -32,8 +30,7 @@ const msToHumanReadable = (ms: number): string => {
 
 const sendEmail = async (to: string, subject: string, html: string) => {
   if (!resend) {
-    logger.info(`[DEV] Email to=${to} subject="${subject}"`);
-    logger.info(html);
+    console.log(`[DEV] Email to=${to} subject="${subject}"\n${html}`);
     return;
   }
 
@@ -64,7 +61,7 @@ export const sendPasswordResetEmail = async (email: string, token: string) => {
   const resetUrl = `${env.APP_URL}/reset-password/${token}`;
   const expiry = msToHumanReadable(AUTH_EXPIRY.PASSWORD_RESET_TOKEN);
 
-  logger.info('Password reset requested', { email, resetUrl });
+  logger.info('[Email] Password reset requested');
 
   await sendEmail(
     email,
@@ -82,7 +79,7 @@ export const sendVerificationEmail = async (email: string, token: string) => {
   const verifyUrl = `${env.APP_URL}/verify-email/${token}`;
   const expiry = msToHumanReadable(AUTH_EXPIRY.EMAIL_VERIFICATION_TOKEN);
 
-  logger.info('Email verification requested', { email, verifyUrl });
+  logger.info('[Email] Email verification requested');
 
   await sendEmail(
     email,
@@ -99,7 +96,7 @@ export const sendVerificationEmail = async (email: string, token: string) => {
 export const sendTwoFactorCode = async (email: string, code: string) => {
   const expiry = msToHumanReadable(AUTH_EXPIRY.TWO_FACTOR_CODE);
 
-  logger.info('2FA code sent', { email });
+  logger.info('[Email] 2FA code sent');
 
   await sendEmail(
     email,

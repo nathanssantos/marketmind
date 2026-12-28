@@ -1,7 +1,5 @@
-import { createLogger } from '@marketmind/logger';
 import { cleanupExpiredTokensAndSessions } from './auth';
-
-const logger = createLogger('cleanup-service');
+import { logger } from './logger';
 
 const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -12,7 +10,7 @@ export const startCleanupScheduler = () => {
         await cleanupExpiredTokensAndSessions();
         logger.debug('Expired tokens and sessions cleaned up');
       } catch (err) {
-        logger.error('Failed to cleanup expired tokens', { err: String(err) });
+        logger.error({ err }, 'Failed to cleanup expired tokens');
       }
     })();
   }, CLEANUP_INTERVAL_MS);

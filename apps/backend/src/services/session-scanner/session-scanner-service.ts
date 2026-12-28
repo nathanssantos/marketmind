@@ -1,12 +1,10 @@
-import { createLogger } from '@marketmind/logger';
-
-const logger = createLogger('session-scanner');
 import type { ScreenerConfig, ScreenerResponse, TimeInterval } from '@marketmind/types';
 import { getActiveSessions, type SessionDefinition, type SessionStatus } from './session-registry';
 import { getScreenerService } from '../screener/screener-service';
 import { getPresetById } from '../screener/presets';
 import type { WebSocketService } from '../websocket';
 import { SESSION_SCANNER } from '../../constants';
+import { logger } from '../logger';
 
 interface CachedResult {
   sessionId: string;
