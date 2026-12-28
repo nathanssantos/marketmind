@@ -31,6 +31,7 @@ interface OrdersOfClose {
 
 interface ClosedPositionOrders extends OrdersOfSymbol, OrdersOfClose {
   isCloseConfirmed: boolean;
+  quickAttempts?: number;
 }
 
 const legOf = ({ type, reduceOnly, closePosition }: Pick<FuturesOrder | FuturesAlgoOrder, 'type' | 'reduceOnly' | 'closePosition'>): ProtectionLeg | null => {
@@ -148,18 +149,22 @@ const reasonOrderStays = async (closed: ClosedPositionOrders, order: OrderToCanc
 };
 
 export const cancelOrdersAfterClose = async (closed: ClosedPositionOrders): Promise<void> => {
-  const { apiClient, walletId, orders, isCloseConfirmed } = closed;
+  const { apiClient, walletId, orders, isCloseConfirmed, quickAttempts } = closed;
   const mayStillNeedProtection = !isCloseConfirmed && await isRestOfTheCloseHeld(closed).catch(() => true);
   await Promise.all(orders.map(async (order) => {
     const isShared = await protectsAnotherEntry(closed, order).catch(() => null);
     if (isShared) return;
     const waitsForTheRetry = isShared === null || (mayStillNeedProtection && order.leg !== null);
-    if (!waitsForTheRetry && await cancelExchangeOrder(apiClient, { symbol: order.symbol, orderId: order.orderId, isAlgo: order.isAlgo })) return;
+    if (!waitsForTheRetry && await cancelExchangeOrder(apiClient, { symbol: order.symbol, orderId: order.orderId, isAlgo: order.isAlgo }, quickAttempts)) return;
     followUpOrderLeftAfterClose({ ...order, walletId, cancel: () => reasonOrderStays(closed, order) });
   }));
 };
 
-export const cancelStoredProtectionOrders = (apiClient: USDMClient, execution: typeof tradeExecutions.$inferSelect): Promise<void> => {
+export const cancelStoredProtectionOrders = (
+  apiClient: USDMClient,
+  execution: typeof tradeExecutions.$inferSelect,
+  { quickAttempts }: Pick<ClosedPositionOrders, 'quickAttempts'> = {},
+): Promise<void> => {
   const { id, walletId, symbol } = execution;
-  return cancelOrdersAfterClose({ apiClient, walletId, symbol, orders: storedProtectionOrdersOf(execution), closedEntryIds: [id], isCloseConfirmed: true });
+  return cancelOrdersAfterClose({ apiClient, walletId, symbol, orders: storedProtectionOrdersOf(execution), closedEntryIds: [id], isCloseConfirmed: true, quickAttempts });
 };

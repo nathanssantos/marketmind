@@ -99,6 +99,13 @@ vi.mock('../../exchange', async () => {
   };
 });
 
+vi.mock('../../services/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+  createBinanceFuturesClient: () => ({
+    cancelAlgoOrder: ({ algoId }: { algoId: number }) => fakeExchange.futures.cancelAlgoOrder(String(algoId)),
+  }),
+}));
+
 vi.mock('../../services/min-notional-filter', async () => {
   const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>(
     '../../services/min-notional-filter',
@@ -109,8 +116,8 @@ vi.mock('../../services/min-notional-filter', async () => {
   };
 });
 
-const STOP_LOSS_ALGO_ID = 'sl-algo-1';
-const TAKE_PROFIT_ALGO_ID = 'tp-algo-1';
+const STOP_LOSS_ALGO_ID = '7101';
+const TAKE_PROFIT_ALGO_ID = '7102';
 const ORDER_ID_COLUMN_LENGTH = 40;
 const ORDER_ID_TOO_LONG_TO_STORE = '9'.repeat(ORDER_ID_COLUMN_LENGTH + 1);
 const SPOT_STOP_LOSS_ORDER_ID = 'spot-sl-1';
@@ -237,7 +244,7 @@ describe('manual close of a live position', () => {
     ).rejects.toThrow(TRPCError);
 
     expect(fakeExchange.state.futuresCloseQuantities).toEqual(['0.01']);
-    expect([...fakeExchange.state.liveFuturesAlgoOrders]).toEqual([]);
+    await vi.waitFor(() => expect([...fakeExchange.state.liveFuturesAlgoOrders]).toEqual([]));
   });
 
   it('cancels the spot stop loss and take profit before the market sell, because open orders lock the balance', async () => {

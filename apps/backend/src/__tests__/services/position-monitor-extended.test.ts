@@ -129,6 +129,10 @@ vi.mock('../../services/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../../services/user-stream/orders-after-close', () => ({
+  cancelStoredProtectionOrders: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../services/auto-trading-scheduler', () => ({
   autoTradingScheduler: {
     isWalletPaused: vi.fn().mockReturnValue(false),
@@ -147,7 +151,9 @@ import { priceCache } from '../../services/price-cache';
 import { getWebSocketService } from '../../services/websocket';
 import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { encryptApiKey } from '../../services/encryption';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { binancePriceStreamService } from '../../services/binance-price-stream';
 
@@ -988,7 +994,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
     it('should cancel protection orders for live wallet after exit', async () => {
       const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret') });
 
       const execution = await createTestExecution({
         userId: user.id,
@@ -998,19 +1004,18 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
       await service.executeExit(execution!, 52000, 'TAKE_PROFIT');
 
-      expect(cancelAllProtectionOrders).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'BTCUSDT',
-          stopLossAlgoId: '111',
-        })
+      expect(cancelStoredProtectionOrders).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ symbol: 'BTCUSDT', stopLossAlgoId: '111' }),
+        { quickAttempts: 1 },
       );
     });
 
     it('should handle cancel protection orders failure gracefully', async () => {
-      vi.mocked(cancelAllProtectionOrders).mockRejectedValueOnce(new Error('Cancel failed'));
+      vi.mocked(cancelStoredProtectionOrders).mockRejectedValueOnce(new Error('Cancel failed'));
 
       const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret') });
 
       const execution = await createTestExecution({
         userId: user.id,
@@ -1038,6 +1043,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
       expect(cancelAllProtectionOrders).not.toHaveBeenCalled();
+      expect(cancelStoredProtectionOrders).not.toHaveBeenCalled();
     });
 
     it('should handle SHORT position exit with correct PnL sign', async () => {

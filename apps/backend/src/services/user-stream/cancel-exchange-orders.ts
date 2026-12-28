@@ -28,13 +28,13 @@ const sendCancel = (apiClient: USDMClient, order: ExchangeOrderRef): Promise<voi
     ? cancelFuturesAlgoOrder(apiClient, order.orderId)
     : cancelFuturesOrder(apiClient, order.symbol, order.orderId);
 
-export const cancelExchangeOrder = async (apiClient: USDMClient, order: ExchangeOrderRef): Promise<boolean> => {
-  for (let attempt = 1; attempt <= CANCEL_ATTEMPTS; attempt++) {
+export const cancelExchangeOrder = async (apiClient: USDMClient, order: ExchangeOrderRef, attempts = CANCEL_ATTEMPTS): Promise<boolean> => {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       await sendCancel(apiClient, order);
       return true;
     } catch (error) {
-      if (attempt === CANCEL_ATTEMPTS) {
+      if (attempt === attempts) {
         logger.error(
           { error: serializeError(error), ...order },
           '[FuturesUserStream] ! CRITICAL: Failed to cancel an order after retries - manual check recommended'
@@ -42,7 +42,7 @@ export const cancelExchangeOrder = async (apiClient: USDMClient, order: Exchange
         return false;
       }
       logger.warn(
-        { error: serializeError(error), ...order, attempt, maxAttempts: CANCEL_ATTEMPTS },
+        { error: serializeError(error), ...order, attempt, maxAttempts: attempts },
         '[FuturesUserStream] Retry cancelling an order'
       );
       await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS * attempt));
