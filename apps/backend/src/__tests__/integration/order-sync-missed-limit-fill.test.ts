@@ -533,6 +533,9 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
     ])('gets an independent stop for the missing part only when the order $order and the stream $stream', async ({ finalStatus, executed, missingPart, connected }) => {
       const wallet = await createLiveFuturesWallet();
       await letTheStreamOpenTheFirstPart(wallet);
+      for (const stop of algoOrderBook.openAlgoOrders('STOP_MARKET')) {
+        await createTestOrder({ userId: wallet.userId, walletId: wallet.id, orderId: stop.algoId, symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', price: stop.triggerPrice, origQty: stop.quantity, executedQty: '0', status: 'NEW' });
+      }
       await getTestDatabase().update(tradeExecutions).set({ stopLoss: null, stopLossAlgoId: null }).where(eq(tradeExecutions.walletId, wallet.id));
       await getTestDatabase()
         .update(orders)

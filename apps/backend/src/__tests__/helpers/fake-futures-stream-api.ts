@@ -303,7 +303,7 @@ export const createFakeFuturesStreamApi = ({ exchange, symbol, entryPrice, lever
       ];
     },
     getFuturesSymbolConfig: async () => [{ symbol, marginType: 'CROSSED', leverage }],
-    getAccountInformationV3: async () => ({ positions: [] }),
+    getAccountInformationV3: async () => ({ positions: [], assets: [] }),
   } as unknown as USDMClient;
 
   return {
