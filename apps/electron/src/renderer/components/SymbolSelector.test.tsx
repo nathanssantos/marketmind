@@ -144,6 +144,17 @@ describe('SymbolSelector', () => {
     vi.mocked(useBackendKlines).mockReturnValue(backend);
   });
 
+  it('keeps the search field focused when the list opens with the market buttons above it', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} showMarketTypeToggle />);
+
+    await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
+    await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }));
+
+    expect(screen.getByPlaceholderText('symbolSelector.searchPlaceholder')).toHaveFocus();
+    focus.mockRestore();
+  });
+
   it('should render symbol selector button', () => {
     renderWithChakra(
       <SymbolSelector

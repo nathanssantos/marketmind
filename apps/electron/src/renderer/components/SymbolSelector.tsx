@@ -386,6 +386,7 @@ export function SymbolSelector({
             borderColor="border"
             _focus={{ borderColor: 'accent.solid' }}
             autoFocus
+            data-autofocus
             px={3}
           />
         </Box>

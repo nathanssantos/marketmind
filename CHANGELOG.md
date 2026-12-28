@@ -131,6 +131,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Screens
 
+- **The symbol list opens ready to search** — the cursor goes to the search field. Before, it went to the Spot button and what you typed was lost.
 - **Deleting a wallet** asks first. A live wallet that still trades cannot be deleted, unless Binance refuses its API key: then a second confirmation explains what stays open there.
 - **Adding a futures wallet** checks that the account can trade, uses one-way mode and single-asset margin, and, on live, that the key allows futures.
 - **Binance's own reason** is shown instead of "Unknown error". Sync notices name the step that failed.
