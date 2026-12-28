@@ -402,10 +402,22 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
         { queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders) },
         emptyArray,
       );
+      return { hiddenIds: idsToBlock, hiddenLists: [...openOrdersCaches, ...algoCaches] };
     },
-    onSuccess: () => {
+    onSettled: (answer, _error, _request, hidden) => {
+      const everyHiddenId = [...(hidden?.hiddenIds ?? [])];
+      const cancelledIds = new Set<string>(answer && ('cancelledOrderIds' in answer ? answer.cancelledOrderIds : everyHiddenId));
+      const isStillOpen = (row: { algoId?: string | number; orderId?: string | number }): boolean =>
+        !cancelledIds.has(String(row.algoId ?? row.orderId));
+      for (const [queryKey, rows] of hidden?.hiddenLists ?? []) {
+        if (Array.isArray(rows)) queryClient.setQueryData(queryKey, rows.filter(isStillOpen));
+      }
+      for (const orderId of everyHiddenId) if (!cancelledIds.has(orderId)) unblockOrderId(orderId);
       void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.trading.getOrders.invalidate();
+      void utils.trading.getTradeExecutions.invalidate();
+      void utils.autoTrading.getActiveExecutions.invalidate();
     },
   });
 

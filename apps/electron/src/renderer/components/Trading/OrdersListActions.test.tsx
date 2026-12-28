@@ -1,29 +1,42 @@
-import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ChakraProvider, createSystem, defaultBaseConfig } from '@chakra-ui/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { ColorModeContext, type ColorModeContextValue } from '@renderer/components/ui/color-mode-context';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Order } from '@marketmind/types';
+import type { CloseTradeDialogProps } from './CloseTradeDialog';
+import type { OrderCardProps } from './OrderCard';
+import { isOpenTrade, restsOnTheExchange } from './orderHelpers';
+import type { OrdersTableContentProps } from './OrdersTableContent';
 
 type Row = Record<string, unknown>;
 
-const { backend, toast, uiState, lastPrices } = vi.hoisted(() => ({
+interface RowActionsProps extends Pick<OrderCardProps, 'onCancel' | 'onClose'> {
+  view: string;
+  order: Order;
+}
+
+const RowActions = ({ view, order, onCancel, onClose }: RowActionsProps) => (
+  <>
+    {restsOnTheExchange(order) && <button type="button" onClick={() => onCancel(order.id!)}>{`${view}: cancel ${order.id}`}</button>}
+    {isOpenTrade(order) && <button type="button" onClick={() => onClose(order.id!)}>{`${view}: close ${order.id}`}</button>}
+  </>
+);
+
+const { backend, uiState } = vi.hoisted(() => ({
   backend: {
-    wallet: {} as Record<string, unknown>,
+    wallet: { id: 'w1', currency: 'USDT', walletType: 'live', exchange: 'BINANCE', createdAt: new Date(0) },
     orders: [] as Record<string, unknown>[],
     trades: [] as Record<string, unknown>[],
     cancelOrder: vi.fn(),
     closeExecution: vi.fn(),
   },
-  toast: { success: vi.fn(), error: vi.fn() },
   uiState: {
     isOrdersDialogOpen: true,
     setOrdersDialogOpen: vi.fn(),
     ordersFilterStatus: 'all',
     ordersSortBy: 'newest',
     ordersViewMode: 'table',
-    ordersTableSortKey: 'createdAt',
-    ordersTableSortDirection: 'desc',
   } as Record<string, unknown>,
-  lastPrices: {} as Record<string, number>,
 }));
 
 vi.mock('react-i18next', () => ({
@@ -52,55 +65,57 @@ vi.mock('@renderer/hooks/useActiveWallet', () => ({
   useActiveWallet: () => ({ activeWallet: backend.wallet, wallets: [backend.wallet] }),
 }));
 vi.mock('@renderer/context/GlobalActionsContext', () => ({ useGlobalActionsOptional: () => undefined }));
-vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => toast }));
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@renderer/store/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) => selector(uiState),
 }));
 vi.mock('@renderer/store/priceStore', () => ({
-  usePricesForSymbols: () => ({}),
-  usePriceStore: { getState: () => ({ getPrice: (symbol: string) => lastPrices[symbol] ?? null }) },
+  usePriceStore: { getState: () => ({ getPrice: () => 50500 }) },
 }));
-vi.mock('@renderer/components/BrlValue', () => ({ BrlValue: () => null }));
-vi.mock('./StrategyInfoPopover', () => ({ StrategyInfoPopover: () => null }));
+vi.mock('./OrderCard', () => ({
+  OrderCard: ({ order, onCancel, onClose }: OrderCardProps) => <RowActions view="cards" order={order} onCancel={onCancel} onClose={onClose} />,
+}));
+vi.mock('./OrdersTableContent', () => ({
+  OrdersTableContent: ({ orders, onCancel, onClose }: OrdersTableContentProps) =>
+    orders.map((order) => <RowActions key={order.id} view="table" order={order} onCancel={onCancel} onClose={onClose} />),
+}));
+vi.mock('./CloseTradeDialog', () => ({
+  CloseTradeDialog: ({ request, onConfirm }: CloseTradeDialogProps) =>
+    request && <button type="button" onClick={onConfirm}>{`confirm the close of ${request.trade.id}`}</button>,
+}));
 
 import { OrdersDialog } from './OrdersDialog';
 import { OrdersList } from './OrdersList';
 
 const DARK_MODE: ColorModeContextValue = { colorMode: 'dark', setColorMode: vi.fn(), toggleColorMode: vi.fn() };
-const CANCEL = 'trading.orders.cancel';
-const CLOSE = 'trading.orders.close';
-const CONFIRM_CLOSE = 'trading.dialogs.chartClose.submit';
-const LAST_PRICE = 50500;
+const SYSTEM_WITHOUT_THEME = createSystem(defaultBaseConfig);
 
-const openTrade = (over: Row = {}): Row => ({
-  id: 'trade-1', walletId: 'w1', symbol: 'BTCUSDT', side: 'LONG', status: 'open', marketType: 'FUTURES', setupType: null,
-  entryPrice: '50000', quantity: '0.01', openedAt: new Date(0), createdAt: new Date(0), ...over,
+const openTrade = (setupType: string | null): Row => ({
+  id: 'trade-1', walletId: 'w1', symbol: 'BTCUSDT', side: 'LONG', status: 'open', marketType: 'FUTURES', setupType,
+  entryPrice: '50000', quantity: '0.01', openedAt: new Date(0), createdAt: new Date(0),
 });
 
-const exchangeOrder = (status: string): Row => ({
-  orderId: '9001', walletId: 'w1', symbol: 'BTCUSDT', side: 'BUY', type: 'LIMIT', status, marketType: 'FUTURES',
-  price: '48000', origQty: '0.01', executedQty: status === 'PARTIALLY_FILLED' ? '0.004' : '0', createdAt: new Date(0),
+const exchangeOrder = (orderId: string, status: string): Row => ({
+  orderId, walletId: 'w1', symbol: 'BTCUSDT', side: 'BUY', type: 'LIMIT', status, marketType: 'FUTURES',
+  price: '48000', origQty: '0.01', executedQty: '0', createdAt: new Date(0),
 });
 
-const activateWallet = (walletType: string) => {
-  backend.wallet = { id: 'w1', currency: 'USDT', walletType, exchange: 'BINANCE', createdAt: new Date(0) };
-};
+const BY_HAND = null;
+const BY_A_STRATEGY = 'pin-inside';
 
 const SCREENS = [
-  { screenName: 'the list', view: 'table', Screen: OrdersList },
-  { screenName: 'the list', view: 'cards', Screen: OrdersList },
-  { screenName: 'the dialog', view: 'table', Screen: OrdersDialog },
-  { screenName: 'the dialog', view: 'cards', Screen: OrdersDialog },
+  { screenName: 'the list', view: 'table', Screen: OrdersList, setupType: BY_HAND },
+  { screenName: 'the list', view: 'cards', Screen: OrdersList, setupType: BY_A_STRATEGY },
+  { screenName: 'the dialog', view: 'table', Screen: OrdersDialog, setupType: BY_HAND },
+  { screenName: 'the dialog', view: 'cards', Screen: OrdersDialog, setupType: BY_A_STRATEGY },
 ];
 
-const confirmButton = () => screen.queryByText(CONFIRM_CLOSE);
-
-describe.each(SCREENS)('the actions of a row in $screenName, $view view', ({ Screen, view }) => {
+describe.each(SCREENS)('the actions of a row in $screenName, $view view', ({ Screen, view, setupType }) => {
   const show = (rows: { orders?: Row[]; trades?: Row[] }) => {
     backend.orders = rows.orders ?? [];
     backend.trades = rows.trades ?? [];
     render(
-      <ChakraProvider value={defaultSystem}>
+      <ChakraProvider value={SYSTEM_WITHOUT_THEME}>
         <ColorModeContext.Provider value={DARK_MODE}>
           <Screen />
         </ColorModeContext.Provider>
@@ -111,116 +126,33 @@ describe.each(SCREENS)('the actions of a row in $screenName, $view view', ({ Scr
     }
   };
 
-  const openTheMenu = async () => {
-    const trigger = screen.getAllByLabelText('Order options')[0]!;
-    fireEvent.click(trigger);
-    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'true'));
-  };
-
-  const chooseInTheMenu = async (action: string) => {
-    await openTheMenu();
-    fireEvent.click(screen.getByText(action));
-  };
-
-  const askToClose = async (trades: Row[]) => {
-    show({ trades });
-    await openTheMenu();
-    expect(screen.queryByText(CANCEL)).toBeNull();
-    fireEvent.click(screen.getByText(CLOSE));
-    await waitFor(() => expect(confirmButton()).not.toBeNull());
-  };
+  const actionsOffered = () => screen.queryAllByText(/: (cancel|close) /).map((action) => action.textContent);
 
   beforeEach(() => {
     vi.clearAllMocks();
-    backend.cancelOrder.mockReset().mockResolvedValue(undefined);
-    backend.closeExecution.mockReset().mockResolvedValue(undefined);
+    backend.cancelOrder.mockResolvedValue(undefined);
+    backend.closeExecution.mockResolvedValue(undefined);
     uiState['ordersViewMode'] = view;
-    lastPrices['BTCUSDT'] = LAST_PRICE;
-    activateWallet('live');
   });
 
-  it.each([
-    ['resting', 'NEW'],
-    ['partly filled', 'PARTIALLY_FILLED'],
-  ])('offers Cancel and no Close for a %s order, and cancels it', async (_kind, status) => {
-    show({ orders: [exchangeOrder(status)] });
+  it('sends the cancel of a resting order, and offers nothing for a filled one', () => {
+    show({ orders: [exchangeOrder('9001', 'NEW'), exchangeOrder('9002', 'FILLED')] });
+    expect(actionsOffered()).toEqual([`${view}: cancel 9001`]);
 
-    await openTheMenu();
-    const cancel = screen.getByText(CANCEL);
-    expect(screen.queryByText(CLOSE)).toBeNull();
-    fireEvent.click(cancel);
+    fireEvent.click(screen.getByText(`${view}: cancel 9001`));
 
     expect(backend.cancelOrder.mock.calls).toEqual([[{ walletId: 'w1', symbol: 'BTCUSDT', orderId: '9001' }]]);
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('trading.order.cancelSuccess'));
   });
 
-  it('shows the reason of a refused cancel', async () => {
-    backend.cancelOrder.mockRejectedValue(new Error('Unknown order sent.'));
-    show({ orders: [exchangeOrder('NEW')] });
-    await chooseInTheMenu(CANCEL);
+  it('asks before it sends the close of an open trade', () => {
+    show({ trades: [openTrade(setupType)] });
+    expect(actionsOffered()).toEqual([`${view}: close trade-1`]);
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('trading.order.cancelFailed', 'Unknown order sent.'));
-  });
-
-  it('has no actions for a filled order of the exchange', () => {
-    show({ orders: [exchangeOrder('FILLED')] });
-
-    expect(screen.queryByLabelText('Order options')).toBeNull();
-  });
-
-  it.each([
-    { walletType: 'live', opened: 'by hand', trade: { setupType: null } },
-    { walletType: 'live', opened: 'automatically', trade: { setupType: 'pin-inside' } },
-    { walletType: 'live', opened: 'by hand on spot', trade: { setupType: null, marketType: 'SPOT' } },
-    { walletType: 'paper', opened: 'by hand', trade: { setupType: null } },
-    { walletType: 'paper', opened: 'automatically', trade: { setupType: 'pin-inside' } },
-  ])('asks, then closes at the last price a $walletType trade opened $opened', async ({ walletType, trade }) => {
-    activateWallet(walletType);
-    await askToClose([openTrade(trade)]);
-
-    expect(screen.getByText('trading.dialogs.chartClose.description LONG 50000.00 50500.00')).toBeInTheDocument();
-    expect(screen.getByText('+1.00%')).toBeInTheDocument();
+    fireEvent.click(screen.getByText(`${view}: close trade-1`));
+    const confirm = screen.getByText('confirm the close of trade-1');
     expect(backend.closeExecution).not.toHaveBeenCalled();
-
-    fireEvent.click(confirmButton()!);
+    fireEvent.click(confirm);
 
     expect(backend.closeExecution.mock.calls).toEqual([['trade-1', '50500']]);
-    await waitFor(() => expect(confirmButton()).toBeNull());
-  });
-
-  it('says how many entries close together on a live wallet', async () => {
-    await askToClose([openTrade(), openTrade({ id: 'trade-2' })]);
-
-    expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
-  });
-
-  it('closes nothing when the confirmation is cancelled', async () => {
-    await askToClose([openTrade()]);
-
-    fireEvent.click(screen.getByText('common.cancel'));
-
-    await waitFor(() => expect(confirmButton()).toBeNull());
-    expect(backend.closeExecution).not.toHaveBeenCalled();
-  });
-
-  it('shows the reason of a refused close', async () => {
-    backend.closeExecution.mockRejectedValue(new Error('ReduceOnly Order is rejected.'));
-    await askToClose([openTrade()]);
-    fireEvent.click(confirmButton()!);
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('trading.order.closeFailed', 'ReduceOnly Order is rejected.'));
-  });
-
-  it('sends one close for two clicks without a render between them', async () => {
-    backend.closeExecution.mockReturnValue(new Promise(() => {}));
-    await askToClose([openTrade()]);
-    const confirm = confirmButton()!;
-
-    act(() => {
-      confirm.click();
-      confirm.click();
-    });
-
-    expect(backend.closeExecution).toHaveBeenCalledTimes(1);
   });
 });

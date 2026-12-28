@@ -39,6 +39,14 @@ interface CancelRetries {
 
 const FIRST_RETRY = 1;
 const followedUpAfterClose = new Set<string>();
+const replacedOrdersBeingCancelled = new Set<string>();
+
+const keyOf = (walletId: string, orderId: string): string => `${walletId}:${orderId}`;
+
+export const isProtectionOrderBeingCancelled = (walletId: string, orderId: string): boolean => {
+  const key = keyOf(walletId, orderId);
+  return followedUpAfterClose.has(key) || replacedOrdersBeingCancelled.has(key);
+};
 
 const cancelLater = (retries: CancelRetries, retriesDone: number): boolean =>
   scheduleProtectionRetry(retriesDone, () => void cancelAgain(retries, retriesDone + 1)) !== null;
@@ -63,18 +71,21 @@ const cancelAgain = async (retries: CancelRetries, attempt: number): Promise<voi
 
 export const followUpOldProtectionOrder = (order: OldProtectionOrder): void => {
   const { walletId, symbol, orderId, cancel } = order;
+  const key = keyOf(walletId, orderId);
+  replacedOrdersBeingCancelled.add(key);
   getWebSocketService()?.emitNotification(walletId, buildOldProtectionOrderStillOpenToast({ ...order, attempts: PROTECTION_RETRY_DELAYS_MS.length }));
   cancelLater({
     symbol,
     orderId,
     cancel,
     onGivenUp: (attempts, reason) => getWebSocketService()?.emitNotification(walletId, buildOldProtectionOrderNotCancelledToast({ ...order, attempts, reason })),
+    onEnd: () => replacedOrdersBeingCancelled.delete(key),
   }, 0);
 };
 
 export const followUpOrderLeftAfterClose = (order: OrderLeftAfterClose): void => {
   const { walletId, symbol, orderId, cancel } = order;
-  const key = `${walletId}:${orderId}`;
+  const key = keyOf(walletId, orderId);
   if (followedUpAfterClose.has(key)) return;
   followedUpAfterClose.add(key);
   cancelLater({

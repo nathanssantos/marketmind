@@ -43,6 +43,7 @@ async function auditWallet(
 
     logger.info({ walletId: wallet.id }, '[startup-audit] Starting audit for wallet');
 
+    const readStartedAt = Date.now();
     const [dbOpenExecutions, dbPendingExecutions, exchangePositions, openOrders, openAlgoOrders, accountInfo] =
       await Promise.all([
         db
@@ -86,9 +87,11 @@ async function auditWallet(
       dryRun,
       summary,
       client,
+      readStartedAt,
       dbOpenExecutions,
       dbPendingExecutions,
       exchangePositionsBySymbol,
+      positions: exchangePositions,
       openOrderIds,
       openAlgoOrderIds,
       openOrders,

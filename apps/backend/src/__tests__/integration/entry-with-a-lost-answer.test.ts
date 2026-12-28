@@ -1,0 +1,325 @@
+import { USDMClient, type WebsocketClient } from 'binance';
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
+import { encryptApiKey } from '../../services/encryption';
+import { fakeFuturesAccount } from '../helpers/fake-futures-account';
+import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
+import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
+
+vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
+
+vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+  const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
+  return {
+    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
+  };
+});
+
+import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync';
+import { ABSENCE_IS_CERTAIN_AFTER_MS, confirmEntriesInDoubt } from '../../services/trading/confirm-entry-in-doubt';
+import { SUBMIT_OUTCOME_LOOKUP } from '../../services/trading/submit-outcome-recovery';
+import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import { __resetWriteOpMutexForTests } from '../../services/write-op-mutex';
+
+const SYMBOL = 'BTCUSDT';
+const QUANTITY = 0.01;
+const STOP_LOSS = 48_000;
+const TAKE_PROFIT = 53_000;
+const LIMIT_PRICE = 49_500;
+const TRIGGER_PRICE = 50_500;
+const MOVED_PRICE = 49_400;
+const MAY_HAVE_BEEN_PLACED = 'Binance did not confirm this order. It may have been placed. Check your orders and positions on Binance before you send it again.';
+const REVERSE_MAY_BE_OPEN = 'The position was closed. Binance did not confirm the new one, and it may be open. Check Binance before you try again.';
+const LOST_ANSWER = Object.assign(new Error('Timeout waiting for response from backend server.'), { code: -1007 });
+const PROTECTION_MOVE_LIMIT_MS = 5_000;
+const PROTECTION = [['STOP_MARKET', STOP_LOSS, QUANTITY], ['TAKE_PROFIT_MARKET', TAKE_PROFIT, QUANTITY]];
+
+type Call = 'submitNewOrder' | 'submitNewAlgoOrder';
+type EntryType = 'MARKET' | 'LIMIT' | 'STOP_MARKET';
+
+describe('an entry of a live futures wallet whose answer is lost', () => {
+  let wallet: Wallet;
+  let caller: TestCaller;
+  let isUnreadable: boolean;
+
+  beforeAll(setupTestDatabase);
+  afterAll(teardownTestDatabase);
+
+  beforeEach(async () => {
+    await cleanupTables();
+    fakeFuturesAccount.reset();
+    __resetWriteOpMutexForTests();
+    const { user, session } = await createAuthenticatedUser();
+    caller = createAuthenticatedCaller(user, session);
+    wallet = await createTestWallet({
+      userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret'),
+    });
+    stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
+
+    isUnreadable = false;
+    for (const lookup of ['getOrder', 'getAlgoOrder'] as const) {
+      const read = fakeFuturesAccount.Client.prototype[lookup] as (...params: unknown[]) => Promise<unknown>;
+      vi.spyOn(fakeFuturesAccount.Client.prototype, lookup).mockImplementation(async function (this: unknown, ...params: unknown[]) {
+        if (isUnreadable) throw LOST_ANSWER;
+        return read.apply(this, params) as never;
+      });
+    }
+  });
+
+  afterEach(() => {
+    stream.stop();
+    vi.restoreAllMocks();
+  });
+
+  const loseTheAnswerOf = (call: Call, { arrives, after = 0 }: { arrives: boolean; after?: number }): void => {
+    const submit = fakeFuturesAccount.Client.prototype[call] as (...params: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(fakeFuturesAccount.Client.prototype, call);
+    for (let answered = 0; answered < after; answered += 1) {
+      spy.mockImplementationOnce(function (this: unknown, ...params: unknown[]) { return submit.apply(this, params) as never; });
+    }
+    spy.mockImplementationOnce(async function (this: unknown, ...params: unknown[]) {
+      if (arrives) await submit.apply(this, params);
+      isUnreadable = true;
+      throw LOST_ANSWER;
+    });
+  };
+
+  const callOf = (type: EntryType): Call => (type === 'STOP_MARKET' ? 'submitNewAlgoOrder' : 'submitNewOrder');
+  const ticketOf = (type: EntryType) => ({
+    walletId: wallet.id, symbol: SYMBOL, side: 'BUY' as const, type, quantity: String(QUANTITY),
+    stopLoss: String(STOP_LOSS), takeProfit: String(TAKE_PROFIT),
+    ...(type === 'LIMIT' ? { price: String(LIMIT_PRICE) } : {}),
+    ...(type === 'STOP_MARKET' ? { stopPrice: String(TRIGGER_PRICE) } : {}),
+  });
+  const routes = {
+    'futuresTrading.createOrder': (type: EntryType): Promise<unknown> => caller.futuresTrading.createOrder(ticketOf(type)),
+    'trading.createOrder': (type: EntryType): Promise<unknown> => caller.trading.createOrder({ ...ticketOf(type), marketType: 'FUTURES' }),
+  };
+  type Route = keyof typeof routes;
+  const routeNames = Object.keys(routes) as Route[];
+  const everyEntry = routeNames.flatMap((route) => (['MARKET', 'LIMIT', 'STOP_MARKET'] as const).map((type): [Route, EntryType] => [route, type]));
+
+  const enterInDoubt = async (type: EntryType = 'MARKET', { route = 'trading.createOrder', arrives = true }: { route?: Route; arrives?: boolean } = {}) => {
+    loseTheAnswerOf(callOf(type), { arrives });
+    await expect(routes[route](type)).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+  };
+
+  const readTrades = (): Promise<TradeExecution[]> => getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
+  const readOrders = () => getTestDatabase().select().from(orders).where(eq(orders.walletId, wallet.id));
+  const letTimePass = () => getTestDatabase().update(orders).set({ time: Date.now() - ABSENCE_IS_CERTAIN_AFTER_MS });
+  const restingOrders = () => new fakeFuturesAccount.Client().getAllOpenOrders();
+  const everyOrderOnTheExchange = async () => (await new fakeFuturesAccount.Client().getAllOrders()).length + fakeFuturesAccount.algoOrdersSubmitted();
+
+  const confirmNow = async (): Promise<void> => {
+    isUnreadable = false;
+    await confirmEntriesInDoubt();
+  };
+
+  it.each(everyEntry)('%s %s says that the order may have been placed, sends it once and opens no trade yet', async (route, type) => {
+    await enterInDoubt(type, { route });
+
+    expect(await everyOrderOnTheExchange()).toBe(1);
+    expect(await readTrades()).toEqual([]);
+    expect(await caller.trading.getOrders({ walletId: wallet.id })).toEqual([]);
+  });
+
+  it.each(routeNames)('%s MARKET places the stop and the target once the order is found', async (route) => {
+    await enterInDoubt('MARKET', { route });
+
+    await confirmNow();
+
+    expect(await readTrades()).toMatchObject([{ status: 'open', side: 'LONG', entryOrderId: fakeFuturesAccount.lastOrderId() }]);
+    expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
+    expect(await readOrders()).toMatchObject([{ orderId: fakeFuturesAccount.lastOrderId(), status: 'FILLED' }]);
+  });
+
+  it.each(routeNames)('%s LIMIT waits for its fill with the levels of the ticket once the order is found', async (route) => {
+    await enterInDoubt('LIMIT', { route });
+
+    await confirmNow();
+
+    const orderId = fakeFuturesAccount.lastOrderId();
+    const [pending] = await readTrades();
+    expect(pending).toMatchObject({ status: 'pending', entryOrderId: orderId, leverage: 10 });
+    expect([Number(pending?.stopLoss), Number(pending?.takeProfit)]).toEqual([STOP_LOSS, TAKE_PROFIT]);
+
+    await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.fill(orderId, QUANTITY, LIMIT_PRICE));
+    expect(await readTrades()).toMatchObject([{ status: 'open' }]);
+    expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
+  });
+
+  it.each(routeNames)('%s STOP_MARKET waits for its trigger with the levels of the ticket once the order is found', async (route) => {
+    await enterInDoubt('STOP_MARKET', { route });
+
+    await confirmNow();
+
+    const [algoId] = fakeFuturesAccount.workingAlgoIds();
+    const [pending] = await readTrades();
+    expect(pending).toMatchObject({ status: 'pending', entryOrderId: algoId, entryOrderType: 'STOP_MARKET' });
+    expect([Number(pending?.stopLoss), Number(pending?.takeProfit)]).toEqual([STOP_LOSS, TAKE_PROFIT]);
+  });
+
+  it('places the stop and the target from the report of the stream, and the later check changes nothing', async () => {
+    await enterInDoubt();
+    isUnreadable = false;
+
+    await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.reportOf(fakeFuturesAccount.lastOrderId()));
+    await confirmEntriesInDoubt();
+
+    expect(await readTrades()).toMatchObject([{ status: 'open' }]);
+    expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
+  });
+
+  it('gives the levels to the position that position sync adopted before the order was found', async () => {
+    await enterInDoubt();
+    await positionSyncService.syncWallet(wallet);
+    expect(await readTrades()).toMatchObject([{ status: 'open' }]);
+
+    await confirmNow();
+
+    const trades = await readTrades();
+    expect(trades.map(({ status, quantity }) => [status, Number(quantity)])).toEqual([['open', QUANTITY]]);
+    await vi.waitFor(() => expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION), { timeout: PROTECTION_MOVE_LIMIT_MS });
+    await vi.waitFor(async () => expect((await readTrades()).map(({ stopLoss }) => Number(stopLoss))).toEqual([STOP_LOSS]));
+  });
+
+  it('places the levels of an INDEPENDENT ticket too', async () => {
+    loseTheAnswerOf('submitNewOrder', { arrives: true });
+    await expect(caller.trading.createOrder({ ...ticketOf('MARKET'), marketType: 'FUTURES', protectionMode: 'INDEPENDENT' })).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+
+    await confirmNow();
+
+    expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
+  });
+
+  it('opens no trade for a position that is already closed when the order is found', async () => {
+    await enterInDoubt();
+    fakeFuturesAccount.closeOnTheExchange();
+
+    await confirmNow();
+
+    expect(await readTrades()).toEqual([]);
+    expect(fakeFuturesAccount.workingProtection()).toEqual([]);
+    expect(await readOrders()).toMatchObject([{ status: 'FILLED' }]);
+  });
+
+  it('keeps the levels while the exchange cannot be read, and forgets an order that never arrived only after a while', async () => {
+    await enterInDoubt('LIMIT', { arrives: false });
+    await letTimePass();
+    await confirmEntriesInDoubt();
+    expect(await readOrders()).toHaveLength(1);
+
+    await getTestDatabase().update(orders).set({ time: Date.now() });
+    await confirmNow();
+    expect(await readOrders()).toHaveLength(1);
+
+    await letTimePass();
+    await confirmEntriesInDoubt();
+    expect(await readOrders()).toEqual([]);
+    expect(await readTrades()).toEqual([]);
+  });
+
+  it('reports an order that the exchange says it never got as failed, and keeps nothing', async () => {
+    vi.spyOn(fakeFuturesAccount.Client.prototype, 'submitNewOrder').mockRejectedValueOnce(LOST_ANSWER);
+
+    await expect(routes['trading.createOrder']('LIMIT')).rejects.toThrow(LOST_ANSWER.message);
+
+    expect(await readOrders()).toEqual([]);
+  });
+
+  describe('when a resting entry is moved', () => {
+    const moveInDoubt = async ({ arrives }: { arrives: boolean }): Promise<TradeExecution> => {
+      await routes['trading.createOrder']('LIMIT');
+      const [entry] = await readTrades();
+      loseTheAnswerOf('submitNewOrder', { arrives });
+      await expect(caller.trading.updatePendingEntry({ id: entry!.id, newPrice: MOVED_PRICE })).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+      return entry!;
+    };
+
+    it('keeps the entry and gives it the new order once that order is found', async () => {
+      const entry = await moveInDoubt({ arrives: true });
+      expect(await readTrades()).toMatchObject([{ id: entry.id, status: 'pending', entryOrderId: null }]);
+
+      await confirmNow();
+
+      const orderId = fakeFuturesAccount.lastOrderId();
+      expect(await readTrades()).toMatchObject([{ id: entry.id, status: 'pending', entryOrderId: orderId }]);
+      await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.fill(orderId, QUANTITY, MOVED_PRICE));
+      expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
+    });
+
+    it('cancels the entry once the exchange says that it never got the new order', async () => {
+      await moveInDoubt({ arrives: false });
+      await letTimePass();
+
+      await confirmNow();
+
+      expect(await readTrades()).toMatchObject([{ status: 'cancelled' }]);
+    });
+
+    it.each(['closeTradeExecution', 'cancelTradeExecution'] as const)('%s does not drop the entry while its new order is in doubt', async (route) => {
+      const { id } = await moveInDoubt({ arrives: true });
+
+      await expect(caller.trading[route]({ id })).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+      expect(await readTrades()).toMatchObject([{ status: 'pending' }]);
+
+      isUnreadable = false;
+      await caller.trading[route]({ id });
+      expect(await readTrades()).toMatchObject([{ status: 'cancelled' }]);
+      expect(await restingOrders()).toEqual([]);
+    });
+  });
+
+  describe('when a position is reversed', () => {
+    beforeEach(() => fakeFuturesAccount.hold(QUANTITY, fakeFuturesAccount.MARK_PRICE));
+    const reverse = () => caller.futuresTrading.reversePosition({ walletId: wallet.id, symbol: SYMBOL });
+
+    it('says that the new position may be open, and opens it once', async () => {
+      loseTheAnswerOf('submitNewOrder', { arrives: true, after: 1 });
+
+      await expect(reverse()).rejects.toThrow(REVERSE_MAY_BE_OPEN);
+
+      expect(fakeFuturesAccount.marketOrdersReceived()).toHaveLength(2);
+    });
+
+    it('finds the new position when only its answer was lost', async () => {
+      fakeFuturesAccount.planMarketOrders({}, { lostAnswer: LOST_ANSWER });
+
+      const answer = await reverse();
+
+      expect(answer).toMatchObject({ success: true, newSide: 'SHORT', openOrderId: fakeFuturesAccount.lastOrderId() });
+
+      expect(fakeFuturesAccount.marketOrdersReceived()).toHaveLength(2);
+    });
+
+    it('does not open the other side when its close cannot be confirmed', async () => {
+      loseTheAnswerOf('submitNewOrder', { arrives: true });
+
+      await expect(reverse()).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+
+      expect(fakeFuturesAccount.marketOrdersReceived()).toHaveLength(1);
+    });
+
+    it('runs no ticket order between its two orders', async () => {
+      let sendTheTicket: () => void = () => undefined;
+      const ticketSent = new Promise<unknown>((resolve) => {
+        sendTheTicket = () => resolve(caller.futuresTrading.createOrder({ walletId: wallet.id, symbol: SYMBOL, side: 'BUY', type: 'MARKET', quantity: '0.002' }));
+      });
+      fakeFuturesAccount.planMarketOrders({
+        beforeTheAnswer: async () => {
+          sendTheTicket();
+          await new Promise((resolve) => setTimeout(resolve, SUBMIT_OUTCOME_LOOKUP.RETRY_DELAY_MS));
+        },
+      });
+
+      await reverse();
+      await ticketSent;
+
+      expect(fakeFuturesAccount.marketOrdersReceived().map(({ side, quantity }) => [side, quantity])).toEqual([['SELL', QUANTITY], ['SELL', QUANTITY], ['BUY', 0.002]]);
+    });
+  });
+});

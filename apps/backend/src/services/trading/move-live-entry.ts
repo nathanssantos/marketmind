@@ -19,10 +19,12 @@ import { handleEntryPart, waitForPartsUnderWay } from '../user-stream/handle-ent
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { getWebSocketService } from '../websocket';
-import { withWriteLock } from '../write-op-mutex';
+import { takeTurn, withWriteLock, type RequestTurn } from '../write-op-mutex';
 import { cancelLiveConditionalEntry, errorOfTheExchange } from './cancel-live-conditional-entry';
 import { FEE_NOT_REPORTED, readEndedEntryOrder, storeEndOfEntryOrder } from './cancelled-live-entry';
-import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from './submit-outcome-recovery';
+import { keepEntryInDoubt } from './entry-in-doubt';
+import { refuseEntryPassedByAClose } from './entry-behind-close';
+import { generateFuturesClientOrderId, SubmitOutcomeUnreadError, submitRecoveringUnknownOutcome } from './submit-outcome-recovery';
 
 const ENTRY_NOT_PLACED_AGAIN = 'Failed to create new entry order';
 
@@ -44,6 +46,7 @@ interface MoveInProgress extends LiveEntryMove {
   side: 'BUY' | 'SELL';
   isConditional: boolean;
   newClientOrderId: string;
+  turn: RequestTurn;
 }
 
 type OrderRow = typeof orders.$inferInsert;
@@ -152,6 +155,11 @@ const placeLimitOrder = async ({ apiClient, symbol, side, newPrice, newClientOrd
   };
 };
 
+const placeNewOrder = async (move: MoveInProgress, entry: TradeExecution): Promise<PlacedOrder> => {
+  refuseEntryPassedByAClose({ walletId: move.wallet.id, symbol: move.symbol, turn: move.turn });
+  return move.isConditional ? placeConditionalOrder(move, entry) : placeLimitOrder(move, entry);
+};
+
 const readProtectionOfTicket = async (entry: TradeExecution, orderId: string): Promise<Pick<OrderRow, 'protectionMode' | 'stopLossIntent' | 'takeProfitIntent'>> => {
   const [ticket] = await db
     .select({ protectionMode: orders.protectionMode, stopLossIntent: orders.stopLossIntent, takeProfitIntent: orders.takeProfitIntent })
@@ -179,7 +187,11 @@ const attachNewOrder = async (entry: TradeExecution, placed: PlacedOrder, oldOrd
   if (attached.length === 0) throw notFound('Pending trade execution');
 };
 
-const cancelEntryWithoutOrder = async ({ wallet, apiClient, executionId }: MoveInProgress): Promise<void> => {
+export const cancelEntryWithoutOrder = async ({ walletId, apiClient, executionId }: {
+  walletId: string;
+  apiClient: USDMClient;
+  executionId: string;
+}): Promise<void> => {
   const [cancelled] = await db
     .update(tradeExecutions)
     .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
@@ -188,8 +200,8 @@ const cancelEntryWithoutOrder = async ({ wallet, apiClient, executionId }: MoveI
   if (!cancelled) return;
 
   const wsService = getWebSocketService();
-  wsService?.emitOrderUpdate(wallet.id, { id: cancelled.id, status: 'cancelled' });
-  wsService?.emitPositionUpdate(wallet.id, cancelled);
+  wsService?.emitOrderUpdate(walletId, { id: cancelled.id, status: 'cancelled' });
+  wsService?.emitPositionUpdate(walletId, cancelled);
   await cancelStoredProtectionOrders(apiClient, cancelled);
 };
 
@@ -210,12 +222,20 @@ const replaceEntryOrder = async (move: MoveInProgress, oldOrderId: string): Prom
   if (!move.isConditional) await openWhatTheCancelledOrderExecuted(move, oldOrderId);
   const entry = await detachCancelledOrder(move, oldOrderId);
 
-  const placed = await (move.isConditional ? placeConditionalOrder(move, entry) : placeLimitOrder(move, entry)).catch(async (error: unknown) => {
+  const placed = await placeNewOrder(move, entry).catch(async (error: unknown) => {
+    if (error instanceof SubmitOutcomeUnreadError) {
+      const { protectionMode, stopLossIntent, takeProfitIntent } = await readProtectionOfTicket(entry, oldOrderId);
+      await keepEntryInDoubt(error, {
+        wallet: move.wallet, symbol: move.symbol, side: move.side, type: entry.entryOrderType ?? 'LIMIT', quantity: entry.quantity, price: move.newPrice,
+        stopLoss: stopLossIntent, takeProfit: takeProfitIntent, protectionMode, isMove: true,
+      });
+      throw errorOfTheExchange(error);
+    }
     logger.error(
       { walletId: entry.walletId, symbol: entry.symbol, executionId: entry.id, newClientOrderId: move.newClientOrderId, error: serializeError(error) },
       '[MoveLiveEntry] New order of a moved entry not placed, entry cancelled',
     );
-    await cancelEntryWithoutOrder(move);
+    await cancelEntryWithoutOrder({ ...move, walletId: move.wallet.id });
     throw errorOfTheExchange(error);
   });
 
@@ -225,7 +245,7 @@ const replaceEntryOrder = async (move: MoveInProgress, oldOrderId: string): Prom
     try {
       await withdrawNewOrder(move, placed.orderId);
     } finally {
-      await cancelEntryWithoutOrder(move);
+      await cancelEntryWithoutOrder({ ...move, walletId: move.wallet.id });
     }
     throw error;
   }
@@ -239,6 +259,7 @@ const replaceEntryOrder = async (move: MoveInProgress, oldOrderId: string): Prom
 
 export const moveLiveEntry = (liveEntry: LiveEntryMove): Promise<MovedEntry> => {
   const { wallet, executionId, symbol } = liveEntry;
+  const turn = takeTurn();
   return withWriteLock(wallet.id, symbol, async () => {
     const entry = await readPendingEntry(executionId);
     if (!entry) throw notFound('Pending trade execution');
@@ -251,6 +272,7 @@ export const moveLiveEntry = (liveEntry: LiveEntryMove): Promise<MovedEntry> => 
       side: entry.side === 'LONG' ? 'BUY' : 'SELL',
       isConditional: isConditionalOrderType(entry.entryOrderType),
       newClientOrderId: generateFuturesClientOrderId(),
+      turn,
     };
     return runEntryMove(
       { walletId: wallet.id, symbol, orderId: entryOrderId, newClientOrderId: move.newClientOrderId },

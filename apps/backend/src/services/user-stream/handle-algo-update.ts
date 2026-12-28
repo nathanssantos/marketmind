@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
 import { getOrderEntryFee, getPosition } from '../binance-futures-client';
@@ -9,7 +9,7 @@ import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
 import { waitForEntryMove } from './entry-move';
-import { rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
+import { ALGO_FILL_CHECK_DELAY_MS, rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { handleTriggeredEntry } from './handle-triggered-entry';
 import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
 
@@ -133,7 +133,7 @@ export async function handleAlgoOrderUpdate(
       const updated = await db
         .update(orders)
         .set({ status: newOrderStatus, updateTime: Date.now() })
-        .where(eq(orders.orderId, String(algoId)))
+        .where(and(eq(orders.walletId, walletId), eq(orders.orderId, String(algoId))))
         .returning();
       if (updated.length > 0) {
         const wsServiceForAlgo = getWebSocketService();
@@ -255,15 +255,21 @@ export async function handleAlgoOrderUpdate(
     const clearFields = isSLOrder
       ? { stopLossAlgoId: null, stopLossOrderId: null }
       : { takeProfitAlgoId: null, takeProfitOrderId: null };
+    const stillNamesTheTriggeredOrder = isSLOrder
+      ? or(eq(tradeExecutions.stopLossAlgoId, algoIdStr), eq(tradeExecutions.stopLossOrderId, algoIdStr))
+      : or(eq(tradeExecutions.takeProfitAlgoId, algoIdStr), eq(tradeExecutions.takeProfitOrderId, algoIdStr));
 
     await db
       .update(tradeExecutions)
       .set({
         exitReason,
-        ...clearFields,
         updatedAt: new Date(),
       })
       .where(eq(tradeExecutions.id, execution.id));
+    await db
+      .update(tradeExecutions)
+      .set({ ...clearFields, updatedAt: new Date() })
+      .where(and(eq(tradeExecutions.id, execution.id), stillNamesTheTriggeredOrder));
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
 
@@ -291,7 +297,7 @@ export async function handleAlgoOrderUpdate(
 
     setTimeout(() => {
       void ctx.verifyAlgoFillProcessed(walletId, executionId, symbol, executionSide, openedAt, exitReason);
-    }, 10_000);
+    }, ALGO_FILL_CHECK_DELAY_MS);
   } catch (error) {
     logger.error(
       {

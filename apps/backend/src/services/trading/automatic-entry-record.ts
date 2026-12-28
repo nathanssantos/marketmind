@@ -7,6 +7,7 @@ import { serializeError } from '../../utils/errors';
 import { logger } from '../logger';
 import { QUANTITY_TOLERANCE, sideOfPosition } from '../position-sync-open-entries';
 import { getWebSocketService } from '../websocket';
+import type { RequestTurn } from '../write-op-mutex';
 import {
   type AutomaticEntryTarget,
   closeAfterUnknownSubmit,
@@ -14,6 +15,7 @@ import {
   finishSendingAutomaticEntry,
   startSendingAutomaticEntry,
 } from './automatic-entry-claims';
+import { refuseEntryPassedByAClose } from './entry-behind-close';
 import { type ExchangeOrder, recordOrder, type RecordOrderOptions } from './order-record';
 import { isSubmitOutcomeUnknown } from './submit-outcome-recovery';
 
@@ -105,11 +107,13 @@ interface AutomaticEntrySend<T> {
   symbol: string;
   marketType: MarketType;
   side: 'BUY' | 'SELL';
+  turn: RequestTurn;
   send: () => Promise<T>;
 }
 
-export const sendAutomaticEntry = async <T extends { order: ExchangeOrder }>({ wallet, symbol, marketType, side, send }: AutomaticEntrySend<T>): Promise<T> => {
+export const sendAutomaticEntry = async <T extends { order: ExchangeOrder }>({ wallet, symbol, marketType, side, turn, send }: AutomaticEntrySend<T>): Promise<T> => {
   const target = { walletId: wallet.id, symbol };
+  refuseEntryPassedByAClose({ ...target, turn });
   startSendingAutomaticEntry(target, side);
   try {
     const accepted = await send();

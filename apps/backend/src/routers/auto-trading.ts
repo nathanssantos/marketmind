@@ -18,6 +18,10 @@ import {
     tradeExecutions,
 } from '../db/schema';
 import { autoTradingService } from '../services/auto-trading';
+import { withProtectionTurn } from '../services/protection-turn';
+import { TRADE_KEEPS_CHANGING } from '../services/trading/move-protection-by-hand';
+import { placedLegOf } from '../services/user-stream/placed-protection-leg';
+import { linkPlacedLegs } from '../services/user-stream/protection-link-write';
 import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
@@ -1714,7 +1718,7 @@ export const autoTradingRouter = router({
       stopLoss: z.number().optional(),
       takeProfit: z.number().optional(),
     }))
-    .mutation(async ({ ctx, input }) => {
+    .mutation(({ ctx, input }) => withProtectionTurn(input.executionId, async () => {
       log('# recoverUnprotectedPosition called', { executionId: input.executionId });
 
       const [execution] = await ctx.db
@@ -1769,16 +1773,9 @@ export const autoTradingRouter = router({
       const algoId = slResult.isAlgoOrder ? slResult.algoId : null;
       const orderId = slResult.isAlgoOrder ? null : slResult.orderId;
 
-      await ctx.db
-        .update(tradeExecutions)
-        .set({
-          stopLoss: stopLoss.toString(),
-          stopLossAlgoId: algoId,
-          stopLossOrderId: orderId,
-          stopLossIsAlgo: slResult.isAlgoOrder,
-          updatedAt: new Date(),
-        })
-        .where(eq(tradeExecutions.id, input.executionId));
+      const leg = placedLegOf({ wallet, execution, field: 'stopLoss', result: slResult, update: { stopLoss: stopLoss.toString() } });
+      const { missed } = await linkPlacedLegs({ executionId: execution.id, symbol: execution.symbol, legs: [leg] });
+      if (missed.length > 0) throw conflict(TRADE_KEEPS_CHANGING);
 
       log('✓ Stop loss added to unprotected position', {
         executionId: input.executionId,
@@ -1794,7 +1791,7 @@ export const autoTradingRouter = router({
         algoId,
         orderId,
       };
-    }),
+    })),
 
   getFearGreedIndex: protectedProcedure.query(async () => {
     const service = getFearGreedDataService();

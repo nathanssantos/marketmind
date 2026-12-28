@@ -15,6 +15,7 @@ import {
   storeFillDetailsOfFilledAlgoOrder,
   type AlgoOrderOnExchange,
 } from './order-sync-conditional-orders';
+import { linkOpenOrdersToEmptyLegs, type EmptyLegsRequest } from './order-sync-empty-legs';
 import {
   assignProtectionOrders,
   collectPendingEntryOrderIds,
@@ -544,6 +545,10 @@ export class OrderSyncService {
         }
       }
 
+      if (this.autoFixMismatches) {
+        await this.linkEmptyLegs({ result, client, openAlgoOrders: exchangeOrders, positions: exchangePositions, reducedPositions });
+      }
+
       const dangerousOrphans = result.orphanOrders.filter((o) => !o.hasPositionOnExchange);
       if (dangerousOrphans.length > 0) {
         const wsService = getWebSocketService();
@@ -584,6 +589,31 @@ export class OrderSyncService {
     }
 
     return result;
+  }
+
+  private async linkEmptyLegs({ result, ...request }: { result: OrderSyncResult } & Omit<EmptyLegsRequest, 'walletId'>): Promise<void> {
+    try {
+      const { links } = await linkOpenOrdersToEmptyLegs({ ...request, walletId: result.walletId });
+      for (const { trade, field, order } of links) {
+        this.recordProtectionFix({
+          result,
+          written: true,
+          appliedLog: '[OrderSync] Open order on the exchange linked to the trade that had no order on that leg',
+          fix: {
+            executionId: trade.id,
+            symbol: trade.symbol,
+            field,
+            oldAlgoId: null,
+            oldTriggerPrice: trade[field],
+            newAlgoId: order.algoId,
+            newTriggerPrice: order.triggerPrice ?? '',
+          },
+        });
+      }
+    } catch (error) {
+      if (error instanceof BinanceIpBannedError) throw error;
+      logger.warn({ walletId: result.walletId, error: serializeError(error) }, '[OrderSync] Trades without a stop or target could not be checked against the open orders');
+    }
   }
 
   private async clearVanishedProtection({ result, client, position, field, algoId, positionIsOnExchange }: {

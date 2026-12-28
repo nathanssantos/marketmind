@@ -3,6 +3,7 @@ import { tradeExecutions, type tradeExecutions as tradeExecutionsTable } from '.
 import { wallets } from '../db/schema';
 import { db } from '../db';
 import { logger } from './logger';
+import { cancelOrdersLinkedDuringTheClose } from './user-stream/protection-link-write';
 import { getWebSocketService } from './websocket';
 
 type ExecutionRow = typeof tradeExecutionsTable.$inferSelect;
@@ -242,6 +243,8 @@ export const closeExecutionAndBroadcast = async (
     );
     return { closed: false, walletBalance: null };
   }
+
+  cancelOrdersLinkedDuringTheClose(execution);
 
   // Audit log — every successful close passes through here. After
   // shipping this helper, grep'ing this line confirms no silent paths

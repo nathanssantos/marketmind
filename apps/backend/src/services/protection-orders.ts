@@ -257,6 +257,26 @@ async function reasonFuturesOrderStays({ wallet, symbol, algoId, orderId }: Canc
   return reasonAlgoOrderStays ?? reasonRegularOrderStays;
 }
 
+export async function reasonProtectionOrderStays(order: CancelProtectionOrderParams): Promise<string | null> {
+  const { wallet, symbol, marketType, orderId } = order;
+  if (marketType === 'FUTURES') return reasonFuturesOrderStays(order);
+  return orderId ? reasonCancelFails(() => getSpotClient(wallet).cancelOrder(symbol, orderId)) : null;
+}
+
+export interface PlacedProtectionOrder extends CancelProtectionOrderParams {
+  leg: ProtectionLeg;
+  triggerPrice?: string;
+  executionId?: string;
+}
+
+export async function discardPlacedOrder({ leg, triggerPrice, executionId, ...order }: PlacedProtectionOrder): Promise<void> {
+  const orderId = order.algoId ?? order.orderId;
+  if (!orderId) return;
+  logger.warn({ executionId, symbol: order.symbol, leg, orderId }, '[ProtectionOrders] Trade closed or changed while this order was being placed, cancelling it');
+  if (await isOldOrderGone(order, leg === 'STOP_LOSS' ? 'SL' : 'TP')) return;
+  followUpOldProtectionOrder({ walletId: order.wallet.id, symbol: order.symbol, leg, orderId, triggerPrice, executionId, cancel: () => reasonProtectionOrderStays(order) });
+}
+
 async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {
   const { currentAlgoId, currentOrderId, currentTriggerPrice, executionId, ...createParams } = params;
   const currentOrder: CancelProtectionOrderParams = {

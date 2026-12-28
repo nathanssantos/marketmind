@@ -45,6 +45,7 @@ const SHORT = {
 const HIGHER_MARKET_PRICE = 100.837;
 const STOP_TIGHTENED_AT_THE_HIGHER_PRICE = 100.63;
 const STOP_ALREADY_TIGHTER = 100.4;
+const STOP_MOVED_BY_HAND = 97;
 const HIGHEST_PRICE_OF_A_TRADE_THAT_MOVED = 101;
 
 const TIGHTENING_BY_TRIGGER = {
@@ -217,6 +218,34 @@ describe('stop tightening against the stop that lives on the exchange', () => {
       expect(Number(row.stopLoss)).toBe(LONG.tightenedStop);
       expect(Number(row.originalStopLoss)).toBe(LONG.stop);
       expect(row).toMatchObject({ stopLossAlgoId: movedStop?.algoId, stopLossOrderId: null, stopLossIsAlgo: true });
+    });
+
+    it('leaves no stop when the trade closes while the tightened one is placed', async () => {
+      const { executionId } = await openPosition({ walletKind: 'live' });
+      const submit = exchange.client.submitAlgoOrder;
+      vi.spyOn(exchange.client, 'submitAlgoOrder').mockImplementationOnce(async (params) => {
+        await getTestDatabase().update(tradeExecutions).set({ status: 'closed', stopLossAlgoId: null }).where(eq(tradeExecutions.id, executionId));
+        return submit(params);
+      });
+
+      await tightening.checkAllPositions();
+
+      expect(exchange.acceptedSubmissions('STOP_MARKET')).toHaveLength(1);
+      expect(stopsOnExchange()).toEqual([]);
+      expect((await readExecution(executionId)).stopLossAlgoId).toBeNull();
+    });
+
+    it('leaves a stop moved by hand after the check alone', async () => {
+      const { executionId, stopOnExchange } = await openPosition({ walletKind: 'live' });
+      vi.spyOn(priceCache, 'fetchPrice').mockImplementation(async () => {
+        await getTestDatabase().update(tradeExecutions).set({ stopLoss: String(STOP_MOVED_BY_HAND) }).where(eq(tradeExecutions.id, executionId));
+        return market.price;
+      });
+
+      await tightening.checkAllPositions();
+
+      expect(stopsOnExchange().map(({ algoId }) => algoId)).toEqual([stopOnExchange?.algoId]);
+      expect(Number((await readExecution(executionId)).stopLoss)).toBe(STOP_MOVED_BY_HAND);
     });
 
     it('moves the exchange stop on time-based tightening too', async () => {

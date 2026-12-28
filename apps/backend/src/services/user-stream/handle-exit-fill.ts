@@ -18,6 +18,7 @@ import { filledTheWholeEntry } from './exit-order-memory';
 import { sellLeftover } from './leftover-sale';
 import { cancelStoredProtectionOrders } from './orders-after-close';
 import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-position-toast';
+import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
 
 type OpenTrade = typeof tradeExecutions.$inferSelect;
 
@@ -183,6 +184,7 @@ const closeEntry = async (exit: FullExit): Promise<ClosedExit | null> => {
     return null;
   }
 
+  cancelOrdersLinkedDuringTheClose(execution);
   binancePriceStreamService.invalidateExecutionCache(symbol);
   return { ...exit, closedAt };
 };

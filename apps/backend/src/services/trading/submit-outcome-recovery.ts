@@ -39,17 +39,31 @@ export const isSubmitOutcomeUnknown = (error: unknown): boolean => {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-const findSubmittedWithRetries = async <T>({ clientOrderId, findSubmitted }: RecoverableSubmit<T>): Promise<T | null> => {
+export const ORDER_MAY_HAVE_BEEN_PLACED = 'Binance did not confirm this order. It may have been placed. Check your orders and positions on Binance before you send it again.';
+
+export class SubmitOutcomeUnreadError extends Error {
+  constructor(readonly clientOrderId: string, submitError: unknown) {
+    super(ORDER_MAY_HAVE_BEEN_PLACED, { cause: submitError });
+    this.name = 'SubmitOutcomeUnreadError';
+  }
+}
+
+type SubmittedOrder<T> = { state: 'FOUND'; order: T } | { state: 'ABSENT' } | { state: 'NOT_READ' };
+
+const lookUpSubmitted = async <T>({ clientOrderId, findSubmitted }: RecoverableSubmit<T>): Promise<SubmittedOrder<T>> => {
+  let state: SubmittedOrder<T> = { state: 'NOT_READ' };
   for (let attempt = 1; attempt <= SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS; attempt += 1) {
     try {
-      const found = await findSubmitted();
-      if (found) return found;
+      const order = await findSubmitted();
+      if (order) return { state: 'FOUND', order };
+      state = { state: 'ABSENT' };
     } catch (lookupError) {
+      state = { state: 'NOT_READ' };
       logger.warn({ clientOrderId, attempt, error: serializeError(lookupError) }, '[SubmitRecovery] Lookup by client order id failed');
     }
     if (attempt < SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS) await wait(SUBMIT_OUTCOME_LOOKUP.RETRY_DELAY_MS);
   }
-  return null;
+  return state;
 };
 
 export const submitRecoveringUnknownOutcome = async <T>(recoverable: RecoverableSubmit<T>): Promise<T> => {
@@ -61,22 +75,24 @@ export const submitRecoveringUnknownOutcome = async <T>(recoverable: Recoverable
     const { clientOrderId } = recoverable;
     logger.warn({ clientOrderId, error: serializeError(submitError) }, '[SubmitRecovery] Submit outcome unknown, looking the order up by client order id');
 
-    const found = await findSubmittedWithRetries(recoverable);
-    if (!found) {
-      logger.error({ clientOrderId, error: serializeError(submitError) }, '[SubmitRecovery] Order not confirmed by client order id, reporting the submit as failed');
+    const submitted = await lookUpSubmitted(recoverable);
+    if (submitted.state === 'NOT_READ') {
+      logger.error({ clientOrderId, error: serializeError(submitError) }, '[SubmitRecovery] Order could not be looked up, it may be on the exchange');
+      throw new SubmitOutcomeUnreadError(clientOrderId, submitError);
+    }
+    if (submitted.state === 'ABSENT') {
+      logger.error({ clientOrderId, error: serializeError(submitError) }, '[SubmitRecovery] The exchange does not have the order, reporting the submit as failed');
       throw submitError;
     }
 
     logger.info({ clientOrderId }, '[SubmitRecovery] Order found by client order id, continuing as placed');
-    return found;
+    return submitted.order;
   }
 };
 
 const PAUSE_BEFORE_THE_SECOND_LOOK_MS = 1_000;
 const OUTAGE_CHECK_INTERVAL_MS = 500;
 const OUTAGE_WAIT_LIMIT_MS = 30_000;
-
-type SubmittedOrder<T> = { state: 'FOUND'; order: T } | { state: 'ABSENT' } | { state: 'NOT_READ' };
 
 export interface RepeatableSubmit<T> extends RecoverableSubmit<T> {
   isRefused: (order: T) => boolean;
@@ -94,22 +110,6 @@ export const outageEndsInTime = async (): Promise<boolean> => {
     await wait(OUTAGE_CHECK_INTERVAL_MS);
   }
   return true;
-};
-
-const lookUpSubmitted = async <T>({ clientOrderId, findSubmitted }: RecoverableSubmit<T>): Promise<SubmittedOrder<T>> => {
-  let state: SubmittedOrder<T> = { state: 'NOT_READ' };
-  for (let attempt = 1; attempt <= SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS; attempt += 1) {
-    try {
-      const order = await findSubmitted();
-      if (order) return { state: 'FOUND', order };
-      state = { state: 'ABSENT' };
-    } catch (lookupError) {
-      state = { state: 'NOT_READ' };
-      logger.warn({ clientOrderId, attempt, error: serializeError(lookupError) }, '[SubmitRecovery] Lookup by client order id failed');
-    }
-    if (attempt < SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS) await wait(SUBMIT_OUTCOME_LOOKUP.RETRY_DELAY_MS);
-  }
-  return state;
 };
 
 const findUnlessAbsentTwice = async <T>(submission: RepeatableSubmit<T>, submitError: unknown): Promise<T | null> => {

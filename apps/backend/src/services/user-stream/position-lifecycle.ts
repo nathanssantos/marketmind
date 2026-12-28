@@ -1,13 +1,13 @@
 import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { calculateTotalFees } from '@marketmind/types';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { calculatePnl } from '@marketmind/utils';
 import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
 import { getOrderEntryFee, getLastClosingTrade, getAllTradeFeesForPosition, getPosition } from '../binance-futures-client';
-import { roundToDecimals } from '../../utils/formatters';
+import { readSizeLeftOfEntry } from '../entry-on-the-exchange';
 import { logger, serializeError } from '../logger';
 import { positionSyncService } from '../position-sync';
 import { binancePriceStreamService } from '../binance-price-stream';
@@ -17,28 +17,10 @@ import type { UserStreamContext } from './types';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
 import { emitPositionClosedToast } from './emit-position-toast';
-import { sizeOnSide } from './fill-reports';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelExchangeOrder, storedProtectionOrdersOf } from './cancel-exchange-orders';
 import { cancelStoredProtectionOrders } from './orders-after-close';
-
-const isEntryStillHeld = async (apiClient: USDMClient, execution: typeof tradeExecutions.$inferSelect): Promise<boolean> => {
-  const { id, walletId, symbol, side } = execution;
-  const otherEntries = await db
-    .select({ quantity: tradeExecutions.quantity })
-    .from(tradeExecutions)
-    .where(and(
-      eq(tradeExecutions.walletId, walletId),
-      eq(tradeExecutions.symbol, symbol),
-      eq(tradeExecutions.side, side),
-      eq(tradeExecutions.status, 'open'),
-      eq(tradeExecutions.marketType, 'FUTURES'),
-      ne(tradeExecutions.id, id)
-    ));
-  const position = await getPosition(apiClient, symbol);
-  const sizeOfOtherEntries = otherEntries.reduce((sum, { quantity }) => sum + parseFloat(quantity), 0);
-  return roundToDecimals(sizeOnSide(parseFloat(position?.positionAmt ?? '0'), side) - sizeOfOtherEntries) > 0;
-};
+import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
 
 export async function verifyAlgoFillProcessed(
   ctx: UserStreamContext,
@@ -76,7 +58,7 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
-    const isStillHeld = await isEntryStillHeld(apiClient, execution).catch((error: unknown) => {
+    const isStillHeld = await readSizeLeftOfEntry(apiClient, execution).then((sizeLeft) => sizeLeft > 0).catch((error: unknown) => {
       logger.warn({ walletId, executionId, symbol, error: serializeError(error) }, '[FuturesUserStream] Position not read after an algo trigger - scheduling retry');
       return null;
     });
@@ -157,6 +139,7 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
+    cancelOrdersLinkedDuringTheClose(execution);
     void cancelStoredProtectionOrders(apiClient, execution);
 
     await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
@@ -220,7 +203,7 @@ export async function verifyAlgoFillProcessed(
   }
 }
 
-const cancelRestingOrdersOfTheApp = async (apiClient: USDMClient, walletId: string, symbol: string): Promise<void> => {
+export const cancelRestingOrdersOfTheApp = async (apiClient: USDMClient, walletId: string, symbol: string): Promise<void> => {
   const openOrders = await readOpenOrdersByOrigin(apiClient, symbol);
   if (!openOrders) {
     logger.warn({ walletId, symbol }, '[FuturesUserStream] Open orders of the symbol not read after close - no order cancelled');
@@ -364,6 +347,7 @@ export async function closeResidualPosition(
             .returning({ id: tradeExecutions.id });
 
           if (closeResult.length === 0) continue;
+          cancelOrdersLinkedDuringTheClose(orphan);
 
           binancePriceStreamService.invalidateExecutionCache(symbol);
 

@@ -307,6 +307,73 @@ describe('position sync of several open entries on one side', () => {
     });
   });
 
+  describe('when the stop or target of an entry changes while the exchange is read', () => {
+    const typeOf = { stopLossAlgoId: 'STOP_MARKET', takeProfitAlgoId: 'TAKE_PROFIT_MARKET' } as const;
+    const levelOf = { stopLossAlgoId: 'stopLoss', takeProfitAlgoId: 'takeProfit' } as const;
+    const movedPriceOf = { stopLossAlgoId: '97', takeProfitAlgoId: '118' } as const;
+    type Leg = keyof typeof typeOf;
+
+    const syncWhile = async (change: () => Promise<void>): Promise<void> => {
+      const held = api.holdNextOpenOrdersRead();
+      const running = syncPositions();
+      await held.reached;
+      await change();
+      held.release();
+      await running;
+    };
+
+    const linkNewOrder = async (entry: TradeExecution, leg: Leg): Promise<string> => {
+      const triggerPrice = movedPriceOf[leg];
+      const algoId = api.placeAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: typeOf[leg], triggerPrice, quantity: entry.quantity, reduceOnly: true });
+      await getTestDatabase().update(tradeExecutions).set({ [leg]: algoId, [levelOf[leg]]: triggerPrice }).where(eq(tradeExecutions.id, entry.id));
+      return algoId;
+    };
+
+    const openIds = (): string[] => [...exchange.openAlgoOrders('STOP_MARKET'), ...exchange.openAlgoOrders('TAKE_PROFIT_MARKET')].map(({ algoId }) => String(algoId)).sort();
+    const idsOf = ({ stopLossAlgoId, takeProfitAlgoId }: TradeExecution): string[] => [stopLossAlgoId!, takeProfitAlgoId!].sort();
+
+    it.each(['stopLossAlgoId', 'takeProfitAlgoId'] as const)('leaves no order of the closed entry when its order was replaced: %s', async (leg) => {
+      const older = await openEntry('0.002');
+      const newer = await openEntry('0.003');
+      letTheExchangeHold({ positionAmt: '0.003' });
+
+      await syncWhile(async () => {
+        await linkNewOrder(older, leg);
+        await api.endAlgoOrderUnfilled(older[leg]!, 'CANCELED');
+      });
+
+      expect(await readEntries()).toEqual([closed(older, 0.002), open(newer, 0.003)]);
+      expect(openIds()).toEqual(idsOf(newer));
+    });
+
+    it.each(['stopLossAlgoId', 'takeProfitAlgoId'] as const)('leaves no order of the closed entry when it had none and got its first: %s', async (leg) => {
+      const older = await openEntry('0.002', { isProtected: false });
+      const newer = await openEntry('0.003');
+      letTheExchangeHold({ positionAmt: '0.003' });
+
+      await syncWhile(async () => void (await linkNewOrder(older, leg)));
+
+      expect(await readEntries()).toEqual([closed(older, 0.002), open(newer, 0.003)]);
+      expect(openIds()).toEqual(idsOf(newer));
+    });
+
+    it('keeps the new stop of the entry that stays open', async () => {
+      const older = await openEntry('0.002');
+      const newer = await openEntry('0.003');
+      letTheExchangeHold({ positionAmt: '0.003' });
+      let newStop = '';
+
+      await syncWhile(async () => {
+        newStop = await linkNewOrder(newer, 'stopLossAlgoId');
+        await api.endAlgoOrderUnfilled(newer.stopLossAlgoId!, 'CANCELED');
+      });
+
+      expect(await readEntries()).toEqual([closed(older, 0.002), open(newer, 0.003)]);
+      expect(openIds()).toEqual([newStop, newer.takeProfitAlgoId!].sort());
+      expect((await readRows())[1]!.stopLossAlgoId).toBe(newStop);
+    });
+  });
+
   describe('when the reduction is seconds old', () => {
     const reduceSecondsAgo = (secondsAgo: number): void => letTheExchangeHold({ positionAmt: '0.004', changedAt: Date.now() - secondsAgo * SECOND });
 

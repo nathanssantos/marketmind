@@ -3,14 +3,12 @@ import { db } from '../../db';
 import { getPositions } from '../binance-futures-client';
 import { logger, serializeError } from '../logger';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
-import { withWriteLock } from '../write-op-mutex';
+import { closeAfterAShortWait, takeTurn, type RequestTurn } from '../write-op-mutex';
 import { stopSymbol, type SymbolStop } from './emergency-stop-close';
 import { waitForAutomaticEntries } from './emergency-stop-entries';
 import { cancelEntries, readOpenOrders, readSymbolsWithOpenTrades, type ExchangeAccount, type OpenOrdersRead } from './emergency-stop-orders';
 import { withoutRepeatedProblems } from './emergency-stop-problems';
 import { continueWhenRecordsFail } from './emergency-stop-records';
-
-const LONGEST_WAIT_FOR_LOCK_MS = 5_000;
 
 export interface EmergencyStopOutcome {
   positionsClosed: number;
@@ -38,6 +36,7 @@ const symbolsOfOpenTrades = async (walletId: string): Promise<string[]> =>
   (await continueWhenRecordsFail({ walletId, step: 'read the symbols with an open trade', run: () => readSymbolsWithOpenTrades(walletId) })) ?? [];
 
 interface PassedLocks {
+  turn: RequestTurn;
   symbols: Set<string>;
   stillHeld: Set<string>;
 }
@@ -50,26 +49,19 @@ interface LockedStop<Result> {
 }
 
 const runWhenFreeOrAfterTheLimit = <Result>({ walletId, symbol, passedLocks, run }: LockedStop<Result>): Promise<Result> => {
-  if (passedLocks.stillHeld.has(symbol)) return run();
+  const { turn, symbols, stillHeld } = passedLocks;
+  if (stillHeld.has(symbol)) return run();
 
-  return new Promise((resolve, reject) => {
-    let gaveUpItsPlace = false;
-    const limit = setTimeout(() => {
-      gaveUpItsPlace = true;
-      passedLocks.symbols.add(symbol);
-      passedLocks.stillHeld.add(symbol);
-      logger.warn({ walletId, symbol }, '[EmergencyStop] Another operation holds this symbol for too long, closing it without waiting');
-      run().then(resolve, reject);
-    }, LONGEST_WAIT_FOR_LOCK_MS);
-
-    void withWriteLock(walletId, symbol, async () => {
-      if (gaveUpItsPlace) {
-        passedLocks.stillHeld.delete(symbol);
-        return;
-      }
-      clearTimeout(limit);
-      await run().then(resolve, reject);
-    });
+  return closeAfterAShortWait({
+    walletId,
+    symbol,
+    turn,
+    run,
+    onLockPassed: () => {
+      symbols.add(symbol);
+      stillHeld.add(symbol);
+    },
+    onLockFreed: () => stillHeld.delete(symbol),
   });
 };
 
@@ -103,13 +95,14 @@ const readSymbolsLeft = async (account: ExchangeAccount, { symbols, stillHeld }:
 
 export const stopLiveFuturesAccount = async (account: ExchangeAccount): Promise<EmergencyStopOutcome> => {
   const { wallet, client } = account;
+  const turn = takeTurn();
   const [{ openOrders, failure }, positionsBefore] = await Promise.all([readOpenOrders(client), readPositions(account).catch(() => null)]);
   const [entryProblems, symbolsWithTrades] = await Promise.all([
     cancelEntries({ ...account, openOrders, positions: positionsBefore }),
     symbolsOfOpenTrades(wallet.id),
   ]);
 
-  const passedLocks: PassedLocks = { symbols: new Set(), stillHeld: new Set() };
+  const passedLocks: PassedLocks = { turn, symbols: new Set(), stillHeld: new Set() };
   const positions = await readPositions(account);
   const firstPass = await stopSymbols(account, [...positions.map(({ symbol }) => symbol), ...symbolsWithTrades], passedLocks);
 

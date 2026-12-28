@@ -2,6 +2,7 @@ import { roundToDecimals } from '../../utils/formatters';
 import type { FuturesOrderUpdate } from './types';
 
 const RECORDS_KEPT = 200;
+export const ALGO_FILL_CHECK_DELAY_MS = 10_000;
 
 interface OrderFills {
   firstFillTime: number;
@@ -25,6 +26,7 @@ interface ExitOrderFill {
 
 const fillsByOrder = new Map<string, OrderFills>();
 const executionIdByTriggeredAlgo = new Map<string, string>();
+const triggerTimeByExecution = new Map<string, number>();
 let storedSizesBeforeReports: StoredSizeBeforeReport[] = [];
 
 const keyOf = (walletId: string, orderId: string | number): string => `${walletId}:${orderId}`;
@@ -49,8 +51,13 @@ export const rememberStoredSizeBeforeReport = (record: StoredSizeBeforeReport): 
   storedSizesBeforeReports = [...storedSizesBeforeReports, record].slice(-RECORDS_KEPT);
 };
 
-export const rememberExecutionOfTriggeredAlgo = (walletId: string, algoId: string, executionId: string): void =>
+export const rememberExecutionOfTriggeredAlgo = (walletId: string, algoId: string, executionId: string): void => {
   keep(executionIdByTriggeredAlgo, keyOf(walletId, algoId), executionId);
+  keep(triggerTimeByExecution, executionId, Date.now());
+};
+
+export const isFillOfTriggeredAlgoAwaited = (executionId: string): boolean =>
+  Date.now() - (triggerTimeByExecution.get(executionId) ?? 0) < ALGO_FILL_CHECK_DELAY_MS;
 
 export const executionOfTriggeredAlgo = (walletId: string, algoId: string): string | undefined =>
   executionIdByTriggeredAlgo.get(keyOf(walletId, algoId));

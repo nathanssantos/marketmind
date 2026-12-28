@@ -12,6 +12,7 @@ import { TRADING_CONFIG } from '../../constants';
 import type { db as dbType } from '../../db';
 import { orders, positions, tradeExecutions, wallets, type Wallet } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { isReduceOnlyRejected } from '../../services/binance-errors';
 import {
   createBinanceFuturesClient,
   getPosition,
@@ -24,12 +25,14 @@ import { logger, serializeError } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { closeTradesOfGonePosition } from '../../services/position-already-closed';
 import { closeInFull, sideOf, type FuturesCloseResult } from '../../services/trading/close-in-full';
-import { readPositionToClose } from '../../services/trading/position-to-close';
+import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
+import { holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
 import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
+import { SubmitOutcomeUnreadError } from '../../services/trading/submit-outcome-recovery';
 import { cancelOrdersAfterClose, readOrdersToCancelAfterClose } from '../../services/user-stream/orders-after-close';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
@@ -45,6 +48,8 @@ import { generateEntityId } from '../../utils/id';
 // time the lock frees).
 const liveReverseInFlight = new Set<string>();
 
+const NEW_SIDE_MAY_BE_OPEN = 'The position was closed. Binance did not confirm the new one, and it may be open. Check Binance before you try again.';
+
 const listOpenExecutions = (ctx: { db: typeof dbType; user: { id: string } }, walletId: string) =>
   ctx.db.select().from(tradeExecutions)
     .where(and(
@@ -58,14 +63,13 @@ const closeLivePosition = async ({ wallet, client, symbol, position }: {
   client: USDMClient;
   symbol: string;
   position: FuturesPosition;
-}): Promise<{ outcome: FuturesCloseResult['outcome']; order: FuturesOrder }> => {
-  const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
-  const { outcome, orders: [firstOrder, secondOrder] } = await closeInFull({
+}): Promise<{ outcome: FuturesCloseResult['outcome']; order: FuturesOrder } | null> => {
+  const closed = await closeInFull({
     wallet,
     getClient: () => client,
     symbol,
     position,
-    stepSize: symbolFilters.get(symbol)?.stepSize?.toString(),
+    stepSize: await readStepSizeToClose(symbol),
     readPosition: () => getPosition(client, symbol),
     submit: (order) => submitFuturesOrder(client, {
       symbol,
@@ -74,7 +78,15 @@ const closeLivePosition = async ({ wallet, client, symbol, position }: {
       reduceOnly: true,
       ...order,
     }),
+  }).catch(async (error: unknown) => {
+    if (!isReduceOnlyRejected(error)) throw error;
+    const positionLeft = await readPositionToClose({ symbol, read: () => getPosition(client, symbol) });
+    if (holdsSide(positionLeft, sideOf(position))) throw error;
+    return null;
   });
+  if (!closed) return null;
+
+  const { outcome, orders: [firstOrder, secondOrder] } = closed;
   if (outcome === 'REST_ALREADY_GONE') await closeTradesOfGonePosition({ wallet, client, symbol });
   return { outcome, order: secondOrder ?? firstOrder };
 };
@@ -177,6 +189,7 @@ export const positionMutationsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
       try {
@@ -313,11 +326,12 @@ export const positionMutationsRouter = router({
           };
         }
 
-        const { success, orderId, openExecutions, walletSnapshot } = await withWriteLock(input.walletId, input.symbol, async () => {
+        const { success, orderId, openExecutions, walletSnapshot } = await closeAfterAShortWait({ walletId: input.walletId, symbol: input.symbol, turn, run: async () => {
           const client = createBinanceFuturesClient(wallet);
           const position = await readPositionToClose({ symbol: input.symbol, read: () => getPosition(client, input.symbol) });
 
-          if (!position) {
+          const closed = position && await closeLivePosition({ wallet, client, symbol: input.symbol, position });
+          if (!closed) {
             const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
             if (!gone) throw notFound('Open position for this symbol');
 
@@ -329,7 +343,7 @@ export const positionMutationsRouter = router({
             };
           }
 
-          const { outcome, order: result } = await closeLivePosition({ wallet, client, symbol: input.symbol, position });
+          const { outcome, order: result } = closed;
 
           logger.info({
             walletId: input.walletId,
@@ -361,7 +375,7 @@ export const positionMutationsRouter = router({
             ));
 
           return { success: outcome !== 'REST_STILL_OPEN', orderId: result.orderId, openExecutions, walletSnapshot };
-        });
+        } });
 
         return { success, orderId, walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
@@ -378,6 +392,7 @@ export const positionMutationsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       assertFuturesWallet(wallet);
 
@@ -541,6 +556,7 @@ export const positionMutationsRouter = router({
         liveReverseInFlight.add(lockKey);
 
         try {
+          const reversed = await withWriteLock(input.walletId, input.symbol, async () => {
           const client = createBinanceFuturesClient(wallet);
           const position = await getPosition(client, input.symbol);
 
@@ -587,6 +603,7 @@ export const positionMutationsRouter = router({
             if (!(await isSymbolFlatOnExchange(client, input.symbol))) {
               throw new Error('The symbol still has a position on the exchange');
             }
+            refuseEntryPassedByAClose({ walletId: input.walletId, symbol: input.symbol, turn });
             openResult = await submitFuturesOrder(client, {
               symbol: input.symbol,
               side: flipSide,
@@ -619,6 +636,7 @@ export const positionMutationsRouter = router({
               closeOrderId: closeResult.orderId,
               error: reason,
             }, 'Reverse: close filled but reopen failed');
+            if (openError instanceof SubmitOutcomeUnreadError) throw internalServerError(NEW_SIDE_MAY_BE_OPEN, openError);
             throw internalServerError(
               `Position closed (orderId ${closeResult.orderId}) but reopen failed: ${reason}`,
             );
@@ -661,6 +679,8 @@ export const positionMutationsRouter = router({
             openExecutions,
             walletSnapshot,
           };
+          });
+          return { ...reversed };
         } finally {
           liveReverseInFlight.delete(lockKey);
         }
@@ -682,6 +702,7 @@ export const positionMutationsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
       try {
@@ -767,7 +788,7 @@ export const positionMutationsRouter = router({
           return { success: true, pnl: netPnl, pnlPercent, walletId: input.walletId, openExecutions: paperOpenExecutions, walletSnapshot };
         }
 
-        const { success, orderId, openExecutions, walletSnapshot } = await withWriteLock(input.walletId, input.symbol, async () => {
+        const { success, orderId, openExecutions, walletSnapshot } = await closeAfterAShortWait({ walletId: input.walletId, symbol: input.symbol, turn, run: async () => {
           const client = createBinanceFuturesClient(wallet);
           const symbolOrders = { apiClient: client, walletId: input.walletId, symbol: input.symbol };
           const [position, ordersBeforeTheClose] = await Promise.all([
@@ -775,7 +796,8 @@ export const positionMutationsRouter = router({
             readOrdersToCancelAfterClose(symbolOrders),
           ]);
 
-          if (!position) {
+          const closed = position && await closeLivePosition({ wallet, client, symbol: input.symbol, position });
+          if (!closed) {
             const gone = await closeTradesOfGonePosition({ wallet, client, symbol: input.symbol });
             if (!gone) throw notFound('Open position for this symbol');
 
@@ -789,7 +811,7 @@ export const positionMutationsRouter = router({
             };
           }
 
-          const { outcome, order: result } = await closeLivePosition({ wallet, client, symbol: input.symbol, position });
+          const { outcome, order: result } = closed;
           if (outcome !== 'REST_STILL_OPEN') {
             await cancelOrdersAfterClose({ ...symbolOrders, ...ordersBeforeTheClose, isCloseConfirmed: outcome === 'REST_ALREADY_GONE' });
           }
@@ -818,7 +840,7 @@ export const positionMutationsRouter = router({
             ));
 
           return { success: outcome !== 'REST_STILL_OPEN', orderId: result.orderId, openExecutions, walletSnapshot };
-        });
+        } });
 
         return { success, orderId, walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {

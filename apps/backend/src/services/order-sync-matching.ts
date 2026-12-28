@@ -105,7 +105,7 @@ const PLACED_BY_THE_APP_WEIGHT = 4;
 const SAME_PRICE_WEIGHT = 2;
 const SAME_QUANTITY_WEIGHT = 1;
 
-const isSameAmount = (first: string | null | undefined, second: string | null | undefined): boolean =>
+export const isSameAmount = (first: string | null | undefined, second: string | null | undefined): boolean =>
   Math.abs(parseFloat(first ?? '') - parseFloat(second ?? '')) <= EXACT_PRICE_TOLERANCE;
 
 const weighProtectionOrder = (order: LinkableProtectionOrder, trade: TradeSeekingProtection, type: ProtectionOrderType): number =>

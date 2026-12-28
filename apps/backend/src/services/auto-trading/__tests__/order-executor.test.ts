@@ -146,6 +146,7 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => args),
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
   inArray: vi.fn(),
+  isNull: vi.fn((col: unknown) => ({ col, val: null })),
 }));
 
 vi.mock('../../../env', () => ({
@@ -257,7 +258,7 @@ import { OrderExecutor, type OrderExecutorDeps } from '../execution/order-execut
 import { calculateFibonacciProjection } from '../../../lib/indicators';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
-import type { AutoTradingConfig } from '../../../db/schema';
+import { tradeExecutions, type AutoTradingConfig } from '../../../db/schema';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -2330,29 +2331,25 @@ describe('OrderExecutor', () => {
         ...walletOverrides,
       };
 
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        const callNum = selectCallCount;
-        return {
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockImplementation(() => {
-              if (callNum % 2 === 1) return createThenable([walletData]);
-              return createThenable([primaryExecution]);
-            }),
-          }),
-        };
-      });
+      const storedExecution = { ...primaryExecution };
+      mockDbSelect.mockImplementation(() => ({
+        from: vi.fn((table: unknown) => ({
+          where: vi.fn(() => createThenable([table === tradeExecutions ? { ...storedExecution } : walletData])),
+        })),
+      }));
 
       mockDbInsert.mockReturnValue({
         values: vi.fn().mockResolvedValue(undefined),
       });
 
-      mockDbUpdate.mockReturnValue({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue(undefined),
-        }),
-      });
+      mockDbUpdate.mockImplementation((table: unknown) => ({
+        set: vi.fn((values: Record<string, unknown>) => ({
+          where: vi.fn(() => {
+            if (table === tradeExecutions) Object.assign(storedExecution, values);
+            return Object.assign(createThenable(undefined), { returning: vi.fn().mockResolvedValue([{ id: PRIMARY_EXECUTION_ID }]) });
+          }),
+        })),
+      }));
 
       mockDbDelete.mockReturnValue({
         where: vi.fn().mockResolvedValue(undefined),
