@@ -36,6 +36,7 @@ const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.003';
 const STOP_LOSS_ID = 700001;
 const TAKE_PROFIT_ID = 700002;
+const REPLACEMENT_STOP_ID = '700003';
 const UNKNOWN_ORDER = { code: -2011, msg: 'Unknown order sent.' };
 const EVENT_TIME = 1_782_000_000_000;
 
@@ -183,5 +184,19 @@ describe('opposite protection order when a protection algo triggers', () => {
 
     expect(algoOrdersOnTheExchange.has(TAKE_PROFIT_ID)).toBe(false);
     expect(exchange.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it('keeps the link of a stop that replaced the triggered one meanwhile', async () => {
+    const wallet = await openPositionProtectedBy({ stopLoss: 'ALGO', takeProfit: 'ALGO' });
+    connect(wallet.id);
+    exchange.cancelAlgoOrder.mockImplementationOnce(async () => {
+      await getTestDatabase().update(tradeExecutions).set({ stopLossAlgoId: REPLACEMENT_STOP_ID });
+      return {};
+    });
+
+    await handleAlgoOrderUpdate(stream, wallet.id, protectionAlgoTriggered('STOP_LOSS'));
+
+    const [row] = await getTestDatabase().select().from(tradeExecutions);
+    expect(row).toMatchObject({ exitReason: 'STOP_LOSS', stopLossAlgoId: REPLACEMENT_STOP_ID });
   });
 });

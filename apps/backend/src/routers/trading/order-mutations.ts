@@ -19,6 +19,7 @@ import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '..
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 import { listLegsUnmetByProtectionInPlace, placeEntryProtection } from '../../services/trading/entry-protection';
+import { linkProtectionOfNewEntry } from '../../services/trading/link-entry-protection';
 import { applyTicketProtectionToPositionAdd } from '../../services/trading/position-add-protection';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
@@ -573,18 +574,7 @@ export const orderMutationsRouter = router({
                 });
                 protectionErrors.push(...protection.errors);
                 if (input.protectionMode === 'OCO') {
-                  await ctx.db.update(tradeExecutions).set({
-                    stopLoss: attachedStopLoss,
-                    takeProfit: attachedTakeProfit,
-                    originalStopLoss: attachedStopLoss,
-                    stopLossAlgoId: protection.stopLossAlgoId,
-                    stopLossOrderId: protection.stopLossOrderId,
-                    stopLossIsAlgo: protection.stopLossIsAlgo,
-                    takeProfitAlgoId: protection.takeProfitAlgoId,
-                    takeProfitOrderId: protection.takeProfitOrderId,
-                    takeProfitIsAlgo: protection.takeProfitIsAlgo,
-                    updatedAt: new Date(),
-                  }).where(eq(tradeExecutions.id, marketExecutionId));
+                  await linkProtectionOfNewEntry({ wallet, entry: { id: marketExecutionId, symbol: orderInput.symbol, marketType: orderInput.marketType }, stopLoss: attachedStopLoss, takeProfit: attachedTakeProfit, protection });
                 }
               }
 

@@ -53,6 +53,8 @@ const PRICE = fakeFuturesAccount.MARK_PRICE;
 const STOP_LOSS = 49_000;
 const TAKE_PROFIT = 55_000;
 const HELD_QUANTITY = 0.1;
+const STOP_MOVED_BY_HAND = 49_500;
+const FIRST_SUBMISSION_OF_THE_RESIZE = 3;
 const HELD_PRICE = 48_000;
 const EXCHANGE_TIME = 1_700_000_000_000;
 const REFUSED_BY_BINANCE = { code: -4120, message: 'Order refused.' };
@@ -267,6 +269,47 @@ describe('an automatic entry on a live wallet', () => {
     ['an add of a watcher', { prepare: holdAutomaticPosition, enter: () => enterFromWatcher() }],
     ['a scalping entry', { prepare: async () => undefined, enter: () => enterFromScalping() }],
   ];
+
+  describe('the resize after an add of a watcher', () => {
+    const duringTheResize = (change: () => Promise<unknown>): void => {
+      let submissions = 0;
+      fakeFuturesAccount.beforeEachAlgoSubmission(async () => {
+        submissions += 1;
+        if (submissions === FIRST_SUBMISSION_OF_THE_RESIZE) await change();
+      });
+    };
+
+    it('leaves a stop that was moved by hand meanwhile as the only stop', async () => {
+      await holdAutomaticPosition();
+      const [held] = await tradesWith('open');
+      let movedByHand = '';
+      duringTheResize(async () => {
+        const account = new Client();
+        await account.cancelAlgoOrder({ algoId: Number(held!.stopLossAlgoId) });
+        fakeFuturesAccount.beforeEachAlgoSubmission(async () => undefined);
+        const stop = await account.submitNewAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', quantity: String(HELD_QUANTITY), triggerPrice: String(STOP_MOVED_BY_HAND), reduceOnly: 'true' });
+        movedByHand = String(stop.algoId);
+        await getTestDatabase().update(tradeExecutions).set({ stopLoss: String(STOP_MOVED_BY_HAND), stopLossAlgoId: movedByHand }).where(eq(tradeExecutions.id, held!.id));
+      });
+
+      await enterFromWatcher();
+
+      const [trade] = await tradesWith('open');
+      expect(trade?.stopLossAlgoId).toBe(movedByHand);
+      expect(fakeFuturesAccount.workingProtection().filter(([type]) => isStop(type))).toEqual([['STOP_MARKET', STOP_MOVED_BY_HAND, HELD_QUANTITY]]);
+      expect(fakeFuturesAccount.workingAlgoIds().sort()).toEqual([movedByHand, trade?.takeProfitAlgoId].sort());
+    });
+
+    it('leaves no order of its own when the position closes meanwhile', async () => {
+      await holdAutomaticPosition();
+      const [held] = await tradesWith('open');
+      duringTheResize(() => getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.id, held!.id)));
+
+      await enterFromWatcher();
+
+      expect(fakeFuturesAccount.workingAlgoIds()).toEqual([held!.takeProfitAlgoId]);
+    });
+  });
 
   describe.each(ENTRIES)('%s', (_name, { prepare, enter }) => {
     it('stores the order and one protected trade', async () => {
