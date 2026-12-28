@@ -270,7 +270,7 @@ export const orderMutationsRouter = router({
           return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions: paperOpenExecutions };
         }
 
-        const [dbOrder] = await ctx.db.select().from(orders).where(eq(orders.orderId, input.orderId)).limit(1);
+        const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
         const isAlgoOrder = input.isAlgo ?? (dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET'));
 
         const client = createBinanceFuturesClient(wallet);
@@ -292,7 +292,7 @@ export const orderMutationsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(eq(orders.orderId, input.orderId));
+            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId)));
         }
 
         const cancelledExecs = isLeftToTheEntry
@@ -300,7 +300,11 @@ export const orderMutationsRouter = router({
           : await ctx.db
               .update(tradeExecutions)
               .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-              .where(and(eq(tradeExecutions.entryOrderId, input.orderId), eq(tradeExecutions.status, 'pending')))
+              .where(and(
+                eq(tradeExecutions.walletId, input.walletId),
+                eq(tradeExecutions.entryOrderId, input.orderId),
+                eq(tradeExecutions.status, 'pending'),
+              ))
               .returning();
 
         const openExecutions = await ctx.db.select().from(tradeExecutions)

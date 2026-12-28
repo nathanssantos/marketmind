@@ -303,6 +303,10 @@ class FakeFuturesAccountClient {
 
   async getAccountTrades({ symbol, orderId }: { symbol: string; orderId?: number }) {
     return state.trades
+  async getAllOrders() {
+    return state.orders.map(orderRow);
+  }
+
       .filter((trade) => orderId === undefined || trade.orderId === Number(orderId))
       .map((trade, index) => ({
         symbol,

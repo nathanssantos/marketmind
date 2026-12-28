@@ -287,7 +287,7 @@ export const orderMutationsRouter = router({
               .limit(1);
 
             if (existingOpposite) {
-              await ctx.db.update(orders).set({ reduceOnly: true }).where(eq(orders.orderId, algoOrder.algoId));
+              await ctx.db.update(orders).set({ reduceOnly: true }).where(and(eq(orders.walletId, orderInput.walletId), eq(orders.orderId, algoOrder.algoId)));
             } else {
               await ctx.db.insert(tradeExecutions).values({
                 id: generateEntityId(),
@@ -416,7 +416,7 @@ export const orderMutationsRouter = router({
               .limit(1);
 
             if (existingOpposite) {
-              await ctx.db.update(orders).set({ reduceOnly: true }).where(eq(orders.orderId, binanceOrder.orderId));
+              await ctx.db.update(orders).set({ reduceOnly: true }).where(and(eq(orders.walletId, orderInput.walletId), eq(orders.orderId, binanceOrder.orderId)));
             } else {
               await ctx.db.insert(tradeExecutions).values({
                 id: generateEntityId(),
@@ -666,7 +666,7 @@ export const orderMutationsRouter = router({
           };
         }
 
-        const [dbOrder] = await ctx.db.select().from(orders).where(eq(orders.orderId, input.orderId)).limit(1);
+        const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
         const isAlgoFuturesOrder = input.marketType === 'FUTURES' && dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET');
 
         let cancelSucceeded = false;
@@ -699,7 +699,7 @@ export const orderMutationsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(eq(orders.orderId, input.orderId));
+            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId)));
         }
 
         const cancelledExecs = isLeftToTheEntry

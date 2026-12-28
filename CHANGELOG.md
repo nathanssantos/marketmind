@@ -51,6 +51,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **No duplicate entry after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up instead of guessing.
 - **Moving a pending futures entry** sends the new order only after Binance confirms the cancel of the old one. If the cancel fails, the entry keeps its order. A part that already filled opens with its stop and target, and only the rest is sent again. If Binance refuses the new order, the entry is cancelled and the message gives the reason.
+- **Cancelling or syncing an order** reads and changes only the rows of the wallet you are using.
 - **Cancelling an entry that already triggered** is refused, and the message says so. When a cancel fails, the entry comes back on the chart.
 - **A conditional entry that triggers while the app cancels it after a close** is opened with its stop and target.
 - **An add that fills while its position closes** opens as its own position, with its own stop and target.

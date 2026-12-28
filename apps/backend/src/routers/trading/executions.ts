@@ -222,7 +222,7 @@ export const executionsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(and(eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
+            .where(and(eq(orders.walletId, execution.walletId), eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
         }
 
         if (!(await settlesAsLiveLimitEntry(wallet, execution))) {
