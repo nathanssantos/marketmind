@@ -7,9 +7,9 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance } from '../../utils/formatters';
-import { clearProtectionOrderIds } from '../../services/execution-manager';
-import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
+import { updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
+import { removeProtectionLeg } from '../../services/trading/remove-protection-leg';
 import { finishPendingLinkWrite } from '../../services/user-stream/protection-link-write';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
@@ -301,60 +301,9 @@ export const executionUpdatesRouter = router({
 
       for (const executionId of input.executionIds) {
         try {
-          const [execution] = await ctx.db
-            .select()
-            .from(tradeExecutions)
-            .where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.userId, ctx.user.id)))
-            .limit(1);
-
-          if (!execution) {
-            results.push({ executionId, success: false, error: 'Execution not found' });
-            continue;
-          }
-
-          if (execution.status !== 'open' && execution.status !== 'pending') {
-            results.push({ executionId, success: false, error: 'Execution is not open or pending' });
-            continue;
-          }
-
-          resolvedWalletId ??= execution.walletId;
-          const wallet = await walletQueries.getById(execution.walletId);
-          const shouldExecuteReal = !isPaperWallet(wallet);
-          const marketType = execution.marketType as MarketType;
-
-          const algoId = input.type === 'stopLoss' ? execution.stopLossAlgoId : execution.takeProfitAlgoId;
-          const orderId = input.type === 'stopLoss' ? execution.stopLossOrderId : execution.takeProfitOrderId;
-
-          if (!algoId && !orderId) {
-            results.push({ executionId, success: true });
-            continue;
-          }
-
-          if (shouldExecuteReal) {
-            const cancelled = await cancelProtectionOrder({
-              wallet,
-              symbol: execution.symbol,
-              marketType,
-              algoId,
-              orderId,
-            });
-
-            if (!cancelled) {
-              logger.warn({ executionId, type: input.type, algoId, orderId }, 'Failed to cancel protection order on exchange - may already be filled');
-            }
-          }
-
-          await clearProtectionOrderIds(executionId, input.type);
-
-          logger.info({
-            executionId,
-            type: input.type,
-            algoId,
-            orderId,
-            isLive: shouldExecuteReal,
-          }, 'Cancelled individual protection order');
-
-          results.push({ executionId, success: true });
+          const removal = await removeProtectionLeg({ executionId, userId: ctx.user.id, field: input.type });
+          resolvedWalletId ??= removal.walletId;
+          results.push(removal.removed ? { executionId, success: true } : { executionId, success: false, error: removal.reason });
         } catch (error) {
           logger.error({ executionId, type: input.type, error: serializeError(error) }, 'Error cancelling protection order');
           results.push({ executionId, success: false, error: serializeError(error) });

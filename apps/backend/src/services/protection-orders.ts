@@ -257,6 +257,12 @@ async function reasonFuturesOrderStays({ wallet, symbol, algoId, orderId }: Canc
   return reasonAlgoOrderStays ?? reasonRegularOrderStays;
 }
 
+export async function reasonProtectionOrderStays(order: CancelProtectionOrderParams): Promise<string | null> {
+  const { wallet, symbol, marketType, orderId } = order;
+  if (marketType === 'FUTURES') return reasonFuturesOrderStays(order);
+  return orderId ? reasonCancelFails(() => getSpotClient(wallet).cancelOrder(symbol, orderId)) : null;
+}
+
 async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: ReplaceableProtectionLeg): Promise<ProtectionOrderResult> {
   const { currentAlgoId, currentOrderId, currentTriggerPrice, executionId, ...createParams } = params;
   const currentOrder: CancelProtectionOrderParams = {
