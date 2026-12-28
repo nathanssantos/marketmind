@@ -33,13 +33,13 @@ const linkLeg = async (executionId: string, leg: ProtectionLeg, algoId: string):
     await db
       .update(tradeExecutions)
       .set({ stopLossAlgoId: algoId, stopLossIsAlgo: true, updatedAt: now })
-      .where(and(eq(tradeExecutions.id, executionId), isNull(tradeExecutions.stopLossAlgoId)));
+      .where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'open'), isNull(tradeExecutions.stopLossAlgoId), isNull(tradeExecutions.stopLossOrderId)));
     return;
   }
   await db
     .update(tradeExecutions)
     .set({ takeProfitAlgoId: algoId, takeProfitIsAlgo: true, updatedAt: now })
-    .where(and(eq(tradeExecutions.id, executionId), isNull(tradeExecutions.takeProfitAlgoId)));
+    .where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'open'), isNull(tradeExecutions.takeProfitAlgoId), isNull(tradeExecutions.takeProfitOrderId)));
 };
 
 const readOrderIdsAlreadyUsed = async (walletId: string, symbol: string): Promise<Set<string>> => {

@@ -9,6 +9,7 @@ import { formatQuantityForBinance, roundToDecimals } from '../../utils/formatter
 import { internalServerError } from '../../utils/trpc-errors';
 import { findFuturesOrderByClientId } from '../binance-futures-orders';
 import { isReduceOnlyRejected } from '../binance-errors';
+import { withinReadLimit } from '../bounded-exchange-call';
 import { convertStoredEntryFee, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
 import { logger, serializeError } from '../logger';
 import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification } from '../user-stream/emit-position-toast';
@@ -229,7 +230,7 @@ type LeftoverAnswer =
 
 const isPositionGone = async ({ position, readPosition, symbol }: FuturesClose): Promise<boolean> => {
   try {
-    return !holdsSide(await readPosition(), sideOf(position));
+    return !holdsSide(await withinReadLimit(readPosition()), sideOf(position));
   } catch (error) {
     logger.warn({ symbol, error: serializeError(error) }, 'Position could not be read after the exchange refused to reduce it');
     return false;
@@ -240,7 +241,7 @@ const closeLeftover = async ({ close, quantityLeft }: LeftoverClose): Promise<Le
   const { position, readPosition, stepSize, symbol } = close;
   let current: FuturesPosition | null;
   try {
-    current = await readPosition();
+    current = await withinReadLimit(readPosition());
   } catch (error) {
     logger.error({ symbol, quantityLeft, error: serializeError(error) }, 'Position could not be read after a close that filled in part');
     return { outcome: 'NOT_CLOSED', quantity: quantityLeft, reason: serializeError(error) };

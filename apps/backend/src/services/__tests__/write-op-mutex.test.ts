@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { withWriteLock, __resetWriteOpMutexForTests } from '../write-op-mutex';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
+import { closeAfterAShortWait, isPassedByAClose, takeTurn, withWriteLock, __resetWriteOpMutexForTests } from '../write-op-mutex';
 
 vi.mock('../logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
@@ -82,5 +82,79 @@ describe('writeOpMutex', () => {
     );
     await Promise.all(ops);
     expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+});
+
+describe('closeAfterAShortWait', () => {
+  const target = { walletId: 'w1', symbol: 'BTCUSDT' };
+  const never = () => new Promise<void>(() => {});
+
+  beforeEach(() => {
+    __resetWriteOpMutexForTests();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('runs at once when nothing holds the symbol', async () => {
+    await expect(closeAfterAShortWait({ ...target, turn: takeTurn(), run: async () => 'closed' })).resolves.toBe('closed');
+  });
+
+  it('runs after five seconds when the lock is never freed, and not before', async () => {
+    void withWriteLock(target.walletId, target.symbol, never);
+    const run = vi.fn(async () => undefined);
+    void closeAfterAShortWait({ ...target, turn: takeTurn(), run });
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('never runs three waiting closes together, and gives each one five seconds', async () => {
+    void withWriteLock(target.walletId, target.symbol, never);
+    const startedAt: number[] = [];
+    const pressedAt = Date.now();
+    const run = () => {
+      startedAt.push(Date.now() - pressedAt);
+      return never();
+    };
+    for (let press = 1; press <= 3; press += 1) void closeAfterAShortWait({ ...target, turn: takeTurn(), run });
+
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(startedAt).toEqual([5_000, 10_000, 15_000]);
+  });
+
+  it('keeps later requests out until the close that passed the lock ends', async () => {
+    let freeTheLock: () => void = () => undefined;
+    let endTheClose: () => void = () => undefined;
+    void withWriteLock(target.walletId, target.symbol, () => new Promise<void>((resolve) => { freeTheLock = resolve; }));
+    void closeAfterAShortWait({ ...target, turn: takeTurn(), run: () => new Promise<void>((resolve) => { endTheClose = resolve; }) });
+    const later = vi.fn(async () => undefined);
+    void withWriteLock(target.walletId, target.symbol, later);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    freeTheLock();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(later).not.toHaveBeenCalled();
+    endTheClose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(later).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes only the requests made before it, on its own symbol', async () => {
+    const before = takeTurn();
+    const turn = takeTurn();
+    const after = takeTurn();
+    expect(isPassedByAClose({ ...target, turn: before })).toBe(false);
+
+    await closeAfterAShortWait({ ...target, turn, run: async () => undefined });
+
+    expect(isPassedByAClose({ ...target, turn: before })).toBe(true);
+    expect(isPassedByAClose({ ...target, turn: after })).toBe(false);
+    expect(isPassedByAClose({ ...target, symbol: 'ETHUSDT', turn: before })).toBe(false);
   });
 });

@@ -16,6 +16,7 @@ import { openTradesAddUpToPosition, reportUnsavedEntry, sendAutomaticEntry } fro
 import { legFailure } from '../trading/entry-protection';
 import { emitEntryProtectionFailures } from '../user-stream/entry-protection-alert';
 import { getWebSocketService } from '../websocket';
+import { takeTurn } from '../write-op-mutex';
 import { buildOrderParams, checkMicroTrailing, type MicroTrailingState } from './micro-trailing';
 
 export interface ExecutionEngineConfig {
@@ -61,6 +62,7 @@ export class ExecutionEngine {
 
     const entry = { walletId: this.config.walletId, symbol: signal.symbol, marketType: 'FUTURES' } as const;
     const releaseEntry = claimAutomaticEntry(entry);
+    const turn = takeTurn();
     if (!releaseEntry) {
       logger.trace({ symbol: signal.symbol }, 'Scalping blocked: another automatic entry on the symbol is not settled');
       return;
@@ -135,6 +137,7 @@ export class ExecutionEngine {
           symbol: signal.symbol,
           marketType: 'FUTURES',
           side,
+          turn,
           send: () => autoTradingService.executeBinanceOrder(wallet, orderParams, 'FUTURES'),
         });
       } catch (orderError) {

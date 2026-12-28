@@ -3,7 +3,7 @@ import type { DirtyFlags } from '@renderer/utils/canvas/CanvasManager';
 import { getOrderId, getOrderPrice, isOrderActive, isOrderLong, isOrderPending } from '@shared/utils';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clampStopToTighten, findRelatedOrdersForSlTp, isTighterStop, isValidTakeProfit } from './orderDragValidators';
+import { clampStopToTighten, findRelatedOrdersForSlTp, isValidTakeProfit } from './orderDragValidators';
 
 interface OrderDragConfig {
   orders: Order[];
@@ -19,15 +19,49 @@ interface OrderDragConfig {
   draggedOrderIdRef?: RefObject<string | null>;
 }
 
+export const DRAG_THRESHOLD_PX = 4;
+
 export type DragType = 'entry' | 'stopLoss' | 'takeProfit';
+
+interface Grab {
+  linePrice: number;
+  lineY: number;
+  cursorY: number;
+}
 
 export const useOrderDragHandler = (config: OrderDragConfig) => {
   const [draggedOrder, setDraggedOrder] = useState<Order | null>(null);
   const [dragType, setDragType] = useState<DragType | null>(null);
   const previewPriceRef = useRef<number | null>(null);
-  const initialSlPriceRef = useRef<number | null>(null);
+  const grabRef = useRef<Grab | null>(null);
   const rafRef = useRef<number | null>(null);
   const draggedOrderIdRef = config.draggedOrderIdRef ?? { current: null };
+
+  const grabLine = (linePrice: number, cursorY: number): void => {
+    grabRef.current = { linePrice, lineY: config.priceToY(linePrice), cursorY };
+    previewPriceRef.current = linePrice;
+  };
+
+  const releaseLine = (): void => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    draggedOrderIdRef.current = null;
+    setDraggedOrder(null);
+    setDragType(null);
+    previewPriceRef.current = null;
+    grabRef.current = null;
+    config.markDirty?.('overlays');
+  };
+
+  const priceOfLineAt = (cursorY: number, { linePrice, lineY, cursorY: grabbedAt }: Grab): number => {
+    const distance = cursorY - grabbedAt;
+    if (!draggedOrder || Math.abs(distance) < DRAG_THRESHOLD_PX) return linePrice;
+    const price = config.yToPrice(lineY + distance);
+    if (dragType !== 'stopLoss' || !config.slTightenOnly) return price;
+    return clampStopToTighten(price, linePrice, isOrderLong(draggedOrder) ? 'LONG' : 'SHORT');
+  };
 
   const handleSLTPMouseDown = useCallback(
     (
@@ -46,8 +80,7 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
       draggedOrderIdRef.current = getOrderId(order);
       setDraggedOrder(order);
       setDragType(sltpInfo.type);
-      previewPriceRef.current = config.yToPrice(y);
-      if (sltpInfo.type === 'stopLoss') initialSlPriceRef.current = sltpInfo.price;
+      grabLine(sltpInfo.price, y);
       config.markDirty?.('overlays');
       return true;
     },
@@ -65,6 +98,7 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
         draggedOrderIdRef.current = getOrderId(order);
         setDraggedOrder(order);
         setDragType('entry');
+        grabLine(getOrderPrice(order), y);
         config.markDirty?.('overlays');
         return true;
       }
@@ -76,127 +110,55 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
 
   const handleMouseMove = useCallback(
     (y: number): void => {
-      if (!draggedOrder) return;
+      if (!grabRef.current) return;
+      previewPriceRef.current = priceOfLineAt(y, grabRef.current);
 
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-      }
-
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = null;
-        const currentPrice = config.yToPrice(y);
-
-        if (dragType === 'entry' && isOrderPending(draggedOrder)) {
-          previewPriceRef.current = currentPrice;
-          config.markDirty?.('overlays');
-          return;
-        }
-
-        if (dragType === 'stopLoss' || dragType === 'takeProfit') {
-          let finalPrice = currentPrice;
-          if (dragType === 'stopLoss' && config.slTightenOnly && initialSlPriceRef.current !== null) {
-            const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
-            finalPrice = clampStopToTighten(currentPrice, initialSlPriceRef.current, side);
-          }
-          previewPriceRef.current = finalPrice;
-          config.markDirty?.('overlays');
-          return;
-        }
-
+        config.markDirty?.('overlays');
       });
     },
     [draggedOrder, dragType, config]
   );
 
   const handleMouseUp = useCallback((): void => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    const newPrice = previewPriceRef.current;
+    const linePrice = grabRef.current?.linePrice;
+    releaseLine();
+
+    if (!draggedOrder || !dragType || !newPrice || newPrice === linePrice) return;
+
+    if (dragType === 'entry') {
+      config.updateOrder(getOrderId(draggedOrder), { entryPrice: newPrice });
+      return;
     }
 
-    const previewPrice = previewPriceRef.current;
+    const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
+    if (dragType === 'takeProfit' && !isValidTakeProfit(newPrice, getOrderPrice(draggedOrder), side)) return;
 
-    const clearDragState = () => {
-      draggedOrderIdRef.current = null;
-      setDraggedOrder(null);
-      setDragType(null);
-      previewPriceRef.current = null;
-      initialSlPriceRef.current = null;
+    const draggedRelatable = {
+      id: getOrderId(draggedOrder),
+      symbol: draggedOrder.symbol,
+      isLong: isOrderLong(draggedOrder),
+      isActive: isOrderActive(draggedOrder),
     };
+    const orderRelatables = config.orders.map((order) => ({
+      id: getOrderId(order),
+      symbol: order.symbol,
+      isLong: isOrderLong(order),
+      isActive: isOrderActive(order),
+    }));
+    const relatedIds = new Set(
+      findRelatedOrdersForSlTp(orderRelatables, draggedRelatable).map((o) => o.id),
+    );
 
-    if (!draggedOrder || !dragType) {
-      clearDragState();
-      return;
-    }
-
-    if (!previewPrice) {
-      clearDragState();
-      return;
-    }
-
-    if (dragType === 'entry' && isOrderPending(draggedOrder)) {
-      config.updateOrder(getOrderId(draggedOrder), {
-        entryPrice: previewPrice,
-      });
-
-      clearDragState();
-      return;
-    }
-
-    if (dragType === 'stopLoss' || dragType === 'takeProfit') {
-      const entryPrice = getOrderPrice(draggedOrder);
-      const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
-      const isValidSl = dragType === 'stopLoss';
-      const isValidTp = dragType === 'takeProfit' && isValidTakeProfit(previewPrice, entryPrice, side);
-
-      if (!isValidSl && !isValidTp) {
-        clearDragState();
-        return;
-      }
-
-      if (dragType === 'stopLoss' && config.slTightenOnly && initialSlPriceRef.current !== null) {
-        if (!isTighterStop(previewPrice, initialSlPriceRef.current, side)) {
-          clearDragState();
-          return;
-        }
-      }
-
-      const draggedRelatable = {
-        id: getOrderId(draggedOrder),
-        symbol: draggedOrder.symbol,
-        isLong: isOrderLong(draggedOrder),
-        isActive: isOrderActive(draggedOrder),
-      };
-      const orderRelatables = config.orders.map((order) => ({
-        id: getOrderId(order),
-        symbol: order.symbol,
-        isLong: isOrderLong(order),
-        isActive: isOrderActive(order),
-      }));
-      const relatedIds = new Set(
-        findRelatedOrdersForSlTp(orderRelatables, draggedRelatable).map((o) => o.id),
-      );
-
-      relatedIds.forEach((relatedId) => {
-        config.updateOrder(relatedId, { [dragType]: previewPrice });
-      });
-    }
-
-    clearDragState();
+    relatedIds.forEach((relatedId) => {
+      config.updateOrder(relatedId, { [dragType]: newPrice });
+    });
   }, [draggedOrder, dragType, config]);
 
-  const cancelDrag = useCallback((): void => {
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    draggedOrderIdRef.current = null;
-    setDraggedOrder(null);
-    setDragType(null);
-    previewPriceRef.current = null;
-    initialSlPriceRef.current = null;
-    config.markDirty?.('overlays');
-  }, [config]);
+  const cancelDrag = useCallback(releaseLine, [config]);
 
   useEffect(() => {
     return () => {

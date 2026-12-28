@@ -32,6 +32,7 @@ import { handleOrderUpdate as handleOrderUpdateFn } from './user-stream/handle-o
 import { handleAlgoOrderUpdate as handleAlgoOrderUpdateFn } from './user-stream/handle-algo-update';
 import { verifyAlgoFillProcessed as verifyAlgoFillProcessedFn, closeResidualPosition as closeResidualPositionFn } from './user-stream/position-lifecycle';
 import { handleAccountUpdate as handleAccountUpdateFn, handleMarginCall as handleMarginCallFn, handleConfigUpdate as handleConfigUpdateFn, handleConditionalOrderReject as handleConditionalOrderRejectFn, cancelPendingEntryOrders as cancelPendingEntryOrdersFn } from './user-stream/handle-account-events';
+import { withProtectionTurn } from './protection-turn';
 import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate, type ProtectionResizeOptions, type ProtectionResizeRun } from './user-stream/debounced-sltp-update';
 import { waitForEntryPlacement } from './user-stream/entry-placement';
 import { linkProtectionLeftUnlinked } from './user-stream/unlinked-protection';
@@ -161,11 +162,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   }
 
   private async resizeProtection(...[executionId, walletId, symbol, legPrices, legs]: Parameters<ProtectionResizeRun>): ReturnType<ProtectionResizeRun> {
-    return this.withPyramidLock(walletId, symbol, async () => {
-      const refusals = await linkProtectionLeftUnlinked(this, executionId);
-      if (refusals.length > 0) return { executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'REFUSED', refusals };
-      return executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs);
-    });
+    return this.withPyramidLock(walletId, symbol, () =>
+      withProtectionTurn(executionId, async () => {
+        const refusals = await linkProtectionLeftUnlinked(this, executionId);
+        if (refusals.length > 0) return { executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'REFUSED', refusals };
+        return executeDebouncedSlTpUpdate(this, executionId, walletId, symbol, legPrices, legs);
+      }));
   }
 
   async mergeIntoExistingPosition(
