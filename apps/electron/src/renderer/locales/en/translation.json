@@ -1830,6 +1830,8 @@
       "button": "Emergency Stop",
       "confirmTitle": "Confirm Emergency Stop",
       "confirmDescription": "This will stop all watchers, cancel all open orders, and close all open positions at market price. This action cannot be undone.",
+      "confirmDescriptionSpot": "This will stop all watchers. Open orders will not be cancelled. Spot positions must be closed by hand on the exchange. This action cannot be undone.",
+      "confirmDescriptionPaper": "This will stop all watchers and close all open positions in the app, with no profit or loss recorded. Open orders will not be cancelled. This action cannot be undone.",
       "confirm": "Yes, Stop Everything",
       "unfinishedTitle": "Emergency stop did not finish",
       "didNotRunToTheEnd": "The emergency stop did not run to the end. Positions and orders may still be open. Check them on the exchange. Reason: {{reason}}",

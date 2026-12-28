@@ -16,7 +16,7 @@ import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
 import { CloseTradeDialog } from './CloseTradeDialog';
 import { OrderCard } from './OrderCard';
-import { TRADE_ROW_ORDER_ID } from './orderHelpers';
+import { joinEntriesWithTheirOrders, orderStateOfTrade } from './orderHelpers';
 import { OrdersTableContent } from './OrdersTableContent';
 import { useOrderRowActions } from './useOrderRowActions';
 
@@ -91,20 +91,16 @@ const OrdersDialogComponent = () => {
 
     const ordersFromExecutions = (executionsData ?? []).map((e): Order => ({
       symbol: e.symbol,
-      orderId: TRADE_ROW_ORDER_ID,
+      ...orderStateOfTrade(e),
       orderListId: '0',
       clientOrderId: e.id,
       price: e.entryPrice,
       origQty: e.quantity,
-      executedQty: e.quantity,
       cummulativeQuoteQty: '0',
-      status: e.status === 'open' ? 'FILLED' : e.status === 'closed' ? 'FILLED' : 'CANCELED',
       timeInForce: 'GTC',
-      type: 'MARKET',
       side: e.side === 'LONG' ? 'BUY' : 'SELL',
       time: new Date(e.openedAt).getTime(),
       updateTime: new Date(e.openedAt).getTime(),
-      isWorking: e.status === 'open',
       origQuoteOrderQty: '0',
       id: e.id,
       walletId: e.walletId,
@@ -122,7 +118,7 @@ const OrdersDialogComponent = () => {
       isAutoTrade: !!e.setupType,
     }));
 
-    return [...ordersFromApi, ...ordersFromExecutions].sort((a, b) => (b.updateTime || b.time) - (a.updateTime || a.time));
+    return joinEntriesWithTheirOrders(ordersFromApi, ordersFromExecutions).sort((a, b) => (b.updateTime || b.time) - (a.updateTime || a.time));
   }, [ordersData, executionsData]);
 
   const filteredOrders = useMemo(() => {

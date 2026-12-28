@@ -36,7 +36,7 @@ vi.mock('@renderer/hooks/useOrderQuantity', () => ({
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
-import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
 import type { BackendExecution } from '../../useOrderLinesRenderer';
@@ -51,7 +51,10 @@ const trade = (id: string, status: 'open' | 'pending', over: Record<string, unkn
   setupType: null, marketType: 'FUTURES', openedAt: new Date(0).toISOString(), entryOrderId: null, ...over,
 });
 
-const OPEN_TRADES = [trade(OPEN_TRADE_ID, 'open'), trade(SECOND_OPEN_TRADE_ID, 'open')];
+const OPEN_TRADES = [
+  trade(OPEN_TRADE_ID, 'open', { stopLossAlgoId: '8001' }),
+  trade(SECOND_OPEN_TRADE_ID, 'open', { stopLossAlgoId: '8002' }),
+];
 const RESTING_TRADES = [
   trade(RESTING_TRADE_ID, 'pending', { entryPrice: '90', entryOrderId: RESTING_ENTRY_ORDER_ID }),
   trade(OTHER_RESTING_TRADE_ID, 'pending', { entryPrice: '80', entryOrderId: '7002' }),
@@ -109,7 +112,9 @@ const useChart = () => {
     latestKlinesPriceRef: useRef(100),
     setOrderToClose: () => undefined,
   });
-  return { ...data, ...actions, ...{ cancelOrder: useBackendTradingMutations().cancelOrder } };
+  const { cancelOrder } = useBackendTradingMutations();
+  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
+  return { ...data, ...actions, cancelOrder, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
 };
 
 const openChart = async (backend: Backend) => {
@@ -232,6 +237,23 @@ describe('the stop of a position whose cancel is answered per trade', () => {
     expect(toastError.mock.calls).toEqual([['trading.order.cancelFailed', REFUSAL]]);
     expect(lineOf(OPEN_TRADE_ID)?.stopLoss).toBeNull();
     expect(lineOf(SECOND_OPEN_TRADE_ID)?.stopLoss).toBe('95');
+  });
+
+  it('keeps hidden only the order that was cancelled', async () => {
+    const { chart } = await cancelBothStops(
+      [{ executionId: OPEN_TRADE_ID, success: true }, { executionId: SECOND_OPEN_TRADE_ID, success: false, error: REFUSAL }],
+      OPEN_TRADES,
+    );
+
+    expect(chart.current.hiddenOrderIds()).toEqual(['8001']);
+  });
+
+  it('hides no order when the whole request fails', async () => {
+    const { chart } = await openChart(backend);
+    backend.answers['trading.cancelIndividualProtectionOrder'] = async () => { throw new Error(REFUSAL); };
+    await act(() => chart.current.handleConfirmCloseOrder(`sltp:stopLoss:${OPEN_TRADE_ID},${SECOND_OPEN_TRADE_ID}`));
+
+    expect(chart.current.hiddenOrderIds()).toEqual([]);
   });
 
   it('says a shared reason once', async () => {
