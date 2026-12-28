@@ -30,13 +30,23 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
+import { binanceUserStreamService } from '../../services/binance-user-stream';
+import type { SpotExecutionReport } from '../../services/user-stream';
+
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = 0.01;
 const PART = 0.004;
 const PRICE = 49_800;
 const TRIGGER_PRICE = 49_000;
+const SECOND_PART = 0.001;
+const SECOND_PRICE = 49_700;
+const AVERAGE_PRICE = 49_780;
 const EXCHANGE_FAILURE = { code: -1000, message: 'An unknown error occurred while processing the request.' };
 const NOT_CONFIRMED = { status: 'NOT_CONFIRMED', reason: 'Not every cancel was confirmed. Orders that may still be open on Binance: 1.' };
+
+interface SpotStream {
+  handleOrderUpdate: (walletId: string, event: SpotExecutionReport) => Promise<void>;
+}
 
 type Market = 'FUTURES' | 'SPOT';
 type Trade = 'pending' | 'open' | 'none';
@@ -232,6 +242,107 @@ describe('what trading.cancelOrder answers', () => {
       expect(await cancel(orderId)).toEqual({ status: 'CANCELED' });
 
       expect(await rowsOf(orderId)).toEqual({ order: 'CANCELED', trades: [['cancelled', QUANTITY]] });
+    });
+
+    const fillAPart = (orderId: string): void => {
+      fill(orderId, PART);
+      fakeFuturesAccount.fillWithoutAReport(orderId, SECOND_PART, SECOND_PRICE);
+    };
+
+    const streamReports = (orderId: string, over: Partial<SpotExecutionReport>): Promise<void> =>
+      (binanceUserStreamService as unknown as SpotStream).handleOrderUpdate(owner.walletId, {
+        e: 'executionReport', s: SYMBOL, S: 'BUY', o: 'LIMIT', i: Number(orderId), q: String(QUANTITY), z: String(PART + SECOND_PART),
+        L: '0', l: '0', n: '0', N: null, x: 'CANCELED', X: 'CANCELED', ...over,
+      } as SpotExecutionReport);
+
+    const expectOneOpenTradeOfThePart = async (orderId: string): Promise<void> => {
+      expect(await rowsOf(orderId)).toMatchObject({ trades: [['open', PART + SECOND_PART]] });
+      const [trade] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.entryOrderId, orderId));
+      expect(parseFloat(trade!.entryPrice)).toBeCloseTo(AVERAGE_PRICE, 6);
+    };
+
+    it('cancelled, when a part had filled and this cancel ended the rest, and opens the part', async () => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+
+      expect(await cancel(orderId)).toEqual({ status: 'CANCELED' });
+
+      await expectOneOpenTradeOfThePart(orderId);
+      expect((await rowsOf(orderId)).order).toBe('CANCELED');
+      expect(mockEmitOrderCancelled.mock.calls).toEqual([[owner.walletId, orderId]]);
+    });
+
+    it.each(['CANCELED', 'EXPIRED'] as const)('executed, when the order was %s in part before the cancel, and opens the part', async (ending) => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+      fakeFuturesAccount.end(orderId, ending);
+
+      expect(await cancel(orderId)).toEqual({ status: 'EXECUTED' });
+
+      await expectOneOpenTradeOfThePart(orderId);
+      expect((await rowsOf(orderId)).order).toBe(ending);
+    });
+
+    it('opens the part once when it is cancelled twice', async () => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+
+      await cancel(orderId);
+      expect(await cancel(orderId)).toEqual({ status: 'EXECUTED' });
+
+      await expectOneOpenTradeOfThePart(orderId);
+    });
+
+    it('keeps the one trade of the part when the stream reports the cancel before the answer', async () => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+      const cancelOrder = fakeFuturesAccount.Client.prototype.cancelOrder;
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelOrder').mockImplementation(async function (this: InstanceType<typeof fakeFuturesAccount.Client>, request) {
+        const answer = await cancelOrder.call(this, request);
+        await streamReports(orderId, {});
+        return answer;
+      });
+
+      expect(await cancel(orderId)).toEqual({ status: 'CANCELED' });
+
+      await expectOneOpenTradeOfThePart(orderId);
+    });
+
+    it('keeps the one trade of the part when the stream reports the fill and the cancel after the answer', async () => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+
+      await cancel(orderId);
+      await streamReports(orderId, { x: 'TRADE', X: 'PARTIALLY_FILLED', L: String(SECOND_PRICE), l: String(SECOND_PART) });
+      await streamReports(orderId, {});
+
+      await expectOneOpenTradeOfThePart(orderId);
+    });
+
+    it('still opens the whole entry when the stream reports a complete fill', async () => {
+      const orderId = await restLimit();
+      fill(orderId, QUANTITY);
+
+      await streamReports(orderId, { x: 'TRADE', X: 'FILLED', L: String(PRICE), z: String(QUANTITY), n: '0.5', N: 'USDT' });
+
+      expect((await rowsOf(orderId)).trades).toEqual([['open', QUANTITY]]);
+      const [trade] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.entryOrderId, orderId));
+      expect([Number(trade!.entryPrice), Number(trade!.entryFee), trade!.commissionAsset]).toEqual([PRICE, 0.5, 'USDT']);
+    });
+
+    it('not confirmed, when the cancel was accepted and what executed cannot be read', async () => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+      const { cancelOrder } = fakeFuturesAccount.Client.prototype;
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelOrder').mockImplementation(async function (this: InstanceType<typeof fakeFuturesAccount.Client>, request) {
+        const { executedQty: _executedQty, ...answer } = await cancelOrder.call(this, request);
+        return answer as Awaited<ReturnType<typeof cancelOrder>>;
+      });
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'getAllOrders').mockRejectedValue(EXCHANGE_FAILURE);
+
+      expect(await cancel(orderId)).toEqual(NOT_CONFIRMED);
+
+      expect(await rowsOf(orderId)).toEqual({ order: 'NEW', trades: [['pending', QUANTITY]] });
     });
 
     it('not confirmed, when the order is gone and cannot be read', async () => {

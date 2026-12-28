@@ -21,6 +21,7 @@ import {
   handleOutboundAccountPosition,
   handleSpotBalanceUpdate,
 } from './user-stream/handle-spot-balance';
+import { openPendingSpotEntry } from './user-stream/open-spot-entry';
 
 export class BinanceUserStreamService {
   private connections: Map<string, { client: WebsocketClient; listenKey: string }> = new Map();
@@ -233,26 +234,12 @@ export class BinanceUserStreamService {
             commissionAsset,
           }, '✓ Pending LIMIT order FILLED via WebSocket - activating position');
 
-          await db
-            .update(tradeExecutions)
-            .set({
-              status: 'open',
-              entryPrice: fillPrice.toString(),
-              entryFee: entryFee.toString(),
-              commissionAsset: commissionAsset ?? 'USDT',
-              openedAt: new Date(),
-              updatedAt: new Date(),
-            })
-            .where(eq(tradeExecutions.id, pendingExecution.id));
-
-          const wsService = getWebSocketService();
-          if (wsService) {
-            wsService.emitPositionUpdate(walletId, {
-              ...pendingExecution,
-              status: 'open',
-              entryPrice: fillPrice.toString(),
-            });
-          }
+          await openPendingSpotEntry({
+            walletId,
+            orderId,
+            price: fillPrice,
+            fee: { amount: entryFee, asset: commissionAsset ?? 'USDT' },
+          });
 
           return;
         }

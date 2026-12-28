@@ -162,6 +162,7 @@ const orderRow = (order: AccountOrder) => ({
   origQty: String(order.originalQuantity),
   executedQty: String(order.executedQuantity),
   cumQuote: '0',
+  cummulativeQuoteQty: String(round(averagePriceOf(order) * order.executedQuantity)),
   timeInForce: 'GTC',
   reduceOnly: false,
   closePosition: false,
