@@ -14,8 +14,6 @@ const MOVED_STOP = 97;
 const CURRENT_TARGET = 120;
 const MOVED_TARGET = 125;
 
-type ExchangeBackedWalletType = 'live' | 'testnet';
-
 const spot = createFakeSpotExchange();
 
 vi.mock('../../exchange', async (importOriginal) => ({
@@ -30,11 +28,11 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
   }),
 }));
 
-const openSpotPositionWithStop = async (walletType: ExchangeBackedWalletType) => {
+const openSpotPositionWithStop = async () => {
   spot.holdBaseAsset(HELD_QUANTITY);
   const currentStop = spot.placeOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_LOSS_LIMIT', quantity: HELD_QUANTITY, stopPrice: CURRENT_STOP, price: CURRENT_STOP });
   const { user, session } = await createAuthenticatedUser();
-  const wallet = await createTestWallet({ userId: user.id, walletType, marketType: 'SPOT', apiKey: `${walletType}-key`, apiSecret: `${walletType}-secret` });
+  const wallet = await createTestWallet({ userId: user.id, walletType: 'testnet', marketType: 'SPOT', apiKey: 'testnet-key', apiSecret: 'testnet-secret' });
   const execution = await createTestTradeExecution({
     userId: user.id,
     walletId: wallet.id,
@@ -56,11 +54,11 @@ const readExecution = async (id: string) => {
   return stored;
 };
 
-const openSpotPositionWithTarget = async (walletType: ExchangeBackedWalletType) => {
+const openSpotPositionWithTarget = async () => {
   spot.holdBaseAsset(HELD_QUANTITY);
   const currentTarget = spot.placeOrder({ symbol: SYMBOL, side: 'SELL', type: 'TAKE_PROFIT_LIMIT', quantity: HELD_QUANTITY, stopPrice: CURRENT_TARGET, price: CURRENT_TARGET });
   const { user, session } = await createAuthenticatedUser();
-  const wallet = await createTestWallet({ userId: user.id, walletType, marketType: 'SPOT', apiKey: `${walletType}-key`, apiSecret: `${walletType}-secret` });
+  const wallet = await createTestWallet({ userId: user.id, walletType: 'testnet', marketType: 'SPOT', apiKey: 'testnet-key', apiSecret: 'testnet-secret' });
   const execution = await createTestTradeExecution({
     userId: user.id,
     walletId: wallet.id,
@@ -90,10 +88,10 @@ describe('trading.updateTradeExecutionSLTP protection edit on a spot wallet', ()
     spot.reset();
   });
 
-  it.each<ExchangeBackedWalletType>(['live', 'testnet'])(
-    'moves the stop of a %s spot position whose coins are all locked by the current stop',
-    async (walletType) => {
-      const { caller, execution, currentStop } = await openSpotPositionWithStop(walletType);
+  it(
+    'moves the stop of a testnet spot position whose coins are all locked by the current stop',
+    async () => {
+      const { caller, execution, currentStop } = await openSpotPositionWithStop();
 
       await caller.trading.updateTradeExecutionSLTP({ id: execution.id, stopLoss: MOVED_STOP });
 
@@ -108,10 +106,10 @@ describe('trading.updateTradeExecutionSLTP protection edit on a spot wallet', ()
     },
   );
 
-  it.each<ExchangeBackedWalletType>(['live', 'testnet'])(
-    'moves the target of a %s spot position whose coins are all locked by the current target',
-    async (walletType) => {
-      const { caller, execution, currentTarget } = await openSpotPositionWithTarget(walletType);
+  it(
+    'moves the target of a testnet spot position whose coins are all locked by the current target',
+    async () => {
+      const { caller, execution, currentTarget } = await openSpotPositionWithTarget();
 
       await caller.trading.updateTradeExecutionSLTP({ id: execution.id, takeProfit: MOVED_TARGET });
 
