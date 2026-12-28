@@ -1,4 +1,4 @@
-import type { FuturesOrder } from '@marketmind/types';
+import type { FuturesOrder, FuturesPosition } from '@marketmind/types';
 import type { wallets, tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrder } from '../binance-futures-client';
 import type { createBinanceFuturesClient } from '../binance-futures-client';
@@ -35,6 +35,7 @@ export interface AuditContext {
   dbOpenExecutions: TradeExecutionRecord[];
   dbPendingExecutions: TradeExecutionRecord[];
   exchangePositionsBySymbol: Map<string, { symbol: string; positionAmt: string | number; entryPrice: string | number; leverage?: number }>;
+  positions: FuturesPosition[];
   openOrderIds: Set<string>;
   openAlgoOrderIds: Set<string>;
   openOrders: FuturesOrder[];

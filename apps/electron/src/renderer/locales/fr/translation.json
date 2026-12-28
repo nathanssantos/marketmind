@@ -1544,6 +1544,7 @@
       },
       "slTpCreateFailed": "Échec de la création du SL/TP",
       "entryUpdateFailed": "Échec du déplacement de l'ordre en attente",
+      "orderWithoutTradeNotMoved": "Cet ordre n'a pas d'opération dans l'app, il ne peut donc pas être déplacé ici. Rien n'a été modifié. Annulez-le et recréez-le au nouveau prix.",
       "protectionFailed": "Ordre de protection non envoyé"
     },
     "dialogs": {
@@ -1929,6 +1930,8 @@
       "button": "Arrêt d'Urgence",
       "confirmTitle": "Confirmer l'Arrêt d'Urgence",
       "confirmDescription": "Cela arrêtera tous les watchers, annulera toutes les ordres ouverts et fermera toutes les positions ouvertes au prix du marché. Cette action ne peut pas être annulée.",
+      "confirmDescriptionSpot": "Cela arrêtera tous les watchers. Les ordres ouverts ne seront pas annulés. Les positions spot doivent être fermées manuellement sur l'exchange. Cette action ne peut pas être annulée.",
+      "confirmDescriptionPaper": "Cela arrêtera tous les watchers et fermera toutes les positions ouvertes dans l'app, sans enregistrer de gain ni de perte. Les ordres ouverts ne seront pas annulés. Cette action ne peut pas être annulée.",
       "confirm": "Oui, Tout Arrêter",
       "unfinishedTitle": "L'arrêt d'urgence n'est pas terminé",
       "didNotRunToTheEnd": "L'arrêt d'urgence n'est pas allé jusqu'au bout. Des positions et des ordres peuvent être encore ouverts. Vérifiez-les sur l'exchange. Raison : {{reason}}",

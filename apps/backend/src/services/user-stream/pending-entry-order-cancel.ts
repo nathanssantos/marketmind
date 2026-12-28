@@ -1,6 +1,7 @@
 import type { USDMClient } from 'binance';
 import { guardBinanceCall } from '../binance-api-cache';
 import { isOrderNotFound } from '../binance-errors';
+import { ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { readConditionalOrderOnExchange, type AlgoOrderOnExchange, type FilledAlgoOrder } from '../order-sync-conditional-orders';
 
@@ -30,8 +31,8 @@ interface EntryOrderReading {
 
 const requestCancel = ({ apiClient, symbol, orderId, isConditional }: PendingEntryOrder): Promise<unknown> =>
   isConditional
-    ? guardBinanceCall(() => apiClient.cancelAlgoOrder({ algoId: Number(orderId) }))
-    : guardBinanceCall(() => apiClient.cancelOrder({ symbol, orderId: Number(orderId) }));
+    ? guardBinanceCall(() => withinTimeLimit(apiClient.cancelAlgoOrder({ algoId: Number(orderId) }), ORDER_REQUEST_LIMIT_MS))
+    : guardBinanceCall(() => withinTimeLimit(apiClient.cancelOrder({ symbol, orderId: Number(orderId) }), ORDER_REQUEST_LIMIT_MS));
 
 const readOrder = ({ apiClient, walletId, symbol, orderId, isConditional }: PendingEntryOrder): Promise<EntryOrderReading> =>
   isConditional
@@ -39,7 +40,7 @@ const readOrder = ({ apiClient, walletId, symbol, orderId, isConditional }: Pend
     : guardBinanceCall(() => apiClient.getOrder({ symbol, orderId: Number(orderId) }));
 
 const readOutcomeOfAnOrderNotFound = async (order: PendingEntryOrder, cancelError: unknown): Promise<PendingEntryCancel> => {
-  const { status, executedQty, avgPrice, hasTriggered, filledAlgoOrder } = await readOrder(order);
+  const { status, executedQty, avgPrice, hasTriggered, filledAlgoOrder } = await withinTimeLimit(readOrder(order), ORDER_REQUEST_LIMIT_MS);
   const executedQuantity = parseFloat(String(executedQty ?? NOTHING_EXECUTED));
 
   if (STATUSES_OF_AN_ORDER_THAT_ENDED.has(String(status ?? '').toUpperCase()) && executedQuantity === 0) return { outcome: 'CANCELLED' };

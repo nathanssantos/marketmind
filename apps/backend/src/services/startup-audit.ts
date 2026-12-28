@@ -91,6 +91,7 @@ async function auditWallet(
       dbOpenExecutions,
       dbPendingExecutions,
       exchangePositionsBySymbol,
+      positions: exchangePositions,
       openOrderIds,
       openAlgoOrderIds,
       openOrders,

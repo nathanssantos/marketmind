@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
-import { tradeExecutions, type Wallet } from '../../db/schema';
+import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
+import type { ProtectionOrderField } from '../execution-manager';
 import { updateStopLossOrder, updateTakeProfitOrder } from '../protection-orders';
 import type { ProtectionOrderResult } from '../protection-orders';
 import { scheduleProtectionRetry } from '../protection-retry';
@@ -10,7 +11,8 @@ import { getFuturesClient } from '../../exchange';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import { getWebSocketService } from '../websocket';
 import { buildLegNotResizedToast, buildLegResizeGivenUpToast, buildResizeNotRunToast, type LegNotResized } from './emit-position-toast';
-import { finishPendingLinkWrite, followUpUnwrittenLinks, type PlacedLeg } from './protection-link-write';
+import { placedLegOf } from './placed-protection-leg';
+import { finishPendingLinkWrite, linkPlacedLegs, type PlacedLeg } from './protection-link-write';
 import { type LinkedOrder, readProtectionOrdersInPlace } from './protection-orders-in-place';
 import type { UserStreamContext } from './types';
 
@@ -117,19 +119,10 @@ const placeLegWithRetry = async (
   }
 };
 
-const buildProtectionUpdate = (
-  result: ProtectionOrderResult | null,
-  prefix: 'stopLoss' | 'takeProfit',
-  pendingPrice: string | undefined,
-): Record<string, unknown> => {
-  if (!result) return {};
-  return {
-    [`${prefix}AlgoId`]: result.isAlgoOrder ? (result.algoId ?? null) : null,
-    [`${prefix}OrderId`]: result.isAlgoOrder ? null : (result.orderId ?? null),
-    [`${prefix}IsAlgo`]: result.isAlgoOrder,
-    ...(pendingPrice === undefined ? {} : { [prefix]: result.triggerPrice ?? pendingPrice }),
-  };
-};
+const LEG_CHANGED_MEANWHILE = 'The stop or target changed while it was being resized';
+
+const levelUpdate = (field: ProtectionOrderField, { triggerPrice }: ProtectionOrderResult, newPrice: string | undefined): Partial<TradeExecution> =>
+  newPrice === undefined ? {} : { [field]: triggerPrice ?? newPrice };
 
 const legOutcome = (price: string | null, placement: LegPlacement): ProtectionLegOutcome => {
   if (!price) return 'NOT_REQUESTED';
@@ -192,23 +185,16 @@ export const executeDebouncedSlTpUpdate = async (
         )
       : LEG_NOT_REQUESTED;
 
-    const slUpdate = buildProtectionUpdate(stopLoss.result, 'stopLoss', newStopLoss);
-    const tpUpdate = buildProtectionUpdate(takeProfit.result, 'takeProfit', newTakeProfit);
-
-    try {
-      await db.update(tradeExecutions).set({
-        ...slUpdate,
-        ...tpUpdate,
-        updatedAt: new Date(),
-      }).where(eq(tradeExecutions.id, executionId));
-      logger.info({ executionId, symbol, qty }, '[FuturesUserStream] Debounced SL/TP update after pyramid');
-    } catch (error) {
-      const placedLegs: PlacedLeg[] = [
-        ...(stopLoss.result ? [{ field: 'stopLoss' as const, replaced: linkedStopLoss, update: slUpdate }] : []),
-        ...(takeProfit.result ? [{ field: 'takeProfit' as const, replaced: linkedTakeProfit, update: tpUpdate }] : []),
-      ];
-      if (placedLegs.length > 0) followUpUnwrittenLinks({ executionId, symbol, legs: placedLegs }, error);
+    const legsPlaced: PlacedLeg[] = [
+      ...(stopLoss.result ? [placedLegOf({ wallet: walletRow, execution, field: 'stopLoss', result: stopLoss.result, update: levelUpdate('stopLoss', stopLoss.result, newStopLoss) })] : []),
+      ...(takeProfit.result ? [placedLegOf({ wallet: walletRow, execution, field: 'takeProfit', result: takeProfit.result, update: levelUpdate('takeProfit', takeProfit.result, newTakeProfit) })] : []),
+    ];
+    const { missed } = await linkPlacedLegs({ executionId, symbol, legs: legsPlaced });
+    if (missed.length > 0) {
+      logger.warn({ executionId, symbol, missed }, '[FuturesUserStream] Trade closed or changed during the resize, its new orders were cancelled');
+      return { ...NOTHING_PLACED, ...movedLegs, reasonNotRun: LEG_CHANGED_MEANWHILE };
     }
+    logger.info({ executionId, symbol, qty }, '[FuturesUserStream] Debounced SL/TP update after pyramid');
 
     return {
       executionOpen: true,

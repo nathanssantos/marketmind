@@ -80,7 +80,7 @@ const mockDbInsert = vi.fn().mockReturnValue({
 });
 const mockDbUpdate = vi.fn().mockReturnValue({
   set: vi.fn().mockReturnValue({
-    where: vi.fn().mockResolvedValue(undefined),
+    where: vi.fn(() => ({ returning: () => Promise.resolve([{ id: 'exec-1' }]) })),
   }),
 });
 const mockDbDelete = vi.fn().mockReturnValue({
@@ -111,6 +111,7 @@ vi.mock('drizzle-orm', () => ({
   eq: vi.fn((_col: unknown, val: unknown) => ({ type: 'eq', val })),
   and: vi.fn((...args: unknown[]) => ({ type: 'and', args })),
   inArray: vi.fn((_col: unknown, vals: unknown) => ({ type: 'inArray', vals })),
+  isNull: vi.fn(() => ({ type: 'isNull' })),
 }));
 
 const defaultEngineConfig: ExecutionEngineConfig = {

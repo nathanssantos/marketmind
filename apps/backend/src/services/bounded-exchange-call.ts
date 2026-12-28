@@ -1,4 +1,6 @@
 export const LOCKED_READ_LIMIT_MS = 5_000;
+export const ORDER_REQUEST_LIMIT_MS = 10_000;
+export const ORDER_LOOKUP_LIMIT_MS = 3_000;
 
 export const withinTimeLimit = async <T>(call: Promise<T>, limitMs: number): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;

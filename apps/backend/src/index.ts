@@ -234,6 +234,9 @@ const start = async (): Promise<void> => {
         positionSyncService.start(),
       ]);
 
+      const { startConfirmingEntriesInDoubt } = await import('./services/trading/confirm-entry-in-doubt');
+      startConfirmingEntriesInDoubt();
+
       const { autoTradingScheduler } = await import('./services/auto-trading-scheduler');
       await autoTradingScheduler.restoreWatchersFromDb();
 

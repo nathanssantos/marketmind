@@ -59,6 +59,7 @@ const makeBaseProps = (drawingIsDrawing: boolean, innerHandleMouseDown: ReturnTy
       handleMouseMove: vi.fn(),
       handleMouseDown: vi.fn(() => false),
       handleMouseUp: vi.fn(),
+      cancelDrag: vi.fn(),
       handleSLTPMouseDown: vi.fn(() => false),
     },
     gridInteraction: undefined,
@@ -134,5 +135,26 @@ describe('useChartInteraction — drawing / pan regression', () => {
 
     expect(props.drawingInteraction!.handleMouseUp).not.toHaveBeenCalled();
     expect(props.handleMouseUp).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useChartInteraction — an order drag that leaves the canvas', () => {
+  const leaveTheCanvas = (isDragging: boolean) => {
+    const props = makeBaseProps(false, vi.fn());
+    props.orderDragHandler.isDragging = isDragging;
+    const { result } = renderHook(() => useChartInteraction(props));
+    result.current.handleCanvasMouseLeave();
+    return props.orderDragHandler;
+  };
+
+  it('is cancelled, so a later click cannot complete it', () => {
+    const { cancelDrag, handleMouseUp } = leaveTheCanvas(true);
+
+    expect(cancelDrag).toHaveBeenCalledTimes(1);
+    expect(handleMouseUp).not.toHaveBeenCalled();
+  });
+
+  it('cancels nothing when no order is being dragged', () => {
+    expect(leaveTheCanvas(false).cancelDrag).not.toHaveBeenCalled();
   });
 });

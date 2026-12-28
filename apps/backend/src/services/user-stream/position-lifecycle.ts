@@ -20,6 +20,7 @@ import { emitPositionClosedToast } from './emit-position-toast';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelExchangeOrder, storedProtectionOrdersOf } from './cancel-exchange-orders';
 import { cancelStoredProtectionOrders } from './orders-after-close';
+import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
 
 export async function verifyAlgoFillProcessed(
   ctx: UserStreamContext,
@@ -138,6 +139,7 @@ export async function verifyAlgoFillProcessed(
       return;
     }
 
+    cancelOrdersLinkedDuringTheClose(execution);
     void cancelStoredProtectionOrders(apiClient, execution);
 
     await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
@@ -345,6 +347,7 @@ export async function closeResidualPosition(
             .returning({ id: tradeExecutions.id });
 
           if (closeResult.length === 0) continue;
+          cancelOrdersLinkedDuringTheClose(orphan);
 
           binancePriceStreamService.invalidateExecutionCache(symbol);
 

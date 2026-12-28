@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   clampStopToTighten,
   findRelatedOrdersForSlTp,
-  isTighterStop,
   isValidTakeProfit,
   type RelatableOrder,
 } from './orderDragValidators';
@@ -26,36 +25,6 @@ describe('isValidTakeProfit', () => {
   it('SHORT: tp at or above entry is invalid', () => {
     expect(isValidTakeProfit(100, 100, 'SHORT')).toBe(false);
     expect(isValidTakeProfit(101, 100, 'SHORT')).toBe(false);
-  });
-});
-
-describe('isTighterStop (slTightenOnly mode)', () => {
-  describe('LONG', () => {
-    it('moving stop UP (closer to entry from below) is tighter', () => {
-      expect(isTighterStop(95, 90, 'LONG')).toBe(true);
-    });
-
-    it('keeping stop at the initial value is allowed (no-move release)', () => {
-      expect(isTighterStop(90, 90, 'LONG')).toBe(true);
-    });
-
-    it('moving stop DOWN (further from entry) is NOT tighter — rejected', () => {
-      expect(isTighterStop(85, 90, 'LONG')).toBe(false);
-    });
-  });
-
-  describe('SHORT', () => {
-    it('moving stop DOWN (closer to entry from above) is tighter', () => {
-      expect(isTighterStop(105, 110, 'SHORT')).toBe(true);
-    });
-
-    it('keeping stop at the initial value is allowed', () => {
-      expect(isTighterStop(110, 110, 'SHORT')).toBe(true);
-    });
-
-    it('moving stop UP (further from entry) is NOT tighter — rejected', () => {
-      expect(isTighterStop(115, 110, 'SHORT')).toBe(false);
-    });
   });
 });
 

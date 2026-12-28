@@ -8,6 +8,7 @@ import {
   getOpenOrders,
   getPosition,
 } from '../binance-futures-client';
+import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { isFuturesClientOrderIdIssuedByTheApp } from './submit-outcome-recovery';
 
@@ -32,7 +33,7 @@ export const readFinalOrder = async <Order extends SentOrder>({ getClient, symbo
   for (let read = 1; read <= EXCHANGE_SETTLEMENT.MAX_READS; read += 1) {
     await waitForNextRead();
     try {
-      const current = await guardBinanceCall(() => getClient().getOrder({ symbol, orderId: Number(order.orderId) }));
+      const current = await guardBinanceCall(() => withinTimeLimit(getClient().getOrder({ symbol, orderId: Number(order.orderId) }), ORDER_LOOKUP_LIMIT_MS));
       if (FINAL_ORDER_STATUSES.has(current.status)) {
         return { ...order, status: current.status, executedQty: String(current.executedQty), avgPrice: String(current.avgPrice) };
       }

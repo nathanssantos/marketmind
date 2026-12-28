@@ -65,12 +65,13 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     data: {
       walletId?: string | null;
       openExecutions?: Array<{ walletId?: string | null; [k: string]: unknown }>;
-    }
+    },
+    options?: Parameters<typeof replaceOpenExecutionsInAllCaches>[3],
   ) => {
     if (!data.openExecutions) return;
     const wId = data.walletId ?? data.openExecutions[0]?.walletId ?? '';
     if (!wId) return;
-    replaceOpenExecutionsInAllCaches(queryClient, wId, data.openExecutions as never);
+    replaceOpenExecutionsInAllCaches(queryClient, wId, data.openExecutions as never, options);
   };
   const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL);
 
@@ -160,8 +161,8 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
       unblockOrderId(String(orderId));
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onSuccess: (data, { orderId }) => {
+      fanOutOpenExecutions(data, { isCancelledEntry: ({ entryOrderId }) => entryOrderId === orderId });
       applyWalletSnapshot(data);
     },
     onSettled: () => {
@@ -401,10 +402,22 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
         { queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders) },
         emptyArray,
       );
+      return { hiddenIds: idsToBlock, hiddenLists: [...openOrdersCaches, ...algoCaches] };
     },
-    onSuccess: () => {
+    onSettled: (answer, _error, _request, hidden) => {
+      const everyHiddenId = [...(hidden?.hiddenIds ?? [])];
+      const cancelledIds = new Set<string>(answer && ('cancelledOrderIds' in answer ? answer.cancelledOrderIds : everyHiddenId));
+      const isStillOpen = (row: { algoId?: string | number; orderId?: string | number }): boolean =>
+        !cancelledIds.has(String(row.algoId ?? row.orderId));
+      for (const [queryKey, rows] of hidden?.hiddenLists ?? []) {
+        if (Array.isArray(rows)) queryClient.setQueryData(queryKey, rows.filter(isStillOpen));
+      }
+      for (const orderId of everyHiddenId) if (!cancelledIds.has(orderId)) unblockOrderId(orderId);
       void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.trading.getOrders.invalidate();
+      void utils.trading.getTradeExecutions.invalidate();
+      void utils.autoTrading.getActiveExecutions.invalidate();
     },
   });
 
@@ -416,6 +429,8 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     onSettled: () => {
       void utils.futuresTrading.getPositions.invalidate();
       void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.trading.getTradeExecutions.invalidate();
+      void utils.autoTrading.getActiveExecutions.invalidate();
       void utils.analytics.getPerformance.invalidate();
       void utils.analytics.getDailyPerformance.invalidate();
       void utils.wallet.list.invalidate();

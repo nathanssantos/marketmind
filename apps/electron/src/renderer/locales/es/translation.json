@@ -1555,6 +1555,7 @@
       },
       "slTpCreateFailed": "Error al crear SL/TP",
       "entryUpdateFailed": "Error al mover orden pendiente",
+      "orderWithoutTradeNotMoved": "Esta orden no tiene una operación en la app, así que no se puede mover aquí. No se cambió nada. Cancélala y créala de nuevo al nuevo precio.",
       "protectionFailed": "Orden de protección no enviada"
     },
     "dialogs": {
@@ -1940,6 +1941,8 @@
       "button": "Parada de Emergencia",
       "confirmTitle": "Confirmar Parada de Emergencia",
       "confirmDescription": "Esto detendrá todos los watchers, cancelará todas las órdenes abiertas y cerrará todas las posiciones abiertas a precio de mercado. Esta acción no se puede deshacer.",
+      "confirmDescriptionSpot": "Esto detendrá todos los watchers. Las órdenes abiertas no se cancelarán. Las posiciones spot deben cerrarse manualmente en el exchange. Esta acción no se puede deshacer.",
+      "confirmDescriptionPaper": "Esto detendrá todos los watchers y cerrará todas las posiciones abiertas en la app, sin registrar ganancia ni pérdida. Las órdenes abiertas no se cancelarán. Esta acción no se puede deshacer.",
       "confirm": "Sí, Detener Todo",
       "unfinishedTitle": "La parada de emergencia no terminó",
       "didNotRunToTheEnd": "La parada de emergencia no llegó hasta el final. Puede haber posiciones y órdenes abiertas. Compruébalo en el exchange. Motivo: {{reason}}",

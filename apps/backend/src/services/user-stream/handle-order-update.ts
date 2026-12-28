@@ -5,6 +5,7 @@ import { detectExitReason, isClosingSide } from '../execution-manager';
 import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { automaticEntryOfOrderStored } from '../trading/automatic-entry-claims';
+import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import { isEntryClosedAfterRefusedStop } from '../trading/automatic-entry-record';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
 import { waitForEntryMove } from './entry-move';
@@ -80,6 +81,7 @@ export async function handleOrderUpdate(
 
     await automaticEntryOfOrderStored({ walletId, symbol, orderId: String(orderId), side: orderSide });
     await waitForEntryMove({ walletId, symbol, orderId: String(orderId), clientOrderId: event.o.c });
+    await takeReportOfEntryInDoubt({ walletId, orderId: String(orderId), clientOrderId: event.o.c });
 
     // EXPIRED / REJECTED have the same effect on the DB as CANCELED:
     // the order is dead, no fills will arrive. Previously only CANCELED

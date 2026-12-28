@@ -8,7 +8,7 @@ import type {
 import { formatQuantityForBinance } from '../utils/formatters';
 import { guardBinanceCall } from './binance-api-cache';
 import { isOrderNotFound } from './binance-errors';
-import { withinTimeLimit } from './bounded-exchange-call';
+import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './bounded-exchange-call';
 import { logger, serializeError } from './logger';
 import {
   generateFuturesClientOrderId,
@@ -18,9 +18,8 @@ import {
   submitRecoveringUnknownOutcome,
 } from './trading/submit-outcome-recovery';
 
-const ALGO_REQUEST_LIMIT_MS = 10_000;
-const ALGO_LOOKUP_LIMIT_MS = 3_000;
 const WORKING_ALGO_STATUS = 'NEW';
+const WORKING_ORDER_STATUSES: ReadonlySet<string> = new Set(['NEW', 'PARTIALLY_FILLED']);
 const REFUSED_ALGO_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED']);
 
 type OrderOnTheExchange = Awaited<ReturnType<USDMClient['getOrder']>>;
@@ -54,12 +53,14 @@ export async function submitFuturesOrder(
   params: FuturesOrderParams
 ): Promise<FuturesOrder> {
   try {
+    const clientOrderId = params.newClientOrderId ?? generateFuturesClientOrderId();
     const orderParams: Parameters<typeof client.submitNewOrder>[0] = {
       symbol: params.symbol,
       side: params.side,
       type: params.type,
       quantity: Number(params.quantity),
       newOrderRespType: 'RESULT',
+      newClientOrderId: clientOrderId,
     };
 
     if (params.price) orderParams.price = Number(params.price);
@@ -67,53 +68,63 @@ export async function submitFuturesOrder(
     if (params.timeInForce) orderParams.timeInForce = params.timeInForce;
     if (params.reduceOnly !== undefined) orderParams.reduceOnly = params.reduceOnly ? 'true' : 'false';
     if (params.closePosition !== undefined) orderParams.closePosition = params.closePosition ? 'true' : 'false';
-    if (params.newClientOrderId) orderParams.newClientOrderId = params.newClientOrderId;
 
     logger.info({ params, orderParams }, '[Futures] Submitting order to Binance');
 
-    const result = await guardBinanceCall(() => client.submitNewOrder(orderParams));
+    const submit = async (): Promise<FuturesOrder> => {
+      const result = await guardBinanceCall(() => withinTimeLimit(client.submitNewOrder(orderParams), ORDER_REQUEST_LIMIT_MS));
 
-    logger.info({
-      orderId: result.orderId,
-      symbol: result.symbol,
-      status: result.status,
-      side: result.side,
-      type: result.type,
-      price: result.price,
-      avgPrice: result.avgPrice,
-      origQty: result.origQty,
-      executedQty: result.executedQty,
-      cumQuote: result.cumQuote,
-      timeInForce: result.timeInForce,
-      reduceOnly: result.reduceOnly,
-      positionSide: result.positionSide,
-      stopPrice: result.stopPrice,
-      workingType: result.workingType,
-    }, '[Futures] Order submitted - Binance response');
+      logger.info({
+        orderId: result.orderId,
+        symbol: result.symbol,
+        status: result.status,
+        side: result.side,
+        type: result.type,
+        price: result.price,
+        avgPrice: result.avgPrice,
+        origQty: result.origQty,
+        executedQty: result.executedQty,
+        cumQuote: result.cumQuote,
+        timeInForce: result.timeInForce,
+        reduceOnly: result.reduceOnly,
+        positionSide: result.positionSide,
+        stopPrice: result.stopPrice,
+        workingType: result.workingType,
+      }, '[Futures] Order submitted - Binance response');
 
-    return {
-      orderId: String(result.orderId),
-      symbol: result.symbol,
-      status: result.status,
-      clientOrderId: result.clientOrderId,
-      price: String(result.price),
-      avgPrice: String(result.avgPrice),
-      origQty: String(result.origQty),
-      executedQty: String(result.executedQty),
-      cumQuote: String(result.cumQuote ?? '0'),
-      timeInForce: result.timeInForce,
-      type: result.type,
-      reduceOnly: result.reduceOnly,
-      closePosition: result.closePosition,
-      side: result.side,
-      positionSide: (result.positionSide || 'BOTH'),
-      stopPrice: String(result.stopPrice || '0'),
-      workingType: result.workingType || 'CONTRACT_PRICE',
-      priceProtect: result.priceProtect || false,
-      origType: result.origType || result.type,
-      time: result.updateTime,
-      updateTime: result.updateTime,
+      return {
+        orderId: String(result.orderId),
+        symbol: result.symbol,
+        status: result.status,
+        clientOrderId: result.clientOrderId,
+        price: String(result.price),
+        avgPrice: String(result.avgPrice),
+        origQty: String(result.origQty),
+        executedQty: String(result.executedQty),
+        cumQuote: String(result.cumQuote ?? '0'),
+        timeInForce: result.timeInForce,
+        type: result.type,
+        reduceOnly: result.reduceOnly,
+        closePosition: result.closePosition,
+        side: result.side,
+        positionSide: (result.positionSide || 'BOTH'),
+        stopPrice: String(result.stopPrice || '0'),
+        workingType: result.workingType || 'CONTRACT_PRICE',
+        priceProtect: result.priceProtect || false,
+        origType: result.origType || result.type,
+        time: result.updateTime,
+        updateTime: result.updateTime,
+      };
     };
+
+    const callerRecoversTheOutcome = !!params.newClientOrderId;
+    return await (callerRecoversTheOutcome
+      ? submit()
+      : submitRecoveringUnknownOutcome({
+          clientOrderId,
+          submit,
+          findSubmitted: () => findFuturesOrderByClientId(client, { symbol: params.symbol, clientOrderId }),
+        }));
   } catch (error) {
     logger.error({ error: serializeError(error), params }, 'Failed to submit futures order');
     throw error;
@@ -125,12 +136,58 @@ export async function findFuturesOrderByClientId(
   { symbol, clientOrderId }: { symbol: string; clientOrderId: string }
 ): Promise<FuturesOrder | null> {
   try {
-    return toFuturesOrder(await guardBinanceCall(() => client.getOrder({ symbol, origClientOrderId: clientOrderId })));
+    return toFuturesOrder(await guardBinanceCall(() => withinTimeLimit(client.getOrder({ symbol, origClientOrderId: clientOrderId }), ORDER_LOOKUP_LIMIT_MS)));
   } catch (error) {
     if (isOrderNotFound(error)) return null;
     throw error;
   }
 }
+
+interface RecoverableCancel {
+  orderId: string;
+  cancel: () => Promise<unknown>;
+  isStillWorking: () => Promise<boolean>;
+}
+
+const settleUnknownCancel = async ({ orderId, cancel, isStillWorking }: RecoverableCancel, cancelError: unknown): Promise<void> => {
+  logger.warn({ orderId, error: serializeError(cancelError) }, '[Futures] Cancel outcome unknown, reading the status of the order');
+  const isWorking = (): Promise<boolean> => isStillWorking().catch(() => { throw cancelError; });
+
+  if (!(await isWorking())) return;
+  if (!(await outageEndsInTime())) throw cancelError;
+  try {
+    await cancel();
+  } catch (secondError) {
+    if (isOrderNotFound(secondError)) return;
+    if (!isSubmitOutcomeUnknown(secondError) || await isWorking()) throw secondError;
+  }
+};
+
+const cancelRecoveringUnknownOutcome = async (recoverable: RecoverableCancel): Promise<void> => {
+  try {
+    await recoverable.cancel();
+  } catch (cancelError) {
+    if (isOrderNotFound(cancelError) || !isSubmitOutcomeUnknown(cancelError)) throw cancelError;
+    await settleUnknownCancel(recoverable, cancelError);
+  }
+};
+
+const isRegularOrderWorking = async (client: USDMClient, symbol: string, orderId: string): Promise<boolean> => {
+  try {
+    const { status } = await withinTimeLimit(client.getOrder({ symbol, orderId: Number(orderId) }), ORDER_LOOKUP_LIMIT_MS);
+    return WORKING_ORDER_STATUSES.has(status);
+  } catch (error) {
+    if (isOrderNotFound(error)) return false;
+    throw error;
+  }
+};
+
+export const cancelRegularFuturesOrder = (client: USDMClient, symbol: string, orderId: string): Promise<void> =>
+  cancelRecoveringUnknownOutcome({
+    orderId,
+    cancel: () => guardBinanceCall(() => withinTimeLimit(client.cancelOrder({ symbol, orderId: Number(orderId) }), ORDER_REQUEST_LIMIT_MS)),
+    isStillWorking: () => isRegularOrderWorking(client, symbol, orderId),
+  });
 
 export async function cancelFuturesOrder(
   client: USDMClient,
@@ -138,7 +195,7 @@ export async function cancelFuturesOrder(
   orderId: string
 ): Promise<void> {
   try {
-    await guardBinanceCall(() => client.cancelOrder({ symbol, orderId: Number(orderId) }));
+    await cancelRegularFuturesOrder(client, symbol, orderId);
   } catch (error) {
     if (isOrderNotFound(error)) {
       logger.info({ symbol, orderId }, '[Futures] Order already cancelled or does not exist');
@@ -154,7 +211,7 @@ export async function cancelAllFuturesOrders(
   symbol: string
 ): Promise<void> {
   try {
-    await guardBinanceCall(() => client.cancelAllOpenOrders({ symbol }));
+    await guardBinanceCall(() => withinTimeLimit(client.cancelAllOpenOrders({ symbol }), ORDER_REQUEST_LIMIT_MS));
   } catch (error) {
     logger.error({ error: serializeError(error), symbol }, 'Failed to cancel all futures orders');
     throw error;
@@ -237,7 +294,7 @@ export async function submitFuturesAlgoOrder(
     if (params.positionSide) algoParams.positionSide = params.positionSide;
 
     const submit = async (): Promise<FuturesAlgoOrder> => {
-      const result = await guardBinanceCall(() => withinTimeLimit(client.submitNewAlgoOrder(algoParams), ALGO_REQUEST_LIMIT_MS));
+      const result = await guardBinanceCall(() => withinTimeLimit(client.submitNewAlgoOrder(algoParams), ORDER_REQUEST_LIMIT_MS));
       return {
         algoId: String(result.algoId),
         clientAlgoId: result.clientAlgoId,
@@ -260,7 +317,7 @@ export async function submitFuturesAlgoOrder(
     const submission = {
       clientOrderId: clientAlgoId,
       submit,
-      findSubmitted: () => withinTimeLimit(findFuturesAlgoOrderByClientId(client, clientAlgoId), ALGO_LOOKUP_LIMIT_MS),
+      findSubmitted: () => withinTimeLimit(findFuturesAlgoOrderByClientId(client, clientAlgoId), ORDER_LOOKUP_LIMIT_MS),
       isRefused: ({ algoStatus }: FuturesAlgoOrder) => !!algoStatus && REFUSED_ALGO_STATUSES.has(algoStatus),
     };
 
@@ -292,7 +349,7 @@ export async function submitFuturesAlgoOrder(
 
 const isAlgoOrderWorking = async (client: USDMClient, algoId: string): Promise<boolean> => {
   try {
-    const order = await withinTimeLimit(client.getAlgoOrder({ algoId: Number(algoId) }), ALGO_LOOKUP_LIMIT_MS);
+    const order = await withinTimeLimit(client.getAlgoOrder({ algoId: Number(algoId) }), ORDER_LOOKUP_LIMIT_MS);
     return order.algoStatus === WORKING_ALGO_STATUS;
   } catch (error) {
     if (isOrderNotFound(error)) return false;
@@ -300,32 +357,16 @@ const isAlgoOrderWorking = async (client: USDMClient, algoId: string): Promise<b
   }
 };
 
-const settleUnknownCancel = async (client: USDMClient, algoId: string, cancel: () => Promise<unknown>, cancelError: unknown): Promise<void> => {
-  logger.warn({ algoId, error: serializeError(cancelError) }, '[Futures] Cancel outcome unknown, reading the status of the algo order');
-  const isWorking = (): Promise<boolean> => isAlgoOrderWorking(client, algoId).catch(() => { throw cancelError; });
-
-  if (!(await isWorking())) return;
-  if (!(await outageEndsInTime())) throw cancelError;
-  try {
-    await cancel();
-  } catch (secondError) {
-    if (isOrderNotFound(secondError)) return;
-    if (!isSubmitOutcomeUnknown(secondError) || await isWorking()) throw secondError;
-  }
-};
-
 export async function cancelFuturesAlgoOrder(
   client: USDMClient,
   algoId: string
 ): Promise<void> {
-  const cancel = () => guardBinanceCall(() => withinTimeLimit(client.cancelAlgoOrder({ algoId: Number(algoId) }), ALGO_REQUEST_LIMIT_MS));
   try {
-    try {
-      await cancel();
-    } catch (cancelError) {
-      if (isOrderNotFound(cancelError) || !isSubmitOutcomeUnknown(cancelError)) throw cancelError;
-      await settleUnknownCancel(client, algoId, cancel, cancelError);
-    }
+    await cancelRecoveringUnknownOutcome({
+      orderId: algoId,
+      cancel: () => guardBinanceCall(() => withinTimeLimit(client.cancelAlgoOrder({ algoId: Number(algoId) }), ORDER_REQUEST_LIMIT_MS)),
+      isStillWorking: () => isAlgoOrderWorking(client, algoId),
+    });
     logger.info({ algoId }, '[Futures] Algo order cancelled successfully');
   } catch (error) {
     if (isOrderNotFound(error)) {
@@ -342,7 +383,7 @@ export async function cancelAllFuturesAlgoOrders(
   symbol: string
 ): Promise<void> {
   try {
-    await guardBinanceCall(() => client.cancelAllAlgoOpenOrders({ symbol }));
+    await guardBinanceCall(() => withinTimeLimit(client.cancelAllAlgoOpenOrders({ symbol }), ORDER_REQUEST_LIMIT_MS));
     logger.info({ symbol }, '[Futures] All algo orders cancelled successfully');
   } catch (error) {
     logger.error({ error: serializeError(error), symbol }, '[Futures] Failed to cancel all algo orders');

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Order } from '@marketmind/types';
 import { usePriceStore } from '@renderer/store/priceStore';
 import type { ClosableTrade } from './useOrderRowActions';
 
@@ -10,26 +11,89 @@ vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => toast }));
 
 import { useOrderRowActions } from './useOrderRowActions';
 
-const trade = (id: string): ClosableTrade => ({
-  id, symbol: 'BTCUSDT', side: 'LONG', status: 'open', marketType: 'FUTURES', entryPrice: '50000', quantity: '0.01',
+const trade = (id: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES'): ClosableTrade => ({
+  id, symbol: 'BTCUSDT', side: 'LONG', status: 'open', marketType, entryPrice: '50000', quantity: '0.01',
 });
 
+const restingOrder = { id: 'order-1', orderId: '9001', symbol: 'BTCUSDT', status: 'NEW' } as Order;
+
+const sendCancel = vi.fn();
 const sendClose = vi.fn();
 
 const renderActions = (walletType: string, tradeExecutions = [trade('trade-1')]) =>
   renderHook(() => useOrderRowActions({
-    orders: [],
+    orders: [restingOrder],
     tradeExecutions,
     wallet: { id: 'w1', walletType, exchange: 'BINANCE' },
-    sendCancel: vi.fn(),
+    sendCancel,
     sendClose,
   })).result;
 
 describe('useOrderRowActions', () => {
   beforeEach(() => {
+    toast.success.mockClear();
     toast.error.mockClear();
+    sendCancel.mockReset().mockResolvedValue(undefined);
     sendClose.mockReset().mockResolvedValue(undefined);
     usePriceStore.setState({ prices: { BTCUSDT: { price: 50500, timestamp: 0, source: 'websocket' } } });
+  });
+
+  it('cancels the order on the active wallet and says so', async () => {
+    const actions = renderActions('live');
+
+    await act(async () => actions.current.cancelOrder('order-1'));
+
+    expect(sendCancel.mock.calls).toEqual([[{ walletId: 'w1', symbol: 'BTCUSDT', orderId: '9001' }]]);
+    expect(toast.success.mock.calls).toEqual([['trading.order.cancelSuccess']]);
+  });
+
+  it('shows the reason of a refused cancel', async () => {
+    sendCancel.mockRejectedValue(new Error('Unknown order sent.'));
+    const actions = renderActions('live');
+
+    await act(async () => actions.current.cancelOrder('order-1'));
+
+    expect(toast.error.mock.calls).toEqual([['trading.order.cancelFailed', 'Unknown order sent.']]);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['live', 'FUTURES'],
+    ['live', 'SPOT'],
+    ['paper', 'FUTURES'],
+  ] as const)('asks with the last price, then closes a %s %s trade at it', async (walletType, marketType) => {
+    const actions = renderActions(walletType, [trade('trade-1', marketType)]);
+
+    act(() => actions.current.requestClose('trade-1'));
+    expect(actions.current.closeDialog.request?.currentPrice).toBe(50500);
+    expect(sendClose).not.toHaveBeenCalled();
+    await act(async () => actions.current.closeDialog.onConfirm());
+
+    expect(sendClose.mock.calls).toEqual([['trade-1', '50500']]);
+    expect(actions.current.closeDialog.request).toBeNull();
+  });
+
+  it('closes nothing when the confirmation is cancelled', () => {
+    const actions = renderActions('live');
+
+    act(() => actions.current.requestClose('trade-1'));
+    act(() => actions.current.closeDialog.onClose());
+
+    expect(actions.current.closeDialog.request).toBeNull();
+    expect(sendClose).not.toHaveBeenCalled();
+  });
+
+  it('sends one close for two clicks without a render between them', () => {
+    sendClose.mockReturnValue(new Promise(() => {}));
+    const actions = renderActions('live');
+
+    act(() => actions.current.requestClose('trade-1'));
+    act(() => {
+      actions.current.closeDialog.onConfirm();
+      actions.current.closeDialog.onConfirm();
+    });
+
+    expect(sendClose).toHaveBeenCalledTimes(1);
   });
 
   it('can close again after a refused close', async () => {

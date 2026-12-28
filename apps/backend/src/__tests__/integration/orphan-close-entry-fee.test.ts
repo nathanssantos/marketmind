@@ -47,6 +47,7 @@ const closeAsOrphanThroughTheAudit = (wallet: Wallet, execution: TradeExecution)
     dbOpenExecutions: [execution],
     dbPendingExecutions: [],
     exchangePositionsBySymbol: new Map(),
+    positions: [],
     openOrderIds: new Set(),
     openAlgoOrderIds: new Set(),
     openOrders: [],

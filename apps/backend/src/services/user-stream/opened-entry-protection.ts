@@ -41,18 +41,32 @@ type PlacedLegOrder = { algoId: string | null; orderId: string | null; isAlgo: b
 
 const isPlaced = ({ algoId, orderId }: PlacedLegOrder): boolean => !!(algoId ?? orderId);
 
-const linkStopLoss = (executionId: string, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
+const linkStopLoss = ({ id, stopLoss }: OpenedExecution, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
   db
     .update(tradeExecutions)
     .set({ stopLossAlgoId: algoId, stopLossOrderId: orderId, stopLossIsAlgo: isAlgo, updatedAt: new Date() })
-    .where(and(eq(tradeExecutions.id, executionId), isNull(tradeExecutions.stopLossAlgoId), isNull(tradeExecutions.stopLossOrderId)))
+    .where(
+      and(
+        eq(tradeExecutions.id, id),
+        stopLoss === null ? undefined : eq(tradeExecutions.stopLoss, stopLoss),
+        isNull(tradeExecutions.stopLossAlgoId),
+        isNull(tradeExecutions.stopLossOrderId)
+      )
+    )
     .returning({ id: tradeExecutions.id });
 
-const linkTakeProfit = (executionId: string, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
+const linkTakeProfit = ({ id, takeProfit }: OpenedExecution, { algoId, orderId, isAlgo }: PlacedLegOrder): Promise<Array<{ id: string }>> =>
   db
     .update(tradeExecutions)
     .set({ takeProfitAlgoId: algoId, takeProfitOrderId: orderId, takeProfitIsAlgo: isAlgo, updatedAt: new Date() })
-    .where(and(eq(tradeExecutions.id, executionId), isNull(tradeExecutions.takeProfitAlgoId), isNull(tradeExecutions.takeProfitOrderId)))
+    .where(
+      and(
+        eq(tradeExecutions.id, id),
+        takeProfit === null ? undefined : eq(tradeExecutions.takeProfit, takeProfit),
+        isNull(tradeExecutions.takeProfitAlgoId),
+        isNull(tradeExecutions.takeProfitOrderId)
+      )
+    )
     .returning({ id: tradeExecutions.id });
 
 const isStillLinked = async (executionId: string, { algoId, orderId }: PlacedLegOrder): Promise<boolean> => {
@@ -71,7 +85,7 @@ const linkPlacedOrders = async (wallet: Wallet, execution: OpenedExecution, atta
   ];
   for (const { link, order } of placements) {
     if (!isPlaced(order)) continue;
-    const linked = await link(executionId, order);
+    const linked = await link(execution, order);
     if (linked.length > 0 || await isStillLinked(executionId, order)) continue;
     logger.warn({ executionId, symbol, ...order }, '[FuturesUserStream] Entry protection finished after another order took its place, cancelling the late one');
     await cancelProtectionOrder({ wallet, symbol, marketType: 'FUTURES', algoId: order.algoId, orderId: order.orderId });
