@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
 import { getOrderEntryFee, getPosition } from '../binance-futures-client';
@@ -255,15 +255,21 @@ export async function handleAlgoOrderUpdate(
     const clearFields = isSLOrder
       ? { stopLossAlgoId: null, stopLossOrderId: null }
       : { takeProfitAlgoId: null, takeProfitOrderId: null };
+    const stillNamesTheTriggeredOrder = isSLOrder
+      ? or(eq(tradeExecutions.stopLossAlgoId, algoIdStr), eq(tradeExecutions.stopLossOrderId, algoIdStr))
+      : or(eq(tradeExecutions.takeProfitAlgoId, algoIdStr), eq(tradeExecutions.takeProfitOrderId, algoIdStr));
 
     await db
       .update(tradeExecutions)
       .set({
         exitReason,
-        ...clearFields,
         updatedAt: new Date(),
       })
       .where(eq(tradeExecutions.id, execution.id));
+    await db
+      .update(tradeExecutions)
+      .set({ ...clearFields, updatedAt: new Date() })
+      .where(and(eq(tradeExecutions.id, execution.id), stillNamesTheTriggeredOrder));
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
 

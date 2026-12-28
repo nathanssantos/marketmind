@@ -1,4 +1,4 @@
-import type { MarketType, ProtectionUpdateLeg } from '@marketmind/types';
+import type { ProtectionUpdateLeg } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { tradeExecutions } from '../../db/schema';
@@ -7,9 +7,11 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance } from '../../utils/formatters';
-import { updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
+import { withProtectionTurn } from '../../services/protection-turn';
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
+import { moveLegByHand, readChangeableExecution, type MovedLeg } from '../../services/trading/move-protection-by-hand';
 import { removeProtectionLeg } from '../../services/trading/remove-protection-leg';
+import { linkedOrderOf } from '../../services/user-stream/placed-protection-leg';
 import { finishPendingLinkWrite } from '../../services/user-stream/protection-link-write';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
@@ -40,187 +42,93 @@ export const executionUpdatesRouter = router({
       if (input.stopLoss === undefined && input.takeProfit === undefined) {
         throw badRequest('At least one of stopLoss or takeProfit must be provided');
       }
-      if (input.walletId !== undefined) {
-        const [executionOfWallet] = await ctx.db
-          .select({ id: tradeExecutions.id })
+      return withProtectionTurn(input.id, async () => {
+        if (input.walletId !== undefined) {
+          const [executionOfWallet] = await ctx.db
+            .select({ id: tradeExecutions.id })
+            .from(tradeExecutions)
+            .where(and(
+              eq(tradeExecutions.id, input.id),
+              eq(tradeExecutions.userId, ctx.user.id),
+              eq(tradeExecutions.walletId, input.walletId),
+            ))
+            .limit(1);
+          if (!executionOfWallet) throw notFound('Trade execution');
+        }
+        await finishPendingLinkWriteOrRefuse(input.id);
+
+        const own = { executionId: input.id, userId: ctx.user.id };
+        const execution = await readChangeableExecution(own);
+        const wallet = await walletQueries.getById(execution.walletId);
+        const isFutures = execution.marketType === 'FUTURES';
+        const refusedLegs: Array<{ leg: ProtectionUpdateLeg; error: unknown }> = [];
+        const moved: Partial<Record<ProtectionUpdateLeg, MovedLeg>> = {};
+
+        for (const leg of ['stopLoss', 'takeProfit'] as const) {
+          const price = input[leg];
+          if (price === undefined) continue;
+          try {
+            moved[leg] = await moveLegByHand({ ...own, wallet, field: leg, price });
+          } catch (error) {
+            refusedLegs.push({ leg, error });
+          }
+        }
+
+        const [firstRefusal] = refusedLegs;
+        if (firstRefusal) {
+          const refused = refusedLegs.map(({ leg, error }) => ({ leg, reason: serializeError(error) }));
+          for (const { leg, reason } of refused) {
+            logger.error({ executionId: execution.id, leg, error: reason }, 'Failed to update a SL/TP order on Binance');
+          }
+
+          throw protectionUpdateRefused(
+            firstRefusal.error instanceof Error ? firstRefusal.error.message : 'Failed to update orders on Binance',
+            {
+              refused,
+              changed: [
+                ...(moved.stopLoss ? [{ leg: 'stopLoss' as const, price: moved.stopLoss.price }] : []),
+                ...(moved.takeProfit ? [{ leg: 'takeProfit' as const, price: moved.takeProfit.price }] : []),
+              ],
+            },
+            firstRefusal.error,
+          );
+        }
+
+        const stopLossOrder = moved.stopLoss ?? linkedOrderOf(execution, 'stopLoss');
+        const takeProfitOrder = moved.takeProfit ?? linkedOrderOf(execution, 'takeProfit');
+        const stopLossOrderId = isFutures ? stopLossOrder.algoId : stopLossOrder.orderId;
+        const takeProfitOrderId = isFutures ? takeProfitOrder.algoId : takeProfitOrder.orderId;
+
+        logger.trace({
+          executionId: execution.id,
+          symbol: execution.symbol,
+          stopLoss: input.stopLoss,
+          takeProfit: input.takeProfit,
+          isLive: !isPaperWallet(wallet),
+          isFutures,
+          stopLossOrderId,
+          takeProfitOrderId,
+        }, 'Updated trade execution SL/TP');
+
+        const openExecutionsAfterUpdate = await ctx.db
+          .select()
           .from(tradeExecutions)
           .where(and(
-            eq(tradeExecutions.id, input.id),
+            eq(tradeExecutions.walletId, execution.walletId),
             eq(tradeExecutions.userId, ctx.user.id),
-            eq(tradeExecutions.walletId, input.walletId),
-          ))
-          .limit(1);
-        if (!executionOfWallet) throw notFound('Trade execution');
-      }
-      await finishPendingLinkWriteOrRefuse(input.id);
+            eq(tradeExecutions.status, 'open'),
+          ));
 
-      const [execution] = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(eq(tradeExecutions.id, input.id), eq(tradeExecutions.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!execution) throw notFound('Trade execution');
-
-      if (execution.status !== 'open' && execution.status !== 'pending') {
-        throw badRequest('Trade execution is not open or pending');
-      }
-
-      const wallet = await walletQueries.getById(execution.walletId);
-      const shouldExecuteReal = !isPaperWallet(wallet);
-      const isFutures = execution.marketType === 'FUTURES';
-      const marketType = execution.marketType as MarketType;
-      const qty = parseFloat(execution.quantity);
-      const side = execution.side;
-
-      let newStopLossOrderId: string | null = execution.stopLossOrderId;
-      let newStopLossAlgoId: string | null = execution.stopLossAlgoId;
-      let newTakeProfitOrderId: string | null = execution.takeProfitOrderId;
-      let newTakeProfitAlgoId: string | null = execution.takeProfitAlgoId;
-      let newStopLossIsAlgo = execution.stopLossIsAlgo;
-      let newTakeProfitIsAlgo = execution.takeProfitIsAlgo;
-      let storedStopLoss = input.stopLoss?.toString();
-      let storedTakeProfit = input.takeProfit?.toString();
-      let recordsStopLoss = input.stopLoss !== undefined;
-      let recordsTakeProfit = input.takeProfit !== undefined;
-      const refusedLegs: Array<{ leg: ProtectionUpdateLeg; error: unknown }> = [];
-
-      if (shouldExecuteReal) {
-        try {
-          if (input.stopLoss !== undefined) {
-            const result = await updateStopLossOrder({
-              wallet,
-              symbol: execution.symbol,
-              side,
-              quantity: qty,
-              triggerPrice: input.stopLoss,
-              marketType,
-              currentAlgoId: execution.stopLossAlgoId,
-              currentOrderId: execution.stopLossOrderId,
-              currentTriggerPrice: execution.stopLoss,
-              executionId: execution.id,
-            });
-
-            storedStopLoss = result.triggerPrice ?? storedStopLoss;
-            newStopLossIsAlgo = result.isAlgoOrder;
-            newStopLossAlgoId = result.algoId ?? null;
-            newStopLossOrderId = result.orderId ?? null;
-          }
-        } catch (error) {
-          recordsStopLoss = false;
-          refusedLegs.push({ leg: 'stopLoss', error });
-        }
-
-        try {
-          if (input.takeProfit !== undefined) {
-            const result = await updateTakeProfitOrder({
-              wallet,
-              symbol: execution.symbol,
-              side,
-              quantity: qty,
-              triggerPrice: input.takeProfit,
-              marketType,
-              currentAlgoId: execution.takeProfitAlgoId,
-              currentOrderId: execution.takeProfitOrderId,
-              currentTriggerPrice: execution.takeProfit,
-              executionId: execution.id,
-            });
-
-            storedTakeProfit = result.triggerPrice ?? storedTakeProfit;
-            newTakeProfitIsAlgo = result.isAlgoOrder;
-            newTakeProfitAlgoId = result.algoId ?? null;
-            newTakeProfitOrderId = result.orderId ?? null;
-          }
-        } catch (error) {
-          recordsTakeProfit = false;
-          refusedLegs.push({ leg: 'takeProfit', error });
-        }
-      }
-
-      const updateData: {
-        updatedAt: Date;
-        stopLoss?: string;
-        stopLossOrderId?: string | null;
-        stopLossAlgoId?: string | null;
-        stopLossIsAlgo?: boolean | null;
-        takeProfit?: string;
-        takeProfitOrderId?: string | null;
-        takeProfitAlgoId?: string | null;
-        takeProfitIsAlgo?: boolean | null;
-      } = {
-        updatedAt: new Date(),
-      };
-
-      if (input.stopLoss !== undefined && recordsStopLoss) {
-        updateData.stopLoss = storedStopLoss;
-        updateData.stopLossIsAlgo = newStopLossIsAlgo;
-        updateData.stopLossAlgoId = newStopLossAlgoId;
-        updateData.stopLossOrderId = newStopLossOrderId;
-      }
-
-      if (input.takeProfit !== undefined && recordsTakeProfit) {
-        updateData.takeProfit = storedTakeProfit;
-        updateData.takeProfitIsAlgo = newTakeProfitIsAlgo;
-        updateData.takeProfitAlgoId = newTakeProfitAlgoId;
-        updateData.takeProfitOrderId = newTakeProfitOrderId;
-      }
-
-      if (recordsStopLoss || recordsTakeProfit) {
-        await ctx.db
-          .update(tradeExecutions)
-          .set(updateData)
-          .where(eq(tradeExecutions.id, input.id));
-      }
-
-      const [firstRefusal] = refusedLegs;
-      if (firstRefusal) {
-        const refused = refusedLegs.map(({ leg, error }) => ({ leg, reason: serializeError(error) }));
-        for (const { leg, reason } of refused) {
-          logger.error({ executionId: execution.id, leg, error: reason }, 'Failed to update a SL/TP order on Binance');
-        }
-
-        throw protectionUpdateRefused(
-          firstRefusal.error instanceof Error ? firstRefusal.error.message : 'Failed to update orders on Binance',
-          {
-            refused,
-            changed: [
-              ...(recordsStopLoss && storedStopLoss ? [{ leg: 'stopLoss' as const, price: storedStopLoss }] : []),
-              ...(recordsTakeProfit && storedTakeProfit ? [{ leg: 'takeProfit' as const, price: storedTakeProfit }] : []),
-            ],
-          },
-          firstRefusal.error,
-        );
-      }
-
-      logger.trace({
-        executionId: execution.id,
-        symbol: execution.symbol,
-        stopLoss: input.stopLoss,
-        takeProfit: input.takeProfit,
-        isLive: shouldExecuteReal,
-        isFutures,
-        newStopLossOrderId: isFutures ? newStopLossAlgoId : newStopLossOrderId,
-        newTakeProfitOrderId: isFutures ? newTakeProfitAlgoId : newTakeProfitOrderId,
-      }, 'Updated trade execution SL/TP');
-
-      const openExecutionsAfterUpdate = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(
-          eq(tradeExecutions.walletId, execution.walletId),
-          eq(tradeExecutions.userId, ctx.user.id),
-          eq(tradeExecutions.status, 'open'),
-        ));
-
-      return {
-        success: true,
-        stopLoss: storedStopLoss,
-        takeProfit: storedTakeProfit,
-        stopLossOrderId: isFutures ? newStopLossAlgoId : newStopLossOrderId,
-        takeProfitOrderId: isFutures ? newTakeProfitAlgoId : newTakeProfitOrderId,
-        walletId: execution.walletId,
-        openExecutions: openExecutionsAfterUpdate,
-      };
+        return {
+          success: true,
+          stopLoss: moved.stopLoss?.price,
+          takeProfit: moved.takeProfit?.price,
+          stopLossOrderId,
+          takeProfitOrderId,
+          walletId: execution.walletId,
+          openExecutions: openExecutionsAfterUpdate,
+        };
+      });
     }),
 
   updatePendingEntry: protectedProcedure

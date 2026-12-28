@@ -6,6 +6,7 @@ import { walletQueries } from '../database/walletQueries';
 import type { ProtectionOrderField } from '../execution-manager';
 import { logger } from '../logger';
 import { reasonProtectionOrderStays } from '../protection-orders';
+import { withProtectionTurn } from '../protection-turn';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
 import { withWriteLock } from '../write-op-mutex';
 
@@ -99,7 +100,7 @@ const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrder
     return true;
   });
 
-const removeFromCurrentRow = async (request: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> => {
+const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> => {
   const { executionId, field } = request;
   const walletId = wallet.id;
 
@@ -128,6 +129,9 @@ const removeFromCurrentRow = async (request: LegRemovalRequest, wallet: Wallet):
   logger.warn({ executionId, field, tries: MAX_TRIES }, '[ProtectionOrders] Protection changed at every try, not removed');
   return { removed: false, walletId, reason: LEG_KEEPS_MOVING };
 };
+
+const removeFromCurrentRow = (request: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> =>
+  withProtectionTurn(request.executionId, () => removeInItsTurn(request, wallet));
 
 const readPartsOpenedFrom = async ({ walletId, entryOrderId }: TradeExecution): Promise<string[]> => {
   if (!entryOrderId) return [];

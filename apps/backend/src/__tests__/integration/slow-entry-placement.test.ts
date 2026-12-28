@@ -243,6 +243,21 @@ describe('a resize asked for while the entry still places its stop and target', 
     expect(fakeFuturesAccount.workingProtection()).toEqual(stopAndTargetFor(FIRST_PART));
   });
 
+  it('leaves no order when a market entry is closed while its stop and target are placed', async () => {
+    const firstSubmission = holdFirstSubmission();
+    const entering = caller.trading.createOrder({
+      walletId: wallet.id, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', type: 'MARKET', quantity: String(ORDER_QUANTITY),
+      referencePrice: fakeFuturesAccount.MARK_PRICE, stopLoss: String(STOP_LOSS), takeProfit: String(TAKE_PROFIT), protectionMode: 'OCO',
+    });
+    await firstSubmission.requested;
+    await getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.status, 'open'));
+    firstSubmission.release();
+    await entering;
+
+    expect(fakeFuturesAccount.algoOrdersSubmitted()).toBe(2);
+    expect(fakeFuturesAccount.workingProtection()).toEqual([]);
+  });
+
   it('cancels the late orders of a placement that ends after others took their place', async () => {
     const orderId = await placeProtectedLimitOrder();
     const firstSubmission = holdFirstSubmission();
