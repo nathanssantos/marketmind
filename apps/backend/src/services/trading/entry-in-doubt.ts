@@ -277,13 +277,14 @@ interface OrderReport {
   clientOrderId: string;
   orderId: string;
   isStillResting: boolean;
+  isConditional?: boolean;
 }
 
-export const takeReportOfEntryInDoubt = async ({ walletId, clientOrderId, orderId, isStillResting }: OrderReport): Promise<void> => {
+export const takeReportOfEntryInDoubt = async ({ walletId, clientOrderId, orderId, isStillResting, isConditional = false }: OrderReport): Promise<void> => {
   try {
     if (!isFuturesClientOrderIdIssuedByTheApp(clientOrderId)) return;
     const entry = await findEntryInDoubt(walletId, clientOrderId);
-    if (!entry) return;
+    if (!entry || isConditionalOrderType(entry.type) !== isConditional) return;
     const { executionId } = await giveOrderToEntryInDoubt(entry, { orderId, status: 'NEW', executedQty: '0', quantityToOpen: entry.origQty });
     if (executionId && isStillResting) await announceRestingEntry(walletId, executionId);
   } catch (error) {

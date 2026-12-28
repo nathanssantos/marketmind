@@ -6,12 +6,15 @@ import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
+import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
 import { waitForEntryMove } from './entry-move';
 import { ALGO_FILL_CHECK_DELAY_MS, rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { handleTriggeredEntry } from './handle-triggered-entry';
 import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
+
+const STATUSES_BEFORE_THE_END: ReadonlySet<FuturesAlgoOrderUpdate['o']['X']> = new Set(['NEW', 'TRIGGERING', 'TRIGGERED']);
 
 const storeEntryFillDetailsFromExchange = async (
   ctx: UserStreamContext,
@@ -90,6 +93,9 @@ export async function handleAlgoOrderUpdate(
     extra: { symbol, status, orderType, positionSide },
   });
   await waitForEntryMove({ walletId, symbol, orderId: String(algoId), clientOrderId: algoData.caid });
+  if (STATUSES_BEFORE_THE_END.has(status)) {
+    await takeReportOfEntryInDoubt({ walletId, orderId: String(algoId), clientOrderId: algoData.caid, isStillResting: status !== 'TRIGGERED', isConditional: true });
+  }
 
   if (status === 'REJECTED' || status === 'EXPIRED') {
     const orderId = String(algoId);

@@ -16,13 +16,14 @@ interface Shown {
   rowRead: Promise<unknown>;
 }
 
-const { shown, readRowOf } = vi.hoisted(() => ({ shown: [] as Shown[], readRowOf: { current: async (_event: string, _payload: unknown): Promise<unknown> => undefined } }));
+const { shown, alerts, readRowOf } = vi.hoisted(() => ({ shown: [] as Shown[], alerts: [] as unknown[], readRowOf: { current: async (_event: string, _payload: unknown): Promise<unknown> => undefined } }));
 
 vi.mock('../../services/websocket', async (importOriginal) => {
   const webSocketService = new Proxy({}, {
     get: (_target, property) => {
       if (typeof property !== 'string' || !property.startsWith('emit')) return undefined;
       return (_walletId: string, payload: { status?: unknown }) => {
+        if (property === 'emitRiskAlert') alerts.push(payload);
         if (!['emitOrderCreated', 'emitPositionUpdate'].includes(property)) return;
         shown.push({ event: property, status: payload.status, rowRead: readRowOf.current(property, payload) });
       };
@@ -40,6 +41,8 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => {
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+import { PENDING_GRACE_PERIOD_MS } from '../../services/audit/audit-types';
+import { OrderSyncService } from '../../services/order-sync';
 import { positionSyncService } from '../../services/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 import { ABSENCE_IS_CERTAIN_AFTER_MS, confirmEntriesInDoubt } from '../../services/trading/confirm-entry-in-doubt';
@@ -56,6 +59,7 @@ const TAKE_PROFIT = 53_000;
 const LIMIT_PRICE = 49_500;
 const TRIGGER_PRICE = 50_500;
 const MOVED_PRICE = 49_400;
+const MOVED_TRIGGER_PRICE = 50_600;
 const DRAGGED_TARGET = 54_000;
 const MAY_HAVE_BEEN_PLACED = 'Binance did not confirm this order. It may have been placed. Check your orders and positions on Binance before you send it again.';
 const REVERSE_MAY_BE_OPEN = 'The position was closed. Binance did not confirm the new one, and it may be open. Check Binance before you try again.';
@@ -78,6 +82,7 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
     await cleanupTables();
     fakeFuturesAccount.reset();
     __resetWriteOpMutexForTests();
+    alerts.length = 0;
     const { user, session } = await createAuthenticatedUser();
     caller = createAuthenticatedCaller(user, session);
     wallet = await createTestWallet({
@@ -150,6 +155,23 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
   const letTimePass = () => getTestDatabase().update(orders).set({ time: Date.now() - ABSENCE_IS_CERTAIN_AFTER_MS });
   const restingOrders = () => new fakeFuturesAccount.Client().getAllOpenOrders();
   const everyOrderOnTheExchange = async () => (await new fakeFuturesAccount.Client().getAllOrders()).length + fakeFuturesAccount.algoOrdersSubmitted();
+
+  const algoReport = async (algoId: string, status: FuturesAlgoOrderUpdate['o']['X']): Promise<FuturesAlgoOrderUpdate> => {
+    isUnreadable = false;
+    const { clientAlgoId, symbol, side, quantity, triggerPrice } = await new fakeFuturesAccount.Client().getAlgoOrder({ algoId: Number(algoId) });
+    const hasFilled = status === 'FINISHED';
+    return {
+      e: 'ALGO_UPDATE', E: Date.now(), T: Date.now(),
+      o: {
+        aid: Number(algoId), caid: clientAlgoId, at: 'CONDITIONAL', s: symbol, S: side, o: 'STOP_MARKET', ps: 'BOTH', f: 'GTC', q: quantity, X: status,
+        ai: ['TRIGGERED', 'FINISHED'].includes(status) ? fakeFuturesAccount.lastOrderId() : '', ap: hasFilled ? String(triggerPrice) : '0', aq: hasFilled ? quantity : '0',
+        tp: String(triggerPrice), p: '0', wt: 'MARK_PRICE', R: false, cp: false, pP: false,
+      },
+    };
+  };
+  const auditFindsOneEntry = async (): Promise<void> => {
+    expect(await runStartupAudit({ walletId: wallet.id, feesRateMs: 0 })).toMatchObject([{ fixed: 1, errors: [] }]);
+  };
 
   const confirmNow = async (): Promise<void> => {
     isUnreadable = false;
@@ -346,23 +368,15 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
 
     describe('after the audit gave its order a trade without levels', () => {
       const auditTheWallet = async (): Promise<TradeExecution> => {
-        const summaries = await runStartupAudit({ walletId: wallet.id, feesRateMs: 0 });
-        expect(summaries).toMatchObject([{ fixed: 1, errors: [] }]);
+        await auditFindsOneEntry();
         const trades = await readTrades();
         expect(trades).toMatchObject([{ status: 'pending', side: held, stopLoss: null, takeProfit: null }]);
         return trades[0]!;
       };
       const triggerTheEntry = async (): Promise<void> => {
-        const algoId = Number(fakeFuturesAccount.triggerConditionalEntry(TRIGGER_PRICE));
-        const report = (status: 'TRIGGERED' | 'FINISHED'): FuturesAlgoOrderUpdate => ({
-          e: 'ALGO_UPDATE', E: Date.now(), T: Date.now(),
-          o: {
-            aid: algoId, caid: 'reported-entry', at: 'CONDITIONAL', s: SYMBOL, S: side, o: 'STOP_MARKET', ps: 'BOTH', f: 'GTC', q: String(QUANTITY), X: status,
-            ai: fakeFuturesAccount.lastOrderId(), ap: String(TRIGGER_PRICE), aq: String(QUANTITY), tp: String(TRIGGER_PRICE), p: '0', wt: 'MARK_PRICE', R: false, cp: false, pP: false,
-          },
-        });
-        await handleAlgoOrderUpdate(stream, wallet.id, report('TRIGGERED'));
-        await handleAlgoOrderUpdate(stream, wallet.id, report('FINISHED'));
+        const algoId = fakeFuturesAccount.triggerConditionalEntry(TRIGGER_PRICE);
+        await handleAlgoOrderUpdate(stream, wallet.id, await algoReport(algoId, 'TRIGGERED'));
+        await handleAlgoOrderUpdate(stream, wallet.id, await algoReport(algoId, 'FINISHED'));
       };
       const fillTheEntry = async (type: 'LIMIT' | 'STOP_MARKET'): Promise<void> => {
         if (type === 'STOP_MARKET') return triggerTheEntry();
@@ -413,6 +427,98 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
         expect(await readTrades()).toMatchObject([{ takeProfit: null }]);
         await fillTheEntry('LIMIT');
         expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(stopSetByHand ?? stopLoss, takeProfit));
+      });
+    });
+
+    describe('and the stream reports it before the check', () => {
+      const expectOneProtectedTrade = async (orderId: string): Promise<void> => {
+        const trades = await readTrades();
+        expect(trades.map((trade) => [trade.status, trade.side, trade.entryOrderId, Number(trade.quantity), Number(trade.stopLoss), Number(trade.takeProfit), Number(trade.originalStopLoss)]))
+          .toEqual([['open', held, orderId, QUANTITY, stopLoss, takeProfit, stopLoss]]);
+        expect((await readOrders()).map((order) => [order.orderId, Number(order.stopLossIntent), Number(order.takeProfitIntent)])).toEqual([[orderId, stopLoss, takeProfit]]);
+        expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(stopLoss, takeProfit));
+      };
+
+      describe.each([{ audit: 'after the audit', isAudited: true }, { audit: 'with no audit', isAudited: false }])('$audit', ({ isAudited }) => {
+        const sendConditional = async (): Promise<string> => {
+          await sendInDoubt('STOP_MARKET');
+          if (isAudited) await auditFindsOneEntry();
+          return fakeFuturesAccount.workingAlgoIds()[0]!;
+        };
+
+        it.each(['trigger', 'fill'] as const)('a conditional entry whose %s is reported first opens once with its levels', async (first) => {
+          const algoId = await sendConditional();
+          fakeFuturesAccount.triggerConditionalEntry(TRIGGER_PRICE);
+          const triggered = await algoReport(algoId, 'TRIGGERED');
+          const reports = {
+            trigger: () => handleAlgoOrderUpdate(stream, wallet.id, triggered),
+            fill: () => handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.reportOfTheLastOrder()),
+          };
+
+          await reports[first]();
+          await reports[first === 'fill' ? 'trigger' : 'fill']();
+          await handleAlgoOrderUpdate(stream, wallet.id, await algoReport(algoId, 'FINISHED'));
+          await letTimePass();
+          await confirmNow();
+
+          await expectOneProtectedTrade(algoId);
+          expect(await readOrders()).toMatchObject([{ status: 'FILLED' }]);
+          expect(alerts).toEqual([]);
+        });
+
+        it.each(['NEW', 'TRIGGERING'] as const)('a conditional entry reported as %s waits with its levels, and a second report changes nothing', async (status) => {
+          const algoId = await sendConditional();
+          await handleAlgoOrderUpdate(stream, wallet.id, await algoReport(algoId, status));
+          const [trades, rows] = [await readTrades(), await readOrders()];
+
+          await handleAlgoOrderUpdate(stream, wallet.id, await algoReport(algoId, status));
+          await confirmNow();
+
+          expect(trades.map((trade) => [trade.status, trade.entryOrderId, Number(trade.stopLoss), Number(trade.takeProfit)])).toEqual([['pending', algoId, stopLoss, takeProfit]]);
+          expect(rows).toMatchObject([{ orderId: algoId, status: 'NEW' }]);
+          expect([await readTrades(), await readOrders()]).toEqual([trades, rows]);
+        });
+
+        it.each(['CANCELED', 'EXPIRED', 'REJECTED'] as const)('a conditional entry reported as %s leaves no trade waiting', async (status) => {
+          const algoId = await sendConditional();
+          const report = await algoReport(algoId, status);
+          await exchange.cancelAlgoOrder({ algoId: Number(algoId) });
+
+          await handleAlgoOrderUpdate(stream, wallet.id, report);
+          await letTimePass();
+          await confirmNow();
+          await getTestDatabase().update(tradeExecutions).set({ createdAt: new Date(Date.now() - 2 * PENDING_GRACE_PERIOD_MS) });
+          await new OrderSyncService().runOnce({ autoCancelOrphans: false, autoFixMismatches: true });
+
+          expect((await readTrades()).map((trade) => trade.status)).toEqual(isAudited ? ['cancelled'] : []);
+          expect((await readOrders()).filter((order) => order.orderId !== algoId)).toEqual([]);
+          expect(fakeFuturesAccount.workingProtection()).toEqual([]);
+          expect(alerts).toHaveLength(isAudited && status !== 'CANCELED' ? 1 : 0);
+        });
+      });
+
+      it('a LIMIT entry filled after the audit opens once with its levels', async () => {
+        await sendInDoubt('LIMIT');
+        await auditFindsOneEntry();
+        isUnreadable = false;
+        const orderId = fakeFuturesAccount.lastOrderId();
+
+        await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.fill(orderId, QUANTITY, limitPrice));
+        await letTimePass();
+        await confirmNow();
+
+        await expectOneProtectedTrade(orderId);
+      });
+
+      it('a report of another conditional order changes nothing', async () => {
+        await sendInDoubt('STOP_MARKET');
+        const report = await algoReport(fakeFuturesAccount.workingAlgoIds()[0]!, 'NEW');
+        const before = await readOrders();
+
+        await handleAlgoOrderUpdate(stream, wallet.id, { ...report, o: { ...report.o, aid: 1, caid: 'placed-by-hand' } });
+
+        expect(await readOrders()).toEqual(before);
+        expect(await readTrades()).toEqual([]);
       });
     });
 
@@ -503,6 +609,21 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
       const orderId = fakeFuturesAccount.lastOrderId();
       expect(await readTrades()).toMatchObject([{ id: entry.id, status: 'pending', entryOrderId: orderId }]);
       await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.fill(orderId, QUANTITY, MOVED_PRICE));
+      expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
+    });
+
+    it('gives a moved conditional entry its new order when the stream reports the trigger first', async () => {
+      await routes['trading.createOrder']('STOP_MARKET');
+      const [entry] = await readTrades();
+      loseTheAnswerOf('submitNewAlgoOrder', { arrives: true });
+      await expect(caller.trading.updatePendingEntry({ id: entry!.id, newPrice: MOVED_TRIGGER_PRICE })).rejects.toThrow(MAY_HAVE_BEEN_PLACED);
+      const algoId = fakeFuturesAccount.triggerConditionalEntry(MOVED_TRIGGER_PRICE);
+
+      await handleAlgoOrderUpdate(stream, wallet.id, await algoReport(algoId, 'TRIGGERED'));
+      await letTimePass();
+      await confirmNow();
+
+      expect(await readTrades()).toMatchObject([{ id: entry!.id, status: 'open', entryOrderId: algoId }]);
       expect(fakeFuturesAccount.workingProtection()).toEqual(PROTECTION);
     });
 
