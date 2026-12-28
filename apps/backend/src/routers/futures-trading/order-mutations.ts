@@ -29,6 +29,7 @@ import { generateEntityId } from '../../utils/id';
 import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
+import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
 import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
@@ -134,6 +135,9 @@ export const orderMutationsRouter = router({
           stopPrice: input.stopPrice ? formatPriceForBinance(parseFloat(input.stopPrice), tickSize) : undefined,
           reduceOnly: input.reduceOnly,
           timeInForce: input.type === 'LIMIT' ? 'GTC' : undefined,
+        }).catch(async (error: unknown) => {
+          if (!input.reduceOnly) await keepEntryInDoubt(error, { ...input, wallet });
+          throw error;
         });
 
         await ctx.db.insert(orders).values({

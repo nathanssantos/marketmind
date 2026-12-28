@@ -16,6 +16,7 @@ import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { entryAlreadyTriggered } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { closeInFull, type CloseTotals, type FuturesCloseResult } from '../../services/trading/close-in-full';
+import { confirmOrderOfMovedEntry } from '../../services/trading/confirm-entry-in-doubt';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
 import { protectedProcedure, router } from '../../trpc';
@@ -174,6 +175,7 @@ export const executionsRouter = router({
 
       return runInTurn(async () => {
 
+      await confirmOrderOfMovedEntry(requested);
       const execution = await readTradeExecution({ id: input.id, userId: ctx.user.id });
       if (requested.status === 'pending' && execution.status === 'open') throw entryAlreadyTriggered();
 
@@ -572,6 +574,7 @@ export const executionsRouter = router({
       const requested = await readTradeExecution({ id: input.id, userId: ctx.user.id });
 
       return withWriteLock(requested.walletId, requested.symbol, async () => {
+        await confirmOrderOfMovedEntry(requested);
         const execution = await readTradeExecution({ id: input.id, userId: ctx.user.id });
         const wallet = await walletQueries.findById(execution.walletId);
 

@@ -1,8 +1,9 @@
-import { and, count, desc, eq, ilike } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
+import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
@@ -22,6 +23,7 @@ export const orderQueriesRouter = router({
       const whereConditions = [
         eq(orders.userId, ctx.user.id),
         eq(orders.walletId, input.walletId),
+        notInArray(orders.status, STATUSES_IN_DOUBT),
       ];
 
       if (input.symbol) whereConditions.push(eq(orders.symbol, input.symbol));

@@ -13,6 +13,7 @@ import {
 import { sumCommissionsAsPaid } from '../../services/commission-in-quote-asset';
 import type { walletQueries } from '../../services/database/walletQueries';
 import { logger, serializeError } from '../../services/logger';
+import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 
@@ -51,6 +52,9 @@ export const handleConditionalOrder = async (
     workingType: ALGO_ORDER_DEFAULTS.workingType,
     priceProtect: ALGO_ORDER_DEFAULTS.priceProtect,
     ...(input.reduceOnly && { reduceOnly: true }),
+  }).catch(async (error: unknown) => {
+    if (!input.reduceOnly) await keepEntryInDoubt(error, { ...input, wallet: { id: input.walletId, userId: ctx.user.id }, price: triggerPrice });
+    throw error;
   });
 
   await ctx.db.insert(orders).values({
