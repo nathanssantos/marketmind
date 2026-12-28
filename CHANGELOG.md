@@ -135,6 +135,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Lists inside dialogs** open above the dialog, fit the window and work with the keyboard.
 - **Enter** always answers the question on screen.
 - **Translations** — panel names, menus and several settings were still in English in Portuguese, Spanish and French.
+- **The menu of a row in the orders dialog** opens beside its own button. Before, with the orders panel open behind it, the menu could open outside the window, and Close and Cancel could not be reached.
+- **The trailing stop panel of the ticket** scrolls to its last setting on smaller windows. Before, the distance settings could stay below the edge of the window.
 
 ### Removed
 
