@@ -162,12 +162,31 @@ const holdPendingEntry = async (transaction: Transaction, order: Order, confirme
     return id;
   };
 
+  const levelsOfANewEntry = async (): Promise<Levels> =>
+    confirmed.isWholeEntryInThePosition ? levelsNotSetMeanwhile(transaction, order) : levelsOfTheTicket(order);
+
+  const giveTheOrderAndItsLevelsTo = async (entry: Levels & Pick<TradeExecution, 'id'>): Promise<string> => {
+    const ticket = await levelsOfANewEntry();
+    if (order.protectionMode === 'INDEPENDENT') {
+      await giveTheOrderTo(entry.id);
+      await keepOnTheOrder({ stopLoss: entry.stopLoss ? null : ticket.stopLoss, takeProfit: entry.takeProfit ? null : ticket.takeProfit });
+      return entry.id;
+    }
+    const levels = { stopLoss: entry.stopLoss ?? ticket.stopLoss, takeProfit: entry.takeProfit ?? ticket.takeProfit };
+    await transaction
+      .update(tradeExecutions)
+      .set({ ...levels, originalStopLoss: levels.stopLoss })
+      .where(eq(tradeExecutions.id, entry.id));
+    return giveTheOrderTo(entry.id);
+  };
+
   const [pendingOfOrder] = await transaction
-    .select({ id: tradeExecutions.id })
+    .select({ id: tradeExecutions.id, stopLoss: tradeExecutions.stopLoss, takeProfit: tradeExecutions.takeProfit })
     .from(tradeExecutions)
     .where(and(eq(tradeExecutions.walletId, order.walletId), eq(tradeExecutions.entryOrderId, orderId), eq(tradeExecutions.status, 'pending')))
-    .limit(1);
-  if (pendingOfOrder) return giveTheOrderTo(pendingOfOrder.id);
+    .limit(1)
+    .for('update');
+  if (pendingOfOrder) return order.status === MOVED_ENTRY_IN_DOUBT ? giveTheOrderTo(pendingOfOrder.id) : giveTheOrderAndItsLevelsTo(pendingOfOrder);
 
   if (order.status === MOVED_ENTRY_IN_DOUBT) {
     const moved = (await listEntriesWithoutOrder(transaction, order)).find((entry) => isMovedTo(entry, order));
@@ -180,7 +199,7 @@ const holdPendingEntry = async (transaction: Transaction, order: Order, confirme
     return null;
   }
 
-  const levels = confirmed.isWholeEntryInThePosition ? await levelsNotSetMeanwhile(transaction, order) : levelsOfTheTicket(order);
+  const levels = await levelsOfANewEntry();
   await keepOnTheOrder(levels);
   const levelsOfTheEntry: Partial<Levels> = order.protectionMode === 'INDEPENDENT' ? {} : levels;
   const id = generateEntityId();

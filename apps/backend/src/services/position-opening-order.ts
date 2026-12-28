@@ -104,7 +104,7 @@ export const findPlaceOfOrder = async ({ orderId, executedQuantity, ...position 
   executedQuantity: number;
 }): Promise<PlaceOfOrder> => {
   const { client, symbol } = position;
-  const tradesOfOrder = await guardBinanceCall(() => client.getAccountTrades({ symbol, orderId: Number(orderId) }));
+  const tradesOfOrder = await guardBinanceCall(() => client.getAccountTrades({ symbol, orderId: Number(orderId), limit: TRADES_PER_PAGE }));
   const quantityRead = tradesOfOrder.reduce((total, trade) => total + parseFloat(String(trade.qty)), 0);
   if (quantityRead < executedQuantity - (await readStepTolerance(symbol))) return 'NOT_KNOWN';
 
