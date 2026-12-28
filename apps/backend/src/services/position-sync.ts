@@ -334,7 +334,7 @@ export class PositionSyncService {
     let remaining = entries;
 
     if (correction) {
-      const { written, resizedRow } = await writeEntriesCorrection({
+      const { written, closed, resizedRow } = await writeEntriesCorrection({
         ...onSide,
         correction,
         closingColumns: ({ exit }) => closingColumnsOf(exit),
@@ -344,13 +344,13 @@ export class PositionSyncService {
         return;
       }
 
-      for (const { entry, exit } of correction.usedUp) {
+      for (const { entry, exit } of closed) {
         await cancelProtectionOfClosedEntry(wallet, entry);
         await this.announceClosedEntry({ wallet, client, entry, exit, result });
       }
       if (correction.resized && resizedRow) await this.announceResizedEntry({ wallet, resized: correction.resized, resizedRow, result });
 
-      const usedUpIds = new Set(correction.usedUp.map(({ entry }) => entry.id));
+      const usedUpIds = new Set(closed.map(({ entry }) => entry.id));
       remaining = entries.filter(({ id }) => !usedUpIds.has(id)).map((entry) => (entry.id === resizedRow?.id ? resizedRow : entry));
     }
 

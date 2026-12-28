@@ -162,6 +162,12 @@ const holdsTheRowsAsRead = (rows: ReadonlyArray<TradeExecution>, asRead: Readonl
   rows.length === asRead.length
   && asRead.every((entry) => rows.some((row) => row.id === entry.id && row.quantity === entry.quantity && row.entryPrice === entry.entryPrice));
 
+interface WrittenCorrection {
+  written: boolean;
+  closed: UsedUpEntry[];
+  resizedRow: TradeExecution | null;
+}
+
 export const writeEntriesCorrection = async ({ walletId, symbol, side, entries, correction, closingColumns }: {
   walletId: string;
   symbol: string;
@@ -169,7 +175,7 @@ export const writeEntriesCorrection = async ({ walletId, symbol, side, entries, 
   entries: ReadonlyArray<TradeExecution>;
   correction: EntriesCorrection;
   closingColumns: (usedUp: UsedUpEntry) => Partial<typeof tradeExecutions.$inferInsert>;
-}): Promise<{ written: boolean; resizedRow: TradeExecution | null }> =>
+}): Promise<WrittenCorrection> =>
   db.transaction(async (tx) => {
     const rows = await tx
       .select()
@@ -185,18 +191,19 @@ export const writeEntriesCorrection = async ({ walletId, symbol, side, entries, 
       )
       .orderBy(asc(tradeExecutions.id))
       .for('update');
-    if (!holdsTheRowsAsRead(rows, entries)) return { written: false, resizedRow: null };
+    if (!holdsTheRowsAsRead(rows, entries)) return { written: false, closed: [], resizedRow: null };
 
     for (const usedUp of correction.usedUp) {
       await tx.update(tradeExecutions).set(closingColumns(usedUp)).where(eq(tradeExecutions.id, usedUp.entry.id));
     }
+    const closed = correction.usedUp.map(({ entry, exit }) => ({ entry: rows.find(({ id }) => id === entry.id) ?? entry, exit }));
 
-    if (!correction.resized) return { written: true, resizedRow: null };
+    if (!correction.resized) return { written: true, closed, resizedRow: null };
     const { entry, quantity, entryPrice } = correction.resized;
     const [resizedRow] = await tx
       .update(tradeExecutions)
       .set({ quantity: quantity.toString(), entryPrice: entryPrice.toString(), updatedAt: new Date() })
       .where(eq(tradeExecutions.id, entry.id))
       .returning();
-    return { written: true, resizedRow: resizedRow ?? null };
+    return { written: true, closed, resizedRow: resizedRow ?? null };
   });
