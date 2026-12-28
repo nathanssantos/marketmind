@@ -48,7 +48,7 @@ Available checks:
 
 | Check | What it fixes | Binance API calls |
 |-------|--------------|-------------------|
-| `positions` | Orphaned DB positions, unknown Binance positions | 0 (uses initial fetch) |
+| `positions` | Orphaned DB positions (closed only after a second reading shows the position is gone), unknown Binance positions | 0-N (reads the exit and the position again for each orphan) |
 | `pending` | Stale pending entries, untracked LIMIT/algo orders, entries that lost the link to their order | 0-N (reads the order of a stale entry) |
 | `protection` | SL/TP orders that ended (removed with their price), missing SL/TP IDs, orphan algo orders | 0-N (reads each linked order that is not open; cancels orphans the app placed, only with the wallet option on) |
 | `fees` | Fee discrepancies on recent closed trades (last 3 days), BNB fees stored without conversion | 1 per trade (max 10), plus the BNB price when a fee was paid in BNB |

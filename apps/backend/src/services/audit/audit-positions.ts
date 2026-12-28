@@ -95,10 +95,11 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
     }
 
     const executionId = generateExecutionId();
+    const quantity = Math.abs(positionAmt).toFixed(8);
 
     const linking = {
       orders: algoOrdersOpenToLinking,
-      trades: [{ id: executionId, symbol, side, quantity: null, stopLoss: null, takeProfit: null }],
+      trades: [{ id: executionId, symbol, side, quantity, stopLoss: null, takeProfit: null }],
       linkedAlgoIds,
     };
     const slAlgoToLink = assignProtectionOrders({ ...linking, type: 'STOP_MARKET' }).get(executionId)?.algoId ?? null;
@@ -120,7 +121,7 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
         symbol,
         side,
         entryPrice: entryPrice.toString(),
-        quantity: Math.abs(positionAmt).toFixed(8),
+        quantity,
         openedAt: new Date(),
         status: 'open',
         entryOrderType: 'MARKET',
