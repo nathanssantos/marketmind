@@ -5,6 +5,7 @@ import pino from 'pino';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConsoleLog } from '../../services/logging/console-log';
 import { DailyLogFile } from '../../services/logging/daily-log-file';
+import { LOG_FILE } from '../../services/logging/log-config';
 import { createLogDestination } from '../../services/logging/log-destination';
 import { sanitizeLogFields } from '../../services/logging/sanitize';
 
@@ -25,7 +26,7 @@ const createHarness = (consoleLevel = 'info') => {
   let now = START;
   const consoleLog = new ConsoleLog({ write: (line) => consoleLines.push(line), useColors: false, now: () => now });
   const logger = pino(
-    { level: 'debug', formatters: { level: (label) => ({ level: label }), log: sanitizeLogFields } },
+    { level: LOG_FILE.LEVEL, formatters: { level: (label) => ({ level: label }), log: sanitizeLogFields } },
     createLogDestination({ file: { write: (line) => void fileLines.push(line) }, console: consoleLog, consoleLevel }),
   );
   return { logger, consoleLog, fileLines, consoleLines, advance: (ms: number) => { now += ms; } };
@@ -112,10 +113,11 @@ describe('what goes to the file and to the console', () => {
     expect(consoleLines[0]).not.toContain('cloudfront');
   });
 
-  it('writes debug to the file only', () => {
+  it('writes the detailed levels to the file only', () => {
     const { logger, fileLines, consoleLines } = createHarness();
     logger.debug('detail');
-    expect(fileLines).toHaveLength(1);
+    logger.trace('finer detail');
+    expect(fileLines).toHaveLength(2);
     expect(consoleLines).toHaveLength(0);
   });
 

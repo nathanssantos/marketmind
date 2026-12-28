@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as schema from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
-import { getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { getTestDatabase, cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestTradingProfile, createTestUser, createTestWallet, DEFAULT_PYRAMID_CONFIG, DEFAULT_TRAILING_STOP_USER_CONFIG, DEFAULT_VOLUME_FILTER_CONFIG, DEFAULT_ADDITIONAL_FILTERS_CONFIG } from '../helpers/test-fixtures';
 
 vi.mock('../../services/binance-kline-stream', () => ({
@@ -126,6 +126,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
   beforeAll(async () => {
     await setupTestDatabase();
+    await cleanupTables();
     db = getTestDatabase();
   });
 

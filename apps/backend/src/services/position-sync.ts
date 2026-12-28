@@ -168,7 +168,7 @@ export class PositionSyncService {
     if (this.isRunning) return;
     this.isRunning = true;
 
-    logger.debug('[PositionSync] Starting Position Sync service');
+    logger.trace('[PositionSync] Starting Position Sync service');
 
     void this.syncAllWallets();
 

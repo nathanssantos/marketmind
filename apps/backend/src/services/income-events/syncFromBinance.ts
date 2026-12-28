@@ -358,7 +358,7 @@ export const startIncomeSync = (options: StartIncomeSyncOptions = {}): void => {
     void syncAllWalletsIncome();
   }
 
-  logger.debug('[IncomeSync] Started');
+  logger.trace('[IncomeSync] Started');
 };
 
 export const stopIncomeSync = (): void => {

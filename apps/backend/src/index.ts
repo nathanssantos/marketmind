@@ -127,7 +127,7 @@ const start = async (): Promise<void> => {
           // axios stack on each retry just floods the feed. Demote to debug.
           const isOutage = code === 'SERVICE_UNAVAILABLE';
           if (is4xx || isOutage) {
-            logger.debug({ path, code }, 'tRPC client error');
+            logger.trace({ path, code }, 'tRPC client error');
           } else {
             fastify.log.error({ path, error }, 'tRPC error');
           }
@@ -171,7 +171,7 @@ const start = async (): Promise<void> => {
     if (!env.DEMO_MODE) {
       const { startCustomSymbolService } = await import('./services/custom-symbol-service');
       await startCustomSymbolService();
-      logger.debug('> Custom symbol service started');
+      logger.trace('> Custom symbol service started');
     }
 
     const preferredPort = parseInt(env.PORT, 10);
@@ -201,11 +201,11 @@ const start = async (): Promise<void> => {
 
     if (env.DEMO_MODE) {
       logger.info(`> Backend server running on http://localhost:${port} [DEMO MODE]`);
-      logger.debug(`> tRPC endpoint: http://localhost:${port}/trpc`);
-      logger.debug(`> WebSocket server initialized`);
-      logger.debug(`> Binance price stream service started`);
-      logger.debug(`> Binance kline stream service started (SPOT + FUTURES)`);
-      logger.debug(`> Trading services SKIPPED (demo mode)`);
+      logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
+      logger.trace(`> WebSocket server initialized`);
+      logger.trace(`> Binance price stream service started`);
+      logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
+      logger.trace(`> Trading services SKIPPED (demo mode)`);
     } else {
       // Bootstrap the Binance server-time offset BEFORE any service spins
       // up an authed client. Signed requests fail with -1021 if the local
@@ -326,13 +326,13 @@ const start = async (): Promise<void> => {
       }, STARTUP_CONFIG.AUDIT_DELAY_MS);
 
       logger.info(`> Backend server running on http://localhost:${port}`);
-      logger.debug(`> tRPC endpoint: http://localhost:${port}/trpc`);
-      logger.debug(`> WebSocket server initialized`);
-      logger.debug(`> Position monitor service started`);
-      logger.debug(`> Binance price stream service started`);
-      logger.debug(`> Binance kline stream service started (SPOT + FUTURES)`);
-      logger.debug(`> Binance user stream service started (SPOT + FUTURES)`);
-      logger.debug(`> Indicator scheduler started (snapshots every 30min)`);
+      logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
+      logger.trace(`> WebSocket server initialized`);
+      logger.trace(`> Position monitor service started`);
+      logger.trace(`> Binance price stream service started`);
+      logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
+      logger.trace(`> Binance user stream service started (SPOT + FUTURES)`);
+      logger.trace(`> Indicator scheduler started (snapshots every 30min)`);
     }
   } catch (err) {
     if (err instanceof DatabaseUnreachableError) fastify.log.fatal(err.message);

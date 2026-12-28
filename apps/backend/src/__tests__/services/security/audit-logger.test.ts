@@ -8,8 +8,8 @@ import {
 
 describe('Security Audit Logger', () => {
   beforeEach(() => {
-    vi.spyOn(auditLogger, 'info').mockImplementation(() => auditLogger);
-    vi.spyOn(auditLogger, 'warn').mockImplementation(() => auditLogger);
+    vi.spyOn(auditLogger, 'info').mockImplementation(() => undefined);
+    vi.spyOn(auditLogger, 'warn').mockImplementation(() => undefined);
   });
 
   afterEach(() => {

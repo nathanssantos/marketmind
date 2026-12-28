@@ -49,7 +49,7 @@ export const positionQueriesRouter = router({
         const client = createBinanceFuturesClient(wallet);
         return await getFuturesPositions(client);
       } catch (error) {
-        logger.debug({ error: serializeError(error) }, 'Failed to get futures positions');
+        logger.trace({ error: serializeError(error) }, 'Failed to get futures positions');
         throw mapBinanceErrorToTRPC(error);
       }
     }),

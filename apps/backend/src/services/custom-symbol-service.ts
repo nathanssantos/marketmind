@@ -67,7 +67,7 @@ export class CustomSymbolService {
     await this.rebalanceIfNeeded();
     await this.subscribeToComponentStreams();
     void this.backfillAllActiveSymbols();
-    logger.debug({ symbolCount: this.definitions.size }, 'Custom symbol service started');
+    logger.trace({ symbolCount: this.definitions.size }, 'Custom symbol service started');
   }
 
   isCustomSymbolSync(symbol: string): boolean {

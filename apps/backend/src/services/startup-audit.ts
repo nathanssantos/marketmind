@@ -204,7 +204,7 @@ export function startPeriodicAuditScheduler(
   const { intervalMs, feesCap, feesDays, feesRateMs } = options;
   const runner = options.runner ?? runStartupAudit;
 
-  logger.debug(
+  logger.trace(
     { intervalMs, feesCap, feesDays, feesRateMs },
     '[startup-audit] Periodic audit scheduler armed',
   );

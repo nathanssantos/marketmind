@@ -76,7 +76,7 @@ const createLogger = (): pino.Logger => {
 
   return pino(
     {
-      level: logLevel === 'trace' ? logLevel : LOG_FILE.LEVEL,
+      level: LOG_FILE.LEVEL,
       serializers: { err: asIs, req: asIs, res: asIs },
       formatters: {
         level: (label) => ({ level: label }),

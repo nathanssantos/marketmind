@@ -10,7 +10,7 @@ export const BINANCE_EVENTS_LOG_DIR = path.join(LOG_DIR, 'binance-events');
 
 export const LOG_FILE = {
   BASE_NAME: 'app',
-  LEVEL: 'debug',
+  LEVEL: 'trace',
   MAX_BYTES: 50 * 1024 * 1024, // 50 MB
   RETENTION_DAYS: 30,
   OWNER_ONLY_MODE: 0o600,

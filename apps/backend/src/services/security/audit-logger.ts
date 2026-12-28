@@ -1,6 +1,11 @@
 import { logger } from '../logger';
 
-export const auditLogger = logger.child({ service: 'security-audit' });
+type AuditLog = (fields: Record<string, unknown>, message: string) => void;
+
+export const auditLogger: { info: AuditLog; warn: AuditLog } = {
+  info: (fields, message) => logger.info({ service: 'security-audit', ...fields }, message),
+  warn: (fields, message) => logger.warn({ service: 'security-audit', ...fields }, message),
+};
 
 export enum SecurityEvent {
   LOGIN_SUCCESS = 'LOGIN_SUCCESS',

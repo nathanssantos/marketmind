@@ -129,7 +129,7 @@ export const startBinanceTimeSync = async (): Promise<void> => {
     void refresh();
   }, REFRESH_INTERVAL_MS);
   refreshTimer.unref();
-  logger.debug({ offsetMs: currentOffset, refreshIntervalMs: REFRESH_INTERVAL_MS }, '[binance-time-sync] Started');
+  logger.trace({ offsetMs: currentOffset, refreshIntervalMs: REFRESH_INTERVAL_MS }, '[binance-time-sync] Started');
 };
 
 export const stopBinanceTimeSync = (): void => {
