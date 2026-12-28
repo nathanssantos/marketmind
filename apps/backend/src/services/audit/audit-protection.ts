@@ -7,10 +7,12 @@ import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { binancePriceStreamService } from '../binance-price-stream';
 import type { ProtectionOrderField } from '../execution-manager';
 import { logger, serializeError } from '../logger';
+import { linkOpenOrdersToEmptyLegs, linkOrderToEmptyLeg, type LegLink } from '../order-sync-empty-legs';
 import { assignProtectionOrders, collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
 import { belongsToReducedPosition } from '../order-sync-reduced-positions';
 import { readProtectionDisappearance } from '../order-sync-vanished-protection';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
+import { isEntryPlacementRunning } from '../user-stream/entry-placement';
 import type { AuditContext, TradeExecutionRecord } from './audit-types';
 import { hasEndedWithNothingExecuted, isUnknownToTheExchange } from './pending-entry-outcome';
 import { readTicketOrderIds } from './ticket-orders';
@@ -120,39 +122,37 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       !e.takeProfitOrderId
   );
 
-  const linking = { orders: algoOrdersOpenToLinking, trades: executionsWithNoProtection, linkedAlgoIds };
-  const stopByExecutionId = assignProtectionOrders({ ...linking, type: 'STOP_MARKET' });
-  const targetByExecutionId = assignProtectionOrders({ ...linking, type: 'TAKE_PROFIT_MARKET' });
-
-  for (const dbExec of executionsWithNoProtection) {
-    const slToLink = stopByExecutionId.get(dbExec.id)?.algoId ?? null;
-    const tpToLink = targetByExecutionId.get(dbExec.id)?.algoId ?? null;
-
-    if (!slToLink && !tpToLink) continue;
-
-    if (slToLink) linkedAlgoIds.add(slToLink);
-    if (tpToLink) linkedAlgoIds.add(tpToLink);
-
-    logger.info(
-      { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, slToLink, tpToLink },
-      '[startup-audit] Linked orphan protection orders to open execution'
-    );
-
-    if (!dryRun) {
-      await db
-        .update(tradeExecutions)
-        .set({
-          stopLossAlgoId: slToLink,
-          stopLossIsAlgo: slToLink !== null,
-          takeProfitAlgoId: tpToLink,
-          takeProfitIsAlgo: tpToLink !== null,
-          updatedAt: new Date(),
-        })
-        .where(eq(tradeExecutions.id, dbExec.id));
-    }
-
-    summary.fixed++;
+  const linking = { orders: algoOrdersOpenToLinking, linkedAlgoIds };
+  const idleTrades = executionsWithNoProtection.filter(({ id }) => !isEntryPlacementRunning(id));
+  const stopByExecutionId = assignProtectionOrders({ ...linking, trades: idleTrades.filter(({ stopLoss }) => stopLoss), type: 'STOP_MARKET' });
+  const targetByExecutionId = assignProtectionOrders({ ...linking, trades: idleTrades.filter(({ takeProfit }) => takeProfit), type: 'TAKE_PROFIT_MARKET' });
+  const ordersOfPricedLegs = idleTrades.flatMap((trade) =>
+    ([['stopLoss', stopByExecutionId.get(trade.id)], ['takeProfit', targetByExecutionId.get(trade.id)]] as const)
+      .flatMap(([field, order]): LegLink[] => (order ? [{ trade, field, order }] : []))
+  );
+  const linksOfPricedLegs: LegLink[] = [];
+  for (const link of ordersOfPricedLegs) {
+    if (dryRun || await linkOrderToEmptyLeg(link)) linksOfPricedLegs.push(link);
   }
+
+  const emptyLegs = await linkOpenOrdersToEmptyLegs({
+    walletId: wallet.id,
+    client,
+    openAlgoOrders: openAlgoOrders.filter(({ algoId }) => !linksOfPricedLegs.some(({ order }) => order.algoId === algoId)),
+    positions: ctx.positions,
+    reducedPositions,
+    dryRun,
+  });
+
+  const links = [...linksOfPricedLegs, ...emptyLegs.links];
+  for (const { trade, field, order } of links) {
+    linkedAlgoIds.add(order.algoId);
+    logger.info(
+      { walletId: wallet.id, symbol: trade.symbol, executionId: trade.id, field, algoId: order.algoId, triggerPrice: order.triggerPrice, dryRun },
+      '[startup-audit] Linked orphan protection order to open execution'
+    );
+  }
+  summary.fixed += new Set(links.map(({ trade }) => trade.id)).size;
 
   const [walletConfig] = await db.select({ autoCancelOrphans: autoTradingConfig.autoCancelOrphans })
     .from(autoTradingConfig)
@@ -169,7 +169,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
     };
 
     for (const algoOrder of openAlgoOrders) {
-      if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders)) continue;
+      if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders) || emptyLegs.undecidedAlgoIds.has(algoOrder.algoId)) continue;
       if (!openSymbols.has(algoOrder.symbol)) continue;
       if (reducedPositions.some(({ symbol }) => symbol === algoOrder.symbol)) continue;
 

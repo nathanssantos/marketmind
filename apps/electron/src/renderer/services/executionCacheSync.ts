@@ -61,6 +61,9 @@ const variantWantsOpenRows = (input: unknown): boolean => {
   return status === undefined || status === 'open';
 };
 
+const variantWantsPendingRows = (input: unknown): boolean =>
+  (input as { status?: string }).status === undefined;
+
 // `getQueryKey(trpc.x.y)` from @trpc/react-query returns `[[...path]]`.
 // We hard-code the same shape so the helper doesn't pull in the trpc
 // react bridge — keeps it usable from non-React contexts and from
@@ -84,19 +87,22 @@ export const replaceOpenExecutionsInAllCaches = (
   qc: QueryClient,
   walletId: string,
   openExecutions: ExecutionLike[],
+  { isCancelledEntry = () => false }: { isCancelledEntry?: (row: ExecutionLike) => boolean } = {},
 ): void => {
   if (!walletId) return;
+  const openIds = new Set(openExecutions.map(({ id }) => id));
+  const stillRests = (row: ExecutionLike): boolean =>
+    row.status === 'pending' && !openIds.has(row.id) && !isCancelledEntry(row);
+
   for (const queryKey of executionQueryKeys()) {
-    qc.setQueriesData<ExecutionLike[]>(
-      {
-        queryKey,
-        predicate: (query) => {
-          const input = queryKeyInput(query);
-          return matchesWallet(input, walletId) && variantWantsOpenRows(input);
-        },
-      },
-      () => openExecutions,
-    );
+    for (const query of qc.getQueryCache().findAll({ queryKey })) {
+      const input = queryKeyInput(query);
+      if (!matchesWallet(input, walletId) || !variantWantsOpenRows(input)) continue;
+      qc.setQueryData<ExecutionLike[]>(query.queryKey, (rows) => {
+        if (!variantWantsPendingRows(input)) return openExecutions;
+        return rows && [...openExecutions, ...rows.filter(stillRests)];
+      });
+    }
   }
 };
 
