@@ -8,6 +8,7 @@ import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { IBPriceData } from './types';
+import { logger, serializeError } from '../../services/logger';
 
 const getTickValue = (ticks: MarketDataTicks, tickType: number): number | undefined => {
   return ticks.get(tickType)?.value;
@@ -137,7 +138,7 @@ export class IBPriceStream implements IExchangePriceStream {
         }
       },
       error: (err) => {
-        console.error(`[IBPriceStream] Error for ${symbol}:`, err);
+        logger.error({ error: serializeError(err) }, `[IBPriceStream] Error for ${symbol}`);
       },
     });
 
@@ -174,7 +175,7 @@ export class IBPriceStream implements IExchangePriceStream {
       try {
         handler(update);
       } catch (error) {
-        console.error('[IBPriceStream] Handler error:', error);
+        logger.error({ error: serializeError(error) }, '[IBPriceStream] Handler error');
       }
     }
   }

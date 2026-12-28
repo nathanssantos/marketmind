@@ -135,7 +135,7 @@ test.describe('WatcherManager — open path + trading mode', () => {
     // Semi-Assisted.
     const content = page.getByTestId('settings-content');
     await content.getByText('Auto', { exact: true }).first().click();
-    await content.getByText('Semi-Assisted', { exact: true }).first().click();
+    await page.getByRole('option', { name: 'Semi-Assisted' }).click();
 
     await expect.poll(
       () => getTrpcHitCount(page, 'autoTrading.updateConfig'),

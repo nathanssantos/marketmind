@@ -1,3 +1,4 @@
+import type { FeeAsPaid } from '../services/commission-in-quote-asset';
 import type { FuturesAccount, FuturesLeverage, FuturesOrder, FuturesOrderType, FuturesPosition, MarginType, PositionSide } from '@marketmind/types';
 import type { ExchangeId } from './types';
 
@@ -107,12 +108,17 @@ export interface AllTradeFeesResult {
   entryPrice: number;
   exitPrice: number;
   realizedPnl: number;
+  isEntryFeePartial?: boolean;
+  isExitFeePartial?: boolean;
+  entryFeeAsPaid?: FeeAsPaid;
+  exitFeeAsPaid?: FeeAsPaid;
 }
 
 export interface OrderEntryFeeResult {
   entryFee: number;
   avgPrice: number;
   totalQty: number;
+  commissionAsset?: string;
 }
 
 export interface LeverageBracket {
@@ -157,6 +163,7 @@ export interface IExchangeFuturesClient {
   cancelAllAlgoOrders(symbol: string): Promise<void>;
   getOpenAlgoOrders(symbol?: string): Promise<FuturesAlgoOrder[]>;
   getAlgoOrder(algoId: string): Promise<FuturesAlgoOrder | null>;
+  findAlgoOrderByClientId(clientAlgoId: string): Promise<FuturesAlgoOrder | null>;
 
   getIncomeHistory(params?: IncomeHistoryParams): Promise<IncomeHistoryRecord[]>;
   getRecentTrades(symbol: string, limit?: number): Promise<AccountTradeRecord[]>;

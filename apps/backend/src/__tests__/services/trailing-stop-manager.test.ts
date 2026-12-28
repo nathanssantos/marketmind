@@ -100,6 +100,7 @@ vi.mock('drizzle-orm', () => ({
   desc: vi.fn((col: unknown) => col),
   eq: vi.fn((a: unknown, b: unknown) => [a, b]),
   inArray: vi.fn((a: unknown, b: unknown) => [a, b]),
+  isNull: vi.fn((a: unknown) => [a, null]),
 }));
 
 vi.mock('../../services/logger', () => ({ logger: mockLogger }));
@@ -121,12 +122,14 @@ vi.mock('../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => e),
 }));
 
-vi.mock('../../utils/formatters', () => ({
+vi.mock('../../utils/formatters', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/formatters')>()),
   formatPrice: vi.fn((p: number) => p.toString()),
 }));
 
 import { TrailingStopService } from '../../services/trailing-stop';
 import type { TradeExecution } from '../../db/schema';
+import { tradeExecutions, wallets } from '../../db/schema';
 import type { TrailingStopUpdate } from '../../services/trailing-stop';
 import { fetchPriceFromApi, getLastKlinePrice, getCurrentPrice } from '../../services/trailing-stop-price';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
@@ -230,6 +233,18 @@ const setupSelectChain = (result: unknown[]) => {
   return { fromFn, whereFn };
 };
 
+const setupStoredRows = (execution: TradeExecution, wallet: object = { id: execution.walletId, walletType: 'paper' }) => {
+  const rowsByTable = new Map<unknown, object[]>([[tradeExecutions, [execution]], [wallets, [wallet]]]);
+  mockDbSelect.mockImplementation(() => ({
+    from: (table: unknown) => ({
+      where: () => {
+        const rows = Promise.resolve(rowsByTable.get(table) ?? []);
+        return Object.assign(rows, { limit: () => rows });
+      },
+    }),
+  }));
+};
+
 const setupInsertChain = () => {
   const onConflictDoUpdateFn = vi.fn().mockResolvedValue(undefined);
   const valuesFn = vi.fn().mockReturnValue({ onConflictDoUpdate: onConflictDoUpdateFn });
@@ -238,7 +253,7 @@ const setupInsertChain = () => {
 };
 
 const setupUpdateChain = () => {
-  const whereFn = vi.fn().mockResolvedValue(undefined);
+  const whereFn = vi.fn(() => Object.assign(Promise.resolve(), { returning: () => Promise.resolve([{ id: 'exec-1' }]) }));
   const setFn = vi.fn().mockReturnValue({ where: whereFn });
   mockDbUpdate.mockReturnValue({ set: setFn });
   return { setFn, whereFn };
@@ -1052,6 +1067,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should update trade execution in database with new stop loss', async () => {
       const exec = makeExecution({ side: 'LONG', marketType: 'FUTURES' });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
@@ -1064,6 +1080,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should set trailingActivatedAt on first activation', async () => {
       const exec = makeExecution({ side: 'LONG' });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 101, 95, true, 110);
@@ -1079,6 +1096,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should set lowestPriceSinceTrailingActivation on first activation for SHORT', async () => {
       const exec = makeExecution({ side: 'SHORT' });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 99, 105, true, 90);
@@ -1097,6 +1115,7 @@ describe('TrailingStopService - Manager Methods', () => {
         side: 'LONG',
         highestPriceSinceTrailingActivation: '100',
       });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 105, 100, false, 110);
@@ -1113,6 +1132,7 @@ describe('TrailingStopService - Manager Methods', () => {
         side: 'LONG',
         highestPriceSinceTrailingActivation: '120',
       });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 105, 100, false, 110);
@@ -1126,6 +1146,7 @@ describe('TrailingStopService - Manager Methods', () => {
         side: 'SHORT',
         lowestPriceSinceTrailingActivation: '90',
       });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 95, 100, false, 85);
@@ -1142,6 +1163,7 @@ describe('TrailingStopService - Manager Methods', () => {
         side: 'SHORT',
         lowestPriceSinceTrailingActivation: '80',
       });
+      setupStoredRows(exec);
       const updateChain = setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 95, 100, false, 85);
@@ -1164,16 +1186,7 @@ describe('TrailingStopService - Manager Methods', () => {
         name: 'Live Wallet',
       };
 
-      const selectWhere = vi.fn().mockResolvedValue([wallet]);
-      const selectLimit = vi.fn().mockReturnValue(selectWhere);
-      const selectFrom = vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue({ limit: selectLimit }) });
-      mockDbSelect.mockReturnValue({ from: selectFrom });
-
-      selectFrom.mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([wallet]),
-        }),
-      });
+      setupStoredRows(exec, wallet);
 
       mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999' });
       setupUpdateChain();
@@ -1201,13 +1214,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
       const wallet = { id: 'wallet-paper', walletType: 'paper', name: 'Paper Wallet' };
 
-      mockDbSelect.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([wallet]),
-          }),
-        }),
-      });
+      setupStoredRows(exec, wallet);
 
       setupUpdateChain();
       await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
@@ -1215,17 +1222,28 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
 
-    it('should skip Binance order update when stopLossIsAlgo is false', async () => {
+    it('should update the Binance order and record its kind when the algo id is stored without the algo flag', async () => {
       const exec = makeExecution({
         marketType: 'FUTURES',
         stopLossAlgoId: '12345',
         stopLossIsAlgo: false,
+        walletId: 'wallet-live',
       });
 
-      setupUpdateChain();
+      const wallet = { id: 'wallet-live', walletType: 'live', name: 'Live' };
+      setupStoredRows(exec, wallet);
+
+      mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999', isAlgoOrder: true });
+      const updateChain = setupUpdateChain();
+
       await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
 
-      expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
+        expect.objectContaining({ triggerPrice: 101, currentAlgoId: '12345' })
+      );
+      expect(updateChain.setFn).toHaveBeenCalledWith(
+        expect.objectContaining({ stopLoss: '101', stopLossAlgoId: '99999', stopLossOrderId: null, stopLossIsAlgo: true })
+      );
     });
 
     it('should skip Binance order update when no stopLossAlgoId', async () => {
@@ -1234,6 +1252,7 @@ describe('TrailingStopService - Manager Methods', () => {
         stopLossAlgoId: null,
         stopLossIsAlgo: true,
       });
+      setupStoredRows(exec);
 
       setupUpdateChain();
       await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
@@ -1241,7 +1260,7 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
     });
 
-    it('should log error but continue when Binance order update fails', async () => {
+    it('should leave the stored stop untouched and only warn that it was not moved when the Binance order update fails', async () => {
       const exec = makeExecution({
         marketType: 'FUTURES',
         stopLossAlgoId: '12345',
@@ -1250,28 +1269,33 @@ describe('TrailingStopService - Manager Methods', () => {
       });
 
       const wallet = { id: 'wallet-live', walletType: 'live', name: 'Live' };
-      mockDbSelect.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([wallet]),
-          }),
-        }),
-      });
+      setupStoredRows(exec, wallet);
 
       mockUpdateStopLossOrder.mockRejectedValue(new Error('Binance error'));
+      const emitNotification = vi.fn();
+      mockGetWebSocketService.mockReturnValue({
+        emitNotification,
+        emitTradeNotification: mockEmitTradeNotification,
+        emitPositionUpdate: mockEmitPositionUpdate,
+      });
       setupUpdateChain();
 
-      await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
+      const applied = await callApplyStopLossUpdate(service)(exec, 101, 95, false, undefined);
 
+      expect(applied).toBe(false);
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.objectContaining({ executionId: 'exec-1' }),
         expect.stringContaining('Failed to update SL order')
       );
-      expect(mockDbUpdate).toHaveBeenCalled();
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+      expect(emitNotification.mock.calls).toEqual([['wallet-live', expect.objectContaining({ title: 'Trailing stop not moved' })]]);
+      expect(mockEmitTradeNotification).not.toHaveBeenCalled();
+      expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
     });
 
     it('should emit WebSocket notifications when WebSocket service is available', async () => {
       const exec = makeExecution({ side: 'LONG', walletId: 'wallet-1' });
+      setupStoredRows(exec);
       setupUpdateChain();
 
       mockGetWebSocketService.mockReturnValue({
@@ -1296,6 +1320,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should show correct side label in notification for SHORT', async () => {
       const exec = makeExecution({ side: 'SHORT', walletId: 'wallet-1' });
+      setupStoredRows(exec);
       setupUpdateChain();
 
       mockGetWebSocketService.mockReturnValue({
@@ -1312,6 +1337,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should not emit notifications when WebSocket service is null', async () => {
       const exec = makeExecution();
+      setupStoredRows(exec);
       setupUpdateChain();
       mockGetWebSocketService.mockReturnValue(null);
 
@@ -1323,6 +1349,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should handle null oldStopLoss in notification body', async () => {
       const exec = makeExecution({ side: 'LONG' });
+      setupStoredRows(exec);
       setupUpdateChain();
 
       mockGetWebSocketService.mockReturnValue({
@@ -1342,6 +1369,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should log first activation message', async () => {
       const exec = makeExecution({ side: 'LONG' });
+      setupStoredRows(exec);
       setupUpdateChain();
 
       await callApplyStopLossUpdate(service)(exec, 101, 95, true, 110);
@@ -1361,13 +1389,7 @@ describe('TrailingStopService - Manager Methods', () => {
       });
 
       const wallet = { id: 'wallet-live', walletType: 'live', name: 'Live' };
-      mockDbSelect.mockReturnValue({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            limit: vi.fn().mockResolvedValue([wallet]),
-          }),
-        }),
-      });
+      setupStoredRows(exec, wallet);
 
       mockUpdateStopLossOrder.mockResolvedValue({ algoId: '99999' });
       const updateChain = setupUpdateChain();

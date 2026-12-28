@@ -1,5 +1,4 @@
 import type { PositionSide, MarketType } from '@marketmind/types';
-import { colorize } from '@marketmind/logger';
 import type { TradeExecution } from '../db/schema';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
@@ -11,6 +10,9 @@ export interface ExecutionLike {
   side?: string | null;
   openedAt: Date;
   stopLoss?: string | null;
+  entryCount?: number | null;
+  firstEntryQuantity?: string | null;
+  lastEntryPrice?: string | null;
 }
 
 export interface PyramidEvaluation {
@@ -26,6 +28,7 @@ export interface PyramidEvaluation {
   adjustedScaleFactor?: number;
   adjustedMinDistance?: number;
   fiboTriggerLevel?: string | null;
+  fiboReachedLevels?: FiboLevel[];
 }
 
 export interface PyramidConfig {
@@ -33,7 +36,6 @@ export interface PyramidConfig {
   minDistance: number;
   maxEntries: number;
   scaleFactor: number;
-  mlConfidenceBoost: number;
   mode: 'static' | 'dynamic' | 'fibonacci';
   useAtr: boolean;
   useAdx: boolean;
@@ -51,7 +53,6 @@ export const DEFAULT_PYRAMIDING_CONFIG: PyramidConfig = {
   minDistance: 0.005,
   maxEntries: 5,
   scaleFactor: 0.8,
-  mlConfidenceBoost: 1.2,
   mode: 'static',
   useAtr: true,
   useAdx: true,
@@ -86,14 +87,17 @@ export const calculateTotalExposure = (executions: ExecutionLike[]): number => {
   }, 0);
 };
 
+export const oldestEntry = <T extends ExecutionLike>(executions: T[]): T | undefined =>
+  [...executions].sort((a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime())[0];
+
+export const countEntries = (executions: ExecutionLike[]): number =>
+  executions.reduce((entries, { entryCount }) => entries + (entryCount ?? 1), 0);
+
 export const calculateBaseSize = (executions: ExecutionLike[]): number => {
-  if (executions.length === 0) return 0;
-
-  const sorted = [...executions].sort(
-    (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
-  );
-
-  return parseFloat(sorted[0]?.quantity ?? '0');
+  const first = oldestEntry(executions);
+  if (!first) return 0;
+  const openQuantity = parseFloat(first.quantity);
+  return first.firstEntryQuantity ? Math.min(parseFloat(first.firstEntryQuantity), openQuantity) : openQuantity;
 };
 
 export const roundQuantity = (quantity: number): number => {
@@ -116,38 +120,18 @@ export const calculatePyramidProfitPercent = (
     : (avgEntryPrice - currentPrice) / avgEntryPrice;
 };
 
-export const calculatePyramidSize = (
-  baseSize: number,
-  entryCount: number,
-  scaleFactor: number,
-  mlConfidence?: number,
-  mlConfidenceBoost: number = 1.2
-): number => {
-  let scaledSize = baseSize * Math.pow(scaleFactor, entryCount);
-
-  if (mlConfidence && mlConfidence > 0.7) {
-    scaledSize *= mlConfidenceBoost;
-  }
-
-  return scaledSize;
-};
-
 export const logPyramidDecision = (
   action: 'EVALUATE' | 'APPROVED' | 'REJECTED',
   symbol: string,
   direction: string,
   data: Record<string, string | number | null | undefined>
 ): void => {
-  const actionColor = action === 'APPROVED' ? 'green' : action === 'REJECTED' ? 'red' : 'cyan';
-  const icon = action === 'APPROVED' ? '✓' : action === 'REJECTED' ? '✗' : '>';
-  const dirColor = direction === 'LONG' ? 'green' : 'red';
-
   const fields = Object.entries(data)
     .filter(([, value]) => value !== undefined && value !== null)
     .map(([key, value]) => `${key}=${value}`)
     .join(' · ');
 
-  console.log(`  ${colorize(icon, actionColor)} ${colorize(`pyramid ${action.toLowerCase()}`, actionColor)} · ${colorize(symbol, 'bright')} ${colorize(direction, dirColor)} · ${colorize(fields, 'dim')}`);
+  logger.info(`[Pyramid] ${action.toLowerCase()} · ${symbol} ${direction} · ${fields}`);
 };
 
 export const getExposureSummary = (

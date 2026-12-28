@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as schema from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
-import { getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { getTestDatabase, cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestTradingProfile, createTestUser, createTestWallet, DEFAULT_PYRAMID_CONFIG, DEFAULT_TRAILING_STOP_USER_CONFIG, DEFAULT_VOLUME_FILTER_CONFIG, DEFAULT_ADDITIONAL_FILTERS_CONFIG } from '../helpers/test-fixtures';
 
 vi.mock('../../services/binance-kline-stream', () => ({
@@ -32,7 +32,6 @@ vi.mock('../../services/websocket', () => ({
 
 vi.mock('../../env', () => ({
   env: {
-    ENABLE_LIVE_TRADING: false,
     DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
     ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   },
@@ -127,6 +126,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
   beforeAll(async () => {
     await setupTestDatabase();
+    await cleanupTables();
     db = getTestDatabase();
   });
 
@@ -460,8 +460,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         wallet.id,
         'BTCUSDT',
         'LONG',
-        51000,
-        0.8
+        51000
       );
 
       expect(evalResult).toBeDefined();

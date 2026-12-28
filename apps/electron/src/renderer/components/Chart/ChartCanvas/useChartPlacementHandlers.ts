@@ -166,16 +166,16 @@ export const useChartPlacementHandlers = ({
       const updateFields: Record<string, unknown> = { useIndividualConfig: true, trailingStopEnabled: true };
 
       if (longEntry && price > longEntry) {
-        updateFields['trailingActivationPercentLong'] = (price / longEntry).toString();
+        updateFields['trailingActivationPriceLong'] = price.toString();
         updateFields['trailingActivationModeLong'] = 'manual';
       } else if (shortEntry && price < shortEntry) {
-        updateFields['trailingActivationPercentShort'] = (price / shortEntry).toString();
+        updateFields['trailingActivationPriceShort'] = price.toString();
         updateFields['trailingActivationModeShort'] = 'manual';
       } else if (longEntry) {
-        updateFields['trailingActivationPercentLong'] = (price / longEntry).toString();
+        updateFields['trailingActivationPriceLong'] = price.toString();
         updateFields['trailingActivationModeLong'] = 'manual';
       } else if (shortEntry) {
-        updateFields['trailingActivationPercentShort'] = (price / shortEntry).toString();
+        updateFields['trailingActivationPriceShort'] = price.toString();
         updateFields['trailingActivationModeShort'] = 'manual';
       }
 

@@ -42,6 +42,7 @@ const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'trailingStopOffsetPercent' },
   { key: 'trailingActivationModeLong' },
   { key: 'trailingActivationModeShort' },
+  { key: 'trailingStopIndicatorInterval' },
   { key: 'leverage' },
   { key: 'marginType' },
   { key: 'opportunityCostEnabled' },
@@ -83,8 +84,6 @@ const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'sessionScanEnabled' },
   { key: 'sessionScanMarkets' },
   { key: 'useProfitLockDistance' },
-  { key: 'useCooldown' },
-  { key: 'cooldownMinutes' },
   { key: 'choppinessThresholdHigh' },
   { key: 'choppinessThresholdLow' },
   { key: 'choppinessPeriod' },
@@ -102,7 +101,6 @@ const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'useChoppinessFilter' },
   { key: 'useConfluenceScoring' },
   { key: 'confluenceMinScore' },
-  { key: 'useFvgFilter' },
   { key: 'autoCancelOrphans' },
 ];
 

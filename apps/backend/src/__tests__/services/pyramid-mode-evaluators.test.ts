@@ -28,6 +28,7 @@ vi.mock('../../services/dynamic-pyramid-evaluator', () => ({
 
 vi.mock('../../services/fibonacci-pyramid-evaluator', () => ({
   evaluateFiboPyramidTrigger: vi.fn(),
+  usedFiboLevels: vi.fn(() => []),
 }));
 
 vi.mock('../../services/logger', () => ({
@@ -46,7 +47,9 @@ vi.mock('@marketmind/logger', () => ({
 vi.mock('../../services/pyramid-calculations', () => ({
   calculateBaseSize: vi.fn(() => 1.0),
   calculateWeightedAvgPrice: vi.fn(() => 100),
+  countEntries: vi.fn((entries: unknown[]) => entries.length),
   logPyramidDecision: vi.fn(),
+  oldestEntry: vi.fn((entries: unknown[]) => entries[0]),
   roundQuantity: vi.fn((q: number) => Math.floor(q * 100000) / 100000),
 }));
 
@@ -85,7 +88,6 @@ const defaultConfig: PyramidConfig = {
   minDistance: 0.005,
   maxEntries: 5,
   scaleFactor: 0.8,
-  mlConfidenceBoost: 1.2,
   mode: 'dynamic',
   useAtr: true,
   useAdx: true,
@@ -163,8 +165,8 @@ describe('evaluateDynamicPyramid', () => {
     expect(result.adjustedScaleFactor).toBe(0.75);
     expect(result.adjustedMinDistance).toBe(0.003);
     expect(mockEvaluateStatic).toHaveBeenCalledWith(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, undefined,
-      expect.objectContaining({ minDistance: 0.003, scaleFactor: 0.75 })
+      'u1', 'w1', 'BTCUSDT', 'LONG', 110,
+      expect.objectContaining({ minDistance: 0.003, scaleFactor: 0.8 })
     );
   });
 
@@ -201,32 +203,6 @@ describe('evaluateDynamicPyramid', () => {
     expect(result.adxValue).toBe(35);
   });
 
-  it('should pass mlConfidence to evaluateStatic', async () => {
-    mockedEvaluateDynamicConditions.mockResolvedValue({
-      canPyramid: true,
-      reason: 'OK',
-      adjustedMinDistance: 0.005,
-      adjustedScaleFactor: 0.8,
-      adxValue: 30,
-      rsiValue: 50,
-      atrValue: 0.02,
-      atrRatio: 1,
-    });
-    mockEvaluateStatic.mockResolvedValue({
-      canPyramid: true, reason: 'OK', suggestedSize: 0.5,
-      currentEntries: 1, maxEntries: 5, profitPercent: 0.02, exposurePercent: 10,
-    });
-
-    await evaluateDynamicPyramid(
-      mockEvaluateStatic, 'u1', 'w1', 'BTCUSDT', 'LONG', 110,
-      createKlines(50), defaultConfig, 0.85
-    );
-
-    expect(mockEvaluateStatic).toHaveBeenCalledWith(
-      'u1', 'w1', 'BTCUSDT', 'LONG', 110, 0.85,
-      expect.any(Object)
-    );
-  });
 });
 
 describe('evaluateFibonacciPyramid', () => {
@@ -320,7 +296,7 @@ describe('evaluateFibonacciPyramid', () => {
     );
 
     expect(mockedEvaluateFiboPyramidTrigger).toHaveBeenCalledWith(
-      'BTCUSDT', 'LONG', 100, 90, 110, expect.any(Object)
+      [], 'LONG', 100, 90, 110, expect.any(Object)
     );
   });
 
@@ -466,7 +442,7 @@ describe('evaluateFibonacciPyramid', () => {
     );
 
     expect(mockedEvaluateFiboPyramidTrigger).toHaveBeenCalledWith(
-      'BTCUSDT', 'LONG', 100, 92, 105, expect.any(Object)
+      [], 'LONG', 100, 92, 105, expect.any(Object)
     );
   });
 });

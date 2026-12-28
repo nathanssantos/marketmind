@@ -1,28 +1,174 @@
 import type { OrphanedPositionEntry, PositionSyncResult, UnknownPositionEntry, UpdatedPositionEntry, WalletSyncEntry } from '@marketmind/logger';
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import type { USDMClient } from 'binance';
+import { and, eq, isNull } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { db } from '../db';
-import { tradeExecutions, wallets, type Wallet } from '../db/schema';
-import { calculatePnl } from '@marketmind/utils';
+import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
+import { roundToDecimals } from '../utils/formatters';
 import { BinanceIpBannedError } from './binance-api-cache';
-import { createBinanceFuturesClient, isPaperWallet, getPositions, closePosition, getAllTradeFeesForPosition } from './binance-futures-client';
+import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
+import { closeEntryAsRead, isSideStillFlat } from './entry-on-the-exchange';
 import { logger, serializeError } from './logger';
-import { cancelAllProtectionOrders } from './protection-orders';
+import { resolveOrphanedExecutionExit, type OrphanedExecutionExit } from './orphaned-execution-exit';
+import {
+  changedMomentsAgo,
+  planEntriesCorrection,
+  sideOfPosition,
+  writeEntriesCorrection,
+  type OpenEntriesOnSide,
+  type ResizedEntry,
+} from './position-sync-open-entries';
+import { PendingEntryWaits } from './position-sync-pending-entries';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
-import { emitPositionClosedEvents, incrementWalletBalanceAndBroadcast } from './wallet-broadcast';
+import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
+import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
+import { settleSizeToConfirm } from './user-stream/size-to-confirm';
+import { emitPositionClosedEvents } from './wallet-broadcast';
+import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
 import { getWebSocketService } from './websocket';
+
+const STORED_PRICE_DECIMALS = 8;
+const OPPOSITE_SIDE: Record<PositionSide, PositionSide> = { LONG: 'SHORT', SHORT: 'LONG' };
+
+const sideKey = (symbol: string, side: PositionSide): string => `${symbol}:${side}`;
+
+const groupBySide = (entries: ReadonlyArray<TradeExecution>): Map<string, TradeExecution[]> => {
+  const entriesBySide = new Map<string, TradeExecution[]>();
+  for (const entry of entries) {
+    const key = sideKey(entry.symbol, entry.side);
+    entriesBySide.set(key, [...(entriesBySide.get(key) ?? []), entry]);
+  }
+  return entriesBySide;
+};
+
+const exitReasonOf = ({ exitPrice }: OrphanedExecutionExit): string => (exitPrice > 0 ? 'ORPHANED_POSITION' : 'SYNC_INCOMPLETE');
+
+const closingColumnsOf = (exit: OrphanedExecutionExit): Partial<typeof tradeExecutions.$inferInsert> => {
+  const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = exit;
+  return {
+    status: 'closed',
+    exitSource: 'SYNC',
+    exitReason: exitReasonOf(exit),
+    exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
+    pnl: pnl !== 0 ? pnl.toString() : null,
+    pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
+    fees: totalFees > 0 ? totalFees.toString() : null,
+    entryFee: entryFee > 0 ? entryFee.toString() : null,
+    commissionAsset: entryFeeAsset,
+    exitFee: exitFee > 0 ? exitFee.toString() : null,
+    stopLossAlgoId: null,
+    stopLossOrderId: null,
+    takeProfitAlgoId: null,
+    takeProfitOrderId: null,
+    closedAt: new Date(),
+    updatedAt: new Date(),
+  };
+};
+
+const cancelRestingAddsOfTheApp = async (wallet: Wallet, client: USDMClient, { id, symbol }: TradeExecution): Promise<void> => {
+  const walletId = wallet.id;
+  try {
+    const openTrades = await db
+      .select({ id: tradeExecutions.id })
+      .from(tradeExecutions)
+      .where(
+        and(
+          eq(tradeExecutions.walletId, walletId),
+          eq(tradeExecutions.symbol, symbol),
+          eq(tradeExecutions.status, 'open'),
+          eq(tradeExecutions.marketType, 'FUTURES'),
+        ),
+      )
+      .limit(1);
+    if (openTrades.length > 0 || (await getPositions(client, { symbol, walletId })).length > 0) {
+      logger.info({ walletId, symbol, executionId: id }, '[PositionSync] The symbol is held again after a close — its resting orders were left in place');
+      return;
+    }
+
+    const { cancelPendingEntryOrders } = await import('./user-stream/handle-account-events');
+    const { cancelRestingOrdersOfTheApp } = await import('./user-stream/position-lifecycle');
+    await cancelPendingEntryOrders({ connections: new Map([[walletId, { apiClient: client }]]), getCachedWallet: async () => wallet }, walletId, symbol, id);
+    await cancelRestingOrdersOfTheApp(client, walletId, symbol);
+  } catch (error) {
+    logger.warn({ walletId, symbol, executionId: id, error: serializeError(error) }, '[PositionSync] Resting orders of a closed position not cancelled');
+  }
+};
+
+const scheduleProtectionResize = async (resizedRow: TradeExecution, oldQuantity: number): Promise<void> => {
+  const { id, walletId, symbol, quantity, stopLoss, takeProfit } = resizedRow;
+  if (!stopLoss && !takeProfit) return;
+  const { binanceFuturesUserStreamService } = await import('./binance-futures-user-stream');
+  binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(id, walletId, symbol, { sizeIncreased: parseFloat(quantity) > oldQuantity });
+};
+
+const liquidationPriceMoved = (stored: string | null, reported: string | undefined): reported is string => {
+  const reportedPrice = parseFloat(reported ?? '');
+  if (!Number.isFinite(reportedPrice)) return false;
+  return roundToDecimals(reportedPrice, STORED_PRICE_DECIMALS) !== roundToDecimals(parseFloat(stored ?? '0'), STORED_PRICE_DECIMALS);
+};
+
+const correctExecutionAsRead = async (
+  executionAsRead: TradeExecution,
+  correction: Record<string, unknown>,
+): Promise<TradeExecution | null> => {
+  const [corrected] = await db
+    .update(tradeExecutions)
+    .set(correction)
+    .where(
+      and(
+        eq(tradeExecutions.id, executionAsRead.id),
+        eq(tradeExecutions.status, 'open'),
+        eq(tradeExecutions.quantity, executionAsRead.quantity),
+        eq(tradeExecutions.entryPrice, executionAsRead.entryPrice),
+        executionAsRead.leverage === null
+          ? isNull(tradeExecutions.leverage)
+          : eq(tradeExecutions.leverage, executionAsRead.leverage),
+        executionAsRead.liquidationPrice === null
+          ? isNull(tradeExecutions.liquidationPrice)
+          : eq(tradeExecutions.liquidationPrice, executionAsRead.liquidationPrice),
+      ),
+    )
+    .returning();
+
+  return corrected ?? null;
+};
+
+export const refreshStoredLiquidationPrice = async (
+  executionAsRead: TradeExecution,
+  exchangeLiquidationPrice: string,
+): Promise<TradeExecution | null> => {
+  const [refreshed] = await db
+    .update(tradeExecutions)
+    .set({ liquidationPrice: exchangeLiquidationPrice, updatedAt: new Date() })
+    .where(
+      and(
+        eq(tradeExecutions.id, executionAsRead.id),
+        eq(tradeExecutions.status, 'open'),
+        executionAsRead.liquidationPrice === null
+          ? isNull(tradeExecutions.liquidationPrice)
+          : eq(tradeExecutions.liquidationPrice, executionAsRead.liquidationPrice),
+      ),
+    )
+    .returning();
+
+  if (!refreshed) return null;
+
+  getWebSocketService()?.emitPositionUpdate(executionAsRead.walletId, refreshed);
+  return refreshed;
+};
 
 export class PositionSyncService {
   private isRunning = false;
   private syncInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly pendingEntryWaits = new PendingEntryWaits();
 
   async start(): Promise<void> {
     if (this.isRunning) return;
     this.isRunning = true;
 
-    logger.info('[PositionSync] Starting Position Sync service');
+    logger.trace('[PositionSync] Starting Position Sync service');
 
     void this.syncAllWallets();
 
@@ -131,11 +277,122 @@ export class PositionSyncService {
     return results;
   }
 
+  private async announceClosedEntry({ wallet, client, entry, exit, result }: {
+    wallet: Wallet;
+    client: USDMClient;
+    entry: TradeExecution;
+    exit: OrphanedExecutionExit;
+    result: SyncResult;
+  }): Promise<void> {
+    const { exitPrice, pnl, pnlPercent } = exit;
+    result.changes.orphanedPositions.push(entry.id);
+    result.detailedOrphaned?.push({
+      walletId: wallet.id,
+      executionId: entry.id,
+      symbol: entry.symbol,
+      side: entry.side,
+      entryPrice: parseFloat(entry.entryPrice),
+      exitPrice,
+      quantity: parseFloat(entry.quantity),
+      pnl,
+      pnlPercent,
+    });
+
+    if (exitPrice > 0) {
+      const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);
+      result.changes.balanceUpdated ||= walletSnapshot !== null;
+    }
+
+    emitPositionClosedEvents({
+      walletId: wallet.id,
+      execution: entry,
+      symbol: entry.symbol,
+      exitPrice: exitPrice > 0 ? exitPrice : 0,
+      pnl,
+      pnlPercent,
+      exitReason: exitReasonOf(exit),
+    });
+  }
+
+  private async syncSeveralOpenEntries({ wallet, result, ...onSide }: OpenEntriesOnSide & { wallet: Wallet; result: SyncResult }): Promise<void> {
+    const { client, symbol, side, entries, position } = onSide;
+    const correction = await planEntriesCorrection(onSide);
+    let remaining = entries;
+
+    if (correction) {
+      const { written, closed, resizedRow } = await writeEntriesCorrection({
+        ...onSide,
+        correction,
+        closingColumns: ({ exit }) => closingColumnsOf(exit),
+      });
+      if (!written) {
+        logger.info({ walletId: wallet.id, symbol, side }, '[PositionSync] Open entries changed since the snapshot — correction skipped');
+        return;
+      }
+
+      for (const { entry, exit } of closed) {
+        await cancelStoredProtectionOrders(client, entry);
+        await this.announceClosedEntry({ wallet, client, entry, exit, result });
+      }
+      if (correction.resized && resizedRow) await this.announceResizedEntry({ wallet, resized: correction.resized, resizedRow, result });
+
+      const usedUpIds = new Set(closed.map(({ entry }) => entry.id));
+      remaining = entries.filter(({ id }) => !usedUpIds.has(id)).map((entry) => (entry.id === resizedRow?.id ? resizedRow : entry));
+    }
+
+    for (const entry of remaining) await this.refreshLeverageAndLiquidation({ wallet, entry, position, result });
+  }
+
+  private async announceResizedEntry({ wallet, resized, resizedRow, result }: {
+    wallet: Wallet;
+    resized: ResizedEntry;
+    resizedRow: TradeExecution;
+    result: SyncResult;
+  }): Promise<void> {
+    const { entry, quantity, quantityWithoutResult } = resized;
+    const { symbol, side } = entry;
+    const oldQuantity = parseFloat(entry.quantity);
+    result.changes.updatedPositions.push(entry.id);
+    result.detailedUpdated?.push({ walletId: wallet.id, executionId: entry.id, symbol, field: 'Quantity', oldValue: oldQuantity, newValue: quantity });
+    if (quantityWithoutResult > 0) {
+      logger.warn(
+        { walletId: wallet.id, symbol, side, executionId: entry.id, quantityWithoutResult },
+        '[PositionSync] Part of an entry was closed on the exchange — quantity reduced, no profit or loss booked for that part',
+      );
+    }
+
+    getWebSocketService()?.emitPositionUpdate(wallet.id, resizedRow);
+    await scheduleProtectionResize(resizedRow, oldQuantity);
+  }
+
+  private async refreshLeverageAndLiquidation({ wallet, entry, position, result }: {
+    wallet: Wallet;
+    entry: TradeExecution;
+    position: FuturesPosition;
+    result: SyncResult;
+  }): Promise<void> {
+    const liquidationPrice = position.liquidationPrice?.toString();
+    const oldLeverage = entry.leverage ?? 1;
+    const leverage = Number(position.leverage) || 1;
+    if (oldLeverage === leverage) {
+      if (liquidationPriceMoved(entry.liquidationPrice, liquidationPrice)) await refreshStoredLiquidationPrice(entry, liquidationPrice);
+      return;
+    }
+
+    const corrected = await correctExecutionAsRead(entry, { leverage, liquidationPrice, updatedAt: new Date() });
+    if (!corrected) return;
+    if (!result.changes.updatedPositions.includes(entry.id)) result.changes.updatedPositions.push(entry.id);
+    result.detailedUpdated?.push({ walletId: wallet.id, executionId: entry.id, symbol: entry.symbol, field: 'Leverage', oldValue: oldLeverage, newValue: leverage });
+    getWebSocketService()?.emitPositionUpdate(wallet.id, corrected);
+  }
+
   async syncWallet(wallet: Wallet): Promise<SyncResult> {
     const result = createEmptySyncResult(wallet.id);
+    const sync = this.pendingEntryWaits.startSync(wallet.id);
 
     try {
       const client = createBinanceFuturesClient(wallet);
+      const readStartedAt = Date.now();
 
       const [dbOpenPositions, exchangePositions] = await Promise.all([
         db
@@ -151,42 +408,45 @@ export class PositionSyncService {
         getPositions(client, { walletId: wallet.id }),
       ]);
 
-      const exchangePositionsBySymbol = new Map<string, FuturesPosition>(
-        exchangePositions.map((p) => [p.symbol, p])
+      const exchangePositionsBySide = new Map<string, FuturesPosition>(
+        exchangePositions.map((p) => [sideKey(p.symbol, sideOfPosition(p)), p])
       );
+      const openEntriesBySide = groupBySide(dbOpenPositions);
 
-      const processedSymbolsForUpdate = new Set<string>();
+      const sidesWithOpenEntries = new Set<string>();
       for (const dbPosition of dbOpenPositions) {
-        const exchangePosition = exchangePositionsBySymbol.get(dbPosition.symbol);
+        const key = sideKey(dbPosition.symbol, dbPosition.side);
+        const exchangePosition = exchangePositionsBySide.get(key);
+        const openEntries = openEntriesBySide.get(key) ?? [dbPosition];
+
+        const oppositeKey = sideKey(dbPosition.symbol, OPPOSITE_SIDE[dbPosition.side]);
+        const oppositePosition = exchangePositionsBySide.get(oppositeKey);
+        if (!exchangePosition && oppositePosition?.positionSide === 'BOTH' && changedMomentsAgo(oppositePosition)) {
+          sidesWithOpenEntries.add(oppositeKey);
+          logger.info(
+            { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol, side: dbPosition.side },
+            '[PositionSync] Position changed side moments ago — left to the user stream',
+          );
+          continue;
+        }
 
         if (!exchangePosition) {
-          result.changes.orphanedPositions.push(dbPosition.id);
+          if (dbPosition.openedAt.getTime() >= readStartedAt) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Entry opened while the exchange was being read — left to the next pass',
+            );
+            continue;
+          }
 
-          let pnl = 0;
-          let pnlPercent = 0;
-          let exitPrice = 0;
-          let totalFees = 0;
-          let actualEntryFee = parseFloat(dbPosition.entryFee ?? '0');
-          let actualExitFee = 0;
-          const entryPrice = parseFloat(dbPosition.entryPrice);
-          const quantity = parseFloat(dbPosition.quantity);
-          const accumulatedFunding = parseFloat(dbPosition.accumulatedFunding ?? '0');
+          let exit: OrphanedExecutionExit = {
+            exitPrice: 0, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: parseFloat(dbPosition.entryFee ?? '0'), entryFeeAsset: dbPosition.commissionAsset, exitFee: 0,
+          };
 
           try {
-            const openedAt = dbPosition.openedAt?.getTime() || dbPosition.createdAt?.getTime() || Date.now();
-            // Pass entryOrderId so the fee lookup scopes only to trades
-            // belonging to THIS position's entry order — not every same-
-            // side trade in the multi-hour window. Without this an
-            // orphaned 2h SHORT was summing every unrelated SELL the
-            // user did in that window (other reverses, scalps, manual
-            // entries) and inflating the fees ~2.5×.
-            const realFees = await getAllTradeFeesForPosition(client, dbPosition.symbol, dbPosition.side, openedAt, undefined, dbPosition.entryOrderId, dbPosition.exitOrderId).catch(() => null);
+            exit = await resolveOrphanedExecutionExit(client, dbPosition);
 
-            if (realFees && realFees.exitPrice > 0) {
-              exitPrice = realFees.exitPrice;
-              if (realFees.entryFee > 0) actualEntryFee = realFees.entryFee;
-              if (realFees.exitFee > 0) actualExitFee = realFees.exitFee;
-            } else {
+            if (exit.exitPrice <= 0) {
               // Previous behaviour fell back to the CURRENT mark price as
               // the orphan's exit price. That's catastrophic for stop-loss
               // / take-profit fills: the price spikes briefly to trigger
@@ -203,29 +463,6 @@ export class PositionSyncService {
                 '[PositionSync] Could not derive exit price from Binance trades — leaving exec SYNC_INCOMPLETE (run reconcile script to backfill)',
               );
             }
-
-            if (exitPrice > 0) {
-              const leverage = dbPosition.leverage ?? 1;
-
-              const pnlResult = calculatePnl({
-                entryPrice,
-                exitPrice,
-                quantity,
-                side: dbPosition.side,
-                marketType: 'FUTURES',
-                leverage,
-                accumulatedFunding,
-                entryFee: actualEntryFee,
-                exitFee: actualExitFee,
-              });
-              const existingPartialPnl = parseFloat(dbPosition.partialClosePnl ?? '0');
-              pnl = pnlResult.netPnl + existingPartialPnl;
-              pnlPercent = pnlResult.pnlPercent;
-              totalFees = pnlResult.totalFees;
-
-              await incrementWalletBalanceAndBroadcast(wallet.id, pnl);
-              result.changes.balanceUpdated = true;
-            }
           } catch (error) {
             logger.warn(
               { walletId: wallet.id, symbol: dbPosition.symbol, error: serializeError(error) },
@@ -233,87 +470,48 @@ export class PositionSyncService {
             );
           }
 
-          const hasProtectionOrders = dbPosition.stopLossAlgoId ?? dbPosition.stopLossOrderId ??
-            dbPosition.takeProfitAlgoId ?? dbPosition.takeProfitOrderId;
-          if (hasProtectionOrders && !isPaperWallet(wallet)) {
-            try {
-              await cancelAllProtectionOrders({
-                wallet,
-                symbol: dbPosition.symbol,
-                marketType: 'FUTURES',
-                stopLossAlgoId: dbPosition.stopLossAlgoId,
-                stopLossOrderId: dbPosition.stopLossOrderId,
-                takeProfitAlgoId: dbPosition.takeProfitAlgoId,
-                takeProfitOrderId: dbPosition.takeProfitOrderId,
-              });
-            } catch (cancelError) {
-              logger.warn({
-                executionId: dbPosition.id,
-                error: serializeError(cancelError),
-              }, '[PositionSync] Failed to cancel protection orders for orphaned position');
-            }
+          if (!(await isSideStillFlat(client, dbPosition))) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Position not confirmed as gone — entry and its protection left as they are',
+            );
+            continue;
           }
 
-          result.detailedOrphaned?.push({
-            walletId: wallet.id,
-            executionId: dbPosition.id,
-            symbol: dbPosition.symbol,
-            side: dbPosition.side,
-            entryPrice,
-            exitPrice,
-            quantity,
-            pnl,
-            pnlPercent,
-          });
+          const closedEntry = await closeEntryAsRead(dbPosition, closingColumnsOf(exit));
+          if (!closedEntry) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Orphaned execution was closed or changed by another path meanwhile — left as it is',
+            );
+            continue;
+          }
 
-          await db
-            .update(tradeExecutions)
-            .set({
-              status: 'closed',
-              exitSource: 'SYNC',
-              // SYNC_INCOMPLETE = sync detected orphan but couldn't
-              // derive a reliable exit price from Binance fills. Avoids
-              // booking phantom PnL; reconcile-execs-with-binance.ts
-              // backfills these later from authoritative trades.
-              exitReason: exitPrice > 0 ? 'ORPHANED_POSITION' : 'SYNC_INCOMPLETE',
-              exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
-              pnl: pnl !== 0 ? pnl.toString() : null,
-              pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
-              fees: totalFees > 0 ? totalFees.toString() : null,
-              entryFee: actualEntryFee > 0 ? actualEntryFee.toString() : null,
-              exitFee: actualExitFee > 0 ? actualExitFee.toString() : null,
-              stopLossAlgoId: null,
-              stopLossOrderId: null,
-              takeProfitAlgoId: null,
-              takeProfitOrderId: null,
-              closedAt: new Date(),
-              updatedAt: new Date(),
-            })
-            .where(eq(tradeExecutions.id, dbPosition.id));
-
-          // Emit the FULL close trio (order:update + position:closed)
-          // — not just position:update with status='closed'. The
-          // renderer's position:update handler intentionally short-
-          // circuits on status='closed' (it waits for position:closed
-          // to drive markExecutionClosedInAllCaches). Earlier this site
-          // emitted only position:update, so getTradeExecutions /
-          // getActiveExecutions caches were never patched and the
-          // Portfolio panel kept the closed exec in its open list —
-          // which made Total Exposure stay at the closed-position
-          // notional until the user clicked "Sync balance from
-          // Binance" (a separate REST refetch path).
-          emitPositionClosedEvents({
-            walletId: wallet.id,
-            execution: dbPosition,
-            symbol: dbPosition.symbol,
-            exitPrice: exitPrice > 0 ? exitPrice : 0,
-            pnl,
-            pnlPercent,
-            exitReason: exitPrice > 0 ? 'ORPHANED_POSITION' : 'SYNC_INCOMPLETE',
-          });
+          await cancelStoredProtectionOrders(client, closedEntry);
+          await this.announceClosedEntry({ wallet, client, entry: closedEntry, exit, result });
+          await cancelRestingAddsOfTheApp(wallet, client, closedEntry);
         } else {
-          if (processedSymbolsForUpdate.has(dbPosition.symbol)) continue;
-          processedSymbolsForUpdate.add(dbPosition.symbol);
+          if (sidesWithOpenEntries.has(key)) continue;
+          sidesWithOpenEntries.add(key);
+
+          const isExplainedByAPendingEntry = (): Promise<boolean> => this.pendingEntryWaits.explains({
+            walletId: wallet.id, cycle: this.pendingEntryWaits.numberCycle(sync), client, symbol: dbPosition.symbol, side: dbPosition.side,
+          });
+
+          if (openEntries.length > 1) {
+            await this.syncSeveralOpenEntries({
+              wallet,
+              result,
+              walletId: wallet.id,
+              client,
+              symbol: dbPosition.symbol,
+              side: dbPosition.side,
+              entries: openEntries,
+              position: exchangePosition,
+              isExplainedByAPendingEntry,
+            });
+            continue;
+          }
 
           const dbQty = parseFloat(dbPosition.quantity);
           const exchangeQty = Math.abs(parseFloat(String(exchangePosition.positionAmt)));
@@ -322,8 +520,11 @@ export class PositionSyncService {
           const dbLeverage = dbPosition.leverage ?? 1;
           const exchangeLeverage = Number(exchangePosition.leverage) || 1;
 
-          const qtyChanged = Math.abs(dbQty - exchangeQty) > 0.00001;
-          const priceChanged = Math.abs(dbEntryPrice - exchangeEntryPrice) > 0.01;
+          const quantityDiffers = Math.abs(dbQty - exchangeQty) > 0.00001;
+          const isLeftToTheStream = changedMomentsAgo(exchangePosition)
+            || (quantityDiffers && exchangeQty > dbQty && (await isExplainedByAPendingEntry()));
+          const qtyChanged = !isLeftToTheStream && quantityDiffers;
+          const priceChanged = !isLeftToTheStream && Math.abs(dbEntryPrice - exchangeEntryPrice) > 0.01;
           const exchangeLiqPrice = exchangePosition.liquidationPrice?.toString();
           const liqPriceMissing = !dbPosition.liquidationPrice && !!exchangeLiqPrice;
           // Reconcile leverage too — handles execs created before the
@@ -343,10 +544,14 @@ export class PositionSyncService {
             if (priceChanged) updateSet['entryPrice'] = exchangeEntryPrice.toString();
             if (leverageChanged) updateSet['leverage'] = exchangeLeverage;
 
-            await db
-              .update(tradeExecutions)
-              .set(updateSet)
-              .where(eq(tradeExecutions.id, dbPosition.id));
+            const corrected = await correctExecutionAsRead(dbPosition, updateSet);
+            if (!corrected) {
+              logger.info(
+                { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+                '[PositionSync] Execution changed since the snapshot — correction skipped',
+              );
+              continue;
+            }
 
             result.changes.updatedPositions.push(dbPosition.id);
 
@@ -384,26 +589,27 @@ export class PositionSyncService {
             // Push the corrected exec to the renderer so the chart
             // line and Portfolio panel update without waiting for the
             // next tRPC poll.
-            const wsService = getWebSocketService();
-            if (wsService) {
-              wsService.emitPositionUpdate(wallet.id, {
-                ...dbPosition,
-                ...(qtyChanged ? { quantity: exchangeQty.toString() } : {}),
-                ...(priceChanged ? { entryPrice: exchangeEntryPrice.toString() } : {}),
-                ...(leverageChanged ? { leverage: exchangeLeverage } : {}),
-                ...(exchangeLiqPrice ? { liquidationPrice: exchangeLiqPrice } : {}),
-              });
-            }
+            getWebSocketService()?.emitPositionUpdate(wallet.id, corrected);
+            if (qtyChanged) await scheduleProtectionResize(corrected, dbQty);
+          } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
+            await refreshStoredLiquidationPrice(dbPosition, exchangeLiqPrice);
           }
-
-          exchangePositionsBySymbol.delete(dbPosition.symbol);
+          await settleSizeToConfirm({ walletId: wallet.id, symbol: dbPosition.symbol, readStartedAt });
         }
       }
 
-      for (const [symbol, position] of exchangePositionsBySymbol) {
+      const cycle = this.pendingEntryWaits.numberCycle(sync);
+
+      for (const position of exchangePositionsBySide.values()) {
+        const { symbol } = position;
+        const positionAmt = parseFloat(String(position.positionAmt));
+        const side = sideOfPosition(position);
+        if (sidesWithOpenEntries.has(sideKey(symbol, side))) continue;
+        if (isAutomaticEntryInProgress({ walletId: wallet.id, symbol })) continue;
+        if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
+
         result.changes.unknownPositions.push(symbol);
 
-        const positionAmt = parseFloat(String(position.positionAmt));
         const entryPrice = parseFloat(String(position.entryPrice));
         const notionalValue = Math.abs(positionAmt * entryPrice);
 
@@ -417,105 +623,94 @@ export class PositionSyncService {
           marginType: position.marginType || 'ISOLATED',
         });
 
-        const DUST_NOTIONAL_THRESHOLD = 5;
-        const isDust = notionalValue < DUST_NOTIONAL_THRESHOLD;
-
-        if (isDust) {
-          try {
-            await closePosition(client, symbol, String(position.positionAmt));
-            logger.info(
-              { walletId: wallet.id, symbol, positionAmt, notionalValue: notionalValue.toFixed(4) },
-              '[PositionSync] Auto-closed dust position'
-            );
-          } catch (closeError) {
-            logger.warn(
-              { walletId: wallet.id, symbol, positionAmt, error: serializeError(closeError) },
-              '[PositionSync] Failed to auto-close dust position'
-            );
-          }
-        } else {
-          const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
-
-          // Race guard: dbOpenPositions was read at the start of this
-          // sync. If user-stream's handleManualOrderFill committed an
-          // exec between then and now, our snapshot is stale — re-check
-          // immediately before insert. Without this the Portfolio
-          // briefly summed two open execs (handleManualOrderFill +
-          // position-sync) and showed double exposure for the symbol.
-          const [recentlyInserted] = await db
-            .select({ id: tradeExecutions.id })
-            .from(tradeExecutions)
-            .where(
-              and(
-                eq(tradeExecutions.walletId, wallet.id),
-                eq(tradeExecutions.symbol, symbol),
-                eq(tradeExecutions.side, side),
-                eq(tradeExecutions.status, 'open'),
-                eq(tradeExecutions.marketType, 'FUTURES')
-              )
+        // Race guard: dbOpenPositions was read at the start of this
+        // sync. If user-stream's handleManualOrderFill committed an
+        // exec between then and now, our snapshot is stale — re-check
+        // immediately before insert. Without this the Portfolio
+        // briefly summed two open execs (handleManualOrderFill +
+        // position-sync) and showed double exposure for the symbol.
+        const [recentlyInserted] = await db
+          .select({ id: tradeExecutions.id })
+          .from(tradeExecutions)
+          .where(
+            and(
+              eq(tradeExecutions.walletId, wallet.id),
+              eq(tradeExecutions.symbol, symbol),
+              eq(tradeExecutions.side, side),
+              eq(tradeExecutions.status, 'open'),
+              eq(tradeExecutions.marketType, 'FUTURES')
             )
-            .limit(1);
+          )
+          .limit(1);
 
-          if (recentlyInserted) {
-            logger.info(
-              { walletId: wallet.id, symbol, side, existing: recentlyInserted.id },
-              '[PositionSync] Skipped unknown-position insert — same-side exec was inserted by user-stream concurrently'
-            );
-            continue;
-          }
+        if (recentlyInserted) {
+          logger.info(
+            { walletId: wallet.id, symbol, side, existing: recentlyInserted.id },
+            '[PositionSync] Skipped unknown-position insert — same-side exec was inserted by user-stream concurrently'
+          );
+          continue;
+        }
 
-          const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+        const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
-          try {
-            await db.insert(tradeExecutions).values({
-              id: executionId,
-              userId: wallet.userId,
-              walletId: wallet.id,
+        try {
+          await db.insert(tradeExecutions).values({
+            id: executionId,
+            userId: wallet.userId,
+            walletId: wallet.id,
+            symbol,
+            side,
+            entryPrice: entryPrice.toString(),
+            quantity: Math.abs(positionAmt).toFixed(8),
+            openedAt: new Date(),
+            status: 'open',
+            entryOrderType: 'MARKET',
+            marketType: 'FUTURES',
+            leverage: position.leverage || 1,
+            highestPriceSinceEntry: entryPrice.toString(),
+            lowestPriceSinceEntry: entryPrice.toString(),
+            exitSource: 'MANUAL',
+          });
+
+          logger.info(
+            { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },
+            '[PositionSync] Adopted unknown position into DB'
+          );
+
+          const wsService = getWebSocketService();
+          if (wsService) {
+            wsService.emitRiskAlert(wallet.id, {
+              type: 'UNKNOWN_POSITION',
+              level: 'warning',
               symbol,
-              side,
-              entryPrice: entryPrice.toString(),
-              quantity: Math.abs(positionAmt).toFixed(8),
-              openedAt: new Date(),
-              status: 'open',
-              entryOrderType: 'MARKET',
-              marketType: 'FUTURES',
-              leverage: position.leverage || 1,
-              highestPriceSinceEntry: entryPrice.toString(),
-              lowestPriceSinceEntry: entryPrice.toString(),
-              exitSource: 'MANUAL',
+              message: `Unknown position adopted: ${symbol} ${side} ${Math.abs(positionAmt)} qty ($${notionalValue.toFixed(2)}) - now tracked as ${executionId}.`,
+              data: {
+                positionAmt: position.positionAmt,
+                entryPrice: position.entryPrice,
+                unrealizedPnl: position.unrealizedPnl,
+                leverage: position.leverage,
+                marginType: position.marginType,
+                executionId,
+              },
+              timestamp: Date.now(),
             });
-
-            logger.info(
-              { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },
-              '[PositionSync] Adopted unknown position into DB'
-            );
-
-            const wsService = getWebSocketService();
-            if (wsService) {
-              wsService.emitRiskAlert(wallet.id, {
-                type: 'UNKNOWN_POSITION',
-                level: 'warning',
-                symbol,
-                message: `Unknown position adopted: ${symbol} ${side} ${Math.abs(positionAmt)} qty ($${notionalValue.toFixed(2)}) - now tracked as ${executionId}.`,
-                data: {
-                  positionAmt: position.positionAmt,
-                  entryPrice: position.entryPrice,
-                  unrealizedPnl: position.unrealizedPnl,
-                  leverage: position.leverage,
-                  marginType: position.marginType,
-                  executionId,
-                },
-                timestamp: Date.now(),
-              });
-            }
-
-            await processIntentOrderForAdoptedPosition(wallet, symbol, side, positionAmt, executionId);
-          } catch (adoptError) {
-            logger.error(
-              { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },
-              '[PositionSync] Failed to adopt unknown position'
-            );
           }
+
+          await processIntentOrderForAdoptedPosition({
+            wallet,
+            walletId: wallet.id,
+            client,
+            symbol,
+            side,
+            positionAmt,
+            positionSide: String(position.positionSide),
+            executionId,
+          });
+        } catch (adoptError) {
+          logger.error(
+            { walletId: wallet.id, symbol, positionAmt, error: serializeError(adoptError) },
+            '[PositionSync] Failed to adopt unknown position'
+          );
         }
       }
     } catch (error) {
@@ -530,6 +725,8 @@ export class PositionSyncService {
         { walletId: wallet.id, walletName: wallet.name, error: errorMsg },
         '[PositionSync] Failed to sync wallet positions'
       );
+    } finally {
+      this.pendingEntryWaits.endSync(sync);
     }
 
     return result;

@@ -398,14 +398,14 @@ test.describe('Backtest modal — full flow coverage', () => {
     // "Futures".
     const marketTrigger = dialog.locator('button').filter({ hasText: 'Futures' }).first();
     await marketTrigger.click();
-    await dialog.locator('text=Spot').first().click();
+    await page.getByRole('option', { name: 'Spot' }).click();
 
     await expect(dialog.getByText('Leverage', { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeEnabled();
 
     // Switch back to FUTURES — leverage reappears
     await dialog.locator('button').filter({ hasText: 'Spot' }).first().click();
-    await dialog.locator('text=Futures').first().click();
+    await page.getByRole('option', { name: 'Futures' }).click();
     await expect(dialog.getByText('Leverage', { exact: true })).toBeVisible();
   });
 

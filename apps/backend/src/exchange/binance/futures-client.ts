@@ -22,6 +22,7 @@ import {
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
   closePosition as binanceClosePosition,
+  findFuturesAlgoOrderByClientId,
   getAccountInfo as binanceGetAccountInfo,
   getAlgoOrder as binanceGetAlgoOrder,
   getAllTradeFeesForPosition as binanceGetAllTradeFeesForPosition,
@@ -141,6 +142,10 @@ export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
 
   async getAlgoOrder(algoId: string): Promise<FuturesAlgoOrder | null> {
     return binanceGetAlgoOrder(this.client, algoId);
+  }
+
+  async findAlgoOrderByClientId(clientAlgoId: string): Promise<FuturesAlgoOrder | null> {
+    return findFuturesAlgoOrderByClientId(this.client, clientAlgoId);
   }
 
   async getIncomeHistory(params?: IncomeHistoryParams): Promise<IncomeHistoryRecord[]> {

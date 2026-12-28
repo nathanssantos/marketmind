@@ -13,6 +13,8 @@
  * one path silently didn't in another. Everything funnels through here now.
  */
 
+const REDUCE_ONLY_REJECTED_CODE = -2022;
+
 interface BinanceErrorShape {
   code?: number;
   msg?: string;
@@ -40,6 +42,13 @@ export const binanceErrorText = (error: unknown): string => {
   let text = parts.join(' ');
   if (e.cause && e.cause !== e) text += ' ' + binanceErrorText(e.cause);
   return text.toLowerCase();
+};
+
+const API_KEY_REFUSAL_CODES = new Set([-2014, -2015]);
+
+export const isApiKeyRefused = (error: unknown): boolean => {
+  const code = binanceErrorCode(error);
+  return code !== undefined && API_KEY_REFUSAL_CODES.has(code);
 };
 
 /**
@@ -79,3 +88,6 @@ export const isBenignMarginTypeError = (error: unknown): boolean => {
   return t.includes('no need to change margin type')
     || t.includes('margin type cannot be changed');
 };
+
+export const isReduceOnlyRejected = (error: unknown): boolean =>
+  binanceErrorCode(error) === REDUCE_ONLY_REJECTED_CODE || binanceErrorText(error).includes('reduceonly order is rejected');

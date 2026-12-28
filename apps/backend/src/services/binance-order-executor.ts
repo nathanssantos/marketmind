@@ -10,15 +10,25 @@ import { isBenignMarginTypeError } from './binance-errors';
 import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 import type { OrderParams } from './auto-trading';
+import type { ExchangeOrder } from './trading/order-record';
+import { assertNotLiveSpot } from '../utils/trading-validation';
+
+export interface AcceptedBinanceOrder {
+  orderId: string;
+  executedQty: string;
+  price: string;
+  order: ExchangeOrder;
+}
 
 export const executeBinanceOrder = async (
   wallet: Wallet,
   orderParams: OrderParams,
   marketType: MarketType = 'FUTURES'
-): Promise<{ orderId: string; executedQty: string; price: string }> => {
+): Promise<AcceptedBinanceOrder> => {
   if (isPaperWallet(wallet)) {
     throw new Error('Paper wallets cannot execute real orders on Binance');
   }
+  assertNotLiveSpot(wallet, marketType);
 
   try {
     const minNotionalFilter = getMinNotionalFilterService();
@@ -100,6 +110,7 @@ export const executeBinanceOrder = async (
         orderId: order.orderId,
         executedQty: order.executedQty?.toString() || '0',
         price: effectivePrice,
+        order,
       };
     }
 
@@ -138,6 +149,7 @@ export const executeBinanceOrder = async (
       orderId: order.orderId,
       executedQty: order.executedQty?.toString() ?? '0',
       price: order.price?.toString() ?? '0',
+      order,
     };
   } catch (error) {
     logger.error({

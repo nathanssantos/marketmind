@@ -114,7 +114,7 @@ export class AltcoinSeasonIndexService {
         seasonType = 'BTC_SEASON';
       }
 
-      logger.info({
+      logger.trace({
         seasonType,
         altSeasonIndex: altSeasonIndex.toFixed(1),
         altsOutperformingBtc,

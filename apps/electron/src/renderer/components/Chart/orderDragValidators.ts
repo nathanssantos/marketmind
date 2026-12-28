@@ -11,27 +11,13 @@ export type DragSide = 'LONG' | 'SHORT';
  *   LONG  → tp > entry
  *   SHORT → tp < entry
  *
- * (Stop-loss has no entry-side rule on its own — see `isTighterStop`.)
+ * (Stop-loss has no entry-side rule on its own — see `clampStopToTighten`.)
  */
 export const isValidTakeProfit = (
   takeProfit: number,
   entryPrice: number,
   side: DragSide,
 ): boolean => (side === 'LONG' ? takeProfit > entryPrice : takeProfit < entryPrice);
-
-/**
- * "Tighten only" mode: a SL drag is accepted only if the new stop is at
- * least as protective as the initial stop.
- *   LONG  → newStop >= initialStop  (closer to entry from below)
- *   SHORT → newStop <= initialStop  (closer to entry from above)
- *
- * Equality counts as tighter so a no-move release doesn't error.
- */
-export const isTighterStop = (
-  newStop: number,
-  initialStop: number,
-  side: DragSide,
-): boolean => (side === 'LONG' ? newStop >= initialStop : newStop <= initialStop);
 
 /**
  * Clamp a SL drag preview to "tighten only" while the user is dragging.

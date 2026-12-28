@@ -5,10 +5,10 @@ import { applyTransferDelta } from '../../../services/wallet-balance';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../../helpers/test-fixtures';
 
+const rendererSocket = vi.hoisted(() => ({ emitWalletUpdate: vi.fn() }));
+
 vi.mock('../../../services/websocket', () => ({
-  getWebSocketService: vi.fn(() => ({
-    emitWalletUpdate: vi.fn(),
-  })),
+  getWebSocketService: () => rendererSocket,
 }));
 
 describe('applyTransferDelta', () => {
@@ -22,6 +22,7 @@ describe('applyTransferDelta', () => {
 
   beforeEach(async () => {
     await cleanupTables();
+    rendererSocket.emitWalletUpdate.mockClear();
   });
 
   it('applies a deposit (positive delta): bumps balance + totalDeposits, inserts synthetic TRANSFER income event', async () => {
@@ -99,6 +100,129 @@ describe('applyTransferDelta', () => {
     const [updated] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
     expect(parseFloat(updated?.currentBalance ?? '0')).toBe(600);
     expect(parseFloat(updated?.totalDeposits ?? '0')).toBe(50);
+  });
+
+  describe('total wallet balance', () => {
+    const createLiveWalletWithBalances = async (balances: { currentBalance: string; totalWalletBalance: string | null }) => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: balances.currentBalance });
+      await getTestDatabase()
+        .update(wallets)
+        .set({ totalWalletBalance: balances.totalWalletBalance })
+        .where(eq(wallets.id, wallet.id));
+      return { userId: user.id, walletId: wallet.id };
+    };
+
+    const readBalances = async (walletId: string) => {
+      const [row] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, walletId));
+      return {
+        currentBalance: parseFloat(row?.currentBalance ?? 'NaN'),
+        totalWalletBalance: row?.totalWalletBalance === null ? null : parseFloat(row?.totalWalletBalance ?? 'NaN'),
+      };
+    };
+
+    it('takes the exchange balance in both columns when the exchange reports it', async () => {
+      const { userId, walletId } = await createLiveWalletWithBalances({ currentBalance: '500', totalWalletBalance: '480' });
+
+      await applyTransferDelta({
+        walletId,
+        userId,
+        asset: 'USDT',
+        deltaAmount: 100,
+        newBalance: 600,
+        eventTime: Date.now(),
+        reason: 'DEPOSIT',
+      });
+
+      expect(await readBalances(walletId)).toEqual({ currentBalance: 600, totalWalletBalance: 600 });
+    });
+
+    it('fills an empty total with the exchange balance when the exchange reports it', async () => {
+      const { userId, walletId } = await createLiveWalletWithBalances({ currentBalance: '500', totalWalletBalance: null });
+
+      await applyTransferDelta({
+        walletId,
+        userId,
+        asset: 'USDT',
+        deltaAmount: 100,
+        newBalance: 600,
+        eventTime: Date.now(),
+        reason: 'DEPOSIT',
+      });
+
+      expect(await readBalances(walletId)).toEqual({ currentBalance: 600, totalWalletBalance: 600 });
+    });
+
+    it('moves both columns by a deposit when only the amount is known', async () => {
+      const { userId, walletId } = await createLiveWalletWithBalances({ currentBalance: '100', totalWalletBalance: '100' });
+
+      await applyTransferDelta({
+        walletId,
+        userId,
+        asset: 'USDT',
+        deltaAmount: 25,
+        eventTime: Date.now(),
+        reason: 'BALANCE_UPDATE',
+      });
+
+      expect(await readBalances(walletId)).toEqual({ currentBalance: 125, totalWalletBalance: 125 });
+    });
+
+    it('moves both columns by a withdrawal when only the amount is known', async () => {
+      const { userId, walletId } = await createLiveWalletWithBalances({ currentBalance: '100', totalWalletBalance: '100' });
+
+      await applyTransferDelta({
+        walletId,
+        userId,
+        asset: 'USDT',
+        deltaAmount: -10,
+        eventTime: Date.now(),
+        reason: 'BALANCE_UPDATE',
+      });
+
+      expect(await readBalances(walletId)).toEqual({ currentBalance: 90, totalWalletBalance: 90 });
+    });
+
+    it.each([
+      ['the exchange reports the balance', { newBalance: 600 }, 600],
+      ['only the amount is known', {}, 525],
+    ])('broadcasts the stored balances under the keys the renderer merges when %s', async (_case, exchangeReport, expectedBalance) => {
+      const { userId, walletId } = await createLiveWalletWithBalances({ currentBalance: '500', totalWalletBalance: '500' });
+
+      await applyTransferDelta({
+        walletId,
+        userId,
+        asset: 'USDT',
+        deltaAmount: 25,
+        eventTime: Date.now(),
+        reason: 'DEPOSIT',
+        ...exchangeReport,
+      });
+
+      expect(rendererSocket.emitWalletUpdate).toHaveBeenCalledTimes(1);
+      const [roomWalletId, payload] = rendererSocket.emitWalletUpdate.mock.calls[0] as [
+        string,
+        { currentBalance?: string; totalWalletBalance?: string },
+      ];
+      expect(roomWalletId).toBe(walletId);
+      expect(parseFloat(payload.currentBalance ?? 'NaN')).toBe(expectedBalance);
+      expect(parseFloat(payload.totalWalletBalance ?? 'NaN')).toBe(expectedBalance);
+    });
+
+    it('starts an empty total from the stored balance when only the amount is known', async () => {
+      const { userId, walletId } = await createLiveWalletWithBalances({ currentBalance: '100', totalWalletBalance: null });
+
+      await applyTransferDelta({
+        walletId,
+        userId,
+        asset: 'USDT',
+        deltaAmount: 25,
+        eventTime: Date.now(),
+        reason: 'BALANCE_UPDATE',
+      });
+
+      expect(await readBalances(walletId)).toEqual({ currentBalance: 125, totalWalletBalance: 125 });
+    });
   });
 
   it('no-ops on zero delta', async () => {

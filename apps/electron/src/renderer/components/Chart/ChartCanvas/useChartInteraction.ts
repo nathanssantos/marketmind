@@ -37,6 +37,7 @@ export interface UseChartInteractionProps {
     handleMouseMove: (y: number) => void;
     handleMouseDown: (x: number, y: number) => boolean;
     handleMouseUp: () => void;
+    cancelDrag: () => void;
     handleSLTPMouseDown: (x: number, y: number, sltp: { type: 'stopLoss' | 'takeProfit'; orderId: string; price: number }) => boolean;
   };
   gridInteraction?: {
@@ -270,6 +271,7 @@ export const useChartInteraction = ({
 
   const handleCanvasMouseLeave = useCallback((): void => {
     handleMouseLeave();
+    if (orderDragHandler.isDragging) orderDragHandler.cancelDrag();
     gridInteraction?.cancelGrid();
     drawingInteraction?.cancelInteraction();
     mousePositionRef.current = null;
@@ -280,7 +282,7 @@ export const useChartInteraction = ({
     if (manager) {
       manager.markDirty('overlays');
     }
-  }, [handleMouseLeave, gridInteraction, drawingInteraction, mousePositionRef, orderPreviewRef, hoveredOrderIdRef, lastHoveredOrderRef, setHoveredKline, manager]);
+  }, [handleMouseLeave, orderDragHandler, gridInteraction, drawingInteraction, mousePositionRef, orderPreviewRef, hoveredOrderIdRef, lastHoveredOrderRef, setHoveredKline, manager]);
 
   const handleCanvasMouseDown = useCallback((event: React.MouseEvent<HTMLCanvasElement>): void => {
     if (!manager || !canvasRef.current) return;
@@ -329,7 +331,7 @@ export const useChartInteraction = ({
       }
     }
 
-    if ((shiftPressed || altPressed) && manager) {
+    if (shiftPressed || altPressed) {
       const dimensions = manager.getDimensions();
       if (dimensions) {
         const timeScaleTop = dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;

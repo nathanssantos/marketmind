@@ -7,8 +7,9 @@ import type {
 import {
   wallets,
 } from '../../../db/schema';
-import { env } from '../../../env';
 import { serializeError } from '../../../utils/errors';
+import { isWalletActive } from '../../database/walletQueries';
+import { claimAutomaticEntry } from '../../trading/automatic-entry-claims';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { type FilterValidatorDeps, FilterValidator } from '../validation/filter-validator';
@@ -27,6 +28,8 @@ import {
 import { createAndExecuteTrade } from './trade-record-manager';
 import { executeLiveOrder } from './live-order-executor';
 import { executePaperOrder } from './paper-order-executor';
+
+const SYMBOL_CLOSED_TO_ENTRIES = 'Another automatic entry on the symbol is not settled';
 
 export interface OrderExecutorDeps extends FilterValidatorDeps {
   getCachedConfig: (walletId: string, userId?: string) => Promise<typeof autoTradingConfig.$inferSelect | null>;
@@ -206,6 +209,8 @@ export class OrderExecutor {
     const rrValidation = validateRiskReward(setup, effectiveTakeProfit, tpCalculationMode, config, logBuffer);
     if (!rrValidation.valid) return;
 
+    let releaseEntry: (() => void) | null = null;
+
     try {
       if (!config?.isEnabled) {
         logBuffer.warn('!', 'Auto-trading disabled during execution');
@@ -223,8 +228,20 @@ export class OrderExecutor {
         return;
       }
 
-      const walletSupportsLive = wallet.walletType === 'live' || wallet.walletType === 'testnet';
-      const isLiveExecution = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      if (!wallet.isActive) {
+        logBuffer.warn('!', 'Wallet is inactive, entry skipped');
+        return;
+      }
+
+      const isLiveExecution = wallet.walletType === 'live' || wallet.walletType === 'testnet';
+      if (isLiveExecution) {
+        releaseEntry = claimAutomaticEntry(watcher);
+        if (!releaseEntry) {
+          logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: SYMBOL_CLOSED_TO_ENTRIES });
+          logBuffer.completeSetupValidation('blocked', SYMBOL_CLOSED_TO_ENTRIES);
+          return;
+        }
+      }
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
 
       const checks = await validateExecutionChecks(
@@ -248,10 +265,14 @@ export class OrderExecutor {
             watcher, setup, effectiveTakeProfit, wallet, config, checks.dynamicSize,
             executionId, setupId, orderType, useLimit
           ),
-          (executionId, setupId) => executePaperOrder(
-            watcher, setup, effectiveTakeProfit, wallet, checks.dynamicSize,
-            executionId, setupId, useLimit, expectedEntryWithSlippage
-          )
+          async (executionId, setupId) => {
+            if (!(await isWalletActive(watcher.walletId))) return null;
+            return executePaperOrder(
+              watcher, setup, effectiveTakeProfit, wallet, checks.dynamicSize,
+              executionId, setupId, useLimit, expectedEntryWithSlippage
+            );
+          },
+          checks.reachedFiboLevels
         );
 
         logBuffer.completeSetupValidation('executed', undefined, {
@@ -267,6 +288,8 @@ export class OrderExecutor {
         error: serializeError(error),
       });
       logBuffer.completeSetupValidation('failed', 'Execution error');
+    } finally {
+      releaseEntry?.();
     }
   }
 }

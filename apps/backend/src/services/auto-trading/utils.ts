@@ -1,14 +1,10 @@
 import type { Interval } from '@marketmind/types';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { AUTO_TRADING_ROTATION, INTERVAL_MS, TIME_MS } from '../../constants';
 import { getIntervalMs } from '../dynamic-symbol-rotation';
-import { serializeError } from '../../utils/errors';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const LOG_FILE = path.join(__dirname, '../../../logs/trading-engine.log');
+import { logger, serializeError } from '../logger';
+import { TRADING_ENGINE_LOG_FILE as LOG_FILE } from '../logging/log-config';
 
 const ensureLogDir = (): void => {
   const logDir = path.dirname(LOG_FILE);
@@ -23,13 +19,13 @@ export const log = (message: string, data?: Record<string, unknown>): void => {
     ? `[${timestamp}] ${message} ${JSON.stringify(data)}`
     : `[${timestamp}] ${message}`;
 
-  console.log(`[Auto-Trading] ${logLine}`);
+  logger.info(data ?? {}, `[Auto-Trading] ${message}`);
 
   try {
     ensureLogDir();
     fs.appendFileSync(LOG_FILE, `${logLine}\n`);
   } catch (error) {
-    console.error('[Auto-Trading] Failed to write to log file:', serializeError(error));
+    logger.error({ error: serializeError(error) }, '[Auto-Trading] Failed to write to log file');
   }
 };
 

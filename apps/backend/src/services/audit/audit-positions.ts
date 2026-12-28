@@ -1,96 +1,75 @@
 import type { PositionSide } from '@marketmind/types';
-import { eq } from 'drizzle-orm';
-import { calculateTotalFees } from '@marketmind/types';
 import { db } from '../../db';
-import { tradeExecutions, wallets } from '../../db/schema';
-import { getBinanceFuturesDataService } from '../binance-futures-data';
+import { tradeExecutions } from '../../db/schema';
+import { closeEntryAsRead, isSideStillFlat } from '../entry-on-the-exchange';
 import { logger } from '../logger';
+import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
+import { assignProtectionOrders } from '../order-sync-matching';
+import { findEntriesExplainingPosition } from '../position-sync-pending-entries';
+import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import type { AuditContext } from './audit-types';
-import { generateExecutionId, findProtectionOrders } from './audit-types';
+import { generateExecutionId } from './audit-types';
+import { readTicketOrderIds } from './ticket-orders';
 
 export async function auditPositions(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, dbOpenExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
+  const { wallet, dryRun, summary, client, readStartedAt, dbOpenExecutions, dbPendingExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
 
   for (const dbExec of dbOpenExecutions) {
     const exchangePos = exchangePositionsBySymbol.get(dbExec.symbol);
 
     if (!exchangePos) {
+      if (dbExec.openedAt.getTime() >= readStartedAt) continue;
+
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
-        '[startup-audit] Orphaned open execution — closing'
+        '[startup-audit] Open execution with no position on the exchange'
       );
 
-      let exitPrice = 0;
-      let pnl = 0;
-      let pnlPercent = 0;
-      let totalFees = 0;
-      let estimatedExitFee = 0;
-      const actualEntryFee = parseFloat(dbExec.entryFee ?? '0');
-      const entryPrice = parseFloat(dbExec.entryPrice);
-      const quantity = parseFloat(dbExec.quantity);
-      const accumulatedFunding = parseFloat(dbExec.accumulatedFunding ?? '0');
-      const leverage = dbExec.leverage ?? 1;
+      const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = await resolveOrphanedExecutionExit(client, dbExec);
+      const exitReason = exitPrice > 0 ? 'AUDIT_SYNC' : 'SYNC_INCOMPLETE';
 
-      try {
-        const markPriceData = await getBinanceFuturesDataService().getMarkPrice(dbExec.symbol);
-        if (markPriceData) {
-          exitPrice = markPriceData.markPrice;
-          const grossPnl =
-            dbExec.side === 'LONG'
-              ? (exitPrice - entryPrice) * quantity
-              : (entryPrice - exitPrice) * quantity;
-          const exitValue = exitPrice * quantity;
-          const { exitFee } = calculateTotalFees(0, exitValue, { marketType: 'FUTURES' });
-          estimatedExitFee = exitFee;
-          totalFees = actualEntryFee + estimatedExitFee;
-          pnl = grossPnl - totalFees + accumulatedFunding;
-          const entryValue = entryPrice * quantity;
-          const marginValue = entryValue / leverage;
-          pnlPercent = marginValue > 0 ? (pnl / marginValue) * 100 : 0;
-        }
-      } catch {
-        logger.warn(
-          { walletId: wallet.id, symbol: dbExec.symbol },
-          '[startup-audit] Failed to fetch mark price for orphaned execution'
+      if (!(await isSideStillFlat(client, dbExec))) {
+        logger.info(
+          { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
+          '[startup-audit] Position not confirmed as gone — left as it is'
         );
+        continue;
       }
 
       if (!dryRun) {
-        if (exitPrice > 0) {
-          const currentBalance = parseFloat(wallet.currentBalance ?? '0');
-          const newBalance = currentBalance + pnl;
-          await db
-            .update(wallets)
-            .set({ currentBalance: newBalance.toString(), updatedAt: new Date() })
-            .where(eq(wallets.id, wallet.id));
-          wallet.currentBalance = newBalance.toString();
+        const closedNow = await closeEntryAsRead(dbExec, {
+          status: 'closed',
+          exitSource: 'AUDIT',
+          exitReason,
+          exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
+          pnl: pnl !== 0 ? pnl.toString() : null,
+          pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
+          fees: totalFees > 0 ? totalFees.toString() : null,
+          entryFee: entryFee > 0 ? entryFee.toString() : null,
+          commissionAsset: entryFeeAsset,
+          exitFee: exitFee > 0 ? exitFee.toString() : null,
+          stopLossAlgoId: null,
+          stopLossOrderId: null,
+          takeProfitAlgoId: null,
+          takeProfitOrderId: null,
+          closedAt: new Date(),
+          updatedAt: new Date(),
+        });
+
+        if (!closedNow) {
+          logger.info(
+            { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
+            '[startup-audit] Orphaned execution was closed or changed by another path meanwhile — left as it is'
+          );
+          continue;
         }
 
-        await db
-          .update(tradeExecutions)
-          .set({
-            status: 'closed',
-            exitSource: 'AUDIT',
-            exitReason: 'AUDIT_SYNC',
-            exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
-            pnl: pnl !== 0 ? pnl.toString() : null,
-            pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
-            fees: totalFees > 0 ? totalFees.toString() : null,
-            entryFee: actualEntryFee > 0 ? actualEntryFee.toString() : null,
-            exitFee: estimatedExitFee > 0 ? estimatedExitFee.toString() : null,
-            stopLossAlgoId: null,
-            stopLossOrderId: null,
-            takeProfitAlgoId: null,
-            takeProfitOrderId: null,
-            closedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(eq(tradeExecutions.id, dbExec.id));
+        await cancelStoredProtectionOrders(client, closedNow);
       }
 
       logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, exitPrice, pnl, dryRun },
-        '[startup-audit] Closed orphaned execution (AUDIT_SYNC)'
+        { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, exitPrice, pnl, exitReason, dryRun },
+        '[startup-audit] Closed orphaned execution'
       );
       summary.fixed++;
     } else {
@@ -98,15 +77,33 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
     }
   }
 
+  const ticketOrderIds = await readTicketOrderIds(wallet.id);
+  const algoOrdersOpenToLinking = openAlgoOrders.filter((order) => !ticketOrderIds.has(order.algoId));
+
   for (const [symbol, position] of exchangePositionsBySymbol) {
     const positionAmt = parseFloat(String(position.positionAmt));
     const entryPrice = parseFloat(String(position.entryPrice));
     const side: PositionSide = positionAmt > 0 ? 'LONG' : 'SHORT';
-    const executionId = generateExecutionId();
+    const pendingEntries = dbPendingExecutions.filter((entry) => entry.symbol === symbol && entry.side === side);
+    const explainingEntries = await findEntriesExplainingPosition({ client: ctx.client, symbol, pendingEntries });
+    if (explainingEntries.length > 0) {
+      logger.info(
+        { walletId: wallet.id, symbol, side, explainingEntries },
+        '[startup-audit] Position on the exchange is explained by a pending entry — left for position sync'
+      );
+      continue;
+    }
 
-    const { slAlgoId, tpAlgoId } = findProtectionOrders(symbol, openAlgoOrders);
-    const slAlgoToLink = slAlgoId && !linkedAlgoIds.has(slAlgoId) ? slAlgoId : null;
-    const tpAlgoToLink = tpAlgoId && !linkedAlgoIds.has(tpAlgoId) ? tpAlgoId : null;
+    const executionId = generateExecutionId();
+    const quantity = Math.abs(positionAmt).toFixed(8);
+
+    const linking = {
+      orders: algoOrdersOpenToLinking,
+      trades: [{ id: executionId, symbol, side, quantity, stopLoss: null, takeProfit: null }],
+      linkedAlgoIds,
+    };
+    const slAlgoToLink = assignProtectionOrders({ ...linking, type: 'STOP_MARKET' }).get(executionId)?.algoId ?? null;
+    const tpAlgoToLink = assignProtectionOrders({ ...linking, type: 'TAKE_PROFIT_MARKET' }).get(executionId)?.algoId ?? null;
 
     if (slAlgoToLink) linkedAlgoIds.add(slAlgoToLink);
     if (tpAlgoToLink) linkedAlgoIds.add(tpAlgoToLink);
@@ -124,7 +121,7 @@ export async function auditPositions(ctx: AuditContext): Promise<void> {
         symbol,
         side,
         entryPrice: entryPrice.toString(),
-        quantity: Math.abs(positionAmt).toFixed(8),
+        quantity,
         openedAt: new Date(),
         status: 'open',
         entryOrderType: 'MARKET',

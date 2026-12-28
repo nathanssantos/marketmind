@@ -4,6 +4,7 @@ import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import { IB_RATE_LIMITS, IB_OPTIMAL_DURATION, IB_BARS_PER_REQUEST } from './constants';
 import type { BackfillChunk, BackfillResult } from './types';
+import { logger, serializeError } from '../../services/logger';
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -91,12 +92,12 @@ export class PacingViolationHandler {
     if (this.violations.length >= this.maxViolations) {
       const backoffTime =
         60_000 * Math.pow(this.backoffMultiplier, this.violations.length - this.maxViolations);
-      console.warn(`Multiple pacing violations! Backing off for ${backoffTime / 1000}s`);
+      logger.warn(`[IBBackfillService] Multiple pacing violations! Backing off for ${backoffTime / 1000}s`);
       await sleep(backoffTime);
       return;
     }
 
-    console.warn('Pacing violation - waiting 15 seconds...');
+    logger.warn('[IBBackfillService] Pacing violation - waiting 15 seconds...');
     await sleep(IB_RATE_LIMITS.PACING_VIOLATION_DELAY_MS);
   }
 
@@ -159,7 +160,7 @@ export class IBBackfillService {
           results.push(...klines);
           totalRequests++;
         } else {
-          console.error(`[IBBackfillService] Error fetching chunk:`, error);
+          logger.error({ error: serializeError(error) }, `[IBBackfillService] Error fetching chunk`);
         }
       } finally {
         this.activeTasks--;
@@ -216,7 +217,7 @@ export class IBBackfillService {
         if (this.isPacingViolation(error)) {
           await this.pacingHandler.handleViolation();
         }
-        console.error(`[IBBackfillService] Error in parallel backfill:`, error);
+        logger.error({ error: serializeError(error) }, `[IBBackfillService] Error in parallel backfill`);
       } finally {
         this.activeTasks--;
       }

@@ -6,7 +6,6 @@ import {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
 } from '../../services/pyramiding';
@@ -116,28 +115,6 @@ describe('Pyramiding - Pure Utility Functions', () => {
     it('should calculate loss for SHORT position', () => {
       const profit = calculatePyramidProfitPercent(100, 110, 'SHORT');
       expect(profit).toBe(-0.1);
-    });
-  });
-
-  describe('calculatePyramidSize', () => {
-    it('should calculate scaled size based on entry count', () => {
-      const size = calculatePyramidSize(100, 1, 0.8);
-      expect(size).toBe(80);
-    });
-
-    it('should compound scale factor for multiple entries', () => {
-      const size = calculatePyramidSize(100, 2, 0.8);
-      expect(size).toBeCloseTo(64, 5);
-    });
-
-    it('should boost size for high ML confidence', () => {
-      const size = calculatePyramidSize(100, 0, 0.8, 0.8, 1.2);
-      expect(size).toBe(120);
-    });
-
-    it('should not boost for low ML confidence', () => {
-      const size = calculatePyramidSize(100, 0, 0.8, 0.5, 1.2);
-      expect(size).toBe(100);
     });
   });
 
@@ -324,7 +301,6 @@ describe('PyramidingService', () => {
         'BTCUSDT',
         'LONG',
         50600,
-        undefined,
         { profitThreshold: 0.01, minDistance: 0.02 }
       );
 

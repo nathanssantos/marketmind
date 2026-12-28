@@ -1,9 +1,14 @@
+import type { ExchangeId } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import type { USDMClient } from 'binance';
 import type { db as dbType } from '../db';
-import { wallets } from '../db/schema';
-import { getAccountInfo } from './binance-futures-client';
+import { wallets, type Wallet } from '../db/schema';
+import { isPaperWallet } from './binance-client';
+import { createBinanceFuturesClient, getAccountInfo } from './binance-futures-client';
 import { logger, serializeError } from './logger';
+import { getWebSocketService } from './websocket';
+
+const BINANCE_EXCHANGE_ID: ExchangeId = 'BINANCE';
 
 interface WalletForSnapshot {
   id: string;
@@ -56,6 +61,37 @@ export const syncLiveWalletSnapshot = async (
     logger.warn(
       { walletId: wallet.id, error: serializeError(err) },
       '[wallet-snapshot] Failed to refresh live wallet snapshot — relying on user-stream',
+    );
+    return null;
+  }
+};
+
+export const syncAndBroadcastLiveWalletSnapshot = async (
+  ctx: { db: typeof dbType },
+  wallet: WalletForSnapshot,
+  client: USDMClient,
+): Promise<WalletSnapshot | null> => {
+  const snapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
+  if (!snapshot) return null;
+  getWebSocketService()?.emitWalletUpdate(wallet.id, { walletId: wallet.id, ...snapshot });
+  return snapshot;
+};
+
+export const isLiveBinanceFuturesWallet = (wallet: Wallet): boolean =>
+  !isPaperWallet(wallet)
+  && wallet.marketType === 'FUTURES'
+  && (wallet.exchange ?? BINANCE_EXCHANGE_ID) === BINANCE_EXCHANGE_ID;
+
+export const refreshLiveBinanceFuturesWalletBalance = async (
+  ctx: { db: typeof dbType },
+  wallet: Wallet,
+): Promise<WalletSnapshot | null> => {
+  try {
+    return await syncAndBroadcastLiveWalletSnapshot(ctx, wallet, createBinanceFuturesClient(wallet));
+  } catch (err) {
+    logger.warn(
+      { walletId: wallet.id, error: serializeError(err) },
+      '[wallet-snapshot] Failed to open the exchange client for a wallet balance refresh',
     );
     return null;
   }

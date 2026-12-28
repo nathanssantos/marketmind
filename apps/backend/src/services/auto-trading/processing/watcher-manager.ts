@@ -7,6 +7,7 @@ import {
   autoTradingConfig,
   tradingProfiles,
 } from '../../../db/schema';
+import { isWalletActive } from '../../database/walletQueries';
 import { calculateRequiredKlines } from '../../../utils/kline-calculator';
 import { serializeError } from '../../../utils/errors';
 import { prefetchKlines } from '../../kline-prefetch';
@@ -82,6 +83,12 @@ export class WatcherManager {
 
     if (this.activeWatchers.has(watcherId)) {
       if (!silent) log('! Watcher already exists', { watcherId });
+      return;
+    }
+
+    if (!(await isWalletActive(walletId))) {
+      if (!silent) log('! Wallet is inactive, watcher not started', { walletId });
+      await db.delete(activeWatchersTable).where(eq(activeWatchersTable.walletId, walletId));
       return;
     }
 

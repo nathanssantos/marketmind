@@ -39,6 +39,7 @@ import {
   type PatternHitDraw,
 } from './ChartCanvas/renderers/renderCandlePatterns';
 import { PatternInfoPopover } from './PatternInfoPopover';
+import { entriesClosedTogether, totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
 import { PositionActionsPopover } from '@renderer/components/Trading/PositionActionsPopover';
 import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfigDialog';
 import { useUserPatterns, type UserPattern } from '@renderer/hooks/useUserPatterns';
@@ -163,7 +164,7 @@ const ChartCanvasInternal = ({
     hasTradingEnabled,
     backendExecutions,
     allExecutions,
-    trailingStopLineConfig,
+    trailingStopLines,
     watcherStatus,
     setOptimisticExecutions,
     orderLoadingMapRef,
@@ -419,7 +420,7 @@ const ChartCanvasInternal = ({
 
   const draggedOrderIdRef = useRef<string | null>(null);
 
-  const { renderOrderLines: rawRenderOrderLines, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLineConfig, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
+  const { renderOrderLines: rawRenderOrderLines, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLines, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
 
   const auxiliarySetup = useChartAuxiliarySetup({
     manager, klines, symbol: symbol ?? '', timeframe, colors, hasTradingEnabled,
@@ -543,8 +544,15 @@ const ChartCanvasInternal = ({
       (e) => e.symbol === posSymbol && e.side === posSide && e.status === 'open',
     );
     if (!exec) return null;
-    return { id: exec.id, side: exec.side, quantity: exec.quantity };
-  }, [positionActionsAnchor, allExecutions]);
+    const entriesToClose = entriesClosedTogether(allExecutions, exec.id, tradingData.activeWallet);
+    return {
+      id: exec.id,
+      side: exec.side,
+      quantity: exec.quantity,
+      entriesToClose: entriesToClose.length,
+      quantityToClose: totalQuantityOf(entriesToClose),
+    };
+  }, [positionActionsAnchor, allExecutions, tradingData.activeWallet]);
 
   // Update cursor to `pointer` when hovering a pattern glyph so it reads as
   // clickable. Imperative — bypass React re-renders to keep mousemove cheap.
@@ -659,6 +667,8 @@ const ChartCanvasInternal = ({
         onConfirmClose={() => { void handleConfirmCloseOrder(orderToClose); }}
         allExecutions={allExecutions}
         manager={manager}
+        symbol={symbol ?? ''}
+        wallet={tradingData.activeWallet}
       />
       <PositionActionsPopover
         open={!!positionActionsAnchor}

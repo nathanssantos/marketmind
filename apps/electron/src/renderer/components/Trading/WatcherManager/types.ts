@@ -28,7 +28,6 @@ export interface WatcherConfig {
   useBollingerSqueezeFilter?: boolean | null;
   useVwapFilter?: boolean | null;
   useSuperTrendFilter?: boolean | null;
-  useFvgFilter?: boolean | null;
   opportunityCostEnabled?: boolean | null;
   maxHoldingPeriodBars?: number | null;
   stalePriceThresholdPercent?: string | null;
@@ -51,10 +50,6 @@ export interface WatcherConfig {
   confluenceMinScore?: number | null;
   maxDrawdownEnabled?: boolean | null;
   maxDrawdownPercent?: string | null;
-  marginTopUpEnabled?: boolean | null;
-  marginTopUpThreshold?: string | null;
-  marginTopUpPercent?: string | null;
-  marginTopUpMaxCount?: number | null;
   positionMode?: 'ONE_WAY' | 'HEDGE' | null;
 }
 

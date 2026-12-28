@@ -143,14 +143,14 @@ const openModalById = async (page: Page, modalId: ModalId): Promise<void> => {
   }
   await page.evaluate((id) => {
     const w = window as Window & {
-      __backtestModalStore?: { getState: () => { openBacktest: () => void } };
+      __backtestDialogStore?: { getState: () => { openBacktest: () => void } };
       __screenerStore?: { getState: () => { setScreenerOpen: (v: boolean) => void } };
       __uiStore?: { getState: () => Record<string, (v?: unknown) => void> };
     };
     const ui = w.__uiStore?.getState();
     switch (id) {
       case 'backtest':
-        w.__backtestModalStore?.getState().openBacktest();
+        w.__backtestDialogStore?.getState().openBacktest();
         break;
       case 'screener':
         w.__screenerStore?.getState().setScreenerOpen(true);

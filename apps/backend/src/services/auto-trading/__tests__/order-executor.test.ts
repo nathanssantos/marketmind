@@ -16,9 +16,9 @@ const {
   mockWsService,
   mockProtectionOrderHandler,
   mockFilterValidator,
-  mockCancelAllOpenProtectionOrdersOnExchange,
-  mockCreateStopLossOrder,
-  mockCreateTakeProfitOrder,
+  mockCancelProtectionOrder,
+  mockUpdateStopLossOrder,
+  mockUpdateTakeProfitOrder,
   mockCreateBinanceFuturesClient,
   mockGetPosition,
   mockLogger,
@@ -91,9 +91,9 @@ const {
   mockFilterValidator: {
     validateFilters: vi.fn().mockResolvedValue({ passed: true, filterResults: {} }),
   },
-  mockCancelAllOpenProtectionOrdersOnExchange: vi.fn().mockResolvedValue(undefined),
-  mockCreateStopLossOrder: vi.fn().mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true }),
-  mockCreateTakeProfitOrder: vi.fn().mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true }),
+  mockCancelProtectionOrder: vi.fn().mockResolvedValue(true),
+  mockUpdateStopLossOrder: vi.fn().mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true }),
+  mockUpdateTakeProfitOrder: vi.fn().mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true }),
   mockCreateBinanceFuturesClient: vi.fn().mockReturnValue({}),
   mockGetPosition: vi.fn().mockResolvedValue(null),
   mockLogger: { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -146,11 +146,11 @@ vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => args),
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
   inArray: vi.fn(),
+  isNull: vi.fn((col: unknown) => ({ col, val: null })),
 }));
 
 vi.mock('../../../env', () => ({
   env: {
-    ENABLE_LIVE_TRADING: false,
     ENCRYPTION_KEY: 'a'.repeat(64),
   },
 }));
@@ -185,7 +185,7 @@ vi.mock('../../auto-trading', () => ({
 }));
 
 vi.mock('../../../exchange', () => ({
-  getFuturesClient: (...args: unknown[]) => mockGetFuturesClient(...args),
+  getFuturesClient: (...args: unknown[]) => ({ getPosition: async () => null, ...mockGetFuturesClient(...args) }),
 }));
 
 vi.mock('../../cooldown', () => ({
@@ -202,6 +202,12 @@ vi.mock('../../pyramiding', () => ({
 
 vi.mock('../../risk-manager', () => ({
   riskManagerService: mockRiskManagerService,
+}));
+
+vi.mock('../../database/walletQueries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../database/walletQueries')>()),
+  isWalletActive: async () => true,
+  isAutoTradingEnabled: async () => true,
 }));
 
 vi.mock('../../wallet-lock', () => ({
@@ -221,9 +227,15 @@ vi.mock('../execution/protection-order-handler', () => ({
 }));
 
 vi.mock('../../protection-orders', () => ({
-  cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
-  createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
-  createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
+  cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
+  updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
+  updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
+}));
+
+vi.mock('../../trading/automatic-entry-record', () => ({
+  openTradesAddUpToPosition: async () => true,
+  reportUnsavedEntry: vi.fn(),
+  sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
 vi.mock('../../binance-futures-client', () => ({
@@ -246,8 +258,7 @@ import { OrderExecutor, type OrderExecutorDeps } from '../execution/order-execut
 import { calculateFibonacciProjection } from '../../../lib/indicators';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
-import type { AutoTradingConfig } from '../../../db/schema';
-import { env } from '../../../env';
+import { tradeExecutions, type AutoTradingConfig } from '../../../db/schema';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -357,6 +368,7 @@ const setupDbForPaperTrading = (
   const walletData = {
     id: 'w1',
     walletType: 'paper',
+    isActive: true,
     exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
@@ -388,6 +400,7 @@ const setupDbForLiveTrading = (
   const walletData = {
     id: 'w1',
     walletType: 'live',
+    isActive: true,
     exchange: 'BINANCE',
     currentBalance: '10000',
     ...walletOverrides,
@@ -450,7 +463,6 @@ describe('OrderExecutor', () => {
     deps = createDeps();
     executor = new OrderExecutor(deps);
     logBuffer = createLogBuffer();
-    (env as Record<string, unknown>).ENABLE_LIVE_TRADING = false;
   });
 
   describe('getIntervalMs (private, tested via public interface)', () => {
@@ -1357,7 +1369,7 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should invalidate price cache after trade execution', async () => {
+    it('should invalidate the price of the watcher market after trade execution', async () => {
       setupDbForPaperTrading();
 
       await executor.executeSetupSafe(
@@ -1368,7 +1380,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith('ETHUSDT');
+      expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'FUTURES' });
     });
 
     it('should handle cooldown setCooldown failure silently', async () => {
@@ -1476,7 +1488,6 @@ describe('OrderExecutor', () => {
 
   describe('executeLiveOrder', () => {
     it('should configure futures leverage and margin type for FUTURES market', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
 
       await executor.executeSetupSafe(
@@ -1500,7 +1511,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should handle benign leverage error gracefully', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockAutoTradingService.setFuturesLeverage.mockRejectedValue(
         new Error('No need to change leverage'),
@@ -1518,7 +1528,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should abort on non-benign leverage error', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockAutoTradingService.setFuturesLeverage.mockRejectedValue(
         new Error('Network timeout'),
@@ -1536,7 +1545,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should abort when market order has zero executedQty', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockAutoTradingService.executeBinanceOrder.mockResolvedValue({
         orderId: 12345,
@@ -1557,7 +1565,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should capture entry fee from Binance for futures orders', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
 
       const mockClient = {
@@ -1580,7 +1587,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should handle entry fee fetch failure gracefully', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
 
       const mockClient = {
@@ -1600,7 +1606,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should place protection orders after successful entry with SL and TP', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockGetFuturesClient.mockReturnValue({
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
@@ -1624,7 +1629,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should call handleFailedProtection when SL protection fails', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockGetFuturesClient.mockReturnValue({
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
@@ -1652,7 +1656,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should return null when handleFailedProtection says shouldReturn', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockGetFuturesClient.mockReturnValue({
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
@@ -1681,7 +1684,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should place single stop loss when TP is undefined', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockGetFuturesClient.mockReturnValue({
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
@@ -1699,7 +1701,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should call handleFailedProtection when single SL also fails', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockGetFuturesClient.mockReturnValue({
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 0.05, avgPrice: 100.25 }),
@@ -1723,7 +1724,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should abort when Binance order execution fails', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
       mockAutoTradingService.executeBinanceOrder.mockRejectedValue(
         new Error('Insufficient margin'),
@@ -1742,7 +1742,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should adjust quantity by leverage for FUTURES', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -1772,7 +1771,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should not adjust quantity for SPOT market', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -2062,7 +2060,6 @@ describe('OrderExecutor', () => {
 
   describe('live execution - entry fee edge cases', () => {
     it('should not update entry price when avgPrice is 0', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
 
       const mockClient = {
@@ -2085,7 +2082,6 @@ describe('OrderExecutor', () => {
     });
 
     it('should handle null fee result', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
 
       const mockClient = {
@@ -2107,7 +2103,6 @@ describe('OrderExecutor', () => {
 
   describe('live execution - SPOT market type', () => {
     it('should skip futures leverage/margin config for SPOT', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
       setupDbForLiveTrading();
 
       await executor.executeSetupSafe(
@@ -2216,10 +2211,9 @@ describe('OrderExecutor', () => {
     });
   });
 
-  describe('paper testnet wallet type', () => {
-    it('should treat testnet wallet as non-live when ENABLE_LIVE_TRADING is false', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = false;
-      setupDbForPaperTrading({ walletType: 'testnet' });
+  describe('wallet type decides whether the order reaches the exchange', () => {
+    it('should not send an exchange order for a paper wallet', async () => {
+      setupDbForPaperTrading();
 
       await executor.executeSetupSafe(
         createWatcher(),
@@ -2232,8 +2226,21 @@ describe('OrderExecutor', () => {
       expect(mockAutoTradingService.executeBinanceOrder).not.toHaveBeenCalled();
     });
 
-    it('should treat testnet wallet as live when ENABLE_LIVE_TRADING is true', async () => {
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
+    it('should send an exchange order for a live wallet', async () => {
+      setupDbForLiveTrading();
+
+      await executor.executeSetupSafe(
+        createWatcher(),
+        createSetup(),
+        [],
+        createKlines(50),
+        logBuffer,
+      );
+
+      expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalled();
+    });
+
+    it('should send an exchange order for a testnet wallet', async () => {
       setupDbForLiveTrading({ walletType: 'testnet' });
 
       await executor.executeSetupSafe(
@@ -2288,6 +2295,8 @@ describe('OrderExecutor', () => {
     const ADDED_PRICE = 100.5;
     const SL_PRICE = '95';
     const TP_PRICE = '110';
+    const PRIMARY_STOP_LOSS_ALGO_ID = 50;
+    const PRIMARY_TAKE_PROFIT_ALGO_ID = 60;
 
     const createPrimaryExecution = (overrides: Record<string, unknown> = {}) => ({
       id: PRIMARY_EXECUTION_ID,
@@ -2300,8 +2309,8 @@ describe('OrderExecutor', () => {
       entryPrice: PRIMARY_ENTRY_PRICE,
       stopLoss: SL_PRICE,
       takeProfit: TP_PRICE,
-      stopLossAlgoId: 50,
-      takeProfitAlgoId: 60,
+      stopLossAlgoId: PRIMARY_STOP_LOSS_ALGO_ID,
+      takeProfitAlgoId: PRIMARY_TAKE_PROFIT_ALGO_ID,
       stopLossOrderId: null,
       takeProfitOrderId: null,
       stopLossIsAlgo: true,
@@ -2316,34 +2325,31 @@ describe('OrderExecutor', () => {
       const walletData = {
         id: 'w1',
         walletType: 'paper',
+        isActive: true,
         exchange: 'BINANCE',
         currentBalance: '10000',
         ...walletOverrides,
       };
 
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        const callNum = selectCallCount;
-        return {
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockImplementation(() => {
-              if (callNum % 2 === 1) return createThenable([walletData]);
-              return createThenable([primaryExecution]);
-            }),
-          }),
-        };
-      });
+      const storedExecution = { ...primaryExecution };
+      mockDbSelect.mockImplementation(() => ({
+        from: vi.fn((table: unknown) => ({
+          where: vi.fn(() => createThenable([table === tradeExecutions ? { ...storedExecution } : walletData])),
+        })),
+      }));
 
       mockDbInsert.mockReturnValue({
         values: vi.fn().mockResolvedValue(undefined),
       });
 
-      mockDbUpdate.mockReturnValue({
-        set: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue(undefined),
-        }),
-      });
+      mockDbUpdate.mockImplementation((table: unknown) => ({
+        set: vi.fn((values: Record<string, unknown>) => ({
+          where: vi.fn(() => {
+            if (table === tradeExecutions) Object.assign(storedExecution, values);
+            return Object.assign(createThenable(undefined), { returning: vi.fn().mockResolvedValue([{ id: PRIMARY_EXECUTION_ID }]) });
+          }),
+        })),
+      }));
 
       mockDbDelete.mockReturnValue({
         where: vi.fn().mockResolvedValue(undefined),
@@ -2359,9 +2365,9 @@ describe('OrderExecutor', () => {
 
       mockPositionMonitorService.getCurrentPrice.mockResolvedValue(ADDED_PRICE);
 
-      mockCreateStopLossOrder.mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true });
-      mockCreateTakeProfitOrder.mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true });
-      mockCancelAllOpenProtectionOrdersOnExchange.mockResolvedValue(undefined);
+      mockUpdateStopLossOrder.mockResolvedValue({ algoId: 300, orderId: null, isAlgoOrder: true });
+      mockUpdateTakeProfitOrder.mockResolvedValue({ algoId: 400, orderId: null, isAlgoOrder: true });
+      mockCancelProtectionOrder.mockResolvedValue(true);
       mockGetPosition.mockResolvedValue(null);
     });
 
@@ -2414,7 +2420,7 @@ describe('OrderExecutor', () => {
       expect(mockDbDelete).toHaveBeenCalled();
     });
 
-    it('should cancel old SL/TP and re-place with total qty', async () => {
+    it('should replace the linked SL/TP with orders for the total qty', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ pyramidingEnabled: true }),
       );
@@ -2428,31 +2434,28 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockCancelAllOpenProtectionOrdersOnExchange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'ETHUSDT',
-          marketType: 'FUTURES',
-        }),
-      );
-
       const oldQty = parseFloat(PRIMARY_QTY);
       const expectedTotalQty = oldQty + ADDED_QTY;
 
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'ETHUSDT',
           side: 'LONG',
           quantity: expectedTotalQty,
           triggerPrice: parseFloat(SL_PRICE),
+          marketType: 'FUTURES',
+          currentAlgoId: PRIMARY_STOP_LOSS_ALGO_ID,
         }),
       );
 
-      expect(mockCreateTakeProfitOrder).toHaveBeenCalledWith(
+      expect(mockUpdateTakeProfitOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'ETHUSDT',
           side: 'LONG',
           quantity: expectedTotalQty,
           triggerPrice: parseFloat(TP_PRICE),
+          marketType: 'FUTURES',
+          currentAlgoId: PRIMARY_TAKE_PROFIT_ALGO_ID,
         }),
       );
     });
@@ -2491,7 +2494,7 @@ describe('OrderExecutor', () => {
         );
       }
 
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: exchangeQty }),
       );
     });
@@ -2516,7 +2519,7 @@ describe('OrderExecutor', () => {
       const expectedTotalQty = oldQty + ADDED_QTY;
 
       expect(mockDbUpdate).toHaveBeenCalled();
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: expectedTotalQty }),
       );
       expect(mockLogger.warn).toHaveBeenCalled();
@@ -2542,9 +2545,9 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockCancelAllOpenProtectionOrdersOnExchange).not.toHaveBeenCalled();
-      expect(mockCreateStopLossOrder).not.toHaveBeenCalled();
-      expect(mockCreateTakeProfitOrder).not.toHaveBeenCalled();
+      expect(mockCancelProtectionOrder).not.toHaveBeenCalled();
+      expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
+      expect(mockUpdateTakeProfitOrder).not.toHaveBeenCalled();
     });
 
     it('should emit websocket pyramid notification with correct data', async () => {

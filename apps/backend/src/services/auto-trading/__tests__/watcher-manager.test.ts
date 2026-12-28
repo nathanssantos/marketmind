@@ -59,6 +59,11 @@ vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
+vi.mock('../../database/walletQueries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../database/walletQueries')>()),
+  isWalletActive: async () => true,
+}));
+
 vi.mock('../../kline-prefetch', () => ({
   prefetchKlines: vi.fn().mockResolvedValue({ success: true, totalInDb: 500 }),
 }));

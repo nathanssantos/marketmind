@@ -73,7 +73,7 @@ export abstract class BinanceWebSocketStreamBase {
     });
 
     this.onStart();
-    logger.info(`${this.label} stream service started`);
+    logger.trace(`${this.label} stream service started`);
   }
 
   stop(): void {

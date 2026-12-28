@@ -1,3 +1,4 @@
+import type { ProtectionUpdateReport } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 
 /**
@@ -39,3 +40,31 @@ export const payloadTooLarge = (reason: string, cause?: unknown): TRPCError =>
 
 export const internalServerError = (reason: string, cause?: unknown): TRPCError =>
   new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: reason, cause });
+
+class ProtectionUpdateCause extends Error {
+  constructor(readonly report: ProtectionUpdateReport, exchangeFailure: unknown) {
+    super('Protection update refused by the exchange', { cause: exchangeFailure });
+    this.name = 'ProtectionUpdateCause';
+  }
+}
+
+export const protectionUpdateRefused = (reason: string, report: ProtectionUpdateReport, exchangeFailure: unknown): TRPCError =>
+  internalServerError(reason, new ProtectionUpdateCause(report, exchangeFailure));
+
+export const protectionUpdateOf = (error: TRPCError): ProtectionUpdateReport | undefined =>
+  error.cause instanceof ProtectionUpdateCause ? error.cause.report : undefined;
+
+export type Refusal = 'EXCHANGE_KEY_REFUSED' | 'ENTRY_ALREADY_TRIGGERED';
+
+class RefusalCause extends Error {
+  constructor(readonly refusal: Refusal) {
+    super(refusal);
+    this.name = 'RefusalCause';
+  }
+}
+
+export const refused = (refusal: Refusal, reason: string): TRPCError =>
+  preconditionFailed(reason, new RefusalCause(refusal));
+
+export const refusalOf = (error: TRPCError): Refusal | undefined =>
+  error.cause instanceof RefusalCause ? error.cause.refusal : undefined;

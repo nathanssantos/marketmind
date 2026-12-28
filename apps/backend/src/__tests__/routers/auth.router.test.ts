@@ -520,8 +520,8 @@ describe('Auth Router Integration', () => {
     let warnSpy: ReturnType<typeof vi.spyOn>;
 
     beforeEach(() => {
-      infoSpy = vi.spyOn(auditLogger, 'info').mockImplementation(() => auditLogger);
-      warnSpy = vi.spyOn(auditLogger, 'warn').mockImplementation(() => auditLogger);
+      infoSpy = vi.spyOn(auditLogger, 'info').mockImplementation(() => undefined);
+      warnSpy = vi.spyOn(auditLogger, 'warn').mockImplementation(() => undefined);
     });
 
     const allLoggedPayloads = (): Record<string, unknown>[] => {

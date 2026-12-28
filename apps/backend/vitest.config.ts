@@ -7,7 +7,6 @@ const INTEGRATION_SERVICE_TESTS = [
   'src/__tests__/services/risk-manager.test.ts',
   'src/__tests__/services/pyramiding.test.ts',
   'src/__tests__/services/pyramiding-extended.test.ts',
-  'src/__tests__/services/margin-manager.test.ts',
   'src/__tests__/services/execution-manager.test.ts',
   'src/__tests__/services/opportunity-cost-manager.test.ts',
   'src/__tests__/services/cooldown.test.ts',
@@ -17,6 +16,8 @@ const INTEGRATION_SERVICE_TESTS = [
   'src/__tests__/services/wallet-balance/**/*.test.ts',
   'src/__tests__/services/wallet-broadcast.test.ts',
 ];
+
+const NETWORK_GUARD = './src/__tests__/network-guard.ts';
 
 export default defineConfig({
   resolve: {
@@ -106,6 +107,7 @@ export default defineConfig({
           name: 'unit',
           globals: true,
           environment: 'node',
+          setupFiles: NETWORK_GUARD,
           include: ['src/**/*.test.ts'],
           exclude: [
             '**/node_modules/**',
@@ -125,6 +127,7 @@ export default defineConfig({
           name: 'contracts',
           globals: true,
           environment: 'node',
+          setupFiles: NETWORK_GUARD,
           include: ['src/__tests__/contracts/**/*.contract.test.ts'],
           pool: 'forks',
           testTimeout: 30000,
@@ -139,7 +142,7 @@ export default defineConfig({
           name: 'integration',
           globals: true,
           environment: 'node',
-          setupFiles: './src/__tests__/setup.ts',
+          setupFiles: [NETWORK_GUARD, './src/__tests__/setup.ts'],
           globalSetup: './src/__tests__/globalSetup.ts',
           include: [
             'src/__tests__/routers/**/*.test.ts',

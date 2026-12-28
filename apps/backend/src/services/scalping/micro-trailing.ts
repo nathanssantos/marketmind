@@ -7,6 +7,9 @@ import { serializeError } from '../../utils/errors';
 import { SCALPING_ENGINE } from '../../constants/scalping';
 import { BinanceIpBannedError } from '../binance-api-cache';
 import { updateStopLossOrder } from '../protection-orders';
+import { withProtectionTurn } from '../protection-turn';
+import { placedLegOf } from '../user-stream/placed-protection-leg';
+import { linkPlacedLegs } from '../user-stream/protection-link-write';
 import { walletQueries } from '../database/walletQueries';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import type { OrderParams } from '../auto-trading';
@@ -73,74 +76,73 @@ export const checkMicroTrailing = async (
 
   state.trailingInFlight.add(symbol);
   try {
-    const execution = await db.query.tradeExecutions.findFirst({
-      where: and(
-        eq(tradeExecutions.id, executionId),
-        eq(tradeExecutions.walletId, config.walletId),
-      ),
-    });
+    await withProtectionTurn(executionId, async () => {
+      const execution = await db.query.tradeExecutions.findFirst({
+        where: and(
+          eq(tradeExecutions.id, executionId),
+          eq(tradeExecutions.walletId, config.walletId),
+        ),
+      });
 
-    if (!state.activePositions.has(symbol)) return;
+      if (!state.activePositions.has(symbol)) return;
 
-    if (execution?.status !== 'open') {
-      if (!execution) {
-        state.activePositions.delete(symbol);
-        logger.warn({ symbol, executionId }, 'Stale execution in micro-trailing, cleaned up');
+      if (execution?.status !== 'open') {
+        if (!execution) {
+          state.activePositions.delete(symbol);
+          logger.warn({ symbol, executionId }, 'Stale execution in micro-trailing, cleaned up');
+        }
+        return;
       }
-      return;
-    }
 
-    let tickSize = state.symbolTickSizes.get(symbol);
-    if (tickSize === undefined) {
-      const filterService = getMinNotionalFilterService();
-      const filters = await filterService.getSymbolFilters('FUTURES');
-      const symbolFilters = filters.get(symbol);
-      tickSize = symbolFilters?.tickSize ?? SCALPING_ENGINE.DEFAULT_TICK_SIZE;
-      state.symbolTickSizes.set(symbol, tickSize);
-    }
+      let tickSize = state.symbolTickSizes.get(symbol);
+      if (tickSize === undefined) {
+        const filterService = getMinNotionalFilterService();
+        const filters = await filterService.getSymbolFilters('FUTURES');
+        const symbolFilters = filters.get(symbol);
+        tickSize = symbolFilters?.tickSize ?? SCALPING_ENGINE.DEFAULT_TICK_SIZE;
+        state.symbolTickSizes.set(symbol, tickSize);
+      }
 
-    const currentSL = parseFloat(execution.stopLoss ?? '0');
-    if (currentSL <= 0) return;
+      const currentSL = parseFloat(execution.stopLoss ?? '0');
+      if (currentSL <= 0) return;
 
-    const trailingDistance = config.microTrailingTicks * tickSize;
-    const side = execution.side;
+      const trailingDistance = config.microTrailingTicks * tickSize;
+      const side = execution.side;
 
-    let newSL: number;
-    if (side === 'LONG') {
-      newSL = currentPrice - trailingDistance;
-      if (newSL <= currentSL) return;
-    } else {
-      newSL = currentPrice + trailingDistance;
-      if (newSL >= currentSL) return;
-    }
+      let newSL: number;
+      if (side === 'LONG') {
+        newSL = currentPrice - trailingDistance;
+        if (newSL <= currentSL) return;
+      } else {
+        newSL = currentPrice + trailingDistance;
+        if (newSL >= currentSL) return;
+      }
 
-    state.lastTrailingUpdate.set(symbol, now);
+      state.lastTrailingUpdate.set(symbol, now);
 
-    const wallet = await walletQueries.getByIdAndUser(config.walletId, config.userId);
-    const quantity = parseFloat(execution.quantity);
+      const wallet = await walletQueries.getByIdAndUser(config.walletId, config.userId);
+      const quantity = parseFloat(execution.quantity);
 
-    const result = await updateStopLossOrder({
-      wallet: wallet,
-      symbol,
-      side,
-      quantity,
-      triggerPrice: newSL,
-      marketType: 'FUTURES',
-      currentAlgoId: execution.stopLossAlgoId,
-      currentOrderId: execution.stopLossOrderId,
+      const result = await updateStopLossOrder({
+        wallet: wallet,
+        symbol,
+        side,
+        quantity,
+        triggerPrice: newSL,
+        marketType: 'FUTURES',
+        currentAlgoId: execution.stopLossAlgoId,
+        currentOrderId: execution.stopLossOrderId,
+        currentTriggerPrice: execution.stopLoss,
+        executionId,
+      });
+
+      const leg = placedLegOf({ wallet, execution, field: 'stopLoss', result, update: { stopLoss: String(newSL) } });
+      const { missed } = await linkPlacedLegs({ executionId, symbol, legs: [leg] });
+      if (missed.length > 0) return;
+
+      state.trailingErrorCount.delete(symbol);
+      logger.debug({ symbol, oldSL: currentSL, newSL, tickSize, ticks: config.microTrailingTicks }, 'Micro-trailing SL updated');
     });
-
-    await db.update(tradeExecutions)
-      .set({
-        stopLoss: String(newSL),
-        stopLossAlgoId: result.algoId ?? null,
-        stopLossOrderId: result.orderId ?? null,
-        stopLossIsAlgo: !!result.algoId,
-      })
-      .where(eq(tradeExecutions.id, executionId));
-
-    state.trailingErrorCount.delete(symbol);
-    logger.debug({ symbol, oldSL: currentSL, newSL, tickSize, ticks: config.microTrailingTicks }, 'Micro-trailing SL updated');
   } catch (error) {
     const errorCount = (state.trailingErrorCount.get(symbol) ?? 0) + 1;
     state.trailingErrorCount.set(symbol, errorCount);

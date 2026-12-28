@@ -1,14 +1,26 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
 import { detectExitReason, isClosingSide } from '../execution-manager';
 import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
-import { getWebSocketService } from '../websocket';
+import { automaticEntryOfOrderStored } from '../trading/automatic-entry-claims';
+import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
+import { isEntryClosedAfterRefusedStop } from '../trading/automatic-entry-record';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { waitForEntryMove } from './entry-move';
+import { handleEndedEntryOrder } from './handle-ended-entry-order';
+import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
+import { trackFill } from './fill-reports';
+import { executionOfTriggeredAlgo, rememberOrderFill } from './exit-order-memory';
+import { ownsLeftoverSaleReport } from './leftover-sale';
+import { addFeeOfFilledOrder, nothingCounted, readFilledOrderFee, type FilledOrderFeeLookup } from './entry-fill-fee';
+
+const ALGO_ORDER_FILL = 'ALGO_CONDITION';
+const OLDEST_OPEN_ENTRY_ATTRIBUTION = 'oldest-open-entry';
 
 export async function handleOrderUpdate(
   ctx: UserStreamContext,
@@ -16,6 +28,10 @@ export async function handleOrderUpdate(
   event: FuturesOrderUpdate
 ): Promise<void> {
   const handlerStartedAt = Date.now();
+  const trackedFill = event.o.x === 'TRADE' ? trackFill(walletId, event) : undefined;
+  if (trackedFill) rememberOrderFill(walletId, event);
+  if (ownsLeftoverSaleReport(event)) return;
+
   try {
     const {
       o: {
@@ -63,6 +79,10 @@ export async function handleOrderUpdate(
       '[FuturesUserStream] Order update received'
     );
 
+    await automaticEntryOfOrderStored({ walletId, symbol, orderId: String(orderId), side: orderSide });
+    await waitForEntryMove({ walletId, symbol, orderId: String(orderId), clientOrderId: event.o.c });
+    await takeReportOfEntryInDoubt({ walletId, orderId: String(orderId), clientOrderId: event.o.c, isStillResting: status === 'NEW' });
+
     // EXPIRED / REJECTED have the same effect on the DB as CANCELED:
     // the order is dead, no fills will arrive. Previously only CANCELED
     // was handled, which left a pending tradeExecution + a phantom
@@ -73,26 +93,17 @@ export async function handleOrderUpdate(
     // reconcileOrdersTable 30s later — but that didn't cascade to
     // the tradeExecution, so the chart line stayed visible.
     if (status === 'CANCELED' || status === 'EXPIRED' || status === 'REJECTED') {
-      const cancelled = await db
-        .update(tradeExecutions)
-        .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-        .where(
-          and(
-            eq(tradeExecutions.walletId, walletId),
-            eq(tradeExecutions.status, 'pending'),
-            eq(tradeExecutions.entryOrderId, String(orderId))
-          )
-        )
-        .returning();
-
-      const wsService = getWebSocketService();
-      if (wsService) {
-        wsService.emitOrderCancelled(walletId, String(orderId));
-        for (const exec of cancelled) {
-          wsService.emitOrderUpdate(walletId, { id: exec.id, status: 'cancelled' });
-          wsService.emitPositionUpdate(walletId, exec);
-        }
-      }
+      await handleEndedEntryOrder({
+        ctx,
+        walletId,
+        symbol,
+        orderId: String(orderId),
+        orderQuantity: parseFloat(event.o.q),
+        executedQuantity: parseFloat(executedQty),
+        averagePrice: parseFloat(avgPrice),
+        commission: '0',
+        commissionAsset: '',
+      });
       return;
     }
 
@@ -100,8 +111,6 @@ export async function handleOrderUpdate(
       const {
         o: { q: origQty },
       } = event;
-      const filledQty = parseFloat(executedQty);
-      const originalQty = parseFloat(origQty);
 
       const [pendingExec] = await db
         .select()
@@ -118,30 +127,21 @@ export async function handleOrderUpdate(
         .limit(1);
 
       if (pendingExec) {
-        await db.update(tradeExecutions).set({
-          quantity: filledQty.toString(),
-          updatedAt: new Date(),
-        }).where(eq(tradeExecutions.id, pendingExec.id));
-
-        logger.info({
-          executionId: pendingExec.id,
+        await handleEntryPart({
+          ctx,
+          walletId,
+          pendingExecutionId: pendingExec.id,
           symbol,
-          filledQty,
-          originalQty,
-          remaining: originalQty - filledQty,
-        }, '[FuturesUserStream] Partial fill - updated quantity with filled amount');
-
-        // Emit so the renderer paints the new size immediately rather
-        // than waiting for the next refetch tick. Without this the user
-        // sees the order line at the original qty until the periodic
-        // poll catches up.
-        const wsService = getWebSocketService();
-        if (wsService) {
-          wsService.emitPositionUpdate(walletId, {
-            ...pendingExec,
-            quantity: filledQty.toString(),
-          });
-        }
+          orderId: String(orderId),
+          orderQuantity: parseFloat(origQty),
+          executedQuantity: parseFloat(executedQty),
+          averagePrice: parseFloat(avgPrice || lastFilledPrice),
+          lastFilledPrice: parseFloat(lastFilledPrice || avgPrice),
+          commission,
+          commissionAsset,
+          filledAt: event.o.T,
+          trackedFill,
+        });
       }
       return;
     }
@@ -162,7 +162,22 @@ export async function handleOrderUpdate(
         .limit(1);
 
       if (pendingExecution) {
-        await handlePendingFill(ctx, walletId, pendingExecution, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, commission, commissionAsset);
+        const executedQuantity = parseFloat(executedQty);
+        await handlePendingFill({
+          ctx,
+          walletId,
+          pendingExecutionId: pendingExecution.id,
+          symbol,
+          orderId: String(orderId),
+          fillPrice: parseFloat(avgPrice || lastFilledPrice),
+          executedQuantity,
+          quantityToMerge: executedQuantity,
+          quantityToProtect: executedQuantity,
+          commission,
+          commissionAsset,
+          filledAt: event.o.T,
+          trackedFill,
+        });
         return;
       }
 
@@ -176,9 +191,13 @@ export async function handleOrderUpdate(
             eq(tradeExecutions.status, 'open'),
             eq(tradeExecutions.marketType, 'FUTURES')
           )
-        );
+        )
+        .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.createdAt), asc(tradeExecutions.id));
 
       const orderIdStr = String(orderId);
+      const orderFeeLookup: FilledOrderFeeLookup = {
+        ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt: event.o.T,
+      };
       // CRITICAL: use `||` not `??`. The previous chain `(field && field === id) ?? next`
       // was buggy: when `field` is set but doesn't match, the expression evaluates to
       // `false`, which `??` treats as "non-nullish" and short-circuits — never checking
@@ -188,36 +207,54 @@ export async function handleOrderUpdate(
       // was never tested. Position stayed open in the DB even though Binance had closed it.
       // Direct equality with `||` chains correctly: null === "200" is false (skip), and
       // we don't need the `field &&` guard since equality with null/undefined is always false.
+      const algoIdStr = event.o.si === undefined ? undefined : String(event.o.si);
+      const isThisOrder = (storedOrderId: string | null): boolean =>
+        !!storedOrderId && (storedOrderId === orderIdStr || storedOrderId === algoIdStr);
+      const triggeredExecutionId = algoIdStr === undefined ? undefined : executionOfTriggeredAlgo(walletId, algoIdStr);
       const executionByOrderId = openExecutions.find(e =>
-        e.stopLossOrderId === orderIdStr ||
-        e.stopLossAlgoId === orderIdStr ||
-        e.takeProfitOrderId === orderIdStr ||
-        e.takeProfitAlgoId === orderIdStr
+        isThisOrder(e.stopLossOrderId) ||
+        isThisOrder(e.stopLossAlgoId) ||
+        isThisOrder(e.takeProfitOrderId) ||
+        isThisOrder(e.takeProfitAlgoId) ||
+        e.id === triggeredExecutionId
       );
 
-      const executionByExitReason = !executionByOrderId
+      const executionByEntryOrderId = openExecutions.find(e => e.entryOrderId === orderIdStr);
+
+      const executionByExitReason = event.o.st === ALGO_ORDER_FILL && !executionByOrderId && !executionByEntryOrderId
         ? openExecutions.find(e => e.exitReason === 'STOP_LOSS' || e.exitReason === 'TAKE_PROFIT')
         : undefined;
 
-      const execution = executionByOrderId ?? executionByExitReason ?? openExecutions[0];
+      const executionTheFillBelongsTo = executionByOrderId ?? executionByEntryOrderId ?? executionByExitReason;
+      const execution = executionTheFillBelongsTo ?? openExecutions[0];
 
       if (!execution) {
-        const handled = await handleUntrackedReduceFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission);
+        const handled = await handleUntrackedReduceFill(ctx, walletId, {
+          symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, realizedProfit, commission, commissionAsset, isLiquidation, trackedFill,
+          lastFilledQuantity: parseFloat(event.o.l), filledAt: event.o.T,
+        });
         if (handled) return;
+
+        if (await isEntryClosedAfterRefusedStop({ walletId, orderId: orderIdStr, executedQuantity: parseFloat(executedQty) })) return;
 
         await handleManualOrderFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, openExecutions.length);
         return;
       }
 
+      if (!executionTheFillBelongsTo && openExecutions.length > 1) {
+        logger.warn(
+          { walletId, symbol, orderId, executionId: execution.id, openEntries: openExecutions.length, attribution: OLDEST_OPEN_ENTRY_ATTRIBUTION },
+          '[FuturesUserStream] Fill matched no stored order id - attributed to the oldest open entry of the symbol'
+        );
+      }
+
       // Same `||` reasoning as above — `??` here would let a SL match wrongly suppress
       // a TP check (or vice versa) on positions with both legs set.
       let isSLOrder =
-        execution.stopLossOrderId === orderIdStr ||
-        execution.stopLossAlgoId === orderIdStr;
+        isThisOrder(execution.stopLossOrderId) || isThisOrder(execution.stopLossAlgoId);
       let isTPOrder =
-        execution.takeProfitOrderId === orderIdStr ||
-        execution.takeProfitAlgoId === orderIdStr;
-      const isAlgoTriggerFill = !isSLOrder && !isTPOrder && execution.exitReason;
+        isThisOrder(execution.takeProfitOrderId) || isThisOrder(execution.takeProfitAlgoId);
+      const isAlgoTriggerFill = event.o.st === ALGO_ORDER_FILL && !isSLOrder && !isTPOrder && execution.exitReason;
 
       if (!isSLOrder && !isTPOrder && !isAlgoTriggerFill) {
         const rpValue = parseFloat(realizedProfit || '0');
@@ -257,20 +294,25 @@ export async function handleOrderUpdate(
             // placeholder so position-sync / orphan-close downstream
             // computes correct PnL.
             const wsAvgPrice = parseFloat(avgPrice || lastFilledPrice || '0');
-            const wsCommission = parseFloat(commission || '0');
             const dbEntryPrice = parseFloat(execution.entryPrice ?? '0');
             const priceDelta = Math.abs(wsAvgPrice - dbEntryPrice);
             const needsCorrection = wsAvgPrice > 0 && (dbEntryPrice <= 0 || priceDelta / dbEntryPrice > 0.0001);
             if (needsCorrection) {
               await db.update(tradeExecutions).set({
                 entryPrice: wsAvgPrice.toString(),
-                entryFee: wsCommission > 0 ? wsCommission.toString() : execution.entryFee,
                 updatedAt: new Date(),
               }).where(eq(tradeExecutions.id, execution.id));
               logger.info(
                 { executionId: execution.id, orderId, oldEntry: dbEntryPrice, newEntry: wsAvgPrice, deltaPct: ((priceDelta / dbEntryPrice) * 100).toFixed(3) },
                 '[FuturesUserStream] Corrected entry price for tracked exec from WS avgPrice',
               );
+              const { amount: entryFee, asset } = await readFilledOrderFee(orderFeeLookup);
+              if (entryFee > 0) {
+                await db
+                  .update(tradeExecutions)
+                  .set({ entryFee: entryFee.toString(), commissionAsset: asset, updatedAt: new Date() })
+                  .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')));
+              }
             } else {
               logger.info({ executionId: execution.id, orderId }, '[FuturesUserStream] Entry fill for already-tracked manual execution - within tolerance, skipping');
             }
@@ -283,7 +325,7 @@ export async function handleOrderUpdate(
             if (recentAlgoTime && Date.now() - recentAlgoTime < 10000) {
               ctx.recentAlgoEntrySymbols.delete(recentKey);
               await ctx.withPyramidLock(walletId, symbol, async () => {
-                await ctx.syncPositionFromExchange(walletId, symbol, execution.id, 'Synced position from exchange (algo entry fill followup)');
+                await ctx.syncPositionFromExchange(walletId, symbol, execution.id, 'Synced position from exchange (algo entry fill followup)', { protectionResize: 'ON_QUANTITY_CHANGE' });
               });
               return;
             }
@@ -291,8 +333,9 @@ export async function handleOrderUpdate(
             await ctx.withPyramidLock(walletId, symbol, async () => {
               const fillPrice = parseFloat(avgPrice || lastFilledPrice);
               const fillQty = parseFloat(executedQty || '0');
-              await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position');
+              await ctx.mergeIntoExistingPosition(walletId, symbol, execution.id, fillQty, fillPrice, undefined, 'Pyramided into existing position', { trackedFill });
             });
+            await addFeeOfFilledOrder(orderFeeLookup, execution.id, nothingCounted(symbol));
             return;
           }
 
@@ -304,7 +347,14 @@ export async function handleOrderUpdate(
         }
       }
 
-      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation);
+      await handleExitFill(ctx, walletId, execution, symbol, orderId, avgPrice, lastFilledPrice, executedQty, commission, !!isSLOrder, !!isTPOrder, !!isAlgoTriggerFill, isLiquidation, {
+        trackedFill,
+        fromOwnProtectionOrder: !!executionByOrderId,
+        lastFilledQuantity: parseFloat(event.o.l),
+        commissionAsset,
+        filledAt: event.o.T,
+        otherEntriesOnSide: openExecutions.filter((e) => e.id !== execution.id && e.side === execution.side),
+      });
     }
     logHandlerAction({
       handler: 'order-update',

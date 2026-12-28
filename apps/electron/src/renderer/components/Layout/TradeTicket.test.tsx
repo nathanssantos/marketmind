@@ -90,6 +90,7 @@ type Wallet = { id: string; currentBalance: string; walletType: 'paper' | 'live'
 const PAPER_FUTURES_WALLET: Wallet = { id: 'w1', currentBalance: '10000', walletType: 'paper', exchange: 'BINANCE', currency: 'USDT', marketType: 'FUTURES' };
 const LIVE_FUTURES_WALLET: Wallet = { ...PAPER_FUTURES_WALLET, walletType: 'live' };
 const PAPER_SPOT_WALLET: Wallet = { ...PAPER_FUTURES_WALLET, marketType: 'SPOT' };
+const LIVE_SPOT_WALLET: Wallet = { ...PAPER_SPOT_WALLET, walletType: 'live' };
 const IB_WALLET: Wallet = { id: 'w2', currentBalance: '10000', walletType: 'testnet', exchange: 'INTERACTIVE_BROKERS', currency: 'USD', marketType: 'SPOT' };
 const OPEN_SESSION = { isOpen: true, sessionType: 'REGULAR', nextOpen: null, nextClose: '2026-10-03T20:00:00.000Z', isHoliday: false, isEarlyClose: false, earlyCloseTime: null, timezone: 'America/New_York' };
 const CLOSED_SESSION = { ...OPEN_SESSION, isOpen: false, sessionType: 'CLOSED', nextOpen: '2026-10-06T13:30:00.000Z', nextClose: null };
@@ -460,6 +461,17 @@ describe('TradeTicket — asset type matrix', () => {
     fireEvent.click(sideButton('sell'));
     expect(submit()).toBeDisabled();
     expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.nothingToSell');
+  });
+
+  it('live spot: blocks both sides and says that orders are turned off', () => {
+    setDefaults({ wallet: LIVE_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.1 } });
+    renderTicket({ marketType: 'SPOT' });
+
+    for (const side of ['buy', 'sell'] as const) {
+      fireEvent.click(sideButton(side));
+      expect(submit()).toBeDisabled();
+      expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.liveOrdersOff');
+    }
   });
 
   it('spot: Sell closes the held position', () => {

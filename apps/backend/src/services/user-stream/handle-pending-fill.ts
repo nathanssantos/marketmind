@@ -1,241 +1,127 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
-import { orders, tradeExecutions } from '../../db/schema';
-import { getOrderEntryFee, getPosition } from '../binance-futures-client';
-import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
-import { placeEntryProtection } from '../trading/entry-protection';
-import { logHandlerAction } from '../binance-event-logger';
-import { logger, serializeError } from '../logger';
+import { orders, tradeExecutions, type TradeExecution } from '../../db/schema';
+import { logger } from '../logger';
 import { getWebSocketService } from '../websocket';
-import type { UserStreamContext } from './types';
-import { emitPositionOpenedToast } from './emit-position-toast';
+import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
+import { addFeeOfFilledOrder, storedFeeOf } from './entry-fill-fee';
+import { readOpenFuturesExecution, readPendingEntry } from './entry-order-rows';
+import type { TrackedFill } from './fill-reports';
+import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
-export async function handlePendingFill(
-  ctx: UserStreamContext,
-  walletId: string,
-  pendingExecution: typeof tradeExecutions.$inferSelect,
-  symbol: string,
-  _orderSide: 'BUY' | 'SELL',
-  orderId: number,
-  avgPrice: string,
-  lastFilledPrice: string,
-  executedQty: string,
-  commission: string,
-  commissionAsset: string,
-): Promise<void> {
-  const fillPrice = parseFloat(avgPrice || lastFilledPrice);
-  const fillQty = parseFloat(executedQty || pendingExecution.quantity);
-  let entryFee = parseFloat(commission || '0');
+export interface PendingFill extends EntryFillFeeReport {
+  pendingExecutionId: string;
+  fillPrice: number;
+  executedQuantity: number;
+  quantityToMerge: number;
+  quantityToProtect: number;
+  trackedFill?: TrackedFill;
+  mayBeCountedAlready?: boolean;
+}
 
-  try {
-    const connection = ctx.connections.get(walletId);
-    if (connection) {
-      const feeResult = await getOrderEntryFee(connection.apiClient, symbol, String(orderId));
-      if (feeResult && feeResult.entryFee > 0) entryFee = feeResult.entryFee;
-    }
-  } catch (_e) { /* entry fee fetch is best-effort */ }
-
-  const [existingOpen] = await db
-    .select()
-    .from(tradeExecutions)
-    .where(
-      and(
-        eq(tradeExecutions.walletId, walletId),
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.status, 'open'),
-        eq(tradeExecutions.marketType, 'FUTURES')
-      )
-    )
-    .limit(1);
-
-  if (existingOpen?.side === pendingExecution.side) {
-    await ctx.withPyramidLock(walletId, symbol, async () => {
-      await ctx.mergeIntoExistingPosition(walletId, symbol, existingOpen.id, fillQty, fillPrice, pendingExecution.id, 'Pyramided via LIMIT order into existing position');
-    });
-    return;
-  }
-
-  if (existingOpen && existingOpen.side !== pendingExecution.side) {
-    await db.delete(tradeExecutions).where(eq(tradeExecutions.id, pendingExecution.id));
-    logger.info(
-      { executionId: pendingExecution.id, symbol, orderId, existingSide: existingOpen.side },
-      '[FuturesUserStream] Reduce order filled — deleted pending execution, close handled via rp path'
-    );
-    return;
-  }
-
-  logger.info(
-    {
-      executionId: pendingExecution.id,
-      symbol,
-      orderId,
-      fillPrice,
-      entryFee,
-      commissionAsset,
-    },
-    '[FuturesUserStream] ✓ Pending LIMIT order FILLED - activating position'
-  );
-
-  let activationSlAlgoId = pendingExecution.stopLossAlgoId;
-  let activationTpAlgoId = pendingExecution.takeProfitAlgoId;
-  let activationSlOrderId = pendingExecution.stopLossOrderId;
-  let activationTpOrderId = pendingExecution.takeProfitOrderId;
-  let activationSlIsAlgo = pendingExecution.stopLossIsAlgo;
-  let activationTpIsAlgo = pendingExecution.takeProfitIsAlgo;
-
-  const needsSlPlacement = !pendingExecution.stopLossAlgoId && !pendingExecution.stopLossOrderId && pendingExecution.stopLoss;
-  const needsTpPlacement = !pendingExecution.takeProfitAlgoId && !pendingExecution.takeProfitOrderId && pendingExecution.takeProfit;
-
-  if (needsSlPlacement || needsTpPlacement) {
-    const walletForActivation = await ctx.getCachedWallet(walletId);
-    if (walletForActivation) {
-      if (needsSlPlacement) {
-        try {
-          const slRes = await createStopLossOrder({ wallet: walletForActivation, symbol, side: pendingExecution.side, quantity: parseFloat(pendingExecution.quantity), triggerPrice: parseFloat(pendingExecution.stopLoss!), marketType: 'FUTURES' });
-          activationSlAlgoId = slRes.isAlgoOrder ? (slRes.algoId ?? null) : null;
-          activationSlOrderId = !slRes.isAlgoOrder ? (slRes.orderId ?? null) : null;
-          activationSlIsAlgo = slRes.isAlgoOrder;
-        } catch (e) {
-          logger.error({ error: serializeError(e), symbol }, '[FuturesUserStream] Failed to place SL on manual LIMIT activation');
-        }
-      }
-      if (needsTpPlacement) {
-        try {
-          const tpRes = await createTakeProfitOrder({ wallet: walletForActivation, symbol, side: pendingExecution.side, quantity: parseFloat(pendingExecution.quantity), triggerPrice: parseFloat(pendingExecution.takeProfit!), marketType: 'FUTURES' });
-          activationTpAlgoId = tpRes.isAlgoOrder ? (tpRes.algoId ?? null) : null;
-          activationTpOrderId = !tpRes.isAlgoOrder ? (tpRes.orderId ?? null) : null;
-          activationTpIsAlgo = tpRes.isAlgoOrder;
-        } catch (e) {
-          logger.error({ error: serializeError(e), symbol }, '[FuturesUserStream] Failed to place TP on manual LIMIT activation');
-        }
-      }
-    }
-  }
-
-  const [entryOrder] = await db
-    .select({ protectionMode: orders.protectionMode, stopLossIntent: orders.stopLossIntent, takeProfitIntent: orders.takeProfitIntent })
-    .from(orders)
-    .where(and(eq(orders.walletId, walletId), eq(orders.orderId, String(orderId))))
-    .limit(1);
-  if (entryOrder?.protectionMode === 'INDEPENDENT' && (entryOrder.stopLossIntent || entryOrder.takeProfitIntent)) {
-    const walletForProtection = await ctx.getCachedWallet(walletId);
-    if (walletForProtection) {
-      const protection = await placeEntryProtection({
-        wallet: walletForProtection,
-        userId: pendingExecution.userId,
-        symbol,
-        side: pendingExecution.side,
-        quantity: fillQty,
-        marketType: 'FUTURES',
-        stopLoss: entryOrder.stopLossIntent,
-        takeProfit: entryOrder.takeProfitIntent,
-        protectionMode: 'INDEPENDENT',
-      });
-      if (protection.errors.length > 0) {
-        logger.error({ executionId: pendingExecution.id, symbol, errors: protection.errors }, '[FuturesUserStream] Independent SL/TP placement failed on LIMIT fill');
-      }
-    }
-  }
-
-  let activationLiquidationPrice: string | undefined;
-  const activationConn = ctx.connections.get(walletId);
-  if (activationConn) {
-    try {
-      const pos = await getPosition(activationConn.apiClient, symbol);
-      if (pos) {
-        const lp = parseFloat(pos.liquidationPrice || '0');
-        if (lp > 0) activationLiquidationPrice = lp.toString();
-      }
-    } catch { /* best-effort */ }
-  }
+const storeOrderAsFilled = async (fill: PendingFill): Promise<void> => {
+  const { walletId, symbol, orderId, fillPrice, executedQuantity } = fill;
+  const executedQty = executedQuantity.toString();
 
   await db
+    .update(orders)
+    .set({ status: 'FILLED', executedQty, updateTime: Date.now() })
+    .where(and(eq(orders.walletId, walletId), eq(orders.orderId, orderId)));
+
+  getWebSocketService()?.emitOrderUpdate(walletId, { orderId, symbol, status: 'FILLED', executedQty, avgPrice: fillPrice.toString() });
+};
+
+const openPendingEntry = async (fill: PendingFill, pending: TradeExecution): Promise<string | null> => {
+  const [opened] = await db
     .update(tradeExecutions)
     .set({
       status: 'open',
-      entryPrice: fillPrice.toString(),
-      quantity: fillQty.toString(),
-      entryFee: entryFee.toString(),
-      commissionAsset: commissionAsset || 'USDT',
+      entryPrice: fill.fillPrice.toString(),
+      quantity: Math.min(fill.quantityToProtect, parseFloat(pending.quantity)).toString(),
+      entryFee: null,
+      commissionAsset: null,
       openedAt: new Date(),
       updatedAt: new Date(),
-      stopLossAlgoId: activationSlAlgoId,
-      takeProfitAlgoId: activationTpAlgoId,
-      stopLossOrderId: activationSlOrderId,
-      takeProfitOrderId: activationTpOrderId,
-      stopLossIsAlgo: activationSlIsAlgo,
-      takeProfitIsAlgo: activationTpIsAlgo,
-      liquidationPrice: activationLiquidationPrice,
     })
-    .where(eq(tradeExecutions.id, pendingExecution.id));
+    .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
+    .returning();
+  if (!opened) return null;
 
-  // Mark the underlying orders row FILLED so the renderer's getOrders
-  // refetch (fired by the 500ms invalidation debounce after order:update)
-  // doesn't read NEW and momentarily re-render the pending line on the
-  // chart. Without this, the WS-driven cache patch (status: 'FILLED')
-  // got overwritten by the refetch result and the line bounced back
-  // until order-sync.reconcileOrdersTable caught up ~30s later.
-  await db
-    .update(orders)
-    .set({ status: 'FILLED', executedQty: fillQty.toString(), updateTime: Date.now() })
-    .where(and(eq(orders.walletId, walletId), eq(orders.orderId, String(orderId))));
+  logger.info(
+    { executionId: opened.id, symbol: fill.symbol, orderId: fill.orderId, fillPrice: fill.fillPrice, quantity: opened.quantity },
+    '[FuturesUserStream] ✓ Pending LIMIT order FILLED - position opened'
+  );
 
-  const wsService = getWebSocketService();
-  if (wsService) {
-    // Emit the fully-merged post-update shape — pendingExecution was
-    // selected before the db.update above so spreading it alone leaves
-    // stale qty/fee/algo-ids in the payload, which then misleads the
-    // renderer's setData merge into showing the old quantity until the
-    // next refetch reconciles.
-    wsService.emitPositionUpdate(walletId, {
-      ...pendingExecution,
-      status: 'open',
-      entryPrice: fillPrice.toString(),
-      quantity: fillQty.toString(),
-      entryFee: entryFee.toString(),
-      commissionAsset: commissionAsset || 'USDT',
-      openedAt: new Date(),
-      stopLossAlgoId: activationSlAlgoId,
-      takeProfitAlgoId: activationTpAlgoId,
-      stopLossOrderId: activationSlOrderId,
-      takeProfitOrderId: activationTpOrderId,
-      stopLossIsAlgo: activationSlIsAlgo,
-      takeProfitIsAlgo: activationTpIsAlgo,
-      liquidationPrice: activationLiquidationPrice ?? null,
-    });
+  await storeOrderAsFilled(fill);
+  await completeOpenedEntry({ ...fill, execution: opened });
+  return opened.id;
+};
 
-    // v1.6 Track F.4 — POSITION_OPENED toast for limit-entry fills.
-    // Mirror of the close toast (PR #366) so the user gets explicit
-    // feedback when a pending limit order activates a position.
-    emitPositionOpenedToast(wsService, walletId, {
-      executionId: pendingExecution.id,
-      symbol,
-      side: pendingExecution.side,
-      entryPrice: fillPrice,
-      quantity: fillQty,
-      source: 'LIMIT_FILL',
-    });
+const mergePendingFill = async (fill: PendingFill, pending: TradeExecution, existingOpen: TradeExecution): Promise<string | null> => {
+  const { ctx, walletId, symbol, orderId, fillPrice, executedQuantity, quantityToMerge, quantityToProtect } = fill;
+  const restingQuantity = parseFloat(pending.quantity);
+  const addedQuantity = Math.min(quantityToProtect, restingQuantity);
+  const completesTheEntry = existingOpen.entryOrderId === orderId;
 
-    // Patch the orders cache so the pending limit-order line on the chart
-    // disappears the same render frame the position appears. Without this
-    // the orders table still shows the row as NEW until
-    // `order-sync.reconcileOrdersTable` catches up ~30s later, leaving a
-    // phantom pending-order line stacked on the new open-position line.
-    wsService.emitOrderUpdate(walletId, {
-      orderId: String(orderId),
-      symbol,
-      status: 'FILLED',
-      executedQty: fillQty.toString(),
-      avgPrice: fillPrice.toString(),
-    });
+  const merged = await ctx.mergeIntoExistingPosition(
+    walletId,
+    symbol,
+    existingOpen.id,
+    Math.min(quantityToMerge, restingQuantity),
+    fillPrice,
+    pending.id,
+    'Pyramided via LIMIT order into existing position',
+    { announcedQuantity: completesTheEntry ? 0 : executedQuantity, trackedFill: fill.trackedFill, mayBeCountedAlready: fill.mayBeCountedAlready },
+  );
+  if (!merged) return null;
+  await applyTicketProtectionOfFilledAdd({
+    ctx,
+    walletId,
+    positionId: existingOpen.id,
+    userId: pending.userId,
+    symbol,
+    side: pending.side,
+    addOrderId: orderId,
+    addedQuantity,
+    levelsForThePosition: addedQuantity >= executedQuantity ? pending : null,
+  });
+  if (completesTheEntry) await storeOrderAsFilled(fill);
+  return existingOpen.id;
+};
 
-    logHandlerAction({
-      handler: 'pending-fill',
-      walletId,
-      executionId: pendingExecution.id,
-      orderId,
-      action: 'position-activated',
-      extra: { symbol, side: pendingExecution.side, fillPrice, fillQty },
-    });
-  }
-}
+const openFill = (fill: PendingFill): Promise<{ executionId: string; pending: TradeExecution } | null> =>
+  fill.ctx.withPyramidLock(fill.walletId, fill.symbol, async () => {
+    const pending = await readPendingEntry(fill.pendingExecutionId);
+    if (!pending) return null;
+
+    const existingOpen = await readOpenFuturesExecution(fill.walletId, fill.symbol);
+    if (!existingOpen) {
+      const openedId = await openPendingEntry(fill, pending);
+      return openedId ? { executionId: openedId, pending } : null;
+    }
+
+    if (existingOpen.side !== pending.side) {
+      const deleted = await db
+        .delete(tradeExecutions)
+        .where(and(eq(tradeExecutions.id, pending.id), eq(tradeExecutions.status, 'pending')))
+        .returning({ id: tradeExecutions.id });
+      if (deleted.length === 0) return null;
+      logger.info(
+        { executionId: pending.id, symbol: fill.symbol, orderId: fill.orderId, existingSide: existingOpen.side },
+        '[FuturesUserStream] Reduce order filled — deleted pending execution, close handled via rp path'
+      );
+      return null;
+    }
+
+    const mergedInto = await mergePendingFill(fill, pending, existingOpen);
+    if (mergedInto) return { executionId: mergedInto, pending };
+
+    const stillPending = await readPendingEntry(fill.pendingExecutionId);
+    const openedId = stillPending ? await openPendingEntry(fill, stillPending) : null;
+    return openedId ? { executionId: openedId, pending } : null;
+  });
+
+export const handlePendingFill = async (fill: PendingFill): Promise<void> => {
+  const opened = await openFill(fill);
+  if (opened) await addFeeOfFilledOrder(feeLookupOf(fill), opened.executionId, storedFeeOf(opened.pending));
+};

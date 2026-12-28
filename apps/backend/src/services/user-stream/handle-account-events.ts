@@ -1,15 +1,14 @@
-import { and, eq } from 'drizzle-orm';
+import type { USDMClient } from 'binance';
+import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
-import { cancelFuturesAlgoOrder } from '../binance-futures-client';
-import { cancelAllProtectionOrders } from '../protection-orders';
-import { clearProtectionOrderIds, type ProtectionOrderField } from '../execution-manager';
 import { logHandlerAction } from '../binance-event-logger';
+import { isSideStillFlat } from '../entry-on-the-exchange';
 import { logger, serializeError } from '../logger';
-import { guardBinanceCall } from '../binance-api-cache';
-import { isOrderNotFound } from '../binance-errors';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
+import { withWriteLock } from '../write-op-mutex';
+import { openPendingEntryOfFilledAlgoOrder } from '../order-sync-conditional-orders';
 import { applyTransferDelta } from '../wallet-balance';
 import { isTransferReason } from '../../constants/income-types';
 
@@ -29,6 +28,20 @@ import type {
   FuturesAccountConfigUpdate,
   FuturesConditionalOrderReject,
 } from './types';
+import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
+import { readOpenOrdersByOrigin } from './app-placed-orders';
+import { cancelStoredProtectionOrders } from './orders-after-close';
+import { rememberPositionReports } from './fill-reports';
+import { rememberStoredSizeBeforeReport } from './exit-order-memory';
+import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
+import { settleCancelledLiveEntry } from '../trading/cancelled-live-entry';
+import {
+  announceEntryNotFilled,
+  announceRefusedConditionalOrder,
+  announceRefusedLeg,
+  findOpenTradeHoldingOrder,
+  hasTradeJustClosed,
+} from './refused-order-notice';
 
 export async function handleAccountUpdate(
   ctx: UserStreamContext,
@@ -36,6 +49,8 @@ export async function handleAccountUpdate(
   event: FuturesAccountUpdate
 ): Promise<void> {
   try {
+    rememberPositionReports(walletId, event);
+
     const { E: eventTime, a: accountData } = event;
     const { m: reason, B: balances, P: positionUpdates } = accountData;
 
@@ -80,6 +95,7 @@ export async function handleAccountUpdate(
           .update(wallets)
           .set({
             currentBalance: newBalance.toString(),
+            totalWalletBalance: newBalance.toString(),
             updatedAt: new Date(),
           })
           .where(eq(wallets.id, walletId));
@@ -104,7 +120,7 @@ export async function handleAccountUpdate(
     // this sync, DB drifts and only resolves on the periodic
     // positionSyncService run (30s).
     if (positionUpdates.length > 0 && !!ctx.connections.get(walletId)) {
-      await syncPositionsFromAccountUpdate(walletId, positionUpdates);
+      await syncPositionsFromAccountUpdate(ctx, walletId, positionUpdates, event.T);
     }
   } catch (error) {
     logger.error(
@@ -136,8 +152,10 @@ export async function handleAccountUpdate(
  * status-guarded UPDATE and the patch path applies tolerances.
  */
 async function syncPositionsFromAccountUpdate(
+  ctx: UserStreamContext,
   walletId: string,
   positionUpdates: FuturesAccountUpdate['a']['P'],
+  reportTime: number,
 ): Promise<void> {
   const wsService = getWebSocketService();
 
@@ -198,18 +216,35 @@ async function syncPositionsFromAccountUpdate(
             void (async () => {
               try {
                 const [stillOpen] = await db
-                  .select({ id: tradeExecutions.id })
+                  .select()
                   .from(tradeExecutions)
                   .where(and(eq(tradeExecutions.id, execId), eq(tradeExecutions.status, 'open')))
                   .limit(1);
                 if (!stillOpen) return;
-                await closeExecutionAndBroadcast(exec, {
-                  exitPrice: null,
+                const apiClient = ctx.connections.get(walletId)?.apiClient;
+                const exit = apiClient ? await resolveOrphanedExecutionExit(apiClient, stillOpen) : null;
+                if (!apiClient || !(await isSideStillFlat(apiClient, stillOpen))) {
+                  logger.info(
+                    { walletId, executionId: execId, symbol },
+                    '[FuturesUserStream] Position held again or not read — the flat-close timer leaves the trade open',
+                  );
+                  return;
+                }
+                const { closed } = await closeExecutionAndBroadcast(stillOpen, {
                   exitReason: 'EXCHANGE_FLAT',
                   exitSource: 'EXCHANGE_SYNC',
-                  pnl: 0,
-                  pnlPercent: 0,
-                });
+                  ...(exit && exit.exitPrice > 0
+                    ? { exitPrice: exit.exitPrice, pnl: exit.pnl, pnlPercent: exit.pnlPercent, fees: exit.totalFees, entryFee: exit.entryFee, exitFee: exit.exitFee }
+                    : { exitPrice: null, pnl: 0, pnlPercent: 0 }),
+                }, { exchangeReportsBalance: true, onlyIfSizeAndEntryAreAsRead: true });
+                if (!closed) {
+                  logger.info(
+                    { walletId, executionId: execId, symbol },
+                    '[FuturesUserStream] Trade closed or changed since it was read — the flat-close timer leaves it as it is',
+                  );
+                  return;
+                }
+                void cancelStoredProtectionOrders(apiClient, stillOpen);
                 logger.warn(
                   { walletId, executionId: execId, symbol },
                   '[FuturesUserStream] ACCOUNT_UPDATE flat-close fallback fired — no ORDER_TRADE_UPDATE arrived for this close',
@@ -228,19 +263,22 @@ async function syncPositionsFromAccountUpdate(
 
       // Non-zero on exchange — find the open exec matching the side
       // and reconcile qty/entryPrice if drift exceeds tolerance.
-      const matchingExec = openExecs.find((e) => e.side === closingSide);
+      const [matchingExec, ...otherExecsOnSide] = openExecs.filter((e) => e.side === closingSide);
       if (!matchingExec) continue;
+      const isTheOnlyEntry = otherExecsOnSide.length === 0;
 
       const dbQty = parseFloat(matchingExec.quantity);
       const dbEntryPrice = parseFloat(matchingExec.entryPrice);
       const dbBep = matchingExec.breakevenPrice ? parseFloat(matchingExec.breakevenPrice) : null;
       const exchangeBep = pos.bep ? parseFloat(pos.bep) : null;
-      const qtyChanged = Math.abs(dbQty - exchangeAbsQty) > QTY_TOLERANCE;
-      const priceChanged = Math.abs(dbEntryPrice - exchangeEntryPrice) > PRICE_TOLERANCE;
+      const qtyChanged = isTheOnlyEntry && Math.abs(dbQty - exchangeAbsQty) > QTY_TOLERANCE;
+      const priceChanged = isTheOnlyEntry && Math.abs(dbEntryPrice - exchangeEntryPrice) > PRICE_TOLERANCE;
       const bepChanged = exchangeBep !== null && exchangeBep > 0
         && (dbBep === null || Math.abs(dbBep - exchangeBep) > PRICE_TOLERANCE);
 
       if (!qtyChanged && !priceChanged && !bepChanged) continue;
+
+      if (qtyChanged) rememberStoredSizeBeforeReport({ executionId: matchingExec.id, reportTime, storedQuantity: dbQty });
 
       const updated = await db
         .update(tradeExecutions)
@@ -273,9 +311,14 @@ async function syncPositionsFromAccountUpdate(
         '[FuturesUserStream] Reconciled exec qty/entryPrice from ACCOUNT_UPDATE',
       );
 
-      if (wsService && updated[0]) {
-        wsService.emitPositionUpdate(walletId, updated[0]);
-      }
+      const [reconciled] = updated;
+      if (!reconciled) continue;
+
+      wsService?.emitPositionUpdate(walletId, reconciled);
+
+      const sizeIncreased = qtyChanged && exchangeAbsQty > dbQty;
+      const hasProtection = reconciled.stopLoss ?? reconciled.takeProfit;
+      if (sizeIncreased && hasProtection) ctx.scheduleDebouncedSlTpUpdate(reconciled.id, walletId, symbol, { sizeIncreased });
     } catch (err) {
       logger.error(
         { walletId, symbol: pos.s, error: serializeError(err) },
@@ -390,96 +433,50 @@ export async function handleConditionalOrderReject(
   walletId: string,
   event: FuturesConditionalOrderReject
 ): Promise<void> {
-  const { or: orderReject } = event;
-  const { s: symbol, i: orderId, r: reason } = orderReject;
+  const { s: symbol, i, r: reason } = event.or;
+  const orderId = String(i);
 
   try {
-    const [pendingEntry] = await db
-      .select()
-      .from(tradeExecutions)
+    const [cancelledEntry] = await db
+      .update(tradeExecutions)
+      .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
       .where(
         and(
           eq(tradeExecutions.walletId, walletId),
           eq(tradeExecutions.status, 'pending'),
-          eq(tradeExecutions.entryOrderId, String(orderId))
+          eq(tradeExecutions.entryOrderId, orderId)
         )
       )
-      .limit(1);
+      .returning({ side: tradeExecutions.side });
 
-    if (pendingEntry) {
-      await db
-        .update(tradeExecutions)
-        .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-        .where(eq(tradeExecutions.id, pendingEntry.id));
+    if (cancelledEntry) {
       logger.warn(
         { walletId, symbol, orderId, reason },
         '[FuturesUserStream] Entry conditional order rejected — pending execution cancelled'
       );
+      announceEntryNotFilled({ walletId, symbol, side: cancelledEntry.side, orderId, outcome: 'REJECTED' });
       return;
     }
   } catch (error) {
     logger.error({ walletId, orderId, error: serializeError(error) }, '[FuturesUserStream] Error checking entry execution for conditional reject');
   }
 
-  logger.error(
-    {
-      walletId,
-      symbol,
-      orderId,
-      reason,
-    },
-    '[FuturesUserStream] ! CRITICAL: Conditional order (TP/SL) was REJECTED'
-  );
-
-  const wsService = getWebSocketService();
-  if (wsService) {
-    wsService.emitRiskAlert(walletId, {
-      type: 'ORDER_REJECTED',
-      level: 'critical',
-      symbol,
-      message: `TP/SL order rejected: ${reason}`,
-      data: { orderId, reason },
-      timestamp: Date.now(),
-    });
-  }
+  logger.error({ walletId, symbol, orderId, reason }, '[FuturesUserStream] ! CRITICAL: Conditional order was REJECTED');
 
   try {
-    const [execution] = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.status, 'open'),
-          eq(tradeExecutions.marketType, 'FUTURES')
-        )
-      )
-      .limit(1);
-
-    if (execution) {
-      const rejectOrderIdStr = String(orderId);
-      const isSLReject = execution.stopLossOrderId === rejectOrderIdStr || execution.stopLossAlgoId === rejectOrderIdStr;
-      const isTPReject = execution.takeProfitOrderId === rejectOrderIdStr || execution.takeProfitAlgoId === rejectOrderIdStr;
-
-      if (isSLReject || isTPReject) {
-        const field: ProtectionOrderField = isSLReject ? 'stopLoss' : 'takeProfit';
-        await clearProtectionOrderIds(execution.id, field);
-
-        logger.error(
-          {
-            executionId: execution.id,
-            symbol,
-            orderId,
-            isSLReject,
-            isTPReject,
-            reason,
-            clearedField: field,
-          },
-          '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED - IDs cleared, MANUAL INTERVENTION REQUIRED'
-        );
-      }
+    const holder = await findOpenTradeHoldingOrder({ walletId, symbol, orderId });
+    if (holder) {
+      const { execution, field } = holder;
+      announceRefusedLeg({ walletId, execution, field, orderId, reason });
+      logger.error(
+        { executionId: execution.id, symbol, orderId, reason, field },
+        '[FuturesUserStream] ! CRITICAL: Position protection order REJECTED'
+      );
+      return;
     }
+
+    if (await hasTradeJustClosed(walletId, symbol)) return;
+    announceRefusedConditionalOrder({ walletId, symbol, orderId, reason });
   } catch (error) {
     logger.error(
       { walletId, orderId, error: serializeError(error) },
@@ -488,8 +485,25 @@ export async function handleConditionalOrderReject(
   }
 }
 
+const cancelEntryStillHoldingItsOrder = ({ id, entryOrderId }: typeof tradeExecutions.$inferSelect): Promise<Array<{ id: string }>> =>
+  db
+    .update(tradeExecutions)
+    .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
+    .where(
+      and(
+        eq(tradeExecutions.id, id),
+        eq(tradeExecutions.status, 'pending'),
+        entryOrderId ? eq(tradeExecutions.entryOrderId, entryOrderId) : isNull(tradeExecutions.entryOrderId)
+      )
+    )
+    .returning({ id: tradeExecutions.id });
+
+interface PendingEntryCancelContext extends Pick<UserStreamContext, 'getCachedWallet'> {
+  connections: ReadonlyMap<string, { apiClient: USDMClient }>;
+}
+
 export async function cancelPendingEntryOrders(
-  ctx: UserStreamContext,
+  ctx: PendingEntryCancelContext,
   walletId: string,
   symbol: string,
   closedExecutionId: string
@@ -514,37 +528,55 @@ export async function cancelPendingEntryOrders(
 
     const apiClient = ctx.connections.get(walletId)?.apiClient;
     const walletRow = await ctx.getCachedWallet(walletId);
+    const openOrders = apiClient ? await readOpenOrdersByOrigin(apiClient, symbol) : null;
+
+    if (!openOrders) {
+      logger.warn({ walletId, symbol, closedExecutionId }, '[FuturesUserStream] Open orders of the symbol not read - pending entries left in place');
+      return;
+    }
+
+    const orderIdsPlacedOutsideTheApp = new Set(openOrders.placedOutsideTheApp.map((order) => order.orderId));
 
     for (const pending of pendingEntries) {
+      if (pending.entryOrderId && orderIdsPlacedOutsideTheApp.has(pending.entryOrderId)) continue;
       if (apiClient && pending.entryOrderId) {
-        try {
-          const entryOrderType = pending.entryOrderType;
-          const isAlgoEntry = entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
-          if (isAlgoEntry) {
-            await cancelFuturesAlgoOrder(apiClient, pending.entryOrderId);
-          } else {
-            await guardBinanceCall(() => apiClient.cancelOrder({ symbol, orderId: Number(pending.entryOrderId) }));
-          }
-          logger.info({ walletId, symbol, entryOrderId: pending.entryOrderId, isAlgoEntry }, '[FuturesUserStream] Cancelled pending entry order');
-        } catch (cancelErr) {
-          if (!isOrderNotFound(cancelErr))
-            {logger.warn({ walletId, symbol, entryOrderId: pending.entryOrderId, error: serializeError(cancelErr) }, '[FuturesUserStream] Failed to cancel pending entry order on exchange');}
+        const entryOrderType = pending.entryOrderType;
+        const isAlgoEntry = entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
+        const cancel = await cancelPendingEntryOrder({ apiClient, walletId, symbol, orderId: pending.entryOrderId, isConditional: isAlgoEntry });
+        if (cancel.outcome === 'ALREADY_TRIGGERED' && cancel.fill && await openPendingEntryOfFilledAlgoOrder(cancel.fill)) continue;
+        if (cancel.outcome !== 'CANCELLED') {
+          logger.warn(
+            { walletId, symbol, executionId: pending.id, entryOrderId: pending.entryOrderId, closedExecutionId },
+            '[FuturesUserStream] Pending entry order not cancelled - execution left pending'
+          );
+          continue;
+        }
+        logger.info({ walletId, symbol, entryOrderId: pending.entryOrderId, isAlgoEntry }, '[FuturesUserStream] Cancelled pending entry order');
+
+        if (!isAlgoEntry) {
+          if (walletRow) await settleCancelledLiveEntry({ wallet: walletRow, symbol, orderId: pending.entryOrderId });
+          const [settled] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, pending.id)).limit(1);
+          if (settled?.status === 'cancelled') await cancelStoredProtectionOrders(apiClient, settled);
+          continue;
         }
       }
 
-      if (walletRow && (pending.stopLossAlgoId || pending.stopLossOrderId || pending.takeProfitAlgoId || pending.takeProfitOrderId)) {
-        await cancelAllProtectionOrders({
-          wallet: walletRow,
-          symbol,
-          marketType: 'FUTURES',
-          stopLossAlgoId: pending.stopLossAlgoId,
-          stopLossOrderId: pending.stopLossOrderId,
-          takeProfitAlgoId: pending.takeProfitAlgoId,
-          takeProfitOrderId: pending.takeProfitOrderId,
-        });
+      if (!pending.entryOrderId) {
+        logger.warn({ walletId, symbol, executionId: pending.id, closedExecutionId }, '[FuturesUserStream] Pending entry of a live wallet had no order id when the position closed');
+      }
+      const cancelledEntries = pending.entryOrderId
+        ? await cancelEntryStillHoldingItsOrder(pending)
+        : await withWriteLock(walletId, symbol, () => cancelEntryStillHoldingItsOrder(pending));
+      if (cancelledEntries.length === 0) {
+        logger.warn(
+          { walletId, symbol, executionId: pending.id, entryOrderId: pending.entryOrderId, closedExecutionId },
+          '[FuturesUserStream] Entry is no longer pending with the same order - left as it is'
+        );
+        continue;
       }
 
-      await db.update(tradeExecutions).set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() }).where(eq(tradeExecutions.id, pending.id));
+      if (apiClient) await cancelStoredProtectionOrders(apiClient, pending);
+
       logger.info({ walletId, symbol, executionId: pending.id, closedExecutionId }, '[FuturesUserStream] Cancelled pending entry execution after position close');
     }
   } catch (error) {

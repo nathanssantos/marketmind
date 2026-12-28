@@ -3,9 +3,11 @@ import type { USDMClient } from 'binance';
 import type {
     AccountTradeRecord,
     AllTradeFeesResult,
+    OrderEntryFeeResult,
     IncomeHistoryRecord,
 } from '../exchange/futures-client';
 import { guardBinanceCall } from './binance-api-cache';
+import { describeFeeAsPaid, sumCommissionsAsPaid, sumCommissionsInQuoteAsset, type CommissionInQuoteAsset, type PaidCommission } from './commission-in-quote-asset';
 import { logger, serializeError } from './logger';
 
 export async function getSymbolLeverageBrackets(
@@ -88,6 +90,14 @@ export async function getRecentTrades(
   }
 }
 
+type AccountTrade = Awaited<ReturnType<USDMClient['getAccountTrades']>>[number];
+
+const commissionsOf = (trades: ReadonlyArray<AccountTrade>): PaidCommission[] =>
+  trades.map((trade) => ({ amount: parseFloat(String(trade.commission)), asset: trade.commissionAsset, time: trade.time }));
+
+const sumTradeFees = (client: USDMClient, symbol: string, trades: ReadonlyArray<AccountTrade>): Promise<CommissionInQuoteAsset> =>
+  sumCommissionsInQuoteAsset({ client, symbol, commissions: commissionsOf(trades) });
+
 export async function getLastClosingTrade(
   client: USDMClient,
   symbol: string,
@@ -112,7 +122,6 @@ export async function getLastClosingTrade(
     if (!lastTrade) return null;
 
     let totalRealizedPnl = 0;
-    let totalCommission = 0;
     let weightedPrice = 0;
     let totalQty = 0;
 
@@ -120,12 +129,12 @@ export async function getLastClosingTrade(
       const qty = parseFloat(String(trade.qty));
       const price = parseFloat(String(trade.price));
       totalRealizedPnl += parseFloat(String(trade.realizedPnl));
-      totalCommission += parseFloat(String(trade.commission));
       weightedPrice += price * qty;
       totalQty += qty;
     }
 
     const avgPrice = totalQty > 0 ? weightedPrice / totalQty : parseFloat(String(lastTrade.price));
+    const { amount: totalCommission } = await sumTradeFees(client, symbol, closingTrades);
 
     return {
       price: avgPrice,
@@ -168,8 +177,8 @@ export async function getAllTradeFeesForPosition(
     const entrySide = side === 'LONG' ? 'BUY' : 'SELL';
     const closingSide = side === 'LONG' ? 'SELL' : 'BUY';
 
-    let entryFee = 0;
-    let exitFee = 0;
+    const entryTrades: AccountTrade[] = [];
+    const exitTrades: AccountTrade[] = [];
     let entryWeightedPrice = 0;
     let entryTotalQty = 0;
     let exitWeightedPrice = 0;
@@ -181,7 +190,6 @@ export async function getAllTradeFeesForPosition(
     for (const trade of trades) {
       const qty = parseFloat(String(trade.qty));
       const price = parseFloat(String(trade.price));
-      const commission = parseFloat(String(trade.commission));
       const realizedPnl = parseFloat(String(trade.realizedPnl));
       const tradeOrderId = String(trade.orderId);
 
@@ -193,13 +201,13 @@ export async function getAllTradeFeesForPosition(
         // doesn't have a tracked entryOrderId, but new positions are
         // safe.
         if (entryOrderId && tradeOrderId !== entryOrderId) continue;
-        entryFee += commission;
+        entryTrades.push(trade);
         entryWeightedPrice += price * qty;
         entryTotalQty += qty;
         if (entryOrderId) scopedByEntryOrderId++;
       } else if (trade.side === closingSide) {
         if (exitOrderId && tradeOrderId !== exitOrderId) continue;
-        exitFee += commission;
+        exitTrades.push(trade);
         exitWeightedPrice += price * qty;
         exitTotalQty += qty;
         totalRealizedPnl += realizedPnl;
@@ -207,6 +215,10 @@ export async function getAllTradeFeesForPosition(
       }
     }
 
+    const entryFees = await sumTradeFees(client, symbol, entryTrades);
+    const exitFees = await sumTradeFees(client, symbol, exitTrades);
+    const entryFee = entryFees.amount;
+    const exitFee = exitFees.amount;
     const avgEntryPrice = entryTotalQty > 0 ? entryWeightedPrice / entryTotalQty : 0;
     const avgExitPrice = exitTotalQty > 0 ? exitWeightedPrice / exitTotalQty : 0;
 
@@ -233,6 +245,10 @@ export async function getAllTradeFeesForPosition(
       entryPrice: avgEntryPrice,
       exitPrice: avgExitPrice,
       realizedPnl: totalRealizedPnl,
+      isEntryFeePartial: entryFees.unconverted !== null,
+      isExitFeePartial: exitFees.unconverted !== null,
+      entryFeeAsPaid: describeFeeAsPaid(commissionsOf(entryTrades)),
+      exitFeeAsPaid: describeFeeAsPaid(commissionsOf(exitTrades)),
     };
   } catch (error) {
     logger.error({ error: serializeError(error), symbol, side }, '[Futures] Failed to get all trade fees');
@@ -240,11 +256,13 @@ export async function getAllTradeFeesForPosition(
   }
 }
 
-export async function getOrderEntryFee(
-  client: USDMClient,
-  symbol: string,
-  orderId: string
-): Promise<{ entryFee: number; avgPrice: number; totalQty: number } | null> {
+export interface OrderFill {
+  avgPrice: number;
+  totalQty: number;
+  commissions: PaidCommission[];
+}
+
+export async function getOrderFill(client: USDMClient, symbol: string, orderId: string): Promise<OrderFill | null> {
   try {
     const trades = await guardBinanceCall(() => client.getAccountTrades({
       symbol,
@@ -254,38 +272,43 @@ export async function getOrderEntryFee(
 
     if (trades.length === 0) return null;
 
-    let totalFee = 0;
     let weightedPrice = 0;
     let totalQty = 0;
 
     for (const trade of trades) {
       const qty = parseFloat(String(trade.qty));
-      const price = parseFloat(String(trade.price));
-      const commission = parseFloat(String(trade.commission));
-
-      totalFee += commission;
-      weightedPrice += price * qty;
+      weightedPrice += parseFloat(String(trade.price)) * qty;
       totalQty += qty;
     }
 
-    const avgPrice = totalQty > 0 ? weightedPrice / totalQty : 0;
-
-    logger.info({
-      symbol,
-      orderId,
-      entryFee: totalFee,
-      avgPrice,
-      totalQty,
-      tradesCount: trades.length,
-    }, '[Futures] Fetched entry fee for order');
-
-    return {
-      entryFee: totalFee,
-      avgPrice,
-      totalQty,
-    };
+    return { avgPrice: totalQty > 0 ? weightedPrice / totalQty : 0, totalQty, commissions: commissionsOf(trades) };
   } catch (error) {
-    logger.error({ error: serializeError(error), symbol, orderId }, '[Futures] Failed to get order entry fee');
+    logger.error({ error: serializeError(error), symbol, orderId }, '[Futures] Failed to get the fills of the order');
     return null;
   }
+}
+
+export async function getOrderEntryFee(
+  client: USDMClient,
+  symbol: string,
+  orderId: string
+): Promise<OrderEntryFeeResult | null> {
+  const fill = await getOrderFill(client, symbol, orderId);
+  if (!fill) return null;
+
+  const { avgPrice, totalQty, commissions } = fill;
+  const converted = await sumCommissionsInQuoteAsset({ client, symbol, commissions });
+  const fee = converted.unconverted ? sumCommissionsAsPaid(symbol, commissions) : converted;
+
+  logger.info({
+    symbol,
+    orderId,
+    entryFee: fee.amount,
+    commissionAsset: fee.asset,
+    avgPrice,
+    totalQty,
+    tradesCount: commissions.length,
+  }, '[Futures] Fetched entry fee for order');
+
+  return { entryFee: fee.amount, avgPrice, totalQty, commissionAsset: fee.asset };
 }

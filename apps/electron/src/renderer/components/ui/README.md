@@ -35,7 +35,7 @@ See `docs/UI_STYLE_GUIDE.md` for the full import rules and style hierarchy.
 | `NumberInput` | Numeric input with min/max/step |
 | `PasswordInput` | Password with show/hide toggle |
 | `Textarea` | Multi-line text input |
-| `Select` | Custom select with search, loading, sections |
+| `Select` | Custom select with search, loading, sections and keyboard navigation (listbox roles). Inside a dialog the list renders above the dialog, so it is never clipped |
 | `Slider` | Range slider |
 | `Switch` | Toggle switch |
 | `Checkbox` | Checkbox |
@@ -83,7 +83,7 @@ See `docs/UI_STYLE_GUIDE.md` for the full import rules and style hierarchy.
 |-----------|-------------|
 | `Dialog` | Modal dialog (compound: `Root`, `Backdrop`, `Positioner`, `Content`, `Header`, `Title`, `Body`, `Footer`, `CloseTrigger`, `ActionTrigger`) |
 | `FormDialog` | Form-specific dialog |
-| `ConfirmationDialog` | Confirm/cancel dialog |
+| `ConfirmationDialog` | Confirm/cancel dialog. `ignoreHeldEnter` stops a held Enter key from confirming twice (default: off) |
 | `Popover` | Popover overlay |
 | `TooltipWrapper` | Tooltip on hover |
 

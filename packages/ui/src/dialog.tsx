@@ -23,6 +23,9 @@ import {
   DialogTitle as ChakraDialogTitle,
   Portal,
 } from '@chakra-ui/react';
+import { createContext } from 'react';
+
+export const InsideDialogContext = createContext(false);
 
 export const DialogRoot = ({ placement = 'center', ...props }: DialogRootProps) => {
   return <ChakraDialogRoot placement={placement} {...props} />;
@@ -52,9 +55,10 @@ export const DialogPositioner = (props: DialogPositionerProps) => {
   );
 };
 
-export const DialogContent = (props: DialogContentProps) => {
+export const DialogContent = ({ children, ...props }: DialogContentProps) => {
+  const content = <InsideDialogContext.Provider value>{children}</InsideDialogContext.Provider>;
   // @ts-expect-error
-  return <ChakraDialogContent {...props} />;
+  return <ChakraDialogContent {...props}>{content}</ChakraDialogContent>;
 };
 
 export const DialogHeader = ({ px = 6, py = 4, ...props }: DialogHeaderProps) => {

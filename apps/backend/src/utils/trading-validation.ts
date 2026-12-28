@@ -20,3 +20,9 @@ export const assertSideAllowedOnMarket = (marketType: MarketType | null | undefi
 export const assertFuturesWallet = (wallet: { marketType: MarketType | null }): void => {
   if (wallet.marketType === 'SPOT') throw badRequest('Spot wallets cannot trade futures');
 };
+
+export const LIVE_SPOT_ORDERS_OFF = 'Orders on live spot wallets are turned off in this version. Use the exchange to buy, sell or change protection.';
+
+export const assertNotLiveSpot = (wallet: { walletType: string | null }, marketType: string | null | undefined): void => {
+  if (wallet.walletType === 'live' && marketType === 'SPOT') throw badRequest(LIVE_SPOT_ORDERS_OFF);
+};

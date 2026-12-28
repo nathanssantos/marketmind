@@ -1,4 +1,5 @@
 import type { EntryOrderType, MarketType, PositionSide } from '@marketmind/types';
+import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -102,7 +103,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   trailingStopMode: varchar('trailing_stop_mode', { length: 10 }).$type<'local' | 'binance'>().default('local'),
   trailingStopEnabled: boolean('trailing_stop_enabled').default(true).notNull(),
   trailingActivationPercentLong: numeric('trailing_activation_percent_long', { precision: 5, scale: 4 }).default('0.9').notNull(),
-  trailingActivationPercentShort: numeric('trailing_activation_percent_short', { precision: 5, scale: 4 }).default('1.272').notNull(),
+  trailingActivationPercentShort: numeric('trailing_activation_percent_short', { precision: 5, scale: 4 }).default(String(TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort)).notNull(),
   trailingDistancePercentLong: numeric('trailing_distance_percent_long', { precision: 5, scale: 4 }).default('0.6').notNull(),
   trailingDistancePercentShort: numeric('trailing_distance_percent_short', { precision: 5, scale: 4 }).default('0.15').notNull(),
   useAdaptiveTrailing: boolean('use_adaptive_trailing').default(true).notNull(),
@@ -289,6 +290,10 @@ export const tradeExecutions = pgTable('trade_executions', {
   opportunityCostAlertSentAt: timestamp('opportunity_cost_alert_sent_at', { mode: 'date' }),
   originalStopLoss: numeric('original_stop_loss', { precision: 20, scale: 8 }),
   partialClosePnl: numeric('partial_close_pnl', { precision: 20, scale: 8 }).default('0'),
+  entryCount: integer('entry_count'),
+  firstEntryQuantity: numeric('first_entry_quantity', { precision: 20, scale: 8 }),
+  lastEntryPrice: numeric('last_entry_price', { precision: 20, scale: 8 }),
+  usedFibonacciLevels: text('used_fibonacci_levels'),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({
@@ -456,6 +461,10 @@ export const symbolTrailingStopOverrides = pgTable('symbol_trailing_stop_overrid
     .$type<'auto' | 'manual'>(),
   trailingActivationModeShort: varchar('trailing_activation_mode_short', { length: 10 })
     .$type<'auto' | 'manual'>(),
+  trailingActivationPriceLong: numeric('trailing_activation_price_long', { precision: 20, scale: 8 }),
+  trailingActivationPriceShort: numeric('trailing_activation_price_short', { precision: 20, scale: 8 }),
+  trailingActivationSetAtLong: timestamp('trailing_activation_set_at_long', { mode: 'date' }),
+  trailingActivationSetAtShort: timestamp('trailing_activation_set_at_short', { mode: 'date' }),
   manualTrailingActivatedLong: boolean('manual_trailing_activated_long').default(false),
   manualTrailingActivatedShort: boolean('manual_trailing_activated_short').default(false),
   indicatorInterval: varchar('indicator_interval', { length: 10 }),

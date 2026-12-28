@@ -38,7 +38,7 @@ export const TRAILING_STOP_CONFIG = {
   FIBO_BREAKEVEN_LEVEL: 1.272,
   FIBO_PROGRESSIVE_LEVEL: 1.272,
   TP_PROGRESS_THRESHOLD_LONG: 0.90,
-  TP_PROGRESS_THRESHOLD_SHORT: 0.80,
+  TP_PROGRESS_THRESHOLD_SHORT: 0.90,
 } as const;
 
 export type TrailingDistanceMode = 'auto' | 'fixed';
@@ -54,8 +54,8 @@ export interface TrailingStopUserConfig {
 }
 
 export const TRAILING_STOP_USER_DEFAULTS: TrailingStopUserConfig = {
-  trailingActivationPercentLong: 0.9,
-  trailingActivationPercentShort: 1.272,
+  trailingActivationPercentLong: TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_LONG,
+  trailingActivationPercentShort: TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_SHORT,
   trailingDistancePercentLong: 0.6,
   trailingDistancePercentShort: 0.15,
   trailingDistanceMode: 'fixed',
@@ -388,13 +388,13 @@ export const RISK_ALERT_TYPES = {
   DAILY_LOSS_LIMIT: 'DAILY_LOSS_LIMIT',
   MAX_DRAWDOWN: 'MAX_DRAWDOWN',
   POSITION_CLOSED: 'POSITION_CLOSED',
-  MARGIN_TOP_UP: 'MARGIN_TOP_UP',
   UNKNOWN_POSITION: 'UNKNOWN_POSITION',
   ORDER_REJECTED: 'ORDER_REJECTED',
   ORPHAN_ORDERS: 'ORPHAN_ORDERS',
   ORDER_MISMATCH: 'ORDER_MISMATCH',
   UNPROTECTED_POSITION: 'UNPROTECTED_POSITION',
   TRAILING_ACTIVATED: 'TRAILING_ACTIVATED',
+  ENTRY_PROTECTION_FAILED: 'ENTRY_PROTECTION_FAILED',
 } as const;
 
 export const RISK_ALERT_LEVELS = {

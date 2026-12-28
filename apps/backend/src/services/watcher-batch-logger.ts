@@ -21,7 +21,7 @@ import {
 import type { PendingOrdersCheckResult, PositionSyncResult, ReconnectionValidationResult } from '@marketmind/logger';
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { TRADING_ENGINE_LOG_FILE as LOG_FILE } from './logging/log-config';
 import { priceCache } from './price-cache';
 import {
     formatBatchResults,
@@ -34,10 +34,6 @@ import {
     formatRotationResults,
     header,
 } from './watcher-batch-formatters';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const LOG_FILE = path.join(__dirname, '../../logs/trading-engine.log');
 
 export {
     MaintenanceLogBuffer,
@@ -89,7 +85,8 @@ export interface ConfigCacheStats {
 
 export const outputBatchResults = (batch: BatchResult, verbose = false, configCacheStats?: ConfigCacheStats): void => {
   const summary = formatBatchResults(batch);
-  console.log(summary);
+  const hasSomethingToShow = batch.totalSetupsDetected > 0 || batch.totalTradesExecuted > 0 || batch.errorCount > 0;
+  if (hasSomethingToShow) console.log(summary);
   writeToFile(`${summary}\n`);
 
   const priceCacheStats = priceCache.getStats();
@@ -113,7 +110,6 @@ export const outputBatchResults = (batch: BatchResult, verbose = false, configCa
     }
 
     const cacheInfo = colorize(cacheLines.join('\n'), 'dim');
-    console.log(cacheInfo);
     writeToFile(`${stripAnsi(cacheInfo)}\n`);
   }
 
@@ -237,7 +233,6 @@ export const outputMaintenanceResults = (result: MaintenanceResult): void => {
 export const outputRotationResults = (result: RotationResult): void => {
   if (!result.hasChanges) {
     const summary = formatRotationNoChanges(result);
-    console.log(summary);
     writeToFile(`${summary}\n`);
     return;
   }

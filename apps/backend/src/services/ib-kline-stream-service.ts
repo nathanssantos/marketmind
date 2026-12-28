@@ -19,7 +19,7 @@ class IBKlineStreamService {
   }
 
   private getKey(symbol: string, interval: string): string {
-    return `${symbol}_${interval}`.toLowerCase();
+    return `${symbol.toLowerCase()}_${interval}`;
   }
 
   async subscribe(symbol: string, interval: string): Promise<void> {
@@ -47,6 +47,10 @@ class IBKlineStreamService {
       this.subscriptions.delete(key);
       this.stream?.unsubscribe(symbol, interval);
     }
+  }
+
+  hasSubscription(symbol: string, interval: string): boolean {
+    return this.subscriptions.has(this.getKey(symbol, interval));
   }
 
   stop(): void {

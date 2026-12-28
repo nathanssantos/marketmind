@@ -24,10 +24,11 @@ export const PyramidingSection = ({
 
   const getCurrentFiboPreset = (): string => {
     try {
-      const levels = JSON.parse(config?.pyramidFiboLevels ?? '["1", "1.618"]');
+      const levels = JSON.parse(config?.pyramidFiboLevels ?? '["1", "1.272", "1.618"]');
       if (levels.length === 5) return 'all';
       if (levels.includes('1.618') && levels.length === 1) return '1.618';
       if (levels.includes('1') && levels.includes('1.618') && levels.length === 2) return 'conservative';
+      if (levels.includes('1') && levels.includes('1.272') && levels.includes('1.618') && levels.length === 3) return 'default';
       if (levels.includes('1.272') && levels.includes('1.618') && levels.includes('2') && levels.length === 3) return 'moderate';
       return 'custom';
     } catch {
@@ -53,6 +54,9 @@ export const PyramidingSection = ({
     switch (value) {
       case '1.618':
         levels = ['1.618'];
+        break;
+      case 'default':
+        levels = ['1', '1.272', '1.618'];
         break;
       case 'conservative':
         levels = ['1', '1.618'];
@@ -94,7 +98,6 @@ export const PyramidingSection = ({
               ]}
               onChange={handlePyramidModeChange}
               size="sm"
-              usePortal={false}
             />
           </Field>
 
@@ -245,6 +248,7 @@ export const PyramidingSection = ({
                     <Select
                       value={getCurrentFiboPreset()}
                       options={[
+                        { value: 'default', label: t('settings.algorithmicAutoTrading.pyramiding.fiboDefault') },
                         { value: '1.618', label: t('settings.algorithmicAutoTrading.pyramiding.fiboGolden') },
                         { value: 'conservative', label: t('settings.algorithmicAutoTrading.pyramiding.fiboConservative') },
                         { value: 'moderate', label: t('settings.algorithmicAutoTrading.pyramiding.fiboModerate') },
@@ -252,7 +256,6 @@ export const PyramidingSection = ({
                       ]}
                       onChange={handleFiboLevelsChange}
                       size="sm"
-                      usePortal={false}
                     />
                   </Field>
                 </Box>

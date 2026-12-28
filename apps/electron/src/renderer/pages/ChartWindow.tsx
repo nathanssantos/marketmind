@@ -1,5 +1,6 @@
 import { Box, ChakraProvider, Flex, Text as ChakraText, Toaster } from '@chakra-ui/react';
 import { IconButton, ToggleIconButton, TooltipWrapper } from '../components/ui';
+import { useCustomSymbolsOnSpot } from '../hooks/useCustomSymbolsOnSpot';
 import { useIsCustomSymbol } from '../hooks/useIsCustomSymbol';
 import { useCallback, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +25,7 @@ function ChartWindowContent(): ReactElement {
   const [showQuickTrade, setShowQuickTrade] = useState(false);
 
   useCurrencyAutoRefresh();
+  useCustomSymbolsOnSpot();
 
   const {
     effectiveSymbol,

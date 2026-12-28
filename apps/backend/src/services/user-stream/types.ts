@@ -1,7 +1,9 @@
+import type { TrackedFill } from './fill-reports';
 import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { type WebsocketClient } from 'binance';
 import type { Wallet } from '../../db/schema';
+import type { ProtectionResizeOptions } from './debounced-sltp-update';
 
 export interface FuturesAccountUpdate {
   e: 'ACCOUNT_UPDATE';
@@ -55,6 +57,8 @@ export interface FuturesOrderUpdate {
     t: number;
     rp: string;
     ps: PositionSide | 'BOTH';
+    st?: string;
+    si?: number;
   };
 }
 
@@ -254,14 +258,26 @@ export type SpotUserDataEvent =
   | SpotListenKeyExpired
   | SpotEventStreamTerminated;
 
+export type ProtectionResize = 'ON_ANY_CHANGE' | 'ON_QUANTITY_CHANGE' | 'NEVER';
+
+export interface PositionSyncOptions {
+  protectionResize?: ProtectionResize;
+}
+
+export interface PositionMergeOptions {
+  announcedQuantity?: number;
+  trackedFill?: TrackedFill;
+  mayBeCountedAlready?: boolean;
+}
+
 export interface UserStreamContext {
   connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }>;
   getCachedWallet(walletId: string): Promise<Wallet | null>;
   invalidateWalletCache(walletId: string): void;
   withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T>;
-  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string): Promise<void>;
-  syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string): Promise<boolean>;
-  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string): void;
+  mergeIntoExistingPosition(walletId: string, symbol: string, existingExecId: string, addedQty: number, addedPrice: number, deleteExecId?: string, logContext?: string, options?: PositionMergeOptions): Promise<boolean>;
+  syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
+  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;
   closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void>;
   verifyAlgoFillProcessed(walletId: string, executionId: string, symbol: string, side: PositionSide, openedAt: number, exitReason: string): Promise<void>;

@@ -10,7 +10,7 @@ import {
 } from '../../services/binance-futures-client';
 import { getCustomSymbolService } from '../../services/custom-symbol-service';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
+import { logger, serializeError } from '../../services/logger';
 import { protectedProcedure, router } from '../../trpc';
 
 const isCustomSymbol = (symbol: string): boolean =>
@@ -49,8 +49,7 @@ export const positionQueriesRouter = router({
         const client = createBinanceFuturesClient(wallet);
         return await getFuturesPositions(client);
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        logger.error({ error: errorMessage }, 'Failed to get futures positions');
+        logger.trace({ error: serializeError(error) }, 'Failed to get futures positions');
         throw mapBinanceErrorToTRPC(error);
       }
     }),

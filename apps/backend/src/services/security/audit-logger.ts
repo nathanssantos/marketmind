@@ -1,28 +1,11 @@
-import pino from 'pino';
+import { logger } from '../logger';
 
-const isProduction = process.env['NODE_ENV'] === 'production';
+type AuditLog = (fields: Record<string, unknown>, message: string) => void;
 
-export const auditLogger = pino({
-  name: 'security-audit',
-  level: 'info',
-  transport: isProduction
-    ? undefined
-    : {
-        target: 'pino-pretty',
-        options: {
-          colorize: true,
-          translateTime: 'HH:MM:ss',
-          ignore: 'pid,hostname',
-          singleLine: true,
-        },
-      },
-  formatters: {
-    level: (label) => ({ level: label }),
-  },
-  base: {
-    service: 'security-audit',
-  },
-});
+export const auditLogger: { info: AuditLog; warn: AuditLog } = {
+  info: (fields, message) => logger.info({ service: 'security-audit', ...fields }, message),
+  warn: (fields, message) => logger.warn({ service: 'security-audit', ...fields }, message),
+};
 
 export enum SecurityEvent {
   LOGIN_SUCCESS = 'LOGIN_SUCCESS',

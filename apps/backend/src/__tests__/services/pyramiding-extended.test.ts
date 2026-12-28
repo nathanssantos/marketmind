@@ -51,21 +51,17 @@ vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => 
       distanceToNextPercent: 2.5,
       reason: 'Fibonacci 1 level reached',
     })),
-    initializeFiboState: vi.fn(),
-    clearFiboState: vi.fn(),
   };
 });
 
 import { positionMonitorService } from '../../services/position-monitor';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { evaluateDynamicConditions } from '../../services/dynamic-pyramid-evaluator';
-import { evaluateFiboPyramidTrigger, initializeFiboState, clearFiboState } from '../../services/fibonacci-pyramid-evaluator';
+import { evaluateFiboPyramidTrigger } from '../../services/fibonacci-pyramid-evaluator';
 
 const mockedGetCurrentPrice = vi.mocked(positionMonitorService.getCurrentPrice);
 const mockedEvaluateDynamic = vi.mocked(evaluateDynamicConditions);
 const mockedEvaluateFibo = vi.mocked(evaluateFiboPyramidTrigger);
-const mockedInitFibo = vi.mocked(initializeFiboState);
-const mockedClearFibo = vi.mocked(clearFiboState);
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -536,7 +532,7 @@ describe('PyramidingService Extended', () => {
       );
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        'BTCUSDT', 'LONG', expect.any(Number), 49000, 52000,
+        [], 'LONG', expect.any(Number), 49000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -562,7 +558,7 @@ describe('PyramidingService Extended', () => {
       );
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        'BTCUSDT', 'LONG', expect.any(Number), 48000, 52000,
+        [], 'LONG', expect.any(Number), 48000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -817,28 +813,6 @@ describe('PyramidingService Extended', () => {
       expect(config.leverage).toBe(1);
     });
 
-    it('should preserve mlConfidenceBoost from service config', () => {
-      const customService = new PyramidingService({ mlConfidenceBoost: 1.5 });
-      const tradingConfig = {
-        pyramidProfitThreshold: '0.01',
-        pyramidMinDistance: '0.005',
-        maxPyramidEntries: 5,
-        pyramidScaleFactor: '0.80',
-        pyramidingMode: 'static' as const,
-        pyramidUseAtr: true,
-        pyramidUseAdx: true,
-        pyramidUseRsi: false,
-        pyramidAdxThreshold: 25,
-        pyramidRsiLowerBound: 40,
-        pyramidRsiUpperBound: 60,
-        pyramidFiboLevels: null,
-        leverage: 1,
-        leverageAwarePyramid: true,
-      } as unknown as AutoTradingConfig;
-
-      const config = customService.buildPyramidConfigFromDb(tradingConfig);
-      expect(config.mlConfidenceBoost).toBe(1.5);
-    });
   });
 
   describe('calculateDynamicPositionSize', () => {
@@ -1140,56 +1114,6 @@ describe('PyramidingService Extended', () => {
     });
   });
 
-  describe('evaluatePyramid with ML confidence boost', () => {
-    it('should apply ML confidence boost when confidence > 0.7', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id);
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.1',
-      });
-
-      const resultWithBoost = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.85
-      );
-
-      const resultWithoutBoost = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.5
-      );
-
-      if (resultWithBoost.canPyramid && resultWithoutBoost.canPyramid) {
-        expect(resultWithBoost.suggestedSize).toBeGreaterThan(resultWithoutBoost.suggestedSize);
-      }
-    });
-
-    it('should not boost for low ML confidence', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id);
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.1',
-      });
-
-      const resultNoMl = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000
-      );
-
-      const resultLowMl = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.3
-      );
-
-      if (resultNoMl.canPyramid && resultLowMl.canPyramid) {
-        expect(resultNoMl.suggestedSize).toBe(resultLowMl.suggestedSize);
-      }
-    });
-  });
-
   describe('evaluatePyramid for SHORT direction', () => {
     it('should calculate profit correctly for SHORT', async () => {
       const { user } = await createTestUser();
@@ -1209,18 +1133,6 @@ describe('PyramidingService Extended', () => {
 
       expect(result.canPyramid).toBe(true);
       expect(result.profitPercent).toBeCloseTo(0.04, 2);
-    });
-  });
-
-  describe('initializeFiboTracking / clearFiboTracking', () => {
-    it('should delegate to initializeFiboState', () => {
-      service.initializeFiboTracking('BTCUSDT', 'LONG', 50000);
-      expect(mockedInitFibo).toHaveBeenCalledWith('BTCUSDT', 'LONG', 50000);
-    });
-
-    it('should delegate to clearFiboState', () => {
-      service.clearFiboTracking('BTCUSDT', 'SHORT');
-      expect(mockedClearFibo).toHaveBeenCalledWith('BTCUSDT', 'SHORT');
     });
   });
 });

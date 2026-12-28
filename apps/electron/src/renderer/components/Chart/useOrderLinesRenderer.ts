@@ -15,7 +15,7 @@ import type {
   SLTPHitbox,
   SLTPCloseButton,
   SlTpButtonHitbox,
-  TrailingStopLineConfig,
+  TrailingStopLine,
   GroupedPosition,
 } from './orderLineTypes';
 import {
@@ -41,7 +41,7 @@ import {
 } from './orderLineRenderSections';
 import { peekPriceTagBufferSize } from './utils/priceTagBuffer';
 
-export type { BackendExecution, TrailingStopLineConfig } from './orderLineTypes';
+export type { BackendExecution, TrailingStopLine } from './orderLineTypes';
 export type { PendingSetup } from './orderLineTypes';
 
 export const useOrderLinesRenderer = (
@@ -53,7 +53,7 @@ export const useOrderLinesRenderer = (
   showProfitLossAreas: boolean = true,
   orderLoadingMapRef?: RefObject<Map<string, number>>,
   orderFlashMapRef?: RefObject<Map<string, number>>,
-  trailingStopConfig?: TrailingStopLineConfig | null,
+  trailingStopLines: TrailingStopLine[] = [],
   draggedOrderIdRef?: RefObject<string | null>,
   colors?: ChartThemeColors,
   showCurrentPriceTimer: boolean = true,
@@ -241,9 +241,7 @@ export const useOrderLinesRenderer = (
 
     ctx.restore();
 
-    if (trailingStopConfig?.enabled) {
-      renderTrailingStops(rc, activeOrders, trailingStopConfig);
-    }
+    renderTrailingStops(rc, trailingStopLines);
 
     renderLiquidationLines(rc, allPositions);
     renderPriceTags(rc);

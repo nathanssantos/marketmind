@@ -6,6 +6,7 @@ import type { IExchangeKlineStream, KlineUpdate } from '../kline-stream';
 import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
+import { logger, serializeError } from '../../services/logger';
 
 type KlineUpdateHandler = (update: KlineUpdate) => void;
 
@@ -163,7 +164,7 @@ export class IBKlineStream implements IExchangeKlineStream {
         this.notifyHandlers(update);
       },
       error: (err) => {
-        console.error(`[IBKlineStream] Error for ${symbol}:${interval}:`, err);
+        logger.error({ error: serializeError(err) }, `[IBKlineStream] Error for ${symbol}:${interval}`);
       },
     });
 
@@ -198,7 +199,7 @@ export class IBKlineStream implements IExchangeKlineStream {
       try {
         handler(update);
       } catch (error) {
-        console.error('[IBKlineStream] Handler error:', error);
+        logger.error({ error: serializeError(error) }, '[IBKlineStream] Handler error');
       }
     }
   }

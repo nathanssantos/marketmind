@@ -48,7 +48,7 @@ Output:
    ```bash
    VITE_E2E_BYPASS_AUTH=true pnpm --filter @marketmind/electron dev:web
    ```
-   This exposes `window.__globalActions`, `window.__uiStore`, `window.__backtestModalStore`, `window.__screenerStore`, and `window.__preferencesStore` — required by the capture script.
+   This exposes `window.__globalActions`, `window.__uiStore`, `window.__backtestDialogStore`, `window.__screenerStore`, and `window.__preferencesStore` — required by the capture script.
 2. The renderer is reachable at `http://localhost:5174` (override via `MM_MCP_BASE_URL`).
 3. Playwright Chromium installed:
    ```bash

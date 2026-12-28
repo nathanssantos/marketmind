@@ -42,7 +42,8 @@ vi.mock('../../dynamic-symbol-rotation', () => ({
   }),
 }));
 
-vi.mock('../../../utils/errors', () => ({
+vi.mock('../../logger', () => ({
+  logger: { info: vi.fn(), error: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
@@ -55,31 +56,30 @@ import {
   getNextCandleCloseTime,
 } from '../utils';
 import fs from 'fs';
+import { logger } from '../../logger';
 
 describe('log', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   it('should log message without data', () => {
     log('test message');
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('test message'));
+    expect(logger.info).toHaveBeenCalledWith({}, expect.stringContaining('test message'));
     expect(fs.appendFileSync).toHaveBeenCalled();
   });
 
   it('should log message with data', () => {
     log('test message', { key: 'value' });
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('"key":"value"'));
+    expect(logger.info).toHaveBeenCalledWith({ key: 'value' }, expect.stringContaining('test message'));
   });
 
   it('should handle file write failure gracefully', () => {
     vi.mocked(fs.appendFileSync).mockImplementation(() => { throw new Error('write failed'); });
     log('test message');
-    expect(console.error).toHaveBeenCalledWith(
+    expect(logger.error).toHaveBeenCalledWith(
+      { error: expect.stringContaining('write failed') as unknown },
       expect.stringContaining('Failed to write'),
-      expect.any(String),
     );
   });
 

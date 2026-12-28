@@ -37,9 +37,8 @@ vi.mock('../../protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockClearProtectionOrderIds = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../execution-manager', () => ({
-  clearProtectionOrderIds: (...args: unknown[]) => mockClearProtectionOrderIds(...args),
+vi.mock('../../binance-price-stream', () => ({
+  binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
 vi.mock('../../logger', () => ({
@@ -67,9 +66,8 @@ import {
   handleAccountUpdate,
   handleMarginCall,
   handleConfigUpdate,
-  handleConditionalOrderReject,
 } from '../handle-account-events';
-import type { UserStreamContext, FuturesAccountUpdate, FuturesMarginCall, FuturesAccountConfigUpdate, FuturesConditionalOrderReject } from '../types';
+import type { UserStreamContext, FuturesAccountUpdate, FuturesMarginCall, FuturesAccountConfigUpdate } from '../types';
 
 const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamContext => ({
   connections: new Map([['wallet-1', { wsClient: {} as never, apiClient: {} as never }]]),
@@ -310,145 +308,5 @@ describe('handleConfigUpdate', () => {
     handleConfigUpdate(ctx, 'wallet-1', event);
 
     expect(mockDbUpdate).not.toHaveBeenCalled();
-  });
-});
-
-describe('handleConditionalOrderReject', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockDbSelect.mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([]),
-        }),
-      }),
-    });
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
-  });
-
-  it('should cancel pending entry execution when entry order rejected', async () => {
-    const pendingEntry = {
-      id: 'pending-1',
-      entryOrderId: '999',
-      status: 'pending',
-    };
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([pendingEntry]),
-        }),
-      }),
-    });
-
-    const ctx = createMockCtx();
-    const event: FuturesConditionalOrderReject = {
-      e: 'CONDITIONAL_ORDER_TRIGGER_REJECT',
-      E: Date.now(),
-      T: Date.now(),
-      or: { s: 'BTCUSDT', i: 999, r: 'PRICE_UNREACHABLE' },
-    };
-
-    await handleConditionalOrderReject(ctx, 'wallet-1', event);
-
-    expect(mockDbUpdate).toHaveBeenCalled();
-    const setCall = mockDbUpdate.mock.results[0]?.value.set;
-    expect(setCall).toHaveBeenCalledWith(expect.objectContaining({
-      status: 'cancelled',
-    }));
-  });
-
-  it('should emit risk alert when TP/SL order rejected', async () => {
-    const ctx = createMockCtx();
-    const event: FuturesConditionalOrderReject = {
-      e: 'CONDITIONAL_ORDER_TRIGGER_REJECT',
-      E: Date.now(),
-      T: Date.now(),
-      or: { s: 'BTCUSDT', i: 555, r: 'PRICE_UNREACHABLE' },
-    };
-
-    await handleConditionalOrderReject(ctx, 'wallet-1', event);
-
-    expect(mockEmitRiskAlert).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
-      type: 'ORDER_REJECTED',
-      level: 'critical',
-    }));
-  });
-
-  it('should clear protection order IDs when SL order rejected', async () => {
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([]),
-        }),
-      }),
-    });
-
-    const openExecution = {
-      id: 'exec-1',
-      stopLossOrderId: '555',
-      stopLossAlgoId: null,
-      takeProfitOrderId: null,
-      takeProfitAlgoId: null,
-    };
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([openExecution]),
-        }),
-      }),
-    });
-
-    const ctx = createMockCtx();
-    const event: FuturesConditionalOrderReject = {
-      e: 'CONDITIONAL_ORDER_TRIGGER_REJECT',
-      E: Date.now(),
-      T: Date.now(),
-      or: { s: 'BTCUSDT', i: 555, r: 'PRICE_UNREACHABLE' },
-    };
-
-    await handleConditionalOrderReject(ctx, 'wallet-1', event);
-
-    expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'stopLoss');
-  });
-
-  it('should clear protection order IDs when TP algo order rejected', async () => {
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([]),
-        }),
-      }),
-    });
-
-    const openExecution = {
-      id: 'exec-1',
-      stopLossOrderId: null,
-      stopLossAlgoId: null,
-      takeProfitOrderId: null,
-      takeProfitAlgoId: '777',
-    };
-    mockDbSelect.mockReturnValueOnce({
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockReturnValue({
-          limit: vi.fn().mockResolvedValue([openExecution]),
-        }),
-      }),
-    });
-
-    const ctx = createMockCtx();
-    const event: FuturesConditionalOrderReject = {
-      e: 'CONDITIONAL_ORDER_TRIGGER_REJECT',
-      E: Date.now(),
-      T: Date.now(),
-      or: { s: 'BTCUSDT', i: 777, r: 'PRICE_UNREACHABLE' },
-    };
-
-    await handleConditionalOrderReject(ctx, 'wallet-1', event);
-
-    expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'takeProfit');
   });
 });

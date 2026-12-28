@@ -20,6 +20,9 @@ vi.mock('../../../db/schema', () => ({
 
 vi.mock('../../binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
+  cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
+  getOrderEntryFee: vi.fn().mockResolvedValue(null),
+  getPosition: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../logger', () => ({
@@ -167,5 +170,29 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
         takeProfitAlgoId: null,
       })
     );
+  });
+});
+
+describe('handleAlgoOrderUpdate — FINISHED', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('resolves when the fill details of a finished algo entry cannot be stored', async () => {
+    mockDbUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
+    mockDbSelect.mockImplementation(() => {
+      throw new Error('database unavailable');
+    });
+
+    await expect(
+      handleAlgoOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({ X: 'FINISHED', ai: '777' })),
+    ).resolves.toBeUndefined();
+    expect(mockDbSelect).toHaveBeenCalledTimes(1);
   });
 });

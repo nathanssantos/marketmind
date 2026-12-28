@@ -1,11 +1,15 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import pino from 'pino';
+import { ConsoleLog } from './logging/console-log';
+import { DailyLogFile } from './logging/daily-log-file';
+import { CONSOLE_LOG, LOG_DIR, LOG_FILE } from './logging/log-config';
+import { createLogDestination } from './logging/log-destination';
+import { sanitizeLogFields } from './logging/sanitize';
 
 const isProduction = process.env['NODE_ENV'] === 'production';
 const isTest = process.env['NODE_ENV'] === 'test' || process.env['VITEST'] === 'true';
-const logLevel = process.env['LOG_LEVEL'] ?? 'info';
+const requestedLevel = process.env['LOG_LEVEL']?.trim().toLowerCase() ?? 'info';
+const logLevel = requestedLevel === 'silent' || requestedLevel in pino.levels.values ? requestedLevel : 'info';
+const asIs = (value: unknown): unknown => value;
 
 const MAX_ERROR_LENGTH = 500;
 
@@ -55,56 +59,31 @@ export const serializeError = (error: unknown): string => {
   return truncate(String(error));
 };
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const LOG_DIR = path.join(currentDir, '../../logs');
-const ERROR_LOG_FILE = path.join(LOG_DIR, 'error.log');
-
-const ensureLogDir = (): void => {
-  if (!fs.existsSync(LOG_DIR)) {
-    fs.mkdirSync(LOG_DIR, { recursive: true });
-  }
-};
-
 const createLogger = (): pino.Logger => {
-  if (isTest) {
-    return pino({ level: 'silent' });
-  }
+  if (isTest || logLevel === 'silent') return pino({ level: 'silent' });
 
-  ensureLogDir();
-
-  const streams: pino.StreamEntry[] = [
-    {
-      level: logLevel as pino.Level,
-      stream: isProduction
-        ? process.stdout
-        : pino.transport({
-            target: 'pino-pretty',
-            options: {
-              colorize: true,
-              translateTime: 'HH:MM:ss',
-              ignore: 'pid,hostname',
-              singleLine: true,
-            },
-          }),
-    },
-    {
-      level: 'warn',
-      stream: pino.destination({
-        dest: ERROR_LOG_FILE,
-        sync: false,
-        mkdir: true,
-      }),
-    },
-  ];
+  const file = new DailyLogFile({
+    dir: LOG_DIR,
+    baseName: LOG_FILE.BASE_NAME,
+    maxBytes: LOG_FILE.MAX_BYTES,
+    retentionDays: LOG_FILE.RETENTION_DAYS,
+  });
+  const consoleLog = new ConsoleLog({
+    write: (line) => void process.stdout.write(line),
+    useColors: !isProduction,
+  });
+  setInterval(() => consoleLog.flushFinished(), CONSOLE_LOG.FLUSH_INTERVAL_MS).unref();
 
   return pino(
     {
-      level: logLevel,
+      level: LOG_FILE.LEVEL,
+      serializers: { err: asIs, req: asIs, res: asIs },
       formatters: {
         level: (label) => ({ level: label }),
+        log: sanitizeLogFields,
       },
     },
-    pino.multistream(streams)
+    createLogDestination({ file, console: consoleLog, consoleLevel: logLevel }),
   );
 };
 

@@ -106,24 +106,6 @@ export const useWatcherConfig = (walletId: string) => {
     handleConfigUpdate({ maxRiskPerStopPercent: value.toString() });
   };
 
-  const handleMarginTopUpEnabledChange = (enabled: boolean): void => {
-    handleConfigUpdate({ marginTopUpEnabled: enabled });
-  };
-
-  const handleMarginTopUpThresholdChange = (value: number): void => {
-    handleConfigUpdate({ marginTopUpThreshold: value.toString() });
-  };
-
-  const handleMarginTopUpPercentChange = (value: number): void => {
-    handleConfigUpdate({ marginTopUpPercent: value.toString() });
-  };
-
-  const handleMarginTopUpMaxCountChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const count = parseInt(e.target.value, 10);
-    if (isNaN(count) || count < 1 || count > 10) return;
-    handleConfigUpdate({ marginTopUpMaxCount: count });
-  };
-
   const handleConfluenceMinScoreChange = (value: number): void => {
     handleConfigUpdate({ confluenceMinScore: value });
   };
@@ -149,10 +131,6 @@ export const useWatcherConfig = (walletId: string) => {
     handleMaxDrawdownChange,
     handleMaxRiskPerStopEnabledChange,
     handleMaxRiskPerStopChange,
-    handleMarginTopUpEnabledChange,
-    handleMarginTopUpThresholdChange,
-    handleMarginTopUpPercentChange,
-    handleMarginTopUpMaxCountChange,
     handleConfluenceMinScoreChange,
     handleTradingModeChange,
   };

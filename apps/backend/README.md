@@ -4,12 +4,12 @@ Backend server for MarketMind trading platform, built with Fastify, tRPC, and Po
 
 ## Architecture
 
-- **Framework:** Fastify 5.6.2
-- **API:** tRPC 11.7.2 (type-safe RPC)
+- **Framework:** Fastify 5.12.5
+- **API:** tRPC 11.19.0 (type-safe RPC)
 - **Database:** PostgreSQL 17 + TimescaleDB 2.23.1
-- **ORM:** Drizzle ORM 0.44.7
+- **ORM:** Drizzle ORM 0.45.3
 - **Authentication:** Argon2 password hashing + session-based auth
-- **Trading:** Binance SDK 3.1.5
+- **Trading:** Binance SDK 3.6.5
 
 ## Directory Structure
 
@@ -18,13 +18,14 @@ apps/backend/
 ├── src/
 │   ├── db/
 │   │   ├── client.ts           # PostgreSQL connection
-│   │   ├── schema.ts           # Database schema
+│   │   ├── schema/             # Database schema
 │   │   └── migrations/         # SQL migrations
 │   ├── routers/
 │   │   ├── health.ts           # Health check endpoints
 │   │   ├── auth.ts             # Authentication
-│   │   ├── wallet.ts           # Wallet management
-│   │   └── trading.ts          # Trading operations
+│   │   ├── wallet/             # Wallet management
+│   │   ├── trading/            # Orders, positions and executions
+│   │   └── futures-trading/    # Futures positions, close and reverse
 │   ├── services/
 │   │   ├── auth.ts             # Password hashing, session management
 │   │   └── encryption.ts       # API key encryption (AES-256-CBC)
@@ -117,8 +118,7 @@ trpc.health.ping.useQuery({ message: 'Hello' })
 // Register new user
 trpc.auth.register.useMutation({
   email: 'user@example.com',
-  password: 'SecurePassword123',
-  name: 'John Doe' // optional
+  password: 'SecurePassword123'
 })
 
 // Login
@@ -143,35 +143,41 @@ All wallet endpoints require authentication.
 trpc.wallet.list.useQuery()
 
 // Get wallet by ID
-trpc.wallet.getById.useQuery({ id: 1 })
+trpc.wallet.getById.useQuery({ id: 'wallet-id' })
 
-// Create wallet
+// Create a paper wallet
+trpc.wallet.createPaper.useMutation({ name: 'My Paper Wallet' })
+
+// Create an exchange wallet. The wallet type alone decides whether orders are
+// real: 'live' and 'testnet' trade on that exchange account, paper simulates.
 trpc.wallet.create.useMutation({
   name: 'My Binance Wallet',
-  exchange: 'binance',
+  walletType: 'testnet', // 'live' | 'testnet', default 'testnet'
+  marketType: 'FUTURES', // 'SPOT' | 'FUTURES', default 'FUTURES'
+  exchange: 'BINANCE', // default
   apiKey: 'your_api_key',
   apiSecret: 'your_api_secret'
 })
+// A Binance futures wallet is refused when the account cannot trade, is in
+// Hedge Mode or Multi-Assets Mode, or (live) the key has no futures permission.
 
 // Update wallet
 trpc.wallet.update.useMutation({
-  id: 1,
-  name: 'Updated Name',
-  apiKey: 'new_api_key', // optional
-  apiSecret: 'new_api_secret' // optional
+  id: 'wallet-id',
+  name: 'Updated Name', // optional
+  isActive: false // optional; stops the wallet's auto-trading
 })
 
 // Delete wallet
-trpc.wallet.delete.useMutation({ id: 1 })
+trpc.wallet.delete.useMutation({ id: 'wallet-id' })
+// A live wallet with open trades or resting orders is refused. If Binance
+// refuses its key, send leaveExchangePositionsOpen: true to delete it.
 
 // Sync balance with Binance
-trpc.wallet.syncBalance.useMutation({ id: 1 })
+trpc.wallet.syncBalance.useMutation({ id: 'wallet-id' })
 
 // Test Binance connection
-trpc.wallet.testConnection.useMutation({
-  apiKey: 'your_api_key',
-  apiSecret: 'your_api_secret'
-})
+trpc.wallet.testConnection.useQuery({ id: 'wallet-id' })
 ```
 
 ### Trading Router
@@ -180,46 +186,50 @@ All trading endpoints require authentication.
 
 ```typescript
 // List all orders
-trpc.trading.getOrders.useQuery()
+trpc.trading.getOrders.useQuery({ walletId: 'wallet-id' })
 
 // Get order by ID
-trpc.trading.getOrderById.useQuery({ id: 1 })
+trpc.trading.getOrderById.useQuery({ walletId: 'wallet-id', orderId: '123' })
 
 // Create order
 trpc.trading.createOrder.useMutation({
-  walletId: 1,
+  walletId: 'wallet-id',
   symbol: 'BTCUSDT',
   side: 'BUY',
   type: 'LIMIT',
-  quantity: 0.001,
-  price: 45000,
-  stopPrice: 44000 // optional
+  quantity: '0.001', // or percent with referencePrice
+  price: '45000',
+  marketType: 'FUTURES', // default; must match the wallet
+  stopLoss: '44000', // optional; refused on live spot wallets
+  takeProfit: '50000', // optional; refused on live spot wallets
+  protectionMode: 'OCO' // 'OCO' | 'INDEPENDENT', default 'OCO'
 })
 
 // Cancel order
-trpc.trading.cancelOrder.useMutation({ id: 1 })
+trpc.trading.cancelOrder.useMutation({ walletId: 'wallet-id', symbol: 'BTCUSDT', orderId: '123' })
 
 // Sync orders from Binance
-trpc.trading.syncOrders.useMutation({ walletId: 1 })
+trpc.trading.syncOrders.useMutation({ walletId: 'wallet-id', symbol: 'BTCUSDT' })
 
 // List all positions
-trpc.trading.getPositions.useQuery()
+trpc.trading.getPositions.useQuery({ walletId: 'wallet-id' })
 
 // Create position
 trpc.trading.createPosition.useMutation({
-  walletId: 1,
+  walletId: 'wallet-id',
   symbol: 'BTCUSDT',
   side: 'LONG',
-  entryPrice: 45000,
-  quantity: 0.001,
-  stopLoss: 44000, // optional
-  takeProfit: 50000 // optional
+  entryPrice: '45000',
+  entryQty: '0.001',
+  stopLoss: '44000', // optional
+  takeProfit: '50000' // optional
 })
 
 // Close position
 trpc.trading.closePosition.useMutation({
-  id: 1,
-  exitPrice: 48000
+  id: 'position-id',
+  walletId: 'wallet-id', // optional; a position of another wallet answers not found
+  exitPrice: '48000' // optional; a live or testnet wallet closes at market
 })
 ```
 
@@ -234,7 +244,7 @@ trpc.trading.closePosition.useMutation({
 
 ### API Key Storage
 - **Encryption:** AES-256-CBC
-- **Key Derivation:** PBKDF2 (100,000 iterations)
+- **Key:** `ENCRYPTION_KEY`, 32 bytes written as 64 hex characters, used as is
 - **Storage:** Encrypted values in PostgreSQL
 
 ### Sessions
@@ -269,7 +279,7 @@ const { login, logout, currentUser, isAuthenticated } = useBackendAuth();
 const { wallets, createWallet, syncBalance } = useBackendWallet();
 
 // Trading
-const { orders, positions, createOrder, closePosition } = useBackendTrading();
+const { orders, positions, createOrder, closePosition } = useBackendTrading(walletId);
 ```
 
 ## Environment Variables
@@ -283,10 +293,10 @@ PORT=3001
 NODE_ENV=development
 
 # Session
-SESSION_SECRET=your-random-secret-key
+SESSION_SECRET=at-least-32-random-characters
 
 # Encryption
-ENCRYPTION_KEY=your-encryption-key
+ENCRYPTION_KEY=64-hex-characters
 ```
 
 Optional settings the desktop app sets when it embeds the backend (see `docs/EMBEDDED_BACKEND_PLAN.md`):
@@ -305,6 +315,21 @@ Optional settings the desktop app sets when it embeds the backend (see `docs/EMB
 | `MM_RENDERER_DIR` | unset | Serve this renderer build at `/` with an SPA fallback |
 
 `pnpm bundle:embedded` writes the single-file bundle the desktop app ships to `dist-embedded/`.
+
+## Logs
+
+Everything the backend logs through `src/services/logger.ts` goes to two places:
+
+- **File** — `logs/app-YYYY-MM-DD.log`, one JSON object per line, one file per UTC day. It holds every level, with the whole error. A file above 50 MB continues in `app-YYYY-MM-DD.2.log`. Files older than 30 days are removed.
+- **Console** — one short line per event, from `LOG_LEVEL` up. A message that repeats is printed once and then counted: the next line comes after 1, 5, 15 and 30 minutes. A different order, leg, symbol or reason is a different message and is always printed. For warnings and errors, a changed price, counter or duration alone does not make a new message.
+
+Keys, signatures, listen keys, passwords, session tokens and the values bound to a failed database query are replaced by `[redacted]` in both.
+
+Two other files keep their own content: `logs/binance-events/YYYY-MM-DD.log` (raw account events) and `logs/trading-engine.log` (auto-trading cycles). `LOG_LEVEL=silent` turns the shared logger off. `MM_DATA_DIR` moves the `logs/` folder.
+
+```bash
+jq -c 'select(.level == "error")' logs/app-2026-12-28.log
+```
 
 ## Troubleshooting
 
@@ -336,27 +361,26 @@ lsof -ti:3001 | xargs kill -9
 ### Migration Errors
 
 ```bash
-# Drop all tables and re-migrate (⚠️ destructive)
-pnpm --filter @marketmind/backend db:drop
+# See which migrations are pending in src/db/migrations, then apply them
 pnpm --filter @marketmind/backend db:migrate
 ```
 
 ## Performance
 
-- **Connection Pooling:** PostgreSQL pool (max 20 connections)
+- **Connection Pooling:** PostgreSQL pool (max 10 connections)
 - **Query Optimization:** Drizzle ORM with prepared statements
 - **Indexes:** All foreign keys and frequently queried columns
-- **TimescaleDB:** Optimized time-series queries for klines
-- **Compression:** Automatic chunk compression after 7 days
 
 ## Exchange stream resilience
 
 Both `BinanceKlineStreamService` (SPOT) and `BinanceFuturesKlineStreamService` (USDT-M futures) ship with a watchdog that detects partial Binance WS incidents and forces a reconnect. There is no synthesis fallback — when the stream stays silent past the threshold the chart's `StreamHealthDot` flips to degraded so the user knows updates are paused, and the connection cycles to recover.
 
-### Watchdog (`services/binance-kline-stream.ts`)
+### Watchdog (`services/binance-kline-stream-base.ts`)
 
 - Each subscription tracks `lastMessageAt` + `healthStatus` (`'healthy' | 'degraded'`) + `lastReconnectAt`.
-- A 15 s interval checks every sub. Silence > 60 s flips `healthy → degraded`, emits `stream:health` on the socket, and triggers a forced reconnect (`closeAll(true)` + fresh `start()` + `resubscribeAll()`), rate-limited to once per 120 s.
+- A 15 s interval checks every sub. Silence > 60 s flips `healthy → degraded`, emits `stream:health` on the socket, and triggers a forced reconnect (`closeAll(true)`, a fresh `start()` and a new subscription for each sub). The pause between forced reconnects starts at 120 s and doubles while the stream stays silent, up to 30 min.
+- A watchdog tick that comes more than 30 s late means the process was suspended, for example by computer sleep. The silence of healthy subs then counts from that tick, so waking up does not flag them.
+- A sub nobody holds is unsubscribed on Binance at the next tick, in one request per market. If it is taken again before that tick, nothing is sent.
 - Any real frame arriving resets `lastMessageAt` via `recordMessageReceived`. If status was degraded, it flips back to healthy and emits.
 - New subscriptions created while any existing sub is already degraded inherit the degraded state immediately — avoids the 60 s blind spot when the user switches symbols mid-incident.
 
@@ -365,25 +389,29 @@ Both `BinanceKlineStreamService` (SPOT) and `BinanceFuturesKlineStreamService` (
 - Custom indices (e.g. PolitiFi) don't have a Binance kline stream. The service tracks a per-(symbol, interval) bucket; on every component price tick it patches the open candle (high/low/close), throttles `kline:update` emits to one per 250 ms, and persists a final closed bar via `persistKline` when the bucket boundary rolls.
 - This puts custom symbols on the same `kline:update` contract as Binance symbols — the renderer's `useKlineStream` consumes them with no special path.
 
+### Socket access
+
+A socket needs a valid session cookie, or the connection is refused. The rooms of a wallet or a user admit only their owner. The socket closes when its session ends.
+
 ### Socket events emitted
 
 | Event | Payload | Emitted when |
 |---|---|---|
-| `kline:update` | `{ symbol, interval, openTime, closeTime, open, high, low, close, volume, isClosed, timestamp }` | Every real Binance frame + every custom-symbol per-tick emit (frontend doesn't distinguish; **backend is the single source of truth**) |
+| `kline:update` | `{ symbol, interval, marketType?, openTime, closeTime, open, high, low, close, volume, isClosed, timestamp }` | Every real Binance frame + every custom-symbol per-tick emit (frontend doesn't distinguish; **backend is the single source of truth**) |
 | `stream:health` | `{ symbol, interval, marketType, status, reason?, lastMessageAt }` | State transitions on a subscription (`healthy → degraded` or `degraded → healthy`) |
 | `price:update` | `{ symbol, price, timestamp }` | Via `BinancePriceStreamService` and `CustomSymbolService` — fastest scalar update path |
 
 ### Tuning
 
-Constants in `services/binance-kline-stream.ts`:
+Constants in `services/binance-kline-stream-base.ts`:
 
 - `STREAM_HEALTH_CHECK_INTERVAL_MS` (15 s)
 - `STREAM_STALE_THRESHOLD_MS` (60 s) — how long a sub can be silent before being marked degraded
-- `STREAM_FORCED_RECONNECT_COOLDOWN_MS` (120 s) — minimum gap between forced reconnect attempts
+- `STREAM_FORCED_RECONNECT_COOLDOWN_MS` (120 s) — first gap between forced reconnect attempts
+- `STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS` (30 min) — longest gap
 
 ## Next Steps
 
-- [ ] Rate limiting
 - [ ] Request validation middleware
 - [ ] Production deployment guide
 

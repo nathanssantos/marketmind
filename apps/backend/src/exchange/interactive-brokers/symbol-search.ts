@@ -3,6 +3,7 @@ import type { ContractDescription } from '@stoqey/ib';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { IBSymbolSearchResult } from './types';
+import { logger, serializeError } from '../../services/logger';
 
 export interface SymbolSearchOptions {
   secType?: SecType;
@@ -54,7 +55,7 @@ export class IBSymbolSearch {
 
       return results.slice(0, opts.maxResults);
     } catch (error) {
-      console.error(`[IBSymbolSearch] Error searching for "${pattern}":`, error);
+      logger.error({ error: serializeError(error) }, `[IBSymbolSearch] Error searching for "${pattern}"`);
       return [];
     }
   }

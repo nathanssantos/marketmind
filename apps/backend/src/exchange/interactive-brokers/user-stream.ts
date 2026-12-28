@@ -4,6 +4,7 @@ import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { IBPosition, IBOrderResult, IBExecution } from './types';
+import { logger, serializeError } from '../../services/logger';
 
 export interface UserStreamUpdate {
   type: 'ORDER' | 'POSITION' | 'EXECUTION';
@@ -78,7 +79,7 @@ export class IBUserStream {
         this.processOrdersUpdate(orders);
       },
       error: (err) => {
-        console.error('[IBUserStream] Orders subscription error:', err);
+        logger.error({ error: serializeError(err) }, '[IBUserStream] Orders subscription error');
       },
     });
   }
@@ -92,7 +93,7 @@ export class IBUserStream {
         this.processPositionsUpdate(positions);
       },
       error: (err) => {
-        console.error('[IBUserStream] Positions subscription error:', err);
+        logger.error({ error: serializeError(err) }, '[IBUserStream] Positions subscription error');
       },
     });
   }
@@ -213,7 +214,7 @@ export class IBUserStream {
       try {
         handler(update);
       } catch (error) {
-        console.error('[IBUserStream] Handler error:', error);
+        logger.error({ error: serializeError(error) }, '[IBUserStream] Handler error');
       }
     }
   }

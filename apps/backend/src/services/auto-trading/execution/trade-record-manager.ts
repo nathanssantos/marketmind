@@ -1,6 +1,6 @@
-import type { TradingSetup } from '@marketmind/types';
+import type { MarketType, TradingSetup } from '@marketmind/types';
 import { getDefaultFee, calculateLiquidationPrice } from '@marketmind/types';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { BACKTEST_DEFAULTS } from '../../../constants';
 import { db } from '../../../db';
 import type {
@@ -12,11 +12,16 @@ import {
 } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { cooldownService } from '../../cooldown';
+import { storedFiboLevels, usedFiboLevels, type FiboLevel } from '../../fibonacci-pyramid-evaluator';
 import { positionMonitorService } from '../../position-monitor';
 import { getWebSocketService } from '../../websocket';
-import { cancelAllOpenProtectionOrdersOnExchange, createStopLossOrder, createTakeProfitOrder } from '../../protection-orders';
+import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection-orders';
+import { withProtectionTurn } from '../../protection-turn';
+import { linkedOrderOf, placedLegOf } from '../../user-stream/placed-protection-leg';
+import { linkPlacedLegs } from '../../user-stream/protection-link-write';
 import { createBinanceFuturesClient, getPosition } from '../../binance-futures-client';
 import { logger } from '../../logger';
+import { reportUnsavedEntry } from '../../trading/automatic-entry-record';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
@@ -34,7 +39,8 @@ export const createAndExecuteTrade = async (
   logBuffer: WatcherLogBuffer,
   sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[],
   executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>,
-  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>
+  executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>,
+  reachedFiboLevels: FiboLevel[] = []
 ): Promise<void> => {
   const setupId = `setup-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
@@ -229,15 +235,19 @@ export const createAndExecuteTrade = async (
       triggerIndicatorValues: setup.triggerIndicatorValues ? JSON.stringify(setup.triggerIndicatorValues) : null,
       fibonacciProjection: setup.fibonacciProjection ? JSON.stringify(setup.fibonacciProjection) : null,
       liquidationPrice: liqPrice,
+      entryCount: 1,
+      firstEntryQuantity: actualQuantity.toFixed(8),
+      lastEntryPrice: actualEntryPrice.toString(),
     });
 
     const isPyramid = sameDirectionPositions.length > 0;
     const primaryExecution = isPyramid ? sameDirectionPositions[0]! : null;
 
     if (isPyramid && primaryExecution && !useLimit) {
-      await handlePyramidMerge(
-        watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, logBuffer
-      );
+      await handlePyramidMerge({
+        watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, reachedFiboLevels, logBuffer,
+        entryProtection: { stopLossAlgoId, stopLossOrderId, stopLossIsAlgo, takeProfitAlgoId, takeProfitOrderId, takeProfitIsAlgo },
+      });
     } else {
       emitNewPosition(
         watcher, setup, effectiveTakeProfit, executionId, actualEntryPrice, actualQuantity, useLimit, logBuffer
@@ -248,6 +258,7 @@ export const createAndExecuteTrade = async (
       executionId,
       error: serializeError(dbError),
     });
+    if (isLiveExecution) reportUnsavedEntry(watcher, actualQuantity, dbError);
     throw dbError;
   }
 
@@ -263,19 +274,86 @@ export const createAndExecuteTrade = async (
     );
   } catch { /* best-effort */ }
 
-  await positionMonitorService.invalidatePriceCache(watcher.symbol);
+  await positionMonitorService.invalidatePriceCache({ symbol: watcher.symbol, marketType: watcher.marketType });
 };
 
-const handlePyramidMerge = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  wallet: Wallet,
-  executionId: string,
-  actualEntryPrice: number,
-  actualQuantity: number,
-  primaryExecution: typeof tradeExecutions.$inferSelect,
-  logBuffer: WatcherLogBuffer
-): Promise<void> => {
+type LinkedProtectionOrders = Pick<
+  typeof tradeExecutions.$inferSelect,
+  'stopLossAlgoId' | 'stopLossOrderId' | 'stopLossIsAlgo' | 'takeProfitAlgoId' | 'takeProfitOrderId' | 'takeProfitIsAlgo'
+>;
+
+const NO_LINKED_PROTECTION_ORDERS: LinkedProtectionOrders = {
+  stopLossAlgoId: null,
+  stopLossOrderId: null,
+  stopLossIsAlgo: false,
+  takeProfitAlgoId: null,
+  takeProfitOrderId: null,
+  takeProfitIsAlgo: false,
+};
+
+interface PyramidMergeParams {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  wallet: Wallet;
+  executionId: string;
+  actualEntryPrice: number;
+  actualQuantity: number;
+  primaryExecution: typeof tradeExecutions.$inferSelect;
+  reachedFiboLevels: FiboLevel[];
+  logBuffer: WatcherLogBuffer;
+  entryProtection: LinkedProtectionOrders;
+}
+
+interface MergedProtection {
+  wallet: Wallet;
+  symbol: string;
+  marketType: MarketType;
+  executionId: string;
+  entryProtection: LinkedProtectionOrders;
+}
+
+const resizeProtectionOfTheMerge = async ({ wallet, symbol, marketType, executionId, entryProtection }: MergedProtection): Promise<void> => {
+  const replacesLinkedOrders = marketType === 'FUTURES';
+
+  for (const field of ['stopLoss', 'takeProfit'] as const) {
+    const [execution] = await db
+      .select()
+      .from(tradeExecutions)
+      .where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'open')))
+      .limit(1);
+    const placedWithEntry = linkedOrderOf(replacesLinkedOrders ? entryProtection : NO_LINKED_PROTECTION_ORDERS, field);
+    if (!execution) {
+      await cancelProtectionOrder({ wallet, symbol, marketType, ...placedWithEntry });
+      continue;
+    }
+    const level = execution[field];
+    if (!level) continue;
+
+    const { side, quantity } = execution;
+    const linked = linkedOrderOf(replacesLinkedOrders ? execution : NO_LINKED_PROTECTION_ORDERS, field);
+    try {
+      const replaceOrder = field === 'stopLoss' ? updateStopLossOrder : updateTakeProfitOrder;
+      const result = await replaceOrder({ wallet, symbol, side, quantity: parseFloat(quantity), triggerPrice: parseFloat(level), marketType, currentAlgoId: linked.algoId, currentOrderId: linked.orderId, currentTriggerPrice: level, executionId });
+      await linkPlacedLegs({ executionId, symbol, legs: [placedLegOf({ wallet, execution, field, result })] });
+      await cancelProtectionOrder({ wallet, symbol, marketType, ...placedWithEntry });
+    } catch (error) {
+      logger.error({ error: serializeError(error), symbol, field }, '[OrderExecutor] Failed to resize the protection after a pyramid merge');
+    }
+  }
+};
+
+const handlePyramidMerge = async ({
+  watcher,
+  setup,
+  wallet,
+  executionId,
+  actualEntryPrice,
+  actualQuantity,
+  primaryExecution,
+  reachedFiboLevels,
+  logBuffer,
+  entryProtection,
+}: PyramidMergeParams): Promise<void> => {
   const oldQty = parseFloat(primaryExecution.quantity);
   const oldPrice = parseFloat(primaryExecution.entryPrice);
   let newTotalQty = oldQty + actualQuantity;
@@ -303,57 +381,16 @@ const handlePyramidMerge = async (
     entryPrice: newAvgPrice.toString(),
     quantity: newTotalQty.toString(),
     liquidationPrice: pyramidLiqPrice ?? primaryExecution.liquidationPrice,
+    entryCount: (primaryExecution.entryCount ?? 1) + 1,
+    firstEntryQuantity: primaryExecution.firstEntryQuantity ?? primaryExecution.quantity,
+    lastEntryPrice: actualEntryPrice.toString(),
+    usedFibonacciLevels: storedFiboLevels([...usedFiboLevels(primaryExecution.usedFibonacciLevels), ...reachedFiboLevels]),
     updatedAt: new Date(),
   }).where(eq(tradeExecutions.id, primaryExecution.id));
 
   await db.delete(tradeExecutions).where(eq(tradeExecutions.id, executionId));
 
-  if (primaryExecution.stopLoss || primaryExecution.takeProfit) {
-    try {
-      await cancelAllOpenProtectionOrdersOnExchange({ wallet, symbol: watcher.symbol, marketType: watcher.marketType ?? 'FUTURES' });
-    } catch (_e) {
-      logger.warn({ symbol: watcher.symbol }, '[OrderExecutor] Failed to cancel old protection orders after pyramid');
-    }
-
-    let newSlAlgoId: string | null = null;
-    let newSlOrderId: string | null = null;
-    let newSlIsAlgo = false;
-    let newTpAlgoId: string | null = null;
-    let newTpOrderId: string | null = null;
-    let newTpIsAlgo = false;
-
-    if (primaryExecution.stopLoss) {
-      try {
-        const slResult = await createStopLossOrder({ wallet, symbol: watcher.symbol, side: setup.direction, quantity: newTotalQty, triggerPrice: parseFloat(primaryExecution.stopLoss), marketType: watcher.marketType ?? 'FUTURES' });
-        newSlAlgoId = slResult.isAlgoOrder ? (slResult.algoId ?? null) : null;
-        newSlOrderId = !slResult.isAlgoOrder ? (slResult.orderId ?? null) : null;
-        newSlIsAlgo = slResult.isAlgoOrder;
-      } catch (e) {
-        logger.error({ error: serializeError(e), symbol: watcher.symbol }, '[OrderExecutor] Failed to place SL after pyramid merge');
-      }
-    }
-
-    if (primaryExecution.takeProfit) {
-      try {
-        const tpResult = await createTakeProfitOrder({ wallet, symbol: watcher.symbol, side: setup.direction, quantity: newTotalQty, triggerPrice: parseFloat(primaryExecution.takeProfit), marketType: watcher.marketType ?? 'FUTURES' });
-        newTpAlgoId = tpResult.isAlgoOrder ? (tpResult.algoId ?? null) : null;
-        newTpOrderId = !tpResult.isAlgoOrder ? (tpResult.orderId ?? null) : null;
-        newTpIsAlgo = tpResult.isAlgoOrder;
-      } catch (e) {
-        logger.error({ error: serializeError(e), symbol: watcher.symbol }, '[OrderExecutor] Failed to place TP after pyramid merge');
-      }
-    }
-
-    await db.update(tradeExecutions).set({
-      stopLossAlgoId: newSlAlgoId,
-      stopLossOrderId: newSlOrderId,
-      stopLossIsAlgo: newSlIsAlgo,
-      takeProfitAlgoId: newTpAlgoId,
-      takeProfitOrderId: newTpOrderId,
-      takeProfitIsAlgo: newTpIsAlgo,
-      updatedAt: new Date(),
-    }).where(eq(tradeExecutions.id, primaryExecution.id));
-  }
+  await withProtectionTurn(primaryExecution.id, () => resizeProtectionOfTheMerge({ wallet, symbol: watcher.symbol, marketType: watcher.marketType ?? 'FUTURES', executionId: primaryExecution.id, entryProtection }));
 
   logBuffer.addTradeExecution({
     setupType: setup.type,

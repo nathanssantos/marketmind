@@ -24,6 +24,7 @@
     "@emotion/react": "^11.14.0",
     "@marketmind/tokens": "workspace:*",
     "@marketmind/utils": "workspace:*",
+    "@zag-js/dismissable": "1.43.3",
     "next-themes": "^0.4.6",
     "react-icons": "^5.7.0",
     "recharts": "^3.10.1"

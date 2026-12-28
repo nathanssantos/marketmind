@@ -54,7 +54,7 @@ export class AutoTradingScheduler {
 
     this.orderExecutor = new OrderExecutor({
       getBtcKlines: (interval, marketType) => this.cacheManager.getBtcKlines(interval, marketType),
-      getHtfKlines: (symbol, htfInterval, marketType) => this.cacheManager.getHtfKlines(symbol, htfInterval, marketType),
+      getHtfKlines: (request) => this.cacheManager.getHtfKlines(request),
       getCachedFundingRate: (symbol) => this.getCachedFundingRate(symbol),
       getCachedConfig: (walletId, userId) => this.cacheManager.getCachedConfig(walletId, userId),
       getWatcherStatus: (walletId) => this.watcherManager.getWatcherStatus(walletId),
@@ -181,10 +181,11 @@ export class AutoTradingScheduler {
   }
 
   async stopAllWatchersForWallet(walletId: string): Promise<void> {
-    await this.watcherManager.stopAllWatchersForWallet(walletId);
+    const watchersForgotten = this.watcherManager.stopAllWatchersForWallet(walletId);
     await this.rotationManager.stopDynamicRotation(walletId, false);
     this.rotationManager.cleanupWalletMaps(walletId);
     this.cacheManager.invalidateConfig(walletId);
+    await watchersForgotten;
   }
 
   getWatcherStatus(walletId: string) {

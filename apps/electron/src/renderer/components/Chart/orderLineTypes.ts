@@ -93,10 +93,10 @@ export interface PendingSetup {
   label?: string;
 }
 
-export interface TrailingStopLineConfig {
-  enabled: boolean;
-  activationPercentLong: number;
-  activationPercentShort: number;
+export interface TrailingStopLine {
+  side: PositionSide;
+  entryPrice: number;
+  activationPrice: number | null;
 }
 
 export interface GroupedPosition {

@@ -1,15 +1,22 @@
 import { randomUUID } from 'crypto';
 import type { EntryOrderType, ScalpingSignal, ScalpingExecutionMode } from '@marketmind/types';
 import { db } from '../../db';
-import { tradeExecutions } from '../../db/schema';
+import { tradeExecutions, type Wallet } from '../../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import { ACTIVE_TRADE_STATUSES } from '@marketmind/types';
+import { EXIT_REASON, RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { logger } from '../logger';
 import { serializeError } from '../../utils/errors';
 import type { SignalEngine } from './signal-engine';
 import { autoTradingService, type OrderParams } from '../auto-trading';
 import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
-import { walletQueries } from '../database/walletQueries';
+import { isWalletActive, walletQueries } from '../database/walletQueries';
+import { claimAutomaticEntry } from '../trading/automatic-entry-claims';
+import { openTradesAddUpToPosition, reportUnsavedEntry, sendAutomaticEntry } from '../trading/automatic-entry-record';
+import { legFailure } from '../trading/entry-protection';
+import { emitEntryProtectionFailures } from '../user-stream/entry-protection-alert';
+import { getWebSocketService } from '../websocket';
+import { takeTurn } from '../write-op-mutex';
 import { buildOrderParams, checkMicroTrailing, type MicroTrailingState } from './micro-trailing';
 
 export interface ExecutionEngineConfig {
@@ -28,6 +35,7 @@ export class ExecutionEngine {
   private signalEngine: SignalEngine;
   private activePositions = new Map<string, string>();
   private executingSymbols = new Set<string>();
+  private isStopped = false;
   private blockedSymbols = new Set<string>();
   private lastTrailingUpdate = new Map<string, number>();
   private trailingInFlight = new Set<string>();
@@ -40,6 +48,7 @@ export class ExecutionEngine {
   }
 
   async executeSignal(signal: ScalpingSignal): Promise<void> {
+    if (this.isStopped) return;
     if (this.executingSymbols.has(signal.symbol)) return;
     if (this.blockedSymbols.has(signal.symbol)) return;
     if (this.activePositions.size >= this.config.maxConcurrentPositions) {
@@ -51,10 +60,19 @@ export class ExecutionEngine {
       return;
     }
 
+    const entry = { walletId: this.config.walletId, symbol: signal.symbol, marketType: 'FUTURES' } as const;
+    const releaseEntry = claimAutomaticEntry(entry);
+    const turn = takeTurn();
+    if (!releaseEntry) {
+      logger.trace({ symbol: signal.symbol }, 'Scalping blocked: another automatic entry on the symbol is not settled');
+      return;
+    }
+
     this.executingSymbols.add(signal.symbol);
     const executionId = randomUUID();
     this.activePositions.set(signal.symbol, executionId);
     let positionOpened = false;
+    let unsavedQuantity: number | null = null;
 
     try {
       const existingPosition = await db.query.tradeExecutions.findFirst({
@@ -82,6 +100,7 @@ export class ExecutionEngine {
 
       const client = (await import('../../exchange')).getFuturesClient(wallet);
       const pos = await client.getPosition(signal.symbol);
+      if (!(await openTradesAddUpToPosition({ ...entry, position: pos }))) return;
       const actualLeverage = pos ? Number(pos.leverage) : 1;
 
       const positionValue = (walletBalance * this.config.positionSizePercent) / 100;
@@ -111,11 +130,16 @@ export class ExecutionEngine {
 
       let orderResult;
       try {
-        orderResult = await autoTradingService.executeBinanceOrder(
+        if (!(await isWalletActive(this.config.walletId))) throw new Error('Wallet is inactive');
+        if (this.isStopped) throw new Error('Scalping was stopped');
+        orderResult = await sendAutomaticEntry({
           wallet,
-          orderParams,
-          'FUTURES',
-        );
+          symbol: signal.symbol,
+          marketType: 'FUTURES',
+          side,
+          turn,
+          send: () => autoTradingService.executeBinanceOrder(wallet, orderParams, 'FUTURES'),
+        });
       } catch (orderError) {
         await db.delete(tradeExecutions).where(eq(tradeExecutions.id, executionId));
         logger.error({ error: serializeError(orderError), symbol: signal.symbol }, 'Failed to submit scalping order, rolled back');
@@ -123,10 +147,12 @@ export class ExecutionEngine {
       }
 
       const executedQty = parseFloat(orderResult.executedQty);
+      unsavedQuantity = executedQty;
 
       let slResult: { algoId?: string | null; orderId?: string | null } = {};
       let tpResult: { algoId?: string | null; orderId?: string | null } = {};
       let slFailed = false;
+      let slRefusal = '';
       let tpFailed = false;
 
       try {
@@ -153,6 +179,7 @@ export class ExecutionEngine {
           slResult = results[0].value;
         } else {
           slFailed = true;
+          slRefusal = serializeError(results[0].reason);
           logger.error({ error: serializeError(results[0].reason), symbol: signal.symbol }, 'Failed to create SL for scalping');
         }
 
@@ -164,24 +191,28 @@ export class ExecutionEngine {
         }
       } catch (protectionError) {
         slFailed = true;
+        slRefusal = serializeError(protectionError);
         tpFailed = true;
         logger.error({ error: serializeError(protectionError), symbol: signal.symbol }, 'Failed to create protection orders for scalping');
       }
 
       if (slFailed && tpFailed) {
-        await db.delete(tradeExecutions).where(eq(tradeExecutions.id, executionId));
         logger.error({ symbol: signal.symbol, executedQty }, 'CRITICAL: Both SL and TP failed — closing position immediately');
-        try {
-          const closeSide: 'BUY' | 'SELL' = signal.direction === 'LONG' ? 'SELL' : 'BUY';
-          await autoTradingService.executeBinanceOrder(
-            wallet,
-            { symbol: signal.symbol, side: closeSide, type: 'MARKET', quantity: executedQty, reduceOnly: true },
-            'FUTURES',
-          );
-        } catch (closeError) {
-          logger.error({ error: serializeError(closeError), symbol: signal.symbol }, 'CRITICAL: Failed to emergency-close unprotected position');
+        if (await this.closeUnprotectedEntry(wallet, signal, executedQty)) {
+          unsavedQuantity = null;
+          await db.update(tradeExecutions)
+            .set({
+              status: 'cancelled',
+              entryPrice: orderResult.price,
+              quantity: String(executedQty),
+              entryOrderId: orderResult.orderId,
+              exitReason: EXIT_REASON.SL_CREATION_FAILED,
+              closedAt: new Date(),
+            })
+            .where(eq(tradeExecutions.id, executionId));
+          return;
         }
-        return;
+        this.alertUnprotectedPosition({ signal, executionId, quantity: executedQty, entryPrice: orderResult.price, reason: slRefusal });
       }
 
       if (slFailed) {
@@ -204,6 +235,15 @@ export class ExecutionEngine {
         .where(eq(tradeExecutions.id, executionId));
 
       positionOpened = true;
+      unsavedQuantity = null;
+      if (slFailed && !tpFailed) {
+        emitEntryProtectionFailures({
+          walletId: this.config.walletId,
+          positionId: executionId,
+          symbol: signal.symbol,
+          failures: [legFailure('STOP_LOSS', slRefusal)],
+        });
+      }
 
       logger.info({
         executionId,
@@ -220,10 +260,49 @@ export class ExecutionEngine {
       }, 'Scalping execution opened on Binance');
     } catch (error) {
       logger.error({ error: serializeError(error), signal: signal.id }, 'Failed to execute scalping signal');
+      if (unsavedQuantity !== null) reportUnsavedEntry(entry, unsavedQuantity, error);
     } finally {
       if (!positionOpened) this.activePositions.delete(signal.symbol);
       this.executingSymbols.delete(signal.symbol);
+      releaseEntry();
     }
+  }
+
+  private async closeUnprotectedEntry(wallet: Wallet, signal: ScalpingSignal, quantity: number): Promise<boolean> {
+    try {
+      const side: 'BUY' | 'SELL' = signal.direction === 'LONG' ? 'SELL' : 'BUY';
+      await autoTradingService.executeBinanceOrder(wallet, { symbol: signal.symbol, side, type: 'MARKET', quantity, reduceOnly: true }, 'FUTURES');
+      return true;
+    } catch (closeError) {
+      logger.error({ error: serializeError(closeError), symbol: signal.symbol }, 'CRITICAL: Failed to emergency-close unprotected position');
+      return false;
+    }
+  }
+
+  private alertUnprotectedPosition({ signal, executionId, quantity, entryPrice, reason }: {
+    signal: ScalpingSignal;
+    executionId: string;
+    quantity: number;
+    entryPrice: string;
+    reason: string;
+  }): void {
+    getWebSocketService()?.emitRiskAlert(this.config.walletId, {
+      type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
+      level: RISK_ALERT_LEVELS.CRITICAL,
+      symbol: signal.symbol,
+      message: `CRITICAL: Position ${signal.symbol} ${signal.direction} is UNPROTECTED. SL creation failed and compensation failed. MANUAL INTERVENTION REQUIRED!`,
+      positionId: executionId,
+      translation: { key: 'positionUnprotected', params: { symbol: signal.symbol, side: signal.direction, reason } },
+      data: {
+        reason: 'sl_creation_failed_compensation_failed',
+        side: signal.direction,
+        quantity: String(quantity),
+        entryPrice,
+        marketType: 'FUTURES',
+        executionId,
+      },
+      timestamp: Date.now(),
+    });
   }
 
   async closePosition(symbol: string, exitPrice: number, pnl: number): Promise<void> {
@@ -376,6 +455,7 @@ export class ExecutionEngine {
   }
 
   stop(): void {
+    this.isStopped = true;
     this.activePositions.clear();
     this.blockedSymbols.clear();
     this.trailingInFlight.clear();

@@ -116,7 +116,11 @@
     "confirm": "Confirm",
     "endTime": "End time",
     "options": "Opciones",
-    "clear": "Limpiar"
+    "clear": "Limpiar",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "beta": "Beta"
   },
   "app": {
     "title": "MarketMind",
@@ -536,7 +540,7 @@
       "extendResistance": "Extender Niveles de Resistencia",
       "extendResistanceHelper": "Extiende líneas de resistencia hacia la derecha",
       "skipMarketConfirm": "Enviar órdenes a mercado sin confirmación",
-      "skipMarketConfirmHelper": "La boleta envía órdenes a mercado con un clic. Las órdenes límite y stop siguen pidiendo confirmación."
+      "skipMarketConfirmHelper": "El panel Orden envía órdenes a mercado con un clic. Las órdenes límite y stop siguen pidiendo confirmación."
     },
     "tradingSimulator": {
       "title": "Configuración del Simulador de Trading",
@@ -760,137 +764,70 @@
           "title": "Filtro SuperTrend",
           "description": "Solo opera en la dirección del indicador SuperTrend (detección de tendencia basada en ATR)."
         },
-        "smartMoneyFilters": "Filtros Smart Money",
         "fvg": {
-          "title": "Filtro FVG",
-          "description": "Solo entra en trades cerca de Fair Value Gaps no rellenos (zonas de desequilibrio institucional usadas como soporte/resistencia)."
-        },
-        "opportunityCost": {
-          "title": "Gestión de Costo de Oportunidad",
-          "description": "Administrar trades que inmovilizan capital sin progreso.",
-          "enable": "Activar Gestión de Costo de Oportunidad",
-          "enableDescription": "Monitorear y actuar en trades que tardan demasiado.",
-          "maxHoldingPeriod": "Período Máximo de Retención",
-          "bars": "barras",
-          "staleThreshold": "Umbral de Estancamiento",
-          "actionWhenStale": "Acción Cuando Estancado",
-          "alertOnly": "Solo Alerta",
-          "alertOnlyDescription": "Enviar notificación, pero no modificar el trade",
-          "tightenStop": "Ajustar Stop",
-          "tightenStopDescription": "Mover stop loss progresivamente para proteger ganancias",
-          "autoClose": "Cerrar Automáticamente",
-          "autoCloseDescription": "Cerrar la posición automáticamente",
-          "timeBasedTightening": {
-            "title": "Ajuste Basado en Tiempo",
-            "description": "Ajustar stops progresivamente cuando trades están en ganancia",
-            "tightenAfterBars": "Ajustar Después de",
-            "tightenPercentPerBar": "% Por Barra"
-          },
-          "timeframeNote": "Conteo de barras basado en el intervalo de entrada del trade",
-          "barsEquivalent": "{{bars}} barras = ~{{hours}}h en intervalo {{interval}}"
-        },
-        "pyramiding": {
-          "title": "Pirámide de Posiciones",
-          "description": "Agregue a posiciones ganadoras estratégicamente.",
-          "enable": "Habilitar Pyramiding",
-          "enableDescription": "Permitir agregar a posiciones en ganancia.",
-          "mode": "Modo de Pyramiding",
-          "modeDisabled": "Deshabilitado",
-          "modeDisabledDesc": "Sin pirámide de posiciones.",
-          "modeStatic": "Estático",
-          "modeStaticDesc": "Umbral de ganancia fijo.",
-          "modeDynamic": "Dinámico",
-          "modeDynamicDesc": "Condiciones basadas en indicadores.",
-          "modeFibonacci": "Fibonacci",
-          "modeFibonacciDesc": "Niveles de extensión Fibo.",
-          "generalSettings": "Configuraciones Generales",
-          "maxEntries": "Máx. Entradas",
-          "scaleFactor": "Factor de Escala",
-          "scaleFactorDesc": "del tamaño anterior",
-          "dynamicIndicators": "Configuraciones de Indicadores Dinámicos",
-          "useAdx": "Filtro de Tendencia ADX",
-          "useAdxDesc": "Solo pyramid en tendencias fuertes (ADX sobre umbral).",
-          "adxThreshold": "Umbral Mínimo ADX",
-          "useAtr": "Ajuste de Distancia ATR",
-          "useAtrDesc": "Usar volatilidad para determinar distancia mínima para entradas.",
-          "useRsi": "Filtro de Momentum RSI",
-          "useRsiDesc": "Evitar pyramid cuando RSI esté en zonas neutras.",
-          "leverageAware": "Tamaño Consciente de Apalancamiento",
-          "leverageAwareDesc": "Reducir automáticamente tamaño pyramid con mayor apalancamiento.",
-          "fiboLevels": "Presets de Niveles Fibonacci",
-          "fiboLevelsDesc": "Seleccione qué niveles de extensión Fibo disparan nuevas entradas pyramid.",
-          "fiboGolden": "Solo Proporción Áurea (1.618)",
-          "fiboGoldenDesc": "Entrada única en la extensión proporción áurea.",
-          "fiboConservative": "Conservador (1.0, 1.618)",
-          "fiboConservativeDesc": "Dos entradas en niveles Fibonacci clave.",
-          "fiboModerate": "Moderado (1.272, 1.618, 2.0)",
-          "fiboModerateDesc": "Tres entradas en extensiones estándar.",
-          "fiboAll": "Todos los Niveles (1.0 - 2.618)",
-          "fiboAllDesc": "Máximo de entradas en todas extensiones Fibonacci."
+          "title": "Filtro FVG"
         }
       },
       "opportunityCost": {
-        "title": "Opportunity Cost Management",
-        "description": "Manage trades that tie up capital without progress.",
-        "enable": "Enable Opportunity Cost Management",
-        "enableDescription": "Monitor and act on trades taking too long.",
-        "maxHoldingPeriod": "Maximum Holding Period",
-        "bars": "bars",
-        "staleThreshold": "Stale Price Threshold",
-        "staleThresholdDescription": "Consider stale if price moves less than this.",
-        "actionWhenStale": "Action When Trade is Stale",
-        "alertOnly": "Alert Only",
-        "alertOnlyDescription": "Send notification but take no action.",
-        "tightenStop": "Tighten Stop",
-        "tightenStopDescription": "Progressively tighten stop loss.",
-        "autoClose": "Auto Close",
-        "autoCloseDescription": "Automatically close stale trades.",
+        "title": "Gestión de Costo de Oportunidad",
+        "description": "Administrar trades que inmovilizan capital sin progreso.",
+        "enable": "Activar Gestión de Costo de Oportunidad",
+        "enableDescription": "Monitorear y actuar en trades que tardan demasiado.",
+        "maxHoldingPeriod": "Período Máximo de Retención",
+        "bars": "barras",
+        "staleThreshold": "Umbral de Estancamiento",
+        "actionWhenStale": "Acción Cuando el Trade se Estanca",
+        "chooseAction": "Elige una acción",
+        "alertOnly": "Solo Alerta",
+        "tightenStop": "Ajustar Stop",
+        "autoClose": "Cerrar Automáticamente",
         "timeBasedTightening": {
-          "title": "Time-Based Stop Tightening",
-          "description": "Progressively tighten stops as trade ages (when in profit)."
+          "title": "Ajuste Basado en Tiempo",
+          "description": "Ajustar el stop progresivamente a medida que el trade envejece (cuando está en ganancia)."
         },
-        "tightenAfterBars": "Start Tightening After",
-        "tightenPercentPerBar": "Tighten % Per Bar"
+        "tightenAfterBars": "Ajustar Después de",
+        "tightenPercentPerBar": "% Por Barra"
       },
       "pyramiding": {
-        "title": "Position Pyramiding",
-        "description": "Add to winning positions strategically.",
-        "enable": "Enable Pyramiding",
-        "enableDescription": "Allow adding to positions when in profit.",
-        "mode": "Pyramiding Mode",
-        "modeDisabled": "Disabled",
-        "modeDisabledDesc": "No position pyramiding.",
-        "modeStatic": "Static",
-        "modeStaticDesc": "Fixed profit threshold.",
-        "modeDynamic": "Dynamic",
-        "modeDynamicDesc": "Indicator-based conditions.",
+        "title": "Pirámide de Posiciones",
+        "description": "Agregue a posiciones ganadoras estratégicamente.",
+        "enable": "Habilitar Pyramiding",
+        "enableDescription": "Permitir agregar a posiciones en ganancia.",
+        "mode": "Modo de Pyramiding",
+        "modeDisabled": "Deshabilitado",
+        "modeDisabledDesc": "Sin pirámide de posiciones.",
+        "modeStatic": "Estático",
+        "modeStaticDesc": "Umbral de ganancia fijo.",
+        "modeDynamic": "Dinámico",
+        "modeDynamicDesc": "Condiciones basadas en indicadores.",
         "modeFibonacci": "Fibonacci",
-        "modeFibonacciDesc": "Fibo extension levels.",
-        "generalSettings": "General Settings",
-        "maxEntries": "Max Entries",
-        "scaleFactor": "Scale Factor",
-        "scaleFactorDesc": "of previous size",
-        "dynamicIndicators": "Dynamic Indicator Settings",
-        "useAdx": "ADX Trend Filter",
-        "useAdxDesc": "Only pyramid in strong trends (ADX above threshold).",
-        "adxThreshold": "Min ADX Threshold",
-        "useAtr": "ATR Distance Adjustment",
-        "useAtrDesc": "Use volatility to determine min distance for entries.",
-        "useRsi": "RSI Momentum Filter",
-        "useRsiDesc": "Avoid pyramiding when RSI is in neutral zones.",
-        "leverageAware": "Leverage-Aware Sizing",
-        "leverageAwareDesc": "Automatically reduce pyramid size with higher leverage.",
-        "fiboLevels": "Fibonacci Level Presets",
-        "fiboLevelsDesc": "Select which Fibo extension levels trigger new pyramid entries.",
-        "fiboGolden": "Golden Ratio Only (1.618)",
-        "fiboGoldenDesc": "Single entry at the golden ratio extension.",
-        "fiboConservative": "Conservative (1.0, 1.618)",
-        "fiboConservativeDesc": "Two entries at key Fibonacci levels.",
-        "fiboModerate": "Moderate (1.272, 1.618, 2.0)",
-        "fiboModerateDesc": "Three entries at standard extensions.",
-        "fiboAll": "All Levels (1.0 - 2.618)",
-        "fiboAllDesc": "Maximum entries at all Fibonacci extensions.",
-        "modeLabel": "Mode"
+        "modeFibonacciDesc": "Niveles de extensión Fibo.",
+        "generalSettings": "Configuraciones Generales",
+        "maxEntries": "Máx. Entradas",
+        "scaleFactor": "Factor de Escala",
+        "scaleFactorDesc": "del tamaño anterior",
+        "dynamicIndicators": "Configuraciones de Indicadores Dinámicos",
+        "useAdx": "Filtro de Tendencia ADX",
+        "useAdxDesc": "Solo pyramid en tendencias fuertes (ADX sobre umbral).",
+        "adxThreshold": "Umbral Mínimo ADX",
+        "useAtr": "Ajuste de Distancia ATR",
+        "useAtrDesc": "Usar volatilidad para determinar distancia mínima para entradas.",
+        "useRsi": "Filtro de Momentum RSI",
+        "useRsiDesc": "Evitar pyramid cuando RSI esté en zonas neutras.",
+        "leverageAware": "Tamaño Consciente de Apalancamiento",
+        "leverageAwareDesc": "Reducir automáticamente tamaño pyramid con mayor apalancamiento.",
+        "fiboLevels": "Presets de Niveles Fibonacci",
+        "fiboLevelsDesc": "Seleccione qué niveles de extensión Fibo disparan nuevas entradas pyramid.",
+        "fiboDefault": "Predeterminado (1.0, 1.272, 1.618)",
+        "fiboGolden": "Solo Proporción Áurea (1.618)",
+        "fiboGoldenDesc": "Entrada única en la extensión proporción áurea.",
+        "fiboConservative": "Conservador (1.0, 1.618)",
+        "fiboConservativeDesc": "Dos entradas en niveles Fibonacci clave.",
+        "fiboModerate": "Moderado (1.272, 1.618, 2.0)",
+        "fiboModerateDesc": "Tres entradas en extensiones estándar.",
+        "fiboAll": "Todos los Niveles (1.0 - 2.618)",
+        "fiboAllDesc": "Máximo de entradas en todas extensiones Fibonacci.",
+        "modeLabel": "Modo"
       }
     },
     "indicators": {
@@ -1213,7 +1150,8 @@
       "fontSize": "Tamaño de Fuente",
       "bold": "Negrita",
       "underline": "Subrayado",
-      "delete": "Eliminar"
+      "delete": "Eliminar",
+      "properties": "Propiedades"
     },
     "navigation": {
       "resetView": "Volver a la vista inicial",
@@ -1256,6 +1194,17 @@
     "type": {
       "candle": "Candle",
       "line": "Line"
+    },
+    "toolsMenu": {
+      "title": "Herramientas",
+      "configure": "Abrir herramientas de análisis"
+    },
+    "drawingProperties": {
+      "notImplemented": "Este dibujo aún no tiene propiedades avanzadas.",
+      "horizontalLine": {
+        "title": "Línea Horizontal",
+        "price": "Precio"
+      }
     }
   },
   "onboarding": {
@@ -1334,6 +1283,9 @@
       "totalPnL": "P&L Total",
       "viewPerformance": "Ver Rendimiento",
       "backfillHistory": "Recargar historial",
+      "runFullAudit": "Ejecutar auditoría completa de Binance",
+      "auditDone": "Auditoría completada: {{inserted}} eventos de ingresos nuevos, {{fixed}} registros corregidos",
+      "auditFailed": "Error en la auditoría",
       "delete": "Eliminar Cartera",
       "performanceTitle": "Rendimiento - {{name}}",
       "currentBalance": "Saldo Actual",
@@ -1366,13 +1318,20 @@
       "emptyReal": "No wallets yet. Create a paper trading wallet to test auto-trading.",
       "realMode": "Paper Trading Mode - Create a wallet to test auto-trading without real funds.",
       "selectWallet": "Select a wallet first",
-      "syncBalance": "Sync balance from Binance",
+      "syncBalance": "Sincronizar saldo con Binance",
+      "options": "Opciones de la cartera",
       "marketType": "Mercado",
       "marketFutures": "Futuros",
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key y Secret son obligatorios",
       "realCreationUnavailable": "Creación de cartera real no disponible",
-      "createFailed": "Error al crear la cartera"
+      "createFailed": "Error al crear la cartera",
+      "deleteRefusedTitle": "Cartera no eliminada",
+      "deleteRefusedDescription": "Tiene posiciones abiertas u órdenes pendientes. Cierre las posiciones y cancele las órdenes primero.",
+      "deleteFailed": "Error al eliminar la cartera",
+      "syncFailed": "Error al sincronizar el saldo",
+      "syncTransfersFailed": "Error al sincronizar las transferencias",
+      "backfillFailed": "Error al recargar el historial"
     },
     "ticket": {
       "title": "Orden",
@@ -1517,7 +1476,11 @@
       "dialogTitle": "Todas las Órdenes",
       "page": "Página {{page}} de {{total}}",
       "search": "Buscar por símbolo...",
-      "noResults": "No se encontraron órdenes para su búsqueda."
+      "noResults": "No se encontraron órdenes para su búsqueda.",
+      "grossPnl": "P&G Bruto",
+      "entryFee": "Comisión de Entrada",
+      "exitFee": "Comisión de Salida",
+      "funding": "Funding"
     },
     "notifications": {
       "orderFilled": {
@@ -1574,17 +1537,37 @@
       "short": "VENTA",
       "failed": "Error al crear orden",
       "cancelFailed": "Error al cancelar orden",
+      "entryAlreadyTriggered": "Esta entrada ya se activó y ya no se puede cancelar.",
       "cancelSuccess": "Orden cancelada",
       "closeFailed": "Error al cerrar orden",
       "slTpUpdateFailed": "Error al actualizar SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop Loss no modificado",
+        "message": "El exchange rechazó el Stop Loss. El Take Profit se modificó. Motivo: {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take Profit no modificado",
+        "message": "El exchange rechazó el Take Profit. El Stop Loss se modificó. Motivo: {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop Loss y Take Profit no modificados",
+        "message": "El exchange rechazó los dos. Stop Loss: {{stopLossReason}}. Take Profit: {{takeProfitReason}}"
+      },
       "slTpCreateFailed": "Error al crear SL/TP",
       "entryUpdateFailed": "Error al mover orden pendiente",
+      "orderWithoutTradeNotMoved": "Esta orden no tiene una operación en la app, así que no se puede mover aquí. No se cambió nada. Cancélala y créala de nuevo al nuevo precio.",
       "protectionFailed": "Orden de protección no enviada"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "¿Eliminar {{name}}?",
+        "description": "Borra su historial en la app. No se cierra ni se cancela nada en el exchange.",
+        "exchangeKeyRefused": "Binance rechazó la clave de API de esta cartera. Esto también ocurre cuando su IP cambió o cuando a la clave le falta un permiso. Si la elimina, las posiciones y órdenes abiertas siguen en Binance, sin el seguimiento de la aplicación. Tendrá que cerrarlas allí."
+      },
       "chartClose": {
         "title": "¿Cerrar posición?",
         "description": "{{side}} abierta en {{entry}} · precio actual {{current}}",
+        "allEntries": "Esto cierra las {{count}} entradas abiertas en {{symbol}}. En el exchange son una sola posición.",
         "submit": "Cerrar posición"
       },
       "chartRemoveSlTp": {
@@ -1593,6 +1576,21 @@
         "submit": "Eliminar {{type}}",
         "typeStopLoss": "Stop Loss",
         "typeTakeProfit": "Take Profit"
+      },
+      "chartDisableTrailingStop": {
+        "title": "¿Desactivar Trailing Stop para {{symbol}}?",
+        "section": {
+          "scope": {
+            "description": "Desactiva el Trailing Stop de este símbolo en esta cartera, para esta posición y las siguientes."
+          },
+          "exchange": {
+            "description": "No se envía ni se cancela nada en el exchange. El Stop Loss y el Take Profit actuales quedan como están."
+          },
+          "reenable": {
+            "description": "Puede volver a activarlo en Trailing Stop, en el panel Orden."
+          }
+        },
+        "submit": "Desactivar Trailing Stop"
       }
     },
     "active": "ACTIVO",
@@ -1673,7 +1671,8 @@
       "auto": "Auto",
       "semiAssisted": "Semi-Asistido",
       "autoDescription": "Los trades se ejecutan automáticamente cuando se detectan setups.",
-      "semiAssistedDescription": "Los setups se muestran como sugerencias para revisión y aprobación manual."
+      "semiAssistedDescription": "Los setups se muestran como sugerencias para revisión y aprobación manual.",
+      "label": "Modo"
     },
     "suggestions": {
       "title": "Sugerencias",
@@ -1687,7 +1686,8 @@
     "loadingWallets": "Loading wallets, please wait...",
     "spot": {
       "shortNotAllowed": "Las carteras spot no pueden abrir posiciones cortas.",
-      "nothingToSell": "Nada que vender: esta cartera no tiene este activo."
+      "nothingToSell": "Nada que vender: esta cartera no tiene este activo.",
+      "liveOrdersOff": "Las órdenes en carteras spot reales están desactivadas en esta versión. Usa el exchange para comprar o vender."
     }
   },
   "about": {
@@ -1942,7 +1942,24 @@
       "button": "Parada de Emergencia",
       "confirmTitle": "Confirmar Parada de Emergencia",
       "confirmDescription": "Esto detendrá todos los watchers, cancelará todas las órdenes abiertas y cerrará todas las posiciones abiertas a precio de mercado. Esta acción no se puede deshacer.",
-      "confirm": "Sí, Detener Todo"
+      "confirmDescriptionSpot": "Esto detendrá todos los watchers. Las órdenes abiertas no se cancelarán. Las posiciones spot deben cerrarse manualmente en el exchange. Esta acción no se puede deshacer.",
+      "confirmDescriptionPaper": "Esto detendrá todos los watchers y cerrará todas las posiciones abiertas en la app, sin registrar ganancia ni pérdida. Las órdenes abiertas no se cancelarán. Esta acción no se puede deshacer.",
+      "confirm": "Sí, Detener Todo",
+      "unfinishedTitle": "La parada de emergencia no terminó",
+      "didNotRunToTheEnd": "La parada de emergencia no llegó hasta el final. Puede haber posiciones y órdenes abiertas. Compruébalo en el exchange. Motivo: {{reason}}",
+      "problems": {
+        "automationNotStopped": "No se pudo desactivar el auto-trading por completo, así que puede abrir nuevas posiciones: {{reason}}",
+        "positionNotClosed": "{{symbol}} no se cerró: {{reason}}",
+        "positionPartlyClosed": "Solo se cerró {{executed}} de {{quantity}} {{symbol}}. El resto sigue abierto en el exchange.",
+        "closeNotConfirmed": "No se pudo confirmar el cierre de {{symbol}}. Compruébalo en el exchange.",
+        "orderNotCancelled": "{{symbol}}: no se pudo cancelar una orden abierta: {{reason}}",
+        "ordersNotReadable": "No se pudieron leer las órdenes abiertas, así que algunas pueden seguir en el exchange: {{reason}}",
+        "positionsNotReadable": "No se pudieron leer las posiciones al final, así que una puede seguir abierta en el exchange: {{reason}}",
+        "exitPriceNotFound": "{{symbol}}: la posición ya no está en el exchange, pero no se encontró su precio de salida. La operación sigue abierta en la app hasta la próxima sincronización.",
+        "entryStillInProgress": "{{symbol}}: una entrada automática seguía en curso cuando terminó la parada, así que todavía puede abrir una posición. Comprueba este símbolo en el exchange.",
+        "entryOutcomeUnknown": "{{symbol}}: se canceló una entrada, pero la app no pudo confirmar si una parte se ejecutó. Comprueba este símbolo en el exchange.",
+        "spotPositionsNotClosed": "Las posiciones spot deben cerrarse manualmente en el exchange"
+      }
     },
     "dynamicSelection": {
       "title": "Selección Dinámica de Símbolos",
@@ -2051,16 +2068,6 @@
       "maxRiskPerStop": {
         "title": "Riesgo Máximo por Stop",
         "description": "Filtra operaciones donde el stop loss potencial supera este % del portafolio"
-      },
-      "marginTopUp": {
-        "title": "Refuerzo de Margen",
-        "description": "Agregar margen automáticamente para evitar liquidación",
-        "threshold": "Umbral de Activación",
-        "thresholdDescription": "Ratio de margen en el cual se activa el refuerzo",
-        "amount": "Monto del Refuerzo",
-        "amountDescription": "Porcentaje del margen de la posición a agregar por refuerzo",
-        "maxCount": "Máx. Refuerzos por Posición",
-        "maxCountDescription": "Número máximo de refuerzos de margen permitidos por posición"
       },
       "autoCancelOrphans": {
         "title": "Cancelar Órdenes Huérfanas Automáticamente",
@@ -2692,8 +2699,6 @@
     "title": "Trailing Stop",
     "useIndividualConfig": "Config individual",
     "useIndividualConfigDescription": "Sobrescribir ajustes globales de trailing stop para este símbolo",
-    "useGlobalConfig": "Config global",
-    "useGlobalConfigDescription": "Usando ajustes de trailing stop de la cartera",
     "activateTrailingLong": "Activar Trailing LONG",
     "activateTrailingShort": "Activar Trailing SHORT",
     "trailingStopEnabled": "Trailing Stop activado para {{symbol}}",
@@ -3093,5 +3098,248 @@
   "aiTrading": {
     "confidence": "Confidence",
     "urgency": "Urgency"
+  },
+  "notices": {
+    "entryNotSaved": {
+      "title": "Entrada automática no registrada",
+      "message": "{{symbol}}: una entrada automática de {{quantity}} se ejecutó en el exchange, pero la app no pudo registrarla. Revisa la posición y su stop en el exchange. Por ahora, la app no envía más entradas automáticas en {{symbol}}."
+    },
+    "leftoverClosed": {
+      "title": "Resto de la posición cerrado",
+      "message": "{{symbol}}: el resto de {{quantity}} que quedó tras el cierre se cerró a mercado."
+    },
+    "leftoverNotClosed": {
+      "title": "Resto de la posición sin cerrar",
+      "message": "{{symbol}}: {{quantity}} sigue abierto en el exchange. Motivo: {{reason}}"
+    },
+    "oldStopStillOpen": {
+      "title": "Stop anterior aún en el exchange",
+      "message": "{{symbol}}: la orden {{orderId}} del stop anterior, en {{price}}, no se canceló. La app lo intentará de nuevo."
+    },
+    "oldTargetStillOpen": {
+      "title": "Objetivo anterior aún en el exchange",
+      "message": "{{symbol}}: la orden {{orderId}} del objetivo anterior, en {{price}}, no se canceló. La app lo intentará de nuevo."
+    },
+    "stopLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero la orden de stop loss en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "targetLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero la orden de take profit en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderLeftAfterClose": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero una orden en {{price}} (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Orden restante tras el cierre",
+      "message": "{{symbol}}: la posición se cerró, pero una orden (id {{orderId}}) no se pudo cancelar. La app seguirá intentándolo durante unos minutos. No abras otra posición en {{symbol}} antes de que la orden salga."
+    },
+    "orderNotCancelled": {
+      "title": "Orden no cancelada",
+      "message": "{{symbol}}: la orden {{orderId}}, en {{price}}, sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Orden no cancelada",
+      "message": "{{symbol}}: la orden {{orderId}} sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
+    "oldStopNotCancelled": {
+      "title": "Stop anterior no cancelado",
+      "message": "{{symbol}}: la orden {{orderId}} del stop anterior, en {{price}}, sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
+    "oldTargetNotCancelled": {
+      "title": "Objetivo anterior no cancelado",
+      "message": "{{symbol}}: la orden {{orderId}} del objetivo anterior, en {{price}}, sigue en el exchange después del último intento. Cancela la orden en el exchange. Motivo: {{reason}}"
+    },
+    "stopNotMoved": {
+      "title": "Stop Loss no movido",
+      "message": "{{symbol}}: el Stop Loss no se movió a {{to}} y sigue en {{from}}. Motivo: {{reason}}"
+    },
+    "stopNotResized": {
+      "title": "Stop Loss no ajustado",
+      "message": "{{symbol}}: el Stop Loss aún cubre {{covered}} de la posición de {{quantity}}. La app lo intentará de nuevo. Motivo: {{reason}}"
+    },
+    "targetNotResized": {
+      "title": "Take Profit no ajustado",
+      "message": "{{symbol}}: el Take Profit aún cubre {{covered}} de la posición de {{quantity}}. La app lo intentará de nuevo. Motivo: {{reason}}"
+    },
+    "stopResizeFailed": {
+      "title": "Stop Loss no ajustado",
+      "message": "{{symbol}}: el Stop Loss no se pudo ajustar a la posición de {{quantity}}. La app lo intentará de nuevo. Motivo: {{reason}}"
+    },
+    "targetResizeFailed": {
+      "title": "Take Profit no ajustado",
+      "message": "{{symbol}}: el Take Profit no se pudo ajustar a la posición de {{quantity}}. La app lo intentará de nuevo. Motivo: {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop Loss sigue sin ajustar",
+      "message": "{{symbol}}: el Stop Loss no se pudo ajustar a la posición de {{quantity}}, y la app dejó de intentarlo. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take Profit sigue sin ajustar",
+      "message": "{{symbol}}: el Take Profit no se pudo ajustar a la posición de {{quantity}}, y la app dejó de intentarlo. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "resizeNotRun": {
+      "title": "Protección no ajustada",
+      "message": "{{symbol}}: la posición cambió de tamaño, pero la aplicación no pudo ajustar sus órdenes de protección y dejó de intentarlo. Revíselas en Binance."
+    },
+    "trailingStopNotMoved": {
+      "title": "Trailing stop no movido",
+      "message": "{{symbol}}: el trailing stop no pudo mover el Stop Loss. Sigue en {{price}} en el exchange, y la app seguirá intentándolo. Motivo: {{reason}}"
+    },
+    "trailingStopWithoutStop": {
+      "title": "Trailing stop sin stop que mover",
+      "message": "{{symbol}}: el trailing está activado, pero esta posición no tiene stop loss en el exchange. Define un stop loss y el trailing lo moverá."
+    },
+    "positionAlreadyClosed": {
+      "title": "La posición ya estaba cerrada",
+      "message": "{{symbol}}: esta posición ya no estaba abierta en el exchange. La app cerró la operación con el precio de salida, las comisiones y el resultado del exchange."
+    },
+    "stopNoLongerOnExchange": {
+      "title": "Stop Loss ya no está en el exchange",
+      "message": "{{symbol}}: el Stop Loss en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
+    },
+    "targetNoLongerOnExchange": {
+      "title": "Take Profit ya no está en el exchange",
+      "message": "{{symbol}}: el Take Profit en {{price}} ya no está en el exchange. Si no lo quitaste tú, defínelo de nuevo."
+    },
+    "targetNotPlaced": {
+      "title": "Take Profit no colocado",
+      "message": "{{symbol}} {{side}}: el Stop Loss está colocado, pero el Take Profit fue rechazado. Motivo: {{reason}}"
+    },
+    "positionUnprotected": {
+      "title": "Posición sin Stop Loss",
+      "message": "{{symbol}} {{side}}: el Stop Loss fue rechazado y la app no pudo cerrar la posición. Sigue abierta sin Stop Loss. Define uno o cierra la posición. Motivo: {{reason}}"
+    },
+    "entryClosedWithoutStop": {
+      "title": "Posición cerrada por la app",
+      "message": "{{symbol}} {{side}}: el Stop Loss fue rechazado, así que la app cerró la posición a {{exitPrice}}. Motivo: {{reason}}"
+    },
+    "entryClosedWithoutStopNoPrice": {
+      "title": "Posición cerrada por la app",
+      "message": "{{symbol}} {{side}}: el Stop Loss fue rechazado, así que la app cerró la posición. Motivo: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop Loss rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take Profit rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Take Profit. La posición ya no lo tiene. Defínelo de nuevo. Motivo: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop Loss rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Stop Loss. La posición ya no lo tiene. Defínelo de nuevo."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take Profit rechazado",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de Take Profit. La posición ya no lo tiene. Defínelo de nuevo."
+    },
+    "conditionalOrderRejected": {
+      "title": "Orden condicional rechazada",
+      "message": "{{symbol}}: el exchange rechazó la orden condicional {{orderId}}. Motivo: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Orden de entrada rechazada",
+      "message": "{{symbol}} {{side}}: el exchange rechazó la orden de entrada. No abrió ninguna posición."
+    },
+    "entryExpired": {
+      "title": "Orden de entrada vencida",
+      "message": "{{symbol}} {{side}}: la orden de entrada venció antes de ejecutarse."
+    }
+  },
+  "panels": {
+    "groups": {
+      "charts": "Gráficos",
+      "trading": "Trading",
+      "market": "Mercado",
+      "autoTrading": "Auto-Trading",
+      "orderFlow": "Flujo de Órdenes"
+    },
+    "addPanel": "Añadir panel",
+    "alreadyOnGrid": "Ya está en la cuadrícula",
+    "editLayout": "Editar diseño",
+    "deletePanel": "Eliminar panel",
+    "organize": "Organizar cuadrícula",
+    "organizeCompact": "Compacto",
+    "organizeColumns": "Por columnas",
+    "organizeRows": "Por filas",
+    "organizeConfirmTitle": "¿Reorganizar la cuadrícula?",
+    "organizeConfirmDescription": "Todos los paneles del diseño activo se reorganizarán con el patrón \"{{algo}}\". Se perderán sus posiciones actuales.",
+    "organizeConfirm": "Reorganizar",
+    "chart": {
+      "title": "Gráfico"
+    },
+    "ticket": {
+      "title": "Orden"
+    },
+    "confluence": {
+      "title": "Confluencia"
+    },
+    "orders": {
+      "title": "Órdenes"
+    },
+    "portfolio": {
+      "title": "Exposición"
+    },
+    "positions": {
+      "title": "Posiciones"
+    },
+    "marketFearGreed": {
+      "title": "Miedo y Codicia"
+    },
+    "marketBtcDominance": {
+      "title": "Dominancia BTC"
+    },
+    "marketMvrv": {
+      "title": "Ratio MVRV"
+    },
+    "marketProductionCost": {
+      "title": "Costo de Producción BTC"
+    },
+    "marketOpenInterest": {
+      "title": "Open Interest"
+    },
+    "marketLongShort": {
+      "title": "Ratio Long/Short"
+    },
+    "watchers": {
+      "title": "Auto-Trading"
+    },
+    "autoTradingSetup": {
+      "title": "Auto-Scalping"
+    },
+    "autoTradingActivity": {
+      "title": "Logs"
+    },
+    "orderFlowMetrics": {
+      "title": "Métricas de Flujo de Órdenes"
+    },
+    "marketAltcoinSeason": {
+      "title": "Altcoin Season"
+    },
+    "marketAdx": {
+      "title": "Fuerza de Tendencia ADX"
+    },
+    "marketOrderBook": {
+      "title": "Presión del Order Book"
+    },
+    "marketFundingRates": {
+      "title": "Tasas de Funding"
+    },
+    "orderBook": {
+      "title": "Order Book"
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Conexión con Binance restablecida",
+      "message": "La conexión con Binance se cayó durante {{seconds}} segundos. Los datos se han actualizado."
+    },
+    "sessionRenewed": {
+      "title": "Sesión de Binance renovada",
+      "message": "La sesión de Binance expiró y se renovó. Los datos se han actualizado."
+    }
   }
 }

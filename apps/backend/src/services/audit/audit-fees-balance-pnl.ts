@@ -3,6 +3,7 @@ import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { binanceApiCache } from '../binance-api-cache';
 import { getAllTradeFeesForPosition } from '../binance-futures-client';
+import { isStoredWithoutConversion, quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset, type FeeAsPaid } from '../commission-in-quote-asset';
 import { recomputeExecutionAccumulatedFunding } from '../income-events/matcher';
 import { logger } from '../logger';
 import type { AuditContext } from './audit-types';
@@ -14,6 +15,11 @@ import {
   FEES_RATE_LIMIT_MS,
   sleep,
 } from './audit-types';
+
+const correctedFee = ({ storedFee, realFee, feeAsPaid }: { storedFee: number; realFee: number; feeAsPaid?: FeeAsPaid }): number => {
+  const wasPaidInBnb = feeAsPaid !== undefined && feeAsPaid.inBnb > 0;
+  return wasPaidInBnb && !isStoredWithoutConversion(storedFee, feeAsPaid) ? storedFee : realFee;
+};
 
 export async function auditFees(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, client, feesCap, feesDays, feesRateMs } = ctx;
@@ -43,7 +49,7 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     // execution after it closed (or, for executions created before the
     // accumulation fix landed, that were linked but never summed into
     // the execution row). Cheap DB-only operation, no Binance call.
-    await recomputeExecutionAccumulatedFunding(exec.id);
+    if (!dryRun) await recomputeExecutionAccumulatedFunding(exec.id);
 
     await sleep(rateMs);
 
@@ -55,12 +61,14 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
       exec.closedAt.getTime()
     );
 
-    if (!realFees) continue;
+    if (!realFees || realFees.isEntryFeePartial || realFees.isExitFeePartial) continue;
 
-    const dbEntryFee = parseFloat(exec.entryFee ?? '0');
+    const dbEntryFee = storedEntryFeeInQuoteAsset(exec);
     const dbExitFee = parseFloat(exec.exitFee ?? '0');
-    const entryFeeDelta = Math.abs(realFees.entryFee - dbEntryFee);
-    const exitFeeDelta = Math.abs(realFees.exitFee - dbExitFee);
+    const newEntryFee = correctedFee({ storedFee: dbEntryFee, realFee: realFees.entryFee, feeAsPaid: realFees.entryFeeAsPaid });
+    const newExitFee = correctedFee({ storedFee: dbExitFee, realFee: realFees.exitFee, feeAsPaid: realFees.exitFeeAsPaid });
+    const entryFeeDelta = Math.abs(newEntryFee - dbEntryFee);
+    const exitFeeDelta = Math.abs(newExitFee - dbExitFee);
 
     // Re-read execution after the funding recomputation so the audit
     // sees up-to-date `accumulatedFunding` even when fees match.
@@ -78,23 +86,6 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
       fundingDelta <= FEES_DELTA_THRESHOLD
     ) continue;
 
-    logger.info(
-      {
-        walletId: wallet.id,
-        executionId: exec.id,
-        symbol: exec.symbol,
-        dbEntryFee,
-        dbExitFee,
-        realEntryFee: realFees.entryFee,
-        realExitFee: realFees.exitFee,
-        dbFunding: parseFloat(exec.accumulatedFunding ?? '0'),
-        recomputedFunding: accumulatedFunding,
-      },
-      '[startup-audit] Fee or funding discrepancy detected — correcting'
-    );
-
-    const newEntryFee = realFees.entryFee;
-    const newExitFee = realFees.exitFee;
     const newTotalFees = newEntryFee + newExitFee;
     const entryPrice = parseFloat(exec.entryPrice);
     const exitPrice = parseFloat(exec.exitPrice ?? '0');
@@ -125,14 +116,36 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     const newPnlPercent = exitPrice > 0 && marginValue > 0
       ? (newPnl / marginValue) * 100
       : 0;
-    const oldPnl = parseFloat(exec.pnl ?? '0');
-    const pnlDelta = newPnl - oldPnl;
+    logger.info(
+      {
+        walletId: wallet.id,
+        executionId: exec.id,
+        symbol: exec.symbol,
+        dryRun,
+        stored: {
+          entryFee: exec.entryFee,
+          exitFee: exec.exitFee,
+          commissionAsset: exec.commissionAsset,
+          accumulatedFunding: exec.accumulatedFunding,
+          pnl: exec.pnl,
+        },
+        corrected: {
+          entryFee: newEntryFee,
+          exitFee: newExitFee,
+          commissionAsset: quoteAssetOfFuturesSymbol(exec.symbol),
+          accumulatedFunding,
+          pnl: newPnl,
+        },
+      },
+      '[startup-audit] Fee or funding discrepancy detected — correcting'
+    );
 
     if (!dryRun) {
       await db
         .update(tradeExecutions)
         .set({
           entryFee: newEntryFee.toString(),
+          commissionAsset: quoteAssetOfFuturesSymbol(exec.symbol),
           exitFee: newExitFee.toString(),
           fees: newTotalFees.toString(),
           pnl: newPnl.toString(),
@@ -140,16 +153,6 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
           updatedAt: new Date(),
         })
         .where(eq(tradeExecutions.id, exec.id));
-
-      if (Math.abs(pnlDelta) > FEES_DELTA_THRESHOLD) {
-        const currentBalance = parseFloat(wallet.currentBalance ?? '0');
-        const newBalance = currentBalance + pnlDelta;
-        await db
-          .update(wallets)
-          .set({ currentBalance: newBalance.toString(), updatedAt: new Date() })
-          .where(eq(wallets.id, wallet.id));
-        wallet.currentBalance = newBalance.toString();
-      }
     }
 
     summary.fixed++;

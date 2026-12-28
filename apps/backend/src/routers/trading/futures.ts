@@ -4,6 +4,7 @@ import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
+import { assertFuturesWallet } from '../../utils/trading-validation';
 import { internalServerError } from '../../utils/trpc-errors';
 
 export const futuresConfigRouter = router({
@@ -17,6 +18,7 @@ export const futuresConfigRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       try {
         await autoTradingService.setFuturesLeverage(wallet, input.symbol, input.leverage);
@@ -39,6 +41,7 @@ export const futuresConfigRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       try {
         await autoTradingService.setFuturesMarginType(wallet, input.symbol, input.marginType);
@@ -60,6 +63,7 @@ export const futuresConfigRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       try {
         await autoTradingService.setFuturesPositionMode(wallet, input.dualSidePosition);
