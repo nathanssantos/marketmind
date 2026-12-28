@@ -15,6 +15,8 @@ export const runEntryPlacement = async (executionId: string, place: () => Promis
   }
 };
 
+export const isEntryPlacementRunning = (executionId: string): boolean => placementsRunning.has(executionId);
+
 const waitAtMostTheLimit = async (executionId: string, ended: Promise<void>): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waitedEnough = new Promise<void>((resolve) => {
