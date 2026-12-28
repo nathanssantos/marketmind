@@ -22,6 +22,7 @@ import { createAuthenticatedUser, createTestSession, createTestUser, createTestW
 const FIRST_PAUSE_MS = 20;
 const LONGEST_PAUSE_MS = 160;
 const NOT_AUTHENTICATED = 'Not authenticated';
+const NEW_PASSWORD = 'Another456!@#';
 const DATABASE_DOWN = new Error('connect ECONNREFUSED');
 
 const expiries = vi.hoisted((): Array<{ deadline: Date; reach: () => void; cancel: () => void }> => []);
@@ -45,6 +46,7 @@ interface AppWindow {
 
 interface Account {
   user: User;
+  password: string;
   session: typeof sessions.$inferSelect;
   walletId: string;
 }
@@ -70,9 +72,9 @@ describe('the session behind a socket', () => {
   });
 
   const newAccount = async (): Promise<Account> => {
-    const { user, session } = await createAuthenticatedUser();
+    const { user, password, session } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id });
-    return { user, session, walletId: wallet.id };
+    return { user, password, session, walletId: wallet.id };
   };
 
   beforeEach(async () => {
@@ -282,6 +284,33 @@ describe('the session behind a socket', () => {
 
       await until(() => !other.socket.connected);
       expect([current.socket.connected, foreign.socket.connected]).toEqual([true, true]);
+    });
+
+    const signedInSessions = (): string[] => [...service.getIO().sockets.sockets.values()].map((socket) => String(socket.data.session?.id)).sort();
+    const sessionsOf = async ({ user }: Account): Promise<string[]> =>
+      (await getTestDatabase().select().from(sessions).where(eq(sessions.userId, user.id))).map(({ id }) => id);
+
+    it('keeps only the window that changed the password, and the windows of other users', async () => {
+      const { current, other, foreign, caller } = await threeWindows();
+
+      await caller.auth.changePassword({ currentPassword: owner.password, newPassword: NEW_PASSWORD });
+
+      expect(signedInSessions()).toEqual([owner.session.id, stranger.session.id].sort());
+      await until(() => !other.socket.connected);
+      expect([current.socket.connected, foreign.socket.connected]).toEqual([true, true]);
+      expect(await sessionsOf(owner)).toEqual([owner.session.id]);
+    });
+
+    it('closes every window of the user whose password was reset, and only those', async () => {
+      const { current, other, foreign, caller } = await threeWindows();
+      const token = await auth.createPasswordResetToken(owner.user.id);
+
+      await caller.auth.resetPassword({ token, password: NEW_PASSWORD });
+
+      expect(signedInSessions()).toEqual([stranger.session.id]);
+      await until(() => !current.socket.connected && !other.socket.connected);
+      expect(foreign.socket.connected).toBe(true);
+      expect(await sessionsOf(owner)).toEqual([]);
     });
 
     it('closes the window at the end of the session', async () => {
