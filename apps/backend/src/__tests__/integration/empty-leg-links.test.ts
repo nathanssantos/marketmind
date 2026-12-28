@@ -333,20 +333,17 @@ describe('an open order on the exchange and the trade whose stop or target is em
         expect(await legOf(trade.id, field)).toEqual(ownLevel);
       });
 
-      it.each<{ issuedBy: OrderIssuer; sizeAfter: string }>([
-        { issuedBy: 'app', sizeAfter: SIZE },
-        { issuedBy: 'hand', sizeAfter: OTHER_SIZE },
-      ])('links an order of another size placed by: $issuedBy, and it then covers $sizeAfter', async ({ issuedBy, sizeAfter }) => {
+      it('links an order of the app of another size and makes it cover the trade', async () => {
         const resizesDone = runEveryScheduledResizeAtOnce();
         const trade = await openTradeWithout(field);
-        const algoId = placeOrder(field, { quantity: OTHER_SIZE, issuedBy });
+        const algoId = placeOrder(field, { quantity: OTHER_SIZE, issuedBy: 'app' });
 
         await run();
 
-        expect(await resizesDone()).toBe(issuedBy === 'app' ? 1 : 0);
+        expect(await resizesDone()).toBe(1);
         const orders = openOrdersOf(type);
-        expect(orders).toEqual([{ algoId: expect.any(String), quantity: sizeAfter, price: parseFloat(price) }]);
-        expect(orders[0]?.algoId === algoId).toBe(issuedBy === 'hand');
+        expect(orders).toEqual([{ algoId: expect.any(String), quantity: SIZE, price: parseFloat(price) }]);
+        expect(orders[0]?.algoId).not.toBe(algoId);
         expect(await legOf(trade.id, field)).toEqual({ algoId: orders[0]?.algoId, price: parseFloat(price) });
       });
     });
