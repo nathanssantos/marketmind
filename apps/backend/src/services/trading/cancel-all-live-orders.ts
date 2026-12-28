@@ -9,6 +9,7 @@ import { withinReadLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { entryAlreadyTriggered } from './cancel-live-conditional-entry';
+import { cancelsNotConfirmed } from './cancels-not-confirmed';
 import { settleCancelledOrder } from './settle-cancelled-order';
 
 interface SymbolOrders {
@@ -102,7 +103,7 @@ export const cancelAllLiveOrders = async (target: SymbolOrders): Promise<string[
 
   if (!left) {
     const failedRegular = isRegularCancelled ? 0 : Math.max(regular.length, 1);
-    throw internalServerError(`Not every cancel was confirmed. Orders that may still be open on Binance: ${failedRegular + notConfirmed.length}.`);
+    throw internalServerError(cancelsNotConfirmed(failedRegular + notConfirmed.length));
   }
   const stillOpen = left.regular.length + left.conditional.length;
   if (stillOpen > 0) throw internalServerError(`Not every order was cancelled. Still open on Binance: ${stillOpen}.`);

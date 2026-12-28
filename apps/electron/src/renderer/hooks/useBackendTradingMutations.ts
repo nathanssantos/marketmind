@@ -352,7 +352,7 @@ export const useBackendTradingMutations = () => {
   );
 
   const cancelOrder = useCallback(
-    async (data: { walletId: string; symbol: string; orderId: string }) => {
+    async (data: { walletId: string; symbol: string; orderId: string; marketType?: MarketType }) => {
       return cancelOrderMutation.mutateAsync(data);
     },
     [cancelOrderMutation]
