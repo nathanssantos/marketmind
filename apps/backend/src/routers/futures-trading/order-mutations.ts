@@ -6,7 +6,6 @@ import { orders, tradeExecutions } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
   cancelAllFuturesAlgoOrders,
-  cancelAllFuturesOrders,
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
   createBinanceFuturesClient,
@@ -27,8 +26,9 @@ import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
-import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
+import { cancelAllLiveOrders } from '../../services/trading/cancel-all-live-orders';
+import { settleCancelledOrder } from '../../services/trading/settle-cancelled-order';
 import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
 import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
@@ -291,29 +291,7 @@ export const orderMutationsRouter = router({
           await cancelFuturesOrder(client, input.symbol, input.orderId);
         }
 
-        const settlement = isAlgoOrder
-          ? 'NO_PENDING_ENTRY'
-          : await settleCancelledLiveEntry({ wallet, symbol: input.symbol, orderId: input.orderId });
-        const isLeftToTheEntry = settlement !== 'NO_PENDING_ENTRY';
-
-        if (!isLeftToTheEntry) {
-          await ctx.db
-            .update(orders)
-            .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId)));
-        }
-
-        const cancelledExecs = isLeftToTheEntry
-          ? []
-          : await ctx.db
-              .update(tradeExecutions)
-              .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-              .where(and(
-                eq(tradeExecutions.walletId, input.walletId),
-                eq(tradeExecutions.entryOrderId, input.orderId),
-                eq(tradeExecutions.status, 'pending'),
-              ))
-              .returning();
+        await settleCancelledOrder({ wallet, symbol: input.symbol, orderId: input.orderId, isConditional: !!isAlgoOrder });
 
         const openExecutions = await ctx.db.select().from(tradeExecutions)
           .where(and(
@@ -321,15 +299,6 @@ export const orderMutationsRouter = router({
             eq(tradeExecutions.userId, ctx.user.id),
             eq(tradeExecutions.status, 'open'),
           ));
-
-        const cancelWsService = getWebSocketService();
-        if (cancelWsService && !isLeftToTheEntry) {
-          cancelWsService.emitOrderCancelled(input.walletId, input.orderId);
-          for (const exec of cancelledExecs) {
-            cancelWsService.emitOrderUpdate(input.walletId, { id: exec.id, status: 'cancelled' });
-            cancelWsService.emitPositionUpdate(input.walletId, exec);
-          }
-        }
 
         // Cancel releases locked margin on a pending LIMIT/STOP order —
         // available balance shifts. Sync so the frontend's max-position-
@@ -399,11 +368,9 @@ export const orderMutationsRouter = router({
       }
 
       try {
-        const client = createBinanceFuturesClient(wallet);
-        await cancelAllFuturesOrders(client, input.symbol);
-        logger.info({ symbol: input.symbol }, 'Cancelled all regular orders for symbol');
+        const cancelledOrderIds = await cancelAllLiveOrders({ wallet, symbol: input.symbol });
 
-        return { success: true };
+        return { success: true, cancelled: cancelledOrderIds.length, cancelledOrderIds };
       } catch (error) {
         throw mapBinanceErrorToTRPC(error);
       }

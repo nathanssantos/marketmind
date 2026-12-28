@@ -49,6 +49,7 @@ interface AlgoRequest {
   quantity?: string;
   triggerPrice?: string;
   reduceOnly?: string;
+  closePosition?: string;
   clientAlgoId?: string;
 }
 
@@ -73,6 +74,7 @@ interface AccountAlgoOrder {
   quantity: string;
   triggerPrice?: string;
   reduceOnly: boolean;
+  closePosition: boolean;
 }
 
 interface EndOfAnAlgoOrder {
@@ -173,7 +175,7 @@ const algoRow = (order: AccountAlgoOrder) => ({
   triggerPrice: order.triggerPrice,
   algoStatus: 'NEW',
   reduceOnly: order.reduceOnly,
-  closePosition: false,
+  closePosition: order.closePosition,
   createTime: EXCHANGE_TIME,
   updateTime: EXCHANGE_TIME,
 });
@@ -297,6 +299,11 @@ class FakeFuturesAccountClient {
     return orderRow(order);
   }
 
+  async cancelAllOpenOrders() {
+    for (const order of state.orders) if (RESTING_STATUSES.includes(order.status)) order.status = 'CANCELED';
+    return { code: 200, msg: 'The operation of cancel all open order is done.' };
+  }
+
   async getOrder({ orderId, origClientOrderId }: { orderId?: number; origClientOrderId?: string }) {
     const order = state.orders.find((candidate) => candidate.orderId === orderId || candidate.clientOrderId === origClientOrderId);
     if (!order) throw { code: -2013, message: 'Order does not exist.' };
@@ -339,6 +346,7 @@ class FakeFuturesAccountClient {
       quantity: String(request.quantity ?? '0'),
       triggerPrice: request.triggerPrice,
       reduceOnly: request.reduceOnly === 'true',
+      closePosition: request.closePosition === 'true',
     };
     state.algoOrdersSubmitted.push(order);
     state.workingAlgoOrders.push(order);
