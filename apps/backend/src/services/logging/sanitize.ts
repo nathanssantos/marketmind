@@ -12,14 +12,14 @@ const SECRET_IN_JSON_TEXT =
 const QUERY_VALUES_IN_TEXT = /(Failed query:[\s\S]*?\bparams: )[\s\S]*?(?=\n\s+at |$)/g;
 const QUERY_VALUES_IN_LINE = /(Failed query:(?:\\.|[^"\\])*?params: )(?:\\.|[^"\\])*?(?=\\n\s+at |")/g;
 const RESERVED_KEYS = new Set(['level', 'time', 'msg', 'pid', 'hostname']);
-const LISTEN_KEY_IN_STREAM_URL = /(\/(?:ws|stream)\/)[A-Za-z0-9]{40,}/g;
+const LONG_KEY = /(?<![A-Za-z0-9])[A-Za-z0-9]{60,}(?![A-Za-z0-9])/g;
 
 export const redactText = (text: string): string =>
   text
     .replace(SECRET_IN_TEXT, `$1=${REDACTED}`)
     .replace(SECRET_HEADER_IN_TEXT, `$1${REDACTED}`)
     .replace(SECRET_IN_JSON_TEXT, `$1${REDACTED}`)
-    .replace(LISTEN_KEY_IN_STREAM_URL, `$1${REDACTED}`);
+    .replace(LONG_KEY, REDACTED);
 
 export const redactLine = (line: string): string => redactText(line).replace(QUERY_VALUES_IN_LINE, `$1${REDACTED}`);
 

@@ -43,8 +43,11 @@ describe('log secrets', () => {
     logger.warn(`failed on https://x/y?listenKey=LEAKf&signature=LEAKg`);
     logger.warn(`closed wss://fstream.binance.com/ws/${'LEAK'.repeat(16)}`);
 
-    expect(fileLines).toHaveLength(4);
+    logger.warn({ wsKey: `usdm_userData__${'LEAK'.repeat(16)}` }, 'Socket open');
+
+    expect(fileLines).toHaveLength(5);
     expect([...fileLines, ...consoleLines].join('')).not.toContain('LEAK');
+    expect(fileLines[4]).toContain('usdm_userData__[redacted]');
     expect(fileLines[0]).toContain('a=1');
   });
 
