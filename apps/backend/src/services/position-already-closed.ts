@@ -4,8 +4,8 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../db/schema';
 import { resolveOrphanedExecutionExit, type OrphanedExecutionExit } from './orphaned-execution-exit';
-import { cancelAllProtectionOrders } from './protection-orders';
 import { buildPositionAlreadyClosedNotification } from './user-stream/emit-position-toast';
+import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
 import { closeExecutionAndBroadcast } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot, type WalletSnapshot } from './wallet-snapshot';
 import { getWebSocketService } from './websocket';
@@ -28,7 +28,7 @@ export interface TradesClosedFromExchangeExit {
   walletSnapshot: WalletSnapshot | null;
 }
 
-const bookExit = async ({ execution, exit }: TradeWithExit, wallet: Wallet): Promise<boolean> => {
+const bookExit = async ({ execution, exit }: TradeWithExit, client: USDMClient): Promise<boolean> => {
   const { closed } = await closeExecutionAndBroadcast(execution, {
     exitPrice: exit.exitPrice,
     exitReason: 'ORPHANED_POSITION',
@@ -42,15 +42,7 @@ const bookExit = async ({ execution, exit }: TradeWithExit, wallet: Wallet): Pro
   }, { exchangeReportsBalance: true });
   if (!closed) return false;
 
-  await cancelAllProtectionOrders({
-    wallet,
-    symbol: execution.symbol,
-    marketType: 'FUTURES',
-    stopLossAlgoId: execution.stopLossAlgoId,
-    stopLossOrderId: execution.stopLossOrderId,
-    takeProfitAlgoId: execution.takeProfitAlgoId,
-    takeProfitOrderId: execution.takeProfitOrderId,
-  });
+  await cancelStoredProtectionOrders(client, execution, { quickAttempts: 1 });
   return true;
 };
 
@@ -75,7 +67,7 @@ export const closeTradesOfGonePosition = async ({ wallet, client, symbol, side, 
   let bookedHere = false;
   for (const trade of trades) {
     signal?.throwIfAborted();
-    bookedHere = (await bookExit(trade, wallet)) || bookedHere;
+    bookedHere = (await bookExit(trade, client)) || bookedHere;
   }
 
   const walletSnapshot = await syncAndBroadcastLiveWalletSnapshot({ db }, wallet, client);

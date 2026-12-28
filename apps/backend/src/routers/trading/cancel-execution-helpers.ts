@@ -1,9 +1,13 @@
 import type { TradeExecution, Wallet } from '../../db/schema';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { isOrderNotFound } from '../../services/binance-errors';
+import { cancelFuturesAlgoOrder, createBinanceFuturesClient } from '../../services/binance-futures-client';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { logger } from '../../services/logger';
 import { cancelLiveConditionalEntry, errorOfTheExchange } from '../../services/trading/cancel-live-conditional-entry';
+import { storedProtectionOrdersOf } from '../../services/user-stream/cancel-exchange-orders';
+import { cancelOrdersAfterClose } from '../../services/user-stream/orders-after-close';
+import { isLiveBinanceFuturesWallet } from '../../services/wallet-snapshot';
 import { serializeError } from '../../utils/errors';
 
 const isConditionalEntry = ({ entryOrderType }: TradeExecution): boolean =>
@@ -16,7 +20,6 @@ const cancelFuturesEntryOrder = async (execution: TradeExecution, wallet: Wallet
 
   try {
     if (isConditional) {
-      const { createBinanceFuturesClient, cancelFuturesAlgoOrder } = await import('../../services/binance-futures-client');
       await cancelFuturesAlgoOrder(createBinanceFuturesClient(wallet), orderId);
     } else {
       await getFuturesClient(wallet).cancelOrder(symbol, orderId);
@@ -33,6 +36,19 @@ export const cancelFuturesExecutionOrders = async (
   wallet: Wallet,
 ): Promise<void> => {
   if (execution.entryOrderId) await cancelFuturesEntryOrder(execution, wallet, execution.entryOrderId);
+
+  if (isLiveBinanceFuturesWallet(wallet)) {
+    const { id, walletId, symbol } = execution;
+    return cancelOrdersAfterClose({
+      apiClient: createBinanceFuturesClient(wallet),
+      walletId,
+      symbol,
+      orders: storedProtectionOrdersOf(execution),
+      closedEntryIds: [id],
+      isCloseConfirmed: false,
+      quickAttempts: 1,
+    });
+  }
 
   await cancelAllProtectionOrders({
     wallet,

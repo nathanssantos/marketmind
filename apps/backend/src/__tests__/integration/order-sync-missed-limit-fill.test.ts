@@ -15,6 +15,7 @@ const exchange = {
   getAccountInformationV3: vi.fn(),
   getAccountTrades: vi.fn(),
   getOrder: vi.fn(),
+  cancelAlgoOrder: ({ algoId }: { algoId: number }) => algoOrderBook.client.cancelAlgoOrder(String(algoId)),
 };
 const algoOrderBook = createFakeFuturesExchange();
 const mockEmitOrderCancelled = vi.fn();

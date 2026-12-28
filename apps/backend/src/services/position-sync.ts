@@ -20,9 +20,9 @@ import {
   type ResizedEntry,
 } from './position-sync-open-entries';
 import { PendingEntryWaits } from './position-sync-pending-entries';
-import { cancelAllProtectionOrders } from './protection-orders';
 import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
 import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
+import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
 import { settleSizeToConfirm } from './user-stream/size-to-confirm';
 import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
@@ -65,20 +65,6 @@ const closingColumnsOf = (exit: OrphanedExecutionExit): Partial<typeof tradeExec
     closedAt: new Date(),
     updatedAt: new Date(),
   };
-};
-
-const cancelProtectionOfClosedEntry = async (wallet: Wallet, entry: TradeExecution): Promise<void> => {
-  const { stopLossAlgoId, stopLossOrderId, takeProfitAlgoId, takeProfitOrderId } = entry;
-  const hasProtectionOrders = stopLossAlgoId ?? stopLossOrderId ?? takeProfitAlgoId ?? takeProfitOrderId;
-  if (!hasProtectionOrders || isPaperWallet(wallet)) return;
-
-  try {
-    await cancelAllProtectionOrders({
-      wallet, symbol: entry.symbol, marketType: 'FUTURES', stopLossAlgoId, stopLossOrderId, takeProfitAlgoId, takeProfitOrderId,
-    });
-  } catch (cancelError) {
-    logger.warn({ executionId: entry.id, error: serializeError(cancelError) }, '[PositionSync] Failed to cancel protection orders for orphaned position');
-  }
 };
 
 const cancelRestingAddsOfTheApp = async (wallet: Wallet, client: USDMClient, { id, symbol }: TradeExecution): Promise<void> => {
@@ -345,7 +331,7 @@ export class PositionSyncService {
       }
 
       for (const { entry, exit } of closed) {
-        await cancelProtectionOfClosedEntry(wallet, entry);
+        await cancelStoredProtectionOrders(client, entry);
         await this.announceClosedEntry({ wallet, client, entry, exit, result });
       }
       if (correction.resized && resizedRow) await this.announceResizedEntry({ wallet, resized: correction.resized, resizedRow, result });
@@ -501,7 +487,7 @@ export class PositionSyncService {
             continue;
           }
 
-          await cancelProtectionOfClosedEntry(wallet, closedEntry);
+          await cancelStoredProtectionOrders(client, closedEntry);
           await this.announceClosedEntry({ wallet, client, entry: closedEntry, exit, result });
           await cancelRestingAddsOfTheApp(wallet, client, closedEntry);
         } else {
