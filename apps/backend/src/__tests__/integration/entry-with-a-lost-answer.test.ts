@@ -355,6 +355,30 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
       expect(fakeFuturesAccount.workingProtection()).toEqual(levelsOf(stopLoss, takeProfit));
     });
 
+    it('stays in doubt when the position changes while the entry is being placed in it, and is settled once it is steady', async () => {
+      await sendInDoubt('MARKET');
+      await letTimePass();
+      fakeFuturesAccount.planPositionReads({}, {
+        beforeTheAnswer: async () => { await exchange.submitNewOrder({ symbol: SYMBOL, side, type: 'MARKET', quantity: QUANTITY }); },
+      });
+
+      await confirmNow();
+
+      expect(fakeFuturesAccount.positionQuantity()).toBe(2 * QUANTITY);
+      expect(await readOrders()).toMatchObject([{ status: 'UNCONFIRMED' }]);
+      expect(await readTrades()).toEqual([]);
+      expect(fakeFuturesAccount.workingProtection()).toEqual([]);
+
+      await confirmNow();
+
+      const [trade, ...others] = await readTrades();
+      expect(others).toEqual([]);
+      expect(trade).toMatchObject({ status: 'open', side: held });
+      expect([Number(trade?.stopLoss), Number(trade?.takeProfit)]).toEqual([stopLoss, takeProfit]);
+      expect(fakeFuturesAccount.workingProtection().map(([type, price]) => [type, price])).toEqual([['STOP_MARKET', stopLoss], ['TAKE_PROFIT_MARKET', takeProfit]]);
+      expect((await readOrders()).map(({ status }) => status)).toEqual(['FILLED']);
+    });
+
     it('keeps the stop that was set by hand on the adopted position, and places only the target', async () => {
       await sendInDoubt('MARKET');
       await positionSyncService.syncWallet(wallet);

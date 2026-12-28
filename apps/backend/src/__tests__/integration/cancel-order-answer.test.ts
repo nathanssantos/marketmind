@@ -174,6 +174,17 @@ describe('what trading.cancelOrder answers', () => {
       expect((await rowsOf(orderId)).trades).toContainEqual(['open', PART]);
     });
 
+    it.each<Trade>(['open', 'none'])('executed, when an entry that no longer waits had ended in part before the cancel (trade: %s)', async (trade) => {
+      const orderId = await restLimit(trade);
+      fill(orderId, PART);
+      fakeFuturesAccount.end(orderId, 'CANCELED');
+
+      expect(await cancel(orderId)).toEqual({ status: 'EXECUTED' });
+
+      expect(await rowsOf(orderId)).toEqual({ order: 'CANCELED', trades: trade === 'none' ? [] : [['open', QUANTITY]] });
+      expect(mockEmitOrderCancelled.mock.calls).toEqual([[owner.walletId, orderId]]);
+    });
+
     it.each<Trade>(['pending', 'none'])('not confirmed, when the order is gone and cannot be read (trade: %s)', async (trade) => {
       const orderId = await restLimit(trade);
       fill(orderId, QUANTITY);
@@ -328,6 +339,24 @@ describe('what trading.cancelOrder answers', () => {
       expect((await rowsOf(orderId)).trades).toEqual([['open', QUANTITY]]);
       const [trade] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.entryOrderId, orderId));
       expect([Number(trade!.entryPrice), Number(trade!.entryFee), trade!.commissionAsset]).toEqual([PRICE, 0.5, 'USDT']);
+    });
+
+    it.each(['cancelOrder', 'getAllOrders'] as const)('not confirmed, when a part had filled and %s gives no average price, and leaves the entry pending', async (answeredBy) => {
+      const orderId = await restLimit();
+      fillAPart(orderId);
+      const { cancelOrder, getAllOrders } = fakeFuturesAccount.Client.prototype;
+      if (answeredBy === 'getAllOrders') fakeFuturesAccount.end(orderId, 'CANCELED');
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelOrder').mockImplementation(async function (this: InstanceType<typeof fakeFuturesAccount.Client>, request) {
+        return { ...await cancelOrder.call(this, request), cummulativeQuoteQty: '0' };
+      });
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'getAllOrders').mockImplementation(async function (this: InstanceType<typeof fakeFuturesAccount.Client>) {
+        return (await getAllOrders.call(this)).map((order) => ({ ...order, cummulativeQuoteQty: '0' }));
+      });
+
+      expect(await cancel(orderId)).toEqual(NOT_CONFIRMED);
+
+      expect(await rowsOf(orderId)).toEqual({ order: 'NEW', trades: [['pending', QUANTITY]] });
+      expect(mockEmitOrderCancelled).not.toHaveBeenCalled();
     });
 
     it('not confirmed, when the cancel was accepted and what executed cannot be read', async () => {

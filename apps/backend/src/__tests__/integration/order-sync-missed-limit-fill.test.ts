@@ -322,6 +322,25 @@ describe('order sync of a LIMIT entry whose fill the stream missed', () => {
       });
     });
 
+    it('stays pending while the ordered size is not stored, and opens once it is', async () => {
+      const wallet = await createLiveFuturesWallet();
+      await placeLimitEntry(wallet);
+      const storeOrderedSize = (origQty: string | null) => getTestDatabase().update(orders).set({ origQty }).where(eq(orders.orderId, String(ENTRY_ORDER_ID)));
+      await storeOrderedSize(null);
+      letTheExchangeReportTheOrderAs('FILLED', QUANTITY);
+      letTheExchangeHoldAPosition(QUANTITY, FILL_PRICE);
+
+      await syncOrdersOf(wallet);
+
+      expect(await describeWallet(wallet)).toMatchObject({ orderStatus: 'NEW', executions: [{ status: 'pending', quantity: parseFloat(QUANTITY) }], stopsOnExchange: [] });
+      expect(handlePendingFill).not.toHaveBeenCalled();
+
+      await storeOrderedSize(QUANTITY);
+      await syncOrdersOf(wallet);
+
+      expect(await describeWallet(wallet)).toMatchObject({ orderStatus: 'FILLED', executions: [{ status: 'open', quantity: parseFloat(QUANTITY) }], stopsOnExchange: oneStopFor(QUANTITY) });
+    });
+
     it('opens with its fill price and stop, and no fee, when the wallet has no stream connection', async () => {
       const wallet = await createLiveFuturesWallet();
       await placeLimitEntry(wallet);

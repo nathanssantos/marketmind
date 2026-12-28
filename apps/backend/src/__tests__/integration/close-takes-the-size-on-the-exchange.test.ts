@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
+import { LOCKED_READ_LIMIT_MS } from '../../services/bounded-exchange-call';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
@@ -16,6 +17,7 @@ const READ_FAILURE = 'Exchange did not answer';
 const REFUSAL = 'Margin is insufficient.';
 const REDUCE_ONLY_REJECTED_CODE = -2022;
 const FLAT = '0';
+const SIZE_FINER_THAN_THE_STEP = '0.0075';
 const FIRST_OPENED_AT = Date.UTC(2026, 0, 1);
 
 const exchange = createFakeFuturesExchange();
@@ -25,9 +27,12 @@ const symbolFilters = vi.hoisted(
   () => new Map([['BTCUSDT', { minNotional: 100, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
 );
 
+const answerWithTheFilters = async () => symbolFilters;
+const filters: { read: () => Promise<typeof symbolFilters> } = { read: answerWithTheFilters };
+
 vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
-  getMinNotionalFilterService: () => ({ getSymbolFilters: async () => symbolFilters }),
+  getMinNotionalFilterService: () => ({ getSymbolFilters: () => filters.read() }),
 }));
 
 vi.mock('../../services/binance-client', async (importOriginal) => ({
@@ -127,6 +132,7 @@ describe('manual close of a futures position whose size in the app differs from 
     await cleanupTables();
     exchange.reset();
     api.reset();
+    filters.read = answerWithTheFilters;
   });
 
   afterEach(() => {
@@ -216,6 +222,41 @@ describe('manual close of a futures position whose size in the app differs from 
     await closeThrough[route](entries);
 
     expect(api.marketOrdersReceived()).toEqual([{ side: 'SELL', quantity: '0.007', reduceOnly: true }]);
+  });
+
+  it.each(ROUTES)('%s closes the exact size on the exchange when the step size cannot be read', async (route) => {
+    const entries = await openEntries([SIZE_FINER_THAN_THE_STEP]);
+    api.leaveOnExchange(SIZE_FINER_THAN_THE_STEP);
+    filters.read = async () => { throw new Error(READ_FAILURE); };
+
+    await closeThrough[route](entries);
+
+    expect(api.marketOrdersReceived()).toEqual([{ side: 'SELL', quantity: SIZE_FINER_THAN_THE_STEP, reduceOnly: true }]);
+  });
+
+  it.each(ROUTES)('%s stops waiting for a step size that never comes, and closes the exact size on the exchange', async (route) => {
+    const entries = await openEntries([SIZE_FINER_THAN_THE_STEP]);
+    api.leaveOnExchange(SIZE_FINER_THAN_THE_STEP);
+    const stepSizeAsked = new Promise<void>((resolve) => {
+      filters.read = () => {
+        resolve();
+        return new Promise<never>(() => undefined);
+      };
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    try {
+      const closing = closeThrough[route](entries);
+      await stepSizeAsked;
+      await vi.advanceTimersByTimeAsync(LOCKED_READ_LIMIT_MS - 1);
+      expect(api.marketOrdersReceived()).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      await closing;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(api.marketOrdersReceived()).toEqual([{ side: 'SELL', quantity: SIZE_FINER_THAN_THE_STEP, reduceOnly: true }]);
   });
 
   it.each(ROUTES)('%s sends nothing and leaves the trade and its stop alone when the position cannot be read twice', async (route) => {
