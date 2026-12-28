@@ -12,7 +12,7 @@ const exchangeCalls = vi.hoisted((): string[] => []);
 
 vi.mock('binance', async () => {
   const actual = await vi.importActual<typeof import('binance')>('binance');
-  const WRITES = ['submitNewOrder', 'submitNewAlgoOrder', 'cancelOrder', 'cancelAlgoOrder', 'cancelAllOpenOrders', 'cancelAllAlgoOpenOrders'];
+  const WRITES = ['submitNewOrder', 'submitNewAlgoOrder', 'cancelOrder', 'cancelAlgoOrder', 'cancelAllOpenOrders', 'cancelAllAlgoOpenOrders', 'setLeverage', 'setMarginType', 'setPositionMode'];
   class RecordingClient {
     [method: string]: unknown;
     constructor() {
@@ -32,9 +32,9 @@ vi.mock('binance', async () => {
 const SYMBOL = 'BTCUSDT';
 const FUTURES_REFUSED = 'Spot wallets cannot trade futures';
 
-const setup = async () => {
+const setup = async (walletType: 'live' | 'testnet' = 'live') => {
   const { user, session } = await createAuthenticatedUser();
-  const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'SPOT', apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret') });
+  const wallet = await createTestWallet({ userId: user.id, walletType, marketType: 'SPOT', apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret') });
   return { user, wallet, caller: createAuthenticatedCaller(user, session), target: { walletId: wallet.id, symbol: SYMBOL } };
 };
 
@@ -112,14 +112,33 @@ describe('orders on a live spot wallet are turned off', () => {
     expect(exchangeCalls).toEqual([]);
   });
 
-  it('never reaches the futures account of the same key', async () => {
-    const { caller, target } = await setup();
+  it.each(['live', 'testnet'] as const)('%s: never reaches the futures account of the same key', async (walletType) => {
+    const { user, wallet, caller, target } = await setup(walletType);
+    await getTestDatabase().insert(positions).values({ id: 'futures-position', userId: user.id, walletId: wallet.id, symbol: SYMBOL, side: 'LONG', entryPrice: '50000', entryQty: '0.01', status: 'open' });
+    const closeRefused = walletType === 'live' ? LIVE_SPOT_ORDERS_OFF : FUTURES_REFUSED;
 
-    await expect(caller.futuresTrading.closePosition(target)).rejects.toThrow(FUTURES_REFUSED);
-    await expect(caller.futuresTrading.closePositionAndCancelOrders(target)).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.futuresTrading.closePosition(target)).rejects.toThrow(closeRefused);
+    await expect(caller.futuresTrading.closePositionAndCancelOrders(target)).rejects.toThrow(closeRefused);
+    await expect(caller.trading.closePosition({ id: 'futures-position', exitPrice: '50000' })).rejects.toThrow(closeRefused);
     await expect(caller.futuresTrading.cancelOrder({ ...target, orderId: '1', isAlgo: true })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.futuresTrading.cancelAllAlgoOrders(target)).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.futuresTrading.cancelAllOrders(target)).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.futuresTrading.setLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.futuresTrading.setMarginType({ ...target, marginType: 'CROSSED' })).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.trading.setFuturesLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.trading.setFuturesMarginType({ ...target, marginType: 'CROSSED' })).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.trading.setFuturesPositionMode({ walletId: wallet.id, dualSidePosition: true })).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.scalping.start({ walletId: wallet.id })).rejects.toThrow(FUTURES_REFUSED);
     expect(exchangeCalls).toEqual([]);
+  });
+
+  it('stores a position of a spot wallet as spot', async () => {
+    const { caller, target } = await setup();
+
+    const { id } = await caller.trading.createPosition({ ...target, side: 'LONG', entryPrice: '50000', entryQty: '0.01' });
+
+    const [row] = await getTestDatabase().select().from(positions).where(eq(positions.id, id));
+    expect(row?.marketType).toBe('SPOT');
   });
 
   it('still cancels an entry that waits', async () => {

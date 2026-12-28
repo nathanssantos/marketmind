@@ -15,8 +15,10 @@ import { binanceFuturesKlineStreamService } from '../binance-kline-stream';
 import { getWebSocketService } from '../websocket';
 import { logger } from '../logger';
 import { isWalletActive, walletQueries } from '../database/walletQueries';
+import { isPaperWallet } from '../binance-client';
 import { getFuturesClient } from '../../exchange';
 import { serializeError } from '../../utils/errors';
+import { assertFuturesWallet } from '../../utils/trading-validation';
 import { SCALPING_ENGINE } from '../../constants/scalping';
 import { BinanceIpBannedError } from '../binance-api-cache';
 import { getAvailableSymbols } from '../binance-exchange-info';
@@ -38,6 +40,11 @@ interface ActiveSession {
   balanceCache: BalanceCache | null;
 }
 
+const assertScalpsItsOwnAccount = async (walletId: string): Promise<void> => {
+  const wallet = await walletQueries.getById(walletId);
+  if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
+};
+
 export class ScalpingScheduler {
   private sessions = new Map<string, ActiveSession>();
   private lastEvaluation = new Map<string, number>();
@@ -50,6 +57,7 @@ export class ScalpingScheduler {
     }
 
     if (!isExitOnly && !(await isWalletActive(walletId))) throw new Error('Wallet is inactive');
+    if (!isExitOnly) await assertScalpsItsOwnAccount(walletId);
     if (running) this.closeSession(running);
 
     const config = await db.query.scalpingConfig.findFirst({

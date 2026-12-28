@@ -6,7 +6,7 @@ import { TRPCError } from '@trpc/server';
 import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { badRequest, conflict, internalServerError, notFound } from '../../utils/trpc-errors';
-import { assertFuturesWallet } from '../../utils/trading-validation';
+import { assertFuturesWallet, assertNotLiveSpot } from '../../utils/trading-validation';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
 import type { db as dbType } from '../../db';
@@ -191,7 +191,10 @@ export const positionMutationsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
-      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
+      if (!isPaperWallet(wallet)) {
+        assertNotLiveSpot(wallet, wallet.marketType);
+        assertFuturesWallet(wallet);
+      }
 
       try {
         if (isPaperWallet(wallet) && input.positionId) {
@@ -705,7 +708,10 @@ export const positionMutationsRouter = router({
     .mutation(async ({ input, ctx }) => {
       const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
-      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
+      if (!isPaperWallet(wallet)) {
+        assertNotLiveSpot(wallet, wallet.marketType);
+        assertFuturesWallet(wallet);
+      }
 
       try {
         if (isPaperWallet(wallet) && input.positionId) {

@@ -97,12 +97,13 @@ const staleTradeConfig: OpportunityCostConfig = {
   timeTightenPercentPerBar: 0,
 };
 
-type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'testnet spot' | 'Interactive Brokers';
+type WalletKind = 'live futures' | 'testnet futures' | 'paper futures' | 'live spot' | 'testnet spot' | 'Interactive Brokers';
 
 const walletOptionsByKind: Record<WalletKind, Partial<Parameters<typeof createTestWallet>[0]>> = {
   'live futures': { walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' },
   'testnet futures': { walletType: 'testnet', marketType: 'FUTURES', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
   'paper futures': { walletType: 'paper', marketType: 'FUTURES' },
+  'live spot': { walletType: 'live', marketType: 'SPOT', apiKey: 'live-key', apiSecret: 'live-secret' },
   'testnet spot': { walletType: 'testnet', marketType: 'SPOT', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
   'Interactive Brokers': {
     walletType: 'testnet',
@@ -293,6 +294,7 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'software stop'],
       ['paper futures', 'stale-trade auto close'],
       ['paper futures', 'auto-trading close'],
+      ['live spot', 'software stop'],
       ['testnet spot', 'manual close'],
       ['testnet spot', 'software stop'],
       ['Interactive Brokers', 'manual close'],

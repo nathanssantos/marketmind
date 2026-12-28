@@ -17,8 +17,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
-- **Orders on live spot wallets are turned off** — the app refuses to buy, sell, close or change a stop or target on a live spot wallet, and automatic trading does not start there. Use the exchange for these. You can still cancel an order that waits. Paper and testnet spot wallets work as before.
-- **A live or testnet spot wallet never acts on the futures account of its key** — Close on the chart could close a futures position of the same account.
+- **Orders on live spot wallets are turned off** — the app refuses to buy, sell, close or change a stop or target on a live spot wallet, and automatic trading does not start there. Use the exchange for these. This includes Interactive Brokers stock wallets. You can still cancel an order that waits and remove a stop or target. Paper and testnet spot wallets work as before.
+- **A live or testnet spot wallet never acts on the futures account of its key** — Close on the chart could close a futures position of the same account, and scalping could open one.
 - **MCP servers run from a build** — `mcp-backend` and `mcp-trading` start from their `dist` folder. If you use them, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
 
 ### Protection orders

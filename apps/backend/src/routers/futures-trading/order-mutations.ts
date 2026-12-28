@@ -359,6 +359,7 @@ export const orderMutationsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       if (isPaperWallet(wallet)) {
         const cancelled = await withWriteLock(input.walletId, input.symbol, () =>
