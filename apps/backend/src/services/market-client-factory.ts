@@ -3,6 +3,8 @@ import type { MarketType } from '@marketmind/types';
 import type { Wallet } from '../db/schema';
 import { createBinanceClient, createBinanceFuturesClient } from './binance-client';
 import { isOrderNotFound } from './binance-errors';
+import { cancelRegularFuturesOrder } from './binance-futures-orders';
+import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './bounded-exchange-call';
 import { getSpotClient } from '../exchange';
 import type { SpotOrderParams } from '../exchange/spot-client';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from './trading/submit-outcome-recovery';
@@ -123,7 +125,7 @@ class FuturesClient implements MarketClient {
 
   private async findOrderByClientOrderId(symbol: string, clientOrderId: string): Promise<SubmittedFuturesOrder | null> {
     try {
-      return await this.client.getOrder({ symbol, origClientOrderId: clientOrderId });
+      return await withinTimeLimit(this.client.getOrder({ symbol, origClientOrderId: clientOrderId }), ORDER_LOOKUP_LIMIT_MS);
     } catch (error) {
       if (isOrderNotFound(error)) return null;
       throw error;
@@ -146,7 +148,7 @@ class FuturesClient implements MarketClient {
     if (params.reduceOnly === true) orderParams.reduceOnly = 'true';
     const order = await submitRecoveringUnknownOutcome<SubmittedFuturesOrder>({
       clientOrderId,
-      submit: () => this.client.submitNewOrder(orderParams),
+      submit: () => withinTimeLimit(this.client.submitNewOrder(orderParams), ORDER_REQUEST_LIMIT_MS),
       findSubmitted: () => this.findOrderByClientOrderId(params.symbol, clientOrderId),
     });
 
@@ -168,12 +170,8 @@ class FuturesClient implements MarketClient {
   }
 
   async cancelOrder(symbol: string, orderId: string): Promise<CancelOrderResult> {
-    const canceledOrder = await this.client.cancelOrder({ symbol, orderId: Number(orderId) });
-    return {
-      orderId: String(canceledOrder.orderId),
-      symbol: canceledOrder.symbol,
-      status: 'CANCELED',
-    };
+    await cancelRegularFuturesOrder(this.client, symbol, orderId);
+    return { orderId, symbol, status: 'CANCELED' };
   }
 
   async getAllOrders(symbol: string, limit = 100): Promise<OrderResult[]> {

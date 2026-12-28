@@ -149,7 +149,7 @@ describe('useOrderDragHandler', () => {
 
     let started = false;
     act(() => {
-      started = hook.result.current.handleSLTPMouseDown(10, 250, {
+      started = hook.result.current.handleSLTPMouseDown(10, 49000, {
         orderId: 'a1',
         type: 'stopLoss',
         price: 49000,
@@ -165,7 +165,7 @@ describe('useOrderDragHandler', () => {
 
     let consumed = false;
     act(() => {
-      consumed = hook.result.current.handleSLTPMouseDown(10, 250, {
+      consumed = hook.result.current.handleSLTPMouseDown(10, 49000, {
         orderId: 'a1',
         type: 'stopLoss',
         price: 49000,
@@ -181,7 +181,7 @@ describe('useOrderDragHandler', () => {
 
     let consumed = false;
     act(() => {
-      consumed = hook.result.current.handleSLTPMouseDown(10, 250, {
+      consumed = hook.result.current.handleSLTPMouseDown(10, 52000, {
         orderId: 'a1',
         type: 'takeProfit',
         price: 52000,
@@ -207,7 +207,7 @@ describe('useOrderDragHandler', () => {
     });
 
     await waitTwoFrames();
-    expect(hook.result.current.getPreviewPrice()).toBe(250);
+    expect(hook.result.current.getPreviewPrice()).toBe(50050);
   });
 
   test('handleMouseUp on entry drag commits new entry price', async () => {
@@ -229,7 +229,7 @@ describe('useOrderDragHandler', () => {
     });
 
     expect(updateOrder).toHaveBeenCalledTimes(1);
-    expect(updateOrder).toHaveBeenCalledWith('p1', { entryPrice: 180 });
+    expect(updateOrder).toHaveBeenCalledWith('p1', { entryPrice: 49980 });
     expect(hook.result.current.isDragging).toBe(false);
   });
 
@@ -238,7 +238,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [active] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 250, {
+      hook.result.current.handleSLTPMouseDown(10, 52000, {
         orderId: 'a1',
         type: 'takeProfit',
         price: 52000,
@@ -260,7 +260,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [active] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 250, {
+      hook.result.current.handleSLTPMouseDown(10, 52000, {
         orderId: 'a1',
         type: 'takeProfit',
         price: 52000,
@@ -289,7 +289,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [active] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 250, {
+      hook.result.current.handleSLTPMouseDown(10, 48000, {
         orderId: 's1',
         type: 'takeProfit',
         price: 48000,
@@ -306,7 +306,7 @@ describe('useOrderDragHandler', () => {
     expect(updateOrder).not.toHaveBeenCalled();
   });
 
-  test('SL drag with slTightenOnly clamps loose drag back to initial (long)', async () => {
+  test('SL drag with slTightenOnly sends nothing for a loose drag (long)', async () => {
     const active = makeOrder({
       id: 'l1',
       status: 'FILLED',
@@ -333,9 +333,7 @@ describe('useOrderDragHandler', () => {
       hook.result.current.handleMouseUp();
     });
 
-    // Loose drag is clamped to initial — SL never moves below its starting value for a long.
-    expect(updateOrder).toHaveBeenCalledTimes(1);
-    expect(updateOrder).toHaveBeenCalledWith('l1', { stopLoss: 49000 });
+    expect(updateOrder).not.toHaveBeenCalled();
   });
 
   test('SL drag with slTightenOnly accepts tightening move (long)', async () => {
@@ -351,7 +349,7 @@ describe('useOrderDragHandler', () => {
     });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 250, {
+      hook.result.current.handleSLTPMouseDown(10, 49000, {
         orderId: 'l1',
         type: 'stopLoss',
         price: 49000,
@@ -382,7 +380,7 @@ describe('useOrderDragHandler', () => {
     const { hook, updateOrder } = renderDragHook({ orders: [a1, a2, unrelated] });
 
     act(() => {
-      hook.result.current.handleSLTPMouseDown(10, 250, {
+      hook.result.current.handleSLTPMouseDown(10, 49000, {
         orderId: 'a1',
         type: 'stopLoss',
         price: 49000,
@@ -448,11 +446,11 @@ describe('useOrderDragHandler', () => {
     act(() => {
       hook.result.current.handleMouseMove(100);
       hook.result.current.handleMouseMove(150);
-      hook.result.current.handleMouseMove(200);
+      hook.result.current.handleMouseMove(230);
     });
 
     await waitTwoFrames();
-    expect(hook.result.current.getPreviewPrice()).toBe(200);
+    expect(hook.result.current.getPreviewPrice()).toBe(50030);
   });
 
   test('unmount during drag cancels rAF without throwing', async () => {

@@ -6,6 +6,7 @@ vi.mock('../../logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: 
 import { BinanceIpBannedError, BinanceNetworkOutageError } from '../../binance-api-cache';
 import {
   SUBMIT_OUTCOME_LOOKUP,
+  SubmitOutcomeUnreadError,
   generateFuturesClientOrderId,
   isFuturesClientOrderIdIssuedByTheApp,
   isSubmitOutcomeUnknown,
@@ -164,7 +165,7 @@ describe('submitRecoveringUnknownOutcome', () => {
     expect(findSubmitted).toHaveBeenCalledTimes(SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS);
   });
 
-  it('rethrows the submit error, not the lookup error, when every lookup fails', async () => {
+  it('says that the order may have been placed when every lookup fails', async () => {
     const submitError = answerLost();
     const lookupError = new Error('lookup failed');
 
@@ -175,6 +176,7 @@ describe('submitRecoveringUnknownOutcome', () => {
     }).catch((error: unknown) => error);
     await vi.runAllTimersAsync();
 
-    expect(await settled).toBe(submitError);
+    expect(await settled).toBeInstanceOf(SubmitOutcomeUnreadError);
+    expect(await settled).toMatchObject({ clientOrderId: CLIENT_ORDER_ID, cause: submitError });
   });
 });

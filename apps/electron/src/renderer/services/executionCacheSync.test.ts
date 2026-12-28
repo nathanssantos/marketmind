@@ -94,6 +94,42 @@ describe('executionCacheSync', () => {
       expect(qc.getQueryData(buildKey(activeExecKey, { walletId: 'w2' }))).toBe(w2Seed);
     });
 
+    it('keeps the resting entries where the list holds them, and nowhere else', () => {
+      const qc = new QueryClient();
+      const resting: Execution = { id: 'p1', walletId: 'w1', status: 'pending' };
+      const filled: Execution = { id: 'p2', walletId: 'w1', status: 'pending' };
+      const closed: Execution = { id: 'gone', walletId: 'w1', status: 'open' };
+      seedAllVariants(qc, 'w1', [resting, filled, closed]);
+
+      const open: Execution[] = [{ id: 'p2', walletId: 'w1', status: 'open' }];
+      replaceOpenExecutionsInAllCaches(qc, 'w1', open);
+
+      const after = readVariants(qc, 'w1');
+      expect(after.activeWallet).toEqual([...open, resting]);
+      expect(after.tradeAll100).toEqual([...open, resting]);
+      expect(after.tradeOpen500).toEqual(open);
+    });
+
+    it('drops the resting entry the caller has just cancelled', () => {
+      const qc = new QueryClient();
+      const resting: Execution = { id: 'p1', walletId: 'w1', status: 'pending' };
+      seedAllVariants(qc, 'w1', [resting, { id: 'p2', walletId: 'w1', status: 'pending' }]);
+
+      replaceOpenExecutionsInAllCaches(qc, 'w1', [], { isCancelledEntry: ({ id }) => id === 'p2' });
+
+      expect(readVariants(qc, 'w1').activeWallet).toEqual([resting]);
+    });
+
+    it('leaves a list that was never read unread, instead of showing it without its resting entries', () => {
+      const qc = new QueryClient();
+      const key = buildKey(activeExecKey, { walletId: 'w1' });
+      qc.getQueryCache().build(qc, { queryKey: key });
+
+      replaceOpenExecutionsInAllCaches(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open' }]);
+
+      expect(qc.getQueryData(key)).toBeUndefined();
+    });
+
     it('no-ops on empty walletId', () => {
       const qc = new QueryClient();
       seedAllVariants(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open' }]);

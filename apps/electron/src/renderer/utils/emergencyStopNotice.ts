@@ -1,4 +1,4 @@
-import type { EmergencyStopProblem } from '@marketmind/types';
+import type { EmergencyStopProblem, MarketType } from '@marketmind/types';
 import type { TFunction } from 'i18next';
 import { showInFront } from './positionNotice';
 import { toaster } from './toaster';
@@ -9,6 +9,17 @@ interface EmergencyStopResult {
   errors: string[];
   problems: EmergencyStopProblem[];
 }
+
+interface WalletToStop {
+  walletType?: string | null;
+  marketType?: MarketType | null;
+}
+
+export const emergencyStopQuestion = (t: TFunction, wallet: WalletToStop | null): string => {
+  if ((wallet?.walletType ?? 'paper') === 'paper') return t('tradingProfiles.emergencyStop.confirmDescriptionPaper');
+  if (wallet?.marketType === 'SPOT') return t('tradingProfiles.emergencyStop.confirmDescriptionSpot');
+  return t('tradingProfiles.emergencyStop.confirmDescription');
+};
 
 const noticeId = (walletId: string): string => `emergency-stop:${walletId}`;
 

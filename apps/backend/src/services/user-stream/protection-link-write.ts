@@ -10,12 +10,19 @@ export interface PlacedLeg {
   field: ProtectionOrderField;
   replaced: LinkedOrder;
   update: Partial<TradeExecution>;
+  placed?: LinkedOrder;
+  discard?: () => Promise<void>;
 }
 
 export interface ProtectionLinkWrite {
   executionId: string;
   symbol: string;
+  status?: TradeExecution['status'];
   legs: PlacedLeg[];
+}
+
+export interface LinkResult {
+  missed: ProtectionOrderField[];
 }
 
 interface PendingLinkWrite {
@@ -34,21 +41,76 @@ const pendingWrites = new Map<string, PendingLinkWrite>();
 
 const stillHolds = (column: LinkColumn, id: string | null) => (id === null ? isNull(column) : eq(column, id));
 
-const writeWhileTheRowNamesTheReplacedOrders = async ({ executionId, legs }: ProtectionLinkWrite): Promise<void> => {
-  for (const { field, replaced, update } of legs) {
-    const columns = LINK_COLUMNS[field];
-    await db
-      .update(tradeExecutions)
-      .set({ ...update, updatedAt: new Date() })
-      .where(
-        and(
-          eq(tradeExecutions.id, executionId),
-          eq(tradeExecutions.status, 'open'),
-          stillHolds(columns.algoId, replaced.algoId),
-          stillHolds(columns.orderId, replaced.orderId)
-        )
-      );
+const isSameOrder = (one: LinkedOrder, other: LinkedOrder): boolean => one.algoId === other.algoId && one.orderId === other.orderId;
+
+const namesOrder = ({ executionId, status }: ProtectionLinkWrite, field: ProtectionOrderField, order: LinkedOrder) => {
+  const columns = LINK_COLUMNS[field];
+  return and(
+    eq(tradeExecutions.id, executionId),
+    eq(tradeExecutions.status, status ?? 'open'),
+    stillHolds(columns.algoId, order.algoId),
+    stillHolds(columns.orderId, order.orderId)
+  );
+};
+
+const writeLeg = async (write: ProtectionLinkWrite, { field, replaced, update }: PlacedLeg): Promise<boolean> => {
+  const written = await db
+    .update(tradeExecutions)
+    .set({ ...update, updatedAt: new Date() })
+    .where(namesOrder(write, field, replaced))
+    .returning({ id: tradeExecutions.id });
+  return written.length > 0;
+};
+
+const isAlreadyLinked = async (write: ProtectionLinkWrite, field: ProtectionOrderField, placed: LinkedOrder): Promise<boolean> => {
+  const rows = await db.select({ id: tradeExecutions.id }).from(tradeExecutions).where(namesOrder(write, field, placed)).limit(1);
+  return rows.length > 0;
+};
+
+const LINKS_REMEMBERED_MS = 10 * 60 * 1000;
+
+interface RecentLink {
+  leg: PlacedLeg;
+  linkedAt: number;
+}
+
+const recentLinks = new Map<string, RecentLink[]>();
+
+const rememberLink = (executionId: string, leg: PlacedLeg): void => {
+  if (!leg.discard) return;
+  const now = Date.now();
+  for (const [id, links] of recentLinks) {
+    if (links.every(({ linkedAt }) => now - linkedAt > LINKS_REMEMBERED_MS)) recentLinks.delete(id);
   }
+  const otherLegs = (recentLinks.get(executionId) ?? []).filter(({ leg: { field } }) => field !== leg.field);
+  recentLinks.set(executionId, [...otherLegs, { leg, linkedAt: now }]);
+};
+
+type ClosedRow = Pick<TradeExecution, 'id' | 'stopLossAlgoId' | 'stopLossOrderId' | 'takeProfitAlgoId' | 'takeProfitOrderId'>;
+
+export const cancelOrdersLinkedDuringTheClose = (closedAsRead: ClosedRow): void => {
+  const links = recentLinks.get(closedAsRead.id) ?? [];
+  recentLinks.delete(closedAsRead.id);
+  for (const { leg: { field, placed, discard } } of links) {
+    const seen: LinkedOrder = field === 'stopLoss'
+      ? { algoId: closedAsRead.stopLossAlgoId, orderId: closedAsRead.stopLossOrderId }
+      : { algoId: closedAsRead.takeProfitAlgoId, orderId: closedAsRead.takeProfitOrderId };
+    if (placed && discard && !isSameOrder(placed, seen)) void discard();
+  }
+};
+
+const writeWhileTheRowNamesTheReplacedOrders = async (write: ProtectionLinkWrite): Promise<ProtectionOrderField[]> => {
+  const missed: ProtectionOrderField[] = [];
+  for (const leg of write.legs) {
+    const { field, replaced, placed, discard } = leg;
+    if ((await writeLeg(write, leg)) || (placed && (await isAlreadyLinked(write, field, placed)))) {
+      rememberLink(write.executionId, leg);
+      continue;
+    }
+    missed.push(field);
+    if (placed && !isSameOrder(placed, replaced)) await discard?.();
+  }
+  return missed;
 };
 
 export const hasPendingLinkWrite = (executionId: string): boolean => pendingWrites.has(executionId);
@@ -79,9 +141,19 @@ const writeLater = (pending: PendingLinkWrite, retriesDone: number): void => {
   logger.error({ ...pending.write, retriesDone }, '[FuturesUserStream] CRITICAL: Resized protection orders not written to the execution after the last retry');
 };
 
-export const followUpUnwrittenLinks = (write: ProtectionLinkWrite, error: unknown): void => {
+const followUpUnwrittenLinks = (write: ProtectionLinkWrite, error: unknown): void => {
   logger.error({ ...write, error: serializeError(error) }, '[FuturesUserStream] CRITICAL: Resized protection orders placed but not written to the execution');
   const pending: PendingLinkWrite = { write, retry: null };
   pendingWrites.set(write.executionId, pending);
   writeLater(pending, 0);
+};
+
+export const linkPlacedLegs = async (write: ProtectionLinkWrite): Promise<LinkResult> => {
+  if (write.legs.length === 0) return { missed: [] };
+  try {
+    return { missed: await writeWhileTheRowNamesTheReplacedOrders(write) };
+  } catch (error) {
+    followUpUnwrittenLinks(write, error);
+    return { missed: [] };
+  }
 };

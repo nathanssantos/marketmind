@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
-import type { TradeExecution } from '../db/schema';
+import type { TradeExecution, Wallet } from '../db/schema';
 import { tradeExecutions, wallets } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
@@ -9,8 +9,10 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { isPaperWallet } from './binance-client';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
+import { withProtectionTurn } from './protection-turn';
 import { hasStopOrder, warnOnceOfAMissingStop } from './trailing-stop-missing-order';
-import { finishPendingLinkWrite, hasPendingLinkWrite } from './user-stream/protection-link-write';
+import { linkedOrderOf, placedLegOf } from './user-stream/placed-protection-leg';
+import { finishPendingLinkWrite, hasPendingLinkWrite, linkPlacedLegs } from './user-stream/protection-link-write';
 import { buildTrailingStopNotMovedToast } from './user-stream/emit-position-toast';
 import { getWebSocketService } from './websocket';
 
@@ -27,21 +29,39 @@ const livesOnTheExchange = async ({ walletId }: TradeExecution): Promise<boolean
   return wallet !== undefined && !isPaperWallet(wallet);
 };
 
-export const applyStopLossUpdate = async (
-  execution: TradeExecution,
+const COLUMNS_THE_MOVE_WAS_COMPUTED_FROM = ['side', 'entryPrice', 'quantity', 'stopLoss', 'stopLossAlgoId', 'stopLossOrderId'] as const;
+
+const readUnlessItChanged = async (computedFrom: TradeExecution): Promise<TradeExecution | null> => {
+  const [current] = await db
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.id, computedFrom.id), eq(tradeExecutions.status, 'open')))
+    .limit(1);
+  if (!current) return null;
+  return COLUMNS_THE_MOVE_WAS_COMPUTED_FROM.every((column) => current[column] === computedFrom[column]) ? current : null;
+};
+
+const applyInItsTurn = async (
+  computedFrom: TradeExecution,
   newStopLoss: number,
   oldStopLoss: number | null,
   isFirstActivation?: boolean,
   currentExtremePrice?: number
 ): Promise<boolean> => {
-  if (hasPendingLinkWrite(execution.id)) {
-    await finishPendingLinkWrite(execution.id).catch((error: unknown) => {
-      logger.warn({ executionId: execution.id, error: serializeError(error) }, '[TrailingStop] Move left for the next pass, the ids of the resized orders are not written yet');
+  if (hasPendingLinkWrite(computedFrom.id)) {
+    await finishPendingLinkWrite(computedFrom.id).catch((error: unknown) => {
+      logger.warn({ executionId: computedFrom.id, error: serializeError(error) }, '[TrailingStop] Move left for the next pass, the ids of the resized orders are not written yet');
     });
     return false;
   }
 
-  let replacementOrder: ProtectionOrderResult | null = null;
+  const execution = await readUnlessItChanged(computedFrom);
+  if (!execution) {
+    logger.info({ executionId: computedFrom.id, newStopLoss }, '[TrailingStop] Move dropped, the trade closed or changed after it was computed');
+    return false;
+  }
+
+  let replacement: { wallet: Wallet; result: ProtectionOrderResult } | null = null;
 
   if (execution.marketType === 'FUTURES' && !hasStopOrder(execution) && (await livesOnTheExchange(execution))) {
     await warnOnceOfAMissingStop(execution);
@@ -53,7 +73,7 @@ export const applyStopLossUpdate = async (
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, execution.walletId)).limit(1);
 
       if (wallet && !isPaperWallet(wallet)) {
-        replacementOrder = await updateStopLossOrder({
+        const result = await updateStopLossOrder({
           wallet,
           symbol: execution.symbol,
           side: execution.side,
@@ -65,8 +85,9 @@ export const applyStopLossUpdate = async (
           currentTriggerPrice: execution.stopLoss,
           executionId: execution.id,
         });
+        replacement = { wallet, result };
         executionsWarnedOfAFailedMove.delete(execution.id);
-        logger.info({ algoId: replacementOrder.algoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
+        logger.info({ algoId: result.algoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
       }
     } catch (error) {
       warnOnceOfAFailedMove(execution, error);
@@ -78,15 +99,7 @@ export const applyStopLossUpdate = async (
 
   const isLong = execution.side === 'LONG';
 
-  const updateData: Record<string, unknown> = {
-    stopLoss: newStopLoss.toString(),
-    ...(replacementOrder && {
-      stopLossAlgoId: replacementOrder.algoId ?? null,
-      stopLossOrderId: replacementOrder.orderId ?? null,
-      stopLossIsAlgo: replacementOrder.isAlgoOrder,
-    }),
-    updatedAt: new Date(),
-  };
+  const updateData: Partial<TradeExecution> = { stopLoss: newStopLoss.toString() };
 
   if (isFirstActivation) {
     updateData['trailingActivatedAt'] = new Date();
@@ -116,10 +129,11 @@ export const applyStopLossUpdate = async (
     }
   }
 
-  await db
-    .update(tradeExecutions)
-    .set(updateData)
-    .where(eq(tradeExecutions.id, execution.id));
+  const leg = replacement
+    ? placedLegOf({ ...replacement, execution, field: 'stopLoss', update: updateData })
+    : { field: 'stopLoss' as const, replaced: linkedOrderOf(execution, 'stopLoss'), update: updateData };
+  const { missed } = await linkPlacedLegs({ executionId: execution.id, symbol: execution.symbol, legs: [leg] });
+  if (missed.length > 0) return false;
 
   const wsService = getWebSocketService();
   if (wsService) {
@@ -149,3 +163,8 @@ export const applyStopLossUpdate = async (
 
   return true;
 };
+
+export const applyStopLossUpdate = (
+  execution: TradeExecution,
+  ...move: [newStopLoss: number, oldStopLoss: number | null, isFirstActivation?: boolean, currentExtremePrice?: number]
+): Promise<boolean> => withProtectionTurn(execution.id, () => applyInItsTurn(execution, ...move));

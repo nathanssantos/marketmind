@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { OPPORTUNITY_COST_CONFIG, RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import type { TradeExecution, Wallet } from '../db/schema';
 import { autoTradingConfig, tradeExecutions, wallets } from '../db/schema';
@@ -15,6 +15,9 @@ import { getMinNotionalFilterService } from './min-notional-filter';
 import { priceCache } from './price-cache';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
+import { withProtectionTurn } from './protection-turn';
+import { placedLegOf } from './user-stream/placed-protection-leg';
+import { linkPlacedLegs } from './user-stream/protection-link-write';
 import { closeExecutionAndBroadcast } from './wallet-broadcast';
 import { getWebSocketService } from './websocket';
 import {
@@ -245,7 +248,7 @@ export class OpportunityCostManagerService {
         const wallet = await this.walletOf(execution);
 
         if (wallet && !isPaperWallet(wallet)) {
-          await this.tightenExchangeStop(execution, wallet, check);
+          await withProtectionTurn(execution.id, () => this.tightenExchangeStop(execution, wallet, check));
           break;
         }
 
@@ -358,7 +361,15 @@ export class OpportunityCostManagerService {
     }, REASON_LEFT_ALONE[reason]);
   }
 
-  private async tightenExchangeStop(execution: TradeExecution, wallet: Wallet, check: StaleTradeCheck): Promise<void> {
+  private async tightenExchangeStop(checked: TradeExecution, wallet: Wallet, check: StaleTradeCheck): Promise<void> {
+    const [execution] = await db
+      .select()
+      .from(tradeExecutions)
+      .where(and(eq(tradeExecutions.id, checked.id), eq(tradeExecutions.status, 'open')))
+      .limit(1);
+    if (!execution) return;
+    if (execution.stopLoss !== checked.stopLoss || execution.entryPrice !== checked.entryPrice) return;
+
     if ((execution.marketType ?? 'FUTURES') !== 'FUTURES') {
       this.warnOnceWhyLeftAlone('spotExchangeWallet', execution, wallet);
       return;
@@ -387,14 +398,10 @@ export class OpportunityCostManagerService {
       stopLossIsAlgo: movedStop.isAlgoOrder,
     };
 
-    await db
-      .update(tradeExecutions)
-      .set({
-        ...movedStopOnRow,
-        originalStopLoss: (parseNumeric(execution.originalStopLoss) || currentStop).toString(),
-        updatedAt: new Date(),
-      })
-      .where(eq(tradeExecutions.id, execution.id));
+    const originalStopLoss = (parseNumeric(execution.originalStopLoss) || currentStop).toString();
+    const leg = placedLegOf({ wallet, execution, field: 'stopLoss', result: movedStop, update: { stopLoss: movedStopOnRow.stopLoss, originalStopLoss } });
+    const { missed } = await linkPlacedLegs({ executionId: execution.id, symbol: execution.symbol, legs: [leg] });
+    if (missed.length > 0) return;
 
     logger.info({
       executionId: execution.id,

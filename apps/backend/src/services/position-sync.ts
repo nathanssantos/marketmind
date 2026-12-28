@@ -8,6 +8,7 @@ import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../d
 import { roundToDecimals } from '../utils/formatters';
 import { BinanceIpBannedError } from './binance-api-cache';
 import { createBinanceFuturesClient, isPaperWallet, getPositions } from './binance-futures-client';
+import { closeEntryAsRead, isSideStillFlat } from './entry-on-the-exchange';
 import { logger, serializeError } from './logger';
 import { resolveOrphanedExecutionExit, type OrphanedExecutionExit } from './orphaned-execution-exit';
 import {
@@ -77,6 +78,35 @@ const cancelProtectionOfClosedEntry = async (wallet: Wallet, entry: TradeExecuti
     });
   } catch (cancelError) {
     logger.warn({ executionId: entry.id, error: serializeError(cancelError) }, '[PositionSync] Failed to cancel protection orders for orphaned position');
+  }
+};
+
+const cancelRestingAddsOfTheApp = async (wallet: Wallet, client: USDMClient, { id, symbol }: TradeExecution): Promise<void> => {
+  const walletId = wallet.id;
+  try {
+    const openTrades = await db
+      .select({ id: tradeExecutions.id })
+      .from(tradeExecutions)
+      .where(
+        and(
+          eq(tradeExecutions.walletId, walletId),
+          eq(tradeExecutions.symbol, symbol),
+          eq(tradeExecutions.status, 'open'),
+          eq(tradeExecutions.marketType, 'FUTURES'),
+        ),
+      )
+      .limit(1);
+    if (openTrades.length > 0 || (await getPositions(client, { symbol, walletId })).length > 0) {
+      logger.info({ walletId, symbol, executionId: id }, '[PositionSync] The symbol is held again after a close — its resting orders were left in place');
+      return;
+    }
+
+    const { cancelPendingEntryOrders } = await import('./user-stream/handle-account-events');
+    const { cancelRestingOrdersOfTheApp } = await import('./user-stream/position-lifecycle');
+    await cancelPendingEntryOrders({ connections: new Map([[walletId, { apiClient: client }]]), getCachedWallet: async () => wallet }, walletId, symbol, id);
+    await cancelRestingOrdersOfTheApp(client, walletId, symbol);
+  } catch (error) {
+    logger.warn({ walletId, symbol, executionId: id, error: serializeError(error) }, '[PositionSync] Resting orders of a closed position not cancelled');
   }
 };
 
@@ -304,7 +334,7 @@ export class PositionSyncService {
     let remaining = entries;
 
     if (correction) {
-      const { written, resizedRow } = await writeEntriesCorrection({
+      const { written, closed, resizedRow } = await writeEntriesCorrection({
         ...onSide,
         correction,
         closingColumns: ({ exit }) => closingColumnsOf(exit),
@@ -314,13 +344,13 @@ export class PositionSyncService {
         return;
       }
 
-      for (const { entry, exit } of correction.usedUp) {
+      for (const { entry, exit } of closed) {
         await cancelProtectionOfClosedEntry(wallet, entry);
         await this.announceClosedEntry({ wallet, client, entry, exit, result });
       }
       if (correction.resized && resizedRow) await this.announceResizedEntry({ wallet, resized: correction.resized, resizedRow, result });
 
-      const usedUpIds = new Set(correction.usedUp.map(({ entry }) => entry.id));
+      const usedUpIds = new Set(closed.map(({ entry }) => entry.id));
       remaining = entries.filter(({ id }) => !usedUpIds.has(id)).map((entry) => (entry.id === resizedRow?.id ? resizedRow : entry));
     }
 
@@ -415,6 +445,14 @@ export class PositionSyncService {
         }
 
         if (!exchangePosition) {
+          if (dbPosition.openedAt.getTime() >= readStartedAt) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Entry opened while the exchange was being read — left to the next pass',
+            );
+            continue;
+          }
+
           let exit: OrphanedExecutionExit = {
             exitPrice: 0, pnl: 0, pnlPercent: 0, totalFees: 0, entryFee: parseFloat(dbPosition.entryFee ?? '0'), entryFeeAsset: dbPosition.commissionAsset, exitFee: 0,
           };
@@ -446,23 +484,26 @@ export class PositionSyncService {
             );
           }
 
-          await cancelProtectionOfClosedEntry(wallet, dbPosition);
-
-          const [closedNow] = await db
-            .update(tradeExecutions)
-            .set(closingColumnsOf(exit))
-            .where(and(eq(tradeExecutions.id, dbPosition.id), eq(tradeExecutions.status, 'open')))
-            .returning({ id: tradeExecutions.id });
-
-          if (!closedNow) {
+          if (!(await isSideStillFlat(client, dbPosition))) {
             logger.info(
               { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
-              '[PositionSync] Orphaned execution was closed by another path meanwhile — left as it is',
+              '[PositionSync] Position not confirmed as gone — entry and its protection left as they are',
             );
             continue;
           }
 
-          await this.announceClosedEntry({ wallet, client, entry: dbPosition, exit, result });
+          const closedEntry = await closeEntryAsRead(dbPosition, closingColumnsOf(exit));
+          if (!closedEntry) {
+            logger.info(
+              { walletId: wallet.id, executionId: dbPosition.id, symbol: dbPosition.symbol },
+              '[PositionSync] Orphaned execution was closed or changed by another path meanwhile — left as it is',
+            );
+            continue;
+          }
+
+          await cancelProtectionOfClosedEntry(wallet, closedEntry);
+          await this.announceClosedEntry({ wallet, client, entry: closedEntry, exit, result });
+          await cancelRestingAddsOfTheApp(wallet, client, closedEntry);
         } else {
           if (sidesWithOpenEntries.has(key)) continue;
           sidesWithOpenEntries.add(key);

@@ -30,6 +30,7 @@ const mockMethods = {
 };
 
 vi.mock('binance', () => ({
+  generateNewOrderId: () => 'client-order-id',
   USDMClient: class MockUSDMClient {
     setLeverage = mockMethods.setLeverage;
     setMarginType = mockMethods.setMarginType;

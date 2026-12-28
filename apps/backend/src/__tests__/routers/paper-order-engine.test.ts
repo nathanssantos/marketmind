@@ -53,6 +53,8 @@ const setup = async (marketType: MarketType = 'FUTURES') => {
     quantity: string;
     price?: string;
     stopPrice?: string;
+    stopLoss?: string;
+    takeProfit?: string;
     reduceOnly?: boolean;
   }) =>
     caller.trading.createOrder({
@@ -232,6 +234,25 @@ describe('Paper order engine', () => {
   });
 
   describe('pending orders on futures', () => {
+    it.each([
+      { type: 'stopLoss', kept: 'takeProfit' },
+      { type: 'takeProfit', kept: 'stopLoss' },
+    ] as const)('fills without the $type removed from the resting entry and keeps the $kept', async ({ type, kept }) => {
+      const { caller, place, executionsWithStatus } = await setup();
+      const levels = { stopLoss: '48000', takeProfit: '53000' };
+      await place({ side: 'BUY', type: 'LIMIT', quantity: '0.1', price: '49000', ...levels });
+      const [resting] = await executionsWithStatus('pending');
+
+      const { results } = await caller.trading.cancelIndividualProtectionOrder({ executionIds: [resting!.id], type });
+      setMarketPrice(48_900);
+      await checkPaperPendingOrders();
+
+      const [position] = await executionsWithStatus('open');
+      expect(results).toEqual([{ executionId: resting!.id, success: true }]);
+      expect(position?.[type]).toBeNull();
+      expect(parseFloat(position![kept]!)).toBe(parseFloat(levels[kept]));
+    });
+
     it('keeps a LIMIT buy below the market pending until the price trades down to it, then fills at the limit price', async () => {
       const { place, executionsWithStatus, orderStatus } = await setup();
 

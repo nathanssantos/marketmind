@@ -14,7 +14,9 @@ interface SymbolRow {
   trailingStopEnabled: boolean | null;
 }
 
-const { symbolConfigQuery, walletConfigQuery, updateSymbolTrailingConfig } = vi.hoisted(() => ({
+const { symbolConfigQuery, walletConfigQuery, updateSymbolTrailingConfig, trailingUpdateOptions, toastError } = vi.hoisted(() => ({
+  trailingUpdateOptions: { current: undefined as { onError?: (error: Error) => void } | undefined },
+  toastError: vi.fn(),
   symbolConfigQuery: vi.fn(),
   walletConfigQuery: vi.fn(),
   updateSymbolTrailingConfig: vi.fn(),
@@ -36,7 +38,7 @@ const walletConfigWithTrailingOn = {
 
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
-vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), info: vi.fn() }) }));
+vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ success: vi.fn(), info: vi.fn(), error: toastError }) }));
 vi.mock('@renderer/components/Chart/TimeframeSelector', () => ({ TimeframeSelector: () => null }));
 vi.mock('@renderer/utils/trpc', () => ({
   trpc: {
@@ -48,7 +50,12 @@ vi.mock('@renderer/utils/trpc', () => ({
     },
     trading: {
       getSymbolTrailingConfig: { useQuery: () => ({ data: symbolConfigQuery() }) },
-      updateSymbolTrailingConfig: { useMutation: () => ({ mutate: updateSymbolTrailingConfig, isPending: false }) },
+      updateSymbolTrailingConfig: {
+        useMutation: (options: typeof trailingUpdateOptions.current) => {
+          trailingUpdateOptions.current = options;
+          return { mutate: updateSymbolTrailingConfig, isPending: false };
+        },
+      },
     },
     autoTrading: { getConfig: { useQuery: () => ({ data: walletConfigQuery() }) } },
   },
@@ -75,8 +82,7 @@ const symbolRow = ({ useIndividualConfig, trailingStopEnabled }: SymbolRow) => (
   indicatorInterval: null,
 });
 
-const openTicketTrailingStop = async (storedSymbolRow: SymbolRow | null): Promise<void> => {
-  symbolConfigQuery.mockReturnValue(storedSymbolRow ? symbolRow(storedSymbolRow) : null);
+const renderPopover = (): void => {
   render(
     <ChakraProvider value={defaultSystem}>
       <ColorModeProvider>
@@ -84,6 +90,11 @@ const openTicketTrailingStop = async (storedSymbolRow: SymbolRow | null): Promis
       </ColorModeProvider>
     </ChakraProvider>,
   );
+};
+
+const openTicketTrailingStop = async (storedSymbolRow: SymbolRow | null): Promise<void> => {
+  symbolConfigQuery.mockReturnValue(storedSymbolRow ? symbolRow(storedSymbolRow) : null);
+  renderPopover();
   fireEvent.click(screen.getByRole('button', { name: OPEN_TRAILING_STOP }));
   await screen.findByText(TRAILING_SWITCH_LABEL);
 };
@@ -106,6 +117,15 @@ describe('TrailingStopPopover in the trade ticket', () => {
     walletConfigQuery.mockReset();
     updateSymbolTrailingConfig.mockReset();
     walletConfigQuery.mockReturnValue(walletConfigWithTrailingOn);
+  });
+
+  it('shows the toast of the chart, with the reason, when the update is refused', () => {
+    symbolConfigQuery.mockReturnValue(null);
+    renderPopover();
+
+    trailingUpdateOptions.current?.onError?.(new Error('Wallet is locked'));
+
+    expect(toastError.mock.calls).toEqual([['positionTrailingStop.activationFailed', 'Wallet is locked']]);
   });
 
   describe('when no config stores an activation level', () => {

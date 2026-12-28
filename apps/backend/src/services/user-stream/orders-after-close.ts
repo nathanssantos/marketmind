@@ -7,6 +7,7 @@ import type { FuturesAlgoOrder } from '../../exchange/futures-client';
 import { guardBinanceCall } from '../binance-api-cache';
 import { isOrderNotFound } from '../binance-errors';
 import { getOpenAlgoOrders, getOpenOrders, getPosition } from '../binance-futures-client';
+import { ORDER_REQUEST_LIMIT_MS, withinReadLimit, withinTimeLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { followUpOrderLeftAfterClose } from '../old-protection-order';
 import type { ProtectionLeg } from '../trading/entry-protection';
@@ -43,7 +44,7 @@ const firstPrice = (...prices: Array<string | undefined>): string | null =>
 
 const readOrdersOnTheExchange = async ({ apiClient, walletId, symbol }: OrdersOfSymbol): Promise<OrderToCancelAfterClose[] | null> => {
   try {
-    const [regularOrders, algoOrders] = await Promise.all([getOpenOrders(apiClient, symbol), getOpenAlgoOrders(apiClient, symbol)]);
+    const [regularOrders, algoOrders] = await withinReadLimit(Promise.all([getOpenOrders(apiClient, symbol), getOpenAlgoOrders(apiClient, symbol)]));
     return [
       ...regularOrders.map((order) => ({ symbol, orderId: order.orderId, isAlgo: false, leg: legOf(order), price: firstPrice(order.stopPrice, order.price) })),
       ...algoOrders.map((order) => ({ symbol, orderId: order.algoId, isAlgo: true, leg: legOf(order), price: firstPrice(order.triggerPrice, order.price) })),
@@ -135,8 +136,8 @@ const reasonOrderStays = async (closed: ClosedPositionOrders, order: OrderToCanc
       return null;
     }
     await guardBinanceCall(async () => {
-      if (isAlgo) await apiClient.cancelAlgoOrder({ algoId: Number(orderId) });
-      else await apiClient.cancelOrder({ symbol, orderId: Number(orderId) });
+      if (isAlgo) await withinTimeLimit(apiClient.cancelAlgoOrder({ algoId: Number(orderId) }), ORDER_REQUEST_LIMIT_MS);
+      else await withinTimeLimit(apiClient.cancelOrder({ symbol, orderId: Number(orderId) }), ORDER_REQUEST_LIMIT_MS);
     });
     return null;
   } catch (error) {
