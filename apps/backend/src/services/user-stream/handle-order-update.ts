@@ -81,7 +81,7 @@ export async function handleOrderUpdate(
 
     await automaticEntryOfOrderStored({ walletId, symbol, orderId: String(orderId), side: orderSide });
     await waitForEntryMove({ walletId, symbol, orderId: String(orderId), clientOrderId: event.o.c });
-    await takeReportOfEntryInDoubt({ walletId, orderId: String(orderId), clientOrderId: event.o.c });
+    await takeReportOfEntryInDoubt({ walletId, orderId: String(orderId), clientOrderId: event.o.c, isStillResting: status === 'NEW' });
 
     // EXPIRED / REJECTED have the same effect on the DB as CANCELED:
     // the order is dead, no fills will arrive. Previously only CANCELED

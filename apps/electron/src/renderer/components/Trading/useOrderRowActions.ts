@@ -1,4 +1,4 @@
-import type { Order } from '@marketmind/types';
+import type { MarketType, Order } from '@marketmind/types';
 import { useToast } from '@renderer/hooks/useToast';
 import { usePriceStore } from '@renderer/store/priceStore';
 import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
@@ -11,11 +11,23 @@ export interface ClosableTrade extends ClosableEntry {
   entryPrice: string;
 }
 
+interface OrderToCancel {
+  walletId: string;
+  symbol: string;
+  orderId: string;
+  marketType?: MarketType;
+}
+
+interface CancelAnswer {
+  status: 'CANCELED' | 'EXECUTED' | 'NOT_CONFIRMED';
+  reason?: string;
+}
+
 interface OrderRowActionsInput {
   orders: Order[];
   tradeExecutions: ClosableTrade[];
-  wallet: (ClosingWallet & { id: string }) | null | undefined;
-  sendCancel: (order: { walletId: string; symbol: string; orderId: string }) => Promise<unknown>;
+  wallet: (ClosingWallet & { id: string; marketType?: MarketType | null }) | null | undefined;
+  sendCancel: (order: OrderToCancel) => Promise<CancelAnswer>;
   sendClose: (tradeId: string, exitPrice: string) => Promise<unknown>;
 }
 
@@ -59,8 +71,13 @@ export const useOrderRowActions = ({ orders, tradeExecutions, wallet, sendCancel
     if (!order || !wallet) return;
     void sendOnce(id, async () => {
       try {
-        await sendCancel({ walletId: wallet.id, symbol: order.symbol, orderId: order.orderId });
-        toastSuccess(t('trading.order.cancelSuccess'));
+        const marketType = wallet.marketType ?? order.marketType;
+        const { status, reason } = await sendCancel({ walletId: wallet.id, symbol: order.symbol, orderId: order.orderId, marketType });
+        if (status === 'CANCELED') {
+          toastSuccess(t('trading.order.cancelSuccess'));
+          return;
+        }
+        toastError(t('trading.order.cancelFailed'), status === 'EXECUTED' ? t('trading.order.entryAlreadyTriggered') : reason);
       } catch (error) {
         toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
       }

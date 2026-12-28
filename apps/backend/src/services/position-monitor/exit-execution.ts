@@ -23,6 +23,7 @@ import { getWebSocketService } from '../websocket';
 import { autoTradingScheduler } from '../auto-trading-scheduler';
 import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../commission-in-quote-asset';
 import { isFillOfTriggeredAlgoAwaited } from '../user-stream/exit-order-memory';
+import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from './fee-reconciliation';
 
 const processingExits = new Set<string>();
@@ -277,10 +278,19 @@ export const executeExit = async (
 
     binancePriceStreamService.invalidateExecutionCache(execution.symbol);
 
+    const isLiveFuturesTrade = exchangeReportsBalance && marketType === 'FUTURES';
+    if (isLiveFuturesTrade) {
+      try {
+        await cancelStoredProtectionOrders(createBinanceFuturesClient(wallet), currentExecution, { quickAttempts: 1 });
+      } catch (cancelError) {
+        logger.error({ executionId: execution.id, symbol: execution.symbol, error: serializeError(cancelError) }, '[PositionMonitor] Protection orders of a closed trade not cancelled');
+      }
+    }
+
     const hasProtectionOrders = execution.stopLossAlgoId ?? execution.stopLossOrderId ??
       execution.takeProfitAlgoId ?? execution.takeProfitOrderId;
 
-    if (hasProtectionOrders && !isPaperWallet(wallet)) {
+    if (hasProtectionOrders && !isPaperWallet(wallet) && !isLiveFuturesTrade) {
       try {
         await cancelAllProtectionOrders({
           wallet,

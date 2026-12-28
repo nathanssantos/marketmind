@@ -39,7 +39,7 @@ const readOrder = ({ apiClient, walletId, symbol, orderId, isConditional }: Pend
     ? readConditionalOrderOnExchange({ client: apiClient, walletId, row: { orderId, symbol } })
     : guardBinanceCall(() => apiClient.getOrder({ symbol, orderId: Number(orderId) }));
 
-const readOutcomeOfAnOrderNotFound = async (order: PendingEntryOrder, cancelError: unknown): Promise<PendingEntryCancel> => {
+export const readOutcomeOfEntryOrder = async (order: PendingEntryOrder, cancelError: unknown): Promise<PendingEntryCancel> => {
   const { status, executedQty, avgPrice, hasTriggered, filledAlgoOrder } = await withinTimeLimit(readOrder(order), ORDER_REQUEST_LIMIT_MS);
   const executedQuantity = parseFloat(String(executedQty ?? NOTHING_EXECUTED));
 
@@ -68,7 +68,7 @@ export const cancelPendingEntryOrder = async (order: PendingEntryOrder): Promise
     }
 
     try {
-      return await readOutcomeOfAnOrderNotFound(order, cancelError);
+      return await readOutcomeOfEntryOrder(order, cancelError);
     } catch (readError) {
       logger.warn(
         { walletId, symbol, entryOrderId: orderId, isConditional, error: serializeError(readError) },

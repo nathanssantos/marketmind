@@ -109,6 +109,8 @@ interface AccountState {
   marketOrdersReceived: MarketOrderReceived[];
   positionReadPlans: PositionReadPlan[];
   positionReads: number;
+  refusedCancels: Map<string, Error>;
+  cancelRequests: string[];
 }
 
 const freshState = (): AccountState => ({
@@ -124,6 +126,8 @@ const freshState = (): AccountState => ({
   marketOrdersReceived: [],
   positionReadPlans: [],
   positionReads: 0,
+  refusedCancels: new Map(),
+  cancelRequests: [],
 });
 
 let state = freshState();
@@ -162,6 +166,7 @@ const orderRow = (order: AccountOrder) => ({
   origQty: String(order.originalQuantity),
   executedQty: String(order.executedQuantity),
   cumQuote: '0',
+  cummulativeQuoteQty: String(round(averagePriceOf(order) * order.executedQuantity)),
   timeInForce: 'GTC',
   reduceOnly: false,
   closePosition: false,
@@ -340,6 +345,7 @@ class FakeFuturesAccountClient {
         id: index + 1,
         orderId: trade.orderId,
         side: trade.side,
+        positionSide: 'BOTH',
         price: String(trade.price),
         qty: String(trade.quantity),
         realizedPnl: '0',
@@ -368,6 +374,9 @@ class FakeFuturesAccountClient {
   }
 
   async cancelAlgoOrder({ algoId }: { algoId: number }) {
+    state.cancelRequests.push(String(algoId));
+    const refusal = state.refusedCancels.get(String(algoId));
+    if (refusal) throw refusal;
     if (!state.workingAlgoOrders.some((order) => order.algoId === Number(algoId))) throw UNKNOWN_ORDER;
     state.workingAlgoOrders = state.workingAlgoOrders.filter((order) => order.algoId !== Number(algoId));
     state.endedAlgoOrders.set(Number(algoId), { algoStatus: 'CANCELED' });
@@ -415,6 +424,11 @@ export const fakeFuturesAccount = {
     state.positionReadPlans = plans;
   },
   positionReads: (): number => state.positionReads,
+  refuseCancelOf: (algoId: string, refusal: Error): void => {
+    state.refusedCancels.set(algoId, refusal);
+  },
+  acceptCancels: (): void => state.refusedCancels.clear(),
+  cancelRequestsFor: (algoId: string): number => state.cancelRequests.filter((id) => id === algoId).length,
   triggerProtection: (algoId: string, { fills }: { fills: boolean }): void => {
     const protection = state.workingAlgoOrders.find((order) => String(order.algoId) === algoId);
     if (!protection) throw new Error(`No working protection order ${algoId} on the fake account`);

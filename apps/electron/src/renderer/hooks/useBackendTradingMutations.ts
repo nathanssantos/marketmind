@@ -90,6 +90,14 @@ export const useBackendTradingMutations = () => {
     },
   });
 
+  const bringBackOrder = (orderId: string): void => {
+    unblockOrderId(orderId);
+    void utils.futuresTrading.getOpenOrders.invalidate();
+    void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+    void utils.futuresTrading.getOpenDbOrderIds.invalidate();
+    void utils.trading.getOrders.invalidate();
+  };
+
   const cancelOrderMutation = trpc.trading.cancelOrder.useMutation({
     onMutate: ({ orderId }) => {
       // Optimistically drop the order from every open-orders cache
@@ -109,15 +117,10 @@ export const useBackendTradingMutations = () => {
         setTimeout(() => unblockOrderId(String(orderId)), 30_000);
       }
     },
-    onError: (_error, { orderId }) => {
-      unblockOrderId(String(orderId));
-      void utils.futuresTrading.getOpenOrders.invalidate();
-      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
-      void utils.futuresTrading.getOpenDbOrderIds.invalidate();
-      void utils.trading.getOrders.invalidate();
-    },
+    onError: (_error, { orderId }) => bringBackOrder(orderId),
     onSuccess: (data, { orderId }) => {
       const wasCancelled = data.status === 'CANCELED';
+      if (!wasCancelled) bringBackOrder(orderId);
       fanOutOpenExecutions(data, { isCancelledEntry: ({ entryOrderId }) => wasCancelled && entryOrderId === orderId });
       invalidateTradingAnalytics();
     },
@@ -352,7 +355,7 @@ export const useBackendTradingMutations = () => {
   );
 
   const cancelOrder = useCallback(
-    async (data: { walletId: string; symbol: string; orderId: string }) => {
+    async (data: { walletId: string; symbol: string; orderId: string; marketType?: MarketType }) => {
       return cancelOrderMutation.mutateAsync(data);
     },
     [cancelOrderMutation]

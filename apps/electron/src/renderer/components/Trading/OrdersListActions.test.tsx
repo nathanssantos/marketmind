@@ -24,7 +24,7 @@ const RowActions = ({ view, order, onCancel, onClose }: RowActionsProps) => (
 
 const { backend, uiState } = vi.hoisted(() => ({
   backend: {
-    wallet: { id: 'w1', currency: 'USDT', walletType: 'live', exchange: 'BINANCE', createdAt: new Date(0) },
+    wallet: { id: 'w1', currency: 'USDT', walletType: 'live', marketType: 'FUTURES', exchange: 'BINANCE', createdAt: new Date(0) },
     orders: [] as Record<string, unknown>[],
     trades: [] as Record<string, unknown>[],
     cancelOrder: vi.fn(),
@@ -130,18 +130,20 @@ describe.each(SCREENS)('the actions of a row in $screenName, $view view', ({ Scr
 
   beforeEach(() => {
     vi.clearAllMocks();
-    backend.cancelOrder.mockResolvedValue(undefined);
+    backend.cancelOrder.mockResolvedValue({ status: 'CANCELED' });
+    backend.wallet.marketType = 'FUTURES';
     backend.closeExecution.mockResolvedValue(undefined);
     uiState['ordersViewMode'] = view;
   });
 
-  it('sends the cancel of a resting order, and offers nothing for a filled one', () => {
-    show({ orders: [exchangeOrder('9001', 'NEW'), exchangeOrder('9002', 'FILLED')] });
+  it.each(['FUTURES', 'SPOT'])('sends the cancel of a resting order of a %s wallet, and offers nothing for a filled one', (marketType) => {
+    backend.wallet.marketType = marketType;
+    show({ orders: [{ ...exchangeOrder('9001', 'NEW'), marketType }, { ...exchangeOrder('9002', 'FILLED'), marketType }] });
     expect(actionsOffered()).toEqual([`${view}: cancel 9001`]);
 
     fireEvent.click(screen.getByText(`${view}: cancel 9001`));
 
-    expect(backend.cancelOrder.mock.calls).toEqual([[{ walletId: 'w1', symbol: 'BTCUSDT', orderId: '9001' }]]);
+    expect(backend.cancelOrder.mock.calls).toEqual([[{ walletId: 'w1', symbol: 'BTCUSDT', orderId: '9001', marketType }]]);
   });
 
   it('asks before it sends the close of an open trade', () => {

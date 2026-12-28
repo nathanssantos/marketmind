@@ -577,6 +577,13 @@ describe('BinanceUserStreamService', () => {
         }),
       });
 
+      const opened = { ...pendingExecution, status: 'open', entryPrice: '50100' };
+      mockDbUpdate.mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([opened]) }),
+        }),
+      });
+
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
 
       const executionReport = {
@@ -594,7 +601,7 @@ describe('BinanceUserStreamService', () => {
       await vi.runOnlyPendingTimersAsync();
 
       expect(mockDbUpdate).toHaveBeenCalled();
-      expect(mockEmitPositionUpdate).toHaveBeenCalled();
+      expect(mockEmitPositionUpdate).toHaveBeenCalledWith('wallet-1', opened);
     });
 
     it('should handle SL order fill and cancel TP', async () => {

@@ -19,6 +19,8 @@ import { closeInFull, type CloseTotals, type FuturesCloseResult } from '../../se
 import { confirmOrderOfMovedEntry } from '../../services/trading/confirm-entry-in-doubt';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
+import { storedProtectionOrdersOf } from '../../services/user-stream/cancel-exchange-orders';
+import { cancelOrdersAfterClose } from '../../services/user-stream/orders-after-close';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { formatQuantityForBinance } from '../../utils/formatters';
@@ -35,6 +37,25 @@ const closeGoneTrades = (wallet: Wallet, execution: TradeExecution) =>
     symbol: execution.symbol,
     side: execution.side,
   });
+
+const cancelProtectionOfClosedTrades = async (wallet: Wallet, trades: TradeExecution[]): Promise<void> => {
+  const [firstTrade] = trades;
+  if (!firstTrade) return;
+  const { walletId, symbol } = firstTrade;
+  try {
+    await cancelOrdersAfterClose({
+      apiClient: createBinanceFuturesClient(wallet),
+      walletId,
+      symbol,
+      orders: trades.flatMap(storedProtectionOrdersOf),
+      closedEntryIds: trades.map(({ id }) => id),
+      isCloseConfirmed: true,
+      quickAttempts: 1,
+    });
+  } catch (error) {
+    logger.error({ walletId, symbol, error: serializeError(error) }, 'Protection orders of the closed trades not cancelled');
+  }
+};
 
 const closeTradesIfPositionIsGone = async (wallet: Wallet, execution: TradeExecution) => {
   const position = await getFuturesClient(wallet).getPosition(execution.symbol);
@@ -343,7 +364,7 @@ export const executionsRouter = router({
           const orderSide = execution.side === 'LONG' ? 'SELL' : 'BUY';
           const marketType = execution.marketType as MarketType;
 
-          const cancelProtectionOrders = (): Promise<unknown> => Promise.allSettled(
+          const cancelProtectionOrders = (): Promise<unknown> => closesTheExchangeSize ? cancelProtectionOfClosedTrades(wallet, allExecutionsToClose) : Promise.allSettled(
             allExecutionsToClose.map((exec) =>
               cancelAllProtectionOrders({
                 wallet,

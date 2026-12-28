@@ -2,7 +2,6 @@ import type { USDMClient } from 'binance';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
-import { cancelAllProtectionOrders } from '../protection-orders';
 import { logHandlerAction } from '../binance-event-logger';
 import { isSideStillFlat } from '../entry-on-the-exchange';
 import { logger, serializeError } from '../logger';
@@ -237,8 +236,14 @@ async function syncPositionsFromAccountUpdate(
                   ...(exit && exit.exitPrice > 0
                     ? { exitPrice: exit.exitPrice, pnl: exit.pnl, pnlPercent: exit.pnlPercent, fees: exit.totalFees, entryFee: exit.entryFee, exitFee: exit.exitFee }
                     : { exitPrice: null, pnl: 0, pnlPercent: 0 }),
-                }, { exchangeReportsBalance: true });
-                if (!closed) return;
+                }, { exchangeReportsBalance: true, onlyIfSizeAndEntryAreAsRead: true });
+                if (!closed) {
+                  logger.info(
+                    { walletId, executionId: execId, symbol },
+                    '[FuturesUserStream] Trade closed or changed since it was read — the flat-close timer leaves it as it is',
+                  );
+                  return;
+                }
                 void cancelStoredProtectionOrders(apiClient, stillOpen);
                 logger.warn(
                   { walletId, executionId: execId, symbol },
@@ -570,17 +575,7 @@ export async function cancelPendingEntryOrders(
         continue;
       }
 
-      if (walletRow && (pending.stopLossAlgoId || pending.stopLossOrderId || pending.takeProfitAlgoId || pending.takeProfitOrderId)) {
-        await cancelAllProtectionOrders({
-          wallet: walletRow,
-          symbol,
-          marketType: 'FUTURES',
-          stopLossAlgoId: pending.stopLossAlgoId,
-          stopLossOrderId: pending.stopLossOrderId,
-          takeProfitAlgoId: pending.takeProfitAlgoId,
-          takeProfitOrderId: pending.takeProfitOrderId,
-        });
-      }
+      if (apiClient) await cancelStoredProtectionOrders(apiClient, pending);
 
       logger.info({ walletId, symbol, executionId: pending.id, closedExecutionId }, '[FuturesUserStream] Cancelled pending entry execution after position close');
     }

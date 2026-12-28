@@ -84,7 +84,6 @@ vi.mock('../../services/binance-futures-client', () => ({
   cancelAllSymbolOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockCancelAllProtectionOrders = vi.fn().mockResolvedValue(undefined);
 const mockCancelAllOpenProtectionOrdersOnExchange = vi.fn().mockResolvedValue(undefined);
 const mockCreateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999001', isAlgoOrder: true });
 const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999002', isAlgoOrder: true });
@@ -92,7 +91,7 @@ const mockUpdateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoI
 const mockUpdateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999004', isAlgoOrder: true });
 
 vi.mock('../../services/protection-orders', () => ({
-  cancelAllProtectionOrders: (...args: unknown[]) => mockCancelAllProtectionOrders(...args),
+  cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
   cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
@@ -1236,7 +1235,7 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      mockCancelAllProtectionOrders.mockClear();
+      mockCancelFuturesAlgoOrder.mockClear();
 
       const event = createFuturesOrderUpdateEvent({
         symbol: 'BTCUSDT',
@@ -1249,14 +1248,7 @@ describe('BinanceFuturesUserStreamService', () => {
 
       await deliver(event);
 
-      expect(mockCancelAllProtectionOrders).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'BTCUSDT',
-          marketType: 'FUTURES',
-          stopLossAlgoId: '910001',
-          takeProfitAlgoId: '910002',
-        })
-      );
+      expect(mockCancelFuturesAlgoOrder.mock.calls.map(([, algoId]) => algoId).sort()).toEqual(['910001', '910002']);
 
       service.stop();
     });
@@ -1317,7 +1309,6 @@ describe('BinanceFuturesUserStreamService', () => {
       });
 
       mockCancelFuturesAlgoOrder.mockRejectedValueOnce(new Error('Network timeout'));
-      mockCancelAllProtectionOrders.mockRejectedValueOnce(new Error('Exchange unavailable'));
 
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);

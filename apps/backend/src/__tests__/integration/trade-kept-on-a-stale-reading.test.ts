@@ -254,7 +254,7 @@ describe('a live trade seen through a reading that is no longer true', () => {
     const untilTheTimerDecided = async (id: string): Promise<void> => {
       const info = vi.spyOn(logger, 'info');
       await vi.waitFor(async () => {
-        const wasLeft = info.mock.calls.some(([, message]) => String(message).includes('flat-close timer leaves the trade open'));
+        const wasLeft = info.mock.calls.some(([, message]) => String(message).includes('flat-close timer leaves'));
         expect(wasLeft || (await rowOf(id)).status === 'closed').toBe(true);
       }, AFTER_THE_GRACE);
     };
@@ -277,6 +277,23 @@ describe('a live trade seen through a reading that is no longer true', () => {
       await untilTheTimerDecided(id);
 
       await expectOpenWithItsStop(id, stopLossAlgoId!);
+    });
+
+    it('stays open with its stop when an add fills between the last reading of the position and the close', async () => {
+      const { id, stopLossAlgoId } = await storeWithStop();
+      await handleAccountUpdate(stream, wallet.id, flatReport());
+      fakeFuturesAccount.planPositionReads({
+        answersFlat: true,
+        beforeTheAnswer: async () => {
+          fakeFuturesAccount.hold(OTHER_QUANTITY, fakeFuturesAccount.MARK_PRICE);
+          await change(id, { quantity: String(OTHER_QUANTITY) });
+        },
+      });
+
+      await untilTheTimerDecided(id);
+
+      await expectOpenWithItsStop(id, stopLossAlgoId!);
+      expect(parseFloat((await rowOf(id)).quantity)).toBe(OTHER_QUANTITY);
     });
 
     it('is closed and its stop cancelled when the exchange is still flat', async () => {

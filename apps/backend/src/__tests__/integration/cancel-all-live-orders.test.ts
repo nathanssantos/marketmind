@@ -32,6 +32,7 @@ vi.mock('../../services/websocket', async (importOriginal) => {
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = '0.01';
+const HELD_BY_THE_MOVE_MS = 1_000;
 const REFUSED = { code: -4000, message: 'Refused by the exchange.' };
 
 describe('cancel every order of a symbol on a live futures wallet', () => {
@@ -57,10 +58,10 @@ describe('cancel every order of a symbol on a live futures wallet', () => {
     vi.restoreAllMocks();
   });
 
-  const enter = async (order: { type: 'LIMIT'; price: string } | { type: 'STOP_MARKET'; stopPrice: string }): Promise<string> =>
+  const enter = async (order: ({ type: 'LIMIT'; price: string } | { type: 'STOP_MARKET'; stopPrice: string }) & { side?: 'BUY' | 'SELL' }): Promise<string> =>
     (await caller.futuresTrading.createOrder({ walletId: wallet.id, symbol: SYMBOL, side: 'BUY', quantity: QUANTITY, ...order })).orderId;
   const enterAtLimit = (): Promise<string> => enter({ type: 'LIMIT', price: '49000' });
-  const enterOnBreakout = (stopPrice = '51000'): Promise<string> => enter({ type: 'STOP_MARKET', stopPrice });
+  const enterOnBreakout = (stopPrice = '51000', side: 'BUY' | 'SELL' = 'BUY'): Promise<string> => enter({ type: 'STOP_MARKET', stopPrice, side });
   const placeConditional = async (request: { reduceOnly?: string; closePosition?: string } = {}): Promise<string> =>
     String((await account.submitNewAlgoOrder({ symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: '48000', quantity: QUANTITY, ...request })).algoId);
 
@@ -169,5 +170,97 @@ describe('cancel every order of a symbol on a live futures wallet', () => {
     expect(await statusOfEntry(limitId)).toEqual(['cancelled', 'CANCELED']);
     expect(mockEmitOrderCancelled.mock.calls).toEqual([[wallet.id, limitId]]);
     expect((await statusOfEntry(triggeredId))[0]).not.toBe('cancelled');
+  });
+
+  describe('when a cancel gets no answer', () => {
+    const NO_ANSWER = new Error('socket hang up');
+
+    const loseTheConditionalCancelOf = (orderId: string, meanwhile: () => unknown): void => {
+      const cancel = account.cancelAlgoOrder;
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelAlgoOrder').mockImplementation(async function (this: typeof account, order) {
+        if (String(order.algoId) !== orderId) return cancel.call(this, order);
+        await meanwhile();
+        throw NO_ANSWER;
+      });
+    };
+
+    it.each(['BUY', 'SELL'] as const)('leaves a %s breakout entry that triggered meanwhile to the fill, and says that it triggered', async (side) => {
+      const breakoutId = await enterOnBreakout('51000', side);
+      const otherId = await enterOnBreakout('51500', side);
+      loseTheConditionalCancelOf(breakoutId, () => fakeFuturesAccount.triggerConditionalEntry(51_000));
+
+      expect(await cancelAll().catch((error) => refusalOf(error))).toBe('ENTRY_ALREADY_TRIGGERED');
+
+      expect(await statusOfEntry(breakoutId)).toEqual(['pending', 'NEW']);
+      expect(await statusOfEntry(otherId)).toEqual(['cancelled', 'CANCELED']);
+    });
+
+    it('settles a breakout entry that the exchange did cancel', async () => {
+      const breakoutId = await enterOnBreakout();
+      const cancel = account.cancelAlgoOrder;
+      loseTheConditionalCancelOf(breakoutId, () => cancel.call(account, { algoId: Number(breakoutId) }));
+
+      expect(await cancelAll()).toMatchObject({ success: true, cancelledOrderIds: [breakoutId] });
+
+      expect(await statusOfEntry(breakoutId)).toEqual(['cancelled', 'CANCELED']);
+    });
+
+    it('counts a breakout entry whose end cannot be read, and leaves its rows alone', async () => {
+      const breakoutId = await enterOnBreakout();
+      loseTheConditionalCancelOf(breakoutId, () => fakeFuturesAccount.triggerConditionalEntry(51_000));
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'getAlgoOrder').mockRejectedValue(NO_ANSWER);
+
+      await expect(cancelAll()).rejects.toThrow('Not every cancel was confirmed. Orders that may still be open on Binance: 1.');
+
+      expect(await statusOfEntry(breakoutId)).toEqual(['pending', 'NEW']);
+    });
+
+    it('does not record a regular order that filled meanwhile as cancelled', async () => {
+      const filledId = await enterAtLimit();
+      await getTestDatabase().delete(tradeExecutions);
+      const cancelledId = await enterAtLimit();
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelAllOpenOrders').mockImplementation(async () => {
+        fakeFuturesAccount.fillWithoutAReport(filledId, Number(QUANTITY), 49_000);
+        await account.cancelOrder({ orderId: Number(cancelledId) });
+        throw NO_ANSWER;
+      });
+
+      expect(await cancelAll().catch((error) => refusalOf(error))).toBe('ENTRY_ALREADY_TRIGGERED');
+
+      expect((await statusOfEntry(filledId))[1]).toBe('NEW');
+      expect(await statusOfEntry(cancelledId)).toEqual(['cancelled', 'CANCELED']);
+    });
+  });
+
+  it('leaves nothing resting when an entry is being moved', async () => {
+    await enterAtLimit();
+    const [entry] = await getTestDatabase().select().from(tradeExecutions);
+    const submit = account.submitNewOrder;
+    let cancelling: Promise<unknown> = Promise.resolve();
+    vi.spyOn(fakeFuturesAccount.Client.prototype, 'submitNewOrder').mockImplementationOnce(async function (this: typeof account, order) {
+      cancelling = cancelAll();
+      await Promise.race([cancelling, new Promise((resolve) => setTimeout(resolve, HELD_BY_THE_MOVE_MS))]);
+      return submit.call(this, order);
+    });
+
+    await caller.trading.updatePendingEntry({ id: entry!.id, newPrice: 48_900 });
+    await cancelling;
+
+    expect(await openOnTheExchange()).toEqual([]);
+    expect(await getTestDatabase().select().from(tradeExecutions)).toMatchObject([{ status: 'cancelled' }]);
+  });
+
+  it('does not refuse an entry that waits behind it', async () => {
+    const cancelAllOpen = account.cancelAllOpenOrders;
+    let entering: Promise<string> = Promise.resolve('');
+    vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelAllOpenOrders').mockImplementationOnce(function (this: typeof account) {
+      entering = enterAtLimit();
+      return cancelAllOpen.call(this);
+    });
+
+    await cancelAll();
+
+    const enteredId = await entering;
+    expect(await openOnTheExchange()).toEqual([enteredId]);
   });
 });
