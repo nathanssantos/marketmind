@@ -15,6 +15,7 @@ import {
   canOnlyClosePosition,
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
+  isPlacedByHandForLessThan,
   isSameAmount,
 } from './order-sync-matching';
 import { belongsToReducedPosition, type ReducedPosition } from './order-sync-reduced-positions';
@@ -69,7 +70,7 @@ const isSamePrice = (stored: string | null, onTheExchange: string | undefined): 
 
 const isBusy = (trade: TradeExecution): boolean => isEntryPlacementRunning(trade.id) || hasPendingLinkWrite(trade.id);
 
-const findOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: ReadonlyArray<TradeExecution>): TradeExecution | null => {
+const findLikelyOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: ReadonlyArray<TradeExecution>): TradeExecution | null => {
   const [onlyTrade, ...otherTrades] = tradesOnSide;
   if (order.closePosition && otherTrades.length > 0) return null;
 
@@ -80,6 +81,11 @@ const findOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesO
   const [owner] = possibleOwners;
   if (!owner || possibleOwners.length > 1) return null;
   return hasOrderOnLeg(owner, field) || owner[field] ? null : owner;
+};
+
+const findOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: ReadonlyArray<TradeExecution>): TradeExecution | null => {
+  const owner = findLikelyOwner(order, field, tradesOnSide);
+  return owner && !isPlacedByHandForLessThan(owner.quantity, order) ? owner : null;
 };
 
 const pickOne = (orders: ReadonlyArray<FuturesAlgoOrder>): FuturesAlgoOrder | null => {
@@ -128,6 +134,7 @@ const writeLink = async ({ trade, field, order }: LegLink): Promise<TradeExecuti
       and(
         eq(tradeExecutions.id, trade.id),
         eq(tradeExecutions.status, 'open'),
+        eq(tradeExecutions.quantity, trade.quantity),
         isNull(isStop ? tradeExecutions.stopLossAlgoId : tradeExecutions.takeProfitAlgoId),
         isNull(isStop ? tradeExecutions.stopLossOrderId : tradeExecutions.takeProfitOrderId),
         priceSeen === null ? isNull(priceColumn) : eq(priceColumn, priceSeen)
@@ -158,7 +165,7 @@ const reportUndecided = (walletId: string, orders: ReadonlyArray<FuturesAlgoOrde
     const key = `${walletId}:${algoId}`;
     if (undecidedOrdersReported.has(key)) continue;
     undecidedOrdersReported.add(key);
-    logger.warn({ walletId, algoId, symbol, type, side, quantity, triggerPrice }, '[OrderSync] Open order could be the missing stop or target of a trade, but which one is not certain — not linked');
+    logger.warn({ walletId, algoId, symbol, type, side, quantity, triggerPrice }, '[OrderSync] Open order not linked as the stop or target of a trade — it was placed by hand for less than the trade, or its trade is not certain');
   }
 };
 

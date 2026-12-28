@@ -15,7 +15,7 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
 import { errorOfTheExchange } from '../../services/trading/cancel-live-conditional-entry';
-import { cancelsNotConfirmed } from '../../services/trading/cancels-not-confirmed';
+import { cancelsNotConfirmed } from '../../services/trading/cancel-all-live-orders';
 import { answerForAnEndedPaperOrder, cancelLiveOrder, type CancelAnswer } from '../../services/trading/end-of-cancelled-order';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 import { listLegsUnmetByProtectionInPlace, placeEntryProtection } from '../../services/trading/entry-protection';
@@ -41,7 +41,7 @@ const hasProtectionOrders = (execution: ProtectionOrderIds): boolean =>
   Boolean(execution.stopLossAlgoId ?? execution.stopLossOrderId ?? execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
 
 const answerOfTheCancel = (status: CancelAnswer): { status: CancelAnswer; reason?: string } =>
-  status === 'NOT_CONFIRMED' ? { status, reason: cancelsNotConfirmed(1) } : { status };
+  status === 'NOT_CONFIRMED' ? { status, reason: cancelsNotConfirmed(1).message } : { status };
 
 export const orderMutationsRouter = router({
   createOrder: protectedProcedure

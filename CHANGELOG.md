@@ -12,11 +12,12 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### On update
 
 - **A live or testnet wallet always trades on its exchange account** — the `ENABLE_LIVE_TRADING` setting is gone. The wallet type alone decides. Before, a live wallet with the setting off could open a position, while closing it and moving its stop changed only the app. Paper wallets still simulate everything.
-- **Database migrations 0002 to 0006** — the desktop app applies them when it starts. From source, run `pnpm --filter @marketmind/backend db:migrate` before you start the backend.
+- **Database migrations 0002 to 0006** — the desktop app applies them when it starts.
+- **From source, run these steps in order before you start the backend** — `pnpm install`, then `pnpm --filter "./packages/*" build`, then `pnpm --filter @marketmind/backend db:migrate`. Starting the backend does not build the packages, and it needs the new ones.
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
-- **MCP servers run from a build** — if you use `mcp-backend` or `mcp-trading`, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
+- **MCP servers run from a build** — `mcp-backend` and `mcp-trading` start from their `dist` folder. If you use them, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
 
 ### Protection orders
 
@@ -25,12 +26,16 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Limit and conditional entries get their stop and target when they fill** — also when they fill in parts, for the size that filled. If Binance refuses one, a notice says so.
 - **Stop and target typed on a live futures add** — with OCO on, they move the position's own stop and target to the new prices, for the whole position, once, when the add fills. A field left empty keeps its current price. A level you change by hand after that wins. With OCO off, the add gets separate orders for its own size.
 - **Faster resize** — the stop and target follow a larger position after 250 ms instead of 3 s. A refused resize is tried again, and a notice says when the app gives up. A size corrected by the position sync also resizes them.
-- **One stop and one target per entry** — a resize no longer leaves duplicates. Each trade keeps its own orders when a symbol has more than one entry.
-- **No order left behind after a close** — a full close cancels both the stop and the target. A partial close keeps them. A cancel that fails is tried again after 5 s, 30 s and 2 min, with a notice.
+- **One stop and one target per entry** — a resize no longer leaves duplicates. Each trade keeps its own orders when a symbol has more than one entry. An automatic add is the exception: when the trade has no stop or no target, the add's own order for it stays on Binance and the app does not follow it.
+- **A replaced order that Binance does not cancel** gives a notice at once. The app tries again after 5 s, 30 s and 2 min, and a last notice says when it gives up. Until then both orders are live.
+- **One change at a time on the stop and target of a trade** — your edit, the trailing stop and a resize no longer overwrite each other. A trailing move that is out of date is dropped. If the trade keeps changing while your edit is saved, the message asks you to try again. A close does not wait for these changes.
+- **The X on a stop or target clears the level only when Binance says the order is gone** — if the cancel is refused, the line stays and the message gives the reason. On a resting entry the X also removes the level from the entry, so it is not placed when the entry fills.
+- **A full close cancels both the stop and the target** — when a stop or target fills, or after "Close position and cancel orders", a cancel that fails is tried again after 5 s, 30 s and 2 min, with a notice. After the X on a position, or when the app finds the position already gone, a failed cancel gets no such retries and no notice. Check Binance for a leftover order in that case.
+- **A partial close keeps the stop and target** for the size that is left. When the part closed is a stop or target smaller than the trade, the opposite order is cancelled as it triggers and placed again a few seconds later.
 - **An edit names what was refused** — when only one of the stop and the target fails, the message says which one, and the chart keeps the one that changed.
 - **Resting entries stay on the chart** after you move or remove the stop or target of an open position. Before, they lost their stop and target on screen, and dragging one cancelled it.
 - **An order without a trade in the app** can no longer be moved on the chart, because the move cancelled it before the new one was accepted. The chart says so and changes nothing. The X still cancels it, also when it is a conditional order.
-- **A refused cancel puts the line back at once** and shows the reason, for an order and for a stop or target.
+- **A refused cancel puts the line back at once** and shows the reason, for an entry, an order and a stop or target.
 - **A click no longer moves an order on the chart** — a stop, target or entry moves only after a real drag, and starts from its own price instead of jumping to the cursor. Leaving the chart cancels the drag.
 - **A resting entry shows once in the orders list**, as pending, with its stop and target. Before, it showed twice, as pending and as cancelled.
 - **A refused trailing stop change** in the ticket shows the reason.
@@ -39,31 +44,34 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **A stop or target that Binance rejects or lets expire** leaves the trade after 5 s, together with its price. The chart no longer shows a level that has no order.
 - **No answer to a stop or target order** — on futures the app looks the order up by its own id. It sends the order again only when Binance says twice that it does not exist, and then keeps only one. A cancel without an answer is checked the same way. Each request ends after 10 s. When Binance cannot be reached, the app waits up to 30 s and then reports the failure.
 - **The app closes a live trade by itself only on that trade's own stop or target**, and only when that level has no order on the exchange. Before, the price of one entry could close the others on the same side.
-- **Your own orders are safe** — the sync links as a stop or target only an order that can only close, and prefers the one the app placed. The option to cancel orphan orders, and the cleanup after a close, cancel only orders the app placed.
+- **A stop or target that triggers is not sold twice** — the app waits 10 s for the fill, and then sells only if Binance still holds the whole entry. If the triggered order fills nothing, the position has no stop during that wait.
+- **Your own orders are safe** — the sync links as a stop or target only an order that can only close, and prefers the one the app placed. A stop or target you placed on Binance for less than the trade stays yours: the app does not link, resize or cancel it, and when it fills the rest of the trade stays open. The option to cancel orphan orders, and the cleanup after a close, cancel only orders the app placed. "Close position and cancel orders" and Emergency Stop cancel yours too.
 - **Very small price and quantity steps** — symbols with a step below 0.000001 no longer lose their decimals. The app stores the price that was sent to the exchange.
 
 ### Closing and reversing
 
 - **The stop and target stay until the close is filled** — a refused close no longer leaves the position without protection.
-- **A close uses the size on the exchange**, read just before the order.
-- **A futures close waits at most 5 s** for another request of the same symbol, then goes on. An entry you asked for before the close is then not sent, and the message says so. A spot close still waits, because spot has no order that can only reduce.
+- **A close uses the size on the exchange**, read just before the order. The close tool of the AI agent still sends the size stored in the app.
+- **A futures close waits at most 5 s** for another request of the same symbol, then goes on. It waits up to 5 s more for another close. An entry you asked for before the close is then not sent, and the message says so. A spot close still waits, because spot has no order that can only reduce.
 - **Each futures order request ends after 10 s** — the app then looks the order up by its own id and does not send a market order twice.
 - **A close that fills in part** sends one more order for the rest. If that fails, the trade stays open for the rest, with its stop, and a notice gives the reason.
 - **Several entries on one side close together** — Binance holds them as one position, and the screen now says so before you confirm.
 - **A position that is already gone** is marked as closed with the exit price, fees and result from the exchange, instead of an error.
-- **No other order of the symbol runs in the middle of a reverse.**
+- **Only one reverse runs at a time on a symbol** — a second one is refused, and moving a pending entry waits. A new order from the ticket or the chart does not wait. If a close goes ahead during a reverse, the new side is not opened.
 - **Reverse** closes first, keeps the orders you placed by hand, and opens the new side only when the position is closed.
 - **Reductions made outside the app** close the oldest entries first and keep the rest open and protected.
 - **Leftovers after an exit** — the app sells a leftover only when it can prove it is its own, and sends a notice. It no longer closes a position you opened by hand.
+- **The sync closes a trade only after a second reading** confirms that the position is gone. If Binance still holds it, or cannot be read, the trade stays open with its stop and target.
+- **Resting adds after a close found by the sync** are cancelled when the last trade of the symbol closes. Only adds placed by the app are cancelled.
 - **A trade closed while the app was off** gets its real exit price and result, not the price of the moment.
 
 ### Entries and adds
 
-- **No duplicate entry after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up instead of guessing.
-- **An entry that Binance does not confirm is not reported as failed** — when the order cannot be looked up either, the message says that it may have been placed. The app keeps its stop and target, looks for the order every 15 s and places them when it appears. A moved entry stays until Binance answers, and a reverse says that the new position may be open.
+- **No duplicate entry after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up and does not send it again. Spot entries have no such check.
+- **An entry that Binance does not confirm is not reported as failed** — when the order cannot be looked up either, the message says that it may have been placed. The app looks for the order every 15 s. For an entry sent from the ticket or moved on the chart, it keeps the stop and target and places them when the order appears, but only on the position that the order opened or added to. A level you changed meanwhile stays as you left it. If Binance never received the order, the app forgets it without a notice. For the new side of a reverse, the message says that the position may be open. An entry sent by a strategy does not keep its levels this way.
 - **Moving a pending futures entry** sends the new order only after Binance confirms the cancel of the old one. If the cancel fails, the entry keeps its order. A part that already filled opens with its stop and target, and only the rest is sent again. If Binance refuses the new order, the entry is cancelled and the message gives the reason.
 - **Cancelling or syncing an order** reads and changes only the rows of the wallet you are using.
-- **Cancel all orders of a futures symbol** now also cancels the conditional orders that can open a position. Stops and targets stay. When some orders are left, the message says how many, and the chart shows them again at once.
+- **Cancel all orders of a futures symbol** now also cancels the conditional orders that can open a position. Conditional stops and targets stay, but a target placed as a plain LIMIT order is cancelled, as before. An entry that triggers meanwhile is not recorded as cancelled. When some orders are left, the message says how many, and the chart shows them again at once.
 - **Cancelling an entry that already triggered** is refused, and the message says so. When a cancel fails, the entry comes back on the chart.
 - **A conditional entry that triggers while the app cancels it after a close** is opened with its stop and target.
 - **An add that fills while its position closes** opens as its own position, with its own stop and target.
@@ -88,15 +96,15 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Notices and connection
 
-- **Trading notices are in the app language.**
-- **A position without protection, and a liquidation warning**, stay on screen until you close them or the position closes. The notice column scrolls.
+- **The new notices about stops, targets and entries are in the app language** — a reason that comes from Binance is shown as received. Notices of opened and closed trades, liquidation and margin calls are still in English.
+- **A position without protection, and the app's own liquidation warning**, stay on screen until you close them or the position closes. A margin call from Binance stays until you close it. The notice column scrolls.
 - **Warnings raised with no window open** wait up to 12 hours and appear when a window opens.
 - **New notices** when Binance refuses a stop, a target or an entry.
 - **Lost connection** is announced only after more than 30 s really lost with the computer awake. Sleep no longer counts as an outage or as a silent stream.
 - **The account stream recovers by itself** when its first connection or its key request fails, and when the key expires.
 - **Live updates go only to the signed-in owner of the wallet** — signing out or ending a session closes its live connection. Changing the password closes the ones of your other sessions. When the connection is refused, the app tries again every 30 s.
 - **Live candles** — spot and futures candles no longer mix, 1-minute and 1-month charts of one symbol both update, and only closed candles are stored. Streams nobody uses are released.
-- **Live prices** are kept per market. A price stream that Binance does not confirm is requested again.
+- **Live prices** — the app checks a stop or target against the price of the trade's own market. The screen keeps one price per symbol: when spot and futures both stream, it shows the futures one. A price stream that Binance does not confirm is requested again.
 
 ### Auto-trading and scalping
 
@@ -109,7 +117,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position.
-- **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only and no longer changes anything.
+- **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
 ### Screens
