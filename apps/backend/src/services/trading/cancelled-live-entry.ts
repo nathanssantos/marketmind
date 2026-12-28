@@ -7,7 +7,7 @@ import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call
 import { logger, serializeError } from '../logger';
 import { handleEndedEntryOrder, hasPendingEntry } from '../user-stream/handle-ended-entry-order';
 
-const ENDED_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED', 'FILLED']);
+export const ENDED_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED', 'FILLED']);
 export const FEE_NOT_REPORTED = { commission: '0', commissionAsset: '' };
 
 export interface CancelledLiveEntry {
@@ -46,7 +46,14 @@ export const storeEndOfEntryOrder = async ({ wallet, orderId }: CancelledLiveEnt
     .where(and(eq(orders.walletId, wallet.id), eq(orders.orderId, orderId)));
 };
 
-export type CancelledEntrySettlement = 'NO_PENDING_ENTRY' | 'SETTLED' | 'LEFT_TO_ORDER_SYNC';
+export type EndingOfAnOrder = 'CANCELLED' | 'EXECUTED_IN_PART' | 'EXECUTED';
+
+export const endingOf = ({ status, orderQuantity, executedQuantity }: EndOfLiveEntryOrder): EndingOfAnOrder => {
+  if (status === 'FILLED' || (executedQuantity > 0 && executedQuantity >= orderQuantity)) return 'EXECUTED';
+  return executedQuantity > 0 ? 'EXECUTED_IN_PART' : 'CANCELLED';
+};
+
+export type CancelledEntrySettlement = 'NO_PENDING_ENTRY' | EndingOfAnOrder | 'LEFT_TO_ORDER_SYNC';
 
 export const settleCancelledLiveEntry = async (entry: CancelledLiveEntry): Promise<CancelledEntrySettlement> => {
   const { symbol, orderId, signal } = entry;
@@ -71,7 +78,7 @@ export const settleCancelledLiveEntry = async (entry: CancelledLiveEntry): Promi
       ...FEE_NOT_REPORTED,
     });
     await storeEndOfEntryOrder(entry, ended);
-    return 'SETTLED';
+    return endingOf(ended);
   } catch (error) {
     logger.warn({ walletId, symbol, orderId, error: serializeError(error) }, '[CancelledLiveEntry] What the cancelled entry executed is not known yet - row left to order sync');
     return 'LEFT_TO_ORDER_SYNC';

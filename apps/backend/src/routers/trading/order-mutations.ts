@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { ALGO_ORDER_DEFAULTS, DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
 import { orders, tradeExecutions } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
-import { isOrderNotFound } from '../../services/binance-errors';
 import { getFuturesClient } from '../../exchange';
 import { createMarketClient } from '../../services/market-client-factory';
 import { walletQueries } from '../../services/database/walletQueries';
@@ -15,8 +14,9 @@ import { getWebSocketService } from '../../services/websocket';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
-import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
-import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
+import { errorOfTheExchange } from '../../services/trading/cancel-live-conditional-entry';
+import { cancelsNotConfirmed } from '../../services/trading/cancel-all-live-orders';
+import { answerForAnEndedPaperOrder, cancelLiveOrder, type CancelAnswer } from '../../services/trading/end-of-cancelled-order';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
 import { listLegsUnmetByProtectionInPlace, placeEntryProtection } from '../../services/trading/entry-protection';
 import { linkProtectionOfNewEntry } from '../../services/trading/link-entry-protection';
@@ -39,6 +39,9 @@ interface ProtectionOrderIds {
 
 const hasProtectionOrders = (execution: ProtectionOrderIds): boolean =>
   Boolean(execution.stopLossAlgoId ?? execution.stopLossOrderId ?? execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
+
+const answerOfTheCancel = (status: CancelAnswer): { status: CancelAnswer; reason?: string } =>
+  status === 'NOT_CONFIRMED' ? { status, reason: cancelsNotConfirmed(1).message } : { status };
 
 export const orderMutationsRouter = router({
   createOrder: protectedProcedure
@@ -656,9 +659,12 @@ export const orderMutationsRouter = router({
 
       try {
         if (isPaperWallet(wallet)) {
-          await withWriteLock(input.walletId, input.symbol, () =>
+          const cancelledPaperOrders = await withWriteLock(input.walletId, input.symbol, () =>
             cancelPaperOrders({ walletId: input.walletId, orderId: input.orderId })
           );
+          const paperAnswer = cancelledPaperOrders.length > 0
+            ? 'CANCELED'
+            : await answerForAnEndedPaperOrder({ wallet, orderId: input.orderId });
 
           const paperOpenExecs = await ctx.db.select().from(tradeExecutions)
             .where(and(
@@ -670,49 +676,22 @@ export const orderMutationsRouter = router({
           return {
             orderId: input.orderId,
             symbol: input.symbol,
-            status: 'CANCELED',
+            ...answerOfTheCancel(paperAnswer),
             walletId: input.walletId,
             openExecutions: paperOpenExecs,
           };
         }
 
-        const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
-        const isAlgoFuturesOrder = input.marketType === 'FUTURES' && dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET');
+        const { answer, areRowsLeftAsTheyAre } = await cancelLiveOrder({ wallet, symbol: input.symbol, orderId: input.orderId }, input.marketType);
 
-        let cancelSucceeded = false;
-        if (isAlgoFuturesOrder) {
-          const { createBinanceFuturesClient, cancelFuturesAlgoOrder } = await import('../../services/binance-futures-client');
-          const isEntry = await isEntryOrder({ wallet, orderId: input.orderId });
-          if (isEntry) await cancelLiveConditionalEntry({ wallet, symbol: input.symbol, orderId: input.orderId });
-          try {
-            if (!isEntry) await cancelFuturesAlgoOrder(createBinanceFuturesClient(wallet), input.orderId);
-            cancelSucceeded = true;
-          } catch (cancelError) {
-            if (!isOrderNotFound(cancelError)) throw cancelError;
-          }
-        } else {
-          const marketClient = createMarketClient(wallet, input.marketType);
-          try {
-            await marketClient.cancelOrder(input.symbol, input.orderId);
-            cancelSucceeded = true;
-          } catch (cancelError) {
-            if (!isOrderNotFound(cancelError)) throw cancelError;
-          }
-        }
-
-        const settlement = input.marketType === 'FUTURES' && !isAlgoFuturesOrder
-          ? await settleCancelledLiveEntry({ wallet, symbol: input.symbol, orderId: input.orderId })
-          : 'NO_PENDING_ENTRY';
-        const isLeftToTheEntry = settlement !== 'NO_PENDING_ENTRY';
-
-        if (!isLeftToTheEntry) {
+        if (!areRowsLeftAsTheyAre) {
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
             .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId)));
         }
 
-        const cancelledExecs = isLeftToTheEntry
+        const cancelledExecs = areRowsLeftAsTheyAre
           ? []
           : await ctx.db
               .update(tradeExecutions)
@@ -734,7 +713,7 @@ export const orderMutationsRouter = router({
           ));
 
         const wsService = getWebSocketService();
-        if (wsService && !isLeftToTheEntry) {
+        if (wsService && !areRowsLeftAsTheyAre) {
           wsService.emitOrderCancelled(input.walletId, input.orderId);
           for (const exec of cancelledExecs) {
             wsService.emitOrderUpdate(input.walletId, { id: exec.id, status: 'cancelled' });
@@ -745,7 +724,7 @@ export const orderMutationsRouter = router({
         return {
           orderId: input.orderId,
           symbol: input.symbol,
-          status: cancelSucceeded ? 'CANCELED' : 'ALREADY_FILLED',
+          ...answerOfTheCancel(answer),
           walletId: input.walletId,
           openExecutions,
         };

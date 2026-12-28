@@ -105,7 +105,7 @@ const readWhatIsLeft = async (client: USDMClient, target: SymbolOrders): Promise
   }
 };
 
-const cancelsNotConfirmed = (count: number) =>
+export const cancelsNotConfirmed = (count: number) =>
   internalServerError(`Not every cancel was confirmed. Orders that may still be open on Binance: ${count}.`);
 
 const cancelEveryOrder = async (target: SymbolOrders): Promise<string[]> => {

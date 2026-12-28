@@ -175,7 +175,8 @@ describe('the resting orders of the chart', () => {
 
   it.each([
     { status: 'CANCELED', left: [OTHER_RESTING_TRADE_ID] },
-    { status: 'ALREADY_FILLED', left: [RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID] },
+    { status: 'EXECUTED', left: [RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID] },
+    { status: 'NOT_CONFIRMED', left: [RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID] },
   ])('keep $left after a cancel by order id answers $status', async ({ status, left }) => {
     const { chart } = await openChart(backend);
     const openAfter = [{ ...OPEN_TRADES[0], quantity: '3' }];

@@ -17,14 +17,16 @@ const trade = (id: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES'): Closable
 
 const restingOrder = { id: 'order-1', orderId: '9001', symbol: 'BTCUSDT', status: 'NEW' } as Order;
 
+const NOT_CONFIRMED = 'Not every cancel was confirmed. Orders that may still be open on Binance: 1.';
+
 const sendCancel = vi.fn();
 const sendClose = vi.fn();
 
-const renderActions = (walletType: string, tradeExecutions = [trade('trade-1')]) =>
+const renderActions = (walletType: string, tradeExecutions = [trade('trade-1')], marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
   renderHook(() => useOrderRowActions({
     orders: [restingOrder],
     tradeExecutions,
-    wallet: { id: 'w1', walletType, exchange: 'BINANCE' },
+    wallet: { id: 'w1', walletType, exchange: 'BINANCE', marketType },
     sendCancel,
     sendClose,
   })).result;
@@ -33,18 +35,37 @@ describe('useOrderRowActions', () => {
   beforeEach(() => {
     toast.success.mockClear();
     toast.error.mockClear();
-    sendCancel.mockReset().mockResolvedValue(undefined);
+    sendCancel.mockReset().mockResolvedValue({ status: 'CANCELED' });
     sendClose.mockReset().mockResolvedValue(undefined);
     usePriceStore.setState({ prices: { BTCUSDT: { price: 50500, timestamp: 0, source: 'websocket' } } });
   });
 
-  it('cancels the order on the active wallet and says so', async () => {
+  it.each([
+    ['live', 'SPOT'],
+    ['paper', 'SPOT'],
+    ['live', 'FUTURES'],
+    ['paper', 'FUTURES'],
+  ] as const)('cancels the order on a %s %s wallet and says so', async (walletType, marketType) => {
+    const actions = renderActions(walletType, [], marketType);
+
+    await act(async () => actions.current.cancelOrder('order-1'));
+
+    expect(sendCancel.mock.calls).toEqual([[{ walletId: 'w1', symbol: 'BTCUSDT', orderId: '9001', marketType }]]);
+    expect(toast.success.mock.calls).toEqual([['trading.order.cancelSuccess']]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ status: 'EXECUTED' }, 'trading.order.entryAlreadyTriggered'],
+    [{ status: 'NOT_CONFIRMED', reason: NOT_CONFIRMED }, NOT_CONFIRMED],
+  ])('says that the order was not cancelled when the answer is %o', async (answer, reason) => {
+    sendCancel.mockResolvedValue(answer);
     const actions = renderActions('live');
 
     await act(async () => actions.current.cancelOrder('order-1'));
 
-    expect(sendCancel.mock.calls).toEqual([[{ walletId: 'w1', symbol: 'BTCUSDT', orderId: '9001' }]]);
-    expect(toast.success.mock.calls).toEqual([['trading.order.cancelSuccess']]);
+    expect(toast.error.mock.calls).toEqual([['trading.order.cancelFailed', reason]]);
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('shows the reason of a refused cancel', async () => {
