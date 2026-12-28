@@ -9,6 +9,7 @@ import { trpc } from '@renderer/utils/trpc';
 import { useTradingPref } from '@renderer/store/preferencesStore';
 import { useMemo } from 'react';
 import { useDebounce } from '@renderer/hooks/useDebounce';
+import { emergencyStopQuestion } from '@renderer/utils/emergencyStopNotice';
 import { useTranslation } from 'react-i18next';
 import { AddWatcherDialog } from '../AddWatcherDialog';
 import { DynamicSymbolRankings } from '../DynamicSymbolRankings';
@@ -172,6 +173,7 @@ export const WatcherManager = () => {
   return (
     <Stack gap={5}>
       <EmergencyStopSection
+        question={emergencyStopQuestion(t, activeWallet)}
         showConfirm={showEmergencyConfirm}
         onShowConfirm={() => setShowEmergencyConfirm(true)}
         onHideConfirm={() => setShowEmergencyConfirm(false)}

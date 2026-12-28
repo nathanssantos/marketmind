@@ -16,7 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { CloseTradeDialog } from './CloseTradeDialog';
 import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import { OrderCard } from './OrderCard';
-import { TRADE_ROW_ORDER_ID } from './orderHelpers';
+import { joinEntriesWithTheirOrders, orderStateOfTrade } from './orderHelpers';
 import { OrdersTableContent } from './OrdersTableContent';
 import { useOrderRowActions } from './useOrderRowActions';
 
@@ -63,20 +63,16 @@ const OrdersListComponent = () => {
 
     const ordersFromExecutions = tradeExecutions.map((e): Order => ({
       symbol: e.symbol,
-      orderId: TRADE_ROW_ORDER_ID,
+      ...orderStateOfTrade(e),
       orderListId: '0',
       clientOrderId: e.id,
       price: e.entryPrice,
       origQty: e.quantity,
-      executedQty: e.quantity,
       cummulativeQuoteQty: '0',
-      status: e.status === 'open' ? 'FILLED' : e.status === 'closed' ? 'FILLED' : 'CANCELED',
       timeInForce: 'GTC',
-      type: 'MARKET',
       side: e.side === 'LONG' ? 'BUY' : 'SELL',
       time: new Date(e.openedAt).getTime(),
       updateTime: new Date(e.openedAt).getTime(),
-      isWorking: e.status === 'open',
       origQuoteOrderQty: '0',
       id: e.id,
       walletId: e.walletId,
@@ -106,7 +102,7 @@ const OrdersListComponent = () => {
       isAutoTrade: !!e.setupType,
     }));
 
-    return [...ordersFromApi, ...ordersFromExecutions];
+    return joinEntriesWithTheirOrders(ordersFromApi, ordersFromExecutions);
   }, [backendOrdersData, tradeExecutions]);
 
   const wallets = backendWallets.map((w) => ({

@@ -1911,6 +1911,8 @@
       "button": "Parada de Emergência",
       "confirmTitle": "Confirmar Parada de Emergência",
       "confirmDescription": "Isso irá parar todos os watchers, cancelar todas as ordens abertas e fechar todas as posições abertas a preço de mercado. Esta ação não pode ser desfeita.",
+      "confirmDescriptionSpot": "Isso irá parar todos os watchers. As ordens abertas não serão canceladas. As posições spot precisam ser fechadas manualmente na corretora. Esta ação não pode ser desfeita.",
+      "confirmDescriptionPaper": "Isso irá parar todos os watchers e fechar todas as posições abertas no app, sem registrar lucro ou prejuízo. As ordens abertas não serão canceladas. Esta ação não pode ser desfeita.",
       "confirm": "Sim, Parar Tudo",
       "unfinishedTitle": "A parada de emergência não terminou",
       "didNotRunToTheEnd": "A parada de emergência não foi até o fim. Pode haver posições e ordens abertas. Confira na corretora. Motivo: {{reason}}",

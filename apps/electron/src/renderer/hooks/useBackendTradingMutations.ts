@@ -238,6 +238,7 @@ export const useBackendTradingMutations = () => {
       }>>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
+      const hiddenOrders = new Map<string, string[]>();
       for (const [, rows] of activeExecCaches) {
         if (!Array.isArray(rows)) continue;
         for (const execId of executionIds) {
@@ -246,14 +247,22 @@ export const useBackendTradingMutations = () => {
           const ids = type === 'stopLoss'
             ? [target.stopLossOrderId, target.stopLossAlgoId]
             : [target.takeProfitOrderId, target.takeProfitAlgoId];
-          for (const oid of ids.filter((x): x is string => !!x).map(String)) {
+          const orderIds = ids.filter((x): x is string => !!x).map(String);
+          hiddenOrders.set(execId, orderIds);
+          for (const oid of orderIds) {
             blockOrderId(oid);
             setTimeout(() => unblockOrderId(oid), 30_000);
           }
         }
       }
+      return { hiddenOrders };
     },
-    onSuccess: (data) => {
+    onError: (_error, _input, hidden) => {
+      for (const orderId of [...(hidden?.hiddenOrders.values() ?? [])].flat()) unblockOrderId(orderId);
+    },
+    onSuccess: (data, _input, hidden) => {
+      const refused = data.results.filter(({ success }) => !success);
+      for (const orderId of refused.flatMap(({ executionId }) => hidden?.hiddenOrders.get(executionId) ?? [])) unblockOrderId(orderId);
       fanOutOpenExecutions(data);
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.futuresTrading.getOpenOrders.invalidate();

@@ -22,7 +22,7 @@ interface TrailingStopPopoverProps {
 
 export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingStopPopoverProps) => {
   const { t } = useTranslation();
-  const { success, info } = useToast();
+  const { success, info, error: toastError } = useToast();
   const [isOpen, setIsOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
   const pendingFieldsRef = useRef<Record<string, unknown>>({});
@@ -70,6 +70,9 @@ export const TrailingStopPopover = memo(({ symbol, triggerElement }: TrailingSto
       }
 
       lastSentFieldsRef.current = {};
+    },
+    onError: (error) => {
+      toastError(t('positionTrailingStop.activationFailed'), error.message);
     },
   });
 

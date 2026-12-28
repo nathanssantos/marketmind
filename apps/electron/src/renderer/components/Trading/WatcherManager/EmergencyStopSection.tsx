@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { LuTriangleAlert } from 'react-icons/lu';
 
 export interface EmergencyStopSectionProps {
+  question: string;
   showConfirm: boolean;
   onShowConfirm: () => void;
   onHideConfirm: () => void;
@@ -13,6 +14,7 @@ export interface EmergencyStopSectionProps {
 }
 
 export const EmergencyStopSection = ({
+  question,
   showConfirm,
   onShowConfirm,
   onHideConfirm,
@@ -30,7 +32,7 @@ export const EmergencyStopSection = ({
         title={t('tradingProfiles.emergencyStop.confirmTitle')}
       >
         <Stack gap={2}>
-          {t('tradingProfiles.emergencyStop.confirmDescription')}
+          {question}
           <Flex gap={2} justify="flex-end">
             <Button
               size="xs"
