@@ -1,5 +1,5 @@
 import type { PositionSide, ProtectionMode } from '@marketmind/types';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
@@ -34,6 +34,7 @@ export interface ConfirmedOrder {
   executedQty: string;
   quantityToOpen: string | null;
   leverage?: number;
+  isWholeEntryInThePosition?: boolean;
 }
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -99,8 +100,31 @@ export const findMoveInDoubtOf = async (entry: TradeExecution): Promise<Order | 
   return moves.find((order) => isMovedTo(entry, order));
 };
 
-const levelsOfTheTrade = ({ protectionMode, stopLossIntent, takeProfitIntent }: Order): Partial<TradeExecution> =>
-  protectionMode === 'INDEPENDENT' ? {} : { stopLoss: stopLossIntent, takeProfit: takeProfitIntent };
+type Levels = Pick<TradeExecution, 'stopLoss' | 'takeProfit'>;
+
+const levelsOfTheTicket = ({ stopLossIntent, takeProfitIntent }: Order): Levels => ({ stopLoss: stopLossIntent, takeProfit: takeProfitIntent });
+
+class MovedEntryIsGone extends Error {}
+
+const levelsNotSetMeanwhile = async (transaction: Transaction, order: Order): Promise<Levels> => {
+  const [open] = await transaction
+    .select({ stopLoss: tradeExecutions.stopLoss, takeProfit: tradeExecutions.takeProfit, openedAt: tradeExecutions.openedAt })
+    .from(tradeExecutions)
+    .where(and(
+      eq(tradeExecutions.walletId, order.walletId),
+      eq(tradeExecutions.symbol, order.symbol),
+      eq(tradeExecutions.side, sideOfEntry(order)),
+      eq(tradeExecutions.status, 'open'),
+      eq(tradeExecutions.marketType, 'FUTURES'),
+    ))
+    .orderBy(asc(tradeExecutions.openedAt))
+    .limit(1);
+  const wasOpenedMeanwhile = !!open && open.openedAt.getTime() >= (order.time ?? 0);
+  return {
+    stopLoss: wasOpenedMeanwhile && open.stopLoss ? null : order.stopLossIntent,
+    takeProfit: wasOpenedMeanwhile && open.takeProfit ? null : order.takeProfitIntent,
+  };
+};
 
 const hasOpenTradeOnTheOtherSide = async (transaction: Transaction, order: Order): Promise<boolean> => {
   const [opposite] = await transaction
@@ -122,11 +146,19 @@ const entryTypeOf = (type: string): TradeExecution['entryOrderType'] =>
 
 const holdPendingEntry = async (transaction: Transaction, order: Order, confirmed: ConfirmedOrder & { quantityToOpen: string }): Promise<string | null> => {
   const { orderId, quantityToOpen: quantity, leverage } = confirmed;
-  const updatePending = async (id: string): Promise<string> => {
+  const keepOnTheOrder = async ({ stopLoss, takeProfit }: Levels): Promise<void> => {
     await transaction
+      .update(orders)
+      .set({ stopLossIntent: stopLoss, takeProfitIntent: takeProfit })
+      .where(and(eq(orders.walletId, order.walletId), eq(orders.orderId, orderId)));
+  };
+  const giveTheOrderTo = async (id: string): Promise<string> => {
+    const [entry] = await transaction
       .update(tradeExecutions)
-      .set({ ...levelsOfTheTrade(order), entryOrderId: orderId, quantity, updatedAt: new Date() })
-      .where(eq(tradeExecutions.id, id));
+      .set({ entryOrderId: orderId, quantity, updatedAt: new Date() })
+      .where(eq(tradeExecutions.id, id))
+      .returning();
+    if (entry && order.protectionMode !== 'INDEPENDENT') await keepOnTheOrder(entry);
     return id;
   };
 
@@ -135,11 +167,12 @@ const holdPendingEntry = async (transaction: Transaction, order: Order, confirme
     .from(tradeExecutions)
     .where(and(eq(tradeExecutions.walletId, order.walletId), eq(tradeExecutions.entryOrderId, orderId), eq(tradeExecutions.status, 'pending')))
     .limit(1);
-  if (pendingOfOrder) return updatePending(pendingOfOrder.id);
+  if (pendingOfOrder) return giveTheOrderTo(pendingOfOrder.id);
 
   if (order.status === MOVED_ENTRY_IN_DOUBT) {
     const moved = (await listEntriesWithoutOrder(transaction, order)).find((entry) => isMovedTo(entry, order));
-    return moved ? updatePending(moved.id) : null;
+    if (!moved) throw new MovedEntryIsGone();
+    return giveTheOrderTo(moved.id);
   }
 
   if (await hasOpenTradeOnTheOtherSide(transaction, order)) {
@@ -147,18 +180,22 @@ const holdPendingEntry = async (transaction: Transaction, order: Order, confirme
     return null;
   }
 
+  const levels = confirmed.isWholeEntryInThePosition ? await levelsNotSetMeanwhile(transaction, order) : levelsOfTheTicket(order);
+  await keepOnTheOrder(levels);
+  const levelsOfTheEntry: Partial<Levels> = order.protectionMode === 'INDEPENDENT' ? {} : levels;
   const id = generateEntityId();
   await transaction.insert(tradeExecutions).values({
     id, userId: order.userId, walletId: order.walletId, symbol: order.symbol, side: sideOfEntry(order), entryOrderId: orderId,
     entryPrice: order.price ?? '0', limitEntryPrice: order.price, quantity, status: 'pending', openedAt: new Date(),
-    entryOrderType: entryTypeOf(order.type), marketType: 'FUTURES', leverage, ...levelsOfTheTrade(order),
-    originalStopLoss: levelsOfTheTrade(order).stopLoss,
+    entryOrderType: entryTypeOf(order.type), marketType: 'FUTURES', leverage, ...levelsOfTheEntry,
+    originalStopLoss: levelsOfTheEntry.stopLoss,
   });
   return id;
 };
 
 export interface ConfirmedEntry {
   isTakenHere: boolean;
+  isEntryGone?: boolean;
   executionId: string | null;
 }
 
@@ -200,7 +237,10 @@ const storeConfirmedEntry = (order: Order, confirmed: ConfirmedOrder): Promise<C
   });
 
 export const giveOrderToEntryInDoubt = async (order: Order, confirmed: ConfirmedOrder): Promise<ConfirmedEntry> => {
-  const entry = await storeConfirmedEntry(order, confirmed);
+  const entry = await storeConfirmedEntry(order, confirmed).catch((error: unknown): ConfirmedEntry => {
+    if (error instanceof MovedEntryIsGone) return { isTakenHere: false, isEntryGone: true, executionId: null };
+    throw error;
+  });
   if (entry.isTakenHere) await announceOrderFound(order.walletId, confirmed.orderId);
   return entry;
 };

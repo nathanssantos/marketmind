@@ -340,6 +340,7 @@ class FakeFuturesAccountClient {
         id: index + 1,
         orderId: trade.orderId,
         side: trade.side,
+        positionSide: 'BOTH',
         price: String(trade.price),
         qty: String(trade.quantity),
         realizedPnl: '0',

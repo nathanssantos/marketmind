@@ -25,7 +25,8 @@ export interface AdoptedPosition {
   positionSide: string;
 }
 
-type WalkResult = { openingOrderId: string } | { sizeBeforeOldestTrade: number };
+type WalkResult = { openingTrade: FuturesPositionTrade } | { sizeBeforeOldestTrade: number };
+type HeldPosition = Pick<AdoptedPosition, 'client' | 'symbol' | 'positionAmt' | 'positionSide'>;
 
 const signedQuantity = (trade: FuturesPositionTrade): number => {
   const quantity = parseFloat(String(trade.qty));
@@ -41,7 +42,7 @@ const walkBackToZero = ({ trades, positionAmt, tolerance }: {
   let size = positionAmt;
   for (const trade of [...trades].sort((first, second) => second.id - first.id)) {
     size -= signedQuantity(trade);
-    if (size * direction < tolerance) return { openingOrderId: String(trade.orderId) };
+    if (size * direction < tolerance) return { openingTrade: trade };
   }
   return { sizeBeforeOldestTrade: size };
 };
@@ -73,14 +74,19 @@ const readStepTolerance = async (symbol: string): Promise<number> => {
   return (stepSize > 0 ? stepSize : SMALLEST_KNOWN_STEP) / 2;
 };
 
-const findOpeningOrderId = async ({ client, symbol, positionAmt, positionSide }: AdoptedPosition): Promise<string | null> => {
+const readOldestRecentTradeId = async ({ client, symbol }: HeldPosition): Promise<number | null> => {
+  const trades = await guardBinanceCall(() => client.getAccountTrades({ symbol, limit: TRADES_PER_PAGE }));
+  return trades.length > 0 ? Math.min(...trades.map(({ id }) => id)) : null;
+};
+
+const findOpeningTrade = async ({ client, symbol, positionAmt, positionSide }: HeldPosition): Promise<FuturesPositionTrade | null> => {
   const tolerance = await readStepTolerance(symbol);
   const ofPosition = (trades: FuturesPositionTrade[]): FuturesPositionTrade[] =>
     trades.filter((trade) => String(trade.positionSide) === positionSide);
 
   const recentTrades = await guardBinanceCall(() => client.getAccountTrades({ symbol, limit: TRADES_PER_PAGE }));
   const recentWalk = walkBackToZero({ trades: ofPosition(recentTrades), positionAmt, tolerance });
-  if ('openingOrderId' in recentWalk) return recentWalk.openingOrderId;
+  if ('openingTrade' in recentWalk) return recentWalk.openingTrade;
   if (recentTrades.length < TRADES_PER_PAGE) return null;
 
   const oldestKnownId = Math.min(...recentTrades.map((trade) => trade.id));
@@ -88,7 +94,25 @@ const findOpeningOrderId = async ({ client, symbol, positionAmt, positionSide }:
   if (!olderTrades) return null;
 
   const olderWalk = walkBackToZero({ trades: ofPosition(olderTrades), positionAmt: recentWalk.sizeBeforeOldestTrade, tolerance });
-  return 'openingOrderId' in olderWalk ? olderWalk.openingOrderId : null;
+  return 'openingTrade' in olderWalk ? olderWalk.openingTrade : null;
+};
+
+export type PlaceOfOrder = 'IN_THE_POSITION' | 'BEFORE_THE_POSITION' | 'NOT_KNOWN';
+
+export const findPlaceOfOrder = async ({ orderId, executedQuantity, ...position }: HeldPosition & {
+  orderId: string;
+  executedQuantity: number;
+}): Promise<PlaceOfOrder> => {
+  const { client, symbol } = position;
+  const tradesOfOrder = await guardBinanceCall(() => client.getAccountTrades({ symbol, orderId: Number(orderId) }));
+  const quantityRead = tradesOfOrder.reduce((total, trade) => total + parseFloat(String(trade.qty)), 0);
+  if (quantityRead < executedQuantity - (await readStepTolerance(symbol))) return 'NOT_KNOWN';
+
+  const openingTrade = await findOpeningTrade(position);
+  if (openingTrade) return tradesOfOrder.some(({ id }) => id >= openingTrade.id) ? 'IN_THE_POSITION' : 'BEFORE_THE_POSITION';
+
+  const oldestTradeRead = await readOldestRecentTradeId(position);
+  return oldestTradeRead !== null && tradesOfOrder.some(({ id }) => id >= oldestTradeRead) ? 'IN_THE_POSITION' : 'NOT_KNOWN';
 };
 
 const findConditionalOrderThatPlaced = async (client: USDMClient, placedOrderId: string, candidates: Order[]): Promise<Order | null> => {
@@ -121,7 +145,8 @@ export const findAppOrderThatOpened = async (position: AdoptedPosition): Promise
   if (candidates.length === 0) return null;
 
   try {
-    const openingOrderId = await findOpeningOrderId(position);
+    const openingTrade = await findOpeningTrade(position);
+    const openingOrderId = openingTrade && String(openingTrade.orderId);
     if (openingOrderId) {
       const openingOrder = candidates.find((order) => order.orderId === openingOrderId)
         ?? await findConditionalOrderThatPlaced(client, openingOrderId, candidates);
