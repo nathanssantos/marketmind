@@ -23,6 +23,7 @@ import { linkProtectionOfNewEntry } from '../../services/trading/link-entry-prot
 import { applyTicketProtectionToPositionAdd } from '../../services/trading/position-add-protection';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
+import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
 import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
@@ -204,6 +205,21 @@ export const orderMutationsRouter = router({
           }
         }
 
+        const keepWhenInDoubt = async (error: unknown): Promise<never> => {
+          const isFuturesEntry = orderInput.marketType === 'FUTURES' && !orderInput.reduceOnly;
+          if (isFuturesEntry) {
+            await keepEntryInDoubt(error, {
+              ...orderInput,
+              wallet,
+              price: priceAsSent(orderInput.stopPrice ?? orderInput.price),
+              stopLoss: sentStopLoss,
+              takeProfit: sentTakeProfit,
+              protectionMode: hasProtection ? input.protectionMode : undefined,
+            });
+          }
+          throw error;
+        };
+
         const isConditionalFuturesOrder =
           orderInput.marketType === 'FUTURES' &&
           (orderInput.type === 'STOP_MARKET' || orderInput.type === 'TAKE_PROFIT_MARKET');
@@ -249,7 +265,7 @@ export const orderMutationsRouter = router({
               const found = await futuresClient.findAlgoOrderByClientId(clientAlgoId);
               return found && !DEAD_ALGO_ORDER_STATUSES.has(found.algoStatus) ? found : null;
             },
-          });
+          }).catch(keepWhenInDoubt);
 
           await ctx.db.insert(orders).values({
             orderId: algoOrder.algoId,
@@ -375,7 +391,7 @@ export const orderMutationsRouter = router({
           stopPrice: orderInput.stopPrice ? parseFloat(formatPriceForBinance(parseFloat(orderInput.stopPrice), tickSize)) : undefined,
           timeInForce: orderInput.type.includes('LIMIT') ? 'GTC' : undefined,
           reduceOnly: orderInput.reduceOnly,
-        });
+        }).catch(keepWhenInDoubt);
 
         await ctx.db.insert(orders).values({
           orderId: binanceOrder.orderId,

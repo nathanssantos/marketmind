@@ -28,10 +28,11 @@ import { closeInFull, sideOf, type FuturesCloseResult } from '../../services/tra
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
 import { holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
 import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
+import { SubmitOutcomeUnreadError } from '../../services/trading/submit-outcome-recovery';
 import { cancelOrdersAfterClose, readOrdersToCancelAfterClose } from '../../services/user-stream/orders-after-close';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
-import { closeAfterAShortWait, takeTurn } from '../../services/write-op-mutex';
+import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
@@ -46,6 +47,8 @@ import { generateEntityId } from '../../utils/id';
 // accidental, and queueing risks acting on stale market state by the
 // time the lock frees).
 const liveReverseInFlight = new Set<string>();
+
+const NEW_SIDE_MAY_BE_OPEN = 'The position was closed. Binance did not confirm the new one, and it may be open. Check Binance before you try again.';
 
 const listOpenExecutions = (ctx: { db: typeof dbType; user: { id: string } }, walletId: string) =>
   ctx.db.select().from(tradeExecutions)
@@ -553,6 +556,7 @@ export const positionMutationsRouter = router({
         liveReverseInFlight.add(lockKey);
 
         try {
+          const reversed = await withWriteLock(input.walletId, input.symbol, async () => {
           const client = createBinanceFuturesClient(wallet);
           const position = await getPosition(client, input.symbol);
 
@@ -632,6 +636,7 @@ export const positionMutationsRouter = router({
               closeOrderId: closeResult.orderId,
               error: reason,
             }, 'Reverse: close filled but reopen failed');
+            if (openError instanceof SubmitOutcomeUnreadError) throw internalServerError(NEW_SIDE_MAY_BE_OPEN, openError);
             throw internalServerError(
               `Position closed (orderId ${closeResult.orderId}) but reopen failed: ${reason}`,
             );
@@ -674,6 +679,8 @@ export const positionMutationsRouter = router({
             openExecutions,
             walletSnapshot,
           };
+          });
+          return { ...reversed };
         } finally {
           liveReverseInFlight.delete(lockKey);
         }

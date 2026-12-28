@@ -37,6 +37,7 @@ vi.mock('@renderer/hooks/useOrderQuantity', () => ({
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
 import { OptimisticOrderOverridesProvider, useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
+import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { trpc } from '@renderer/utils/trpc';
 import type { BackendExecution } from '../../useOrderLinesRenderer';
@@ -113,8 +114,9 @@ const useChart = () => {
     setOrderToClose: () => undefined,
   });
   const { cancelOrder } = useBackendTradingMutations();
+  const { cancelAllOrders } = useBackendFuturesTrading(WALLET_ID, SYMBOL);
   const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
-  return { ...data, ...actions, cancelOrder, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
+  return { ...data, ...actions, cancelOrder, cancelAllOrders, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
 };
 
 const openChart = async (backend: Backend) => {
@@ -210,6 +212,46 @@ describe('the resting orders of the chart', () => {
 
     expect(backend.sent).toEqual([{ path: 'futuresTrading.cancelOrder', input: { walletId: WALLET_ID, symbol: SYMBOL, ...request } }]);
     await waitFor(() => expect(lineOf(line)).toEqual(before));
+  });
+});
+
+describe('the open orders of the symbol when all are cancelled', () => {
+  const WHOLE_SYMBOL = { walletId: WALLET_ID, symbol: SYMBOL };
+  const listedIds = (chart: { current: ReturnType<typeof useChart> }) => [
+    ...(chart.current.exchangeOpenOrders ?? []).map(({ orderId }) => String(orderId)),
+    ...(chart.current.exchangeAlgoOrders ?? []).map(({ algoId }) => String(algoId)),
+  ];
+
+  it('are all visible again at once when some could not be cancelled', async () => {
+    const backend = createBackend();
+    const { chart, lineIds } = await openChart(backend);
+    const before = { lines: lineIds(), ids: listedIds(chart) };
+    let refuse: () => void = () => undefined;
+    backend.answers['futuresTrading.cancelAllOrders'] = () => new Promise((_resolve, reject) => { refuse = () => reject(new Error(REFUSAL)); });
+
+    let cancelling: Promise<unknown> = Promise.resolve();
+    act(() => { cancelling = chart.current.cancelAllOrders(WHOLE_SYMBOL).catch(() => undefined); });
+    await waitFor(() => expect(listedIds(chart)).toEqual([]));
+    await act(async () => {
+      refuse();
+      await cancelling;
+    });
+
+    await waitFor(() => expect({ lines: lineIds(), ids: listedIds(chart) }).toEqual(before));
+    expect(chart.current.hiddenOrderIds()).toEqual([]);
+  });
+
+  it('keep only the ones that were not cancelled when the answer is a success', async () => {
+    const backend = createBackend();
+    const { chart, lineIds } = await openChart(backend);
+    const cancelledOrderIds = [RESTING_ENTRY_ORDER_ID, '7002', ROWLESS_LIMIT_ID];
+    backend.answers['futuresTrading.cancelAllOrders'] = async () => ({ success: true, cancelled: cancelledOrderIds.length, cancelledOrderIds });
+
+    await act(() => chart.current.cancelAllOrders(WHOLE_SYMBOL));
+
+    await waitFor(() => expect(listedIds(chart)).toEqual([ROWLESS_CONDITIONAL_ID]));
+    await waitFor(() => expect(lineIds()).toContain(CONDITIONAL_LINE));
+    expect(lineIds()).not.toContain(LIMIT_LINE);
   });
 });
 
