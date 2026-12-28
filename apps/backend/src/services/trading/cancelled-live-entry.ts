@@ -3,6 +3,7 @@ import { db } from '../../db';
 import { orders, type Wallet } from '../../db/schema';
 import { guardBinanceCall } from '../binance-api-cache';
 import { createBinanceFuturesClient } from '../binance-futures-client';
+import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { handleEndedEntryOrder, hasPendingEntry } from '../user-stream/handle-ended-entry-order';
 
@@ -25,7 +26,7 @@ export interface EndOfLiveEntryOrder {
 
 export const readEndedEntryOrder = async ({ wallet, symbol, orderId }: CancelledLiveEntry): Promise<EndOfLiveEntryOrder | null> => {
   const client = createBinanceFuturesClient(wallet);
-  const order = await guardBinanceCall(() => client.getOrder({ symbol, orderId: Number(orderId) }));
+  const order = await guardBinanceCall(() => withinTimeLimit(client.getOrder({ symbol, orderId: Number(orderId) }), ORDER_LOOKUP_LIMIT_MS));
   if (!ENDED_ORDER_STATUSES.has(order.status)) {
     logger.warn({ walletId: wallet.id, symbol, orderId, status: order.status }, '[CancelledLiveEntry] Entry order still working after the cancel - row left pending');
     return null;

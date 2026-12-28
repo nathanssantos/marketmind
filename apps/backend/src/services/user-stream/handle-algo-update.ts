@@ -9,7 +9,7 @@ import { getWebSocketService } from '../websocket';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
 import { waitForEntryMove } from './entry-move';
-import { rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
+import { ALGO_FILL_CHECK_DELAY_MS, rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { handleTriggeredEntry } from './handle-triggered-entry';
 import { announceEntryNotFilled, announceRefusedLeg, findOpenTradeHoldingOrder } from './refused-order-notice';
 
@@ -133,7 +133,7 @@ export async function handleAlgoOrderUpdate(
       const updated = await db
         .update(orders)
         .set({ status: newOrderStatus, updateTime: Date.now() })
-        .where(eq(orders.orderId, String(algoId)))
+        .where(and(eq(orders.walletId, walletId), eq(orders.orderId, String(algoId))))
         .returning();
       if (updated.length > 0) {
         const wsServiceForAlgo = getWebSocketService();
@@ -297,7 +297,7 @@ export async function handleAlgoOrderUpdate(
 
     setTimeout(() => {
       void ctx.verifyAlgoFillProcessed(walletId, executionId, symbol, executionSide, openedAt, exitReason);
-    }, 10_000);
+    }, ALGO_FILL_CHECK_DELAY_MS);
   } catch (error) {
     logger.error(
       {

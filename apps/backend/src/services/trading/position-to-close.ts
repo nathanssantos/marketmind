@@ -1,7 +1,9 @@
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import { roundToDecimals } from '../../utils/formatters';
+import { withinReadLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
+import { getMinNotionalFilterService } from '../min-notional-filter';
 
 interface PositionRead {
   symbol: string;
@@ -29,15 +31,25 @@ export const holdsSide = (position: FuturesPosition | null, side: PositionSide):
 
 export const readPositionToClose = async ({ symbol, read }: PositionRead): Promise<FuturesPosition | null> => {
   try {
-    return await read();
+    return await withinReadLimit(read());
   } catch (error) {
     logger.warn({ symbol, error: serializeError(error) }, 'Position to close could not be read, reading it once more');
   }
 
   try {
-    return await read();
+    return await withinReadLimit(read());
   } catch (error) {
     throw mapBinanceErrorToTRPC(error);
+  }
+};
+
+export const readStepSizeToClose = async (symbol: string): Promise<string | undefined> => {
+  try {
+    const symbolFilters = await withinReadLimit(getMinNotionalFilterService().getSymbolFilters('FUTURES'));
+    return symbolFilters.get(symbol)?.stepSize?.toString();
+  } catch (error) {
+    logger.warn({ symbol, error: serializeError(error) }, 'Step size could not be read, closing the size exactly as the exchange reports it');
+    return undefined;
   }
 };
 

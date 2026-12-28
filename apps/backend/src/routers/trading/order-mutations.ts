@@ -23,7 +23,8 @@ import { linkProtectionOfNewEntry } from '../../services/trading/link-entry-prot
 import { applyTicketProtectionToPositionAdd } from '../../services/trading/position-add-protection';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '../../services/trading/submit-outcome-recovery';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
+import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest } from '../../utils/trpc-errors';
@@ -75,6 +76,7 @@ export const orderMutationsRouter = router({
         )
     )
     .mutation(async ({ input: rawInput, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(rawInput.walletId, ctx.user.id);
 
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
@@ -229,6 +231,7 @@ export const orderMutationsRouter = router({
 
           const futuresClient = getFuturesClient(wallet);
           const clientAlgoId = generateFuturesClientOrderId();
+          if (!orderInput.reduceOnly) refuseEntryPassedByAClose({ walletId: wallet.id, symbol: orderInput.symbol, turn });
           const algoOrder = await submitRecoveringUnknownOutcome({
             clientOrderId: clientAlgoId,
             submit: () => futuresClient.submitAlgoOrder({
@@ -288,7 +291,7 @@ export const orderMutationsRouter = router({
               .limit(1);
 
             if (existingOpposite) {
-              await ctx.db.update(orders).set({ reduceOnly: true }).where(eq(orders.orderId, algoOrder.algoId));
+              await ctx.db.update(orders).set({ reduceOnly: true }).where(and(eq(orders.walletId, orderInput.walletId), eq(orders.orderId, algoOrder.algoId)));
             } else {
               await ctx.db.insert(tradeExecutions).values({
                 id: generateEntityId(),
@@ -362,6 +365,7 @@ export const orderMutationsRouter = router({
           )
           .limit(1);
 
+        if (!orderInput.reduceOnly) refuseEntryPassedByAClose({ walletId: wallet.id, symbol: orderInput.symbol, turn });
         const binanceOrder = await marketClient.createOrder({
           symbol: orderInput.symbol,
           side: orderInput.side,
@@ -417,7 +421,7 @@ export const orderMutationsRouter = router({
               .limit(1);
 
             if (existingOpposite) {
-              await ctx.db.update(orders).set({ reduceOnly: true }).where(eq(orders.orderId, binanceOrder.orderId));
+              await ctx.db.update(orders).set({ reduceOnly: true }).where(and(eq(orders.walletId, orderInput.walletId), eq(orders.orderId, binanceOrder.orderId)));
             } else {
               await ctx.db.insert(tradeExecutions).values({
                 id: generateEntityId(),
@@ -656,7 +660,7 @@ export const orderMutationsRouter = router({
           };
         }
 
-        const [dbOrder] = await ctx.db.select().from(orders).where(eq(orders.orderId, input.orderId)).limit(1);
+        const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
         const isAlgoFuturesOrder = input.marketType === 'FUTURES' && dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET');
 
         let cancelSucceeded = false;
@@ -689,7 +693,7 @@ export const orderMutationsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(eq(orders.orderId, input.orderId));
+            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId)));
         }
 
         const cancelledExecs = isLeftToTheEntry

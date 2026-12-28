@@ -28,6 +28,13 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **One stop and one target per entry** — a resize no longer leaves duplicates. Each trade keeps its own orders when a symbol has more than one entry.
 - **No order left behind after a close** — a full close cancels both the stop and the target. A partial close keeps them. A cancel that fails is tried again after 5 s, 30 s and 2 min, with a notice.
 - **An edit names what was refused** — when only one of the stop and the target fails, the message says which one, and the chart keeps the one that changed.
+- **Resting entries stay on the chart** after you move or remove the stop or target of an open position. Before, they lost their stop and target on screen, and dragging one cancelled it.
+- **An order without a trade in the app** can no longer be moved on the chart, because the move cancelled it before the new one was accepted. The chart says so and changes nothing. The X still cancels it, also when it is a conditional order.
+- **A refused cancel puts the line back at once** and shows the reason, for an order and for a stop or target.
+- **A click no longer moves an order on the chart** — a stop, target or entry moves only after a real drag, and starts from its own price instead of jumping to the cursor. Leaving the chart cancels the drag.
+- **A resting entry shows once in the orders list**, as pending, with its stop and target. Before, it showed twice, as pending and as cancelled.
+- **A refused trailing stop change** in the ticket shows the reason.
+- **The Emergency Stop question says what will happen on the wallet** — on a live spot wallet the positions and orders stay open, and on a paper wallet the orders stay open.
 - **A stop or target that disappeared while the app was closed** gives one notice, and leaves the trade with its price.
 - **A stop or target that Binance rejects or lets expire** leaves the trade after 5 s, together with its price. The chart no longer shows a level that has no order.
 - **No answer to a stop or target order** — on futures the app looks the order up by its own id. It sends the order again only when Binance says twice that it does not exist, and then keeps only one. A cancel without an answer is checked the same way. Each request ends after 10 s. When Binance cannot be reached, the app waits up to 30 s and then reports the failure.
@@ -39,6 +46,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **The stop and target stay until the close is filled** — a refused close no longer leaves the position without protection.
 - **A close uses the size on the exchange**, read just before the order.
+- **A futures close waits at most 5 s** for another request of the same symbol, then goes on. An entry you asked for before the close is then not sent, and the message says so. A spot close still waits, because spot has no order that can only reduce.
+- **Each futures order request ends after 10 s** — the app then looks the order up by its own id and does not send a market order twice.
 - **A close that fills in part** sends one more order for the rest. If that fails, the trade stays open for the rest, with its stop, and a notice gives the reason.
 - **Several entries on one side close together** — Binance holds them as one position, and the screen now says so before you confirm.
 - **A position that is already gone** is marked as closed with the exit price, fees and result from the exchange, instead of an error.
@@ -51,6 +60,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **No duplicate entry after a lost answer** — each futures entry carries its own id. When the answer is lost, the app looks the order up instead of guessing.
 - **Moving a pending futures entry** sends the new order only after Binance confirms the cancel of the old one. If the cancel fails, the entry keeps its order. A part that already filled opens with its stop and target, and only the rest is sent again. If Binance refuses the new order, the entry is cancelled and the message gives the reason.
+- **Cancelling or syncing an order** reads and changes only the rows of the wallet you are using.
 - **Cancelling an entry that already triggered** is refused, and the message says so. When a cancel fails, the entry comes back on the chart.
 - **A conditional entry that triggers while the app cancels it after a close** is opened with its stop and target.
 - **An add that fills while its position closes** opens as its own position, with its own stop and target.

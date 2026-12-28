@@ -107,7 +107,7 @@ export const orderQueriesRouter = router({
           const [existingOrder] = await ctx.db
             .select()
             .from(orders)
-            .where(eq(orders.orderId, binanceOrder.orderId))
+            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, binanceOrder.orderId)))
             .limit(1);
 
           if (existingOrder) {
@@ -118,7 +118,7 @@ export const orderQueriesRouter = router({
                 executedQty: binanceOrder.executedQty,
                 updateTime: binanceOrder.updateTime,
               })
-              .where(eq(orders.orderId, binanceOrder.orderId));
+              .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, binanceOrder.orderId)));
           } else {
             await ctx.db.insert(orders).values({
               orderId: binanceOrder.orderId,
@@ -136,7 +136,7 @@ export const orderQueriesRouter = router({
               updateTime: binanceOrder.updateTime,
               marketType: input.marketType,
               reduceOnly: binanceOrder.reduceOnly,
-            });
+            }).onConflictDoNothing();
           }
         }
 
