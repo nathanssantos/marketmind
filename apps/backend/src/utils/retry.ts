@@ -170,13 +170,20 @@ export const withRetrySafe = async <T>(
   }
 };
 
+const BINANCE_DOMAIN = 'binance.com';
+
+const isBinanceUrl = (url: string): boolean => {
+  if (!URL.canParse(url)) return false;
+  const { hostname } = new URL(url);
+  return hostname === BINANCE_DOMAIN || hostname.endsWith(`.${BINANCE_DOMAIN}`);
+};
+
 export const withRetryFetch = async (
   url: string,
   fetchOptions: RequestInit = {},
   retryOptions: Partial<RetryOptions> = {}
 ): Promise<Response> => {
-  const isBinance = url.includes('binance.com');
-  if (isBinance) {
+  if (isBinanceUrl(url)) {
     if (binanceApiCache.isBanned()) {
       const waitSeconds = Math.ceil(binanceApiCache.getBanExpiresIn() / 1000);
       throw new BinanceIpBannedError(waitSeconds);

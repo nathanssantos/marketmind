@@ -331,7 +331,7 @@ export const useChartInteraction = ({
       }
     }
 
-    if ((shiftPressed || altPressed) && manager) {
+    if (shiftPressed || altPressed) {
       const dimensions = manager.getDimensions();
       if (dimensions) {
         const timeScaleTop = dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;
