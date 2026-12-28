@@ -316,6 +316,21 @@ Optional settings the desktop app sets when it embeds the backend (see `docs/EMB
 
 `pnpm bundle:embedded` writes the single-file bundle the desktop app ships to `dist-embedded/`.
 
+## Logs
+
+Everything the backend logs through `src/services/logger.ts` goes to two places:
+
+- **File** — `logs/app-YYYY-MM-DD.log`, one JSON object per line, one file per UTC day. It holds every level from `debug` up, with the whole error. A file above 50 MB continues in `app-YYYY-MM-DD.2.log`. Files older than 30 days are removed.
+- **Console** — one short line per event, from `LOG_LEVEL` up. A message that repeats is printed once and then counted: the next line comes after 1, 5, 15 and 30 minutes. A different order, symbol or reason is a different message and is always printed.
+
+Keys, signatures, listen keys, passwords and session tokens are replaced by `[redacted]` in both.
+
+Two other files keep their own content: `logs/binance-events/YYYY-MM-DD.log` (raw account events) and `logs/trading-engine.log` (auto-trading cycles). `LOG_LEVEL=silent` turns the shared logger off. `MM_DATA_DIR` moves the `logs/` folder.
+
+```bash
+jq -c 'select(.level == "error")' logs/app-2026-12-28.log
+```
+
 ## Troubleshooting
 
 ### Database Connection Issues

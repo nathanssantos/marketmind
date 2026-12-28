@@ -106,6 +106,13 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Live candles** — spot and futures candles no longer mix, 1-minute and 1-month charts of one symbol both update, and only closed candles are stored. Streams nobody uses are released.
 - **Live prices** — the app checks a stop or target against the price of the trade's own market. The screen keeps one price per symbol: when spot and futures both stream, it shows the futures one. A price stream that Binance does not confirm is requested again.
 
+### Logs
+
+- **The log file is now complete** — `logs/app-YYYY-MM-DD.log` keeps every message with its full detail, one file per day, for 30 days. Before, `logs/error.log` kept only warnings and errors; it is no longer written.
+- **The console shows one short line per event** — a message that repeats is printed once and then counted. A different order, symbol or reason is always printed.
+- **Keys and signatures no longer reach the logs** — they are replaced by `[redacted]`. An old `logs/error.log` may still hold them.
+- **The desktop app writes the backend logs in its data folder**, together with the others.
+
 ### Auto-trading and scalping
 
 - **Emergency Stop works on the exchange** — it turns off auto-trading and scalping, cancels the resting entries of every symbol, and closes each futures position by its size on the exchange. The stop and target of a position are cancelled only after its close is confirmed. Orders you placed by hand are cancelled too: the entries, and every order of a symbol it closes.

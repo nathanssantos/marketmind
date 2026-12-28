@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import pino from 'pino';
+import { BINANCE_EVENTS_LOG_DIR as LOG_DIR } from './logging/log-config';
+import { sanitizeLogFields } from './logging/sanitize';
 
 /**
  * Dedicated structured logger for raw Binance WebSocket events + handler
@@ -21,9 +22,6 @@ import pino from 'pino';
  */
 
 const isTest = process.env['NODE_ENV'] === 'test' || process.env['VITEST'] === 'true';
-
-const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const LOG_DIR = path.join(currentDir, '../../logs/binance-events');
 
 const ensureLogDir = (): void => {
   if (!fs.existsSync(LOG_DIR)) {
@@ -57,6 +55,7 @@ const getLogger = (): pino.Logger => {
       base: undefined,
       formatters: {
         level: (label) => ({ level: label }),
+        log: sanitizeLogFields,
       },
     },
     pino.destination({

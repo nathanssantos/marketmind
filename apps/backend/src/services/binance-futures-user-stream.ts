@@ -382,7 +382,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     if (this.isRunning) return;
     this.isRunning = true;
 
-    logger.info('[FuturesUserStream] Starting Binance Futures User Stream service');
+    logger.debug('[FuturesUserStream] Starting Binance Futures User Stream service');
     await this.subscribeAllActiveWallets();
 
     this.walletSubscriptionInterval = setInterval(() => {

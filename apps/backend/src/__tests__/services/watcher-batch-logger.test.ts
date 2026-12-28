@@ -1118,7 +1118,14 @@ describe('watcher-batch-logger', () => {
       expect(callCount).toBe(1);
     });
 
-    it('should show price cache stats when there is activity', () => {
+    it('should keep a cycle with nothing to report out of the console', () => {
+      outputBatchResults(makeBatchResult({ totalSetupsDetected: 0, totalTradesExecuted: 0, errorCount: 0 }));
+
+      expect(console.log).not.toHaveBeenCalled();
+      expect(fs.appendFileSync).toHaveBeenCalled();
+    });
+
+    it('should write price cache stats to the file only when there is activity', () => {
       vi.mocked(priceCache.getStats).mockReturnValue({
         size: 50,
         oldestEntry: Date.now() - 5000,
@@ -1127,12 +1134,13 @@ describe('watcher-batch-logger', () => {
       const batch = makeBatchResult();
       outputBatchResults(batch);
 
-      const allLogs = vi.mocked(console.log).mock.calls.flat().join('\n');
+      const allLogs = vi.mocked(fs.appendFileSync).mock.calls.flat().join('\n');
       expect(stripAnsi(allLogs)).toContain('price-cache');
       expect(stripAnsi(allLogs)).toContain('50 entries');
+      expect(vi.mocked(console.log).mock.calls.flat().join('')).not.toContain('price-cache');
     });
 
-    it('should show config cache stats when provided', () => {
+    it('should write config cache stats to the file only when provided', () => {
       vi.mocked(priceCache.getStats).mockReturnValue({
         size: 0,
         oldestEntry: null,
@@ -1148,10 +1156,11 @@ describe('watcher-batch-logger', () => {
       const batch = makeBatchResult();
       outputBatchResults(batch, false, configCacheStats);
 
-      const allLogs = vi.mocked(console.log).mock.calls.flat().join('\n');
+      const allLogs = vi.mocked(fs.appendFileSync).mock.calls.flat().join('\n');
       expect(stripAnsi(allLogs)).toContain('config-cache');
       expect(stripAnsi(allLogs)).toContain('10 entries');
       expect(stripAnsi(allLogs)).toContain('8 preloaded');
+      expect(vi.mocked(console.log).mock.calls.flat().join('')).not.toContain('config-cache');
     });
 
     it('should not show cache stats when no activity', () => {
@@ -1239,12 +1248,13 @@ describe('watcher-batch-logger', () => {
   });
 
   describe('outputRotationResults', () => {
-    it('should use formatRotationNoChanges when hasChanges is false', () => {
+    it('should write a rotation without changes to the file only', () => {
       const result = makeRotationResult({ hasChanges: false, kept: 20 });
       outputRotationResults(result);
 
-      const logOutput = stripAnsi(vi.mocked(console.log).mock.calls[0]?.[0] as string);
+      const logOutput = stripAnsi(vi.mocked(fs.appendFileSync).mock.calls[0]?.[1] as string);
       expect(logOutput).toContain('no changes');
+      expect(console.log).not.toHaveBeenCalled();
     });
 
     it('should use formatRotationResults when hasChanges is true', () => {

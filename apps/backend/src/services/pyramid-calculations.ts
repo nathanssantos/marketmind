@@ -1,5 +1,4 @@
 import type { PositionSide, MarketType } from '@marketmind/types';
-import { colorize } from '@marketmind/logger';
 import type { TradeExecution } from '../db/schema';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
 import { logger } from './logger';
@@ -127,16 +126,12 @@ export const logPyramidDecision = (
   direction: string,
   data: Record<string, string | number | null | undefined>
 ): void => {
-  const actionColor = action === 'APPROVED' ? 'green' : action === 'REJECTED' ? 'red' : 'cyan';
-  const icon = action === 'APPROVED' ? '✓' : action === 'REJECTED' ? '✗' : '>';
-  const dirColor = direction === 'LONG' ? 'green' : 'red';
-
   const fields = Object.entries(data)
     .filter(([, value]) => value !== undefined && value !== null)
     .map(([key, value]) => `${key}=${value}`)
     .join(' · ');
 
-  console.log(`  ${colorize(icon, actionColor)} ${colorize(`pyramid ${action.toLowerCase()}`, actionColor)} · ${colorize(symbol, 'bright')} ${colorize(direction, dirColor)} · ${colorize(fields, 'dim')}`);
+  logger.info(`[Pyramid] ${action.toLowerCase()} · ${symbol} ${direction} · ${fields}`);
 };
 
 export const getExposureSummary = (

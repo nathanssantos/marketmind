@@ -1,5 +1,4 @@
 import { FIBONACCI_PYRAMID_LEVELS, FIBONACCI_TARGET_LEVELS } from '@marketmind/fibonacci';
-import { colorize } from '@marketmind/logger';
 import { calculateCapitalLimits } from '@marketmind/risk';
 import type { EmergencyStopProblem, ExchangeId, MarketType, TimeInterval } from '@marketmind/types';
 import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
@@ -72,7 +71,7 @@ const log = (message: string, data?: Record<string, unknown>): void => {
 
 const logApiTable = (endpoint: string, rows: [string, string | number][]): void => {
   const fields = rows.map(([key, value]) => `${key}=${value}`).join(' · ');
-  console.log(`  > ${colorize(endpoint, 'cyan')} · ${colorize(fields, 'dim')}`);
+  logger.info(`[API] ${endpoint} · ${fields}`);
 };
 
 const emergencyStopsInFlight = new Set<string>();

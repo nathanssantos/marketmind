@@ -3,6 +3,7 @@ import type { Contract, MarketDataTicks } from '@stoqey/ib';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { ShortabilityInfo, ShortDifficulty } from './types';
+import { logger, serializeError } from '../../services/logger';
 
 const SHORTABLE_GENERIC_TICK = '236';
 
@@ -120,7 +121,7 @@ export class ShortableChecker {
         const info = await this.checkShortability(symbol);
         results.set(symbol.toUpperCase(), info);
       } catch (error) {
-        console.error(`[ShortableChecker] Error checking ${symbol}:`, error);
+        logger.error({ error: serializeError(error) }, `[ShortableChecker] Error checking ${symbol}`);
         results.set(symbol.toUpperCase(), {
           symbol: symbol.toUpperCase(),
           available: false,

@@ -86,7 +86,7 @@ export class LiquidityHeatmapAggregator {
     });
 
     this.sampleTimer = setInterval(() => this.sampleAll(), LIQUIDITY_HEATMAP.SAMPLE_INTERVAL_MS);
-    logger.info({ symbols: [...this.allowedSymbols] }, 'Liquidity heatmap aggregator started');
+    logger.debug({ symbols: [...this.allowedSymbols] }, 'Liquidity heatmap aggregator started');
   }
 
   addSymbol(symbol: string): void {
