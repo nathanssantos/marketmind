@@ -44,6 +44,7 @@ import { ExecutionEngine } from '../../services/scalping/execution-engine';
 import type { SignalEngine } from '../../services/scalping/signal-engine';
 import { automaticEntryOfOrderStored, claimAutomaticEntry, forgetAutomaticEntries } from '../../services/trading/automatic-entry-claims';
 import { sendAutomaticEntry } from '../../services/trading/automatic-entry-record';
+import { takeTurn } from '../../services/write-op-mutex';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
@@ -487,7 +488,7 @@ describe('an automatic entry on a live wallet', () => {
   it('does not hold any order report after its send failed, even before the entry ends', async () => {
     const target = { walletId: wallet.id, symbol: SYMBOL };
     const release = claimAutomaticEntry(target);
-    const sending = sendAutomaticEntry({ wallet, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', send: () => Promise.reject(new Error('refused')) });
+    const sending = sendAutomaticEntry({ wallet, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', turn: takeTurn(), send: () => Promise.reject(new Error('refused')) });
     const isHeld = automaticEntryOfOrderStored({ ...target, orderId: '1', side: 'BUY' }).then(() => false);
 
     await expect(sending).rejects.toThrow('refused');

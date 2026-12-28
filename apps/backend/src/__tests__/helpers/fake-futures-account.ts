@@ -9,6 +9,7 @@ const COMMISSION_PER_UNIT = 10;
 const MARK_PRICE = 50_000;
 const RESTING_STATUSES = ['NEW', 'PARTIALLY_FILLED'];
 const CLIENT_ID_OF_THE_APP = 'x-15PC4ZJy';
+const NOTHING_TO_REDUCE = { code: -2022, message: 'ReduceOnly Order is rejected.' };
 const UNKNOWN_ORDER = { code: -2011, message: 'Unknown order sent.' };
 
 type Side = 'BUY' | 'SELL';
@@ -31,6 +32,7 @@ export interface MarketOrderPlan {
   refusal?: Error;
   beforeTheRefusal?: () => void;
   lostAnswer?: Error;
+  staysSilent?: 'AFTER_THE_FILL' | 'WITHOUT_RECEIVING_IT';
   beforeTheAnswer?: (orderId: string) => Promise<void>;
 }
 
@@ -262,6 +264,9 @@ class FakeFuturesAccountClient {
       plan.beforeTheRefusal?.();
       throw plan.refusal;
     }
+    if (plan?.staysSilent === 'WITHOUT_RECEIVING_IT') return new Promise<never>(() => {});
+    const reducesNothing = state.signedQuantity === 0 || (state.signedQuantity > 0) === (request.side === 'BUY');
+    if (request.type === 'MARKET' && request.reduceOnly === 'true' && reducesNothing) throw NOTHING_TO_REDUCE;
     const order: AccountOrder = {
       orderId: FIRST_ORDER_ID + state.orders.length,
       clientOrderId: request.newClientOrderId ?? `client-order-${state.orders.length}`,
@@ -280,6 +285,7 @@ class FakeFuturesAccountClient {
       if (plan?.leaves) order.status = plan.leaves;
       await plan?.beforeTheAnswer?.(String(order.orderId));
       if (plan?.lostAnswer) throw plan.lostAnswer;
+      if (plan?.staysSilent === 'AFTER_THE_FILL') return new Promise<never>(() => {});
     }
     return orderRow(order);
   }
@@ -297,16 +303,16 @@ class FakeFuturesAccountClient {
     return orderRow(order);
   }
 
+  async getAllOrders() {
+    return state.orders.map(orderRow);
+  }
+
   async getAllOpenOrders() {
     return state.orders.filter((order) => RESTING_STATUSES.includes(order.status)).map(orderRow);
   }
 
   async getAccountTrades({ symbol, orderId }: { symbol: string; orderId?: number }) {
     return state.trades
-  async getAllOrders() {
-    return state.orders.map(orderRow);
-  }
-
       .filter((trade) => orderId === undefined || trade.orderId === Number(orderId))
       .map((trade, index) => ({
         symbol,
@@ -367,6 +373,16 @@ export const fakeFuturesAccount = {
   hold: (signedQuantity: number, entryPrice: number): void => {
     state.signedQuantity = signedQuantity;
     state.entryPrice = entryPrice;
+  },
+  closeOnTheExchange: (): void => {
+    const side: Side = state.signedQuantity > 0 ? 'SELL' : 'BUY';
+    const quantity = Math.abs(state.signedQuantity);
+    const order: AccountOrder = {
+      orderId: FIRST_ORDER_ID + state.orders.length, clientOrderId: `closed-on-the-exchange-${state.orders.length}`, symbol: 'BTCUSDT', side, type: 'MARKET', status: 'NEW',
+      price: 0, originalQuantity: quantity, executedQuantity: 0,
+    };
+    state.orders.push(order);
+    execute(order, quantity, MARK_PRICE);
   },
   positionQuantity: (): number => Math.abs(state.signedQuantity),
   planMarketOrders: (...plans: MarketOrderPlan[]): void => {

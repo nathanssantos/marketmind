@@ -95,6 +95,90 @@ export const withWriteLock = async <T>(
   }
 };
 
+const CLOSE_WAIT_LIMIT_MS = 5_000;
+
+export type RequestTurn = number;
+
+interface SymbolRequest {
+  walletId: string;
+  symbol: string;
+  turn: RequestTurn;
+}
+
+interface RunningClose {
+  startedAt: number;
+  finished: Promise<void>;
+}
+
+let lastTurn: RequestTurn = 0;
+const lastCloseStarted = new Map<string, RequestTurn>();
+const runningCloses = new Map<string, RunningClose>();
+
+export const takeTurn = (): RequestTurn => {
+  lastTurn += 1;
+  return lastTurn;
+};
+
+export const isPassedByAClose = ({ walletId, symbol, turn }: SymbolRequest): boolean =>
+  (lastCloseStarted.get(`${walletId}:${symbol}`) ?? 0) > turn;
+
+const endsWithin = async (work: Promise<void>, limitMs: number): Promise<boolean> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), limitMs);
+  });
+  const endedInTime = await Promise.race([work.then(() => true), limit]);
+  clearTimeout(timer);
+  return endedInTime;
+};
+
+interface CloseRequest<T> extends SymbolRequest {
+  run: () => Promise<T>;
+  onLockPassed?: () => void;
+  onLockFreed?: () => void;
+}
+
+export const closeAfterAShortWait = async <T>({ walletId, symbol, turn, run, onLockPassed, onLockFreed }: CloseRequest<T>): Promise<T> => {
+  const key = `${walletId}:${symbol}`;
+  let markFinished: Resolver = () => undefined;
+  const finished = new Promise<void>((resolve) => {
+    markFinished = resolve;
+  });
+  const lockFreed = new Promise<void>((resolve) => {
+    void withWriteLock(walletId, symbol, () => {
+      onLockFreed?.();
+      resolve();
+      return finished;
+    });
+  });
+
+  try {
+    if (!(await endsWithin(lockFreed, CLOSE_WAIT_LIMIT_MS))) {
+      logger.warn({ walletId, symbol }, '[WriteOpMutex] Another operation holds this symbol for too long, closing without waiting');
+      onLockPassed?.();
+    }
+
+    for (let running = runningCloses.get(key); running; running = runningCloses.get(key)) {
+      const msLeft = running.startedAt + CLOSE_WAIT_LIMIT_MS - Date.now();
+      if (msLeft <= 0) break;
+      await endsWithin(running.finished, msLeft);
+    }
+
+    const thisClose: RunningClose = { startedAt: Date.now(), finished };
+    runningCloses.set(key, thisClose);
+    lastCloseStarted.set(key, Math.max(turn, lastCloseStarted.get(key) ?? 0));
+    try {
+      return await run();
+    } finally {
+      if (runningCloses.get(key) === thisClose) runningCloses.delete(key);
+    }
+  } finally {
+    markFinished();
+  }
+};
+
 export const __resetWriteOpMutexForTests = (): void => {
   slots.clear();
+  lastCloseStarted.clear();
+  runningCloses.clear();
 };

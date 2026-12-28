@@ -29,7 +29,8 @@ import { generateEntityId } from '../../utils/id';
 import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
+import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
 
 export const orderMutationsRouter = router({
@@ -53,6 +54,7 @@ export const orderMutationsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
@@ -116,6 +118,8 @@ export const orderMutationsRouter = router({
 
         const isConditionalOrder =
           input.type === 'STOP_MARKET' || input.type === 'TAKE_PROFIT_MARKET';
+
+        if (!input.reduceOnly) refuseEntryPassedByAClose({ walletId: input.walletId, symbol: input.symbol, turn });
 
         if (isConditionalOrder) {
           return await handleConditionalOrder(ctx, input, client, tickSize, stepSize, actualLeverage);

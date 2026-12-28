@@ -39,6 +39,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **The stop and target stay until the close is filled** — a refused close no longer leaves the position without protection.
 - **A close uses the size on the exchange**, read just before the order.
+- **A futures close waits at most 5 s** for another request of the same symbol, then goes on. An entry you asked for before the close is then not sent, and the message says so. A spot close still waits, because spot has no order that can only reduce.
+- **Each futures order request ends after 10 s** — the app then looks the order up by its own id and does not send a market order twice.
 - **A close that fills in part** sends one more order for the rest. If that fails, the trade stays open for the rest, with its stop, and a notice gives the reason.
 - **Several entries on one side close together** — Binance holds them as one position, and the screen now says so before you confirm.
 - **A position that is already gone** is marked as closed with the exit price, fees and result from the exchange, instead of an error.

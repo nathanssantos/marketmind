@@ -7,6 +7,7 @@ import { getFuturesClient } from '../../../exchange';
 import { feeInQuoteAsset } from '../../commission-in-quote-asset';
 import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
+import { takeTurn } from '../../write-op-mutex';
 import { protectionOrderHandler } from './protection-order-handler';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
@@ -62,6 +63,7 @@ export const executeLiveOrder = async (
   orderType: 'MARKET',
   useLimit: boolean,
 ): Promise<LiveOrderResult | null> => {
+  const turn = takeTurn();
   let entryOrderId: string;
   let actualEntryPrice: number;
   let actualQuantity: number;
@@ -169,6 +171,7 @@ export const executeLiveOrder = async (
       symbol: watcher.symbol,
       marketType: watcher.marketType,
       side,
+      turn,
       send: () => autoTradingService.executeBinanceOrder(
         wallet,
         {
