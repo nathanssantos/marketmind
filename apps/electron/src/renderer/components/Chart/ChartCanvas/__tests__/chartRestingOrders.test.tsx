@@ -188,6 +188,24 @@ describe('the resting orders of the chart', () => {
     expect(restingTradesInTheList(chart)).toEqual(left);
   });
 
+  it.each([
+    { status: 'EXECUTED', isListedAgain: true },
+    { status: 'NOT_CONFIRMED', isListedAgain: true },
+    { status: 'CANCELED', isListedAgain: false },
+  ])('are read again after a cancel by order id only when it was not cancelled: $status', async ({ status, isListedAgain }) => {
+    const { chart } = await openChart(backend);
+    const isListed = () => chart.current.exchangeOpenOrders?.some(({ orderId }) => orderId === ROWLESS_LIMIT_ID);
+    const openAfter = [{ ...OPEN_TRADES[0], quantity: '3' }];
+    backend.answers['trading.cancelOrder'] = async () => ({ status, walletId: WALLET_ID, openExecutions: openAfter });
+    backend.areListsHeld = false;
+    expect(isListed()).toBe(true);
+
+    await act(() => chart.current.cancelOrder({ walletId: WALLET_ID, symbol: SYMBOL, orderId: ROWLESS_LIMIT_ID }));
+
+    await waitFor(() => expect(isListed()).toBe(isListedAgain));
+    await waitFor(() => expect(chart.current.hiddenOrderIds()).toEqual([]));
+  });
+
   it.each([LIMIT_LINE, CONDITIONAL_LINE])('refuse the drag of %s, which has no trade, and send nothing', async (line) => {
     const { chart, lineOf, lineIds } = await openChart(backend);
     const before = { line: lineOf(line), ids: lineIds() };

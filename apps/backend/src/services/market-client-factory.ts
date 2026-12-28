@@ -40,6 +40,9 @@ export interface CancelOrderResult {
   orderId: string;
   symbol: string;
   status: string;
+  avgPrice?: string;
+  origQty?: string;
+  executedQty?: string;
 }
 
 export interface MarketClient {
@@ -48,6 +51,11 @@ export interface MarketClient {
   cancelOrder(symbol: string, orderId: string): Promise<CancelOrderResult>;
   getAllOrders(symbol: string, limit?: number): Promise<OrderResult[]>;
 }
+
+const averageSpotPrice = (order: { executedQty?: string | number; cummulativeQuoteQty?: string | number }): string | undefined => {
+  const average = Number(order.cummulativeQuoteQty) / Number(order.executedQty);
+  return Number.isFinite(average) && average > 0 ? average.toString() : undefined;
+};
 
 class SpotClient implements MarketClient {
   readonly marketType: MarketType = 'SPOT';
@@ -89,6 +97,9 @@ class SpotClient implements MarketClient {
       orderId: String(canceledOrder.orderId),
       symbol: canceledOrder.symbol,
       status: 'CANCELED',
+      avgPrice: averageSpotPrice(canceledOrder),
+      origQty: canceledOrder.origQty?.toString(),
+      executedQty: canceledOrder.executedQty?.toString(),
     };
   }
 
@@ -101,6 +112,7 @@ class SpotClient implements MarketClient {
       type: order.type,
       status: order.status,
       price: order.price?.toString(),
+      avgPrice: averageSpotPrice(order),
       origQty: order.origQty?.toString(),
       executedQty: order.executedQty?.toString(),
       timeInForce: order.timeInForce,
