@@ -43,6 +43,7 @@ const closeAsOrphanThroughTheAudit = (wallet: Wallet, execution: TradeExecution)
     dryRun: false,
     summary: { walletId: wallet.id, fixed: 0, warnings: [], errors: [], durationMs: 0 },
     client: api.apiClient,
+    readStartedAt: Date.now(),
     dbOpenExecutions: [execution],
     dbPendingExecutions: [],
     exchangePositionsBySymbol: new Map(),

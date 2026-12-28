@@ -9,21 +9,40 @@ import { calculateNotional, calculateGrossPnl, formatQuantityForBinance, roundTo
 import { serializeError } from '../../utils/errors';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import { isPaperWallet } from '../binance-client';
+import { createBinanceFuturesClient } from '../binance-futures-client';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { cancelAllProtectionOrders } from '../protection-orders';
+import { readSizeLeftOfEntry } from '../entry-on-the-exchange';
 import { logger } from '../logger';
 import { strategyPerformanceService } from '../strategy-performance';
+import { QUANTITY_TOLERANCE } from '../position-sync-open-entries';
 import { recordExitOrder } from '../trading/exit-order-record';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
 import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallet-snapshot';
 import { getWebSocketService } from '../websocket';
 import { autoTradingScheduler } from '../auto-trading-scheduler';
 import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../commission-in-quote-asset';
+import { isFillOfTriggeredAlgoAwaited } from '../user-stream/exit-order-memory';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from './fee-reconciliation';
 
 const processingExits = new Set<string>();
 
 export const isProcessingExit = (executionId: string): boolean => processingExits.has(executionId);
+
+const hasOwnOrderTriggered = ({ marketType, exitReason }: TradeExecution): boolean =>
+  marketType === 'FUTURES' && (exitReason === 'STOP_LOSS' || exitReason === 'TAKE_PROFIT');
+
+const isWholeEntryStillHeld = async (wallet: Wallet, execution: TradeExecution): Promise<boolean> => {
+  const { id, symbol, quantity } = execution;
+  if (isFillOfTriggeredAlgoAwaited(id)) return false;
+  try {
+    const sizeLeft = await readSizeLeftOfEntry(createBinanceFuturesClient(wallet), execution);
+    return sizeLeft >= parseFloat(quantity) - QUANTITY_TOLERANCE;
+  } catch (error) {
+    logger.warn({ executionId: id, symbol, error: serializeError(error) }, '[PositionMonitor] Position not read after an order of the trade triggered');
+    return false;
+  }
+};
 
 const createExitOrder = async (
   wallet: Wallet,
@@ -137,6 +156,11 @@ export const executeExit = async (
         }, 'Deferring to exchange-side protection order - exchange will handle exit');
         return;
       }
+    }
+
+    if (shouldExecuteReal && hasOwnOrderTriggered(currentExecution) && !(await isWholeEntryStillHeld(wallet, currentExecution))) {
+      logger.info({ executionId: execution.id, symbol: execution.symbol, reason }, '[PositionMonitor] An order of the trade triggered and the exchange does not show the whole entry as held - no exit sent');
+      return;
     }
 
     const quantity = parseFloat(execution.quantity);

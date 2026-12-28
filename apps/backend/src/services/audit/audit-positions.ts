@@ -1,7 +1,7 @@
 import type { PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
+import { closeEntryAsRead, isSideStillFlat } from '../entry-on-the-exchange';
 import { logger } from '../logger';
 import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
 import { assignProtectionOrders } from '../order-sync-matching';
@@ -11,48 +11,54 @@ import { generateExecutionId } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
 
 export async function auditPositions(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, dbOpenExecutions, dbPendingExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
+  const { wallet, dryRun, summary, client, readStartedAt, dbOpenExecutions, dbPendingExecutions, exchangePositionsBySymbol, openAlgoOrders, linkedAlgoIds } = ctx;
 
   for (const dbExec of dbOpenExecutions) {
     const exchangePos = exchangePositionsBySymbol.get(dbExec.symbol);
 
     if (!exchangePos) {
+      if (dbExec.openedAt.getTime() >= readStartedAt) continue;
+
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
-        '[startup-audit] Orphaned open execution — closing'
+        '[startup-audit] Open execution with no position on the exchange'
       );
 
-      const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = await resolveOrphanedExecutionExit(ctx.client, dbExec);
+      const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = await resolveOrphanedExecutionExit(client, dbExec);
       const exitReason = exitPrice > 0 ? 'AUDIT_SYNC' : 'SYNC_INCOMPLETE';
 
+      if (!(await isSideStillFlat(client, dbExec))) {
+        logger.info(
+          { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
+          '[startup-audit] Position not confirmed as gone — left as it is'
+        );
+        continue;
+      }
+
       if (!dryRun) {
-        const [closedNow] = await db
-          .update(tradeExecutions)
-          .set({
-            status: 'closed',
-            exitSource: 'AUDIT',
-            exitReason,
-            exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
-            pnl: pnl !== 0 ? pnl.toString() : null,
-            pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
-            fees: totalFees > 0 ? totalFees.toString() : null,
-            entryFee: entryFee > 0 ? entryFee.toString() : null,
-            commissionAsset: entryFeeAsset,
-            exitFee: exitFee > 0 ? exitFee.toString() : null,
-            stopLossAlgoId: null,
-            stopLossOrderId: null,
-            takeProfitAlgoId: null,
-            takeProfitOrderId: null,
-            closedAt: new Date(),
-            updatedAt: new Date(),
-          })
-          .where(and(eq(tradeExecutions.id, dbExec.id), eq(tradeExecutions.status, 'open')))
-          .returning({ id: tradeExecutions.id });
+        const closedNow = await closeEntryAsRead(dbExec, {
+          status: 'closed',
+          exitSource: 'AUDIT',
+          exitReason,
+          exitPrice: exitPrice > 0 ? exitPrice.toString() : null,
+          pnl: pnl !== 0 ? pnl.toString() : null,
+          pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
+          fees: totalFees > 0 ? totalFees.toString() : null,
+          entryFee: entryFee > 0 ? entryFee.toString() : null,
+          commissionAsset: entryFeeAsset,
+          exitFee: exitFee > 0 ? exitFee.toString() : null,
+          stopLossAlgoId: null,
+          stopLossOrderId: null,
+          takeProfitAlgoId: null,
+          takeProfitOrderId: null,
+          closedAt: new Date(),
+          updatedAt: new Date(),
+        });
 
         if (!closedNow) {
           logger.info(
             { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id },
-            '[startup-audit] Orphaned execution was closed by another path meanwhile — left as it is'
+            '[startup-audit] Orphaned execution was closed or changed by another path meanwhile — left as it is'
           );
           continue;
         }
