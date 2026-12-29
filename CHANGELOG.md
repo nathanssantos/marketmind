@@ -12,9 +12,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### On update
 
 - **A live or testnet wallet always trades on its exchange account** — the `ENABLE_LIVE_TRADING` setting is gone. The wallet type alone decides. Before, a live wallet with the setting off could open a position, while closing it and moving its stop changed only the app. Paper wallets still simulate everything.
-- **Database migrations 0002 to 0006** — the desktop app applies them when it starts.
+- **Database migrations 0002 to 0007** — the desktop app applies them when it starts.
 - **From source, run these steps in order before you start the backend** — `pnpm install`, then `pnpm --filter "./packages/*" build`, then `pnpm --filter @marketmind/backend db:migrate`. Starting the backend does not build the packages, and it needs the new ones.
-- **88 built-in strategies are gone, and the 19 that stay trade only on the daily timeframe** — a watcher on another timeframe finds no built-in setup. Start one on 1d.
+- **88 built-in strategies are gone, and the 19 that stay trade only on the daily timeframe** — a watcher on another timeframe finds no built-in setup. Start one on 1d. A wallet or profile that used only removed strategies ends with none turned on, and its watchers stop. Pick new ones and start it again.
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
@@ -166,7 +166,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Database
 
-- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have.
+- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have. **0007** takes the removed strategies out of the saved profiles and wallet settings, and turns nothing on.
 
 ### Tests
 

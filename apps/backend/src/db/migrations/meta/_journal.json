@@ -50,6 +50,13 @@
       "when": 1798368935030,
       "tag": "0006_pyramid_entry_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798583160891,
+      "tag": "0007_drop_removed_strategies",
+      "breakpoints": true
     }
   ]
 }
