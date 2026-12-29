@@ -1,6 +1,7 @@
 import type { Kline, MarketType } from '@marketmind/types';
 import { getRoundTripFee } from '@marketmind/types';
-import { calculateAutoStopOffset } from '../../trailing-stop';
+import { resolveTrailingDistances } from '@marketmind/trading-core';
+import { calculateAutoStopOffset, DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop';
 import {
   computeTrailingStopCore,
   hasReachedTPProgressThreshold,
@@ -149,8 +150,15 @@ export class TrailingStopSimulator {
     if (!state.isActivated) return;
 
     const coreConfig: TrailingStopCoreConfig = {
-      minTrailingDistancePercent: 0.002,
-      atrMultiplier: dirConfig.atrMultiplier,
+      ...resolveTrailingDistances({
+        isAdaptive: this.config.useAdaptiveTrailing,
+        atr: trade.atr,
+        price: currentPrice,
+        fixed: {
+          atrMultiplier: dirConfig.atrMultiplier,
+          minTrailingDistancePercent: DEFAULT_TRAILING_STOP_CONFIG.minTrailingDistancePercent,
+        },
+      }),
       trailingDistancePercent: dirConfig.distancePercent / 100,
       useFibonacciThresholds: !!trade.fibonacciProjection,
       activationPercentLong: this.config.long.activationPercent / 100,

@@ -9,8 +9,6 @@ const {
   mockDbQuery,
   mockLogger,
   mockUpdateStopLossOrder,
-  mockCalculateATRPercent,
-  mockGetVolatilityProfile,
   mockEmitTradeNotification,
   mockEmitPositionUpdate,
   mockGetWebSocketService,
@@ -32,11 +30,6 @@ const {
     debug: vi.fn(),
   },
   mockUpdateStopLossOrder: vi.fn(),
-  mockCalculateATRPercent: vi.fn((_atr: number, _price: number) => 0.02),
-  mockGetVolatilityProfile: vi.fn((_atrPercent: number, _options: Record<string, unknown>) => ({
-    atrMultiplier: 2.0,
-    minTrailingDistance: 0.002,
-  })),
   mockEmitTradeNotification: vi.fn(),
   mockEmitPositionUpdate: vi.fn(),
   mockGetWebSocketService: vi.fn((): unknown => null),
@@ -105,11 +98,6 @@ vi.mock('../../services/logger', () => ({ logger: mockLogger }));
 
 vi.mock('../../services/protection-orders', () => ({
   updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
-}));
-
-vi.mock('../../services/volatility-profile', () => ({
-  calculateATRPercent: (...args: [number, number]) => mockCalculateATRPercent(...args),
-  getVolatilityProfile: (...args: [number, Record<string, unknown>]) => mockGetVolatilityProfile(...args),
 }));
 
 vi.mock('../../services/websocket', () => ({
@@ -679,25 +667,6 @@ describe('TrailingStopService - Manager Methods', () => {
 
       const result = await processSymbolGroup(service)('BTCUSDT', [exec]);
       expect(Array.isArray(result)).toBe(true);
-    });
-
-    it('should apply volatility profile when config enables it and ATR is available', async () => {
-      const svc = new TrailingStopService({ useVolatilityBasedThresholds: true, useATRMultiplier: true });
-
-      const exec = makeExecution({ openedAt: new Date(Date.now() - 86400000) });
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
-      mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30, Date.now() - 86400000 - 3600000));
-      mockDbQuery.priceCache.findFirst.mockResolvedValue({
-        symbol: 'BTCUSDT_FUTURES',
-        price: '110',
-        timestamp: new Date(Date.now() - 10000),
-      });
-      setupUpdateChain();
-
-      await processSymbolGroup(svc)('BTCUSDT', [exec]);
-
-      expect(mockCalculateATRPercent).toHaveBeenCalled();
-      expect(mockGetVolatilityProfile).toHaveBeenCalled();
     });
 
     it('should parse fibonacci projection data from execution', async () => {

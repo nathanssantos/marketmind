@@ -1,6 +1,7 @@
 import { calculateSwingPoints } from '../lib/indicators';
 import type { FibonacciProjectionData, Interval, Kline as KlineType, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
-import { executionTrails, resolveManualTrailingActivation, resolveTrailingActivationMode } from '@marketmind/utils';
+import { resolveTrailingDistances } from '@marketmind/trading-core';
+import { executionTrails, isOpenedByHand, resolveManualTrailingActivation, resolveTrailingActivationMode } from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
@@ -27,7 +28,7 @@ import { withPlacementsInForce } from './trailing-stop-placement';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { getCurrentPrice } from './trailing-stop-price';
 import { loadTrailingSettings, type TrailingSettings } from './trailing-stop-settings';
-import { calculateATRPercent, getVolatilityProfile } from './volatility-profile';
+import { calculateATRPercent } from './volatility-profile';
 import { getWebSocketService } from './websocket';
 
 const MIN_KLINES_TO_TRAIL = 20;
@@ -114,7 +115,7 @@ export class TrailingStopService {
     return executions.filter(execution => executionTrails({
       execution,
       symbolConfig: settings.symbolOverrideOf(execution),
-      walletConfig: settings.walletConfigOf(execution),
+      walletConfig: settings.configOf(execution),
     }));
   }
 
@@ -135,7 +136,7 @@ export class TrailingStopService {
 
     const configuredInterval = override?.useIndividualConfig && override.indicatorInterval
       ? override.indicatorInterval
-      : settings.walletConfigOf(execution)?.trailingStopIndicatorInterval ?? null;
+      : settings.configOf(execution)?.trailingStopIndicatorInterval ?? null;
 
     if (configuredInterval) return configuredInterval;
     if (!execution.setupId) return '30m';
@@ -225,22 +226,6 @@ export class TrailingStopService {
         currentATR = lastAtr !== null ? lastAtr : undefined;
       }
 
-      let effectiveConfig = this.config;
-      if (this.config.useVolatilityBasedThresholds && currentATR && currentATR > 0 && currentPrice > 0) {
-        const atrPercent = calculateATRPercent(currentATR, currentPrice);
-        const marketType = this.config.marketType ?? 'FUTURES';
-        const useBnbDiscount = this.config.useBnbDiscount ?? false;
-        const profile = getVolatilityProfile(atrPercent, { marketType, useBnbDiscount });
-
-        effectiveConfig = {
-          ...this.config,
-          atrMultiplier: profile.atrMultiplier,
-          minTrailingDistancePercent: profile.minTrailingDistance,
-          marketType,
-          useBnbDiscount,
-        };
-      }
-
       const symbolOverrides = [...new Set(groupExecutions.map(e => e.walletId))]
         .map(walletId => settings.symbolOverrideOf({ walletId, symbol }))
         .filter(override => override !== undefined);
@@ -249,7 +234,7 @@ export class TrailingStopService {
 
       for (const execution of groupExecutions) {
         const symbolOverride = symbolOverrideByWallet.get(execution.walletId);
-        const walletConfig = settings.walletConfigOf(execution);
+        const walletConfig = settings.configOf(execution);
 
         const activationMode = resolveTrailingActivationMode({ side: execution.side, symbolConfig: symbolOverride, walletConfig });
 
@@ -307,11 +292,18 @@ export class TrailingStopService {
           execution.side,
           symbolOverride ?? null,
           walletConfig ?? null,
-          effectiveConfig
+          this.config
         );
+        const adaptiveSource = isOpenedByHand(execution) ? this.config : resolved;
 
         const executionConfig: TrailingStopOptimizationConfig = {
           ...resolved,
+          ...resolveTrailingDistances({
+            isAdaptive: adaptiveSource.useVolatilityBasedThresholds === true,
+            atr: currentATR,
+            price: currentPrice,
+            fixed: this.config,
+          }),
           useFibonacciThresholds,
         };
 
