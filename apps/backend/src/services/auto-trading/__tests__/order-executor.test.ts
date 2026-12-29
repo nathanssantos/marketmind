@@ -1949,7 +1949,7 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should use watcher count for maxConcurrentPositions when watchers exist', async () => {
+    it('should validate with the configured maxConcurrentPositions whatever the watcher count', async () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 8 });
 
@@ -1962,11 +1962,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockRiskManagerService.validateNewPosition).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({ maxConcurrentPositions: 8 }),
-        expect.any(Number),
-        8,
-        expect.anything(),
+        expect.objectContaining({ walletId: 'w1', config: expect.objectContaining({ maxConcurrentPositions: 5 }) }),
       );
     });
 

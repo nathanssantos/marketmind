@@ -3,6 +3,7 @@ import {
   calculateDynamicExposure,
   calculatePositionExposure,
   calculateDrawdownPercent,
+  hasReachedMaxPositions,
   type ExposureInfo,
   type RiskValidationResult,
   type DailyPnLInfo,
@@ -40,29 +41,31 @@ const mapDbPositionsToNumeric = (positions: DbPositionLike[]) =>
     quantity: parseFloat(p.quantity),
   }));
 
+export interface NewEntry {
+  entryPrice: number;
+  quantity: number;
+  stopLoss?: number;
+}
+
+export interface EntryValidation {
+  walletId: string;
+  config: AutoTradingConfig;
+  entry: NewEntry;
+}
+
 export class RiskManagerService {
-  async validateNewPositionLocked(
-    walletId: string,
-    config: AutoTradingConfig,
-    positionValue: number,
-    activeWatchersCount?: number,
-    stopRiskParams?: { entryPrice: number; stopLoss: number }
-  ): Promise<RiskValidationResult> {
-    const release = await walletLockService.acquire(walletId);
+  async validateNewPositionLocked(validation: EntryValidation): Promise<RiskValidationResult> {
+    const release = await walletLockService.acquire(validation.walletId);
     try {
-      return await this.validateNewPosition(walletId, config, positionValue, activeWatchersCount, stopRiskParams);
+      return await this.validateNewPosition(validation);
     } finally {
       release();
     }
   }
 
-  async validateNewPosition(
-    walletId: string,
-    config: AutoTradingConfig,
-    positionValue: number,
-    activeWatchersCount?: number,
-    stopRiskParams?: { entryPrice: number; stopLoss: number }
-  ): Promise<RiskValidationResult> {
+  async validateNewPosition({ walletId, config, entry }: EntryValidation): Promise<RiskValidationResult> {
+    const positionValue = entry.quantity * entry.entryPrice;
+
     try {
       const [wallet] = await db
         .select()
@@ -82,15 +85,15 @@ export class RiskManagerService {
 
       const openPositions = await this.getOpenPositions(walletId);
 
-      const effectiveMaxPositions = activeWatchersCount ?? config.maxConcurrentPositions;
+      const { maxConcurrentPositions } = config;
 
-      if (openPositions.length >= effectiveMaxPositions) {
+      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions })) {
         return {
           isValid: false,
-          reason: `Maximum concurrent positions reached (${effectiveMaxPositions})`,
+          reason: `Maximum concurrent positions reached (${maxConcurrentPositions})`,
           details: {
             openPositions: openPositions.length,
-            maxPositions: effectiveMaxPositions,
+            maxPositions: maxConcurrentPositions,
           },
         };
       }
@@ -101,11 +104,10 @@ export class RiskManagerService {
 
       const { maxTotalExposure: dynamicMaxExposure } = calculateDynamicExposure(
         walletBalance,
-        activeWatchersCount ?? 0,
         {
           positionSizePercent,
           maxPositionSizePercent: maxPositionSize,
-          maxConcurrentPositions: config.maxConcurrentPositions,
+          maxConcurrentPositions,
         }
       );
 
@@ -164,12 +166,12 @@ export class RiskManagerService {
         if (!drawdownResult.isValid) return drawdownResult;
       }
 
-      if (config.maxRiskPerStopEnabled && stopRiskParams) {
+      if (config.maxRiskPerStopEnabled && entry.stopLoss) {
         const maxRiskPercent = parseFloat(config.maxRiskPerStopPercent ?? '2');
         const stopRiskResult = this.validateStopRisk(
           walletBalance,
-          stopRiskParams.entryPrice,
-          stopRiskParams.stopLoss,
+          entry.entryPrice,
+          entry.stopLoss,
           positionValue,
           maxRiskPercent
         );

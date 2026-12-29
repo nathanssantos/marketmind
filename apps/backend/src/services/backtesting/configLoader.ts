@@ -90,6 +90,7 @@ export const loadMultiWatcherConfigFromAutoTrading = async (
     initialCapital: options.initialCapital ?? 10000,
 
     positionSizePercent: parseFloat(config.positionSizePercent),
+    maxConcurrentPositions: config.maxConcurrentPositions,
 
     useStochasticFilter: overrides?.useStochasticFilter ?? config.useStochasticFilter,
     useStochasticRecoveryFilter: overrides?.useStochasticRecoveryFilter ?? config.useStochasticRecoveryFilter ?? false,

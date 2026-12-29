@@ -207,11 +207,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        'nonexistent',
-        config,
-        1000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: 'nonexistent', config: config, entry: { entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toBe('Wallet not found');
@@ -321,11 +317,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        1000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config, entry: { entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Maximum concurrent positions reached');
@@ -398,11 +390,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        2000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config, entry: { entryPrice: 1, quantity: 2000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Position size exceeds maximum');
@@ -475,16 +463,12 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        1000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config, entry: { entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(true);
     });
 
-    it('should adjust max positions based on active watchers count', async () => {
+    it('should apply the configured maximum of concurrent positions', async () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
       const db = getTestDatabase();
@@ -519,7 +503,7 @@ describe('RiskManagerService', () => {
         userId: user.id,
         walletId: wallet.id,
         isEnabled: true,
-        maxConcurrentPositions: 5,
+        maxConcurrentPositions: 2,
         maxPositionSize: '15',
         dailyLossLimit: '5',
         enabledSetupTypes: '[]',
@@ -577,12 +561,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        1000,
-        2
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config, entry: { entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Maximum concurrent positions reached (2)');

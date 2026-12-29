@@ -44,47 +44,25 @@ const createSetup = (overrides: Partial<TradingSetup> = {}): TradingSetup => ({
 describe('SharedPortfolioManager', () => {
   describe('Dynamic Position Size Calculation', () => {
     it('should calculate position size based on positionSizePercent', () => {
-      const activeWatchers = 3;
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), activeWatchers);
+      const maxConcurrentPositions = 3;
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions }));
       const { exposurePerWatcher, maxPositionValue, maxTotalExposure } =
         portfolio.calculateExposureForNewPosition();
 
       const expectedExposure = TRADING_DEFAULTS.POSITION_SIZE_PERCENT;
       const expectedPositionValue = (TRADING_DEFAULTS.INITIAL_CAPITAL * TRADING_DEFAULTS.POSITION_SIZE_PERCENT) / 100;
-      const expectedTotalExposure = (TRADING_DEFAULTS.INITIAL_CAPITAL * TRADING_DEFAULTS.POSITION_SIZE_PERCENT * activeWatchers) / 100;
+      const expectedTotalExposure = (TRADING_DEFAULTS.INITIAL_CAPITAL * TRADING_DEFAULTS.POSITION_SIZE_PERCENT * maxConcurrentPositions) / 100;
 
       expect(exposurePerWatcher).toBe(expectedExposure);
       expect(maxPositionValue).toBe(expectedPositionValue);
       expect(maxTotalExposure).toBe(expectedTotalExposure);
     });
 
-    it('should return positionSizePercent as exposurePerWatcher regardless of watchers', () => {
-      const portfolio = new SharedPortfolioManager(
-        createPortfolioConfig({ positionSizePercent: 50 }),
-        2
-      );
-      const { exposurePerWatcher } = portfolio.calculateExposureForNewPosition();
-
-      expect(exposurePerWatcher).toBe(50);
-    });
-
-    it('should return positionSizePercent even with zero watchers', () => {
-      const portfolio = new SharedPortfolioManager(
-        createPortfolioConfig({ positionSizePercent: 20 }),
-        0
-      );
-      const { exposurePerWatcher, maxTotalExposure } = portfolio.calculateExposureForNewPosition();
-
-      expect(exposurePerWatcher).toBe(20);
-      expect(maxTotalExposure).toBe(0);
-    });
-
-    it('should calculate position size correctly with multiple watchers', () => {
+    it('should calculate position size correctly with several concurrent positions', () => {
       const positionSizePercent = 15;
-      const activeWatchers = 4;
+      const maxConcurrentPositions = 4;
       const portfolio = new SharedPortfolioManager(
-        createPortfolioConfig({ positionSizePercent }),
-        activeWatchers
+        createPortfolioConfig({ positionSizePercent, maxConcurrentPositions })
       );
 
       const { exposurePerWatcher, maxPositionValue, maxTotalExposure } = portfolio.calculateExposureForNewPosition();
@@ -100,7 +78,7 @@ describe('SharedPortfolioManager', () => {
     let portfolio: SharedPortfolioManager;
 
     beforeEach(() => {
-      portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
     });
 
     it('should open a position and track it', () => {
@@ -164,7 +142,7 @@ describe('SharedPortfolioManager', () => {
     let portfolio: SharedPortfolioManager;
 
     beforeEach(() => {
-      portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
     });
 
     it('should pass max positions check when below limit', () => {
@@ -274,7 +252,7 @@ describe('SharedPortfolioManager', () => {
     let portfolio: SharedPortfolioManager;
 
     beforeEach(() => {
-      portfolio = new SharedPortfolioManager(createPortfolioConfig({ minRiskRewardRatio: 1.5 }), 3);
+      portfolio = new SharedPortfolioManager(createPortfolioConfig({ minRiskRewardRatio: 1.5 }));
     });
 
     it('should pass R:R check for valid setup', () => {
@@ -327,7 +305,7 @@ describe('SharedPortfolioManager', () => {
 
   describe('runAllFilters', () => {
     it('should pass all filters for valid setup', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup({
         entryPrice: 100,
         stopLoss: 95,
@@ -340,7 +318,7 @@ describe('SharedPortfolioManager', () => {
     });
 
     it('should fail and return first failing filter', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup({
         entryPrice: 100,
         stopLoss: undefined,
@@ -355,7 +333,7 @@ describe('SharedPortfolioManager', () => {
 
   describe('Portfolio State', () => {
     it('should track drawdown correctly', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup({ entryPrice: 100 });
       const position = portfolio.openPosition(setup, 'BTCUSDT', '4h', 100, Date.now());
 
@@ -366,7 +344,7 @@ describe('SharedPortfolioManager', () => {
     });
 
     it('should provide complete state snapshot', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup();
       portfolio.openPosition(setup, 'BTCUSDT', '4h', 10, Date.now());
 

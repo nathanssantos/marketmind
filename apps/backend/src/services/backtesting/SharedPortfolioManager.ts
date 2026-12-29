@@ -2,6 +2,7 @@ import {
   calculateDynamicExposure,
   calculatePositionExposure,
   canOpenNewPosition,
+  hasReachedMaxPositions,
   type ExposureConfig,
 } from '@marketmind/risk';
 import type { PositionSide, TradingSetup } from '@marketmind/types';
@@ -76,22 +77,17 @@ export class SharedPortfolioManager {
   private closedTrades: TradeResult[] = [];
   private dailyPnl: Map<string, number> = new Map();
   private cooldowns: Map<string, number> = new Map();
-  private activeWatchersCount: number;
 
-  constructor(
-    private config: PortfolioConfig,
-    activeWatchersCount: number
-  ) {
+  constructor(private config: PortfolioConfig) {
     this.equity = config.initialCapital;
     this.peakEquity = config.initialCapital;
-    this.activeWatchersCount = activeWatchersCount;
   }
 
   getExposureConfig(): ExposureConfig {
     return {
       positionSizePercent: this.config.positionSizePercent,
       maxPositionSizePercent: this.config.maxPositionSizePercent,
-      maxConcurrentPositions: this.activeWatchersCount,
+      maxConcurrentPositions: this.config.maxConcurrentPositions,
     };
   }
 
@@ -100,11 +96,7 @@ export class SharedPortfolioManager {
     maxPositionValue: number;
     maxTotalExposure: number;
   } {
-    return calculateDynamicExposure(
-      this.equity,
-      this.activeWatchersCount,
-      this.getExposureConfig()
-    );
+    return calculateDynamicExposure(this.equity, this.getExposureConfig());
   }
 
   getCurrentExposure(): number {
@@ -129,10 +121,11 @@ export class SharedPortfolioManager {
   }
 
   checkMaxPositions(): FilterCheckResult {
-    if (this.openPositions.length >= this.activeWatchersCount) {
+    const { maxConcurrentPositions } = this.config;
+    if (hasReachedMaxPositions({ openPositions: this.openPositions.length, maxConcurrentPositions })) {
       return {
         passed: false,
-        reason: `Max concurrent positions reached (${this.activeWatchersCount})`,
+        reason: `Max concurrent positions reached (${maxConcurrentPositions})`,
       };
     }
     return { passed: true };

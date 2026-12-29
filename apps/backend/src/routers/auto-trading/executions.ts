@@ -1,3 +1,4 @@
+import { hasReachedMaxPositions } from '@marketmind/risk';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
@@ -89,18 +90,17 @@ export const executionsRouter = router({
         );
 
       const watcherStatus = autoTradingScheduler.getWatcherStatus(input.walletId);
-      const effectiveMaxPositions = watcherStatus.watchers > 0 ? watcherStatus.watchers : config.maxConcurrentPositions;
+      const { maxConcurrentPositions } = config;
 
       log('> Current open positions', {
         count: openPositions.length,
-        max: effectiveMaxPositions,
+        max: maxConcurrentPositions,
         activeWatchers: watcherStatus.watchers,
-        configMax: config.maxConcurrentPositions,
       });
 
-      if (openPositions.length >= effectiveMaxPositions) {
-        log('! Max concurrent positions reached', { current: openPositions.length, max: effectiveMaxPositions });
-        throw badRequest(`Maximum concurrent positions (${effectiveMaxPositions}) reached`);
+      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions })) {
+        log('! Max concurrent positions reached', { current: openPositions.length, max: maxConcurrentPositions });
+        throw badRequest(`Maximum concurrent positions (${maxConcurrentPositions}) reached`);
       }
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
@@ -127,15 +127,16 @@ export const executionsRouter = router({
         positionValue: positionValue.toFixed(2),
       });
 
-      const riskValidation = await riskManagerService.validateNewPositionLocked(
-        input.walletId,
+      const setupEntryPrice = parseFloat(setup.entryPrice);
+      const riskValidation = await riskManagerService.validateNewPositionLocked({
+        walletId: input.walletId,
         config,
-        positionValue,
-        watcherStatus.watchers > 0 ? watcherStatus.watchers : undefined,
-        setup.stopLoss && setup.entryPrice
-          ? { entryPrice: parseFloat(setup.entryPrice), stopLoss: parseFloat(setup.stopLoss) }
-          : undefined
-      );
+        entry: {
+          entryPrice: setupEntryPrice,
+          quantity: positionValue / setupEntryPrice,
+          stopLoss: setup.stopLoss ? parseFloat(setup.stopLoss) : undefined,
+        },
+      });
 
       if (!riskValidation.isValid) {
         log('! Risk validation failed', { reason: riskValidation.reason });

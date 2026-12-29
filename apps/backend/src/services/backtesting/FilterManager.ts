@@ -1,3 +1,4 @@
+import { hasReachedMaxPositions } from '@marketmind/risk';
 import { calculateFVG } from '../../lib/indicators';
 import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
@@ -205,7 +206,7 @@ export class FilterManager {
   checkMaxPositions(openPositions: Array<{ exitTime: number }>, setupTime: number): boolean {
     const MAX_CONCURRENT = this.config.maxConcurrentPositions ?? 10;
     const activePositions = openPositions.filter(p => p.exitTime > setupTime);
-    if (activePositions.length >= MAX_CONCURRENT) {
+    if (hasReachedMaxPositions({ openPositions: activePositions.length, maxConcurrentPositions: MAX_CONCURRENT })) {
       this.stats.skippedMaxPositions++;
       return false;
     }

@@ -262,7 +262,6 @@ export class PyramidingService {
 
     const { exposurePerWatcher, maxTotalExposure } = calculateDynamicExposure(
       walletBalance,
-      activeWatchersCount ?? 0,
       {
         positionSizePercent: configPositionSizePercent,
         maxPositionSizePercent: configMaxPositionSize,

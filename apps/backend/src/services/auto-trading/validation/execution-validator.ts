@@ -382,22 +382,15 @@ export const validateExecutionChecks = async (
   }
   logBuffer.addValidationCheck({ name: 'Position Sizing', passed: true, value: dynamicSize.quantity.toFixed(4), reason: 'OK' });
 
-  const positionValue = dynamicSize.quantity * setup.entryPrice;
-  const effectiveConfig = {
-    ...config,
-    maxPositionSize: effectiveMaxPositionSize.toString(),
-    maxConcurrentPositions: activeWatchersForWallet || config.maxConcurrentPositions,
-  };
-
   const release = await walletLockService.acquire(watcher.walletId);
 
   let riskValidation: { isValid: boolean; reason?: string };
   try {
-    riskValidation = await riskManagerService.validateNewPosition(
-      watcher.walletId, effectiveConfig, positionValue,
-      activeWatchersForWallet > 0 ? activeWatchersForWallet : undefined,
-      setup.stopLoss ? { entryPrice: setup.entryPrice, stopLoss: setup.stopLoss } : undefined
-    );
+    riskValidation = await riskManagerService.validateNewPosition({
+      walletId: watcher.walletId,
+      config,
+      entry: { entryPrice: setup.entryPrice, quantity: dynamicSize.quantity, stopLoss: setup.stopLoss },
+    });
   } catch (error) {
     release();
     throw error;

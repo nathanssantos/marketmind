@@ -352,6 +352,7 @@ export interface WatcherConfig {
 export interface MultiWatcherBacktestConfig extends Omit<BacktestConfig, 'symbol' | 'interval'> {
   watchers: WatcherConfig[];
   positionSizePercent?: number;
+  maxConcurrentPositions?: number;
   useSharedExposure?: boolean;
 }
 
