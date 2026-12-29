@@ -207,4 +207,18 @@ describe('evaluateEntryFilters', () => {
       ]);
     });
   });
+
+  it.each([
+    ['1m', 'passed'],
+    ['12h', 'passed'],
+    ['1d', 'notApplicable'],
+    ['1w', 'notApplicable'],
+  ] as const)('VWAP on %s: %s', async (interval, status) => {
+    const { passed, checks } = await evaluateEntryFilters(entry({
+      config: { useVwapFilter: true }, interval, klines: candlesOf(line({ count: 50, from: 100, step: 1 }), { interval }),
+    }));
+
+    expect(passed).toBe(true);
+    expect(checks).toMatchObject([{ id: 'vwap', status }]);
+  });
 });

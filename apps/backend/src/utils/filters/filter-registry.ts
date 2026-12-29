@@ -1,4 +1,14 @@
-import type { BaseFilterResult, ExchangeId, FilterResults, Interval, Kline, MarketType, PositionSide } from '@marketmind/types';
+import {
+  INTERVAL_MS,
+  type BaseFilterResult,
+  type ExchangeId,
+  type FilterResults,
+  type Interval,
+  type Kline,
+  type MarketType,
+  type PositionSide,
+  type TimeInterval,
+} from '@marketmind/types';
 import { calculateConfluenceScore } from '../confluence-scoring';
 import type { VolumeFilterConfig } from './volume-filter';
 import { checkAdxCondition } from './adx-filter';
@@ -118,6 +128,9 @@ const singleDirectionOnly = ({ config }: EntryFilterContext): string | null => {
   return config.directionMode === 'short_only' ? 'only shorts are allowed' : null;
 };
 
+const onlyBelow = (firstIntervalLeftOut: TimeInterval, reason: string) => ({ interval }: EntryFilterContext): string | null =>
+  INTERVAL_MS[interval as TimeInterval] >= INTERVAL_MS[firstIntervalLeftOut] ? reason : null;
+
 const cryptoOnly = ({ exchange }: EntryFilterContext): string | null =>
   exchange === 'INTERACTIVE_BROKERS' ? 'only crypto follows it' : null;
 
@@ -231,6 +244,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'VWAP',
     statsKey: 'skippedVwap',
     params: [],
+    notApplicableReason: onlyBelow('1d', 'a candle of a day or more is its own daily VWAP'),
     run: ({ klines, direction }) => checkVwapCondition(klines, direction),
   },
   {

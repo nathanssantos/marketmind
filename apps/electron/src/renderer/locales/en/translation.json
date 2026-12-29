@@ -719,7 +719,7 @@
         },
         "vwap": {
           "title": "VWAP Filter",
-          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow."
+          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow. Not applied from 1d up."
         },
         "supertrend": {
           "title": "SuperTrend Filter",

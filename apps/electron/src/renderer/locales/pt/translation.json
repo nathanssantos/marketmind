@@ -747,7 +747,7 @@
         },
         "vwap": {
           "title": "Filtro VWAP",
-          "description": "LONG apenas acima do VWAP, SHORT apenas abaixo do VWAP. Alinha com fluxo institucional."
+          "description": "LONG apenas acima do VWAP, SHORT apenas abaixo do VWAP. Alinha com fluxo institucional. Não se aplica a partir de 1d."
         },
         "supertrend": {
           "title": "Filtro SuperTrend",
