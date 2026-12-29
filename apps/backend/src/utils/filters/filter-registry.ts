@@ -356,8 +356,8 @@ export const FILTER_REGISTRY: FilterDef[] = [
     params: [
       { key: 'confluenceMinScore', default: 60 },
     ],
-    run: ({ config, results }) => {
-      const confluence = calculateConfluenceScore(results, config.confluenceMinScore);
+    run: ({ config, results, direction }) => {
+      const confluence = calculateConfluenceScore(results, { direction, minimumPercent: config.confluenceMinScore });
       return Promise.resolve({ ...verdictOf(confluence), shownValue: `${confluence.scorePercent}%` });
     },
   },
