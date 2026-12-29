@@ -1,0 +1,53 @@
+import type { FilterResults, Kline } from '@marketmind/types';
+import { FILTER_REGISTRY, type EntryFilterContext, type EntryFilterVerdict, type FilterDef } from './filter-registry';
+
+export type EntryFilterStatus = 'passed' | 'blocked' | 'notApplicable';
+
+export interface EntryFilterCheck extends Pick<EntryFilterVerdict, 'reason' | 'shownValue' | 'details'> {
+  id: string;
+  displayName: string;
+  statsKey: string;
+  status: EntryFilterStatus;
+}
+
+export type EntryFilterInput = Omit<EntryFilterContext, 'signal' | 'results'>;
+
+export interface EntryFilterOutcome {
+  passed: boolean;
+  checks: EntryFilterCheck[];
+  filterResults: FilterResults;
+  rejection?: EntryFilterCheck;
+  rejectionReason?: string;
+}
+
+const runFilter = async (filter: FilterDef, context: EntryFilterContext): Promise<EntryFilterCheck> => {
+  const { id, displayName, statsKey } = filter;
+  const notApplicable = filter.notApplicableReason?.(context) ?? null;
+  if (notApplicable !== null) {
+    return { id, displayName, statsKey, status: 'notApplicable', reason: `not applied: ${notApplicable}` };
+  }
+
+  const { isAllowed, reason, shownValue, details, results } = await filter.run(context);
+  Object.assign(context.results, results);
+  return { id, displayName, statsKey, status: isAllowed ? 'passed' : 'blocked', reason, shownValue, details };
+};
+
+export const evaluateEntryFilters = async (input: EntryFilterInput): Promise<EntryFilterOutcome> => {
+  const checks: EntryFilterCheck[] = [];
+  const filterResults: FilterResults = {};
+  const enabledFilters = FILTER_REGISTRY.filter((filter) => input.config[filter.enableKey]);
+  const signal: Kline | undefined = input.klines[input.klines.length - 1];
+  if (enabledFilters.length === 0) return { passed: true, checks, filterResults };
+  if (!signal) return { passed: false, checks, filterResults, rejectionReason: 'No closed candles to filter the entry with' };
+
+  const context: EntryFilterContext = { ...input, signal, results: filterResults };
+
+  for (const filter of enabledFilters) {
+    const check = await runFilter(filter, context);
+    checks.push(check);
+    if (check.status !== 'blocked') continue;
+    return { passed: false, checks, filterResults, rejection: check, rejectionReason: `${check.displayName} filter failed` };
+  }
+
+  return { passed: true, checks, filterResults };
+};

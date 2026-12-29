@@ -1,0 +1,85 @@
+import type { Kline } from '@marketmind/types';
+import { describe, expect, it, vi } from 'vitest';
+import { candlesOf, line } from '../../../__tests__/helpers/candles';
+import { evaluateEntryFilters, type EntryFilterInput } from '../entry-filters';
+
+const RISING = candlesOf(line({ count: 300, from: 100, step: 1 }), { interval: '1h' });
+const FALLING = candlesOf(line({ count: 300, from: 500, step: -1 }), { interval: '1h' });
+
+const entry = (overrides: Partial<EntryFilterInput> = {}): EntryFilterInput => ({
+  config: {},
+  klines: RISING,
+  direction: 'LONG',
+  setupType: 'test-setup',
+  symbol: 'ETHUSDT',
+  interval: '1h',
+  marketType: 'FUTURES',
+  exchange: 'BINANCE',
+  sources: {
+    getBtcKlines: async (): Promise<Kline[]> => RISING,
+    getHigherKlines: async (): Promise<Kline[]> => RISING,
+    getFundingRate: async () => 0.01,
+  },
+  ...overrides,
+});
+
+describe('evaluateEntryFilters', () => {
+  it('lets the entry through when no filter is on', async () => {
+    expect(await evaluateEntryFilters(entry())).toEqual({ passed: true, checks: [], filterResults: {} });
+  });
+
+  it('runs only the filters that are on', async () => {
+    const { passed, checks } = await evaluateEntryFilters(entry({ config: { useTrendFilter: true, useAdxFilter: true } }));
+
+    expect(passed).toBe(true);
+    expect(checks.map(({ id, status }) => [id, status])).toEqual([['trend', 'passed'], ['adx', 'passed']]);
+  });
+
+  it('stops at the first filter that blocks and names it', async () => {
+    const getHigherKlines = vi.fn(async () => RISING);
+    const { passed, rejection, rejectionReason } = await evaluateEntryFilters(entry({
+      config: { useTrendFilter: true, useMtfFilter: true },
+      klines: FALLING,
+      sources: { ...entry().sources, getHigherKlines },
+    }));
+
+    expect(passed).toBe(false);
+    expect(rejection?.id).toBe('trend');
+    expect(rejectionReason).toBe('Trend (EMA21) filter failed');
+    expect(getHigherKlines).not.toHaveBeenCalled();
+  });
+
+  it('blocks when there is no candle to judge', async () => {
+    const { passed } = await evaluateEntryFilters(entry({ config: { useTrendFilter: true }, klines: [] }));
+
+    expect(passed).toBe(false);
+  });
+
+  it('scores the filters that ran, the trend included', async () => {
+    const { checks, filterResults } = await evaluateEntryFilters(entry({
+      config: { useTrendFilter: true, useBtcCorrelationFilter: true, useConfluenceScoring: true, confluenceMinScore: 0 },
+    }));
+
+    expect(checks[checks.length - 1]?.id).toBe('confluence');
+    expect(filterResults).toMatchObject({ trendAllowed: true, btcCorrelation: { isAllowed: true } });
+  });
+
+  it.each([
+    ['spot', { marketType: 'SPOT' as const }],
+    ['a backtest, which has no funding history', { sources: { getBtcKlines: async () => RISING, getHigherKlines: async () => RISING } }],
+  ])('says the funding filter does not apply to %s', async (_, overrides) => {
+    const { passed, checks } = await evaluateEntryFilters(entry({ config: { useFundingFilter: true }, ...overrides }));
+
+    expect(passed).toBe(true);
+    expect(checks).toMatchObject([{ id: 'funding', status: 'notApplicable', reason: expect.stringContaining('not applied') }]);
+  });
+
+  it('blocks a LONG at an extreme positive funding rate', async () => {
+    const { rejection } = await evaluateEntryFilters(entry({
+      config: { useFundingFilter: true },
+      sources: { ...entry().sources, getFundingRate: async () => 0.2 },
+    }));
+
+    expect(rejection?.id).toBe('funding');
+  });
+});
