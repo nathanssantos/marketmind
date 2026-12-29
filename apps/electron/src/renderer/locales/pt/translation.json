@@ -743,7 +743,7 @@
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Aguarda contração de volatilidade (bandas apertadas) antes de entrar para pegar breakouts."
+          "description": "Bloqueia entradas enquanto o mercado está contraído: Bandas de Bollinger entre as mais estreitas da sua largura recente."
         },
         "vwap": {
           "title": "Filtro VWAP",
@@ -2524,7 +2524,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Ativar BB squeeze",
-        "threshold": "Threshold",
+        "threshold": "Fração mais estreita (0–1)",
         "period": "Período",
         "stdDev": "Desvio"
       },

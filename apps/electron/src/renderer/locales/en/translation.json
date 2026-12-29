@@ -715,7 +715,7 @@
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Wait for volatility contraction (tight bands) before entry to catch breakouts."
+          "description": "Blocks entries while the market is contracted: Bollinger Bands among the narrowest of their recent width."
         },
         "vwap": {
           "title": "VWAP Filter",
@@ -2443,7 +2443,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Enable BB squeeze filter",
-        "threshold": "Threshold",
+        "threshold": "Narrowest share (0–1)",
         "period": "Period",
         "stdDev": "Std dev"
       },

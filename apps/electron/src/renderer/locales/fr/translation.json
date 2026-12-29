@@ -743,7 +743,7 @@
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Attend une contraction de volatilité (bandes serrées) avant d'entrer pour capturer les cassures."
+          "description": "Bloque les entrées tant que le marché est contracté : Bandes de Bollinger parmi les plus étroites de leur largeur récente."
         },
         "vwap": {
           "title": "Filtre VWAP",
@@ -2543,7 +2543,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Activer BB squeeze",
-        "threshold": "Seuil",
+        "threshold": "Part la plus étroite (0–1)",
         "period": "Période",
         "stdDev": "Écart-type"
       },
