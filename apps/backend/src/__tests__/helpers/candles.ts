@@ -46,21 +46,3 @@ export const randomWalk = ({ count, seed, step }: { count: number; seed: number;
 
 export const line = ({ count, from, step }: { count: number; from: number; step: number }): number[] =>
   Array.from({ length: count }, (_, index) => from + index * step);
-
-export const groupedCandles = (klines: Kline[], interval: TimeInterval): Kline[] => {
-  const intervalMs = INTERVAL_MS[interval];
-  const groups = new Map<number, Kline[]>();
-  for (const kline of klines) {
-    const openTime = Math.floor(kline.openTime / intervalMs) * intervalMs;
-    groups.set(openTime, [...(groups.get(openTime) ?? []), kline]);
-  }
-  return [...groups].map(([openTime, group]) => ({
-    ...group[0]!,
-    openTime,
-    closeTime: openTime + intervalMs - 1,
-    high: String(Math.max(...group.map(({ high }) => parseFloat(high)))),
-    low: String(Math.min(...group.map(({ low }) => parseFloat(low)))),
-    close: group[group.length - 1]!.close,
-    volume: String(group.reduce((sum, { volume }) => sum + parseFloat(volume), 0)),
-  }));
-};
