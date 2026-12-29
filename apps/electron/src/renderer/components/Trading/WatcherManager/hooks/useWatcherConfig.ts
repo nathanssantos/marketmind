@@ -6,7 +6,7 @@ import type { DirectionMode } from '../WatchersList';
 
 export const useWatcherConfig = (walletId: string) => {
   const { t } = useTranslation();
-  const { success, info } = useToast();
+  const { success, info, error: toastError } = useToast();
   const utils = trpc.useUtils();
 
   const { data: config } = trpc.autoTrading.getConfig.useQuery(
@@ -16,11 +16,14 @@ export const useWatcherConfig = (walletId: string) => {
 
   const lastSentBatchRef = useRef<Record<string, unknown>>({});
 
+  const reloadConfigWhenIdle = (): void => {
+    if (Object.keys(pendingUpdates.current).length > 0) return;
+    void utils.autoTrading.getConfig.invalidate({ walletId });
+  };
+
   const updateConfig = trpc.autoTrading.updateConfig.useMutation({
     onSuccess: () => {
-      if (Object.keys(pendingUpdates.current).length === 0) {
-        void utils.autoTrading.getConfig.invalidate({ walletId });
-      }
+      reloadConfigWhenIdle();
       const sent = lastSentBatchRef.current;
       if ('trailingStopEnabled' in sent) {
         const enabled = sent['trailingStopEnabled'];
@@ -28,6 +31,10 @@ export const useWatcherConfig = (walletId: string) => {
         (enabled ? success : info)(t(`positionTrailingStop.${key}`, { symbol: t('watcherManager.trailingStop.global') }));
       }
       lastSentBatchRef.current = {};
+    },
+    onError: (err) => {
+      reloadConfigWhenIdle();
+      toastError(t('watcherManager.saveFailed'), err.message);
     },
   });
 

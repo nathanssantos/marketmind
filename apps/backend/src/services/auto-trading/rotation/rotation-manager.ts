@@ -1,34 +1,44 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import {
   AUTO_TRADING_ROTATION,
   AUTO_TRADING_TIMING,
-  INTERVAL_MS,
   TIME_MS,
 } from '../../../constants';
 import { db } from '../../../db';
-import { activeWatchers as activeWatchersTable, wallets } from '../../../db/schema';
+import { activeWatchers as activeWatchersTable } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import {
   getDynamicSymbolRotationService,
+  getIntervalMs,
   type RotationConfig,
   type RotationResult,
 } from '../../dynamic-symbol-rotation';
 import type { RotationManagerDeps, RotationPendingWatcher, WalletRotationState } from '../types';
 import { getRotationStateKey } from '../types';
-import { log, getCandleCloseTime, getNextCandleCloseTime, getRotationAnticipationMs } from '../utils';
+import { log, getCandleCloseTime, getRotationAnticipationMs } from '../utils';
 import {
   applyRotation,
   applyRotationWithQueue,
   buildRotationConfig,
   restoreRotationStates as restoreRotationStatesImpl,
 } from './rotation-executor';
+import { loadRotationSettings, type RotationSettings, type SymbolSelectionSettings } from './rotation-settings';
 
 const MIN_ROTATION_PREPARATION_TIME_MS = AUTO_TRADING_ROTATION.MIN_PREPARATION_TIME_MS;
+const SHORTEST_ROTATION_INTERVAL: RotationSettings['dynamicSymbolRotationInterval'] = '1h';
+
+const getLastCloseUntil = (interval: string, timestamp: number): number =>
+  getCandleCloseTime(interval, timestamp) - getIntervalMs(interval);
+
+const getNextRotationOf = ({ rotationInterval, lastRotationAt }: WalletRotationState): Date => {
+  const nextClose = getCandleCloseTime(rotationInterval);
+  return new Date(nextClose > lastRotationAt ? nextClose : nextClose + getIntervalMs(rotationInterval));
+};
 
 export class RotationManager {
   private rotationStates: Map<string, WalletRotationState> = new Map();
-  private isCheckingRotation: Set<string> = new Set();
+  private runningRotations = new Map<string, Promise<unknown>>();
   private rotationPendingWatchers = new Map<string, RotationPendingWatcher>();
   private recentlyRotatedWatchers = new Map<string, number>();
   private anticipationCheckIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -76,131 +86,107 @@ export class RotationManager {
   async checkAnticipatedRotations(): Promise<void> {
     if (this.rotationStates.size === 0) return;
 
-    const now = Date.now();
+    const nextHour = getCandleCloseTime(SHORTEST_ROTATION_INTERVAL);
+    const timeUntilNextHour = nextHour - Date.now();
+    if (timeUntilNextHour > getRotationAnticipationMs(SHORTEST_ROTATION_INTERVAL)) return;
+    if (timeUntilNextHour < MIN_ROTATION_PREPARATION_TIME_MS) return;
 
-    for (const [stateKey, state] of this.rotationStates.entries()) {
-      if (this.isCheckingRotation.has(stateKey)) continue;
-
-      const anticipationMs = getRotationAnticipationMs(state.config.interval);
-      const currentCandleClose = getCandleCloseTime(state.config.interval, now);
-      const timeUntilCurrentClose = currentCandleClose - now;
-
-      const isInRotationWindow = timeUntilCurrentClose > 0 &&
-                                 timeUntilCurrentClose <= anticipationMs &&
-                                 timeUntilCurrentClose >= MIN_ROTATION_PREPARATION_TIME_MS;
-
-      if (isInRotationWindow && state.lastRotationCandleClose !== currentCandleClose) {
-        log('> [DynamicRotation] Anticipating rotation', {
-          stateKey,
-          interval: state.config.interval,
-          marketType: state.config.marketType,
-          timeUntilClose: `${Math.round(timeUntilCurrentClose / 1000)}s`,
-          targetCandleClose: new Date(currentCandleClose).toISOString(),
-        });
-
-        this.isCheckingRotation.add(stateKey);
-
-        try {
-          const walletId = stateKey.split(':')[0]!;
-          await this.refreshWalletBalance(state, walletId);
-
-          const rotationService = getDynamicSymbolRotationService();
-          const result = await rotationService.executeRotation(walletId, state.userId, state.config);
-
-          if (result.added.length > 0 || result.removed.length > 0) {
-            log('> [DynamicRotation] Applying anticipated rotation', {
-              walletId,
-              added: result.added.length,
-              removed: result.removed.length,
-              targetCandleClose: new Date(currentCandleClose).toISOString(),
-            });
-
-            await this.applyRotationWithQueue(
-              walletId, state.userId, result, state.config.interval,
-              state.profileId, state.config.marketType, currentCandleClose
-            );
-          }
-
-          state.lastRotationCandleClose = currentCandleClose;
-        } catch (error) {
-          log('✗ [DynamicRotation] Anticipated rotation failed', {
-            stateKey,
-            error: serializeError(error),
-          });
-        } finally {
-          this.isCheckingRotation.delete(stateKey);
-        }
-      }
-    }
+    await this.rotateDueWallets(nextHour);
   }
 
   async checkAllRotationsOnce(): Promise<string[]> {
-    const allAddedWatcherIds: string[] = [];
-    if (this.rotationStates.size === 0) return allAddedWatcherIds;
+    if (this.rotationStates.size === 0) return [];
 
-    const now = Date.now();
-    const rotationsToExecute: Array<{ stateKey: string; state: WalletRotationState; targetCandleClose: number; isAnticipated: boolean }> = [];
+    return this.rotateDueWallets(getLastCloseUntil(SHORTEST_ROTATION_INTERVAL, Date.now()));
+  }
 
-    for (const [stateKey, state] of this.rotationStates.entries()) {
-      if (this.isCheckingRotation.has(stateKey)) continue;
+  private async rotateDueWallets(hour: number): Promise<string[]> {
+    const walletIds = new Set([...this.rotationStates.keys()].map((stateKey) => stateKey.split(':')[0]!));
+    const addedWatcherIds: string[] = [];
 
-      const intervalMs = INTERVAL_MS[state.config.interval as Interval] ?? TIME_MS.HOUR;
-      const currentCandleClose = getCandleCloseTime(state.config.interval, now);
-      const previousCandleClose = currentCandleClose - intervalMs;
-      const isNewCandle = currentCandleClose > state.lastCandleCloseTime;
+    for (const walletId of walletIds) {
+      if (this.runningRotations.has(walletId)) continue;
 
-      if (isNewCandle && state.lastRotationCandleClose !== previousCandleClose) {
-        rotationsToExecute.push({ stateKey, state, targetCandleClose: previousCandleClose, isAnticipated: false });
-      }
+      const uncheckedStates = [...this.rotationStates.entries()].filter(
+        ([stateKey, state]) => stateKey.startsWith(`${walletId}:`) && state.lastCheckedHour < hour
+      );
+      if (uncheckedStates.length === 0) continue;
+
+      await this.runExclusively(walletId, async () => {
+        for (const [stateKey, state] of uncheckedStates) {
+          addedWatcherIds.push(...await this.rotateIfDue({ walletId, stateKey, state, hour }));
+        }
+      });
     }
 
-    if (rotationsToExecute.length === 0) return allAddedWatcherIds;
+    return addedWatcherIds;
+  }
 
-    log('> [DynamicRotation] Checking rotations', {
-      count: rotationsToExecute.length,
-      wallets: rotationsToExecute.map(r => r.state.config.marketType).join(', '),
-      anticipated: rotationsToExecute.filter(r => r.isAnticipated).length,
+  private async rotateIfDue({ walletId, stateKey, state, hour }: {
+    walletId: string;
+    stateKey: string;
+    state: WalletRotationState;
+    hour: number;
+  }): Promise<string[]> {
+    try {
+      const { interval, marketType, limit } = state.config;
+      const settings = await loadRotationSettings({
+        walletId, interval, marketType, targetWatcherCount: limit, profileId: state.profileId,
+      });
+      state.config = buildRotationConfig(settings);
+      state.rotationInterval = settings.dynamicSymbolRotationInterval;
+
+      const rotationAt = getLastCloseUntil(state.rotationInterval, hour);
+      const isAutomatic = settings.useDynamicSymbolSelection && settings.enableAutoRotation;
+      const addedWatcherIds = isAutomatic && rotationAt > state.lastRotationAt
+        ? await this.rotateAutomatically({ walletId, stateKey, state, hour })
+        : [];
+
+      state.lastCheckedHour = hour;
+      state.lastRotationAt = Math.max(state.lastRotationAt, rotationAt);
+      return addedWatcherIds;
+    } catch (error) {
+      log('✗ [DynamicRotation] Rotation check failed', { stateKey, error: serializeError(error) });
+      return [];
+    }
+  }
+
+  private async rotateAutomatically({ walletId, stateKey, state, hour }: {
+    walletId: string;
+    stateKey: string;
+    state: WalletRotationState;
+    hour: number;
+  }): Promise<string[]> {
+    const { interval, marketType } = state.config;
+    const result = await getDynamicSymbolRotationService().executeRotation(walletId, state.userId, state.config);
+    if (this.rotationStates.get(stateKey) !== state) return [];
+    if (result.added.length === 0 && result.removed.length === 0) return [];
+
+    const isWatcherCandleClose = getLastCloseUntil(interval, hour) === hour;
+    log('> [DynamicRotation] Applying rotation', {
+      walletId,
+      rotationInterval: state.rotationInterval,
+      added: result.added.length,
+      removed: result.removed.length,
+      hour: new Date(hour).toISOString(),
     });
 
-    for (const { stateKey, state, targetCandleClose, isAnticipated } of rotationsToExecute) {
-      this.isCheckingRotation.add(stateKey);
+    return this.applyRotationWithQueue(
+      walletId, state.userId, result, interval,
+      state.profileId, marketType, isWatcherCandleClose ? hour : undefined
+    );
+  }
 
-      try {
-        const walletId = stateKey.split(':')[0]!;
-        await this.refreshWalletBalance(state, walletId);
+  private async runExclusively<T>(walletId: string, rotate: () => Promise<T>): Promise<T> {
+    while (this.runningRotations.has(walletId)) await this.runningRotations.get(walletId);
 
-        const rotationService = getDynamicSymbolRotationService();
-        const result = await rotationService.executeRotation(walletId, state.userId, state.config);
-
-        if (result.added.length > 0 || result.removed.length > 0) {
-          log('> [DynamicRotation] Applying rotation', {
-            walletId,
-            added: result.added.length,
-            removed: result.removed.length,
-            anticipated: isAnticipated,
-            targetCandleClose: new Date(targetCandleClose).toISOString(),
-          });
-
-          const addedIds = await this.applyRotationWithQueue(
-            walletId, state.userId, result, state.config.interval,
-            state.profileId, state.config.marketType, targetCandleClose
-          );
-          allAddedWatcherIds.push(...addedIds);
-        }
-
-        state.lastCandleCloseTime = getCandleCloseTime(state.config.interval, now);
-        state.lastRotationCandleClose = targetCandleClose;
-      } catch (error) {
-        log('✗ [DynamicRotation] Rotation check failed', {
-          stateKey,
-          error: serializeError(error),
-        });
-      } finally {
-        this.isCheckingRotation.delete(stateKey);
-      }
+    const rotation = rotate();
+    this.runningRotations.set(walletId, rotation.catch(() => undefined));
+    try {
+      return await rotation;
+    } finally {
+      this.runningRotations.delete(walletId);
     }
-
-    return allAddedWatcherIds;
   }
 
   async applyRotationWithQueue(
@@ -218,56 +204,32 @@ export class RotationManager {
     );
   }
 
-  async startDynamicRotation(
-    walletId: string,
-    userId: string,
-    config: {
-      useDynamicSymbolSelection: boolean;
-      targetWatcherCount: number;
-      dynamicSymbolExcluded: string | null;
-      marketType: MarketType;
-      interval: string;
-      profileId?: string;
-      enableAutoRotation?: boolean;
-      leverage?: number;
-      positionSizePercent?: number;
-      walletBalance?: number;
-      useBtcCorrelationFilter?: boolean;
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }
-  ): Promise<void> {
-    if (!config.useDynamicSymbolSelection) {
+  async startDynamicRotation(walletId: string, userId: string, settings: RotationSettings): Promise<void> {
+    if (!settings.useDynamicSymbolSelection) {
       log('· Dynamic symbol selection is disabled', { walletId });
       return;
     }
 
-    const enableAutoRotation = config.enableAutoRotation ?? true;
-    const rotationConfig = buildRotationConfig(config);
+    const { interval, profileId, marketType } = settings;
+    const lastHour = getLastCloseUntil(SHORTEST_ROTATION_INTERVAL, Date.now());
+    const stateKey = getRotationStateKey(walletId, interval);
+    const state: WalletRotationState = {
+      config: buildRotationConfig(settings),
+      userId,
+      profileId,
+      rotationInterval: settings.dynamicSymbolRotationInterval,
+      lastCheckedHour: lastHour,
+      lastRotationAt: lastHour,
+    };
+    this.rotationStates.set(stateKey, state);
+    this.startAnticipationTimer();
 
-    const rotationService = getDynamicSymbolRotationService();
-    const initialResult = await rotationService.executeRotation(walletId, userId, rotationConfig);
-    const addedWatcherIds = await this.applyRotation(walletId, userId, initialResult, config.interval, config.profileId, config.marketType);
+    await this.runExclusively(walletId, async () => {
+      const result = await getDynamicSymbolRotationService().executeRotation(walletId, userId, state.config);
+      if (this.rotationStates.get(stateKey) !== state) return;
 
-    this.deps.addToProcessingQueue(addedWatcherIds);
-
-    if (enableAutoRotation) {
-      const stateKey = getRotationStateKey(walletId, config.interval);
-      const intervalMs = INTERVAL_MS[config.interval as Interval] ?? TIME_MS.HOUR;
-      const currentCandleClose = getCandleCloseTime(config.interval);
-      const previousCandleClose = currentCandleClose - intervalMs;
-
-      this.rotationStates.set(stateKey, {
-        config: rotationConfig,
-        userId,
-        profileId: config.profileId,
-        lastCandleCloseTime: currentCandleClose,
-        lastRotationCandleClose: previousCandleClose,
-      });
-
-      this.startAnticipationTimer();
-    } else {
-      log('· Auto rotation disabled - manual rotation only', { walletId });
-    }
+      this.deps.addToProcessingQueue(await this.applyRotation(walletId, userId, result, interval, profileId, marketType));
+    });
   }
 
   cleanupWalletMaps(walletId: string): void {
@@ -290,10 +252,7 @@ export class RotationManager {
       return;
     }
 
-    for (const key of keysToDelete) {
-      this.rotationStates.delete(key);
-      this.isCheckingRotation.delete(key);
-    }
+    for (const key of keysToDelete) this.rotationStates.delete(key);
 
     if (this.rotationStates.size === 0) this.stopAnticipationTimer();
 
@@ -332,31 +291,16 @@ export class RotationManager {
     return applyRotation(this.deps, walletId, userId, result, interval, profileId, marketType);
   }
 
-  async triggerManualRotation(
-    walletId: string,
-    userId: string,
-    config: {
-      targetWatcherCount: number;
-      dynamicSymbolExcluded: string | null;
-      marketType: MarketType;
-      interval: string;
-      profileId?: string;
-      leverage?: number;
-      positionSizePercent?: number;
-      walletBalance?: number;
-      useBtcCorrelationFilter?: boolean;
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }
-  ): Promise<RotationResult> {
-    const rotationConfig = buildRotationConfig(config);
+  async triggerManualRotation(walletId: string, userId: string, settings: SymbolSelectionSettings): Promise<RotationResult> {
+    return this.runExclusively(walletId, async () => {
+      const result = await getDynamicSymbolRotationService().executeRotation(walletId, userId, buildRotationConfig(settings));
+      const addedWatcherIds = await this.applyRotation(
+        walletId, userId, result, settings.interval, settings.profileId, settings.marketType
+      );
+      this.deps.addToProcessingQueue(addedWatcherIds);
 
-    const rotationService = getDynamicSymbolRotationService();
-    const result = await rotationService.executeRotation(walletId, userId, rotationConfig);
-    const addedWatcherIds = await this.applyRotation(walletId, userId, result, config.interval, config.profileId, config.marketType);
-
-    this.deps.addToProcessingQueue(addedWatcherIds);
-
-    return result;
+      return result;
+    });
   }
 
   isRotationActive(walletId: string): boolean {
@@ -367,18 +311,7 @@ export class RotationManager {
   }
 
   getNextRotationTime(walletId: string): Date | null {
-    let earliestTime: Date | null = null;
-    const now = Date.now();
-
-    for (const [key, state] of this.rotationStates.entries()) {
-      if (key.startsWith(`${walletId}:`)) {
-        const nextCandleClose = getNextCandleCloseTime(state.config.interval, now);
-        const nextTime = new Date(nextCandleClose);
-        if (!earliestTime || nextTime < earliestTime) earliestTime = nextTime;
-      }
-    }
-
-    return earliestTime;
+    return this.getRotationCycles(walletId)[0]?.nextRotation ?? null;
   }
 
   getRotationConfig(walletId: string): RotationConfig | null {
@@ -388,16 +321,19 @@ export class RotationManager {
     return null;
   }
 
+  getRotationProfileId(walletId: string): string | undefined {
+    for (const [key, state] of this.rotationStates.entries()) {
+      if (key.startsWith(`${walletId}:`)) return state.profileId;
+    }
+    return undefined;
+  }
+
   getRotationCycles(walletId: string): Array<{ interval: string; nextRotation: Date; config: RotationConfig }> {
     const cycles: Array<{ interval: string; nextRotation: Date; config: RotationConfig }> = [];
-    const now = Date.now();
 
     for (const [key, state] of this.rotationStates.entries()) {
-      if (key.startsWith(`${walletId}:`)) {
-        const interval = key.split(':')[1] ?? state.config.interval;
-        const nextCandleClose = getNextCandleCloseTime(state.config.interval, now);
-        cycles.push({ interval, nextRotation: new Date(nextCandleClose), config: state.config });
-      }
+      if (!key.startsWith(`${walletId}:`)) continue;
+      cycles.push({ interval: state.config.interval, nextRotation: getNextRotationOf(state), config: state.config });
     }
 
     return cycles.sort((a, b) => a.nextRotation.getTime() - b.nextRotation.getTime());
@@ -419,19 +355,5 @@ export class RotationManager {
       persistedWatchers,
       _getDynamicWatcherCount
     );
-  }
-
-  private async refreshWalletBalance(state: WalletRotationState, walletId: string): Promise<void> {
-    if (!state.config.capitalRequirement) return;
-
-    const [wallet] = await db
-      .select({ currentBalance: wallets.currentBalance })
-      .from(wallets)
-      .where(eq(wallets.id, walletId))
-      .limit(1);
-
-    if (wallet) {
-      state.config.capitalRequirement.walletBalance = parseFloat(wallet.currentBalance ?? '0');
-    }
   }
 }

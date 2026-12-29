@@ -267,6 +267,18 @@ describe('Trading Profiles Router', () => {
       expect(updated.maxConcurrentPositions).toBe(3);
     });
 
+    it('clears an override that is sent as null', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const caller = createAuthenticatedCaller(user, session);
+      const overrides = { maxPositionSize: 20, maxConcurrentPositions: 3, useCooldown: true, cooldownMinutes: 45, positionSizePercent: 8 };
+      const { id } = await caller.tradingProfiles.create({ name: 'Test Profile', enabledSetupTypes: ['larry-williams-9-1'], ...overrides });
+      const cleared = Object.fromEntries(Object.keys(overrides).map((key) => [key, null]));
+
+      await caller.tradingProfiles.update({ id, ...cleared });
+
+      expect(await caller.tradingProfiles.get({ id })).toMatchObject(cleared);
+    });
+
     it('should throw NOT_FOUND for profile belonging to another user', async () => {
       const { user: user1, session: session1 } = await createAuthenticatedUser({ email: 'user1@test.com' });
       const { user: user2, session: session2 } = await createAuthenticatedUser({ email: 'user2@test.com' });

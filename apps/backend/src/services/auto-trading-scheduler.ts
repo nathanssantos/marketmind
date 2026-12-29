@@ -3,6 +3,7 @@ import type { PineStrategy } from './pine/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { tradeExecutions } from '../db/schema';
+import type { RotationSettings, SymbolSelectionSettings } from './auto-trading/rotation/rotation-settings';
 import type { RotationConfig, RotationResult } from './dynamic-symbol-rotation';
 import { opportunityCostManagerService } from './opportunity-cost-manager';
 import type { WatcherLogBuffer } from './watcher-batch-logger';
@@ -218,48 +219,16 @@ export class AutoTradingScheduler {
     return persistedWatchers;
   }
 
-  async startDynamicRotation(
-    walletId: string,
-    userId: string,
-    config: {
-      useDynamicSymbolSelection: boolean;
-      targetWatcherCount: number;
-      dynamicSymbolExcluded: string | null;
-      marketType: MarketType;
-      interval: string;
-      profileId?: string;
-      enableAutoRotation?: boolean;
-      leverage?: number;
-      positionSizePercent?: number;
-      walletBalance?: number;
-      useBtcCorrelationFilter?: boolean;
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }
-  ): Promise<void> {
-    await this.rotationManager.startDynamicRotation(walletId, userId, config);
+  async startDynamicRotation(walletId: string, userId: string, settings: RotationSettings): Promise<void> {
+    await this.rotationManager.startDynamicRotation(walletId, userId, settings);
   }
 
   async stopDynamicRotation(walletId: string, stopDynamicWatchers: boolean = true): Promise<void> {
     await this.rotationManager.stopDynamicRotation(walletId, stopDynamicWatchers);
   }
 
-  async triggerManualRotation(
-    walletId: string,
-    userId: string,
-    config: {
-      targetWatcherCount: number;
-      dynamicSymbolExcluded: string | null;
-      marketType: MarketType;
-      interval: string;
-      profileId?: string;
-      leverage?: number;
-      positionSizePercent?: number;
-      walletBalance?: number;
-      useBtcCorrelationFilter?: boolean;
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }
-  ): Promise<RotationResult> {
-    return this.rotationManager.triggerManualRotation(walletId, userId, config);
+  async triggerManualRotation(walletId: string, userId: string, settings: SymbolSelectionSettings): Promise<RotationResult> {
+    return this.rotationManager.triggerManualRotation(walletId, userId, settings);
   }
 
   getDynamicWatcherCount(walletId: string): number {
@@ -280,6 +249,10 @@ export class AutoTradingScheduler {
 
   getRotationConfig(walletId: string): RotationConfig | null {
     return this.rotationManager.getRotationConfig(walletId);
+  }
+
+  getRotationProfileId(walletId: string): string | undefined {
+    return this.rotationManager.getRotationProfileId(walletId);
   }
 
   getRotationCycles(walletId: string) {

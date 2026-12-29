@@ -45,7 +45,3 @@ export const getCandleCloseTime = (interval: string, timestamp: number = Date.no
   const candleOpenTime = Math.floor(timestamp / intervalMs) * intervalMs;
   return candleOpenTime + intervalMs;
 };
-
-export const getNextCandleCloseTime = (interval: string, timestamp: number = Date.now()): number => {
-  return getCandleCloseTime(interval, timestamp) + getIntervalMs(interval);
-};

@@ -64,6 +64,9 @@ vi.mock('../../services/watcher-batch-logger', () => {
   };
 });
 
+const listSymbolsInAutomaticTrades = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
+vi.mock('../../services/database/tradeExecutionQueries', () => ({ tradeExecutionQueries: { listSymbolsInAutomaticTrades } }));
+
 const mockSelectQuery = (activeWatcherSymbols: string[]) => {
   const mockDbSelect = db.select as unknown as MockedFunction<() => unknown>;
 

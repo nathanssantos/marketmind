@@ -2036,13 +2036,14 @@
     }
   },
   "watcherManager": {
+    "saveFailed": "Error al guardar la configuración de auto-trading",
     "positionSize": {
       "title": "Exposición & Tamaño de Posición",
       "description": "Configure el límite global de exposición y el dimensionamiento por posición",
       "globalExposure": "Límite Global de Exposición (%)",
       "globalExposureDescription": "Exposición total máxima del portafolio como porcentaje del saldo",
       "sizePercent": "Tamaño por Entrada (Auto-Trade) (%)",
-      "sizePercentDescription": "Porcentaje del capital usado por posición para las entradas de auto-trading",
+      "sizePercentDescription": "Porcentaje del capital usado por posición para las entradas de auto-trading. Esta billetera permite hasta {{max}}% por posición.",
       "manualSizePercent": "Tamaño por Entrada (Manual) (%)",
       "manualSizePercentDescription": "Porcentaje del capital usado por posición para las órdenes manuales colocadas en el gráfico"
     },

@@ -9,6 +9,7 @@ import { trpc } from '@renderer/utils/trpc';
 import { useTradingPref } from '@renderer/store/preferencesStore';
 import { useMemo } from 'react';
 import { useDebounce } from '@renderer/hooks/useDebounce';
+import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import { emergencyStopQuestion } from '@renderer/utils/emergencyStopNotice';
 import { useTranslation } from 'react-i18next';
 import { AddWatcherDialog } from '../AddWatcherDialog';
@@ -201,6 +202,7 @@ export const WatcherManager = () => {
 
       <WatchersList
         activeWatchers={activeWatchers}
+        isRunning={watcherStatus?.active ?? false}
         persistedWatchers={persistedWatchers}
         isLoading={isLoadingWatcherStatus}
         onAddWatcher={() => setShowAddDialog(true)}
@@ -257,6 +259,7 @@ export const WatcherManager = () => {
       <PositionSizeSection
         positionSizePercent={Number(config?.positionSizePercent ?? 10)}
         onPositionSizeChange={(value) => handleConfigUpdate({ positionSizePercent: value.toString() })}
+        maxPositionSizePercent={getAutoTradeSizeLimit(config?.maxPositionSize)}
         manualPositionSizePercent={Number(config?.manualPositionSizePercent ?? 2.5)}
         onManualPositionSizeChange={(value) => handleConfigUpdate({ manualPositionSizePercent: value.toString() })}
         maxGlobalExposurePercent={Number(config?.maxGlobalExposurePercent ?? 100)}

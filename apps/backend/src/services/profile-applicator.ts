@@ -1,81 +1,29 @@
+import { PROFILE_CONFIG_KEYS } from '@marketmind/types';
 import type { TradingProfileRow, AutoTradingConfig } from '../db/schema';
 import { parseEnabledSetupTypes } from '../utils/profile-transformers';
 
+type ProfileOnlySettings = Partial<Pick<TradingProfileRow, 'useFvgFilter' | 'useCooldown' | 'cooldownMinutes'>>;
+
+export type EffectiveAutoTradingConfig = AutoTradingConfig & ProfileOnlySettings;
+
 const PROFILE_OVERRIDE_KEYS = [
-  'directionMode',
-  'positionSizePercent',
-  'tradingMode',
-  'useTrendFilter',
-  'useAdxFilter',
-  'useChoppinessFilter',
-  'useVwapFilter',
-  'useStochasticFilter',
-  'useStochasticRecoveryFilter',
-  'useMomentumTimingFilter',
-  'useBtcCorrelationFilter',
-  'useVolumeFilter',
-  'useDirectionFilter',
-  'useSuperTrendFilter',
-  'useMarketRegimeFilter',
-  'useBollingerSqueezeFilter',
-  'useMtfFilter',
-  'useStochasticHtfFilter',
-  'useStochasticRecoveryHtfFilter',
-  'useFundingFilter',
-  'useConfluenceScoring',
-  'confluenceMinScore',
-  'fibonacciTargetLevelLong',
-  'fibonacciTargetLevelShort',
-  'fibonacciSwingRange',
-  'maxFibonacciEntryProgressPercentLong',
-  'maxFibonacciEntryProgressPercentShort',
-  'initialStopMode',
-  'tpCalculationMode',
-  'minRiskRewardRatioLong',
-  'minRiskRewardRatioShort',
-  'trailingStopEnabled',
-  'trailingStopMode',
-  'trailingActivationPercentLong',
-  'trailingActivationPercentShort',
-  'trailingDistancePercentLong',
-  'trailingDistancePercentShort',
-  'trailingDistanceMode',
-  'trailingStopOffsetPercent',
-  'trailingActivationModeLong',
-  'trailingActivationModeShort',
-  'useAdaptiveTrailing',
-  'maxDrawdownEnabled',
-  'maxDrawdownPercent',
-  'dailyLossLimit',
-  'maxRiskPerStopEnabled',
-  'maxRiskPerStopPercent',
-  'choppinessThresholdHigh',
-  'choppinessThresholdLow',
-  'volumeFilterObvLookbackLong',
-  'volumeFilterObvLookbackShort',
-  'useObvCheckLong',
-  'useObvCheckShort',
+  ...PROFILE_CONFIG_KEYS,
+  'enabledSetupTypes',
   'maxPositionSize',
   'maxConcurrentPositions',
-] as const;
+] as const satisfies ReadonlyArray<keyof TradingProfileRow>;
 
 export const applyProfileOverrides = (
   baseConfig: AutoTradingConfig,
   profile: TradingProfileRow | null | undefined
-): AutoTradingConfig => {
+): EffectiveAutoTradingConfig => {
   if (!profile) return baseConfig;
 
-  const merged = { ...baseConfig } as Record<string, unknown>;
-  const profileRecord = profile as Record<string, unknown>;
+  const overrides = PROFILE_OVERRIDE_KEYS
+    .map((key) => [key, profile[key]] as const)
+    .filter(([, value]) => value != null);
 
-  for (const key of PROFILE_OVERRIDE_KEYS) {
-    const profileValue = profileRecord[key];
-    if (profileValue != null) {
-      merged[key] = profileValue;
-    }
-  }
-
-  return merged as AutoTradingConfig;
+  return { ...baseConfig, ...Object.fromEntries(overrides) };
 };
 
 export const enabledStrategyIdsOf = ({ config, profile }: {

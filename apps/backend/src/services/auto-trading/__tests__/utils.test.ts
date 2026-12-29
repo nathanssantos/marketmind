@@ -48,7 +48,6 @@ import {
   getPollingIntervalForTimeframe,
   getRotationAnticipationMs,
   getCandleCloseTime,
-  getNextCandleCloseTime,
 } from '../utils';
 
 describe('log', () => {
@@ -133,10 +132,3 @@ describe('getCandleCloseTime', () => {
   });
 });
 
-describe('getNextCandleCloseTime', () => {
-  it('should return close time one interval after current candle close', () => {
-    const timestamp = 3_600_000 * 5 + 1000;
-    const result = getNextCandleCloseTime('1h', timestamp);
-    expect(result).toBe(3_600_000 * 7);
-  });
-});

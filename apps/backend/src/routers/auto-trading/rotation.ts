@@ -1,5 +1,5 @@
 import type { MarketType } from '@marketmind/types';
-import { AUTO_TRADING_CONFIG, TRADING_DEFAULTS } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -71,7 +71,6 @@ export const rotationRouter = router({
           interval: rotationConfig.interval,
           profileId: undefined,
           leverage: config.leverage ?? 1,
-          positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
           walletBalance: parseFloat(wallet.currentBalance ?? '0'),
           useBtcCorrelationFilter: config.useBtcCorrelationFilter ?? true,
           directionMode: config.directionMode,
