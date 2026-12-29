@@ -1,3 +1,4 @@
+import { cooldownCandles } from '@marketmind/risk';
 import type { TradingSetup } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABSOLUTE_MINIMUM_KLINES } from '../../constants';
@@ -118,14 +119,23 @@ describe('an automatic add the exchange refuses', () => {
     vi.useRealTimers();
   });
 
-  it('is sent once for each closed candle, however often the watcher runs', async () => {
+  const closeCandles = async (count: number): Promise<void> => {
+    const firstOpenTime = Math.floor(Date.now() / CANDLE_MS) * CANDLE_MS;
+    await getTestDatabase().insert(klines).values(Array.from({ length: count }, (_, index) => storeCandle(firstOpenTime + index * CANDLE_MS)));
+    vi.setSystemTime(Date.now() + count * CANDLE_MS);
+  };
+
+  it('is sent again only after the cooldown, however often the watcher runs', async () => {
     await evaluate();
     await evaluate();
     await evaluate();
     expect(exchange.entryRequests()).toBe(1);
 
-    await getTestDatabase().insert(klines).values(storeCandle(FORMING_OPEN_TIME));
-    vi.setSystemTime(NOW + CANDLE_MS);
+    await closeCandles(1);
+    await evaluate();
+    expect(exchange.entryRequests()).toBe(1);
+
+    await closeCandles(cooldownCandles({ interval: '1m' }));
     await evaluate();
     await evaluate();
 

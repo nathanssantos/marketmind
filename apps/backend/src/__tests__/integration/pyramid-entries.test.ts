@@ -150,30 +150,35 @@ describe('the entries of an automatic position', () => {
 
   it.each([
     ['static', 1, 100, 80],
-    ['static', 5, 20, 16],
-    ['static', 10, 10, 8],
-    ['static', 20, 5, 4],
+    ['static', 5, 100, 80],
+    ['static', 10, 100, 80],
+    ['static', 20, 100, 80],
     ['fibonacci', 1, 100, 80],
-    ['fibonacci', 10, 10, 2.529],
-  ] as const)('in %s mode are divided by the leverage once at %sx', async (pyramidingMode, leverage, first, add) => {
-    await openWallet('live', { pyramidingMode, leverage, leverageAwarePyramid: true });
+    ['fibonacci', 10, 100, 25.29],
+  ] as const)('in %s mode send the same quantity on a live wallet as on paper at %sx', async (pyramidingMode, leverage, first, add) => {
+    for (const walletType of ['live', 'paper'] as const) {
+      await cleanupTables();
+      entries = [];
+      await openWallet(walletType, { pyramidingMode, leverage, leverageAwarePyramid: true });
 
-    await buyAt({ price: 100, stopLoss: 95 });
-    await buyAt({ price: 105, stopLoss: 95 });
+      await buyAt({ price: 100, stopLoss: 95 });
+      await buyAt({ price: 105, stopLoss: 95 });
+
+      expect(entries).toEqual([first, add]);
+    }
 
     expect(exchange.filledEntries()).toEqual([first, add]);
-    expect(parseFloat((await openPosition()).quantity)).toBeCloseTo(first + add);
   });
 
   it.each([
-    ['the exposure cap', {}, 485, [10, 4.901]],
-    ['the entry limit', { maxPyramidEntries: 2 }, 0, [10, 8]],
-    ['the wallet balance', { maxGlobalExposurePercent: '10.5' }, 90, [10]],
+    ['the exposure cap', {}, 395, [100, 4.901]],
+    ['the entry limit', { maxPyramidEntries: 2 }, 0, [100, 80]],
+    ['the wallet balance', { maxGlobalExposurePercent: '10.5' }, 0, [100]],
   ] as const)('stop at %s at 10x', async (_, overrides, addedByHand, sent) => {
     await openWallet('live', { leverage: 10, ...overrides });
     await buyAtEach(100);
     if (addedByHand > 0) {
-      exchange.holdPosition(SYMBOL, 10 + addedByHand, 100);
+      exchange.holdPosition(SYMBOL, FIRST_QUANTITY + addedByHand, 100);
       await addByHand(addedByHand, 100);
     }
 
