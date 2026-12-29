@@ -2031,7 +2031,7 @@
       "globalExposure": "Limite d'Exposition Globale (%)",
       "globalExposureDescription": "Exposition totale maximale du portefeuille en pourcentage du solde",
       "sizePercent": "Taille par Entrée (Auto-Trade) (%)",
-      "sizePercentDescription": "Pourcentage du capital utilisé par position pour les entrées en auto-trade",
+      "sizePercentDescription": "Pourcentage du capital utilisé par position pour les entrées en auto-trade. Ce portefeuille permet jusqu'à {{max}}% par position.",
       "manualSizePercent": "Taille par Entrée (Manuelle) (%)",
       "manualSizePercentDescription": "Pourcentage du capital utilisé par position pour les ordres manuels placés sur le graphique"
     },

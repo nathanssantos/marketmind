@@ -1,0 +1,59 @@
+import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { ColorModeContext } from '@renderer/components/ui/color-mode-context';
+
+const { backend } = vi.hoisted(() => ({
+  backend: { current: {} as Record<string, unknown> },
+}));
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+vi.mock('@renderer/hooks/useBackendAuth', () => ({ useBackendAuth: () => ({ currentUser: { id: 1 } }) }));
+vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: 'wallet-1' } }) }));
+vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({ useBackendAutoTrading: () => backend.current }));
+vi.mock('@renderer/hooks/useSignalSuggestions', () => ({
+  useSignalSuggestions: () => ({ suggestions: [], isLoading: false }),
+}));
+vi.mock('@renderer/hooks/useTradingProfiles', () => ({
+  useTradingProfiles: () => ({ profiles: [], assignToWatcher: vi.fn() }),
+}));
+vi.mock('@renderer/components/Trading/StartWatchersDialog', () => ({ StartWatchersDialog: () => null }));
+vi.mock('@renderer/utils/trpc', () => ({
+  trpc: {
+    useUtils: () => ({}),
+    autoTrading: { updateConfig: { useMutation: () => ({ mutate: vi.fn() }) } },
+  },
+}));
+
+import { WatchersTab } from './WatchersTab';
+
+const WATCHERS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'].map((symbol) => ({
+  watcherId: `wallet-1-${symbol}`,
+  symbol,
+  interval: '1d',
+  marketType: 'FUTURES' as const,
+}));
+
+const renderTab = (data: Record<string, unknown>) => {
+  backend.current = data;
+  render(
+    <ChakraProvider value={defaultSystem}>
+      <ColorModeContext.Provider value={{ colorMode: 'dark', setColorMode: vi.fn(), toggleColorMode: vi.fn() }}>
+        <WatchersTab />
+      </ColorModeContext.Provider>
+    </ChakraProvider>,
+  );
+};
+
+describe('WatchersTab', () => {
+  it('ends the auto-trade size at the limit of the wallet', () => {
+    renderTab({ config: { positionSizePercent: '50', maxPositionSize: '15' } });
+
+    const slider = screen.getByRole('slider', { hidden: true });
+    expect(slider).toHaveAttribute('aria-valuemax', '15');
+    expect(slider).toHaveAttribute('aria-valuenow', '15');
+    expect(screen.getByText('15%')).toBeInTheDocument();
+  });
+});

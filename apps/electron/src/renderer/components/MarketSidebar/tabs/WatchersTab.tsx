@@ -12,6 +12,7 @@ import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
 import { trpc } from '@renderer/utils/trpc';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from '@renderer/components/Trading/TradingTable';
 import { useUIStore } from '@renderer/store/uiStore';
+import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCheck, LuOctagonX, LuPlay, LuSlidersHorizontal, LuX } from 'react-icons/lu';
@@ -47,11 +48,12 @@ const WatchersTabComponent = () => {
   const activeWatchers = watcherStatus?.activeWatchers ?? [];
   const directionMode: DirectionMode = (config?.directionMode as DirectionMode) ?? 'auto';
 
+  const autoTradeSizeLimit = getAutoTradeSizeLimit(config?.maxPositionSize);
   const [autoTradePercent, setAutoTradePercent] = useState(10);
 
   useEffect(() => {
-    setAutoTradePercent(Number(config?.positionSizePercent ?? 10));
-  }, [config?.positionSizePercent]);
+    setAutoTradePercent(Math.min(Number(config?.positionSizePercent ?? 10), autoTradeSizeLimit));
+  }, [config?.positionSizePercent, autoTradeSizeLimit]);
 
   const handleDirectionModeChange = (mode: DirectionMode) => {
     if (!activeWalletId) return;
@@ -113,10 +115,10 @@ const WatchersTabComponent = () => {
           </Flex>
           <Slider
             value={[autoTradePercent]}
-            onValueChange={(values) => setAutoTradePercent(values[0] ?? 10)}
-            onValueChangeEnd={(values) => handleAutoTradePercentSave(values[0] ?? 10)}
+            onValueChange={(values) => setAutoTradePercent(values[0] ?? autoTradePercent)}
+            onValueChangeEnd={(values) => handleAutoTradePercentSave(values[0] ?? autoTradePercent)}
             min={0.3}
-            max={100}
+            max={autoTradeSizeLimit}
             step={0.1}
           />
         </Box>

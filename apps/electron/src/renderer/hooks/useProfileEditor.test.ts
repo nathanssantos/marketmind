@@ -388,5 +388,15 @@ describe('useProfileEditor', () => {
 
       expect(buildUpdateInput(state)).toMatchObject({ maxPositionSize: null, maxConcurrentPositions: null });
     });
+
+    it.each([
+      { maxPositionSize: 10, overridePositionSize: true, saved: 10 },
+      { maxPositionSize: undefined, overridePositionSize: false, saved: 50 },
+    ])('saves a position size of $saved when the maximum of the profile is $maxPositionSize', ({ saved, ...limit }) => {
+      const state: ProfileEditorState = { ...getInitialState(null), name: 'Test', configOverrides: { positionSizePercent: 50 }, ...limit };
+
+      expect(buildUpdateInput(state).positionSizePercent).toBe(saved);
+      expect(buildCreateInput(state).positionSizePercent).toBe(saved);
+    });
   });
 });

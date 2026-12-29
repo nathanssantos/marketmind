@@ -2012,7 +2012,7 @@
       "globalExposure": "Limite Global de Exposição (%)",
       "globalExposureDescription": "Exposição total máxima do portfólio como porcentagem do saldo",
       "sizePercent": "Tamanho por Entrada (Auto-Trade) (%)",
-      "sizePercentDescription": "Porcentagem do capital utilizado por posição nas entradas do auto-trade",
+      "sizePercentDescription": "Porcentagem do capital utilizado por posição nas entradas do auto-trade. Esta carteira permite até {{max}}% por posição.",
       "manualSizePercent": "Tamanho por Entrada (Manual) (%)",
       "manualSizePercentDescription": "Porcentagem do capital utilizado por posição nas ordens manuais criadas no gráfico"
     },

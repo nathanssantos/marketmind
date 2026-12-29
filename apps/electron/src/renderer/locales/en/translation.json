@@ -1931,7 +1931,7 @@
       "globalExposure": "Global Exposure Limit (%)",
       "globalExposureDescription": "Maximum total portfolio exposure as percentage of balance",
       "sizePercent": "Auto-Trade Position Size (%)",
-      "sizePercentDescription": "Percentage of capital used per position for auto-trading entries",
+      "sizePercentDescription": "Percentage of capital used per position for auto-trading entries. This wallet allows up to {{max}}% per position.",
       "manualSizePercent": "Manual Position Size (%)",
       "manualSizePercentDescription": "Percentage of capital used per position for manual orders placed on the chart"
     },
