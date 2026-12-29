@@ -3,10 +3,11 @@ import {
   calculateFibonacciPriceAtLevel,
   interpolateActivationPrice,
   resolveAutomaticTrailingActivation,
+  shouldUpdateStopLoss,
 } from '@marketmind/utils';
 import { TRAILING_STOP } from '../constants';
 
-export { calculateFibonacciPriceAtLevel, interpolateActivationPrice };
+export { calculateFibonacciPriceAtLevel, interpolateActivationPrice, shouldUpdateStopLoss };
 
 export interface TrailingStopCoreConfig {
   minTrailingDistancePercent?: number;
@@ -207,21 +208,6 @@ export const hasReachedTPProgressThreshold = (
   }
 
   return false;
-};
-
-export const shouldUpdateStopLoss = (
-  newStopLoss: number,
-  currentStopLoss: number | null,
-  isLong: boolean
-): boolean => {
-  if (currentStopLoss === null) return true;
-
-  const priceDiff = Math.abs(newStopLoss - currentStopLoss);
-  const percentDiff = priceDiff / currentStopLoss;
-  const MIN_STOP_CHANGE_PERCENT = 0.001;
-  if (percentDiff < MIN_STOP_CHANGE_PERCENT) return false;
-
-  return isLong ? newStopLoss > currentStopLoss : newStopLoss < currentStopLoss;
 };
 
 const selectBestCandidate = (

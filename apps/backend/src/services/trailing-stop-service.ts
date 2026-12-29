@@ -1,7 +1,14 @@
 import { calculateSwingPoints } from '../lib/indicators';
 import type { FibonacciProjectionData, Interval, Kline as KlineType, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
 import { resolveTrailingDistances } from '@marketmind/trading-core';
-import { executionTrails, isOpenedByHand, resolveManualTrailingActivation, resolveTrailingActivationMode } from '@marketmind/utils';
+import {
+    executionTrails,
+    isOpenedByHand,
+    placeTrailingStop,
+    resolveManualTrailingActivation,
+    resolveTrailingActivationMode,
+    resolveTrailingOffset,
+} from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
@@ -32,6 +39,14 @@ import { calculateATRPercent } from './volatility-profile';
 import { getWebSocketService } from './websocket';
 
 const MIN_KLINES_TO_TRAIL = 20;
+
+interface ComputedMove {
+  update: TrailingStopUpdate;
+  resolved: TrailingStopOptimizationConfig;
+  currentStopLoss: number | null;
+  currentPrice: number;
+  atr: number | undefined;
+}
 
 export class TrailingStopService {
   private config: TrailingStopOptimizationConfig;
@@ -318,21 +333,13 @@ export class TrailingStopService {
         );
 
         if (update) {
-          let offsetPercent = resolved.trailingStopOffsetPercent ?? 0;
-          if (resolved.trailingDistanceMode === 'auto' && currentATR && currentATR > 0 && currentPrice > 0) {
-            const atrPct = calculateATRPercent(currentATR, currentPrice);
-            offsetPercent = calculateAutoStopOffset(atrPct);
-          }
-
-          if (offsetPercent > 0) {
-            const isLong = execution.side === 'LONG';
-            update.newStopLoss = isLong
-              ? update.newStopLoss * (1 - offsetPercent)
-              : update.newStopLoss * (1 + offsetPercent);
-          }
-
           const currentStopLoss = execution.stopLoss ? parseFloat(execution.stopLoss) : null;
-          if (!shouldUpdateStopLoss(update.newStopLoss, currentStopLoss, execution.side === 'LONG')) continue;
+          const move = { update, resolved, currentStopLoss, currentPrice, atr: currentATR };
+          const newStopLoss = isOpenedByHand(execution)
+            ? this.stopOfATradeOpenedByHand(execution, move)
+            : this.stopOfAnAutomaticTrade(execution, move);
+          if (newStopLoss === null) continue;
+          update.newStopLoss = newStopLoss;
 
           const profitPct = calculateProfitPercent(parseFloat(execution.entryPrice), currentPrice, execution.side === 'LONG');
           logger.info({
@@ -346,7 +353,6 @@ export class TrailingStopService {
             newStopLoss: update.newStopLoss,
             reason: update.reason,
             isFirstActivation: update.isFirstActivation,
-            offsetPercent: offsetPercent > 0 ? `${(offsetPercent * 100).toFixed(2)}%` : undefined,
           }, 'Trailing stop updated');
 
           const applied = await this.applyStopLossUpdate(execution, update.newStopLoss, update.oldStopLoss, update.isFirstActivation, update.currentExtremePrice);
@@ -356,6 +362,34 @@ export class TrailingStopService {
     }
 
     return updates;
+  }
+
+  private stopOfAnAutomaticTrade(execution: TradeExecution, { update, resolved, currentStopLoss, currentPrice, atr }: ComputedMove): number | null {
+    return placeTrailingStop({
+      side: execution.side,
+      entryPrice: parseFloat(execution.entryPrice),
+      candidateStop: update.newStopLoss,
+      currentStop: currentStopLoss,
+      currentPrice,
+      offset: resolveTrailingOffset({
+        configuredOffset: resolved.trailingStopOffsetPercent ?? 0,
+        distanceMode: resolved.trailingDistanceMode,
+        atr,
+        price: currentPrice,
+      }),
+      fees: { marketType: execution.marketType ?? 'FUTURES', useBnbDiscount: this.config.useBnbDiscount },
+    });
+  }
+
+  private stopOfATradeOpenedByHand(execution: TradeExecution, { update, resolved, currentStopLoss, currentPrice, atr }: ComputedMove): number | null {
+    const isLong = execution.side === 'LONG';
+    const followsVolatility = resolved.trailingDistanceMode === 'auto' && atr && atr > 0 && currentPrice > 0;
+    const offset = followsVolatility
+      ? calculateAutoStopOffset(calculateATRPercent(atr, currentPrice))
+      : resolved.trailingStopOffsetPercent ?? 0;
+    const newStopLoss = offset > 0 ? update.newStopLoss * (isLong ? 1 - offset : 1 + offset) : update.newStopLoss;
+
+    return shouldUpdateStopLoss(newStopLoss, currentStopLoss, isLong) ? newStopLoss : null;
   }
 
   private calculateTrailingStopWithConfig(

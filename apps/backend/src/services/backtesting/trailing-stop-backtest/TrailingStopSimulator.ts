@@ -1,7 +1,8 @@
 import type { Kline, MarketType } from '@marketmind/types';
 import { getRoundTripFee } from '@marketmind/types';
 import { resolveTrailingDistances } from '@marketmind/trading-core';
-import { calculateAutoStopOffset, DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop';
+import { placeTrailingStop, resolveTrailingOffset } from '@marketmind/utils';
+import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop';
 import {
   computeTrailingStopCore,
   hasReachedTPProgressThreshold,
@@ -179,28 +180,26 @@ export class TrailingStopSimulator {
 
     const result = computeTrailingStopCore(coreInput, coreConfig);
 
-    if (result) {
-      let offsetPercent = dirConfig.stopOffsetPercent ?? 0;
-      if (dirConfig.trailingDistanceMode === 'auto' && trade.atr && trade.atr > 0 && currentPrice > 0) {
-        const atrPercent = trade.atr / currentPrice;
-        offsetPercent = calculateAutoStopOffset(atrPercent);
-      }
+    if (!result) return;
 
-      let adjustedStop = result.newStopLoss;
-      if (offsetPercent > 0) {
-        const isLong = trade.side === 'LONG';
-        adjustedStop = isLong
-          ? adjustedStop * (1 - offsetPercent)
-          : adjustedStop * (1 + offsetPercent);
-      }
+    const newStopLoss = placeTrailingStop({
+      side: trade.side,
+      entryPrice: trade.entryPrice,
+      candidateStop: result.newStopLoss,
+      currentStop: state.currentStopLoss,
+      currentPrice,
+      offset: resolveTrailingOffset({
+        configuredOffset: dirConfig.stopOffsetPercent ?? 0,
+        distanceMode: dirConfig.trailingDistanceMode,
+        atr: trade.atr,
+        price: currentPrice,
+      }),
+      fees: { marketType: this.config.marketType, useBnbDiscount: this.config.useBnbDiscount, vipLevel: this.config.vipLevel },
+    });
+    if (newStopLoss === null) return;
 
-      state.currentStopLoss = adjustedStop;
-      state.stopLossHistory.push({
-        timestamp: kline.closeTime,
-        price: adjustedStop,
-        reason: result.reason,
-      });
-    }
+    state.currentStopLoss = newStopLoss;
+    state.stopLossHistory.push({ timestamp: kline.closeTime, price: newStopLoss, reason: result.reason });
   }
 
   private checkActivation(

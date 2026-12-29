@@ -68,4 +68,27 @@ describe('TrailingStopSimulator', () => {
 
     expect(trailingState.currentStopLoss).toBeCloseTo(stop, PRICE_DECIMALS);
   });
+
+  it('scales the offset with volatility', () => {
+    const { trailingState } = simulate({ prices: [100, 119], trailing: { distancePercent: 10, stopOffsetPercent: 0.002 } });
+
+    expect(trailingState.currentStopLoss).toBeCloseTo(117.1 * (1 - (0.002 * (4 / 119)) / 0.005), PRICE_DECIMALS);
+  });
+
+  it('exits past the entry and its fees once trailing started', () => {
+    const { exitReason, exitPrice } = simulate({
+      prices: [100, 100.285, 100],
+      trade: { stopLoss: 99.7, takeProfit: 100.3, atr: 0.3 },
+      trailing: { distancePercent: 60, stopOffsetPercent: 0.002 },
+    });
+
+    expect(exitReason).toBe('TRAILING_STOP');
+    expect(exitPrice).toBeCloseTo(100.10005, PRICE_DECIMALS);
+  });
+
+  it('never moves the stop back when the offset lands below it', () => {
+    const { trailingState } = simulate({ prices: [119], trade: { stopLoss: 116 }, trailing: { distancePercent: 10, stopOffsetPercent: 0.02 } });
+
+    expect(trailingState.currentStopLoss).toBe(116);
+  });
 });
