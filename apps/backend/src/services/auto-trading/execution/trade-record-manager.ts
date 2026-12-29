@@ -17,6 +17,7 @@ import { positionMonitorService } from '../../position-monitor';
 import { getWebSocketService } from '../../websocket';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection-orders';
 import { withProtectionTurn } from '../../protection-turn';
+import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { linkedOrderOf, placedLegOf } from '../../user-stream/placed-protection-leg';
 import { linkPlacedLegs } from '../../user-stream/protection-link-write';
 import { createBinanceFuturesClient, getPosition } from '../../binance-futures-client';
@@ -259,19 +260,19 @@ export const createAndExecuteTrade = async (
       error: serializeError(dbError),
     });
     if (isLiveExecution) reportUnsavedEntry(watcher, actualQuantity, dbError);
+    await coolDownFailedEntry({ watcher, setup, executionId });
     throw dbError;
   }
 
   try {
-    await cooldownService.setCooldown(
-      setup.type,
-      watcher.symbol,
-      watcher.interval,
-      watcher.walletId,
+    await cooldownService.setCooldown({
+      strategyId: setup.type,
+      symbol: watcher.symbol,
+      interval: watcher.interval,
+      walletId: watcher.walletId,
       executionId,
-      15,
-      'Trade executed'
-    );
+      reason: 'Trade executed',
+    });
   } catch { /* best-effort */ }
 
   await positionMonitorService.invalidatePriceCache({ symbol: watcher.symbol, marketType: watcher.marketType });

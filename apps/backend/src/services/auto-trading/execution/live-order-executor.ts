@@ -8,6 +8,7 @@ import { feeInQuoteAsset } from '../../commission-in-quote-asset';
 import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
 import { takeTurn } from '../../write-op-mutex';
+import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { protectionOrderHandler } from './protection-order-handler';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
@@ -120,6 +121,7 @@ export const executeLiveOrder = async (
         log('✗ Failed to configure leverage/margin, aborting entry', {
           error: errorMsg,
         });
+        await coolDownFailedEntry({ watcher, setup, executionId });
         return null;
       }
     }
@@ -187,6 +189,7 @@ export const executeLiveOrder = async (
         orderType,
         executedQty: orderResult.executedQty,
       });
+      await coolDownFailedEntry({ watcher, setup, executionId });
       return null;
     }
 
@@ -226,7 +229,10 @@ export const executeLiveOrder = async (
           entryOrderId,
           stopLossRefusal: protectionResult.stopLossRefusal,
         });
-        if (compensationResult.shouldReturn) return null;
+        if (compensationResult.shouldReturn) {
+          await coolDownFailedEntry({ watcher, setup, executionId });
+          return null;
+        }
       }
     } else if (orderFilled && setup.stopLoss) {
       const slResult = await protectionOrderHandler.placeSingleStopLoss(
@@ -255,7 +261,10 @@ export const executeLiveOrder = async (
           entryOrderId,
           stopLossRefusal: slResult.stopLossRefusal,
         });
-        if (compensationResult.shouldReturn) return null;
+        if (compensationResult.shouldReturn) {
+          await coolDownFailedEntry({ watcher, setup, executionId });
+          return null;
+        }
       }
     }
 
@@ -266,6 +275,7 @@ export const executeLiveOrder = async (
     log('✗ Failed to execute Binance order', {
       error: serializeError(orderError),
     });
+    await coolDownFailedEntry({ watcher, setup, executionId });
     return null;
   }
 

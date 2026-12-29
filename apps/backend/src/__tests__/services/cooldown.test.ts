@@ -223,15 +223,7 @@ describe('CooldownService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
 
-      const cooldown = await cooldownService.setCooldown(
-        'strategy-1',
-        'BTCUSDT',
-        '1h',
-        wallet.id,
-        'exec-123',
-        60,
-        'Test cooldown'
-      );
+      const cooldown = await cooldownService.setCooldown({ strategyId: 'strategy-1', symbol: 'BTCUSDT', interval: '1h', walletId: wallet.id, executionId: 'exec-123', cooldownMinutes: 60, reason: 'Test cooldown' });
 
       expect(cooldown).toBeDefined();
       expect(cooldown.strategyId).toBe('strategy-1');
@@ -247,25 +239,9 @@ describe('CooldownService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
 
-      await cooldownService.setCooldown(
-        'strategy-1',
-        'BTCUSDT',
-        '1h',
-        wallet.id,
-        'exec-123',
-        30,
-        'Initial cooldown'
-      );
+      await cooldownService.setCooldown({ strategyId: 'strategy-1', symbol: 'BTCUSDT', interval: '1h', walletId: wallet.id, executionId: 'exec-123', cooldownMinutes: 30, reason: 'Initial cooldown' });
 
-      const updated = await cooldownService.setCooldown(
-        'strategy-1',
-        'BTCUSDT',
-        '1h',
-        wallet.id,
-        'exec-456',
-        90,
-        'Updated cooldown'
-      );
+      const updated = await cooldownService.setCooldown({ strategyId: 'strategy-1', symbol: 'BTCUSDT', interval: '1h', walletId: wallet.id, executionId: 'exec-456', cooldownMinutes: 90, reason: 'Updated cooldown' });
 
       expect(updated.lastExecutionId).toBe('exec-456');
       expect(updated.cooldownMinutes).toBe(90);
@@ -284,26 +260,15 @@ describe('CooldownService', () => {
       expect(all.length).toBe(1);
     });
 
-    it('should set cooldownUntil correctly', async () => {
+    it('ends after the candles of the setting, counted from the close of the current one', async () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
 
-      const before = Date.now();
-      const cooldown = await cooldownService.setCooldown(
-        'strategy-1',
-        'BTCUSDT',
-        '1h',
-        wallet.id,
-        'exec-123',
-        60
-      );
-      const after = Date.now();
+      const cooldown = await cooldownService.setCooldown({ strategyId: 'strategy-1', symbol: 'BTCUSDT', interval: '1h', walletId: wallet.id, executionId: 'exec-123', cooldownMinutes: 90 });
 
-      const expectedMin = before + 60 * 60 * 1000;
-      const expectedMax = after + 60 * 60 * 1000;
-
-      expect(cooldown.cooldownUntil.getTime()).toBeGreaterThanOrEqual(expectedMin);
-      expect(cooldown.cooldownUntil.getTime()).toBeLessThanOrEqual(expectedMax);
+      const hour = 60 * 60 * 1000;
+      const candle = Math.floor(cooldown.lastExecutionAt.getTime() / hour);
+      expect(cooldown.cooldownUntil.getTime()).toBe((candle + 3) * hour);
     });
   });
 
@@ -327,15 +292,7 @@ describe('CooldownService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
 
-      await cooldownService.setCooldown(
-        'strategy-1',
-        'BTCUSDT',
-        '1h',
-        wallet.id,
-        'exec-123',
-        60,
-        'Active cooldown'
-      );
+      await cooldownService.setCooldown({ strategyId: 'strategy-1', symbol: 'BTCUSDT', interval: '1h', walletId: wallet.id, executionId: 'exec-123', cooldownMinutes: 60, reason: 'Active cooldown' });
 
       const result = await cooldownService.checkCooldown(
         'strategy-1',
@@ -386,14 +343,7 @@ describe('CooldownService', () => {
       const wallet1 = await createTestWallet({ userId: user.id, name: 'Wallet 1' });
       const wallet2 = await createTestWallet({ userId: user.id, name: 'Wallet 2' });
 
-      await cooldownService.setCooldown(
-        'strategy-1',
-        'BTCUSDT',
-        '1h',
-        wallet1.id,
-        'exec-123',
-        60
-      );
+      await cooldownService.setCooldown({ strategyId: 'strategy-1', symbol: 'BTCUSDT', interval: '1h', walletId: wallet1.id, executionId: 'exec-123', cooldownMinutes: 60 });
 
       const result1 = await cooldownService.checkCooldown('strategy-1', 'BTCUSDT', '1h', wallet1.id);
       expect(result1.inCooldown).toBe(true);

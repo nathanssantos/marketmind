@@ -1358,15 +1358,9 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(mockCooldownService.setCooldown).toHaveBeenCalledWith(
-        'larry_williams_9_1',
-        'ETHUSDT',
-        '1h',
-        'w1',
-        expect.any(String),
-        15,
-        'Trade executed',
-      );
+      expect(mockCooldownService.setCooldown).toHaveBeenCalledWith({
+        strategyId: 'larry_williams_9_1', symbol: 'ETHUSDT', interval: '1h', walletId: 'w1', executionId: expect.any(String), reason: 'Trade executed',
+      });
     });
 
     it('should invalidate the price of the watcher market after trade execution', async () => {

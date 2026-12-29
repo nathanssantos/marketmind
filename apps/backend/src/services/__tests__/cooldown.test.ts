@@ -49,15 +49,7 @@ describe('CooldownService', () => {
       });
       vi.mocked(db.insert).mockReturnValue(mockInsert() as ReturnType<typeof db.insert>);
 
-      const result = await service.setCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '1h',
-        'wallet-123',
-        'exec-123',
-        15,
-        'Trade executed'
-      );
+      const result = await service.setCooldown({ strategyId: 'larry-williams-9-1', symbol: 'BTCUSDT', interval: '1h', walletId: 'wallet-123', executionId: 'exec-123', cooldownMinutes: 15, reason: 'Trade executed' });
 
       expect(result).toHaveProperty('id', 1);
       expect(result).toHaveProperty('strategyId', 'larry-williams-9-1');
@@ -73,14 +65,7 @@ describe('CooldownService', () => {
       vi.mocked(db.insert).mockReturnValue(mockInsert() as ReturnType<typeof db.insert>);
 
       await expect(
-        service.setCooldown(
-          'larry-williams-9-1',
-          'BTCUSDT',
-          '1h',
-          'wallet-123',
-          'exec-123',
-          15
-        )
+        service.setCooldown({ strategyId: 'larry-williams-9-1', symbol: 'BTCUSDT', interval: '1h', walletId: 'wallet-123', executionId: 'exec-123', cooldownMinutes: 15 })
       ).rejects.toThrow();
     });
   });

@@ -141,7 +141,7 @@ describe('an automatic entry on a live wallet', () => {
       getWatcherStatus: () => ({ active: true, watchers: 0 }),
     } as unknown as ConstructorParameters<typeof OrderExecutor>[0]);
 
-  const enterFromWatcher = async ({ executor = newExecutor(), takeProfit = TAKE_PROFIT as number | undefined } = {}): Promise<void> => {
+  const enterFromWatcher = async ({ executor = newExecutor(), takeProfit = TAKE_PROFIT as number | undefined, type = '' } = {}): Promise<void> => {
     setups += 1;
     const marketType = wallet.marketType ?? 'FUTURES';
     const watcher = {
@@ -149,7 +149,7 @@ describe('an automatic entry on a live wallet', () => {
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {
-      type: `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit, confidence: 80, riskRewardRatio: 5,
+      type: type || `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit, confidence: 80, riskRewardRatio: 5,
     } as TradingSetup;
     await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType));
   };
@@ -481,6 +481,46 @@ describe('an automatic entry on a live wallet', () => {
       await enter();
 
       await expectOneProtectedTrade();
+    });
+  });
+
+  describe('that failed', () => {
+    const CANDLE_MS = 60 * 60 * 1000;
+    const refuse = <M extends 'submitNewOrder' | 'setMarginType'>(method: M) =>
+      vi.spyOn(Client.prototype, method).mockRejectedValueOnce(REFUSED_BY_BINANCE);
+    const FAILURES: Array<[string, () => void]> = [
+      ['because its stop was refused', () => refuseProtection(isStop)],
+      ['because its stop was refused, without a target', () => refuseProtection(isStop)],
+      ['because the order was refused', () => void refuse('submitNewOrder')],
+      ['because the margin type was refused', () => void refuse('setMarginType')],
+      ['because nothing filled', () => fakeFuturesAccount.planMarketOrders({ fills: 0, leaves: 'EXPIRED' })],
+    ];
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true, advanceTimeDelta: 500, now: new Date('2026-05-06T10:00:01Z') });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(FAILURES)('%s is not repeated by the same strategy on the next candle', async (name, fail) => {
+      const type = 'repeated';
+      const takeProfit = name.includes('without') ? undefined : TAKE_PROFIT;
+      fail();
+      await enterFromWatcher({ type, takeProfit });
+      expect(await tradesWith('open')).toEqual([]);
+      fakeFuturesAccount.beforeEachAlgoSubmission(async () => undefined);
+      vi.restoreAllMocks();
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(PRICE);
+
+      vi.setSystemTime(Date.now() + CANDLE_MS);
+      await enterFromWatcher({ type });
+      expect(await tradesWith('open')).toEqual([]);
+
+      vi.setSystemTime(Date.now() + CANDLE_MS);
+      await enterFromWatcher({ type });
+      expect(await tradesWith('open')).toHaveLength(1);
     });
   });
 

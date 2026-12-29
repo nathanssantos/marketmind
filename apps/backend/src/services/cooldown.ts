@@ -1,8 +1,10 @@
-import { serializeError } from '../utils/errors';
+import { cooldownEndsAt } from '@marketmind/risk';
+import { TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
 import { and, eq, lt } from 'drizzle-orm';
 import { db } from '../db';
 import type { TradeCooldown } from '../db/schema';
 import { tradeCooldowns } from '../db/schema';
+import { serializeError } from '../utils/errors';
 import { logger } from './logger';
 
 export interface CooldownConfig {
@@ -12,6 +14,19 @@ export interface CooldownConfig {
   lossStreakMultiplier?: number;
   maxMinutes?: number;
   minMinutes?: number;
+}
+
+export interface CooldownKey {
+  strategyId: string;
+  symbol: string;
+  interval: string;
+  walletId: string;
+}
+
+export interface NewCooldown extends CooldownKey {
+  executionId: string;
+  cooldownMinutes?: number;
+  reason?: string;
 }
 
 export interface MarketConditions {
@@ -97,17 +112,17 @@ export class CooldownService {
     return { minutes: finalMinutes, rationale };
   }
 
-  async setCooldown(
-    strategyId: string,
-    symbol: string,
-    interval: string,
-    walletId: string,
-    executionId: string,
-    cooldownMinutes: number,
-    reason?: string
-  ): Promise<TradeCooldown> {
+  async setCooldown({
+    strategyId,
+    symbol,
+    interval,
+    walletId,
+    executionId,
+    cooldownMinutes = TRADING_DEFAULTS.COOLDOWN_MINUTES,
+    reason,
+  }: NewCooldown): Promise<TradeCooldown> {
     const now = new Date();
-    const cooldownUntil = new Date(now.getTime() + cooldownMinutes * 60 * 1000);
+    const cooldownUntil = new Date(cooldownEndsAt({ startedAt: now.getTime(), interval: interval as TimeInterval, cooldownMinutes }));
 
     const existing = await db.query.tradeCooldowns.findFirst({
       where: and(
