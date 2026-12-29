@@ -18,6 +18,7 @@ import { screenerRouter } from '../routers/screener';
 import { setupRouter } from '../routers/setup';
 import { setupDetectionRouter } from '../routers/setup-detection';
 import { signalSuggestionsRouter } from '../routers/signal-suggestions';
+import { strategySignalsRouter } from '../routers/strategy-signals';
 import { stocksRouter } from '../routers/stocks';
 import { tickerRouter } from '../routers/ticker';
 import { tradingRouter } from '../routers/trading';
@@ -45,6 +46,7 @@ export const appRouter = router({
   backtest: backtestRouter,
   tradingProfiles: tradingProfilesRouter,
   signalSuggestions: signalSuggestionsRouter,
+  strategySignals: strategySignalsRouter,
   ticker: tickerRouter,
   apiKey: apiKeyRouter,
   orderSync: orderSyncRouter,

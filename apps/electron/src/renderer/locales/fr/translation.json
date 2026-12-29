@@ -865,12 +865,45 @@
       "drawings": "Dessins",
       "indicators": "Indicateurs",
       "orderLines": "Lignes d'ordre",
-      "setupMarkers": "Marqueurs de setup",
+      "setupMarkers": "Stratégies",
       "heatmap": "Heatmap / liquidations",
       "candlePatterns": "Motifs de chandelier",
       "showAll": "Tout afficher",
       "hideAll": "Tout masquer",
       "noFocusedChart": "Sélectionnez un panneau de graphique pour basculer les calques."
+    },
+    "strategies": {
+      "title": "Stratégies",
+      "configure": "Choisir les stratégies affichées sur le graphique",
+      "empty": "Aucune stratégie disponible.",
+      "timeframes": {
+        "4h": "Affichées sur le graphique 4h",
+        "1d": "Affichées sur le graphique journalier"
+      },
+      "names": {
+        "strong-candle-breakout": "Bougie forte + cassure",
+        "three-candle-momentum": "Trois bougies de suite"
+      },
+      "arming": {
+        "LONG": "L'achat s'arme au-dessus de {{price}} · {{strategy}}",
+        "SHORT": "La vente s'arme en dessous de {{price}} · {{strategy}}"
+      },
+      "signal": {
+        "long": "Achat",
+        "short": "Vente",
+        "entry": "Entrée",
+        "stop": "Stop",
+        "target": "Objectif",
+        "exit": {
+          "stop": "Sortie au stop",
+          "target": "Sortie à l'objectif",
+          "time": "Sortie par durée",
+          "signal": "Sortie par signal"
+        },
+        "result": "Résultat",
+        "open": "Ouverte",
+        "resultNote": "R est le montant risqué sur l'opération. Les frais et le funding ne sont pas inclus."
+      }
     },
     "patterns": {
       "title": "Motifs",
@@ -1517,8 +1550,8 @@
         "manual": "Manuel"
       },
       "setupDetected": {
-        "title": "New setup detected",
-        "body": "{{symbol}} {{setupType}}{{direction}}"
+        "title": "Signal détecté",
+        "body": "{{symbol}} : {{setupType}}{{direction}}"
       }
     },
     "order": {

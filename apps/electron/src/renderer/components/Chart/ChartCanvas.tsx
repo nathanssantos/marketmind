@@ -38,7 +38,9 @@ import {
   findPatternHitAtPosition,
   type PatternHitDraw,
 } from './ChartCanvas/renderers/renderCandlePatterns';
+import { useStrategyLayer } from './ChartCanvas/useStrategyLayer';
 import { PatternInfoPopover } from './PatternInfoPopover';
+import { StrategySignalPopover } from './StrategySignalPopover';
 import { entriesClosedTogether, totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
 import { PositionActionsPopover } from '@renderer/components/Trading/PositionActionsPopover';
 import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfigDialog';
@@ -518,6 +520,8 @@ const ChartCanvasInternal = ({
     ctx.restore();
   }, [layerFlags.candlePatterns, manager, patternHits, klines, colors]);
 
+  const strategyLayer = useStrategyLayer({ panelId, symbol, timeframe, marketType, visible: layerFlags.setupMarkers, manager, klines, colors });
+
   // M1.1 — click a pattern glyph → info popover at the click point.
   // M2 — popover gains an "Edit pattern" button that opens the config dialog.
   const { patterns: userPatterns, update: updateUserPattern } = useUserPatterns();
@@ -560,7 +564,8 @@ const ChartCanvasInternal = ({
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      if (!layerFlags.candlePatterns || patternDrawsRef.current.length === 0) {
+      const { clientX, clientY } = e;
+      if (patternDrawsRef.current.length === 0 && !strategyLayer.hasSignals()) {
         if (canvas.dataset['patternCursor'] === 'pointer') {
           canvas.style.cursor = 'crosshair';
           delete canvas.dataset['patternCursor'];
@@ -568,7 +573,9 @@ const ChartCanvasInternal = ({
         return;
       }
       const rect = canvas.getBoundingClientRect();
-      const draw = findPatternHitAtPosition(patternDrawsRef.current, e.clientX - rect.left, e.clientY - rect.top);
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const draw = findPatternHitAtPosition(patternDrawsRef.current, x, y) ?? strategyLayer.signalAt(x, y);
       if (draw && canvas.dataset['patternCursor'] !== 'pointer') {
         canvas.style.cursor = 'pointer';
         canvas.dataset['patternCursor'] = 'pointer';
@@ -577,17 +584,20 @@ const ChartCanvasInternal = ({
         delete canvas.dataset['patternCursor'];
       }
     },
-    [layerFlags.candlePatterns, canvasRef],
+    [strategyLayer, canvasRef],
   );
 
   const handlePatternClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
-      if (!layerFlags.candlePatterns || !canvasRef.current) return;
+      if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
       const localX = e.clientX - rect.left;
       const localY = e.clientY - rect.top;
       const draw = findPatternHitAtPosition(patternDrawsRef.current, localX, localY);
-      if (!draw) return;
+      if (!draw) {
+        if (strategyLayer.openSignalAt({ x: localX, y: localY }, { x: e.clientX, y: e.clientY })) e.stopPropagation();
+        return;
+      }
       // Stop propagation so the click doesn't also trigger drawing-tool / order
       // placement handlers that listen to the canvas. Mousedown/up still flow
       // through their normal paths so drag gestures aren't broken.
@@ -603,7 +613,7 @@ const ChartCanvasInternal = ({
           : {}),
       });
     },
-    [layerFlags.candlePatterns, canvasRef, klines, userPatterns],
+    [strategyLayer, canvasRef, klines, userPatterns],
   );
 
   useEffect(() => {
@@ -653,6 +663,7 @@ const ChartCanvasInternal = ({
     baseRenderers: { renderGrid, renderKlines, renderLineChart, renderCurrentPriceLine_Line, renderCurrentPriceLine_Label, renderCrosshairPriceLine, renderWatermark },
     genericRenderers, renderOrderLines, renderGridPreview, renderDrawings, renderEventScale,
     renderCandlePatterns: renderCandlePatternsCb,
+    renderStrategies: strategyLayer.render,
     orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, orderPreviewRef,
   });
 
@@ -718,6 +729,13 @@ const ChartCanvasInternal = ({
               }
             : {})}
           onClose={() => setPatternPopover(null)}
+        />
+      ) : null}
+      {strategyLayer.selected ? (
+        <StrategySignalPopover
+          anchor={strategyLayer.selected.anchor}
+          signal={strategyLayer.selected.signal}
+          onClose={strategyLayer.closeSelected}
         />
       ) : null}
       <PatternConfigDialog

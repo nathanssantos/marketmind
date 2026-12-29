@@ -150,12 +150,12 @@ export const renderCandlePatterns = (
  * Iterates last-to-first so glyphs drawn later (= visually on top of
  * stacked glyphs) win the hit.
  */
-export const findPatternHitAtPosition = (
-  draws: readonly PatternHitDraw[],
+export const findPatternHitAtPosition = <TDraw extends { x: number; y: number }>(
+  draws: readonly TDraw[],
   x: number,
   y: number,
   tolerance = 10,
-): PatternHitDraw | null => {
+): TDraw | null => {
   for (let i = draws.length - 1; i >= 0; i--) {
     const d = draws[i]!;
     const dx = d.x - x;

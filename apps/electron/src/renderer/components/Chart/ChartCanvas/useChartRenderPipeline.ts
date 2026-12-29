@@ -25,6 +25,7 @@ export interface UseChartRenderPipelineProps {
   renderEventScale: () => void;
   /** Optional candle-pattern overlay renderer. Gated on `layerFlags.candlePatterns` upstream. */
   renderCandlePatterns?: () => void;
+  renderStrategies: () => void;
   orderDragHandler: ReturnType<typeof useOrderDragHandler>;
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
   tsPlacementActive: boolean;
@@ -42,6 +43,7 @@ interface PipelineRefs {
   renderDrawings: () => void;
   renderEventScale: () => void;
   renderCandlePatterns: () => void;
+  renderStrategies: () => void;
   orderDragHandler: ReturnType<typeof useOrderDragHandler>;
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
   tsPlacementActive: boolean;
@@ -62,6 +64,7 @@ export const useChartRenderPipeline = ({
   renderDrawings,
   renderEventScale,
   renderCandlePatterns,
+  renderStrategies,
   orderDragHandler,
   slTpPlacement,
   tsPlacementActive,
@@ -80,6 +83,7 @@ export const useChartRenderPipeline = ({
     renderDrawings,
     renderEventScale,
     renderCandlePatterns: renderCandlePatterns ?? (() => undefined),
+    renderStrategies,
     orderDragHandler,
     slTpPlacement,
     tsPlacementActive,
@@ -97,6 +101,7 @@ export const useChartRenderPipeline = ({
   refs.current.renderDrawings = renderDrawings;
   refs.current.renderEventScale = renderEventScale;
   refs.current.renderCandlePatterns = renderCandlePatterns ?? (() => undefined);
+  refs.current.renderStrategies = renderStrategies;
   refs.current.orderDragHandler = orderDragHandler;
   refs.current.slTpPlacement = slTpPlacement;
   refs.current.tsPlacementActive = tsPlacementActive;
@@ -140,6 +145,7 @@ export const useChartRenderPipeline = ({
 
       timed('drawings', r.renderDrawings);
       timed('candlePatterns', r.renderCandlePatterns);
+      timed('strategies', r.renderStrategies);
       timed('eventScale', r.renderEventScale);
       timed('orderLines', r.renderOrderLines);
       timed('gridPreview', r.renderGridPreview);

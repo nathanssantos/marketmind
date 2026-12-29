@@ -846,12 +846,45 @@
       "drawings": "Desenhos",
       "indicators": "Indicadores",
       "orderLines": "Linhas de ordem",
-      "setupMarkers": "Marcadores de setup",
+      "setupMarkers": "Estratégias",
       "heatmap": "Heatmap / liquidações",
       "candlePatterns": "Padrões de candle",
       "showAll": "Mostrar tudo",
       "hideAll": "Ocultar tudo",
       "noFocusedChart": "Foque um painel de gráfico para alternar camadas."
+    },
+    "strategies": {
+      "title": "Estratégias",
+      "configure": "Escolher as estratégias mostradas no gráfico",
+      "empty": "Nenhuma estratégia disponível.",
+      "timeframes": {
+        "4h": "Aparecem no gráfico de 4h",
+        "1d": "Aparecem no gráfico diário"
+      },
+      "names": {
+        "strong-candle-breakout": "Candle forte + rompimento",
+        "three-candle-momentum": "Três candles seguidos"
+      },
+      "arming": {
+        "LONG": "Compra arma acima de {{price}} · {{strategy}}",
+        "SHORT": "Venda arma abaixo de {{price}} · {{strategy}}"
+      },
+      "signal": {
+        "long": "Compra",
+        "short": "Venda",
+        "entry": "Entrada",
+        "stop": "Stop",
+        "target": "Alvo",
+        "exit": {
+          "stop": "Saída no stop",
+          "target": "Saída no alvo",
+          "time": "Saída por tempo",
+          "signal": "Saída por sinal"
+        },
+        "result": "Resultado",
+        "open": "Aberta",
+        "resultNote": "R é o valor arriscado na operação. Taxas e funding não entram na conta."
+      }
     },
     "patterns": {
       "title": "Padrões",
@@ -1500,8 +1533,8 @@
         "manual": "Manual"
       },
       "setupDetected": {
-        "title": "New setup detected",
-        "body": "{{symbol}} {{setupType}}{{direction}}"
+        "title": "Sinal detectado",
+        "body": "{{symbol}}: {{setupType}}{{direction}}"
       }
     },
     "order": {

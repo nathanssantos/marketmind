@@ -287,6 +287,9 @@ const start = async (): Promise<void> => {
       const { startIncomeSync } = await import('./services/income-events');
       startIncomeSync({ delayFirstSync: STARTUP_CONFIG.INCOME_SYNC_DELAY_MS });
 
+      const { startStrategySignalAlerts } = await import('./services/strategy-signals');
+      startStrategySignalAlerts();
+
       const { indicatorSchedulerService } = await import('./services/indicator-scheduler');
       await indicatorSchedulerService.start();
 
