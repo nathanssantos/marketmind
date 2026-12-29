@@ -1,5 +1,5 @@
 import { INTERVAL_MS, type Kline } from '@marketmind/types';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
 import { evaluateEntryFilters, type EntryFilterInput } from '../entry-filters';
 
@@ -142,4 +142,28 @@ describe('evaluateEntryFilters', () => {
       expect(withOpenCandle.passed).toBe(true);
     },
   );
+
+  describe('session', () => {
+    const HALF_HOURS = candlesOf(line({ count: 48, from: 100, step: 1 }), { interval: '30m' });
+    const closingAt = (hour: number, minute: number): Kline[] => HALF_HOURS.slice(0, hour * 2 + minute / 30);
+
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      [12, 30, false],
+      [13, 0, true],
+      [15, 30, true],
+      [16, 0, false],
+    ])('judges a candle closing at %i:%i UTC by its own hour, whatever the clock says: allowed %s', async (hour, minute, allowed) => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 0, 1, allowed ? 3 : 14) });
+
+      const { passed } = await evaluateEntryFilters(entry({
+        config: { useSessionFilter: true, sessionStartUtc: 13, sessionEndUtc: 16 },
+        klines: closingAt(hour, minute),
+        interval: '30m',
+      }));
+
+      expect(passed).toBe(allowed);
+    });
+  });
 });

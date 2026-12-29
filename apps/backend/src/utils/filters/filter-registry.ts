@@ -21,6 +21,7 @@ import { checkVolumeCondition } from './volume-filter';
 import { checkVwapCondition } from './vwap-filter';
 
 const PERCENT = 100;
+const LAST_CANDLE_MS = 1;
 
 export interface FilterParam {
   key: string;
@@ -121,8 +122,8 @@ export const FILTER_REGISTRY: FilterDef[] = [
       { key: 'sessionStartUtc', default: 13 },
       { key: 'sessionEndUtc', default: 16 },
     ],
-    run: ({ config }) =>
-      Promise.resolve(checkSessionCondition(Date.now(), config.sessionStartUtc, config.sessionEndUtc)),
+    run: ({ config, signal }) =>
+      Promise.resolve(checkSessionCondition(signal.closeTime + LAST_CANDLE_MS, config.sessionStartUtc, config.sessionEndUtc)),
   },
   {
     id: 'trend',
