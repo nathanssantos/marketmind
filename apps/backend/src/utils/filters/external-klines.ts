@@ -1,5 +1,6 @@
 import type { Kline } from '@marketmind/types';
 
+export const BTC_KLINES_NEEDED = 250;
 export const HIGHER_KLINES_NEEDED = 500;
 
 interface ClosedKlinesRequest {

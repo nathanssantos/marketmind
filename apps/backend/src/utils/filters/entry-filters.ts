@@ -35,7 +35,7 @@ const runFilter = async (filter: FilterDef, context: EntryFilterContext): Promis
 export const evaluateEntryFilters = async (input: EntryFilterInput): Promise<EntryFilterOutcome> => {
   const checks: EntryFilterCheck[] = [];
   const filterResults: FilterResults = {};
-  const enabledFilters = FILTER_REGISTRY.filter((filter) => input.config[filter.enableKey]);
+  const enabledFilters = FILTER_REGISTRY.filter(({ enableKey, isTurnedOn }) => isTurnedOn?.(input.config) ?? input.config[enableKey]);
   const signal: Kline | undefined = input.klines[input.klines.length - 1];
   if (enabledFilters.length === 0) return { passed: true, checks, filterResults };
   if (!signal) return { passed: false, checks, filterResults, rejectionReason: 'No closed candles to filter the entry with' };

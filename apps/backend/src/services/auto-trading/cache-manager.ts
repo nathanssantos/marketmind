@@ -3,7 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { AUTO_TRADING_CACHE } from '../../constants';
 import { db } from '../../db';
 import { autoTradingConfig, klines } from '../../db/schema';
-import { HIGHER_KLINES_NEEDED } from '../../utils/filters/external-klines';
+import { BTC_KLINES_NEEDED, HIGHER_KLINES_NEEDED } from '../../utils/filters/external-klines';
 import type { StoredSeries } from '../stored-candle-repair';
 import { readFilledKlines } from './entry-filter-klines';
 import type { CacheEntry, CacheMetrics, HtfKlinesRequest } from './types';
@@ -11,8 +11,8 @@ import type { CacheEntry, CacheMetrics, HtfKlinesRequest } from './types';
 const CACHE_TTL_MS = AUTO_TRADING_CACHE.DEFAULT_TTL_MS;
 const CONFIG_CACHE_TTL_MS = AUTO_TRADING_CACHE.CONFIG_TTL_MS;
 const FUNDING_CACHE_TTL_MS = AUTO_TRADING_CACHE.FUNDING_RATE_TTL_MS;
-const BTC_KLINES_READ = 100;
 const FORMING_KLINE = 1;
+const BTC_KLINES_READ = BTC_KLINES_NEEDED + FORMING_KLINE;
 const HTF_KLINES_READ = HIGHER_KLINES_NEEDED + FORMING_KLINE;
 
 const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries, limit: number): Promise<Kline[]> => {

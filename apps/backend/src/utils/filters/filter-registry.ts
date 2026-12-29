@@ -6,7 +6,7 @@ import { checkBtcCorrelation, isBtcPair } from './btc-correlation-filter';
 import { checkBollingerSqueezeCondition } from './bollinger-squeeze-filter';
 import { checkChoppinessCondition } from './choppiness-filter';
 import { checkDirectionFilter } from './direction-filter';
-import { HIGHER_KLINES_NEEDED, klinesClosedBy } from './external-klines';
+import { BTC_KLINES_NEEDED, HIGHER_KLINES_NEEDED, klinesClosedBy } from './external-klines';
 import { checkFundingRate } from './funding-filter';
 import { checkMarketRegime } from './market-regime-filter';
 import { checkMomentumTiming } from './momentum-timing-filter';
@@ -39,6 +39,9 @@ export interface EntryFilterConfig {
   useTrendFilter?: boolean;
   useMtfFilter?: boolean;
   useBtcCorrelationFilter?: boolean;
+  btcCorrelationTurnedOn?: boolean;
+  directionMode?: 'auto' | 'long_only' | 'short_only';
+  onlyLong?: boolean;
   useMarketRegimeFilter?: boolean;
   useFundingFilter?: boolean;
   useDirectionFilter?: boolean;
@@ -97,6 +100,7 @@ export interface FilterDef {
   displayName: string;
   statsKey: string;
   params: FilterParam[];
+  isTurnedOn?: (config: EntryFilterConfig) => boolean;
   notApplicableReason?: (context: EntryFilterContext) => string | null;
   run: (context: EntryFilterContext) => Promise<EntryFilterVerdict>;
 }
@@ -108,6 +112,11 @@ const verdictOf = ({ isAllowed, reason }: BaseFilterResult): BaseFilterResult =>
 
 const higherKlinesAtSignal = async ({ sources, signal }: EntryFilterContext, higherInterval: Interval): Promise<Kline[]> =>
   klinesClosedBy(await sources.getHigherKlines(higherInterval), { closeTime: signal.closeTime, limit: HIGHER_KLINES_NEEDED });
+
+const singleDirectionOnly = ({ config }: EntryFilterContext): string | null => {
+  if (config.directionMode === 'long_only' || config.onlyLong) return 'only longs are allowed';
+  return config.directionMode === 'short_only' ? 'only shorts are allowed' : null;
+};
 
 const cryptoOnly = ({ exchange }: EntryFilterContext): string | null =>
   exchange === 'INTERACTIVE_BROKERS' ? 'only crypto follows it' : null;
@@ -311,10 +320,14 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'BTC Correlation',
     statsKey: 'skippedBtcCorrelation',
     params: [],
+    isTurnedOn: ({ useBtcCorrelationFilter, btcCorrelationTurnedOn }) => Boolean(useBtcCorrelationFilter) || Boolean(btcCorrelationTurnedOn),
     notApplicableReason: (context) =>
-      cryptoOnly(context) ?? (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null),
-    run: async ({ direction, symbol, sources }) => {
-      const btcCorrelation = await checkBtcCorrelation(await sources.getBtcKlines(), direction, symbol);
+      cryptoOnly(context)
+      ?? (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null)
+      ?? singleDirectionOnly(context),
+    run: async ({ direction, symbol, signal, sources }) => {
+      const btcKlines = klinesClosedBy(await sources.getBtcKlines(), { closeTime: signal.closeTime, limit: BTC_KLINES_NEEDED });
+      const btcCorrelation = await checkBtcCorrelation(btcKlines, direction, symbol);
       return { ...verdictOf(btcCorrelation), shownValue: btcCorrelation.btcTrend, results: { btcCorrelation } };
     },
   },
@@ -365,7 +378,10 @@ export const createDisabledFilterConfig = (): Record<string, unknown> => {
 export const buildFilterConfigFromDb = (
   dbConfig: Record<string, unknown>,
 ): Record<string, unknown> => {
-  const config: Record<string, unknown> = {};
+  const config: Record<string, unknown> = {
+    directionMode: dbConfig['directionMode'],
+    btcCorrelationTurnedOn: dbConfig['useBtcCorrelationFilter'],
+  };
   for (const f of FILTER_REGISTRY) {
     config[f.enableKey] = dbConfig[f.enableKey];
     for (const p of f.params) {

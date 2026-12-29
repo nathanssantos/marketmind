@@ -42,9 +42,8 @@ export interface BtcCorrelationResult {
   reason: string;
 }
 
-export const isBtcPair = (symbol: string): boolean => {
-  return (BTC_CORRELATION_FILTER.BTC_PAIRS as readonly string[]).includes(symbol);
-};
+export const isBtcPair = (symbol: string): boolean =>
+  BTC_CORRELATION_FILTER.BTC_PAIRS.some((pair) => symbol === pair || symbol.startsWith(`${pair}_`));
 
 const calculateCorrelationScore = (
   priceAboveEma: boolean,

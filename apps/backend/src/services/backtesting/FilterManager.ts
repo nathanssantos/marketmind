@@ -13,8 +13,6 @@ import {
 const SIGNALS_LOGGED = 3;
 
 export interface FilterConfig extends EntryFilterConfig {
-  onlyLong?: boolean;
-  directionMode?: 'long_only' | 'short_only';
   trendFilterPeriod?: number;
   useCooldown?: boolean;
   cooldownMinutes?: number;

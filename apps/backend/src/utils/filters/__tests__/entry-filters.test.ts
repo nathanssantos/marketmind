@@ -2,6 +2,7 @@ import { INTERVAL_MS, type Kline } from '@marketmind/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
 import { evaluateEntryFilters, type EntryFilterInput } from '../entry-filters';
+import { buildFilterConfigFromDb } from '../filter-registry';
 
 const RISING = candlesOf(line({ count: 300, from: 100, step: 1 }), { interval: '1h' });
 const FALLING = candlesOf(line({ count: 300, from: 500, step: -1 }), { interval: '1h' });
@@ -164,6 +165,46 @@ describe('evaluateEntryFilters', () => {
       }));
 
       expect(passed).toBe(allowed);
+    });
+  });
+
+  describe('BTC correlation', () => {
+    const decide = (overrides: Partial<EntryFilterInput>) =>
+      evaluateEntryFilters(entry({ config: { useBtcCorrelationFilter: true }, ...overrides }));
+
+    it('reads the BTC candles of the same time, however many more or fewer than the traded symbol there are', async () => {
+      const btc = candlesOf([...line({ count: 400, from: 100, step: 1 }), ...line({ count: 100, from: 400, step: -3 })], { interval: '1h' });
+      const klines = candlesOf(line({ count: 50, from: 10, step: 1 }), { interval: '1h', firstOpenTime: btc[350]!.openTime });
+
+      const { filterResults } = await decide({ klines, sources: { ...entry().sources, getBtcKlines: async () => btc } });
+
+      expect(filterResults.btcCorrelation).toMatchObject({ btcPrice: 499, btcTrend: 'BULLISH' });
+    });
+
+    it.each([
+      ['a BTC pair', { symbol: 'BTCUSDT' }],
+      ['a BTC delivery contract', { symbol: 'BTCUSDT_260327' }],
+      ['a stock', { exchange: 'INTERACTIVE_BROKERS' as const }],
+      ['a robot that only buys', { config: { useBtcCorrelationFilter: true, directionMode: 'long_only' as const } }],
+      ['a backtest that only buys', { config: { useBtcCorrelationFilter: true, onlyLong: true } }],
+      ['a robot that only sells', { config: { useBtcCorrelationFilter: true, directionMode: 'short_only' as const } }],
+    ])('says it does not apply to %s', async (_, overrides) => {
+      expect((await decide(overrides)).checks).toMatchObject([{ id: 'btcCorrelation', status: 'notApplicable' }]);
+    });
+
+    it('applies to an index named after BTC', async () => {
+      expect((await decide({ symbol: 'BTCDOMUSDT' })).checks).toMatchObject([{ id: 'btcCorrelation', status: 'passed' }]);
+    });
+
+    it('still says it does not apply when the robot turned it off for a single direction', async () => {
+      const config = {
+        ...buildFilterConfigFromDb({ useBtcCorrelationFilter: true, directionMode: 'long_only' }),
+        useBtcCorrelationFilter: false,
+      };
+
+      expect((await decide({ config })).checks).toMatchObject([
+        { id: 'btcCorrelation', status: 'notApplicable', reason: 'not applied: only longs are allowed' },
+      ]);
     });
   });
 });
