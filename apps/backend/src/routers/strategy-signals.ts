@@ -1,10 +1,11 @@
+import { STRATEGY_SIGNAL_INTERVALS } from '@marketmind/types';
 import { z } from 'zod';
-import { getStrategySignals, listSignalCatalog, SIGNAL_INTERVALS } from '../services/strategy-signals';
+import { getStrategySignals, listSignalCatalog } from '../services/strategy-signals';
 import { protectedProcedure, router } from '../trpc';
 
 const listInputSchema = z.object({
   symbol: z.string().regex(/^[A-Z0-9]+$/),
-  interval: z.enum(SIGNAL_INTERVALS),
+  interval: z.enum(STRATEGY_SIGNAL_INTERVALS),
   marketType: z.enum(['SPOT', 'FUTURES']),
   strategyIds: z.array(z.string()),
 });

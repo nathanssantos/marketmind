@@ -67,7 +67,7 @@ const parseMetadataLine = (
       metadata.requiresTimeframes = parseTimeframeList(v);
       break;
     case 'timeframes':
-      metadata.timeframes = parseTimeframeList(v);
+      metadata.testedTimeframes = parseTimeframeList(v);
       break;
     default:
       // Unknown metadata key — ignore silently for forward compatibility
@@ -160,7 +160,7 @@ const parseMetadata = (
     parameters: metadata.parameters ?? {},
     filters: metadata.filters ?? {},
     requiresTimeframes: declaredTimeframes,
-    timeframes: metadata.timeframes ?? [],
+    testedTimeframes: metadata.testedTimeframes ?? [],
   };
 };
 

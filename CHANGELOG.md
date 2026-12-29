@@ -14,7 +14,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **A live or testnet wallet always trades on its exchange account** — the `ENABLE_LIVE_TRADING` setting is gone. The wallet type alone decides. Before, a live wallet with the setting off could open a position, while closing it and moving its stop changed only the app. Paper wallets still simulate everything.
 - **Database migrations 0002 to 0007** — the desktop app applies them when it starts.
 - **From source, run these steps in order before you start the backend** — `pnpm install`, then `pnpm --filter "./packages/*" build`, then `pnpm --filter @marketmind/backend db:migrate`. Starting the backend does not build the packages, and it needs the new ones.
-- **88 built-in strategies are gone, and the 19 that stay trade only on the daily timeframe** — a watcher on another timeframe finds no built-in setup. Start one on 1d. A wallet or profile that used only removed strategies ends with none turned on, and its watchers stop. Pick new ones and start it again.
+- **88 built-in strategies are gone** — the 19 that stay were profitable on the daily timeframe. A wallet or profile that used only removed strategies ends with none turned on, and its watchers stop. Pick new ones and start it again.
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
@@ -133,16 +133,16 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
 - **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
-- **Built-in strategies trade only on the daily timeframe** — that is where they were profitable. On another timeframe a watcher skips them and the log says so. Your own scripts run on any timeframe, unless they carry the new `// @timeframes` header. Backtests still accept any timeframe.
+- **The tested timeframe is a hint beside each strategy** — 4h for the two chart strategies and 1d for the built-ins. Every strategy runs on any timeframe, but the profit was measured only on the one shown.
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
 ### Strategies on the chart
 
 - **Strategies menu in the toolbar** — choose which strategies each chart shows. All start off. The choice is saved per chart, and the new Strategies layer hides or shows them.
-- **Past signals** — an arrow marks the signal candle and a line goes from the entry to the exit, green for a gain and red for a loss, with the stop and the target. Click an arrow to see the prices and the result. The result does not include fees or funding.
-- **Two new strategies on the 4h chart** — Strong candle + breakout, and Three candles in a row. The chart also shows the closing price that arms the next signal. The 19 built-in strategies appear on the daily chart, without the arming price.
-- **Signal alert** — a notice appears when one of the two new strategies gives a signal on BTCUSDT, ETHUSDT or SOLUSDT futures. Settings → Notifications → Detected setups turns it off. These two strategies never send orders.
+- **Past signals** — the signal candle is highlighted, with an arrow. Hover it to see the name of the strategy. Click the arrow to see the entry, the stop, the target, the exit and the result. The result does not include fees or funding.
+- **Two new strategies** — Strong candle + breakout, and Three candles in a row. The chart also shows, beside the current candle, the closing price that arms the next signal. The 19 built-in strategies appear without the arming price.
+- **Signal alert** — a notice appears when one of the two new strategies gives a signal on the 4h candle of BTCUSDT, ETHUSDT or SOLUSDT futures. Settings → Notifications → Detected setups turns it off. These two strategies never send orders.
 - **Detected setup notices appear again** — the app read the message in the wrong shape and never showed it.
 
 ### Screens

@@ -1,22 +1,21 @@
-import { Flex, Stack, Text } from '@chakra-ui/react';
+import { Flex, Text } from '@chakra-ui/react';
 import {
   Button,
   Popover,
   PopoverList,
   PopoverListHeader,
-  PopoverSectionLabel,
   PopoverToggleItem,
   TooltipWrapper,
 } from '@renderer/components/ui';
+import { TestedTimeframesBadge } from '@renderer/components/Trading/TestedTimeframesBadge';
 import { useStrategyCatalog, useStrategyName } from '@renderer/hooks/useStrategyName';
 import { useChartLayersStore } from '@renderer/store/chartLayersStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { useStrategyStore } from '@renderer/store/strategyStore';
-import { memo, useMemo, useState } from 'react';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuTarget } from 'react-icons/lu';
 
-const TIMEFRAME_SECTIONS = ['4h', '1d'] as const;
 const NO_STRATEGIES: NonNullable<ReturnType<typeof useStrategyCatalog>['data']> = [];
 
 export const StrategyTogglePopover = memo(() => {
@@ -32,14 +31,6 @@ export const StrategyTogglePopover = memo(() => {
   const setLayerFlag = useChartLayersStore((s) => s.setFlag);
 
   const activeCount = catalog.filter(({ id }) => enabledIds?.includes(id)).length;
-  const sections = useMemo(
-    () =>
-      TIMEFRAME_SECTIONS.map((timeframe) => ({
-        timeframe,
-        strategies: catalog.filter(({ timeframes }) => timeframes.includes(timeframe)),
-      })).filter(({ strategies }) => strategies.length > 0),
-    [catalog],
-  );
 
   const handleToggle = (strategyId: string): void => {
     if (!focusedPanelId) return;
@@ -50,7 +41,7 @@ export const StrategyTogglePopover = memo(() => {
   const emptyMessage = [
     { applies: !focusedPanelId, message: t('chart.layers.noFocusedChart') },
     { applies: isLoading, message: t('common.loading') },
-    { applies: sections.length === 0, message: t('chart.strategies.empty') },
+    { applies: catalog.length === 0, message: t('chart.strategies.empty') },
   ].find(({ applies }) => applies)?.message;
 
   return (
@@ -93,19 +84,15 @@ export const StrategyTogglePopover = memo(() => {
             {emptyMessage}
           </Text>
         ) : (
-          sections.map(({ timeframe, strategies }) => (
-            <Stack key={timeframe} gap={1}>
-              <PopoverSectionLabel>{t(`chart.strategies.timeframes.${timeframe}`)}</PopoverSectionLabel>
-              {strategies.map(({ id }) => (
-                <PopoverToggleItem
-                  key={id}
-                  label={strategyName(id)}
-                  checked={enabledIds?.includes(id) ?? false}
-                  onCheckedChange={() => handleToggle(id)}
-                  data-testid={`strategies-toggle-${id}`}
-                />
-              ))}
-            </Stack>
+          catalog.map(({ id, testedTimeframes }) => (
+            <PopoverToggleItem
+              key={id}
+              label={strategyName(id)}
+              trailing={<TestedTimeframesBadge timeframes={testedTimeframes} />}
+              checked={enabledIds?.includes(id) ?? false}
+              onCheckedChange={() => handleToggle(id)}
+              data-testid={`strategies-toggle-${id}`}
+            />
           ))
         )}
       </PopoverList>

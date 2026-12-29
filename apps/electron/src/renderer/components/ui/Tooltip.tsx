@@ -1,7 +1,7 @@
 import { useColorMode } from './color-mode';
 import { Portal, Tooltip } from '@chakra-ui/react';
 import type { CSSProperties } from 'react';
-import { memo, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { memo, useState, type ReactElement, type ReactNode } from 'react';
 
 interface TooltipWrapperProps {
   label: string;
@@ -11,6 +11,41 @@ interface TooltipWrapperProps {
   showArrow?: boolean;
 }
 
+interface PointTooltipProps {
+  label: string;
+  anchor: { x: number; y: number; width: number; height: number };
+}
+
+const TooltipBubble = ({ label, showArrow = false }: Pick<TooltipWrapperProps, 'label' | 'showArrow'>): ReactElement => {
+  const { colorMode } = useColorMode();
+  const color = colorMode === 'dark' ? 'gray.800' : 'gray.700';
+
+  return (
+    <Portal>
+      <Tooltip.Positioner zIndex={9999}>
+        <Tooltip.Content
+          bg={color}
+          color="white"
+          px={3}
+          py={2}
+          borderRadius="md"
+          fontSize="sm"
+          fontWeight="medium"
+          boxShadow="lg"
+          style={{ '--tooltip-bg': `var(--chakra-colors-${color.replace('.', '-')})` } as CSSProperties}
+        >
+          {showArrow && (
+            <Tooltip.Arrow>
+              <Tooltip.ArrowTip />
+            </Tooltip.Arrow>
+          )}
+          <span style={{ whiteSpace: 'pre-line' }}>{label}</span>
+        </Tooltip.Content>
+      </Tooltip.Positioner>
+    </Portal>
+  );
+};
+
 export const TooltipWrapper = memo(({
   label,
   children,
@@ -18,13 +53,7 @@ export const TooltipWrapper = memo(({
   isDisabled = false,
   showArrow = false,
 }: TooltipWrapperProps): ReactElement => {
-  const { colorMode } = useColorMode();
   const [isOpen, setIsOpen] = useState(false);
-
-  const tooltipBg = useMemo(
-    () => colorMode === 'dark' ? 'gray.800' : 'gray.700',
-    [colorMode]
-  );
 
   if (isDisabled) return <>{children}</>;
 
@@ -43,35 +72,20 @@ export const TooltipWrapper = memo(({
         {children}
       </Tooltip.Trigger>
       {isOpen && (
-        <Portal>
-          <Tooltip.Positioner zIndex={9999}>
-            <Tooltip.Content
-              bg={tooltipBg}
-              color="white"
-              px={3}
-              py={2}
-              borderRadius="md"
-              fontSize="sm"
-              fontWeight="medium"
-              boxShadow="lg"
-              style={{
-                '--tooltip-bg': colorMode === 'dark'
-                  ? 'var(--chakra-colors-gray-800)'
-                  : 'var(--chakra-colors-gray-700)',
-              } as CSSProperties}
-            >
-              {showArrow && (
-                <Tooltip.Arrow>
-                  <Tooltip.ArrowTip />
-                </Tooltip.Arrow>
-              )}
-              <span style={{ whiteSpace: 'pre-line' }}>{label}</span>
-            </Tooltip.Content>
-          </Tooltip.Positioner>
-        </Portal>
+        <TooltipBubble label={label} showArrow={showArrow} />
       )}
     </Tooltip.Root>
   );
 });
 
 TooltipWrapper.displayName = 'TooltipWrapper';
+
+export const PointTooltip = ({ label, anchor }: PointTooltipProps): ReactElement => (
+  <Tooltip.Root
+    key={`${anchor.x}:${anchor.y}:${anchor.width}:${anchor.height}`}
+    open
+    positioning={{ placement: 'top', getAnchorRect: () => anchor }}
+  >
+    <TooltipBubble label={label} />
+  </Tooltip.Root>
+);

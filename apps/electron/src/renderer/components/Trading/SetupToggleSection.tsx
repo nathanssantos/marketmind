@@ -1,11 +1,18 @@
 import { Badge, CollapsibleSection, Input, LoadingSpinner, Switch } from '@renderer/components/ui';
-import { Box, SimpleGrid, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, SimpleGrid, Stack, Text } from '@chakra-ui/react';
 import type { StrategyDefinition } from '@marketmind/types';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
 import { useStrategyList } from '../../hooks/useSetupDetection';
 import { trpc } from '../../utils/trpc';
+import { TestedTimeframesBadge } from './TestedTimeframesBadge';
+
+interface SetupOption {
+  value: string;
+  title: string;
+  testedTimeframes: string[] | undefined;
+}
 
 export const SetupToggleSection = memo(() => {
   const { t } = useTranslation();
@@ -28,12 +35,13 @@ export const SetupToggleSection = memo(() => {
     excludeStatuses: ['unprofitable', 'deprecated'],
   });
 
-  const setupList = useMemo(() => {
+  const setupList = useMemo<SetupOption[]>(() => {
     return (strategies ?? [])
       .filter((strategy: StrategyDefinition) => strategy.enabled)
       .map((strategy: StrategyDefinition) => ({
         value: strategy.id,
         title: strategy.name,
+        testedTimeframes: strategy.testedTimeframes,
       }));
   }, [strategies]);
 
@@ -44,7 +52,7 @@ export const SetupToggleSection = memo(() => {
   const filteredSetups = useMemo(() => {
     if (!search.trim()) return setupList;
     const q = search.toLowerCase();
-    return setupList.filter((s: { value: string; title: string }) => s.title.toLowerCase().includes(q) || s.value.toLowerCase().includes(q));
+    return setupList.filter((s) => s.title.toLowerCase().includes(q) || s.value.toLowerCase().includes(q));
   }, [setupList, search]);
 
   const toggleSetup = useCallback(
@@ -67,8 +75,8 @@ export const SetupToggleSection = memo(() => {
   const toggleAll = useCallback((): void => {
     if (!walletId) return;
 
-    const allEnabled = setupList.every((s: { value: string }) => enabledStrategies.includes(s.value));
-    const newEnabledStrategies = allEnabled ? [] : setupList.map((s: { value: string }) => s.value);
+    const allEnabled = setupList.every((s) => enabledStrategies.includes(s.value));
+    const newEnabledStrategies = allEnabled ? [] : setupList.map((s) => s.value);
 
     updateConfigMutation.mutate({
       walletId,
@@ -78,8 +86,8 @@ export const SetupToggleSection = memo(() => {
 
   const isLoading = isLoadingConfig || isLoadingStrategies;
   const allEnabled =
-    setupList.length > 0 && setupList.every((s: { value: string }) => enabledStrategies.includes(s.value));
-  const enabledCount = setupList.filter((s: { value: string }) => enabledStrategies.includes(s.value)).length;
+    setupList.length > 0 && setupList.every((s) => enabledStrategies.includes(s.value));
+  const enabledCount = setupList.filter((s) => enabledStrategies.includes(s.value)).length;
 
   if (!walletId) {
     return (
@@ -133,7 +141,7 @@ export const SetupToggleSection = memo(() => {
           </Box>
         ) : (
           <SimpleGrid columns={{ base: 1, md: 2 }} gap={1}>
-            {filteredSetups.map((setup: { value: string; title: string }) => (
+            {filteredSetups.map((setup) => (
               <Box
                 key={setup.value}
                 px={2}
@@ -146,7 +154,10 @@ export const SetupToggleSection = memo(() => {
                   onCheckedChange={() => toggleSetup(setup.value)}
                   disabled={updateConfigMutation.isPending}
                 >
-                  <Text fontSize="sm">{setup.title}</Text>
+                  <Flex align="center" gap={2}>
+                    <Text fontSize="sm">{setup.title}</Text>
+                    <TestedTimeframesBadge timeframes={setup.testedTimeframes} />
+                  </Flex>
                 </Switch>
               </Box>
             ))}

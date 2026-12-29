@@ -887,17 +887,13 @@
       "title": "Estrategias",
       "configure": "Elegir las estrategias que se muestran en el gráfico",
       "empty": "No hay estrategias disponibles.",
-      "timeframes": {
-        "4h": "Se muestran en el gráfico de 4h",
-        "1d": "Se muestran en el gráfico diario"
-      },
       "names": {
         "strong-candle-breakout": "Vela fuerte + ruptura",
         "three-candle-momentum": "Tres velas seguidas"
       },
       "arming": {
-        "LONG": "La compra se arma por encima de {{price}} · {{strategy}}",
-        "SHORT": "La venta se arma por debajo de {{price}} · {{strategy}}"
+        "LONG": "La compra se arma por encima de {{price}}",
+        "SHORT": "La venta se arma por debajo de {{price}}"
       },
       "signal": {
         "long": "Compra",

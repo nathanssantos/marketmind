@@ -1,4 +1,5 @@
 import { STRATEGY_SIGNAL_RULES } from '@marketmind/trading-core';
+import { getNextOpenTime, type StrategySignalInterval } from '@marketmind/types';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as BinanceHistorical from '../../services/binance-historical';
 import type * as KlinePrefetch from '../../services/kline-prefetch';
@@ -69,12 +70,16 @@ const strong = candleAt(HISTORY, priceAt(HISTORY), priceAt(HISTORY) + STRONG_BOD
 const afterStrong = candleAt(HISTORY + 1, priceAt(HISTORY) + STRONG_BODY, priceAt(HISTORY) + STRONG_BODY);
 const justAfterTheClose = openTimeOf(HISTORY + 1) + 5_000;
 
-const store = async (candles: typeof history, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
+const store = async (
+  candles: typeof history,
+  marketType: 'FUTURES' | 'SPOT' = 'FUTURES',
+  interval: StrategySignalInterval = '4h',
+) =>
   getTestDatabase().insert(klines).values(
     candles.map((candle) => ({
       ...candle,
       symbol: 'BTCUSDT',
-      interval: '4h' as const,
+      interval,
       marketType,
       openTime: new Date(candle.openTime),
       closeTime: new Date(candle.closeTime),
@@ -123,6 +128,36 @@ describe('strategy signals', () => {
     expect(arming.map(({ direction }) => direction)).toEqual(['LONG', 'SHORT']);
   });
 
+  it.each<StrategySignalInterval>(['1m', '15m', '1h', '1d', '1w', '1M'])('finds the signal on the %s chart too', async (interval) => {
+    const firstOpenTime = Date.UTC(1999, 10, 1);
+    const openTimes = [firstOpenTime];
+    while (openTimes.length < HISTORY + 3) openTimes.push(getNextOpenTime(openTimes.at(-1)!, interval));
+    const onInterval = [...history, strong, afterStrong].map((candle, index) => ({
+      ...candle,
+      openTime: openTimes[index]!,
+      closeTime: openTimes[index + 1]! - 1,
+    }));
+    await store(onInterval.slice(0, HISTORY), 'FUTURES', interval);
+    mocks.fetchFutures.mockResolvedValue(onInterval.slice(HISTORY));
+
+    const { signals } = await getStrategySignals({ ...request, interval }, openTimes[HISTORY + 1]! + 5_000);
+    expect(signals).toEqual([
+      expect.objectContaining({ signalTime: openTimes[HISTORY], entryTime: openTimes[HISTORY + 1] }),
+    ]);
+    const { user, session } = await createAuthenticatedUser();
+    await expect(
+      createAuthenticatedCaller(user, session).strategySignals.list({ ...request, interval, strategyIds: [] }),
+    ).resolves.toMatchObject({ signals: [] });
+  });
+
+  it('does not download the whole gap when the stored history is old', async () => {
+    await store(history.map((candle) => ({ ...candle, openTime: candle.openTime - 5 * 365 * 86_400_000, closeTime: candle.closeTime - 5 * 365 * 86_400_000 })));
+    mocks.fetchFutures.mockResolvedValue([]);
+    await getStrategySignals(request, justAfterTheClose);
+    const [, , from] = mocks.fetchFutures.mock.calls[0] as [string, string, Date];
+    expect(justAfterTheClose - from.getTime()).toBeLessThan(4_700 * CANDLE_MS);
+  });
+
   it('ignores the history before a missing candle', async () => {
     await store(history.filter((_, index) => index !== HISTORY - 10));
     expect(await getStrategySignals(request, justAfterTheClose)).toMatchObject({ signals: [], arming: [] });
@@ -149,12 +184,13 @@ describe('strategy signals', () => {
     expect((await getStrategySignals(request, justAfterTheClose)).signals).toHaveLength(1);
   });
 
-  it('lists both new strategies and only strategies tied to a chart interval', async () => {
+  it('lists both new strategies first, each with the timeframe it was tested on', async () => {
     const { user, session } = await createAuthenticatedUser();
     const catalog = await createAuthenticatedCaller(user, session).strategySignals.catalog();
     expect(catalog.slice(0, 2).map(({ id }) => id)).toEqual([STRATEGY, 'three-candle-momentum']);
+    expect(catalog[0]?.testedTimeframes).toEqual(['4h']);
     expect(catalog.length).toBeGreaterThan(2);
-    expect(catalog.slice(2).every(({ timeframes }) => timeframes.includes('1d'))).toBe(true);
+    expect(catalog.slice(2).every(({ testedTimeframes }) => testedTimeframes.includes('1d'))).toBe(true);
   });
 
   describe('alerts', () => {

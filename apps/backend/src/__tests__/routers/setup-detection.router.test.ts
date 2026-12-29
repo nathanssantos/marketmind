@@ -5,7 +5,6 @@ import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpe
 import * as schema from '../../db/schema';
 import type { Interval } from '@marketmind/types';
 import { detectSetups } from '../../services/indicator-engine';
-import { logger } from '../../services/logger';
 import { SetupDetectionService } from '../../services/setup-detection/SetupDetectionService';
 
 vi.mock('../../services/pine/PineStrategyLoader', () => {
@@ -49,14 +48,14 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         id: 'daily-strategy',
         name: 'Daily Strategy',
         version: '1.0.0',
-        description: 'Runs only on the daily timeframe',
+        description: 'Tested on the daily timeframe',
         author: 'Test Author',
         tags: ['test'],
         status: 'active',
         enabled: true,
         parameters: {},
         filters: {},
-        timeframes: ['1d'],
+        testedTimeframes: ['1d'],
       },
       source: '',
       filePath: 'test',
@@ -203,7 +202,8 @@ describe('Setup Detection Router', () => {
     });
   });
 
-  describe('timeframe restriction', () => {
+  describe('tested timeframe', () => {
+    const ALL_IDS = ['test-strategy-1', 'test-strategy-2', 'daily-strategy'];
     const idsOf = (strategies: Array<{ metadata: { id: string } }>) => strategies.map((s) => s.metadata.id);
 
     const callerWithKlines = async (interval: Interval) => {
@@ -215,37 +215,23 @@ describe('Setup Detection Router', () => {
     it('is listed with each strategy, empty when it has none', async () => {
       const strategies = await createUnauthenticatedCaller().setupDetection.listStrategies();
 
-      expect(strategies.map(({ id, timeframes }) => ({ id, timeframes }))).toEqual([
-        { id: 'test-strategy-1', timeframes: [] },
-        { id: 'test-strategy-2', timeframes: [] },
-        { id: 'daily-strategy', timeframes: ['1d'] },
+      expect(strategies.map(({ id, testedTimeframes }) => ({ id, testedTimeframes }))).toEqual([
+        { id: 'test-strategy-1', testedTimeframes: [] },
+        { id: 'test-strategy-2', testedTimeframes: [] },
+        { id: 'daily-strategy', testedTimeframes: ['1d'] },
       ]);
     });
 
-    it.each<[Interval, string[]]>([
-      ['1h', ['test-strategy-1', 'test-strategy-2']],
-      ['1d', ['test-strategy-1', 'test-strategy-2', 'daily-strategy']],
-    ])('detectSetups on %s runs %j', async (interval, expectedIds) => {
+    it.each<Interval>(['1h', '1d'])('detectSetups runs every strategy on %s', async (interval) => {
       const caller = await callerWithKlines(interval);
 
       const result = await caller.setupDetection.detectSetups({ symbol: 'BTCUSDT', interval, marketType: 'SPOT' });
 
-      expect(idsOf(vi.mocked(detectSetups).mock.calls[0]![0].strategies)).toEqual(expectedIds);
-      expect(result.strategiesUsed).toBe(expectedIds.length);
+      expect(idsOf(vi.mocked(detectSetups).mock.calls[0]![0].strategies)).toEqual(ALL_IDS);
+      expect(result.strategiesUsed).toBe(ALL_IDS.length);
     });
 
-    it('detectSetups skips an enabled strategy of another timeframe without an error', async () => {
-      const caller = await callerWithKlines('1h');
-
-      const result = await caller.setupDetection.detectSetups({
-        symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT', enabledStrategies: ['daily-strategy'],
-      });
-
-      expect(result.strategiesUsed).toBe(0);
-      expect(logger.info).toHaveBeenCalledWith({ interval: '1h', strategies: ['daily-strategy'] }, expect.any(String));
-    });
-
-    it('detectSetupsInRange loads only the strategies of the timeframe', async () => {
+    it('detectSetupsInRange runs every strategy on another timeframe', async () => {
       const caller = await callerWithKlines('1h');
       const loadPineStrategy = vi.spyOn(SetupDetectionService.prototype, 'loadPineStrategy');
       const detectInRange = vi.spyOn(SetupDetectionService.prototype, 'detectSetupsInRange').mockResolvedValue([]);
@@ -254,7 +240,7 @@ describe('Setup Detection Router', () => {
         symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT', startTime: 0, endTime: Date.now(),
       });
 
-      expect(idsOf(loadPineStrategy.mock.calls.map(([strategy]) => strategy))).toEqual(['test-strategy-1', 'test-strategy-2']);
+      expect(idsOf(loadPineStrategy.mock.calls.map(([strategy]) => strategy))).toEqual(ALL_IDS);
       loadPineStrategy.mockRestore();
       detectInRange.mockRestore();
     });

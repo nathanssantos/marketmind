@@ -17,7 +17,7 @@ strategies/
 
 ## Built-in Library
 
-19 strategies, each one profitable in a 5-year backtest. All of them declare `// @timeframes 1d`, so they trade live only on the daily timeframe. Backtests can use any timeframe.
+19 strategies, each one profitable in a 5-year backtest on the daily timeframe. All of them declare `// @timeframes 1d`, shown as a hint beside the name. They run on any timeframe, but the result was measured only on that one.
 
 | ID | Name | Type |
 |----|------|------|
