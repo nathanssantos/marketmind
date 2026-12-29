@@ -739,7 +739,7 @@
         },
         "session": {
           "title": "Filtre de Session",
-          "description": "N'opère que pendant les heures de fort volume (13:00-16:00 UTC, chevauchement EU-US)."
+          "description": "N'opère que pendant les heures de fort volume (13:00-16:00 UTC, chevauchement EU-US). Non appliqué à partir de 4h."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",

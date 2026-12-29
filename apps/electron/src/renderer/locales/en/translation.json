@@ -711,7 +711,7 @@
         },
         "session": {
           "title": "Session Filter",
-          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap)."
+          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap). Not applied from 4h up."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",

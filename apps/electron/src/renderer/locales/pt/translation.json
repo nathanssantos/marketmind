@@ -739,7 +739,7 @@
         },
         "session": {
           "title": "Filtro de Sessão",
-          "description": "Opera apenas durante horários de alto volume (13:00-16:00 UTC, sobreposição EU-US)."
+          "description": "Opera apenas durante horários de alto volume (13:00-16:00 UTC, sobreposição EU-US). Não se aplica a partir de 4h."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",

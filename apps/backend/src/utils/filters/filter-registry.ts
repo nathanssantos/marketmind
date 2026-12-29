@@ -144,6 +144,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
       { key: 'sessionStartUtc', default: 13 },
       { key: 'sessionEndUtc', default: 16 },
     ],
+    notApplicableReason: onlyBelow('4h', 'a candle of four hours or more does not belong to one session'),
     run: ({ config, signal }) =>
       Promise.resolve(checkSessionCondition(signal.closeTime + LAST_CANDLE_MS, config.sessionStartUtc, config.sessionEndUtc)),
   },

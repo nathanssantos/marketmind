@@ -166,6 +166,20 @@ describe('evaluateEntryFilters', () => {
 
       expect(passed).toBe(allowed);
     });
+
+    it.each([
+      ['2h', 'blocked'],
+      ['4h', 'notApplicable'],
+      ['1d', 'notApplicable'],
+    ] as const)('on %s outside the hours: %s', async (interval, status) => {
+      const { checks } = await evaluateEntryFilters(entry({
+        config: { useSessionFilter: true, sessionStartUtc: 13, sessionEndUtc: 16 },
+        interval,
+        klines: candlesOf([100], { interval }),
+      }));
+
+      expect(checks).toMatchObject([{ id: 'session', status }]);
+    });
   });
 
   describe('BTC correlation', () => {
