@@ -1036,7 +1036,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777750823737-r6v1vf",
@@ -1047,7 +1047,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777750823737-r6v1vf",
@@ -1117,7 +1117,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760167701-9kdao9",
@@ -1128,7 +1128,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760167701-9kdao9",
@@ -1189,7 +1189,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760221340-jfuxhi",
@@ -1200,7 +1200,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760221340-jfuxhi",
@@ -1261,7 +1261,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760165454-qh0a2a",
@@ -1272,7 +1272,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760165454-qh0a2a",
@@ -1360,7 +1360,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760238827-fx9d21",
@@ -1371,7 +1371,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760238827-fx9d21",
@@ -1433,7 +1433,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760258591-xdchtj",
@@ -1444,7 +1444,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760258591-xdchtj",
@@ -1518,7 +1518,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760167701-8t6iq2",
@@ -1529,7 +1529,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760167701-8t6iq2",
@@ -1551,7 +1551,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760165454-ano6ud",
@@ -1562,7 +1562,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760165454-ano6ud",
@@ -1584,7 +1584,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760165454-hdm0we",
@@ -1595,7 +1595,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760165454-hdm0we",
@@ -1626,7 +1626,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777758910073-qbl12r",
@@ -1637,7 +1637,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777758910073-qbl12r",
@@ -1679,17 +1679,6 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
-        "lineWidth": 1
-      },
-      "panelId": "1777758914094-pl4dt9",
-      "visible": true
-    },
-    {
-      "label": "EMA 21",
-      "catalogType": "ema",
-      "params": {
-        "period": 21,
         "color": "#00e676",
         "lineWidth": 1
       },
@@ -1697,11 +1686,22 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "visible": true
     },
     {
+      "label": "EMA 21",
+      "catalogType": "ema",
+      "params": {
+        "period": 21,
+        "color": "#ff00ff",
+        "lineWidth": 1
+      },
+      "panelId": "1777758914094-pl4dt9",
+      "visible": true
+    },
+    {
       "label": "EMA 9",
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760167701-uv6vgx",
@@ -1723,7 +1723,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760167701-uv6vgx",
@@ -1734,7 +1734,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760221340-1pp0ag",
@@ -1745,7 +1745,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760221340-1pp0ag",
@@ -1767,7 +1767,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760221340-nqfpb2",
@@ -1778,7 +1778,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760221340-nqfpb2",
@@ -1800,7 +1800,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760238827-jgzu1b",
@@ -1811,7 +1811,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760238827-jgzu1b",
@@ -1833,7 +1833,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760238827-h6m59t",
@@ -1844,7 +1844,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760238827-h6m59t",
@@ -1866,7 +1866,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760258591-hqu3ij",
@@ -1877,7 +1877,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760258591-hqu3ij",
@@ -1899,7 +1899,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 9,
-        "color": "#ff00ff",
+        "color": "#00e676",
         "lineWidth": 1
       },
       "panelId": "1777760258591-908z3b",
@@ -1910,7 +1910,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
       "catalogType": "ema",
       "params": {
         "period": 21,
-        "color": "#00e676",
+        "color": "#ff00ff",
         "lineWidth": 1
       },
       "panelId": "1777760258591-908z3b",
