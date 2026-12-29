@@ -1,6 +1,6 @@
 import type { BacktestConfig, Interval, Kline, MarketType } from '@marketmind/types';
-import { BACKTEST_ENGINE } from '../../constants';
-import type { EntryFilterSources } from '../../utils/filters';
+import { HIGHER_KLINES_NEEDED, type EntryFilterSources } from '../../utils/filters';
+import { prefetchKlines } from '../kline-prefetch';
 import { fetchKlinesFromDbWithBackfill, getIntervalMs } from './kline-fetcher';
 
 const BTC_SYMBOL = 'BTCUSDT';
@@ -18,26 +18,36 @@ export class EntryFilterCandles {
 
   sourcesFor({ symbol, interval, marketType }: FilteredSeries): EntryFilterSources {
     return {
-      getBtcKlines: () => this.read({ symbol: BTC_SYMBOL, interval, marketType }, interval),
-      getHigherKlines: (higherInterval) => this.read({ symbol, interval: higherInterval, marketType }, interval),
+      getBtcKlines: () => this.read({ symbol: BTC_SYMBOL, interval, marketType }),
+      getHigherKlines: (higherInterval) => this.read({ symbol, interval: higherInterval, marketType }),
     };
   }
 
-  private read(series: FilteredSeries, warmupInterval: string): Promise<Kline[]> {
+  private read(series: FilteredSeries): Promise<Kline[]> {
     const key = `${series.symbol}:${series.interval}:${series.marketType}`;
     const loaded = this.series.get(key);
     if (loaded) return loaded;
 
-    const loading = this.fetch(series, warmupInterval);
+    const loading = this.load(series);
     this.series.set(key, loading);
     return loading;
   }
 
-  private async fetch({ symbol, interval, marketType }: FilteredSeries, warmupInterval: string): Promise<Kline[]> {
-    const { startDate, endDate, exchange } = this.period;
-    const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * getIntervalMs(warmupInterval);
-    const from = new Date(new Date(startDate).getTime() - warmupMs);
-    const klines = await fetchKlinesFromDbWithBackfill(symbol, interval as Interval, marketType, from, new Date(endDate), exchange);
+  private async load(series: FilteredSeries): Promise<Kline[]> {
+    const intervalMs = getIntervalMs(series.interval);
+    const from = new Date(this.period.startDate).getTime() - HIGHER_KLINES_NEEDED * intervalMs;
+    const stored = await this.fetch(series, from);
+    const reachesWarmup = stored[0] !== undefined && stored[0].openTime < from + intervalMs;
+    if (reachesWarmup || this.period.exchange === 'INTERACTIVE_BROKERS') return stored;
+
+    const endTime = new Date(this.period.endDate).getTime();
+    await prefetchKlines({ ...series, targetCount: Math.ceil((endTime - from) / intervalMs), endTime, silent: true });
+    return this.fetch(series, from);
+  }
+
+  private async fetch({ symbol, interval, marketType }: FilteredSeries, from: number): Promise<Kline[]> {
+    const { endDate, exchange } = this.period;
+    const klines = await fetchKlinesFromDbWithBackfill(symbol, interval as Interval, marketType, new Date(from), new Date(endDate), exchange);
     console.log(`[Backtest] Loaded ${klines.length} ${symbol} ${interval} candles for the entry filters`);
     return klines;
   }

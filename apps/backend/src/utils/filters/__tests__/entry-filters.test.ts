@@ -1,4 +1,4 @@
-import type { Kline } from '@marketmind/types';
+import { INTERVAL_MS, type Kline } from '@marketmind/types';
 import { describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
 import { evaluateEntryFilters, type EntryFilterInput } from '../entry-filters';
@@ -105,5 +105,22 @@ describe('evaluateEntryFilters', () => {
 
       expect((await evaluateEntryFilters(entry({ config: { useTrendFilter: true }, klines }))).passed).toBe(false);
     });
+  });
+
+  it('decides the higher timeframe trend without the candles that close after the signal', async () => {
+    const risingThenCrashing = candlesOf(
+      [...line({ count: 300, from: 100, step: 1 }), ...line({ count: 200, from: 50, step: -0.1 })], { interval: '4h' },
+    );
+    const signalOpenTime = risingThenCrashing[299]!.closeTime + 1 - INTERVAL_MS['1h'];
+    const klines = candlesOf([100, 101], { interval: '1h', firstOpenTime: signalOpenTime - INTERVAL_MS['1h'] });
+    const decide = (direction: 'LONG' | 'SHORT') => evaluateEntryFilters(entry({
+      config: { useMtfFilter: true },
+      klines,
+      direction,
+      sources: { ...entry().sources, getHigherKlines: async () => risingThenCrashing },
+    }));
+
+    expect((await decide('LONG')).filterResults.mtf).toMatchObject({ htfTrend: 'BULLISH', price: 399 });
+    expect((await decide('SHORT')).passed).toBe(false);
   });
 });

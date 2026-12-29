@@ -6,6 +6,7 @@ import { checkBtcCorrelation, isBtcPair } from './btc-correlation-filter';
 import { checkBollingerSqueezeCondition } from './bollinger-squeeze-filter';
 import { checkChoppinessCondition } from './choppiness-filter';
 import { checkDirectionFilter } from './direction-filter';
+import { HIGHER_KLINES_NEEDED, klinesClosedBy } from './external-klines';
 import { checkFundingRate } from './funding-filter';
 import { checkMarketRegime } from './market-regime-filter';
 import { checkMomentumTiming } from './momentum-timing-filter';
@@ -103,6 +104,9 @@ const NOT_AVAILABLE = 'N/A';
 const formatFixed = (value: number | null | undefined, digits: number): string => value?.toFixed(digits) ?? NOT_AVAILABLE;
 
 const verdictOf = ({ isAllowed, reason }: BaseFilterResult): BaseFilterResult => ({ isAllowed, reason });
+
+const higherKlinesAtSignal = async ({ sources, signal }: EntryFilterContext, higherInterval: Interval): Promise<Kline[]> =>
+  klinesClosedBy(await sources.getHigherKlines(higherInterval), { closeTime: signal.closeTime, limit: HIGHER_KLINES_NEEDED });
 
 const cryptoOnly = ({ exchange }: EntryFilterContext): string | null =>
   exchange === 'INTERACTIVE_BROKERS' ? 'only crypto follows it' : null;
@@ -292,10 +296,11 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'MTF Trend',
     statsKey: 'skippedMtf',
     params: [],
-    run: async ({ interval, direction, sources }) => {
-      const higherInterval = getHigherTimeframe(interval);
-      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${interval}` };
-      const mtf = await checkMtfCondition(await sources.getHigherKlines(higherInterval), direction, higherInterval);
+    run: async (context) => {
+      const higherInterval = getHigherTimeframe(context.interval);
+      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${context.interval}` };
+      const higherKlines = await higherKlinesAtSignal(context, higherInterval);
+      const mtf = await checkMtfCondition(higherKlines, context.direction, higherInterval);
       return { ...verdictOf(mtf), shownValue: mtf.htfTrend, details: { higherInterval }, results: { mtf } };
     },
   },
