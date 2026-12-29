@@ -141,7 +141,7 @@ describe('an automatic entry on a live wallet', () => {
       getWatcherStatus: () => ({ active: true, watchers: 0 }),
     } as unknown as ConstructorParameters<typeof OrderExecutor>[0]);
 
-  const enterFromWatcher = async ({ executor = newExecutor(), takeProfit = TAKE_PROFIT as number | undefined, type = '' } = {}): Promise<void> => {
+  const enterFromWatcher = async ({ executor = newExecutor(), takeProfit = TAKE_PROFIT as number | null, type = '' } = {}): Promise<void> => {
     setups += 1;
     const marketType = wallet.marketType ?? 'FUTURES';
     const watcher = {
@@ -149,7 +149,7 @@ describe('an automatic entry on a live wallet', () => {
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {
-      type: type || `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit, confidence: 80, riskRewardRatio: 5,
+      type: type || `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit: takeProfit ?? undefined, confidence: 80, riskRewardRatio: 5,
     } as TradingSetup;
     await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType));
   };
@@ -484,6 +484,43 @@ describe('an automatic entry on a live wallet', () => {
     });
   });
 
+  describe('whose price moved since the signal', () => {
+    const PRICE_WITH_REWARD_OF_LESS_THAN_THE_RISK = 52_500;
+
+    it.each([
+      ['the stop is already passed', STOP_LOSS - 1, TAKE_PROFIT],
+      ['the stop is already passed, without a target', STOP_LOSS - 1, null],
+      ['the reward no longer pays the risk', PRICE_WITH_REWARD_OF_LESS_THAN_THE_RISK, TAKE_PROFIT],
+      ['the target is already passed', TAKE_PROFIT + 1, TAKE_PROFIT],
+    ])('is not sent when %s', async (_name, price, takeProfit) => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(price);
+      countEntries();
+
+      await enterFromWatcher({ takeProfit });
+
+      expect(sentEntries()).toBe(0);
+      expect(await tradesWith('open')).toEqual([]);
+    });
+
+    it('is not sent when the current price cannot be read', async () => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockRejectedValue(TIMED_OUT_ON_BINANCE);
+      countEntries();
+
+      await enterFromWatcher();
+
+      expect(sentEntries()).toBe(0);
+    });
+
+    it('is sent by the same strategy as soon as the price allows it', async () => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValueOnce(STOP_LOSS - 1);
+
+      await enterFromWatcher({ type: 'patient' });
+      await enterFromWatcher({ type: 'patient' });
+
+      await expectOneProtectedTrade();
+    });
+  });
+
   describe('that failed', () => {
     const CANDLE_MS = 60 * 60 * 1000;
     const refuse = <M extends 'submitNewOrder' | 'setMarginType'>(method: M) =>
@@ -506,7 +543,7 @@ describe('an automatic entry on a live wallet', () => {
 
     it.each(FAILURES)('%s is not repeated by the same strategy on the next candle', async (name, fail) => {
       const type = 'repeated';
-      const takeProfit = name.includes('without') ? undefined : TAKE_PROFIT;
+      const takeProfit = name.includes('without') ? null : TAKE_PROFIT;
       fail();
       await enterFromWatcher({ type, takeProfit });
       expect(await tradesWith('open')).toEqual([]);
@@ -619,7 +656,7 @@ describe('an automatic entry on a live wallet', () => {
     it('is closed with the same notice when it had no target', async () => {
       refuseProtection(isStop);
 
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
 
       expect(fakeFuturesAccount.positionQuantity()).toBe(0);
       expect(alertsOfType('ORDER_REJECTED')).toEqual([closedNotice()]);
@@ -737,7 +774,7 @@ describe('an automatic entry on a live wallet', () => {
     });
 
     it('stores the order and the trade', async () => {
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
 
       const [trade, ...others] = await tradesWith('open');
       expect(others).toEqual([]);
@@ -746,16 +783,16 @@ describe('an automatic entry on a live wallet', () => {
 
     it('closes the symbol until a restart when the trade cannot be stored', async () => {
       await refuseWrites(NO_OPEN_TRADE);
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
       await acceptWrites();
       expect(alertsOfType('ENTRY_PROTECTION_FAILED')).toHaveLength(1);
       countEntries();
 
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
       expect(sentEntries()).toBe(0);
 
       forgetAutomaticEntries();
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
       expect(sentEntries()).toBeGreaterThan(0);
     });
   });

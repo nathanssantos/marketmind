@@ -1,4 +1,4 @@
-import { hasReachedMaxPositions } from '@marketmind/risk';
+import { checkEntryLevels, hasReachedMaxPositions } from '@marketmind/risk';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
@@ -151,18 +151,11 @@ export const executionsRouter = router({
         const stopLoss = parseFloat(setup.stopLoss);
         const takeProfit = parseFloat(setup.takeProfit);
 
-        let risk: number;
-        let reward: number;
+        const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({
+          side: setup.direction, entryPrice, stopLoss, takeProfit, minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
+        });
 
-        if (setup.direction === 'LONG') {
-          risk = entryPrice - stopLoss;
-          reward = takeProfit - entryPrice;
-        } else {
-          risk = stopLoss - entryPrice;
-          reward = entryPrice - takeProfit;
-        }
-
-        if (risk <= 0) {
+        if (riskRewardRatio === null) {
           log('✗ Invalid stop loss - no risk', {
             setupType: setup.setupType,
             direction: setup.direction,
@@ -172,9 +165,7 @@ export const executionsRouter = router({
           throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
         }
 
-        const riskRewardRatio = reward / risk;
-
-        if (riskRewardRatio < TRADING_CONFIG.MIN_RISK_REWARD_RATIO) {
+        if (refusal) {
           log('✗ Setup rejected - insufficient risk/reward ratio', {
             setupType: setup.setupType,
             direction: setup.direction,

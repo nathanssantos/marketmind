@@ -1,12 +1,13 @@
 import type { Kline, MarketType, PositionSide, TradingSetup } from '@marketmind/types';
 import { getDefaultFee } from '@marketmind/types';
+import { checkEntryLevels } from '@marketmind/risk';
+import { BACKTEST_DEFAULTS } from '../../constants';
 import { generateShortId } from '../../utils/id';
 import {
   calculateVolatilityAdjustment,
   resolveFibonacciTarget,
   validateMinNotional,
   validateMinProfit,
-  validateRiskReward,
 } from '../../utils/trade-validation';
 import { PositionSizer } from './PositionSizer';
 
@@ -268,22 +269,17 @@ export class TradeExecutor {
       ? (this.config.minRiskRewardRatioLong ?? this.config.minRiskRewardRatio)
       : (this.config.minRiskRewardRatioShort ?? this.config.minRiskRewardRatio);
 
-    const result = validateRiskReward({
+    const { rewardToRisk, refusal } = checkEntryLevels({
+      side: direction,
       entryPrice,
-      stopLoss,
-      takeProfit,
-      direction,
-      minRiskRewardRatio: effectiveMinRR,
+      stopLoss: stopLoss || null,
+      takeProfit: takeProfit || null,
+      minRewardToRisk: effectiveMinRR ?? BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO,
     });
+    if (!refusal) return true;
 
-    if (!result.isValid) {
-      if (tradesCount < 3) {
-        console.warn(`[TradeExecutor] ${result.reason}`);
-      }
-      return false;
-    }
-
-    return true;
+    if (tradesCount < 3) console.warn(`[TradeExecutor] Entry refused: ${refusal}, R:R ${rewardToRisk?.toFixed(2) ?? '-'}`);
+    return false;
   }
 
   createTrade(

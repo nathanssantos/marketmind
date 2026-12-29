@@ -5,13 +5,16 @@ import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
 import { feeInQuoteAsset } from '../../commission-in-quote-asset';
 import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
+import { positionMonitorService } from '../../position-monitor';
 import type { ResolvedTradingConfig } from '../../profile-applicator';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
+import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import { takeTurn } from '../../write-op-mutex';
 import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { protectionOrderHandler } from './protection-order-handler';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
+import { areLevelsValidAt } from '../validation/entry-levels';
 
 export interface LiveOrderResult {
   entryOrderId: string | null;
@@ -52,18 +55,33 @@ const readEntryFill = async ({ wallet, symbol, entryOrderId }: {
   }
 };
 
-export const executeLiveOrder = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  effectiveTakeProfit: number | undefined,
-  wallet: Wallet,
-  config: ResolvedTradingConfig,
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string },
-  executionId: string,
-  setupId: string,
-  orderType: 'MARKET',
-  useLimit: boolean,
-): Promise<LiveOrderResult | null> => {
+export interface LiveEntry {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  effectiveTakeProfit: number | undefined;
+  wallet: Wallet;
+  config: ResolvedTradingConfig;
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
+  executionId: string;
+  setupId: string;
+  orderType: 'MARKET';
+  useLimit: boolean;
+  logBuffer: WatcherLogBuffer;
+}
+
+const isStillWorthEntering = async ({ watcher, setup, effectiveTakeProfit, config, logBuffer }: LiveEntry): Promise<boolean> => {
+  try {
+    const entryPrice = await positionMonitorService.getCurrentPrice(watcher.symbol, watcher.marketType);
+    if (entryPrice > 0) return areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice, config, logBuffer });
+  } catch (priceError) {
+    log('✗ Failed to read the current price', { symbol: watcher.symbol, error: serializeError(priceError) });
+  }
+  logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Current price not available' });
+  return false;
+};
+
+export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResult | null> => {
+  const { watcher, setup, effectiveTakeProfit, wallet, config, dynamicSize, executionId, setupId, orderType, useLimit } = entry;
   const turn = takeTurn();
   let entryOrderId: string;
   let actualEntryPrice: number;
@@ -135,6 +153,8 @@ export const executeLiveOrder = async (
     orderType,
     limitPrice: useLimit ? setup.limitEntryPrice : undefined,
   });
+
+  if (!(await isStillWorthEntering(entry))) return null;
 
   try {
     if (!(await isWalletActive(watcher.walletId))) {

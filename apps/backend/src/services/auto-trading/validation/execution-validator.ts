@@ -1,7 +1,7 @@
+import { checkEntryLevels } from '@marketmind/risk';
 import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
 import type { PineStrategy } from '../../pine/types';
 import { and, eq, inArray } from 'drizzle-orm';
-import { BACKTEST_DEFAULTS } from '../../../constants';
 import { db } from '../../../db';
 import type {
   autoTradingConfig} from '../../../db/schema';
@@ -21,6 +21,7 @@ import type { FilterValidator} from './filter-validator';
 import { type FilterValidatorConfig, type FilterValidatorDeps } from './filter-validator';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
+import { minRewardToRiskOf } from './entry-levels';
 import { calculateFibonacciTakeProfit } from './fibonacci-calculator';
 
 export interface ExecutionValidatorDeps extends FilterValidatorDeps {
@@ -79,22 +80,12 @@ export const validateRiskReward = (
   logBuffer: WatcherLogBuffer
 ): { valid: boolean } => {
   if (setup.stopLoss && effectiveTakeProfit) {
-    const entryPrice = setup.entryPrice;
-    const stopLoss = setup.stopLoss;
+    const { entryPrice, stopLoss } = setup;
     const takeProfit = effectiveTakeProfit;
+    const minRequired = minRewardToRiskOf(config, setup.direction);
+    const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({ side: setup.direction, entryPrice, stopLoss, takeProfit, minRewardToRisk: minRequired });
 
-    let risk: number;
-    let reward: number;
-
-    if (setup.direction === 'LONG') {
-      risk = entryPrice - stopLoss;
-      reward = takeProfit - entryPrice;
-    } else {
-      risk = stopLoss - entryPrice;
-      reward = entryPrice - takeProfit;
-    }
-
-    if (risk <= 0) {
+    if (riskRewardRatio === null) {
       logBuffer.addValidationCheck({
         name: 'Risk/Reward',
         passed: false,
@@ -110,17 +101,7 @@ export const validateRiskReward = (
       return { valid: false };
     }
 
-    const riskRewardRatio = reward / risk;
-
-    const minRRLong = config?.minRiskRewardRatioLong
-      ? parseFloat(config.minRiskRewardRatioLong)
-      : BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_LONG;
-    const minRRShort = config?.minRiskRewardRatioShort
-      ? parseFloat(config.minRiskRewardRatioShort)
-      : BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_SHORT;
-    const minRequired = setup.direction === 'LONG' ? minRRLong : minRRShort;
-
-    if (riskRewardRatio < minRequired) {
+    if (refusal) {
       const usingFibonacci = tpCalculationMode === 'fibonacci' && effectiveTakeProfit !== setup.takeProfit;
       const reason = usingFibonacci ? 'Insufficient R:R (Fibonacci TP)' : 'Insufficient R:R ratio';
       logBuffer.addValidationCheck({

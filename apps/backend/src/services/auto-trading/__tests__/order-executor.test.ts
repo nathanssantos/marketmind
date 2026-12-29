@@ -1412,19 +1412,14 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      const rejectionCalls = vi.mocked(logBuffer.addRejection).mock.calls;
-      const hasSlippageRejection = rejectionCalls.some(
-        call => typeof call[0] === 'object' && 'reason' in call[0] &&
-          (call[0].reason === 'R:R too low after slippage' || call[0].reason === 'Invalid SL after slippage'),
-      );
-
-      expect(hasSlippageRejection || logBuffer.completeSetupValidation).toBeTruthy();
+      expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'R:R too low after slippage' }));
+      expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
     });
 
-    it('should reject paper trade when stop loss becomes invalid after slippage (LONG entry above SL)', async () => {
+    it('should reject paper trade when stop loss becomes invalid after slippage (LONG price below SL)', async () => {
       setupDbForPaperTrading();
 
-      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(96);
+      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(95);
 
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ minRiskRewardRatioLong: '1.5' }),
@@ -1445,7 +1440,8 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(typeof logBuffer.addTradeExecution === 'function').toBe(true);
+      expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'Invalid SL after slippage' }));
+      expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
     });
   });
 

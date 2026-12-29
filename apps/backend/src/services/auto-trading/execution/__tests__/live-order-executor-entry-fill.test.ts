@@ -15,6 +15,8 @@ vi.mock('../../../auto-trading', () => ({
   },
 }));
 
+vi.mock('../../../position-monitor', () => ({ positionMonitorService: { getCurrentPrice: async () => 50_000 } }));
+
 vi.mock('../../../../exchange', () => ({ getFuturesClient: () => ({ getOrderEntryFee: mocks.getOrderEntryFee, getPosition: async () => null }) }));
 
 vi.mock('../../../trading/automatic-entry-record', () => ({
@@ -36,23 +38,26 @@ vi.mock('../../../database/walletQueries', () => ({ isWalletActive: async () => 
 
 import { executeLiveOrder } from '../live-order-executor';
 
+const logBuffer = { addRejection: vi.fn(), warn: vi.fn() } as never;
+
 const PLACED = { stopLossOrderId: null, takeProfitOrderId: null, stopLossAlgoId: 'stop-1', takeProfitAlgoId: null, stopLossIsAlgo: true, takeProfitIsAlgo: false, orderListId: null };
 const NOT_PLACED = { ...PLACED, stopLossAlgoId: null, stopLossIsAlgo: false };
 const FILL = { entryFee: 2, avgPrice: 50100, totalQty: 0.1, commissionAsset: 'USDT' };
 
 const enter = (takeProfit?: number) =>
-  executeLiveOrder(
-    { symbol: 'BTCUSDT', marketType: 'FUTURES' } as never,
-    { direction: 'LONG', entryPrice: 50000, stopLoss: 48000 } as never,
-    takeProfit,
-    { id: 'wallet-1' } as never,
-    { leverage: null } as never,
-    { quantity: 0.1, sizePercent: 100 },
-    'exec-1',
-    'setup-1',
-    'MARKET',
-    false,
-  );
+  executeLiveOrder({
+    watcher: { symbol: 'BTCUSDT', marketType: 'FUTURES' } as never,
+    setup: { direction: 'LONG', entryPrice: 50000, stopLoss: 48000 } as never,
+    effectiveTakeProfit: takeProfit,
+    wallet: { id: 'wallet-1' } as never,
+    config: { leverage: null } as never,
+    dynamicSize: { quantity: 0.1, sizePercent: 100 },
+    executionId: 'exec-1',
+    setupId: 'setup-1',
+    orderType: 'MARKET',
+    useLimit: false,
+    logBuffer,
+  });
 
 describe('entry fill of an automatic trade', () => {
   beforeEach(() => {

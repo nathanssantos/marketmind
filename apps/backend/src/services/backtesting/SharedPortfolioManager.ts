@@ -5,6 +5,7 @@ import {
   calculatePositionExposure,
   calculateRiskToStop,
   canOpenNewPosition,
+  checkEntryLevels,
   hasReachedDailyLoss,
   hasReachedMaxPositions,
   isCoolingDown,
@@ -179,43 +180,14 @@ export class SharedPortfolioManager {
     return { passed: true };
   }
 
-  checkRiskReward(setup: TradingSetup): FilterCheckResult {
-    if (!setup.stopLoss || !setup.takeProfit) {
-      if (!setup.stopLoss) {
-        return { passed: false, reason: 'Missing stop loss' };
-      }
-      return { passed: true };
-    }
+  checkRiskReward({ stopLoss, takeProfit, entryPrice, direction }: TradingSetup): FilterCheckResult {
+    if (!stopLoss) return { passed: false, reason: 'Missing stop loss' };
 
-    const entryPrice = setup.entryPrice;
-    const stopLoss = setup.stopLoss;
-    const takeProfit = setup.takeProfit;
-
-    let risk: number;
-    let reward: number;
-
-    if (setup.direction === 'LONG') {
-      risk = entryPrice - stopLoss;
-      reward = takeProfit - entryPrice;
-    } else {
-      risk = stopLoss - entryPrice;
-      reward = entryPrice - takeProfit;
-    }
-
-    if (risk <= 0) {
-      return { passed: false, reason: 'Invalid stop loss - no risk' };
-    }
-
-    const riskRewardRatio = reward / risk;
-
-    if (riskRewardRatio < this.config.minRiskRewardRatio) {
-      return {
-        passed: false,
-        reason: `Insufficient R:R (${riskRewardRatio.toFixed(2)} < ${this.config.minRiskRewardRatio})`,
-      };
-    }
-
-    return { passed: true };
+    const { minRiskRewardRatio: minRewardToRisk } = this.config;
+    const { rewardToRisk, refusal } = checkEntryLevels({ side: direction, entryPrice, stopLoss, takeProfit: takeProfit || null, minRewardToRisk });
+    if (!refusal) return { passed: true };
+    if (refusal === 'STOP_ALREADY_PASSED') return { passed: false, reason: 'Invalid stop loss - no risk' };
+    return { passed: false, reason: `Insufficient R:R (${rewardToRisk?.toFixed(2)} < ${minRewardToRisk})` };
   }
 
   checkWatcherPositionLimit(symbol: string, interval: string): FilterCheckResult {

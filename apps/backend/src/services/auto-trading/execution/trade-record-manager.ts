@@ -1,7 +1,6 @@
 import type { MarketType, TradingSetup } from '@marketmind/types';
 import { getDefaultFee, calculateLiquidationPrice } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
-import { BACKTEST_DEFAULTS } from '../../../constants';
 import { db } from '../../../db';
 import {
   setupDetections,
@@ -23,6 +22,7 @@ import { logger } from '../../logger';
 import { reportUnsavedEntry } from '../../trading/automatic-entry-record';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
+import { areLevelsValidAt } from '../validation/entry-levels';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { LiveOrderResult } from './live-order-executor';
 import type { PaperOrderResult } from './paper-order-executor';
@@ -136,53 +136,7 @@ export const createAndExecuteTrade = async (
     actualQuantity = paperResult.actualQuantity;
   }
 
-  if (!isLiveExecution && setup.stopLoss && effectiveTakeProfit) {
-    let risk: number;
-    let reward: number;
-
-    if (setup.direction === 'LONG') {
-      risk = actualEntryPrice - setup.stopLoss;
-      reward = effectiveTakeProfit - actualEntryPrice;
-    } else {
-      risk = setup.stopLoss - actualEntryPrice;
-      reward = actualEntryPrice - effectiveTakeProfit;
-    }
-
-    if (risk <= 0) {
-      logBuffer.addRejection({
-        setupType: setup.type,
-        direction: setup.direction,
-        reason: 'Invalid SL after slippage',
-        details: { actualEntry: actualEntryPrice.toFixed(4), stopLoss: setup.stopLoss },
-      });
-      logBuffer.warn('✗', 'Invalid SL after slippage', { setup: setup.type, actualEntry: actualEntryPrice.toFixed(4) });
-      return;
-    }
-
-    const finalRiskRewardRatio = reward / risk;
-
-    const minRRLong = config.minRiskRewardRatioLong
-      ? parseFloat(config.minRiskRewardRatioLong)
-      : BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_LONG;
-    const minRRShort = config.minRiskRewardRatioShort
-      ? parseFloat(config.minRiskRewardRatioShort)
-      : BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO_SHORT;
-    const minRequired = setup.direction === 'LONG' ? minRRLong : minRRShort;
-
-    if (finalRiskRewardRatio < minRequired) {
-      logBuffer.addRejection({
-        setupType: setup.type,
-        direction: setup.direction,
-        reason: 'R:R too low after slippage',
-        details: {
-          finalRR: finalRiskRewardRatio.toFixed(2),
-          minRequired,
-        },
-      });
-      logBuffer.warn('✗', 'R:R too low after slippage', { setup: setup.type, finalRR: finalRiskRewardRatio.toFixed(2) });
-      return;
-    }
-  }
+  if (!isLiveExecution && !areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice: actualEntryPrice, config, logBuffer })) return;
 
   try {
     const triggerCandle = setup.triggerCandleData?.find(c => c.offset === 0);

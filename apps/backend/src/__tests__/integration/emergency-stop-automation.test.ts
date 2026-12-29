@@ -273,7 +273,7 @@ describe('auto-trading during an emergency stop', () => {
     const watcher = { walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES' } as ActiveWatcher;
     await stopEverything();
 
-    const entry = await executeLiveOrder(watcher, LONG_SETUP, undefined, wallet, configReadBefore!, { quantity: 0.01, sizePercent: 1 }, 'exec-1', 'setup-1', 'MARKET', false);
+    const entry = await executeLiveOrder({ watcher, setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet, config: configReadBefore!, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', orderType: 'MARKET', useLimit: false, logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES') });
 
     expect(entry).toBeNull();
     expect(exchange.entryRequests()).toBe(0);
