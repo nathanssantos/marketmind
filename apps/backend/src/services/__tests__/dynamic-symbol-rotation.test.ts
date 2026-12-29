@@ -255,6 +255,16 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
   });
 
   describe('executeRotation - capital requirement filter', () => {
+    it('removes a watched coin that was excluded, also on the first rotation after a restart', async () => {
+      mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
+
+      const result = await service.executeRotation('wallet-1', 'user-1', { ...baseConfig, excludedSymbols: ['ETHUSDT'] });
+
+      expect(result.removed).toEqual(['ETHUSDT']);
+      expect(result.kept).toEqual(['BTCUSDT']);
+      expect(result.added).not.toContain('ETHUSDT');
+    });
+
     it('should filter by capital requirements when configured', async () => {
       mockSelectQuery([]);
 

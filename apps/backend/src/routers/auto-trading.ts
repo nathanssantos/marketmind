@@ -1,6 +1,6 @@
 import { FIBONACCI_PYRAMID_LEVELS, FIBONACCI_TARGET_LEVELS } from '@marketmind/fibonacci';
 import { calculateCapitalLimits } from '@marketmind/risk';
-import type { EmergencyStopProblem, ExchangeId, MarketType, TimeInterval } from '@marketmind/types';
+import type { EmergencyStopProblem, ExchangeId, TimeInterval } from '@marketmind/types';
 import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
@@ -25,6 +25,7 @@ import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
+import { loadRotationSettings } from '../services/auto-trading/rotation/rotation-settings';
 import { getTopSymbolsByVolume } from '../services/binance-exchange-info';
 import { createBinanceFuturesClient, isPaperWallet } from '../services/binance-futures-client';
 import { getBinanceFuturesDataService } from '../services/binance-futures-data';
@@ -32,6 +33,7 @@ import { getAltcoinSeasonIndexService } from '../services/altcoin-season-index';
 import { getBTCDominanceDataService } from '../services/btc-dominance-data';
 import { getFearGreedDataService } from '../services/fear-greed-data';
 import { getOnChainDataService } from '../services/on-chain-data';
+import { tradingProfileQueries } from '../services/database/tradingProfileQueries';
 import { assertWalletIsActive, walletQueries } from '../services/database/walletQueries';
 import { getCurrentIndicatorValues } from '../services/dynamic-pyramid-evaluator';
 import { getDynamicSymbolRotationService } from '../services/dynamic-symbol-rotation';
@@ -42,6 +44,7 @@ import { getMinNotionalFilterService } from '../services/min-notional-filter';
 import { getOpportunityScoringService } from '../services/opportunity-scoring';
 import { getOrderBookAnalyzerService } from '../services/order-book-analyzer';
 import { getIndicatorHistoryService } from '../services/indicator-history';
+import { applyProfileOverrides } from '../services/profile-applicator';
 import { riskManagerService } from '../services/risk-manager';
 import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
 import { stopLiveFuturesAccount } from '../services/trading/emergency-stop';
@@ -929,17 +932,8 @@ export const autoTradingRouter = router({
       }
       assertNotLiveSpot(wallet, input.marketType);
 
-      const [config] = await ctx.db
-        .select({
-          useDynamicSymbolSelection: autoTradingConfig.useDynamicSymbolSelection,
-          dynamicSymbolExcluded: autoTradingConfig.dynamicSymbolExcluded,
-          dynamicSymbolRotationInterval: autoTradingConfig.dynamicSymbolRotationInterval,
-          enableAutoRotation: autoTradingConfig.enableAutoRotation,
-          leverage: autoTradingConfig.leverage,
-          positionSizePercent: autoTradingConfig.positionSizePercent,
-          useBtcCorrelationFilter: autoTradingConfig.useBtcCorrelationFilter,
-          directionMode: autoTradingConfig.directionMode,
-        })
+      const [walletConfig] = await ctx.db
+        .select()
         .from(autoTradingConfig)
         .where(
           and(
@@ -948,6 +942,8 @@ export const autoTradingRouter = router({
           )
         )
         .limit(1);
+      const profile = input.profileId ? await tradingProfileQueries.findByIdAndUser(input.profileId, ctx.user.id) : null;
+      const config = walletConfig ? applyProfileOverrides(walletConfig, profile) : undefined;
 
       const useDynamicSelection = config?.useDynamicSymbolSelection ?? false;
       const maxWatcherLimit = AUTO_TRADING_CONFIG.TARGET_COUNT.MAX;
@@ -1158,20 +1154,13 @@ export const autoTradingRouter = router({
         await autoTradingScheduler.startDynamicRotation(
           input.walletId,
           ctx.user.id,
-          {
-            useDynamicSymbolSelection: true,
-            targetWatcherCount: capitalLimitedTarget,
-            dynamicSymbolExcluded: config?.dynamicSymbolExcluded ?? null,
-            marketType: input.marketType,
+          await loadRotationSettings({
+            walletId: input.walletId,
             interval: input.interval,
+            marketType: input.marketType,
+            targetWatcherCount: capitalLimitedTarget,
             profileId: input.profileId,
-            enableAutoRotation: config?.enableAutoRotation ?? true,
-            leverage: config?.leverage ?? 1,
-            positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
-            walletBalance: parseFloat(wallet.currentBalance ?? '0'),
-            useBtcCorrelationFilter: config?.useBtcCorrelationFilter ?? true,
-            directionMode: config?.directionMode,
-          }
+          })
         );
       }
 
@@ -1459,18 +1448,13 @@ export const autoTradingRouter = router({
       const result = await autoTradingScheduler.triggerManualRotation(
         input.walletId,
         ctx.user.id,
-        {
-          targetWatcherCount: targetCount,
-          dynamicSymbolExcluded: config.dynamicSymbolExcluded,
-          marketType: (wallet.marketType as MarketType) || 'FUTURES',
+        await loadRotationSettings({
+          walletId: input.walletId,
           interval: rotationConfig.interval,
+          marketType: rotationConfig.marketType,
+          targetWatcherCount: targetCount,
           profileId: autoTradingScheduler.getRotationProfileId(input.walletId),
-          leverage: config.leverage ?? 1,
-          positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
-          walletBalance: parseFloat(wallet.currentBalance ?? '0'),
-          useBtcCorrelationFilter: config.useBtcCorrelationFilter ?? true,
-          directionMode: config.directionMode,
-        }
+        })
       );
 
       log('✓ Symbol rotation completed', {

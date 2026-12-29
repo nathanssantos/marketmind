@@ -326,6 +326,11 @@ export class DynamicSymbolRotationService {
         const currentRank = currentRankings.get(symbol);
         const previousRank = walletPreviousRankings.get(symbol);
 
+        if (config.excludedSymbols.includes(symbol)) {
+          toRemove.push(symbol);
+          continue;
+        }
+
         if (!currentRank || currentRank > config.limit) {
           if (previousRank && currentRank) {
             const rankDrop = currentRank - previousRank;

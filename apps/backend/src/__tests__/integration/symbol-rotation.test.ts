@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activeWatchers, autoTradingConfig, type Wallet } from '../../db/schema';
+import { activeWatchers, autoTradingConfig, tradingProfiles, type Wallet } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { loadRotationSettings } from '../../services/auto-trading/rotation/rotation-settings';
 import { getDynamicSymbolRotationService, type RotationResult } from '../../services/dynamic-symbol-rotation';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -37,7 +38,7 @@ const setUp = async (config: Partial<typeof autoTradingConfig.$inferInsert> = {}
 
 const startRotation = (wallet: Wallet, profileId: string) =>
   autoTradingScheduler.startDynamicRotation(wallet.id, wallet.userId, {
-    useDynamicSymbolSelection: true, targetWatcherCount: 2, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: INTERVAL, profileId,
+    useDynamicSymbolSelection: true, enableAutoRotation: true, dynamicSymbolRotationInterval: '1h', targetWatcherCount: 2, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: INTERVAL, profileId,
   });
 
 const watchersOf = async (wallet: Wallet) => {
@@ -79,5 +80,25 @@ describe('symbol rotation', () => {
       { symbol: FIRST_SYMBOL, profileId: profile.id },
       { symbol: SECOND_SYMBOL, profileId: profile.id },
     ]);
+  });
+
+  it('reads the stored settings of the wallet with the profile on top', async () => {
+    const { wallet, profile } = await setUp({
+      dynamicSymbolRotationInterval: '1d', dynamicSymbolExcluded: '["DOGEUSDT"]', enableAutoRotation: false, directionMode: 'long_only', useBtcCorrelationFilter: true, leverage: 3,
+    });
+    await getTestDatabase().update(tradingProfiles).set({ directionMode: 'short_only' }).where(eq(tradingProfiles.id, profile.id));
+    const target = { interval: INTERVAL, marketType: 'FUTURES' as const, targetWatcherCount: 2, profileId: profile.id };
+
+    await expect(loadRotationSettings({ walletId: wallet.id, ...target })).resolves.toEqual({
+      ...target,
+      useDynamicSymbolSelection: true,
+      enableAutoRotation: false,
+      dynamicSymbolRotationInterval: '1d',
+      dynamicSymbolExcluded: '["DOGEUSDT"]',
+      leverage: 3,
+      walletBalance: parseFloat(wallet.currentBalance ?? '0'),
+      useBtcCorrelationFilter: true,
+      directionMode: 'short_only',
+    });
   });
 });

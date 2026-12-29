@@ -27,8 +27,9 @@ export interface WalletRotationState {
   config: RotationConfig;
   userId: string;
   profileId?: string;
-  lastCandleCloseTime: number;
-  lastRotationCandleClose: number;
+  rotationInterval: string;
+  lastCheckedHour: number;
+  lastRotationAt: number;
 }
 
 export interface RotationPendingWatcher {
