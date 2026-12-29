@@ -1925,6 +1925,7 @@
     }
   },
   "watcherManager": {
+    "saveFailed": "Failed to save auto-trading settings",
     "positionSize": {
       "title": "Exposure & Position Size",
       "description": "Configure global exposure limit and per-position sizing",

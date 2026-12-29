@@ -2006,6 +2006,7 @@
     }
   },
   "watcherManager": {
+    "saveFailed": "Falha ao salvar as configurações de auto-trade",
     "positionSize": {
       "title": "Exposição & Tamanho da Posição",
       "description": "Configure o limite global de exposição e o dimensionamento por posição",
