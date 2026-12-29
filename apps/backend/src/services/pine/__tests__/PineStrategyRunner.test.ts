@@ -241,12 +241,12 @@ plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
   });
 
   describe('builtin strategy integration', () => {
-    it('golden-cross-sma.pine should produce valid signals on sinusoidal data', async () => {
+    it('ema-crossover.pine should produce valid signals on sinusoidal data', async () => {
       const strategy = await loader.loadFile(
-        join(STRATEGIES_DIR, 'golden-cross-sma.pine')
+        join(STRATEGIES_DIR, 'ema-crossover.pine')
       );
-      expect(strategy.metadata.id).toBe('golden-cross-sma');
-      expect(strategy.metadata.name).toBe('Golden Cross SMA 50/200');
+      expect(strategy.metadata.id).toBe('ema-crossover');
+      expect(strategy.metadata.name).toBe('EMA Crossover');
 
       const klines = makeSinusoidalKlines(300);
       const results = await runner.detectSignals(strategy, klines);
@@ -255,7 +255,7 @@ plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
       expect(signals.length).toBeGreaterThan(0);
 
       for (const r of signals) {
-        expect(r.setup!.type).toBe('golden-cross-sma');
+        expect(r.setup!.type).toBe('ema-crossover');
         expect(['LONG', 'SHORT']).toContain(r.setup!.direction);
         expect(r.setup!.entryPrice).toBeGreaterThan(0);
         expect(r.setup!.stopLoss).toBeGreaterThan(0);
@@ -282,18 +282,18 @@ plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
       }
     });
 
-    it('nr7-breakout.pine should detect NR7 pattern', async () => {
+    it('atr-volatility-breakout.pine should detect the bar that moves more than the ATR band', async () => {
       const strategy = await loader.loadFile(
-        join(STRATEGIES_DIR, 'nr7-breakout.pine')
+        join(STRATEGIES_DIR, 'atr-volatility-breakout.pine')
       );
-      expect(strategy.metadata.id).toBe('nr7-breakout');
+      expect(strategy.metadata.id).toBe('atr-volatility-breakout');
 
-      const klines: Kline[] = [];
-      for (let i = 0; i < 100; i++) {
-        const base = 50000 + i * 100;
-        const range = i === 50 ? 10 : 400;
-        klines.push(makeKline(i, base, range, 1500));
-      }
+      const breakoutIndex = 50;
+      const klines = makeTrendingKlines(100).map((kline, index) =>
+        index === breakoutIndex
+          ? { ...kline, high: String(Number(kline.open) + 2100), close: String(Number(kline.open) + 2000) }
+          : kline
+      );
 
       const results = await runner.detectSignals(strategy, klines, {
         minConfidence: 0,
@@ -301,11 +301,8 @@ plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
       });
 
       const signals = results.filter((r) => r.setup !== null);
-      expect(signals.length).toBeGreaterThanOrEqual(1);
-
-      const nr7Signal = signals.find((r) => r.triggerKlineIndex === 50);
-      expect(nr7Signal).toBeDefined();
-      expect(nr7Signal!.setup!.direction).toBe('LONG');
+      expect(signals.map((r) => r.triggerKlineIndex)).toEqual([breakoutIndex]);
+      expect(signals[0]!.setup!.direction).toBe('LONG');
     });
   });
 

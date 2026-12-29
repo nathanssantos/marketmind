@@ -66,11 +66,6 @@ Run any of them with:
 pnpm --filter @marketmind/backend exec tsx scripts/backtest/<script>.ts
 ```
 
-Multi-TF smoke:
-```bash
-MULTI_TF=true pnpm --filter @marketmind/backend exec tsx scripts/backtest/validate-pipeline.ts
-```
-
 ## Writing a multi-timeframe Pine strategy
 
 Pine's `request.security(tickerid, 'TF', expression)` reads HTF data. Our runtime resolves it via `PineMarketProvider` against pre-loaded klines.

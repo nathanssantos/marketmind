@@ -71,7 +71,7 @@ Full-pipeline parameter optimization for trading strategies.
 | Script | Description |
 |--------|-------------|
 | `run-optimization.ts` | Production-parity 3-stage optimization (sensitivity sweep, cross-product, trailing stop) |
-| `rank-strategies.ts` | Rank all 105 strategies on BTC/ETH/SOL |
+| `rank-strategies.ts` | Rank every built-in strategy on BTC/ETH/SOL |
 | `rank-strategies-with-filters.ts` | Test each strategy against 6 filter presets |
 
 ```bash

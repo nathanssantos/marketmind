@@ -203,10 +203,10 @@ apps/backend/
 ├── strategies/
 │   ├── README.md              # Usage documentation
 │   ├── ARCHITECTURE.md        # This file
-│   └── builtin/               # 106 PineScript v5 strategies
+│   └── builtin/               # 19 PineScript v5 strategies
 │       ├── ema-crossover.pine
-│       ├── macd-divergence.pine
-│       ├── rsi-oversold-bounce.pine
+│       ├── hull-ma-trend.pine
+│       ├── breakout-retest.pine
 │       └── ...
 │
 ├── src/services/

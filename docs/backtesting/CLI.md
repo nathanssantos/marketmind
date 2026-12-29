@@ -45,7 +45,7 @@ Test a strategy with specific parameters:
 
 ```bash
 npm run backtest:validate -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 1h \
   --start 2024-01-01 \
@@ -69,7 +69,7 @@ Find the best parameters via grid search:
 
 ```bash
 npm run backtest:optimize -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-01-01 \
@@ -95,8 +95,8 @@ Compare multiple backtests side by side:
 
 ```bash
 npm run backtest:compare -- \
-  results/validations/setup91_BTCUSDT_*.json \
-  results/validations/setup91_ETHUSDT_*.json
+  results/validations/ema-crossover_BTCUSDT_*.json \
+  results/validations/ema-crossover_ETHUSDT_*.json
 ```
 
 **Output:**
@@ -110,7 +110,7 @@ Validate strategy robustness while avoiding overfitting:
 
 ```bash
 npm run backtest:walkforward -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-01-01 \
@@ -142,7 +142,7 @@ Export results for analysis in Excel/Sheets:
 
 ```bash
 npm run backtest:export -- \
-  results/validations/setup91_BTCUSDT_*.json \
+  results/validations/ema-crossover_BTCUSDT_*.json \
   --output my-analysis.csv \
   --verbose
 ```
@@ -162,7 +162,7 @@ Quick validation with 1 month of data:
 
 ```bash
 npm run backtest:validate -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 1h \
   --start 2024-11-01 \
@@ -179,7 +179,7 @@ Grid search with the entire year's data:
 
 ```bash
 npm run backtest:optimize -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 1h \
   --start 2024-01-01 \
@@ -203,24 +203,24 @@ Test the same strategy on multiple pairs:
 ```bash
 # BTC
 npm run backtest:validate -- \
-  --strategy setup91 --symbol BTCUSDT --interval 4h \
+  --strategy ema-crossover --symbol BTCUSDT --interval 4h \
   --start 2024-01-01 --end 2024-12-01 \
   --capital 1000 --stop-loss 2 --take-profit 6
 
 # ETH
 npm run backtest:validate -- \
-  --strategy setup91 --symbol ETHUSDT --interval 4h \
+  --strategy ema-crossover --symbol ETHUSDT --interval 4h \
   --start 2024-01-01 --end 2024-12-01 \
   --capital 1000 --stop-loss 2 --take-profit 6
 
 # SOL
 npm run backtest:validate -- \
-  --strategy setup91 --symbol SOLUSDT --interval 4h \
+  --strategy ema-crossover --symbol SOLUSDT --interval 4h \
   --start 2024-01-01 --end 2024-12-01 \
   --capital 1000 --stop-loss 2 --take-profit 6
 
 # Compare results
-npm run backtest:compare -- results/validations/setup91_*USDT_4h_*.json
+npm run backtest:compare -- results/validations/ema-crossover_*USDT_4h_*.json
 ```
 
 ### Example 4: Timeframe Comparison
@@ -229,16 +229,16 @@ Compare the same strategy across different timeframes:
 
 ```bash
 # 1 hour
-npm run backtest:validate -- --strategy setup91 --symbol BTCUSDT --interval 1h --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
+npm run backtest:validate -- --strategy ema-crossover --symbol BTCUSDT --interval 1h --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
 
 # 4 hours
-npm run backtest:validate -- --strategy setup91 --symbol BTCUSDT --interval 4h --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
+npm run backtest:validate -- --strategy ema-crossover --symbol BTCUSDT --interval 4h --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
 
 # 1 day
-npm run backtest:validate -- --strategy setup91 --symbol BTCUSDT --interval 1d --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
+npm run backtest:validate -- --strategy ema-crossover --symbol BTCUSDT --interval 1d --start 2024-01-01 --end 2024-12-01 --capital 1000 --stop-loss 2 --take-profit 6
 
 # Compare
-npm run backtest:compare -- results/validations/setup91_BTCUSDT_*.json
+npm run backtest:compare -- results/validations/ema-crossover_BTCUSDT_*.json
 ```
 
 ### Example 5: Full Walk-Forward Analysis
@@ -248,7 +248,7 @@ Professional robustness validation avoiding overfitting:
 ```bash
 # Step 1: Run walk-forward analysis
 npm run backtest:walkforward -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-01-01 \
@@ -296,7 +296,7 @@ Statistical analysis via Monte Carlo simulation:
 
 ```bash
 npm run backtest:montecarlo -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-01-01 \
@@ -340,7 +340,7 @@ Detect over-optimization by analyzing parameter sensitivity:
 
 ```bash
 npm run backtest:sensitivity -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-01-01 \
@@ -387,16 +387,29 @@ npm run backtest:sensitivity -- \
 
 ## 🎯 Available Strategies
 
-| Strategy | CLI Name | Type | Ideal Timeframe |
-|----------|----------|------|-----------------|
-| Setup 9.1 | `setup91` | Trend Pullback (LONG) | 1h, 4h |
-| Setup 9.2 | `setup92` | Pullback/Retest (LONG) | 4h, 1d |
-| Setup 9.3 | `setup93` | Breakout + Continuation | 1h, 4h |
-| Setup 9.4 | `setup94` | Support/Resistance Bounce | 4h, 1d |
-| Pattern 1-2-3 | `pattern123` | Classical Swing Pattern | 4h, 1d |
-| Bull Trap | `bullTrap` | Reversal SHORT | 1h, 4h |
-| Bear Trap | `bearTrap` | Reversal LONG | 1h, 4h |
-| Breakout Retest | `breakoutRetest` | Momentum + Retest | 1h, 4h |
+The built-in strategies trade live only on `1d`. The CLI accepts any timeframe.
+
+| Strategy | CLI Name | Type |
+|----------|----------|------|
+| 7-Day Momentum Crypto | `7day-momentum-crypto` | Trend following |
+| ATR Volatility Breakout | `atr-volatility-breakout` | Trend following |
+| Breakout Retest | `breakout-retest` | Trend following |
+| Connors RSI 2 Original | `connors-rsi2-original` | Mean reversion |
+| DEMA Crossover Crypto | `dema-crossover-crypto` | Trend following |
+| Donchian ADX Low Volatility Breakout | `donchian-adx-breakout-crypto` | Trend following |
+| Elder Ray Crypto | `elder-ray-crypto` | Any |
+| EMA Crossover | `ema-crossover` | Trend following |
+| Hull MA Trend | `hull-ma-trend` | Trend following |
+| Keltner Breakout Optimized | `keltner-breakout-optimized` | Trend following |
+| Larry Williams 9.3 (Double Pullback) | `larry-williams-9-3` | Trend following |
+| 25-Day Price Momentum | `momentum-25day-crypto` | Trend following |
+| Momentum Breakout 2025 | `momentum-breakout-2025` | Trend following |
+| Momentum Rotation | `momentum-rotation` | Any |
+| Order Block + FVG | `order-block-fvg` | Any |
+| Qullamaggie Breakout | `qullamaggie-breakout` | Trend following |
+| RSI Momentum Breakout 70 | `rsi-momentum-breakout-70` | Trend following |
+| TEMA Momentum | `tema-momentum` | Trend following |
+| Vortex Indicator | `vortex-indicator` | Trend following |
 
 ---
 
@@ -406,7 +419,7 @@ npm run backtest:sensitivity -- \
 
 | Parameter | Required | Default | Description |
 |-----------|----------|---------|-------------|
-| `--strategy` | ✅ | - | Strategy name (e.g. setup91) |
+| `--strategy` | ✅ | - | Strategy name (e.g. ema-crossover) |
 | `--symbol` | ✅ | - | Trading pair (e.g. BTCUSDT, ETHUSDT) |
 | `--interval` | ✅ | - | Timeframe (1m, 5m, 15m, 1h, 4h, 1d, etc.) |
 | `--start` | ✅ | - | Start date (YYYY-MM-DD) |
@@ -566,18 +579,18 @@ Results are automatically saved to:
 ```
 results/
 ├── validations/              # validate results
-│   ├── setup91_BTCUSDT_1h_2024-12-07T00-22-57.json
-│   └── setup91_ETHUSDT_1h_2024-12-07T00-23-06.json
+│   ├── ema-crossover_BTCUSDT_1h_2024-12-07T00-22-57.json
+│   └── ema-crossover_ETHUSDT_1h_2024-12-07T00-23-06.json
 ├── optimizations/            # optimize results
-│   └── setup91_BTCUSDT_4h_2024-12-07T01-15-30.json
+│   └── ema-crossover_BTCUSDT_4h_2024-12-07T01-15-30.json
 ├── walkforward/              # walk-forward analysis results
-│   └── setup91_BTCUSDT_4h_wf_2024-12-07T02-30-15.json
+│   └── ema-crossover_BTCUSDT_4h_wf_2024-12-07T02-30-15.json
 ├── montecarlo/               # Monte Carlo simulation results
-│   └── setup91_BTCUSDT_4h_mc_2024-12-07T03-45-22.json
+│   └── ema-crossover_BTCUSDT_4h_mc_2024-12-07T03-45-22.json
 ├── sensitivity/              # sensitivity analysis results
-│   └── setup91_BTCUSDT_4h_sensitivity_2024-12-07T04-20-33.json
+│   └── ema-crossover_BTCUSDT_4h_sensitivity_2024-12-07T04-20-33.json
 └── comparisons/              # exported CSVs
-    └── setup91_BTCUSDT_1h_2024-12-07T00-22-57.csv
+    └── ema-crossover_BTCUSDT_1h_2024-12-07T00-22-57.csv
 ```
 
 ---
@@ -628,12 +641,12 @@ results/
 ```bash
 # 1. Quick test (1 month)
 npm run backtest:validate -- \
-  --strategy setup91 --symbol BTCUSDT --interval 1h \
+  --strategy ema-crossover --symbol BTCUSDT --interval 1h \
   --start 2024-11-01 --end 2024-12-01
 
 # 2. If results are promising, optimize (coarse grid)
 npm run backtest:optimize -- \
-  --strategy setup91 --symbol BTCUSDT --interval 1h \
+  --strategy ema-crossover --symbol BTCUSDT --interval 1h \
   --start 2024-01-01 --end 2024-12-01 \
   --param stopLossPercent=1,2,3 \
   --param takeProfitPercent=4,6,8 \
@@ -641,7 +654,7 @@ npm run backtest:optimize -- \
 
 # 3. Refine the best region
 npm run backtest:optimize -- \
-  --strategy setup91 --symbol BTCUSDT --interval 1h \
+  --strategy ema-crossover --symbol BTCUSDT --interval 1h \
   --start 2024-01-01 --end 2024-12-01 \
   --param stopLossPercent=1.5,1.75,2,2.25,2.5 \
   --param takeProfitPercent=5.5,6,6.5 \
@@ -649,7 +662,7 @@ npm run backtest:optimize -- \
 
 # 4. Validate on other symbols
 npm run backtest:validate -- \
-  --strategy setup91 --symbol ETHUSDT --interval 1h \
+  --strategy ema-crossover --symbol ETHUSDT --interval 1h \
   --start 2024-01-01 --end 2024-12-01 \
   --stop-loss 2 --take-profit 6
 ```

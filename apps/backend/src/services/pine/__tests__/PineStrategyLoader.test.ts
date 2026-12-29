@@ -170,25 +170,25 @@ plot(0, 'signal')
       expect(pineStrategies.length).toBeGreaterThanOrEqual(3);
 
       const ids = pineStrategies.map((s) => s.metadata.id);
-      expect(ids).toContain('golden-cross-sma');
-      expect(ids).toContain('nr7-breakout');
+      expect(ids).toContain('ema-crossover');
+      expect(ids).toContain('breakout-retest');
       expect(ids).toContain('hull-ma-trend');
     });
 
-    it('should extract correct metadata from golden-cross-sma.pine', async () => {
+    it('should extract correct metadata from ema-crossover.pine', async () => {
       const loader = new PineStrategyLoader([STRATEGIES_DIR]);
       const strategy = await loader.loadFile(
-        join(STRATEGIES_DIR, 'golden-cross-sma.pine')
+        join(STRATEGIES_DIR, 'ema-crossover.pine')
       );
 
-      expect(strategy.metadata.id).toBe('golden-cross-sma');
-      expect(strategy.metadata.name).toBe('Golden Cross SMA 50/200');
+      expect(strategy.metadata.id).toBe('ema-crossover');
+      expect(strategy.metadata.name).toBe('EMA Crossover');
       expect(strategy.metadata.author).toBe('MarketMind');
       expect(strategy.metadata.tags).toContain('trend-following');
-      expect(strategy.metadata.tags).toContain('golden-cross');
-      expect(strategy.metadata.parameters['fastPeriod']!.default).toBe(50);
-      expect(strategy.metadata.parameters['slowPeriod']!.default).toBe(200);
-      expect(strategy.metadata.parameters['atrMultiplier']!.default).toBe(3.0);
+      expect(strategy.metadata.tags).toContain('crossover');
+      expect(strategy.metadata.parameters['fastPeriod']!.default).toBe(9);
+      expect(strategy.metadata.parameters['slowPeriod']!.default).toBe(21);
+      expect(strategy.metadata.parameters['atrMultiplier']!.default).toBe(1.5);
     });
   });
 

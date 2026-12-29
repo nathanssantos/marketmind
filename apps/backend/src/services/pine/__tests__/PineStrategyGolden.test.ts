@@ -2,10 +2,13 @@ import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Kline, PositionSide } from '@marketmind/types';
+import { DEFAULT_ENABLED_SETUP_IDS } from '@marketmind/types';
+import { DEFAULT_ENABLED_SETUPS } from '../../../constants';
 import { PineStrategyLoader } from '../PineStrategyLoader';
 import { PineStrategyRunner } from '../PineStrategyRunner';
 
 const STRATEGIES_DIR = join(__dirname, '../../../../strategies/builtin');
+const BUILTIN_STRATEGY_COUNT = 19;
 const FIXTURE_KLINE_COUNT = 300;
 const STRATEGY_TIMEOUT_MS = 30_000;
 
@@ -124,8 +127,13 @@ describe('Pine strategy golden snapshots', () => {
   const runner = new PineStrategyRunner();
   const klines = buildFixtureKlines();
 
-  it('discovers at least 100 builtin strategies', () => {
-    expect(strategyFiles.length).toBeGreaterThanOrEqual(100);
+  it('discovers every builtin strategy', () => {
+    expect(strategyFiles).toHaveLength(BUILTIN_STRATEGY_COUNT);
+  });
+
+  it('ships every strategy that is enabled by default', () => {
+    expect(strategyFiles).toEqual(expect.arrayContaining(DEFAULT_ENABLED_SETUPS.map((id) => `${id}.pine`)));
+    expect([...DEFAULT_ENABLED_SETUP_IDS]).toEqual([...DEFAULT_ENABLED_SETUPS]);
   });
 
   describe.each(strategyFiles)('%s', (filename) => {

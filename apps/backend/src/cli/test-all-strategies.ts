@@ -88,7 +88,7 @@ const testStrategy = async (strategyName: string): Promise<StrategyResult | null
 
 async function main() {
   console.log('═'.repeat(80));
-  console.log('> TEST ALL 106 STRATEGIES');
+  console.log('> TEST ALL STRATEGIES');
   console.log('═'.repeat(80));
   console.log('');
   console.log('> CONFIGURATION:');
