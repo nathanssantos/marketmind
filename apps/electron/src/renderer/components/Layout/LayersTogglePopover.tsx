@@ -4,7 +4,7 @@ import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLa
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuLayers, LuPencil, LuActivity, LuChartLine, LuFlame, LuFlag } from 'react-icons/lu';
+import { LuLayers, LuPencil, LuActivity, LuChartLine, LuFlame, LuFlag, LuTarget } from 'react-icons/lu';
 
 interface LayerRow {
   key: keyof ChartLayerFlags;
@@ -16,6 +16,7 @@ const LAYER_ROWS: LayerRow[] = [
   { key: 'drawings', icon: <LuPencil />, labelKey: 'chart.layers.drawings' },
   { key: 'indicators', icon: <LuActivity />, labelKey: 'chart.layers.indicators' },
   { key: 'candlePatterns', icon: <LuFlag />, labelKey: 'chart.layers.candlePatterns' },
+  { key: 'setupMarkers', icon: <LuTarget />, labelKey: 'chart.layers.setupMarkers' },
   { key: 'orderLines', icon: <LuChartLine />, labelKey: 'chart.layers.orderLines' },
   { key: 'heatmap', icon: <LuFlame />, labelKey: 'chart.layers.heatmap' },
 ];

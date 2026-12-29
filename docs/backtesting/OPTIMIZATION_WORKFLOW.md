@@ -84,23 +84,21 @@ npm run backtest:walkforward -- \
 
 ## Optimized Parameters by Strategy Type
 
-### Smart Money (Order Blocks, Liquidity Sweeps)
+### Smart Money (Order Blocks, Fair Value Gaps)
 - `lookbackPeriod`: 30-60 candles
 - `orderBlockVolumeMultiplier`: 1.2-1.8x
 - `targetMultiplier`: 1.5-3.0 (focus on increasing R:R)
 
-### Momentum/Trend (Larry Williams, Divergences)
+### Momentum/Trend (Larry Williams, Moving Averages)
 - `lookbackDays`: 3-7 days
 - `rsiPeriod`: 10-16
-- `divergenceLookback`: 10-20
 - `targetMultiplier`: 2.0-3.5 (increase targets)
 
-### Mean Reversion (Connors RSI2, BB-RSI)
+### Mean Reversion (Connors RSI2)
 **MAIN FOCUS:** Increase targets and reduce stops to improve R:R
 - `rsiOversoldLevel`: 5-15
 - `targetPercent`: 0.5-2.0% (INCREASE - was too low)
 - `stopLossPercent`: 1.5-2.5% (REDUCE - was too wide)
-- `bbStdDev`: 1.5-2.5
 
 ## Success Metrics
 
@@ -176,7 +174,7 @@ After successful optimization:
 
 1. **Commit the changes**
    ```bash
-   git add strategies/builtin/*.json
+   git add strategies/builtin/*.pine
    git commit -m "feat: optimize strategy parameters (PF 1.13-1.36 → 1.5-2.0)"
    ```
 

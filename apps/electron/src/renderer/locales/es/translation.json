@@ -876,12 +876,45 @@
       "drawings": "Dibujos",
       "indicators": "Indicadores",
       "orderLines": "Líneas de orden",
-      "setupMarkers": "Marcadores de setup",
+      "setupMarkers": "Estrategias",
       "heatmap": "Heatmap / liquidaciones",
       "candlePatterns": "Patrones de vela",
       "showAll": "Mostrar todo",
       "hideAll": "Ocultar todo",
       "noFocusedChart": "Selecciona un panel de gráfico para alternar capas."
+    },
+    "strategies": {
+      "title": "Estrategias",
+      "configure": "Elegir las estrategias que se muestran en el gráfico",
+      "empty": "No hay estrategias disponibles.",
+      "timeframes": {
+        "4h": "Se muestran en el gráfico de 4h",
+        "1d": "Se muestran en el gráfico diario"
+      },
+      "names": {
+        "strong-candle-breakout": "Vela fuerte + ruptura",
+        "three-candle-momentum": "Tres velas seguidas"
+      },
+      "arming": {
+        "LONG": "La compra se arma por encima de {{price}} · {{strategy}}",
+        "SHORT": "La venta se arma por debajo de {{price}} · {{strategy}}"
+      },
+      "signal": {
+        "long": "Compra",
+        "short": "Venta",
+        "entry": "Entrada",
+        "stop": "Stop",
+        "target": "Objetivo",
+        "exit": {
+          "stop": "Salida en el stop",
+          "target": "Salida en el objetivo",
+          "time": "Salida por tiempo",
+          "signal": "Salida por señal"
+        },
+        "result": "Resultado",
+        "open": "Abierta",
+        "resultNote": "R es el importe arriesgado en la operación. No incluye comisiones ni funding."
+      }
     },
     "patterns": {
       "title": "Patrones",
@@ -1528,8 +1561,8 @@
         "manual": "Manual"
       },
       "setupDetected": {
-        "title": "New setup detected",
-        "body": "{{symbol}} {{setupType}}{{direction}}"
+        "title": "Señal detectada",
+        "body": "{{symbol}}: {{setupType}}{{direction}}"
       }
     },
     "order": {
@@ -1892,22 +1925,11 @@
       "description": "Descripción opcional para este perfil"
     },
     "setups": {
-      "larry-williams-9-1": "Larry Williams 9.1",
-      "larry-williams-9-2": "Larry Williams 9.2",
       "larry-williams-9-3": "Larry Williams 9.3",
-      "larry-williams-9-4": "Larry Williams 9.4",
       "qullamaggie-breakout": "Qullamaggie Breakout",
-      "qullamaggie-htf": "Qullamaggie HTF",
-      "qullamaggie-ep": "Qullamaggie EP",
       "keltner-breakout-optimized": "Keltner Breakout",
-      "bollinger-breakout-crypto": "Bollinger Breakout",
-      "williams-momentum": "Williams Momentum",
       "tema-momentum": "TEMA Momentum",
-      "elder-ray-crypto": "Elder Ray",
-      "ppo-momentum": "PPO Momentum",
-      "parabolic-sar-crypto": "Parabolic SAR",
-      "supertrend-follow": "Supertrend",
-      "stochastic-double-touch": "Estocástico Doble Toque"
+      "elder-ray-crypto": "Elder Ray"
     },
     "watchers": {
       "title": "Watchers Activos",

@@ -6,6 +6,7 @@
 // @tags qullamaggie,breakout,momentum,swing-trading
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param ema10Period Fast EMA period (Qullamaggie uses 10)
 // @param ema20Period Slow EMA period (Qullamaggie uses 20)
 // @param ema50Period Trend EMA period for additional confirmation

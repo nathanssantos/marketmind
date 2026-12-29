@@ -478,6 +478,10 @@ export class WebSocketService {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.streamReconnected, payload);
   }
 
+  public hasUserConnected(userId: string): boolean {
+    return this.io.sockets.adapter.rooms.has(ROOMS.user(userId));
+  }
+
   public emitSetupDetected(userId: string, data: SetupDetectedPayload): void {
     this.io.to(ROOMS.user(userId)).emit(SERVER_TO_CLIENT_EVENTS.setupDetected, data);
   }

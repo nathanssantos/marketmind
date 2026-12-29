@@ -30,6 +30,7 @@ The server treats the leading `// @key value` lines of each Pine file as header 
 @tags            — comma-separated
 @strategyType    — TREND_FOLLOWING | MEAN_REVERSION | BREAKOUT | ...
 @momentumType    — BREAKOUT | PULLBACK | REVERSAL | ...
+@timeframes      — comma-separated timeframes where the strategy runs live (empty: any)
 ```
 Plus the Pine v5 directive itself:
 ```

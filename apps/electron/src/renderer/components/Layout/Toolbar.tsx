@@ -12,6 +12,7 @@ import { TimeframeSelector, type Timeframe } from '../Chart/TimeframeSelector';
 import { IndicatorTogglePopover } from './IndicatorTogglePopover';
 import { PatternTogglePopover } from './PatternTogglePopover';
 import { LayersTogglePopover } from './LayersTogglePopover';
+import { StrategyTogglePopover } from './StrategyTogglePopover';
 import { ToolsPopover } from './ToolsPopover';
 import type { MarketType } from '@marketmind/types';
 import { SymbolSelector } from '../SymbolSelector';
@@ -107,6 +108,8 @@ export const Toolbar = memo(({
         <IndicatorTogglePopover triggerVariant="labeled" popoverPlacement="bottom-start" />
 
         <PatternTogglePopover triggerVariant="labeled" popoverPlacement="bottom-start" />
+
+        <StrategyTogglePopover />
 
         <LayersTogglePopover />
 

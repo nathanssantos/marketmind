@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useIndicatorStore } from '../store/indicatorStore';
 import { usePatternStore } from '../store/patternStore';
 import { usePreferencesStore } from '../store/preferencesStore';
+import { useStrategyStore, STRATEGIES_PREFERENCE_KEY } from '../store/strategyStore';
 import { useScreenerStore } from '../store/screenerStore';
 import { useQuickTradeStore } from '../store/quickTradeStore';
 import { useSetupStore } from '../store/setupStore';
@@ -23,6 +24,10 @@ const hydrateDomainStores = (prefs: Record<string, Record<string, unknown>>) => 
 
   usePatternStore.getState().hydrate({
     enabledIdsByPanelId: chart['patternsByPanel'],
+  });
+
+  useStrategyStore.getState().hydrate({
+    enabledIdsByPanelId: chart[STRATEGIES_PREFERENCE_KEY],
   });
 
   useUIStore.getState().hydrate(ui);

@@ -134,7 +134,7 @@ const result = await engine.run({
   endDate: '2025-12-31',
   initialCapital: 10000,
   marketType: 'FUTURES',
-  setupTypes: ['rsi-oversold-bounce', 'momentum-breakout-2025'],
+  setupTypes: ['connors-rsi2-original', 'momentum-breakout-2025'],
 
   // Override specific filters
   useTrendFilter: true,
@@ -152,7 +152,7 @@ import { buildMultiWatcherConfigFromWatchers } from './services/backtesting/conf
 
 const config = buildMultiWatcherConfigFromWatchers(
   [
-    { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['rsi-oversold-bounce'] },
+    { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['connors-rsi2-original'] },
     { symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['momentum-breakout-2025'] },
   ],
   {

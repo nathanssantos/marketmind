@@ -6,6 +6,7 @@
 // @tags momentum,rotation,relative-strength,ranking
 // @strategyType ANY
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param momentumPeriod Período momentum
 // @param minMomentumLong Minimum positive momentum % for long
 // @param minMomentumShort Maximum negative momentum % for short

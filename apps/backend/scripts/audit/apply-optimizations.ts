@@ -5,20 +5,10 @@ const OPTIMIZATION_DIR = 'results/optimizations';
 const STRATEGIES_DIR = 'strategies/builtin';
 
 const strategies = [
-  'bollinger-breakout-crypto',
   'elder-ray-crypto',
-  'triple-confirmation-reversal',
-  'percent-b-connors',
-  'williams-momentum',
-  'larry-williams-9-1',
-  'larry-williams-9-2',
   'larry-williams-9-3',
-  'larry-williams-9-4',
   'keltner-breakout-optimized',
   'tema-momentum',
-  'ppo-momentum',
-  'parabolic-sar-crypto',
-  'supertrend-follow',
   'momentum-rotation',
   'momentum-breakout-2025'
 ];

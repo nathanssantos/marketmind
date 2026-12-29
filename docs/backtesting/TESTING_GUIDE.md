@@ -164,5 +164,5 @@ results/
 ---
 
 **Last updated:** December 9, 2025
-**Active strategies:** 72
+**Active strategies:** 19
 **Status:** ✅ Production-ready

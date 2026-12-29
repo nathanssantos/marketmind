@@ -3,6 +3,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PineStrategyLoader } from '../PineStrategyLoader';
+import { supportsTimeframe } from '../supports-timeframe';
 
 const STRATEGIES_DIR = join(__dirname, '../../../../strategies/builtin');
 
@@ -170,25 +171,72 @@ plot(0, 'signal')
       expect(pineStrategies.length).toBeGreaterThanOrEqual(3);
 
       const ids = pineStrategies.map((s) => s.metadata.id);
-      expect(ids).toContain('golden-cross-sma');
-      expect(ids).toContain('nr7-breakout');
+      expect(ids).toContain('ema-crossover');
+      expect(ids).toContain('breakout-retest');
       expect(ids).toContain('hull-ma-trend');
     });
 
-    it('should extract correct metadata from golden-cross-sma.pine', async () => {
+    it('should extract correct metadata from ema-crossover.pine', async () => {
       const loader = new PineStrategyLoader([STRATEGIES_DIR]);
       const strategy = await loader.loadFile(
-        join(STRATEGIES_DIR, 'golden-cross-sma.pine')
+        join(STRATEGIES_DIR, 'ema-crossover.pine')
       );
 
-      expect(strategy.metadata.id).toBe('golden-cross-sma');
-      expect(strategy.metadata.name).toBe('Golden Cross SMA 50/200');
+      expect(strategy.metadata.id).toBe('ema-crossover');
+      expect(strategy.metadata.name).toBe('EMA Crossover');
       expect(strategy.metadata.author).toBe('MarketMind');
       expect(strategy.metadata.tags).toContain('trend-following');
-      expect(strategy.metadata.tags).toContain('golden-cross');
-      expect(strategy.metadata.parameters['fastPeriod']!.default).toBe(50);
-      expect(strategy.metadata.parameters['slowPeriod']!.default).toBe(200);
-      expect(strategy.metadata.parameters['atrMultiplier']!.default).toBe(3.0);
+      expect(strategy.metadata.tags).toContain('crossover');
+      expect(strategy.metadata.parameters['fastPeriod']!.default).toBe(9);
+      expect(strategy.metadata.parameters['slowPeriod']!.default).toBe(21);
+      expect(strategy.metadata.parameters['atrMultiplier']!.default).toBe(1.5);
+    });
+
+    it('declares the EMA periods of the momentum strategies as parameters', async () => {
+      const loader = new PineStrategyLoader([STRATEGIES_DIR]);
+      const sevenDay = await loader.loadFile(join(STRATEGIES_DIR, '7day-momentum-crypto.pine'));
+      const breakout = await loader.loadFile(join(STRATEGIES_DIR, 'momentum-breakout-2025.pine'));
+
+      expect(sevenDay.metadata.parameters['emaFastPeriod']!.default).toBe(8);
+      expect(sevenDay.metadata.parameters['emaSlowPeriod']!.default).toBe(21);
+      expect(breakout.metadata.parameters['emaFastPeriod']!.default).toBe(9);
+      expect(breakout.metadata.parameters['emaSlowPeriod']!.default).toBe(21);
+      expect(breakout.metadata.parameters['emaTrendPeriod']!.default).toBe(50);
+    });
+
+    it('restricts every builtin strategy to the daily timeframe', async () => {
+      const loader = new PineStrategyLoader([STRATEGIES_DIR]);
+      const strategies = await loader.loadAll();
+
+      for (const strategy of strategies) expect(strategy.metadata.timeframes, strategy.metadata.id).toEqual(['1d']);
+    });
+  });
+
+  describe('@timeframes metadata parsing', () => {
+    const loadWithHeader = (header: string) =>
+      new PineStrategyLoader([]).loadFromString(`// @id restricted\n${header}\n//@version=5\nindicator('Test')\nplot(close, 'p')\n`);
+
+    it('leaves a strategy without the header unrestricted', () => {
+      const strategy = loadWithHeader('// @name Any timeframe');
+
+      expect(strategy.metadata.timeframes).toEqual([]);
+      expect(supportsTimeframe(strategy, '15m')).toBe(true);
+      expect(supportsTimeframe(strategy, '1d')).toBe(true);
+    });
+
+    it('supports only the timeframes in the header', () => {
+      const strategy = loadWithHeader('// @timeframes 4h, 1d');
+
+      expect(strategy.metadata.timeframes).toEqual(['4h', '1d']);
+      expect(supportsTimeframe(strategy, '4h')).toBe(true);
+      expect(supportsTimeframe(strategy, '1d')).toBe(true);
+      expect(supportsTimeframe(strategy, '1h')).toBe(false);
+    });
+
+    it('keeps the restriction apart from the higher timeframes the strategy reads', () => {
+      const strategy = loadWithHeader('// @timeframes 1d');
+
+      expect(strategy.metadata.requiresTimeframes).toEqual([]);
     });
   });
 

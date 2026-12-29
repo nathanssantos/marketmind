@@ -6,6 +6,7 @@
 // @tags breakout,retest,support-resistance,trend-continuation
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param lookbackPeriod Period to identify support/resistance
 // @param emaPeriod EMA period for trend confirmation
 // @param volumeMultiplier Volume multiplier for breakout confirmation

@@ -846,12 +846,45 @@
       "drawings": "Desenhos",
       "indicators": "Indicadores",
       "orderLines": "Linhas de ordem",
-      "setupMarkers": "Marcadores de setup",
+      "setupMarkers": "Estratégias",
       "heatmap": "Heatmap / liquidações",
       "candlePatterns": "Padrões de candle",
       "showAll": "Mostrar tudo",
       "hideAll": "Ocultar tudo",
       "noFocusedChart": "Foque um painel de gráfico para alternar camadas."
+    },
+    "strategies": {
+      "title": "Estratégias",
+      "configure": "Escolher as estratégias mostradas no gráfico",
+      "empty": "Nenhuma estratégia disponível.",
+      "timeframes": {
+        "4h": "Aparecem no gráfico de 4h",
+        "1d": "Aparecem no gráfico diário"
+      },
+      "names": {
+        "strong-candle-breakout": "Candle forte + rompimento",
+        "three-candle-momentum": "Três candles seguidos"
+      },
+      "arming": {
+        "LONG": "Compra arma acima de {{price}} · {{strategy}}",
+        "SHORT": "Venda arma abaixo de {{price}} · {{strategy}}"
+      },
+      "signal": {
+        "long": "Compra",
+        "short": "Venda",
+        "entry": "Entrada",
+        "stop": "Stop",
+        "target": "Alvo",
+        "exit": {
+          "stop": "Saída no stop",
+          "target": "Saída no alvo",
+          "time": "Saída por tempo",
+          "signal": "Saída por sinal"
+        },
+        "result": "Resultado",
+        "open": "Aberta",
+        "resultNote": "R é o valor arriscado na operação. Taxas e funding não entram na conta."
+      }
     },
     "patterns": {
       "title": "Padrões",
@@ -1500,8 +1533,8 @@
         "manual": "Manual"
       },
       "setupDetected": {
-        "title": "New setup detected",
-        "body": "{{symbol}} {{setupType}}{{direction}}"
+        "title": "Sinal detectado",
+        "body": "{{symbol}}: {{setupType}}{{direction}}"
       }
     },
     "order": {
@@ -1862,22 +1895,11 @@
       "description": "Descrição opcional para este perfil"
     },
     "setups": {
-      "larry-williams-9-1": "Larry Williams 9.1",
-      "larry-williams-9-2": "Larry Williams 9.2",
       "larry-williams-9-3": "Larry Williams 9.3",
-      "larry-williams-9-4": "Larry Williams 9.4",
       "qullamaggie-breakout": "Qullamaggie Breakout",
-      "qullamaggie-htf": "Qullamaggie HTF",
-      "qullamaggie-ep": "Qullamaggie EP",
       "keltner-breakout-optimized": "Keltner Breakout",
-      "bollinger-breakout-crypto": "Bollinger Breakout",
-      "williams-momentum": "Williams Momentum",
       "tema-momentum": "TEMA Momentum",
-      "elder-ray-crypto": "Elder Ray",
-      "ppo-momentum": "PPO Momentum",
-      "parabolic-sar-crypto": "Parabolic SAR",
-      "supertrend-follow": "Supertrend",
-      "stochastic-double-touch": "Estocástico Duplo Toque"
+      "elder-ray-crypto": "Elder Ray"
     },
     "watchers": {
       "title": "Watchers Ativos",

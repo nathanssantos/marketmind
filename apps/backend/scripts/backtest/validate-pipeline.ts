@@ -50,15 +50,10 @@ const { MultiWatcherBacktestEngine } = await import('../../src/services/backtest
 const { fetchKlinesFromDbWithBackfill } = await import('../../src/services/backtesting/kline-fetcher.js');
 const { BACKTEST_ENGINE } = await import('../../src/constants/index.js');
 
-// Phase 0a smoke runs `rsi2-extreme-reversal` (single-TF baseline).
-// Set MULTI_TF=true to switch to `rsi2-htf-trigger` (multi-TF), which
-// pre-loads HTF klines via `@requires-tf 4h` and routes them through
-// the PineMarketProvider — the Phase 0b end-to-end path.
-const MULTI_TF = process.env['MULTI_TF'] === 'true';
-const STRATEGY_ID = MULTI_TF ? 'rsi2-htf-trigger' : 'rsi2-extreme-reversal';
+const STRATEGY_ID = 'connors-rsi2-original';
 const SYMBOL = 'BTCUSDT';
-const TIMEFRAME = (MULTI_TF ? '15m' : '1h') as '15m' | '1h';
-const INTERVAL_MS_FOR_TF = TIMEFRAME === '15m' ? 15 * 60 * 1000 : 3600000;
+const TIMEFRAME = '1h';
+const INTERVAL_MS_FOR_TF = 3600000;
 const START_DATE = '2025-11-15';
 const END_DATE = '2026-05-15';
 const OUTPUT_PATH = '/tmp/validate-pipeline-cli.json';
@@ -69,7 +64,7 @@ const pct = (n: number): string => `${n >= 0 ? '+' : ''}${fmt(n)}%`;
 log('━'.repeat(72));
 log('Phase 0a — Pipeline smoke test');
 log('━'.repeat(72));
-log(`Strategy:  ${STRATEGY_ID}${MULTI_TF ? ' (MULTI-TF mode)' : ''}`);
+log(`Strategy:  ${STRATEGY_ID}`);
 log(`Symbol:    ${SYMBOL} (FUTURES)`);
 log(`Interval:  ${TIMEFRAME}`);
 log(`Period:    ${START_DATE} → ${END_DATE} (~6 months)`);
@@ -118,10 +113,7 @@ const config = {
   // default (FilterManager `maxConcurrentPositions = 10`) lets it open
   // overlapping trades while MultiWatcher rejects with `maxPositions`.
   maxConcurrentPositions: 1,
-  // For rsi2-extreme-reversal: loosen RSI(2) thresholds (5/95 → 25/75)
-  // so we get enough trades for a meaningful smoke. Multi-TF path
-  // (rsi2-htf-trigger) already defaults to 25/75; no override needed.
-  ...(MULTI_TF ? {} : { strategyParams: { rsiOversold: 25, rsiOverbought: 75 } }),
+  strategyParams: { rsiEntryLong: 25, rsiEntryShort: 75 },
   minConfidence: 50,
   useAlgorithmicLevels: true,
   tpCalculationMode: 'fibonacci' as const,
