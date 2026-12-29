@@ -1,6 +1,8 @@
 import type { Kline, SetupDirection, TradingSetup } from '@marketmind/types';
 import { EXIT_CALCULATOR } from '../../constants';
-import type { PineDetectionResult, PinePlotEntry, PineStrategy } from './types';
+import type { PineDetectionResult, PinePlotEntry, PineStrategy, StrategyPlots } from './types';
+
+export type { StrategyPlots };
 
 const PLOT = {
   signal: 'signal',
@@ -13,8 +15,6 @@ const PLOT = {
 const DEFAULT_CONFIDENCE = 70;
 const MIN_STOP_DISTANCE_PERCENT = EXIT_CALCULATOR.MIN_STOP_DISTANCE_PERCENT / 100;
 const DIRECTION_OF_SIGNAL: Readonly<Record<number, SetupDirection>> = { 1: 'LONG', [-1]: 'SHORT' };
-
-export type StrategyPlots = Record<keyof typeof PLOT, number | null>;
 
 export type RawPlots = Record<string, { data: PinePlotEntry[] } | PinePlotEntry[]>;
 

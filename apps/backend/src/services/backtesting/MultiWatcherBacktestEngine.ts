@@ -17,7 +17,7 @@ import { BACKTEST_ENGINE } from '../../constants';
 import { generateEntityId } from '../../utils/id';
 import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
 import { PineStrategyLoader } from '../pine/PineStrategyLoader';
-import { STRATEGY_DIRS } from '../../utils/runtime-dirs';
+import { createStrategyLibrary } from '../pine/strategy-library';
 import { getIntervalMs, fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 import { calculateBacktestMetrics } from './metrics-calculator';
 import { SharedPortfolioManager, type TradeResult as PortfolioTradeResult, type PortfolioConfig } from './SharedPortfolioManager';
@@ -195,8 +195,7 @@ export class MultiWatcherBacktestEngine {
   }
 
   private async initializeWatchers(): Promise<void> {
-    const strategyDirs = this.config.pineStrategiesDir ? [this.config.pineStrategiesDir] : STRATEGY_DIRS;
-    const pineLoader = new PineStrategyLoader(strategyDirs);
+    const pineLoader = this.config.pineStrategiesDir ? new PineStrategyLoader([this.config.pineStrategiesDir]) : createStrategyLibrary();
     const allPineStrategies = await pineLoader.loadAll();
 
     const intervalsNeeded = new Set(this.config.watchers.map((w) => w.interval));

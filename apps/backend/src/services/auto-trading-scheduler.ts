@@ -14,7 +14,7 @@ import {
   WatcherManager,
   RotationManager,
 } from './auto-trading/index';
-import { STRATEGY_DIRS } from '../utils/runtime-dirs';
+import { createStrategyLibrary } from './pine/strategy-library';
 
 
 export type { WalletPauseInfo } from './auto-trading/processing/watcher-manager';
@@ -90,7 +90,7 @@ export class AutoTradingScheduler {
         pauseWatchersForWallet: (walletId, reason) => this.watcherManager.pauseWatchersForWallet(walletId, reason),
         resumeWatchersForWallet: (walletId) => this.watcherManager.resumeWatchersForWallet(walletId),
       },
-      { strategyDirs: STRATEGY_DIRS }
+      { strategies: createStrategyLibrary() }
     );
   }
 

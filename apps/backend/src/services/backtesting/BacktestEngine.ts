@@ -13,7 +13,7 @@ import { TRPCError } from '@trpc/server';
 import { BACKTEST_DEFAULTS, BACKTEST_ENGINE } from '../../constants';
 import { generateEntityId } from '../../utils/id';
 import { PineStrategyLoader } from '../pine/PineStrategyLoader';
-import { STRATEGY_DIRS } from '../../utils/runtime-dirs';
+import { createStrategyLibrary } from '../pine/strategy-library';
 import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
 import { getHigherTimeframe, getOneStepAboveTimeframe } from '../../utils/filters';
 import { applyFilterDefaults } from '../../utils/filters/filter-registry';
@@ -243,8 +243,7 @@ export class BacktestEngine {
     const strategyMap = new Map<string, PineStrategy>();
 
     if (setupsToEnable.length > 0) {
-      const strategyDirs = config.pineStrategiesDir ? [config.pineStrategiesDir] : STRATEGY_DIRS;
-      const pineLoader = new PineStrategyLoader(strategyDirs);
+      const pineLoader = config.pineStrategiesDir ? new PineStrategyLoader([config.pineStrategiesDir]) : createStrategyLibrary();
       const allPineStrategies = await pineLoader.loadAll();
 
       for (const pineStrategy of allPineStrategies) {

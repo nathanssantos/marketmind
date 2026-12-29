@@ -3,7 +3,7 @@ import { PineMarketProvider } from './PineMarketProvider';
 import type { Kline } from '@marketmind/types';
 import { mapKlineToPineTS } from './pine-klines';
 import { detectionOf, plotEntriesOf, readPlotsAt, type RawPlots } from './strategy-plots';
-import type { PineDetectionResult, PineRunOptions, PineStrategy } from './types';
+import type { PineDetectionResult, PineRunOptions, PineStrategy, StrategyPlots } from './types';
 
 const DEFAULT_MIN_CONFIDENCE = 50;
 const DEFAULT_MIN_RISK_REWARD = 1.0;
@@ -15,6 +15,17 @@ export class PineStrategyRunner {
     options?: PineRunOptions
   ): Promise<PineDetectionResult[]> {
     if (klines.length === 0) return [];
+    const thresholds = {
+      minConfidence: options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
+      minRiskReward: options?.minRiskReward ?? DEFAULT_MIN_RISK_REWARD,
+    };
+    const detectionsIn = (count: number, plotsAt: (index: number) => StrategyPlots): PineDetectionResult[] =>
+      klines.slice(0, count).flatMap((kline, klineIndex) => detectionOf({ strategy, kline, klineIndex, plots: plotsAt(klineIndex), thresholds }) ?? []);
+
+    if (strategy.plotsOf) {
+      const plots = strategy.plotsOf(klines);
+      return detectionsIn(plots.length, (index) => plots[index]!);
+    }
 
     const primaryTimeframe = options?.primaryTimeframe ?? '1h';
     const hasSecondary = options?.secondaryKlines
@@ -53,17 +64,7 @@ export class PineStrategyRunner {
       : strategy.source;
     const ctx = await pine.run(runnable);
     const plots = ctx.plots as RawPlots;
-    const thresholds = {
-      minConfidence: options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
-      minRiskReward: options?.minRiskReward ?? DEFAULT_MIN_RISK_REWARD,
-    };
-
-    const signalData = plotEntriesOf(plots, 'signal') ?? [];
-    const results = signalData.flatMap((_, klineIndex) => {
-      const kline = klines[klineIndex];
-      const detection = kline && detectionOf({ strategy, kline, klineIndex, plots: readPlotsAt(plots, klineIndex), thresholds });
-      return detection ? [detection] : [];
-    });
+    const results = detectionsIn(plotEntriesOf(plots, 'signal')?.length ?? 0, (index) => readPlotsAt(plots, index));
 
     const exitSignals = plotEntriesOf(plots, 'exitSignal')?.map((entry) => entry?.value ?? null);
     if (exitSignals) for (const result of results) if (result.setup) result.exitSignals = exitSignals;

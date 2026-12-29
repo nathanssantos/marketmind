@@ -184,12 +184,12 @@ export class PineStrategyLoader {
   private cache: Map<string, PineStrategy> = new Map();
   private dirMtimeCache: Map<string, number> = new Map();
 
-  constructor(directories: string[]) {
+  constructor(directories: string[], private readonly codedStrategies: readonly PineStrategy[] = []) {
     this.directories = directories;
   }
 
   async loadAll(): Promise<PineStrategy[]> {
-    const strategies: PineStrategy[] = [];
+    const strategies: PineStrategy[] = [...this.codedStrategies];
 
     for (const dir of this.directories) {
       const files = await this.findPineFiles(dir);

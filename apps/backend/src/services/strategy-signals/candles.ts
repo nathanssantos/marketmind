@@ -1,4 +1,3 @@
-import type { SignalCandle } from '@marketmind/trading-core';
 import { INTERVAL_MS, type Kline } from '@marketmind/types';
 import { candleSeriesId, type CandleSeriesKey } from '../candle-series-key';
 import { fetchCandlesBetween, readNewestStoredCandles } from '../candle-source';
@@ -15,14 +14,6 @@ export interface LoadedCandles {
 }
 
 const historyRequested = new Set<string>();
-
-export const toSignalCandle = ({ openTime, open, high, low, close }: Kline): SignalCandle => ({
-  openTime,
-  open: Number(open),
-  high: Number(high),
-  low: Number(low),
-  close: Number(close),
-});
 
 export const formingOpenTimeAt = (interval: SignalInterval, now: number): number =>
   Math.floor(now / INTERVAL_MS[interval]) * INTERVAL_MS[interval];

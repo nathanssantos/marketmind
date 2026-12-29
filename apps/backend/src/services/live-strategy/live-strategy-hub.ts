@@ -49,6 +49,10 @@ export class LiveStrategyHub {
 
   evaluateLastCandle(key: CandleSeriesKey, strategy: PineStrategy): Promise<StrategyPlots> {
     const { candles, strategies } = this.seriesOf(key);
+    if (strategy.plotsOf) {
+      const plots = strategy.plotsOf(candles.closed).at(-1);
+      return plots ? Promise.resolve(plots) : Promise.reject(new Error(`No closed candle to evaluate ${strategy.metadata.id}`));
+    }
     const { id } = strategy.metadata;
     const known = strategies.get(id);
     if (known?.strategy.source === strategy.source) return known.live.evaluateLastCandle();

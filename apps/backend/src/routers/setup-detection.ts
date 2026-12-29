@@ -17,9 +17,9 @@ import { supportsTimeframe } from '../services/pine/supports-timeframe';
 import type { PineStrategy } from '../services/pine/types';
 import { protectedProcedure, publicProcedure, router } from '../trpc';
 import { mapDbKlinesToApi } from '../utils/kline-mapper';
-import { STRATEGY_DIRS } from '../utils/runtime-dirs';
+import { createStrategyLibrary } from '../services/pine/strategy-library';
 
-const sharedStrategyLoader = new PineStrategyLoader(STRATEGY_DIRS);
+const sharedStrategyLoader = createStrategyLibrary();
 
 const selectStrategiesForInterval = (
   strategies: PineStrategy[],

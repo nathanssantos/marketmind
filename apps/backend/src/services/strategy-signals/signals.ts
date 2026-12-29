@@ -8,10 +8,10 @@ import { INTERVAL_MS } from '@marketmind/types';
 import {
   formingOpenTimeAt,
   loadSignalCandles,
-  toSignalCandle,
   type CandleSeries,
   type LoadedCandles,
 } from './candles';
+import { toSignalCandle } from '../pine/pine-klines';
 import { candleSeriesId } from '../candle-series-key';
 import { isNativeStrategy, listPineSignalStrategies } from './catalog';
 import { STRATEGY_SIGNALS_CONFIG, type SignalInterval } from './constants';

@@ -129,16 +129,6 @@ vi.mock('../../kline-prefetch', () => ({
   meetsKlineRequirementWithTolerance: mockMeetsKlineRequirement,
 }));
 
-vi.mock('../../pine/PineStrategyLoader', () => {
-  class MockPineStrategyLoader {
-    loadAll = mockLoadAll;
-    loadAllCached = mockLoadAll;
-  }
-  return {
-    PineStrategyLoader: MockPineStrategyLoader,
-  };
-});
-
 vi.mock('../../indicator-engine', () => ({
   detectSetups: mockDetectSetups,
 }));
@@ -258,7 +248,7 @@ const createDeps = (): SignalProcessorDeps => ({
 });
 
 const createConfig = (): SignalProcessorConfig => ({
-  strategyDirs: ['/tmp/strategies'],
+  strategies: { loadAllCached: mockLoadAll },
 });
 
 const createKlineRow = (openTimeMs: number, overrides: Record<string, unknown> = {}) => ({
@@ -2190,14 +2180,6 @@ describe('SignalProcessor', () => {
       });
 
       await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
-    });
-  });
-
-  describe('constructor', () => {
-    it('should initialize PineStrategyLoader with the provided strategy directories', () => {
-      const config = { strategyDirs: ['/custom/strategies/dir'] };
-      const newProcessor = new SignalProcessor(deps, config);
-      expect((newProcessor as any).strategyLoader).toBeDefined();
     });
   });
 

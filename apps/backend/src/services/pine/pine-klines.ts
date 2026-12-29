@@ -1,3 +1,4 @@
+import type { SignalCandle } from '@marketmind/trading-core';
 import type { Kline } from '@marketmind/types';
 
 export interface PineTSKline {
@@ -28,4 +29,12 @@ export const mapKlineToPineTS = (kline: Kline): PineTSKline => ({
   takerBuyBaseAssetVolume: parseFloat(kline.takerBuyBaseVolume),
   takerBuyQuoteAssetVolume: parseFloat(kline.takerBuyQuoteVolume),
   ignore: 0,
+});
+
+export const toSignalCandle = ({ openTime, open, high, low, close }: Kline): SignalCandle => ({
+  openTime,
+  open: Number(open),
+  high: Number(high),
+  low: Number(low),
+  close: Number(close),
 });

@@ -15,7 +15,7 @@ import {
 import type { CandleSeriesKey } from '../../candle-series-key';
 import { prefetchKlinesAsync } from '../../kline-prefetch';
 import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
-import { PineStrategyLoader } from '../../pine/PineStrategyLoader';
+import type { PineStrategyLoader } from '../../pine/PineStrategyLoader';
 import type { StrategyPlots } from '../../pine/strategy-plots';
 import type { PineStrategy } from '../../pine/types';
 import { supportsTimeframe } from '../../pine/supports-timeframe';
@@ -53,7 +53,7 @@ const newestClosedOpenTime = (watcher: ActiveWatcher): number => {
 };
 
 export interface SignalProcessorConfig {
-  strategyDirs: string[];
+  strategies: Pick<PineStrategyLoader, 'loadAllCached'>;
 }
 
 export class SignalProcessor {
@@ -65,16 +65,13 @@ export class SignalProcessor {
   private pendingResults: WatcherResult[] = [];
   private pendingCycleId: number | null = null;
   private pendingCycleStartTime: Date | null = null;
-  private strategyLoader: PineStrategyLoader;
   private walletEconomyMode: Map<string, boolean> = new Map();
   private readonly recheckCounts = new Map<string, number>();
 
   constructor(
     private deps: SignalProcessorDeps,
-    config: SignalProcessorConfig
-  ) {
-    this.strategyLoader = new PineStrategyLoader(config.strategyDirs);
-  }
+    private readonly config: SignalProcessorConfig
+  ) {}
 
   queueWatcherProcessing(watcherId: string): void {
     this.addToProcessingQueue([watcherId]);
@@ -231,7 +228,7 @@ export class SignalProcessor {
       return logBuffer.toResult('skipped', 'Already processed');
     }
 
-    const strategies = await this.strategyLoader.loadAllCached();
+    const strategies = await this.config.strategies.loadAllCached();
     const evaluateLastCandle = (strategy: PineStrategy): Promise<StrategyPlots> =>
       liveStrategyHub.evaluateLastCandle(seriesOf(watcher), strategy);
 

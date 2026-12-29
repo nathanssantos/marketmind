@@ -1,10 +1,11 @@
 import { signalsFromLevels, STRATEGY_SIGNAL_RULES, type SignalLevels, type StrategySignal } from '@marketmind/trading-core';
 import type { Kline, PositionSide } from '@marketmind/types';
 import { PineStrategyRunner } from '../pine/PineStrategyRunner';
+import { toSignalCandle } from '../pine/pine-klines';
 import { isExitSignalFor, maxHoldCandlesOf } from '../pine/strategy-exit';
 import type { PineDetectionResult, PineStrategy } from '../pine/types';
 import { candleSeriesId } from '../candle-series-key';
-import { toSignalCandle, type CandleSeries, type LoadedCandles } from './candles';
+import type { CandleSeries, LoadedCandles } from './candles';
 
 const runner = new PineStrategyRunner();
 

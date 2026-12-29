@@ -111,7 +111,7 @@ describe('an automatic add the exchange refuses', () => {
       isWalletPaused: () => false,
       pauseWatchersForWallet: () => {},
       resumeWatchersForWallet: () => {},
-    } as SignalProcessorDeps, { strategyDirs: [] });
+    } as SignalProcessorDeps, { strategies: { loadAllCached: () => Promise.resolve([]) } });
   });
 
   afterEach(() => {

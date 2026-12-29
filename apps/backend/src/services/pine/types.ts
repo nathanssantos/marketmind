@@ -50,8 +50,17 @@ export interface PineRecommendedTimeframes {
   notes?: string;
 }
 
+export interface StrategyPlots {
+  signal: number | null;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  confidence: number | null;
+  exitSignal: number | null;
+}
+
 export interface PineStrategy {
   metadata: PineStrategyMetadata;
+  plotsOf?: (klines: readonly Kline[]) => StrategyPlots[];
   source: string;
   filePath: string;
 }
