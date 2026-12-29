@@ -123,6 +123,11 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Auto-trading and scalping
 
+- **Coin rotation follows its own interval** — it runs every 4 hours by default, instead of on every candle. It reads the settings each time, so an excluded coin or a rotation turned off counts without a restart. "Rotate now" keeps the profile of the rotation.
+- **A coin with an open automatic trade stays until the trade closes** — a rotation no longer removes its watcher.
+- **A profile override that you turn off is cleared** — before, the old value stayed stored and kept applying.
+- **The auto-trade size stops at the maximum of the wallet** — before, the slider went to 100% and the app refused the entries above the maximum.
+- **The watcher list shows as running only the watchers that run** — it also follows the changes of a rotation. The confluence score moves in whole points, and a setting that fails to save says why.
 - **Emergency Stop works on the exchange** — it turns off auto-trading and scalping, cancels the resting entries of every symbol, and closes each futures position by its size on the exchange. The stop and target of a position are cancelled only after its close is confirmed. Orders you placed by hand are cancelled too: the entries, and every order of a symbol it closes.
 - **Emergency Stop says what is left** — one notice lists each position or order it could not finish, and stays until you close it. A trade that did not close stays open in the app. A database problem does not stop it. Spot positions of a live wallet stay open, and the notice asks you to close them on the exchange.
 - **Automatic entries on live wallets are stored** — the order reached Binance, but the trade could be missing in the app. Only one automatic entry runs at a time per wallet and symbol.
