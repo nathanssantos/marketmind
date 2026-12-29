@@ -17,11 +17,13 @@ import { useTranslation } from 'react-i18next';
 import { LuTarget } from 'react-icons/lu';
 
 const TIMEFRAME_SECTIONS = ['4h', '1d'] as const;
+const NO_STRATEGIES: NonNullable<ReturnType<typeof useStrategyCatalog>['data']> = [];
 
 export const StrategyTogglePopover = memo(() => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const { data: catalog = [], isLoading } = useStrategyCatalog();
+  const { data, isLoading } = useStrategyCatalog();
+  const catalog = data ?? NO_STRATEGIES;
   const strategyName = useStrategyName();
 
   const focusedPanelId = useLayoutStore((s) => s.focusedPanelId);
