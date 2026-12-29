@@ -74,7 +74,7 @@ interface WatchedOn {
 
 const watcherOn = ({ symbol = 'ETHUSDT', exchange = 'BINANCE' }: WatchedOn): ActiveWatcher => ({
   walletId: 'wallet', userId: 'user', symbol, interval: WATCHED_INTERVAL, marketType: 'FUTURES', exchange,
-  enabledStrategies: [], intervalId: setTimeout(() => {}, 0), lastProcessedTime: NOW, isManual: true,
+  enabledStrategies: [], stopTimer: () => {}, lastProcessedTime: NOW, isManual: true,
 });
 
 const LONG_ENTRY = { type: 'test-setup', direction: 'LONG', openTime: NOW, entryPrice: RISING_FROM } as TradingSetup;

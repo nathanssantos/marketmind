@@ -38,6 +38,8 @@ interface KlineStreamSubscription {
   lastReconnectAt: number;
 }
 
+export type KlineCloseHandler = (update: KlineUpdate) => void;
+
 export interface KlineStreamTarget {
   symbol: string;
   interval: string;
@@ -73,6 +75,7 @@ export abstract class BinanceKlineStreamBase {
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
   private lastWatchdogTickAt = 0;
   private forcedReconnectStreak = 0;
+  private readonly klineCloseHandlers = new Set<KlineCloseHandler>();
 
   protected abstract readonly marketType: MarketType;
   protected abstract readonly reconnectionGuard: ReconnectionGuard;
@@ -84,10 +87,21 @@ export abstract class BinanceKlineStreamBase {
   /** Issue the market-specific SDK subscription for one symbol/interval. */
   protected abstract subscribeOnClient(symbol: string, interval: string): void;
   protected abstract unsubscribeOnClient(streams: KlineStreamTarget[]): void;
-  /** Hook fired for each CLOSED candle before persistence (FUTURES fans out to handlers). */
-  protected onKlineClosed(_update: KlineUpdate): void {}
-  /** Optional subclass cleanup on stop (FUTURES clears its handlers). */
-  protected onStopCleanup(): void {}
+
+  onKlineClose(handler: KlineCloseHandler): () => void {
+    this.klineCloseHandlers.add(handler);
+    return () => this.klineCloseHandlers.delete(handler);
+  }
+
+  private announceClosedKline(update: KlineUpdate): void {
+    for (const handler of this.klineCloseHandlers) {
+      try {
+        handler(update);
+      } catch (error) {
+        logger.warn({ error: serializeError(error) }, 'Kline close handler error');
+      }
+    }
+  }
 
   start(): void {
     if (this.client) {
@@ -122,7 +136,7 @@ export abstract class BinanceKlineStreamBase {
       this.subscriptions.clear();
       this.releasedStreams.clear();
     }
-    this.onStopCleanup();
+    this.klineCloseHandlers.clear();
   }
 
   private startHealthWatchdog(): void {
@@ -347,7 +361,7 @@ export abstract class BinanceKlineStreamBase {
       if (wsService) wsService.emitKlineUpdate(update);
 
       if (update.isClosed) {
-        this.onKlineClosed(update);
+        this.announceClosedKline(update);
         await persistKline(update, this.reconnectionGuard, this.marketType);
       }
     } catch (error) {

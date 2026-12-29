@@ -75,7 +75,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   enabledStrategies: ['setup_9_1'],
   isManual: false,
   lastProcessedTime: Date.now(),
-  intervalId: setInterval(() => {}, 999999),
+  stopTimer: () => {},
   ...overrides,
 });
 

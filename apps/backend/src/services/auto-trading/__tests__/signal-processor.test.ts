@@ -81,25 +81,20 @@ vi.mock('@marketmind/types', async (importOriginal) => {
   };
 });
 
-vi.mock('../../../constants', () => ({
-  ABSOLUTE_MINIMUM_KLINES: 50,
-  AUTO_TRADING_BATCH: { WATCHER_BATCH_SIZE: 5 },
-  AUTO_TRADING_TIMING: { CANDLE_CLOSE_SAFETY_BUFFER_MS: 3000 },
-  TIME_MS: { MINUTE: 60_000, HOUR: 3_600_000, SECOND: 1000 },
-  UNIT_MS: { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 },
-  AUTO_TRADING_RETRY: { MAX_RETRIES: 3, INITIAL_DELAY_MS: 1000, MAX_DELAY_MS: 10000, BACKOFF_MULTIPLIER: 2 },
-  PROTECTION_ORDER_RETRY: { MAX_RETRIES: 3, INITIAL_DELAY_MS: 500, MAX_DELAY_MS: 5000, BACKOFF_MULTIPLIER: 2 },
-  // Used by `signal-helpers.ts` for the HTF kline warmup window in
-  // the new multi-TF live wiring. Value matches the production
-  // constant so the mock doesn't change behavior.
-  BACKTEST_ENGINE: { EMA200_WARMUP_BARS: 200 },
-  // Pulled in transitively via `kline-fetcher → binance-historical` once
-  // the live multi-TF path started using `fetchKlinesFromDbWithBackfill`.
-  // Mock with safe defaults — the multi-TF tests in this file don't
-  // exercise the backfill code path, but the imports resolve at module
-  // load time so they must exist.
-  AUTO_TRADING_API: { MAX_LIMIT: 1000 },
+vi.mock('../../../constants', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../constants')>();
+  return { ...actual, AUTO_TRADING_BATCH: { ...actual.AUTO_TRADING_BATCH, WATCHER_BATCH_SIZE: 5 } };
+});
+
+vi.mock('../../binance-historical', () => ({
+  fetchFuturesKlinesFromAPI: vi.fn().mockResolvedValue([]),
+  fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
 }));
+
+vi.mock('../../live-strategy/constants', async (importOriginal) => {
+  const { LIVE_STRATEGY } = await importOriginal<typeof import('../../live-strategy/constants')>();
+  return { LIVE_STRATEGY: { ...LIVE_STRATEGY, MIN_CANDLES: 50 } };
+});
 
 vi.mock('../../../db', () => ({
   db: {
@@ -206,7 +201,8 @@ vi.mock('../../../utils/trading-validation', () => ({
   isDirectionAllowed: vi.fn(() => true),
 }));
 
-vi.mock('../../profile-applicator', () => ({
+vi.mock('../../profile-applicator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../profile-applicator')>()),
   applyProfileOverrides: vi.fn(
     (config: Record<string, unknown>) => config
   ),
@@ -237,7 +233,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   exchange: 'BINANCE',
   enabledStrategies: ['strategy-1'],
   profileName: 'Test Profile',
-  intervalId: setInterval(() => {}, 999999),
+  stopTimer: () => {},
   lastProcessedTime: 0,
   isManual: false,
   ...overrides,
@@ -280,6 +276,8 @@ const createKlineRow = (openTimeMs: number, overrides: Record<string, unknown> =
   ...overrides,
 });
 
+import { liveStrategyHub } from '../../live-strategy';
+
 describe('SignalProcessor', () => {
   let processor: SignalProcessor;
   let deps: SignalProcessorDeps;
@@ -287,6 +285,7 @@ describe('SignalProcessor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers({ shouldAdvanceTime: true });
+    liveStrategyHub.clear();
     deps = createDeps();
     processor = new SignalProcessor(deps, createConfig());
   });
@@ -295,41 +294,101 @@ describe('SignalProcessor', () => {
     vi.useRealTimers();
   });
 
-  describe('queueWatcherProcessing', () => {
-    it('should add watcher to processing queue', () => {
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      expect((processor as any).processingQueue).toContain('w1-ETHUSDT-1h-FUTURES');
+  describe('running the queued watchers', () => {
+    const IDS = ['w1-A-1h-FUTURES', 'w1-B-1h-FUTURES'] as const;
+    const okResult = (watcherId: string) => ({ watcherId, status: 'success', logs: [] });
+    const gate = () => {
+      let open = (): void => undefined;
+      const opened = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { open, opened };
+    };
+    const flush = (): Promise<unknown> => vi.advanceTimersByTimeAsync(1);
+
+    it('never runs the same watcher twice at the same time', async () => {
+      const first = gate();
+      const run = vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => {
+        await first.opened;
+        return okResult(id as string);
+      });
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      processor.queueWatcherProcessing(IDS[0]);
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      expect(run).toHaveBeenCalledTimes(1);
+
+      first.open();
+      await flush();
+      expect(run).toHaveBeenCalledTimes(2);
     });
 
-    it('should not add duplicate watcher to queue', () => {
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      expect((processor as any).processingQueue.filter(
-        (id: string) => id === 'w1-ETHUSDT-1h-FUTURES',
-      ).length).toBe(1);
+    it('does not make a watcher wait for a slow one', async () => {
+      const slow = gate();
+      const finished: string[] = [];
+      vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => {
+        if (id === IDS[0]) await slow.opened;
+        finished.push(id as string);
+        return okResult(id as string);
+      });
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      processor.queueWatcherProcessing(IDS[1]);
+      await flush();
+      expect(finished).toEqual([IDS[1]]);
+
+      slow.open();
+      await flush();
+      expect(finished).toEqual([IDS[1], IDS[0]]);
     });
 
-    it('should allow re-queueing a watcher already processed this cycle', () => {
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      (processor as any).processingQueue = [];
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      expect((processor as any).processingQueue).toContain('w1-ETHUSDT-1h-FUTURES');
-    });
-  });
+    it('runs a few watchers at a time and gets to all of them', async () => {
+      const ids = Array.from({ length: 12 }, (_, index) => `w1-S${index}-1h-FUTURES`);
+      const gates = new Map(ids.map((id) => [id, gate()]));
+      const started: string[] = [];
+      vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => {
+        started.push(id as string);
+        await gates.get(id as string)!.opened;
+        return okResult(id as string);
+      });
 
-  describe('addToProcessingQueue', () => {
-    it('should add multiple watchers to queue', () => {
-      processor.addToProcessingQueue(['w1-A-1h-FUTURES', 'w1-B-1h-FUTURES']);
-      expect((processor as any).processingQueue).toContain('w1-A-1h-FUTURES');
-      expect((processor as any).processingQueue).toContain('w1-B-1h-FUTURES');
+      processor.addToProcessingQueue(ids);
+      await flush();
+      expect(started).toEqual(ids.slice(0, 5));
+
+      gates.get(ids[0]!)!.open();
+      await flush();
+      expect(started).toEqual(ids.slice(0, 6));
+
+      for (const { open } of gates.values()) open();
+      await flush();
+      expect(started).toEqual(ids);
     });
 
-    it('should not add duplicates', () => {
-      processor.addToProcessingQueue(['w1-A-1h-FUTURES']);
-      processor.addToProcessingQueue(['w1-A-1h-FUTURES', 'w1-B-1h-FUTURES']);
-      expect(
-        (processor as any).processingQueue.filter((id: string) => id === 'w1-A-1h-FUTURES').length,
-      ).toBe(1);
+    it('does not make the signals wait for the symbol rotation', async () => {
+      vi.mocked(deps.checkAllRotationsOnce).mockReturnValue(new Promise(() => undefined));
+      const run = vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => okResult(id as string));
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      { what: 'the rotation fails', fail: () => vi.mocked(deps.checkAllRotationsOnce).mockRejectedValueOnce(new Error('rotation')) },
+      { what: 'the report fails', fail: () => vi.mocked(deps.getConfigCacheStats).mockImplementationOnce(() => { throw new Error('report'); }) },
+    ])('keeps running after $what', async ({ fail }) => {
+      fail();
+      const run = vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => okResult(id as string));
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      processor.queueWatcherProcessing(IDS[1]);
+      await flush();
+      expect(run.mock.calls.map(([id]) => id)).toEqual([...IDS]);
     });
   });
 
@@ -636,7 +695,7 @@ describe('SignalProcessor', () => {
         symbol: 'BTCUSDT',
         interval: '1h',
         marketType: 'FUTURES',
-        targetCount: 500,
+        targetCount: 2_000,
         silent: true,
       });
       expect(result.status).toBe('pending');
@@ -2184,43 +2243,6 @@ describe('SignalProcessor', () => {
       const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
 
       expect(result.status).toBe('success');
-    });
-  });
-
-  describe('processWatcherQueue - batch processing', () => {
-    it('should process multiple watchers in batches', async () => {
-      (processor as any).processingQueue = [
-        'watcher-1', 'watcher-2', 'watcher-3',
-        'watcher-4', 'watcher-5', 'watcher-6',
-      ];
-
-      const watcherMap = new Map<string, ActiveWatcher>();
-      for (let i = 1; i <= 6; i++) {
-        watcherMap.set(`watcher-${i}`, createWatcher({ symbol: `SYM${i}USDT` }));
-      }
-      vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
-
-      mockToResult.mockReturnValue({
-        watcherId: 'watcher-1',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        status: 'skipped',
-        reason: 'Wallet paused',
-        setupsDetected: [],
-        filterChecks: [],
-        rejections: [],
-        tradeExecutions: [],
-        setupValidations: [],
-        tradesExecuted: 0,
-        durationMs: 0,
-        logs: [],
-      });
-
-      await (processor as any).processWatcherQueue();
-
-      expect((processor as any).batchCounter).toBeGreaterThanOrEqual(2);
     });
   });
 });

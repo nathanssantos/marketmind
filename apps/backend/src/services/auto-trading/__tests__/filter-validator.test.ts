@@ -127,7 +127,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   exchange: 'BINANCE',
   enabledStrategies: [],
   lastProcessedTime: Date.now(),
-  intervalId: setInterval(() => {}, 999999),
+  stopTimer: () => {},
   isManual: false,
   ...overrides,
 });

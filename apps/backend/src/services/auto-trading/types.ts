@@ -12,7 +12,7 @@ export interface ActiveWatcher {
   enabledStrategies: string[];
   profileId?: string;
   profileName?: string;
-  intervalId: ReturnType<typeof setInterval>;
+  stopTimer: () => void;
   lastProcessedTime: number;
   lastProcessedCandleOpenTime?: number;
   isManual: boolean;

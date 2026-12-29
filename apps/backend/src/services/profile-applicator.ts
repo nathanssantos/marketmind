@@ -1,4 +1,5 @@
 import type { TradingProfileRow, AutoTradingConfig } from '../db/schema';
+import { parseEnabledSetupTypes } from '../utils/profile-transformers';
 
 const PROFILE_OVERRIDE_KEYS = [
   'directionMode',
@@ -75,4 +76,12 @@ export const applyProfileOverrides = (
   }
 
   return merged as AutoTradingConfig;
+};
+
+export const enabledStrategyIdsOf = ({ config, profile }: {
+  config: Pick<AutoTradingConfig, 'enabledSetupTypes'> | null | undefined;
+  profile: Pick<TradingProfileRow, 'enabledSetupTypes'> | null | undefined;
+}): string[] | undefined => {
+  const enabled = (profile ?? config)?.enabledSetupTypes;
+  return enabled === undefined ? undefined : parseEnabledSetupTypes(enabled);
 };

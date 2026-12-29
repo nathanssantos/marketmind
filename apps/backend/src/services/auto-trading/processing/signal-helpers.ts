@@ -1,5 +1,5 @@
 import type { Interval, Kline, PositionSide, TimeInterval, TradingSetup } from '@marketmind/types';
-import { TRADING_DEFAULTS } from '@marketmind/types';
+import { alignToIntervalStart, TRADING_DEFAULTS } from '@marketmind/types';
 import { TIME_MS, UNIT_MS } from '../../../constants';
 import { db } from '../../../db';
 import { signalSuggestions } from '../../../db/schema';
@@ -10,6 +10,7 @@ import { generateEntityId } from '../../../utils/id';
 import type { AutoTradingConfig } from '../../../db/schema';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import type { PineStrategy } from '../../pine/types';
+import type { StrategyPlots } from '../../pine/strategy-plots';
 import { detectSetups } from '../../indicator-engine';
 import { fetchKlinesFromDbWithBackfill } from '../../backtesting/kline-fetcher';
 import { BACKTEST_ENGINE } from '../../../constants';
@@ -68,7 +69,7 @@ const fetchSecondaryKlinesForStrategies = async (
     const htfIntervalMs = tfToIntervalMs(tf);
     const cached = htfCache.get(cacheKey);
 
-    if (cached && now - cached.fetchedAt < htfIntervalMs) {
+    if (cached && now < alignToIntervalStart(cached.fetchedAt, tf as TimeInterval) + htfIntervalMs) {
       out[tf] = cached.klines;
       continue;
     }
@@ -115,7 +116,8 @@ export const runSetupDetection = async (
   effectiveConfig: AutoTradingConfig | null,
   directionMode: string,
   watcher: ActiveWatcher,
-  logBuffer: WatcherLogBuffer
+  logBuffer: WatcherLogBuffer,
+  evaluateLastCandle?: (strategy: PineStrategy) => Promise<StrategyPlots>
 ): Promise<TradingSetup[]> => {
   const currentIndex = closedKlines.length - 1;
 
@@ -154,6 +156,7 @@ export const runSetupDetection = async (
       fibonacciSwingRange: (effectiveConfig?.fibonacciSwingRange) ?? undefined,
     },
     ...(Object.keys(secondaryKlines).length > 0 ? { secondaryKlines } : {}),
+    ...(evaluateLastCandle ? { evaluateLastCandle } : {}),
   });
 
   const detectedSetups: TradingSetup[] = [];

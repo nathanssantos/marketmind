@@ -4,7 +4,8 @@ import type {
   TradingSetup,
 } from '@marketmind/types';
 import { PineStrategyRunner } from '../pine/PineStrategyRunner';
-import type { PineStrategy, PineRunOptions } from '../pine/types';
+import { detectionOf, type StrategyPlots } from '../pine/strategy-plots';
+import type { PineDetectionResult, PineStrategy, PineRunOptions } from '../pine/types';
 
 export interface DetectSetupsConfig {
   minConfidence: number;
@@ -45,8 +46,9 @@ export const detectSetups = async (input: {
    * tries to run them. Backtest path is fully wired.
    */
   secondaryKlines?: Record<string, Kline[]>;
+  evaluateLastCandle?: (strategy: PineStrategy) => Promise<StrategyPlots>;
 }): Promise<DetectSetupsResult[]> => {
-  const { klines, strategies, config, secondaryKlines } = input;
+  const { klines, strategies, config, secondaryKlines, evaluateLastCandle } = input;
   const currentIndex = input.currentIndex ?? klines.length - 1;
   const results: DetectSetupsResult[] = [];
   const runner = new PineStrategyRunner();
@@ -60,8 +62,23 @@ export const detectSetups = async (input: {
       : {}),
   };
 
+  const detect = async (strategy: PineStrategy): Promise<PineDetectionResult[]> => {
+    const kline = klines[currentIndex];
+    if (!evaluateLastCandle || !kline || (strategy.metadata.requiresTimeframes ?? []).length > 0)
+      return runner.detectSignals(strategy, klines.slice(0, currentIndex + 1), pineOptions);
+
+    const detection = detectionOf({
+      strategy,
+      kline,
+      klineIndex: currentIndex,
+      plots: await evaluateLastCandle(strategy),
+      thresholds: { minConfidence: config.minConfidence, minRiskReward: config.minRiskReward },
+    });
+    return detection ? [detection] : [];
+  };
+
   for (const strategy of strategies) {
-    const detectionResults = await runner.detectSignals(strategy, klines.slice(0, currentIndex + 1), pineOptions);
+    const detectionResults = await detect(strategy);
 
     for (const result of detectionResults) {
       const idx = result.triggerKlineIndex ?? -1;

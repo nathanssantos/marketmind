@@ -2,7 +2,8 @@ import { signalsFromLevels, STRATEGY_SIGNAL_RULES, type SignalLevels, type Strat
 import type { Kline, PositionSide } from '@marketmind/types';
 import { PineStrategyRunner } from '../pine/PineStrategyRunner';
 import type { PineDetectionResult, PineStrategy } from '../pine/types';
-import { seriesKeyOf, toSignalCandle, type CandleSeries, type LoadedCandles } from './candles';
+import { candleSeriesId } from '../candle-series-key';
+import { toSignalCandle, type CandleSeries, type LoadedCandles } from './candles';
 import { STRATEGY_SIGNALS_CONFIG } from './constants';
 
 const EXIT_SIGNAL_OF: Record<PositionSide, number> = { LONG: 1, SHORT: -1 };
@@ -21,7 +22,7 @@ const detectOncePerCandle = (
   closed: Kline[],
   series: CandleSeries,
 ): Promise<PineDetectionResult[]> => {
-  const key = `${seriesKeyOf(series)}:${strategy.metadata.id}`;
+  const key = `${candleSeriesId(series)}:${strategy.metadata.id}`;
   const lastOpenTime = closed.at(-1)?.openTime;
   const known = detections.get(key);
   if (known && known.lastOpenTime === lastOpenTime) return known.results;

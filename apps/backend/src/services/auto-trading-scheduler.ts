@@ -176,6 +176,10 @@ export class AutoTradingScheduler {
     );
   }
 
+  setWatcherProfile(assignment: { watcherId: string; profile: { id: string; name: string } | null }): void {
+    this.watcherManager.setWatcherProfile(assignment);
+  }
+
   async stopWatcher(walletId: string, symbol: string, interval: string, marketType: MarketType = 'FUTURES'): Promise<void> {
     await this.watcherManager.stopWatcher(walletId, symbol, interval, marketType);
   }

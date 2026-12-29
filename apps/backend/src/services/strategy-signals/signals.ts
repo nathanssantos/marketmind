@@ -8,11 +8,11 @@ import { INTERVAL_MS } from '@marketmind/types';
 import {
   formingOpenTimeAt,
   loadSignalCandles,
-  seriesKeyOf,
   toSignalCandle,
   type CandleSeries,
   type LoadedCandles,
 } from './candles';
+import { candleSeriesId } from '../candle-series-key';
 import { isNativeStrategy, listPineSignalStrategies } from './catalog';
 import { STRATEGY_SIGNALS_CONFIG, type SignalInterval } from './constants';
 import { evaluatePineStrategy } from './pine-signals';
@@ -38,7 +38,7 @@ const expiryAt = (interval: SignalInterval, now: number): number =>
   Math.min(now + STRATEGY_SIGNALS_CONFIG.CACHE_MS, formingOpenTimeAt(interval, now) + INTERVAL_MS[interval]);
 
 const symbolCacheOf = (series: CandleSeries, now: number): SymbolCache => {
-  const key = seriesKeyOf(series);
+  const key = candleSeriesId(series);
   const cached = cache.get(key);
   if (cached && cached.expiresAt > now) return cached;
 
