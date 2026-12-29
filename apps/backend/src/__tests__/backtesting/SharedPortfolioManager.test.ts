@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { TRADING_DEFAULTS } from '@marketmind/types';
+import { TIME_MS } from '../../constants';
 import {
   SharedPortfolioManager,
   type PortfolioConfig,
@@ -377,6 +378,24 @@ describe('SharedPortfolioManager', () => {
       expect(state.openPositions).toHaveLength(1);
       expect(state.closedTrades).toBe(0);
       expect(state.currentExposure).toBe(1000);
+    });
+  });
+
+  describe('Bars in trade', () => {
+    const FOUR_HOURS_MS = 4 * TIME_MS.HOUR;
+    const candleAfterEntry = (entryTime: number, index: number) => {
+      const openTime = entryTime + index * FOUR_HOURS_MS;
+      return { openTime, closeTime: openTime + FOUR_HOURS_MS - 1 };
+    };
+
+    it('counts a candle once when it is read again on a later event', () => {
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 1);
+      const entryTime = Date.UTC(2026, 0, 5);
+      const position = portfolio.openPosition(createSetup(), 'BTCUSDT', '4h', 10, entryTime);
+
+      for (const index of [1, 1, 2, 1, 2, 3]) portfolio.countClosedCandle(position.id, candleAfterEntry(entryTime, index));
+
+      expect(position.barsInTrade).toBe(3);
     });
   });
 });

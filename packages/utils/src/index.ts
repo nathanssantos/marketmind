@@ -3,6 +3,7 @@ export * from './orderUtils';
 export * from './klineUtils';
 export * from './numericUtils';
 export * from './pnl';
+export * from './barsInTrade';
 export * from './breakeven';
 export * from './protectiveStop';
 export * from './trailingStop';

@@ -595,7 +595,7 @@ export class MultiWatcherBacktestEngine {
         const kline = positionKlines[i];
         if (!kline || kline.openTime > currentTime) break;
 
-        this.portfolio.incrementBarsInTrade(position.id);
+        this.portfolio.countClosedCandle(position.id, kline);
 
         const high = parseFloat(String(kline.high));
         const low = parseFloat(String(kline.low));
