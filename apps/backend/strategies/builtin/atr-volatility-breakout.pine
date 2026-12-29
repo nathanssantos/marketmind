@@ -6,6 +6,7 @@
 // @tags breakout,atr,volatility,momentum
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param atrPeriod Período do ATR
 // @param breakoutMultiplier Multiplicador ATR para breakout
 // @param stopMultiplier Multiplicador ATR para stop

@@ -6,6 +6,7 @@
 // @tags momentum,crypto,trend-following,7day,proven
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param momentumPeriod Momentum lookback period
 // @param momentumThreshold Minimum momentum % for entry
 // @param emaFastPeriod Fast EMA period

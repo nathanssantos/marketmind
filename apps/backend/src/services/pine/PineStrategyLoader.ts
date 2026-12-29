@@ -10,6 +10,12 @@ const PARAM_REGEX = /^\/\/\s*@param\s+(\w+)\s+(.+)$/;
 const INPUT_INT_REGEX = /(\w+)\s*=\s*input\.int\(\s*(\d+)/g;
 const INPUT_FLOAT_REGEX = /(\w+)\s*=\s*input\.float\(\s*([\d.]+)/g;
 
+const parseTimeframeList = (value: string): string[] =>
+  value
+    .split(',')
+    .map((timeframe) => timeframe.trim())
+    .filter((timeframe) => timeframe.length > 0);
+
 const parseMetadataLine = (
   line: string,
   metadata: Partial<PineStrategyMetadata>
@@ -58,10 +64,10 @@ const parseMetadataLine = (
       break;
     case 'requires-tf':
     case 'requiresTf':
-      metadata.requiresTimeframes = v
-        .split(',')
-        .map((t) => t.trim())
-        .filter((t) => t.length > 0);
+      metadata.requiresTimeframes = parseTimeframeList(v);
+      break;
+    case 'timeframes':
+      metadata.timeframes = parseTimeframeList(v);
       break;
     default:
       // Unknown metadata key — ignore silently for forward compatibility
@@ -154,6 +160,7 @@ const parseMetadata = (
     parameters: metadata.parameters ?? {},
     filters: metadata.filters ?? {},
     requiresTimeframes: declaredTimeframes,
+    timeframes: metadata.timeframes ?? [],
   };
 };
 

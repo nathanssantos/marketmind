@@ -192,6 +192,7 @@ plot(0, 'exitSignal', display=display.none)
 | `@tags` | No | Comma-separated tags |
 | `@strategyType` | No | TREND_FOLLOWING, MEAN_REVERSION, BREAKOUT, etc. |
 | `@momentumType` | No | BREAKOUT, REVERSAL, CONTINUATION |
+| `@timeframes` | No | Comma-separated timeframes where the strategy runs live, e.g. `1d`. Without it, any timeframe. Backtests ignore it |
 | `@param` | No | Parameter name + description |
 
 ---
@@ -203,7 +204,7 @@ apps/backend/
 ├── strategies/
 │   ├── README.md              # Usage documentation
 │   ├── ARCHITECTURE.md        # This file
-│   └── builtin/               # 19 PineScript v5 strategies
+│   └── builtin/               # 19 PineScript v5 strategies, live only on 1d
 │       ├── ema-crossover.pine
 │       ├── hull-ma-trend.pine
 │       ├── breakout-retest.pine

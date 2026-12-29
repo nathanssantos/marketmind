@@ -6,6 +6,7 @@
 // @tags trend-following,vortex,directional
 // @strategyType TREND_FOLLOWING
 // @momentumType ANY
+// @timeframes 1d
 // @param vortexPeriod Período do Vortex
 // @param atrMultiplier ATR para stop
 
