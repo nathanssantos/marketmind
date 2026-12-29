@@ -154,6 +154,7 @@ Database cleanup and reset operations.
 | `audit-klines.ts` | Audit klines against Binance API (with `--fix` option) |
 | `clear-klines.ts` | Delete all klines from database |
 | `fill-kline-gaps.ts` | Download every missing closed candle for the given symbols and intervals over the last N days (default 60) |
+| `replace-binance-key.ts` | Move the live Binance futures wallet to a self-generated (Ed25519) API key |
 
 ```bash
 pnpm reset-wallet
@@ -161,6 +162,23 @@ pnpm audit-klines -s BTCUSDT -i 1h --fix
 pnpm clear-klines
 pnpm fill-kline-gaps -s BTCUSDT,ETHUSDT -i 1m,5m,15m -d 60
 ```
+
+### replace-binance-key.ts
+
+Binance lets a self-generated key trade from any address. A system-generated key needs a list of addresses. Run it in your own terminal, because it asks for the API Key without showing it.
+
+```bash
+pnpm tsx scripts/maintenance/replace-binance-key.ts generate   # creates the key pair and prints the public key to register on Binance
+pnpm tsx scripts/maintenance/replace-binance-key.ts check      # tests the new key, changes nothing
+pnpm tsx scripts/maintenance/replace-binance-key.ts apply      # tests it again and stores it in the wallet
+pnpm tsx scripts/maintenance/replace-binance-key.ts restore    # brings the previous key back
+```
+
+- The private key and the previous key stay in `~/.marketmind`, readable only by your user. Never share the private key.
+- `check` and `apply` refuse a key of another account, a key that cannot trade futures and a key that can withdraw.
+- Restart the app after `apply` and `restore`.
+- Binance deletes a key open to any address after 30 days without an order. Keep the old key there as a fallback.
+- `apply` never overwrites a stored previous key. Remove `previous-wallet-key.json` yourself before you replace the key again.
 
 ## debug/
 
