@@ -2,71 +2,32 @@ import { calculateFVG } from '../../lib/indicators';
 import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { isDirectionAllowed } from '../../utils/trading-validation';
+import { MAX_INDICATOR_KLINES } from '../pine/latest-indicators';
 import {
-  checkBtcCorrelation,
-  checkFundingRate,
-  checkMarketRegime,
-  checkMtfCondition,
-  checkStochasticHtfCondition,
-  checkStochasticRecoveryHtfCondition,
-  checkTrendCondition,
-  checkVolumeCondition,
-  getHigherTimeframe,
-  getSyncFilters,
-  getFilterValidatorSyncFilters,
   createFilterStatsInit,
-  MTF_FILTER,
-  type BtcCorrelationResult,
-  type FundingFilterResult,
-  type MarketRegimeResult,
-  type MtfFilterResult,
-  type VolumeFilterConfig,
-  type VolumeFilterResult,
+  evaluateEntryFilters,
+  type EntryFilterCheck,
+  type EntryFilterConfig,
+  type EntryFilterInput,
 } from '../../utils/filters';
-import { calculateConfluenceScore, type FilterResults } from '../../utils/confluence-scoring';
 
-export interface FilterConfig {
-  onlyLong?: boolean;
-  directionMode?: 'long_only' | 'short_only';
-  useTrendFilter?: boolean;
+const SIGNALS_LOGGED = 3;
+
+export interface FilterConfig extends EntryFilterConfig {
   trendFilterPeriod?: number;
-  useStochasticFilter?: boolean;
-  useStochasticRecoveryFilter?: boolean;
-  useStochasticHtfFilter?: boolean;
-  useStochasticRecoveryHtfFilter?: boolean;
-  useMomentumTimingFilter?: boolean;
-  useAdxFilter?: boolean;
   useCooldown?: boolean;
   cooldownMinutes?: number;
   dailyLossLimit?: number;
   maxConcurrentPositions?: number;
   maxTotalExposure?: number;
-  useMtfFilter?: boolean;
-  useBtcCorrelationFilter?: boolean;
-  useMarketRegimeFilter?: boolean;
-  useVolumeFilter?: boolean;
-  volumeFilterConfig?: VolumeFilterConfig;
-  useFundingFilter?: boolean;
-  useConfluenceScoring?: boolean;
-  confluenceMinScore?: number;
   maxPositionsPerStrategy?: number;
-  useChoppinessFilter?: boolean;
-  choppinessThresholdHigh?: number;
-  choppinessThresholdLow?: number;
-  choppinessPeriod?: number;
-  useSessionFilter?: boolean;
-  sessionStartUtc?: number;
-  sessionEndUtc?: number;
-  useBollingerSqueezeFilter?: boolean;
-  bollingerSqueezeThreshold?: number;
-  bollingerSqueezePeriod?: number;
-  bollingerSqueezeStdDev?: number;
-  useVwapFilter?: boolean;
-  useSuperTrendFilter?: boolean;
-  superTrendPeriod?: number;
-  superTrendMultiplier?: number;
   useFvgFilter?: boolean;
   fvgFilterProximityPercent?: number;
+}
+
+export interface BacktestEntry extends Omit<EntryFilterInput, 'config'> {
+  setupIndex: number;
+  tradesCount: number;
 }
 
 export interface FilterStats {
@@ -122,6 +83,7 @@ export class FilterManager {
   private dailyPnl = 0;
   private currentDay = '';
   private dailyLossLimitReached = false;
+  private filtersNotApplied = new Set<string>();
   private emaTrend: number[] = [];
   private openPositionsBySymbol: Map<string, PositionSide> = new Map();
   private positionsPerStrategy: Map<string, number> = new Map();
@@ -150,42 +112,28 @@ export class FilterManager {
     this.config = config;
   }
 
-  async runRegisteredFilters(
-    klines: Kline[],
-    setupIndex: number,
-    direction: PositionSide,
-    setupType: string,
-  ): Promise<boolean> {
-    const filterKlines = klines.slice(0, setupIndex + 1);
-    for (const filter of getSyncFilters()) {
-      if (!this.config[filter.enableKey as keyof FilterConfig]) continue;
-      const result = await filter.run!(filterKlines, direction, setupType, this.config as unknown as Record<string, unknown>);
-      if (!result.isAllowed) {
-        const statsRecord = this.stats as unknown as Record<string, number>;
-        statsRecord[filter.statsKey] = (statsRecord[filter.statsKey] ?? 0) + 1;
-        return false;
-      }
+  async checkEntryFilters({ klines, setupIndex, tradesCount, ...entry }: BacktestEntry): Promise<boolean> {
+    const { passed, checks, rejection } = await evaluateEntryFilters({
+      ...entry,
+      config: this.config,
+      klines: klines.slice(Math.max(0, setupIndex + 1 - MAX_INDICATOR_KLINES), setupIndex + 1),
+    });
+
+    for (const check of checks) this.logNotApplicableOnce(check);
+    if (!rejection) return passed;
+
+    const counters = this.stats as unknown as Record<string, number>;
+    counters[rejection.statsKey] = (counters[rejection.statsKey] ?? 0) + 1;
+    if (tradesCount < SIGNALS_LOGGED) {
+      console.log(`[FilterManager] ${rejection.displayName} filter blocked ${entry.direction} - ${rejection.reason}`);
     }
-    return true;
+    return false;
   }
 
-  async runValidatorFilters(
-    klines: Kline[],
-    setupIndex: number,
-    direction: PositionSide,
-    setupType: string,
-  ): Promise<boolean> {
-    const filterKlines = klines.slice(0, setupIndex + 1);
-    for (const filter of getFilterValidatorSyncFilters()) {
-      if (!this.config[filter.enableKey as keyof FilterConfig]) continue;
-      const result = await filter.run!(filterKlines, direction, setupType, this.config as unknown as Record<string, unknown>);
-      if (!result.isAllowed) {
-        const statsRecord = this.stats as unknown as Record<string, number>;
-        statsRecord[filter.statsKey] = (statsRecord[filter.statsKey] ?? 0) + 1;
-        return false;
-      }
-    }
-    return true;
+  private logNotApplicableOnce({ id, displayName, status, reason }: EntryFilterCheck): void {
+    if (status !== 'notApplicable' || this.filtersNotApplied.has(id)) return;
+    this.filtersNotApplied.add(id);
+    console.log(`[FilterManager] ${displayName} filter ${reason}`);
   }
 
   async initialize(klines: Kline[], _startDate: string, _endDate: string, _symbol: string): Promise<void> {
@@ -271,85 +219,6 @@ export class FilterManager {
     return true;
   }
 
-  async checkStochasticHtfFilter(
-    htfKlines: Kline[],
-    setupTimestamp: number,
-    direction: PositionSide,
-    tradesCount: number
-  ): Promise<boolean> {
-    if (!this.config.useStochasticHtfFilter) return true;
-    if (htfKlines.length === 0) return true;
-
-    const result = await checkStochasticHtfCondition(htfKlines, setupTimestamp, direction);
-
-    if (!result.isAllowed) {
-      this.stats.skippedStochasticHtf++;
-      if (tradesCount < 3) {
-        const currK = result.currentK?.toFixed(2) ?? 'null';
-        console.log(`[FilterManager] HTF Stochastic filter blocked ${direction} trade - currK=${currK}, isOversold=${result.isOversold}, isOverbought=${result.isOverbought}`);
-      }
-      return false;
-    }
-
-    if (tradesCount < 3) {
-      console.log(`[FilterManager] HTF Stochastic filter passed ${direction} trade - ${result.reason}`);
-    }
-
-    return true;
-  }
-
-  async checkStochasticRecoveryHtfFilter(
-    htfKlines: Kline[],
-    setupTimestamp: number,
-    direction: PositionSide,
-    tradesCount: number
-  ): Promise<boolean> {
-    if (!this.config.useStochasticRecoveryHtfFilter) return true;
-    if (htfKlines.length === 0) return true;
-
-    const result = await checkStochasticRecoveryHtfCondition(htfKlines, setupTimestamp, direction);
-
-    if (!result.isAllowed) {
-      this.stats.skippedStochasticRecoveryHtf++;
-      if (tradesCount < 3) {
-        const currK = result.currentK?.toFixed(2) ?? 'null';
-        console.log(`[FilterManager] HTF Stochastic Recovery filter blocked ${direction} trade - currK=${currK}, ${result.reason}`);
-      }
-      return false;
-    }
-
-    if (tradesCount < 3) {
-      console.log(`[FilterManager] HTF Stochastic Recovery filter passed ${direction} trade - ${result.reason}`);
-    }
-
-    return true;
-  }
-
-  async checkTrendFilter(
-    klines: Kline[],
-    setupIndex: number,
-    direction: PositionSide,
-    useTrendFilter: boolean,
-    tradesCount: number
-  ): Promise<boolean> {
-    if (!useTrendFilter) return true;
-
-    const trendKlines = klines.slice(0, setupIndex + 1);
-    if (trendKlines.length < 2) return true;
-
-    const result = await checkTrendCondition(trendKlines, direction);
-
-    if (!result.isAllowed) {
-      this.stats.skippedTrend++;
-      if (tradesCount < 3) {
-        console.warn(`[FilterManager] Trend filter blocked ${direction} - ${result.reason}`);
-      }
-      return false;
-    }
-
-    return true;
-  }
-
   checkMaxExposure(
     currentExposure: number,
     positionValue: number,
@@ -384,161 +253,6 @@ export class FilterManager {
 
   incrementLimitExpired(): void {
     this.stats.skippedLimitExpired++;
-  }
-
-  async checkMtfFilter(
-    htfKlines: Kline[],
-    direction: PositionSide,
-    htfInterval: string | null,
-    tradesCount: number
-  ): Promise<{ passed: boolean; result: MtfFilterResult | null }> {
-    if (!this.config.useMtfFilter || !htfInterval) {
-      return { passed: true, result: null };
-    }
-
-    if (htfKlines.length < MTF_FILTER.MIN_KLINES_FOR_EMA200) {
-      return { passed: true, result: null };
-    }
-
-    const result = await checkMtfCondition(htfKlines, direction, htfInterval);
-
-    if (!result.isAllowed) {
-      this.stats.skippedMtf++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] MTF filter blocked ${direction} trade - ${result.reason}`);
-      }
-      return { passed: false, result };
-    }
-
-    return { passed: true, result };
-  }
-
-  async checkBtcCorrelationFilter(
-    btcKlines: Kline[],
-    direction: PositionSide,
-    symbol: string,
-    tradesCount: number
-  ): Promise<{ passed: boolean; result: BtcCorrelationResult | null }> {
-    if (!this.config.useBtcCorrelationFilter) {
-      return { passed: true, result: null };
-    }
-
-    if (btcKlines.length < 26) {
-      return { passed: true, result: null };
-    }
-
-    const result = await checkBtcCorrelation(btcKlines, direction, symbol);
-
-    if (!result.isAllowed) {
-      this.stats.skippedBtcCorrelation++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] BTC Correlation filter blocked ${direction} trade - ${result.reason}`);
-      }
-      return { passed: false, result };
-    }
-
-    return { passed: true, result };
-  }
-
-  async checkMarketRegimeFilter(
-    klines: Kline[],
-    setupIndex: number,
-    setupType: string,
-    tradesCount: number
-  ): Promise<{ passed: boolean; result: MarketRegimeResult | null }> {
-    if (!this.config.useMarketRegimeFilter) {
-      return { passed: true, result: null };
-    }
-
-    if (setupIndex < 30) {
-      return { passed: true, result: null };
-    }
-
-    const regimeKlines = klines.slice(Math.max(0, setupIndex - 50), setupIndex + 1);
-    const result = await checkMarketRegime(regimeKlines, setupType);
-
-    if (!result.isAllowed) {
-      this.stats.skippedMarketRegime++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] Market Regime filter blocked trade - ${result.reason}`);
-      }
-      return { passed: false, result };
-    }
-
-    return { passed: true, result };
-  }
-
-  async checkVolumeFilter(
-    klines: Kline[],
-    setupIndex: number,
-    direction: PositionSide,
-    setupType: string,
-    tradesCount: number
-  ): Promise<{ passed: boolean; result: VolumeFilterResult | null }> {
-    if (!this.config.useVolumeFilter) {
-      return { passed: true, result: null };
-    }
-
-    if (setupIndex < 21) {
-      return { passed: true, result: null };
-    }
-
-    const volumeKlines = klines.slice(Math.max(0, setupIndex - 30), setupIndex + 1);
-    const result = await checkVolumeCondition(volumeKlines, direction, setupType, this.config.volumeFilterConfig);
-
-    if (!result.isAllowed) {
-      this.stats.skippedVolume++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] Volume filter blocked ${direction} trade - ${result.reason}`);
-      }
-      return { passed: false, result };
-    }
-
-    return { passed: true, result };
-  }
-
-  checkFundingFilter(
-    fundingRate: number | null,
-    direction: PositionSide,
-    tradesCount: number
-  ): { passed: boolean; result: FundingFilterResult | null } {
-    if (!this.config.useFundingFilter) {
-      return { passed: true, result: null };
-    }
-
-    const result = checkFundingRate(fundingRate, direction);
-
-    if (!result.isAllowed) {
-      this.stats.skippedFunding++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] Funding Rate filter blocked ${direction} trade - ${result.reason}`);
-      }
-      return { passed: false, result };
-    }
-
-    return { passed: true, result };
-  }
-
-  checkConfluenceScoring(
-    filterResults: FilterResults,
-    tradesCount: number
-  ): boolean {
-    if (!this.config.useConfluenceScoring) {
-      return true;
-    }
-
-    const minScore = this.config.confluenceMinScore ?? 60;
-    const result = calculateConfluenceScore(filterResults, minScore);
-
-    if (!result.isAllowed) {
-      this.stats.skippedConfluence++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] Confluence Scoring blocked trade - score ${result.totalScore}/${result.maxPossibleScore} (${result.scorePercent}%), min required ${minScore}`);
-      }
-      return false;
-    }
-
-    return true;
   }
 
   checkFvgFilter(
@@ -585,10 +299,6 @@ export class FilterManager {
     }
 
     return true;
-  }
-
-  getHigherTimeframe(interval: string): string | null {
-    return getHigherTimeframe(interval);
   }
 
   getSkipStats(): FilterStats {

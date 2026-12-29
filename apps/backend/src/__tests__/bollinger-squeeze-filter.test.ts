@@ -1,144 +1,53 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Kline } from '@marketmind/types';
+import type { TimeInterval } from '@marketmind/types';
+import { describe, expect, it } from 'vitest';
+import { BOLLINGER_SQUEEZE_FILTER, checkBollingerSqueezeCondition } from '../utils/filters/bollinger-squeeze-filter';
+import { candlesOf, randomWalk } from './helpers/candles';
 
-const { mockComputeMulti } = vi.hoisted(() => ({
-  mockComputeMulti: vi.fn(),
-}));
-
-vi.mock('../services/pine/PineIndicatorService', () => ({
-  PineIndicatorService: class {
-    compute = vi.fn();
-    computeMulti = mockComputeMulti;
-  },
-}));
-
-import { checkBollingerSqueezeCondition, BOLLINGER_SQUEEZE_FILTER } from '../utils/filters/bollinger-squeeze-filter';
-
-const createKline = (close: number, index: number): Kline => ({
-  openTime: Date.now() + index * 60000,
-  open: String(close),
-  high: String(close + 1),
-  low: String(close - 1),
-  close: String(close),
-  volume: '1000',
-  closeTime: Date.now() + (index + 1) * 60000 - 1,
-  quoteVolume: '10000',
-  trades: 100,
-  takerBuyBaseVolume: '500',
-  takerBuyQuoteVolume: '5000',
-});
-
-const createKlines = (count: number): Kline[] =>
-  Array.from({ length: count }, (_, i) => createKline(100 + i * 0.1, i));
+const swinging = (count: number, amplitude: number): number[] =>
+  Array.from({ length: count }, (_, index) => 100 + (index % 2 === 0 ? amplitude : -amplitude));
+const decide = (closes: number[], threshold?: number, interval: TimeInterval = '5m') =>
+  checkBollingerSqueezeCondition(candlesOf(closes, { interval }), threshold);
 
 describe('checkBollingerSqueezeCondition', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it.each([0.001, 0.01, 1, 10])('blocks a market contracted to a quarter of its usual swing of %d', async (swing) => {
+    const result = await decide([...swinging(150, swing), ...swinging(25, swing / 4)]);
+
+    expect(result).toMatchObject({ isAllowed: false, isSqueezing: true });
+    expect(result.reason).toContain('contracted');
   });
 
-  describe('insufficient klines', () => {
-    it('should return soft pass when klines < period', async () => {
-      const result = await checkBollingerSqueezeCondition(createKlines(10));
-
-      expect(result.isAllowed).toBe(true);
-      expect(result.bbWidth).toBeNull();
-      expect(result.isSqueezing).toBe(false);
-      expect(result.reason).toContain('Insufficient');
-    });
-
-    it('should not call computeMulti for insufficient klines', async () => {
-      await checkBollingerSqueezeCondition(createKlines(5));
-      expect(mockComputeMulti).not.toHaveBeenCalled();
-    });
-
-    it('should use custom period for kline check', async () => {
-      const result = await checkBollingerSqueezeCondition(createKlines(15), 0.1, 30);
-
-      expect(result.isAllowed).toBe(true);
-      expect(result.reason).toContain('Insufficient');
-    });
+  it.each([0.001, 0.01, 1, 10])('allows a market that opened to four times its usual swing of %d', async (swing) => {
+    expect(await decide([...swinging(150, swing), ...swinging(25, swing * 4)])).toMatchObject({ isAllowed: true, isSqueezing: false });
   });
 
-  describe('null BB calculation', () => {
-    it('should return soft pass when computeMulti returns null values', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [null], middle: [null], lower: [null] });
-      const result = await checkBollingerSqueezeCondition(createKlines(25));
+  it.each([
+    ['1m', 0.001],
+    ['15m', 0.004],
+    ['1d', 0.06],
+  ] as const)('blocks a small share of the candles on %s', async (interval, step) => {
+    const closes = randomWalk({ count: 420, seed: 11, step });
+    const decisions = await Promise.all(Array.from({ length: 100 }, (_, index) => decide(closes.slice(0, 320 + index), undefined, interval)));
+    const blocked = decisions.filter(({ isAllowed }) => !isAllowed).length;
 
-      expect(result.isAllowed).toBe(true);
-      expect(result.bbWidth).toBeNull();
-      expect(result.reason).toContain('returned null');
-    });
+    expect(blocked).toBeGreaterThan(0);
+    expect(blocked).toBeLessThan(40);
   });
 
-  describe('volatility squeeze (trade blocked)', () => {
-    it('should block trade when BB width is below threshold', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [102.5], middle: [100], lower: [97.5] });
+  it('blocks a wider share with a higher threshold and nothing at zero', async () => {
+    const closes = randomWalk({ count: 300, seed: 5, step: 0.004 });
 
-      const result = await checkBollingerSqueezeCondition(createKlines(25));
-
-      expect(result.isAllowed).toBe(false);
-      expect(result.bbWidth).toBeCloseTo(0.05);
-      expect(result.isSqueezing).toBe(true);
-      expect(result.reason).toContain('squeeze');
-    });
-
-    it('should block when width is just below threshold', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [104.95], middle: [100], lower: [95.05] });
-
-      const result = await checkBollingerSqueezeCondition(createKlines(25));
-
-      expect(result.isAllowed).toBe(false);
-      expect(result.isSqueezing).toBe(true);
-    });
+    expect((await decide(closes, 1)).isAllowed).toBe(false);
+    expect((await decide(closes, 0)).isAllowed).toBe(true);
   });
 
-  describe('sufficient volatility (trade allowed)', () => {
-    it('should allow trade when BB width is above threshold', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [110], middle: [100], lower: [90] });
+  it('needs the bands of the whole lookback', async () => {
+    const closes = randomWalk({ count: 118, seed: 5, step: 0.004 });
 
-      const result = await checkBollingerSqueezeCondition(createKlines(25));
-
-      expect(result.isAllowed).toBe(true);
-      expect(result.bbWidth).toBeCloseTo(0.2);
-      expect(result.isSqueezing).toBe(false);
-      expect(result.reason).toContain('sufficient volatility');
-      expect(result.reason).toContain('20.00%');
-    });
-
-    it('should allow when width equals threshold', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [105], middle: [100], lower: [95] });
-
-      const result = await checkBollingerSqueezeCondition(createKlines(25), 0.1);
-
-      expect(result.isAllowed).toBe(true);
-      expect(result.isSqueezing).toBe(false);
-    });
+    expect((await decide(closes)).reason).toContain('insufficient klines (118 < 119)');
+    expect((await decide([...closes, 100])).bbWidth).not.toBeNull();
   });
 
-  describe('custom parameters', () => {
-    it('should use custom threshold', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [107.5], middle: [100], lower: [92.5] });
-
-      const result = await checkBollingerSqueezeCondition(createKlines(25), 0.2);
-
-      expect(result.isAllowed).toBe(false);
-      expect(result.isSqueezing).toBe(true);
-    });
-
-    it('should pass custom period and stdDev to computeMulti', async () => {
-      mockComputeMulti.mockResolvedValue({ upper: [110], middle: [100], lower: [90] });
-
-      await checkBollingerSqueezeCondition(createKlines(35), 0.1, 30, 2.5);
-
-      expect(mockComputeMulti).toHaveBeenCalledWith('bb', expect.any(Array), { period: 30, stdDev: 2.5 });
-    });
-  });
-
-  describe('BOLLINGER_SQUEEZE_FILTER constants', () => {
-    it('should export correct default values', () => {
-      expect(BOLLINGER_SQUEEZE_FILTER.DEFAULT_PERIOD).toBe(20);
-      expect(BOLLINGER_SQUEEZE_FILTER.DEFAULT_STD_DEV).toBe(2);
-      expect(BOLLINGER_SQUEEZE_FILTER.DEFAULT_THRESHOLD).toBe(0.1);
-    });
+  it('keeps the stored defaults', () => {
+    expect(BOLLINGER_SQUEEZE_FILTER).toEqual({ DEFAULT_PERIOD: 20, DEFAULT_STD_DEV: 2, DEFAULT_THRESHOLD: 0.1, WIDTH_LOOKBACK: 100 });
   });
 });

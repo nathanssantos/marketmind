@@ -14,8 +14,8 @@ export interface DirectionalVolumeConfig {
 export interface VolumeFilterConfig {
   breakoutMultiplier?: number; // Volume ratio for breakout setups (default: 1.5) - fallback for both directions
   pullbackMultiplier?: number; // Volume ratio for pullback setups (default: 1.0) - fallback for both directions
-  useObvCheck?: boolean; // Check OBV trend alignment (default: true) - fallback for both directions
-  obvLookback?: number; // OBV trend lookback period (default: 5) - fallback for both directions
+  useObvCheck?: boolean;
+  obvLookback?: number;
   longConfig?: DirectionalVolumeConfig; // LONG-specific overrides
   shortConfig?: DirectionalVolumeConfig; // SHORT-specific overrides
 }
@@ -63,7 +63,7 @@ export interface BacktestConfig {
   superTrendPeriod?: number; // SuperTrend ATR period (default: 10)
   superTrendMultiplier?: number; // SuperTrend ATR multiplier (default: 3.0)
   useBollingerSqueezeFilter?: boolean; // Block trades during Bollinger Band squeeze (low volatility)
-  bollingerSqueezeThreshold?: number; // BB width threshold for squeeze detection (default: 0.1)
+  bollingerSqueezeThreshold?: number;
   bollingerSqueezePeriod?: number; // Bollinger Bands period (default: 20)
   bollingerSqueezeStdDev?: number; // Bollinger Bands standard deviation (default: 2.0)
   useVwapFilter?: boolean; // Only LONG above VWAP, SHORT below VWAP

@@ -711,15 +711,15 @@
         },
         "session": {
           "title": "Session Filter",
-          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap)."
+          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap). Not applied from 4h up."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Wait for volatility contraction (tight bands) before entry to catch breakouts."
+          "description": "Blocks entries while the market is contracted: Bollinger Bands among the narrowest of their recent width."
         },
         "vwap": {
           "title": "VWAP Filter",
-          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow."
+          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow. Not applied from 1d up."
         },
         "supertrend": {
           "title": "SuperTrend Filter",
@@ -2444,7 +2444,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Enable BB squeeze filter",
-        "threshold": "Threshold",
+        "threshold": "Narrowest share (0–1)",
         "period": "Period",
         "stdDev": "Std dev"
       },

@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators, STOCHASTIC_HISTORY } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide, StochasticFilterResult } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 export type { StochasticFilterResult };
 
@@ -24,16 +22,16 @@ export const checkStochasticCondition = async (
 
   if (klines.length < minRequired) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentK: null,
       currentD: null,
       isOversold: false,
       isOverbought: false,
-      reason: `Insufficient klines for Slow Stochastic calculation (${klines.length} < ${minRequired}) - soft pass`,
+      reason: `No data: insufficient klines for Slow Stochastic calculation (${klines.length} < ${minRequired})`,
     };
   }
 
-  const stochResult = await pineService.computeMulti('stoch', klines, { period: K_PERIOD, smoothK: K_SMOOTHING });
+  const stochResult = await latestIndicators.computeMulti('stoch', klines, { period: K_PERIOD, smoothK: K_SMOOTHING }, { latest: STOCHASTIC_HISTORY });
   const kValues = stochResult['k'] ?? [];
   const dValues = stochResult['d'] ?? [];
 
@@ -43,12 +41,12 @@ export const checkStochasticCondition = async (
 
   if (currentK === null || currentK === undefined) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentK: null,
       currentD: null,
       isOversold: false,
       isOverbought: false,
-      reason: 'Slow Stochastic calculation returned null - soft pass',
+      reason: 'No data: Slow Stochastic calculation returned null',
     };
   }
 

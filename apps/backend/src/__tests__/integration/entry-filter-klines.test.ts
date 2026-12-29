@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Interval, type TradingSetup } from '@marketmind/types';
+import { INTERVAL_MS, type Interval, type Kline, type TradingSetup } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
@@ -79,6 +79,11 @@ const watcherOn = ({ symbol = 'ETHUSDT', exchange = 'BINANCE' }: WatchedOn): Act
 
 const LONG_ENTRY = { type: 'test-setup', direction: 'LONG', openTime: NOW, entryPrice: RISING_FROM } as TradingSetup;
 
+const SIGNAL_CANDLE = {
+  openTime: lastClosedOpenTime(WATCHED_INTERVAL),
+  closeTime: lastClosedOpenTime(WATCHED_INTERVAL) + INTERVAL_MS[WATCHED_INTERVAL] - 1,
+} as Kline;
+
 const FILTERS: Array<[string, Partial<FilterValidatorConfig>, string, Interval]> = [
   ['higher timeframe trend', { useMtfFilter: true }, 'ETHUSDT', '4h'],
   ['BTC correlation', { useBtcCorrelationFilter: true }, 'BTCUSDT', WATCHED_INTERVAL],
@@ -101,7 +106,7 @@ describe('the candles an entry filter decides with', () => {
       getCachedFundingRate: async () => null,
     });
     const logBuffer = new WatcherLogBuffer('watcher', 'ETHUSDT', WATCHED_INTERVAL, 'FUTURES');
-    const result = await validator.validateFilters(watcherOn(on), LONG_ENTRY, filter as FilterValidatorConfig, [], [], logBuffer);
+    const result = await validator.validateFilters(watcherOn(on), LONG_ENTRY, filter as FilterValidatorConfig, [SIGNAL_CANDLE], [], logBuffer);
     return result.passed;
   };
 

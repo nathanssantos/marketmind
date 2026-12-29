@@ -2,6 +2,7 @@ import type {
   ConfluenceResult,
   FilterContribution,
   FilterResults,
+  PositionSide,
   RecommendationLevel,
 } from '@marketmind/types';
 
@@ -29,9 +30,16 @@ const getRecommendation = (scorePercent: number): RecommendationLevel => {
   return 'NO_ENTRY';
 };
 
+const FULL_SCORE = 100;
+
+interface ConfluenceScoreOptions {
+  direction: PositionSide;
+  minimumPercent?: number;
+}
+
 export const calculateConfluenceScore = (
   results: FilterResults,
-  minimumScore: number = CONFLUENCE_CONFIG.MINIMUM_SCORE
+  { direction, minimumPercent = CONFLUENCE_CONFIG.MINIMUM_SCORE }: ConfluenceScoreOptions,
 ): ConfluenceResult => {
   const contributions: FilterContribution[] = [];
   let totalScore = 0;
@@ -57,8 +65,9 @@ export const calculateConfluenceScore = (
 
   if (results.btcCorrelation !== undefined && results.btcCorrelation !== null) {
     const passed = results.btcCorrelation.isAllowed;
-    const btcScore = results.btcCorrelation.correlationScore;
-    const scoreRatio = btcScore / 100;
+    const { correlationScore } = results.btcCorrelation;
+    const btcScore = direction === 'SHORT' ? FULL_SCORE - correlationScore : correlationScore;
+    const scoreRatio = btcScore / FULL_SCORE;
     const proportionalScore = passed
       ? Math.round(CONFLUENCE_WEIGHTS.btcCorrelation * scoreRatio)
       : 0;
@@ -163,7 +172,11 @@ export const calculateConfluenceScore = (
 
   const scorePercent = maxPossibleScore > 0 ? (totalScore / (maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS)) * 100 : 0;
   const recommendation = getRecommendation(scorePercent);
-  const isAllowed = totalScore >= minimumScore;
+  const hasScores = contributions.length > 0;
+  const isAllowed = hasScores && scorePercent >= minimumPercent;
+  const blockedReason = hasScores
+    ? `Confluence score ${scorePercent.toFixed(1)}% below minimum ${minimumPercent}% - trade blocked`
+    : 'No data: none of the filters that score the confluence is on';
 
   return {
     isAllowed,
@@ -174,7 +187,7 @@ export const calculateConfluenceScore = (
     alignmentBonus,
     recommendation,
     reason: isAllowed
-      ? `Confluence score ${totalScore}/${maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS} (${Math.round(scorePercent)}%) - ${recommendation}`
-      : `Confluence score ${totalScore} below minimum ${minimumScore} - trade blocked`,
+      ? `Confluence score ${totalScore}/${maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS} (${scorePercent.toFixed(1)}%) - ${recommendation}`
+      : blockedReason,
   };
 };

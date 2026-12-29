@@ -90,12 +90,12 @@ describe('Market Regime Filter', () => {
     });
 
     describe('edge cases', () => {
-      it('should soft pass when insufficient klines', async () => {
+      it('should block when insufficient klines', async () => {
         const klines = createTrendingKlines(20);
         const result = await checkMarketRegime(klines, 'larry-williams-9-3');
 
-        expect(result.isAllowed).toBe(true);
-        expect(result.reason).toContain('soft pass');
+        expect(result.isAllowed).toBe(false);
+        expect(result.reason).toContain('No data');
       });
 
       it('should return all required fields', async () => {

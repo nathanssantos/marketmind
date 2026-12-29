@@ -1,8 +1,6 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide } from '@marketmind/types';
 import { INDICATOR_PERIODS, FILTER_THRESHOLDS } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 export interface AdxFilterResult {
   isAllowed: boolean;
@@ -29,18 +27,18 @@ export const checkAdxCondition = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       adx: null,
       plusDI: null,
       minusDI: null,
       isBullish: false,
       isBearish: false,
       isStrongTrend: false,
-      reason: 'Insufficient klines for calculation',
+      reason: 'No data: insufficient klines for calculation',
     };
   }
 
-  const dmiResult = await pineService.computeMulti('dmi', klines, { period: PERIOD });
+  const dmiResult = await latestIndicators.computeMulti('dmi', klines, { period: PERIOD });
   const adxValues = dmiResult['adx'] ?? [];
   const plusDIValues = dmiResult['plusDI'] ?? [];
   const minusDIValues = dmiResult['minusDI'] ?? [];
@@ -51,14 +49,14 @@ export const checkAdxCondition = async (
 
   if (adx == null || plusDI == null || minusDI == null) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       adx: null,
       plusDI: null,
       minusDI: null,
       isBullish: false,
       isBearish: false,
       isStrongTrend: false,
-      reason: 'ADX calculation returned null values',
+      reason: 'No data: ADX calculation returned null values',
     };
   }
 

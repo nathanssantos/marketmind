@@ -739,15 +739,15 @@
         },
         "session": {
           "title": "Filtre de Session",
-          "description": "N'opère que pendant les heures de fort volume (13:00-16:00 UTC, chevauchement EU-US)."
+          "description": "N'opère que pendant les heures de fort volume (13:00-16:00 UTC, chevauchement EU-US). Non appliqué à partir de 4h."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Attend une contraction de volatilité (bandes serrées) avant d'entrer pour capturer les cassures."
+          "description": "Bloque les entrées tant que le marché est contracté : Bandes de Bollinger parmi les plus étroites de leur largeur récente."
         },
         "vwap": {
           "title": "Filtre VWAP",
-          "description": "LONG uniquement au-dessus du VWAP, SHORT uniquement en dessous. Aligné avec le flux institutionnel."
+          "description": "LONG uniquement au-dessus du VWAP, SHORT uniquement en dessous. Aligné avec le flux institutionnel. Non appliqué à partir de 1d."
         },
         "supertrend": {
           "title": "Filtre SuperTrend",
@@ -2544,7 +2544,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Activer BB squeeze",
-        "threshold": "Seuil",
+        "threshold": "Part la plus étroite (0–1)",
         "period": "Période",
         "stdDev": "Écart-type"
       },

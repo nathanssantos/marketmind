@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide, PriceVsVwap, VwapFilterResult } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const MIN_KLINES_REQUIRED = 5;
 
@@ -17,25 +15,25 @@ export const checkVwapCondition = async (
 ): Promise<VwapFilterResult> => {
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       vwap: null,
       currentPrice: null,
       priceVsVwap: null,
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
-  const vwapValues = await pineService.compute('vwap', klines);
+  const vwapValues = await latestIndicators.compute('vwap', klines);
   const lastVwap = vwapValues[vwapValues.length - 1];
   const lastKline = klines[klines.length - 1];
 
   if (!lastKline || lastVwap === undefined || lastVwap === null || isNaN(lastVwap)) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       vwap: null,
       currentPrice: null,
       priceVsVwap: null,
-      reason: 'VWAP calculation returned invalid value - allowing trade (soft pass)',
+      reason: 'No data: VWAP calculation returned invalid value',
     };
   }
 

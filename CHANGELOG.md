@@ -145,6 +145,20 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
+### Entry filters
+
+- **The robot and the backtests run the same filters** — one rule for each filter, with the same candles and the same meaning. Backtest results change: run again the ones you compare with live trading.
+- **A filter that is on and has no data blocks the entry** — the log says "No data" and why. Before, the entry went through. The higher timeframe filter needs 200 closed candles of the higher timeframe, so a new symbol waits for them.
+- **The entry conditions of the trading profile are checked before each automatic entry** — every condition marked as required must pass, on closed candles. Backtests do not check them yet.
+- **Filters judge the candle that gave the signal** — the trend and direction filters looked at the one before it.
+- **No look into the future in backtests** — the higher timeframe filters see only the candles that were already closed.
+- **Bollinger squeeze** blocks the entry while the bands are narrow compared with their own last 100 candles, so it works on every timeframe. A threshold of 0.1 blocks the narrowest 10%.
+- **Session filter** uses the time the signal candle closed, not the clock. It is not applied from 4h up, and VWAP is not applied from 1d up. The log says so.
+- **BTC correlation** compares candles of the same time. The log says when it is not applied: BTC pairs, stocks and one-direction trading.
+- **Stochastic recovery** requires the oversold or overbought extreme first.
+- **Confluence score** compares the percentage with your minimum, and a short scores like the same long mirrored.
+- **Faster decisions on small timeframes** — filters share the indicators they compute, and candles read for BTC and the higher timeframe are kept until the next one closes.
+
 ### Strategies on the chart
 
 - **Strategies menu in the toolbar** — choose which strategies each chart shows. All start off. The choice is saved per chart, and the new Strategies layer hides or shows them.

@@ -87,7 +87,6 @@ export default defineConfig({
         'src/services/auto-trading/types.ts',
         'src/utils/trade-validation/types.ts',
         'src/utils/trade-validation/orchestrator.ts',
-        'src/utils/trade-validation/filter-orchestrator.ts',
         'src/services/binance-futures-user-stream.ts',
         'src/services/binance-price-stream.ts',
         'src/utils/filters/sub-filter-types.ts',
