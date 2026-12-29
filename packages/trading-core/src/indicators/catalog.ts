@@ -107,7 +107,7 @@ const temaDef: IndicatorDefinition = {
 
 const entries: IndicatorDefinition[] = [
   maDef('sma', 'indicators.sma', 20, '#2196f3', 'sma'),
-  maDef('ema', 'indicators.ema', 21, '#00e676', 'ema'),
+  maDef('ema', 'indicators.ema', 21, '#ff00ff', 'ema'),
   maDef('wma', 'indicators.wma', 20, '#9c27b0', 'wma'),
   maDef('hma', 'indicators.hma', 20, '#ff5722', 'hma'),
   demaDef,

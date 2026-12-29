@@ -343,8 +343,8 @@ const DAILY_PERFORMANCE = closedExecutions
 // User indicator instances — one per default seed in trading-core. Stable
 // IDs so confluence conditions can reference them.
 const USER_INDICATORS = [
-  { id: 'ui-ema9', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 9', params: '{"period":9,"color":"#ff00ff","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
-  { id: 'ui-ema21', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 21', params: '{"period":21,"color":"#00e676","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
+  { id: 'ui-ema9', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 9', params: '{"period":9,"color":"#00e676","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
+  { id: 'ui-ema21', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 21', params: '{"period":21,"color":"#ff00ff","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-ema200', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 200', params: '{"period":200,"color":"#607d8b","lineWidth":3}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-rsi2', userId: 'e2e-user', catalogType: 'rsi', label: 'RSI 2', params: '{"period":2,"color":"#ef5350","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-stoch14', userId: 'e2e-user', catalogType: 'stoch', label: 'Stoch 14', params: '{"period":14,"smoothK":3,"smoothD":3,"color":"#2196f3","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },

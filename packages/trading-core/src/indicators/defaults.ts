@@ -7,8 +7,8 @@ export interface IndicatorSeed {
 }
 
 export const DEFAULT_USER_INDICATOR_SEEDS: IndicatorSeed[] = [
-  { catalogType: 'ema', label: 'EMA 9', params: { period: 9, color: '#ff00ff', lineWidth: 1 } },
-  { catalogType: 'ema', label: 'EMA 21', params: { period: 21, color: '#00e676', lineWidth: 1 } },
+  { catalogType: 'ema', label: 'EMA 9', params: { period: 9, color: '#00e676', lineWidth: 1 } },
+  { catalogType: 'ema', label: 'EMA 21', params: { period: 21, color: '#ff00ff', lineWidth: 1 } },
   { catalogType: 'ema', label: 'EMA 50', params: { period: 50, color: '#607d8b', lineWidth: 1 } },
   { catalogType: 'ema', label: 'EMA 100', params: { period: 100, color: '#607d8b', lineWidth: 2 } },
   { catalogType: 'ema', label: 'EMA 200', params: { period: 200, color: '#607d8b', lineWidth: 3 } },
