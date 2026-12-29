@@ -126,18 +126,12 @@ export class AutoTradingScheduler {
     this.cacheManager.invalidateConfig(walletId);
   }
 
-  private async getCachedFundingRate(symbol: string): Promise<number | null> {
-    const cached = this.cacheManager.getCachedFundingRate(symbol);
-    if (cached !== null) return cached;
-
-    const { getBinanceFuturesDataService } = await import('./binance-futures-data');
-    const markPrice = await getBinanceFuturesDataService().getMarkPrice(symbol);
-    const rate = markPrice?.lastFundingRate ?? null;
-
-    if (rate !== null) {
-      this.cacheManager.setFundingRateCache(symbol, rate);
-    }
-    return rate;
+  private getCachedFundingRate(symbol: string): Promise<number | null> {
+    return this.cacheManager.getFundingRate(symbol, async () => {
+      const { getBinanceFuturesDataService } = await import('./binance-futures-data');
+      const markPrice = await getBinanceFuturesDataService().getMarkPrice(symbol);
+      return markPrice?.lastFundingRate ?? null;
+    });
   }
 
   private async incrementBarsForOpenTrades(symbol: string, interval: string, currentPrice: number): Promise<void> {

@@ -6,7 +6,7 @@ import { checkBtcCorrelation, isBtcPair } from './btc-correlation-filter';
 import { checkBollingerSqueezeCondition } from './bollinger-squeeze-filter';
 import { checkChoppinessCondition } from './choppiness-filter';
 import { checkDirectionFilter } from './direction-filter';
-import { BTC_KLINES_NEEDED, HIGHER_KLINES_NEEDED, klinesClosedBy } from './external-klines';
+import { EXTERNAL_KLINES_NEEDED, klinesClosedBy } from './external-klines';
 import { checkFundingRate } from './funding-filter';
 import { checkMarketRegime } from './market-regime-filter';
 import { checkMomentumTiming } from './momentum-timing-filter';
@@ -111,7 +111,7 @@ const formatFixed = (value: number | null | undefined, digits: number): string =
 const verdictOf = ({ isAllowed, reason }: BaseFilterResult): BaseFilterResult => ({ isAllowed, reason });
 
 const higherKlinesAtSignal = async ({ sources, signal }: EntryFilterContext, higherInterval: Interval): Promise<Kline[]> =>
-  klinesClosedBy(await sources.getHigherKlines(higherInterval), { closeTime: signal.closeTime, limit: HIGHER_KLINES_NEEDED });
+  klinesClosedBy(await sources.getHigherKlines(higherInterval), { closeTime: signal.closeTime, limit: EXTERNAL_KLINES_NEEDED });
 
 const singleDirectionOnly = ({ config }: EntryFilterContext): string | null => {
   if (config.directionMode === 'long_only' || config.onlyLong) return 'only longs are allowed';
@@ -326,7 +326,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
       ?? (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null)
       ?? singleDirectionOnly(context),
     run: async ({ direction, symbol, signal, sources }) => {
-      const btcKlines = klinesClosedBy(await sources.getBtcKlines(), { closeTime: signal.closeTime, limit: BTC_KLINES_NEEDED });
+      const btcKlines = klinesClosedBy(await sources.getBtcKlines(), { closeTime: signal.closeTime, limit: EXTERNAL_KLINES_NEEDED });
       const btcCorrelation = await checkBtcCorrelation(btcKlines, direction, symbol);
       return { ...verdictOf(btcCorrelation), shownValue: btcCorrelation.btcTrend, results: { btcCorrelation } };
     },

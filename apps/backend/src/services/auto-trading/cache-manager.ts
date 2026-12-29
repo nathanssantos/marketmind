@@ -1,19 +1,20 @@
-import type { Interval, Kline, MarketType } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, type Interval, type Kline, type MarketType } from '@marketmind/types';
 import { and, desc, eq } from 'drizzle-orm';
 import { AUTO_TRADING_CACHE } from '../../constants';
 import { db } from '../../db';
 import { autoTradingConfig, klines } from '../../db/schema';
-import { BTC_KLINES_NEEDED, HIGHER_KLINES_NEEDED } from '../../utils/filters/external-klines';
+import { EXTERNAL_KLINES_NEEDED } from '../../utils/filters/external-klines';
 import type { StoredSeries } from '../stored-candle-repair';
 import { readFilledKlines } from './entry-filter-klines';
+import { SharedReadCache } from './shared-read-cache';
 import type { CacheEntry, CacheMetrics, HtfKlinesRequest } from './types';
 
 const CACHE_TTL_MS = AUTO_TRADING_CACHE.DEFAULT_TTL_MS;
 const CONFIG_CACHE_TTL_MS = AUTO_TRADING_CACHE.CONFIG_TTL_MS;
 const FUNDING_CACHE_TTL_MS = AUTO_TRADING_CACHE.FUNDING_RATE_TTL_MS;
 const FORMING_KLINE = 1;
-const BTC_KLINES_READ = BTC_KLINES_NEEDED + FORMING_KLINE;
-const HTF_KLINES_READ = HIGHER_KLINES_NEEDED + FORMING_KLINE;
+const KLINES_READ = EXTERNAL_KLINES_NEEDED + FORMING_KLINE;
+const BTC_SYMBOL = 'BTCUSDT';
 
 const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries, limit: number): Promise<Kline[]> => {
   const rows = await db.query.klines.findMany({
@@ -43,10 +44,17 @@ const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries
   }));
 };
 
+const nextCloseOf = (held: Kline[], interval: Interval): number => {
+  const newest = held[held.length - 1];
+  if (!newest) return 0;
+
+  const nextOpenTime = getNextOpenTime(newest.openTime, interval);
+  return Date.now() < nextOpenTime ? nextOpenTime : getNextOpenTime(nextOpenTime, interval);
+};
+
 export class CacheManager {
-  private btcKlinesCache: Map<string, CacheEntry<Kline[]>> = new Map();
-  private htfKlinesCache: Map<string, CacheEntry<Kline[]>> = new Map();
-  private fundingRateCache: Map<string, CacheEntry<number>> = new Map();
+  private klinesCache = new SharedReadCache<Kline[]>();
+  private fundingRateCache = new SharedReadCache<number | null>();
   private configCache: Map<string, CacheEntry<typeof autoTradingConfig.$inferSelect>> = new Map();
   private configCacheMetrics: CacheMetrics = { hits: 0, misses: 0, preloads: 0 };
 
@@ -55,32 +63,34 @@ export class CacheManager {
     return Date.now() - cache.timestamp < ttlMs;
   }
 
-  async getBtcKlines(interval: string, marketType: MarketType = 'FUTURES'): Promise<Kline[]> {
-    const series = { symbol: 'BTCUSDT', interval, marketType };
-    return this.readThrough(this.btcKlinesCache, series, () =>
-      readFilledKlines({ series, targetCount: BTC_KLINES_READ, read: () => newestStoredKlines(series, BTC_KLINES_READ) }),
+  getBtcKlines(interval: string, marketType: MarketType = 'FUTURES'): Promise<Kline[]> {
+    return this.getHtfKlines({ symbol: BTC_SYMBOL, interval, marketType, exchange: 'BINANCE' });
+  }
+
+  getHtfKlines({ exchange, ...series }: HtfKlinesRequest): Promise<Kline[]> {
+    const read = () => newestStoredKlines(series, KLINES_READ);
+    return this.readThrough(series, () =>
+      exchange === 'BINANCE' ? readFilledKlines({ series, targetCount: KLINES_READ, read }) : read(),
     );
   }
 
-  async getHtfKlines({ exchange, ...series }: HtfKlinesRequest): Promise<Kline[]> {
-    const read = () => newestStoredKlines(series, HTF_KLINES_READ);
-    return this.readThrough(this.htfKlinesCache, series, () =>
-      exchange === 'BINANCE' ? readFilledKlines({ series, targetCount: HTF_KLINES_READ, read }) : read(),
-    );
+  private readThrough({ symbol, interval, marketType }: StoredSeries, read: () => Promise<Kline[]>): Promise<Kline[]> {
+    return this.klinesCache.get({
+      key: `${symbol}-${interval}-${marketType}`,
+      period: alignToIntervalStart(Date.now(), interval as Interval),
+      read,
+      expiresAt: (held) => nextCloseOf(held, interval as Interval),
+    });
   }
 
-  private async readThrough(
-    cache: Map<string, CacheEntry<Kline[]>>,
-    { symbol, interval, marketType }: StoredSeries,
-    read: () => Promise<Kline[]>,
-  ): Promise<Kline[]> {
-    const cacheKey = `${symbol}-${interval}-${marketType}`;
-    const cached = cache.get(cacheKey);
-    if (this.isCacheValid(cached)) return cached.data;
-
-    const data = await read();
-    cache.set(cacheKey, { data, timestamp: Date.now() });
-    return data;
+  getFundingRate(symbol: string, read: () => Promise<number | null>): Promise<number | null> {
+    const period = Math.floor(Date.now() / FUNDING_CACHE_TTL_MS);
+    return this.fundingRateCache.get({
+      key: symbol,
+      period,
+      read,
+      expiresAt: (rate) => (rate === null ? 0 : (period + 1) * FUNDING_CACHE_TTL_MS),
+    });
   }
 
   async getCachedConfig(walletId: string, _userId?: string): Promise<typeof autoTradingConfig.$inferSelect | null> {
@@ -106,18 +116,6 @@ export class CacheManager {
     return config ?? null;
   }
 
-  setFundingRateCache(symbol: string, rate: number): void {
-    this.fundingRateCache.set(symbol, { data: rate, timestamp: Date.now() });
-  }
-
-  getCachedFundingRate(symbol: string): number | null {
-    const cached = this.fundingRateCache.get(symbol);
-    if (this.isCacheValid(cached, FUNDING_CACHE_TTL_MS)) {
-      return cached.data;
-    }
-    return null;
-  }
-
   preloadConfig(walletId: string, config: typeof autoTradingConfig.$inferSelect): void {
     this.configCache.set(walletId, { data: config, timestamp: Date.now() });
     this.configCacheMetrics.preloads++;
@@ -128,8 +126,7 @@ export class CacheManager {
   }
 
   clearAll(): void {
-    this.btcKlinesCache.clear();
-    this.htfKlinesCache.clear();
+    this.klinesCache.clear();
     this.fundingRateCache.clear();
     this.configCache.clear();
   }

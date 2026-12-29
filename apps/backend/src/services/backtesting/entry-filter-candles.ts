@@ -1,5 +1,5 @@
 import type { BacktestConfig, Interval, Kline, MarketType } from '@marketmind/types';
-import { HIGHER_KLINES_NEEDED, type EntryFilterSources } from '../../utils/filters';
+import { EXTERNAL_KLINES_NEEDED, type EntryFilterSources } from '../../utils/filters';
 import { prefetchKlines } from '../kline-prefetch';
 import { fetchKlinesFromDbWithBackfill, getIntervalMs } from './kline-fetcher';
 
@@ -35,7 +35,7 @@ export class EntryFilterCandles {
 
   private async load(series: FilteredSeries): Promise<Kline[]> {
     const intervalMs = getIntervalMs(series.interval);
-    const from = new Date(this.period.startDate).getTime() - HIGHER_KLINES_NEEDED * intervalMs;
+    const from = new Date(this.period.startDate).getTime() - EXTERNAL_KLINES_NEEDED * intervalMs;
     const stored = await this.fetch(series, from);
     const reachesWarmup = stored[0] !== undefined && stored[0].openTime < from + intervalMs;
     if (reachesWarmup || this.period.exchange === 'INTERACTIVE_BROKERS') return stored;
