@@ -123,4 +123,23 @@ describe('evaluateEntryFilters', () => {
     expect((await decide('LONG')).filterResults.mtf).toMatchObject({ htfTrend: 'BULLISH', price: 399 });
     expect((await decide('SHORT')).passed).toBe(false);
   });
+
+  it.each(['useStochasticHtfFilter', 'useStochasticRecoveryHtfFilter'] as const)(
+    '%s ignores the higher candle still open when the signal closes',
+    async (enableKey) => {
+      const higher = candlesOf([...line({ count: 60, from: 100, step: 1 }), 60], { interval: '2h' });
+      const klines = candlesOf([100, 101], { interval: '1h', firstOpenTime: higher[60]!.openTime - INTERVAL_MS['1h'] });
+      const decide = (higherKlines: Kline[]) => evaluateEntryFilters(entry({
+        config: { [enableKey]: true },
+        klines,
+        direction: 'SHORT',
+        sources: { ...entry().sources, getHigherKlines: async () => higherKlines },
+      }));
+
+      const withOpenCandle = await decide(higher);
+
+      expect(withOpenCandle).toEqual(await decide(higher.slice(0, 60)));
+      expect(withOpenCandle.passed).toBe(true);
+    },
+  );
 });

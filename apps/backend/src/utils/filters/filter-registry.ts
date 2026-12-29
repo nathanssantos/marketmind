@@ -13,7 +13,7 @@ import { checkMomentumTiming } from './momentum-timing-filter';
 import { checkMtfCondition, getHigherTimeframe } from './mtf-filter';
 import { checkSessionCondition } from './session-filter';
 import { checkStochasticCondition } from './stochastic-filter';
-import { checkStochasticHtfCondition, checkStochasticRecoveryHtfCondition, getOneStepAboveTimeframe } from './stochastic-htf-filter';
+import { getOneStepAboveTimeframe } from './stochastic-htf-filter';
 import { checkStochasticRecoveryCondition } from './stochastic-recovery-filter';
 import { checkSupertrendCondition } from './supertrend-filter';
 import { checkTrendCondition } from './trend-filter';
@@ -268,11 +268,11 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'HTF Stochastic',
     statsKey: 'skippedStochasticHtf',
     params: [],
-    run: async ({ interval, direction, signal, sources }) => {
-      const higherInterval = getOneStepAboveTimeframe(interval);
-      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${interval}` };
-      const higherKlines = await sources.getHigherKlines(higherInterval);
-      const stochastic = await checkStochasticHtfCondition(higherKlines, signal.openTime, direction);
+    run: async (context) => {
+      const higherInterval = getOneStepAboveTimeframe(context.interval);
+      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${context.interval}` };
+      const higherKlines = await higherKlinesAtSignal(context, higherInterval);
+      const stochastic = await checkStochasticCondition(higherKlines, context.direction);
       return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
     },
   },
@@ -282,11 +282,11 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'HTF Stochastic Recovery',
     statsKey: 'skippedStochasticRecoveryHtf',
     params: [],
-    run: async ({ interval, direction, signal, sources }) => {
-      const higherInterval = getOneStepAboveTimeframe(interval);
-      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${interval}` };
-      const higherKlines = await sources.getHigherKlines(higherInterval);
-      const stochastic = await checkStochasticRecoveryHtfCondition(higherKlines, signal.openTime, direction);
+    run: async (context) => {
+      const higherInterval = getOneStepAboveTimeframe(context.interval);
+      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${context.interval}` };
+      const higherKlines = await higherKlinesAtSignal(context, higherInterval);
+      const stochastic = await checkStochasticRecoveryCondition(higherKlines, context.direction);
       return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
     },
   },
