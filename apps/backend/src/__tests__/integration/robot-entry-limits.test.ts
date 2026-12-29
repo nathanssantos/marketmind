@@ -1,10 +1,13 @@
 import type { TradingSetup } from '@marketmind/types';
 import { WatcherLogBuffer } from '@marketmind/logger';
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoTradingConfig, tradeExecutions, type AutoTradingConfig, type TradingProfileRow } from '../../db/schema';
+import { autoTradingConfig, incomeEvents, tradeExecutions, wallets, type AutoTradingConfig, type TradingProfileRow } from '../../db/schema';
+import type { IncomeType } from '../../constants/income-types';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { validateExecutionChecks } from '../../services/auto-trading/validation/execution-validator';
 import type { FilterValidator } from '../../services/auto-trading/validation/filter-validator';
+import * as walletDrawdown from '../../services/income-events/walletDrawdown';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
 import { applyProfileOverrides } from '../../services/profile-applicator';
@@ -179,5 +182,50 @@ describe('the limits of an automatic entry', () => {
     });
 
     expect(validation).toEqual({ isValid: false, reason: 'The position to add to is no longer open' });
+  });
+
+  describe('the maximum drawdown', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
+
+    const receive = async (events: [IncomeType, number][]) => {
+      await getTestDatabase().insert(incomeEvents).values(events.map(([incomeType, amount], index) => ({
+        walletId, userId, incomeType, amount: String(amount), asset: 'USDT', binanceTranId: index + 1, incomeTime: daysAgo(events.length - index),
+      })));
+      const currentBalance = events.reduce((balance, [, amount]) => balance + amount, WALLET_BALANCE);
+      await getTestDatabase().update(wallets).set({ currentBalance: String(currentBalance) }).where(eq(wallets.id, walletId));
+    };
+
+    beforeEach(() => getTestDatabase().update(wallets).set({ createdAt: daysAgo(30) }).where(eq(wallets.id, walletId)));
+
+    it.each<[string, [IncomeType, number][], string | undefined]>([
+      ['a wallet that grew to 3000 and fell to 1400', [['REALIZED_PNL', 2000], ['REALIZED_PNL', -1600]], 'Maximum drawdown limit exceeded (53.33% > 15%)'],
+      ['a wallet that lost 16%', [['REALIZED_PNL', -160]], 'Maximum drawdown limit exceeded (16.00% > 15%)'],
+      ['a loss a deposit covers', [['REALIZED_PNL', -400], ['TRANSFER', 1000]], 'Maximum drawdown limit exceeded (20.00% > 15%)'],
+      ['a withdrawal', [['TRANSFER', -200], ['REALIZED_PNL', 1]], undefined],
+      ['a drop already recovered', [['REALIZED_PNL', -400], ['REALIZED_PNL', 450]], undefined],
+    ])('measures %s from the peak without the transfers', async (_label, events, reason) => {
+      const config = await configure({ maxDrawdownEnabled: true, maxDrawdownPercent: '15' });
+      await receive(events);
+
+      const entry = await checkEntry({ config });
+
+      expect(entry.reason).toBe(reason);
+      expect(entry.accepted === null).toBe(reason !== undefined);
+    });
+
+    it('reads the closed trades of a wallet without income events', async () => {
+      const config = await configure({ maxDrawdownEnabled: true, maxDrawdownPercent: '15' });
+      await openTrade({ symbol: 'ETHUSDT', status: 'closed', pnl: '-200', closedAt: daysAgo(2) });
+
+      expect((await checkEntry({ config })).reason).toBe('Maximum drawdown limit exceeded (20.00% > 15%)');
+    });
+
+    it('refuses the entry when it cannot be read', async () => {
+      const config = await configure({ maxDrawdownEnabled: true });
+      vi.spyOn(walletDrawdown, 'getWalletDrawdownPercent').mockRejectedValue(new Error('database down'));
+
+      expect(await checkEntry({ config })).toMatchObject({ accepted: null, reason: 'Error validating position' });
+    });
   });
 });

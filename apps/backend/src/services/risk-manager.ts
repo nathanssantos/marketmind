@@ -3,7 +3,6 @@ import {
   calculateDynamicExposure,
   calculateMaxPositionValue,
   calculatePositionExposure,
-  calculateDrawdownPercent,
   calculateRiskToStop,
   canOpenNewPosition,
   hasReachedMaxPositions,
@@ -15,8 +14,9 @@ import type { PositionSide } from '@marketmind/types';
 import { and, eq, gte } from 'drizzle-orm';
 import { RISK_MANAGER } from '../constants';
 import { db } from '../db';
-import type { AutoTradingConfig, TradeExecution } from '../db/schema';
+import type { AutoTradingConfig, TradeExecution, Wallet } from '../db/schema';
 import { tradeExecutions, wallets } from '../db/schema';
+import { getWalletDrawdownPercent } from './income-events';
 import { logger } from './logger';
 import { walletLockService } from './wallet-lock';
 import { getWebSocketService } from './websocket';
@@ -184,7 +184,7 @@ export class RiskManagerService {
 
       if (config.maxDrawdownEnabled) {
         const maxDrawdownPercent = parseFloat(config.maxDrawdownPercent ?? '15');
-        const drawdownResult = await this.validateDrawdownForNewPosition(walletId, maxDrawdownPercent);
+        const drawdownResult = await this.validateDrawdownForNewPosition(wallet, maxDrawdownPercent);
         if (!drawdownResult.isValid) return drawdownResult;
       }
 
@@ -323,54 +323,18 @@ export class RiskManagerService {
     }, 0);
   }
 
-  async checkDrawdown(walletId: string, maxDrawdownPercent: number): Promise<{
+  async checkDrawdown(wallet: Wallet, maxDrawdownPercent: number): Promise<{
     currentDrawdown: number;
     maxDrawdown: number;
     isExceeded: boolean;
   }> {
-    try {
-      const [wallet] = await db
-        .select()
-        .from(wallets)
-        .where(eq(wallets.id, walletId))
-        .limit(1);
-
-      if (!wallet) {
-        return {
-          currentDrawdown: 0,
-          maxDrawdown: 0,
-          isExceeded: false,
-        };
-      }
-
-      const initialBalance = parseFloat(wallet.initialBalance ?? '0');
-      const currentBalance = parseFloat(wallet.currentBalance ?? '0');
-
-      const drawdown = calculateDrawdownPercent(initialBalance, currentBalance);
-
-      return {
-        currentDrawdown: drawdown,
-        maxDrawdown: maxDrawdownPercent,
-        isExceeded: drawdown > maxDrawdownPercent,
-      };
-    } catch (error) {
-      logger.error({
-        walletId,
-        error: serializeError(error),
-      }, 'Error checking drawdown');
-      return {
-        currentDrawdown: 0,
-        maxDrawdown: maxDrawdownPercent,
-        isExceeded: false,
-      };
-    }
+    const currentDrawdown = await getWalletDrawdownPercent(wallet);
+    return { currentDrawdown, maxDrawdown: maxDrawdownPercent, isExceeded: currentDrawdown > maxDrawdownPercent };
   }
 
-  async validateDrawdownForNewPosition(
-    walletId: string,
-    maxDrawdownPercent: number
-  ): Promise<RiskValidationResult> {
-    const drawdownCheck = await this.checkDrawdown(walletId, maxDrawdownPercent);
+  async validateDrawdownForNewPosition(wallet: Wallet, maxDrawdownPercent: number): Promise<RiskValidationResult> {
+    const walletId = wallet.id;
+    const drawdownCheck = await this.checkDrawdown(wallet, maxDrawdownPercent);
 
     if (drawdownCheck.isExceeded) {
       const wsService = getWebSocketService();

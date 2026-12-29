@@ -1,4 +1,5 @@
 import {
+  calculateDrawdownPercent,
   calculateDynamicExposure,
   calculatePositionExposure,
   canOpenNewPosition,
@@ -407,8 +408,7 @@ export class SharedPortfolioManager {
   }
 
   getMaxDrawdownPercent(): number {
-    if (this.peakEquity <= 0) return 0;
-    return ((this.peakEquity - this.equity) / this.peakEquity) * 100;
+    return calculateDrawdownPercent(this.peakEquity, this.equity);
   }
 
   getOpenPositions(): SharedPosition[] {

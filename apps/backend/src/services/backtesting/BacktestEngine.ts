@@ -1,3 +1,4 @@
+import { calculateDrawdownPercent } from '@marketmind/risk';
 import type {
   BacktestConfig,
   BacktestMetrics,
@@ -536,7 +537,7 @@ export class BacktestEngine {
       if (equity > peakEquity) peakEquity = equity;
 
       const currentDrawdown = peakEquity - equity;
-      const currentDrawdownPercent = (currentDrawdown / peakEquity) * 100;
+      const currentDrawdownPercent = calculateDrawdownPercent(peakEquity, equity);
 
       if (currentDrawdown > maxDrawdown) maxDrawdown = currentDrawdown;
 
