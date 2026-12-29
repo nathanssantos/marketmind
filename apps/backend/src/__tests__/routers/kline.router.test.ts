@@ -19,6 +19,8 @@ vi.mock('../../services/binance-kline-stream', () => ({
 }));
 
 vi.mock('../../services/binance-historical', () => ({
+  fetchFuturesKlinesFromAPI: vi.fn().mockResolvedValue([]),
+  fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
   smartBackfillKlines: vi.fn().mockResolvedValue({
     downloaded: 0,
     totalInDb: 100,
