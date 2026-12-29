@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activeWatchers, autoTradingConfig, tradingProfiles, type Wallet } from '../../db/schema';
+import { activeWatchers, autoTradingConfig, tradeExecutions, tradingProfiles, type Wallet } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { loadRotationSettings } from '../../services/auto-trading/rotation/rotation-settings';
+import { tradeExecutionQueries } from '../../services/database/tradeExecutionQueries';
 import { getDynamicSymbolRotationService, type RotationResult } from '../../services/dynamic-symbol-rotation';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradingProfile, createTestWallet } from '../helpers/test-fixtures';
+import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestTradingProfile, createTestWallet } from '../helpers/test-fixtures';
 
 const INTERVAL = '1h';
 const FIRST_SYMBOL = 'BTCUSDT';
@@ -100,5 +101,20 @@ describe('symbol rotation', () => {
       useBtcCorrelationFilter: true,
       directionMode: 'short_only',
     });
+  });
+
+  it('counts as an automatic trade one that a strategy opened on this market and that did not close', async () => {
+    const { wallet } = await setUp();
+    const trade = { userId: wallet.userId, walletId: wallet.id };
+    await createTestTradeExecution({ ...trade, symbol: 'OPENUSDT', status: 'open' });
+    await createTestTradeExecution({ ...trade, symbol: 'PENDINGUSDT', status: 'pending' });
+    await createTestTradeExecution({ ...trade, symbol: 'CLOSEDUSDT', status: 'closed' });
+    await createTestTradeExecution({ ...trade, symbol: 'SPOTUSDT', status: 'open', marketType: 'SPOT' });
+    const manual = await createTestTradeExecution({ ...trade, symbol: 'MANUALUSDT', status: 'open' });
+    await getTestDatabase().update(tradeExecutions).set({ setupType: null }).where(eq(tradeExecutions.id, manual.id));
+
+    const symbols = await tradeExecutionQueries.listSymbolsInAutomaticTrades(wallet.id, 'FUTURES');
+
+    expect(symbols.sort()).toEqual(['OPENUSDT', 'PENDINGUSDT']);
   });
 });

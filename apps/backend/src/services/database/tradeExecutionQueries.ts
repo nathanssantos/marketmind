@@ -1,4 +1,5 @@
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import type { MarketType } from '@marketmind/types';
+import { and, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
@@ -171,6 +172,22 @@ export const tradeExecutionQueries = {
       .limit(1);
 
     return execution ?? null;
+  },
+
+  async listSymbolsInAutomaticTrades(walletId: string, marketType: MarketType): Promise<string[]> {
+    const trades = await db
+      .selectDistinct({ symbol: tradeExecutions.symbol })
+      .from(tradeExecutions)
+      .where(
+        and(
+          eq(tradeExecutions.walletId, walletId),
+          eq(tradeExecutions.marketType, marketType),
+          inArray(tradeExecutions.status, ['open', 'pending']),
+          isNotNull(tradeExecutions.setupType)
+        )
+      );
+
+    return trades.map(({ symbol }) => symbol);
   },
 
   async updateStatus(

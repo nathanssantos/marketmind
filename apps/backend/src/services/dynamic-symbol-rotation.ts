@@ -8,6 +8,7 @@ import { getEma21Direction } from '../utils/filters/btc-correlation-filter';
 import { mapDbKlinesReversed } from '../utils/kline-mapper';
 import { getAltcoinSeasonIndexService, type SeasonType } from './altcoin-season-index';
 import { getBTCDominanceDataService } from './btc-dominance-data';
+import { tradeExecutionQueries } from './database/tradeExecutionQueries';
 import { logger } from './logger';
 import { getMinNotionalFilterService, type CapitalRequirement } from './min-notional-filter';
 import { getOpportunityScoringService, type SymbolScore } from './opportunity-scoring';
@@ -311,6 +312,9 @@ export class DynamicSymbolRotationService {
         );
 
       const currentSymbols = new Set(currentWatchers.map((w) => w.symbol));
+      const symbolsInTrade = new Set(
+        currentSymbols.size > 0 ? await tradeExecutionQueries.listSymbolsInAutomaticTrades(walletId, config.marketType) : []
+      );
 
       const walletPreviousRankings = this.previousRankings.get(walletId) ?? new Map();
       const currentRankings = new Map(
@@ -325,6 +329,11 @@ export class DynamicSymbolRotationService {
       for (const symbol of currentSymbols) {
         const currentRank = currentRankings.get(symbol);
         const previousRank = walletPreviousRankings.get(symbol);
+
+        if (symbolsInTrade.has(symbol)) {
+          kept.push(symbol);
+          continue;
+        }
 
         if (config.excludedSymbols.includes(symbol)) {
           toRemove.push(symbol);
@@ -354,7 +363,7 @@ export class DynamicSymbolRotationService {
       }
 
       if (kept.length > config.limit) {
-        const rankedKept = kept.map(s => ({ symbol: s, rank: currentRankings.get(s) ?? Infinity }));
+        const rankedKept = kept.map(s => ({ symbol: s, rank: symbolsInTrade.has(s) ? 0 : currentRankings.get(s) ?? Infinity }));
         rankedKept.sort((a, b) => a.rank - b.rank);
         const excess = rankedKept.slice(config.limit);
         for (const { symbol } of excess) {
@@ -393,6 +402,11 @@ export class DynamicSymbolRotationService {
       for (const symbol of currentSymbols) {
         if (!currentRankings.has(symbol)) {
           currentRankings.set(symbol, unrankedRank);
+        }
+        const previousRank = walletPreviousRankings.get(symbol);
+        const rank = currentRankings.get(symbol)!;
+        if (symbolsInTrade.has(symbol) && previousRank && rank > config.limit) {
+          currentRankings.set(symbol, Math.min(previousRank, rank));
         }
       }
       this.previousRankings.set(walletId, currentRankings);
