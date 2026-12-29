@@ -331,6 +331,17 @@ describe('SharedPortfolioManager', () => {
     });
   });
 
+  describe('the daily loss limit', () => {
+    it.each([
+      [96, true],
+      [94, false],
+    ])('counts the risk of the new trade with its stop at %s', (stopLoss, passed) => {
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ dailyLossLimitPercent: 0.5 }));
+
+      expect(portfolio.runAllFilters(createSetup({ entryPrice: 100, stopLoss, takeProfit: 120 }), 'BTCUSDT', '4h', Date.now(), 1000).passed).toBe(passed);
+    });
+  });
+
   describe('Portfolio State', () => {
     it('should track drawdown correctly', () => {
       const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));

@@ -1,4 +1,4 @@
-import { calculateDrawdownPercent } from '@marketmind/risk';
+import { calculateDrawdownPercent, calculateRiskToStop } from '@marketmind/risk';
 import type {
   BacktestConfig,
   BacktestMetrics,
@@ -487,6 +487,9 @@ export class BacktestEngine {
 
       const currentExposure = openPositions.reduce((sum, p) => sum + p.positionValue, 0);
       if (!filterManager.checkMaxExposure(currentExposure, positionValue, equity)) continue;
+
+      const risk = stopLoss ? calculateRiskToStop({ side: setup.direction, positions: [{ entryPrice, quantity: positionSize, stopLoss }] }) : 0;
+      if (!filterManager.checkDailyLossLimit(setup.openTime, { risk, initialCapital: config.initialCapital })) continue;
 
       if (!tradeExecutor.checkMinNotional(positionValue)) {
         filterManager.incrementMinNotional();

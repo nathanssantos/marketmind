@@ -1,4 +1,4 @@
-import { hasReachedMaxPositions } from '@marketmind/risk';
+import { calculateMaxDailyLoss, hasReachedDailyLoss, hasReachedMaxPositions } from '@marketmind/risk';
 import { calculateFVG } from '../../lib/indicators';
 import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
@@ -213,7 +213,7 @@ export class FilterManager {
     return true;
   }
 
-  checkDailyLossLimit(setupTime: number): boolean {
+  checkDailyLossLimit(setupTime: number, newTrade: { risk: number; initialCapital: number } | null = null): boolean {
     if (!this.config.dailyLossLimit) return true;
 
     const setupDate = new Date(setupTime);
@@ -225,7 +225,13 @@ export class FilterManager {
       this.dailyLossLimitReached = false;
     }
 
-    if (this.dailyLossLimitReached) {
+    const wouldPassLimit = newTrade !== null && hasReachedDailyLoss({
+      dailyPnl: this.dailyPnl,
+      maxDailyLoss: calculateMaxDailyLoss(newTrade.initialCapital, this.config.dailyLossLimit),
+      newTradeRisk: newTrade.risk,
+    });
+
+    if (this.dailyLossLimitReached || wouldPassLimit) {
       this.stats.skippedDailyLossLimit++;
       return false;
     }
@@ -237,11 +243,11 @@ export class FilterManager {
     if (!this.config.dailyLossLimit) return;
 
     this.dailyPnl += pnl;
-    const dailyLossLimitAmount = (initialCapital * this.config.dailyLossLimit) / 100;
+    const maxDailyLoss = calculateMaxDailyLoss(initialCapital, this.config.dailyLossLimit);
 
-    if (this.dailyPnl < -dailyLossLimitAmount) {
+    if (hasReachedDailyLoss({ dailyPnl: this.dailyPnl, maxDailyLoss })) {
       this.dailyLossLimitReached = true;
-      console.log(`[FilterManager] Daily loss limit reached on ${this.currentDay}: ${this.dailyPnl.toFixed(2)} < -${dailyLossLimitAmount.toFixed(2)}`);
+      console.log(`[FilterManager] Daily loss limit reached on ${this.currentDay}: ${this.dailyPnl.toFixed(2)} <= -${maxDailyLoss.toFixed(2)}`);
     }
   }
 

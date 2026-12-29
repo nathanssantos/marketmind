@@ -26,3 +26,12 @@ export const calculateRiskToStop = ({ side, positions }: StoppedPositions): numb
   );
   return Math.max(0, lossAtStop);
 };
+
+export interface DailyLoss {
+  dailyPnl: number;
+  maxDailyLoss: number;
+  newTradeRisk?: number;
+}
+
+export const hasReachedDailyLoss = ({ dailyPnl, maxDailyLoss, newTradeRisk = 0 }: DailyLoss): boolean =>
+  dailyPnl <= -maxDailyLoss || dailyPnl - newTradeRisk < -maxDailyLoss;

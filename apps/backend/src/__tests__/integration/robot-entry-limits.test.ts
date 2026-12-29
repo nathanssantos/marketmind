@@ -228,4 +228,92 @@ describe('the limits of an automatic entry', () => {
       expect(await checkEntry({ config })).toMatchObject({ accepted: null, reason: 'Error validating position' });
     });
   });
+
+  describe('the daily loss limit', () => {
+    const NOW = new Date('2026-05-06T01:00:00Z');
+    const EARLIER_TODAY = new Date('2026-05-06T00:30:00Z');
+    const YESTERDAY = new Date('2026-05-05T23:30:00Z');
+    const REASON = 'Daily loss limit reached (-50.00 USDT)';
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const closed = (pnl: number, overrides: Partial<typeof tradeExecutions.$inferInsert> = {}) =>
+      openTrade({ id: 'closed', symbol: 'ETHUSDT', status: 'closed', pnl: String(pnl), openedAt: EARLIER_TODAY, closedAt: EARLIER_TODAY, ...overrides });
+    const stillOpen = (overrides: Partial<typeof tradeExecutions.$inferInsert>) =>
+      openTrade({ id: 'open', symbol: 'SOLUSDT', quantity: '0.5', openedAt: EARLIER_TODAY, ...overrides });
+
+    const validate = async () => {
+      const config = await configure({ dailyLossLimit: '5' });
+      return riskManagerService.validateNewPosition({
+        walletId, config, entry: { side: 'LONG', entryPrice: ENTRY_PRICE, quantity: 1, stopLoss: 98 },
+      });
+    };
+
+    it.each([
+      [-48, true],
+      [-49, false],
+    ])('adds the risk of the new trade to a closed result of %s', async (pnl, isValid) => {
+      await closed(pnl);
+
+      expect((await validate()).isValid).toBe(isValid);
+    });
+
+    it('counts the partial closes of an open trade', async () => {
+      await closed(-20);
+      await stillOpen({ partialClosePnl: '-30' });
+
+      expect((await validate()).reason).toBe(REASON);
+    });
+
+    it('counts what an open automatic trade is losing now', async () => {
+      await closed(-20);
+      await stillOpen({ entryPrice: '160' });
+
+      expect((await validate()).reason).toBe(REASON);
+    });
+
+    it.each([
+      ['a manual trade that is losing', { setupType: null, entryPrice: '160' }],
+      ['an automatic trade that is winning', { entryPrice: '40' }],
+    ])('leaves out %s', async (_label, trade) => {
+      await closed(-48);
+      await stillOpen(trade);
+
+      expect((await validate()).isValid).toBe(true);
+    });
+
+    it('counts an entry closed because its stop was refused', async () => {
+      await closed(-49, { status: 'cancelled', exitReason: 'SL_CREATION_FAILED' });
+
+      expect((await validate()).reason).toBe(REASON);
+    });
+
+    it('starts at midnight UTC', async () => {
+      await closed(-500, { openedAt: YESTERDAY, closedAt: YESTERDAY });
+
+      expect((await validate()).isValid).toBe(true);
+    });
+
+    it('leaves out the partial close of an earlier day', async () => {
+      await closed(40, { partialClosePnl: '100', openedAt: YESTERDAY });
+      await getTestDatabase().insert(incomeEvents).values({
+        walletId, userId, incomeType: 'REALIZED_PNL', amount: '100', asset: 'USDT', binanceTranId: 1, executionId: 'closed', incomeTime: YESTERDAY,
+      });
+
+      expect((await validate()).reason).toBe(REASON);
+    });
+
+    it('refuses the entry when a price cannot be read', async () => {
+      await stillOpen({});
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockRejectedValue(new Error('no price'));
+
+      expect(await validate()).toEqual({ isValid: false, reason: 'Error validating position' });
+    });
+  });
 });

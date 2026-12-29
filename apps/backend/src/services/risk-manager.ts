@@ -1,21 +1,24 @@
 import { serializeError } from '../utils/errors';
 import {
   calculateDynamicExposure,
+  calculateMaxDailyLoss,
   calculateMaxPositionValue,
   calculatePositionExposure,
   calculateRiskToStop,
   canOpenNewPosition,
+  hasReachedDailyLoss,
   hasReachedMaxPositions,
   type ExposureInfo,
   type RiskValidationResult,
   type DailyPnLInfo,
 } from '@marketmind/risk';
 import type { PositionSide } from '@marketmind/types';
-import { and, eq, gte } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { RISK_MANAGER } from '../constants';
 import { db } from '../db';
 import type { AutoTradingConfig, TradeExecution, Wallet } from '../db/schema';
 import { tradeExecutions, wallets } from '../db/schema';
+import { readDailyResult } from './daily-result';
 import { getWalletDrawdownPercent } from './income-events';
 import { logger } from './logger';
 import { walletLockService } from './wallet-lock';
@@ -167,11 +170,14 @@ export class RiskManagerService {
         };
       }
 
-      const dailyPnL = await this.calculateDailyPnL(walletId);
-      const dailyLossLimit = parseFloat(config.dailyLossLimit);
-      const maxDailyLoss = (walletBalance * dailyLossLimit) / 100;
+      const remainingStop = positionAddedTo ? positionAddedTo.stopLoss : entry.stopLoss;
+      const dailyPnL = await readDailyResult({ walletId, openPositions });
+      const maxDailyLoss = calculateMaxDailyLoss(walletBalance, parseFloat(config.dailyLossLimit));
+      const newTradeRisk = remainingStop
+        ? calculateRiskToStop({ side: entry.side, positions: [{ entryPrice: entry.entryPrice, quantity: entry.quantity, stopLoss: Number(remainingStop) }] })
+        : 0;
 
-      if (dailyPnL < -maxDailyLoss) {
+      if (hasReachedDailyLoss({ dailyPnl: dailyPnL, maxDailyLoss, newTradeRisk })) {
         return {
           isValid: false,
           reason: `Daily loss limit reached (-${maxDailyLoss.toFixed(2)} ${wallet.currency})`,
@@ -193,7 +199,7 @@ export class RiskManagerService {
           walletBalance,
           entry,
           mergedWith,
-          remainingStop: positionAddedTo ? positionAddedTo.stopLoss : entry.stopLoss,
+          remainingStop,
           maxRiskPercent: parseFloat(config.maxRiskPerStopPercent ?? '2'),
         });
         if (!stopRiskResult.isValid) return stopRiskResult;
@@ -271,7 +277,7 @@ export class RiskManagerService {
         };
       }
 
-      const dailyPnL = await this.calculateDailyPnL(walletId);
+      const dailyPnL = await readDailyResult({ walletId, openPositions: await this.getOpenPositions(walletId) });
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
       const limit = walletBalance * 0.05;
 
@@ -300,27 +306,6 @@ export class RiskManagerService {
       .where(
         and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.status, 'open'))
       );
-  }
-
-  private async calculateDailyPnL(walletId: string): Promise<number> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const closedToday = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.status, 'closed'),
-          gte(tradeExecutions.closedAt, today)
-        )
-      );
-
-    return closedToday.reduce((total, execution) => {
-      const pnl = execution.pnl ? parseFloat(execution.pnl) : 0;
-      return total + pnl;
-    }, 0);
   }
 
   async checkDrawdown(wallet: Wallet, maxDrawdownPercent: number): Promise<{

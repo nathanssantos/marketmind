@@ -243,6 +243,19 @@ describe('FilterManager', () => {
     });
   });
 
+  describe('checkDailyLossLimit with the risk of the new trade', () => {
+    it('skips the trade whose stop would pass the limit', () => {
+      const customManager = new FilterManager({ dailyLossLimit: 5 });
+      const setupTime = new Date('2024-01-15T10:00:00Z').getTime();
+      customManager.checkDailyLossLimit(setupTime);
+      customManager.updateDailyPnl(-400, 10000);
+
+      expect(customManager.checkDailyLossLimit(setupTime, { risk: 100, initialCapital: 10000 })).toBe(true);
+      expect(customManager.checkDailyLossLimit(setupTime, { risk: 101, initialCapital: 10000 })).toBe(false);
+      expect(customManager.stats.skippedDailyLossLimit).toBe(1);
+    });
+  });
+
   describe('updateDailyPnl', () => {
     it('should track cumulative PnL', () => {
       const customManager = new FilterManager({ dailyLossLimit: 10 });

@@ -1,8 +1,11 @@
 import {
   calculateDrawdownPercent,
   calculateDynamicExposure,
+  calculateMaxDailyLoss,
   calculatePositionExposure,
+  calculateRiskToStop,
   canOpenNewPosition,
+  hasReachedDailyLoss,
   hasReachedMaxPositions,
   type ExposureConfig,
 } from '@marketmind/risk';
@@ -164,14 +167,14 @@ export class SharedPortfolioManager {
     this.cooldowns.set(key, time);
   }
 
-  checkDailyLossLimit(currentDate: string): FilterCheckResult {
+  checkDailyLossLimit(currentDate: string, newTradeRisk = 0): FilterCheckResult {
     const dailyPnl = this.dailyPnl.get(currentDate) ?? 0;
-    const limit = -1 * this.config.initialCapital * (this.config.dailyLossLimitPercent / 100);
+    const maxDailyLoss = calculateMaxDailyLoss(this.config.initialCapital, this.config.dailyLossLimitPercent);
 
-    if (dailyPnl <= limit) {
+    if (hasReachedDailyLoss({ dailyPnl, maxDailyLoss, newTradeRisk })) {
       return {
         passed: false,
-        reason: `Daily loss limit reached (${dailyPnl.toFixed(2)} <= ${limit.toFixed(2)})`,
+        reason: `Daily loss limit reached (${dailyPnl.toFixed(2)} with ${newTradeRisk.toFixed(2)} at risk, limit -${maxDailyLoss.toFixed(2)})`,
       };
     }
 
@@ -255,12 +258,15 @@ export class SharedPortfolioManager {
     positionValue: number
   ): FilterCheckResult {
     const currentDate = formatDate(currentTime);
+    const newTradeRisk = setup.stopLoss
+      ? calculateRiskToStop({ side: setup.direction, positions: [{ entryPrice: setup.entryPrice, quantity: positionValue / setup.entryPrice, stopLoss: setup.stopLoss }] })
+      : 0;
 
     const checks = [
       { name: 'riskReward', result: this.checkRiskReward(setup) },
       { name: 'maxPositions', result: this.checkMaxPositions() },
       { name: 'cooldown', result: this.checkCooldown(setup.type, symbol, interval, currentTime) },
-      { name: 'dailyLoss', result: this.checkDailyLossLimit(currentDate) },
+      { name: 'dailyLoss', result: this.checkDailyLossLimit(currentDate, newTradeRisk) },
       { name: 'oppositeDirection', result: this.checkOppositeDirection(symbol, setup.direction) },
       { name: 'watcherLimit', result: this.checkWatcherPositionLimit(symbol, interval) },
       { name: 'exposure', result: this.canOpenPosition(positionValue) },

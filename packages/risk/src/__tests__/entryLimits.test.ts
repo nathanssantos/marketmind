@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateRiskToStop, hasReachedMaxPositions } from '../entryLimits';
+import { calculateRiskToStop, hasReachedDailyLoss, hasReachedMaxPositions } from '../entryLimits';
 
 describe('hasReachedMaxPositions', () => {
   it('refuses another position from the configured maximum on', () => {
@@ -32,5 +32,17 @@ describe('calculateRiskToStop', () => {
 
   it('measures a short above its entry', () => {
     expect(calculateRiskToStop({ side: 'SHORT', positions: [{ entryPrice: 100, quantity: 2, stopLoss: 104 }] })).toBe(8);
+  });
+});
+
+describe('hasReachedDailyLoss', () => {
+  it.each([
+    [-49, undefined, false],
+    [-50, undefined, true],
+    [-48, 2, false],
+    [-48, 3, true],
+    [10, 61, true],
+  ])('with %s today and %s at risk under a limit of 50 is %s', (dailyPnl, newTradeRisk, reached) => {
+    expect(hasReachedDailyLoss({ dailyPnl, maxDailyLoss: 50, newTradeRisk })).toBe(reached);
   });
 });
