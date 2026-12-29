@@ -2,6 +2,7 @@ import { calculateFVG } from '../../lib/indicators';
 import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { isDirectionAllowed } from '../../utils/trading-validation';
+import { MAX_INDICATOR_KLINES } from '../pine/latest-indicators';
 import {
   createFilterStatsInit,
   evaluateEntryFilters,
@@ -115,7 +116,7 @@ export class FilterManager {
     const { passed, checks, rejection } = await evaluateEntryFilters({
       ...entry,
       config: this.config,
-      klines: klines.slice(0, setupIndex + 1),
+      klines: klines.slice(Math.max(0, setupIndex + 1 - MAX_INDICATOR_KLINES), setupIndex + 1),
     });
 
     for (const check of checks) this.logNotApplicableOnce(check);

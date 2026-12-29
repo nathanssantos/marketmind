@@ -1,5 +1,13 @@
 import type { FilterResults, Kline } from '@marketmind/types';
-import { FILTER_REGISTRY, type EntryFilterContext, type EntryFilterVerdict, type FilterDef } from './filter-registry';
+import { MAX_INDICATOR_KLINES } from '../../services/pine/latest-indicators';
+import { EXTERNAL_KLINES_NEEDED, klinesClosedBy } from './external-klines';
+import {
+  FILTER_REGISTRY,
+  type EntryFilterContext,
+  type EntryFilterSources,
+  type EntryFilterVerdict,
+  type FilterDef,
+} from './filter-registry';
 
 export type EntryFilterStatus = 'passed' | 'blocked' | 'notApplicable';
 
@@ -19,6 +27,24 @@ export interface EntryFilterOutcome {
   rejection?: EntryFilterCheck;
   rejectionReason?: string;
 }
+
+const closedAtSignal = (sources: EntryFilterSources, { closeTime }: Kline): EntryFilterSources => {
+  const closedSeries = new Map<string, Promise<Kline[]>>();
+  const readOnce = (key: string, read: () => Promise<Kline[]>): Promise<Kline[]> => {
+    const known = closedSeries.get(key);
+    if (known) return known;
+
+    const reading = read().then((klines) => klinesClosedBy(klines, { closeTime, limit: EXTERNAL_KLINES_NEEDED }));
+    closedSeries.set(key, reading);
+    return reading;
+  };
+
+  return {
+    ...sources,
+    getBtcKlines: () => readOnce('btc', sources.getBtcKlines),
+    getHigherKlines: (interval) => readOnce(interval, () => sources.getHigherKlines(interval)),
+  };
+};
 
 const runFilter = async (filter: FilterDef, context: EntryFilterContext): Promise<EntryFilterCheck> => {
   const { id, displayName, statsKey } = filter;
@@ -40,7 +66,13 @@ export const evaluateEntryFilters = async (input: EntryFilterInput): Promise<Ent
   if (enabledFilters.length === 0) return { passed: true, checks, filterResults };
   if (!signal) return { passed: false, checks, filterResults, rejectionReason: 'No data: no closed candle to filter the entry with' };
 
-  const context: EntryFilterContext = { ...input, signal, results: filterResults };
+  const context: EntryFilterContext = {
+    ...input,
+    klines: input.klines.slice(-MAX_INDICATOR_KLINES),
+    signal,
+    sources: closedAtSignal(input.sources, signal),
+    results: filterResults,
+  };
 
   for (const filter of enabledFilters) {
     const check = await runFilter(filter, context);

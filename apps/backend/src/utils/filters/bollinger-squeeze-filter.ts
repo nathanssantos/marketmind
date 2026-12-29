@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { BollingerSqueezeFilterResult, Kline } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const DEFAULT_BB_PERIOD = 20;
 const DEFAULT_BB_STD_DEV = 2;
@@ -46,7 +44,7 @@ export const checkBollingerSqueezeCondition = async (
     };
   }
 
-  const widths = bandWidthsOf(await pineService.computeMulti('bb', klines, { period, stdDev }));
+  const widths = bandWidthsOf(await latestIndicators.computeMulti('bb', klines, { period, stdDev }, { latest: WIDTH_LOOKBACK }));
   const bbWidth = widths[widths.length - 1];
 
   if (bbWidth === undefined || widths.length < WIDTH_LOOKBACK) {

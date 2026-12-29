@@ -1,8 +1,6 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, MomentumTimingResult, PositionSide, SetupMomentumType } from '@marketmind/types';
 import { getStrategyMomentumType } from './strategy-filter-types';
-
-const pineService = new PineIndicatorService();
 
 export type { MomentumTimingResult, SetupMomentumType };
 
@@ -55,8 +53,8 @@ export const checkMomentumTiming = async (
   }
 
   const [rsiValues, mfiValues] = await Promise.all([
-    pineService.compute('rsi', klines, { period: RSI_PERIOD }),
-    pineService.compute('mfi', klines, { period: MFI_PERIOD }),
+    latestIndicators.compute('rsi', klines, { period: RSI_PERIOD }),
+    latestIndicators.compute('mfi', klines, { period: MFI_PERIOD }),
   ]);
 
   const lastIndex = rsiValues.length - 1;

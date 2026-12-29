@@ -1,8 +1,6 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, SetupStrategyType } from '@marketmind/types';
 import { getStrategyStrategyType } from './strategy-filter-types';
-
-const pineService = new PineIndicatorService();
 
 const ADX_PERIOD = 14;
 const ATR_PERIOD = 14;
@@ -79,8 +77,8 @@ export const checkMarketRegime = async (
   }
 
   const [dmiResult, atrValues] = await Promise.all([
-    pineService.computeMulti('dmi', klines, { period: ADX_PERIOD }),
-    pineService.compute('atr', klines, { period: ATR_PERIOD }),
+    latestIndicators.computeMulti('dmi', klines, { period: ADX_PERIOD }),
+    latestIndicators.compute('atr', klines, { period: ATR_PERIOD }, { latest: ATR_LOOKBACK }),
   ]);
 
   const adxArr = dmiResult['adx'] ?? [];

@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { ChoppinessFilterResult, Kline } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const DEFAULT_CHOPPINESS_PERIOD = 14;
 const HIGH_THRESHOLD = 61.8;
@@ -23,9 +21,9 @@ const computeChoppiness = async (
   if (klines.length < period) return Array(klines.length).fill(null);
 
   const [atrValues, highestValues, lowestValues] = await Promise.all([
-    pineService.compute('atr', klines, { period: 1 }),
-    pineService.compute('highest', klines, { period }),
-    pineService.compute('lowest', klines, { period }),
+    latestIndicators.compute('atr', klines, { period: 1 }, { latest: period }),
+    latestIndicators.compute('highest', klines, { period }),
+    latestIndicators.compute('lowest', klines, { period }),
   ]);
 
   const result: (number | null)[] = [];

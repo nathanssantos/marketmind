@@ -15,7 +15,7 @@ const KLINES = candlesOf(line({ count: 40, from: 100, step: 1 }), { interval: '5
 
 const decide = (direction: 'LONG' | 'SHORT', kValues: (number | null)[]) => {
   mockComputeMulti.mockResolvedValue({ k: kValues, d: kValues });
-  return checkStochasticRecoveryCondition(KLINES, direction);
+  return checkStochasticRecoveryCondition(KLINES.slice(), direction);
 };
 
 const mirrored = (kValues: (number | null)[]) => kValues.map((k) => (k === null ? null : 100 - k));

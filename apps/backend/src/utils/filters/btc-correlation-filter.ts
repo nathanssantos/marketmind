@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const EMA_PERIOD = 21;
 const RSI_PERIOD = 14;
@@ -135,9 +133,9 @@ export interface BtcTrendInfo {
 
 const computeIndicators = async (btcKlines: Kline[]) => {
   const [ema21Values, macdResult, rsiValues] = await Promise.all([
-    pineService.compute('ema', btcKlines, { period: EMA_PERIOD }),
-    pineService.computeMulti('macd', btcKlines),
-    pineService.compute('rsi', btcKlines, { period: RSI_PERIOD }),
+    latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD }),
+    latestIndicators.computeMulti('macd', btcKlines),
+    latestIndicators.compute('rsi', btcKlines, { period: RSI_PERIOD }),
   ]);
   return { ema21Values, macdResult, rsiValues };
 };
@@ -221,7 +219,7 @@ export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResu
     return { direction: 'NEUTRAL', price: null, ema21: null };
   }
 
-  const ema21Values = await pineService.compute('ema', klines, { period: EMA_PERIOD });
+  const ema21Values = await latestIndicators.compute('ema', klines, { period: EMA_PERIOD });
   const lastIndex = klines.length - 1;
   const ema21 = ema21Values[lastIndex] ?? null;
   const lastKline = klines[lastIndex];
@@ -283,7 +281,7 @@ export const getBtcTrendEmaInfoWithHistory = async (btcKlines: Kline[]): Promise
     return { ...baseInfo, history: [] };
   }
 
-  const ema21Values = await pineService.compute('ema', btcKlines, { period: EMA_PERIOD });
+  const ema21Values = await latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD });
   const history: BtcTrendHistoryPoint[] = [];
 
   for (let i = Math.max(0, btcKlines.length - 31); i < btcKlines.length; i++) {
@@ -314,7 +312,7 @@ export const getBtcTrendEmaInfo = async (btcKlines: Kline[]): Promise<BtcTrendIn
     };
   }
 
-  const ema21Values = await pineService.compute('ema', btcKlines, { period: EMA_PERIOD });
+  const ema21Values = await latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD });
   const lastIndex = btcKlines.length - 1;
   const btcEma21 = ema21Values[lastIndex] ?? null;
   const lastKline = btcKlines[lastIndex];

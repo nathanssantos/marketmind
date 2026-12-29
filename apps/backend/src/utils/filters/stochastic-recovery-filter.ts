@@ -1,8 +1,6 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators, STOCHASTIC_HISTORY } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide, StochasticFilterResult } from '@marketmind/types';
 import { STOCHASTIC_FILTER } from './stochastic-filter';
-
-const pineService = new PineIndicatorService();
 
 export const STOCHASTIC_RECOVERY = {
   MIDPOINT_THRESHOLD: 50,
@@ -29,7 +27,7 @@ export const checkStochasticRecoveryCondition = async (
     };
   }
 
-  const stochResult = await pineService.computeMulti('stoch', klines, { period: K_PERIOD, smoothK: K_SMOOTHING });
+  const stochResult = await latestIndicators.computeMulti('stoch', klines, { period: K_PERIOD, smoothK: K_SMOOTHING }, { latest: STOCHASTIC_HISTORY });
   const kValues = stochResult['k'] ?? [];
   const dValues = stochResult['d'] ?? [];
 

@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const DEFAULT_EMA_PERIOD = 21;
 
@@ -48,7 +46,7 @@ export const checkTrendCondition = async (
     };
   }
 
-  const emaValues = await pineService.compute('ema', klines, { period: emaPeriod });
+  const emaValues = await latestIndicators.compute('ema', klines, { period: emaPeriod });
 
   const lastEmaValue = emaValues[emaValues.length - 1] ?? null;
 

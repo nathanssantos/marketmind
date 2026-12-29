@@ -1,8 +1,6 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, ObvTrend, PositionSide, SetupVolumeType, VolumeFilterConfig, VolumeFilterResult } from '@marketmind/types';
 import { getStrategyVolumeType } from './strategy-filter-types';
-
-const pineService = new PineIndicatorService();
 
 const VOLUME_AVG_PERIOD = 20;
 const BREAKOUT_MULTIPLIER = 1.5;
@@ -131,7 +129,7 @@ export const checkVolumeCondition = async (
   const volumeRatio = currentVolume / averageVolume;
   const isVolumeSpike = requiredMultiplier > 0 ? volumeRatio >= requiredMultiplier : true;
 
-  const obvValues = await pineService.compute('obv', klines);
+  const obvValues = await latestIndicators.compute('obv', klines, {}, { latest: obvLookback + 1 });
   const obvTrend = getObvTrend(obvValues, obvLookback);
 
   const obvAligned = !useObv || (

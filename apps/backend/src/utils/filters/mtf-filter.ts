@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { HtfTrend, Interval, Kline, MtfFilterResult, PositionSide } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const EMA_SHORT_PERIOD = 50;
 const EMA_LONG_PERIOD = 200;
@@ -58,8 +56,8 @@ export const checkMtfCondition = async (
   }
 
   const [ema50Values, ema200Values] = await Promise.all([
-    pineService.compute('ema', htfKlines, { period: EMA_SHORT_PERIOD }),
-    pineService.compute('ema', htfKlines, { period: EMA_LONG_PERIOD }),
+    latestIndicators.compute('ema', htfKlines, { period: EMA_SHORT_PERIOD }),
+    latestIndicators.compute('ema', htfKlines, { period: EMA_LONG_PERIOD }),
   ]);
 
   const lastIndex = htfKlines.length - 1;

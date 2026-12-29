@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide, SupertrendFilterResult, SupertrendTrend } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const DEFAULT_PERIOD = 10;
 const DEFAULT_MULTIPLIER = 3;
@@ -28,7 +26,7 @@ export const checkSupertrendCondition = async (
     };
   }
 
-  const result = await pineService.computeMulti('supertrend', klines, { period, multiplier });
+  const result = await latestIndicators.computeMulti('supertrend', klines, { period, multiplier });
   const trendValues = result['direction'] ?? [];
   const valueValues = result['value'] ?? [];
 

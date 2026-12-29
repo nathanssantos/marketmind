@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { DirectionFilterConfig, DirectionFilterResult, Kline, MarketDirection, PositionSide } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const EMA_PERIOD = 200;
 const SLOPE_LOOKBACK = 20;
@@ -74,7 +72,7 @@ export const checkDirectionFilter = async (
     };
   }
 
-  const emaValues = await pineService.compute('ema', klines, { period: EMA_PERIOD });
+  const emaValues = await latestIndicators.compute('ema', klines, { period: EMA_PERIOD });
   const signalIndex = klines.length - 1;
   const ema200 = emaValues[signalIndex] ?? null;
   const currentPrice = getKlineClose(klines[signalIndex]);
