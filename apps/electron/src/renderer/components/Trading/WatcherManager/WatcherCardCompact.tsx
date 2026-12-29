@@ -11,6 +11,7 @@ export interface WatcherCardCompactProps {
   interval: string;
   profileName?: string;
   marketType?: MarketType;
+  isRunning: boolean;
   onStop: () => void;
   isStopping?: boolean;
 }
@@ -20,6 +21,7 @@ export const WatcherCardCompact = ({
   interval,
   profileName,
   marketType = 'FUTURES',
+  isRunning,
   onStop,
   isStopping = false,
 }: WatcherCardCompactProps) => {
@@ -35,7 +37,7 @@ export const WatcherCardCompact = ({
       borderRadius="md"
       _hover={{ bg: 'bg.subtle' }}
     >
-      <Box w={1.5} h={1.5} borderRadius="full" bg="green.fg" flexShrink={0} />
+      <Box w={1.5} h={1.5} borderRadius="full" bg={isRunning ? 'green.fg' : 'fg.muted'} flexShrink={0} data-running={isRunning} />
       <CryptoIcon symbol={symbol} size={16} />
       <Text fontWeight="semibold" fontSize="sm" truncate flex="0 0 auto" minW="60px">
         {symbol.replace('USDT', '')}

@@ -8,9 +8,6 @@ import { usePollingInterval } from './usePollingInterval';
 
 export const useBackendAutoTrading = (walletId: string) => {
   const utils = trpc.useUtils();
-  // WS-backed: watcher start/stop are user-driven mutations that
-  // invalidate via onSuccess. Polling only fires while WS is dropped.
-  const realtimePolling = usePollingInterval(QUERY_CONFIG.REFETCH_INTERVAL.REALTIME, { wsBacked: true });
 
   const { data: config, isLoading: isLoadingConfig } = trpc.autoTrading.getConfig.useQuery(
     { walletId },
@@ -91,7 +88,7 @@ export const useBackendAutoTrading = (walletId: string) => {
   const { data: watcherStatus, isLoading: isLoadingWatcherStatus } =
     trpc.autoTrading.getWatcherStatus.useQuery(
       { walletId },
-      { enabled: !!walletId, refetchInterval: realtimePolling }
+      { enabled: !!walletId, refetchInterval: QUERY_CONFIG.REFETCH_INTERVAL.REALTIME }
     );
 
   const updateConfig = useCallback(

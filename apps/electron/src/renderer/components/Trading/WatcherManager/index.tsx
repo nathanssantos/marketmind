@@ -202,6 +202,7 @@ export const WatcherManager = () => {
 
       <WatchersList
         activeWatchers={activeWatchers}
+        isRunning={watcherStatus?.active ?? false}
         persistedWatchers={persistedWatchers}
         isLoading={isLoadingWatcherStatus}
         onAddWatcher={() => setShowAddDialog(true)}

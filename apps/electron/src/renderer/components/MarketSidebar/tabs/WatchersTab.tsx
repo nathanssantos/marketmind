@@ -73,7 +73,7 @@ const WatchersTabComponent = () => {
             {t('marketSidebar.watchers.title')}
           </Text>
           <Badge colorPalette="blue" size="xs">
-            {activeWatchers.length}
+            {watcherStatus?.watchers ?? 0}
           </Badge>
         </Flex>
         <Flex gap={1}>

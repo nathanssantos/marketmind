@@ -56,4 +56,11 @@ describe('WatchersTab', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '15');
     expect(screen.getByText('15%')).toBeInTheDocument();
   });
+
+  it('counts only the watchers that run, and still lists the stored ones', () => {
+    renderTab({ watcherStatus: { active: false, watchers: 0, activeWatchers: WATCHERS, persistedWatchers: WATCHERS.length } });
+
+    expect(screen.getByText('0')).toBeInTheDocument();
+    expect(screen.getByText('ETHUSDT')).toBeInTheDocument();
+  });
 });
