@@ -56,12 +56,18 @@ const PROFILE_OVERRIDE_KEYS = [
   'useObvCheckShort',
   'maxPositionSize',
   'maxConcurrentPositions',
+  'useCooldown',
+  'cooldownMinutes',
 ] as const;
+
+export type CooldownSettings = Partial<Pick<TradingProfileRow, 'useCooldown' | 'cooldownMinutes'>>;
+
+export type ResolvedTradingConfig = AutoTradingConfig & CooldownSettings;
 
 export const applyProfileOverrides = (
   baseConfig: AutoTradingConfig,
   profile: TradingProfileRow | null | undefined
-): AutoTradingConfig => {
+): ResolvedTradingConfig => {
   if (!profile) return baseConfig;
 
   const merged = { ...baseConfig } as Record<string, unknown>;
@@ -74,5 +80,5 @@ export const applyProfileOverrides = (
     }
   }
 
-  return merged as AutoTradingConfig;
+  return merged as ResolvedTradingConfig;
 };

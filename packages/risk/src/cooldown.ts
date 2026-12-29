@@ -23,4 +23,4 @@ export const cooldownEndsAt = ({ startedAt, interval, cooldownMinutes }: Cooldow
 };
 
 export const isCoolingDown = ({ now, ...cooldown }: Cooldown & { now: number }): boolean =>
-  now >= cooldown.startedAt && now < cooldownEndsAt(cooldown);
+  now > cooldown.startedAt && now < cooldownEndsAt(cooldown);

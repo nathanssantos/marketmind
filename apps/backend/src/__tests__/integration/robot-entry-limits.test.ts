@@ -124,6 +124,21 @@ describe('the limits of an automatic entry', () => {
     });
   });
 
+  describe('after a trade of the strategy closed', () => {
+    const HOUR_MS = 60 * 60 * 1000;
+    const closeTradeTwoCandlesAgo = () => openTrade({ status: 'closed', entryInterval: '1h', closedAt: new Date(Date.now() - 2.1 * HOUR_MS) });
+
+    it.each([
+      [15, true],
+      [180, false],
+    ])('a profile cooldown of %s minutes decides whether the next entry is accepted: %s', async (cooldownMinutes, isAccepted) => {
+      const config = applyProfileOverrides(await configure(), { useCooldown: true, cooldownMinutes } as TradingProfileRow);
+      await closeTradeTwoCandlesAgo();
+
+      expect((await checkEntry({ config })).accepted !== null).toBe(isAccepted);
+    });
+  });
+
   describe('an add to an open position', () => {
     const ADD_PRICE = 106;
     const addSetup = { entryPrice: ADD_PRICE, stopLoss: 105, takeProfit: 130 };

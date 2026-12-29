@@ -1,11 +1,11 @@
 import type { TradingSetup } from '@marketmind/types';
-import type { autoTradingConfig} from '../../../db/schema';
 import { type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
 import { feeInQuoteAsset } from '../../commission-in-quote-asset';
 import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
+import type { ResolvedTradingConfig } from '../../profile-applicator';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
 import { takeTurn } from '../../write-op-mutex';
 import { coolDownFailedEntry } from './failed-entry-cooldown';
@@ -57,7 +57,7 @@ export const executeLiveOrder = async (
   setup: TradingSetup,
   effectiveTakeProfit: number | undefined,
   wallet: Wallet,
-  config: typeof autoTradingConfig.$inferSelect,
+  config: ResolvedTradingConfig,
   dynamicSize: { quantity: number; sizePercent: number; reason?: string },
   executionId: string,
   setupId: string,
@@ -121,7 +121,7 @@ export const executeLiveOrder = async (
         log('✗ Failed to configure leverage/margin, aborting entry', {
           error: errorMsg,
         });
-        await coolDownFailedEntry({ watcher, setup, executionId });
+        await coolDownFailedEntry({ watcher, setup, executionId, config });
         return null;
       }
     }
@@ -189,7 +189,7 @@ export const executeLiveOrder = async (
         orderType,
         executedQty: orderResult.executedQty,
       });
-      await coolDownFailedEntry({ watcher, setup, executionId });
+      await coolDownFailedEntry({ watcher, setup, executionId, config });
       return null;
     }
 
@@ -230,7 +230,7 @@ export const executeLiveOrder = async (
           stopLossRefusal: protectionResult.stopLossRefusal,
         });
         if (compensationResult.shouldReturn) {
-          await coolDownFailedEntry({ watcher, setup, executionId });
+          await coolDownFailedEntry({ watcher, setup, executionId, config });
           return null;
         }
       }
@@ -262,7 +262,7 @@ export const executeLiveOrder = async (
           stopLossRefusal: slResult.stopLossRefusal,
         });
         if (compensationResult.shouldReturn) {
-          await coolDownFailedEntry({ watcher, setup, executionId });
+          await coolDownFailedEntry({ watcher, setup, executionId, config });
           return null;
         }
       }
@@ -275,7 +275,7 @@ export const executeLiveOrder = async (
     log('✗ Failed to execute Binance order', {
       error: serializeError(orderError),
     });
-    await coolDownFailedEntry({ watcher, setup, executionId });
+    await coolDownFailedEntry({ watcher, setup, executionId, config });
     return null;
   }
 

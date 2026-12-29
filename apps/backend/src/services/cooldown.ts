@@ -1,11 +1,12 @@
-import { cooldownEndsAt } from '@marketmind/risk';
+import { cooldownEndsAt, isCoolingDown } from '@marketmind/risk';
 import { TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
-import { and, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
 import { db } from '../db';
 import type { TradeCooldown } from '../db/schema';
-import { tradeCooldowns } from '../db/schema';
+import { tradeCooldowns, tradeExecutions } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { logger } from './logger';
+import type { CooldownSettings } from './profile-applicator';
 
 export interface CooldownConfig {
   baseMinutes: number;
@@ -21,6 +22,12 @@ export interface CooldownKey {
   symbol: string;
   interval: string;
   walletId: string;
+}
+
+export interface CooldownCheck {
+  inCooldown: boolean;
+  cooldownUntil?: Date;
+  reason?: string;
 }
 
 export interface NewCooldown extends CooldownKey {
@@ -167,50 +174,60 @@ export class CooldownService {
     return created!;
   }
 
-  async checkCooldown(
-    strategyId: string,
-    symbol: string,
-    interval: string,
-    walletId: string
-  ): Promise<{ inCooldown: boolean; cooldownUntil?: Date; reason?: string }> {
+  async checkCooldown(key: CooldownKey, { useCooldown, cooldownMinutes }: CooldownSettings = {}): Promise<CooldownCheck> {
     try {
-      const cooldown = await db.query.tradeCooldowns.findFirst({
-        where: and(
-          eq(tradeCooldowns.strategyId, strategyId),
-          eq(tradeCooldowns.symbol, symbol),
-          eq(tradeCooldowns.interval, interval),
-          eq(tradeCooldowns.walletId, walletId)
-        ),
-      });
-
-      if (!cooldown) {
-        return { inCooldown: false };
-      }
-
-      const now = new Date();
-      if (now < cooldown.cooldownUntil) {
-        return {
-          inCooldown: true,
-          cooldownUntil: cooldown.cooldownUntil,
-          reason: cooldown.reason ?? undefined,
-        };
-      }
-
-      await db
-        .delete(tradeCooldowns)
-        .where(eq(tradeCooldowns.id, cooldown.id));
-
-      return { inCooldown: false };
+      const failedEntry = await this.checkStoredCooldown(key);
+      if (failedEntry.inCooldown || useCooldown === false) return failedEntry;
+      return await this.checkLastClosedTrade(key, cooldownMinutes);
     } catch (error) {
-      logger.error({
-        error: serializeError(error),
-        strategyId,
-        symbol,
-        interval,
-        walletId,
-      }, 'Failed to check cooldown');
-      return { inCooldown: false };
+      logger.error({ ...key, error: serializeError(error) }, 'Failed to check cooldown');
+      return { inCooldown: true, reason: 'Cooldown could not be read' };
     }
+  }
+
+  private async checkStoredCooldown({ strategyId, symbol, interval, walletId }: CooldownKey): Promise<CooldownCheck> {
+    const cooldown = await db.query.tradeCooldowns.findFirst({
+      where: and(
+        eq(tradeCooldowns.strategyId, strategyId),
+        eq(tradeCooldowns.symbol, symbol),
+        eq(tradeCooldowns.interval, interval),
+        eq(tradeCooldowns.walletId, walletId)
+      ),
+    });
+    if (!cooldown) return { inCooldown: false };
+
+    if (new Date() < cooldown.cooldownUntil) {
+      return { inCooldown: true, cooldownUntil: cooldown.cooldownUntil, reason: cooldown.reason ?? undefined };
+    }
+
+    await db.delete(tradeCooldowns).where(eq(tradeCooldowns.id, cooldown.id));
+    return { inCooldown: false };
+  }
+
+  private async checkLastClosedTrade(
+    { strategyId, symbol, interval, walletId }: CooldownKey,
+    cooldownMinutes: CooldownSettings['cooldownMinutes']
+  ): Promise<CooldownCheck> {
+    const [lastClosed] = await db
+      .select({ closedAt: tradeExecutions.closedAt })
+      .from(tradeExecutions)
+      .where(
+        and(
+          eq(tradeExecutions.walletId, walletId),
+          eq(tradeExecutions.setupType, strategyId),
+          eq(tradeExecutions.symbol, symbol),
+          eq(tradeExecutions.entryInterval, interval),
+          eq(tradeExecutions.status, 'closed'),
+          isNotNull(tradeExecutions.closedAt)
+        )
+      )
+      .orderBy(desc(tradeExecutions.closedAt))
+      .limit(1);
+    if (!lastClosed?.closedAt) return { inCooldown: false };
+
+    const cooldown = { startedAt: lastClosed.closedAt.getTime(), interval: interval as TimeInterval, cooldownMinutes };
+    if (!isCoolingDown({ ...cooldown, now: Date.now() })) return { inCooldown: false };
+    return { inCooldown: true, cooldownUntil: new Date(cooldownEndsAt(cooldown)), reason: 'Trade closed' };
   }
 
   async cleanupExpired(): Promise<number> {

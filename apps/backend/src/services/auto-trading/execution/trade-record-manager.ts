@@ -3,20 +3,18 @@ import { getDefaultFee, calculateLiquidationPrice } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { BACKTEST_DEFAULTS } from '../../../constants';
 import { db } from '../../../db';
-import type {
-  autoTradingConfig} from '../../../db/schema';
 import {
   setupDetections,
   tradeExecutions,
   type Wallet,
 } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
-import { cooldownService } from '../../cooldown';
 import { storedFiboLevels, usedFiboLevels, type FiboLevel } from '../../fibonacci-pyramid-evaluator';
 import { positionMonitorService } from '../../position-monitor';
 import { getWebSocketService } from '../../websocket';
 import { cancelProtectionOrder, updateStopLossOrder, updateTakeProfitOrder } from '../../protection-orders';
 import { withProtectionTurn } from '../../protection-turn';
+import type { ResolvedTradingConfig } from '../../profile-applicator';
 import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { linkedOrderOf, placedLegOf } from '../../user-stream/placed-protection-leg';
 import { linkPlacedLegs } from '../../user-stream/protection-link-write';
@@ -34,7 +32,7 @@ export const createAndExecuteTrade = async (
   setup: TradingSetup,
   effectiveTakeProfit: number | undefined,
   wallet: Wallet,
-  config: typeof autoTradingConfig.$inferSelect,
+  config: ResolvedTradingConfig,
   dynamicSize: { quantity: number; sizePercent: number; reason?: string },
   isLiveExecution: boolean,
   logBuffer: WatcherLogBuffer,
@@ -260,20 +258,9 @@ export const createAndExecuteTrade = async (
       error: serializeError(dbError),
     });
     if (isLiveExecution) reportUnsavedEntry(watcher, actualQuantity, dbError);
-    await coolDownFailedEntry({ watcher, setup, executionId });
+    await coolDownFailedEntry({ watcher, setup, executionId, config });
     throw dbError;
   }
-
-  try {
-    await cooldownService.setCooldown({
-      strategyId: setup.type,
-      symbol: watcher.symbol,
-      interval: watcher.interval,
-      walletId: watcher.walletId,
-      executionId,
-      reason: 'Trade executed',
-    });
-  } catch { /* best-effort */ }
 
   await positionMonitorService.invalidatePriceCache({ symbol: watcher.symbol, marketType: watcher.marketType });
 };

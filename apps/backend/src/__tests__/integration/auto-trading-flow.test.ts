@@ -395,22 +395,12 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { cooldownService } = await import('../../services/cooldown');
 
-      const checkBefore = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const checkBefore = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
       expect(checkBefore.inCooldown).toBe(false);
 
       await cooldownService.setCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id, executionId: 'test-exec-id', cooldownMinutes: 15, reason: 'Test cooldown' });
 
-      const checkAfter = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const checkAfter = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
       expect(checkAfter.inCooldown).toBe(true);
       expect(checkAfter.cooldownUntil).toBeDefined();
     });
@@ -1074,12 +1064,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       await cooldownService.setCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id, executionId: exec1Id, cooldownMinutes: 15, reason: 'Trade executed' });
 
-      const cooldownCheck = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const cooldownCheck = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
 
       expect(cooldownCheck.inCooldown).toBe(true);
 
@@ -1099,12 +1084,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .delete(schema.tradeCooldowns)
         .where(eq(schema.tradeCooldowns.walletId, wallet.id));
 
-      const cooldownAfterClear = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const cooldownAfterClear = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
 
       expect(cooldownAfterClear.inCooldown).toBe(false);
     });

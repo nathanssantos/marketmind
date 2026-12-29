@@ -166,33 +166,18 @@ describe('SharedPortfolioManager', () => {
       expect(result.passed).toBe(true);
     });
 
-    it('should fail cooldown check when trade too recent', () => {
-      const now = Date.now();
-      portfolio.setCooldown('larry-williams-9-1', 'BTCUSDT', '4h', now);
+    it('cools down from the close of a trade, not from its entry', () => {
+      const candle = 4 * 60 * 60 * 1000;
+      const entryTime = Date.UTC(2026, 4, 6);
+      const exitTime = entryTime + 2 * candle;
+      const passes = (time: number) => portfolio.checkCooldown('larry-williams-9-1', 'BTCUSDT', '4h', time).passed;
 
-      const result = portfolio.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '4h',
-        now + 5 * 60 * 1000
-      );
+      const position = portfolio.openPosition(createSetup({ type: 'larry-williams-9-1' }), 'BTCUSDT', '4h', 1, entryTime);
+      expect(passes(entryTime)).toBe(true);
 
-      expect(result.passed).toBe(false);
-      expect(result.reason).toContain('Cooldown active');
-    });
-
-    it('should pass cooldown check after cooldown period', () => {
-      const now = Date.now();
-      portfolio.setCooldown('larry-williams-9-1', 'BTCUSDT', '4h', now);
-
-      const result = portfolio.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '4h',
-        now + 20 * 60 * 1000
-      );
-
-      expect(result.passed).toBe(true);
+      portfolio.closePosition(position.id, 100, exitTime, 'STOP_LOSS', 0);
+      expect(passes(exitTime)).toBe(false);
+      expect(passes(exitTime + candle)).toBe(true);
     });
 
     it('should fail daily loss limit check when exceeded', () => {

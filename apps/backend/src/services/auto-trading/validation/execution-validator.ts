@@ -9,7 +9,7 @@ import {
   tradeExecutions,
   tradingProfiles,
 } from '../../../db/schema';
-import { applyProfileOverrides } from '../../profile-applicator';
+import { applyProfileOverrides, type ResolvedTradingConfig } from '../../profile-applicator';
 import { isDirectionAllowed, isSideAllowedOnMarket } from '../../../utils/trading-validation';
 import { cooldownService } from '../../cooldown';
 import type { FiboLevel } from '../../fibonacci-pyramid-evaluator';
@@ -30,8 +30,8 @@ export interface ExecutionValidatorDeps extends FilterValidatorDeps {
 export const resolveConfig = async (
   deps: ExecutionValidatorDeps,
   watcher: ActiveWatcher
-): Promise<typeof autoTradingConfig.$inferSelect | null> => {
-  let config = await deps.getCachedConfig(watcher.walletId, watcher.userId);
+): Promise<ResolvedTradingConfig | null> => {
+  let config: ResolvedTradingConfig | null = await deps.getCachedConfig(watcher.walletId, watcher.userId);
   if (config && watcher.profileId) {
     const [profileRow] = await db.select().from(tradingProfiles)
       .where(eq(tradingProfiles.id, watcher.profileId)).limit(1);
@@ -207,7 +207,7 @@ export const validateSetupFilters = async (
   if (!rrValidation.valid) return false;
 
   const cooldownCheck = await cooldownService.checkCooldown(
-    setup.type, watcher.symbol, watcher.interval, watcher.walletId
+    { strategyId: setup.type, symbol: watcher.symbol, interval: watcher.interval, walletId: watcher.walletId }, config ?? {}
   );
   if (cooldownCheck.inCooldown) return false;
 
@@ -261,7 +261,7 @@ export interface ExecutionChecksResult {
 export const validateExecutionChecks = async (
   watcher: ActiveWatcher,
   setup: TradingSetup,
-  config: typeof autoTradingConfig.$inferSelect,
+  config: ResolvedTradingConfig,
   cycleKlines: Kline[],
   strategies: PineStrategy[],
   filterValidator: FilterValidator,
@@ -275,7 +275,9 @@ export const validateExecutionChecks = async (
     db.select().from(tradeExecutions).where(
       and(eq(tradeExecutions.walletId, watcher.walletId), inArray(tradeExecutions.status, ['open', 'pending']))
     ),
-    cooldownService.checkCooldown(setup.type, watcher.symbol, watcher.interval, watcher.walletId),
+    cooldownService.checkCooldown(
+      { strategyId: setup.type, symbol: watcher.symbol, interval: watcher.interval, walletId: watcher.walletId }, config
+    ),
   ]);
 
   const openPositions = activePositions.filter(p => p.status === 'open');

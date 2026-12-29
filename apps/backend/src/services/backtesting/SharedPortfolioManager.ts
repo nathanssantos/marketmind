@@ -7,9 +7,10 @@ import {
   canOpenNewPosition,
   hasReachedDailyLoss,
   hasReachedMaxPositions,
+  isCoolingDown,
   type ExposureConfig,
 } from '@marketmind/risk';
-import type { PositionSide, TradingSetup } from '@marketmind/types';
+import { getNextOpenTime, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
 import { generateEntityId } from '../../utils/id';
 
 export interface PortfolioConfig {
@@ -18,7 +19,7 @@ export interface PortfolioConfig {
   maxPositionSizePercent: number;
   maxConcurrentPositions: number;
   dailyLossLimitPercent: number;
-  cooldownMinutes: number;
+  cooldownMinutes?: number;
   useStochasticFilter: boolean;
   useStochasticRecoveryFilter: boolean;
   useStochasticHtfFilter?: boolean;
@@ -80,7 +81,7 @@ export class SharedPortfolioManager {
   private openPositions: SharedPosition[] = [];
   private closedTrades: TradeResult[] = [];
   private dailyPnl: Map<string, number> = new Map();
-  private cooldowns: Map<string, number> = new Map();
+  private lastCloseTimes: Map<string, number> = new Map();
 
   constructor(private config: PortfolioConfig) {
     this.equity = config.initialCapital;
@@ -135,36 +136,18 @@ export class SharedPortfolioManager {
     return { passed: true };
   }
 
-  checkCooldown(
-    setupType: string,
-    symbol: string,
-    interval: string,
-    currentTime: number
-  ): FilterCheckResult {
-    const key = `${setupType}-${symbol}-${interval}`;
-    const lastTradeTime = this.cooldowns.get(key);
+  checkCooldown(setupType: string, symbol: string, interval: string, setupTime: number): FilterCheckResult {
+    const closedAt = this.lastCloseTimes.get(`${setupType}-${symbol}-${interval}`);
+    if (closedAt === undefined) return { passed: true };
 
-    if (!lastTradeTime) {
-      return { passed: true };
-    }
-
-    const cooldownMs = this.config.cooldownMinutes * 60 * 1000;
-    const elapsed = currentTime - lastTradeTime;
-
-    if (elapsed < cooldownMs) {
-      const remainingMinutes = Math.ceil((cooldownMs - elapsed) / 60000);
-      return {
-        passed: false,
-        reason: `Cooldown active (${remainingMinutes} min remaining)`,
-      };
-    }
-
-    return { passed: true };
-  }
-
-  setCooldown(setupType: string, symbol: string, interval: string, time: number): void {
-    const key = `${setupType}-${symbol}-${interval}`;
-    this.cooldowns.set(key, time);
+    const candle = interval as TimeInterval;
+    const isActive = isCoolingDown({
+      startedAt: closedAt,
+      now: getNextOpenTime(setupTime, candle),
+      interval: candle,
+      cooldownMinutes: this.config.cooldownMinutes,
+    });
+    return isActive ? { passed: false, reason: 'Cooldown active' } : { passed: true };
   }
 
   checkDailyLossLimit(currentDate: string, newTradeRisk = 0): FilterCheckResult {
@@ -312,7 +295,6 @@ export class SharedPortfolioManager {
     };
 
     this.openPositions.push(position);
-    this.setCooldown(setup.type, symbol, interval, entryTime);
 
     return position;
   }
@@ -386,6 +368,7 @@ export class SharedPortfolioManager {
 
     this.closedTrades.push(tradeResult);
     this.updateEquity(netPnl, formatDate(exitTime));
+    this.lastCloseTimes.set(`${position.setupType}-${position.watcherSymbol}-${position.watcherInterval}`, exitTime);
 
     return tradeResult;
   }

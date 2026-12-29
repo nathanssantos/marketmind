@@ -13,6 +13,7 @@ vi.mock('../../db', () => ({
     },
     insert: vi.fn(),
     delete: vi.fn(),
+    select: vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => ({ limit: async () => [] }) }) }) })),
   },
 }));
 
@@ -74,12 +75,7 @@ describe('CooldownService', () => {
     it('should return false if no cooldown exists', async () => {
       vi.mocked(db.query.tradeCooldowns.findFirst).mockResolvedValue(undefined);
 
-      const result = await service.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '1h',
-        'wallet-123'
-      );
+      const result = await service.checkCooldown({ strategyId: 'larry-williams-9-1', symbol: 'BTCUSDT', interval: '1h', walletId: 'wallet-123' });
 
       expect(result.inCooldown).toBe(false);
     });
@@ -103,12 +99,7 @@ describe('CooldownService', () => {
         cooldownMinutes: 15,
       });
 
-      const result = await service.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '1h',
-        'wallet-123'
-      );
+      const result = await service.checkCooldown({ strategyId: 'larry-williams-9-1', symbol: 'BTCUSDT', interval: '1h', walletId: 'wallet-123' });
 
       expect(result.inCooldown).toBe(true);
     });
@@ -137,27 +128,17 @@ describe('CooldownService', () => {
       });
       vi.mocked(db.delete).mockReturnValue(mockDelete() as ReturnType<typeof db.delete>);
 
-      const result = await service.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '1h',
-        'wallet-123'
-      );
+      const result = await service.checkCooldown({ strategyId: 'larry-williams-9-1', symbol: 'BTCUSDT', interval: '1h', walletId: 'wallet-123' });
 
       expect(result.inCooldown).toBe(false);
     });
 
-    it('should handle database errors gracefully', async () => {
+    it('refuses the entry when the database cannot be read', async () => {
       vi.mocked(db.query.tradeCooldowns.findFirst).mockRejectedValue(new Error('DB error'));
 
-      const result = await service.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '1h',
-        'wallet-123'
-      );
+      const result = await service.checkCooldown({ strategyId: 'larry-williams-9-1', symbol: 'BTCUSDT', interval: '1h', walletId: 'wallet-123' });
 
-      expect(result.inCooldown).toBe(false);
+      expect(result).toEqual({ inCooldown: true, reason: 'Cooldown could not be read' });
     });
   });
 

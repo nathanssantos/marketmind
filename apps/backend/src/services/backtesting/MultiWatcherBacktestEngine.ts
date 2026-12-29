@@ -92,7 +92,7 @@ export class MultiWatcherBacktestEngine {
       maxPositionSizePercent: 10,
       maxConcurrentPositions: this.config.maxConcurrentPositions ?? this.config.watchers.length,
       dailyLossLimitPercent: 5,
-      cooldownMinutes: this.config.cooldownMinutes ?? 15,
+      cooldownMinutes: this.config.cooldownMinutes,
       useStochasticFilter: this.config.useStochasticFilter ?? false,
       useStochasticRecoveryFilter: this.config.useStochasticRecoveryFilter ?? false,
       useMomentumTimingFilter: this.config.useMomentumTimingFilter ?? false,

@@ -544,7 +544,7 @@ export class BacktestEngine {
 
       if (currentDrawdown > maxDrawdown) maxDrawdown = currentDrawdown;
 
-      filterManager.updateCooldown(setup.type, config.symbol, config.interval, setup.openTime);
+      filterManager.startCooldown(setup.type, config.symbol, config.interval, new Date(exitResult.exitTime).getTime());
       filterManager.updateDailyPnl(trade.netPnl, config.initialCapital);
 
       openPositions.push({

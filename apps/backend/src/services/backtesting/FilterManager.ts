@@ -1,6 +1,6 @@
-import { calculateMaxDailyLoss, hasReachedDailyLoss, hasReachedMaxPositions } from '@marketmind/risk';
+import { calculateMaxDailyLoss, cooldownEndsAt, hasReachedDailyLoss, hasReachedMaxPositions, isCoolingDown } from '@marketmind/risk';
 import { calculateFVG } from '../../lib/indicators';
-import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
+import { getNextOpenTime, type Kline, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { isDirectionAllowed } from '../../utils/trading-validation';
 import {
@@ -119,7 +119,7 @@ export interface FilterContext {
 
 export class FilterManager {
   private config: FilterConfig;
-  private cooldownMap: Map<string, number> = new Map();
+  private closeTimes: Map<string, number[]> = new Map();
   private dailyPnl = 0;
   private currentDay = '';
   private dailyLossLimitReached = false;
@@ -254,22 +254,23 @@ export class FilterManager {
   checkCooldown(setupType: string, symbol: string, interval: string, setupTime: number): boolean {
     if (!this.config.useCooldown) return true;
 
+    const candle = interval as TimeInterval;
+    const { cooldownMinutes } = this.config;
     const cooldownKey = `${setupType}-${symbol}-${interval}`;
-    const lastTradeTime = this.cooldownMap.get(cooldownKey);
-    const cooldownMs = (this.config.cooldownMinutes ?? 15) * 60 * 1000;
+    const now = getNextOpenTime(setupTime, candle);
+    const closeTimes = (this.closeTimes.get(cooldownKey) ?? [])
+      .filter((startedAt) => cooldownEndsAt({ startedAt, interval: candle, cooldownMinutes }) > now);
+    this.closeTimes.set(cooldownKey, closeTimes);
+    if (!closeTimes.some((startedAt) => isCoolingDown({ startedAt, now, interval: candle, cooldownMinutes }))) return true;
 
-    if (lastTradeTime && setupTime - lastTradeTime < cooldownMs) {
-      this.stats.skippedCooldown++;
-      return false;
-    }
-
-    return true;
+    this.stats.skippedCooldown++;
+    return false;
   }
 
-  updateCooldown(setupType: string, symbol: string, interval: string, setupTime: number): void {
+  startCooldown(setupType: string, symbol: string, interval: string, closedAt: number): void {
     if (!this.config.useCooldown) return;
     const cooldownKey = `${setupType}-${symbol}-${interval}`;
-    this.cooldownMap.set(cooldownKey, setupTime);
+    this.closeTimes.set(cooldownKey, [...(this.closeTimes.get(cooldownKey) ?? []), closedAt]);
   }
 
   checkDirection(setupDirection: string): boolean {

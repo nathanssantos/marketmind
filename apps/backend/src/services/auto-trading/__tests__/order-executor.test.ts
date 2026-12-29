@@ -1347,22 +1347,6 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should set cooldown after trade execution', async () => {
-      setupDbForPaperTrading();
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(mockCooldownService.setCooldown).toHaveBeenCalledWith({
-        strategyId: 'larry_williams_9_1', symbol: 'ETHUSDT', interval: '1h', walletId: 'w1', executionId: expect.any(String), reason: 'Trade executed',
-      });
-    });
-
     it('should invalidate the price of the watcher market after trade execution', async () => {
       setupDbForPaperTrading();
 
@@ -1375,21 +1359,6 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'FUTURES' });
-    });
-
-    it('should handle cooldown setCooldown failure silently', async () => {
-      setupDbForPaperTrading();
-      mockCooldownService.setCooldown.mockRejectedValue(new Error('cooldown error'));
-
-      const result = await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(result).toBe(true);
     });
 
     it('should handle db insert failure during trade creation', async () => {

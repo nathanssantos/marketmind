@@ -32,7 +32,8 @@ describe('cooldownEndsAt', () => {
 describe('isCoolingDown', () => {
   it.each([
     ['09:59:59', false],
-    ['10:30:00', true],
+    ['10:30:00', false],
+    ['10:30:01', true],
     ['11:00:00', true],
     ['12:00:00', false],
   ])('at %s after a start at 10:30 is %s', (now, coolingDown) => {
