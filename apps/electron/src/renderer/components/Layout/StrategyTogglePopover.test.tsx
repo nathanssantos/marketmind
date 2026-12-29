@@ -11,14 +11,15 @@ vi.mock('@renderer/services/trpc', () => ({
     },
   },
 }));
+const { CATALOG, useStrategyCatalog } = vi.hoisted(() => {
+  const strategies = [
+    { id: 'strong-candle-breakout', name: null, timeframes: ['4h'], hasArmingPrice: true },
+    { id: 'hull-ma-trend', name: 'Hull MA Trend', timeframes: ['1d'], hasArmingPrice: false },
+  ];
+  return { CATALOG: strategies, useStrategyCatalog: vi.fn() };
+});
 vi.mock('@renderer/hooks/useStrategyName', () => ({
-  useStrategyCatalog: () => ({
-    data: [
-      { id: 'strong-candle-breakout', name: null, timeframes: ['4h'], hasArmingPrice: true },
-      { id: 'hull-ma-trend', name: 'Hull MA Trend', timeframes: ['1d'], hasArmingPrice: false },
-    ],
-    isLoading: false,
-  }),
+  useStrategyCatalog,
   useStrategyName: () => (strategyId: string) => strategyId,
 }));
 
@@ -44,6 +45,7 @@ const findSwitch = (name: string): Promise<HTMLElement> => screen.findByRole('ch
 const enabledIds = (): string[] | undefined => useStrategyStore.getState().enabledIdsByPanelId[PANEL_ID];
 
 beforeEach(() => {
+  useStrategyCatalog.mockReturnValue({ data: CATALOG, isLoading: false });
   useLayoutStore.setState({ focusedPanelId: PANEL_ID });
   useChartLayersStore.setState({ flagsByPanelId: {} });
   useStrategyStore.setState({ enabledIdsByPanelId: {} });
@@ -79,6 +81,12 @@ describe('StrategyTogglePopover', () => {
 
     await waitFor(() => expect(enabledIds()).toEqual([]));
     expect(useChartLayersStore.getState().getFlags(PANEL_ID).setupMarkers).toBe(false);
+  });
+
+  it.each([null, undefined])('keeps the toolbar on screen when the server sends no list (%s)', (data) => {
+    useStrategyCatalog.mockReturnValue({ data, isLoading: false });
+    open('strategies');
+    expect(screen.getByRole('button', { name: 'chart.strategies.configure' })).toBeInTheDocument();
   });
 
   it('asks for a focused chart when there is none', async () => {
