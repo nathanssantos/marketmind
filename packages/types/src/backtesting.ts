@@ -14,7 +14,7 @@ export interface DirectionalVolumeConfig {
 export interface VolumeFilterConfig {
   breakoutMultiplier?: number; // Volume ratio for breakout setups (default: 1.5) - fallback for both directions
   pullbackMultiplier?: number; // Volume ratio for pullback setups (default: 1.0) - fallback for both directions
-  useObvCheck?: boolean; // Check OBV trend alignment (default: true) - fallback for both directions
+  useObvCheck?: boolean; // Check OBV trend alignment - fallback for both directions
   obvLookback?: number; // OBV trend lookback period (default: 5) - fallback for both directions
   longConfig?: DirectionalVolumeConfig; // LONG-specific overrides
   shortConfig?: DirectionalVolumeConfig; // SHORT-specific overrides

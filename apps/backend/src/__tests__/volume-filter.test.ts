@@ -111,6 +111,18 @@ describe('Volume Filter', () => {
       });
     });
 
+    describe('settings left out', () => {
+      const OBV_AGAINST = { LONG: buildRisingObvArray(30).reverse(), SHORT: buildRisingObvArray(30) };
+
+      it.each([['LONG', true], ['SHORT', false]] as const)('check the OBV of a %s as the robot does: allowed against it is %s', async (direction, isAllowed) => {
+        mockCompute.mockResolvedValue(OBV_AGAINST[direction]);
+
+        const result = await checkVolumeCondition(createHighVolumeLastKline(30, 2.0), direction, 'breakout-long');
+
+        expect(result.isAllowed).toBe(isAllowed);
+      });
+    });
+
     describe('edge cases', () => {
       it('should block when insufficient klines', async () => {
         const klines = createNormalVolumeKlines(10);
