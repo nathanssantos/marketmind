@@ -12,7 +12,6 @@ export const historyCandlesOf = (interval: SignalInterval): number =>
 
 export const STRATEGY_SIGNALS_CONFIG = {
   CACHE_MS: 30 * TIME_MS.SECOND,
-  PINE_MAX_HOLD_CANDLES: 30,
   ALERT_CHECK_INTERVAL_MS: TIME_MS.MINUTE,
   ALERT_MARKET_TYPE: 'FUTURES',
   ALERT_SYMBOLS: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],

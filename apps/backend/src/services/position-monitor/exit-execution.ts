@@ -1,4 +1,4 @@
-import type { PositionSide, MarketType } from '@marketmind/types';
+import type { ExitReason, PositionSide, MarketType } from '@marketmind/types';
 import { calculateTotalFees } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
@@ -25,6 +25,8 @@ import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../commis
 import { isFillOfTriggeredAlgoAwaited } from '../user-stream/exit-order-memory';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from './fee-reconciliation';
+
+export type AutomaticExitReason = Extract<ExitReason, 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_SIGNAL' | 'MAX_BARS'>;
 
 const processingExits = new Set<string>();
 
@@ -113,7 +115,7 @@ const createExitOrder = async (
 export const executeExit = async (
   execution: TradeExecution,
   exitPrice: number,
-  reason: 'STOP_LOSS' | 'TAKE_PROFIT'
+  reason: AutomaticExitReason
 ): Promise<void> => {
   if (processingExits.has(execution.id)) return;
 
@@ -344,6 +346,10 @@ export const executeExit = async (
       let title: string;
       if (reason === 'TAKE_PROFIT') {
         title = 'Take Profit';
+      } else if (reason === 'EXIT_SIGNAL') {
+        title = 'Strategy exit';
+      } else if (reason === 'MAX_BARS') {
+        title = 'Time limit reached';
       } else if (isProfit) {
         title = '✓ Stop Loss (Profit)';
       } else {

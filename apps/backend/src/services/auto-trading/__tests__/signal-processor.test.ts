@@ -91,6 +91,9 @@ vi.mock('../../binance-historical', () => ({
   fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
 }));
 
+const { closeTradesTheirStrategyLeft } = vi.hoisted(() => ({ closeTradesTheirStrategyLeft: vi.fn() }));
+vi.mock('../processing/strategy-exits', () => ({ closeTradesTheirStrategyLeft }));
+
 vi.mock('../../live-strategy/constants', async (importOriginal) => {
   const { LIVE_STRATEGY } = await importOriginal<typeof import('../../live-strategy/constants')>();
   return { LIVE_STRATEGY: { ...LIVE_STRATEGY, MIN_CANDLES: 50 } };
@@ -284,8 +287,16 @@ describe('SignalProcessor', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockLoadAll.mockReset().mockResolvedValue([]);
+    mockDetectSetups.mockReset().mockResolvedValue([]);
+    mockDbSelectLimit.mockReset().mockResolvedValue([]);
+    mockDbFindMany.mockReset().mockImplementation(async () => {
+      const lastClosed = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - HOUR_MS;
+      return Array.from({ length: 60 }, (_, ago) => createKlineRow(lastClosed - ago * HOUR_MS));
+    });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     liveStrategyHub.clear();
+    closeTradesTheirStrategyLeft.mockReset().mockResolvedValue({ failed: 0 });
     deps = createDeps();
     processor = new SignalProcessor(deps, createConfig());
   });
@@ -591,6 +602,35 @@ describe('SignalProcessor', () => {
 
       expect((processor as any).walletEconomyMode.get('wallet-1')).toBe(false);
       expect(deps.checkAllRotationsOnce).toHaveBeenCalled();
+    });
+
+    it.each([
+      { when: 'the wallet is paused', arrange: () => vi.mocked(deps.isWalletPaused).mockReturnValue(true) },
+      { when: 'there is no capital left', arrange: () => mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0', leverage: 1 }]) },
+    ])('still closes the trades their strategy left when $when', async ({ arrange }) => {
+      const watcher = createWatcher();
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', watcher]]));
+      arrange();
+
+      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(1);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
+    });
+
+    it('tries a failed close again before it looks for entries on that candle', async () => {
+      const watcher = createWatcher();
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', watcher]]));
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '1000', leverage: 1 }]);
+      closeTradesTheirStrategyLeft.mockResolvedValueOnce({ failed: 1 });
+
+      processor.queueWatcherProcessing('wallet-1-BTCUSDT-1h-FUTURES');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(2);
+      expect(mockDetectSetups).toHaveBeenCalledTimes(1);
     });
 
     it('should handle zero balance with leverage', async () => {

@@ -16,6 +16,8 @@ import type { CandleSeriesKey } from '../../candle-series-key';
 import { prefetchKlinesAsync } from '../../kline-prefetch';
 import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
 import { PineStrategyLoader } from '../../pine/PineStrategyLoader';
+import type { StrategyPlots } from '../../pine/strategy-plots';
+import type { PineStrategy } from '../../pine/types';
 import { supportsTimeframe } from '../../pine/supports-timeframe';
 import {
   createBatchResult,
@@ -28,6 +30,7 @@ import type { AutoTradingConfig } from '../../../db/schema';
 import { applyProfileOverrides, enabledStrategyIdsOf } from '../../profile-applicator';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import { log, yieldToEventLoop } from '../utils';
+import { closeTradesTheirStrategyLeft } from './strategy-exits';
 import {
   runSetupDetection,
   handleSemiAssistedSetups,
@@ -64,7 +67,7 @@ export class SignalProcessor {
   private pendingCycleStartTime: Date | null = null;
   private strategyLoader: PineStrategyLoader;
   private walletEconomyMode: Map<string, boolean> = new Map();
-  private readonly lateCandleChecks = new Map<string, number>();
+  private readonly recheckCounts = new Map<string, number>();
 
   constructor(
     private deps: SignalProcessorDeps,
@@ -209,12 +212,36 @@ export class SignalProcessor {
   ): Promise<WatcherResult> {
     const watcherId = `${watcher.walletId}-${watcher.symbol}-${watcher.interval}-${watcher.marketType}`;
 
+    logBuffer.log('>', 'Processing watcher');
+
+    const klinesAndCandle = await this.loadKlinesData(watcher, watcherId, logBuffer);
+    if (!klinesAndCandle) return logBuffer.toResult('pending', 'Kline backfill in progress');
+    if (klinesAndCandle === 'no-candles') {
+      logBuffer.warn('!', 'No closed candles available');
+      return logBuffer.toResult('skipped', 'No closed candles');
+    }
+
+    const { closedKlines, lastCandle } = klinesAndCandle;
+
+    const timingResult = this.handleCandleTiming(watcher, watcherId, lastCandle, logBuffer);
+    if (timingResult) return timingResult;
+
+    if (watcher.lastProcessedCandleOpenTime === lastCandle.openTime) {
+      logBuffer.log('~', 'Candle already processed');
+      return logBuffer.toResult('skipped', 'Already processed');
+    }
+
+    const strategies = await this.strategyLoader.loadAllCached();
+    const evaluateLastCandle = (strategy: PineStrategy): Promise<StrategyPlots> =>
+      liveStrategyHub.evaluateLastCandle(seriesOf(watcher), strategy);
+
+    const exits = await closeTradesTheirStrategyLeft({ watcher, lastCandle, strategies, evaluateLastCandle, logBuffer });
+    if (exits.failed > 0 && this.checkAgainShortly(watcherId)) return logBuffer.toResult('pending', 'Closing a trade again shortly');
+
     if (this.deps.isWalletPaused(watcher.walletId)) {
       logBuffer.log('~', 'Wallet paused (no free capital)');
       return logBuffer.toResult('skipped', 'Wallet paused - no free capital');
     }
-
-    logBuffer.log('>', 'Processing watcher');
 
     const [[walletRow], [baseConfig]] = await Promise.all([
       db.select({ currentBalance: wallets.currentBalance })
@@ -254,28 +281,10 @@ export class SignalProcessor {
 
     const directionMode = effectiveConfig?.directionMode ?? 'auto';
 
-    const strategies = await this.strategyLoader.loadAllCached();
     const enabledIds = enabledStrategyIdsOf({ config: baseConfig, profile: profileRow }) ?? watcher.enabledStrategies;
     const enabledStrategies = strategies.filter((s) => enabledIds.includes(s.metadata.id));
     const filteredStrategies = enabledStrategies.filter((s) => supportsTimeframe(s, watcher.interval));
     const strategiesOfOtherTimeframes = enabledStrategies.filter((s) => !supportsTimeframe(s, watcher.interval));
-
-    const klinesAndCandle = await this.loadKlinesData(watcher, watcherId, logBuffer);
-    if (!klinesAndCandle) return logBuffer.toResult('pending', 'Kline backfill in progress');
-    if (klinesAndCandle === 'no-candles') {
-      logBuffer.warn('!', 'No closed candles available');
-      return logBuffer.toResult('skipped', 'No closed candles');
-    }
-
-    const { closedKlines, lastCandle } = klinesAndCandle;
-
-    const timingResult = this.handleCandleTiming(watcher, watcherId, lastCandle, logBuffer);
-    if (timingResult) return timingResult;
-
-    if (watcher.lastProcessedCandleOpenTime === lastCandle.openTime) {
-      logBuffer.log('~', 'Candle already processed');
-      return logBuffer.toResult('skipped', 'Already processed');
-    }
 
     if (strategiesOfOtherTimeframes.length > 0) {
       logBuffer.log('~', 'Strategies skipped, not made for this timeframe', {
@@ -290,13 +299,13 @@ export class SignalProcessor {
       klines: closedKlines.length,
     });
 
-    const series = seriesOf(watcher);
     const detectedSetups = await runSetupDetection(
       closedKlines, filteredStrategies, effectiveConfig, directionMode, watcher, logBuffer,
-      (strategy) => liveStrategyHub.evaluateLastCandle(series, strategy)
+      evaluateLastCandle
     );
 
     watcher.lastProcessedCandleOpenTime = lastCandle.openTime;
+    this.recheckCounts.delete(watcherId);
 
     this.deps.incrementBarsForOpenTrades(watcher.symbol, watcher.interval, parseFloat(lastCandle.close)).catch((error: unknown) => {
       logBuffer.warn('!', 'Failed to increment bars for open trades', {
@@ -354,6 +363,19 @@ export class SignalProcessor {
     return lastCandle ? { closedKlines, lastCandle } : 'no-candles';
   }
 
+  private checkAgainShortly(watcherId: string): boolean {
+    const checks = this.recheckCounts.get(watcherId) ?? 0;
+    if (checks >= AUTO_TRADING_TIMING.MAX_RECHECKS) {
+      this.recheckCounts.delete(watcherId);
+      return false;
+    }
+    this.recheckCounts.set(watcherId, checks + 1);
+    setTimeout(() => {
+      this.queueWatcherProcessing(watcherId);
+    }, AUTO_TRADING_TIMING.FIRST_RECHECK_MS * 2 ** checks);
+    return true;
+  }
+
   private handleCandleTiming(
     watcher: ActiveWatcher,
     watcherId: string,
@@ -390,18 +412,10 @@ export class SignalProcessor {
         expected: new Date(missingFrom).toISOString(),
         actual: new Date(lastCandle.openTime).toISOString(),
       });
-      const checks = this.lateCandleChecks.get(watcherId) ?? 0;
-      if (checks >= AUTO_TRADING_TIMING.LATE_CANDLE_MAX_CHECKS) {
-        this.lateCandleChecks.delete(watcherId);
-        return logBuffer.toResult('skipped', 'Latest candle not available');
-      }
-      this.lateCandleChecks.set(watcherId, checks + 1);
-      setTimeout(() => {
-        this.queueWatcherProcessing(watcherId);
-      }, AUTO_TRADING_TIMING.LATE_CANDLE_RECHECK_MS * 2 ** checks);
-      return logBuffer.toResult('pending', 'Waiting for latest candle');
+      return this.checkAgainShortly(watcherId)
+        ? logBuffer.toResult('pending', 'Waiting for latest candle')
+        : logBuffer.toResult('skipped', 'Latest candle not available');
     }
-    this.lateCandleChecks.delete(watcherId);
 
     return null;
   }
