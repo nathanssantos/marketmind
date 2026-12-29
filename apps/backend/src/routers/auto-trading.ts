@@ -431,6 +431,7 @@ export const autoTradingRouter = router({
         walletId: input.walletId,
         config,
         entry: {
+          side: setup.direction,
           entryPrice: setupEntryPrice,
           quantity: positionValue / setupEntryPrice,
           stopLoss: setup.stopLoss ? parseFloat(setup.stopLoss) : undefined,

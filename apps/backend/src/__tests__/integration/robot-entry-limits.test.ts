@@ -9,6 +9,7 @@ import { getMinNotionalFilterService } from '../../services/min-notional-filter'
 import { positionMonitorService } from '../../services/position-monitor';
 import { applyProfileOverrides } from '../../services/profile-applicator';
 import { pyramidingService } from '../../services/pyramiding';
+import { riskManagerService } from '../../services/risk-manager';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 
@@ -118,5 +119,58 @@ describe('the limits of an automatic entry', () => {
 
       expect(evaluation).toMatchObject({ canPyramid: false, reason: 'Pyramiding is disabled' });
     });
+  });
+
+  describe('an add to an open position', () => {
+    const ADD_PRICE = 106;
+    const addSetup = { entryPrice: ADD_PRICE, stopLoss: 105, takeProfit: 130 };
+
+    beforeEach(() => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(ADD_PRICE);
+    });
+
+    it('is refused when the merged position passes the maximum size', async () => {
+      const config = await configure({ pyramidingEnabled: true, maxPositionSize: '18' });
+      await openTrade({ stopLoss: '98' });
+
+      expect(await checkEntry({ config, setup: addSetup })).toMatchObject({ accepted: null, reason: 'Position size exceeds maximum allowed (180.00 USDT)' });
+    });
+
+    it('fits when the merged position stays under the maximum size', async () => {
+      const config = await configure({ pyramidingEnabled: true, maxPositionSize: '19' });
+      await openTrade({ stopLoss: '98' });
+
+      expect((await checkEntry({ config, setup: addSetup })).accepted?.dynamicSize.quantity).toBe(0.8);
+    });
+
+    it.each([
+      ['95', 'Stop risk (1.38%) exceeds max allowed (1%)'],
+      ['99', undefined],
+      [null, 'The position to add to has no stop loss'],
+    ])('measures the merged risk to the stop that stays at %s', async (stopLoss, reason) => {
+      const config = await configure({ pyramidingEnabled: true, maxPositionSize: '50', maxRiskPerStopEnabled: true, maxRiskPerStopPercent: '1' });
+      await openTrade({ stopLoss });
+
+      const entry = await checkEntry({ config, setup: addSetup });
+
+      expect(entry.reason).toBe(reason);
+      expect(entry.accepted === null).toBe(reason !== undefined);
+    });
+  });
+
+  it('refuses a new entry that risks more than the maximum to its stop', async () => {
+    const config = await configure({ positionSizePercent: '15', maxRiskPerStopEnabled: true, maxRiskPerStopPercent: '1' });
+
+    expect(await checkEntry({ config, setup: { stopLoss: 90, takeProfit: 130 } })).toMatchObject({ accepted: null, reason: 'Stop risk (1.50%) exceeds max allowed (1%)' });
+  });
+
+  it('refuses an add when the position closed in the meantime', async () => {
+    const config = await configure();
+
+    const validation = await riskManagerService.validateNewPosition({
+      walletId, config, entry: { side: 'LONG', entryPrice: ENTRY_PRICE, quantity: 0.1, addsToExecutionId: 'closed' },
+    });
+
+    expect(validation).toEqual({ isValid: false, reason: 'The position to add to is no longer open' });
   });
 });

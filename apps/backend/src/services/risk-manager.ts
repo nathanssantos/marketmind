@@ -1,17 +1,21 @@
 import { serializeError } from '../utils/errors';
 import {
   calculateDynamicExposure,
+  calculateMaxPositionValue,
   calculatePositionExposure,
   calculateDrawdownPercent,
+  calculateRiskToStop,
+  canOpenNewPosition,
   hasReachedMaxPositions,
   type ExposureInfo,
   type RiskValidationResult,
   type DailyPnLInfo,
 } from '@marketmind/risk';
+import type { PositionSide } from '@marketmind/types';
 import { and, eq, gte } from 'drizzle-orm';
 import { RISK_MANAGER } from '../constants';
 import { db } from '../db';
-import type { AutoTradingConfig } from '../db/schema';
+import type { AutoTradingConfig, TradeExecution } from '../db/schema';
 import { tradeExecutions, wallets } from '../db/schema';
 import { logger } from './logger';
 import { walletLockService } from './wallet-lock';
@@ -42,15 +46,25 @@ const mapDbPositionsToNumeric = (positions: DbPositionLike[]) =>
   }));
 
 export interface NewEntry {
+  side: PositionSide;
   entryPrice: number;
   quantity: number;
   stopLoss?: number;
+  addsToExecutionId?: string;
 }
 
 export interface EntryValidation {
   walletId: string;
   config: AutoTradingConfig;
   entry: NewEntry;
+}
+
+interface StopRiskValidation {
+  walletBalance: number;
+  entry: NewEntry;
+  mergedWith: TradeExecution[];
+  remainingStop: string | number | null | undefined;
+  maxRiskPercent: number;
 }
 
 export class RiskManagerService {
@@ -64,7 +78,7 @@ export class RiskManagerService {
   }
 
   async validateNewPosition({ walletId, config, entry }: EntryValidation): Promise<RiskValidationResult> {
-    const positionValue = entry.quantity * entry.entryPrice;
+    const entryValue = entry.quantity * entry.entryPrice;
 
     try {
       const [wallet] = await db
@@ -84,6 +98,13 @@ export class RiskManagerService {
       const leverage = config.leverage ?? 1;
 
       const openPositions = await this.getOpenPositions(walletId);
+
+      const positionAddedTo = openPositions.find(({ id }) => id === entry.addsToExecutionId);
+      if (entry.addsToExecutionId && !positionAddedTo) return { isValid: false, reason: 'The position to add to is no longer open' };
+
+      const mergedWith = positionAddedTo
+        ? openPositions.filter(({ symbol, side }) => symbol === positionAddedTo.symbol && side === positionAddedTo.side)
+        : [];
 
       const { maxConcurrentPositions } = config;
 
@@ -111,7 +132,8 @@ export class RiskManagerService {
         }
       );
 
-      const maxPositionValue = (walletBalance * maxPositionSize) / 100;
+      const maxPositionValue = calculateMaxPositionValue(walletBalance, maxPositionSize);
+      const positionValue = calculatePositionExposure(mapDbPositionsToNumeric(mergedWith)) + entryValue;
 
       if (positionValue > maxPositionValue) {
         return {
@@ -125,7 +147,7 @@ export class RiskManagerService {
       }
 
       const currentExposure = calculatePositionExposure(mapDbPositionsToNumeric(openPositions));
-      const totalExposure = currentExposure + positionValue;
+      const totalExposure = currentExposure + entryValue;
 
       const globalExposureLimit = (walletBalance * maxGlobalExposurePercent) / 100;
       const leveragedMaxExposure = leverage > 1 ? walletBalance * leverage : globalExposureLimit;
@@ -133,7 +155,7 @@ export class RiskManagerService {
 
       const maxTotalExposure = Math.min(dynamicMaxExposure, absoluteMaxExposure);
 
-      if (totalExposure > maxTotalExposure) {
+      if (!canOpenNewPosition(currentExposure, entryValue, maxTotalExposure).allowed) {
         const leverageInfo = leverage > 1 ? ` with ${leverage}x leverage` : '';
         return {
           isValid: false,
@@ -166,15 +188,14 @@ export class RiskManagerService {
         if (!drawdownResult.isValid) return drawdownResult;
       }
 
-      if (config.maxRiskPerStopEnabled && entry.stopLoss) {
-        const maxRiskPercent = parseFloat(config.maxRiskPerStopPercent ?? '2');
-        const stopRiskResult = this.validateStopRisk(
+      if (config.maxRiskPerStopEnabled) {
+        const stopRiskResult = this.validateStopRisk({
           walletBalance,
-          entry.entryPrice,
-          entry.stopLoss,
-          positionValue,
-          maxRiskPercent
-        );
+          entry,
+          mergedWith,
+          remainingStop: positionAddedTo ? positionAddedTo.stopLoss : entry.stopLoss,
+          maxRiskPercent: parseFloat(config.maxRiskPerStopPercent ?? '2'),
+        });
         if (!stopRiskResult.isValid) return stopRiskResult;
       }
 
@@ -388,15 +409,22 @@ export class RiskManagerService {
     return { isValid: true };
   }
 
-  validateStopRisk(
-    walletBalance: number,
-    entryPrice: number,
-    stopLoss: number,
-    positionValue: number,
-    maxRiskPercent: number
-  ): RiskValidationResult {
-    const stopDistancePercent = Math.abs(entryPrice - stopLoss) / entryPrice;
-    const stopRiskAmount = stopDistancePercent * positionValue;
+  validateStopRisk({ walletBalance, entry, mergedWith, remainingStop, maxRiskPercent }: StopRiskValidation): RiskValidationResult {
+    if (!remainingStop && mergedWith.length === 0) return { isValid: true };
+
+    const merged = [...mergedWith, { entryPrice: entry.entryPrice, quantity: entry.quantity, stopLoss: remainingStop }];
+    if (merged.some(({ stopLoss }) => !stopLoss)) {
+      return { isValid: false, reason: 'The position to add to has no stop loss' };
+    }
+
+    const stopRiskAmount = calculateRiskToStop({
+      side: entry.side,
+      positions: merged.map(({ entryPrice, quantity, stopLoss }) => ({
+        entryPrice: Number(entryPrice),
+        quantity: Number(quantity),
+        stopLoss: Number(stopLoss),
+      })),
+    });
     const stopRiskPercent = (stopRiskAmount / walletBalance) * 100;
 
     if (stopRiskPercent > maxRiskPercent) {

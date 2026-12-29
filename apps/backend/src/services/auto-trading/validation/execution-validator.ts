@@ -389,7 +389,10 @@ export const validateExecutionChecks = async (
     riskValidation = await riskManagerService.validateNewPosition({
       walletId: watcher.walletId,
       config,
-      entry: { entryPrice: setup.entryPrice, quantity: dynamicSize.quantity, stopLoss: setup.stopLoss },
+      entry: {
+        side: setup.direction, entryPrice: setup.entryPrice, quantity: dynamicSize.quantity, stopLoss: setup.stopLoss,
+        addsToExecutionId: sameDirectionPositions[0]?.id,
+      },
     });
   } catch (error) {
     release();

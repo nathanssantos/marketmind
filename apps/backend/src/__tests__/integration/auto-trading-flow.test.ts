@@ -493,7 +493,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { riskManagerService } = await import('../../services/risk-manager');
 
-      const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { entryPrice: 50000, quantity: 0.01 } });
+      const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
       expect(validationResult.isValid).toBe(true);
     });
@@ -543,7 +543,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { riskManagerService } = await import('../../services/risk-manager');
 
-      const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { entryPrice: 50000, quantity: 0.01 } });
+      const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
       expect(validationResult.isValid).toBe(false);
       expect(validationResult.reason?.toLowerCase()).toContain('daily loss');
