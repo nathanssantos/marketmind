@@ -14,5 +14,4 @@ export { PRIMITIVE_FNS, type PrimitiveFnName } from './primitives';
 export {
   BUILTIN_PATTERNS,
   BUILTIN_PATTERN_MAP,
-  DEFAULT_ENABLED_PATTERN_IDS,
 } from './builtin';

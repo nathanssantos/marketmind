@@ -979,7 +979,7 @@
       "orderLines": true,
       "setupMarkers": true,
       "heatmap": true,
-      "candlePatterns": true
+      "candlePatterns": false
     },
     "1777758910073-qbl12r": {
       "drawings": true,
@@ -987,7 +987,7 @@
       "orderLines": true,
       "setupMarkers": true,
       "heatmap": true,
-      "candlePatterns": true
+      "candlePatterns": false
     },
     "1777760167701-9kdao9": {
       "drawings": true,
@@ -995,7 +995,7 @@
       "orderLines": true,
       "setupMarkers": true,
       "heatmap": true,
-      "candlePatterns": true
+      "candlePatterns": false
     }
   },
   "gridVersion": 2

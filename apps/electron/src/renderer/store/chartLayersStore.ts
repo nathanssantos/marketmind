@@ -1,5 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { create } from 'zustand';
+import { usePatternStore } from './patternStore';
 
 export const FUTURES_ONLY_LAYERS: ReadonlySet<keyof ChartLayerFlags> = new Set(['heatmap']);
 
@@ -23,8 +24,16 @@ const DEFAULT_FLAGS: ChartLayerFlags = {
   orderLines: true,
   setupMarkers: true,
   heatmap: true,
-  candlePatterns: true,
+  candlePatterns: false,
 };
+
+const DEFAULT_FLAGS_WITH_ENABLED_PATTERNS: ChartLayerFlags = { ...DEFAULT_FLAGS, candlePatterns: true };
+
+const getDefaultFlags = (enabledPatternIds: string[] | undefined): ChartLayerFlags =>
+  enabledPatternIds?.length ? DEFAULT_FLAGS_WITH_ENABLED_PATTERNS : DEFAULT_FLAGS;
+
+const resolveFlags = (flagsByPanelId: Record<string, ChartLayerFlags>, panelId: string): ChartLayerFlags =>
+  flagsByPanelId[panelId] ?? getDefaultFlags(usePatternStore.getState().enabledIdsByPanelId[panelId]);
 
 interface ChartLayersState {
   // Keyed on the chart-panel ID (the unique grid-panel id inside the
@@ -43,11 +52,11 @@ interface ChartLayersState {
 export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
   flagsByPanelId: {},
 
-  getFlags: (panelId) => get().flagsByPanelId[panelId] ?? DEFAULT_FLAGS,
+  getFlags: (panelId) => resolveFlags(get().flagsByPanelId, panelId),
 
   setFlag: (panelId, layer, visible) =>
     set((state) => {
-      const current = state.flagsByPanelId[panelId] ?? DEFAULT_FLAGS;
+      const current = resolveFlags(state.flagsByPanelId, panelId);
       if (current[layer] === visible) return state;
       return {
         flagsByPanelId: {
@@ -59,7 +68,7 @@ export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
 
   toggleFlag: (panelId, layer) =>
     set((state) => {
-      const current = state.flagsByPanelId[panelId] ?? DEFAULT_FLAGS;
+      const current = resolveFlags(state.flagsByPanelId, panelId);
       return {
         flagsByPanelId: {
           ...state.flagsByPanelId,
@@ -80,5 +89,8 @@ export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
     }),
 }));
 
-export const useChartLayerFlags = (panelId: string): ChartLayerFlags =>
-  useChartLayersStore((s) => s.flagsByPanelId[panelId] ?? DEFAULT_FLAGS);
+export const useChartLayerFlags = (panelId: string): ChartLayerFlags => {
+  const storedFlags = useChartLayersStore((s) => s.flagsByPanelId[panelId]);
+  const enabledPatternIds = usePatternStore((s) => s.enabledIdsByPanelId[panelId]);
+  return storedFlags ?? getDefaultFlags(enabledPatternIds);
+};
