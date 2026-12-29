@@ -190,6 +190,18 @@ plot(0, 'signal')
       expect(strategy.metadata.parameters['slowPeriod']!.default).toBe(21);
       expect(strategy.metadata.parameters['atrMultiplier']!.default).toBe(1.5);
     });
+
+    it('declares the EMA periods of the momentum strategies as parameters', async () => {
+      const loader = new PineStrategyLoader([STRATEGIES_DIR]);
+      const sevenDay = await loader.loadFile(join(STRATEGIES_DIR, '7day-momentum-crypto.pine'));
+      const breakout = await loader.loadFile(join(STRATEGIES_DIR, 'momentum-breakout-2025.pine'));
+
+      expect(sevenDay.metadata.parameters['emaFastPeriod']!.default).toBe(8);
+      expect(sevenDay.metadata.parameters['emaSlowPeriod']!.default).toBe(21);
+      expect(breakout.metadata.parameters['emaFastPeriod']!.default).toBe(9);
+      expect(breakout.metadata.parameters['emaSlowPeriod']!.default).toBe(21);
+      expect(breakout.metadata.parameters['emaTrendPeriod']!.default).toBe(50);
+    });
   });
 
   describe('@requires-tf metadata parsing', () => {

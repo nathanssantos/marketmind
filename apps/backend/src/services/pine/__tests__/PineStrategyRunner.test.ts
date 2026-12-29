@@ -304,6 +304,15 @@ plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
       expect(signals.map((r) => r.triggerKlineIndex)).toEqual([breakoutIndex]);
       expect(signals[0]!.setup!.direction).toBe('LONG');
     });
+
+    it.each(['7day-momentum-crypto', 'momentum-breakout-2025'])('%s.pine should produce signals in both directions', async (id) => {
+      const strategy = await loader.loadFile(join(STRATEGIES_DIR, `${id}.pine`));
+
+      const results = await runner.detectSignals(strategy, makeSinusoidalKlines(300));
+
+      const directions = new Set(results.flatMap((r) => (r.setup ? [r.setup.direction] : [])));
+      expect(directions).toEqual(new Set(['LONG', 'SHORT']));
+    });
   });
 
   describe('multi-timeframe (request.security)', () => {

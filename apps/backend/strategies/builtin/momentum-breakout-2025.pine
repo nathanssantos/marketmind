@@ -1,14 +1,14 @@
 // @id momentum-breakout-2025
 // @name Momentum Breakout 2025
-// @version 1.1.0
+// @version 1.1.1
 // @description Momentum trend strategy. Long: EMA fast > slow, price > trend EMA, RSI > 55. Short: EMA fast < slow, price < trend EMA, RSI < 45.
 // @author MarketMind
 // @tags trend-following,momentum,breakout,bull-market,2025
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
-// @param emaFast Fast EMA period
-// @param emaSlow Slow EMA period
-// @param emaTrend Trend EMA period
+// @param emaFastPeriod Fast EMA period
+// @param emaSlowPeriod Slow EMA period
+// @param emaTrendPeriod Trend EMA period
 // @param rsiPeriod RSI period
 // @param rsiLong RSI threshold for long (momentum confirmation)
 // @param rsiShort RSI threshold for short (bearish momentum)
@@ -19,6 +19,9 @@
 //@version=5
 indicator('Momentum Breakout 2025', overlay=true)
 
+emaFastPeriod = input.int(9, 'emaFastPeriod', minval=5, maxval=15, step=2)
+emaSlowPeriod = input.int(21, 'emaSlowPeriod', minval=15, maxval=30, step=3)
+emaTrendPeriod = input.int(50, 'emaTrendPeriod', minval=30, maxval=100, step=10)
 rsiPeriod = input.int(14, 'rsiPeriod', minval=10, maxval=20, step=2)
 rsiLong = input.int(55, 'rsiLong', minval=50, maxval=65, step=5)
 rsiShort = input.int(45, 'rsiShort', minval=35, maxval=50, step=5)
@@ -26,9 +29,9 @@ atrPeriod = input.int(14, 'atrPeriod', minval=10, maxval=20, step=2)
 atrMultiplierSL = input.float(1.5, 'atrMultiplierSL', minval=1, maxval=2.5, step=0.25)
 atrMultiplierTP = input.float(3, 'atrMultiplierTP', minval=2, maxval=5, step=0.5)
 
-emaFast = ta.ema(close, emaFast)
-emaSlow = ta.ema(close, emaSlow)
-emaTrend = ta.ema(close, emaTrend)
+emaFast = ta.ema(close, emaFastPeriod)
+emaSlow = ta.ema(close, emaSlowPeriod)
+emaTrend = ta.ema(close, emaTrendPeriod)
 rsi = ta.rsi(close, rsiPeriod)
 atr = ta.atr(atrPeriod)
 atrVal = atr
