@@ -1,8 +1,6 @@
 import type { ExchangeId, MarketType, TradingSetup } from '@marketmind/types';
 import type { PineStrategy } from './pine/types';
-import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
-import { tradeExecutions } from '../db/schema';
 import type { RotationSettings, SymbolSelectionSettings } from './auto-trading/rotation/rotation-settings';
 import type { RotationConfig, RotationResult } from './dynamic-symbol-rotation';
 import { opportunityCostManagerService } from './opportunity-cost-manager';
@@ -142,18 +140,7 @@ export class AutoTradingScheduler {
   }
 
   private async incrementBarsForOpenTrades(symbol: string, interval: string, currentPrice: number): Promise<void> {
-    const openTrades = await db
-      .select()
-      .from(tradeExecutions)
-      .where(and(
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.entryInterval, interval),
-        eq(tradeExecutions.status, 'open')
-      ));
-
-    for (const trade of openTrades) {
-      await opportunityCostManagerService.incrementBarsInTrade(trade.id, currentPrice);
-    }
+    await opportunityCostManagerService.countClosedCandle({ symbol, interval, currentPrice });
   }
 
   async startWatcher(

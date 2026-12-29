@@ -1,5 +1,5 @@
 import type { FibonacciProjectionData, PositionSide, TrailingStopOptimizationConfig } from '@marketmind/types';
-import { resolveConfiguredTrailingActivationLevel, resolveTrailingActivationMode } from '@marketmind/utils';
+import { calculateAutoStopOffset, resolveConfiguredTrailingActivationLevel, resolveTrailingActivationMode } from '@marketmind/utils';
 import { TRAILING_STOP } from '../constants';
 import type { AutoTradingConfig, SymbolTrailingStopOverride } from '../db/schema';
 import {
@@ -7,14 +7,7 @@ import {
     type TrailingStopReason,
 } from './trailing-stop-core';
 
-export const calculateAutoStopOffset = (atrPercent: number): number => {
-  if (atrPercent < 0.005) return 0;
-  if (atrPercent < 0.01) return 0.0025;
-  if (atrPercent < 0.02) return 0.005;
-  if (atrPercent < 0.03) return 0.0075;
-  if (atrPercent < 0.04) return 0.01;
-  return 0.015;
-};
+export { calculateAutoStopOffset };
 
 export const DEFAULT_TRAILING_STOP_CONFIG: TrailingStopOptimizationConfig = {
   minTrailingDistancePercent: 0.002,

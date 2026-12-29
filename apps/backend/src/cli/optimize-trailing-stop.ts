@@ -386,7 +386,7 @@ Example:
           trailingStopEnabled: true,
           long: longConfig,
           short: shortConfig,
-          useAdaptiveTrailing: true,
+          useAdaptiveTrailing: false,
           marketType: config.marketType,
           useBnbDiscount: false,
           vipLevel: 0,
@@ -462,7 +462,7 @@ Example:
   logger.info('Copy this to your auto-trading config:\n');
   logger.info(JSON.stringify({
     trailingStopEnabled: true,
-    useAdaptiveTrailing: true,
+    useAdaptiveTrailing: false,
     long: best.longConfig,
     short: best.shortConfig,
   }, null, 2));

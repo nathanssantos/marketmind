@@ -5,6 +5,7 @@ import {
   type ExposureConfig,
 } from '@marketmind/risk';
 import type { PositionSide, TradingSetup } from '@marketmind/types';
+import { countCandlesHeld, type CandleTimes } from '@marketmind/utils';
 import { generateEntityId } from '../../utils/id';
 
 export interface PortfolioConfig {
@@ -47,6 +48,7 @@ export interface SharedPosition {
   highestHigh: number;
   lowestLow: number;
   barsInTrade: number;
+  lastCountedOpenTime: number | null;
 }
 
 export interface TradeResult {
@@ -309,6 +311,7 @@ export class SharedPortfolioManager {
       highestHigh: setup.entryPrice,
       lowestLow: setup.entryPrice,
       barsInTrade: 0,
+      lastCountedOpenTime: null,
     };
 
     this.openPositions.push(position);
@@ -346,9 +349,13 @@ export class SharedPortfolioManager {
     if (newStopLoss !== undefined) position.stopLoss = newStopLoss;
   }
 
-  incrementBarsInTrade(positionId: string): void {
+  countClosedCandle(positionId: string, candle: CandleTimes): void {
     const position = this.openPositions.find((p) => p.id === positionId);
-    if (position) position.barsInTrade++;
+    if (!position) return;
+
+    const { barsInTrade, lastCountedOpenTime } = position;
+    const openedAt = position.entryTime + (candle.closeTime + 1 - candle.openTime);
+    Object.assign(position, countCandlesHeld({ barsInTrade, lastCountedOpenTime, openedAt, closedCandles: [candle] }));
   }
 
   closePosition(
