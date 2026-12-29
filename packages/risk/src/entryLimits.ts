@@ -3,10 +3,11 @@ import type { PositionLike } from './types';
 export interface PositionCount {
   openPositions: number;
   maxConcurrentPositions: number;
+  isAdd?: boolean;
 }
 
-export const hasReachedMaxPositions = ({ openPositions, maxConcurrentPositions }: PositionCount): boolean =>
-  openPositions >= maxConcurrentPositions;
+export const hasReachedMaxPositions = ({ openPositions, maxConcurrentPositions, isAdd = false }: PositionCount): boolean =>
+  !isAdd && openPositions >= maxConcurrentPositions;
 
 export interface StoppedPosition extends PositionLike {
   stopLoss: number;

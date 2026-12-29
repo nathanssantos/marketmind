@@ -7,6 +7,10 @@ describe('hasReachedMaxPositions', () => {
     expect(hasReachedMaxPositions({ openPositions: 2, maxConcurrentPositions: 2 })).toBe(true);
     expect(hasReachedMaxPositions({ openPositions: 7, maxConcurrentPositions: 2 })).toBe(true);
   });
+
+  it('lets an add in, because it opens no other position', () => {
+    expect(hasReachedMaxPositions({ openPositions: 2, maxConcurrentPositions: 2, isAdd: true })).toBe(false);
+  });
 });
 
 describe('calculateRiskToStop', () => {

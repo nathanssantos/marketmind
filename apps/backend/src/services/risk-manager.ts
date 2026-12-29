@@ -108,7 +108,7 @@ export class RiskManagerService {
 
       const { maxConcurrentPositions } = config;
 
-      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions })) {
+      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions, isAdd: positionAddedTo !== undefined })) {
         return {
           isValid: false,
           reason: `Maximum concurrent positions reached (${maxConcurrentPositions})`,

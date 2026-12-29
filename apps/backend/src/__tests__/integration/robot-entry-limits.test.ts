@@ -129,6 +129,13 @@ describe('the limits of an automatic entry', () => {
       vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(ADD_PRICE);
     });
 
+    it('does not count as another position', async () => {
+      const config = await configure({ pyramidingEnabled: true, maxPositionSize: '50', positionSizePercent: '30', maxConcurrentPositions: 1 });
+      await openTrade({ stopLoss: '98' });
+
+      expect((await checkEntry({ config, setup: addSetup })).accepted?.dynamicSize.quantity).toBe(0.8);
+    });
+
     it('is refused when the merged position passes the maximum size', async () => {
       const config = await configure({ pyramidingEnabled: true, maxPositionSize: '18' });
       await openTrade({ stopLoss: '98' });
