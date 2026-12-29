@@ -20,12 +20,12 @@ export const checkStochasticRecoveryCondition = async (
 
   if (klines.length < minRequired) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentK: null,
       currentD: null,
       isOversold: false,
       isOverbought: false,
-      reason: `Insufficient klines for Stochastic Recovery calculation (${klines.length} < ${minRequired}) - soft pass`,
+      reason: `No data: insufficient klines for Stochastic Recovery calculation (${klines.length} < ${minRequired})`,
     };
   }
 
@@ -39,12 +39,12 @@ export const checkStochasticRecoveryCondition = async (
 
   if (currentK === null || currentK === undefined) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentK: null,
       currentD: null,
       isOversold: false,
       isOverbought: false,
-      reason: 'Stochastic Recovery calculation returned null - soft pass',
+      reason: 'No data: Stochastic Recovery calculation returned null',
     };
   }
 

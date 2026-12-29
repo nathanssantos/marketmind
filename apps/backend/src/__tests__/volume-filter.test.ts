@@ -112,12 +112,12 @@ describe('Volume Filter', () => {
     });
 
     describe('edge cases', () => {
-      it('should soft pass when insufficient klines', async () => {
+      it('should block when insufficient klines', async () => {
         const klines = createNormalVolumeKlines(10);
         const result = await checkVolumeCondition(klines, 'LONG', 'breakout-long');
 
-        expect(result.isAllowed).toBe(true);
-        expect(result.reason).toContain('soft pass');
+        expect(result.isAllowed).toBe(false);
+        expect(result.reason).toContain('No data');
       });
 
       it('should return all required fields', async () => {

@@ -17,11 +17,11 @@ export const checkVwapCondition = async (
 ): Promise<VwapFilterResult> => {
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       vwap: null,
       currentPrice: null,
       priceVsVwap: null,
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
@@ -31,11 +31,11 @@ export const checkVwapCondition = async (
 
   if (!lastKline || lastVwap === undefined || lastVwap === null || isNaN(lastVwap)) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       vwap: null,
       currentPrice: null,
       priceVsVwap: null,
-      reason: 'VWAP calculation returned invalid value - allowing trade (soft pass)',
+      reason: 'No data: VWAP calculation returned invalid value',
     };
   }
 

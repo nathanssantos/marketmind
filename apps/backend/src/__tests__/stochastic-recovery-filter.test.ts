@@ -50,6 +50,6 @@ describe('checkStochasticRecoveryCondition', () => {
     const result = await checkStochasticRecoveryCondition(KLINES.slice(0, 10), 'LONG');
 
     expect(result.currentK).toBeNull();
-    expect(result.reason).toContain('Insufficient klines');
+    expect(result.reason).toContain('insufficient klines');
   });
 });

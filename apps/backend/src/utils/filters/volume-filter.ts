@@ -87,13 +87,13 @@ export const checkVolumeCondition = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentVolume: null,
       averageVolume: null,
       volumeRatio: null,
       isVolumeSpike: false,
       obvTrend: 'FLAT',
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
@@ -103,13 +103,13 @@ export const checkVolumeCondition = async (
   const lastKline = klines[klines.length - 1];
   if (!lastKline) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentVolume: null,
       averageVolume: null,
       volumeRatio: null,
       isVolumeSpike: false,
       obvTrend: 'FLAT',
-      reason: 'Last kline not found - allowing trade (soft pass)',
+      reason: 'No data: Last kline not found',
     };
   }
 
@@ -118,13 +118,13 @@ export const checkVolumeCondition = async (
 
   if (averageVolume === null || averageVolume === 0) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentVolume,
       averageVolume: null,
       volumeRatio: null,
       isVolumeSpike: false,
       obvTrend: 'FLAT',
-      reason: 'Volume average calculation failed - allowing trade (soft pass)',
+      reason: 'No data: Volume average calculation failed',
     };
   }
 

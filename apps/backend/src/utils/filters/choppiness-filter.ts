@@ -76,11 +76,11 @@ export const checkChoppinessCondition = async (
 ): Promise<ChoppinessFilterResult> => {
   if (klines.length < period) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       choppinessValue: null,
       isChoppy: false,
       isTrending: false,
-      reason: `Insufficient klines (${klines.length} < ${period}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${period})`,
     };
   }
 
@@ -89,11 +89,11 @@ export const checkChoppinessCondition = async (
 
   if (lastValue === undefined || lastValue === null || isNaN(lastValue)) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       choppinessValue: null,
       isChoppy: false,
       isTrending: false,
-      reason: 'Choppiness calculation returned invalid value - allowing trade (soft pass)',
+      reason: 'No data: Choppiness calculation returned invalid value',
     };
   }
 

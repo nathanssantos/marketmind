@@ -65,7 +65,7 @@ export const checkMarketRegime = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       regime: 'RANGING',
       adx: null,
       plusDI: null,
@@ -74,7 +74,7 @@ export const checkMarketRegime = async (
       atrPercentile: null,
       volatilityLevel: 'NORMAL',
       recommendedStrategy: 'ANY',
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
@@ -95,7 +95,7 @@ export const checkMarketRegime = async (
 
   if (adx === null || isNaN(adx)) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       regime: 'RANGING',
       adx: null,
       plusDI: plusDI ?? null,
@@ -104,7 +104,7 @@ export const checkMarketRegime = async (
       atrPercentile: null,
       volatilityLevel: 'NORMAL',
       recommendedStrategy: 'ANY',
-      reason: 'ADX calculation incomplete - allowing trade (soft pass)',
+      reason: 'No data: ADX calculation incomplete',
     };
   }
 

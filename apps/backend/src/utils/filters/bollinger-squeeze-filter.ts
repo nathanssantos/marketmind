@@ -39,10 +39,10 @@ export const checkBollingerSqueezeCondition = async (
   const klinesNeeded = period - 1 + WIDTH_LOOKBACK;
   if (klines.length < klinesNeeded) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       bbWidth: null,
       isSqueezing: false,
-      reason: `Insufficient klines (${klines.length} < ${klinesNeeded}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${klinesNeeded})`,
     };
   }
 
@@ -51,10 +51,10 @@ export const checkBollingerSqueezeCondition = async (
 
   if (bbWidth === undefined || widths.length < WIDTH_LOOKBACK) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       bbWidth: null,
       isSqueezing: false,
-      reason: 'Bollinger Bands calculation returned null - allowing trade (soft pass)',
+      reason: 'No data: Bollinger Bands calculation returned null',
     };
   }
 

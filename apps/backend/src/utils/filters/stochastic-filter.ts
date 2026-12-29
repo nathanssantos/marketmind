@@ -24,12 +24,12 @@ export const checkStochasticCondition = async (
 
   if (klines.length < minRequired) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentK: null,
       currentD: null,
       isOversold: false,
       isOverbought: false,
-      reason: `Insufficient klines for Slow Stochastic calculation (${klines.length} < ${minRequired}) - soft pass`,
+      reason: `No data: insufficient klines for Slow Stochastic calculation (${klines.length} < ${minRequired})`,
     };
   }
 
@@ -43,12 +43,12 @@ export const checkStochasticCondition = async (
 
   if (currentK === null || currentK === undefined) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentK: null,
       currentD: null,
       isOversold: false,
       isOverbought: false,
-      reason: 'Slow Stochastic calculation returned null - soft pass',
+      reason: 'No data: Slow Stochastic calculation returned null',
     };
   }
 

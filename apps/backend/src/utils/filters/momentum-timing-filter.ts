@@ -44,13 +44,13 @@ export const checkMomentumTiming = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       rsiValue: null,
       rsiPrevValue: null,
       rsiMomentum: 'NEUTRAL',
       mfiValue: null,
       mfiConfirmation: false,
-      reason: `Insufficient klines for Momentum Timing calculation (${klines.length} < ${MIN_KLINES_REQUIRED}) - soft pass`,
+      reason: `No data: insufficient klines for Momentum Timing calculation (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
@@ -65,15 +65,15 @@ export const checkMomentumTiming = async (
 
   const mfiValue = mfiValues[lastIndex] ?? null;
 
-  if (rsiValue === null) {
+  if (rsiValue === null || mfiValue === null) {
     return {
-      isAllowed: true,
-      rsiValue: null,
+      isAllowed: false,
+      rsiValue,
       rsiPrevValue: null,
       rsiMomentum: 'NEUTRAL',
       mfiValue,
       mfiConfirmation: false,
-      reason: 'RSI calculation returned null - soft pass',
+      reason: 'No data: RSI or MFI calculation returned null',
     };
   }
 
@@ -95,7 +95,7 @@ export const checkMomentumTiming = async (
     const rsiCondition = isPullback
       ? rsiValue > rsiMinThreshold
       : rsiValue > rsiMinThreshold && rsiMomentum !== 'FALLING';
-    mfiConfirmation = mfiValue === null || mfiValue > MFI_LONG_MIN;
+    mfiConfirmation = mfiValue > MFI_LONG_MIN;
 
     isAllowed = rsiCondition && mfiConfirmation;
 
@@ -103,9 +103,7 @@ export const checkMomentumTiming = async (
       reason = isPullback
         ? `LONG allowed (pullback): RSI (${rsiValue.toFixed(2)}) > ${rsiMinThreshold}`
         : `LONG allowed: RSI (${rsiValue.toFixed(2)}) > ${rsiMinThreshold} with ${rsiMomentum} momentum`;
-      if (mfiValue !== null) {
-        reason += `, MFI (${mfiValue.toFixed(2)}) > ${MFI_LONG_MIN} confirms buying pressure`;
-      }
+      reason += `, MFI (${mfiValue.toFixed(2)}) > ${MFI_LONG_MIN} confirms buying pressure`;
     } else {
       const issues: string[] = [];
       if (rsiValue <= rsiMinThreshold) {
@@ -114,7 +112,7 @@ export const checkMomentumTiming = async (
       if (!isPullback && rsiMomentum === 'FALLING') {
         issues.push(`RSI momentum is FALLING`);
       }
-      if (mfiValue !== null && mfiValue <= MFI_LONG_MIN) {
+      if (mfiValue <= MFI_LONG_MIN) {
         issues.push(`MFI (${mfiValue.toFixed(2)}) ≤ ${MFI_LONG_MIN} (weak buying pressure)`);
       }
       reason = `LONG blocked: ${issues.join(', ')}`;
@@ -124,7 +122,7 @@ export const checkMomentumTiming = async (
     const rsiCondition = isPullback
       ? rsiValue < rsiMaxThreshold
       : rsiValue < rsiMaxThreshold && rsiMomentum !== 'RISING';
-    mfiConfirmation = mfiValue === null || mfiValue < MFI_SHORT_MAX;
+    mfiConfirmation = mfiValue < MFI_SHORT_MAX;
 
     isAllowed = rsiCondition && mfiConfirmation;
 
@@ -132,9 +130,7 @@ export const checkMomentumTiming = async (
       reason = isPullback
         ? `SHORT allowed (pullback): RSI (${rsiValue.toFixed(2)}) < ${rsiMaxThreshold}`
         : `SHORT allowed: RSI (${rsiValue.toFixed(2)}) < ${rsiMaxThreshold} with ${rsiMomentum} momentum`;
-      if (mfiValue !== null) {
-        reason += `, MFI (${mfiValue.toFixed(2)}) < ${MFI_SHORT_MAX} confirms selling pressure`;
-      }
+      reason += `, MFI (${mfiValue.toFixed(2)}) < ${MFI_SHORT_MAX} confirms selling pressure`;
     } else {
       const issues: string[] = [];
       if (rsiValue >= rsiMaxThreshold) {
@@ -143,7 +139,7 @@ export const checkMomentumTiming = async (
       if (!isPullback && rsiMomentum === 'RISING') {
         issues.push(`RSI momentum is RISING`);
       }
-      if (mfiValue !== null && mfiValue >= MFI_SHORT_MAX) {
+      if (mfiValue >= MFI_SHORT_MAX) {
         issues.push(`MFI (${mfiValue.toFixed(2)}) ≥ ${MFI_SHORT_MAX} (strong buying pressure)`);
       }
       reason = `SHORT blocked: ${issues.join(', ')}`;

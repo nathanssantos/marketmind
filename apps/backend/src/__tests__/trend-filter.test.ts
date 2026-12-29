@@ -123,7 +123,7 @@ describe('checkTrendCondition', () => {
       expect(result.isAllowed).toBe(false);
       expect(result.ema21).toBeNull();
       expect(result.price).toBeNull();
-      expect(result.reason).toContain('Insufficient');
+      expect(result.reason).toContain('insufficient');
     });
 
     it('should return all required fields in result', async () => {

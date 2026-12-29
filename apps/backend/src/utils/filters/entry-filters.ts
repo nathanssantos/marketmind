@@ -38,7 +38,7 @@ export const evaluateEntryFilters = async (input: EntryFilterInput): Promise<Ent
   const enabledFilters = FILTER_REGISTRY.filter(({ enableKey, isTurnedOn }) => isTurnedOn?.(input.config) ?? input.config[enableKey]);
   const signal: Kline | undefined = input.klines[input.klines.length - 1];
   if (enabledFilters.length === 0) return { passed: true, checks, filterResults };
-  if (!signal) return { passed: false, checks, filterResults, rejectionReason: 'No closed candles to filter the entry with' };
+  if (!signal) return { passed: false, checks, filterResults, rejectionReason: 'No data: no closed candle to filter the entry with' };
 
   const context: EntryFilterContext = { ...input, signal, results: filterResults };
 

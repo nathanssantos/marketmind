@@ -44,7 +44,7 @@ export const checkTrendCondition = async (
       price: null,
       isBullish: false,
       isBearish: false,
-      reason: 'Insufficient klines for trend filter - blocking for safety',
+      reason: 'No data: insufficient klines for trend filter',
     };
   }
 
@@ -67,7 +67,7 @@ export const checkTrendCondition = async (
       price,
       isBullish: false,
       isBearish: false,
-      reason: 'EMA calculation returned null - blocking trade for safety',
+      reason: 'No data: EMA calculation returned null',
     };
   }
 

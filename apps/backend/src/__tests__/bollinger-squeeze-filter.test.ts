@@ -43,7 +43,7 @@ describe('checkBollingerSqueezeCondition', () => {
   it('needs the bands of the whole lookback', async () => {
     const closes = randomWalk({ count: 118, seed: 5, step: 0.004 });
 
-    expect((await decide(closes)).reason).toContain('Insufficient klines (118 < 119)');
+    expect((await decide(closes)).reason).toContain('insufficient klines (118 < 119)');
     expect((await decide([...closes, 100])).bbWidth).not.toBeNull();
   });
 

@@ -21,10 +21,10 @@ export const checkSupertrendCondition = async (
 ): Promise<SupertrendFilterResult> => {
   if (klines.length < period) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       trend: null,
       value: null,
-      reason: `Insufficient klines (${klines.length} < ${period}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${period})`,
     };
   }
 
@@ -42,10 +42,10 @@ export const checkSupertrendCondition = async (
 
   if (trend === null) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       trend: null,
       value,
-      reason: 'SuperTrend trend not yet determined - allowing trade (soft pass)',
+      reason: 'No data: SuperTrend trend not yet determined',
     };
   }
 

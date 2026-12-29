@@ -2,7 +2,7 @@ import { INTERVAL_MS, type Kline } from '@marketmind/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
 import { evaluateEntryFilters, type EntryFilterInput } from '../entry-filters';
-import { buildFilterConfigFromDb } from '../filter-registry';
+import { buildFilterConfigFromDb, FILTER_REGISTRY } from '../filter-registry';
 
 const RISING = candlesOf(line({ count: 300, from: 100, step: 1 }), { interval: '1h' });
 const FALLING = candlesOf(line({ count: 300, from: 500, step: -1 }), { interval: '1h' });
@@ -234,5 +234,50 @@ describe('evaluateEntryFilters', () => {
 
     expect(passed).toBe(true);
     expect(checks).toMatchObject([{ id: 'vwap', status }]);
+  });
+
+  describe('a filter with nothing to decide on', () => {
+    const TWO_CANDLES = RISING.slice(0, 2);
+    const withoutHistory = {
+      getBtcKlines: async () => TWO_CANDLES,
+      getHigherKlines: async () => TWO_CANDLES,
+      getFundingRate: async () => null,
+    };
+    const needingData = FILTER_REGISTRY.filter(({ id }) => id !== 'session').map(({ id, enableKey }) => [id, enableKey] as const);
+
+    it.each(needingData)('%s blocks and says there is no data', async (id, enableKey) => {
+      const { passed, rejection } = await evaluateEntryFilters(entry({ config: { [enableKey]: true }, klines: TWO_CANDLES, sources: withoutHistory }));
+
+      expect(passed).toBe(false);
+      expect(rejection).toMatchObject({ id, status: 'blocked', reason: expect.stringMatching(/^No data: /) });
+    });
+
+    it('blocks when the funding rate could not be read', async () => {
+      const { rejection } = await evaluateEntryFilters(entry({
+        config: { useFundingFilter: true },
+        sources: { ...entry().sources, getFundingRate: () => Promise.reject(new Error('offline')) },
+      }));
+
+      expect(rejection?.reason).toBe('No data: Funding rate not available');
+    });
+
+    it.each(['useMtfFilter', 'useStochasticHtfFilter', 'useStochasticRecoveryHtfFilter'] as const)(
+      '%s blocks when there is no higher timeframe',
+      async (enableKey) => {
+        const { rejection } = await evaluateEntryFilters(entry({ config: { [enableKey]: true }, interval: '1M' }));
+
+        expect(rejection?.reason).toBe('No data: no timeframe above 1M');
+      },
+    );
+
+    it.each([[199, false], [200, true]])('the higher timeframe trend decides with %i candles: %s', async (count, decided) => {
+      const higher = candlesOf(line({ count, from: 100, step: 1 }), { interval: '1w' });
+      const klines = candlesOf([100], { interval: '1d', firstOpenTime: higher[count - 1]!.closeTime + 1 });
+      const { passed } = await evaluateEntryFilters(entry({
+        config: { useMtfFilter: true }, interval: '1d', klines, sources: { ...entry().sources, getHigherKlines: async () => higher },
+      }));
+
+      expect(passed).toBe(decided);
+    });
   });
 });

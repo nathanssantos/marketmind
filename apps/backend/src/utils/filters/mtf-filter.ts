@@ -5,7 +5,7 @@ const pineService = new PineIndicatorService();
 
 const EMA_SHORT_PERIOD = 50;
 const EMA_LONG_PERIOD = 200;
-const MIN_KLINES_FOR_EMA200 = 250;
+const MIN_KLINES_FOR_EMA200 = EMA_LONG_PERIOD;
 
 export const MTF_FILTER = {
   EMA_SHORT_PERIOD,
@@ -43,7 +43,7 @@ export const checkMtfCondition = async (
 ): Promise<MtfFilterResult> => {
   if (htfKlines.length < MIN_KLINES_FOR_EMA200) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       htfTrend: 'NEUTRAL',
       htfInterval,
       ema50: null,
@@ -53,7 +53,7 @@ export const checkMtfCondition = async (
       deathCross: false,
       priceAboveEma50: false,
       priceAboveEma200: false,
-      reason: `Insufficient HTF klines (${htfKlines.length} < ${MIN_KLINES_FOR_EMA200}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient HTF klines (${htfKlines.length} < ${MIN_KLINES_FOR_EMA200})`,
     };
   }
 
@@ -69,7 +69,7 @@ export const checkMtfCondition = async (
 
   if (!lastKline || ema50 === null || ema200 === null) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       htfTrend: 'NEUTRAL',
       htfInterval,
       ema50,
@@ -79,7 +79,7 @@ export const checkMtfCondition = async (
       deathCross: false,
       priceAboveEma50: false,
       priceAboveEma200: false,
-      reason: 'HTF EMA calculation incomplete - allowing trade (soft pass)',
+      reason: 'No data: HTF EMA calculation incomplete',
     };
   }
 

@@ -4,8 +4,8 @@ import type { DirectionFilterConfig, DirectionFilterResult, Kline, MarketDirecti
 const pineService = new PineIndicatorService();
 
 const EMA_PERIOD = 200;
-const MIN_KLINES_REQUIRED = 212;
 const SLOPE_LOOKBACK = 20;
+const MIN_KLINES_REQUIRED = EMA_PERIOD + SLOPE_LOOKBACK - 1;
 const SLOPE_THRESHOLD = 0.001;
 
 export const DIRECTION_FILTER = {
@@ -64,13 +64,13 @@ export const checkDirectionFilter = async (
   if (klines.length < MIN_KLINES_REQUIRED) {
     const currentPrice = getKlineClose(klines[klines.length - 1]);
     return {
-      isAllowed: true,
+      isAllowed: false,
       direction: 'NEUTRAL',
       ema200: null,
       ema200Slope: null,
       currentPrice,
       priceVsEma200Percent: null,
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
@@ -86,13 +86,13 @@ export const checkDirectionFilter = async (
 
   if (ema200 === null || isNaN(ema200) || ema200 === 0) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       direction: 'NEUTRAL',
       ema200: null,
       ema200Slope: null,
       currentPrice,
       priceVsEma200Percent: null,
-      reason: 'EMA200 calculation incomplete - allowing trade (soft pass)',
+      reason: 'No data: EMA200 calculation incomplete',
     };
   }
 

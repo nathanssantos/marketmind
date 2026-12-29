@@ -75,12 +75,12 @@ describe('Funding Rate Filter', () => {
     });
 
     describe('edge cases', () => {
-      it('should soft pass when funding rate is null', () => {
+      it('should block when funding rate is null', () => {
         const result = checkFundingRate(null, 'LONG');
 
-        expect(result.isAllowed).toBe(true);
+        expect(result.isAllowed).toBe(false);
         expect(result.currentRate).toBeNull();
-        expect(result.reason).toContain('soft pass');
+        expect(result.reason).toContain('No data');
       });
 
       it('should include next funding time when provided', () => {

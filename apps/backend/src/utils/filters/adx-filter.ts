@@ -29,14 +29,14 @@ export const checkAdxCondition = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       adx: null,
       plusDI: null,
       minusDI: null,
       isBullish: false,
       isBearish: false,
       isStrongTrend: false,
-      reason: 'Insufficient klines for calculation',
+      reason: 'No data: insufficient klines for calculation',
     };
   }
 
@@ -51,14 +51,14 @@ export const checkAdxCondition = async (
 
   if (adx == null || plusDI == null || minusDI == null) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       adx: null,
       plusDI: null,
       minusDI: null,
       isBullish: false,
       isBearish: false,
       isStrongTrend: false,
-      reason: 'ADX calculation returned null values',
+      reason: 'No data: ADX calculation returned null values',
     };
   }
 

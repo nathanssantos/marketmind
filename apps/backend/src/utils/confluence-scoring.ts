@@ -172,7 +172,11 @@ export const calculateConfluenceScore = (
 
   const scorePercent = maxPossibleScore > 0 ? (totalScore / (maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS)) * 100 : 0;
   const recommendation = getRecommendation(scorePercent);
-  const isAllowed = scorePercent >= minimumPercent;
+  const hasScores = contributions.length > 0;
+  const isAllowed = hasScores && scorePercent >= minimumPercent;
+  const blockedReason = hasScores
+    ? `Confluence score ${scorePercent.toFixed(1)}% below minimum ${minimumPercent}% - trade blocked`
+    : 'No data: none of the filters that score the confluence is on';
 
   return {
     isAllowed,
@@ -184,6 +188,6 @@ export const calculateConfluenceScore = (
     recommendation,
     reason: isAllowed
       ? `Confluence score ${totalScore}/${maxPossibleScore + CONFLUENCE_CONFIG.ALIGNMENT_BONUS} (${scorePercent.toFixed(1)}%) - ${recommendation}`
-      : `Confluence score ${scorePercent.toFixed(1)}% below minimum ${minimumPercent}% - trade blocked`,
+      : blockedReason,
   };
 };

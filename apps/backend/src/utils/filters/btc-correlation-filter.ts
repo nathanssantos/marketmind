@@ -118,6 +118,11 @@ const createNeutralResult = (
   ...partialData,
 });
 
+const createNoDataResult = (missing: string, partialData?: Partial<BtcCorrelationResult>): BtcCorrelationResult => ({
+  ...createNeutralResult(true, `No data: ${missing}`, partialData),
+  isAllowed: false,
+});
+
 export interface BtcTrendInfo {
   trend: BtcTrend;
   strength: BtcStrength;
@@ -357,10 +362,7 @@ export const checkBtcCorrelation = async (
   }
 
   if (btcKlines.length < MIN_KLINES_REQUIRED) {
-    return createNeutralResult(
-      true,
-      `Insufficient BTC klines (${btcKlines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`
-    );
+    return createNoDataResult(`insufficient BTC klines (${btcKlines.length} < ${MIN_KLINES_REQUIRED})`);
   }
 
   const { ema21Values, macdResult, rsiValues } = await computeIndicators(btcKlines);
@@ -373,7 +375,7 @@ export const checkBtcCorrelation = async (
   const { momentum: btcRsiMomentum, currentRsi: btcRsi } = getRsiMomentum(rsiValues, lastIndex);
 
   if (!lastKline || btcEma21 === null) {
-    return createNeutralResult(true, 'BTC EMA calculation incomplete - allowing trade (soft pass)', {
+    return createNoDataResult('BTC EMA calculation incomplete', {
       btcEma21,
       btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
       btcMacdHistogram: btcMacdHistogram !== null && !isNaN(btcMacdHistogram) ? btcMacdHistogram : null,

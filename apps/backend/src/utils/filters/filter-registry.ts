@@ -295,7 +295,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     params: [],
     run: async (context) => {
       const higherInterval = getOneStepAboveTimeframe(context.interval);
-      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${context.interval}` };
+      if (!higherInterval) return { isAllowed: false, reason: `No data: no timeframe above ${context.interval}` };
       const higherKlines = await higherKlinesAtSignal(context, higherInterval);
       const stochastic = await checkStochasticCondition(higherKlines, context.direction);
       return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
@@ -309,7 +309,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     params: [],
     run: async (context) => {
       const higherInterval = getOneStepAboveTimeframe(context.interval);
-      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${context.interval}` };
+      if (!higherInterval) return { isAllowed: false, reason: `No data: no timeframe above ${context.interval}` };
       const higherKlines = await higherKlinesAtSignal(context, higherInterval);
       const stochastic = await checkStochasticRecoveryCondition(higherKlines, context.direction);
       return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
@@ -323,7 +323,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     params: [],
     run: async (context) => {
       const higherInterval = getHigherTimeframe(context.interval);
-      if (!higherInterval) return { isAllowed: true, reason: `no timeframe above ${context.interval}` };
+      if (!higherInterval) return { isAllowed: false, reason: `No data: no timeframe above ${context.interval}` };
       const higherKlines = await higherKlinesAtSignal(context, higherInterval);
       const mtf = await checkMtfCondition(higherKlines, context.direction, higherInterval);
       return { ...verdictOf(mtf), shownValue: mtf.htfTrend, details: { higherInterval }, results: { mtf } };

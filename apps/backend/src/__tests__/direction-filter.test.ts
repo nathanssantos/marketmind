@@ -68,15 +68,15 @@ describe('checkDirectionFilter', () => {
   });
 
   describe('insufficient klines', () => {
-    it('should return soft pass when klines < MIN_KLINES_REQUIRED', async () => {
+    it('should block when klines < MIN_KLINES_REQUIRED', async () => {
       const klines = createKlines(100, 50);
       const result = await checkDirectionFilter(klines, 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.direction).toBe('NEUTRAL');
       expect(result.ema200).toBeNull();
       expect(result.ema200Slope).toBeNull();
-      expect(result.reason).toContain('Insufficient');
+      expect(result.reason).toContain('insufficient');
     });
 
     it('should return current price even with insufficient klines', async () => {
@@ -90,39 +90,39 @@ describe('checkDirectionFilter', () => {
       const result = await checkDirectionFilter([], 'LONG');
 
       expect(result.currentPrice).toBe(0);
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
     });
   });
 
   describe('invalid EMA calculation', () => {
-    it('should return soft pass when EMA200 is null', async () => {
+    it('should block when EMA200 is null', async () => {
       const klines = createKlines(220, 100);
       mockCompute.mockResolvedValue(new Array(220).fill(null));
       const result = await checkDirectionFilter(klines, 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.direction).toBe('NEUTRAL');
       expect(result.reason).toContain('EMA200 calculation incomplete');
     });
 
-    it('should return soft pass when EMA200 is NaN', async () => {
+    it('should block when EMA200 is NaN', async () => {
       const klines = createKlines(220, 100);
       const emaValues = new Array(220).fill(100);
       emaValues[219] = NaN;
       mockCompute.mockResolvedValue(emaValues);
       const result = await checkDirectionFilter(klines, 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
     });
 
-    it('should return soft pass when EMA200 is 0', async () => {
+    it('should block when EMA200 is 0', async () => {
       const klines = createKlines(220, 100);
       const emaValues = new Array(220).fill(100);
       emaValues[219] = 0;
       mockCompute.mockResolvedValue(emaValues);
       const result = await checkDirectionFilter(klines, 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
     });
   });
 
@@ -233,7 +233,7 @@ describe('checkDirectionFilter', () => {
   describe('DIRECTION_FILTER constants', () => {
     it('should export correct default values', () => {
       expect(DIRECTION_FILTER.EMA_PERIOD).toBe(200);
-      expect(DIRECTION_FILTER.MIN_KLINES_REQUIRED).toBe(212);
+      expect(DIRECTION_FILTER.MIN_KLINES_REQUIRED).toBe(219);
       expect(DIRECTION_FILTER.SLOPE_LOOKBACK).toBe(20);
       expect(DIRECTION_FILTER.SLOPE_THRESHOLD).toBe(0.001);
     });
