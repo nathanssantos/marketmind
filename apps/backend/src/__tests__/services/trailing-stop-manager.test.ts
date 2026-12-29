@@ -23,8 +23,6 @@ const {
     priceCache: { findFirst: vi.fn() },
     klines: { findFirst: vi.fn(), findMany: vi.fn() },
     setupDetections: { findFirst: vi.fn() },
-    autoTradingConfig: { findFirst: vi.fn() },
-    symbolTrailingStopOverrides: { findFirst: vi.fn() },
   },
   mockLogger: {
     info: vi.fn(),
@@ -128,7 +126,8 @@ vi.mock('../../utils/formatters', async (importOriginal) => ({
 }));
 
 import { TrailingStopService } from '../../services/trailing-stop';
-import type { TradeExecution } from '../../db/schema';
+import { TrailingSettings } from '../../services/trailing-stop-settings';
+import type { AutoTradingConfig, SymbolTrailingStopOverride, TradeExecution } from '../../db/schema';
 import { tradeExecutions, wallets } from '../../db/schema';
 import type { TrailingStopUpdate } from '../../services/trailing-stop';
 import { fetchPriceFromApi, getLastKlinePrice, getCurrentPrice } from '../../services/trailing-stop-price';
@@ -290,8 +289,6 @@ describe('TrailingStopService - Manager Methods', () => {
       const exec = makeExecution({ symbol: 'BTCUSDT', marketType: 'FUTURES' });
       mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30));
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
 
       const selectChain = setupSelectChain([exec]);
 
@@ -330,8 +327,6 @@ describe('TrailingStopService - Manager Methods', () => {
       const exec = makeExecution({ symbol: 'BTCUSDT', marketType: 'SPOT' });
       mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30));
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
 
       let callCount = 0;
       mockDbSelect.mockImplementation(() => {
@@ -587,101 +582,22 @@ describe('TrailingStopService - Manager Methods', () => {
     });
   });
 
-  describe('filterByTrailingStopEnabled', () => {
-    const filterByTrailingStopEnabled = (svc: TrailingStopService) =>
-      (svc as unknown as Record<string, (execs: TradeExecution[]) => Promise<TradeExecution[]>>)['filterByTrailingStopEnabled']!.bind(svc);
+  describe('executionsThatTrail', () => {
+    const executionsThatTrail = (executions: TradeExecution[], settings: TrailingSettings): TradeExecution[] =>
+      (service as unknown as { executionsThatTrail: (e: TradeExecution[], s: TrailingSettings) => TradeExecution[] }).executionsThatTrail(executions, settings);
 
-    it('should include executions for wallets with trailing stop enabled', async () => {
-      const exec = makeExecution({ walletId: 'wallet-1' });
+    const walletConfig = (trailingStopEnabled: boolean) => ({ walletId: 'wallet-1', trailingStopEnabled }) as AutoTradingConfig;
+    const symbolOverride = (useIndividualConfig: boolean) =>
+      ({ walletId: 'wallet-1', symbol: 'BTCUSDT', useIndividualConfig, trailingStopEnabled: false }) as SymbolTrailingStopOverride;
 
-      let callCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ walletId: 'wallet-1', trailingStopEnabled: true }]) }) };
-        return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
-      });
-
-      const result = await filterByTrailingStopEnabled(service)([exec]);
-      expect(result).toHaveLength(1);
-    });
-
-    it('should exclude executions for wallets with trailing stop disabled', async () => {
-      const exec = makeExecution({ walletId: 'wallet-1' });
-
-      let callCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ walletId: 'wallet-1', trailingStopEnabled: false }]) }) };
-        return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
-      });
-
-      const result = await filterByTrailingStopEnabled(service)([exec]);
-      expect(result).toHaveLength(0);
-    });
-
-    it('should include wallets with no config (defaults to enabled)', async () => {
-      const exec = makeExecution({ walletId: 'wallet-no-config' });
-
-      let callCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
-        return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
-      });
-
-      const result = await filterByTrailingStopEnabled(service)([exec]);
-      expect(result).toHaveLength(1);
-    });
-
-    it('should respect symbol override when useIndividualConfig is true', async () => {
-      const exec = makeExecution({ walletId: 'wallet-1', symbol: 'BTCUSDT' });
-
-      let callCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ walletId: 'wallet-1', trailingStopEnabled: true }]) }) };
-        return {
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{
-              walletId: 'wallet-1',
-              symbol: 'BTCUSDT',
-              useIndividualConfig: true,
-              trailingStopEnabled: false,
-            }]),
-          }),
-        };
-      });
-
-      const result = await filterByTrailingStopEnabled(service)([exec]);
-      expect(result).toHaveLength(0);
-    });
-
-    it('should ignore symbol override when useIndividualConfig is false', async () => {
-      const exec = makeExecution({ walletId: 'wallet-1', symbol: 'BTCUSDT' });
-
-      let callCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([{ walletId: 'wallet-1', trailingStopEnabled: true }]) }) };
-        return {
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{
-              walletId: 'wallet-1',
-              symbol: 'BTCUSDT',
-              useIndividualConfig: false,
-              trailingStopEnabled: false,
-            }]),
-          }),
-        };
-      });
-
-      const result = await filterByTrailingStopEnabled(service)([exec]);
-      expect(result).toHaveLength(1);
-    });
-
-    it('should return all executions when walletIds is empty', async () => {
-      const result = await filterByTrailingStopEnabled(service)([]);
-      expect(result).toEqual([]);
+    it.each([
+      { name: 'includes a trade of a wallet with trailing on', settings: new TrailingSettings([walletConfig(true)], []), trailing: 1 },
+      { name: 'excludes a trade of a wallet with trailing off', settings: new TrailingSettings([walletConfig(false)], []), trailing: 0 },
+      { name: 'includes a trade of a wallet with no config', settings: new TrailingSettings([], []), trailing: 1 },
+      { name: 'follows the symbol that uses its own config', settings: new TrailingSettings([walletConfig(true)], [symbolOverride(true)]), trailing: 0 },
+      { name: 'ignores the symbol that does not use its own config', settings: new TrailingSettings([walletConfig(true)], [symbolOverride(false)]), trailing: 1 },
+    ])('$name', ({ settings, trailing }) => {
+      expect(executionsThatTrail([makeExecution()], settings)).toHaveLength(trailing);
     });
   });
 
@@ -707,9 +623,9 @@ describe('TrailingStopService - Manager Methods', () => {
   });
 
   describe('processSymbolGroup', () => {
-    type ProcessFn = (symbol: string, execs: TradeExecution[]) => Promise<unknown[]>;
-    const processSymbolGroup = (svc: TrailingStopService) =>
-      (svc as unknown as Record<string, ProcessFn>)['processSymbolGroup']!.bind(svc);
+    type ProcessFn = (symbol: string, execs: TradeExecution[], settings: TrailingSettings) => Promise<unknown[]>;
+    const processSymbolGroup = (svc: TrailingStopService) => (symbol: string, execs: TradeExecution[]) =>
+      (svc as unknown as { processSymbolGroup: ProcessFn }).processSymbolGroup(symbol, execs, new TrailingSettings([], []));
 
     it('should use default 30m interval for executions without setupId', async () => {
       const exec = makeExecution({ setupId: null });
@@ -759,8 +675,6 @@ describe('TrailingStopService - Manager Methods', () => {
         timestamp: new Date(Date.now() - 10000),
       });
 
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
       setupUpdateChain();
 
       const result = await processSymbolGroup(service)('BTCUSDT', [exec]);
@@ -778,8 +692,6 @@ describe('TrailingStopService - Manager Methods', () => {
         price: '110',
         timestamp: new Date(Date.now() - 10000),
       });
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
       setupUpdateChain();
 
       await processSymbolGroup(svc)('BTCUSDT', [exec]);
@@ -809,8 +721,6 @@ describe('TrailingStopService - Manager Methods', () => {
         price: '110',
         timestamp: new Date(Date.now() - 10000),
       });
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
       setupUpdateChain();
 
       await processSymbolGroup(service)('BTCUSDT', [exec]);
@@ -829,8 +739,6 @@ describe('TrailingStopService - Manager Methods', () => {
         price: '110',
         timestamp: new Date(Date.now() - 10000),
       });
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
       setupUpdateChain();
 
       await processSymbolGroup(service)('BTCUSDT', [exec]);
@@ -854,8 +762,6 @@ describe('TrailingStopService - Manager Methods', () => {
         price: '110',
         timestamp: new Date(Date.now() - 10000),
       });
-      mockDbQuery.autoTradingConfig.findFirst.mockResolvedValue(null);
-      mockDbQuery.symbolTrailingStopOverrides.findFirst.mockResolvedValue(null);
       setupUpdateChain();
 
       await processSymbolGroup(service)('BTCUSDT', [exec]);
