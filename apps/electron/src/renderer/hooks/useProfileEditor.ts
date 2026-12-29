@@ -141,9 +141,9 @@ export const canSubmitProfile = (state: ProfileEditorState, isSubmitting: boolea
 };
 
 export const buildCreateInput = (state: ProfileEditorState): CreateTradingProfileInput => ({
-  name: state.name.trim(),
+  name: state.name.trim() || undefined,
   description: state.description.trim() || undefined,
-  enabledSetupTypes: state.enabledSetupTypes,
+  enabledSetupTypes: state.enabledSetupTypes.length > 0 ? state.enabledSetupTypes : undefined,
   maxPositionSize: state.overridePositionSize ? state.maxPositionSize : undefined,
   maxConcurrentPositions: state.overrideConcurrentPositions ? state.maxConcurrentPositions : undefined,
   isDefault: state.isDefault,
@@ -159,8 +159,8 @@ export const buildUpdateInput = (state: ProfileEditorState): UpdateTradingProfil
     name: state.name.trim(),
     description: state.description.trim() || undefined,
     enabledSetupTypes: state.enabledSetupTypes,
-    maxPositionSize: state.overridePositionSize ? state.maxPositionSize : undefined,
-    maxConcurrentPositions: state.overrideConcurrentPositions ? state.maxConcurrentPositions : undefined,
+    maxPositionSize: state.overridePositionSize ? state.maxPositionSize ?? null : null,
+    maxConcurrentPositions: state.overrideConcurrentPositions ? state.maxConcurrentPositions ?? null : null,
     isDefault: state.isDefault,
     ...(nulledOverrides as Partial<ProfileConfigOverrides>),
   };

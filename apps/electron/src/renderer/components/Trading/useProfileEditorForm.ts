@@ -1,14 +1,9 @@
-import type {
-  ConfluenceConditionDto,
-  CreateTradingProfileInput,
-  TradingProfile,
-  UpdateTradingProfileInput,
-} from '@marketmind/types';
-import { PROFILE_CONFIG_KEYS } from '@marketmind/types';
-import { useAvailableSetups } from '@renderer/hooks/useProfileEditor';
+import type { ConfluenceConditionDto, TradingProfile } from '@marketmind/types';
+import { buildCreateInput, buildUpdateInput, useAvailableSetups } from '@renderer/hooks/useProfileEditor';
 import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
 import { trpc } from '@renderer/utils/trpc';
 import { useCallback, useEffect, useState } from 'react';
+import { SETTINGS_OF_OVERRIDE } from './profileEditorConstants';
 import { extractConfigOverrides } from './profileEditorUtils';
 import type { ProfileOverrideActions } from './profileEditorUtils';
 
@@ -74,9 +69,8 @@ export const useProfileEditorForm = (profile: TradingProfile | null, isOpen: boo
 
   const clearOv = useCallback((key: string) => {
     setCo((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
+      const cleared = [key, ...(SETTINGS_OF_OVERRIDE[key] ?? [])];
+      return Object.fromEntries(Object.entries(prev).filter(([name]) => !cleared.includes(name)));
     });
   }, []);
 
@@ -105,40 +99,23 @@ export const useProfileEditorForm = (profile: TradingProfile | null, isOpen: boo
   const handleSubmit = async () => {
     if (isEditing && (!name.trim() || enabledSetupTypes.length === 0)) return;
 
-    const overridesPayload: Record<string, unknown> = {};
-    if (isEditing) {
-      for (const key of PROFILE_CONFIG_KEYS) {
-        overridesPayload[key] = co[key] !== undefined ? co[key] : null;
-      }
-    } else {
-      for (const key of PROFILE_CONFIG_KEYS) {
-        if (co[key] !== undefined) overridesPayload[key] = co[key];
-      }
-    }
+    const editorState = {
+      name,
+      description,
+      enabledSetupTypes,
+      maxPositionSize,
+      maxConcurrentPositions,
+      isDefault,
+      overridePositionSize,
+      overrideConcurrentPositions,
+      configOverrides: co,
+    };
 
-    if (isEditing && profile) {
-      const data: UpdateTradingProfileInput = {
-        name: name.trim(),
-        description: description.trim() || undefined,
-        enabledSetupTypes,
-        maxPositionSize: overridePositionSize ? maxPositionSize : undefined,
-        maxConcurrentPositions: overrideConcurrentPositions ? maxConcurrentPositions : undefined,
-        isDefault,
-        ...overridesPayload,
-      };
-      await updateProfile(profile.id, data);
+    if (profile) {
+      await updateProfile(profile.id, buildUpdateInput(editorState));
       await updateConfluence(profile.id, confluenceConditions);
     } else {
-      const data: CreateTradingProfileInput = {
-        name: name.trim() || undefined,
-        description: description.trim() || undefined,
-        enabledSetupTypes: enabledSetupTypes.length > 0 ? enabledSetupTypes : undefined,
-        maxPositionSize: overridePositionSize ? maxPositionSize : undefined,
-        maxConcurrentPositions: overrideConcurrentPositions ? maxConcurrentPositions : undefined,
-        isDefault,
-        ...overridesPayload,
-      };
-      const created = await createProfile(data);
+      const created = await createProfile(buildCreateInput(editorState));
       if (confluenceConditions.length > 0 && created?.id) {
         await updateConfluence(created.id, confluenceConditions);
       }

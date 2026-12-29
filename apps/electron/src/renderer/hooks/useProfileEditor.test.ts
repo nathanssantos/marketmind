@@ -380,5 +380,13 @@ describe('useProfileEditor', () => {
       expect(input.tradingMode).toBe('semi_assisted');
       expect(input.useTrendFilter).toBeNull();
     });
+
+    it('clears the risk overrides that were turned off or left empty', () => {
+      const state: ProfileEditorState = {
+        ...getInitialState(null), name: 'Test', maxPositionSize: 20, overridePositionSize: false, maxConcurrentPositions: undefined, overrideConcurrentPositions: true,
+      };
+
+      expect(buildUpdateInput(state)).toMatchObject({ maxPositionSize: null, maxConcurrentPositions: null });
+    });
   });
 });

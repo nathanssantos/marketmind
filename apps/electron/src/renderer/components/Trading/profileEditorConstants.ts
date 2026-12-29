@@ -66,3 +66,13 @@ export const RR_KEYS = ['minRiskRewardRatioLong', 'minRiskRewardRatioShort'];
 export const TRAILING_KEYS = ['trailingStopEnabled', 'trailingStopMode', 'trailingActivationPercentLong', 'trailingActivationPercentShort', 'trailingDistancePercentLong', 'trailingDistancePercentShort', 'trailingDistanceMode', 'trailingStopOffsetPercent', 'trailingActivationModeLong', 'trailingActivationModeShort', 'useAdaptiveTrailing'];
 export const RISK_KEYS = ['positionSizePercent', 'maxDrawdownEnabled', 'maxDrawdownPercent', 'dailyLossLimit', 'maxRiskPerStopEnabled', 'maxRiskPerStopPercent'];
 export const MODE_KEYS = ['tradingMode', 'directionMode'];
+
+export const SETTINGS_OF_OVERRIDE: Record<string, string[]> = {
+  useChoppinessFilter: ['choppinessThresholdHigh', 'choppinessThresholdLow'],
+  useObvCheckLong: ['volumeFilterObvLookbackLong'],
+  useObvCheckShort: ['volumeFilterObvLookbackShort'],
+  useConfluenceScoring: ['confluenceMinScore'],
+  useCooldown: ['cooldownMinutes'],
+  maxDrawdownEnabled: ['maxDrawdownPercent'],
+  maxRiskPerStopEnabled: ['maxRiskPerStopPercent'],
+};
