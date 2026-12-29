@@ -21,6 +21,11 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **A live or testnet spot wallet never acts on the futures account of its key** — Close on the chart could close a futures position of the same account, and scalping could open one.
 - **MCP servers run from a build** — `mcp-backend` and `mcp-trading` start from their `dist` folder. If you use them, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
 
+### API keys
+
+- **Self-generated Binance keys (Ed25519)** — a script moves the live futures wallet to one of these keys. Binance lets them trade from any address, so a new home address no longer stops the app. See `apps/backend/scripts/README.md`.
+- **Private keys never reach the logs** — a private key in a message is removed from the file and the console.
+
 ### Protection orders
 
 - **A stop or target stays until the new one is accepted** — on futures the new order goes first and the old one is cancelled after it. If Binance refuses the new order, the old one stays. On spot the old order is cancelled first, because it locks the coins.
