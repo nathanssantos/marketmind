@@ -137,6 +137,14 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
+### Strategies on the chart
+
+- **Strategies menu in the toolbar** — choose which strategies each chart shows. All start off. The choice is saved per chart, and the new Strategies layer hides or shows them.
+- **Past signals** — an arrow marks the signal candle and a line goes from the entry to the exit, green for a gain and red for a loss, with the stop and the target. Click an arrow to see the prices and the result. The result does not include fees or funding.
+- **Two new strategies on the 4h chart** — Strong candle + breakout, and Three candles in a row. The chart also shows the closing price that arms the next signal. The 19 built-in strategies appear on the daily chart, without the arming price.
+- **Signal alert** — a notice appears when one of the two new strategies gives a signal on BTCUSDT, ETHUSDT or SOLUSDT futures. Settings → Notifications → Detected setups turns it off. These two strategies never send orders.
+- **Detected setup notices appear again** — the app read the message in the wrong shape and never showed it.
+
 ### Screens
 
 - **The symbol list opens ready to search** — the cursor goes to the search field. Before, it went to the Spot button and what you typed was lost.

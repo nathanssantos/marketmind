@@ -1,4 +1,4 @@
-import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, HStack, Portal, Stack, Text } from '@chakra-ui/react';
 import type { StrategySignal } from '@marketmind/trading-core';
 import { Badge, CloseButton } from '@renderer/components/ui';
 import { useStrategyName } from '@renderer/hooks/useStrategyName';
@@ -68,57 +68,59 @@ export const StrategySignalPopover = ({ anchor, signal, onClose }: StrategySigna
   ];
 
   return (
-    <Box ref={cardRef} position="fixed" top={`${position.top}px`} left={`${position.left}px`} zIndex="popover">
-      <Stack
-        gap={2}
-        p={3}
-        minW="240px"
-        maxW="320px"
-        bg="bg.panel"
-        borderWidth="1px"
-        borderColor="border"
-        borderRadius="md"
-        boxShadow="lg"
-        data-testid="strategy-signal-popover"
-      >
-        <Flex align="flex-start" justify="space-between" gap={2}>
-          <Stack gap={1}>
-            <Text fontSize="sm" fontWeight="semibold" lineHeight="1.2">
-              {strategyName(signal.strategyId)}
-            </Text>
-            <HStack gap={1.5}>
-              <Badge size="xs" variant="subtle" colorPalette={isLong ? 'green' : 'red'}>
-                {t(isLong ? 'chart.strategies.signal.long' : 'chart.strategies.signal.short')}
-              </Badge>
-              <Text fontSize="2xs" color="fg.muted" fontVariantNumeric="tabular-nums">
-                {new Date(signal.entryTime).toLocaleString()}
+    <Portal>
+      <Box ref={cardRef} position="fixed" top={`${position.top}px`} left={`${position.left}px`} zIndex="popover">
+        <Stack
+          gap={2}
+          p={3}
+          minW="240px"
+          maxW="320px"
+          bg="bg.panel"
+          borderWidth="1px"
+          borderColor="border"
+          borderRadius="md"
+          boxShadow="lg"
+          data-testid="strategy-signal-popover"
+        >
+          <Flex align="flex-start" justify="space-between" gap={2}>
+            <Stack gap={1}>
+              <Text fontSize="sm" fontWeight="semibold" lineHeight="1.2">
+                {strategyName(signal.strategyId)}
               </Text>
-            </HStack>
-          </Stack>
-          <CloseButton size="2xs" onClick={onClose} aria-label={t('common.close')} />
-        </Flex>
-        <Stack gap={1}>
-          {rows.map(({ label, value }) => (
-            <Flex key={label} justify="space-between" gap={4} fontSize="xs">
-              <Text color="fg.muted">{label}</Text>
-              <Text fontVariantNumeric="tabular-nums">{value}</Text>
-            </Flex>
-          ))}
-          <Flex justify="space-between" gap={4} fontSize="xs" fontWeight="semibold">
-            <Text>{t('chart.strategies.signal.result')}</Text>
-            {signal.resultR === null ? (
-              <Text>{t('chart.strategies.signal.open')}</Text>
-            ) : (
-              <Text color={resultColor} fontVariantNumeric="tabular-nums">
-                {formatResult(signal.resultR)}
-              </Text>
-            )}
+              <HStack gap={1.5}>
+                <Badge size="xs" variant="subtle" colorPalette={isLong ? 'green' : 'red'}>
+                  {t(isLong ? 'chart.strategies.signal.long' : 'chart.strategies.signal.short')}
+                </Badge>
+                <Text fontSize="2xs" color="fg.muted" fontVariantNumeric="tabular-nums">
+                  {new Date(signal.entryTime).toLocaleString()}
+                </Text>
+              </HStack>
+            </Stack>
+            <CloseButton size="2xs" onClick={onClose} aria-label={t('common.close')} />
           </Flex>
+          <Stack gap={1}>
+            {rows.map(({ label, value }) => (
+              <Flex key={label} justify="space-between" gap={4} fontSize="xs">
+                <Text color="fg.muted">{label}</Text>
+                <Text fontVariantNumeric="tabular-nums">{value}</Text>
+              </Flex>
+            ))}
+            <Flex justify="space-between" gap={4} fontSize="xs" fontWeight="semibold">
+              <Text>{t('chart.strategies.signal.result')}</Text>
+              {signal.resultR === null ? (
+                <Text>{t('chart.strategies.signal.open')}</Text>
+              ) : (
+                <Text color={resultColor} fontVariantNumeric="tabular-nums">
+                  {formatResult(signal.resultR)}
+                </Text>
+              )}
+            </Flex>
+          </Stack>
+          <Text fontSize="2xs" color="fg.muted" lineHeight="1.4">
+            {t('chart.strategies.signal.resultNote')}
+          </Text>
         </Stack>
-        <Text fontSize="2xs" color="fg.muted" lineHeight="1.4">
-          {t('chart.strategies.signal.resultNote')}
-        </Text>
-      </Stack>
-    </Box>
+      </Box>
+    </Portal>
   );
 };

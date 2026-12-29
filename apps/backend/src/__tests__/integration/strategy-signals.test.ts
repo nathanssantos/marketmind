@@ -33,7 +33,13 @@ import { klines } from '../../db/schema';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { createAuthenticatedUser } from '../helpers/test-fixtures';
-import { checkStrategySignalAlerts, clearStrategySignalsCache, getStrategySignals, stopStrategySignalAlerts } from '../../services/strategy-signals';
+import {
+  checkStrategySignalAlerts,
+  clearStrategySignalsCache,
+  getStrategySignals,
+  stopStrategySignalAlerts,
+  type StrategySignalsRequest,
+} from '../../services/strategy-signals';
 
 const CANDLE_MS = 4 * 60 * 60 * 1000;
 const FIRST_OPEN_TIME = Date.UTC(2026, 0, 1);
@@ -54,7 +60,11 @@ const candleAt = (index: number, open: number, close: number) => ({
 });
 
 const priceAt = (index: number): number => 100 + index * 0.1;
-const history = Array.from({ length: HISTORY }, (_, index) => candleAt(index, priceAt(index), priceAt(index + 1)));
+const fallingBeforeTheSignal = candleAt(HISTORY - 1, priceAt(HISTORY), priceAt(HISTORY - 1));
+const history = [
+  ...Array.from({ length: HISTORY - 1 }, (_, index) => candleAt(index, priceAt(index), priceAt(index + 1))),
+  fallingBeforeTheSignal,
+];
 const strong = candleAt(HISTORY, priceAt(HISTORY), priceAt(HISTORY) + STRONG_BODY);
 const afterStrong = candleAt(HISTORY + 1, priceAt(HISTORY) + STRONG_BODY, priceAt(HISTORY) + STRONG_BODY);
 const justAfterTheClose = openTimeOf(HISTORY + 1) + 5_000;
@@ -71,7 +81,12 @@ const store = async (candles: typeof history, marketType: 'FUTURES' | 'SPOT' = '
     })),
   );
 
-const request = { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', strategyIds: [STRATEGY] } as const;
+const request: StrategySignalsRequest = {
+  symbol: 'BTCUSDT',
+  interval: '4h',
+  marketType: 'FUTURES',
+  strategyIds: [STRATEGY],
+};
 
 describe('strategy signals', () => {
   beforeAll(setupTestDatabase);

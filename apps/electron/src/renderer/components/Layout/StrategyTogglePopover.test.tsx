@@ -61,7 +61,7 @@ describe('StrategyTogglePopover', () => {
 
   it('turns a strategy on for the focused chart, shows the layer and saves the choice', async () => {
     const save = vi.fn();
-    usePreferencesStore.setState({ isHydrated: true, set: save });
+    vi.spyOn(usePreferencesStore, 'getState').mockReturnValue({ ...usePreferencesStore.getState(), set: save });
     useChartLayersStore.getState().setFlag(PANEL_ID, 'setupMarkers', false);
     open('strategies');
     fireEvent.click(await findSwitch('strong-candle-breakout'));

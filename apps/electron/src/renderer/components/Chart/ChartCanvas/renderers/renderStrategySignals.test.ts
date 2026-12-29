@@ -30,6 +30,8 @@ const recordingContext = () => {
     arc: vi.fn(),
     fill: vi.fn(),
     setLineDash: vi.fn(),
+    fillRect: vi.fn(),
+    measureText: () => ({ width: 50 }),
     stroke: () => strokes.push(ctx.strokeStyle),
     fillText: (text: string, _x: number, y: number) => texts.push({ text, y }),
   };

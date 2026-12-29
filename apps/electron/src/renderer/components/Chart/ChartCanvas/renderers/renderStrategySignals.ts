@@ -11,7 +11,7 @@ const LEVEL_ALPHA = 0.55;
 const EXIT_DOT_RADIUS = 3;
 const LEVEL_DASH = [3, 3];
 const ARMING_DASH = [8, 4];
-const LABEL = { FONT: '10px Inter, sans-serif', HEIGHT: 14, PADDING: 8 };
+const LABEL = { FONT: '10px Inter, sans-serif', HEIGHT: 14, LEFT: 8, PADDING: 4, LINE_GAP: 2 };
 
 export interface StrategySignalDraw {
   signal: StrategySignal;
@@ -148,7 +148,7 @@ export const renderArmingLevels = (
 
   ctx.font = LABEL.FONT;
   ctx.textAlign = 'left';
-  ctx.textBaseline = 'bottom';
+  ctx.textBaseline = 'middle';
   ctx.lineWidth = LEVEL_LINE_WIDTH;
   let previousLabelY = Number.POSITIVE_INFINITY;
 
@@ -158,10 +158,13 @@ export const renderArmingLevels = (
     ctx.setLineDash(ARMING_DASH);
     strokeSegment(ctx, { fromX: 0, fromY: y, toX: dimensions.chartWidth, toY: y });
 
-    const labelY = Math.min(y - 2, previousLabelY - LABEL.HEIGHT);
+    const text = labelOf(level, formatChartPrice(level.closePrice));
+    const labelY = Math.min(y - LABEL.LINE_GAP, previousLabelY) - LABEL.HEIGHT;
     previousLabelY = labelY;
+    ctx.fillStyle = colors.background;
+    ctx.fillRect(LABEL.LEFT, labelY, ctx.measureText(text).width + LABEL.PADDING * 2, LABEL.HEIGHT);
     ctx.fillStyle = color;
-    ctx.fillText(labelOf(level, formatChartPrice(level.closePrice)), LABEL.PADDING, labelY);
+    ctx.fillText(text, LABEL.LEFT + LABEL.PADDING, labelY + LABEL.HEIGHT / 2);
   }
   ctx.setLineDash([]);
 };
