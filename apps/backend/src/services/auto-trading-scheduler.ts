@@ -278,6 +278,10 @@ export class AutoTradingScheduler {
     return this.rotationManager.getRotationConfig(walletId);
   }
 
+  getRotationProfileId(walletId: string): string | undefined {
+    return this.rotationManager.getRotationProfileId(walletId);
+  }
+
   getRotationCycles(walletId: string) {
     return this.rotationManager.getRotationCycles(walletId);
   }

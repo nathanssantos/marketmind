@@ -1464,7 +1464,7 @@ export const autoTradingRouter = router({
           dynamicSymbolExcluded: config.dynamicSymbolExcluded,
           marketType: (wallet.marketType as MarketType) || 'FUTURES',
           interval: rotationConfig.interval,
-          profileId: undefined,
+          profileId: autoTradingScheduler.getRotationProfileId(input.walletId),
           leverage: config.leverage ?? 1,
           positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
           walletBalance: parseFloat(wallet.currentBalance ?? '0'),

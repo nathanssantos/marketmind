@@ -388,6 +388,13 @@ export class RotationManager {
     return null;
   }
 
+  getRotationProfileId(walletId: string): string | undefined {
+    for (const [key, state] of this.rotationStates.entries()) {
+      if (key.startsWith(`${walletId}:`)) return state.profileId;
+    }
+    return undefined;
+  }
+
   getRotationCycles(walletId: string): Array<{ interval: string; nextRotation: Date; config: RotationConfig }> {
     const cycles: Array<{ interval: string; nextRotation: Date; config: RotationConfig }> = [];
     const now = Date.now();

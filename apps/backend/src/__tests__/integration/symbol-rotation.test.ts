@@ -1,0 +1,83 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { activeWatchers, autoTradingConfig, type Wallet } from '../../db/schema';
+import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { getDynamicSymbolRotationService, type RotationResult } from '../../services/dynamic-symbol-rotation';
+import { getKlineMaintenance } from '../../services/kline-maintenance';
+import { createAuthenticatedCaller } from '../helpers/test-caller';
+import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradingProfile, createTestWallet } from '../helpers/test-fixtures';
+
+const INTERVAL = '1h';
+const FIRST_SYMBOL = 'BTCUSDT';
+const SECOND_SYMBOL = 'ETHUSDT';
+
+vi.mock('../../services/exchange-stream-factory', () => ({
+  getKlineStreamService: async () => ({ subscribe: async () => undefined, unsubscribe: () => undefined }),
+}));
+
+vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/kline-prefetch')>()),
+  prefetchKlines: async () => ({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
+  prefetchKlinesAsync: () => undefined,
+}));
+
+const rotationOf = (changes: Partial<RotationResult>): RotationResult => ({
+  added: [], removed: [], kept: [], targetLimit: 2, skippedInsufficientKlines: [], skippedInsufficientCapital: [], skippedTrend: [], timestamp: new Date(), ...changes,
+});
+
+const setUp = async (config: Partial<typeof autoTradingConfig.$inferInsert> = {}) => {
+  const { user, session } = await createAuthenticatedUser();
+  const wallet = await createTestWallet({ userId: user.id, marketType: 'FUTURES' });
+  const profile = await createTestTradingProfile({ userId: user.id });
+  await createTestAutoTradingConfig({ userId: user.id, walletId: wallet.id, isEnabled: true });
+  await getTestDatabase().update(autoTradingConfig).set({ useDynamicSymbolSelection: true, ...config }).where(eq(autoTradingConfig.walletId, wallet.id));
+  return { wallet, profile, caller: createAuthenticatedCaller(user, session) };
+};
+
+const startRotation = (wallet: Wallet, profileId: string) =>
+  autoTradingScheduler.startDynamicRotation(wallet.id, wallet.userId, {
+    useDynamicSymbolSelection: true, targetWatcherCount: 2, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: INTERVAL, profileId,
+  });
+
+const watchersOf = async (wallet: Wallet) => {
+  const watchers = await getTestDatabase().select().from(activeWatchers).where(eq(activeWatchers.walletId, wallet.id)).orderBy(activeWatchers.symbol);
+  return watchers.map(({ symbol, profileId }) => ({ symbol, profileId }));
+};
+
+describe('symbol rotation', () => {
+  const startedWallets: string[] = [];
+  const executeRotation = () => vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation');
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    vi.spyOn(getKlineMaintenance(), 'forceCheckSymbol').mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 });
+  });
+
+  afterEach(async () => {
+    for (const walletId of startedWallets.splice(0)) await autoTradingScheduler.stopAllWatchersForWallet(walletId);
+    vi.restoreAllMocks();
+  });
+
+  it('gives the profile of the rotation to the coins added by "rotate now"', async () => {
+    const { wallet, profile, caller } = await setUp();
+    startedWallets.push(wallet.id);
+    executeRotation().mockResolvedValueOnce(rotationOf({ added: [FIRST_SYMBOL] })).mockResolvedValueOnce(rotationOf({ added: [SECOND_SYMBOL] }));
+    await startRotation(wallet, profile.id);
+
+    await caller.autoTrading.triggerSymbolRotation({ walletId: wallet.id });
+
+    expect(await watchersOf(wallet)).toEqual([
+      { symbol: FIRST_SYMBOL, profileId: profile.id },
+      { symbol: SECOND_SYMBOL, profileId: profile.id },
+    ]);
+  });
+});
