@@ -61,8 +61,8 @@ describe('checkTrendCondition', () => {
   describe('LONG direction', () => {
     it('should allow LONG when price is above EMA21 (bullish trend)', async () => {
       const klines = createKlinesWithPriceAboveEMA(SAMPLE_KLINE_COUNT);
-      const confirmationClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 2]!.close));
-      const emaValue = confirmationClose - 5;
+      const signalClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 1]!.close));
+      const emaValue = signalClose - 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, emaValue));
       const result = await checkTrendCondition(klines, 'LONG');
 
@@ -74,8 +74,8 @@ describe('checkTrendCondition', () => {
 
     it('should block LONG when price is below EMA21 (bearish trend)', async () => {
       const klines = createKlinesWithPriceBelowEMA(SAMPLE_KLINE_COUNT);
-      const confirmationClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 2]!.close));
-      const emaValue = confirmationClose + 5;
+      const signalClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 1]!.close));
+      const emaValue = signalClose + 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, emaValue));
       const result = await checkTrendCondition(klines, 'LONG');
 
@@ -90,8 +90,8 @@ describe('checkTrendCondition', () => {
   describe('SHORT direction', () => {
     it('should allow SHORT when price is below EMA21 (bearish trend)', async () => {
       const klines = createKlinesWithPriceBelowEMA(SAMPLE_KLINE_COUNT);
-      const confirmationClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 2]!.close));
-      const emaValue = confirmationClose + 5;
+      const signalClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 1]!.close));
+      const emaValue = signalClose + 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, emaValue));
       const result = await checkTrendCondition(klines, 'SHORT');
 
@@ -103,8 +103,8 @@ describe('checkTrendCondition', () => {
 
     it('should block SHORT when price is above EMA21 (bullish trend)', async () => {
       const klines = createKlinesWithPriceAboveEMA(SAMPLE_KLINE_COUNT);
-      const confirmationClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 2]!.close));
-      const emaValue = confirmationClose - 5;
+      const signalClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 1]!.close));
+      const emaValue = signalClose - 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, emaValue));
       const result = await checkTrendCondition(klines, 'SHORT');
 
@@ -117,9 +117,8 @@ describe('checkTrendCondition', () => {
   });
 
   describe('edge cases', () => {
-    it('should block when only 1 kline', async () => {
-      const klines = [createKline(100, 0)];
-      const result = await checkTrendCondition(klines, 'LONG');
+    it('should block when there is no candle', async () => {
+      const result = await checkTrendCondition([], 'LONG');
 
       expect(result.isAllowed).toBe(false);
       expect(result.ema21).toBeNull();
@@ -129,8 +128,8 @@ describe('checkTrendCondition', () => {
 
     it('should return all required fields in result', async () => {
       const klines = createKlinesWithPriceAboveEMA(SAMPLE_KLINE_COUNT);
-      const confirmationClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 2]!.close));
-      mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, confirmationClose - 5));
+      const signalClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 1]!.close));
+      mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, signalClose - 5));
       const result = await checkTrendCondition(klines, 'LONG');
 
       expect(result).toHaveProperty('isAllowed');
@@ -143,8 +142,8 @@ describe('checkTrendCondition', () => {
 
     it('should return numeric values when calculation succeeds', async () => {
       const klines = createKlinesWithPriceAboveEMA(SAMPLE_KLINE_COUNT);
-      const confirmationClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 2]!.close));
-      mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, confirmationClose - 5));
+      const signalClose = parseFloat(String(klines[SAMPLE_KLINE_COUNT - 1]!.close));
+      mockCompute.mockResolvedValue(buildEmaArrayForSlice(SAMPLE_KLINE_COUNT - 1, signalClose - 5));
       const result = await checkTrendCondition(klines, 'LONG');
 
       expect(typeof result.ema21).toBe('number');
@@ -167,8 +166,8 @@ describe('checkTrendCondition', () => {
         klines.push(createKline(price, i));
       }
 
-      const confirmationClose = parseFloat(String(klines[count - 2]!.close));
-      const emaValue = confirmationClose - 5;
+      const signalClose = parseFloat(String(klines[count - 2]!.close));
+      const emaValue = signalClose - 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(count - 1, emaValue));
       const result = await checkTrendCondition(klines, 'LONG');
 
@@ -187,8 +186,8 @@ describe('checkTrendCondition', () => {
         klines.push(createKline(Math.max(price, 10), i));
       }
 
-      const confirmationClose = parseFloat(String(klines[count - 2]!.close));
-      const emaValue = confirmationClose + 5;
+      const signalClose = parseFloat(String(klines[count - 2]!.close));
+      const emaValue = signalClose + 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(count - 1, emaValue));
       const result = await checkTrendCondition(klines, 'SHORT');
 
@@ -199,15 +198,15 @@ describe('checkTrendCondition', () => {
       }
     });
 
-    it('should use confirmation candle for price comparison', async () => {
+    it('should use the signal candle for price comparison', async () => {
       const klines: Kline[] = [];
       const count = SAMPLE_KLINE_COUNT;
       for (let i = 0; i < count; i += 1) {
         klines.push(createKline(100 + i * 0.5, i));
       }
 
-      const confirmationIndex = klines.length - 2;
-      const expectedPrice = parseFloat(String(klines[confirmationIndex]?.close));
+      const signalIndex = klines.length - 1;
+      const expectedPrice = parseFloat(String(klines[signalIndex]?.close));
       const emaValue = expectedPrice - 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(count - 1, emaValue));
       const result = await checkTrendCondition(klines, 'LONG');
@@ -225,8 +224,8 @@ describe('checkTrendCondition', () => {
         klines.push(createKline(price, i));
       }
 
-      const confirmationClose = parseFloat(String(klines[count - 2]!.close));
-      const emaValue = confirmationClose - 5;
+      const signalClose = parseFloat(String(klines[count - 2]!.close));
+      const emaValue = signalClose - 5;
       mockCompute.mockResolvedValue(buildEmaArrayForSlice(count - 1, emaValue));
       const result = await checkTrendCondition(klines, 'LONG');
 

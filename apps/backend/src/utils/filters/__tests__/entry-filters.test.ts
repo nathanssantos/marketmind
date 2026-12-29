@@ -82,4 +82,28 @@ describe('evaluateEntryFilters', () => {
 
     expect(rejection?.id).toBe('funding');
   });
+
+  describe('trend and direction judge the signal candle', () => {
+    const lastClose = (close: number): Kline[] =>
+      candlesOf([...line({ count: 299, from: 100, step: 0.1 }), close], { interval: '1h' }).map((kline, index) =>
+        index === 299 ? { ...kline, open: String(close), high: String(close + 1), low: String(close - 1) } : kline);
+
+    it.each([
+      ['useTrendFilter', 'LONG', 60, false],
+      ['useTrendFilter', 'SHORT', 60, true],
+      ['useDirectionFilter', 'LONG', 60, false],
+      ['useTrendFilter', 'LONG', 200, true],
+      ['useDirectionFilter', 'LONG', 200, true],
+    ] as const)('%s %s after a signal candle at %i: allowed %s', async (enableKey, direction, close, allowed) => {
+      const { passed } = await evaluateEntryFilters(entry({ config: { [enableKey]: true }, klines: lastClose(close), direction }));
+
+      expect(passed).toBe(allowed);
+    });
+
+    it('blocks a trend entry whose signal candle opened on the other side of the average', async () => {
+      const klines = lastClose(200).map((kline, index) => (index === 299 ? { ...kline, open: '60' } : kline));
+
+      expect((await evaluateEntryFilters(entry({ config: { useTrendFilter: true }, klines }))).passed).toBe(false);
+    });
+  });
 });

@@ -108,7 +108,7 @@ describe('checkDirectionFilter', () => {
     it('should return soft pass when EMA200 is NaN', async () => {
       const klines = createKlines(220, 100);
       const emaValues = new Array(220).fill(100);
-      emaValues[218] = NaN;
+      emaValues[219] = NaN;
       mockCompute.mockResolvedValue(emaValues);
       const result = await checkDirectionFilter(klines, 'LONG');
 
@@ -118,7 +118,7 @@ describe('checkDirectionFilter', () => {
     it('should return soft pass when EMA200 is 0', async () => {
       const klines = createKlines(220, 100);
       const emaValues = new Array(220).fill(100);
-      emaValues[218] = 0;
+      emaValues[219] = 0;
       mockCompute.mockResolvedValue(emaValues);
       const result = await checkDirectionFilter(klines, 'LONG');
 

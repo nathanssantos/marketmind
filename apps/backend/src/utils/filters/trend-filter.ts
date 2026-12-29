@@ -35,38 +35,25 @@ export const checkTrendCondition = async (
   direction: PositionSide,
   emaPeriod: number = TREND_FILTER.EMA_PERIOD,
 ): Promise<TrendFilterResult> => {
-  if (klines.length < 3) {
+  const signalKline = klines[klines.length - 1];
+
+  if (!signalKline) {
     return {
       isAllowed: false,
       ema21: null,
       price: null,
       isBullish: false,
       isBearish: false,
-      reason: `Insufficient klines for trend filter (${klines.length} < 3) - blocking for safety`,
+      reason: 'Insufficient klines for trend filter - blocking for safety',
     };
   }
 
-  const confirmationIndex = klines.length - 2;
-  const confirmationKline = klines[confirmationIndex];
-
-  if (!confirmationKline) {
-    return {
-      isAllowed: false,
-      ema21: null,
-      price: null,
-      isBullish: false,
-      isBearish: false,
-      reason: 'Confirmation kline not found - blocking trade for safety',
-    };
-  }
-
-  const slicedKlines = klines.slice(0, confirmationIndex + 1);
-  const emaValues = await pineService.compute('ema', slicedKlines, { period: emaPeriod });
+  const emaValues = await pineService.compute('ema', klines, { period: emaPeriod });
 
   const lastEmaValue = emaValues[emaValues.length - 1] ?? null;
 
-  const price = parseFloat(String(confirmationKline.close));
-  const openPrice = parseFloat(String(confirmationKline.open));
+  const price = parseFloat(String(signalKline.close));
+  const openPrice = parseFloat(String(signalKline.open));
 
   const ema21 = lastEmaValue;
 
@@ -85,7 +72,7 @@ export const checkTrendCondition = async (
   }
 
   const trendResult: TrendDetectionResult = (() => {
-    const recentKlines = slicedKlines.slice(-1);
+    const recentKlines = klines.slice(-1);
     const recentEma = emaValues.slice(-1);
     const allAbove = recentKlines.every((k, i) => {
       const emaVal = recentEma[i];
@@ -115,13 +102,13 @@ export const checkTrendCondition = async (
   if (direction === 'LONG') {
     isAllowed = isBullish;
     reason = isAllowed
-      ? `LONG allowed: confirmation candle opened (${formatPrice(openPrice)}) and closed (${formatPrice(price)}) above EMA${emaPeriod} (${formatPrice(ema21)}) - breakout confirmed`
-      : `LONG blocked: confirmation candle did not open and close entirely above EMA${emaPeriod} (${formatPrice(ema21)}) - no confirmed breakout`;
+      ? `LONG allowed: signal candle opened (${formatPrice(openPrice)}) and closed (${formatPrice(price)}) above EMA${emaPeriod} (${formatPrice(ema21)}) - breakout confirmed`
+      : `LONG blocked: signal candle did not open and close entirely above EMA${emaPeriod} (${formatPrice(ema21)}) - no confirmed breakout`;
   } else if (direction === 'SHORT') {
     isAllowed = isBearish;
     reason = isAllowed
-      ? `SHORT allowed: confirmation candle opened (${formatPrice(openPrice)}) and closed (${formatPrice(price)}) below EMA${emaPeriod} (${formatPrice(ema21)}) - breakout confirmed`
-      : `SHORT blocked: confirmation candle did not open and close entirely below EMA${emaPeriod} (${formatPrice(ema21)}) - no confirmed breakout`;
+      ? `SHORT allowed: signal candle opened (${formatPrice(openPrice)}) and closed (${formatPrice(price)}) below EMA${emaPeriod} (${formatPrice(ema21)}) - breakout confirmed`
+      : `SHORT blocked: signal candle did not open and close entirely below EMA${emaPeriod} (${formatPrice(ema21)}) - no confirmed breakout`;
   } else {
     isAllowed = true;
     reason = 'Unknown direction';

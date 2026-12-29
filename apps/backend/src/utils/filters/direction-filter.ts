@@ -75,13 +75,11 @@ export const checkDirectionFilter = async (
   }
 
   const emaValues = await pineService.compute('ema', klines, { period: EMA_PERIOD });
-  const lastIndex = klines.length - 1;
-
-  const prevIndex = lastIndex - 1;
-  const ema200 = emaValues[prevIndex] ?? null;
-  const currentPrice = getKlineClose(klines[prevIndex]);
+  const signalIndex = klines.length - 1;
+  const ema200 = emaValues[signalIndex] ?? null;
+  const currentPrice = getKlineClose(klines[signalIndex]);
   const openPrice = (() => {
-    const k = klines[prevIndex];
+    const k = klines[signalIndex];
     if (!k) return currentPrice;
     return typeof k.open === 'string' ? parseFloat(k.open) : (k.open as number);
   })();
@@ -132,7 +130,7 @@ export const checkDirectionFilter = async (
     }
   } else if (effectiveDirection === 'NEUTRAL') {
     isAllowed = false;
-    reason = `${tradeDirection} blocked: EMA200 crossover candle not yet confirmed (prev candle crossed EMA200, wait for one candle to open and close entirely above/below)`;
+    reason = `${tradeDirection} blocked: EMA200 crossover candle not yet confirmed (signal candle crossed EMA200, wait for one candle to open and close entirely above/below)`;
   } else {
     reason = `${tradeDirection} allowed: Market is ${effectiveDirection} (price ${priceVsEma200Percent.toFixed(1)}% vs EMA200)`;
   }
