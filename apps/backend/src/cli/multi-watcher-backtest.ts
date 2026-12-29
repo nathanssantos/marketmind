@@ -4,6 +4,8 @@ import { TRADING_DEFAULTS } from '@marketmind/types';
 import { db } from '../db';
 import { activeWatchers, autoTradingConfig, tradingProfiles } from '../db/schema';
 import { MultiWatcherBacktestEngine } from '../services/backtesting/MultiWatcherBacktestEngine';
+import { applyProfileOverrides } from '../services/profile-applicator';
+import { parseEnabledSetupTypes } from '../utils/profile-transformers';
 import type { MultiWatcherBacktestConfig, WatcherConfig } from '@marketmind/types';
 
 const formatCurrency = (value: number): string => {
@@ -49,21 +51,10 @@ async function runMultiWatcherBacktest() {
 
   const watchers: WatcherConfig[] = await Promise.all(
     watcherRows.map(async (w) => {
-      let setupTypes: string[] | undefined;
-
-      if (w.profileId) {
-        const [profile] = await db
-          .select()
-          .from(tradingProfiles)
-          .where(eq(tradingProfiles.id, w.profileId))
-          .limit(1);
-
-        if (profile) {
-          setupTypes = JSON.parse(profile.enabledSetupTypes);
-        }
-      }
-
-      const watcherSetupTypes = setupTypes ?? JSON.parse(config.enabledSetupTypes);
+      const [profile] = w.profileId
+        ? await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, w.profileId)).limit(1)
+        : [];
+      const watcherSetupTypes = parseEnabledSetupTypes(applyProfileOverrides(config, profile).enabledSetupTypes);
       console.log(`   - ${w.symbol} @ ${w.interval} (${w.marketType}) - Strategies: ${watcherSetupTypes.join(', ')}`);
 
       return {
