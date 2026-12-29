@@ -23,42 +23,6 @@ const BENCHMARKS: BenchmarkSpec[] = [
     expectedProfitFactor: { min: 1.8, max: 2.5 },
     source: 'QuantifiedStrategies.com - ~75% WR, ~2.08 PF',
   },
-  {
-    name: 'Williams %R Reversal',
-    strategy: 'williams-r-reversal',
-    symbol: 'BTCUSDT',
-    interval: '1d',
-    expectedWinRate: { min: 75, max: 85 },
-    expectedProfitFactor: { min: 1.8, max: 2.5 },
-    source: 'QuantifiedStrategies.com - ~81% WR, ~2.0 PF',
-  },
-  {
-    name: 'RSI2 Mean Reversion',
-    strategy: 'rsi2-mean-reversion',
-    symbol: 'BTCUSDT',
-    interval: '1d',
-    expectedWinRate: { min: 40, max: 60 },
-    expectedProfitFactor: { min: 1.0, max: 2.0 },
-    source: 'Standard mean reversion expectation',
-  },
-  {
-    name: 'Larry Williams 9.1',
-    strategy: 'larry-williams-9-1',
-    symbol: 'BTCUSDT',
-    interval: '1d',
-    expectedWinRate: { min: 40, max: 55 },
-    expectedProfitFactor: { min: 1.0, max: 1.8 },
-    source: 'Livio Alves - variable performance by market',
-  },
-  {
-    name: 'NR7 Breakout',
-    strategy: 'nr7-breakout',
-    symbol: 'BTCUSDT',
-    interval: '1d',
-    expectedWinRate: { min: 50, max: 65 },
-    expectedProfitFactor: { min: 2.0, max: 2.8 },
-    source: 'QuantifiedStrategies.com - ~57% WR, ~2.35 PF',
-  },
 ];
 
 interface BenchmarkResult {

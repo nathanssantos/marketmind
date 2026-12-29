@@ -128,6 +128,16 @@ export class WatcherManager {
 
     if (enabledStrategies.length === 0) {
       if (!silent) log('! No strategies enabled', { walletId, enabledStrategies, profileId });
+      await db
+        .delete(activeWatchersTable)
+        .where(
+          and(
+            eq(activeWatchersTable.walletId, walletId),
+            eq(activeWatchersTable.symbol, symbol),
+            eq(activeWatchersTable.interval, interval),
+            eq(activeWatchersTable.marketType, marketType)
+          )
+        );
       return;
     }
 

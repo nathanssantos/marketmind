@@ -6,6 +6,7 @@
 // @tags trend-following,dema,crossover,momentum
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param fastPeriod Período DEMA rápida
 // @param slowPeriod Período DEMA lenta
 // @param atrMultiplier ATR para stop

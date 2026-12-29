@@ -12,8 +12,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### On update
 
 - **A live or testnet wallet always trades on its exchange account** — the `ENABLE_LIVE_TRADING` setting is gone. The wallet type alone decides. Before, a live wallet with the setting off could open a position, while closing it and moving its stop changed only the app. Paper wallets still simulate everything.
-- **Database migrations 0002 to 0006** — the desktop app applies them when it starts.
+- **Database migrations 0002 to 0007** — the desktop app applies them when it starts.
 - **From source, run these steps in order before you start the backend** — `pnpm install`, then `pnpm --filter "./packages/*" build`, then `pnpm --filter @marketmind/backend db:migrate`. Starting the backend does not build the packages, and it needs the new ones.
+- **88 built-in strategies are gone, and the 19 that stay trade only on the daily timeframe** — a watcher on another timeframe finds no built-in setup. Start one on 1d. A wallet or profile that used only removed strategies ends with none turned on, and its watchers stop. Pick new ones and start it again.
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
@@ -132,6 +133,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
 - **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
+- **Built-in strategies trade only on the daily timeframe** — that is where they were profitable. On another timeframe a watcher skips them and the log says so. Your own scripts run on any timeframe, unless they carry the new `// @timeframes` header. Backtests still accept any timeframe.
+- **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
 
 ### Screens
@@ -157,12 +160,13 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Removed
 
+- **88 built-in strategies** — they were not profitable in a 5-year backtest. The other 19 stay. New profiles start with 4 turned on: 7-Day Momentum, Breakout Retest, Hull MA Trend and Momentum Breakout 2025. Past trades keep the name of the strategy that opened them.
 - **Margin top-up setting** — it was never connected, so it added no margin.
 - **Fair Value Gap filter switch of the watchers** — it had no effect.
 
 ### Database
 
-- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have.
+- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have. **0007** takes the removed strategies out of the saved profiles and wallet settings, and turns nothing on.
 
 ### Tests
 

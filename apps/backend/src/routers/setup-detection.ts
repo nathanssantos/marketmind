@@ -11,12 +11,33 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { klines, strategyPerformance, tradeExecutions } from '../db/schema';
 import { detectSetups as detectSetupsUnified } from '../services/indicator-engine';
+import { logger } from '../services/logger';
 import { PineStrategyLoader } from '../services/pine/PineStrategyLoader';
+import { supportsTimeframe } from '../services/pine/supports-timeframe';
+import type { PineStrategy } from '../services/pine/types';
 import { protectedProcedure, publicProcedure, router } from '../trpc';
 import { mapDbKlinesToApi } from '../utils/kline-mapper';
 import { STRATEGY_DIRS } from '../utils/runtime-dirs';
 
 const sharedStrategyLoader = new PineStrategyLoader(STRATEGY_DIRS);
+
+const selectStrategiesForInterval = (
+  strategies: PineStrategy[],
+  interval: string,
+  enabledStrategies?: string[],
+): PineStrategy[] => {
+  const enabled = enabledStrategies
+    ? strategies.filter((s) => enabledStrategies.includes(s.metadata.id))
+    : strategies;
+  const skipped = enabled.filter((s) => !supportsTimeframe(s, interval));
+  if (skipped.length === 0) return enabled;
+
+  logger.info(
+    { interval, strategies: skipped.map((s) => s.metadata.id) },
+    'Strategies skipped, not made for this timeframe',
+  );
+  return enabled.filter((s) => supportsTimeframe(s, interval));
+};
 
 const strategyStatusSchema = z.enum(['active', 'experimental', 'deprecated', 'unprofitable']);
 
@@ -68,6 +89,7 @@ export const setupDetectionRouter = router({
         // badge and the user knows extra kline data will load on each
         // backtest tick.
         requiresTimeframes: strategy.metadata.requiresTimeframes ?? [],
+        timeframes: strategy.metadata.timeframes ?? [],
         // Tunable parameters for the strategyParams override editor in
         // BacktestDialog. Each entry mirrors the `input.int/float(...)`
         // signature from the .pine source.
@@ -120,9 +142,7 @@ export const setupDetectionRouter = router({
 
       const strategies = await sharedStrategyLoader.loadAllCached();
 
-      const filteredStrategies = enabledStrategies
-        ? strategies.filter((s) => enabledStrategies.includes(s.metadata.id))
-        : strategies;
+      const filteredStrategies = selectStrategiesForInterval(strategies, interval, enabledStrategies);
 
       const results = await detectSetupsUnified({
         klines: mappedKlines,
@@ -177,9 +197,7 @@ export const setupDetectionRouter = router({
 
       const strategies = await sharedStrategyLoader.loadAllCached();
 
-      const filteredStrategies = enabledStrategies
-        ? strategies.filter((s) => enabledStrategies.includes(s.metadata.id))
-        : strategies;
+      const filteredStrategies = selectStrategiesForInterval(strategies, interval, enabledStrategies);
 
       const startIdx = mappedKlines.findIndex((k) => k.openTime >= startTime);
       const endIdx = mappedKlines.findIndex((k) => k.openTime > endTime);

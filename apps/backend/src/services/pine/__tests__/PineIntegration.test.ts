@@ -65,10 +65,10 @@ describe('Pine Integration with SetupDetectionService', () => {
       });
 
       const pineLoader = new PineStrategyLoader([STRATEGIES_DIR]);
-      const goldenCrossPine = await pineLoader.loadFile(
-        join(STRATEGIES_DIR, 'golden-cross-sma.pine')
+      const emaCrossoverPine = await pineLoader.loadFile(
+        join(STRATEGIES_DIR, 'ema-crossover.pine')
       );
-      service.loadPineStrategy(goldenCrossPine);
+      service.loadPineStrategy(emaCrossoverPine);
 
       const hullPine = await pineLoader.loadFile(
         join(STRATEGIES_DIR, 'hull-ma-trend.pine')
@@ -76,7 +76,7 @@ describe('Pine Integration with SetupDetectionService', () => {
       service.loadPineStrategy(hullPine);
 
       const loaded = service.getLoadedStrategies();
-      expect(loaded).toContain('golden-cross-sma');
+      expect(loaded).toContain('ema-crossover');
       expect(loaded).toContain('hull-ma-trend');
 
       const klines = makeSinusoidalKlines(300);
@@ -104,15 +104,15 @@ plot(0, 'signal')
   });
 
   describe('Pine signal validation', () => {
-    it('golden-cross-sma.pine should produce signals on crossover data', async () => {
+    it('ema-crossover.pine should produce signals on crossover data', async () => {
       const klines = makeSinusoidalKlines(500, 50000, 8000);
 
       const pineRunner = new PineStrategyRunner();
       const pineLoader = new PineStrategyLoader([STRATEGIES_DIR]);
-      const goldenCrossPine = await pineLoader.loadFile(
-        join(STRATEGIES_DIR, 'golden-cross-sma.pine')
+      const emaCrossoverPine = await pineLoader.loadFile(
+        join(STRATEGIES_DIR, 'ema-crossover.pine')
       );
-      const pineResults = await pineRunner.detectSignals(goldenCrossPine, klines, {
+      const pineResults = await pineRunner.detectSignals(emaCrossoverPine, klines, {
         minConfidence: 0,
         minRiskReward: 0,
       });

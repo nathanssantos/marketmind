@@ -44,8 +44,8 @@ The wallet type decides where orders go. A paper wallet simulates them. A testne
 - **Grid System**: Dynamic grid with price and time labels
 - **Smart Tooltip**: Hover to see OHLCV data with intelligent positioning
 
-#### Trading Strategies (107 Pine Script v5)
-- **Built-in library**: breakouts, pullbacks, divergences, mean reversion and momentum, executed by a Pine engine on the backend
+#### Trading Strategies (19 Pine Script v5)
+- **Built-in library**: breakouts, pullbacks, trend following, mean reversion and momentum, executed by a Pine engine on the backend. Each one was profitable in a 5-year backtest and trades live only on the daily timeframe
 - **Your own scripts**: drop `.pine` files into `strategies/user` in the data folder and they load next to the built-in ones
 - **Confluence**: per-profile conditions across timeframes, scored before an entry fires
 #### Auto-Trading System
@@ -201,7 +201,7 @@ See [`docs/BROWSER_TESTING.md`](docs/BROWSER_TESTING.md) for the full layered-te
 
 **Test Stats:**
 - **~7,600+ tests** across the monorepo
-- **5,129 backend tests** + 40 skipped — now includes a golden-output snapshot per builtin strategy (106 snapshots)
+- **5,129 backend tests** + 40 skipped — now includes a golden-output snapshot per builtin strategy (19 snapshots)
 - **2,400+ frontend tests** (2,341 unit + 92 browser across 6 files)
 - **Browser tests** (`apps/electron/src/**/*.browser.test.ts(x)`) cover Canvas pixel math, `getBoundingClientRect` hit-testing, and `CanvasManager` mount/unmount lifecycle — surfaces jsdom can't exercise. Run via `pnpm --filter @marketmind/electron test:browser:run`
 - **CI** runs lint, unit tests (with coverage artifact), browser tests, E2E, and backend build on every PR
@@ -263,16 +263,16 @@ MarketMind includes a CLI for backtesting:
 cd apps/backend
 
 # Validate a strategy
-pnpm backtest validate -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01
+pnpm backtest validate -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01
 
 # Optimize parameters
-pnpm backtest optimize -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01 --preset balanced
+pnpm backtest optimize -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01 --preset balanced
 
 # Run walk-forward analysis
-pnpm backtest walkforward -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01
+pnpm backtest walkforward -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01
 
 # Monte Carlo simulation
-pnpm backtest montecarlo -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01
+pnpm backtest montecarlo -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01
 
 # Batch backtest all strategies
 pnpm backtest batch --start 2024-01-01 --end 2024-12-01

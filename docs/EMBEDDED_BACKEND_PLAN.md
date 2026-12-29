@@ -17,7 +17,7 @@ MarketMind.app/Contents/Resources/
   backend/index.js                  one esbuild bundle of apps/backend (ESM, Node 24)
   backend/node_modules/@node-rs/…   the only native dependency (argon2), kept external
   backend/migrations/               Drizzle migrations folder (sql + meta/_journal.json)
-  backend/strategies/builtin/       the 107 .pine strategies
+  backend/strategies/builtin/       the built-in .pine strategies
   postgres/                         PostgreSQL 17 binaries for this platform (bin/, lib/, share/)
 
 ~/Library/Application Support/MarketMind/      (app.getPath('userData'))

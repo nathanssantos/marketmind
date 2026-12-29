@@ -6,6 +6,7 @@
 // @tags momentum,rsi,breakout,crypto-optimized,time-based-exit
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param rsiPeriod Período do RSI (2 ou 5 recomendado)
 // @param rsiThreshold Threshold de entry RSI
 // @param holdingBars Dias para manter posição

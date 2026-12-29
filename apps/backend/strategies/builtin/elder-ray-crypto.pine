@@ -6,6 +6,7 @@
 // @tags momentum,elder-ray,bull-bear-power
 // @strategyType ANY
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param emaPeriod Período EMA base
 // @param atrMultiplier ATR para stop
 

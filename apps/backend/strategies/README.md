@@ -7,13 +7,41 @@ This system lets you define trading strategies in declarative JSON files, elimin
 ```
 strategies/
 ├── builtin/           # Strategies shipped with the system
-│   ├── ema-crossover.json
-│   ├── mean-reversion-bb-rsi.json
-│   ├── rsi-oversold-bounce.json
-│   └── macd-divergence.json
+│   ├── ema-crossover.pine
+│   ├── hull-ma-trend.pine
+│   ├── breakout-retest.pine
+│   └── ...
 ├── community/         # Downloaded/shared strategies
 └── custom/            # User-created strategies
 ```
+
+## Built-in Library
+
+19 strategies, each one profitable in a 5-year backtest. All of them declare `// @timeframes 1d`, so they trade live only on the daily timeframe. Backtests can use any timeframe.
+
+| ID | Name | Type |
+|----|------|------|
+| `7day-momentum-crypto` | 7-Day Momentum Crypto | Trend following |
+| `atr-volatility-breakout` | ATR Volatility Breakout | Trend following |
+| `breakout-retest` | Breakout Retest | Trend following |
+| `connors-rsi2-original` | Connors RSI 2 Original | Mean reversion |
+| `dema-crossover-crypto` | DEMA Crossover Crypto | Trend following |
+| `donchian-adx-breakout-crypto` | Donchian ADX Low Volatility Breakout | Trend following |
+| `elder-ray-crypto` | Elder Ray Crypto | Any |
+| `ema-crossover` | EMA Crossover | Trend following |
+| `hull-ma-trend` | Hull MA Trend | Trend following |
+| `keltner-breakout-optimized` | Keltner Breakout Optimized | Trend following |
+| `larry-williams-9-3` | Larry Williams 9.3 (Double Pullback) | Trend following |
+| `momentum-25day-crypto` | 25-Day Price Momentum | Trend following |
+| `momentum-breakout-2025` | Momentum Breakout 2025 | Trend following |
+| `momentum-rotation` | Momentum Rotation | Any |
+| `order-block-fvg` | Order Block + FVG | Any |
+| `qullamaggie-breakout` | Qullamaggie Breakout | Trend following |
+| `rsi-momentum-breakout-70` | RSI Momentum Breakout 70 | Trend following |
+| `tema-momentum` | TEMA Momentum | Trend following |
+| `vortex-indicator` | Vortex Indicator | Trend following |
+
+Enabled by default: `7day-momentum-crypto`, `breakout-retest`, `hull-ma-trend`, `momentum-breakout-2025`.
 
 ## Definition Format
 
@@ -420,7 +448,7 @@ Defines minimum criteria to accept a setup:
 
 ```json
 {
-  "id": "mean-reversion-bb-rsi",
+  "id": "my-mean-reversion",
   "name": "Mean Reversion (Bollinger + RSI)",
   "version": "1.0.0",
   "description": "Long when price touches the lower band + RSI oversold",

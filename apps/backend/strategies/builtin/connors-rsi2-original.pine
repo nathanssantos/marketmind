@@ -6,6 +6,7 @@
 // @tags mean-reversion,connors,rsi2,classic,proven
 // @strategyType MEAN_REVERSION
 // @momentumType REVERSAL
+// @timeframes 1d
 // @param rsiPeriod RSI period (2 is original)
 // @param rsiEntryLong RSI entry threshold for long (oversold)
 // @param rsiEntryShort RSI entry threshold for short (overbought)

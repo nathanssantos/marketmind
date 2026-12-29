@@ -6,6 +6,7 @@
 // @tags trend-following,donchian,adx,breakout,crypto-optimized,volatility-filter
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param donchianPeriod Período do Donchian Channel (15 otimizado)
 // @param adxPeriod Período do ADX
 // @param adxThreshold ADX máximo para entry (low volatility)

@@ -30,24 +30,6 @@ const BENCHMARKS: Record<string, Benchmark> = {
     expectedPF: 2.0,
     source: 'Grayscale Research (BTC)',
   },
-  'nr7-breakout': {
-    name: 'NR7 Breakout',
-    expectedWinRate: 57,
-    expectedPF: 2.35,
-    source: 'QuantifiedStrategies.com (S&P 500)',
-  },
-  'williams-r-reversal': {
-    name: 'Williams %R',
-    expectedWinRate: 81,
-    expectedPF: 2.0,
-    source: 'QuantifiedStrategies.com (S&P 500)',
-  },
-  'ibs-mean-reversion': {
-    name: 'IBS Mean Reversion',
-    expectedWinRate: 65,
-    expectedPF: 1.5,
-    source: 'Research (general)',
-  },
 };
 
 async function runBenchmark(

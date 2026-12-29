@@ -4,6 +4,9 @@ import { createAuthenticatedUser } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import * as schema from '../../db/schema';
 import type { Interval } from '@marketmind/types';
+import { detectSetups } from '../../services/indicator-engine';
+import { logger } from '../../services/logger';
+import { SetupDetectionService } from '../../services/setup-detection/SetupDetectionService';
 
 vi.mock('../../services/pine/PineStrategyLoader', () => {
   const mockStrategiesInternal = [
@@ -37,6 +40,23 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         parameters: {},
         filters: {},
         recommendedTimeframes: { primary: '15m' },
+      },
+      source: '',
+      filePath: 'test',
+    },
+    {
+      metadata: {
+        id: 'daily-strategy',
+        name: 'Daily Strategy',
+        version: '1.0.0',
+        description: 'Runs only on the daily timeframe',
+        author: 'Test Author',
+        tags: ['test'],
+        status: 'active',
+        enabled: true,
+        parameters: {},
+        filters: {},
+        timeframes: ['1d'],
       },
       source: '',
       filePath: 'test',
@@ -180,6 +200,63 @@ describe('Setup Detection Router', () => {
 
       expect(result[0]).toHaveProperty('recommendedTimeframes');
       expect(result[0]!.recommendedTimeframes).toBeDefined();
+    });
+  });
+
+  describe('timeframe restriction', () => {
+    const idsOf = (strategies: Array<{ metadata: { id: string } }>) => strategies.map((s) => s.metadata.id);
+
+    const callerWithKlines = async (interval: Interval) => {
+      const { user, session } = await createAuthenticatedUser();
+      await createTestKline({ interval });
+      return createAuthenticatedCaller(user, session);
+    };
+
+    it('is listed with each strategy, empty when it has none', async () => {
+      const strategies = await createUnauthenticatedCaller().setupDetection.listStrategies();
+
+      expect(strategies.map(({ id, timeframes }) => ({ id, timeframes }))).toEqual([
+        { id: 'test-strategy-1', timeframes: [] },
+        { id: 'test-strategy-2', timeframes: [] },
+        { id: 'daily-strategy', timeframes: ['1d'] },
+      ]);
+    });
+
+    it.each<[Interval, string[]]>([
+      ['1h', ['test-strategy-1', 'test-strategy-2']],
+      ['1d', ['test-strategy-1', 'test-strategy-2', 'daily-strategy']],
+    ])('detectSetups on %s runs %j', async (interval, expectedIds) => {
+      const caller = await callerWithKlines(interval);
+
+      const result = await caller.setupDetection.detectSetups({ symbol: 'BTCUSDT', interval, marketType: 'SPOT' });
+
+      expect(idsOf(vi.mocked(detectSetups).mock.calls[0]![0].strategies)).toEqual(expectedIds);
+      expect(result.strategiesUsed).toBe(expectedIds.length);
+    });
+
+    it('detectSetups skips an enabled strategy of another timeframe without an error', async () => {
+      const caller = await callerWithKlines('1h');
+
+      const result = await caller.setupDetection.detectSetups({
+        symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT', enabledStrategies: ['daily-strategy'],
+      });
+
+      expect(result.strategiesUsed).toBe(0);
+      expect(logger.info).toHaveBeenCalledWith({ interval: '1h', strategies: ['daily-strategy'] }, expect.any(String));
+    });
+
+    it('detectSetupsInRange loads only the strategies of the timeframe', async () => {
+      const caller = await callerWithKlines('1h');
+      const loadPineStrategy = vi.spyOn(SetupDetectionService.prototype, 'loadPineStrategy');
+      const detectInRange = vi.spyOn(SetupDetectionService.prototype, 'detectSetupsInRange').mockResolvedValue([]);
+
+      await caller.setupDetection.detectSetupsInRange({
+        symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT', startTime: 0, endTime: Date.now(),
+      });
+
+      expect(idsOf(loadPineStrategy.mock.calls.map(([strategy]) => strategy))).toEqual(['test-strategy-1', 'test-strategy-2']);
+      loadPineStrategy.mockRestore();
+      detectInRange.mockRestore();
     });
   });
 

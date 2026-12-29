@@ -70,12 +70,12 @@ const STRATEGY_FIXTURE = [
     recommendedTimeframes: { primary: '1h', secondary: ['4h'] },
   },
   {
-    id: 'liquidity-sweep',
-    name: 'Liquidity Sweep',
+    id: 'hull-ma-trend',
+    name: 'Hull MA Trend',
     version: '1.0',
-    description: 'Stop-hunt reversal',
+    description: 'Hull moving average trend following',
     author: 'mm',
-    tags: ['reversal'],
+    tags: ['trend-following'],
     status: 'active',
     enabled: true,
     recommendedTimeframes: { primary: '1h' },
@@ -148,7 +148,7 @@ test.describe('Backtest modal — full flow coverage', () => {
 
     await dialog.getByRole('tab', { name: 'Strategies' }).click();
     await expect(dialog.getByText('Breakout Retest', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Liquidity Sweep', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Hull MA Trend', { exact: true })).toBeVisible();
 
     await dialog.getByRole('tab', { name: 'Filters' }).click();
     // Group headers are buttons with title + summary

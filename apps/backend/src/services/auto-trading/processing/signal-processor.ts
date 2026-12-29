@@ -16,6 +16,7 @@ import {
 } from '../../../db/schema';
 import { prefetchKlines, prefetchKlinesAsync } from '../../kline-prefetch';
 import { PineStrategyLoader } from '../../pine/PineStrategyLoader';
+import { supportsTimeframe } from '../../pine/supports-timeframe';
 import {
   createBatchResult,
   outputBatchResults,
@@ -250,9 +251,11 @@ export class SignalProcessor {
     const directionMode = effectiveConfig?.directionMode ?? 'auto';
 
     const strategies = await this.strategyLoader.loadAllCached();
-    const filteredStrategies = strategies.filter((s) =>
+    const enabledStrategies = strategies.filter((s) =>
       watcher.enabledStrategies.includes(s.metadata.id)
     );
+    const filteredStrategies = enabledStrategies.filter((s) => supportsTimeframe(s, watcher.interval));
+    const strategiesOfOtherTimeframes = enabledStrategies.filter((s) => !supportsTimeframe(s, watcher.interval));
 
     const klinesAndCandle = await this.loadKlinesData(watcher, watcherId, logBuffer);
     if (!klinesAndCandle) return logBuffer.toResult('pending', 'Kline backfill in progress');
@@ -269,6 +272,13 @@ export class SignalProcessor {
     if (watcher.lastProcessedCandleOpenTime === lastCandle.openTime) {
       logBuffer.log('~', 'Candle already processed');
       return logBuffer.toResult('skipped', 'Already processed');
+    }
+
+    if (strategiesOfOtherTimeframes.length > 0) {
+      logBuffer.log('~', 'Strategies skipped, not made for this timeframe', {
+        interval: watcher.interval,
+        strategies: strategiesOfOtherTimeframes.map((s) => s.metadata.id),
+      });
     }
 
     logBuffer.log('>', 'Scanning for setups', {

@@ -22,17 +22,9 @@ CAPITAL="10000"
 # All strategies from toggle popover (ML-trained strategies)
 STRATEGIES=(
   "keltner-breakout-optimized"
-  "bollinger-breakout-crypto"
-  "larry-williams-9-1"
-  "larry-williams-9-2"
   "larry-williams-9-3"
-  "larry-williams-9-4"
-  "williams-momentum"
   "tema-momentum"
   "elder-ray-crypto"
-  "ppo-momentum"
-  "parabolic-sar-crypto"
-  "supertrend-follow"
 )
 
 # Results directory

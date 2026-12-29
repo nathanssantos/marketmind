@@ -24,6 +24,7 @@ export interface PineStrategyMetadata {
    * Empty when the strategy doesn't use multi-TF data.
    */
   requiresTimeframes: string[];
+  timeframes: string[];
 }
 
 export interface PineParameterMeta {

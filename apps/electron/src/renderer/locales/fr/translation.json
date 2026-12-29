@@ -1914,22 +1914,11 @@
       "description": "Description optionnelle pour ce profil"
     },
     "setups": {
-      "larry-williams-9-1": "Larry Williams 9.1",
-      "larry-williams-9-2": "Larry Williams 9.2",
       "larry-williams-9-3": "Larry Williams 9.3",
-      "larry-williams-9-4": "Larry Williams 9.4",
       "qullamaggie-breakout": "Qullamaggie Breakout",
-      "qullamaggie-htf": "Qullamaggie HTF",
-      "qullamaggie-ep": "Qullamaggie EP",
       "keltner-breakout-optimized": "Keltner Breakout",
-      "bollinger-breakout-crypto": "Bollinger Breakout",
-      "williams-momentum": "Williams Momentum",
       "tema-momentum": "TEMA Momentum",
-      "elder-ray-crypto": "Elder Ray",
-      "ppo-momentum": "PPO Momentum",
-      "parabolic-sar-crypto": "Parabolic SAR",
-      "supertrend-follow": "Supertrend",
-      "stochastic-double-touch": "Stochastique Double Contact"
+      "elder-ray-crypto": "Elder Ray"
     },
     "watchers": {
       "title": "Watchers Actifs",
