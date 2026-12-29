@@ -1,19 +1,10 @@
 import { Flex, Text } from '@chakra-ui/react';
 import { Button, Popover, PopoverList, PopoverListHeader, PopoverToggleItem, TooltipWrapper } from '@renderer/components/ui';
-import { isLayerAvailable, useChartLayersStore, type ChartLayerFlags } from '@renderer/store/chartLayersStore';
+import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from '@renderer/store/chartLayersStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuLayers, LuPencil, LuActivity, LuChartLine, LuFlame, LuFlag } from 'react-icons/lu';
-
-const DEFAULT_FLAGS: ChartLayerFlags = {
-  drawings: true,
-  indicators: true,
-  orderLines: true,
-  setupMarkers: true,
-  heatmap: true,
-  candlePatterns: true,
-};
 
 interface LayerRow {
   key: keyof ChartLayerFlags;
@@ -34,8 +25,8 @@ export const LayersTogglePopover = memo(() => {
   const [isOpen, setIsOpen] = useState(false);
 
   const focusedPanelId = useLayoutStore((s) => s.focusedPanelId);
-  const storedFlags = useChartLayersStore((s) => (focusedPanelId ? s.flagsByPanelId[focusedPanelId] : undefined));
-  const flags = focusedPanelId ? (storedFlags ?? DEFAULT_FLAGS) : null;
+  const panelFlags = useChartLayerFlags(focusedPanelId ?? '');
+  const flags = focusedPanelId ? panelFlags : null;
   const toggleFlag = useChartLayersStore((s) => s.toggleFlag);
   const marketType = useLayoutStore((s) => s.getActiveTab()?.marketType);
   const visibleRows = useMemo(() => LAYER_ROWS.filter((row) => isLayerAvailable(row.key, marketType)), [marketType]);
@@ -112,7 +103,7 @@ export const LayersTogglePopover = memo(() => {
               key={row.key}
               icon={row.icon}
               label={t(row.labelKey)}
-              checked={flags?.[row.key] ?? true}
+              checked={flags?.[row.key] ?? false}
               onCheckedChange={() => {
                 if (!focusedPanelId) return;
                 toggleFlag(focusedPanelId, row.key);

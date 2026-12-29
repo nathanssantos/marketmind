@@ -56,16 +56,3 @@ export const BUILTIN_PATTERNS: readonly PatternDefinition[] = [
 export const BUILTIN_PATTERN_MAP: Readonly<Record<string, PatternDefinition>> = Object.fromEntries(
   BUILTIN_PATTERNS.map((p) => [p.id, p]),
 );
-
-/**
- * Patterns enabled by default on every chart panel of every layout for new
- * users. Kept tight (5 patterns) so the chart doesn't drown in glyphs out of
- * the box — users add more from the popover. See `docs/CANDLE_PATTERNS_PLAN.md`.
- */
-export const DEFAULT_ENABLED_PATTERN_IDS: readonly string[] = [
-  'hammer',
-  'shooting-star',
-  'bullish-engulfing',
-  'bearish-engulfing',
-  'doji',
-] as const;

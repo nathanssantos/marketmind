@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Kline } from '@marketmind/types';
-import { BUILTIN_PATTERNS, BUILTIN_PATTERN_MAP, DEFAULT_ENABLED_PATTERN_IDS } from '../builtin';
+import { BUILTIN_PATTERNS, BUILTIN_PATTERN_MAP } from '../builtin';
 import { compilePattern, detectPatterns } from '../detect';
 
 const k = (open: number, high: number, low: number, close: number): Kline => ({
@@ -22,12 +22,6 @@ describe('BUILTIN_PATTERNS', () => {
   it('every pattern compiles cleanly', () => {
     for (const def of BUILTIN_PATTERNS) {
       expect(() => compilePattern(def)).not.toThrow();
-    }
-  });
-
-  it('default-enabled ids all reference real patterns', () => {
-    for (const id of DEFAULT_ENABLED_PATTERN_IDS) {
-      expect(BUILTIN_PATTERN_MAP[id]).toBeDefined();
     }
   });
 

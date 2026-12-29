@@ -201,7 +201,7 @@ Twenty-five patterns split across four categories. Each ships as a `.json` file 
 24. Rising Three Methods (bullish)
 25. Falling Three Methods (bearish)
 
-**Defaults enabled on first run** (kept tight to avoid noise): Hammer, Shooting Star, Bullish Engulfing, Bearish Engulfing, Doji. The other 20 are available but disabled.
+**Defaults enabled on first run**: none. All 25 patterns are available and start disabled on every chart panel.
 
 ---
 
@@ -257,7 +257,7 @@ Persisted via `usePreferencesStore.set('chart', 'patternsByPanel', state)` — s
 
 ### Default-layout seed
 
-Extend `apps/electron/src/renderer/store/seed/defaultLayoutSeed.ts` with a `patternBindings` array — same shape as `indicatorBindings` but pointing at user-pattern ids. Default Hammer/Shooting Star/Engulfings on every chart panel of every layout (matches the indicator-binding flow landed in #583).
+The seed carries no pattern bindings: every seeded chart panel starts with no candle pattern enabled.
 
 ---
 
@@ -318,7 +318,7 @@ Add a fifth row to `LAYER_ROWS` in `LayersTogglePopover.tsx`:
 { key: 'candlePatterns', icon: <LuFlag />, labelKey: 'chart.layers.candlePatterns' }
 ```
 
-`ChartLayerFlags` gains `candlePatterns: boolean` (default `true`). Render-pipeline gate gates the marker render call same way `setupMarkers` is gated today.
+`ChartLayerFlags` gains `candlePatterns: boolean` (default `false`; `true` while the panel has no saved layer flags but has enabled patterns). Enabling a pattern in the popover turns the layer on for that panel. Render-pipeline gate gates the marker render call same way `setupMarkers` is gated today.
 
 ---
 
@@ -356,7 +356,7 @@ Integrated into `ChartCanvas` next to where `renderOrderLines` and `setupMarkers
 
 - `packages/trading-core/src/patterns/`: types, evaluator, 25 built-in `.json` defs, tests for the evaluator + each pattern.
 - `apps/backend`: `user_patterns` table + migration, router, `seedDefaultUserPatterns`, integration tests.
-- `apps/electron`: `usePatternStore`, `useUserPatterns`, `usePatternMarkers`, `renderCandlePatterns`, layer flag, `defaultLayoutSeed.ts` extension.
+- `apps/electron`: `usePatternStore`, `useUserPatterns`, `usePatternMarkers`, `renderCandlePatterns`, layer flag.
 - Refactor `IndicatorTogglePopoverGeneric → CatalogTogglePopover`. New `PatternTogglePopover` wrapper.
 - **Defer**: custom-pattern creation UI (M2). M1 ships only the built-ins; "+ New pattern" button is hidden.
 
