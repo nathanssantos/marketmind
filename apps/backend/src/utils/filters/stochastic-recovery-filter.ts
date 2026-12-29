@@ -59,13 +59,13 @@ export const checkStochasticRecoveryCondition = async (
       isAllowed = false;
       reason = `LONG blocked: Slow Stoch K (${currentK.toFixed(2)}) already crossed midpoint (≥ ${MIDPOINT_THRESHOLD})`;
     } else {
-      const wentBelowOversold = scanBackwardForExtreme(kValues, lastIndex, 'below', OVERSOLD_THRESHOLD, MIDPOINT_THRESHOLD);
+      const wentBelowOversold = reachedExtremeSinceMidpoint(kValues, 'below');
       if (wentBelowOversold) {
         isAllowed = true;
         reason = `LONG allowed: Slow Stoch K (${currentK.toFixed(2)}) recovering from oversold, below midpoint (${MIDPOINT_THRESHOLD})`;
       } else {
         isAllowed = false;
-        reason = `LONG blocked: Slow Stoch K (${currentK.toFixed(2)}) never went below ${OVERSOLD_THRESHOLD} in recent history`;
+        reason = `LONG blocked: Slow Stoch K (${currentK.toFixed(2)}) did not go below ${OVERSOLD_THRESHOLD} since it was above the midpoint`;
       }
     }
   } else {
@@ -73,13 +73,13 @@ export const checkStochasticRecoveryCondition = async (
       isAllowed = false;
       reason = `SHORT blocked: Slow Stoch K (${currentK.toFixed(2)}) already crossed midpoint (≤ ${MIDPOINT_THRESHOLD})`;
     } else {
-      const wentAboveOverbought = scanBackwardForExtreme(kValues, lastIndex, 'above', OVERBOUGHT_THRESHOLD, MIDPOINT_THRESHOLD);
+      const wentAboveOverbought = reachedExtremeSinceMidpoint(kValues, 'above');
       if (wentAboveOverbought) {
         isAllowed = true;
         reason = `SHORT allowed: Slow Stoch K (${currentK.toFixed(2)}) recovering from overbought, above midpoint (${MIDPOINT_THRESHOLD})`;
       } else {
         isAllowed = false;
-        reason = `SHORT blocked: Slow Stoch K (${currentK.toFixed(2)}) never went above ${OVERBOUGHT_THRESHOLD} in recent history`;
+        reason = `SHORT blocked: Slow Stoch K (${currentK.toFixed(2)}) did not go above ${OVERBOUGHT_THRESHOLD} since it was below the midpoint`;
       }
     }
   }
@@ -94,32 +94,17 @@ export const checkStochasticRecoveryCondition = async (
   };
 };
 
-const scanBackwardForExtreme = (
-  kValues: (number | null)[],
-  startIndex: number,
-  extremeDirection: 'below' | 'above',
-  extremeThreshold: number,
-  midpointThreshold: number
-): boolean => {
-  let foundExtreme = false;
+type StochasticSide = 'below' | 'above';
 
-  for (let i = startIndex - 1; i >= 0; i -= 1) {
-    const k = kValues[i];
+const reachedExtremeSinceMidpoint = (kValues: (number | null)[], side: StochasticSide): boolean => {
+  const { OVERSOLD_THRESHOLD, OVERBOUGHT_THRESHOLD } = STOCHASTIC_FILTER;
+  const { MIDPOINT_THRESHOLD } = STOCHASTIC_RECOVERY;
+
+  for (let index = kValues.length - 1; index >= 0; index -= 1) {
+    const k = kValues[index];
     if (k === null || k === undefined) continue;
-
-    if (extremeDirection === 'below') {
-      if (k >= midpointThreshold) {
-        if (foundExtreme) return false;
-        foundExtreme = false;
-      }
-      if (k < extremeThreshold) return true;
-    } else {
-      if (k <= midpointThreshold) {
-        if (foundExtreme) return false;
-        foundExtreme = false;
-      }
-      if (k > extremeThreshold) return true;
-    }
+    if (side === 'below' ? k < OVERSOLD_THRESHOLD : k > OVERBOUGHT_THRESHOLD) return true;
+    if (side === 'below' ? k >= MIDPOINT_THRESHOLD : k <= MIDPOINT_THRESHOLD) return false;
   }
 
   return false;
