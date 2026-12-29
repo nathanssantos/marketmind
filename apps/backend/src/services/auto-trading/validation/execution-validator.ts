@@ -251,7 +251,7 @@ export interface ExecutionChecksResult {
   passed: boolean;
   openPositions: (typeof tradeExecutions.$inferSelect)[];
   sameDirectionPositions: (typeof tradeExecutions.$inferSelect)[];
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string; isAdd: boolean };
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
   reachedFiboLevels: FiboLevel[];
   activeWatchersForWallet: number;
   effectiveMaxPositionSize: number;
@@ -409,7 +409,7 @@ export const validateExecutionChecks = async (
     passed: true,
     openPositions,
     sameDirectionPositions,
-    dynamicSize: { ...dynamicSize, isAdd: sameDirectionPositions.length > 0 },
+    dynamicSize,
     reachedFiboLevels,
     activeWatchersForWallet,
     effectiveMaxPositionSize,

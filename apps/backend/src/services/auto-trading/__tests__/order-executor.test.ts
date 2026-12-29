@@ -1741,7 +1741,7 @@ describe('OrderExecutor', () => {
       expect(mockProtectionOrderHandler.placeProtectionOrders).not.toHaveBeenCalled();
     });
 
-    it('should adjust quantity by leverage for FUTURES', async () => {
+    it('sends the sized quantity whatever the leverage, which only changes the margin', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -1765,12 +1765,12 @@ describe('OrderExecutor', () => {
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ quantity: 0.1 }),
+        expect.objectContaining({ quantity: 1 }),
         'FUTURES',
       );
     });
 
-    it('should not adjust quantity for SPOT market', async () => {
+    it('sends the sized quantity on SPOT', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );

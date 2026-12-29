@@ -57,7 +57,7 @@ export const executeLiveOrder = async (
   effectiveTakeProfit: number | undefined,
   wallet: Wallet,
   config: typeof autoTradingConfig.$inferSelect,
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string; isAdd?: boolean },
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string },
   executionId: string,
   setupId: string,
   orderType: 'MARKET',
@@ -86,13 +86,6 @@ export const executeLiveOrder = async (
     }
 
     try {
-      // Respect the user's manually-configured leverage for this symbol
-      // when the auto-trading config doesn't specify one. Previously the
-      // `?? 1` fallback forced leverage=1 on every entry, silently
-      // resetting whatever the user had set in the leverage popover. We
-      // now only override when config.leverage is explicitly set —
-      // null / undefined means "use whatever Binance has for this
-      // symbol".
       if (config.leverage != null) {
         await autoTradingService.setFuturesLeverage(
           wallet,
@@ -142,19 +135,6 @@ export const executeLiveOrder = async (
   });
 
   try {
-    const configLeverageForQty = dynamicSize.isAdd ? 1 : config.leverage ?? 1;
-    const adjustedQuantity = watcher.marketType === 'FUTURES'
-      ? dynamicSize.quantity / configLeverageForQty
-      : dynamicSize.quantity;
-
-    if (watcher.marketType === 'FUTURES') {
-      log('> Quantity adjusted for leverage', {
-        originalQuantity: dynamicSize.quantity,
-        adjustedQuantity,
-        leverage: configLeverageForQty,
-      });
-    }
-
     if (!(await isWalletActive(watcher.walletId))) {
       log('! Wallet is inactive, entry skipped', { walletId: watcher.walletId, symbol: watcher.symbol });
       return null;
@@ -178,7 +158,7 @@ export const executeLiveOrder = async (
           symbol: watcher.symbol,
           side,
           type: orderType,
-          quantity: adjustedQuantity,
+          quantity: dynamicSize.quantity,
           price: useLimit ? setup.limitEntryPrice : undefined,
           timeInForce: useLimit ? 'GTC' : undefined,
         },
@@ -188,7 +168,7 @@ export const executeLiveOrder = async (
 
     entryOrderId = orderResult.orderId;
     actualEntryPrice = parseFloat(orderResult.price) || setup.entryPrice;
-    actualQuantity = parseFloat(orderResult.executedQty) || adjustedQuantity;
+    actualQuantity = parseFloat(orderResult.executedQty) || dynamicSize.quantity;
 
     const orderFilled = parseFloat(orderResult.executedQty) > 0;
 
