@@ -1979,8 +1979,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
-        'u1', 'w1', 'ETHUSDT', 'LONG', expect.any(Number),
-        expect.any(Number), undefined, undefined, 'FUTURES',
+        expect.objectContaining({ walletId: 'w1', symbol: 'ETHUSDT', direction: 'LONG', activeWatchersCount: undefined, marketType: 'FUTURES' }),
       );
     });
 
@@ -1997,8 +1996,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
-        'u1', 'w1', 'ETHUSDT', 'LONG', expect.any(Number),
-        expect.any(Number), undefined, 3, 'FUTURES',
+        expect.objectContaining({ activeWatchersCount: 3 }),
       );
     });
 

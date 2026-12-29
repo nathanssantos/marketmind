@@ -349,10 +349,10 @@ export const validateExecutionChecks = async (
     }
 
     const stopLoss = setup.stopLoss ?? null;
-    const pyramidEval = await pyramidingService.evaluatePyramidByMode(
-      watcher.userId, watcher.walletId, watcher.symbol, setup.direction,
-      setup.entryPrice, cycleKlines, stopLoss
-    );
+    const pyramidEval = await pyramidingService.evaluatePyramidByMode({
+      userId: watcher.userId, walletId: watcher.walletId, symbol: watcher.symbol, direction: setup.direction, config,
+      currentPrice: setup.entryPrice, klines: cycleKlines, stopLoss,
+    });
 
     if (!pyramidEval.canPyramid) {
       logBuffer.addValidationCheck({ name: 'Pyramiding', passed: false, value: `${pyramidEval.currentEntries}/${pyramidEval.maxEntries}`, reason: pyramidEval.reason ?? 'Cannot pyramid' });
@@ -368,11 +368,11 @@ export const validateExecutionChecks = async (
 
   const activeWatchersForWallet = getWatcherStatus(watcher.walletId).watchers;
 
-  const dynamicSize = await pyramidingService.calculateDynamicPositionSize(
-    watcher.userId, watcher.walletId, watcher.symbol, setup.direction,
-    walletBalance, setup.entryPrice, undefined,
-    activeWatchersForWallet > 0 ? activeWatchersForWallet : undefined, watcher.marketType
-  );
+  const dynamicSize = await pyramidingService.calculateDynamicPositionSize({
+    userId: watcher.userId, walletId: watcher.walletId, symbol: watcher.symbol, direction: setup.direction, config,
+    walletBalance, entryPrice: setup.entryPrice, marketType: watcher.marketType,
+    activeWatchersCount: activeWatchersForWallet > 0 ? activeWatchersForWallet : undefined,
+  });
 
   if (dynamicSize.quantity <= 0) {
     logBuffer.addValidationCheck({ name: 'Position Sizing', passed: false, reason: dynamicSize.reason ?? 'Zero quantity' });

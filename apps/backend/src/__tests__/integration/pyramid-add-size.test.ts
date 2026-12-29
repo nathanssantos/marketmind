@@ -39,10 +39,14 @@ describe('the size of an automatic add', () => {
       entryPrice: String(ENTRY_PRICE), stopLoss: String(STOP_LOSS), quantity: String(quantity), openedAt,
     });
 
-  const evaluated = () =>
-    pyramidingService.evaluatePyramidByMode(userId, walletId, 'ETHUSDT', 'LONG', ADD_PRICE, KLINES, STOP_LOSS);
-  const sized = (balance = WALLET_BALANCE, watchers?: number, price = ADD_PRICE) =>
-    pyramidingService.calculateDynamicPositionSize(userId, walletId, 'ETHUSDT', 'LONG', balance, price, undefined, watchers, 'FUTURES');
+  const target = async () => {
+    const [config] = await getTestDatabase().select().from(autoTradingConfig);
+    return { userId, walletId, symbol: 'ETHUSDT', direction: 'LONG' as const, config: config! };
+  };
+  const evaluated = async () =>
+    pyramidingService.evaluatePyramidByMode({ ...(await target()), currentPrice: ADD_PRICE, klines: KLINES, stopLoss: STOP_LOSS });
+  const sized = async (walletBalance = WALLET_BALANCE, activeWatchersCount?: number, entryPrice = ADD_PRICE) =>
+    pyramidingService.calculateDynamicPositionSize({ ...(await target()), walletBalance, entryPrice, activeWatchersCount, marketType: 'FUTURES' });
 
   beforeAll(setupTestDatabase);
   afterAll(teardownTestDatabase);

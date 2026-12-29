@@ -1,12 +1,14 @@
 import type { TradingSetup } from '@marketmind/types';
 import { WatcherLogBuffer } from '@marketmind/logger';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoTradingConfig, tradeExecutions, type AutoTradingConfig } from '../../db/schema';
+import { autoTradingConfig, tradeExecutions, type AutoTradingConfig, type TradingProfileRow } from '../../db/schema';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { validateExecutionChecks } from '../../services/auto-trading/validation/execution-validator';
 import type { FilterValidator } from '../../services/auto-trading/validation/filter-validator';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
+import { applyProfileOverrides } from '../../services/profile-applicator';
+import { pyramidingService } from '../../services/pyramiding';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 
@@ -83,6 +85,38 @@ describe('the limits of an automatic entry', () => {
       await openTrade({ symbol: 'ETHUSDT', quantity: '1.5' });
 
       expect(await checkEntry({ config, watchers: 10 })).toMatchObject({ accepted: null, reason: 'Total exposure would exceed maximum (200.00 USDT)' });
+    });
+  });
+
+  describe('the settings of a trading profile', () => {
+    it('size the entry instead of the wallet settings', async () => {
+      const config = applyProfileOverrides(await configure({ positionSizePercent: '10' }), { positionSizePercent: '2.00' } as TradingProfileRow);
+
+      expect((await checkEntry({ config })).accepted?.dynamicSize.quantity).toBe(0.2);
+    });
+
+    it('decide the exposure an add may still take', async () => {
+      const wallet = await configure({ positionSizePercent: '50', maxConcurrentPositions: 2, pyramidScaleFactor: '1.00' });
+      const config = applyProfileOverrides(wallet, { positionSizePercent: '10.00', maxConcurrentPositions: 1 } as TradingProfileRow);
+      await openTrade({ quantity: '0.5', entryPrice: '90' });
+
+      const size = await pyramidingService.calculateDynamicPositionSize({
+        userId, walletId, symbol: 'BTCUSDT', direction: 'LONG', config, walletBalance: 800, entryPrice: ENTRY_PRICE,
+      });
+
+      expect(size.quantity).toBe(0.35);
+    });
+
+    it('decide whether an add is evaluated', async () => {
+      const wallet = await configure({ pyramidingEnabled: true });
+      await openTrade({ entryPrice: '90' });
+
+      const evaluation = await pyramidingService.evaluatePyramidByMode({
+        userId, walletId, symbol: 'BTCUSDT', direction: 'LONG', config: { ...wallet, pyramidingEnabled: false },
+        currentPrice: ENTRY_PRICE, klines: [], stopLoss: null,
+      });
+
+      expect(evaluation).toMatchObject({ canPyramid: false, reason: 'Pyramiding is disabled' });
     });
   });
 });
