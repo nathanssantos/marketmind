@@ -2,7 +2,7 @@ import { Box, Grid, Stack, Text } from '@chakra-ui/react';
 import { Badge, PanelHeader, RecordRow } from '@renderer/components/ui';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatWalletCurrencyWithSign } from '@renderer/utils/currencyFormatter';
+import { formatWalletCurrencyWithSign, UTC_DAY_FORMAT } from '@renderer/utils/currencyFormatter';
 
 export interface BestWorstTradeRow {
   id: string;
@@ -30,9 +30,9 @@ const formatDuration = (hours: number): string => {
   return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
 };
 
-const formatDate = (iso: string | null): string => {
+const formatDate = (iso: string | null, language: string): string => {
   if (!iso) return '–';
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(iso).toLocaleDateString(language, UTC_DAY_FORMAT);
 };
 
 const TradeCard = ({
@@ -46,7 +46,7 @@ const TradeCard = ({
   tone: 'profit' | 'loss';
   currency: string;
 }) => {
-  const { t } = useTranslation();
+  const { i18n } = useTranslation();
   if (!trade) {
     return (
       <RecordRow density="card">
@@ -72,10 +72,8 @@ const TradeCard = ({
         )}
       </Text>
       <Text fontSize="2xs" color="fg.muted">
-        {formatDate(trade.closedAt)} · {formatDuration(trade.durationHours)}
+        {formatDate(trade.closedAt, i18n.language)} · {formatDuration(trade.durationHours)}
       </Text>
-      {/* Reserved t() reference so unused-translation lint doesn't flag */}
-      <Box display="none">{t('analytics.bestTrade')}</Box>
     </RecordRow>
   );
 };

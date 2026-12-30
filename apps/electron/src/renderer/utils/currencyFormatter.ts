@@ -14,6 +14,10 @@ export const formatWalletCurrencyWithSign = (value: number, currency: string = D
   return `${sign}${symbol}${Math.abs(value).toFixed(2)}`;
 };
 
+export const UTC_DAY_FORMAT = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const;
+
+export const formatRatio = (ratio: number | null, decimals = 2): string => (ratio === null ? '∞' : ratio.toFixed(decimals));
+
 const brlFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',

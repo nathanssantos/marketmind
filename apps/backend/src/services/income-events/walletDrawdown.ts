@@ -1,26 +1,17 @@
-import { and, eq, isNotNull } from 'drizzle-orm';
-import { db } from '../../db';
-import { tradeExecutions, type Wallet } from '../../db/schema';
+import type { Wallet } from '../../db/schema';
 import { getEquityCurvePoints } from './dailyAggregate';
 import { computeDrawdown, EQUITY_CURVE_TYPES, type EquityStep } from './maxDrawdown';
+import { listUnrecordedResults, toEquityPoints } from './unrecordedResults';
 
-const listClosedTradeResults = async (walletId: string): Promise<EquityStep[]> => {
-  const trades = await db
-    .select({ closedAt: tradeExecutions.closedAt, pnl: tradeExecutions.pnl })
-    .from(tradeExecutions)
-    .where(and(eq(tradeExecutions.walletId, walletId), eq(tradeExecutions.status, 'closed'), isNotNull(tradeExecutions.closedAt)));
+const CLOCK_MARGIN_MS = 24 * 60 * 60 * 1000;
 
-  return trades.map(({ closedAt, pnl }) => ({ time: closedAt!.getTime(), delta: Number(pnl ?? 0), incomeType: 'REALIZED_PNL' }));
+export const readEquitySteps = async (wallet: Wallet): Promise<EquityStep[]> => {
+  const [recorded, unrecorded] = await Promise.all([
+    getEquityCurvePoints({ walletId: wallet.id, userId: wallet.userId, from: wallet.createdAt, to: new Date(Date.now() + CLOCK_MARGIN_MS), types: EQUITY_CURVE_TYPES }),
+    listUnrecordedResults(wallet),
+  ]);
+  return [...recorded, ...toEquityPoints(unrecorded)].sort((a, b) => a.time - b.time);
 };
 
-export const getWalletDrawdownPercent = async (wallet: Wallet): Promise<number> => {
-  const income = await getEquityCurvePoints({
-    walletId: wallet.id, userId: wallet.userId, from: wallet.createdAt, to: new Date(), types: EQUITY_CURVE_TYPES,
-  });
-  const hasResults = income.some(({ incomeType }) => incomeType !== 'TRANSFER');
-  const steps = hasResults
-    ? income
-    : [...income, ...(await listClosedTradeResults(wallet.id))].sort((a, b) => a.time - b.time);
-
-  return computeDrawdown(steps, Number(wallet.initialBalance ?? 0)).current;
-};
+export const getWalletDrawdownPercent = async (wallet: Wallet): Promise<number> =>
+  computeDrawdown(await readEquitySteps(wallet), Number(wallet.initialBalance ?? 0)).current;

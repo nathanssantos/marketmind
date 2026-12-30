@@ -13,7 +13,7 @@ import { useBackendAnalytics } from '../../hooks/useBackendAnalytics';
 import { convertUsdtToBrl, useCurrencyStore } from '../../store/currencyStore';
 import { type AnalyticsPeriod, useUIStore } from '../../store/uiStore';
 import { MM } from '@marketmind/tokens';
-import { formatBRL, formatWalletCurrency, formatWalletCurrencyWithSign } from '../../utils/currencyFormatter';
+import { formatBRL, formatRatio, formatWalletCurrencyWithSign } from '../../utils/currencyFormatter';
 
 interface PerformancePanelProps {
   walletId: string;
@@ -60,6 +60,18 @@ export const PerformancePanel = ({ walletId, currency = DEFAULT_CURRENCY }: Perf
     if (!showBrlValues) return formatted;
     const brl = formatBRL(convertUsdtToBrl(Math.abs(value), usdtBrlRate));
     return `${formatted} (${brl})`;
+  };
+
+  const describeNetResult = ({ grossPnL, totalFees, totalFunding }: { grossPnL: number; totalFees: number; totalFunding: number }) =>
+    [
+      { labelKey: 'grossPnL', amount: grossPnL },
+      { labelKey: 'fees', amount: totalFees },
+      ...(totalFunding !== 0 ? [{ labelKey: 'funding', amount: totalFunding }] : []),
+    ].map(({ labelKey, amount }) => `${t(`trading.analytics.performance.${labelKey}`)}: ${formatCurrency(amount)}`).join(' · ');
+
+  const profitFactorColor = (ratio: number | null) => {
+    if (ratio === null) return 'trading.profit';
+    return ratio === 0 && performance.losingTrades === 0 ? 'fg.muted' : getValueColor(ratio - 1);
   };
 
   const periods: { value: AnalyticsPeriod; labelKey: string }[] = [
@@ -115,7 +127,7 @@ export const PerformancePanel = ({ walletId, currency = DEFAULT_CURRENCY }: Perf
           label={t('trading.analytics.performance.netPnL')}
           value={formatCurrencyWithBrl(performance.netPnL)}
           valueColor={getValueColor(performance.netPnL)}
-          subtext={`Gross: ${formatCurrency(performance.grossPnL)} · Fees: ${formatCurrency(performance.totalFees)}${performance.totalFunding !== 0 ? ` · Funding: ${formatCurrency(performance.totalFunding)}` : ''}`}
+          subtext={describeNetResult(performance)}
         />
         <MetricCard
           label={t('trading.analytics.performance.winRate')}
@@ -127,44 +139,44 @@ export const PerformancePanel = ({ walletId, currency = DEFAULT_CURRENCY }: Perf
       <Grid templateColumns="repeat(3, 1fr)" gap={2}>
         <MetricCard
           label={t('trading.analytics.performance.profitFactor')}
-          value={performance.profitFactor.toFixed(2)}
-          valueColor={performance.profitFactor >= 1 ? 'trading.profit' : 'trading.loss'}
+          value={formatRatio(performance.profitFactor)}
+          valueColor={profitFactorColor(performance.profitFactor)}
         />
         <MetricCard
           label={t('trading.analytics.performance.avgWin')}
           value={formatCurrency(performance.avgWin)}
-          valueColor="trading.profit"
+          valueColor={getValueColor(performance.avgWin)}
         />
         <MetricCard
           label={t('trading.analytics.performance.avgLoss')}
           value={formatCurrency(performance.avgLoss)}
-          valueColor="trading.loss"
+          valueColor={getValueColor(performance.avgLoss)}
         />
       </Grid>
 
       <Grid templateColumns="repeat(3, 1fr)" gap={2}>
         <MetricCard
           label={t('trading.analytics.performance.maxDrawdown')}
-          value={`-${performance.maxDrawdown.toFixed(2)}%`}
-          valueColor="trading.loss"
+          value={performance.maxDrawdown > 0 ? `-${performance.maxDrawdown.toFixed(2)}%` : '0.00%'}
+          valueColor={getValueColor(-performance.maxDrawdown)}
         />
         <MetricCard
           label={t('trading.analytics.performance.largestWin')}
           value={formatCurrency(performance.largestWin)}
-          valueColor="trading.profit"
+          valueColor={getValueColor(performance.largestWin)}
         />
         <MetricCard
           label={t('trading.analytics.performance.largestLoss')}
           value={formatCurrency(performance.largestLoss)}
-          valueColor="trading.loss"
+          valueColor={getValueColor(performance.largestLoss)}
         />
       </Grid>
 
       <Grid templateColumns="repeat(3, 1fr)" gap={2}>
         <MetricCard
           label={t('analytics.totalFees')}
-          value={formatWalletCurrency(performance.totalFees, currency)}
-          valueColor="trading.loss"
+          value={formatCurrency(performance.totalFees)}
+          valueColor={getValueColor(performance.totalFees)}
         />
         <MetricCard
           label={t('analytics.totalFunding')}
@@ -190,12 +202,12 @@ export const PerformancePanel = ({ walletId, currency = DEFAULT_CURRENCY }: Perf
         <MetricCard
           label={t('trading.analytics.performance.avgProfitPerDay')}
           value={formatCurrency(performance.avgProfitPerDay ?? 0)}
-          valueColor="trading.profit"
+          valueColor={getValueColor(performance.avgProfitPerDay ?? 0)}
         />
         <MetricCard
           label={t('trading.analytics.performance.avgLossPerDay')}
           value={formatCurrency(-(performance.avgLossPerDay ?? 0))}
-          valueColor="trading.loss"
+          valueColor={getValueColor(-(performance.avgLossPerDay ?? 0))}
         />
       </Grid>
     </Stack>

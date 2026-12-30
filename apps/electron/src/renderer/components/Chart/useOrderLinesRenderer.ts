@@ -30,6 +30,7 @@ import {
   getSlTpButtonAtPosition as hitTestGetSlTpButtonAtPosition,
   partsOfTopTagAt,
 } from './orderLineHitTest';
+import { costsOfExecution } from './netResultAtPrice';
 import type { RenderContext } from './orderLineRenderSections';
 import {
   groupActivePositions,
@@ -104,6 +105,7 @@ export const useOrderLinesRenderer = (
           leverage: exec.leverage ?? 1,
           liquidationPrice: exec.liquidationPrice ? parseFloat(exec.liquidationPrice) : undefined,
           breakevenPrice: exec.breakevenPrice ? parseFloat(exec.breakevenPrice) : undefined,
+          ...costsOfExecution(exec),
         } as Order;
       });
   }, [backendExecutions]);

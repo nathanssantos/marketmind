@@ -21,6 +21,7 @@ import {
   computeStopProtectedPnl,
   computeTotalExposure,
   computeTotalFees,
+  computeTotalFunding,
   computeTotalMargin,
   computeTpProjectedProfit,
   hasLeveragedPosition,
@@ -127,6 +128,7 @@ export const usePortfolioData = () => {
   const totalExposure = useMemo(() => computeTotalExposure(positions), [positions]);
   const totalMargin = useMemo(() => computeTotalMargin(positions), [positions]);
   const totalFees = useMemo(() => computeTotalFees(positions, takerRate), [positions, takerRate]);
+  const totalFunding = useMemo(() => computeTotalFunding(positions), [positions]);
   const hasLeverage = useMemo(() => hasLeveragedPosition(positions), [positions]);
 
   return {
@@ -151,6 +153,7 @@ export const usePortfolioData = () => {
     totalExposure,
     totalMargin,
     totalFees,
+    totalFunding,
     hasLeverage,
     orphanOrders,
     cancelFuturesOrder,

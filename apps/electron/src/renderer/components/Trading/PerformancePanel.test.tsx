@@ -16,7 +16,7 @@ const mockPerformance = {
   losingTrades: 8,
   winRate: 61.9,
   grossPnL: 877.86,
-  totalFees: 459.10,
+  totalFees: -459.10,
   totalFunding: -42.55,
   netPnL: 418.76,
   avgWin: 59.10,
@@ -107,10 +107,10 @@ describe('PerformancePanel', () => {
   it('renders the Net PnL subtext with Gross / Fees / Funding when funding is non-zero', () => {
     mockUseBackendAnalytics.mockReturnValue({ performance: mockPerformance, isLoadingPerformance: false });
     renderPanel();
-    const subtext = screen.getByText(/Gross:/);
-    expect(subtext.textContent).toContain('Gross:');
-    expect(subtext.textContent).toContain('Fees:');
-    expect(subtext.textContent).toContain('Funding:');
+    const subtext = screen.getByText(/performance\.grossPnL:/);
+    expect(subtext.textContent).toContain('+$877.86');
+    expect(subtext.textContent).toContain('performance.fees: -$459.10');
+    expect(subtext.textContent).toContain('performance.funding: -$42.55');
   });
 
   it('omits the Funding line when totalFunding is exactly zero', () => {
@@ -119,14 +119,23 @@ describe('PerformancePanel', () => {
       isLoadingPerformance: false,
     });
     renderPanel();
-    const subtext = screen.getByText(/Gross:/);
-    expect(subtext.textContent).not.toContain('Funding:');
+    const subtext = screen.getByText(/performance\.grossPnL:/);
+    expect(subtext.textContent).not.toContain('funding');
   });
 
   it('renders the W/L summary line under Win Rate', () => {
     mockUseBackendAnalytics.mockReturnValue({ performance: mockPerformance, isLoadingPerformance: false });
     renderPanel();
     expect(screen.getByText('13W / 8L')).toBeTruthy();
+  });
+
+  it('shows the profit factor without losses as infinite', () => {
+    mockUseBackendAnalytics.mockReturnValue({
+      performance: { ...mockPerformance, losingTrades: 0, profitFactor: null },
+      isLoadingPerformance: false,
+    });
+    renderPanel();
+    expect(screen.getByText('∞')).toBeTruthy();
   });
 
   it('clicking a different period button calls setPerformancePeriod', () => {

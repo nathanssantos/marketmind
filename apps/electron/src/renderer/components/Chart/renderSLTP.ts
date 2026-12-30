@@ -10,9 +10,9 @@ import {
   drawInfoTagFlash,
   drawProfitLossArea,
   findKlineIndexByTime,
-  isSLInProfitZone,
   setStandardFont,
 } from './orderLineDrawing';
+import { formatSignedPercent, netPercentAtPrice } from './netResultAtPrice';
 import type { GroupedPosition } from './orderLineTypes';
 import { recordTag, type RenderContext } from './renderContext';
 
@@ -24,11 +24,11 @@ const renderConsolidatedSLTP = (
   _isPendingPosition: boolean
 ): void => {
   const { ctx, manager, chartWidth } = rc;
-  const isLongPosition = position.netQuantity > 0;
   const y = manager.priceToY(consolidatedPrice);
+  const resultPercent = netPercentAtPrice(position.orders, consolidatedPrice);
 
   if (type === 'stopLoss') {
-    const slIsProfit = isSLInProfitZone(isLongPosition, position.avgPrice, consolidatedPrice);
+    const slIsProfit = resultPercent >= 0;
     const slLineColor = slIsProfit ? ORDER_LINE_COLORS.SL_PROFIT_LINE : ORDER_LINE_COLORS.SL_LOSS_LINE;
     const slTagColor = slIsProfit ? ORDER_LINE_COLORS.SL_PROFIT_FILL : ORDER_LINE_COLORS.SL_LOSS_FILL;
     const firstOrderId = position.orderIds[0] ?? '';
@@ -38,12 +38,7 @@ const renderConsolidatedSLTP = (
     setStandardFont(ctx);
 
     const priceText = formatChartPrice(consolidatedPrice);
-    const slResultPercent = (isLongPosition
-      ? ((consolidatedPrice - position.avgPrice) / position.avgPrice) * 100
-      : ((position.avgPrice - consolidatedPrice) / position.avgPrice) * 100) * position.leverage;
-    const slSign = slResultPercent >= 0 ? '+' : '';
-    const pendingLabel = '';
-    const infoText = `SL (${slSign}${slResultPercent.toFixed(2)}%)${pendingLabel}`;
+    const infoText = `SL (${formatSignedPercent(resultPercent)})`;
 
     const slFlash = position.orderIds.reduce((max: number, id: string) => Math.max(max, rc.getFlashAlpha(`${id}-sl`)), 0);
     rc.priceTags.push({ priceText, y, fillColor: slTagColor, flashAlpha: slFlash });
@@ -106,11 +101,7 @@ const renderConsolidatedSLTP = (
     setStandardFont(ctx);
 
     const priceText = formatChartPrice(consolidatedPrice);
-    const tpProfitPercent = (isLongPosition
-      ? ((consolidatedPrice - position.avgPrice) / position.avgPrice) * 100
-      : ((position.avgPrice - consolidatedPrice) / position.avgPrice) * 100) * position.leverage;
-    const pendingLabel = '';
-    const infoText = `TP (${tpProfitPercent >= 0 ? '+' : ''}${tpProfitPercent.toFixed(2)}%)${pendingLabel}`;
+    const infoText = `TP (${formatSignedPercent(resultPercent)})`;
 
     const tpFlash = position.orderIds.reduce((max: number, id: string) => Math.max(max, rc.getFlashAlpha(`${id}-tp`)), 0);
     rc.priceTags.push({ priceText, y, fillColor: tpFillColor, flashAlpha: tpFlash });
@@ -198,7 +189,7 @@ export const renderPositionSLTP = (
 
       if (consolidatedStopLoss) {
         const stopY = manager.priceToY(consolidatedStopLoss);
-        const slIsProfit = isSLInProfitZone(isLongPosition, position.avgPrice, consolidatedStopLoss);
+        const slIsProfit = netPercentAtPrice(position.orders, consolidatedStopLoss) >= 0;
         drawProfitLossArea(ctx, entryY, stopY, chartWidth, slIsProfit, entryX);
       }
       if (consolidatedTakeProfit) {

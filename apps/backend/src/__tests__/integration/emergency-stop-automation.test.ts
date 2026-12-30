@@ -1,7 +1,7 @@
 import type { TradingSetup } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoTradingConfig, tradeExecutions, type Wallet } from '../../db/schema';
+import { autoTradingConfig, tradeExecutions, wallets, type Wallet } from '../../db/schema';
 import { autoTradingService } from '../../services/auto-trading';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
@@ -17,11 +17,12 @@ import { createFakeFuturesBook } from '../helpers/fake-futures-book';
 import { lockTable, waitForQuietDatabase } from '../helpers/table-lock';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestAutoTradingConfig, createTestWallet } from '../helpers/test-fixtures';
+import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const SYMBOL = 'BTCUSDT';
 const OTHER_SYMBOL = 'ETHUSDT';
 const WAIT_LIMIT_MS = 10_000;
+const FUTURES_TAKER_FEE_RATE = 0.0005;
 
 const book = vi.hoisted(() => ({ client: {} as Record<string, unknown> }));
 
@@ -102,6 +103,28 @@ describe('auto-trading during an emergency stop', () => {
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it.each([
+    { price: 51_000, exitPrice: 51_000, creditedByTheClose: 0.1 * 1_000 - (50_000 + 51_000) * 0.1 * FUTURES_TAKER_FEE_RATE },
+    { price: null, exitPrice: null, creditedByTheClose: 0 },
+  ])('closes a paper trade closed in part before, with the current price at $price', async ({ price, exitPrice, creditedByTheClose }) => {
+    const { user, session } = await createAuthenticatedUser();
+    const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', initialBalance: '10000' });
+    await createTestAutoTradingConfig({ userId: user.id, walletId: wallet.id, isEnabled: true });
+    const { id } = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, entryPrice: '50000', quantity: '0.1' });
+    await getTestDatabase().update(tradeExecutions).set({ partialClosePnl: '30' }).where(eq(tradeExecutions.id, id));
+    if (price === null) vi.mocked(positionMonitorService.getCurrentPrice).mockRejectedValue(new Error('no price'));
+    else vi.mocked(positionMonitorService.getCurrentPrice).mockResolvedValue(price);
+
+    await createAuthenticatedCaller(user, session).autoTrading.emergencyStop({ walletId: wallet.id });
+
+    const [closed] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, id));
+    const [after] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, wallet.id));
+    expect(closed).toMatchObject({ status: 'closed', exitReason: 'EMERGENCY_STOP' });
+    expect(closed!.exitPrice === null ? null : parseFloat(closed!.exitPrice)).toBe(exitPrice);
+    expect(parseFloat(closed!.pnl!)).toBeCloseTo(30 + creditedByTheClose, 6);
+    expect(parseFloat(after!.currentBalance!)).toBeCloseTo(10_000 + creditedByTheClose, 6);
   });
 
   it('sends no entry for a signal that was being prepared', async () => {

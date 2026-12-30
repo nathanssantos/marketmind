@@ -1,7 +1,6 @@
-import { and, count, desc, eq, ilike, notInArray } from 'drizzle-orm';
+import { and, desc, eq, ilike, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, tradeExecutions } from '../../db/schema';
-import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
+import { orders } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
@@ -42,23 +41,6 @@ export const orderQueriesRouter = router({
         .offset(input.offset);
 
       return userOrders;
-    }),
-
-  getOrdersStats: protectedProcedure
-    .input(z.object({ walletId: z.string() }))
-    .query(async ({ input, ctx }) => {
-      const [ordersCount] = await ctx.db
-        .select({ count: count() })
-        .from(orders)
-        .where(and(eq(orders.userId, ctx.user.id), eq(orders.walletId, input.walletId)));
-      const [executionsCount] = await ctx.db
-        .select({ count: count() })
-        .from(tradeExecutions)
-        .where(and(eq(tradeExecutions.userId, ctx.user.id), eq(tradeExecutions.walletId, input.walletId), isNotAnEntryBeingSent));
-      return {
-        ordersCount: ordersCount?.count ?? 0,
-        executionsCount: executionsCount?.count ?? 0,
-      };
     }),
 
   getOrderById: protectedProcedure

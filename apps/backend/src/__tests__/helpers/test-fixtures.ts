@@ -35,6 +35,7 @@ export interface CreateWalletOptions {
   apiKey?: string;
   apiSecret?: string;
   agentTradingEnabled?: boolean;
+  createdAt?: Date;
 }
 
 export interface CreateTradingProfileOptions {
@@ -259,6 +260,7 @@ export const createTestWallet = async (options: CreateWalletOptions): Promise<Wa
     agentTradingEnabled = false,
     marketType = 'FUTURES',
     exchange = 'BINANCE',
+    createdAt,
   } = options;
 
   const walletId = generateEntityId();
@@ -279,6 +281,7 @@ export const createTestWallet = async (options: CreateWalletOptions): Promise<Wa
     agentTradingEnabled,
     marketType,
     exchange,
+    ...(createdAt ? { createdAt } : {}),
   }).returning();
 
   if (!wallet) throw new Error('Failed to create test wallet');

@@ -1479,7 +1479,7 @@
       "currentPrice": "Prix Actuel",
       "stopLoss": "Stop Loss",
       "takeProfit": "Take Profit",
-      "pnl": "P&L",
+      "pnl": "P&L Net",
       "fees": "Frais Payés",
       "close": "Fermer l'Ordre",
       "cancel": "Annuler l'Ordre",
@@ -1492,7 +1492,8 @@
       "grossPnl": "P&L Brut",
       "entryFee": "Frais d'Entrée",
       "exitFee": "Frais de Sortie",
-      "funding": "Funding"
+      "funding": "Funding",
+      "exitPrice": "Prix de Sortie"
     },
     "notifications": {
       "orderFilled": {
@@ -2379,7 +2380,8 @@
     "durationHours": "{{hours}}h",
     "durationMinutes": "{{minutes}}m",
     "tradeCount": "{{count}} trade",
-    "tradeCount_other": "{{count}} trades"
+    "tradeCount_other": "{{count}} trades",
+    "moreRows": "+{{count}} autres"
   },
   "backtest": {
     "title": "Backtest",

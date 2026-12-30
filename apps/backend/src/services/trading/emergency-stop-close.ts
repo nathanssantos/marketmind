@@ -144,7 +144,7 @@ const bookClosedTrades = async ({ account: { wallet }, position, tradesBeforeThe
     signal.throwIfAborted();
     const stored = storedEntries[index]!;
     const { entryPrice, quantity } = bookedEntries[index] ?? stored;
-    const { netPnl, pnlPercent, totalFees } = calculatePnl({ entryPrice, exitPrice, quantity, side, marketType: 'FUTURES', leverage: trade.leverage ?? 1 });
+    const { netPnl, pnlPercent, totalFees } = calculatePnl({ entryPrice, exitPrice, quantity, side, marketType: 'FUTURES', leverage: trade.leverage ?? 1, accumulatedFunding: parseFloat(trade.accumulatedFunding ?? '0') });
     await closeExecutionAndBroadcast(trade, {
       exitPrice,
       exitOrderId: lastFill.order.orderId,

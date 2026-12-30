@@ -8,7 +8,18 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuBot, LuX } from 'react-icons/lu';
-import { getStatusColor, getStatusTranslationKey, isOpenTrade, restsOnTheExchange } from './orderHelpers';
+import {
+  filledAtOf,
+  formatDate,
+  formatPrice,
+  formatQuantity,
+  formatResult,
+  formatSignedAmount,
+  getStatusColor,
+  getStatusTranslationKey,
+  isOpenTrade,
+  restsOnTheExchange,
+} from './orderHelpers';
 import { StrategyInfoPopover } from './StrategyInfoPopover';
 
 export interface OrderCardProps {
@@ -25,6 +36,8 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
   const { t } = useTranslation();
   const canCancel = restsOnTheExchange(order);
   const canClose = isOpenTrade(order);
+  const filledAt = filledAtOf(order);
+  const funding = parseFloat(order.accumulatedFunding ?? '0');
   const hasActions = canClose || canCancel;
 
   return (
@@ -141,24 +154,14 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
         <Flex justify="space-between">
           <Text color="fg.muted">{t('trading.orders.createdAt')}</Text>
           <Text fontWeight="medium">
-            {order.createdAt && new Date(order.createdAt).toLocaleString(undefined, {
-              month: 'short',
-              day: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {formatDate(order.createdAt)}
           </Text>
         </Flex>
-        {order.updateTime && (
+        {filledAt && (
           <Flex justify="space-between">
             <Text color="fg.muted">{t('trading.orders.filledAt')}</Text>
             <Text>
-              {new Date(order.updateTime).toLocaleString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {formatDate(filledAt)}
             </Text>
           </Flex>
         )}
@@ -166,18 +169,13 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
           <Flex justify="space-between">
             <Text color="fg.muted">{t('trading.orders.closedAt')}</Text>
             <Text>
-              {new Date(order.closedAt).toLocaleString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
+              {formatDate(order.closedAt)}
             </Text>
           </Flex>
         )}
         <Flex justify="space-between">
           <Text color="fg.muted">{t('trading.orders.quantity')}</Text>
-          <Text fontWeight="medium">{getOrderQuantity(order).toFixed(8)}</Text>
+          <Text fontWeight="medium">{formatQuantity(getOrderQuantity(order))}</Text>
         </Flex>
         <Flex justify="space-between">
           <Text color="fg.muted">{t('trading.orders.entryPrice')}</Text>
@@ -186,6 +184,15 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
             <BrlValue usdtValue={getOrderPrice(order)} />
           </Stack>
         </Flex>
+        {order.exitPrice !== undefined && (
+          <Flex justify="space-between">
+            <Text color="fg.muted">{t('trading.orders.exitPrice')}</Text>
+            <Stack gap={0} align="flex-end">
+              <Text>{formatPrice(order.exitPrice, currency)}</Text>
+              <BrlValue usdtValue={order.exitPrice} />
+            </Stack>
+          </Flex>
+        )}
         {order.currentPrice && (
           <Flex justify="space-between">
             <Text color="fg.muted">{t('trading.orders.currentPrice')}</Text>
@@ -225,13 +232,18 @@ export const OrderCard = memo(({ order, currency, onCancel, onClose, onNavigateT
             <Text color="fg.muted">{currency} {parseFloat(order.exitFee).toFixed(4)}</Text>
           </Flex>
         )}
+        {funding !== 0 && (
+          <Flex justify="space-between">
+            <Text color="fg.muted">{t('trading.orders.funding')}</Text>
+            <Text color="fg.muted">{currency} {formatSignedAmount(funding)}</Text>
+          </Flex>
+        )}
         {order.pnl !== undefined && (
           <Flex justify="space-between">
             <Text color="fg.muted">{t('trading.orders.pnl')}</Text>
             <Stack gap={0} align="flex-end">
               <Text fontWeight="medium" color={parseFloat(order.pnl) >= 0 ? 'trading.profit' : 'trading.loss'}>
-                {parseFloat(order.pnl) >= 0 ? '+' : ''}{parseFloat(order.pnl).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                {order.pnlPercent !== undefined && ` (${parseFloat(order.pnl) >= 0 ? '+' : '-'}${Math.abs(parseFloat(order.pnlPercent)).toFixed(2)}%)`}
+                {formatResult(order)}
               </Text>
               <BrlValue usdtValue={parseFloat(order.pnl)} />
             </Stack>

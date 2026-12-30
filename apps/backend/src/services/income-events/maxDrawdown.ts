@@ -40,7 +40,7 @@ export const computeDrawdown = (
   let maxDrawdown = 0;
   let started = measureFrom === undefined;
 
-  for (const point of points) {
+  for (const [index, point] of points.entries()) {
     if (!started && point.time >= measureFrom!) {
       peak = runningBalance;
       started = true;
@@ -48,10 +48,10 @@ export const computeDrawdown = (
 
     runningBalance += point.delta;
 
-    if (point.incomeType === 'TRANSFER') {
-      peak += point.delta;
-      continue;
-    }
+    if (point.incomeType === 'TRANSFER') peak += point.delta;
+
+    const moreAtTheSameInstant = points[index + 1]?.time === point.time;
+    if (moreAtTheSameInstant) continue;
 
     if (runningBalance > peak) {
       peak = runningBalance;

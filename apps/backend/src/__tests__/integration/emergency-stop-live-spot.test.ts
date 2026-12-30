@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
+import { positionMonitorService } from '../../services/position-monitor';
 import { claimAutomaticEntry, forgetAutomaticEntries } from '../../services/trading/automatic-entry-claims';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -77,9 +78,11 @@ describe('emergency stop of a spot wallet', () => {
   });
 
   it('paper: closes the trade', async () => {
+    const readPrice = vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(51_000);
     const { result, row } = await stopWithOpenTrade({ walletType: 'paper' });
+    readPrice.mockRestore();
 
-    expect(row).toMatchObject({ status: 'closed', exitReason: 'EMERGENCY_STOP' });
+    expect(row).toMatchObject({ status: 'closed', exitReason: 'EMERGENCY_STOP', exitPrice: '51000.00000000' });
     expect(result).toMatchObject({ success: true, errors: [] });
   });
 });

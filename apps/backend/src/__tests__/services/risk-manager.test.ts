@@ -695,7 +695,7 @@ describe('RiskManagerService', () => {
 
       await db.insert(tradeExecutions).values({
         id: 'loss', userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', side: 'LONG', entryPrice: '50000', quantity: '0.1',
-        status: 'closed', pnl: '-2000', openedAt: new Date(), closedAt: new Date(),
+        status: 'closed', exitPrice: '30000', pnl: '-2000', openedAt: new Date(), closedAt: new Date(),
       });
 
       const result = await riskManagerService.checkDrawdown(wallet, 15);
@@ -723,7 +723,7 @@ describe('RiskManagerService', () => {
 
       await db.insert(tradeExecutions).values({
         id: 'loss', userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', side: 'LONG', entryPrice: '50000', quantity: '0.1',
-        status: 'closed', pnl: '-2000', openedAt: new Date(), closedAt: new Date(),
+        status: 'closed', exitPrice: '30000', pnl: '-2000', openedAt: new Date(), closedAt: new Date(),
       });
 
       const result = await riskManagerService.validateDrawdownForNewPosition(wallet, 15);

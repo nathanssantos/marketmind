@@ -16,6 +16,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The conditions panel is gone** — it showed the long and short score of the default profile. The exposure panel takes its space, also in the layouts you saved. A ticket at the old default height grows by two rows, so it fits without scrolling. The conditions of a profile and the score filter work as before.
 
+### Fixed
+
+- **Funding and results go to the trade that held the position** — an entry order that was cancelled could receive them, because it has no closing date. The trade then closed without its funding, and the daily results counted it twice. The app moves what was stored on the wrong order at the next sync.
+- **Funding that arrives after a close enters the result of the trade** — before, only the weekly check added it.
+- **The stop and target labels on the chart show the net result** — the percent takes off the fees and the funding already paid, so it matches the result after the close.
+- **Today's P&L, the calendar and the Analytics cards count each result once** — they read the exchange statement, and add a closed trade only while its result is not there yet. The equity curve and the drawdown use the same numbers.
+- **The drawdown reads a close, its fee and its funding as one step** — before, the order of these entries could change the number.
+- **Analytics percentages use the balance at the start of the period** — in the calendar, for a week and for a month. The days of a period are calendar days. With no loss, the profit factor shows ∞.
+- **A paper trade closed in parts credits the balance once** — the last close added the earlier parts again. The paper Emergency Stop now closes at the current price, with its result.
+- **Closing a trade by hand takes off its funding and its real entry fee** — on the screen and in the stored result.
+- **The orders list shows the stored result** — gross, fees, funding and net come from the trade itself, for buys and sells. The cards show the exit price and the funding, an order that did not fill has no fill date, and the total counts each order once.
+- **The open position result takes off the funding already paid** — in the panel, and in what the stop and the target would give.
+
 ## [1.31.0] - 2026-12-30
 
 Live spot release. A Binance spot wallet trades from the app again, with its stop and target resting on the exchange. **This was tested on a simulated account, not on the real exchange: start with a small order.**

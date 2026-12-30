@@ -190,6 +190,6 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     dragType,
     previewPrice: previewPriceRef.current,
     getPreviewPrice: () => previewPriceRef.current,
-    getPositionEntryPrice: () => (draggedOrder ? positionEntryPriceOf(draggedOrder) : null),
+    getPositionEntries: () => (draggedOrder ? entriesOfPosition(draggedOrder) : []),
   };
 };

@@ -3,6 +3,7 @@ import { Callout, EmptyState, IconButton, TooltipWrapper } from '@renderer/compo
 import { BrlValue } from '@renderer/components/BrlValue';
 import { useBackendWallet } from '@renderer/hooks/useBackendWallet';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
+import { formatWalletCurrency } from '@renderer/utils/currencyFormatter';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuRefreshCw } from 'react-icons/lu';
@@ -27,6 +28,7 @@ const PortfolioComponent = ({ headerContent }: PortfolioProps) => {
     totalExposure,
     totalMargin,
     totalFees,
+    totalFunding,
     hasLeverage,
   } = usePortfolioData();
 
@@ -59,7 +61,7 @@ const PortfolioComponent = ({ headerContent }: PortfolioProps) => {
   const todayPnlSign = (todayPnl?.pnl ?? 0) >= 0 ? '+' : '';
   const todayPnlColor = !todayPnl ? 'fg.muted' : (todayPnl.pnl >= 0 ? 'trading.profit' : 'trading.loss');
 
-  const { totalPnL, totalPnLPercent } = stats;
+  const { totalPnL } = stats;
 
   return (
     <Stack gap={1} px={1} flex={1} minH={0}>
@@ -74,7 +76,7 @@ const PortfolioComponent = ({ headerContent }: PortfolioProps) => {
           <Flex justify="space-between" align="center" fontSize="xs" flexShrink={0}>
             <Stack gap={0}>
               <Text color="fg.muted" fontWeight="medium">{t('trading.portfolio.dailyPnl')}</Text>
-              <Text color="fg.muted" fontSize="2xs">{todayPnl?.tradesCount ?? 0} {t('trading.portfolio.trades')}</Text>
+              <Text color="fg.muted" fontSize="2xs">{t('analytics.tradeCount', { count: todayPnl?.tradesCount ?? 0 })}</Text>
             </Stack>
             <Flex align="center" gap={2}>
               {canSync && (
@@ -94,7 +96,7 @@ const PortfolioComponent = ({ headerContent }: PortfolioProps) => {
                 <Text fontWeight="medium" color={todayPnlColor}>
                   {todayPnl
                     ? `${todayPnlSign}${todayPnl.pnl.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${todayPnlSign}${todayPnlPercent.toFixed(2)}%)`
-                    : '$0.00'}
+                    : formatWalletCurrency(0, activeWallet.currency)}
                 </Text>
                 <BrlValue usdtValue={todayPnl?.pnl ?? 0} />
               </Stack>
@@ -109,10 +111,10 @@ const PortfolioComponent = ({ headerContent }: PortfolioProps) => {
               <PortfolioSummary
                 positionsCount={positions.length}
                 totalPnL={totalPnL}
-                totalPnLPercent={totalPnLPercent}
                 totalExposure={totalExposure}
                 totalMargin={totalMargin}
                 totalFees={totalFees}
+                totalFunding={totalFunding}
                 hasLeverage={hasLeverage}
                 walletBalance={activeWallet.walletBalance}
                 currency={activeWallet.currency}

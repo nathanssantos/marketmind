@@ -1,28 +1,15 @@
 import { and, eq, gte, isNotNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
-import { incomeEvents, tradeExecutions } from '../../db/schema';
+import { tradeExecutions } from '../../db/schema';
 import {
   getDailyIncomeSum,
-  getEquityCurvePoints,
-  EQUITY_CURVE_TYPES,
+  listUnrecordedResults,
+  readEquitySteps,
+  totalOf,
 } from '../../services/income-events';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure } from '../../trpc';
-import { startOfDayAgoInTz } from '../../utils/tz-bucket';
-
-// Mirrors trades.ts — keep the period semantics in sync across procedures.
-const setupPeriodStart = (period: 'day' | 'week' | 'month', tz: string, now = new Date()): Date => {
-  switch (period) {
-    case 'day':
-      return startOfDayAgoInTz(0, tz, now);
-    case 'week':
-      return startOfDayAgoInTz(6, tz, now);
-    case 'month':
-      return startOfDayAgoInTz(29, tz, now);
-  }
-};
-
-const DAY_MS = 24 * 60 * 60 * 1000;
+import { dayKeyInTz, startOfPeriodInTz } from '../../utils/tz-bucket';
 
 // Equity-curve incidence types: realized PnL, fees (commission), funding,
 // and capital movements (deposit/withdraw). Renderer plots each as a
@@ -47,7 +34,7 @@ export const statsProcedures = {
       ];
 
       if (input.period !== 'all') {
-        whereConditions.push(gte(tradeExecutions.closedAt, setupPeriodStart(input.period, input.tz)));
+        whereConditions.push(gte(tradeExecutions.closedAt, startOfPeriodInTz(input.period, input.tz)));
       }
 
       const trades = await ctx.db
@@ -57,7 +44,7 @@ export const statsProcedures = {
 
       const statsBySetup = trades.reduce(
         (acc, trade) => {
-          const setupType = trade.setupType ?? 'Unknown';
+          const setupType = trade.setupType ?? '';
 
           acc[setupType] ??= {
             setupType,
@@ -174,41 +161,23 @@ export const statsProcedures = {
           ),
         );
 
-      // Set of executionIds whose REALIZED_PNL has already been
-      // ingested from Binance's income ledger this month. Used below
-      // to know which closed trades are still "unsynced" so we can
-      // add their `pnl` on top of `incomeSum` instead of choosing one
-      // or the other — see the daily PnL source comment further down.
-      const monthIncomeLinks = await ctx.db
-        .select({ executionId: incomeEvents.executionId })
-        .from(incomeEvents)
-        .where(
-          and(
-            eq(incomeEvents.walletId, input.walletId),
-            eq(incomeEvents.userId, ctx.user.id),
-            eq(incomeEvents.incomeType, 'REALIZED_PNL'),
-            isNotNull(incomeEvents.executionId),
-            gte(incomeEvents.incomeTime, monthStart),
-            lt(incomeEvents.incomeTime, monthEnd),
-          ),
-        );
-      const syncedExecutionIds = new Set(
-        monthIncomeLinks
-          .map((row) => row.executionId)
-          .filter((id): id is string => !!id),
-      );
+      const unrecordedByDay = new Map<string, number>();
+      for (const result of await listUnrecordedResults(wallet)) {
+        if (result.closedAt < monthStart) runningBalance += totalOf(result);
+        if (result.closedAt < monthStart || result.closedAt >= monthEnd) continue;
+        const day = dayKeyInTz(result.closedAt, input.tz);
+        unrecordedByDay.set(day, (unrecordedByDay.get(day) ?? 0) + totalOf(result));
+      }
 
-      const tradeStatsByDay = new Map<string, { wins: number; losses: number; closedPositions: number; grossProfit: number; grossLoss: number; unsyncedPnl: number }>();
-      const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: input.tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+      const tradeStatsByDay = new Map<string, { wins: number; losses: number; closedPositions: number; grossProfit: number; grossLoss: number }>();
       for (const t of monthClosedTrades) {
         if (!t.closedAt) continue;
-        const dateKey = fmt.format(t.closedAt);
-        const stats = tradeStatsByDay.get(dateKey) ?? { wins: 0, losses: 0, closedPositions: 0, grossProfit: 0, grossLoss: 0, unsyncedPnl: 0 };
+        const dateKey = dayKeyInTz(t.closedAt, input.tz);
+        const stats = tradeStatsByDay.get(dateKey) ?? { wins: 0, losses: 0, closedPositions: 0, grossProfit: 0, grossLoss: 0 };
         stats.closedPositions++;
         const pnl = parseFloat(t.pnl ?? '0');
         if (pnl > 0) { stats.wins++; stats.grossProfit += pnl; }
         else if (pnl < 0) { stats.losses++; stats.grossLoss += Math.abs(pnl); }
-        if (!syncedExecutionIds.has(t.id)) stats.unsyncedPnl += pnl;
         tradeStatsByDay.set(dateKey, stats);
       }
 
@@ -219,6 +188,7 @@ export const statsProcedures = {
         date: string;
         pnl: number;
         pnlPercent: number;
+        balanceAtStart: number;
         tradesCount: number;
         wins: number;
         losses: number;
@@ -229,31 +199,9 @@ export const statsProcedures = {
       let balanceAtStart = runningBalance;
       for (const date of sortedDays) {
         const incomeSum = monthDailySum.get(date) ?? 0;
-        const stats = tradeStatsByDay.get(date) ?? { wins: 0, losses: 0, closedPositions: 0, grossProfit: 0, grossLoss: 0, unsyncedPnl: 0 };
+        const stats = tradeStatsByDay.get(date) ?? { wins: 0, losses: 0, closedPositions: 0, grossProfit: 0, grossLoss: 0 };
 
-        // Daily PnL source resolution:
-        //   - `incomeSum` = REALIZED_PNL + COMMISSION + FUNDING_FEE from
-        //     Binance's income ledger. Authoritative — matches what
-        //     Binance shows in its "Today's Realized PnL" widget exactly,
-        //     INCLUDING funding deltas and fees that aren't captured in
-        //     the per-trade `pnl` field.
-        //   - `unsyncedPnl` = sum of `tradeExecutions.pnl` for trades
-        //     closed today whose REALIZED_PNL row hasn't been ingested
-        //     yet (no incomeEvents row links back via executionId).
-        //     The post-close `syncWalletIncome` IIFE in handle-exit-fill
-        //     runs in the background and can take seconds; in that
-        //     window the trade is closed locally but missing from
-        //     `incomeSum`. Adding the local pnl as a placeholder keeps
-        //     the widget responsive to every close, not just the first.
-        //     Once Binance reports the trade's REALIZED_PNL row, the
-        //     trade is linked, drops from `unsyncedPnl`, and `incomeSum`
-        //     takes over — the displayed value refines by at most a few
-        //     cents (commission/funding rounding) without flickering.
-        //   - Execs with NULL `exit_price` are filtered upstream — they
-        //     are position-sync orphans (`exit_reason='SYNC_INCOMPLETE'`)
-        //     whose pnl was historically miscomputed against exit_price=0
-        //     (incident 2026-05-08T17:09).
-        const dailyPnl = incomeSum + stats.unsyncedPnl;
+        const dailyPnl = incomeSum + (unrecordedByDay.get(date) ?? 0);
 
         results.push({
           date,
@@ -261,6 +209,7 @@ export const statsProcedures = {
           pnlPercent: balanceAtStart > 0
             ? parseFloat(((dailyPnl / balanceAtStart) * 100).toFixed(2))
             : 0,
+          balanceAtStart: parseFloat(balanceAtStart.toFixed(2)),
           tradesCount: stats.closedPositions,
           wins: stats.wins,
           losses: stats.losses,
@@ -287,17 +236,7 @@ export const statsProcedures = {
 
       const initialBalance = parseFloat(wallet.initialBalance ?? '0');
 
-      // Query all 4 incidence types in a single pass so we can build
-      // separate cumulative series for the chart (PnL / fees / funding /
-      // net transfers) without round-tripping the DB four times.
-      const points = await getEquityCurvePoints({
-        walletId: input.walletId,
-        userId: ctx.user.id,
-        from: wallet.createdAt,
-        to: new Date(Date.now() + DAY_MS),
-        tz: input.tz,
-        types: EQUITY_CURVE_TYPES,
-      });
+      const points = await readEquitySteps(wallet);
 
       // Seed at `initialBalance` (the seed deposit when the wallet was
       // created, before any post-creation transfers/trades). Each

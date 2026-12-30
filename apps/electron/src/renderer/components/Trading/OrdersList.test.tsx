@@ -8,14 +8,12 @@ const {
   useGlobalActionsOptionalMock,
   useToastMock,
   useUIStoreMock,
-  trpcMock,
 } = vi.hoisted(() => ({
   useBackendTradingMock: vi.fn(),
   useActiveWalletMock: vi.fn(),
   useGlobalActionsOptionalMock: vi.fn(),
   useToastMock: vi.fn(),
   useUIStoreMock: vi.fn(),
-  trpcMock: { trading: { getOrdersStats: { useQuery: vi.fn() } } },
 }));
 
 vi.mock('react-i18next', () => ({
@@ -45,7 +43,7 @@ vi.mock('@renderer/store/uiStore', () => ({
 }));
 
 vi.mock('@renderer/utils/trpc', () => ({
-  trpc: trpcMock,
+  trpc: {},
 }));
 
 vi.mock('@renderer/utils/canvas/perfMonitor', () => ({
@@ -100,7 +98,6 @@ describe('OrdersList', () => {
     useUIStoreMock.mockImplementation((selector?: (s: typeof baseUIState) => unknown) =>
       selector ? selector(baseUIState) : baseUIState,
     );
-    trpcMock.trading.getOrdersStats.useQuery.mockReturnValue({ data: { ordersCount: 0, executionsCount: 0 } });
   });
 
   it('renders the no-wallet warning when there is no active wallet', () => {

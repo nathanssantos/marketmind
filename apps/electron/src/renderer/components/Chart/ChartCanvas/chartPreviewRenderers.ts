@@ -2,12 +2,29 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS, ORDER_LINE_LAYOUT } from '@shared/constants';
 import { drawInfoTag } from '../orderLineDrawing';
-import { getOrderPrice, isOrderLong, isOrderPending } from '@shared/utils';
+import { isOrderLong, isOrderPending } from '@shared/utils';
 import type { Order } from '@marketmind/types';
 import type { MutableRefObject } from 'react';
+import { formatSignedPercent, netPercentAtPrice } from '../netResultAtPrice';
 import type { BackendExecution } from '../useOrderLinesRenderer';
+import { mapExecutionToOrder } from './chartOrderHelpers';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
+
+interface ExitPreview {
+  isStopLoss: boolean;
+  previewPrice: number;
+  entries: Order[];
+}
+
+const describeExitPreview = ({ isStopLoss, previewPrice, entries }: ExitPreview): { color: string; label: string } => {
+  const resultPercent = netPercentAtPrice(entries, previewPrice);
+  const stopColor = resultPercent >= 0 ? ORDER_LINE_COLORS.SL_PROFIT_LINE : ORDER_LINE_COLORS.SL_LOSS_LINE;
+  return {
+    color: isStopLoss ? stopColor : ORDER_LINE_COLORS.TP_LINE,
+    label: `${isStopLoss ? 'SL' : 'TP'} ${formatChartPrice(previewPrice)} (${formatSignedPercent(resultPercent)})`,
+  };
+};
 
 export const renderDragPreview = (
   manager: CanvasManager,
@@ -38,20 +55,7 @@ export const renderDragPreview = (
     label = `${isLong ? 'L' : 'S'} ${formatChartPrice(previewPrice)}`;
   } else {
     const isStopLoss = dragType === 'stopLoss';
-    const entryPrice = orderDragHandler.getPositionEntryPrice() ?? getOrderPrice(draggedOrder);
-    const isLong = isOrderLong(draggedOrder);
-    const dragExecLeverage = (draggedOrder as Order & { leverage?: number }).leverage ?? 1;
-    const pctChange = (isLong
-      ? (previewPrice - entryPrice) / entryPrice
-      : (entryPrice - previewPrice) / entryPrice) * 100 * dragExecLeverage;
-    if (isStopLoss) {
-      const slInProfit = isLong ? previewPrice > entryPrice : previewPrice < entryPrice;
-      color = slInProfit ? ORDER_LINE_COLORS.SL_PROFIT_LINE : ORDER_LINE_COLORS.SL_LOSS_LINE;
-    } else {
-      color = ORDER_LINE_COLORS.TP_LINE;
-    }
-    const pctSign = pctChange >= 0 ? '+' : '';
-    label = `${isStopLoss ? 'SL' : 'TP'} ${formatChartPrice(previewPrice)} (${pctSign}${pctChange.toFixed(2)}%)`;
+    ({ color, label } = describeExitPreview({ isStopLoss, previewPrice, entries: orderDragHandler.getPositionEntries() }));
   }
 
   ctx.save();
@@ -91,25 +95,7 @@ export const renderSlTpPreview = (
   const isStopLoss = slTpPlacement.type === 'stopLoss';
 
   const targetExec = allExecutions.find(e => e.id === slTpPlacement.executionId);
-  const entryPrice = targetExec ? parseFloat(targetExec.entryPrice) : 0;
-  const isLong = targetExec?.side === 'LONG';
-  const execLeverage = targetExec?.leverage ?? 1;
-  const pctChange = entryPrice > 0
-    ? (isLong
-        ? (previewPrice - entryPrice) / entryPrice
-        : (entryPrice - previewPrice) / entryPrice) * 100 * execLeverage
-    : 0;
-
-  let color: string;
-  if (isStopLoss) {
-    const slInProfit = entryPrice > 0 && (isLong ? previewPrice > entryPrice : previewPrice < entryPrice);
-    color = slInProfit ? ORDER_LINE_COLORS.SL_PROFIT_LINE : ORDER_LINE_COLORS.SL_LOSS_LINE;
-  } else {
-    color = ORDER_LINE_COLORS.TP_LINE;
-  }
-
-  const pctSign = pctChange >= 0 ? '+' : '';
-  const label = `${isStopLoss ? 'SL' : 'TP'} ${formatChartPrice(previewPrice)} (${pctSign}${pctChange.toFixed(2)}%)`;
+  const { color, label } = describeExitPreview({ isStopLoss, previewPrice, entries: targetExec ? [mapExecutionToOrder(targetExec, '')] : [] });
 
   ctx.save();
   ctx.strokeStyle = color;

@@ -24,6 +24,7 @@ export interface PortfolioPosition {
   /** Real entry-side fees already paid (summed across executions in the group). */
   entryFee: number;
   notionalWithUnknownEntryFee?: number;
+  accumulatedFunding?: number;
 }
 
 export interface PortfolioProps {

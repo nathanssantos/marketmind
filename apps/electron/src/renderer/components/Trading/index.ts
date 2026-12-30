@@ -7,7 +7,6 @@ export { CreateWalletDialog } from './CreateWalletDialog';
 
 export { RiskDisplay } from './RiskDisplay';
 export { PerformancePanel } from './PerformancePanel';
-export { SetupStatsTable } from './SetupStatsTable';
 
 export { StartWatchersDialog } from './StartWatchersDialog';
 

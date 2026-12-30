@@ -2,7 +2,7 @@ import { DialogShell, EmptyState, IconButton, Input, LoadingSpinner, Select } fr
 import { Box, Flex, Group, Stack, Text } from '@chakra-ui/react';
 import { Field as ChakraField } from '@chakra-ui/react/field';
 import { MM } from '@marketmind/tokens';
-import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
+import type { WalletCurrency } from '@marketmind/types';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
@@ -16,7 +16,7 @@ import { LuChevronLeft, LuChevronRight } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
 import { CloseTradeDialog } from './CloseTradeDialog';
 import { OrderCard } from './OrderCard';
-import { joinEntriesWithTheirOrders, orderStateOfTrade } from './orderHelpers';
+import { listOrders } from './orderHelpers';
 import { OrdersTableContent } from './OrdersTableContent';
 import { useOrderRowActions } from './useOrderRowActions';
 
@@ -51,75 +51,16 @@ const OrdersDialogComponent = () => {
     { enabled: !!activeWalletId && isOrdersDialogOpen }
   );
 
-  const { data: statsData } = trpc.trading.getOrdersStats.useQuery(
-    { walletId: activeWalletId ?? '' },
-    { enabled: !!activeWalletId && isOrdersDialogOpen }
-  );
-
   const activeWallet = useMemo(() => {
     const w = backendWallets.find((w) => w.id === activeWalletId);
     if (!w) return null;
     return { id: w.id, currency: (w.currency ?? 'USDT') as WalletCurrency };
   }, [backendWallets, activeWalletId]);
 
-  const orders: Order[] = useMemo(() => {
-    const ordersFromApi = (ordersData ?? []).map((o): Order => ({
-      symbol: o.symbol,
-      orderId: o.orderId,
-      orderListId: '0',
-      clientOrderId: '',
-      price: o.price ?? '0',
-      origQty: o.origQty ?? '0',
-      executedQty: o.executedQty ?? '0',
-      cummulativeQuoteQty: '0',
-      status: (o.status || 'NEW') as OrderStatus,
-      timeInForce: (o.timeInForce ?? 'GTC') as TimeInForce,
-      type: (o.type || 'LIMIT') as OrderType,
-      side: o.side,
-      time: typeof o.time === 'number' ? o.time : Date.now(),
-      updateTime: typeof o.updateTime === 'number' ? o.updateTime : Date.now(),
-      isWorking: o.status === 'NEW' || o.status === 'PARTIALLY_FILLED',
-      origQuoteOrderQty: '0',
-      id: o.orderId.toString(),
-      walletId: o.walletId,
-      orderDirection: o.side === 'BUY' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(o.price ?? '0'),
-      quantity: parseFloat(o.origQty ?? '0'),
-      createdAt: new Date(o.createdAt),
-      marketType: o.marketType ?? 'FUTURES',
-    }));
-
-    const ordersFromExecutions = (executionsData ?? []).map((e): Order => ({
-      symbol: e.symbol,
-      ...orderStateOfTrade(e),
-      orderListId: '0',
-      clientOrderId: e.id,
-      price: e.entryPrice,
-      origQty: e.quantity,
-      cummulativeQuoteQty: '0',
-      timeInForce: 'GTC',
-      side: e.side === 'LONG' ? 'BUY' : 'SELL',
-      time: new Date(e.openedAt).getTime(),
-      updateTime: new Date(e.openedAt).getTime(),
-      origQuoteOrderQty: '0',
-      id: e.id,
-      walletId: e.walletId,
-      orderDirection: e.side === 'LONG' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(e.entryPrice),
-      quantity: parseFloat(e.quantity),
-      createdAt: new Date(e.createdAt),
-      stopLoss: e.stopLoss ? parseFloat(e.stopLoss) : undefined,
-      takeProfit: e.takeProfit ? parseFloat(e.takeProfit) : undefined,
-      pnl: e.pnl ?? undefined,
-      pnlPercent: e.pnlPercent ?? undefined,
-      closedAt: e.closedAt ? new Date(e.closedAt) : undefined,
-      setupType: e.setupType ?? undefined,
-      marketType: e.marketType ?? 'FUTURES',
-      isAutoTrade: !!e.setupType,
-    }));
-
-    return joinEntriesWithTheirOrders(ordersFromApi, ordersFromExecutions).sort((a, b) => (b.updateTime || b.time) - (a.updateTime || a.time));
-  }, [ordersData, executionsData]);
+  const orders = useMemo(
+    () => listOrders(ordersData ?? [], executionsData ?? []).sort((a, b) => (b.updateTime || b.time) - (a.updateTime || a.time)),
+    [ordersData, executionsData],
+  );
 
   const filteredOrders = useMemo(() => {
     setPage(0);
@@ -141,7 +82,6 @@ const OrdersDialogComponent = () => {
 
   const activeOrders = useMemo(() => orders.filter((o) => isOrderActive(o)).length, [orders]);
   const pendingOrders = useMemo(() => orders.filter((o) => isOrderPending(o)).length, [orders]);
-  const totalCount = (statsData?.ordersCount ?? 0) + (statsData?.executionsCount ?? 0);
 
   const handleClose = useCallback(() => setOrdersDialogOpen(false), [setOrdersDialogOpen]);
 
@@ -171,7 +111,7 @@ const OrdersDialogComponent = () => {
               <Flex gap={4} fontSize={MM.font.body.size} flexWrap="wrap">
                 <Flex gap={MM.spacing.inline.gap}>
                   <Text color="fg.muted">{t('trading.orders.total')}</Text>
-                  <Text fontWeight="medium">{totalCount}</Text>
+                  <Text fontWeight="medium">{orders.length}</Text>
                 </Flex>
                 <Flex gap={MM.spacing.inline.gap}>
                   <Text color="fg.muted">{t('trading.orders.active')}</Text>

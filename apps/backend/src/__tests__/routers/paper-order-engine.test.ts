@@ -190,6 +190,20 @@ describe('Paper order engine', () => {
       expect(await balance()).toBeCloseTo(INITIAL_BALANCE + realized, 6);
     });
 
+    it('ends with a balance that moved by the result of the whole trade, closed in two parts', async () => {
+      const { place, executionsWithStatus, balance } = await setup();
+      await place({ side: 'BUY', quantity: '0.1' });
+
+      setMarketPrice(51_000);
+      await place({ side: 'SELL', quantity: '0.04' });
+      await place({ side: 'SELL', quantity: '0.06' });
+
+      const [closed] = await executionsWithStatus('closed');
+      const wholeResult = 0.1 * 1_000 - (50_000 + 51_000) * 0.1 * FUTURES_TAKER_FEE_RATE;
+      expect(parseFloat(closed!.pnl!)).toBeCloseTo(wholeResult, 6);
+      expect(await balance()).toBeCloseTo(INITIAL_BALANCE + wholeResult, 6);
+    });
+
     it('flips to the opposite side when the opposite order is larger than the position', async () => {
       const { place, executionsWithStatus } = await setup();
       await place({ side: 'BUY', quantity: '0.1' });

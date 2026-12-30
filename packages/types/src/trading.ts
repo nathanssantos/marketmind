@@ -91,6 +91,7 @@ export interface Order {
   expiresAt?: number;
   currentPrice?: number;
   exitPrice?: number;
+  accumulatedFunding?: string;
   entryPrice?: number;
   quantity?: number;
   orderDirection?: 'long' | 'short';
