@@ -74,25 +74,33 @@ import { TradeTicketActions } from './TradeTicket';
 
 const PANEL_PADDING_PX = 6;
 const TICKET_PANEL_WIDTH_PX = 432;
+const NARROW_TICKET_PANEL_WIDTH_PX = 300;
 
 const panelHeightPx = (rows: number): number => rows * DEFAULT_ROW_HEIGHT + (rows - 1) * GRID_MARGIN[1];
 
 describe('TradeTicket panel height', () => {
-  it('fits the whole ticket in the default panel, with its three actions on one line', () => {
-    const { container } = render(
-      <ChakraProvider value={system}>
-        <ColorModeProvider>
-          <div style={{ width: TICKET_PANEL_WIDTH_PX, height: panelHeightPx(TRADING_RAIL_ROWS.ticket), padding: PANEL_PADDING_PX, overflow: 'auto', boxSizing: 'border-box' }} data-testid="ticket-panel">
-            <TradeTicketActions symbol="BTCUSDT" marketType="FUTURES" />
-          </div>
-        </ColorModeProvider>
-      </ChakraProvider>,
-    );
+  const showTicket = (width: number): HTMLElement => render(
+    <ChakraProvider value={system}>
+      <ColorModeProvider>
+        <div style={{ width, height: panelHeightPx(TRADING_RAIL_ROWS.ticket), padding: PANEL_PADDING_PX, overflow: 'auto', boxSizing: 'border-box' }} data-testid="ticket-panel">
+          <TradeTicketActions symbol="BTCUSDT" marketType="FUTURES" />
+        </div>
+      </ColorModeProvider>
+    </ChakraProvider>,
+  ).container;
+
+  it('fits the whole ticket in the default panel', () => {
+    const container = showTicket(TICKET_PANEL_WIDTH_PX);
 
     const panel = container.querySelector('[data-testid="ticket-panel"]') as HTMLDivElement;
     const submit = container.querySelector('[data-testid="trade-ticket-submit"]') as HTMLButtonElement;
     expect(submit.getBoundingClientRect().bottom).toBeLessThanOrEqual(panel.getBoundingClientRect().bottom);
     expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
+  });
+
+  it.each([TICKET_PANEL_WIDTH_PX, NARROW_TICKET_PANEL_WIDTH_PX])('keeps its three actions on one line in a panel of %i px', (width) => {
+    const container = showTicket(width);
+
     const actions = [...container.querySelectorAll('[data-testid="trade-ticket-actions"] button')].map((action) => action.getBoundingClientRect());
     expect(actions).toHaveLength(3);
     expect(Math.max(...actions.map(({ top }) => top))).toBeLessThan(Math.min(...actions.map(({ bottom }) => bottom)));

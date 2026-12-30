@@ -87,7 +87,7 @@ const TicketAction = ({ icon, label, onClick, loading }: {
   onClick?: () => void;
   loading?: boolean;
 }) => (
-  <Button size="2xs" variant="ghost" color="fg.muted" fontWeight="normal" gap={1} px={1} fontSize="2xs" css={{ '& svg': { boxSize: 3 } }} onClick={onClick} loading={loading}>
+  <Button size="2xs" variant="ghost" color="fg.muted" fontWeight="normal" fontSize="2xs" css={{ paddingInline: '4px !important', '& svg': { boxSize: 3 } }} onClick={onClick} loading={loading}>
     {icon}
     {label}
   </Button>
