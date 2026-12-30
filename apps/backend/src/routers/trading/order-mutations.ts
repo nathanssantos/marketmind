@@ -4,12 +4,14 @@ import { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { ALGO_ORDER_DEFAULTS, DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
-import { orders, tradeExecutions } from '../../db/schema';
+import type { DatabaseType } from '../../db/client';
+import { orders, tradeExecutions, type NewTradeExecution } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient } from '../../exchange';
 import { createMarketClient } from '../../services/market-client-factory';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
+import { broadcastStoredExecution } from '../../services/stored-execution-broadcast';
 import { getWebSocketService } from '../../services/websocket';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
@@ -40,6 +42,11 @@ interface ProtectionOrderIds {
 
 const hasProtectionOrders = (execution: ProtectionOrderIds): boolean =>
   Boolean(execution.stopLossAlgoId ?? execution.stopLossOrderId ?? execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
+
+const storeNewEntry = async (db: DatabaseType, entry: NewTradeExecution): Promise<void> => {
+  const [stored] = await db.insert(tradeExecutions).values(entry).returning();
+  if (stored) broadcastStoredExecution(stored);
+};
 
 const answerOfTheCancel = (status: CancelAnswer): { status: CancelAnswer; reason?: string } =>
   status === 'NOT_CONFIRMED' ? { status, reason: cancelsNotConfirmed(1).message } : { status };
@@ -314,7 +321,7 @@ export const orderMutationsRouter = router({
             if (existingOpposite) {
               await ctx.db.update(orders).set({ reduceOnly: true }).where(and(eq(orders.walletId, orderInput.walletId), eq(orders.orderId, algoOrder.algoId)));
             } else {
-              await ctx.db.insert(tradeExecutions).values({
+              await storeNewEntry(ctx.db, {
                 id: generateEntityId(),
                 userId: ctx.user.id,
                 walletId: orderInput.walletId,
@@ -444,7 +451,7 @@ export const orderMutationsRouter = router({
             if (existingOpposite) {
               await ctx.db.update(orders).set({ reduceOnly: true }).where(and(eq(orders.walletId, orderInput.walletId), eq(orders.orderId, binanceOrder.orderId)));
             } else {
-              await ctx.db.insert(tradeExecutions).values({
+              await storeNewEntry(ctx.db, {
                 id: generateEntityId(),
                 userId: ctx.user.id,
                 walletId: orderInput.walletId,
@@ -547,7 +554,7 @@ export const orderMutationsRouter = router({
               ?? (!existingSameSide && fillPrice > 0 ? generateEntityId() : undefined);
 
             if (marketExecutionId && !existingSameSide) {
-              await ctx.db.insert(tradeExecutions).values({
+              await storeNewEntry(ctx.db, {
                 id: marketExecutionId,
                 userId: ctx.user.id,
                 walletId: orderInput.walletId,

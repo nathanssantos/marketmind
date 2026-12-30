@@ -39,6 +39,7 @@ vi.mock('../../services/websocket', () => {
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync';
 import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -50,6 +51,8 @@ const FIRST_PART = 0.004;
 const LIMIT_PRICE = 49_800;
 const TRIGGER_PRICE = 50_500;
 const NEW_TRIGGER_PRICE = 50_600;
+const NEW_LIMIT_PRICE = 49_700;
+const PLACEHOLDER_PRICE = 49_000;
 
 const LEGS = [
   { field: 'stopLoss', idColumn: 'stopLossAlgoId', orderType: 'STOP_MARKET', level: 49_000, newLevel: 48_500 },
@@ -318,6 +321,81 @@ describe('what the screen is told about a live futures trade', () => {
       expect(updatesOf(id).filter(({ row }) => row['status'] !== 'pending')).toEqual([]);
       expect(await storedStatusOfOrder(orderId)).toBe('CANCELED');
       expect(await storedStatusOfOrder(newOrderId!)).toBe('NEW');
+    });
+  });
+
+  describe('when an entry is created by hand', () => {
+    const create = (order: { type: 'LIMIT' | 'MARKET' | 'STOP_MARKET'; price?: string; stopPrice?: string }) =>
+      caller.trading.createOrder({
+        walletId: wallet.id, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', quantity: String(QUANTITY), referencePrice: fakeFuturesAccount.MARK_PRICE, ...order,
+      });
+
+    it.each([
+      { type: 'LIMIT', price: String(LIMIT_PRICE) },
+      { type: 'STOP_MARKET', stopPrice: String(TRIGGER_PRICE) },
+    ] as const)('is the stored row of a resting $type entry', async (order) => {
+      await create(order);
+
+      const [pending] = await rowsWith('pending');
+      await expectTheScreenToHoldTheStoredRow(pending!.id);
+    });
+
+    it('is the stored row of a market entry, with the fee read after it', async () => {
+      await create({ type: 'MARKET' });
+
+      const [open] = await rowsWith('open');
+      const row = await expectTheScreenToHoldTheStoredRow(open!.id);
+      expect(parseFloat(row.entryFee ?? '0')).toBe(QUANTITY * fakeFuturesAccount.COMMISSION_PER_UNIT);
+    });
+  });
+
+  describe('when a resting entry is moved', () => {
+    it('is the stored row with the new limit order', async () => {
+      const id = await restProtectedEntry();
+
+      const { newOrderId } = await caller.trading.updatePendingEntry({ id, newPrice: NEW_LIMIT_PRICE });
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'pending', entryOrderId: newOrderId });
+    });
+
+    it('is the stored row with the new conditional order', async () => {
+      const { id } = await restConditionalEntry();
+
+      const { newOrderId } = await caller.trading.updatePendingEntry({ id, newPrice: NEW_TRIGGER_PRICE });
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'pending', entryOrderId: newOrderId });
+    });
+  });
+
+  describe('when the exchange corrects what is stored', () => {
+    it('is the stored row after the size is read from the exchange', async () => {
+      const id = await holdPosition({ quantity: String(FIRST_PART) });
+
+      await stream.syncPositionFromExchange(wallet.id, SYMBOL, id, 'test');
+
+      expect(parseFloat((await expectTheScreenToHoldTheStoredRow(id)).quantity)).toBe(QUANTITY);
+    });
+
+    it('is the stored row after the fill report corrects the entry price', async () => {
+      await caller.trading.createOrder({
+        walletId: wallet.id, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', type: 'MARKET', quantity: String(QUANTITY), referencePrice: fakeFuturesAccount.MARK_PRICE,
+      });
+      const [open] = await rowsWith('open');
+      await getTestDatabase().update(tradeExecutions).set({ entryPrice: String(PLACEHOLDER_PRICE) }).where(eq(tradeExecutions.id, open!.id));
+      screen.positionUpdates.length = 0;
+
+      await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.reportOfTheLastOrder());
+
+      expect(parseFloat((await expectTheScreenToHoldTheStoredRow(open!.id)).entryPrice)).toBe(fakeFuturesAccount.MARK_PRICE);
+    });
+
+    it('is the stored row of an unknown position after it is adopted', async () => {
+      fakeFuturesAccount.hold(QUANTITY, fakeFuturesAccount.MARK_PRICE);
+
+      await positionSyncService.syncWallet(wallet);
+
+      const [adopted] = await rowsWith('open');
+      await expectTheScreenToHoldTheStoredRow(adopted!.id);
     });
   });
 });

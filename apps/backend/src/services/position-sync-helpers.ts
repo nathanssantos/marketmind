@@ -9,6 +9,7 @@ import { getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
 import { findAppOrderThatOpened, type AdoptedPosition } from './position-opening-order';
 import { legFailure } from './trading/entry-protection';
+import { broadcastStoredExecution } from './stored-execution-broadcast';
 import { emitEntryProtectionFailures } from './user-stream/entry-protection-alert';
 
 export interface SyncResult {
@@ -130,7 +131,7 @@ export const processIntentOrderForAdoptedPosition = async (position: PositionToP
     const stopLoss = await placeLeg({ leg: 'STOP_LOSS', level: openingOrder.stopLossIntent, price, position });
     const takeProfit = await placeLeg({ leg: 'TAKE_PROFIT', level: openingOrder.takeProfitIntent, price, position });
 
-    await db.update(tradeExecutions).set({
+    const [stored] = await db.update(tradeExecutions).set({
       stopLoss: stopLoss.levelToStore ?? undefined,
       takeProfit: takeProfit.levelToStore ?? undefined,
       stopLossAlgoId: stopLoss.placed?.algoId ?? null,
@@ -140,7 +141,8 @@ export const processIntentOrderForAdoptedPosition = async (position: PositionToP
       stopLossIsAlgo: stopLoss.placed?.isAlgo ?? false,
       takeProfitIsAlgo: takeProfit.placed?.isAlgo ?? false,
       updatedAt: new Date(),
-    }).where(eq(tradeExecutions.id, executionId));
+    }).where(eq(tradeExecutions.id, executionId)).returning();
+    if (stored) broadcastStoredExecution(stored);
 
     if (stopLoss.placed || takeProfit.placed) {
       await db.update(orders).set({

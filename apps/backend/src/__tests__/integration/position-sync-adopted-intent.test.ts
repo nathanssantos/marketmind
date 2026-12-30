@@ -15,6 +15,7 @@ const exchange = {
   getAlgoOrder: vi.fn(),
 };
 const emitRiskAlert = vi.fn();
+const emitPositionUpdate = vi.fn();
 const orderBook = createFakeFuturesExchange();
 
 vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
@@ -34,7 +35,7 @@ vi.mock('../../services/min-notional-filter', () => ({
 }));
 
 vi.mock('../../services/websocket', () => ({
-  getWebSocketService: () => ({ emitRiskAlert, emitPositionUpdate: vi.fn(), emitOrderUpdate: vi.fn(), emitWalletUpdate: vi.fn() }),
+  getWebSocketService: () => ({ emitRiskAlert, emitPositionUpdate: (...update: unknown[]) => emitPositionUpdate(...update), emitOrderUpdate: vi.fn(), emitWalletUpdate: vi.fn() }),
 }));
 
 import { MAX_OLDER_TRADE_PAGES, TRADES_PER_PAGE } from '../../services/position-opening-order';
@@ -184,6 +185,8 @@ describe('stop loss and take profit of a position that position sync adopts', ()
     await adopt(wallet);
 
     expect(triggersOnTheExchange()).toEqual({ stopLoss: [48000], takeProfit: [53000] });
+    const [stored] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
+    expect(emitPositionUpdate).toHaveBeenLastCalledWith(wallet.id, stored);
   });
 
   it('are not taken from an app order that was cancelled days ago', async () => {

@@ -24,6 +24,7 @@ import { type SyncResult, createEmptySyncResult, createFailedSyncResult, process
 import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
 import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
 import { settleSizeToConfirm } from './user-stream/size-to-confirm';
+import { broadcastStoredExecution } from './stored-execution-broadcast';
 import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
 import { outputPositionSyncResults } from './watcher-batch-logger';
@@ -654,7 +655,7 @@ export class PositionSyncService {
         const executionId = `exec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
         try {
-          await db.insert(tradeExecutions).values({
+          const [adopted] = await db.insert(tradeExecutions).values({
             id: executionId,
             userId: wallet.userId,
             walletId: wallet.id,
@@ -670,7 +671,8 @@ export class PositionSyncService {
             highestPriceSinceEntry: entryPrice.toString(),
             lowestPriceSinceEntry: entryPrice.toString(),
             exitSource: 'MANUAL',
-          });
+          }).returning();
+          if (adopted) broadcastStoredExecution(adopted);
 
           logger.info(
             { walletId: wallet.id, symbol, executionId, side, positionAmt, entryPrice, notionalValue: notionalValue.toFixed(2) },

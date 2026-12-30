@@ -287,7 +287,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
     });
     const setMock = vi.fn().mockReturnValue({
-      where: vi.fn().mockResolvedValue(undefined),
+      where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([trackedExec()]) }),
     });
     mockDbUpdate.mockReturnValue({ set: setMock });
 
@@ -397,7 +397,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
     });
     const setMock = vi.fn().mockReturnValue({
-      where: vi.fn().mockResolvedValue(undefined),
+      where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([trackedExec()]) }),
     });
     mockDbUpdate.mockReturnValue({ set: setMock });
 

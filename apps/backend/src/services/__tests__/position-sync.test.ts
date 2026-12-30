@@ -12,7 +12,7 @@ const mockDbUpdate = vi.fn(() => ({
 }));
 
 const mockDbInsert = vi.fn(() => ({
-  values: vi.fn().mockResolvedValue([]),
+  values: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([]) })),
 }));
 
 vi.mock('../position-sync-pending-entries', () => ({

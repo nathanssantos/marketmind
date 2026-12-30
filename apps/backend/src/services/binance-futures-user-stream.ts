@@ -344,12 +344,13 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
       const lp = parseFloat(exchangePos.liquidationPrice);
 
-      await db.update(tradeExecutions).set({
+      const [stored] = await db.update(tradeExecutions).set({
         quantity: exchangeQty.toString(),
         entryPrice: exchangePrice.toString(),
         ...(Number.isFinite(lp) ? { liquidationPrice: lp.toString() } : {}),
         updatedAt: new Date(),
-      }).where(eq(tradeExecutions.id, executionId));
+      }).where(eq(tradeExecutions.id, executionId)).returning();
+      if (stored) broadcastStoredExecution(stored);
 
       const resizesProtection = RESIZES_PROTECTION[options.protectionResize ?? 'ON_ANY_CHANGE'](quantityChanged);
       if ((freshExec.stopLoss || freshExec.takeProfit) && resizesProtection) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol, { sizeIncreased: exchangeQty > currentQty });
