@@ -1,5 +1,6 @@
 import { logger, serializeError } from '../logger';
 import { withWriteLock } from '../write-op-mutex';
+import { confirmSpotOrdersOrLeaveThem } from './confirm-spot-orders';
 import { settleSpotOrderInTurn, type SettledSpotOrder, type SpotOrderLookup } from './settle-spot-order';
 import { keepSpotProtectionInStepInTurn } from './spot-protection';
 import type { SpotMarket } from './spot-trade-row';
@@ -14,6 +15,7 @@ export const followWithProtection = async ({ wallet, symbol }: SpotMarket): Prom
 
 export const settleSpotOrder = (lookup: SpotOrderLookup): Promise<SettledSpotOrder | null> =>
   withWriteLock(lookup.wallet.id, lookup.symbol, async () => {
+    await confirmSpotOrdersOrLeaveThem(lookup);
     const settled = await settleSpotOrderInTurn(lookup);
     if (settled) await followWithProtection(lookup);
     return settled;

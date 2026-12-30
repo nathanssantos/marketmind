@@ -3,13 +3,14 @@ import { db } from '../../db';
 import { tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import { badRequest, conflict } from '../../utils/trpc-errors';
 import { broadcastStoredExecution } from '../stored-execution-broadcast';
-import { withWriteLock } from '../write-op-mutex';
+import { SubmitOutcomeUnreadError } from '../trading/submit-outcome-recovery';
 import { findOpenSpotTrade } from './apply-spot-fills';
-import { placeWaitingSpotOrder, storeWaitingSpotEntry } from './place-spot-order';
+import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
+import { placeWaitingSpotOrder, readSpotOrderRow } from './place-spot-order';
 import { readSpotSymbolRules, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
 import { cancelAndSettle, readSpotPrice } from './spot-protection';
-import { listWorkingSpotOrders, quantityLeftOf, readSpotOrderRows, type SpotMarket } from './spot-trade-row';
+import { listWorkingSpotOrders, quantityLeftOf, readSpotOrderRows, storeWaitingSpotEntry, type SpotMarket } from './spot-trade-row';
 
 export interface SpotEntryMove {
   wallet: Wallet;
@@ -27,7 +28,7 @@ export interface MovedSpotEntry {
 
 export const ENTRY_NO_LONGER_WAITING = 'This order is no longer waiting. It was filled or cancelled.';
 
-const readWaitingEntry = async ({ wallet, executionId }: SpotEntryMove): Promise<TradeExecution & { entryOrderId: string }> => {
+const readWaitingEntry = async ({ wallet, executionId }: Pick<SpotEntryMove, 'wallet' | 'executionId'>): Promise<TradeExecution & { entryOrderId: string }> => {
   const [waiting] = await db
     .select()
     .from(tradeExecutions)
@@ -69,14 +70,22 @@ const moveInTurn = async (move: SpotEntryMove, rules: SpotSymbolRules): Promise<
   const quantity = ended ? quantityLeftOf(ended) : 0;
   if (quantity <= 0) throw conflict(ENTRY_NO_LONGER_WAITING);
 
-  const placeAt = (price: string): Promise<Order> => placeWaitingSpotOrder({ wallet, resting, price, quantity, stopLoss: waiting.stopLoss, takeProfit: waiting.takeProfit }, rules);
+  const placeAt = async (price: string): Promise<Order> => {
+    try {
+      const placed = await placeWaitingSpotOrder({ wallet, resting, price, quantity, stopLoss: waiting.stopLoss, takeProfit: waiting.takeProfit }, rules);
+      await keepWaitingAs(waiting, placed);
+      return placed;
+    } catch (error) {
+      if (error instanceof SubmitOutcomeUnreadError) await keepWaitingAs(waiting, await readSpotOrderRow(error.clientOrderId));
+      throw error;
+    }
+  };
   const newPrice = rules.priceAsSent(move.newPrice);
   try {
     const placed = await placeAt(newPrice);
-    await keepWaitingAs(waiting, placed);
     return { oldOrderId, newOrderId: placed.orderId, quantity: placed.origQty ?? '0', newPrice };
   } catch (error) {
-    await placeAt(oldPrice).then((restored) => keepWaitingAs(waiting, restored), () => undefined);
+    if (!(error instanceof SubmitOutcomeUnreadError)) await placeAt(oldPrice).catch(() => undefined);
     throw error;
   }
 };
@@ -84,7 +93,7 @@ const moveInTurn = async (move: SpotEntryMove, rules: SpotSymbolRules): Promise<
 export const moveWaitingSpotEntry = async (move: SpotEntryMove): Promise<MovedSpotEntry> => {
   const { wallet, symbol } = move;
   const rules = await readSpotSymbolRules(symbol);
-  return withWriteLock(wallet.id, symbol, async () => {
+  return inSpotTurn({ wallet, symbol }, async () => {
     try {
       return await moveInTurn(move, rules);
     } finally {
@@ -93,8 +102,14 @@ export const moveWaitingSpotEntry = async (move: SpotEntryMove): Promise<MovedSp
   });
 };
 
+export const cancelWaitingSpotEntryInTurn = async ({ wallet, executionId, symbol }: Omit<SpotEntryMove, 'newPrice'>): Promise<void> => {
+  await confirmSpotOrdersInTurn({ wallet, symbol });
+  const { entryOrderId } = await readWaitingEntry({ wallet, executionId });
+  await cancelAndSettle({ wallet, symbol }, entryOrderId);
+};
+
 export const cancelWaitingSpotOrders = ({ wallet, symbol }: SpotMarket): Promise<string[]> =>
-  withWriteLock(wallet.id, symbol, async () => {
+  inSpotTurn({ wallet, symbol }, async () => {
     const trade = await findOpenSpotTrade(db, { walletId: wallet.id, symbol });
     const protection = [trade?.stopLossOrderId, trade?.takeProfitOrderId];
     const cancelled: string[] = [];

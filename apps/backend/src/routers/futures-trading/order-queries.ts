@@ -1,5 +1,5 @@
 import type { MarketType } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, type Wallet } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
@@ -10,6 +10,7 @@ import {
 } from '../../services/binance-futures-client';
 import { getCustomSymbolService } from '../../services/custom-symbol-service';
 import { walletQueries } from '../../services/database/walletQueries';
+import { WORKING_ORDER_STATUSES } from '../../services/spot/spot-trade-row';
 import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 
@@ -17,6 +18,7 @@ const isCustomSymbol = (symbol: string | undefined): boolean =>
   symbol ? (getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false) : false;
 
 const marketOfOpenOrders = (wallet: Wallet): MarketType => (isLiveBinanceSpotWallet(wallet) ? 'SPOT' : 'FUTURES');
+const statusesOfOpenOrders = (wallet: Wallet): string[] => (isLiveBinanceSpotWallet(wallet) ? WORKING_ORDER_STATUSES : ['NEW']);
 
 export const orderQueriesRouter = router({
   // Phase 5 of the binance-connection audit: this query now reads from
@@ -60,7 +62,7 @@ export const orderQueriesRouter = router({
         eq(orders.userId, ctx.user.id),
         eq(orders.walletId, input.walletId),
         eq(orders.marketType, marketOfOpenOrders(wallet)),
-        eq(orders.status, 'NEW'),
+        inArray(orders.status, statusesOfOpenOrders(wallet)),
       ];
 
       if (input.symbol) {
@@ -105,7 +107,7 @@ export const orderQueriesRouter = router({
           and(
             eq(orders.userId, ctx.user.id),
             eq(orders.walletId, input.walletId),
-            eq(orders.status, 'NEW'),
+            inArray(orders.status, statusesOfOpenOrders(wallet)),
             eq(orders.marketType, marketOfOpenOrders(wallet))
           )
         );

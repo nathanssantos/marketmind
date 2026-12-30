@@ -3092,6 +3092,10 @@
       "title": "Stop loss not moved",
       "message": "{{symbol}}: the stop loss was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
     },
+    "targetNotMoved": {
+      "title": "Take profit not moved",
+      "message": "{{symbol}}: the take profit was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
+    },
     "stopNotResized": {
       "title": "Stop loss not resized",
       "message": "{{symbol}}: the stop loss still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"

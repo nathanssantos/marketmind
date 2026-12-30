@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, type TradeExecution } from '../../db/schema';
-import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/place-spot-order';
+import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { settleSpotOrder } from '../../services/spot/spot-order-turn';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
@@ -456,7 +456,7 @@ describe('trading on a live spot wallet', () => {
     it('drops an unconfirmed order that never reached the exchange', async () => {
       await getTestDatabase().insert(orders).values({
         orderId: 'x-lost', userId: live.wallet.userId, walletId: live.wallet.id, symbol: SYMBOL, side: 'BUY', type: 'LIMIT', price: '49000',
-        origQty: '0.1', executedQty: '0', status: SPOT_ORDER_IN_DOUBT, marketType: 'SPOT', time: Date.now(), updateTime: Date.now(),
+        origQty: '0.1', executedQty: '0', status: SPOT_ORDER_IN_DOUBT, marketType: 'SPOT', time: Date.now() - 60_000, updateTime: Date.now(),
       });
 
       await syncSpotOrders(live.wallet);

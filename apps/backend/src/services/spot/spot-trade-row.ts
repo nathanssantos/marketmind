@@ -1,8 +1,9 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
+import { generateEntityId } from '../../utils/id';
 import { broadcastStoredExecution } from '../stored-execution-broadcast';
-import type { SentSpotOrder } from './spot-order-request';
+import type { SentSpotOrder, SpotOrderType } from './spot-order-request';
 
 export interface SpotMarket {
   wallet: Wallet;
@@ -10,6 +11,9 @@ export interface SpotMarket {
 }
 
 export const WORKING_ORDER_STATUSES = ['NEW', 'PARTIALLY_FILLED'];
+export const SPOT_ORDER_IN_DOUBT = 'UNCONFIRMED_SPOT';
+
+const ENTRY_TYPE_SHOWN = { LIMIT: 'LIMIT', STOP_LOSS: 'STOP_MARKET', STOP_LOSS_LIMIT: 'STOP_MARKET', TAKE_PROFIT: 'TAKE_PROFIT_MARKET', TAKE_PROFIT_LIMIT: 'TAKE_PROFIT_MARKET', MARKET: 'MARKET' } as const;
 
 export const NO_ORDERS_IN_PLACE = { stopLossOrderId: null, stopLossAlgoId: null, stopLossIsAlgo: false, takeProfitOrderId: null, takeProfitAlgoId: null, takeProfitIsAlgo: false } as const;
 
@@ -64,3 +68,31 @@ export const readSpotOrderRows = async (wallet: Wallet, orderIds: string[]): Pro
   orderIds.length === 0 ? [] : db.select().from(orders).where(and(eq(orders.walletId, wallet.id), inArray(orders.orderId, orderIds)));
 
 export const quantityLeftOf = ({ origQty, executedQty }: Order): number => Number(origQty) - Number(executedQty);
+
+export const storeWaitingSpotEntry = async (order: Order): Promise<void> => {
+  const [waiting] = await db
+    .insert(tradeExecutions)
+    .values({
+      id: generateEntityId(),
+      userId: order.userId,
+      walletId: order.walletId,
+      symbol: order.symbol,
+      side: 'LONG',
+      marketType: 'SPOT',
+      leverage: 1,
+      status: 'pending',
+      entryPrice: order.price ?? '0',
+      limitEntryPrice: order.price,
+      quantity: order.origQty ?? '0',
+      entryOrderId: order.orderId,
+      entryOrderType: ENTRY_TYPE_SHOWN[order.type as SpotOrderType],
+      stopLoss: order.stopLossIntent,
+      takeProfit: order.takeProfitIntent,
+      originalStopLoss: order.stopLossIntent,
+      setupId: order.setupId,
+      setupType: order.setupType,
+      openedAt: new Date(),
+    })
+    .returning();
+  if (waiting) broadcastStoredExecution(waiting);
+};

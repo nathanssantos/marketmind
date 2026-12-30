@@ -3,7 +3,7 @@ import { and, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type Wallet } from '../../db/schema';
 import { createBinanceClient } from '../binance-client';
-import { logger } from '../logger';
+import { logger, serializeError } from '../logger';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { announceSpotChanges } from './announce-spot-changes';
@@ -111,4 +111,13 @@ export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<Se
   if (!areAllTradesRead) logger.warn({ walletId: wallet.id, symbol, orderId }, '[SpotLedger] Not every trade of the order could be read, the next check counts the rest');
   if (changes.length > 0 || order.status !== stored.status) announceSpotChanges(order, changes);
   return { order, hasEnded, changes };
+};
+
+export const settleAcceptedSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<void> => {
+  try {
+    await settleSpotOrderInTurn(lookup);
+  } catch (error) {
+    const { wallet, symbol, orderId } = lookup;
+    logger.warn({ walletId: wallet.id, symbol, orderId, error: serializeError(error) }, '[SpotLedger] The order was accepted but its fills could not be read, the next check counts them');
+  }
 };

@@ -1,7 +1,8 @@
 import type { MainClient, NewSpotOrderParams, SpotOrder } from 'binance';
 import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import type { Wallet } from '../../db/schema';
-import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
+import { formatNumberForBinance, formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
+import { preconditionFailed } from '../../utils/trpc-errors';
 import { guardBinanceCall } from '../binance-api-cache';
 import { createBinanceClient } from '../binance-client';
 import { isOrderNotFound } from '../binance-errors';
@@ -37,7 +38,8 @@ export interface SpotSymbolRules {
 const SPOT_NETWORK = 'spot';
 const SDK_MARKER = `x-${getOrderIdPrefix(SPOT_NETWORK, 'v1')}`;
 const APP_MARKER = `${SDK_MARKER}mm`;
-const DEFAULT_MIN_NOTIONAL = 5;
+
+export const spotRulesNotRead = (symbol: string): string => `The trading rules of ${symbol} on Binance spot could not be read. Nothing was changed. Try again in a moment.`;
 
 export const generateSpotClientOrderId = (): string => {
   const generated = generateNewOrderId(SPOT_NETWORK);
@@ -46,13 +48,17 @@ export const generateSpotClientOrderId = (): string => {
 
 export const isSpotOrderIssuedByTheApp = ({ clientOrderId }: Pick<SpotOrder, 'clientOrderId'>): boolean => clientOrderId.startsWith(APP_MARKER);
 
+const INCREMENT_DECIMALS = 12;
+const inDecimals = (increment: number): string => formatNumberForBinance(increment, INCREMENT_DECIMALS);
+
 export const readSpotSymbolRules = async (symbol: string): Promise<SpotSymbolRules> => {
   const filters = (await getMinNotionalFilterService().getSymbolFilters('SPOT')).get(symbol);
-  const stepSize = filters?.stepSize?.toString();
-  const tickSize = filters?.tickSize?.toString();
+  if (!filters) throw preconditionFailed(spotRulesNotRead(symbol));
+  const stepSize = inDecimals(filters.stepSize);
+  const tickSize = inDecimals(filters.tickSize);
   return {
-    stepSize: filters?.stepSize ?? 0,
-    minNotional: filters?.minNotional ?? DEFAULT_MIN_NOTIONAL,
+    stepSize: filters.stepSize,
+    minNotional: filters.minNotional,
     quantityAsSent: (quantity) => formatQuantityForBinance(quantity, stepSize),
     priceAsSent: (price) => formatPriceForBinance(price, tickSize),
   };
@@ -67,27 +73,34 @@ export const findSpotOrderByClientId = async (client: MainClient, symbol: string
   }
 };
 
-const optionalNumber = (value: string | undefined): number | undefined => (value === undefined ? undefined : Number(value));
+const NOT_ON_THE_EXCHANGE_YET = 'The exchange does not show the order yet';
 
-export const sendSpotOrder = async (wallet: Wallet, request: SpotOrderRequest): Promise<SentSpotOrder> => {
+const foundOrNotConfirmed = async <T>(lookup: Promise<T | null>): Promise<T> => {
+  const found = await lookup;
+  if (found === null) throw new Error(NOT_ON_THE_EXCHANGE_YET);
+  return found;
+};
+
+const asDecimalText = (value: string): number => value as unknown as number;
+
+export const sendSpotOrder = async (wallet: Wallet, request: SpotOrderRequest, clientOrderId = generateSpotClientOrderId()): Promise<SentSpotOrder> => {
   const client = createBinanceClient(wallet);
-  const clientOrderId = generateSpotClientOrderId();
   const { symbol, side, type, quantity, price, stopPrice } = request;
   const params: NewSpotOrderParams<typeof type, 'RESULT'> = {
     symbol,
     side,
     type,
-    quantity: Number(quantity),
+    quantity: asDecimalText(quantity),
     newClientOrderId: clientOrderId,
     newOrderRespType: 'RESULT',
-    ...(price === undefined ? {} : { price: optionalNumber(price) }),
-    ...(stopPrice === undefined ? {} : { stopPrice: optionalNumber(stopPrice) }),
+    ...(price === undefined ? {} : { price: asDecimalText(price) }),
+    ...(stopPrice === undefined ? {} : { stopPrice: asDecimalText(stopPrice) }),
     ...(type.includes('LIMIT') ? { timeInForce: 'GTC' as const } : {}),
   };
   const order = await submitRecoveringUnknownOutcome<{ orderId: number; status?: string }>({
     clientOrderId,
     submit: () => withinTimeLimit(guardBinanceCall(() => client.submitNewOrder(params)), ORDER_REQUEST_LIMIT_MS),
-    findSubmitted: () => findSpotOrderByClientId(client, symbol, clientOrderId),
+    findSubmitted: () => foundOrNotConfirmed(findSpotOrderByClientId(client, symbol, clientOrderId)),
   });
   return { ...request, orderId: String(order.orderId), status: order.status ?? 'NEW', time: Date.now() };
 };
@@ -97,6 +110,7 @@ export interface SpotExitPairRequest {
   quantity: string;
   stopLoss: string;
   takeProfit: string;
+  clientOrderIds: Record<'stopLoss' | 'takeProfit', string>;
 }
 
 export interface SentSpotExitPair {
@@ -104,9 +118,10 @@ export interface SentSpotExitPair {
   takeProfitOrderId: string;
 }
 
-export const sendSpotExitPair = async (wallet: Wallet, { symbol, quantity, stopLoss, takeProfit }: SpotExitPairRequest): Promise<SentSpotExitPair> => {
+export const sendSpotExitPair = async (wallet: Wallet, { symbol, quantity, stopLoss, takeProfit, clientOrderIds }: SpotExitPairRequest): Promise<SentSpotExitPair> => {
   const client = createBinanceClient(wallet);
-  const [aboveClientOrderId, belowClientOrderId, listClientOrderId] = [generateSpotClientOrderId(), generateSpotClientOrderId(), generateSpotClientOrderId()];
+  const { takeProfit: aboveClientOrderId, stopLoss: belowClientOrderId } = clientOrderIds;
+  const listClientOrderId = generateSpotClientOrderId();
 
   const findPair = async (): Promise<SentSpotExitPair | null> => {
     const [target, stop] = await Promise.all([findSpotOrderByClientId(client, symbol, aboveClientOrderId), findSpotOrderByClientId(client, symbol, belowClientOrderId)]);
@@ -118,11 +133,11 @@ export const sendSpotExitPair = async (wallet: Wallet, { symbol, quantity, stopL
         client.submitNewOrderList({
           symbol,
           side: 'SELL',
-          quantity: Number(quantity),
+          quantity: asDecimalText(quantity),
           aboveType: 'TAKE_PROFIT',
-          aboveStopPrice: Number(takeProfit),
+          aboveStopPrice: asDecimalText(takeProfit),
           belowType: 'STOP_LOSS',
-          belowStopPrice: Number(stopLoss),
+          belowStopPrice: asDecimalText(stopLoss),
           aboveClientOrderId,
           belowClientOrderId,
           listClientOrderId,
@@ -138,5 +153,5 @@ export const sendSpotExitPair = async (wallet: Wallet, { symbol, quantity, stopL
     return { takeProfitOrderId: orderIdOf(aboveClientOrderId), stopLossOrderId: orderIdOf(belowClientOrderId) };
   };
 
-  return submitRecoveringUnknownOutcome({ clientOrderId: listClientOrderId, submit: submitPair, findSubmitted: findPair });
+  return submitRecoveringUnknownOutcome({ clientOrderId: listClientOrderId, submit: submitPair, findSubmitted: () => foundOrNotConfirmed(findPair()) });
 };

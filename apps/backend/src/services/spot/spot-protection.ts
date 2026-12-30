@@ -1,5 +1,6 @@
+import type { NoticeTranslation } from '@marketmind/types';
 import type { SpotOrder } from 'binance';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
@@ -15,16 +16,25 @@ import { notifyProtectionGoneOnce } from '../order-sync-vanished-protection';
 import { broadcastStoredExecution, tellTheScreen } from '../stored-execution-broadcast';
 import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { isSubmitOutcomeUnknown, SubmitOutcomeUnreadError } from '../trading/submit-outcome-recovery';
-import { withWriteLock } from '../write-op-mutex';
 import { findOpenSpotTrade } from './apply-spot-fills';
-import { settleSpotOrderInTurn } from './settle-spot-order';
-import { isSpotOrderIssuedByTheApp, readSpotSymbolRules, sendSpotExitPair, sendSpotOrder, type SpotSymbolRules } from './spot-order-request';
+import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
+import { settleAcceptedSpotOrderInTurn, settleSpotOrderInTurn } from './settle-spot-order';
+import {
+  generateSpotClientOrderId,
+  isSpotOrderIssuedByTheApp,
+  readSpotSymbolRules,
+  sendSpotExitPair,
+  sendSpotOrder,
+  type SpotOrderType,
+  type SpotSymbolRules,
+} from './spot-order-request';
 import {
   listWorkingSpotOrders,
   NO_ORDERS_IN_PLACE,
   quantityLeftOf,
   readOpenSpotTrade,
   readSpotOrderRows,
+  SPOT_ORDER_IN_DOUBT,
   storeSentSpotOrder,
   updateOpenSpotTrade,
   type SpotMarket,
@@ -89,11 +99,15 @@ const cancelUntouchedPair = async ({ wallet, symbol }: SpotMarket, orderIds: str
 export const releaseSpotProtectionInTurn = async (wallet: Wallet, trade: TradeExecution): Promise<TradeExecution | null> => {
   const market = { wallet, symbol: trade.symbol };
   const linked = linkedOrderIdsOf(trade);
-  if (linked.length === 0) return readOpenSpotTrade(trade.id);
-  if (!(await cancelUntouchedPair(market, linked))) {
-    for (const orderId of linked) await cancelAndSettle(market, orderId);
+  const ended = new Set((await readSpotOrderRows(wallet, linked)).filter(({ status }) => ENDED_ORDER_STATUSES.has(status)).map(({ orderId }) => orderId));
+  const inPlace = linked.filter((orderId) => !ended.has(orderId));
+  if (inPlace.length > 0) {
+    await db.update(orders).set({ cancelRequestedAt: Date.now() }).where(and(eq(orders.walletId, wallet.id), inArray(orders.orderId, inPlace)));
+    if (!(await cancelUntouchedPair(market, inPlace))) {
+      for (const orderId of inPlace) await cancelAndSettle(market, orderId);
+    }
   }
-  return (await readOpenSpotTrade(trade.id)) ? updateOpenSpotTrade(trade.id, NO_ORDERS_IN_PLACE) : null;
+  return readOpenSpotTrade(trade.id);
 };
 
 const quantityToProtect = async (market: SpotMarket, trade: TradeExecution, { quantityAsSent }: SpotSymbolRules): Promise<string> => {
@@ -104,6 +118,8 @@ const quantityToProtect = async (market: SpotMarket, trade: TradeExecution, { qu
   return quantityAsSent(Math.max(0, roundToDecimals(parseFloat(trade.quantity) - promised)));
 };
 
+const TYPE_OF_LEG = { stopLoss: 'STOP_LOSS', takeProfit: 'TAKE_PROFIT' } as const;
+
 const placeInTurn = async (wallet: Wallet, trade: TradeExecution, { stopLoss, takeProfit }: ProtectionLevels): Promise<TradeExecution> => {
   const { id, symbol } = trade;
   if (!hasLevels({ stopLoss, takeProfit })) return updateOpenSpotTrade(id, { stopLoss, takeProfit, ...NO_ORDERS_IN_PLACE });
@@ -112,39 +128,62 @@ const placeInTurn = async (wallet: Wallet, trade: TradeExecution, { stopLoss, ta
   const quantity = await quantityToProtect({ wallet, symbol }, trade, rules);
   if (Number(quantity) === 0) throw badRequest(NO_FREE_COINS_TO_PROTECT);
   const sent = { stopLoss: stopLoss === null ? null : rules.priceAsSent(Number(stopLoss)), takeProfit: takeProfit === null ? null : rules.priceAsSent(Number(takeProfit)) };
-  const placed: Record<ProtectionOrderField, string | null> = { stopLoss: null, takeProfit: null };
+  const clientOrderIds = { stopLoss: generateSpotClientOrderId(), takeProfit: generateSpotClientOrderId() };
 
-  if (sent.stopLoss !== null && sent.takeProfit !== null) {
-    const pair = await sendSpotExitPair(wallet, { symbol, quantity, stopLoss: sent.stopLoss, takeProfit: sent.takeProfit });
-    placed.stopLoss = pair.stopLossOrderId;
-    placed.takeProfit = pair.takeProfitOrderId;
-  } else {
+  const send = async (): Promise<Partial<Record<ProtectionOrderField, string>>> => {
+    if (sent.stopLoss !== null && sent.takeProfit !== null) {
+      const pair = await sendSpotExitPair(wallet, { symbol, quantity, stopLoss: sent.stopLoss, takeProfit: sent.takeProfit, clientOrderIds });
+      return { stopLoss: pair.stopLossOrderId, takeProfit: pair.takeProfitOrderId };
+    }
     const field: ProtectionOrderField = sent.stopLoss === null ? 'takeProfit' : 'stopLoss';
-    const order = await sendSpotOrder(wallet, { symbol, side: 'SELL', type: field === 'stopLoss' ? 'STOP_LOSS' : 'TAKE_PROFIT', quantity, stopPrice: sent[field] ?? undefined });
-    placed[field] = order.orderId;
-  }
+    const order = await sendSpotOrder(wallet, { symbol, side: 'SELL', type: TYPE_OF_LEG[field], quantity, stopPrice: sent[field] ?? undefined }, clientOrderIds[field]);
+    return { [field]: order.orderId };
+  };
+  const keep = async (orderIds: Partial<Record<ProtectionOrderField, string>>, status: string): Promise<TradeExecution> => {
+    for (const field of FIELDS) {
+      const orderId = orderIds[field];
+      if (sent[field] === null || !orderId) continue;
+      await storeSentSpotOrder(wallet, { orderId, symbol, side: 'SELL', type: TYPE_OF_LEG[field], quantity, stopPrice: sent[field], status, time: Date.now() }, { status });
+    }
+    const linkOf = (field: ProtectionOrderField): string | null => (sent[field] === null ? null : orderIds[field] ?? null);
+    return updateOpenSpotTrade(id, { ...NO_ORDERS_IN_PLACE, ...sent, stopLossOrderId: linkOf('stopLoss'), takeProfitOrderId: linkOf('takeProfit') });
+  };
 
-  for (const field of FIELDS) {
-    const orderId = placed[field];
-    if (orderId === null) continue;
-    await storeSentSpotOrder(wallet, { orderId, symbol, side: 'SELL', type: field === 'stopLoss' ? 'STOP_LOSS' : 'TAKE_PROFIT', quantity, stopPrice: sent[field] ?? undefined, status: 'NEW', time: Date.now() });
+  try {
+    const placed = await keep(await send(), 'NEW');
+    logger.info({ walletId: wallet.id, executionId: id, symbol, quantity, ...sent }, '[SpotProtection] Stop and target placed');
+    return placed;
+  } catch (error) {
+    if (error instanceof SubmitOutcomeUnreadError) await keep(clientOrderIds, SPOT_ORDER_IN_DOUBT);
+    throw error;
   }
-  logger.info({ walletId: wallet.id, executionId: id, symbol, quantity, ...sent }, '[SpotProtection] Stop and target placed');
-  return updateOpenSpotTrade(id, { ...NO_ORDERS_IN_PLACE, ...sent, stopLossOrderId: placed.stopLoss, takeProfitOrderId: placed.takeProfit });
 };
+
+const isTemporary = (error: unknown): boolean =>
+  error instanceof SubmitOutcomeUnreadError || error instanceof BinanceIpBannedError || error instanceof BinanceNetworkOutageError || isSubmitOutcomeUnknown(error);
+
+class LostSalesNotReadError extends Error {
+  constructor(cause: unknown) {
+    super('The open orders could not be checked before placing the stop and the target', { cause });
+    this.name = 'LostSalesNotReadError';
+  }
+}
 
 const cancelSalesTheAppLostTrackOf = async (market: SpotMarket): Promise<number> => {
   const { wallet, symbol } = market;
-  const client = createBinanceClient(wallet);
-  const open = await withinReadLimit(guardBinanceCall(() => client.getOpenOrders({ symbol })));
+  const open = await withinReadLimit(guardBinanceCall(() => createBinanceClient(wallet).getOpenOrders({ symbol })));
   const issued = open.filter((order: SpotOrder) => order.side === 'SELL' && isSpotOrderIssuedByTheApp(order));
   const known = new Set((await readSpotOrderRows(wallet, issued.map(({ orderId }) => String(orderId)))).map(({ orderId }) => orderId));
   const lost = issued.filter(({ orderId }) => !known.has(String(orderId)));
-  for (const { orderId } of lost) {
+  for (const { orderId: lostOrderId, side, type, origQty, price, stopPrice, status, time } of lost) {
+    const orderId = String(lostOrderId);
     logger.warn({ walletId: wallet.id, symbol, orderId }, '[SpotProtection] Cancelling a sell order of the app that was never confirmed');
-    await guardBinanceCall(() => client.cancelOrder({ symbol, orderId })).catch((error: unknown) => {
-      if (!isOrderNotFound(error)) throw error;
-    });
+    await storeSentSpotOrder(
+      wallet,
+      { orderId, symbol, side, type: type as SpotOrderType, quantity: String(origQty), status, time },
+      { price: String(Number(price) > 0 ? price : stopPrice), cancelRequestedAt: Date.now() },
+    );
+    await cancelAndSettle(market, orderId);
   }
   return lost.length;
 };
@@ -153,30 +192,84 @@ const placeClearingTheWay = async (wallet: Wallet, trade: TradeExecution, levels
   try {
     return await placeInTurn(wallet, trade, levels);
   } catch (error) {
-    if ((await cancelSalesTheAppLostTrackOf({ wallet, symbol: trade.symbol }).catch(() => 0)) === 0) throw error;
-    return placeInTurn(wallet, trade, levels);
+    if (isTemporary(error)) throw error;
+    const cancelled = await cancelSalesTheAppLostTrackOf({ wallet, symbol: trade.symbol }).catch((checkError: unknown) => {
+      throw new LostSalesNotReadError(checkError);
+    });
+    if (cancelled === 0) throw error;
+    const current = await readOpenSpotTrade(trade.id);
+    if (!current) throw conflict(TRADE_CLOSED_MEANWHILE);
+    return placeInTurn(wallet, current, levels);
   }
 };
 
-const isTemporary = (error: unknown): boolean =>
-  error instanceof SubmitOutcomeUnreadError || error instanceof BinanceIpBannedError || error instanceof BinanceNetworkOutageError || isSubmitOutcomeUnknown(error);
+const staysForTheNextPass = (error: unknown): boolean => isTemporary(error) || error instanceof LostSalesNotReadError;
 
 const tradesAnnouncedWithoutProtection = new Set<string>();
 
-const announceMissingProtection = ({ id, walletId, symbol, side }: TradeExecution, { stopLoss }: ProtectionLevels, reason: string): void => {
-  if (tradesAnnouncedWithoutProtection.has(id)) return;
-  tradesAnnouncedWithoutProtection.add(id);
-  const isStop = stopLoss !== null;
+interface MissingProtection {
+  trade: TradeExecution;
+  message: string;
+  translation: NoticeTranslation;
+}
+
+const alertOf = ({ trade: { id, walletId, symbol, side }, message, translation }: MissingProtection): void =>
   tellTheScreen(walletId, (socket) => socket.emitRiskAlert(walletId, {
     type: RISK_ALERT_TYPES.ORDER_REJECTED,
     level: RISK_ALERT_LEVELS.CRITICAL,
     positionId: id,
     symbol,
-    message: `${symbol} ${side}: the exchange refused the ${isStop ? 'stop loss' : 'take profit'} order. The position no longer has it. Set it again. Reason: ${reason}`,
-    translation: { key: isStop ? 'stopRejected' : 'targetRejected', params: { symbol, side, reason } },
+    message,
+    translation,
     data: { side },
     timestamp: Date.now(),
   }));
+
+const NAME_OF_LEG = { stopLoss: 'stop loss', takeProfit: 'take profit' } as const;
+const REFUSED_KEY = { stopLoss: 'stopRejected', takeProfit: 'targetRejected' } as const;
+const NOT_PLACED_YET_KEY = { stopLoss: 'stopResizeFailed', takeProfit: 'targetResizeFailed' } as const;
+const NOT_MOVED_KEY = { stopLoss: 'stopNotMoved', takeProfit: 'targetNotMoved' } as const;
+
+const mainLegOf = ({ stopLoss }: ProtectionLevels): ProtectionOrderField => (stopLoss === null ? 'takeProfit' : 'stopLoss');
+
+const announceRefusedProtection = (trade: TradeExecution, field: ProtectionOrderField, reason: string): void => {
+  const { symbol, side } = trade;
+  alertOf({
+    trade,
+    message: `${symbol} ${side}: the exchange refused the ${NAME_OF_LEG[field]} order. The position no longer has it. Set it again. Reason: ${reason}`,
+    translation: { key: REFUSED_KEY[field], params: { symbol, side, reason } },
+  });
+};
+
+const announceProtectionNotPlacedYet = (trade: TradeExecution, field: ProtectionOrderField, reason: string): void => {
+  if (tradesAnnouncedWithoutProtection.has(trade.id)) return;
+  tradesAnnouncedWithoutProtection.add(trade.id);
+  const { symbol, quantity } = trade;
+  alertOf({
+    trade,
+    message: `${symbol}: the ${NAME_OF_LEG[field]} could not be resized to the ${quantity} position. The app will try again. Reason: ${reason}`,
+    translation: { key: NOT_PLACED_YET_KEY[field], params: { symbol, quantity, reason } },
+  });
+};
+
+const isSameLevel = (one: string | null, other: string | null): boolean => (one === null || other === null ? one === other : Number(one) === Number(other));
+
+const announceNewLevelsRefused = (trade: TradeExecution, refused: ProtectionLevels, kept: ProtectionLevels, reason: string): void => {
+  for (const field of FIELDS) {
+    const to = refused[field];
+    const from = kept[field];
+    if (to === null || isSameLevel(to, from)) continue;
+    if (from === null) {
+      announceRefusedProtection(trade, field, reason);
+      continue;
+    }
+    const params = { symbol: trade.symbol, to: String(Number(to)), from: String(Number(from)), reason };
+    alertOf({
+      trade,
+      message: `${params.symbol}: the ${NAME_OF_LEG[field]} was not moved to ${params.to} and stays at ${params.from}. Reason: ${reason}`,
+      translation: { key: NOT_MOVED_KEY[field], params },
+    });
+  }
 };
 
 const passedLevelOf = ({ stopLoss, takeProfit }: ProtectionLevels, price: number): ProtectionOrderField | null => {
@@ -185,40 +278,72 @@ const passedLevelOf = ({ stopLoss, takeProfit }: ProtectionLevels, price: number
   return null;
 };
 
-const sellAtThePassedLevel = async (wallet: Wallet, trade: TradeExecution, wasInPlace: ProtectionLevels): Promise<boolean> => {
+const sellAtThePassedLevel = async (wallet: Wallet, trade: TradeExecution, inForce: ProtectionLevels): Promise<boolean> => {
   const { id, symbol } = trade;
-  const passed = passedLevelOf(wasInPlace, await readSpotPrice(wallet, symbol));
+  if (!hasLevels(inForce)) return false;
+  const passed = passedLevelOf(inForce, await readSpotPrice(wallet, symbol));
   if (!passed) return false;
   const quantity = await quantityToProtect({ wallet, symbol }, trade, await readSpotSymbolRules(symbol));
-  logger.warn({ walletId: wallet.id, executionId: id, symbol, quantity, passed, ...wasInPlace }, '[SpotProtection] The price passed the level while its order was being replaced, selling now');
-  const sale = await sendSpotOrder(wallet, { symbol, side: 'SELL', type: 'MARKET', quantity });
-  await storeSentSpotOrder(wallet, sale);
-  await updateOpenSpotTrade(id, { [ORDER_ID_COLUMN[passed]]: sale.orderId });
-  await settleSpotOrderInTurn({ wallet, symbol, orderId: sale.orderId });
+  if (Number(quantity) === 0) return false;
+  logger.warn({ walletId: wallet.id, executionId: id, symbol, quantity, passed, ...inForce }, '[SpotProtection] The price passed the level while its order was being replaced, selling now');
+  const request = { symbol, side: 'SELL', type: 'MARKET', quantity } as const;
+  try {
+    const sale = await sendSpotOrder(wallet, request);
+    await storeSentSpotOrder(wallet, sale);
+    await updateOpenSpotTrade(id, { [ORDER_ID_COLUMN[passed]]: sale.orderId });
+    await settleAcceptedSpotOrderInTurn({ wallet, symbol, orderId: sale.orderId });
+  } catch (error) {
+    if (!(error instanceof SubmitOutcomeUnreadError)) throw error;
+    const { clientOrderId: orderId } = error;
+    await storeSentSpotOrder(wallet, { ...request, orderId, status: SPOT_ORDER_IN_DOUBT, time: Date.now() }, { status: SPOT_ORDER_IN_DOUBT, price: inForce[passed] });
+    await updateOpenSpotTrade(id, { [ORDER_ID_COLUMN[passed]]: orderId });
+  }
   return true;
 };
 
-const placeOrWarn = async (wallet: Wallet, trade: TradeExecution, levels: ProtectionLevels, wasInPlace: ProtectionLevels): Promise<void> => {
+const areSameLevels = (one: ProtectionLevels, other: ProtectionLevels): boolean => FIELDS.every((field) => isSameLevel(one[field], other[field]));
+
+const placeOrWarn = async (wallet: Wallet, trade: TradeExecution, levels: ProtectionLevels, inForce: ProtectionLevels): Promise<boolean> => {
   try {
     await placeClearingTheWay(wallet, trade, levels);
     tradesAnnouncedWithoutProtection.delete(trade.id);
+    return true;
   } catch (error) {
     const reason = serializeError(error);
     logger.error({ walletId: wallet.id, executionId: trade.id, symbol: trade.symbol, ...levels, error: reason }, '[SpotProtection] Stop and target could not be placed');
-    const wasSold = await sellAtThePassedLevel(wallet, trade, wasInPlace).catch((saleError: unknown) => {
+    const current = await readOpenSpotTrade(trade.id);
+    if (!current || error instanceof SubmitOutcomeUnreadError) return false;
+
+    let isPriceKnown = true;
+    const wasSold = await sellAtThePassedLevel(wallet, current, inForce).catch((saleError: unknown) => {
       logger.error({ executionId: trade.id, error: serializeError(saleError) }, '[SpotProtection] The sale at the passed level failed');
+      isPriceKnown = false;
       return false;
     });
-    if (wasSold) return;
-    if (!isTemporary(error)) await updateOpenSpotTrade(trade.id, { ...NO_ORDERS_IN_PLACE, stopLoss: null, takeProfit: null });
-    announceMissingProtection(trade, levels, reason);
+    if (wasSold) return false;
+    if (!isPriceKnown || staysForTheNextPass(error)) {
+      announceProtectionNotPlacedYet(current, mainLegOf(levels), reason);
+      return false;
+    }
+    if (hasLevels(inForce) && !areSameLevels(levels, inForce)) {
+      const restored = await updateOpenSpotTrade(current.id, inForce);
+      const isKept = await placeOrWarn(wallet, restored, inForce, inForce);
+      if (isKept) announceNewLevelsRefused(restored, levels, inForce, reason);
+      return isKept;
+    }
+    await updateOpenSpotTrade(current.id, { ...NO_ORDERS_IN_PLACE, stopLoss: null, takeProfit: null });
+    announceRefusedProtection(current, mainLegOf(levels), reason);
+    return false;
   }
 };
 
+const wasCancelledByTheApp = ({ status, cancelRequestedAt }: Order): boolean => cancelRequestedAt !== null && status !== 'FILLED';
+
 const noticeOrdersRemovedElsewhere = async (market: SpotMarket, trade: TradeExecution): Promise<TradeExecution | null> => {
   const { wallet, symbol } = market;
+  const isGone = (row: Order): boolean => ENDED_ORDER_STATUSES.has(row.status) && !wasCancelledByTheApp(row);
   const rows = await readSpotOrderRows(wallet, linkedOrderIdsOf(trade));
-  if (!rows.some(({ status }) => ENDED_ORDER_STATUSES.has(status))) return trade;
+  if (!rows.some(isGone)) return trade;
 
   for (const { orderId, status } of rows) {
     if (!ENDED_ORDER_STATUSES.has(status)) await settleSpotOrderInTurn({ wallet, symbol, orderId });
@@ -226,11 +351,11 @@ const noticeOrdersRemovedElsewhere = async (market: SpotMarket, trade: TradeExec
   const current = await readOpenSpotTrade(trade.id);
   if (!current) return null;
 
-  const statusOf = new Map((await readSpotOrderRows(wallet, linkedOrderIdsOf(current))).map(({ orderId, status }) => [orderId, status]));
-  const gone = FIELDS.filter((field) => ENDED_ORDER_STATUSES.has(statusOf.get(current[ORDER_ID_COLUMN[field]] ?? '') ?? ''));
+  const goneStatusOf = new Map((await readSpotOrderRows(wallet, linkedOrderIdsOf(current))).filter(isGone).map(({ orderId, status }) => [orderId, status]));
+  const gone = FIELDS.filter((field) => goneStatusOf.has(current[ORDER_ID_COLUMN[field]] ?? ''));
   for (const field of gone) {
     const orderId = current[ORDER_ID_COLUMN[field]] ?? '';
-    if (statusOf.get(orderId) !== 'FILLED') notifyProtectionGoneOnce({ position: current, field, orderId });
+    if (goneStatusOf.get(orderId) !== 'FILLED') notifyProtectionGoneOnce({ position: current, field, orderId });
   }
   return updateOpenSpotTrade(current.id, gone.reduce<Partial<TradeExecution>>((columns, field) => ({ ...columns, ...NO_LEG[field] }), {}));
 };
@@ -238,26 +363,58 @@ const noticeOrdersRemovedElsewhere = async (market: SpotMarket, trade: TradeExec
 const isLegInStep = (level: string | null, orderId: string | null, rows: Order[], quantity: string): boolean => {
   if (level === null) return orderId === null;
   const row = rows.find((candidate) => candidate.orderId === orderId);
-  return row !== undefined && Number(row.price) === Number(level) && Number(row.origQty) === Number(quantity);
+  return row !== undefined && !ENDED_ORDER_STATUSES.has(row.status) && Number(row.price) === Number(level) && Number(row.origQty) === Number(quantity);
+};
+
+const cancelBuysLeftAfterTheClose = async (market: SpotMarket): Promise<number> => {
+  const { wallet, symbol } = market;
+  const [closed] = await db
+    .select({ closedAt: tradeExecutions.closedAt })
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.symbol, symbol), eq(tradeExecutions.marketType, 'SPOT'), eq(tradeExecutions.status, 'closed')))
+    .orderBy(desc(tradeExecutions.closedAt))
+    .limit(1);
+  const closedAt = closed?.closedAt?.getTime();
+  if (closedAt === undefined) return 0;
+  const left = (await listWorkingSpotOrders(market)).filter(({ side, time }) => side === 'BUY' && (time ?? closedAt) < closedAt);
+  for (const { orderId } of left) await cancelAndSettle(market, orderId);
+  return left.length;
+};
+
+const waitsForMoreCoins = async (market: SpotMarket, { stopLoss, takeProfit }: ProtectionLevels, quantity: string, minNotional: number): Promise<boolean> => {
+  const lowestLevel = Math.min(...[stopLoss, takeProfit].filter((level): level is string => level !== null).map(Number));
+  if (Number(quantity) * lowestLevel >= minNotional) return false;
+  return (await listWorkingSpotOrders(market)).some(({ side }) => side === 'BUY');
 };
 
 export const keepSpotProtectionInStepInTurn = async (market: SpotMarket): Promise<void> => {
   const { wallet, symbol } = market;
+  await confirmSpotOrdersInTurn(market);
   const found = await findOpenSpotTrade(db, { walletId: wallet.id, symbol });
-  const trade = found && (await noticeOrdersRemovedElsewhere(market, found));
+  if (!found) {
+    const hasBoughtMeanwhile = (await cancelBuysLeftAfterTheClose(market)) > 0 && (await findOpenSpotTrade(db, { walletId: wallet.id, symbol })) !== undefined;
+    if (hasBoughtMeanwhile) await keepSpotProtectionInStepInTurn(market);
+    return;
+  }
+  const trade = await noticeOrdersRemovedElsewhere(market, found);
   if (!trade) return;
 
   const rows = await readSpotOrderRows(wallet, linkedOrderIdsOf(trade));
-  const quantity = await quantityToProtect(market, trade, await readSpotSymbolRules(symbol));
+  const rules = await readSpotSymbolRules(symbol);
+  const quantity = await quantityToProtect(market, trade, rules);
   const isInStep = isLegInStep(trade.stopLoss, trade.stopLossOrderId, rows, quantity) && isLegInStep(trade.takeProfit, trade.takeProfitOrderId, rows, quantity);
   if (isInStep) return;
 
-  const wasInPlace: ProtectionLevels = {
+  const inForce: ProtectionLevels = {
     stopLoss: rows.find(({ orderId }) => orderId === trade.stopLossOrderId)?.price ?? null,
     takeProfit: rows.find(({ orderId }) => orderId === trade.takeProfitOrderId)?.price ?? null,
   };
+  if (Number(quantity) === 0 || (!hasLevels(inForce) && (await waitsForMoreCoins(market, trade, quantity, rules.minNotional)))) {
+    logger.info({ walletId: wallet.id, executionId: trade.id, symbol, quantity }, '[SpotProtection] Not enough free coins for a stop or a target yet');
+    return;
+  }
   const released = await releaseSpotProtectionInTurn(wallet, trade);
-  if (released) await placeOrWarn(wallet, released, released, wasInPlace);
+  if (released) await placeOrWarn(wallet, released, released, inForce);
 };
 
 const refuseLevelsAlreadyPassed = async (wallet: Wallet, symbol: string, levels: ProtectionLevels): Promise<void> => {
@@ -295,18 +452,18 @@ const changeInTurn = async (change: SpotProtectionChange): Promise<TradeExecutio
   const requested: ProtectionLevels = { stopLoss: levels.stopLoss ? wanted.stopLoss : null, takeProfit: levels.takeProfit ? wanted.takeProfit : null };
   if (hasLevels(requested)) await refuseLevelsAlreadyPassed(wallet, trade.symbol, requested);
 
-  const wasInPlace: ProtectionLevels = {
-    stopLoss: trade.stopLossOrderId ? trade.stopLoss : null,
-    takeProfit: trade.takeProfitOrderId ? trade.takeProfit : null,
-  };
-  const released = await releaseSpotProtectionInTurn(wallet, trade);
-  if (!released) throw conflict(TRADE_CLOSED_MEANWHILE);
   try {
+    const released = await releaseSpotProtectionInTurn(wallet, trade);
+    if (!released) throw conflict(TRADE_CLOSED_MEANWHILE);
     const changed = await placeClearingTheWay(wallet, released, wanted);
     tradesAnnouncedWithoutProtection.delete(trade.id);
     return changed;
   } catch (error) {
-    if (hasLevels(wasInPlace)) await placeOrWarn(wallet, released, wasInPlace, wasInPlace);
+    if (!(error instanceof SubmitOutcomeUnreadError)) {
+      await keepSpotProtectionInStepInTurn({ wallet, symbol: trade.symbol }).catch((restoreError: unknown) => {
+        logger.error({ executionId, error: serializeError(restoreError) }, '[SpotProtection] The earlier stop and target were not put back, the next pass tries again');
+      });
+    }
     throw errorOfTheExchange(error);
   }
 };
@@ -314,5 +471,5 @@ const changeInTurn = async (change: SpotProtectionChange): Promise<TradeExecutio
 export const changeSpotProtection = async (change: SpotProtectionChange): Promise<TradeExecution> => {
   const [trade] = await db.select({ symbol: tradeExecutions.symbol }).from(tradeExecutions).where(eq(tradeExecutions.id, change.executionId)).limit(1);
   if (!trade) throw conflict(TRADE_CLOSED_MEANWHILE);
-  return withWriteLock(change.wallet.id, trade.symbol, async () => (await changeWaitingEntry(change, trade.symbol)) ?? changeInTurn(change));
+  return inSpotTurn({ wallet: change.wallet, symbol: trade.symbol }, async () => (await changeWaitingEntry(change, trade.symbol)) ?? changeInTurn(change));
 };

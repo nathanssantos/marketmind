@@ -13,6 +13,7 @@ export const NOTICE_PARAMS = {
   oldStopNotCancelled: ['symbol', 'orderId', 'price', 'reason'],
   oldTargetNotCancelled: ['symbol', 'orderId', 'price', 'reason'],
   stopNotMoved: ['symbol', 'from', 'to', 'reason'],
+  targetNotMoved: ['symbol', 'from', 'to', 'reason'],
   stopNotResized: ['symbol', 'covered', 'quantity', 'reason'],
   targetNotResized: ['symbol', 'covered', 'quantity', 'reason'],
   stopResizeFailed: ['symbol', 'quantity', 'reason'],

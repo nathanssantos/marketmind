@@ -57,6 +57,7 @@ const WORKING: ReadonlySet<string> = new Set(['NEW', 'PARTIALLY_FILLED']);
 const UNKNOWN_ORDER: Refusal = { code: -2011, message: 'Unknown order sent.' };
 const NO_SUCH_ORDER: Refusal = { code: -2013, message: 'Order does not exist.' };
 const NO_BALANCE: Refusal = { code: -2010, message: 'Account has insufficient balance for requested action.' };
+const NOT_ANSWERED: Refusal = { code: -1007, message: 'Timeout waiting for response from backend server. Send status unknown; execution status unknown.' };
 const WOULD_TRIGGER: Refusal = { code: -2010, message: 'Stop price would trigger immediately.' };
 
 const round = (value: number): number => Number(value.toFixed(8));
@@ -64,6 +65,7 @@ const round = (value: number): number => Number(value.toFixed(8));
 const freshState = () => ({
   marketPrice: 50_000,
   feeAsset: 'USDT' as FeeAsset,
+  areSalesChargedInTheCoinSold: false,
   base: { free: 0, locked: 0 } as Balance,
   quote: { free: 10_000, locked: 0 } as Balance,
   orders: [] as AccountOrder[],
@@ -72,7 +74,7 @@ const freshState = () => ({
   tradeReadsWithoutTheLast: 0,
   marketPieces: [] as number[],
   refusals: new Map<string, Refusal[]>(),
-  lostAnswers: new Set<string>(),
+  lostAnswers: new Map<string, number>(),
   nextListId: FIRST_LIST_ID,
 });
 
@@ -91,8 +93,11 @@ const receive = (request: string): void => {
 };
 
 const answer = <T>(request: string, body: T): T => {
-  if (state.lostAnswers.delete(request)) throw { code: -1007, message: 'Timeout waiting for response from backend server. Send status unknown; execution status unknown.' };
-  return body;
+  const failedLookups = state.lostAnswers.get(request);
+  if (failedLookups === undefined) return body;
+  state.lostAnswers.delete(request);
+  state.refusals.set('getOrder', [...state.refusals.get('getOrder') ?? [], ...Array<Refusal>(failedLookups).fill(NOT_ANSWERED)]);
+  throw NOT_ANSWERED;
 };
 
 const rowOf = (order: AccountOrder): SpotOrder => ({
@@ -153,7 +158,7 @@ const execute = (order: AccountOrder, quantity: number, price: number): void => 
     state.base.locked = round(state.base.locked - quantity);
     state.quote.free = round(state.quote.free + quote);
   }
-  const feeAsset = order.side === 'SELL' && state.feeAsset === 'BTC' ? 'USDT' : state.feeAsset;
+  const feeAsset = order.side === 'SELL' && state.feeAsset === 'BTC' && !state.areSalesChargedInTheCoinSold ? 'USDT' : state.feeAsset;
   const commission = { BTC: round(quantity * FEE_RATE), USDT: round(quote * FEE_RATE), BNB: round((quote * FEE_RATE) / BNB_PRICE) }[feeAsset];
   if (feeAsset === 'BTC') state.base.free = round(state.base.free - commission);
   if (feeAsset === 'USDT') state.quote.free = round(state.quote.free - commission);
@@ -290,6 +295,10 @@ export const fakeSpotAccount = {
   chargeFeesIn: (asset: FeeAsset): void => {
     state.feeAsset = asset;
   },
+  chargeEveryFeeInTheCoin: (): void => {
+    state.feeAsset = 'BTC';
+    state.areSalesChargedInTheCoinSold = true;
+  },
   splitNextMarketOrderInto: (...pieces: number[]): void => {
     state.marketPieces = pieces;
   },
@@ -299,8 +308,8 @@ export const fakeSpotAccount = {
   refuseNext: (request: string, refusal: Refusal): void => {
     state.refusals.set(request, [...state.refusals.get(request) ?? [], refusal]);
   },
-  loseNextAnswerOf: (request: string): void => {
-    state.lostAnswers.add(request);
+  loseNextAnswerOf: (request: string, { failedLookups = 0 } = {}): void => {
+    state.lostAnswers.set(request, failedLookups);
   },
   hideTheLastTradeFor: (reads: number): void => {
     state.tradeReadsWithoutTheLast = reads;

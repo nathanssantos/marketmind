@@ -18,7 +18,7 @@ import { entryAlreadyTriggered } from '../../services/trading/cancel-live-condit
 import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
 import { closeInFull, type CloseTotals, type FuturesCloseResult } from '../../services/trading/close-in-full';
 import { closeSpotTradeInTurn } from '../../services/spot/place-spot-order';
-import { cancelAndSettle } from '../../services/spot/spot-protection';
+import { cancelWaitingSpotEntryInTurn } from '../../services/spot/waiting-spot-orders';
 import { confirmOrderOfMovedEntry } from '../../services/trading/confirm-entry-in-doubt';
 import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
 import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
@@ -146,7 +146,7 @@ const isSettledAsSpotEntry = (wallet: Wallet, { entryOrderId }: TradeExecution):
 const cancelLiveExecutionOrders = async (execution: TradeExecution, wallet: Wallet): Promise<void> => {
   if (execution.marketType === 'FUTURES') return cancelFuturesExecutionOrders(execution, wallet);
   if (!isLiveBinanceSpotWallet(wallet)) return cancelSpotExecutionOrders(execution, wallet);
-  if (execution.entryOrderId) await cancelAndSettle({ wallet, symbol: execution.symbol }, execution.entryOrderId);
+  if (execution.entryOrderId) await cancelWaitingSpotEntryInTurn({ wallet, symbol: execution.symbol, executionId: execution.id });
 };
 
 const summarizeSpotClose = ({ pnl, fees, pnlPercent, exitPrice, exitOrderId }: TradeExecution) => ({

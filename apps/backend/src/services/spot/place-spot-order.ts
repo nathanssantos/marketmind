@@ -3,21 +3,26 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
-import { generateEntityId } from '../../utils/id';
 import { badRequest, conflict } from '../../utils/trpc-errors';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { SubmitOutcomeUnreadError } from '../trading/submit-outcome-recovery';
-import { withWriteLock } from '../write-op-mutex';
 import { findOpenSpotTrade } from './apply-spot-fills';
-import { settleSpotOrderInTurn } from './settle-spot-order';
+import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
+import { settleAcceptedSpotOrderInTurn } from './settle-spot-order';
 import { readSpotSymbolRules, sendSpotOrder, type SpotOrderRequest, type SpotOrderType, type SpotSide, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
 import { cancelAndSettle, releaseSpotProtectionInTurn, TRADE_CLOSED_MEANWHILE } from './spot-protection';
-import { listWorkingSpotOrders, quantityLeftOf, readOpenSpotTrade, storeSentSpotOrder, type SpotMarket } from './spot-trade-row';
+import {
+  listWorkingSpotOrders,
+  quantityLeftOf,
+  readOpenSpotTrade,
+  SPOT_ORDER_IN_DOUBT,
+  storeSentSpotOrder,
+  storeWaitingSpotEntry,
+  type SpotMarket,
+} from './spot-trade-row';
 
 const FULL_PERCENT = 100;
-export const SPOT_ORDER_IN_DOUBT = 'UNCONFIRMED_SPOT';
 
 export interface SpotTicket {
   wallet: Wallet;
@@ -45,7 +50,6 @@ const TYPE_SENT: Record<string, SpotOrderType> = {
   TAKE_PROFIT_LIMIT: 'TAKE_PROFIT_LIMIT',
 };
 
-const ENTRY_TYPE_SHOWN = { LIMIT: 'LIMIT', STOP_LOSS: 'STOP_MARKET', STOP_LOSS_LIMIT: 'STOP_MARKET', TAKE_PROFIT: 'TAKE_PROFIT_MARKET', TAKE_PROFIT_LIMIT: 'TAKE_PROFIT_MARKET', MARKET: 'MARKET' } as const;
 
 export const NOTHING_TO_SELL = 'There is no open position of this symbol to sell. Coins bought outside the app are not sold here.';
 export const COINS_HELD_BY_PROTECTION = 'The stop and the target hold these coins on Binance. Move the target to the price you want, or remove both before you place this order.';
@@ -86,35 +90,7 @@ const send = async (ticket: SpotTicket, request: SpotOrderRequest, columns: Part
   return sent;
 };
 
-export const storeWaitingSpotEntry = async (order: Order): Promise<void> => {
-  const [waiting] = await db
-    .insert(tradeExecutions)
-    .values({
-      id: generateEntityId(),
-      userId: order.userId,
-      walletId: order.walletId,
-      symbol: order.symbol,
-      side: 'LONG',
-      marketType: 'SPOT',
-      leverage: 1,
-      status: 'pending',
-      entryPrice: order.price ?? '0',
-      limitEntryPrice: order.price,
-      quantity: order.origQty ?? '0',
-      entryOrderId: order.orderId,
-      entryOrderType: ENTRY_TYPE_SHOWN[order.type as SpotOrderType],
-      stopLoss: order.stopLossIntent,
-      takeProfit: order.takeProfitIntent,
-      originalStopLoss: order.stopLossIntent,
-      setupId: order.setupId,
-      setupType: order.setupType,
-      openedAt: new Date(),
-    })
-    .returning();
-  if (waiting) broadcastStoredExecution(waiting);
-};
-
-const readOrder = async (orderId: string): Promise<Order> => {
+export const readSpotOrderRow = async (orderId: string): Promise<Order> => {
   const [stored] = await db.select().from(orders).where(eq(orders.orderId, orderId)).limit(1);
   if (!stored) throw new Error(`Order ${orderId} was not stored`);
   return stored;
@@ -128,12 +104,12 @@ const buyInTurn = async (ticket: SpotTicket, rules: SpotSymbolRules): Promise<Or
     takeProfitIntent: takeProfit ? rules.priceAsSent(Number(takeProfit)) : null,
     protectionMode: stopLoss || takeProfit ? protectionMode : null,
   });
-  if (request.type !== 'MARKET') await storeWaitingSpotEntry(await readOrder(orderId));
+  if (request.type !== 'MARKET') await storeWaitingSpotEntry(await readSpotOrderRow(orderId));
   if (status !== 'NEW' || request.type === 'MARKET') {
-    await settleSpotOrderInTurn({ wallet, symbol, orderId });
+    await settleAcceptedSpotOrderInTurn({ wallet, symbol, orderId });
     await followWithProtection({ wallet, symbol });
   }
-  return readOrder(orderId);
+  return readSpotOrderRow(orderId);
 };
 
 export interface WaitingSpotOrder {
@@ -149,7 +125,7 @@ export const placeWaitingSpotOrder = async ({ wallet, resting, price, quantity, 
   const { symbol, type, setupId, setupType, protectionMode } = resting;
   const ticket: SpotTicket = { wallet, symbol, side: 'BUY', type, quantity: quantity.toString(), price, stopPrice: price, setupId: setupId ?? undefined, setupType: setupType ?? undefined };
   const { orderId } = await send(ticket, requestOf(ticket, rules), { stopLossIntent: stopLoss, takeProfitIntent: takeProfit, protectionMode });
-  return readOrder(orderId);
+  return readSpotOrderRow(orderId);
 };
 
 const quantityPromised = async (market: SpotMarket, trade: TradeExecution): Promise<number> =>
@@ -164,8 +140,8 @@ const sellAtMarketInTurn = async (ticket: SpotTicket, trade: TradeExecution, rul
   try {
     const quantity = Math.min(Number(ticket.quantity), parseFloat(released.quantity));
     const { orderId } = await send(ticket, requestOf({ ...ticket, type: 'MARKET', quantity: quantity.toString() }, rules));
-    await settleSpotOrderInTurn({ wallet, symbol, orderId });
-    return await readOrder(orderId);
+    await settleAcceptedSpotOrderInTurn({ wallet, symbol, orderId });
+    return await readSpotOrderRow(orderId);
   } finally {
     await followWithProtection({ wallet, symbol });
   }
@@ -183,8 +159,8 @@ const sellInTurn = async (ticket: SpotTicket, rules: SpotSymbolRules): Promise<O
   if (trade.stopLossOrderId ?? trade.takeProfitOrderId) throw badRequest(COINS_HELD_BY_PROTECTION);
 
   const { orderId, status } = await send(ticket, requestOf(ticket, rules));
-  if (status !== 'NEW') await settleSpotOrderInTurn({ wallet, symbol, orderId });
-  return readOrder(orderId);
+  if (status !== 'NEW') await settleAcceptedSpotOrderInTurn({ wallet, symbol, orderId });
+  return readSpotOrderRow(orderId);
 };
 
 export const quantityHeldAt = async (wallet: Wallet, symbol: string, percent: number): Promise<string> => {
@@ -195,12 +171,14 @@ export const quantityHeldAt = async (wallet: Wallet, symbol: string, percent: nu
 
 export const placeSpotOrder = async (ticket: SpotTicket): Promise<Order> => {
   const rules = await readSpotSymbolRules(ticket.symbol);
-  return withWriteLock(ticket.wallet.id, ticket.symbol, () => (ticket.side === 'BUY' ? buyInTurn(ticket, rules) : sellInTurn(ticket, rules)));
+  return inSpotTurn(ticket, () => (ticket.side === 'BUY' ? buyInTurn(ticket, rules) : sellInTurn(ticket, rules)));
 };
 
 export const closeSpotTradeInTurn = async (wallet: Wallet, trade: TradeExecution): Promise<TradeExecution> => {
   const { id, symbol } = trade;
   const market = { wallet, symbol };
+  const rules = await readSpotSymbolRules(symbol);
+  await confirmSpotOrdersInTurn(market);
   for (const order of await listWorkingSpotOrders(market)) {
     const isResting = order.side === 'SELL' && order.orderId !== trade.stopLossOrderId && order.orderId !== trade.takeProfitOrderId;
     if (isResting) await cancelAndSettle(market, order.orderId);
@@ -209,7 +187,7 @@ export const closeSpotTradeInTurn = async (wallet: Wallet, trade: TradeExecution
   const released = current && (await releaseSpotProtectionInTurn(wallet, current));
   if (released) {
     const ticket: SpotTicket = { wallet, symbol, side: 'SELL', type: 'MARKET', quantity: released.quantity };
-    const order = await sellAtMarketInTurn(ticket, released, await readSpotSymbolRules(symbol));
+    const order = await sellAtMarketInTurn(ticket, released, rules);
     if (!ENDED_ORDER_STATUSES.has(order.status)) throw conflict('Binance has not reported the whole sale yet. The position updates by itself in a moment.');
   }
   const [closed] = await db.select().from(tradeExecutions).where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.walletId, wallet.id))).limit(1);

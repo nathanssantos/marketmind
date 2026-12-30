@@ -5,6 +5,7 @@ import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { isPaperWallet } from '../../services/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
+import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
 import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
@@ -26,7 +27,7 @@ export const orderQueriesRouter = router({
       const whereConditions = [
         eq(orders.userId, ctx.user.id),
         eq(orders.walletId, input.walletId),
-        notInArray(orders.status, STATUSES_IN_DOUBT),
+        notInArray(orders.status, [...STATUSES_IN_DOUBT, SPOT_ORDER_IN_DOUBT]),
       ];
 
       if (input.symbol) whereConditions.push(eq(orders.symbol, input.symbol));

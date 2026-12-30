@@ -1,5 +1,5 @@
 {
-  "id": "45648baa-4352-4ae3-aa11-88235c199138",
+  "id": "53f4f98e-d055-47ad-98de-fb06cef7e158",
   "prevId": "32547afc-c82a-4457-bb64-cd959195b8f1",
   "version": "7",
   "dialect": "postgresql",
@@ -628,6 +628,12 @@
         },
         "last_counted_trade_id": {
           "name": "last_counted_trade_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancel_requested_at": {
+          "name": "cancel_requested_at",
           "type": "bigint",
           "primaryKey": false,
           "notNull": false

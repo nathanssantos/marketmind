@@ -68,6 +68,8 @@ vi.mock('../services/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
+vi.mock('../services/spot/spot-protection', () => ({ changeSpotProtection: vi.fn() }));
+
 vi.mock('../services/protection-orders', () => ({
   updateStopLossOrder: vi.fn(),
 }));

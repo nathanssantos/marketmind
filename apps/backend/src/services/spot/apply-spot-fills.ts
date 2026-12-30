@@ -177,7 +177,7 @@ export const applySale = async ({ tx, order, fresh, whole, stepSize }: SaleToApp
   const heldEntryFee = parseFloat(trade.entryFee ?? '0');
   const soldQuantity = Math.min(heldQuantity, fresh.quantity);
   const exitFee = fresh.feeInQuoteAsset * (soldQuantity / fresh.quantity);
-  const quantityLeft = roundToDecimals(heldQuantity - soldQuantity);
+  const quantityLeft = Math.max(0, roundToDecimals(heldQuantity - soldQuantity - fresh.feeInBaseAsset));
   const cannotBeSold = quantityLeft < stepSize || quantityLeft === 0;
   const entryFee = cannotBeSold ? heldEntryFee : heldEntryFee * (soldQuantity / heldQuantity);
   const { grossPnl, netPnl } = pnlOf(entryPrice, { quantity: soldQuantity, exitPrice: fresh.averagePrice, entryFee, exitFee });
