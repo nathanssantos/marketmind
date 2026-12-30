@@ -25,6 +25,7 @@ import { type SyncResult, createEmptySyncResult, createFailedSyncResult, process
 import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
 import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
 import { settleSizeToConfirm } from './user-stream/size-to-confirm';
+import { mayStillBeHeld } from './user-stream/symbol-held';
 import { broadcastStoredExecution } from './stored-execution-broadcast';
 import { emitPositionClosedEvents } from './wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from './wallet-snapshot';
@@ -72,20 +73,8 @@ const closingColumnsOf = (exit: OrphanedExecutionExit): Partial<typeof tradeExec
 const cancelRestingAddsOfTheApp = async (wallet: Wallet, client: USDMClient, { id, symbol }: TradeExecution): Promise<void> => {
   const walletId = wallet.id;
   try {
-    const openTrades = await db
-      .select({ id: tradeExecutions.id })
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.status, 'open'),
-          eq(tradeExecutions.marketType, 'FUTURES'),
-        ),
-      )
-      .limit(1);
-    if (openTrades.length > 0 || (await getPositions(client, { symbol, walletId })).length > 0) {
-      logger.info({ walletId, symbol, executionId: id }, '[PositionSync] The symbol is held again after a close — its resting orders were left in place');
+    if (await mayStillBeHeld({ apiClient: client, walletId, symbol })) {
+      logger.info({ walletId, symbol, executionId: id }, '[PositionSync] The symbol may be held again after a close — its resting orders were left in place');
       return;
     }
 

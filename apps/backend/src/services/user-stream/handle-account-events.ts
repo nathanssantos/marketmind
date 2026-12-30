@@ -35,6 +35,7 @@ import { endConditionalOrder } from './ended-order';
 import { rememberPositionReports } from './fill-reports';
 import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
+import { mayStillBeHeld } from './symbol-held';
 import { settleCancelledLiveEntry } from '../trading/cancelled-live-entry';
 import {
   announceEntryNotFilled,
@@ -517,8 +518,13 @@ export async function cancelPendingEntryOrders(
     }
 
     const apiClient = ctx.connections.get(walletId)?.apiClient;
+    if (!apiClient || await mayStillBeHeld({ apiClient, walletId, symbol })) {
+      logger.info({ walletId, symbol, closedExecutionId, pending: pendingEntries.length }, '[FuturesUserStream] The symbol may still be held after a close - pending entries left in place');
+      return;
+    }
+
     const walletRow = await ctx.getCachedWallet(walletId);
-    const openOrders = apiClient ? await readOpenOrdersByOrigin(apiClient, symbol) : null;
+    const openOrders = await readOpenOrdersByOrigin(apiClient, symbol);
 
     if (!openOrders) {
       logger.warn({ walletId, symbol, closedExecutionId }, '[FuturesUserStream] Open orders of the symbol not read - pending entries left in place');
@@ -529,7 +535,7 @@ export async function cancelPendingEntryOrders(
 
     for (const pending of pendingEntries) {
       if (pending.entryOrderId && orderIdsPlacedOutsideTheApp.has(pending.entryOrderId)) continue;
-      if (apiClient && pending.entryOrderId) {
+      if (pending.entryOrderId) {
         const entryOrderType = pending.entryOrderType;
         const isAlgoEntry = entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';
         const cancel = await cancelPendingEntryOrder({ apiClient, walletId, symbol, orderId: pending.entryOrderId, isConditional: isAlgoEntry });
@@ -565,7 +571,7 @@ export async function cancelPendingEntryOrders(
         continue;
       }
 
-      if (apiClient) await cancelStoredProtectionOrders(apiClient, pending);
+      await cancelStoredProtectionOrders(apiClient, pending);
 
       logger.info({ walletId, symbol, executionId: pending.id, closedExecutionId }, '[FuturesUserStream] Cancelled pending entry execution after position close');
     }

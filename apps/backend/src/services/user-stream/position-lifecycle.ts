@@ -193,7 +193,8 @@ export async function verifyAlgoFillProcessed(
     void ctx.cancelPendingEntryOrders(walletId, symbol, executionId);
 
     setTimeout(() => {
-      void ctx.closeResidualPosition(walletId, symbol, executionId);
+      void Promise.resolve(ctx.closeResidualPosition(walletId, symbol, executionId))
+        .then(() => ctx.cancelPendingEntryOrders(walletId, symbol, executionId));
     }, 3000);
   } catch (error) {
     logger.error(

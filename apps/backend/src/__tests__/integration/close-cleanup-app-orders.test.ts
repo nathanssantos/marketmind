@@ -145,6 +145,7 @@ describe('orders left on the symbol after the last open entry of a live futures 
       commissionAsset: 'USDT', filledAt: Date.now(),
       otherEntriesOnSide: await otherOpenEntriesOf(entry),
     });
+    await vi.waitFor(() => expect(stream.cancelPendingEntryOrders).toHaveBeenCalledTimes(2));
     await Promise.all(postCloseWork.flatMap((work) => work.mock.results.map((result): unknown => result.value)));
     await Promise.all(vi.mocked(cancelStoredProtectionOrders).mock.results.map((result): unknown => result.value));
   };
