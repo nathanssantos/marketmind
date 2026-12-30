@@ -159,13 +159,17 @@ export const patchExecutionInAllCaches = (
 
 const rowsOf = (query: Query): ExecutionLike[] | undefined => query.state.data as ExecutionLike[] | undefined;
 
-export const patchExecutionFromAnswer = (qc: QueryClient, patch: Partial<ExecutionLike> & { id: string }): void => {
+export const patchExecutionFromAnswer = (
+  qc: QueryClient,
+  patch: Partial<ExecutionLike> & { id: string },
+  { isStillTrueOf = () => true }: { isStillTrueOf?: (row: ExecutionLike) => boolean } = {},
+): void => {
   const mayHoldTheRow = (query: Query): boolean => rowsOf(query)?.some(({ id }) => id === patch.id) ?? true;
 
   for (const queryKey of executionQueryKeys()) {
     qc.setQueriesData<ExecutionLike[]>(
       { queryKey, predicate: mayHoldTheRow },
-      (rows) => rows && mergePositionUpdate(rows, patch),
+      (rows) => (rows?.some((row) => row.id === patch.id && isStillTrueOf(row)) ? mergePositionUpdate(rows, patch) : rows),
     );
   }
   restartReadsInFlight(qc, mayHoldTheRow);

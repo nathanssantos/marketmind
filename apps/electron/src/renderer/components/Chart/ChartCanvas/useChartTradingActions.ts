@@ -453,6 +453,7 @@ export const useChartTradingActions = ({
       manager?.markDirty('overlays');
 
       updatePendingEntry({ id, newPrice: updates.entryPrice }).then(() => {
+        clearOptimistic(id, patches);
         orderFlashMapRef.current.set(id, performance.now());
       }).catch((error) => {
         clearOptimistic(id, patches);

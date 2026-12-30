@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { BackendExecution } from '@renderer/components/Chart/useOrderLinesRenderer';
 import { useHiddenOrderIds } from './useHiddenOrderIds';
+
+const LONGEST_OVERRIDE_MS = 30_000;
 
 /**
  * Shared optimistic overrides for SL/TP/entryPrice/status patches.
@@ -25,7 +27,6 @@ import { useHiddenOrderIds } from './useHiddenOrderIds';
 export interface OptimisticOverride {
   patches: Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
   previousValues: Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
-  timestamp: number;
 }
 
 interface OptimisticOrderOverridesContextValue {
@@ -60,6 +61,12 @@ const OptimisticOrderOverridesContext = createContext<OptimisticOrderOverridesCo
 export function OptimisticOrderOverridesProvider({ children }: { children: ReactNode }) {
   const optimisticOverridesRef = useRef<Map<string, OptimisticOverride>>(new Map());
   const [overrideVersion, setOverrideVersion] = useState(0);
+  const expiryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    const expiryTimers = expiryTimersRef.current;
+    return () => expiryTimers.forEach((timer) => clearTimeout(timer));
+  }, []);
 
   const {
     hiddenOrderIdsRef: pendingCancelOrderIdsRef,
@@ -78,8 +85,12 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
       optimisticOverridesRef.current.set(id, {
         patches: existing ? { ...existing.patches, ...patches } : patches,
         previousValues: existing ? existing.previousValues : previousValues,
-        timestamp: Date.now(),
       });
+      clearTimeout(expiryTimersRef.current.get(id));
+      expiryTimersRef.current.set(id, setTimeout(() => {
+        expiryTimersRef.current.delete(id);
+        if (optimisticOverridesRef.current.delete(id)) setOverrideVersion((v) => v + 1);
+      }, LONGEST_OVERRIDE_MS));
       setOverrideVersion((v) => v + 1);
     },
     [],

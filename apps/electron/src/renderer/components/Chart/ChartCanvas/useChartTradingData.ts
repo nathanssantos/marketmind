@@ -17,15 +17,6 @@ import {
   type OptimisticOverride,
 } from '@renderer/context/OptimisticOrderOverridesContext';
 
-// Hard safety cap for optimistic overrides — after this, give up and let
-// the real cache speak. v1.6 Track F: was 5s, but Binance's open-orders
-// list is eventually consistent — a cancelled limit could still appear
-// in `getOpenOrders` for several seconds after the cancel ACKs. With
-// the old 5s cap, the override would expire before the cache caught up,
-// the cancelled order would reappear (real cache still had it), then
-// vanish again on the next poll. Bumped to 30s + smarter "delete when
-// server stops showing the entry" logic below.
-const OPTIMISTIC_OVERRIDE_HARD_CAP_MS = 30_000;
 // Pre-confirmation TTL for newly-created entries (shown before the
 // server returns the real exec). The drag-to-move flow does
 // cancel + create + REST refetch on Binance. The 15s bump from #612
@@ -54,6 +45,7 @@ export const useChartTradingData = ({
   const orderFlashMapRef = useRef<Map<string, number>>(new Map());
   const closingSnapshotsRef = useRef<Map<string, BackendExecution>>(new Map());
   const [closingVersion, setClosingVersion] = useState(0);
+  const [expiryCheck, setExpiryCheck] = useState(0);
 
   // Optimistic SL/TP/entryPrice overrides live in a shared context now —
   // a drag on one chart panel needs to paint the new value on every
@@ -207,7 +199,8 @@ export const useChartTradingData = ({
       .map(e => {
         const ov = overrides.get(e.id);
         if (!ov) return e;
-        return { ...e, ...ov.patches };
+        const { entryPrice, ...patches } = ov.patches;
+        return { ...e, ...patches, ...(entryPrice && e.status === 'pending' ? { entryPrice } : {}) };
       });
   }, [filteredBackendExecutions, optimisticExecutions, symbol, orphanOrderExecutions, trackedOrderExecutions, overrideVersion, closingVersion]);
 
@@ -223,16 +216,9 @@ export const useChartTradingData = ({
   useEffect(() => {
     const overrides = optimisticOverridesRef.current;
     if (overrides.size === 0 || !backendExecutions) return;
-    const now = Date.now();
     let changed = false;
     const rowsOfEverySymbol = [...backendExecutions, ...orphanOrderExecutions, ...trackedOrderExecutions];
     for (const [id, ov] of overrides) {
-      // 1. Hard safety cap — give up after 30s regardless of state.
-      if (now - ov.timestamp > OPTIMISTIC_OVERRIDE_HARD_CAP_MS) {
-        overrides.delete(id);
-        changed = true;
-        continue;
-      }
       const serverExec = rowsOfEverySymbol.find(e => e.id === id);
       if (!serverExec && parseCloseTarget(id).kind === 'exchange') continue;
       // 2. Server no longer lists the entry — for status='cancelled' /
@@ -341,8 +327,15 @@ export const useChartTradingData = ({
       if (matchingReal) return false;
       return true;
     });
-    if (remaining.length !== optimisticExecutions.length) setOptimisticExecutions(remaining);
-  }, [filteredBackendExecutions, orphanOrderExecutions, trackedOrderExecutions, optimisticExecutions]);
+    if (remaining.length !== optimisticExecutions.length) {
+      setOptimisticExecutions(remaining);
+      return;
+    }
+    const nextExpiryMs = Math.min(...remaining.map((opt) =>
+      (orderLoadingMapRef.current.has(opt.id) ? now : new Date(opt.openedAt ?? now).getTime()) + OPTIMISTIC_ENTRY_TTL_MS));
+    const timer = setTimeout(() => setExpiryCheck((check) => check + 1), nextExpiryMs - now + 1);
+    return () => clearTimeout(timer);
+  }, [filteredBackendExecutions, orphanOrderExecutions, trackedOrderExecutions, optimisticExecutions, expiryCheck]);
 
   const { data: symbolFiltersData } = trpc.trading.getSymbolFilters.useQuery(
     { symbol: symbol!, marketType: marketType ?? 'FUTURES' },

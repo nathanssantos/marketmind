@@ -347,3 +347,75 @@ describe('an order that was cancelled', () => {
     expect(chart().hiddenOrderIds()).toEqual([]);
   });
 });
+
+describe('an entry after it was moved', () => {
+  const RESTING = trade('resting', { status: 'pending', entryPrice: '90', entryOrderId: '7001' });
+
+  const moveTheEntry = async () => {
+    const backend = createBackend([RESTING]);
+    const charts = await openCharts(backend);
+    act(() => charts.chart().handleUpdateOrder('resting', { entryPrice: 91.234 }));
+    const [move] = await charts.requestsTo(MOVE_ENTRY, 1);
+    return { backend, move: move!, ...charts };
+  };
+
+  it.each([
+    { wallet: 'live', newOrderId: '7003', oldOrderId: '7001', orderIdAfter: '7003' },
+    { wallet: 'paper', newOrderId: null, oldOrderId: null, orderIdAfter: '7001' },
+  ])('is at the price of the answer on a $wallet wallet, before the lists are read again', async ({ newOrderId, oldOrderId, orderIdAfter }) => {
+    const { backend, chart, line, move } = await moveTheEntry();
+    backend.areReadsHeld = true;
+
+    move.accept({ success: true, oldOrderId, newOrderId, symbol: SYMBOL, newPrice: '91.2', newQty: '1' });
+    await pass();
+
+    expect(line('resting')?.entryPrice).toBe('91.2');
+    expect(chart().backendExecutions?.[0]).toMatchObject({ entryPrice: '91.2', entryOrderId: orderIdAfter });
+    expect(chart().optimisticOverridesRef.current.size).toBe(0);
+  });
+
+  it('shows the price it filled at, before and after the answer of the move', async () => {
+    const { backend, queryClient, line, move } = await moveTheEntry();
+    backend.lists[ACTIVE_EXECUTIONS] = [{ ...RESTING, status: 'open', entryPrice: '90.05' }];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(line('resting')).toMatchObject({ status: 'open', entryPrice: '90.05' }));
+
+    backend.areReadsHeld = true;
+    move.accept({ success: true, oldOrderId: '7001', newOrderId: '7003', symbol: SYMBOL, newPrice: '91.2', newQty: '1' });
+    await pass();
+
+    expect(line('resting')).toMatchObject({ status: 'open', entryPrice: '90.05' });
+  });
+
+});
+
+describe('a stop whose move is never answered', () => {
+  it('goes back to where the lists have it after 30 seconds', async () => {
+    const backend = createBackend([trade('first')]);
+    const { chart, line, requestsTo } = await openCharts(backend);
+    act(() => chart().handleUpdateOrder('first', { stopLoss: 97 }));
+    await requestsTo(MOVE_PROTECTION, 1);
+    expect(line('first')?.stopLoss).toBe('97');
+
+    await pass(LONGEST_OVERRIDE_MS);
+
+    expect(line('first')?.stopLoss).toBe('95');
+  });
+});
+
+describe('a new entry whose order the lists never show', () => {
+  it('leaves the chart by itself', async () => {
+    const backend = createBackend([]);
+    const { chart, pendingPrices, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(99); });
+    const [create] = await requestsTo(CREATE_ORDER, 1);
+    create!.accept({ orderId: '7009', status: 'NEW', walletId: WALLET_ID, openExecutions: [] });
+    await pass();
+    expect(pendingPrices()).toEqual([99]);
+
+    await pass(LONGEST_ENTRY_WITHOUT_ROW_MS);
+
+    expect(pendingPrices()).toEqual([]);
+  });
+});

@@ -305,7 +305,18 @@ export const useBackendTradingMutations = () => {
       void utils.futuresTrading.getOpenOrders.invalidate();
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
     },
-    onSuccess: (data) => {
+    onSuccess: (data, { id }) => {
+      patchExecutionFromAnswer(
+        queryClient,
+        {
+          id,
+          entryPrice: data.newPrice,
+          limitEntryPrice: data.newPrice,
+          quantity: data.newQty,
+          ...(data.newOrderId ? { entryOrderId: data.newOrderId } : {}),
+        },
+        { isStillTrueOf: ({ status }) => status === 'pending' },
+      );
       // Belt-and-suspenders: the cancel ack from Binance might bring a
       // new snapshot that re-includes the old order briefly between
       // onMutate's drop and Binance's actual cancellation. Drop again
