@@ -1,5 +1,4 @@
 import type { Interval, MarketType } from '@marketmind/types';
-import { TRADING_DEFAULTS } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { activeWatchers as activeWatchersTable } from '../../../db/schema';
@@ -242,12 +241,7 @@ export const buildRotationConfig = (config: SymbolSelectionSettings): RotationCo
     interval: config.interval,
     excludedSymbols,
     marketType: config.marketType,
-    capitalRequirement: config.walletBalance !== undefined ? {
-      walletBalance: config.walletBalance,
-      leverage: config.leverage ?? 1,
-      targetWatchersCount: config.targetWatcherCount,
-      positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
-    } : undefined,
+    orderBudget: config.orderBudget,
     useBtcCorrelationFilter: config.useBtcCorrelationFilter,
     directionMode: config.directionMode,
   };

@@ -583,7 +583,7 @@ describe('RotationManager', () => {
       expect(manager.isRotationActive('wallet-1')).toBe(true);
     });
 
-    it('should pass capital requirement when wallet balance is provided', async () => {
+    it('passes the value of the orders on to the rotation', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
@@ -594,23 +594,19 @@ describe('RotationManager', () => {
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
         interval: '1h',
-        walletBalance: 10000,
-        leverage: 5,
+        orderBudget: { walletBalance: 10000, positionSizePercent: 20 },
       });
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
         'user-1',
         expect.objectContaining({
-          capitalRequirement: expect.objectContaining({
-            walletBalance: 10000,
-            leverage: 5,
-          }),
+          orderBudget: { walletBalance: 10000, positionSizePercent: 20 },
         })
       );
     });
 
-    it('should not include capitalRequirement when walletBalance is undefined', async () => {
+    it('does not filter by order value when the wallet balance is unknown', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
@@ -627,7 +623,7 @@ describe('RotationManager', () => {
         'wallet-1',
         'user-1',
         expect.objectContaining({
-          capitalRequirement: undefined,
+          orderBudget: undefined,
         })
       );
     });
@@ -793,7 +789,7 @@ describe('RotationManager', () => {
       expect(deps.addToProcessingQueue).toHaveBeenCalled();
     });
 
-    it('should include capital requirement when wallet balance is provided', async () => {
+    it('passes the value of the orders on to a rotation started by hand', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.triggerManualRotation('wallet-1', 'user-1', {
@@ -801,18 +797,14 @@ describe('RotationManager', () => {
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
         interval: '1h',
-        walletBalance: 5000,
-        leverage: 10,
+        orderBudget: { walletBalance: 5000, positionSizePercent: 20 },
       });
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
         'user-1',
         expect.objectContaining({
-          capitalRequirement: expect.objectContaining({
-            walletBalance: 5000,
-            leverage: 10,
-          }),
+          orderBudget: { walletBalance: 5000, positionSizePercent: 20 },
         })
       );
     });

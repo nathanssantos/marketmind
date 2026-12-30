@@ -98,12 +98,12 @@ describe('when the coins rotate', () => {
 
   it('uses the settings stored at the time of the run', async () => {
     await start();
-    stored = { dynamicSymbolExcluded: '["DOGEUSDT"]', directionMode: 'short_only', walletBalance: 250 };
+    stored = { dynamicSymbolExcluded: '["DOGEUSDT"]', directionMode: 'short_only', orderBudget: { walletBalance: 250, positionSizePercent: 20 } };
 
     await checkAt('08:00:05');
 
     expect(executeRotation).toHaveBeenCalledWith(WALLET, USER, expect.objectContaining({
-      excludedSymbols: ['DOGEUSDT'], directionMode: 'short_only', capitalRequirement: expect.objectContaining({ walletBalance: 250 }),
+      excludedSymbols: ['DOGEUSDT'], directionMode: 'short_only', orderBudget: { walletBalance: 250, positionSizePercent: 20 },
     }));
   });
 

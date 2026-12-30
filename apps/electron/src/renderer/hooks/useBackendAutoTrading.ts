@@ -26,12 +26,6 @@ export const useBackendAutoTrading = (walletId: string) => {
       { enabled: !!walletId }
     );
 
-  const updateConfigMutation = trpc.autoTrading.updateConfig.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getConfig.invalidate();
-    },
-  });
-
   const executeSetupMutation = trpc.autoTrading.executeSetup.useMutation({
     onSuccess: () => {
       void utils.autoTrading.getActiveExecutions.invalidate();
@@ -91,22 +85,6 @@ export const useBackendAutoTrading = (walletId: string) => {
       { enabled: !!walletId, refetchInterval: QUERY_CONFIG.REFETCH_INTERVAL.REALTIME }
     );
 
-  const updateConfig = useCallback(
-    async (data: {
-      walletId: string;
-      isEnabled?: boolean;
-      maxConcurrentPositions?: number;
-      maxPositionSize?: string;
-      dailyLossLimit?: string;
-      enabledSetupTypes?: string[];
-      positionSizing?: 'fixed' | 'percentage' | 'kelly';
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }) => {
-      return updateConfigMutation.mutateAsync(data);
-    },
-    [updateConfigMutation]
-  );
-
   const executeSetup = useCallback(
     async (setupId: string, walletId: string) => {
       return executeSetupMutation.mutateAsync({ setupId, walletId });
@@ -130,13 +108,6 @@ export const useBackendAutoTrading = (walletId: string) => {
       });
     },
     [closeExecutionMutation]
-  );
-
-  const toggleAutoTrading = useCallback(
-    async (isEnabled: boolean) => {
-      return updateConfigMutation.mutateAsync({ walletId, isEnabled });
-    },
-    [walletId, updateConfigMutation]
   );
 
   const startWatcher = useCallback(
@@ -181,16 +152,12 @@ export const useBackendAutoTrading = (walletId: string) => {
     isLoadingConfig,
     isLoadingActiveExecutions,
     isLoadingHistory,
-    updateConfig,
     executeSetup,
     cancelExecution,
     closeExecution,
-    toggleAutoTrading,
-    isUpdatingConfig: updateConfigMutation.isPending,
     isExecutingSetup: executeSetupMutation.isPending,
     isCancelingExecution: cancelExecutionMutation.isPending,
     isClosingExecution: closeExecutionMutation.isPending,
-    updateConfigError: updateConfigMutation.error,
     executeSetupError: executeSetupMutation.error,
     cancelExecutionError: cancelExecutionMutation.error,
     closeExecutionError: closeExecutionMutation.error,
@@ -259,7 +226,6 @@ export const useFilteredSymbolsForQuickStart = (
     skippedInsufficientCapital: data?.skippedInsufficientCapital ?? [],
     skippedInsufficientKlines: data?.skippedInsufficientKlines ?? [],
     skippedTrend: data?.skippedTrend ?? [],
-    capitalPerWatcher: data?.capitalPerWatcher ?? 0,
     maxAffordableWatchers: data?.maxAffordableWatchers,
     btcTrend: data?.btcTrend ?? null,
     isLoadingFiltered: isLoading,
@@ -328,46 +294,14 @@ export const useTriggerRotation = (walletId: string) => {
   };
 };
 
-export interface CapitalLimits {
-  walletBalance: number;
-  leverage: number;
-  positionSizePercent: number;
-  availableCapital: number;
-  maxAffordableWatchers: number;
-  capitalPerWatcher: number;
-  maxCapitalPerPosition: number;
-}
-
-export const useCapitalLimits = (
-  walletId: string,
-  marketType: MarketType
-) => {
-  const { data, isLoading, error, refetch } = trpc.autoTrading.getCapitalLimits.useQuery(
+export const useCapitalLimits = (walletId: string, marketType: MarketType) => {
+  const { data } = trpc.autoTrading.getCapitalLimits.useQuery(
     { walletId, marketType },
     { enabled: !!walletId, staleTime: 5000 }
   );
 
-  const capitalLimits: CapitalLimits | null = data ? {
-    walletBalance: data.walletBalance,
-    leverage: data.leverage,
-    positionSizePercent: data.positionSizePercent,
-    availableCapital: data.availableCapital,
-    maxAffordableWatchers: data.maxAffordableWatchers,
-    capitalPerWatcher: data.capitalPerWatcher,
-    maxCapitalPerPosition: data.maxCapitalPerPosition,
-  } : null;
+  const formatCapitalTooltip = (): string =>
+    data ? `$${data.walletBalance.toFixed(2)} × ${data.positionSizePercent}% | Per position: $${data.orderValue.toFixed(2)}` : '';
 
-  const formatCapitalTooltip = (): string => {
-    if (!capitalLimits) return '';
-    const { walletBalance, leverage, positionSizePercent, maxCapitalPerPosition } = capitalLimits;
-    return `$${walletBalance.toFixed(2)} × ${leverage}x × ${positionSizePercent}% | Per position: $${maxCapitalPerPosition.toFixed(2)}`;
-  };
-
-  return {
-    capitalLimits,
-    isLoadingCapitalLimits: isLoading,
-    capitalLimitsError: error,
-    refetchCapitalLimits: refetch,
-    formatCapitalTooltip,
-  };
+  return { formatCapitalTooltip };
 };

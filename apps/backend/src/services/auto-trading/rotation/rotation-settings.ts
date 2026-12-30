@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { autoTradingConfig, type AutoTradingConfig, wallets } from '../../../db/schema';
 import { tradingProfileQueries } from '../../database/tradingProfileQueries';
+import type { OrderBudget } from '../../min-notional-filter';
 import { applyProfileOverrides } from '../../profile-applicator';
 
 export interface RotationTarget {
@@ -19,8 +20,7 @@ export interface SymbolSelectionSettings {
   marketType: MarketType;
   interval: string;
   profileId?: string;
-  leverage?: number;
-  walletBalance?: number;
+  orderBudget?: OrderBudget;
   useBtcCorrelationFilter?: boolean;
   directionMode?: AutoTradingConfig['directionMode'];
 }
@@ -51,8 +51,10 @@ export const loadRotationSettings = async ({ walletId, ...target }: RotationTarg
     enableAutoRotation: config.enableAutoRotation,
     dynamicSymbolRotationInterval: config.dynamicSymbolRotationInterval,
     dynamicSymbolExcluded: config.dynamicSymbolExcluded,
-    leverage: config.leverage ?? 1,
-    walletBalance: parseFloat(stored.currentBalance ?? '0'),
+    orderBudget: {
+      walletBalance: parseFloat(stored.currentBalance ?? '0'),
+      positionSizePercent: parseFloat(config.positionSizePercent),
+    },
     useBtcCorrelationFilter: config.useBtcCorrelationFilter,
     directionMode: config.directionMode,
   };

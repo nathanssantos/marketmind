@@ -41,9 +41,9 @@ vi.mock('../../services/opportunity-scoring', () => ({
 
 vi.mock('../../services/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
-    calculateMaxWatchersFromSymbols: vi.fn().mockResolvedValue({
+    affordableSymbols: vi.fn().mockResolvedValue({
       eligibleSymbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
-      excludedSymbols: new Map([['DOGEUSDT', 'too low']]),
+      excludedSymbols: ['DOGEUSDT'],
     }),
     getSymbolFilters: vi.fn().mockResolvedValue(new Map()),
   })),
@@ -269,21 +269,17 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       expect(result.added).not.toContain('ETHUSDT');
     });
 
-    it('should filter by capital requirements when configured', async () => {
+    it('leaves out a coin whose minimum order is above the value of the orders', async () => {
       mockSelectQuery([]);
 
       const result = await service.executeRotation('wallet-1', 'user-1', {
         ...baseConfig,
         limit: 5,
-        capitalRequirement: {
-          walletBalance: 100,
-          leverage: 10,
-          positionSizePercent: 5,
-          targetWatchersCount: 5,
-        },
+        orderBudget: { walletBalance: 100, positionSizePercent: 5 },
       });
 
-      expect(result.skippedInsufficientCapital.length).toBeGreaterThanOrEqual(0);
+      expect(result.skippedInsufficientCapital).toEqual(['DOGEUSDT']);
+      expect(result.added).not.toContain('DOGEUSDT');
     });
   });
 

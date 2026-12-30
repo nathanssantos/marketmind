@@ -85,7 +85,7 @@ describe('symbol rotation', () => {
 
   it('reads the stored settings of the wallet with the profile on top', async () => {
     const { wallet, profile } = await setUp({
-      dynamicSymbolRotationInterval: '1d', dynamicSymbolExcluded: '["DOGEUSDT"]', enableAutoRotation: false, directionMode: 'long_only', useBtcCorrelationFilter: true, leverage: 3,
+      dynamicSymbolRotationInterval: '1d', dynamicSymbolExcluded: '["DOGEUSDT"]', enableAutoRotation: false, directionMode: 'long_only', useBtcCorrelationFilter: true, positionSizePercent: '25',
     });
     await getTestDatabase().update(tradingProfiles).set({ directionMode: 'short_only' }).where(eq(tradingProfiles.id, profile.id));
     const target = { interval: INTERVAL, marketType: 'FUTURES' as const, targetWatcherCount: 2, profileId: profile.id };
@@ -96,8 +96,7 @@ describe('symbol rotation', () => {
       enableAutoRotation: false,
       dynamicSymbolRotationInterval: '1d',
       dynamicSymbolExcluded: '["DOGEUSDT"]',
-      leverage: 3,
-      walletBalance: parseFloat(wallet.currentBalance ?? '0'),
+      orderBudget: { walletBalance: parseFloat(wallet.currentBalance ?? '0'), positionSizePercent: 25 },
       useBtcCorrelationFilter: true,
       directionMode: 'short_only',
     });

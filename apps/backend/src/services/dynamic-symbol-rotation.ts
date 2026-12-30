@@ -10,7 +10,7 @@ import { getAltcoinSeasonIndexService, type SeasonType } from './altcoin-season-
 import { getBTCDominanceDataService } from './btc-dominance-data';
 import { tradeExecutionQueries } from './database/tradeExecutionQueries';
 import { logger } from './logger';
-import { getMinNotionalFilterService, type CapitalRequirement } from './min-notional-filter';
+import { getMinNotionalFilterService, type OrderBudget } from './min-notional-filter';
 import { getOpportunityScoringService, type SymbolScore } from './opportunity-scoring';
 import { getOrderBookAnalyzerService, type OrderBookAnalysis } from './order-book-analyzer';
 import { outputRotationResults, RotationLogBuffer } from './watcher-batch-logger';
@@ -37,7 +37,7 @@ export interface RotationConfig {
   interval: string;
   excludedSymbols: string[];
   marketType: MarketType;
-  capitalRequirement?: CapitalRequirement;
+  orderBudget?: OrderBudget;
   useBtcCorrelationFilter?: boolean;
   useBtcDominanceCheck?: boolean;
   btcDominanceThreshold?: number;
@@ -85,17 +85,16 @@ export class DynamicSymbolRotationService {
       const scoringService = getOpportunityScoringService();
       const minNotionalFilter = getMinNotionalFilterService();
 
-      const fetchMultiplier = config.capitalRequirement ? 4 : 2;
+      const fetchMultiplier = config.orderBudget ? 4 : 2;
       const scores = await scoringService.getSymbolScores(config.marketType, config.limit * fetchMultiplier);
 
       logger.info({
         walletId,
         targetLimit: config.limit,
         fetchedSymbols: scores.length,
-        hasCapitalRequirement: !!config.capitalRequirement,
+        hasOrderBudget: !!config.orderBudget,
         useBtcCorrelationFilter: config.useBtcCorrelationFilter,
-        walletBalance: config.capitalRequirement?.walletBalance,
-        leverage: config.capitalRequirement?.leverage,
+        walletBalance: config.orderBudget?.walletBalance,
       }, '[DynamicRotation] Starting rotation');
 
       let filteredScores = scores
@@ -104,25 +103,19 @@ export class DynamicSymbolRotationService {
 
       const skippedInsufficientCapital: string[] = [];
 
-      if (config.capitalRequirement) {
+      if (config.orderBudget) {
         const allSymbols = filteredScores.map(s => s.symbol);
         const { eligibleSymbols, excludedSymbols } =
-          await minNotionalFilter.calculateMaxWatchersFromSymbols(
-            allSymbols,
-            config.capitalRequirement.walletBalance,
-            config.capitalRequirement.leverage,
-            config.capitalRequirement.positionSizePercent,
-            config.marketType
-          );
+          await minNotionalFilter.affordableSymbols({ symbols: allSymbols, ...config.orderBudget, marketType: config.marketType });
 
-        skippedInsufficientCapital.push(...excludedSymbols.keys());
+        skippedInsufficientCapital.push(...excludedSymbols);
 
         const eligibleSet = new Set(eligibleSymbols);
         filteredScores = filteredScores.filter(s => eligibleSet.has(s.symbol));
 
         logger.info({
           eligibleSymbolsCount: eligibleSymbols.length,
-          excludedByCapital: excludedSymbols.size,
+          excludedByCapital: excludedSymbols.length,
           remainingScores: filteredScores.length,
         }, '[DynamicRotation] Capital filter applied');
       }
