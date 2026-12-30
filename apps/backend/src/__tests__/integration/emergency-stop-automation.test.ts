@@ -1,7 +1,7 @@
-import type { ScalpingSignal, TradingSetup } from '@marketmind/types';
+import type { TradingSetup } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoTradingConfig, scalpingConfig, tradeExecutions, type Wallet } from '../../db/schema';
+import { autoTradingConfig, tradeExecutions, type Wallet } from '../../db/schema';
 import { autoTradingService } from '../../services/auto-trading';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
@@ -10,13 +10,9 @@ import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
 import { encryptApiKey } from '../../services/encryption';
 import { positionMonitorService } from '../../services/position-monitor';
-import { KlineIndicatorManager } from '../../services/scalping/kline-indicator-manager';
-import { getScalpingScheduler } from '../../services/scalping/scalping-scheduler';
-import { SignalEngine } from '../../services/scalping/signal-engine';
 import { claimAutomaticEntry, forgetAutomaticEntries, isAutomaticEntryInProgress } from '../../services/trading/automatic-entry-claims';
 import { waitForAutomaticEntries } from '../../services/trading/emergency-stop-entries';
 import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
-import { generateEntityId } from '../../utils/id';
 import { createFakeFuturesBook } from '../helpers/fake-futures-book';
 import { lockTable, waitForQuietDatabase } from '../helpers/table-lock';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -53,25 +49,12 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
 const exchange = createFakeFuturesBook();
 Object.assign(book.client, exchange.client);
 
-const LONG_SIGNAL = {
-  id: 'signal-1', symbol: SYMBOL, strategy: 'imbalance', direction: 'LONG', entryPrice: 50_000, stopLoss: 49_500, takeProfit: 51_000, confidence: 80, timestamp: 1_780_000_000_000,
-} as ScalpingSignal;
-
 const LONG_SETUP = { type: 'breakout-retest', direction: 'LONG', entryPrice: 50_000, confidence: 80, riskRewardRatio: 2 } as TradingSetup;
-
-const signalHandlers: Array<(signal: ScalpingSignal) => void> = [];
-
-const emitSignal = (): void => {
-  for (const handler of signalHandlers) handler(LONG_SIGNAL);
-};
 
 const setUp = async () => {
   const { user, session } = await createAuthenticatedUser();
   const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', initialBalance: '100000', apiKey: encryptApiKey('live-key'), apiSecret: encryptApiKey('live-secret') });
   await createTestAutoTradingConfig({ userId: user.id, walletId: wallet.id, isEnabled: true });
-  await getTestDatabase().insert(scalpingConfig).values({
-    id: generateEntityId(), userId: user.id, walletId: wallet.id, symbols: JSON.stringify([SYMBOL]), isEnabled: true, executionMode: 'MARKET', positionSizePercent: '1',
-  });
   const caller = createAuthenticatedCaller(user, session);
   return { wallet, stopEverything: () => caller.autoTrading.emergencyStop({ walletId: wallet.id }) };
 };
@@ -95,107 +78,61 @@ const enterFromWatcher = async (wallet: Wallet, watcherLog: WatcherLogBuffer): P
   await executor.executeSetupSafe(watcher, setup, [], [], watcherLog);
 };
 
-const ENTRY_SOURCES: Record<string, (wallet: Wallet, watcherLog: WatcherLogBuffer) => void> = {
-  'a watcher': (wallet, watcherLog) => void enterFromWatcher(wallet, watcherLog),
-  scalping: () => emitSignal(),
-};
-
-const isScalpingEnabled = async (walletId: string): Promise<boolean | undefined> => {
-  const [config] = await getTestDatabase().select().from(scalpingConfig).where(eq(scalpingConfig.walletId, walletId));
-  return config?.isEnabled;
-};
-
 const expectNothingLeftOnTheExchange = (): void => {
   expect(exchange.amountOn(SYMBOL)).toBe(0);
   expect(exchange.openOrderIds()).toEqual([]);
 };
 
 describe('auto-trading during an emergency stop', () => {
-  const startedWallets: string[] = [];
-
-  const setUpWithScalping = async () => {
-    const created = await setUp();
-    startedWallets.push(created.wallet.id);
-    await getScalpingScheduler().startScalping(created.wallet.id);
-    return created;
-  };
-
   beforeAll(async () => {
     await setupTestDatabase();
   });
 
   afterAll(async () => {
-    await getTestDatabase().delete(scalpingConfig);
     await teardownTestDatabase();
   });
 
   beforeEach(async () => {
-    await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
     exchange.reset();
     forgetAutomaticEntries();
     vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(50_000);
-    vi.spyOn(KlineIndicatorManager.prototype, 'initialize').mockResolvedValue(undefined);
-    vi.spyOn(SignalEngine.prototype, 'onSignal').mockImplementation((handler) => {
-      signalHandlers.push(handler);
-      return () => undefined;
-    });
   });
 
   afterEach(async () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    signalHandlers.length = 0;
-    for (const walletId of startedWallets.splice(0)) await getScalpingScheduler().stopScalping(walletId);
-  });
-
-  it('ends the scalping session, and a later signal starts nothing', async () => {
-    const { wallet, stopEverything } = await setUpWithScalping();
-
-    await expect(stopEverything()).resolves.toMatchObject({ success: true, errors: [] });
-
-    expect(getScalpingScheduler().isRunning(wallet.id)).toBe(false);
-    expect(await isScalpingEnabled(wallet.id)).toBe(false);
-    const prepareEntry = vi.spyOn(autoTradingService, 'setFuturesMarginType');
-    emitSignal();
-    await new Promise((resolve) => setImmediate(resolve));
-    expect(prepareEntry).not.toHaveBeenCalled();
-    expect(exchange.entryRequests()).toBe(0);
-  });
-
-  it('switches scalping off in the database also when no session is running', async () => {
-    const { wallet, stopEverything } = await setUp();
-
-    await stopEverything();
-
-    expect(await isScalpingEnabled(wallet.id)).toBe(false);
   });
 
   it('sends no entry for a signal that was being prepared', async () => {
-    const { wallet, stopEverything } = await setUpWithScalping();
+    const { wallet, stopEverything } = await setUp();
     let goOn: () => void = () => undefined;
     const prepare = vi.spyOn(autoTradingService, 'setFuturesMarginType').mockImplementation(() => new Promise((resolve) => { goOn = resolve; }));
-    emitSignal();
+    const entering = enterFromWatcher(wallet, new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES'));
     await vi.waitFor(() => expect(prepare).toHaveBeenCalled());
 
     const stop = stopEverything();
-    await vi.waitFor(() => expect(getScalpingScheduler().isRunning(wallet.id)).toBe(false));
+    await vi.waitFor(async () => {
+      const [config] = await getTestDatabase().select().from(autoTradingConfig).where(eq(autoTradingConfig.walletId, wallet.id));
+      expect(config?.isEnabled).toBe(false);
+    });
     goOn();
+    await entering;
 
     await expect(stop).resolves.toMatchObject({ success: true, errors: [] });
     expect(exchange.entryRequests()).toBe(0);
     expectNothingLeftOnTheExchange();
   });
 
-  it.each(Object.keys(ENTRY_SOURCES))('closes an entry of %s that was being sent and fills after the other closes', async (source) => {
-    const { wallet, stopEverything } = source === 'scalping' ? await setUpWithScalping() : await setUp();
+  it('closes an entry of a watcher that was being sent and fills after the other closes', async () => {
+    const { wallet, stopEverything } = await setUp();
     let claimedBeforeTheSwitchCheck = false;
     vi.spyOn(autoTradingService, 'setFuturesMarginType').mockImplementation(async () => {
       claimedBeforeTheSwitchCheck = isAutomaticEntryInProgress({ walletId: wallet.id, symbol: SYMBOL });
     });
     const releaseEntry = exchange.holdEntries();
     const watcherLog = new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES');
-    ENTRY_SOURCES[source]!(wallet, watcherLog);
+    void enterFromWatcher(wallet, watcherLog);
     await vi.waitFor(() => expect(exchange.entryRequests(), JSON.stringify(watcherLog)).toBe(1));
     expect(claimedBeforeTheSwitchCheck).toBe(true);
     exchange.hold(OTHER_SYMBOL, '0.02');

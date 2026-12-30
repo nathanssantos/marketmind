@@ -3,7 +3,7 @@ import type { IndicatorParamValue } from '@marketmind/trading-core';
 
 /**
  * Seed snapshot generated from a curated user setup. Replaces the
- * 3-preset starter (#423) with a 9-preset / 6-tab seed that ships
+ * 3-preset starter (#423) with a 8-preset / 6-tab seed that ships
  * meaningful symbol coverage and pre-bound indicators per chart
  * panel — new users land in a working trading view instead of a
  * blank chart.
@@ -793,92 +793,6 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
         }
       ],
       "order": 6
-    },
-    {
-      "id": "1777760676537-yvn4ij",
-      "name": "Auto-Scalping",
-      "grid": [
-        {
-          "id": "1777760676537-qbdxh1",
-          "kind": "chart",
-          "timeframe": "1m",
-          "chartType": "kline",
-          "gridPosition": {
-            "x": 0,
-            "y": 0,
-            "w": 133,
-            "h": 81
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760676537-e1feiv",
-          "kind": "positions",
-          "gridPosition": {
-            "x": 0,
-            "y": 81,
-            "w": 96,
-            "h": 32
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760676537-m8zzeg",
-          "kind": "orders",
-          "gridPosition": {
-            "x": 96,
-            "y": 81,
-            "w": 96,
-            "h": 32
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760676537-5si2qi",
-          "kind": "portfolio",
-          "gridPosition": {
-            "x": 159,
-            "y": 0,
-            "w": 33,
-            "h": 35
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760691737-vmuj6c",
-          "kind": "orderBook",
-          "gridPosition": {
-            "x": 133,
-            "y": 0,
-            "w": 26,
-            "h": 81
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760777970-mno2y7",
-          "kind": "autoTradingSetup",
-          "gridPosition": {
-            "x": 159,
-            "y": 51,
-            "w": 33,
-            "h": 30
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760861460-omayzy",
-          "kind": "orderFlowMetrics",
-          "gridPosition": {
-            "x": 159,
-            "y": 35,
-            "w": 33,
-            "h": 16
-          },
-          "windowState": "normal"
-        }
-      ],
-      "order": 7
     },
     {
       "id": "1777992346938-9a2fof",

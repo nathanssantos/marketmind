@@ -186,7 +186,6 @@ Debugging and investigation tools.
 
 | Script | Description |
 |--------|-------------|
-| `dump-scalping-config.ts` | Print all scalping configs as JSON |
 | `check-open-positions.ts` | List all open/pending executions with full state |
 
 ## sql/

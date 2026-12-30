@@ -12,7 +12,6 @@ import {
     activeWatchers,
     autoTradingConfig,
     klines,
-    scalpingConfig,
     setupDetections,
     tradeExecutions,
 } from '../db/schema';
@@ -48,7 +47,6 @@ import { getOrderBookAnalyzerService } from '../services/order-book-analyzer';
 import { getIndicatorHistoryService } from '../services/indicator-history';
 import { applyProfileOverrides } from '../services/profile-applicator';
 import { riskManagerService } from '../services/risk-manager';
-import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
 import { stopLiveFuturesAccount } from '../services/trading/emergency-stop';
 import { waitForAutomaticEntries } from '../services/trading/emergency-stop-entries';
 import { describeEmergencyStopProblem, withoutRepeatedProblems } from '../services/trading/emergency-stop-problems';
@@ -89,9 +87,7 @@ interface StoppedAutomation {
 const stopAutomation = async (walletId: string): Promise<StoppedAutomation> => {
   const [watchers, ...otherSteps] = await Promise.allSettled([
     withinRecordsLimit(() => autoTradingScheduler.stopAllWatchersForWallet(walletId)),
-    withinRecordsLimit(() => getScalpingScheduler().stopScalping(walletId)),
     withinRecordsLimit(async () => db.update(autoTradingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(autoTradingConfig.walletId, walletId))),
-    withinRecordsLimit(async () => db.update(scalpingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(scalpingConfig.walletId, walletId))),
   ]);
   const problems = withoutRepeatedProblems([watchers, ...otherSteps].flatMap((step): EmergencyStopProblem[] =>
     step.status === 'rejected' ? [{ code: 'automationNotStopped', params: { reason: serializeError(step.reason) } }] : []));

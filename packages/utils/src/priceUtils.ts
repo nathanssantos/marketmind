@@ -120,7 +120,7 @@ export const roundTradingPrice = (price: number): string => {
 // push the requested qty 1 step over the percentage the user
 // configured. The exchange will then either reject (insufficient
 // margin) or fill at a smaller-than-intended size when its lot-size
-// filter floors. Either path frustrates scalpers who need 100% to
+// filter floors. Either path frustrates a user who needs 100% to
 // MEAN 100% (or just under), never over.
 //
 // `floorToDigits(0.4659999999, 4) === '0.4659'` (vs toFixed(4)

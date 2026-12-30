@@ -745,8 +745,8 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'preferences.getByCategory', value: [] },
   { path: 'preferences.getAll', value: [] },
   { path: 'drawing.list', value: [] },
-  // The user's full saved layouts (9 presets: 6 trading multi-tf
-   // variants + Auto-Trading + Auto-Scalping + Market Indicators).
+  // The user's full saved layouts (8 presets: 6 trading multi-tf
+   // variants + Auto-Trading + Market Indicators).
    // Cloned from local DB; lets the marketing-screenshots script switch
    // between presets via `setActiveLayout(presetId)` (single-arg, global
    // since v1.6 — was `(tabId, presetId)` before #467). The

@@ -56,10 +56,6 @@ vi.mock('../../services/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-vi.mock('../../services/scalping/position-event-bus', () => ({
-  getPositionEventBus: vi.fn(() => ({ emitPositionClosed: vi.fn() })),
-}));
-
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { logger } from '../../services/logger';
 import { OrderSyncService } from '../../services/order-sync';

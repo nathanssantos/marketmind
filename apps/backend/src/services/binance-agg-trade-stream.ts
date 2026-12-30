@@ -1,11 +1,9 @@
 /* eslint-disable @typescript-eslint/no-base-to-string -- Binance WS message values are unknown but documented strings; explicit cast at every read would be 50+ lines of noise */
 import type { AggTrade } from '@marketmind/types';
-import { SCALPING_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 import { serializeError } from '../utils/errors';
 import { logger } from './logger';
 import { getWebSocketService } from './websocket';
-import { db } from '../db';
-import { aggTrades as aggTradesTable } from '../db/schema';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
 
 type AggTradeObserver = (trade: AggTrade) => void;
@@ -14,22 +12,9 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'AggTrade';
   private subscribedSymbols = new Set<string>();
   private observers: AggTradeObserver[] = [];
-  private buffer: AggTrade[] = [];
-  private flushTimer: ReturnType<typeof setInterval> | null = null;
   private rollingAvgVolume = new Map<string, { sum: number; count: number }>();
 
-  protected override onStart(): void {
-    this.flushTimer = setInterval(() => {
-      void this.flushBuffer();
-    }, SCALPING_DEFAULTS.AGG_TRADE_FLUSH_INTERVAL_MS);
-  }
-
   protected override onStop(): void {
-    if (this.flushTimer) {
-      clearInterval(this.flushTimer);
-      this.flushTimer = null;
-    }
-    void this.flushBuffer();
     this.subscribedSymbols.clear();
     this.rollingAvgVolume.clear();
   }
@@ -91,14 +76,9 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
         marketType: 'FUTURES',
       };
 
-      this.buffer.push(trade);
-      if (this.buffer.length >= SCALPING_DEFAULTS.AGG_TRADE_BUFFER_SIZE) {
-        void this.flushBuffer();
-      }
-
       this.updateRollingAvg(symbol, quantity);
       const avg = this.getRollingAvg(symbol);
-      const isLargeTrade = avg > 0 && quantity > avg * SCALPING_DEFAULTS.LARGE_TRADE_MULTIPLIER;
+      const isLargeTrade = avg > 0 && quantity > avg * ORDER_FLOW_DEFAULTS.LARGE_TRADE_MULTIPLIER;
 
       const wsService = getWebSocketService();
       if (wsService) {
@@ -134,29 +114,6 @@ export class BinanceAggTradeStreamService extends BinanceWebSocketStreamBase {
     const entry = this.rollingAvgVolume.get(symbol.toLowerCase());
     if (!entry || entry.count === 0) return 0;
     return entry.sum / entry.count;
-  }
-
-  private async flushBuffer(): Promise<void> {
-    if (this.buffer.length === 0) return;
-
-    const batch = this.buffer.splice(0, this.buffer.length);
-
-    try {
-      const records = batch.map((t) => ({
-        symbol: t.symbol,
-        tradeId: t.tradeId,
-        price: String(t.price),
-        quantity: String(t.quantity),
-        quoteQuantity: String(t.quoteQuantity),
-        isBuyerMaker: t.isBuyerMaker,
-        marketType: t.marketType,
-        timestamp: new Date(t.timestamp),
-      }));
-
-      await db.insert(aggTradesTable).values(records).onConflictDoNothing();
-    } catch (error) {
-      logger.error({ error: serializeError(error), batchSize: batch.length }, 'Failed to flush aggTrades to DB');
-    }
   }
 
   private resubscribeAll(): void {

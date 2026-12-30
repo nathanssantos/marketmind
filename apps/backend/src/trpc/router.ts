@@ -26,7 +26,7 @@ import { tradingProfilesRouter } from '../routers/trading-profiles';
 import { userIndicatorsRouter } from '../routers/user-indicators';
 import { userPatternsRouter } from '../routers/user-patterns';
 import { walletRouter } from '../routers/wallet';
-import { scalpingRouter } from '../routers/scalping';
+import { orderFlowRouter } from '../routers/order-flow';
 import { heatmapRouter } from '../routers/heatmap';
 import { router } from '../trpc';
 
@@ -56,7 +56,7 @@ export const appRouter = router({
   drawing: drawingRouter,
   layout: layoutRouter,
   mcp: mcpRouter,
-  scalping: scalpingRouter,
+  orderFlow: orderFlowRouter,
   economicCalendar: economicCalendarRouter,
   heatmap: heatmapRouter,
   userIndicators: userIndicatorsRouter,

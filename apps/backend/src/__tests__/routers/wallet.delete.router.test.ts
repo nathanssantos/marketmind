@@ -4,7 +4,6 @@ import {
   incomeEvents,
   mcpTradingAudit,
   positions,
-  scalpingConfig,
   signalSuggestions,
   symbolTrailingStopOverrides,
   tradeExecutions,
@@ -35,7 +34,6 @@ const TABLES_WITH_WALLET_ROWS = [
   'active_watchers',
   'auto_trading_config',
   'income_events',
-  'scalping_config',
   'signal_suggestions',
   'symbol_trailing_stop_overrides',
 ] as const;
@@ -105,7 +103,6 @@ const tradedWalletWithSettings = async (user: User, name: string): Promise<Walle
   await createTestActiveWatcher(owner);
   await createTestAutoTradingConfig(owner);
   await db.insert(incomeEvents).values({ ...owner, binanceTranId: nextOrderNumber++, incomeType: 'REALIZED_PNL', amount: '10', asset: 'USDT', incomeTime: new Date() });
-  await db.insert(scalpingConfig).values({ ...owner, id: generateEntityId() });
   await db.insert(signalSuggestions).values({ ...owner, id: generateEntityId(), symbol: SYMBOL, interval: '1h', side: 'LONG', setupType: 'manual', entryPrice: '50000', tradeExecutionId: execution.id });
   await db.insert(symbolTrailingStopOverrides).values({ walletId: wallet.id, symbol: SYMBOL });
 
@@ -119,7 +116,6 @@ const ROWS_OF_A_TRADED_WALLET_WITH_SETTINGS: Record<WalletTable, number> = {
   active_watchers: 1,
   auto_trading_config: 1,
   income_events: 1,
-  scalping_config: 1,
   signal_suggestions: 1,
   symbol_trailing_stop_overrides: 1,
 };
@@ -131,7 +127,6 @@ const NO_ROWS: Record<WalletTable, number> = {
   active_watchers: 0,
   auto_trading_config: 0,
   income_events: 0,
-  scalping_config: 0,
   signal_suggestions: 0,
   symbol_trailing_stop_overrides: 0,
 };
@@ -142,13 +137,11 @@ describe('wallet.delete', () => {
   });
 
   afterAll(async () => {
-    await getTestDatabase().delete(scalpingConfig);
     await teardownTestDatabase();
   });
 
   beforeEach(async () => {
     fakeBinance.reset();
-    await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
   });
 

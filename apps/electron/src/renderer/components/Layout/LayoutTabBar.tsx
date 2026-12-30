@@ -94,7 +94,6 @@ const TEMPLATE_LABELS: Record<LayoutTemplateKey, string> = {
   tradingPosition: '4h / 1d / 1w',
   tradingLong: '1d / 1w / 1M',
   autoTrading: 'Auto-Trading',
-  autoScalping: 'Auto-Scalping',
   marketIndicators: 'Market Indicators',
 };
 

@@ -280,7 +280,7 @@ export class LeverageUnavailableError extends Error {
  * Throws `LeverageUnavailableError` when both sources fail. Earlier
  * this returned `1` as a "safe" default — it isn't safe: a frontend
  * 95% × intended-15× sizing silently fell to 95% × 1× = 6.3% of the
- * intended notional, producing scalp-killer 0.006 BTC entries. Failing
+ * intended notional, producing 0.006 BTC entries. Failing
  * loud lets the caller surface the error and disable the buy button
  * instead of placing a wrong-sized order.
  */

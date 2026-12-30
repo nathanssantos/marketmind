@@ -1,6 +1,6 @@
 import type { DepthUpdate, DepthLevel } from '@marketmind/types';
 import type { ImbalanceResult, AbsorptionEvent } from './types';
-import { SCALPING_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 
 export class OrderBookManager {
   private books = new Map<string, { bids: Map<number, number>; asks: Map<number, number> }>();
@@ -29,7 +29,7 @@ export class OrderBookManager {
     }
   }
 
-  getImbalance(symbol: string, levels: number = SCALPING_DEFAULTS.DEPTH_LEVELS): ImbalanceResult {
+  getImbalance(symbol: string, levels: number = ORDER_FLOW_DEFAULTS.DEPTH_LEVELS): ImbalanceResult {
     const book = this.books.get(symbol);
     if (!book) return { ratio: 0, bidVolume: 0, askVolume: 0 };
 
@@ -79,22 +79,6 @@ export class OrderBookManager {
     return { spread, spreadPercent };
   }
 
-  getWalls(symbol: string, threshold: number): DepthLevel[] {
-    const book = this.books.get(symbol);
-    if (!book) return [];
-
-    const allLevels: DepthLevel[] = [];
-    for (const [price, quantity] of book.bids) {
-      allLevels.push({ price, quantity });
-    }
-    for (const [price, quantity] of book.asks) {
-      allLevels.push({ price, quantity });
-    }
-
-    const avgQty = allLevels.reduce((sum, l) => sum + l.quantity, 0) / (allLevels.length || 1);
-    return allLevels.filter((l) => l.quantity > avgQty * threshold);
-  }
-
   detectAbsorption(symbol: string): AbsorptionEvent | null {
     const book = this.books.get(symbol);
     const prevBids = this.previousBidVolumes.get(symbol);
@@ -127,7 +111,7 @@ export class OrderBookManager {
     const avgQty = this.getAvgQuantity(currentLevels);
     const score = avgQty > 0 ? prevQty / avgQty : 0;
 
-    if (score >= SCALPING_DEFAULTS.ABSORPTION_VOLUME_THRESHOLD) {
+    if (score >= ORDER_FLOW_DEFAULTS.ABSORPTION_VOLUME_THRESHOLD) {
       return { price, volume: prevQty, side, priceHeld: true, score };
     }
     return null;
@@ -154,10 +138,6 @@ export class OrderBookManager {
     let sum = 0;
     for (const qty of levels.values()) sum += qty;
     return sum / levels.size;
-  }
-
-  hasBook(symbol: string): boolean {
-    return this.books.has(symbol);
   }
 
   clear(): void {

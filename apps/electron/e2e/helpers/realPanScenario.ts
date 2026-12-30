@@ -9,7 +9,6 @@ export type PanelKindLite =
   | 'orderBook'
   | 'orderFlowMetrics'
   | 'watchers'
-  | 'autoTradingSetup'
   | 'autoTradingActivity'
   | 'marketFearGreed'
   | 'marketBtcDominance'
@@ -79,7 +78,6 @@ export const waitForPanelsMounted = async (
     orderBook: '[data-panel-kind="orderBook"]',
     orderFlowMetrics: '[data-panel-kind="orderFlowMetrics"]',
     watchers: '[data-panel-kind="watchers"]',
-    autoTradingSetup: '[data-panel-kind="autoTradingSetup"]',
     autoTradingActivity: '[data-panel-kind="autoTradingActivity"]',
     marketFearGreed: '[data-panel-kind="marketFearGreed"]',
     marketBtcDominance: '[data-panel-kind="marketBtcDominance"]',
@@ -109,7 +107,7 @@ export interface EmitterStats {
  * Binance's burst cadence:
  *   - bookTicker: 20Hz × N symbols
  *   - depth:      10Hz × N symbols
- *   - scalping:   10Hz × N symbols
+ *   - order flow: 10Hz × N symbols
  *   - kline:       2Hz × N symbols (chart paints intra-minute)
  *   - price:      20Hz × N symbols (priceStore hot path)
  */
@@ -122,7 +120,7 @@ export const startRealisticEmitter = async (
     const bridge = window.__socketTestBridge;
     if (!bridge) throw new Error('__socketTestBridge not exposed');
 
-    const counters = { bookTicker: 0, depth: 0, scalping: 0, price: 0, kline: 0 };
+    const counters = { bookTicker: 0, depth: 0, orderFlow: 0, price: 0, kline: 0 };
     const intervals: Array<ReturnType<typeof setInterval>> = [];
 
     for (const symbol of syms) {
@@ -149,14 +147,14 @@ export const startRealisticEmitter = async (
       }, 100));
 
       intervals.push(setInterval(() => {
-        bridge.emit('scalpingMetrics:update', {
+        bridge.emit('orderFlowMetrics:update', {
           cvd: Math.random() * 1000, imbalanceRatio: Math.random() * 2,
           microprice: bidPrice, spread: 0.5, spreadPercent: 0.0001,
           largeBuyVol: Math.random() * 100, largeSellVol: Math.random() * 100,
           absorptionScore: Math.random(), exhaustionScore: Math.random(),
           timestamp: Date.now(),
         });
-        counters.scalping += 1;
+        counters.orderFlow += 1;
       }, 100));
 
       intervals.push(setInterval(() => {

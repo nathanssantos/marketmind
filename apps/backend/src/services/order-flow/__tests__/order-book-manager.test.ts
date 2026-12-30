@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import { OrderBookManager } from '../../../services/scalping/order-book-manager';
+import { OrderBookManager } from '../order-book-manager';
 import type { DepthUpdate } from '@marketmind/types';
-import { SCALPING_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 
 const makeDepthUpdate = (
   symbol: string,
@@ -23,17 +23,6 @@ describe('OrderBookManager', () => {
   });
 
   describe('processDepthUpdate', () => {
-    it('should store bids and asks', () => {
-      const update = makeDepthUpdate('BTCUSDT', [
-        { price: 50000, quantity: 1.5 },
-      ], [
-        { price: 50001, quantity: 2.0 },
-      ]);
-
-      manager.processDepthUpdate(update);
-      expect(manager.hasBook('BTCUSDT')).toBe(true);
-    });
-
     it('should overwrite previous book on new update', () => {
       manager.processDepthUpdate(makeDepthUpdate('BTCUSDT', [
         { price: 50000, quantity: 1 },
@@ -113,8 +102,8 @@ describe('OrderBookManager', () => {
       manager.processDepthUpdate(makeDepthUpdate('BTCUSDT', bids, asks));
 
       const result = manager.getImbalance('BTCUSDT');
-      expect(result.bidVolume).toBe(SCALPING_DEFAULTS.DEPTH_LEVELS);
-      expect(result.askVolume).toBe(SCALPING_DEFAULTS.DEPTH_LEVELS);
+      expect(result.bidVolume).toBe(ORDER_FLOW_DEFAULTS.DEPTH_LEVELS);
+      expect(result.askVolume).toBe(ORDER_FLOW_DEFAULTS.DEPTH_LEVELS);
     });
   });
 
@@ -196,39 +185,6 @@ describe('OrderBookManager', () => {
     });
   });
 
-  describe('getWalls', () => {
-    it('should return empty for unknown symbol', () => {
-      expect(manager.getWalls('UNKNOWN', 3)).toEqual([]);
-    });
-
-    it('should detect levels with volume above threshold × avgQty', () => {
-      manager.processDepthUpdate(makeDepthUpdate('BTCUSDT', [
-        { price: 50000, quantity: 100 },
-        { price: 49999, quantity: 1 },
-        { price: 49998, quantity: 1 },
-      ], [
-        { price: 50001, quantity: 1 },
-        { price: 50002, quantity: 1 },
-      ]));
-
-      const walls = manager.getWalls('BTCUSDT', 3);
-      expect(walls.length).toBe(1);
-      expect(walls[0]!.price).toBe(50000);
-      expect(walls[0]!.quantity).toBe(100);
-    });
-
-    it('should return empty when no levels exceed threshold', () => {
-      manager.processDepthUpdate(makeDepthUpdate('BTCUSDT', [
-        { price: 50000, quantity: 1 },
-      ], [
-        { price: 50001, quantity: 1 },
-      ]));
-
-      const walls = manager.getWalls('BTCUSDT', 5);
-      expect(walls.length).toBe(0);
-    });
-  });
-
   describe('detectAbsorption', () => {
     it('should return null for unknown symbol', () => {
       expect(manager.detectAbsorption('UNKNOWN')).toBeNull();
@@ -272,7 +228,7 @@ describe('OrderBookManager', () => {
       expect(absorption!.side).toBe('bid');
       expect(absorption!.price).toBe(50000);
       expect(absorption!.priceHeld).toBe(true);
-      expect(absorption!.score).toBeGreaterThanOrEqual(SCALPING_DEFAULTS.ABSORPTION_VOLUME_THRESHOLD);
+      expect(absorption!.score).toBeGreaterThanOrEqual(ORDER_FLOW_DEFAULTS.ABSORPTION_VOLUME_THRESHOLD);
     });
 
     it('should not detect absorption when volume dropped significantly', () => {
@@ -292,21 +248,6 @@ describe('OrderBookManager', () => {
     });
   });
 
-  describe('hasBook', () => {
-    it('should return false for unknown symbol', () => {
-      expect(manager.hasBook('UNKNOWN')).toBe(false);
-    });
-
-    it('should return true after processing', () => {
-      manager.processDepthUpdate(makeDepthUpdate('BTCUSDT', [
-        { price: 50000, quantity: 1 },
-      ], [
-        { price: 50001, quantity: 1 },
-      ]));
-      expect(manager.hasBook('BTCUSDT')).toBe(true);
-    });
-  });
-
   describe('clear', () => {
     it('should remove all books', () => {
       manager.processDepthUpdate(makeDepthUpdate('BTCUSDT', [
@@ -321,8 +262,8 @@ describe('OrderBookManager', () => {
       ]));
 
       manager.clear();
-      expect(manager.hasBook('BTCUSDT')).toBe(false);
-      expect(manager.hasBook('ETHUSDT')).toBe(false);
+      expect(manager.getSpread('BTCUSDT').spread).toBe(0);
+      expect(manager.getSpread('ETHUSDT').spread).toBe(0);
     });
   });
 });

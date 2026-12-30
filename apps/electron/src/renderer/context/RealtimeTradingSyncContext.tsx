@@ -168,7 +168,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     // Two-tier flush: hot keys (positions/orders/wallet → drives the
     // ticket sizing widget + chart lines) flush in 500 ms; cold keys
     // (setupStats / equityCurve → historical analytics, not in the
-    // scalping hot path) flush in 2000 ms. Bursts of close events
+    // order hot path) flush in 2000 ms. Bursts of close events
     // collapse multiple equityCurve refetches into one without affecting
     // the responsive UI surfaces. Timers are NOT reset on later calls —
     // accumulate into the existing window for a stable cadence under
@@ -393,7 +393,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     if (!targetWalletId) return;
     // Patch wallet.list cache directly with the new balance from the
     // payload — same render frame as the socket event, no tRPC round
-    // trip. Critical for scalping: when a position closes, the ticket
+    // trip. When a position closes, the ticket
     // percentage must reflect freed-up capital immediately so the next
     // entry sizes against the live total. Without this patch the
     // ticket waits ~300–700ms (debounce + refetch) before reflecting

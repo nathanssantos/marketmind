@@ -157,7 +157,7 @@ export async function getAllTradeFeesForPosition(
   // entry trades to ONLY those that matched this orderId, instead of
   // summing every same-side trade in the time window. Without this,
   // a 2-hour orphaned-SHORT window swept up unrelated SELL trades
-  // (other reverses, scalps, pyramiding, manual entries) and inflated
+  // (other reverses, pyramiding, manual entries) and inflated
   // the entry fee to ~0.1% (looks like spot rate) when Binance was
   // actually charging 0.04% per trade. Same logic for exit_order_id.
   entryOrderId?: string | null,

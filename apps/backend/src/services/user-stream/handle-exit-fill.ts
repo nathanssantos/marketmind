@@ -7,7 +7,6 @@ import { logger, serializeError } from '../logger';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
-import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
 import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
 import { readEventFee, readFilledOrderFee } from './entry-fill-fee';
@@ -235,8 +234,6 @@ const bookFullResult = async (exit: FullResult): Promise<void> => {
       source: bookedAs.toastSource,
     });
   }
-
-  getPositionEventBus().emitPositionClosed({ walletId, symbol, side: execution.side, pnl, executionId: execution.id });
 
   logger.info(
     { executionId: execution.id, symbol, exitPrice: exitPrice.toFixed(2), pnl: pnl.toFixed(2), pnlPercent: pnlPercent.toFixed(2), exitReason: reasonShown },

@@ -33,10 +33,6 @@ vi.mock('../../services/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-vi.mock('../../services/scalping/position-event-bus', () => ({
-  getPositionEventBus: vi.fn(() => ({ emitPositionClosed: vi.fn() })),
-}));
-
 vi.mock('../../services/position-monitor/price-service', () => ({
   getCurrentPrice: vi.fn(async () => PRICE_BELOW_THE_ADD_LIMIT),
   updatePrice: vi.fn(),

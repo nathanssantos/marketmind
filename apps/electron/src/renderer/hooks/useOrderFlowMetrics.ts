@@ -4,7 +4,7 @@ import { useSymbolStreamSubscription } from './socket';
 
 const MAX_HISTORY = 2000;
 
-export interface ScalpingMetricsHistoryEntry {
+export interface OrderFlowHistoryEntry {
   cvd: number;
   imbalanceRatio: number;
   timestamp: number;
@@ -26,14 +26,14 @@ export interface ScalpingMetricsHistoryEntry {
 // Single socket subscription serves both — previously this hook
 // registered two separate `useSocketEvent` listeners on the same
 // event, which doubled the dispatch handler count for no benefit.
-export const useScalpingMetrics = (symbol: string | null, enabled = true) => {
-  const historyRef = useRef<ScalpingMetricsHistoryEntry[]>([]);
+export const useOrderFlowMetrics = (symbol: string | null, enabled = true) => {
+  const historyRef = useRef<OrderFlowHistoryEntry[]>([]);
 
   useEffect(() => {
     historyRef.current = [];
   }, [symbol]);
 
-  useSymbolStreamSubscription('scalpingMetrics', enabled && symbol ? symbol : undefined);
+  useSymbolStreamSubscription('orderFlowMetrics', enabled && symbol ? symbol : undefined);
 
   const recordHistory = useCallback((data: { cvd: number; imbalanceRatio: number }) => {
     const history = historyRef.current;
@@ -45,7 +45,7 @@ export const useScalpingMetrics = (symbol: string | null, enabled = true) => {
     if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY);
   }, []);
 
-  const metrics = useLiveStream('scalpingMetrics:update', {
+  const metrics = useLiveStream('orderFlowMetrics:update', {
     enabled: enabled && !!symbol,
     onRawTick: recordHistory,
   });

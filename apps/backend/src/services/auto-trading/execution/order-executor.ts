@@ -128,11 +128,6 @@ export class OrderExecutor {
     this.executingSetups.add(executionLockKey);
 
     try {
-      const { getScalpingScheduler } = await import('../../scalping/scalping-scheduler');
-      if (getScalpingScheduler().isSymbolBeingScalped(watcher.walletId, watcher.symbol)) {
-        logBuffer.log('~', 'Skipping: symbol is being scalped', { symbol: watcher.symbol });
-        return null;
-      }
       return await this.executeSetupInternal(watcher, setup, strategies, cycleKlines, logBuffer, choices);
     } finally {
       this.executingSetups.delete(executionLockKey);

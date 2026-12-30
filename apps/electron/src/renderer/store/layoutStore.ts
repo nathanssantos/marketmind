@@ -82,7 +82,6 @@ export type LayoutTemplateKey =
   | 'tradingPosition'
   | 'tradingLong'
   | 'autoTrading'
-  | 'autoScalping'
   | 'marketIndicators';
 
 interface LayoutTemplate {
@@ -158,19 +157,6 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     ],
   },
   {
-    key: 'autoScalping',
-    defaultName: 'Auto-Scalping',
-    buildGrid: () => [
-      createDefaultPanel('1m', { x: 0, y: 0, w: 133, h: 81 }),
-      createNamedPanel('orderBook', { x: 133, y: 0, w: 26, h: 81 }),
-      createNamedPanel('portfolio', { x: 159, y: 0, w: 33, h: 35 }),
-      createNamedPanel('orderFlowMetrics', { x: 159, y: 35, w: 33, h: 16 }),
-      createNamedPanel('autoTradingSetup', { x: 159, y: 51, w: 33, h: 30 }),
-      createNamedPanel('positions', { x: 0, y: 81, w: 96, h: 32 }),
-      createNamedPanel('orders', { x: 96, y: 81, w: 96, h: 32 }),
-    ],
-  },
-  {
     key: 'marketIndicators',
     defaultName: 'Market Indicators',
     buildGrid: () => [
@@ -198,13 +184,13 @@ const getTemplate = (key: LayoutTemplateKey): LayoutTemplate => {
   return t;
 };
 
-// V3 seed (9 layouts / 6 symbol tabs) sourced from
+// V3 seed (8 layouts / 6 symbol tabs) sourced from
 // `seed/defaultLayoutSeed.ts`. New users start with this snapshot
 // pre-bound — meaningful symbol coverage, multi-timeframe layouts,
 // and per-panel indicator instances (resolved at activation time
 // in `useAutoActivateDefaultIndicators`). The backend's
 // `isDefaultLayoutData` guard recognizes this V3 set in addition to
-// V1 (single/dual/quad) and V2 (trading/autotrading/scalping).
+// V1 and V2.
 const DEFAULT_LAYOUTS: LayoutPreset[] = DEFAULT_LAYOUT_SEED.layoutPresets;
 
 interface LayoutActions {
@@ -554,7 +540,14 @@ export const migrateTicketHeight = (presets: LayoutPreset[], fromVersion: number
 // The DB migration handles server-side rows; this client-side pass is the
 // safety net for payloads that bypass it (in-memory caches, half-applied
 // migrations, fresh hydration races).
-const REMOVED_PANEL_KINDS = new Set(['marketIndicators']);
+const REMOVED_PANEL_KINDS = new Set(['marketIndicators', 'autoTradingSetup']);
+const REMOVED_LAYOUT = { name: 'Auto-Scalping', panelKind: 'autoTradingSetup' };
+
+export const dropRemovedLayouts = (presets: LayoutPreset[]): LayoutPreset[] => {
+  const kept = presets.filter(({ name, grid }) =>
+    name !== REMOVED_LAYOUT.name || !grid.some((panel) => (panel.kind as string) === REMOVED_LAYOUT.panelKind));
+  return kept.length > 0 ? kept : presets;
+};
 
 export const migrateRenamedPanelKinds = (presets: LayoutPreset[]): LayoutPreset[] =>
   presets.map((preset) => ({
@@ -578,7 +571,7 @@ export const hydrateLayoutStore = async (): Promise<void> => {
           ? (saved as { gridVersion: number }).gridVersion
           : 1;
       const migratedPresets = saved.layoutPresets
-        ? migrateTicketHeight(migrateRenamedPanelKinds(migrateGridGranularity(saved.layoutPresets, savedVersion)), savedVersion)
+        ? migrateTicketHeight(migrateRenamedPanelKinds(migrateGridGranularity(dropRemovedLayouts(saved.layoutPresets), savedVersion)), savedVersion)
         : undefined;
 
       // v1.5 — `activeLayoutId` lifted from per-tab to top-level. If
@@ -591,10 +584,13 @@ export const hydrateLayoutStore = async (): Promise<void> => {
           (t: SymbolTab) => t.id === saved.activeSymbolTabId,
         )?.activeLayoutId;
 
+      const isActiveLayoutGone = persistedActiveLayoutId !== undefined && migratedPresets !== undefined && !migratedPresets.some(({ id }) => id === persistedActiveLayoutId);
+      const activeLayoutId = isActiveLayoutGone ? migratedPresets[0]?.id : persistedActiveLayoutId;
+
       useLayoutStore.getState().hydrate({
         ...(saved.symbolTabs && { symbolTabs: saved.symbolTabs }),
         ...(saved.activeSymbolTabId && { activeSymbolTabId: saved.activeSymbolTabId }),
-        ...(persistedActiveLayoutId && { activeLayoutId: persistedActiveLayoutId }),
+        ...(activeLayoutId && { activeLayoutId }),
         ...(migratedPresets && { layoutPresets: migratedPresets }),
       });
 

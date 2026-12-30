@@ -29,7 +29,7 @@ const RAF_BATCHED_EVENTS: ReadonlySet<ServerEvent> = new Set<ServerEvent>([
   'aggTrade:update',
   'depth:update',
   'bookTicker:update',
-  'scalpingMetrics:update',
+  'orderFlowMetrics:update',
 ]);
 
 const RETRY_AFTER_REFUSAL_MS = 30_000;

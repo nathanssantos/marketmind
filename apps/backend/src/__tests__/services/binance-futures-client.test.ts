@@ -432,7 +432,7 @@ describe('BinanceFuturesClient Service', () => {
     it('throws LeverageUnavailableError when both symbolConfig and accountInfo lack the symbol', async () => {
       // Refusing to fall back to 1× is a deliberate safety choice — the
       // ticket / sizing path used to silently produce 95% × 1× = 6.3% of
-      // intended notional on a 15× scalp setup when leverage was
+      // intended notional on a 15× setup when leverage was
       // momentarily unavailable. Now we surface the error so the
       // renderer can disable the buy button.
       mockMethods.getFuturesSymbolConfig.mockResolvedValue([]);

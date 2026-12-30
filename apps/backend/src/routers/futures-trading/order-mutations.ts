@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { badRequest, conflict } from '../../utils/trpc-errors';
+import { badRequest } from '../../utils/trpc-errors';
 import { assertFuturesWallet } from '../../utils/trading-validation';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
@@ -17,7 +17,6 @@ import {
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
-import { getScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
@@ -58,10 +57,6 @@ export const orderMutationsRouter = router({
 
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
       assertFuturesWallet(wallet);
-
-      if (!input.reduceOnly && getScalpingScheduler().isSymbolBeingScalped(input.walletId, input.symbol)) {
-        throw conflict(`Cannot trade ${input.symbol}: scalping is active on this symbol. Stop scalping first.`);
-      }
 
       // Serialize this createOrder against any concurrent close/cancel/
       // reverse on the same (walletId, symbol). Without this, "close

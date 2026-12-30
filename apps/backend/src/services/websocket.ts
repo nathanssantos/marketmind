@@ -45,8 +45,9 @@ import { binanceAggTradeStreamService } from './binance-agg-trade-stream';
 import { binanceBookTickerStreamService } from './binance-book-ticker-stream';
 import { binanceMarkPriceStreamService } from './binance-mark-price-stream';
 import { binanceDepthStreamService } from './binance-depth-stream';
+import { orderFlowService } from './order-flow/order-flow-service';
 import { logger } from './logger';
-import type { AggTrade, BookTickerUpdate, DepthUpdate, LiquidityHeatmapBucket, MarkPriceUpdate, ScalpingMetrics, ScalpingSignal } from '@marketmind/types';
+import type { AggTrade, BookTickerUpdate, DepthUpdate, LiquidityHeatmapBucket, MarkPriceUpdate, OrderFlowSnapshot } from '@marketmind/types';
 
 let _getCustomSymbolService: (() => { isCustomSymbolSync: (s: string) => boolean } | null) | null = null;
 let _importPromise: Promise<void> | null = null;
@@ -283,15 +284,10 @@ const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
     onJoin: (symbol, socket, svc) => void svc.sendLiquidityHeatmapSnapshot(socket, symbol as string),
   },
   {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeScalpingMetrics,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeScalpingMetrics,
-    room: (symbol) => ROOMS.scalpingMetrics(symbol as string),
-  },
-  {
-    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeScalpingSignals,
-    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeScalpingSignals,
-    room: (walletId) => ROOMS.scalpingSignals(walletId as string),
-    canJoin: (walletId, session) => ownsWallet(walletId, session),
+    subscribe: CLIENT_TO_SERVER_EVENTS.subscribeOrderFlowMetrics,
+    unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeOrderFlowMetrics,
+    room: (symbol) => ROOMS.orderFlowMetrics(symbol as string),
+    onJoin: (symbol) => skipCustomSymbol(symbol as string, () => orderFlowService.watch(symbol as string)),
   },
 ];
 
@@ -596,12 +592,12 @@ export class WebSocketService {
     this.io.to(ROOMS.depth(symbol)).emit(SERVER_TO_CLIENT_EVENTS.depthUpdate, update);
   }
 
-  public emitScalpingMetrics(symbol: string, metrics: ScalpingMetrics): void {
-    this.io.to(ROOMS.scalpingMetrics(symbol)).emit(SERVER_TO_CLIENT_EVENTS.scalpingMetricsUpdate, metrics);
+  public emitOrderFlowMetrics(symbol: string, metrics: OrderFlowSnapshot): void {
+    this.io.to(ROOMS.orderFlowMetrics(symbol)).emit(SERVER_TO_CLIENT_EVENTS.orderFlowMetricsUpdate, metrics);
   }
 
-  public emitScalpingSignal(walletId: string, signal: ScalpingSignal): void {
-    this.io.to(ROOMS.scalpingSignals(walletId)).emit(SERVER_TO_CLIENT_EVENTS.scalpingSignalNew, signal);
+  public hasOrderFlowViewers(symbol: string): boolean {
+    return this.hasListeners(ROOMS.orderFlowMetrics(symbol));
   }
 
   public emitLiquidityHeatmapBucket(symbol: string, bucket: LiquidityHeatmapBucket, priceBinSize: number, maxQuantity: number): void {

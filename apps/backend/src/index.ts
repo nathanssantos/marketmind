@@ -297,12 +297,12 @@ const start = async (): Promise<void> => {
       const { binanceMarkPriceStreamService } = await import('./services/binance-mark-price-stream');
       const { binanceAggTradeStreamService } = await import('./services/binance-agg-trade-stream');
       const { binanceDepthStreamService } = await import('./services/binance-depth-stream');
-      const { createBinanceClientForPrices } = await import('./services/binance-client');
+      const { createBinanceFuturesClientForPrices } = await import('./services/binance-client');
 
       binanceBookTickerStreamService.start();
       binanceMarkPriceStreamService.start();
       binanceAggTradeStreamService.start();
-      binanceDepthStreamService.start(createBinanceClientForPrices());
+      binanceDepthStreamService.start(createBinanceFuturesClientForPrices());
 
       const { heatmapAlwaysCollectSymbols } = await import('./db/schema');
       const alwaysCollectRows = await db.select().from(heatmapAlwaysCollectSymbols);
@@ -316,17 +316,6 @@ const start = async (): Promise<void> => {
 
       const { liquidityHeatmapAggregator } = await import('./services/liquidity-heatmap-aggregator');
       liquidityHeatmapAggregator.start(binanceDepthStreamService, binanceLiquidationStreamService, symbols);
-
-      setTimeout(() => {
-        void (async () => {
-          try {
-            const { getScalpingScheduler } = await import('./services/scalping/scalping-scheduler');
-            await getScalpingScheduler().restoreFromDb();
-          } catch (err) {
-            fastify.log.error({ err }, '[scalping-scheduler] Failed to restore from DB');
-          }
-        })();
-      }, STARTUP_CONFIG.AUDIT_DELAY_MS);
 
       logger.info(`> Backend server running on http://localhost:${port}`);
       logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);

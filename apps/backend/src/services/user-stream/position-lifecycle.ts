@@ -12,7 +12,6 @@ import { logger, serializeError } from '../logger';
 import { positionSyncService } from '../position-sync';
 import { binancePriceStreamService } from '../binance-price-stream';
 import { getWebSocketService } from '../websocket';
-import { getPositionEventBus } from '../scalping/position-event-bus';
 import type { UserStreamContext } from './types';
 import { emitPositionClosedEvents } from '../wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallet-snapshot';
@@ -169,14 +168,6 @@ export async function verifyAlgoFillProcessed(
         source: 'ALGO_VERIFY',
       });
     }
-
-    getPositionEventBus().emitPositionClosed({
-      walletId,
-      symbol,
-      side: execution.side,
-      pnl,
-      executionId,
-    });
 
     logger.warn(
       {
@@ -375,14 +366,6 @@ export async function closeResidualPosition(
               source: 'ORPHAN_CLEANUP',
             });
           }
-
-          getPositionEventBus().emitPositionClosed({
-            walletId,
-            symbol,
-            side: orphan.side,
-            pnl,
-            executionId: orphan.id,
-          });
 
           logger.info(
             { executionId: orphan.id, symbol, exitPrice: exitPrice.toFixed(2), pnl: pnl.toFixed(2) },

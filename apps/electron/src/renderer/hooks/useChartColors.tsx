@@ -193,7 +193,7 @@ export interface ChartThemeColors extends BaseChartColors {
     supportBg: string;
     resistanceBg: string;
   };
-  scalping?: {
+  orderFlow?: {
     cvdLine: string;
     imbalanceLine: string;
     pocLine: string;

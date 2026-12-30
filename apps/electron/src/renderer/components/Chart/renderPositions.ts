@@ -198,7 +198,7 @@ const renderPositionEntry = (
   // SL/TP buttons stay on the order line ALWAYS — even when an SL/TP
   // order already exists. Lets the user grab the button to drag-
   // reposition the existing SL/TP without having to scroll/search for
-  // it off-screen during a fast scalp.
+  // it off-screen during a fast move.
   const showSl = true;
   const showTp = true;
   const slButtonRef = { x: 0, y: 0, width: 0, height: 0 };

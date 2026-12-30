@@ -95,7 +95,7 @@ describe('useOrderQuantity', () => {
 
   it('refuses to compute qty when leverage query is loading (returns 0, isReady=false)', () => {
     // Regression: previously fell back to leverage=1 on undefined data,
-    // producing scalp-killer 0.006 BTC entries when the user intended
+    // producing 0.006 BTC entries when the user intended
     // ~1 BTC at 15× because the leverage query hadn't resolved yet.
     // Now we fail closed and the renderer disables the buy button.
     getSymbolLeverageQueryMock.mockReturnValue({ data: undefined, isLoading: true, error: null });

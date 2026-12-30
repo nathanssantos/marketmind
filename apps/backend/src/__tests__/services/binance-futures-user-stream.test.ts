@@ -134,12 +134,6 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/scalping/position-event-bus', () => ({
-  getPositionEventBus: vi.fn(() => ({
-    emitPositionClosed: vi.fn(),
-  })),
-}));
-
 vi.mock('../../services/user-stream/handle-order-update', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/user-stream/handle-order-update')>();
   return { ...actual, handleOrderUpdate: vi.fn(actual.handleOrderUpdate) };

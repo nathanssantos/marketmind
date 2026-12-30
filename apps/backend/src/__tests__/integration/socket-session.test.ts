@@ -150,7 +150,6 @@ describe('the session behind a socket', () => {
     CLIENT_TO_SERVER_EVENTS.subscribePositions,
     CLIENT_TO_SERVER_EVENTS.subscribeWallet,
     CLIENT_TO_SERVER_EVENTS.subscribeAutoTradingLogs,
-    CLIENT_TO_SERVER_EVENTS.subscribeScalpingSignals,
     CLIENT_TO_SERVER_EVENTS.subscribeSetups,
   ];
 

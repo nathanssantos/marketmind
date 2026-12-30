@@ -97,8 +97,8 @@ describe('notices raised while no window listens to the wallet', () => {
     const send = (event: string, payload: string): void => socket.send(`${SOCKET_EVENT}${JSON.stringify([event, payload])}`);
     const settled = async (): Promise<void> => {
       const answeredBefore = probesAnswered;
-      const room = ROOMS.scalpingMetrics(`${probe}-${answeredBefore}`);
-      send('subscribe:scalpingMetrics', `${probe}-${answeredBefore}`);
+      const room = ROOMS.orderFlowMetrics(`${probe}-${answeredBefore}`);
+      send('subscribe:orderFlowMetrics', `${probe}-${answeredBefore}`);
       await until(() => service.getIO().sockets.adapter.rooms.has(room));
       service.getIO().to(room).emit('bookTicker:update', {} as never);
       await until(() => probesAnswered > answeredBefore);

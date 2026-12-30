@@ -74,13 +74,6 @@ vi.mock('../../websocket', () => ({
   })),
 }));
 
-const mockEmitPositionClosedBus = vi.fn();
-vi.mock('../../scalping/position-event-bus', () => ({
-  getPositionEventBus: vi.fn(() => ({
-    emitPositionClosed: mockEmitPositionClosedBus,
-  })),
-}));
-
 vi.mock('@marketmind/utils', async () => {
   const actual = await vi.importActual<typeof import('@marketmind/utils')>('@marketmind/utils');
   return {
@@ -218,7 +211,6 @@ describe('handleExitFill', () => {
     );
 
     expect(mockEmitPositionClosed).toHaveBeenCalled();
-    expect(mockEmitPositionClosedBus).toHaveBeenCalled();
   });
 
   it('should cancel opposite TP order when SL fills', async () => {

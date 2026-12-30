@@ -16,7 +16,9 @@ vi.mock('./preferencesStore', () => ({
   },
 }));
 
+import { trpc } from '@renderer/services/trpc';
 import {
+  hydrateLayoutStore,
   LAYOUT_TEMPLATES,
   migrateGridGranularity,
   scalePosition,
@@ -95,25 +97,9 @@ describe('layoutStore — addLayout', () => {
     expect(kinds).toEqual(['chart', 'chart', 'chart', 'orders', 'portfolio', 'positions', 'watchers']);
   });
 
-  it('creates a layout from the auto-scalping template', () => {
-    const { result } = renderHook(() => useLayoutStore());
-    act(() => {
-      result.current.addLayout('Scalp', 'autoScalping');
-    });
-    const created = result.current.layoutPresets.at(-1)!;
-    const kinds = created.grid.map((p) => p.kind).sort();
-    expect(kinds).toContain('orderBook');
-    expect(kinds).toContain('orderFlowMetrics');
-    expect(kinds).toContain('autoTradingSetup');
-    expect(kinds).toContain('portfolio');
-    const charts = created.grid.filter((p) => p.kind === 'chart') as ChartPanelConfig[];
-    expect(charts.map((c) => c.timeframe)).toEqual(['1m']);
-  });
-
-  it('LAYOUT_TEMPLATES exports the full set (empty + 6 trading variants + auto-trading + auto-scalping + market-indicators)', () => {
+  it('LAYOUT_TEMPLATES exports the full set (empty + 6 trading variants + auto-trading + market-indicators)', () => {
     const keys = LAYOUT_TEMPLATES.map((t) => t.key).sort();
     expect(keys).toEqual([
-      'autoScalping',
       'autoTrading',
       'empty',
       'marketIndicators',
@@ -310,5 +296,34 @@ describe('layoutStore — migrateTicketHeight', () => {
 
     const short = rail(19, 28);
     expect(migrateTicketHeight(short, GRID_VERSION)).toBe(short);
+  });
+});
+
+describe('layoutStore — a saved layout of a removed feature', () => {
+  beforeEach(resetState);
+  afterEach(resetState);
+
+  const panel = (kind: string) => ({ id: `panel-${kind}`, kind, gridPosition: { x: 0, y: 0, w: 96, h: 32 }, windowState: 'normal' });
+  const TRADING = { id: 'trading', name: 'Trading', grid: [panel('orders')], order: 0 };
+  const MINE = { id: 'mine', name: 'Mine', grid: [panel('orders'), panel('autoTradingSetup')], order: 1 };
+  const REMOVED = { id: 'removed', name: 'Auto-Scalping', grid: [panel('orders'), panel('autoTradingSetup')], order: 2 };
+
+  const hydrateWith = async (layoutPresets: unknown[], activeLayoutId: string) => {
+    vi.mocked(trpc.layout.get.query).mockResolvedValueOnce({ gridVersion: GRID_VERSION, layoutPresets, activeLayoutId } as never);
+    await hydrateLayoutStore();
+    const state = useLayoutStore.getState();
+    return { activeLayoutId: state.activeLayoutId, layouts: state.layoutPresets.map(({ id, grid }) => [id, grid.map(({ kind }) => kind)]) };
+  };
+
+  it('leaves the list, and the first layout opens when it was the active one', async () => {
+    expect(await hydrateWith([TRADING, REMOVED], 'removed')).toEqual({ activeLayoutId: 'trading', layouts: [['trading', ['orders']]] });
+  });
+
+  it('keeps the other layouts of the user, without the removed panel', async () => {
+    expect(await hydrateWith([TRADING, MINE], 'mine')).toEqual({ activeLayoutId: 'mine', layouts: [['trading', ['orders']], ['mine', ['orders']]] });
+  });
+
+  it('stays without the removed panel when it is the only layout', async () => {
+    expect(await hydrateWith([REMOVED], 'removed')).toEqual({ activeLayoutId: 'removed', layouts: [['removed', ['orders']]] });
   });
 });

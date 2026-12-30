@@ -13,14 +13,21 @@ export interface Cooldown {
   cooldownMinutes?: number | null;
 }
 
-export const cooldownCandles = ({ interval, cooldownMinutes }: Pick<Cooldown, 'interval' | 'cooldownMinutes'>): number =>
-  Math.ceil(((cooldownMinutes ?? TRADING_DEFAULTS.COOLDOWN_MINUTES) * TIME_MS.MINUTE) / INTERVAL_MS[interval]);
+type CooldownLength = Pick<Cooldown, 'interval' | 'cooldownMinutes'>;
 
-export const cooldownEndsAt = ({ startedAt, interval, cooldownMinutes }: Cooldown): number => {
+const candlesIn = ({ interval, cooldownMinutes }: CooldownLength): number =>
+  ((cooldownMinutes ?? TRADING_DEFAULTS.COOLDOWN_MINUTES) * TIME_MS.MINUTE) / INTERVAL_MS[interval];
+
+export const cooldownCandles = (length: CooldownLength): number => Math.floor(candlesIn(length));
+
+const closeAfter = ({ startedAt, interval }: Cooldown, candles: number): number => {
   const firstClose = getNextOpenTime(alignToIntervalStart(startedAt, interval), interval);
-  return Array.from({ length: cooldownCandles({ interval, cooldownMinutes }) })
-    .reduce<number>((closeTime) => getNextOpenTime(closeTime, interval), firstClose);
+  return Array.from({ length: candles }).reduce<number>((closeTime) => getNextOpenTime(closeTime, interval), firstClose);
 };
+
+export const cooldownEndsAt = (cooldown: Cooldown): number => closeAfter(cooldown, cooldownCandles(cooldown));
+
+export const entryRetryCooldownEndsAt = (cooldown: Cooldown): number => closeAfter(cooldown, Math.ceil(candlesIn(cooldown)));
 
 export const isCoolingDown = ({ now, ...cooldown }: Cooldown & { now: number }): boolean =>
   now > cooldown.startedAt && now < cooldownEndsAt(cooldown);

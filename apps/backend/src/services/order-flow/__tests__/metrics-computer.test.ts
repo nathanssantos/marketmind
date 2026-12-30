@@ -1,14 +1,8 @@
 import { describe, expect, it, beforeEach, vi, afterEach } from 'vitest';
-import { MetricsComputer } from '../../../services/scalping/metrics-computer';
-import type { AggTrade, BookTickerUpdate, DepthUpdate } from '@marketmind/types';
-import { SCALPING_DEFAULTS } from '@marketmind/types';
-import { SCALPING_ENGINE } from '../../../constants/scalping';
-
-vi.mock('../../../services/websocket', () => ({
-  getWebSocketService: () => ({
-    emitScalpingMetrics: vi.fn(),
-  }),
-}));
+import { MetricsComputer } from '../metrics-computer';
+import type { AggTrade, DepthUpdate } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW } from '../../../constants/order-flow';
 
 const makeTrade = (overrides: Partial<AggTrade> = {}): AggTrade => ({
   tradeId: Math.floor(Math.random() * 100000),
@@ -19,19 +13,6 @@ const makeTrade = (overrides: Partial<AggTrade> = {}): AggTrade => ({
   isBuyerMaker: false,
   timestamp: Date.now(),
   marketType: 'FUTURES',
-  ...overrides,
-});
-
-const makeBookTicker = (overrides: Partial<BookTickerUpdate> = {}): BookTickerUpdate => ({
-  symbol: 'BTCUSDT',
-  bidPrice: 50000,
-  bidQty: 1,
-  askPrice: 50001,
-  askQty: 1,
-  microprice: 50000.5,
-  spread: 1,
-  spreadPercent: 0.002,
-  timestamp: Date.now(),
   ...overrides,
 });
 
@@ -46,10 +27,12 @@ const makeDepthUpdate = (overrides: Partial<DepthUpdate> = {}): DepthUpdate => (
 
 describe('MetricsComputer', () => {
   let computer: MetricsComputer;
+  const onMetrics = vi.fn();
 
   beforeEach(() => {
     vi.useFakeTimers();
-    computer = new MetricsComputer();
+    onMetrics.mockClear();
+    computer = new MetricsComputer(onMetrics);
   });
 
   afterEach(() => {
@@ -58,26 +41,26 @@ describe('MetricsComputer', () => {
   });
 
   describe('startForSymbol / stopForSymbol', () => {
-    it('should initialize state for symbol', () => {
+    it('hands the metrics of a running symbol to the listener at each interval', () => {
       computer.startForSymbol('BTCUSDT');
-      const cvd = computer.getCVDState('BTCUSDT');
-      expect(cvd).not.toBeNull();
-      expect(cvd!.value).toBe(0);
-      expect(cvd!.history).toEqual([]);
+      computer.startForSymbol('BTCUSDT');
+      computer.processAggTrade(makeTrade({ quantity: 2 }));
+
+      vi.advanceTimersByTime(ORDER_FLOW_DEFAULTS.METRICS_EMIT_INTERVAL_MS);
+
+      expect(onMetrics.mock.calls).toEqual([['BTCUSDT', expect.objectContaining({ cvd: 2 })]]);
     });
 
-    it('should not duplicate when starting twice', () => {
+    it('starts from zero after a stop', () => {
       computer.startForSymbol('BTCUSDT');
-      computer.startForSymbol('BTCUSDT');
-      const cvd = computer.getCVDState('BTCUSDT');
-      expect(cvd).not.toBeNull();
-    });
-
-    it('should clean up state on stop', () => {
-      computer.startForSymbol('BTCUSDT');
+      computer.processAggTrade(makeTrade({ quantity: 2 }));
       computer.stopForSymbol('BTCUSDT');
-      expect(computer.getCVDState('BTCUSDT')).toBeNull();
-      expect(computer.getTradeBuffer('BTCUSDT')).toBeNull();
+      expect(computer.isRunning('BTCUSDT')).toBe(false);
+
+      computer.startForSymbol('BTCUSDT');
+
+      expect(computer.getMetrics('BTCUSDT').cvd).toBe(0);
+      expect(computer.getVolumeProfile('BTCUSDT')).toBeNull();
     });
   });
 
@@ -86,16 +69,14 @@ describe('MetricsComputer', () => {
       computer.startForSymbol('BTCUSDT');
       computer.processAggTrade(makeTrade({ isBuyerMaker: false, quantity: 5 }));
 
-      const cvd = computer.getCVDState('BTCUSDT');
-      expect(cvd!.value).toBe(5);
+      expect(computer.getMetrics('BTCUSDT').cvd).toBe(5);
     });
 
     it('should update CVD with sell trade (negative delta)', () => {
       computer.startForSymbol('BTCUSDT');
       computer.processAggTrade(makeTrade({ isBuyerMaker: true, quantity: 3 }));
 
-      const cvd = computer.getCVDState('BTCUSDT');
-      expect(cvd!.value).toBe(-3);
+      expect(computer.getMetrics('BTCUSDT').cvd).toBe(-3);
     });
 
     it('should accumulate CVD across multiple trades', () => {
@@ -104,42 +85,7 @@ describe('MetricsComputer', () => {
       computer.processAggTrade(makeTrade({ isBuyerMaker: true, quantity: 3 }));
       computer.processAggTrade(makeTrade({ isBuyerMaker: false, quantity: 5 }));
 
-      const cvd = computer.getCVDState('BTCUSDT');
-      expect(cvd!.value).toBe(12);
-    });
-
-    it('should trim CVD history to max size', () => {
-      computer.startForSymbol('BTCUSDT');
-      for (let i = 0; i < SCALPING_ENGINE.CVD_HISTORY_BARS + 50; i++) {
-        computer.processAggTrade(makeTrade({ quantity: 1, timestamp: Date.now() + i }));
-      }
-
-      const cvd = computer.getCVDState('BTCUSDT');
-      expect(cvd!.history.length).toBe(SCALPING_ENGINE.CVD_HISTORY_BARS);
-      expect(cvd!.priceHistory.length).toBe(SCALPING_ENGINE.CVD_HISTORY_BARS);
-    });
-
-    it('should add trades to trade buffer', () => {
-      computer.startForSymbol('BTCUSDT');
-      computer.processAggTrade(makeTrade());
-      computer.processAggTrade(makeTrade());
-
-      const buffer = computer.getTradeBuffer('BTCUSDT');
-      expect(buffer).not.toBeNull();
-      expect(buffer!.length).toBe(2);
-    });
-
-    it('should prune old trades from buffer', () => {
-      computer.startForSymbol('BTCUSDT');
-      const oldTimestamp = Date.now() - SCALPING_ENGINE.TRADE_BUFFER_RETENTION_MS - 1000;
-      computer.processAggTrade(makeTrade({ timestamp: oldTimestamp }));
-      computer.processAggTrade(makeTrade({ timestamp: Date.now() }));
-
-      vi.advanceTimersByTime(1000);
-      computer.processAggTrade(makeTrade({ timestamp: Date.now() }));
-
-      const buffer = computer.getTradeBuffer('BTCUSDT');
-      expect(buffer!.length).toBe(2);
+      expect(computer.getMetrics('BTCUSDT').cvd).toBe(12);
     });
 
     it('should track large buy volumes', () => {
@@ -150,7 +96,7 @@ describe('MetricsComputer', () => {
       }
 
       computer.processAggTrade(makeTrade({
-        quantity: 1 * SCALPING_DEFAULTS.LARGE_TRADE_MULTIPLIER + 2,
+        quantity: 1 * ORDER_FLOW_DEFAULTS.LARGE_TRADE_MULTIPLIER + 2,
         isBuyerMaker: false,
       }));
 
@@ -166,7 +112,7 @@ describe('MetricsComputer', () => {
       }
 
       computer.processAggTrade(makeTrade({
-        quantity: 1 * SCALPING_DEFAULTS.LARGE_TRADE_MULTIPLIER + 2,
+        quantity: 1 * ORDER_FLOW_DEFAULTS.LARGE_TRADE_MULTIPLIER + 2,
         isBuyerMaker: true,
       }));
 
@@ -176,24 +122,17 @@ describe('MetricsComputer', () => {
 
     it('should ignore trades for uninitialized symbols', () => {
       computer.processAggTrade(makeTrade({ symbol: 'UNKNOWN' }));
-      expect(computer.getCVDState('UNKNOWN')).toBeNull();
+      expect(computer.getMetrics('UNKNOWN').cvd).toBe(0);
     });
 
     it('should rebalance avgTradeQty when overflow threshold reached', () => {
       computer.startForSymbol('BTCUSDT');
-      for (let i = 0; i < SCALPING_ENGINE.AVG_OVERFLOW_THRESHOLD + 1; i++) {
+      for (let i = 0; i < ORDER_FLOW.AVG_OVERFLOW_THRESHOLD + 1; i++) {
         computer.processAggTrade(makeTrade({ quantity: 1 }));
       }
 
       const metrics = computer.getMetrics('BTCUSDT');
       expect(metrics.largeBuyVol).toBeDefined();
-    });
-  });
-
-  describe('processBookTicker', () => {
-    it('should store latest book ticker', () => {
-      computer.startForSymbol('BTCUSDT');
-      computer.processBookTicker(makeBookTicker());
     });
   });
 
@@ -283,7 +222,7 @@ describe('MetricsComputer', () => {
     it('should limit volume profile levels', () => {
       computer.startForSymbol('BTCUSDT');
 
-      for (let i = 0; i < SCALPING_ENGINE.VOLUME_PROFILE_MAX_LEVELS + 100; i++) {
+      for (let i = 0; i < ORDER_FLOW.VOLUME_PROFILE_MAX_LEVELS + 100; i++) {
         computer.processAggTrade(makeTrade({
           price: 50000 + i * 0.01,
           quantity: 1,
@@ -292,7 +231,7 @@ describe('MetricsComputer', () => {
 
       const profile = computer.getVolumeProfile('BTCUSDT');
       expect(profile).not.toBeNull();
-      expect(profile!.levels.length).toBeLessThanOrEqual(SCALPING_ENGINE.VOLUME_PROFILE_MAX_LEVELS);
+      expect(profile!.levels.length).toBeLessThanOrEqual(ORDER_FLOW.VOLUME_PROFILE_MAX_LEVELS);
     });
   });
 
@@ -308,8 +247,8 @@ describe('MetricsComputer', () => {
     it('should detect tapering momentum', () => {
       computer.startForSymbol('BTCUSDT');
 
-      for (let i = 0; i < SCALPING_ENGINE.EXHAUSTION_LOOKBACK + 5; i++) {
-        const qty = i < SCALPING_ENGINE.EXHAUSTION_LOOKBACK / 2 ? 10 : 1;
+      for (let i = 0; i < ORDER_FLOW.EXHAUSTION_LOOKBACK + 5; i++) {
+        const qty = i < ORDER_FLOW.EXHAUSTION_LOOKBACK / 2 ? 10 : 1;
         computer.processAggTrade(makeTrade({
           isBuyerMaker: false,
           quantity: qty,
@@ -323,22 +262,14 @@ describe('MetricsComputer', () => {
     });
   });
 
-  describe('getOrderBookManager', () => {
-    it('should expose underlying order book manager', () => {
-      const obm = computer.getOrderBookManager();
-      expect(obm).toBeDefined();
-      expect(obm.hasBook('BTCUSDT')).toBe(false);
-    });
-  });
-
   describe('stopAll', () => {
     it('should clean up all symbols', () => {
       computer.startForSymbol('BTCUSDT');
       computer.startForSymbol('ETHUSDT');
       computer.stopAll();
 
-      expect(computer.getCVDState('BTCUSDT')).toBeNull();
-      expect(computer.getCVDState('ETHUSDT')).toBeNull();
+      expect(computer.isRunning('BTCUSDT')).toBe(false);
+      expect(computer.isRunning('ETHUSDT')).toBe(false);
     });
   });
 

@@ -12,14 +12,15 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### On update
 
 - **A live or testnet wallet always trades on its exchange account** — the `ENABLE_LIVE_TRADING` setting is gone. The wallet type alone decides. Before, a live wallet with the setting off could open a position, while closing it and moving its stop changed only the app. Paper wallets still simulate everything.
-- **Database migrations 0002 to 0009** — the desktop app applies them when it starts.
+- **Database migrations 0002 to 0010** — the desktop app applies them when it starts. The last one deletes two tables that only automatic scalping used: its settings and its stored market trades.
+- **Automatic scalping is gone** — see "Removed" below.
 - **From source, run these steps in order before you start the backend** — `pnpm install`, then `pnpm --filter "./packages/*" build`, then `pnpm --filter @marketmind/backend db:migrate`. Starting the backend does not build the packages, and it needs the new ones.
 - **88 built-in strategies are gone** — the 19 that stay were profitable on the daily timeframe. A wallet or profile that used only removed strategies ends with none turned on, and its watchers stop. Pick new ones and start it again.
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
 - **Auto Close of stale trades runs only on paper wallets** — it never sent an order to the exchange. A live wallet with this option on keeps the position open.
 - **A manual position trails only when its symbol has trailing on** — the wallet's trailing settings apply to positions opened by a strategy.
 - **Orders on live spot wallets are turned off** — the app refuses to buy, sell, close or change a stop or target on a live spot wallet, and automatic trading does not start there. Use the exchange for these. This includes Interactive Brokers stock wallets. You can still cancel an order that waits and remove a stop or target. Paper and testnet spot wallets work as before.
-- **A live or testnet spot wallet never acts on the futures account of its key** — Close on the chart could close a futures position of the same account, and scalping could open one.
+- **A live or testnet spot wallet never acts on the futures account of its key** — Close on the chart could close a futures position of the same account.
 - **MCP servers run from a build** — `mcp-backend` and `mcp-trading` start from their `dist` folder. If you use them, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
 - **Automatic futures entries on live wallets are larger** — the position size is now a percent of the balance, as on paper wallets. Before, a live entry was divided by the leverage. At 10x, a 10% setting now opens 10% of the balance instead of 1%. Leverage changes only the margin. Check your position size before you start the robot.
 - **Your limits now stop entries that used to pass** — see "Limits of the robot" below.
@@ -142,7 +143,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Keys and signatures no longer reach the logs** — they are replaced by `[redacted]`. An old `logs/error.log` may still hold them.
 - **The desktop app writes the backend logs in its data folder**, together with the others.
 
-### Auto-trading and scalping
+### Auto-trading
 
 - **Coin rotation follows its own interval** — it runs every 4 hours by default, instead of on every candle. It reads the settings each time, so an excluded coin or a rotation turned off counts without a restart. "Rotate now" keeps the profile of the rotation.
 - **A coin with an open automatic trade stays until the trade closes** — a rotation no longer removes its watcher. The coin takes no new entry while it is out of the ranking, also after a restart.
@@ -156,10 +157,10 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **A target left behind** — when the stop of an entry is refused and the entry is closed, its target is cancelled too.
 - **The auto-trade size stops at the maximum of the wallet** — before, the slider went to 100% and the app refused the entries above the maximum.
 - **The watcher list shows as running only the watchers that run** — it also follows the changes of a rotation. The confluence score moves in whole points, and a setting that fails to save says why.
-- **Emergency Stop works on the exchange** — it turns off auto-trading and scalping, cancels the resting entries of every symbol, and closes each futures position by its size on the exchange. The stop and target of a position are cancelled only after its close is confirmed. Orders you placed by hand are cancelled too: the entries, and every order of a symbol it closes.
+- **Emergency Stop works on the exchange** — it turns off auto-trading, cancels the resting entries of every symbol, and closes each futures position by its size on the exchange. The stop and target of a position are cancelled only after its close is confirmed. Orders you placed by hand are cancelled too: the entries, and every order of a symbol it closes.
 - **Emergency Stop says what is left** — one notice lists each position or order it could not finish, and stays until you close it. A trade that did not close stays open in the app. A database problem does not stop it. Spot positions of a live wallet stay open, and the notice asks you to close them on the exchange.
 - **Automatic entries on live wallets are stored** — the order reached Binance, but the trade could be missing in the app. Only one automatic entry runs at a time per wallet and symbol.
-- **An automatic entry whose stop is refused** — a strategy entry is closed, or a notice says it is still open. A scalping entry gives a notice.
+- **An automatic entry whose stop is refused** — the entry is closed, or a notice says it is still open.
 - **An inactive wallet** stops its auto-trading. Its open positions are still followed. When you activate it again, auto-trading stays off until you start it.
 - **Tighten Stop** moves the real stop on futures wallets.
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
@@ -170,7 +171,6 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and sends the same quantity on live and paper wallets. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
 - **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
-- **Automatic scalping is turned off on live wallets** — it runs on paper and testnet wallets only. The app says so when you press Start. A scalping position that is already open on a live wallet is still followed.
 - **The tested timeframe is a hint beside each strategy** — 4h for the two chart strategies and 1d for the built-ins. Every strategy runs on any timeframe, but the profit was measured only on the one shown.
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
@@ -205,7 +205,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Daily loss** — it counts the whole UTC day: closed trades, partial closes, the open loss of automatic trades, entries closed because their stop was refused, and the risk of the new trade.
 - **Leverage is not capital** — a wallet with no balance left stops looking for entries, whatever its leverage.
 - **A limit that cannot be read refuses the entry.**
-- **Cooldown** — it starts when the trade closes and lasts whole candles of the trade's interval. An entry that fails also starts it, so the robot does not try again on the next candle.
+- **Cooldown** — it starts when the trade closes and lasts whole candles of the trade's interval. With the default of 15 minutes it holds 15 candles on 1m, 3 on 5m and 1 on 15m, and nothing above that. An entry that fails skips at least one candle on every interval.
 - **Price check before a live entry** — the robot reads the price again just before it sends the order. It sends nothing when the stop is already passed or the reward is too small.
 - **An entry that reached Binance but was not saved** is recognised as the robot's trade, and gets its stop and target. Before, it was adopted as a manual position without a stop. A position you open by hand is adopted as before.
 - **Margin type** — an automatic entry uses the margin type of the wallet settings. Before, it always used cross margin.
@@ -219,6 +219,11 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Two new strategies** — Strong candle + breakout, and Three candles in a row. The chart also shows, beside the current candle, the closing price that arms the next signal. When both arm at the same price, the chart shows one text and the hover names both. The 19 built-in strategies appear without the arming price.
 - **Signal alert** — a notice appears when one of the two new strategies gives a signal on the 4h candle of BTCUSDT, ETHUSDT or SOLUSDT futures. Settings → Notifications → Detected setups turns it off. These two strategies never send orders.
 - **Detected setup notices appear again** — the app read the message in the wrong shape and never showed it.
+
+### Order flow
+
+- **The order flow panel, the CVD, the book imbalance and the volume profile work whenever they are open** — before, they received data only while automatic scalping ran. They count from the moment you open them.
+- **The order book is true to Binance futures** — it started from the spot book, whose prices are different, and lost the changes that came while it was read. The best bid could stay above the best ask, so the spread and the imbalance were wrong. The order book panel and the liquidity heatmap use the same data.
 
 ### Chart speed
 
@@ -248,8 +253,13 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **EMA 9 is green and EMA 21 is magenta by default** — the two colors traded places. An existing account keeps the colors it already has.
 - **Candle patterns start turned off** — in every new chart and every layout, both the patterns and their layer. Turning on a pattern shows it at once. Patterns already saved on your charts stay as they are.
 
+### Installers
+
+- **The macOS installer is built again** — version 1.29.0 came out only for Windows. The Windows build now stops too when a step fails.
+
 ### Removed
 
+- **Automatic scalping** — its engine, its settings panel, its signals and the "Auto-Scalping" layout. The layout leaves your list when the app starts. The other layouts stay, without the scalping panel. Past trades stay in the history.
 - **Unused indicator workers and the script engine on the screen** — the server still uses the engine for strategies.
 - **88 built-in strategies** — they were not profitable in a 5-year backtest. The other 19 stay. New profiles start with 4 turned on: 7-Day Momentum, Breakout Retest, Hull MA Trend and Momentum Breakout 2025. Past trades keep the name of the strategy that opened them.
 - **Margin top-up setting** — it was never connected, so it added no margin.
@@ -257,7 +267,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Database
 
-- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have. **0007** takes the removed strategies out of the saved profiles and wallet settings, and turns nothing on.
+- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have. **0007** takes the removed strategies out of the saved profiles and wallet settings, and turns nothing on. **0010** deletes the tables `scalping_config` and `agg_trades`.
 
 ### Tests
 

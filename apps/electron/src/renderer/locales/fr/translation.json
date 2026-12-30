@@ -967,7 +967,7 @@
       "showBreakevenLines": "Lignes de point mort",
       "showBreakevenLinesHelper": "Dessine une ligne pointillée au prix auquel la position ouverte clôturerait à l'équilibre après frais aller-retour (taker × 2). Hypothèse : Binance Futures VIP 0.",
       "riskWarningThresholdPct": "Seuil d'avertissement de risque (% du solde)",
-      "riskWarningThresholdPctHelper": "Sur l'outil de dessin long/short, affiche un ⚠ à côté du Risque % projeté lorsque le SL coûterait plus que ce pourcentage du solde (frais taker aller-retour inclus). 2% est un plafond courant pour le scalping.",
+      "riskWarningThresholdPctHelper": "Sur l'outil de dessin long/short, affiche un ⚠ à côté du Risque % projeté lorsque le SL coûterait plus que ce pourcentage du solde (frais taker aller-retour inclus). 2% est un plafond courant.",
       "confluenceLongThreshold": "Seuil d'entrée long",
       "confluenceLongThresholdHelper": "Net score absolu nécessaire pour marquer la ligne de biais long sur le graphique de confluence. La bande entre les deux seuils est ombrée comme zone neutre pour rendre évident qu'il faut éviter les setups intermédiaires.",
       "confluenceShortThreshold": "Seuil d'entrée short",
@@ -1283,8 +1283,7 @@
       "ticket": "Ordre",
       "portfolio": "Portefeuille",
       "orders": "Ordres",
-      "analytics": "Analytiques",
-      "scalping": "Scalping"
+      "analytics": "Analytiques"
     },
     "wallets": {
       "title": "Portefeuilles",
@@ -2756,80 +2755,18 @@
       "closed": "Fermé"
     }
   },
-  "scalping": {
-    "startFailed": "Le scalping n'a pas démarré",
-    "liveOff": "Le scalping automatique sur les portefeuilles réels est désactivé dans cette version. Utilisez un portefeuille simulé ou de test.",
-    "config": {
-      "title": "Configuration Scalping",
-      "strategies": "Stratégies",
-      "execution": "Exécution",
-      "risk": "Gestion des Risques",
-      "symbols": "Symboles",
-      "chart": "Graphique",
-      "noSymbols": "Aucun symbole configuré",
-      "signalInterval": "Intervalle de Signal",
-      "imbalanceThreshold": "Imbalance Threshold",
-      "cvdDivergenceBars": "CVD Divergence Bars",
-      "vwapDeviationSigma": "VWAP Deviation Sigma",
-      "absorptionThreshold": "Absorption Threshold",
-      "executionMode": "Execution Mode",
-      "microTrailingTicks": "Micro Trailing Ticks",
-      "maxSpreadPercent": "Max Spread %",
-      "positionSize": "Position Size %",
-      "maxConcurrent": "Max Concurrent Positions",
-      "maxDailyTrades": "Max Daily Trades",
-      "maxDailyLoss": "Max Daily Loss %",
-      "leverage": "Leverage",
-      "circuitBreaker": "Circuit Breaker",
-      "cbLossPercent": "CB Loss %",
-      "cbMaxTrades": "CB Max Trades",
-      "ticksPerBar": "Ticks per Bar",
-      "volumePerBar": "Volume per Bar",
-      "depthLevels": "Depth Levels"
-    },
-    "strategy": {
-      "imbalance": "Déséquilibre",
-      "cvd-divergence": "Divergence CVD",
-      "mean-reversion": "Retour à la Moyenne",
-      "momentum-burst": "Burst de Momentum",
-      "absorption-reversal": "Renversement par Absorption",
-      "ema-cross": "Croisement EMA"
-    },
-    "dashboard": {
-      "title": "Scalping"
-    },
-    "status": {
-      "running": "En cours",
-      "stopped": "Arrêté"
-    },
-    "metric": {
-      "sessionPnl": "P&L Session",
-      "trades": "Trades",
-      "winRate": "Taux de Réussite",
-      "orderFlow": "Flux d'Ordres",
-      "imbalance": "Déséquilibre",
-      "spread": "Spread",
-      "absorption": "Absorption",
-      "domLadder": "Carnet d'Ordres",
-      "microprice": "Microprix",
-      "exhaustion": "Épuisement"
-    },
-    "signals": {
-      "title": "Signaux"
-    },
-    "circuitBreaker": {
-      "tripped": "CB Déclenché",
-      "reset": "Réinitialiser"
-    },
-    "cooldown": {
-      "active": "Cooldown"
-    }
-  },
   "orderFlow": {
     "title": "Flux d'Ordres",
     "tabs": {
       "dom": "DOM",
       "metrics": "Métriques"
+    },
+    "metric": {
+      "imbalance": "Déséquilibre",
+      "spread": "Spread",
+      "absorption": "Absorption",
+      "microprice": "Microprix",
+      "exhaustion": "Épuisement"
     }
   },
   "auth": {
@@ -3324,9 +3261,6 @@
     },
     "watchers": {
       "title": "Auto-Trading"
-    },
-    "autoTradingSetup": {
-      "title": "Auto-Scalping"
     },
     "autoTradingActivity": {
       "title": "Logs"

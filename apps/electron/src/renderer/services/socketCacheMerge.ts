@@ -174,7 +174,7 @@ interface WalletUpdatePayload {
  * capital" actually happen. Without this, the renderer waits the full
  * INVALIDATION_FLUSH_MS + network round-trip + DB query before the
  * ticket can show the new percentage base — perceptible as a 300-700ms
- * lag for scalpers.
+ * lag.
  */
 export const mergeWalletBalanceUpdate = <T extends WalletLike>(
   prev: T[] | undefined,
