@@ -8,7 +8,7 @@ import type { RotationConfig, RotationResult } from '../../dynamic-symbol-rotati
 import { getKlineMaintenance } from '../../kline-maintenance';
 import { prefetchKlines } from '../../kline-prefetch';
 import { LIVE_STRATEGY } from '../../live-strategy/constants';
-import type { ActiveWatcher, RotationManagerDeps, RotationPendingWatcher } from '../types';
+import { type ActiveWatcher, createWatcherId, type RotationManagerDeps, type RotationPendingWatcher, type WatcherKey } from '../types';
 import { log } from '../utils';
 import { loadRotationSettings, type RotationSettings, type SymbolSelectionSettings } from './rotation-settings';
 
@@ -27,18 +27,20 @@ const withoutFailures = async (symbols: string[], prepare: (symbol: string) => P
   return symbols.filter((_symbol, index) => isReady[index]);
 };
 
+const dynamicWatchersOf = (watchers: Map<string, ActiveWatcher>, market: Omit<WatcherKey, 'symbol'>): ActiveWatcher[] =>
+  [...watchers.values()].filter((watcher) =>
+    !watcher.isManual && watcher.walletId === market.walletId && watcher.interval === market.interval && watcher.marketType === market.marketType);
+
+const leaveOnlyExitsTo = (symbols: string[], watchers: ActiveWatcher[]): void => {
+  for (const watcher of watchers) watcher.takesNoEntries = symbols.includes(watcher.symbol);
+};
+
 export const countDynamicWatchersForInterval = (
   watchers: Map<string, ActiveWatcher>,
   walletId: string,
   interval: string,
   marketType: MarketType
-): number => {
-  let count = 0;
-  for (const watcher of watchers.values()) {
-    if (watcher.walletId === walletId && !watcher.isManual && watcher.interval === interval && watcher.marketType === marketType) count++;
-  }
-  return count;
-};
+): number => dynamicWatchersOf(watchers, { walletId, interval, marketType }).length;
 
 export const applyRotationWithQueue = async (
   deps: RotationManagerDeps,
@@ -59,12 +61,13 @@ export const applyRotationWithQueue = async (
   }
 
   const activeWatchers = deps.getActiveWatchers();
+  leaveOnlyExitsTo(result.keptForTheirTrade, dynamicWatchersOf(activeWatchers, { walletId, interval, marketType }));
   const currentDynamicCount = countDynamicWatchersForInterval(activeWatchers, walletId, interval, marketType);
   const maxToAdd = Math.max(0, result.targetLimit - currentDynamicCount);
 
   const symbolsToAdd = result.added
     .filter(symbol => {
-      const existingWatcher = activeWatchers.get(`${walletId}-${symbol}-${interval}-${marketType}`);
+      const existingWatcher = activeWatchers.get(createWatcherId({ walletId, symbol, interval, marketType }));
       return !existingWatcher;
     })
     .slice(0, maxToAdd);
@@ -100,7 +103,7 @@ export const applyRotationWithQueue = async (
   });
 
   for (const symbol of readySymbols) {
-    const watcherId = `${walletId}-${symbol}-${interval}-${marketType}`;
+    const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
     const isStarted = await addsSymbol(symbol, () =>
       deps.startWatcher(walletId, userId, symbol, interval, profileId, false, marketType, false, false, true, targetCandleClose)
     );
@@ -155,6 +158,7 @@ export const applyRotation = async (
   const validations: Array<{ symbol: string; gapsFilled: number; corruptedFixed: number }> = [];
 
   const activeWatchers = deps.getActiveWatchers();
+  leaveOnlyExitsTo(result.keptForTheirTrade, dynamicWatchersOf(activeWatchers, { walletId, interval, marketType }));
   const currentDynamicCount = countDynamicWatchersForInterval(activeWatchers, walletId, interval, marketType);
   const maxToAdd = Math.max(0, result.targetLimit - currentDynamicCount);
 
@@ -217,7 +221,7 @@ export const applyRotation = async (
     const isStarted = await addsSymbol(symbol, () =>
       deps.startWatcher(walletId, userId, symbol, interval, profileId, false, marketType, false, false, true)
     );
-    if (isStarted) addedWatcherIds.push(`${walletId}-${symbol}-${interval}-${marketType}`);
+    if (isStarted) addedWatcherIds.push(createWatcherId({ walletId, symbol, interval, marketType }));
   }
 
   if (validations.length > 0) {

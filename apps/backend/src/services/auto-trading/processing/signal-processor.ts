@@ -27,7 +27,7 @@ import {
 import { serializeError } from '../../../utils/errors';
 import type { AutoTradingConfig, SignalSuggestion } from '../../../db/schema';
 import { applyProfileOverrides, enabledStrategyIdsOf } from '../../profile-applicator';
-import type { ActiveWatcher, SignalProcessorDeps } from '../types';
+import { type ActiveWatcher, createWatcherId, type SignalProcessorDeps } from '../types';
 import { log, yieldToEventLoop } from '../utils';
 import { closeTradesTheirStrategyLeft } from './strategy-exits';
 import { setupOfSuggestion } from './suggested-setup';
@@ -240,7 +240,7 @@ export class SignalProcessor {
     watcher: ActiveWatcher,
     logBuffer: WatcherLogBuffer
   ): Promise<WatcherResult> {
-    const watcherId = `${watcher.walletId}-${watcher.symbol}-${watcher.interval}-${watcher.marketType}`;
+    const watcherId = createWatcherId(watcher);
 
     logBuffer.log('>', 'Processing watcher');
 
@@ -286,16 +286,12 @@ export class SignalProcessor {
     const effectiveConfig: AutoTradingConfig | null = baseConfig ? applyProfileOverrides(baseConfig, profileRow) : null;
 
     const walletBalance = parseFloat(walletRow?.currentBalance ?? '0');
-    const leverage = effectiveConfig?.leverage ?? 1;
-    const availableCapital = walletBalance * leverage;
     const wasInEconomyMode = this.walletEconomyMode.get(watcher.walletId) ?? false;
 
-    if (availableCapital <= TRADING_DEFAULTS.MIN_TRADE_VALUE_USD) {
+    if (walletBalance <= TRADING_DEFAULTS.MIN_TRADE_VALUE_USD) {
       this.walletEconomyMode.set(watcher.walletId, true);
       logBuffer.log('~', 'Economy mode - no available capital', {
         balance: walletBalance.toFixed(2),
-        leverage,
-        available: availableCapital.toFixed(2),
       });
       return logBuffer.toResult('skipped', 'Economy mode - waiting for capital');
     }
@@ -304,7 +300,6 @@ export class SignalProcessor {
       this.walletEconomyMode.set(watcher.walletId, false);
       logBuffer.log('>', 'Waking up from economy mode', {
         balance: walletBalance.toFixed(2),
-        available: availableCapital.toFixed(2),
       });
       void this.rotateInBackground();
     }
@@ -312,7 +307,8 @@ export class SignalProcessor {
     const directionMode = effectiveConfig?.directionMode ?? 'auto';
 
     const enabledIds = enabledStrategyIdsOf({ config: baseConfig, profile: profileRow }) ?? watcher.enabledStrategies;
-    const enabledStrategies = strategies.filter((s) => enabledIds.includes(s.metadata.id));
+    const enabledStrategies = watcher.takesNoEntries ? [] : strategies.filter((s) => enabledIds.includes(s.metadata.id));
+    if (watcher.takesNoEntries) logBuffer.log('~', 'The coin left the ranking: only its open trade is followed');
 
     logBuffer.log('>', 'Scanning for setups', {
       strategies: enabledStrategies.length,

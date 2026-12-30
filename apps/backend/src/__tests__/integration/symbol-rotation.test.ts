@@ -25,7 +25,7 @@ vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
 }));
 
 const rotationOf = (changes: Partial<RotationResult>): RotationResult => ({
-  added: [], removed: [], kept: [], targetLimit: 2, skippedInsufficientKlines: [], skippedInsufficientCapital: [], skippedTrend: [], timestamp: new Date(), ...changes,
+  added: [], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 2, skippedInsufficientKlines: [], skippedInsufficientCapital: [], skippedTrend: [], timestamp: new Date(), ...changes,
 });
 
 const setUp = async (config: Partial<typeof autoTradingConfig.$inferInsert> = {}) => {

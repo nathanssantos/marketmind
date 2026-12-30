@@ -18,7 +18,7 @@ import {
   outputStartupResults,
   StartupLogBuffer,
 } from '../../watcher-batch-logger';
-import { type ActiveWatcher, type WatcherManagerDeps } from '../types';
+import { type ActiveWatcher, createWatcherId, type WatcherManagerDeps } from '../types';
 import { log } from '../utils';
 import { msUntilCheckAfterClose, runAfterEachClose } from './candle-close-timer';
 
@@ -87,7 +87,7 @@ export class WatcherManager {
     targetCandleClose?: number,
     exchange: ExchangeId = 'BINANCE'
   ): Promise<void> {
-    const watcherId = `${walletId}-${symbol}-${interval}-${marketType}`;
+    const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
 
     if (this.activeWatchers.has(watcherId)) {
       if (!silent) log('! Watcher already exists', { watcherId });
@@ -224,7 +224,7 @@ export class WatcherManager {
   }
 
   async stopWatcher(walletId: string, symbol: string, interval: string, marketType: MarketType = 'FUTURES'): Promise<void> {
-    const watcherId = `${walletId}-${symbol}-${interval}-${marketType}`;
+    const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
     const watcher = this.activeWatchers.get(watcherId);
 
     if (!watcher) {

@@ -248,7 +248,7 @@ describe('auto-trading of an inactive wallet', () => {
     it('added by a rotation do not start on an inactive wallet', async () => {
       const { wallet } = await newLiveWallet();
       vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({
-        added: [SYMBOL], removed: [], kept: [], targetLimit: 1,
+        added: [SYMBOL], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 1,
       } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
       const rotate = () => autoTradingScheduler.triggerManualRotation(wallet.id, wallet.userId, {
         targetWatcherCount: 1, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: INTERVAL,

@@ -55,6 +55,7 @@ export interface RotationResult {
   added: string[];
   removed: string[];
   kept: string[];
+  keptForTheirTrade: string[];
   targetLimit: number;
   skippedInsufficientKlines: string[];
   skippedInsufficientCapital: string[];
@@ -317,53 +318,33 @@ export class DynamicSymbolRotationService {
       const toRemove: string[] = [];
       const toAdd: string[] = [];
       const kept: string[] = [];
+      const keptForTheirTrade: string[] = [];
       const skippedInsufficientKlines: string[] = [];
 
-      for (const symbol of currentSymbols) {
+      const leavesTheRanking = (symbol: string): boolean => {
         const currentRank = currentRankings.get(symbol);
         const previousRank = walletPreviousRankings.get(symbol);
 
-        if (symbolsInTrade.has(symbol)) {
-          kept.push(symbol);
-          continue;
-        }
+        if (config.excludedSymbols.includes(symbol)) return true;
+        if ((currentRank && currentRank <= config.limit) || !previousRank) return false;
+        if (!currentRank) return filteredScores.length > 0;
+        return currentRank - previousRank >= ROTATION_FILTERS.HYSTERESIS_THRESHOLD;
+      };
 
-        if (config.excludedSymbols.includes(symbol)) {
+      for (const symbol of currentSymbols) {
+        const leaves = leavesTheRanking(symbol);
+        if (leaves && !symbolsInTrade.has(symbol)) {
           toRemove.push(symbol);
           continue;
         }
-
-        if (!currentRank || currentRank > config.limit) {
-          if (previousRank && currentRank) {
-            const rankDrop = currentRank - previousRank;
-            if (rankDrop >= ROTATION_FILTERS.HYSTERESIS_THRESHOLD) {
-              toRemove.push(symbol);
-            } else {
-              kept.push(symbol);
-            }
-          } else if (previousRank && !currentRank) {
-            if (filteredScores.length === 0) {
-              kept.push(symbol);
-            } else {
-              toRemove.push(symbol);
-            }
-          } else {
-            kept.push(symbol);
-          }
-        } else {
-          kept.push(symbol);
-        }
+        kept.push(symbol);
+        if (leaves) keptForTheirTrade.push(symbol);
       }
 
       if (kept.length > config.limit) {
-        const rankedKept = kept.map(s => ({ symbol: s, rank: symbolsInTrade.has(s) ? 0 : currentRankings.get(s) ?? Infinity }));
-        rankedKept.sort((a, b) => a.rank - b.rank);
-        const excess = rankedKept.slice(config.limit);
-        for (const { symbol } of excess) {
-          toRemove.push(symbol);
-        }
-        kept.length = 0;
-        kept.push(...rankedKept.slice(0, config.limit).map(r => r.symbol));
+        const rankOf = (symbol: string): number => (symbolsInTrade.has(symbol) ? 0 : currentRankings.get(symbol) ?? Infinity);
+        const excess = kept.sort((a, b) => rankOf(a) - rankOf(b)).splice(config.limit);
+        for (const symbol of excess) (symbolsInTrade.has(symbol) ? kept : toRemove).push(symbol);
       }
 
       if (filteredScores.length === 0 && currentSymbols.size > 0) {
@@ -408,6 +389,7 @@ export class DynamicSymbolRotationService {
         added: toAdd,
         removed: toRemove,
         kept,
+        keptForTheirTrade,
         targetLimit: config.limit,
         skippedInsufficientKlines,
         skippedInsufficientCapital,
@@ -450,6 +432,7 @@ export class DynamicSymbolRotationService {
         added: [],
         removed: [],
         kept: [],
+        keptForTheirTrade: [],
         targetLimit: config.limit,
         skippedInsufficientKlines: [],
         skippedInsufficientCapital: [],

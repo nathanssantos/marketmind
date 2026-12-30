@@ -619,35 +619,15 @@ describe('SignalProcessor', () => {
       expect(mockDetectSetups).toHaveBeenCalledTimes(1);
     });
 
-    it('should handle zero balance with leverage', async () => {
-      const watcher = createWatcher();
-      const watcherMap = new Map<string, ActiveWatcher>();
-      watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
-      vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
+    it('does not count leverage as capital', async () => {
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', createWatcher()]]));
       vi.mocked(deps.isWalletPaused).mockReturnValue(false);
+      mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0.5' }]).mockResolvedValueOnce([{ leverage: 10 }]);
 
-      mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0', leverage: 10 }]);
+      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
 
-      mockToResult.mockReturnValueOnce({
-        watcherId: '',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        status: 'skipped',
-        reason: 'Economy mode - waiting for capital',
-        setupsDetected: [],
-        filterChecks: [],
-        rejections: [],
-        tradeExecutions: [],
-        setupValidations: [],
-        tradesExecuted: 0,
-        durationMs: 0,
-        logs: [],
-      });
-
-      const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
-
-      expect(result.status).toBe('skipped');
+      expect((processor as any).walletEconomyMode.get('wallet-1')).toBe(true);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
     });
 
     it('should handle null wallet config result', async () => {
@@ -1061,6 +1041,21 @@ describe('SignalProcessor', () => {
       expect(mockDetectSetups).toHaveBeenCalledWith(expect.objectContaining({
         strategies: [expect.objectContaining({ metadata: expect.objectContaining({ id: 'strategy-1' }) })],
       }));
+    });
+
+    it('looks for no entry on a coin that stays only for its open trade', async () => {
+      const { watcher } = setupForDetection();
+      watcher.enabledStrategies = ['strategy-1'];
+      watcher.takesNoEntries = true;
+      mockLoadAll.mockResolvedValueOnce([
+        { metadata: { id: 'strategy-1', name: 'Enabled Strategy', enabled: true }, source: '', filePath: '' },
+      ]);
+      mockDetectSetups.mockResolvedValueOnce([]);
+
+      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+
+      expect(mockDetectSetups).not.toHaveBeenCalledWith(expect.objectContaining({ strategies: [expect.anything()] }));
+      expect(deps.incrementBarsForOpenTrades).toHaveBeenCalled();
     });
 
     it('runs a strategy on a timeframe other than the one it was tested on', async () => {
@@ -2151,49 +2146,6 @@ describe('SignalProcessor', () => {
       });
 
       await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
-    });
-  });
-
-  describe('processWatcherCore - leverage applied to capital', () => {
-    it('should use leveraged capital for economy mode check', async () => {
-      const watcher = createWatcher();
-      const watcherMap = new Map<string, ActiveWatcher>();
-      watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
-      vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
-
-      mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0.3' }]);
-      mockDbSelectLimit.mockResolvedValueOnce([{ leverage: 5 }]);
-
-      const now = Date.now();
-      const intervalMs = HOUR_MS;
-      const lastCandleOpen = Math.floor(now / intervalMs) * intervalMs - intervalMs;
-      const klineRows = Array.from({ length: 60 }, (_, i) =>
-        createKlineRow(lastCandleOpen - i * intervalMs)
-      );
-      mockDbFindMany.mockResolvedValueOnce(klineRows);
-      mockLoadAll.mockResolvedValueOnce([]);
-
-      mockToResult.mockReturnValueOnce({
-        watcherId: '',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        status: 'success',
-        setupsDetected: [],
-        filterChecks: [],
-        rejections: [],
-        tradeExecutions: [],
-        setupValidations: [],
-        tradesExecuted: 0,
-        durationMs: 0,
-        logs: [],
-      });
-
-      const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
-
-      expect(result.status).toBe('success');
-      expect((processor as any).walletEconomyMode.get('wallet-1')).toBeUndefined();
     });
   });
 

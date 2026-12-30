@@ -17,6 +17,7 @@ export interface ActiveWatcher {
   lastProcessedTime: number;
   lastProcessedCandleOpenTime?: number;
   isManual: boolean;
+  takesNoEntries?: boolean;
 }
 
 export interface CacheEntry<T> {

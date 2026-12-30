@@ -107,13 +107,14 @@ vi.mock('../utils', () => ({
 }));
 
 import { RotationManager } from '../rotation/rotation-manager';
-import type { RotationManagerDeps } from '../types';
+import type { ActiveWatcher, RotationManagerDeps } from '../types';
 import type { RotationResult } from '../../dynamic-symbol-rotation';
 
 const createRotationResult = (overrides: Partial<RotationResult> = {}): RotationResult => ({
   added: [],
   removed: [],
   kept: [],
+  keptForTheirTrade: [],
   targetLimit: 5,
   skippedInsufficientKlines: [],
   skippedInsufficientCapital: [],
@@ -354,6 +355,18 @@ describe('RotationManager', () => {
   });
 
   describe('applyRotationWithQueue', () => {
+    it('stops the entries of a coin kept for its trade, and takes them again when it is back in the ranking', async () => {
+      const watcherOf = (symbol: string, changes = {}) => ({ walletId: 'wallet-1', symbol, interval: '1h', marketType: 'FUTURES', isManual: false, ...changes }) as unknown as ActiveWatcher;
+      const [kept, other, byHand] = [watcherOf('ETHUSDT'), watcherOf('BTCUSDT'), watcherOf('ETHUSDT', { isManual: true })] as const;
+      (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map([['a', kept], ['b', other], ['c', byHand]]));
+
+      await manager.applyRotationWithQueue('wallet-1', 'user-1', createRotationResult({ keptForTheirTrade: ['ETHUSDT'] }), '1h', 'profile-1', 'FUTURES');
+      expect([kept, other, byHand].map(({ takesNoEntries }) => takesNoEntries ?? false)).toEqual([true, false, false]);
+
+      await manager.applyRotationWithQueue('wallet-1', 'user-1', createRotationResult(), '1h', 'profile-1', 'FUTURES');
+      expect(kept.takesNoEntries).toBe(false);
+    });
+
     it('should stop watchers for removed symbols', async () => {
       const result = createRotationResult({ removed: ['BTCUSDT', 'ETHUSDT'] });
       await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');

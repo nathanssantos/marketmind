@@ -243,7 +243,7 @@ describe('auto-trading during an emergency stop', () => {
 
   it('stops the watchers and the rotation in memory while the database holds the writes', async () => {
     const { wallet, stopEverything } = await setUp();
-    vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({ added: [], removed: [], kept: [], targetLimit: 1 } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
+    vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({ added: [], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 1 } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
     await autoTradingScheduler.startDynamicRotation(wallet.id, wallet.userId, {
       useDynamicSymbolSelection: true, enableAutoRotation: true, dynamicSymbolRotationInterval: '1h', targetWatcherCount: 1, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: '1h',
     });

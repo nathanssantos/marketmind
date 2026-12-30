@@ -27,6 +27,7 @@ import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
 import { loadRotationSettings } from '../services/auto-trading/rotation/rotation-settings';
+import { createWatcherId } from '../services/auto-trading/types';
 import { getTopSymbolsByVolume } from '../services/binance-exchange-info';
 import { createBinanceFuturesClient, isPaperWallet } from '../services/binance-futures-client';
 import { getBinanceFuturesDataService } from '../services/binance-futures-data';
@@ -875,7 +876,7 @@ export const autoTradingRouter = router({
         watchers: memoryStatus.watchers,
         activeWatchers: memoryStatus.active
           ? activeWatchers
-          : dbStatus.watcherDetails.map(w => ({ watcherId: `${input.walletId}-${w.symbol}-${w.interval}`, ...w })),
+          : dbStatus.watcherDetails.map(w => ({ watcherId: createWatcherId({ walletId: input.walletId, ...w }), ...w })),
         persistedWatchers: dbStatus.watchers,
       };
     }),

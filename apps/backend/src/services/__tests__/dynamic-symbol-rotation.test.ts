@@ -420,12 +420,12 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']).mockResolvedValueOnce(['ETHUSDT']);
 
       for (const _run of ['first', 'second']) {
-        const { added, removed, kept } = await service.executeRotation('wallet-1', 'user-1', config);
-        expect({ added, removed, kept }).toEqual({ added: [], removed: [], kept: ['BTCUSDT', 'ETHUSDT'] });
+        const { added, removed, kept, keptForTheirTrade } = await service.executeRotation('wallet-1', 'user-1', config);
+        expect({ added, removed, kept, keptForTheirTrade }).toEqual({ added: [], removed: [], kept: ['BTCUSDT', 'ETHUSDT'], keptForTheirTrade: ['ETHUSDT'] });
       }
 
       const afterTheClose = await service.executeRotation('wallet-1', 'user-1', config);
-      expect(afterTheClose).toMatchObject({ added: ['SOLUSDT'], removed: ['ETHUSDT'], kept: ['BTCUSDT'] });
+      expect(afterTheClose).toMatchObject({ added: ['SOLUSDT'], removed: ['ETHUSDT'], kept: ['BTCUSDT'], keptForTheirTrade: [] });
     });
 
     it('removes the coin after the close also when it only fell in the ranking', async () => {
@@ -447,6 +447,23 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
 
       expect((await service.executeRotation('wallet-1', 'user-1', excluding)).removed).toEqual([]);
       expect((await service.executeRotation('wallet-1', 'user-1', excluding)).removed).toEqual(['ETHUSDT']);
+    });
+
+    it('does not hold back a coin in trade that is still in the ranking', async () => {
+      mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
+      listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']);
+
+      expect((await service.executeRotation('wallet-1', 'user-1', config)).keptForTheirTrade).toEqual([]);
+    });
+
+    it('keeps every coin in trade even with fewer places than trades', async () => {
+      mockSelectQuery(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+      listSymbolsInAutomaticTrades.mockResolvedValueOnce(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+
+      const { added, removed, kept } = await service.executeRotation('wallet-1', 'user-1', config);
+
+      expect({ added, removed }).toEqual({ added: [], removed: [] });
+      expect([...kept].sort()).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
     });
 
     it('drops another coin when there are more coins than places', async () => {
