@@ -21,6 +21,7 @@ import { createBinanceFuturesClient, getPosition } from '../../binance-futures-c
 import { logger } from '../../logger';
 import { reportUnsavedEntry } from '../../trading/automatic-entry-record';
 import { forgetIntendedEntry } from '../../trading/intended-entry';
+import { QUANTITY_TOLERANCE } from '../../position-sync-open-entries';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 import { areLevelsValidAt } from '../validation/entry-levels';
@@ -164,12 +165,12 @@ export const createAndExecuteTrade = async (
     const isPyramid = sameDirectionPositions.length > 0;
     const primaryExecution = isPyramid ? sameDirectionPositions[0]! : null;
 
-    if (isPyramid && primaryExecution && !useLimit) {
+    const isMerged = primaryExecution !== null && !useLimit && await handlePyramidMerge({
+      watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, reachedFiboLevels, logBuffer,
+      entryProtection: { stopLossAlgoId, stopLossOrderId, stopLossIsAlgo, takeProfitAlgoId, takeProfitOrderId, takeProfitIsAlgo },
+    });
+    if (isMerged) {
       openedId = primaryExecution.id;
-      await handlePyramidMerge({
-        watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, reachedFiboLevels, logBuffer,
-        entryProtection: { stopLossAlgoId, stopLossOrderId, stopLossIsAlgo, takeProfitAlgoId, takeProfitOrderId, takeProfitIsAlgo },
-      });
     } else {
       emitNewPosition(
         watcher, setup, effectiveTakeProfit, executionId, actualEntryPrice, actualQuantity, useLimit, logBuffer
@@ -265,19 +266,21 @@ const handlePyramidMerge = async ({
   reachedFiboLevels,
   logBuffer,
   entryProtection,
-}: PyramidMergeParams): Promise<void> => {
+}: PyramidMergeParams): Promise<boolean> => {
   const oldQty = parseFloat(primaryExecution.quantity);
   const oldPrice = parseFloat(primaryExecution.entryPrice);
   let newTotalQty = oldQty + actualQuantity;
   let newAvgPrice = ((oldQty * oldPrice) + (actualQuantity * actualEntryPrice)) / newTotalQty;
 
   let pyramidLiqPrice: string | undefined;
+  let holdsOnlyTheAdd = false;
   try {
     const rawClient = createBinanceFuturesClient(wallet);
     const exchangePos = await getPosition(rawClient, watcher.symbol);
     if (exchangePos) {
       const exchQty = Math.abs(parseFloat(exchangePos.positionAmt));
       const exchPrice = parseFloat(exchangePos.entryPrice);
+      holdsOnlyTheAdd = exchQty > 0 && exchQty <= actualQuantity + QUANTITY_TOLERANCE;
       if (exchQty > 0) {
         newTotalQty = exchQty;
         newAvgPrice = exchPrice;
@@ -289,18 +292,25 @@ const handlePyramidMerge = async ({
     logger.warn({ symbol: watcher.symbol }, '[OrderExecutor] Failed to sync position from exchange after pyramid');
   }
 
-  await db.update(tradeExecutions).set({
-    entryPrice: newAvgPrice.toString(),
-    quantity: newTotalQty.toString(),
-    liquidationPrice: pyramidLiqPrice ?? primaryExecution.liquidationPrice,
-    entryCount: (primaryExecution.entryCount ?? 1) + 1,
-    firstEntryQuantity: primaryExecution.firstEntryQuantity ?? primaryExecution.quantity,
-    lastEntryPrice: actualEntryPrice.toString(),
-    usedFibonacciLevels: storedFiboLevels([...usedFiboLevels(primaryExecution.usedFibonacciLevels), ...reachedFiboLevels]),
-    updatedAt: new Date(),
-  }).where(eq(tradeExecutions.id, primaryExecution.id));
-
-  await db.delete(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+  const isMerged = !holdsOnlyTheAdd && await db.transaction(async (tx) => {
+    const merged = await tx.update(tradeExecutions).set({
+      entryPrice: newAvgPrice.toString(),
+      quantity: newTotalQty.toString(),
+      liquidationPrice: pyramidLiqPrice ?? primaryExecution.liquidationPrice,
+      entryCount: (primaryExecution.entryCount ?? 1) + 1,
+      firstEntryQuantity: primaryExecution.firstEntryQuantity ?? primaryExecution.quantity,
+      lastEntryPrice: actualEntryPrice.toString(),
+      usedFibonacciLevels: storedFiboLevels([...usedFiboLevels(primaryExecution.usedFibonacciLevels), ...reachedFiboLevels]),
+      updatedAt: new Date(),
+    }).where(and(eq(tradeExecutions.id, primaryExecution.id), eq(tradeExecutions.status, 'open'))).returning({ id: tradeExecutions.id });
+    if (merged.length === 0) return false;
+    await tx.delete(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+    return true;
+  });
+  if (!isMerged) {
+    logBuffer.warn('!', 'The trade to add to closed first: the add stays as its own trade, with its own stop and target', { closedId: primaryExecution.id, executionId });
+    return false;
+  }
 
   await withProtectionTurn(primaryExecution.id, () => resizeProtectionOfTheMerge({ wallet, symbol: watcher.symbol, marketType: watcher.marketType ?? 'FUTURES', executionId: primaryExecution.id, entryProtection }));
 
@@ -349,6 +359,7 @@ const handlePyramidMerge = async ({
       },
     });
   }
+  return true;
 };
 
 const emitNewPosition = (

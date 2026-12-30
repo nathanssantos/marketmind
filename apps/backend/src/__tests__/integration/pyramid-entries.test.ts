@@ -6,6 +6,7 @@ import '../../services/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { encryptApiKey } from '../../services/encryption';
 import { positionMonitorService } from '../../services/position-monitor';
 import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 import { createFakeAutoTradingExchange } from '../helpers/fake-auto-trading-exchange';
@@ -51,7 +52,7 @@ describe('the entries of an automatic position', () => {
 
   const openWallet = async (walletType: 'live' | 'paper', overrides: ConfigOverrides = {}): Promise<void> => {
     const { user } = await createTestUser();
-    wallet = await createTestWallet({ userId: user.id, walletType, initialBalance: BALANCE, apiKey: 'key', apiSecret: 'secret' });
+    wallet = await createTestWallet({ userId: user.id, walletType, initialBalance: BALANCE, apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret') });
     await getTestDatabase().insert(autoTradingConfig).values({
       id: 'config', userId: user.id, walletId: wallet.id, isEnabled: true, enabledSetupTypes: '[]',
       maxPositionSize: '100', positionSizePercent: '10', leverage: 1, tpCalculationMode: 'default',
@@ -146,6 +147,36 @@ describe('the entries of an automatic position', () => {
     expect(await openPosition()).toMatchObject({
       quantity: '244.00000000', entryCount: 3, firstEntryQuantity: '100.00000000', lastEntryPrice: '104.00000000',
     });
+  });
+
+  it.each([
+    ['is already stored as closed', { status: 'closed', closedAt: new Date() }, 1],
+    ['closed on the exchange and is still stored as open', {}, 2],
+  ] as const)('keep an add as its own trade, with its stop, when the first one %s', async (_, change, openTrades) => {
+    await openWallet('live');
+    await buyAtEach(100);
+    const first = await openPosition();
+    exchange.whileTheEntryIsSent(async () => {
+      exchange.holdPosition(SYMBOL, 0, 0);
+      if ('status' in change) await updatePosition(change);
+    });
+
+    await buyAtEach(102);
+
+    const open = await getTestDatabase().select().from(tradeExecutions)
+      .where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.status, 'open')));
+    expect(open).toHaveLength(openTrades);
+    const add = open.find(({ id }) => id !== first.id);
+    expect(add).toMatchObject({ quantity: '80.00000000', entryPrice: '102.00000000' });
+    expect(add?.stopLossAlgoId ?? add?.stopLossOrderId).toBeTruthy();
+  });
+
+  it('are opened once when two signals of the symbol are decided at the same time', async () => {
+    await openWallet('paper', { pyramidingEnabled: false });
+
+    await Promise.all([buyAt({ price: 100 }), buyAt({ price: 100 })]);
+
+    expect((await openPosition()).quantity).toBe('100.00000000');
   });
 
   it.each([

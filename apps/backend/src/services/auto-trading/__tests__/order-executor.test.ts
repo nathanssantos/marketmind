@@ -132,6 +132,7 @@ vi.mock('../../../db', () => ({
     insert: (...args: unknown[]) => mockDbInsert(...args),
     update: (...args: unknown[]) => mockDbUpdate(...args),
     delete: (...args: unknown[]) => mockDbDelete(...args),
+    transaction: (run: (tx: unknown) => Promise<unknown>) => run({ update: mockDbUpdate, delete: mockDbDelete }),
   },
 }));
 
@@ -376,19 +377,9 @@ const setupDbForPaperTrading = (
     ...walletOverrides,
   };
 
-  let selectCallCount = 0;
-  mockDbSelect.mockImplementation(() => {
-    selectCallCount++;
-    const callNum = selectCallCount;
-    return {
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockImplementation(() => {
-          if (callNum % 2 === 1) return createThenable([walletData]);
-          return createThenable(positions);
-        }),
-      }),
-    };
-  });
+  mockDbSelect.mockImplementation(() => ({
+    from: vi.fn((table: unknown) => ({ where: vi.fn(() => createThenable(table === tradeExecutions ? positions : [walletData])) })),
+  }));
 
   mockDbInsert.mockReturnValue({
     values: vi.fn().mockResolvedValue(undefined),
@@ -408,19 +399,9 @@ const setupDbForLiveTrading = (
     ...walletOverrides,
   };
 
-  let selectCallCount = 0;
-  mockDbSelect.mockImplementation(() => {
-    selectCallCount++;
-    const callNum = selectCallCount;
-    return {
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockImplementation(() => {
-          if (callNum % 2 === 1) return createThenable([walletData]);
-          return createThenable(positions);
-        }),
-      }),
-    };
-  });
+  mockDbSelect.mockImplementation(() => ({
+    from: vi.fn((table: unknown) => ({ where: vi.fn(() => createThenable(table === tradeExecutions ? positions : [walletData])) })),
+  }));
 
   mockDbInsert.mockReturnValue({
     values: vi.fn().mockResolvedValue(undefined),
