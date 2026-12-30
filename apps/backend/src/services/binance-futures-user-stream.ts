@@ -15,6 +15,7 @@ import { withinReadLimit } from './bounded-exchange-call';
 import { mergeSizes, type PositionSize } from './user-stream/merged-size';
 import { cancelSizesToConfirm, confirmSizeLater } from './user-stream/size-to-confirm';
 import { positionSyncService } from './position-sync';
+import { broadcastStoredExecution } from './stored-execution-broadcast';
 import { getWebSocketService } from './websocket';
 import type {
   FuturesAccountUpdate,
@@ -246,20 +247,20 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         trackedFill,
         mayBeCountedAlready,
       });
-      await transaction.update(tradeExecutions).set({
+      const [stored] = await transaction.update(tradeExecutions).set({
         entryPrice: size.entryPrice.toString(),
         quantity: size.quantity.toString(),
         ...(pyramidLiquidationPrice === undefined ? {} : { liquidationPrice: pyramidLiquidationPrice }),
         updatedAt: new Date(),
-      }).where(eq(tradeExecutions.id, current.id));
-      return { ...size, storedQuantity };
+      }).where(eq(tradeExecutions.id, current.id)).returning();
+      return stored ? { ...size, storedQuantity, stored } : null;
     });
     if (!merged) {
       logger.warn({ executionId: freshExec.id, symbol, deleteExecId }, '[FuturesUserStream] Entry no longer pending or position no longer open - not merged');
       return false;
     }
 
-    const { quantity: newQty, entryPrice: newAvgPrice, isConfirmed, storedQuantity } = merged;
+    const { quantity: newQty, entryPrice: newAvgPrice, isConfirmed, storedQuantity, stored } = merged;
     if (!isConfirmed) {
       confirmSizeLater({
         ctx: this,
@@ -274,17 +275,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       });
     }
 
-    const hasProtection = freshExec.stopLoss ?? freshExec.takeProfit;
+    const hasProtection = stored.stopLoss ?? stored.takeProfit;
     if (hasProtection && isConfirmed) this.scheduleDebouncedSlTpUpdate(freshExec.id, walletId, symbol, { sizeIncreased: true });
 
+    broadcastStoredExecution(stored);
     const wsService = getWebSocketService();
     if (wsService) {
-      wsService.emitPositionUpdate(walletId, {
-        ...freshExec,
-        entryPrice: newAvgPrice.toString(),
-        quantity: newQty.toString(),
-        liquidationPrice: pyramidLiquidationPrice ?? freshExec.liquidationPrice,
-      });
       if (deleteExecId) {
         wsService.emitPositionUpdate(walletId, { id: deleteExecId, status: 'merged' });
       }
@@ -348,12 +344,13 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
       const lp = parseFloat(exchangePos.liquidationPrice);
 
-      await db.update(tradeExecutions).set({
+      const [stored] = await db.update(tradeExecutions).set({
         quantity: exchangeQty.toString(),
         entryPrice: exchangePrice.toString(),
         ...(Number.isFinite(lp) ? { liquidationPrice: lp.toString() } : {}),
         updatedAt: new Date(),
-      }).where(eq(tradeExecutions.id, executionId));
+      }).where(eq(tradeExecutions.id, executionId)).returning();
+      if (stored) broadcastStoredExecution(stored);
 
       const resizesProtection = RESIZES_PROTECTION[options.protectionResize ?? 'ON_ANY_CHANGE'](quantityChanged);
       if ((freshExec.stopLoss || freshExec.takeProfit) && resizesProtection) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol, { sizeIncreased: exchangeQty > currentQty });

@@ -1,15 +1,22 @@
 import type { Order } from '@marketmind/types';
 import type { DirtyFlags } from '@renderer/utils/canvas/CanvasManager';
-import { getOrderId, getOrderPrice, isOrderActive, isOrderLong, isOrderPending } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong, isOrderPending } from '@shared/utils';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clampStopToTighten, findRelatedOrdersForSlTp, isValidTakeProfit } from './orderDragValidators';
+import { averagePriceOf, clampStopToTighten, findRelatedOrdersForSlTp, isValidTakeProfit, type DragSide } from './orderDragValidators';
+
+export interface RefusedTarget {
+  entryPrice: number;
+  side: DragSide;
+}
 
 interface OrderDragConfig {
   orders: Order[];
   updateOrder: (id: string, updates: Partial<Order>) => void;
   priceToY: (price: number) => number;
   yToPrice: (y: number) => number;
+  getPriceAreaHeight?: () => number | undefined;
+  onTargetRefused?: (refused: RefusedTarget) => void;
   enabled: boolean;
   slDragEnabled?: boolean;
   tpDragEnabled?: boolean;
@@ -58,10 +65,25 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
   const priceOfLineAt = (cursorY: number, { linePrice, lineY, cursorY: grabbedAt }: Grab): number => {
     const distance = cursorY - grabbedAt;
     if (!draggedOrder || Math.abs(distance) < DRAG_THRESHOLD_PX) return linePrice;
-    const price = config.yToPrice(lineY + distance);
+    const lowestY = config.getPriceAreaHeight?.() ?? Infinity;
+    const price = config.yToPrice(Math.min(Math.max(lineY + distance, 0), lowestY));
     if (dragType !== 'stopLoss' || !config.slTightenOnly) return price;
     return clampStopToTighten(price, linePrice, isOrderLong(draggedOrder) ? 'LONG' : 'SHORT');
   };
+
+  const entriesOfPosition = (order: Order): Order[] => {
+    const relatableOf = (candidate: Order) => ({
+      id: getOrderId(candidate),
+      symbol: candidate.symbol,
+      isLong: isOrderLong(candidate),
+      isActive: isOrderActive(candidate),
+    });
+    const relatedIds = new Set(findRelatedOrdersForSlTp(config.orders.map(relatableOf), relatableOf(order)).map(({ id }) => id));
+    return config.orders.filter((candidate) => relatedIds.has(getOrderId(candidate)));
+  };
+
+  const positionEntryPriceOf = (order: Order): number =>
+    averagePriceOf(entriesOfPosition(order).map((entry) => ({ price: getOrderPrice(entry), quantity: getOrderQuantity(entry) }))) ?? getOrderPrice(order);
 
   const handleSLTPMouseDown = useCallback(
     (
@@ -136,26 +158,14 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     }
 
     const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
-    if (dragType === 'takeProfit' && !isValidTakeProfit(newPrice, getOrderPrice(draggedOrder), side)) return;
+    const entryPrice = positionEntryPriceOf(draggedOrder);
+    if (dragType === 'takeProfit' && !isValidTakeProfit(newPrice, entryPrice, side)) {
+      config.onTargetRefused?.({ entryPrice, side });
+      return;
+    }
 
-    const draggedRelatable = {
-      id: getOrderId(draggedOrder),
-      symbol: draggedOrder.symbol,
-      isLong: isOrderLong(draggedOrder),
-      isActive: isOrderActive(draggedOrder),
-    };
-    const orderRelatables = config.orders.map((order) => ({
-      id: getOrderId(order),
-      symbol: order.symbol,
-      isLong: isOrderLong(order),
-      isActive: isOrderActive(order),
-    }));
-    const relatedIds = new Set(
-      findRelatedOrdersForSlTp(orderRelatables, draggedRelatable).map((o) => o.id),
-    );
-
-    relatedIds.forEach((relatedId) => {
-      config.updateOrder(relatedId, { [dragType]: newPrice });
+    entriesOfPosition(draggedOrder).forEach((entry) => {
+      config.updateOrder(getOrderId(entry), { [dragType]: newPrice });
     });
   }, [draggedOrder, dragType, config]);
 
@@ -180,5 +190,6 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     dragType,
     previewPrice: previewPriceRef.current,
     getPreviewPrice: () => previewPriceRef.current,
+    getPositionEntryPrice: () => (draggedOrder ? positionEntryPriceOf(draggedOrder) : null),
   };
 };

@@ -323,7 +323,7 @@ const ChartCanvasInternal = ({
     latestKlinesPriceRef, setOrderToClose,
   });
 
-  const { handleLongEntry, handleShortEntry, handleOrderCloseRequest, handleConfirmCloseOrder, handleUpdateOrder, handleGridConfirm, draggableOrders, updateTsConfig, warning: tradingWarning } = tradingActions;
+  const { handleLongEntry, handleShortEntry, handleOrderCloseRequest, handleConfirmCloseOrder, handleUpdateOrder, handleTargetRefused, handleGridConfirm, draggableOrders, updateTsConfig, warning: tradingWarning } = tradingActions;
 
   const { shiftPressed, altPressed } = useTradingShortcuts({
     onLongEntry: (price: number) => { void handleLongEntry(price); },
@@ -429,7 +429,7 @@ const ChartCanvasInternal = ({
     manager, klines, symbol: symbol ?? '', timeframe, colors, hasTradingEnabled,
     allExecutions, draggableOrders, handleUpdateOrder, handleGridConfirm,
     dragSlEnabled, dragTpEnabled, slTightenOnly, symbolFiltersData,
-    getOrderAtPosition, draggedOrderIdRef,
+    getOrderAtPosition, draggedOrderIdRef, onTargetRefused: handleTargetRefused,
   });
 
   const { orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, tsPlacementDeactivate, tsPlacementSetPreview, isGridModeActive, gridInteraction, renderGridPreview, drawingInteraction, renderDrawings: rawRenderDrawings, getClickedTicketButton } = auxiliarySetup;

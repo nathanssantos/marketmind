@@ -153,12 +153,6 @@ const applyInItsTurn = async (
         newStopLoss: newStopLoss.toString(),
       },
     });
-
-    wsService.emitPositionUpdate(execution.walletId, {
-      id: execution.id,
-      status: 'open',
-      stopLoss: newStopLoss.toString(),
-    });
   }
 
   return true;

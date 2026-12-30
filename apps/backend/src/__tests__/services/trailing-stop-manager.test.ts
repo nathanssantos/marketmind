@@ -240,8 +240,12 @@ const setupInsertChain = () => {
 };
 
 const setupUpdateChain = () => {
-  const whereFn = vi.fn(() => Object.assign(Promise.resolve(), { returning: () => Promise.resolve([{ id: 'exec-1' }]) }));
-  const setFn = vi.fn().mockReturnValue({ where: whereFn });
+  const stored = { id: 'exec-1', walletId: 'wallet-1', status: 'open' };
+  const whereFn = vi.fn(() => Object.assign(Promise.resolve(), { returning: () => Promise.resolve([stored]) }));
+  const setFn = vi.fn((changes: object) => {
+    Object.assign(stored, changes);
+    return { where: whereFn };
+  });
   mockDbUpdate.mockReturnValue({ set: setFn });
   return { setFn, whereFn };
 };

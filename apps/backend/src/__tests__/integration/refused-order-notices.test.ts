@@ -14,7 +14,7 @@ const { emitRiskAlert, emitPositionUpdate, logInfo, submitOrder } = vi.hoisted((
 }));
 
 vi.mock('../../services/websocket', () => ({
-  getWebSocketService: () => ({ emitRiskAlert, emitPositionUpdate, emitPriceUpdate: vi.fn() }),
+  getWebSocketService: () => ({ emitRiskAlert, emitPositionUpdate, emitOrderCancelled: vi.fn(), emitOrderUpdate: vi.fn(), emitPriceUpdate: vi.fn() }),
 }));
 
 vi.mock('../../exchange', async (importOriginal) => ({

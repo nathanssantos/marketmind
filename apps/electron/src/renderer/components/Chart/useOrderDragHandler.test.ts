@@ -100,3 +100,51 @@ describe('grabbing the stop or target tag of an order that is still waiting', ()
     expect(result.current.isDragging).toBe(false);
   });
 });
+
+describe('dragging a target of a position', () => {
+  const PRICE_AREA_HEIGHT = 400;
+  const entry = (id: string, entryPrice: number, quantity: number, orderDirection: 'long' | 'short' = 'long'): Order => ({
+    id, symbol: 'BTCUSDT', status: 'FILLED', side: orderDirection === 'long' ? 'BUY' : 'SELL', orderDirection, entryPrice, price: String(entryPrice), quantity, takeProfit: 600,
+  } as Order);
+
+  const dragTargetTo = (orders: Order[], price: number) => {
+    const updateOrder = vi.fn();
+    const onTargetRefused = vi.fn();
+    const { result } = renderHook(() => useOrderDragHandler({
+      orders, updateOrder, onTargetRefused, priceToY, yToPrice, getPriceAreaHeight: () => PRICE_AREA_HEIGHT, enabled: true, getOrderAtPosition: () => null,
+    }));
+    act(() => { result.current.handleSLTPMouseDown(10, priceToY(600), { orderId: orders[0]!.id!, type: 'takeProfit', price: 600 }); });
+    act(() => result.current.handleMouseMove(priceToY(price)));
+    act(() => result.current.handleMouseUp());
+    return { updateOrder, onTargetRefused };
+  };
+
+  it('says why a target on the losing side is refused, and sends nothing', () => {
+    const long = dragTargetTo([entry('a', 500, 1)], 450);
+    expect(long.updateOrder).not.toHaveBeenCalled();
+    expect(long.onTargetRefused.mock.calls).toEqual([[{ entryPrice: 500, side: 'LONG' }]]);
+
+    const short = dragTargetTo([entry('a', 700, 1, 'short')], 750);
+    expect(short.updateOrder).not.toHaveBeenCalled();
+    expect(short.onTargetRefused.mock.calls).toEqual([[{ entryPrice: 700, side: 'SHORT' }]]);
+  });
+
+  it('compares the target with the average entry of the position', () => {
+    const entries = [entry('a', 560, 1), entry('b', 500, 3)];
+    const above = dragTargetTo(entries, 530);
+    expect(above.onTargetRefused).not.toHaveBeenCalled();
+    expect(above.updateOrder.mock.calls).toEqual([['a', { takeProfit: 530 }], ['b', { takeProfit: 530 }]]);
+
+    const below = dragTargetTo(entries, 510);
+    expect(below.updateOrder).not.toHaveBeenCalled();
+    expect(below.onTargetRefused.mock.calls).toEqual([[{ entryPrice: 515, side: 'LONG' }]]);
+  });
+
+  it('stops the line at the edge of the price area', () => {
+    const { updateOrder } = dragTargetTo([entry('a', 500, 1)], TOP_PRICE + 300);
+    expect(updateOrder.mock.calls).toEqual([['a', { takeProfit: TOP_PRICE }]]);
+
+    const short = dragTargetTo([entry('a', 700, 1, 'short')], 50);
+    expect(short.updateOrder.mock.calls).toEqual([['a', { takeProfit: yToPrice(PRICE_AREA_HEIGHT) }]]);
+  });
+});

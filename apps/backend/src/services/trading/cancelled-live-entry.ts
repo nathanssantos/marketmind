@@ -72,6 +72,7 @@ export const settleCancelledLiveEntry = async (entry: CancelledLiveEntry): Promi
       walletId,
       symbol,
       orderId,
+      status: ended.status,
       orderQuantity: ended.orderQuantity,
       executedQuantity: ended.executedQuantity,
       averagePrice: ended.averagePrice,

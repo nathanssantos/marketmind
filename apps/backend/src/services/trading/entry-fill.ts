@@ -3,6 +3,7 @@ import { db } from '../../db';
 import { tradeExecutions, type Wallet } from '../../db/schema';
 import { getFuturesClient, type OrderEntryFeeResult } from '../../exchange';
 import { logger } from '../logger';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 
 export const ENTRY_FILL_LOOKUP = {
   MAX_ATTEMPTS: 2,
@@ -37,7 +38,7 @@ export const storeExchangeEntryFill = async (request: ExchangeEntryFillRequest):
     return;
   }
 
-  await db
+  const [stored] = await db
     .update(tradeExecutions)
     .set({
       entryFee: fill.entryFee.toString(),
@@ -45,5 +46,7 @@ export const storeExchangeEntryFill = async (request: ExchangeEntryFillRequest):
       ...(entryPriceSource === 'PLACEHOLDER' && fill.avgPrice > 0 ? { entryPrice: fill.avgPrice.toString() } : {}),
       updatedAt: new Date(),
     })
-    .where(eq(tradeExecutions.id, executionId));
+    .where(eq(tradeExecutions.id, executionId))
+    .returning();
+  if (stored) broadcastStoredExecution(stored);
 };

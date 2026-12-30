@@ -12,6 +12,7 @@ import {
   submitFuturesOrder,
 } from '../binance-futures-client';
 import { logger, serializeError } from '../logger';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { isConditionalOrderType } from '../order-sync-matching';
 import { runEntryMove } from '../user-stream/entry-move';
 import { readPendingEntry } from '../user-stream/entry-order-rows';
@@ -179,12 +180,13 @@ const attachNewOrder = async (entry: TradeExecution, placed: PlacedOrder, oldOrd
     .insert(orders)
     .values({ ...placed, ...protection, userId: entry.userId, walletId: entry.walletId, executedQty: '0', status: 'NEW', marketType: 'FUTURES' })
     .onConflictDoUpdate({ target: orders.orderId, set: protection });
-  const attached = await db
+  const [attached] = await db
     .update(tradeExecutions)
     .set({ entryOrderId: placed.orderId, updatedAt: new Date() })
     .where(or(pendingRowHolding(entry.id, null), pendingRowHolding(entry.id, placed.orderId)))
-    .returning({ id: tradeExecutions.id });
-  if (attached.length === 0) throw notFound('Pending trade execution');
+    .returning();
+  if (!attached) throw notFound('Pending trade execution');
+  broadcastStoredExecution(attached);
 };
 
 export const cancelEntryWithoutOrder = async ({ walletId, apiClient, executionId }: {

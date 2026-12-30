@@ -22,6 +22,7 @@ const ENTRY_FEE = '0.0004';
 const EVENT_TIME = 1_782_000_000_000;
 const EXCHANGE_UNREACHABLE = 'Network timeout';
 const PAST_THE_WAIT_FOR_THE_STREAM_MS = 60_000;
+const FIRST_RECHECK_MS = 5_000;
 
 type EntryOwner = { userId: string; walletId: string };
 type EntryOrderKind = 'LIMIT' | 'STOP_MARKET';
@@ -156,6 +157,16 @@ describe('pending entry of the app when another entry of the symbol closes', () 
   const cancelPendingEntriesAfter = (closedEntry: TradeExecution): Promise<void> =>
     stream.cancelPendingEntryOrders(closedEntry.walletId, SYMBOL, closedEntry.id);
 
+  const cancelPendingEntriesWhileTheFillReachesThePosition = async (closedEntry: TradeExecution, held: string): Promise<void> => {
+    api.leaveOnExchange('0');
+    const openOrdersRead = api.holdNextOpenOrdersRead();
+    const cancelling = cancelPendingEntriesAfter(closedEntry);
+    await openOrdersRead.reached;
+    api.leaveOnExchange(held);
+    openOrdersRead.release();
+    await cancelling;
+  };
+
   beforeAll(async () => {
     await setupTestDatabase();
   });
@@ -175,13 +186,109 @@ describe('pending entry of the app when another entry of the symbol closes', () 
     stream.stop();
   });
 
+  describe('while the position of the symbol is not known to be fully closed', () => {
+    const expectTheEntryStillWorking = async (pendingEntryId: string, entryOrderId: string): Promise<void> => {
+      expect(await statusOf(pendingEntryId)).toBe('pending');
+      expect(await openOrderIdsOnExchange()).toEqual([entryOrderId]);
+      expect(api.cancelRequestsReceived()).toEqual([]);
+    };
+
+    it.each<EntryOrderKind>(['LIMIT', 'STOP_MARKET'])('keeps its %s order while another entry of the symbol is open', async (kind) => {
+      const { owner, closedEntry } = await liveWalletWithAClosedEntry();
+      await createTestTradeExecution({ ...owner, symbol: SYMBOL, side: 'LONG', entryPrice: CLOSED_ENTRY_PRICE, quantity: QUANTITY, leverage: LEVERAGE });
+      const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, kind);
+
+      await cancelPendingEntriesAfter(closedEntry);
+
+      await expectTheEntryStillWorking(pendingEntryId, entryOrderId);
+    });
+
+    it('keeps its order while the exchange holds a position the app has no open trade for', async () => {
+      const { owner, closedEntry } = await liveWalletWithAClosedEntry();
+      const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, 'LIMIT');
+      api.leaveOnExchange(QUANTITY);
+
+      await cancelPendingEntriesAfter(closedEntry);
+
+      await expectTheEntryStillWorking(pendingEntryId, entryOrderId);
+    });
+
+    it('keeps its order when the position cannot be read', async () => {
+      const { owner, closedEntry } = await liveWalletWithAClosedEntry();
+      const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, 'LIMIT');
+      const positionRead = vi.spyOn(api.apiClient, 'getPositionsV3').mockRejectedValueOnce(new Error(EXCHANGE_UNREACHABLE));
+
+      await cancelPendingEntriesAfter(closedEntry);
+      positionRead.mockRestore();
+
+      await expectTheEntryStillWorking(pendingEntryId, entryOrderId);
+    });
+
+    describe('and the exchange still shows the closed position for a moment', () => {
+      beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+      afterEach(() => { vi.useRealTimers(); });
+
+      const closeWhileTheExchangeStillShowsThePosition = async () => {
+        const { owner, closedEntry } = await liveWalletWithAClosedEntry();
+        const entry = await recordPendingEntry(owner, 'LIMIT');
+        api.leaveOnExchange(QUANTITY);
+        await cancelPendingEntriesAfter(closedEntry);
+        await expectTheEntryStillWorking(entry.pendingEntryId, entry.entryOrderId);
+        return { owner, ...entry };
+      };
+
+      const letTheRecheckRun = async (): Promise<void> => {
+        const cancelRun = vi.spyOn(api.apiClient, 'getPositionsV3');
+        vi.advanceTimersByTime(FIRST_RECHECK_MS);
+        await vi.waitFor(() => expect(cancelRun).toHaveBeenCalled());
+        cancelRun.mockRestore();
+      };
+
+      it('is cancelled by a later check, once the position is gone', async () => {
+        const { pendingEntryId } = await closeWhileTheExchangeStillShowsThePosition();
+        api.leaveOnExchange('0');
+
+        await letTheRecheckRun();
+
+        await vi.waitFor(async () => expect(await statusOf(pendingEntryId)).toBe('cancelled'));
+        expect(await openOrderIdsOnExchange()).toEqual([]);
+      });
+
+      it('leaves alone an entry placed after the close', async () => {
+        const { owner, pendingEntryId } = await closeWhileTheExchangeStillShowsThePosition();
+        const placedLater = await recordPendingEntry(owner, 'LIMIT');
+        api.leaveOnExchange('0');
+
+        await letTheRecheckRun();
+
+        await vi.waitFor(async () => expect(await statusOf(pendingEntryId)).toBe('cancelled'));
+        expect(await statusOf(placedLater.pendingEntryId)).toBe('pending');
+        expect(await openOrderIdsOnExchange()).toEqual([placedLater.entryOrderId]);
+      });
+    });
+
+    it('is cancelled by the close of the last open entry, not by the close of the one before it', async () => {
+      const { owner, closedEntry } = await liveWalletWithAClosedEntry();
+      const lastOpen = await createTestTradeExecution({ ...owner, symbol: SYMBOL, side: 'LONG', entryPrice: CLOSED_ENTRY_PRICE, quantity: QUANTITY, leverage: LEVERAGE });
+      const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, 'LIMIT');
+      await cancelPendingEntriesAfter(closedEntry);
+      await expectTheEntryStillWorking(pendingEntryId, entryOrderId);
+
+      await getTestDatabase().update(tradeExecutions).set({ status: 'closed', closedAt: new Date() }).where(eq(tradeExecutions.id, lastOpen.id));
+      await cancelPendingEntriesAfter(lastOpen);
+
+      expect(await statusOf(pendingEntryId)).toBe('cancelled');
+      expect(await openOrderIdsOnExchange()).toEqual([]);
+    });
+  });
+
   describe('whose order filled before the cancel reached the exchange', () => {
     it.each<EntryOrderKind>(['LIMIT', 'STOP_MARKET'])('stays pending for the fill handler when its %s order filled', async (kind) => {
       const { owner, closedEntry } = await liveWalletWithAClosedEntry();
       const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, kind);
       await fillOnExchange(kind, entryOrderId);
 
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, QUANTITY);
 
       expect(await statusOf(pendingEntryId)).toBe('pending');
     });
@@ -191,7 +298,7 @@ describe('pending entry of the app when another entry of the symbol closes', () 
       const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, 'LIMIT');
       await fillOnExchange('LIMIT', entryOrderId);
 
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, QUANTITY);
       await handleOrderUpdate(stream, owner.walletId, fillReportOf(entryOrderId));
 
       const entry = await readExecution(pendingEntryId);
@@ -277,7 +384,7 @@ describe('pending entry of the app when another entry of the symbol closes', () 
     it('opens the part with its own stop and cancels only the rest', async () => {
       const { owner, closedEntry, pendingEntryId, entryOrderId } = await pendingEntryFilledInPart();
 
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, PART_OF_THE_QUANTITY);
 
       await expectThePartOpenAndProtected(owner, entryOrderId);
       expect(await statusOf(pendingEntryId)).toBe('cancelled');
@@ -287,7 +394,7 @@ describe('pending entry of the app when another entry of the symbol closes', () 
     it('keeps the part and its stop when the cleanup of the closed position runs at the same time', async () => {
       const { owner, closedEntry, entryOrderId } = await pendingEntryFilledInPart();
 
-      await Promise.all([cancelPendingEntriesAfter(closedEntry), stream.closeResidualPosition(owner.walletId, SYMBOL, closedEntry.id)]);
+      await Promise.all([cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, PART_OF_THE_QUANTITY), stream.closeResidualPosition(owner.walletId, SYMBOL, closedEntry.id)]);
 
       await expectThePartOpenAndProtected(owner, entryOrderId);
     });
@@ -308,7 +415,7 @@ describe('pending entry of the app when another entry of the symbol closes', () 
 
     it('closes the part at the next position sync when the exchange really holds nothing', async () => {
       const { owner, closedEntry, entryOrderId } = await pendingEntryFilledInPart();
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, PART_OF_THE_QUANTITY);
       api.leaveOnExchange('0');
       await stream.closeResidualPosition(owner.walletId, SYMBOL, closedEntry.id);
       const part = await expectThePartOpenAndProtected(owner, entryOrderId);
@@ -327,7 +434,7 @@ describe('pending entry of the app when another entry of the symbol closes', () 
       await getTestDatabase().update(tradeExecutions).set({ stopLossAlgoId: stop }).where(eq(tradeExecutions.id, pendingEntryId));
       api.failOrderLookups(new Error(EXCHANGE_UNREACHABLE));
 
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, PART_OF_THE_QUANTITY);
 
       expect(await statusOf(pendingEntryId)).toBe('pending');
       expect(openStopsOnExchange()).toEqual([stop]);
@@ -337,7 +444,7 @@ describe('pending entry of the app when another entry of the symbol closes', () 
       const { owner, closedEntry, pendingEntryId } = await pendingEntryFilledInPart();
       await getTestDatabase().update(tradeExecutions).set({ stopLossAlgoId: placeStopFor(QUANTITY) }).where(eq(tradeExecutions.id, pendingEntryId));
 
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, PART_OF_THE_QUANTITY);
 
       const [part] = await openEntriesOf(owner);
       expect(openStopsOnExchange()).toContain(part?.stopLossAlgoId);
@@ -349,9 +456,8 @@ describe('pending entry of the app when another entry of the symbol closes', () 
       const { owner, closedEntry } = await liveWalletWithAClosedEntry();
       const { pendingEntryId, entryOrderId } = await recordPendingEntry(owner, 'STOP_MARKET');
       await api.fireAlgoOrder(entryOrderId, executed, Date.now() - PAST_THE_WAIT_FOR_THE_STREAM_MS);
-      api.leaveOnExchange(executed);
 
-      await cancelPendingEntriesAfter(closedEntry);
+      await cancelPendingEntriesWhileTheFillReachesThePosition(closedEntry, executed);
 
       const entry = await readExecution(pendingEntryId);
       expect(entry.status).toBe('open');

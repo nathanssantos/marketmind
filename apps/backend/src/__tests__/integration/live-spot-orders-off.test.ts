@@ -121,7 +121,6 @@ describe('orders on a live spot wallet are turned off', () => {
     await expect(caller.futuresTrading.closePositionAndCancelOrders(target)).rejects.toThrow(closeRefused);
     await expect(caller.trading.closePosition({ id: 'futures-position', exitPrice: '50000' })).rejects.toThrow(closeRefused);
     await expect(caller.futuresTrading.cancelOrder({ ...target, orderId: '1', isAlgo: true })).rejects.toThrow(FUTURES_REFUSED);
-    await expect(caller.futuresTrading.cancelAllAlgoOrders(target)).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.futuresTrading.cancelAllOrders(target)).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.futuresTrading.setLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.futuresTrading.setMarginType({ ...target, marginType: 'CROSSED' })).rejects.toThrow(FUTURES_REFUSED);

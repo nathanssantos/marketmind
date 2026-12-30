@@ -5,10 +5,13 @@ import { getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { binancePriceStreamService } from '../binance-price-stream';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { getWebSocketService } from '../websocket';
 import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
+import { followCancelledProtection } from './cancelled-protection';
+import { endConditionalOrder } from './ended-order';
 import { waitForEntryMove } from './entry-move';
 import { ALGO_FILL_CHECK_DELAY_MS, rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
 import { handleTriggeredEntry } from './handle-triggered-entry';
@@ -63,7 +66,7 @@ const storeEntryFillDetailsFromExchange = async (
     .where(eq(tradeExecutions.id, entryExecution.id))
     .returning();
 
-  if (updatedExecution) getWebSocketService()?.emitPositionUpdate(walletId, updatedExecution);
+  if (updatedExecution) broadcastStoredExecution(updatedExecution);
 };
 
 export async function handleAlgoOrderUpdate(
@@ -99,20 +102,8 @@ export async function handleAlgoOrderUpdate(
 
   if (status === 'REJECTED' || status === 'EXPIRED') {
     const orderId = String(algoId);
-    const [cancelledEntry] = await db
-      .update(tradeExecutions)
-      .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.status, 'pending'),
-          eq(tradeExecutions.entryOrderId, orderId)
-        )
-      )
-      .returning({ side: tradeExecutions.side });
-    getWebSocketService()?.emitPositionUpdate(walletId, { id: orderId, status: 'cancelled' });
-
     const executedQuantity = parseFloat(algoData.aq) || 0;
+    const cancelledEntry = await endConditionalOrder({ walletId, orderId, status, executedQuantity });
     if (cancelledEntry) {
       logger.warn({ walletId, symbol, algoId, status, executedQuantity }, '[FuturesUserStream] Algo entry order rejected/expired — pending execution cancelled');
       if (executedQuantity === 0) announceEntryNotFilled({ walletId, symbol, side: cancelledEntry.side, orderId, outcome: status });
@@ -133,24 +124,26 @@ export async function handleAlgoOrderUpdate(
   // the row EXPIRED. That EXPIRED status propagates to the renderer via
   // `order:update` and shows a false "Order expired" toast on what was
   // actually a successful TRIGGERED+FILLED stop-loss or take-profit.
-  if (status === 'FINISHED' || status === 'CANCELED') {
+  if (status === 'CANCELED') {
     try {
-      const newOrderStatus = status === 'FINISHED' ? 'FILLED' : 'CANCELED';
+      await endConditionalOrder({ walletId, orderId: String(algoId), status, executedQuantity: parseFloat(algoData.aq) || 0 });
+    } catch (err) {
+      logger.warn(
+        { walletId, symbol, algoId, status, error: serializeError(err) },
+        '[FuturesUserStream] Failed to store the end of a cancelled algo order',
+      );
+    }
+    await followCancelledProtection({ ctx, walletId, symbol, orderId: String(algoId) });
+  }
+
+  if (status === 'FINISHED') {
+    try {
       const updated = await db
         .update(orders)
-        .set({ status: newOrderStatus, updateTime: Date.now() })
+        .set({ status: 'FILLED', updateTime: Date.now() })
         .where(and(eq(orders.walletId, walletId), eq(orders.orderId, String(algoId))))
         .returning();
-      if (updated.length > 0) {
-        const wsServiceForAlgo = getWebSocketService();
-        if (wsServiceForAlgo) {
-          if (status === 'CANCELED') {
-            wsServiceForAlgo.emitOrderCancelled(walletId, String(algoId));
-          } else {
-            wsServiceForAlgo.emitOrderUpdate(walletId, updated[0]);
-          }
-        }
-      }
+      if (updated.length > 0) getWebSocketService()?.emitOrderUpdate(walletId, updated[0]);
     } catch (err) {
       logger.warn(
         { walletId, symbol, algoId, status, error: serializeError(err) },
@@ -265,28 +258,24 @@ export async function handleAlgoOrderUpdate(
       ? or(eq(tradeExecutions.stopLossAlgoId, algoIdStr), eq(tradeExecutions.stopLossOrderId, algoIdStr))
       : or(eq(tradeExecutions.takeProfitAlgoId, algoIdStr), eq(tradeExecutions.takeProfitOrderId, algoIdStr));
 
-    await db
+    const [withExitReason] = await db
       .update(tradeExecutions)
       .set({
         exitReason,
         updatedAt: new Date(),
       })
-      .where(eq(tradeExecutions.id, execution.id));
-    await db
+      .where(eq(tradeExecutions.id, execution.id))
+      .returning();
+    const [withoutTheTriggeredOrder] = await db
       .update(tradeExecutions)
       .set({ ...clearFields, updatedAt: new Date() })
-      .where(and(eq(tradeExecutions.id, execution.id), stillNamesTheTriggeredOrder));
+      .where(and(eq(tradeExecutions.id, execution.id), stillNamesTheTriggeredOrder))
+      .returning();
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
 
-    const wsService = getWebSocketService();
-    if (wsService) {
-      wsService.emitPositionUpdate(walletId, {
-        ...execution,
-        exitReason,
-        ...clearFields,
-      });
-    }
+    const stored = withoutTheTriggeredOrder ?? withExitReason;
+    if (stored) broadcastStoredExecution(stored);
 
     logger.info(
       {

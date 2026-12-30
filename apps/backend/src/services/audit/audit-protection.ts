@@ -2,6 +2,7 @@ import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { db } from '../../db';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
+import { wasCancelledByTheApp } from '../app-cancelled-orders';
 import { guardBinanceCall } from '../binance-api-cache';
 import { cancelFuturesAlgoOrder } from '../binance-futures-client';
 import { binancePriceStreamService } from '../binance-price-stream';
@@ -10,7 +11,8 @@ import { logger, serializeError } from '../logger';
 import { linkOpenOrdersToEmptyLegs, linkOrderToEmptyLeg, type LegLink } from '../order-sync-empty-legs';
 import { assignProtectionOrders, collectPendingEntryOrderIds, isAppOwnAlgoOrder } from '../order-sync-matching';
 import { belongsToReducedPosition } from '../order-sync-reduced-positions';
-import { readProtectionDisappearance } from '../order-sync-vanished-protection';
+import { notifyProtectionGoneOnce, readProtectionDisappearance } from '../order-sync-vanished-protection';
+import { sideOfPosition } from '../position-sync-open-entries';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import { isEntryPlacementRunning } from '../user-stream/entry-placement';
 import type { AuditContext, TradeExecutionRecord } from './audit-types';
@@ -74,6 +76,19 @@ const removeEndedProtection = async (executionId: string, field: ProtectionOrder
   return removed.length > 0;
 };
 
+const reportRemovedProtection = ({ ctx: { dryRun, positions }, execution, field, link: { algoId, orderId } }: {
+  ctx: AuditContext;
+  execution: TradeExecutionRecord;
+  field: ProtectionOrderField;
+  link: ProtectionLink;
+}): void => {
+  const { symbol, side } = execution;
+  const removedOrderId = algoId ?? orderId;
+  const isHeld = positions.some((position) => position.symbol === symbol && parseFloat(position.positionAmt) !== 0 && sideOfPosition(position) === side);
+  if (dryRun || !removedOrderId || !isHeld || wasCancelledByTheApp({ symbol, orderId: removedOrderId })) return;
+  notifyProtectionGoneOnce({ position: execution, field, orderId: removedOrderId });
+};
+
 export async function auditProtection(ctx: AuditContext): Promise<void> {
   const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrders, linkedAlgoIds, reducedPositions } = ctx;
   const executionsToCheck = dbOpenExecutions.filter((execution) => !belongsToReducedPosition(execution, reducedPositions));
@@ -87,6 +102,7 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
       if (!dryRun && !(await removeEndedProtection(dbExec.id, field, link))) continue;
 
       hasEndedProtection = true;
+      reportRemovedProtection({ ctx, execution: dbExec, field, link });
       logger.info(
         { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, field, ...link, dryRun },
         '[startup-audit] Protection order ended on the exchange — removed from the trade with its price'

@@ -4,10 +4,12 @@ import { tradeExecutions } from '../../db/schema';
 import { detectExitReason, isClosingSide } from '../execution-manager';
 import { logHandlerAction, logHandlerError } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { automaticEntryOfOrderStored } from '../trading/automatic-entry-claims';
 import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import { isEntryClosedAfterRefusedStop } from '../trading/automatic-entry-record';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { followCancelledProtection } from './cancelled-protection';
 import { waitForEntryMove } from './entry-move';
 import { handleEndedEntryOrder } from './handle-ended-entry-order';
 import { handleEntryPart } from './handle-entry-part';
@@ -99,12 +101,14 @@ export async function handleOrderUpdate(
         walletId,
         symbol,
         orderId: String(orderId),
+        status,
         orderQuantity: parseFloat(event.o.q),
         executedQuantity: parseFloat(executedQty),
         averagePrice: parseFloat(avgPrice),
         commission: '0',
         commissionAsset: '',
       });
+      if (status === 'CANCELED') await followCancelledProtection({ ctx, walletId, symbol, orderId: String(orderId) });
       return;
     }
 
@@ -301,20 +305,23 @@ export async function handleOrderUpdate(
             const priceDelta = Math.abs(wsAvgPrice - dbEntryPrice);
             const needsCorrection = wsAvgPrice > 0 && (dbEntryPrice <= 0 || priceDelta / dbEntryPrice > 0.0001);
             if (needsCorrection) {
-              await db.update(tradeExecutions).set({
+              const [withEntryPrice] = await db.update(tradeExecutions).set({
                 entryPrice: wsAvgPrice.toString(),
                 updatedAt: new Date(),
-              }).where(eq(tradeExecutions.id, execution.id));
+              }).where(eq(tradeExecutions.id, execution.id)).returning();
+              if (withEntryPrice) broadcastStoredExecution(withEntryPrice);
               logger.info(
                 { executionId: execution.id, orderId, oldEntry: dbEntryPrice, newEntry: wsAvgPrice, deltaPct: ((priceDelta / dbEntryPrice) * 100).toFixed(3) },
                 '[FuturesUserStream] Corrected entry price for tracked exec from WS avgPrice',
               );
               const { amount: entryFee, asset } = await readFilledOrderFee(orderFeeLookup);
               if (entryFee > 0) {
-                await db
+                const [withEntryFee] = await db
                   .update(tradeExecutions)
                   .set({ entryFee: entryFee.toString(), commissionAsset: asset, updatedAt: new Date() })
-                  .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')));
+                  .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
+                  .returning();
+                if (withEntryFee) broadcastStoredExecution(withEntryFee);
               }
             } else {
               logger.info({ executionId: execution.id, orderId }, '[FuturesUserStream] Entry fill for already-tracked manual execution - within tolerance, skipping');

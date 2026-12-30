@@ -19,6 +19,12 @@ export const isValidTakeProfit = (
   side: DragSide,
 ): boolean => (side === 'LONG' ? takeProfit > entryPrice : takeProfit < entryPrice);
 
+export const averagePriceOf = (entries: Array<{ price: number; quantity: number }>): number | null => {
+  const totalQuantity = entries.reduce((sum, { quantity }) => sum + quantity, 0);
+  if (!(totalQuantity > 0)) return null;
+  return entries.reduce((sum, { price, quantity }) => sum + price * quantity, 0) / totalQuantity;
+};
+
 /**
  * Clamp a SL drag preview to "tighten only" while the user is dragging.
  *   LONG  → preview never goes below the initial stop

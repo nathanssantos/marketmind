@@ -5,6 +5,7 @@ import { useToast } from '@renderer/hooks/useToast';
 import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { trpc } from '@renderer/utils/trpc';
 import { findOpenOrderLists, isRowOf, removeFromOpenOrderLists, type OpenOrderRow } from '@renderer/services/openOrderLists';
+import { formatChartPrice } from '@renderer/utils/formatters';
 import { useQueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
 import { ORDER_LINE_ANIMATION } from '@shared/constants';
@@ -12,6 +13,7 @@ import { getKlineClose, roundTradingPrice } from '@shared/utils';
 import type { MutableRefObject } from 'react';
 import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { RefusedTarget } from '../useOrderDragHandler';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { OptimisticOverride } from './useChartTradingData';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
@@ -507,6 +509,14 @@ export const useChartTradingActions = ({
     }
   }, [updateExecutionSLTP, updatePendingEntry, manager, allExecutions, toastError, t, applyOptimistic, clearOptimistic, blockOrderId, queryClient, markBusy, markSettled, orderFlashMapRef]);
 
+  const handleTargetRefused = useCallback(({ entryPrice, side }: RefusedTarget): void => {
+    const entry = formatChartPrice(entryPrice);
+    warning(
+      t('trading.order.targetNotMoved.title'),
+      side === 'LONG' ? t('trading.order.targetNotMoved.long', { entry }) : t('trading.order.targetNotMoved.short', { entry }),
+    );
+  }, [warning, t]);
+
   const handleGridConfirm = useCallback(async (prices: number[], side: 'BUY' | 'SELL') => {
     if (!backendWalletId || !symbol) return;
 
@@ -587,6 +597,7 @@ export const useChartTradingActions = ({
     handleOrderCloseRequest,
     handleConfirmCloseOrder,
     handleUpdateOrder,
+    handleTargetRefused,
     handleGridConfirm,
     getOrderQuantity,
     draggableOrders,

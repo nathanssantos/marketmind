@@ -342,8 +342,8 @@ export async function handleExitFill(
   }
 
   if (closedExits.length > 0) {
-    void ctx.cancelPendingEntryOrders(walletId, symbol, execution.id);
-    void ctx.closeResidualPosition(walletId, symbol, execution.id);
+    const cancelPendingEntries = () => ctx.cancelPendingEntryOrders(walletId, symbol, execution.id);
+    void Promise.all([cancelPendingEntries(), ctx.closeResidualPosition(walletId, symbol, execution.id)]).then(cancelPendingEntries);
   }
 
   const orderFee = feeInQuoteAsset(symbol, filledInParts ? await readFilledOrderFee(feeLookup) : await readEventFee(feeLookup));
