@@ -144,6 +144,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and sends the same quantity on live and paper wallets. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
 - **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
+- **Automatic scalping is turned off on live wallets** — it runs on paper and testnet wallets only. The app says so when you press Start. A scalping position that is already open on a live wallet is still followed.
 - **The tested timeframe is a hint beside each strategy** — 4h for the two chart strategies and 1d for the built-ins. Every strategy runs on any timeframe, but the profit was measured only on the one shown.
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.

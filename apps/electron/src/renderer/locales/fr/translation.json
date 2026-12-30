@@ -2752,6 +2752,8 @@
     }
   },
   "scalping": {
+    "startFailed": "Le scalping n'a pas démarré",
+    "liveOff": "Le scalping automatique sur les portefeuilles réels est désactivé dans cette version. Utilisez un portefeuille simulé ou de test.",
     "config": {
       "title": "Configuration Scalping",
       "strategies": "Stratégies",

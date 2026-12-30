@@ -2652,6 +2652,8 @@
     }
   },
   "scalping": {
+    "startFailed": "Scalping did not start",
+    "liveOff": "Automatic scalping on live wallets is turned off in this version. Use a paper or testnet wallet.",
     "config": {
       "title": "Scalping Configuration",
       "strategies": "Strategies",

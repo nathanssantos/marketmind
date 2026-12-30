@@ -16,6 +16,7 @@ import { getPositionEventBus } from '../../services/scalping/position-event-bus'
 import { getScalpingScheduler, ScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import { SignalEngine } from '../../services/scalping/signal-engine';
 import { generateEntityId } from '../../utils/id';
+import { LIVE_SCALPING_OFF } from '../../utils/trading-validation';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import type { TestCaller } from '../helpers/test-caller';
@@ -378,6 +379,30 @@ describe('auto-trading of an inactive wallet', () => {
       await afterRestart.stopScalping(wallet.id);
     });
 
+    it('is refused on an active live wallet, before anything reaches the exchange', async () => {
+      const { caller, wallet } = await newLiveWallet();
+      await storeScalpingConfig(wallet);
+
+      await expect(caller.scalping.start({ walletId: wallet.id })).rejects.toThrow(LIVE_SCALPING_OFF);
+
+      expect(getScalpingScheduler().isRunning(wallet.id)).toBe(false);
+      expect(fakeBinance.state.signedRequests).toEqual([]);
+    });
+
+    it('comes back at boot on an active live wallet only to follow its open position', async () => {
+      const { wallet } = await newLiveWallet();
+      await openScalpingTrade(wallet);
+      await storeScalpingConfig(wallet);
+      const afterRestart = new ScalpingScheduler();
+
+      await afterRestart.restoreFromDb();
+      emitSignalHandlers.forEach((handler) => handler({ ...LONG_SIGNAL, symbol: 'ETHUSDT' }));
+
+      expect(afterRestart.isRunning(wallet.id)).toBe(true);
+      expect(fakeBinance.state.signedRequests).toEqual([]);
+      await afterRestart.stopScalping(wallet.id);
+    });
+
     it('does not come back at boot for an inactive wallet with no position', async () => {
       const { wallet } = await newLiveWallet();
       await storeScalpingConfig(wallet);
@@ -413,7 +438,7 @@ describe('auto-trading of an inactive wallet', () => {
 
       await getTestDatabase().update(scalpingConfig).set({ isEnabled: true }).where(eq(scalpingConfig.walletId, wallet.id));
       emitSignalHandlers.length = 0;
-      await caller.scalping.start({ walletId: wallet.id });
+      await getScalpingScheduler().startScalping(wallet.id);
       await getTestDatabase().delete(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
       getPositionEventBus().emitPositionClosed({ walletId: wallet.id, symbol: SYMBOL, side: 'LONG', pnl: 1, executionId: 'closed' });
       emitSignal();

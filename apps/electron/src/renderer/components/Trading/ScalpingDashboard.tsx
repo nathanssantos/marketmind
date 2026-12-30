@@ -4,17 +4,20 @@ import { LuSettings } from 'react-icons/lu';
 import { useTranslation } from 'react-i18next';
 import { useBackendScalping } from '@renderer/hooks/useBackendScalping';
 import { useScalpingSignals } from '@renderer/hooks/useScalpingSignals';
+import { useToast } from '@renderer/hooks/useToast';
 import { OrderFlowMetrics } from '../OrderFlow/OrderFlowMetrics';
 import { formatScalpingPnl, scalpingPnlColor } from './scalpingDashboardUtils';
 
 interface ScalpingDashboardProps {
   walletId: string;
   symbol: string;
+  isLiveWallet: boolean;
   onConfigClick: () => void;
 }
 
-export function ScalpingDashboard({ walletId, symbol, onConfigClick }: ScalpingDashboardProps) {
+export function ScalpingDashboard({ walletId, symbol, isLiveWallet, onConfigClick }: ScalpingDashboardProps) {
   const { t } = useTranslation();
+  const { error: toastError } = useToast();
   const { config, status, start, stop, resetCircuitBreaker, upsertConfig } = useBackendScalping(walletId);
   const { signals } = useScalpingSignals(walletId);
   const statusData = status.data;
@@ -23,6 +26,7 @@ export function ScalpingDashboard({ walletId, symbol, onConfigClick }: ScalpingD
 
   const handleToggle = () => {
     if (isRunning) stop.mutate({ walletId });
+    else if (isLiveWallet) toastError(t('scalping.startFailed'), t('scalping.liveOff'));
     else start.mutate({ walletId });
   };
 

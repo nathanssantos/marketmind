@@ -36,6 +36,7 @@ export const AutoTradingSetupPanel = () => {
         <ScalpingDashboard
           walletId={activeWallet.id}
           symbol={symbol}
+          isLiveWallet={activeWallet.walletType === 'live'}
           onConfigClick={() => setConfigOpen(true)}
         />
         <ScalpingConfigDialog

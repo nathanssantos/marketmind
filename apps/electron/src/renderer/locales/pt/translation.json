@@ -2733,6 +2733,8 @@
     }
   },
   "scalping": {
+    "startFailed": "O scalping não começou",
+    "liveOff": "O scalping automático em carteiras reais está desligado nesta versão. Use uma carteira simulada ou de teste.",
     "config": {
       "title": "Configuração de Scalping",
       "strategies": "Estratégias",
