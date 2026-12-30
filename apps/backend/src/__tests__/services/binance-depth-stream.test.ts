@@ -60,4 +60,16 @@ describe('BinanceDepthStreamService', () => {
     // No snapshot → the diff can't be applied yet → no emit.
     expect(observer).not.toHaveBeenCalled();
   });
+
+  it('drops a change that the snapshot already contains', async () => {
+    fakeRest.getOrderBook.mockResolvedValueOnce({ lastUpdateId: 10, bids: [['100', '2']], asks: [['101', '2']] });
+    service.subscribe('BTCUSDT');
+    await vi.waitFor(() => expect(service.getBook('BTCUSDT')?.bids).toEqual([{ price: 100, quantity: 2 }]));
+
+    client(service).emitMessage({ e: 'depthUpdate', s: 'BTCUSDT', U: 1, u: 9, b: [['100', '7']], a: [] });
+    expect(service.getBook('BTCUSDT')?.bids).toEqual([{ price: 100, quantity: 2 }]);
+
+    client(service).emitMessage({ e: 'depthUpdate', s: 'BTCUSDT', U: 10, u: 11, b: [['100', '5']], a: [] });
+    expect(service.getBook('BTCUSDT')?.bids).toEqual([{ price: 100, quantity: 5 }]);
+  });
 });

@@ -200,12 +200,7 @@ export const STARTUP_CONFIG = {
 
 export type StartupConfigConstants = typeof STARTUP_CONFIG;
 
-export {
-  SCALPING_DEFAULTS,
-  SCALPING_STREAM,
-  SCALPING_ENGINE,
-  SCALPING_EXECUTION,
-} from './scalping';
+export { ORDER_FLOW } from './order-flow';
 
 export { FUNDING, SESSION_SCANNER } from './timing';
 export { LIQUIDITY_HEATMAP } from './heatmap';

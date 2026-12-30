@@ -1,11 +1,11 @@
 import type { MarketType, PositionClosedPayload } from '@marketmind/types';
-import { SCALPING_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useOrphanOrders } from '@renderer/hooks/useOrphanOrders';
 import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
 import { useIndicatorVisibility } from '@renderer/hooks/useIndicatorVisibility';
-import { useSocketEvent } from '@renderer/hooks/socket';
+import { useSocketEvent, useSymbolStreamSubscription } from '@renderer/hooks/socket';
 import { trpc } from '@renderer/utils/trpc';
 import { QUERY_CONFIG } from '@shared/constants/queryConfig';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -341,11 +341,13 @@ export const useChartTradingData = ({
     return () => clearTimeout(timer);
   }, [liveRows, tickSize, optimisticExecutions, expiryCheck]);
 
-  const { needsScalpingMetrics, needsVolumeProfile } = useIndicatorVisibility();
+  const { needsOrderFlowMetrics, needsVolumeProfile } = useIndicatorVisibility();
 
-  const { data: volumeProfileData } = trpc.scalping.getVolumeProfile.useQuery(
-    { walletId: backendWalletId ?? '', symbol: symbol ?? '' },
-    { enabled: needsVolumeProfile && !!backendWalletId && !!symbol, refetchInterval: SCALPING_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS },
+  useSymbolStreamSubscription('orderFlowMetrics', needsVolumeProfile ? symbol : undefined);
+
+  const { data: volumeProfileData } = trpc.orderFlow.getVolumeProfile.useQuery(
+    { symbol: symbol ?? '' },
+    { enabled: needsVolumeProfile && !!symbol, refetchInterval: ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS },
   );
 
   return {
@@ -372,7 +374,7 @@ export const useChartTradingData = ({
     symbolFiltersData,
     exchangeOpenOrders,
     exchangeAlgoOrders,
-    needsScalpingMetrics,
+    needsOrderFlowMetrics,
     needsVolumeProfile,
     volumeProfileData,
     symbolTrailingConfig,

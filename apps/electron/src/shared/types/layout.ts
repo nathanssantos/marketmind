@@ -41,7 +41,6 @@ export type PanelKind =
   | 'marketFundingRates'
   // Auto-Trading group
   | 'watchers'
-  | 'autoTradingSetup'
   | 'autoTradingActivity'
   // Order Flow group
   | 'orderBook'

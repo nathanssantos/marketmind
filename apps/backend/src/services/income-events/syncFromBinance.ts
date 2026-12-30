@@ -212,7 +212,7 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
 
     // Paginate in 7-day windows because Binance enforces a max time
     // range per call. Within each window, paginate again on `time` if
-    // a single 7-day slice somehow has >1000 events (a heavy scalping
+    // a single 7-day slice somehow has >1000 events (a heavy
     // session can hit this). The outer loop runs at least once even
     // when startTime >= now (e.g. wallet was created in the same ms
     // we're syncing — happens in tests, and harmless in prod since

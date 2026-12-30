@@ -162,7 +162,7 @@ export const renderVolumeProfile: GenericRenderer = (ctx, input) => {
     canvasCtx.fillRect(x + buyWidth, y - barHeight / 2, sellWidth, barHeight);
 
     if (isPOC) {
-      canvasCtx.strokeStyle = colors.scalping?.pocLine ?? INDICATOR_COLORS.POC_LINE;
+      canvasCtx.strokeStyle = colors.orderFlow?.pocLine ?? INDICATOR_COLORS.POC_LINE;
       canvasCtx.lineWidth = 1;
       canvasCtx.setLineDash([4, 2]);
       canvasCtx.beginPath();

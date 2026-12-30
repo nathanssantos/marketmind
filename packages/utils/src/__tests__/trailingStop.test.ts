@@ -3,7 +3,6 @@ import { executionTrails } from '../trailingStop';
 
 const OPENED_BY_HAND = { setupType: null };
 const OPENED_BY_AUTO_TRADING = { setupType: 'larry-williams-9-1' };
-const OPENED_BY_SCALPING = { setupType: 'scalping-imbalance' };
 
 const WALLET_TRAILING_ON = { trailingStopEnabled: true };
 const WALLET_TRAILING_OFF = { trailingStopEnabled: false };
@@ -76,10 +75,6 @@ describe('executionTrails', () => {
 
     it('follows the wallet config when the symbol stored a switch but does not use its own config', () => {
       expect(executionTrails({ execution: OPENED_BY_AUTO_TRADING, symbolConfig: { useIndividualConfig: false, trailingStopEnabled: false }, walletConfig: WALLET_TRAILING_ON })).toBe(true);
-    });
-
-    it('counts a scalping position as opened by auto-trading', () => {
-      expect(executionTrails({ execution: OPENED_BY_SCALPING, symbolConfig: null, walletConfig: WALLET_TRAILING_ON })).toBe(true);
     });
   });
 });

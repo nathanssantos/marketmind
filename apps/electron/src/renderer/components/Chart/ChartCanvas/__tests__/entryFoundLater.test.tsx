@@ -16,7 +16,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
 vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
 vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
-  useIndicatorVisibility: () => ({ needsScalpingMetrics: false, needsVolumeProfile: false }),
+  useIndicatorVisibility: () => ({ needsOrderFlowMetrics: false, needsVolumeProfile: false }),
 }));
 vi.mock('@renderer/services/socketBus', () => ({
   socketBus: {

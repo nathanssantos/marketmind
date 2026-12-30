@@ -4,7 +4,7 @@
  * Earlier this was a Zustand store that called `set({ flashes: new Map(...) })`
  * on every flashOrder / clearFlash. The Map allocation per mutation +
  * the resulting subscriber notifications meant every order flash
- * during scalping triggered a fresh React subscriber wake-up — even
+ * triggered a fresh React subscriber wake-up — even
  * though the only consumer reads the live Map directly each frame.
  *
  * Design now:

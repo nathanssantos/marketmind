@@ -73,13 +73,6 @@ vi.mock('../../websocket', () => ({
   })),
 }));
 
-const mockEmitPositionClosedBus = vi.fn();
-vi.mock('../../scalping/position-event-bus', () => ({
-  getPositionEventBus: vi.fn(() => ({
-    emitPositionClosed: mockEmitPositionClosedBus,
-  })),
-}));
-
 import { handleManualOrderFill } from '../handle-untracked-fill';
 import type { UserStreamContext } from '../types';
 

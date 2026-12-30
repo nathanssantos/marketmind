@@ -11,8 +11,8 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-vi.mock('@renderer/hooks/useScalpingMetrics', () => ({
-  useScalpingMetrics: () => ({
+vi.mock('@renderer/hooks/useOrderFlowMetrics', () => ({
+  useOrderFlowMetrics: () => ({
     cvd: 123.45,
     imbalanceRatio: 0.567,
     spreadPercent: 0.0012,
@@ -37,11 +37,11 @@ describe('OrderFlowMetrics', () => {
   it('renders all metric labels', () => {
     renderWithChakra(<OrderFlowMetrics symbol="BTCUSDT" />);
     expect(screen.getByText('CVD')).toBeDefined();
-    expect(screen.getByText('scalping.metric.imbalance')).toBeDefined();
-    expect(screen.getByText('scalping.metric.spread')).toBeDefined();
-    expect(screen.getByText('scalping.metric.absorption')).toBeDefined();
-    expect(screen.getByText('scalping.metric.microprice')).toBeDefined();
-    expect(screen.getByText('scalping.metric.exhaustion')).toBeDefined();
+    expect(screen.getByText('orderFlow.metric.imbalance')).toBeDefined();
+    expect(screen.getByText('orderFlow.metric.spread')).toBeDefined();
+    expect(screen.getByText('orderFlow.metric.absorption')).toBeDefined();
+    expect(screen.getByText('orderFlow.metric.microprice')).toBeDefined();
+    expect(screen.getByText('orderFlow.metric.exhaustion')).toBeDefined();
   });
 
   it('renders metric values formatted correctly', () => {
@@ -56,6 +56,6 @@ describe('OrderFlowMetrics', () => {
 
   it('renders order flow title', () => {
     renderWithChakra(<OrderFlowMetrics symbol="BTCUSDT" />);
-    expect(screen.getByText('scalping.metric.orderFlow')).toBeDefined();
+    expect(screen.getByText('orderFlow.title')).toBeDefined();
   });
 });

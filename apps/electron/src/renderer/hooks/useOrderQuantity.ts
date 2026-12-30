@@ -66,7 +66,7 @@ export const useOrderQuantity = (symbol: string | undefined, marketType: MarketT
 
   // Determine readiness. For futures, refuse to compute qty until
   // leverage is genuinely loaded — silently defaulting to 1× has
-  // produced 0.006 BTC scalp entries when the user intended ~1 BTC at
+  // produced 0.006 BTC entries when the user intended ~1 BTC at
   // 15×. Failing closed (disabled button + reason) is the correct
   // safety stance.
   let notReadyReason: string | null = null;

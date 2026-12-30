@@ -1,6 +1,6 @@
-import type { MainClient } from 'binance';
+import type { USDMClient } from 'binance';
 import type { DepthLevel, DepthUpdate } from '@marketmind/types';
-import { SCALPING_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 import { serializeError } from '../utils/errors';
 import { logger } from './logger';
 import { getWebSocketService } from './websocket';
@@ -17,7 +17,7 @@ interface LocalBook {
 
 export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'Depth';
-  private restClient: MainClient | null = null;
+  private restClient: USDMClient | null = null;
   private subscribedSymbols = new Set<string>();
   private observers: DepthObserver[] = [];
   private books = new Map<string, LocalBook>();
@@ -27,7 +27,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   // while every caller passes the REST client (used for periodic depth
   // snapshots). Captured before the base wires the WS client; base.start()
   // no-ops if already running.
-  override start(restClient?: MainClient): void {
+  override start(restClient?: USDMClient): void {
     if (restClient) this.restClient = restClient;
     super.start();
   }
@@ -35,7 +35,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   protected override onStart(): void {
     this.snapshotTimer = setInterval(() => {
       void this.refreshSnapshots();
-    }, SCALPING_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS);
+    }, ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS);
   }
 
   protected override onStop(): void {
@@ -85,8 +85,8 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
     if (!book) return null;
 
     return {
-      bids: this.getTopLevels(book.bids, SCALPING_DEFAULTS.DEPTH_LEVELS, true),
-      asks: this.getTopLevels(book.asks, SCALPING_DEFAULTS.DEPTH_LEVELS, false),
+      bids: this.getTopLevels(book.bids, ORDER_FLOW_DEFAULTS.DEPTH_LEVELS, true),
+      asks: this.getTopLevels(book.asks, ORDER_FLOW_DEFAULTS.DEPTH_LEVELS, false),
     };
   }
 
@@ -135,8 +135,8 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
         }
       }
 
-      const topBids = this.getTopLevels(book.bids, SCALPING_DEFAULTS.DEPTH_LEVELS, true);
-      const topAsks = this.getTopLevels(book.asks, SCALPING_DEFAULTS.DEPTH_LEVELS, false);
+      const topBids = this.getTopLevels(book.bids, ORDER_FLOW_DEFAULTS.DEPTH_LEVELS, true);
+      const topAsks = this.getTopLevels(book.asks, ORDER_FLOW_DEFAULTS.DEPTH_LEVELS, false);
 
       const update: DepthUpdate = {
         symbol: symbol.toUpperCase(),
@@ -187,6 +187,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
         book.asks.set(parseFloat(String(priceStr)), parseFloat(String(qtyStr)));
       }
 
+      book.lastUpdateId = data.lastUpdateId;
       book.lastSnapshotTime = Date.now();
       logger.trace({ symbol, bids: book.bids.size, asks: book.asks.size }, 'Depth snapshot loaded');
     } catch (error) {
@@ -205,7 +206,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
     const now = Date.now();
     for (const symbol of this.subscribedSymbols) {
       const book = this.books.get(symbol);
-      if (!book || now - book.lastSnapshotTime < SCALPING_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS) continue;
+      if (!book || now - book.lastSnapshotTime < ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS) continue;
       await this.fetchSnapshot(symbol);
     }
   }

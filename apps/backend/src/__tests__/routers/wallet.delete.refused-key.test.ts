@@ -1,16 +1,13 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { orders, scalpingConfig, tradeExecutions, wallets } from '../../db/schema';
+import { orders, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
 import { KEY_CHECK_TIMEOUT_MS } from '../../routers/wallet/exchange-key-check';
 import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../../services/binance-api-cache';
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { encryptApiKey } from '../../services/encryption';
-import { KlineIndicatorManager } from '../../services/scalping/kline-indicator-manager';
-import { getScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import { appRouter } from '../../trpc/router';
-import { generateEntityId } from '../../utils/id';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import type { TestCaller } from '../helpers/test-caller';
@@ -19,13 +16,6 @@ import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase
 import { createAuthenticatedUser, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
-
-vi.mock('../../services/binance-exchange-info', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-exchange-info')>()),
-  getAvailableSymbols: async () => [SCALPED_SYMBOL],
-}));
-
-const SCALPED_SYMBOL = 'BTCUSDT';
 
 const KEY_REFUSED = { code: -2015, message: 'Invalid API-key, IP, or permissions for action.' };
 const KEY_MALFORMED = { code: -2014, message: 'API-key format invalid.' };
@@ -58,17 +48,6 @@ const walletWithOpenTradeAndOrder = async (
   await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'open' });
   await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '4071000001', type: 'LIMIT', status: 'NEW' });
   return wallet;
-};
-
-const startScalping = async (wallet: Wallet): Promise<void> => {
-  vi.spyOn(KlineIndicatorManager.prototype, 'initialize').mockResolvedValue(undefined);
-  await getTestDatabase().insert(scalpingConfig).values({
-    id: generateEntityId(),
-    userId: wallet.userId,
-    walletId: wallet.id,
-    symbols: JSON.stringify([SCALPED_SYMBOL]),
-  });
-  await getScalpingScheduler().startScalping(wallet.id);
 };
 
 const storedRowsOf = async (walletId: string) => {
@@ -114,12 +93,10 @@ describe('wallet.delete of a live wallet with open activity when Binance refuses
   });
 
   afterAll(async () => {
-    await getTestDatabase().delete(scalpingConfig);
     await teardownTestDatabase();
   });
 
   beforeEach(async () => {
-    await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
     fakeBinance.reset();
     vi.spyOn(binanceApiCache, 'markNetworkOutage').mockReturnValue(false);
@@ -212,19 +189,16 @@ describe('wallet.delete of a live wallet with open activity when Binance refuses
     expect((await storedRowsOf(wallet.id)).wallets).toEqual([]);
   });
 
-  it('closes the user stream and stops the scalping session of the deleted wallet', async () => {
+  it('closes the user stream of the deleted wallet', async () => {
     const owner = await signedIn();
     const wallet = await walletWithOpenTradeAndOrder(owner);
     await binanceFuturesUserStreamService.subscribeWallet(wallet);
-    await startScalping(wallet);
-    expect(getScalpingScheduler().isRunning(wallet.id)).toBe(true);
     fakeBinance.state.keyRejection = KEY_REFUSED;
 
     await owner.caller.wallet.delete({ id: wallet.id, leaveExchangePositionsOpen: true });
 
     expect(binanceFuturesUserStreamService.isWalletSubscribed(wallet.id)).toBe(false);
     expect(fakeBinance.state.openUserDataStreams).toEqual([]);
-    expect(getScalpingScheduler().isRunning(wallet.id)).toBe(false);
   });
 
   it('keeps the exact shape of every other error', async () => {

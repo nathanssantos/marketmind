@@ -3,9 +3,8 @@ import { ACTIVE_TRADE_STATUSES, DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmi
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, positions, scalpingConfig, tradeExecutions, wallets } from '../../db/schema';
+import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { getScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
@@ -87,17 +86,6 @@ const stopBackgroundWorkOf = async (walletId: string): Promise<void> => {
   binanceFuturesUserStreamService.unsubscribeWallet(walletId);
   binanceUserStreamService.unsubscribeWallet(walletId);
   await autoTradingScheduler.stopAllWatchersForWallet(walletId);
-  await getScalpingScheduler().stopScalping(walletId);
-};
-
-const stopAutoTradingOf = async (walletId: string): Promise<void> => {
-  await autoTradingScheduler.stopAllWatchersForWallet(walletId);
-  await getScalpingScheduler().stopEntries(walletId);
-};
-
-const keepAutoTradingStoppedOf = async (db: DatabaseType, walletId: string): Promise<void> => {
-  await stopAutoTradingOf(walletId);
-  await db.update(scalpingConfig).set({ isEnabled: false, updatedAt: new Date() }).where(eq(scalpingConfig.walletId, walletId));
 };
 
 export const walletCrudRouter = router({
@@ -288,8 +276,7 @@ export const walletCrudRouter = router({
 
       const isBeingDeactivated = input.isActive === false;
       const isBeingReactivated = input.isActive === true && !existing.isActive;
-      if (isBeingDeactivated) await stopAutoTradingOf(input.id);
-      if (isBeingReactivated) await keepAutoTradingStoppedOf(ctx.db, input.id);
+      if (isBeingDeactivated || isBeingReactivated) await autoTradingScheduler.stopAllWatchersForWallet(input.id);
 
       const [updatedWallet] = await ctx.db
         .select({

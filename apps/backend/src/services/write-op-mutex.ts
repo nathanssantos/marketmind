@@ -2,7 +2,7 @@ import { logger } from './logger';
 
 /**
  * Serializes write mutations per (walletId, symbol) so rapid back-to-back
- * scalp ops (close + reverse + create) can't race against each other.
+ * operations (close + reverse + create) can't race against each other.
  *
  * Why: when the user fires "close LONG, open SHORT" in <100ms, the
  * createOrder + closeTradeExecution mutations both reach the backend

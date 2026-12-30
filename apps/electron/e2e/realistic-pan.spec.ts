@@ -53,7 +53,7 @@ const SCENARIOS: ScenarioLayout[] = [
   {
     name: 'auto-trading layout: chart + watchers + setup + activity + positions',
     charts: 0,
-    panels: ['watchers', 'autoTradingSetup', 'autoTradingActivity', 'positions', 'ticket'],
+    panels: ['watchers', 'autoTradingActivity', 'positions', 'ticket'],
   },
   {
     name: 'kitchen sink: 2 charts + every panel kind',
@@ -61,7 +61,7 @@ const SCENARIOS: ScenarioLayout[] = [
     panels: [
       'ticket', 'confluence', 'orders', 'portfolio', 'positions',
       'orderBook', 'orderFlowMetrics',
-      'watchers', 'autoTradingSetup', 'autoTradingActivity',
+      'watchers', 'autoTradingActivity',
       'marketFearGreed', 'marketBtcDominance', 'marketMvrv',
       'marketOpenInterest', 'marketLongShort',
     ],
@@ -101,7 +101,7 @@ test.describe('Realistic pan: long pan with all streams firing', () => {
       // Start the firehose. From this point on, the React tree is
       // receiving the volume of updates a real BTCUSDT session puts
       // through the WS — bookTicker at 20Hz, depth at 10Hz,
-      // scalping metrics at 10Hz, price at 20Hz, kline at 2Hz.
+      // order-flow metrics at 10Hz, price at 20Hz, kline at 2Hz.
       const emitter = await startRealisticEmitter(page, ['BTCUSDT']);
 
       // Let the streams run idle for a beat so all subscribers have
@@ -126,7 +126,7 @@ test.describe('Realistic pan: long pan with all streams firing', () => {
       // the assertions would be vacuously satisfied.
       expect(stats.emitted.bookTicker, 'bookTicker should have fired').toBeGreaterThan(50);
       expect(stats.emitted.depth, 'depth should have fired').toBeGreaterThan(20);
-      expect(stats.emitted.scalping, 'scalpingMetrics should have fired').toBeGreaterThan(20);
+      expect(stats.emitted.orderFlow, 'orderFlowMetrics should have fired').toBeGreaterThan(20);
 
       // ----- Smoothness ---------------------------------------------------
       // 60fps target is the design goal; CI is noisier so we set a

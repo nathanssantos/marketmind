@@ -13,7 +13,7 @@ const sha256 = (input: string): string => createHash('sha256').update(input).dig
 
 // V1: single/dual/quad (pre-v1.10).
 // V2: trading/autotrading/scalping (#423).
-// V3: 9-preset / 6-tab seed with `seed-*` ids (curated user setup).
+// V3: 8-preset / 6-tab seed with `seed-*` ids (curated user setup).
 // We accept all three so untouched-default layouts at any version
 // still trigger the overwrite guard; new users (post-V3) ship V3.
 const DEFAULT_PRESET_IDS_V1 = ['dual', 'quad', 'single'];

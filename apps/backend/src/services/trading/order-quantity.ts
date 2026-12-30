@@ -62,7 +62,7 @@ export async function calculateQtyFromPercent(input: CalculateQtyInput): Promise
     // usable value the helper throws LeverageUnavailableError — refuse
     // to size from a default 1× because that silently produces a
     // tiny order (95% × 15× intent → 95% × 1× = 6.3% of intended
-    // notional in scalp scenarios).
+    // notional).
     const accountInfo = await guardBinanceCall(() => client.getAccountInformationV3());
 
     balance = parseFloat(String(accountInfo.availableBalance ?? '0'));

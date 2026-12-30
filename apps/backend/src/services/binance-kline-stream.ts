@@ -30,7 +30,7 @@ export class BinanceFuturesKlineStreamService extends BinanceKlineStreamBase {
   protected readonly marketType: MarketType = 'FUTURES';
   protected readonly reconnectionGuard = futuresReconnectionGuard;
   protected readonly logLabel = 'futures kline';
-  // FUTURES subscribers (auto-trading, scalping) may subscribe before the
+  // FUTURES subscribers (auto-trading) may subscribe before the
   // service is explicitly started; mirror the original lazy-start behavior.
   protected override readonly autoStartOnSubscribe = true;
 

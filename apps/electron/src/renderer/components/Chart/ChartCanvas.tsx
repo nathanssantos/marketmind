@@ -181,7 +181,7 @@ const ChartCanvasInternal = ({
     symbolFiltersData,
     exchangeOpenOrders,
     exchangeAlgoOrders,
-    needsScalpingMetrics,
+    needsOrderFlowMetrics,
   } = tradingData;
 
   const managerRef = useRef<CanvasManager | null>(null);
@@ -201,7 +201,7 @@ const ChartCanvasInternal = ({
   const { effectiveKlines } = useChartAlternativeKlines({
     klines,
     symbol,
-    needsScalpingMetrics,
+    needsOrderFlowMetrics,
     managerRef,
   });
 

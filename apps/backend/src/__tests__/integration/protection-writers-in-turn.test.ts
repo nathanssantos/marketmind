@@ -44,7 +44,6 @@ vi.mock('../../services/websocket', () => {
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { positionMonitorService } from '../../services/position-monitor';
-import { checkMicroTrailing } from '../../services/scalping/micro-trailing';
 import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
 import type { ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
 import { closeExecutionAndBroadcast } from '../../services/wallet-broadcast';
@@ -315,24 +314,6 @@ describe('changes of the stop and target of one live trade at the same time', ()
   it('a hand move that starts during a trailing move wins', async () => {
     const answer = holdNextAnswer(STOP.orderType);
     const trailing = trail();
-    await answer.reached;
-    const moving = finishedOrWaitingItsTurn(() => moveByHand(STOP, HAND.stopLoss));
-    await moving.settled;
-    answer.release();
-    await Promise.all([trailing, moving.change]);
-
-    await expectOneOrderPerLeg({ stopLoss: HAND.stopLoss }, SIZE);
-  });
-
-  it('a hand move that starts during a micro trailing move wins', async () => {
-    const answer = holdNextAnswer(STOP.orderType);
-    const trailing = checkMicroTrailing(SYMBOL, Number(ENTRY_PRICE), { walletId: wallet.id, userId: wallet.userId, microTrailingTicks: 2 }, {
-      activePositions: new Map([[SYMBOL, execution.id]]),
-      lastTrailingUpdate: new Map(),
-      trailingInFlight: new Set(),
-      trailingErrorCount: new Map(),
-      symbolTickSizes: new Map(),
-    });
     await answer.reached;
     const moving = finishedOrWaitingItsTurn(() => moveByHand(STOP, HAND.stopLoss));
     await moving.settled;

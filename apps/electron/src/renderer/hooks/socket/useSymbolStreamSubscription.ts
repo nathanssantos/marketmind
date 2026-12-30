@@ -23,10 +23,10 @@ const helpers = {
     sub: CLIENT_TO_SERVER_EVENTS.subscribeLiquidityHeatmap,
     unsub: CLIENT_TO_SERVER_EVENTS.unsubscribeLiquidityHeatmap,
   },
-  scalpingMetrics: {
-    room: ROOMS.scalpingMetrics,
-    sub: CLIENT_TO_SERVER_EVENTS.subscribeScalpingMetrics,
-    unsub: CLIENT_TO_SERVER_EVENTS.unsubscribeScalpingMetrics,
+  orderFlowMetrics: {
+    room: ROOMS.orderFlowMetrics,
+    sub: CLIENT_TO_SERVER_EVENTS.subscribeOrderFlowMetrics,
+    unsub: CLIENT_TO_SERVER_EVENTS.unsubscribeOrderFlowMetrics,
   },
 } as const;
 
@@ -49,11 +49,6 @@ const walletStreamHelpers = {
     room: ROOMS.autoTradingLogs,
     sub: CLIENT_TO_SERVER_EVENTS.subscribeAutoTradingLogs,
     unsub: CLIENT_TO_SERVER_EVENTS.unsubscribeAutoTradingLogs,
-  },
-  scalpingSignals: {
-    room: ROOMS.scalpingSignals,
-    sub: CLIENT_TO_SERVER_EVENTS.subscribeScalpingSignals,
-    unsub: CLIENT_TO_SERVER_EVENTS.unsubscribeScalpingSignals,
   },
 } as const;
 

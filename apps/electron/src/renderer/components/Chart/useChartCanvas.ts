@@ -353,7 +353,7 @@ export const useChartCanvas = ({
     setIsPanning(true);
     lastMousePosRef.current = { x: event.clientX, y: event.clientY };
     // Tell the live-stream registry to back off — bookTicker / depth /
-    // scalpingMetrics widen their throttle window by `panMultiplier`
+    // orderFlowMetrics widen their throttle window by `panMultiplier`
     // until `endPan` fires below.
     usePanActivityStore.getState().beginPan(panSessionId);
   }, [panSessionId]);

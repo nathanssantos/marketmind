@@ -32,7 +32,7 @@ Results go to the git-ignored `apps/electron/e2e/perf/pan-cadence-last-run.json`
 | `pan-500` | Small dataset, idle: the floor of the render loop itself |
 | `pan-10k` | The app's real initial load (10,000 klines) |
 | `pan-10k-zoomed-out` | ~1.5k visible candles: per-candle draw cost |
-| `pan-10k-live` | Live streams (kline, price, bookTicker, depth, scalping) arriving during the drag |
+| `pan-10k-live` | Live streams (kline, price, bookTicker, depth, order flow) arriving during the drag |
 | `pan-10k-indicators` | Overlay indicators (SMA 20, EMA 50) |
 | `pan-10k-live-2x2` | Four charts with live streams: sibling contention |
 | `wheel-10k` | Wheel zoom in/out at ~60 Hz instead of a drag |

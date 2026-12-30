@@ -1,4 +1,4 @@
-import type { ScalpingSignal, TradingSetup } from '@marketmind/types';
+import type { TradingSetup } from '@marketmind/types';
 import { USDMClient, type WebsocketClient } from 'binance';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,8 +40,6 @@ import { BinanceFuturesUserStreamService } from '../../services/binance-futures-
 import { logger } from '../../services/logger';
 import { positionMonitorService } from '../../services/position-monitor';
 import { positionSyncService } from '../../services/position-sync';
-import { ExecutionEngine } from '../../services/scalping/execution-engine';
-import type { SignalEngine } from '../../services/scalping/signal-engine';
 import { automaticEntryOfOrderStored, claimAutomaticEntry, forgetAutomaticEntries } from '../../services/trading/automatic-entry-claims';
 import { sendAutomaticEntry } from '../../services/trading/automatic-entry-record';
 import { takeTurn } from '../../services/write-op-mutex';
@@ -154,23 +152,6 @@ describe('an automatic entry on a live wallet', () => {
     await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType));
   };
 
-  const newEngine = (): ExecutionEngine =>
-    new ExecutionEngine(
-      {
-        walletId: wallet.id, userId: wallet.userId, executionMode: 'MARKET', positionSizePercent: 1, leverage: 10,
-        marginType: 'CROSSED', maxConcurrentPositions: 3, microTrailingTicks: 2,
-      },
-      { recordTrade: () => undefined } as unknown as SignalEngine,
-    );
-
-  const enterFromScalping = async (engine: ExecutionEngine = newEngine()): Promise<void> => {
-    setups += 1;
-    await engine.executeSignal({
-      id: `signal-${setups}`, symbol: SYMBOL, strategy: 'imbalance', direction: 'LONG', entryPrice: PRICE,
-      stopLoss: STOP_LOSS, takeProfit: TAKE_PROFIT, confidence: 80, timestamp: EXCHANGE_TIME,
-    } as ScalpingSignal);
-  };
-
   const holdAutomaticPosition = async (): Promise<void> => {
     const account = new Client();
     const protection = { symbol: SYMBOL, side: 'SELL' as const, quantity: String(HELD_QUANTITY), reduceOnly: 'true' };
@@ -267,7 +248,6 @@ describe('an automatic entry on a live wallet', () => {
   const ENTRIES: Array<[string, { prepare: () => Promise<void>; enter: () => Promise<void> }]> = [
     ['the first entry of a watcher', { prepare: async () => undefined, enter: () => enterFromWatcher() }],
     ['an add of a watcher', { prepare: holdAutomaticPosition, enter: () => enterFromWatcher() }],
-    ['a scalping entry', { prepare: async () => undefined, enter: () => enterFromScalping() }],
   ];
 
   describe('the resize after an add of a watcher', () => {
@@ -419,10 +399,8 @@ describe('an automatic entry on a live wallet', () => {
 
       countEntries();
       await enterFromWatcher();
-      await enterFromScalping();
       forgetAutomaticEntries();
       await enterFromWatcher();
-      await enterFromScalping();
       expect(sentEntries()).toBe(0);
 
       await report(await reportOfLastOrder());
@@ -467,7 +445,6 @@ describe('an automatic entry on a live wallet', () => {
       await enter();
       const sentBefore = sentEntries();
       await enterFromWatcher();
-      await enterFromScalping();
 
       expect(sentBefore).toBe(1);
       expect(sentEntries()).toBe(1);
@@ -683,15 +660,6 @@ describe('an automatic entry on a live wallet', () => {
       await expectOneProtectedTrade();
     });
 
-    it('from a watcher and from scalping send one order', async () => {
-      countEntries();
-
-      await Promise.all([enterFromScalping(), enterFromWatcher()]);
-
-      expect(sentEntries()).toBe(1);
-      await expectOneProtectedTrade();
-    });
-
     it('are both possible one after the other', async () => {
       await enterFromWatcher();
       const release = claimAutomaticEntry({ walletId: wallet.id, symbol: SYMBOL });
@@ -815,67 +783,6 @@ describe('an automatic entry on a live wallet', () => {
     await enterFromWatcher();
 
     expect(alertsOfType('ORDER_REJECTED')).toEqual([expect.objectContaining({ translation: { key: 'targetNotPlaced', params: REFUSAL } })]);
-  });
-
-  describe('of scalping whose stop and target are refused', () => {
-    it('is closed and stays closed when its fill is reported late', async () => {
-      refuseProtection(() => true);
-
-      await enterFromScalping();
-      expect(fakeFuturesAccount.positionQuantity()).toBe(0);
-      const [entryOrderId] = await storedOrderIds();
-      const event = await reportOfLastOrder();
-      await report({ ...event, o: { ...event.o, S: 'BUY', i: Number(entryOrderId) } });
-
-      expect(await tradesWith('open')).toEqual([]);
-      expect(await tradesWith('pending')).toEqual([]);
-      expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([]);
-    });
-
-    it('stays stored and is called unprotected when the close is refused too', async () => {
-      refuseProtection(() => true);
-      refuseCloses();
-      const engine = newEngine();
-
-      await enterFromScalping(engine);
-
-      const quantity = fakeFuturesAccount.positionQuantity();
-      expect(quantity).toBeGreaterThan(0);
-      expect((await tradesWith('open')).map((trade) => parseFloat(trade.quantity))).toEqual([quantity]);
-      expect(engine.hasActivePosition(SYMBOL)).toBe(true);
-      const [open] = await tradesWith('open');
-      expect(alertsOfType('UNPROTECTED_POSITION')).toEqual([unprotectedNotice(open!.id)]);
-      expect(alertsOfType('ORDER_REJECTED')).toEqual([]);
-    });
-  });
-
-  describe('of scalping whose stop alone is refused', () => {
-    it('stays open with its target and gives one notice, after the trade is stored as open', async () => {
-      refuseProtection(isStop);
-      const statusesAtTheNotice: Array<Promise<Array<string | null>>> = [];
-      riskAlerts.mockImplementation(() => {
-        statusesAtTheNotice.push(getTestDatabase().select().from(tradeExecutions).then((rows) => rows.map(({ status }) => status)));
-      });
-
-      await enterFromScalping();
-
-      const [open] = await tradesWith('open');
-      expect(fakeFuturesAccount.positionQuantity()).toBeGreaterThan(0);
-      expect(parseFloat(open!.quantity)).toBe(fakeFuturesAccount.positionQuantity());
-      expect(open!.stopLossAlgoId).toBeNull();
-      const openAlgoOrders = await new Client().getOpenAlgoOrders();
-      expect(openAlgoOrders.map(({ algoId }) => String(algoId))).toEqual([open!.takeProfitAlgoId]);
-      expect(riskAlerts.mock.calls.map(([, alert]) => alert)).toEqual([
-        expect.objectContaining({
-          type: 'ENTRY_PROTECTION_FAILED',
-          level: 'critical',
-          positionId: open!.id,
-          message: `Stop loss was not placed: ${REFUSED_BY_BINANCE.message}`,
-        }),
-      ]);
-      expect(await Promise.all(statusesAtTheNotice)).toEqual([['open']]);
-      riskAlerts.mockReset();
-    });
   });
 
   describe('on spot', () => {

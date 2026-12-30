@@ -919,7 +919,7 @@
       "showBreakevenLines": "Breakeven lines",
       "showBreakevenLinesHelper": "Draw a dashed line at the price where the open position would close net-flat after round-trip fees (taker × 2). Assumes Binance Futures VIP 0.",
       "riskWarningThresholdPct": "Risk warning threshold (% of balance)",
-      "riskWarningThresholdPctHelper": "On the long/short position drawing tool, show a ⚠ next to the projected Risk % when the SL would lose more than this fraction of the wallet balance (including round-trip taker fees). 2% is a common scalp ceiling.",
+      "riskWarningThresholdPctHelper": "On the long/short position drawing tool, show a ⚠ next to the projected Risk % when the SL would lose more than this fraction of the wallet balance (including round-trip taker fees). 2% is a common ceiling.",
       "confluenceLongThreshold": "Long entry threshold",
       "confluenceLongThresholdHelper": "Absolute net-score needed to mark the long-bias entry line on the confluence chart. The band between the two thresholds is shaded as a no-trade zone so middling setups are obvious to skip.",
       "confluenceShortThreshold": "Short entry threshold",
@@ -1185,8 +1185,7 @@
       "ticket": "Ticket",
       "portfolio": "Portfolio",
       "orders": "Orders",
-      "analytics": "Analytics",
-      "scalping": "Scalping"
+      "analytics": "Analytics"
     },
     "wallets": {
       "title": "Wallets",
@@ -2656,80 +2655,18 @@
       "closed": "Closed"
     }
   },
-  "scalping": {
-    "startFailed": "Scalping did not start",
-    "liveOff": "Automatic scalping on live wallets is turned off in this version. Use a paper or testnet wallet.",
-    "config": {
-      "title": "Scalping Configuration",
-      "strategies": "Strategies",
-      "execution": "Execution",
-      "risk": "Risk Management",
-      "symbols": "Symbols",
-      "chart": "Chart Settings",
-      "imbalanceThreshold": "Imbalance Threshold",
-      "cvdDivergenceBars": "CVD Divergence Bars",
-      "vwapDeviationSigma": "VWAP Deviation Sigma",
-      "absorptionThreshold": "Absorption Threshold",
-      "executionMode": "Execution Mode",
-      "microTrailingTicks": "Micro Trailing Ticks",
-      "maxSpreadPercent": "Max Spread %",
-      "positionSize": "Position Size %",
-      "maxConcurrent": "Max Concurrent Positions",
-      "maxDailyTrades": "Max Daily Trades",
-      "maxDailyLoss": "Max Daily Loss %",
-      "leverage": "Leverage",
-      "circuitBreaker": "Circuit Breaker",
-      "cbLossPercent": "CB Loss %",
-      "cbMaxTrades": "CB Max Trades",
-      "ticksPerBar": "Ticks per Bar",
-      "volumePerBar": "Volume per Bar",
-      "depthLevels": "Depth Levels",
-      "noSymbols": "No symbols configured",
-      "signalInterval": "Signal Interval"
-    },
-    "strategy": {
-      "imbalance": "Imbalance",
-      "cvd-divergence": "CVD Divergence",
-      "mean-reversion": "Mean Reversion",
-      "momentum-burst": "Momentum Burst",
-      "absorption-reversal": "Absorption Reversal",
-      "ema-cross": "EMA Cross"
-    },
-    "dashboard": {
-      "title": "Scalping"
-    },
-    "status": {
-      "running": "Running",
-      "stopped": "Stopped"
-    },
-    "metric": {
-      "sessionPnl": "Session P&L",
-      "trades": "Trades",
-      "winRate": "Win Rate",
-      "orderFlow": "Order Flow",
-      "imbalance": "Imbalance",
-      "spread": "Spread",
-      "absorption": "Absorption",
-      "domLadder": "DOM Ladder",
-      "microprice": "Microprice",
-      "exhaustion": "Exhaustion"
-    },
-    "signals": {
-      "title": "Signals"
-    },
-    "circuitBreaker": {
-      "tripped": "CB Tripped",
-      "reset": "Reset"
-    },
-    "cooldown": {
-      "active": "Cooldown"
-    }
-  },
   "orderFlow": {
     "title": "Order Flow",
     "tabs": {
       "dom": "DOM",
       "metrics": "Metrics"
+    },
+    "metric": {
+      "imbalance": "Imbalance",
+      "spread": "Spread",
+      "absorption": "Absorption",
+      "microprice": "Microprice",
+      "exhaustion": "Exhaustion"
     }
   },
   "auth": {
@@ -3074,9 +3011,6 @@
     },
     "watchers": {
       "title": "Auto-Trading"
-    },
-    "autoTradingSetup": {
-      "title": "Auto-Scalping"
     },
     "autoTradingActivity": {
       "title": "Logs"

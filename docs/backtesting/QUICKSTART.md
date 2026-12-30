@@ -308,7 +308,7 @@ npm run backtest:validate -- --strategy connors-rsi2-original --symbol BTCUSDT -
 ### Option C: Test Other Timeframes
 
 ```bash
-# Scalping (15 minutes)
+# Short trades (15 minutes)
 --interval 15m
 
 # Day trading (1 hour)

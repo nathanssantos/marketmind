@@ -58,10 +58,6 @@ vi.mock('../../services/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-vi.mock('../../services/scalping/position-event-bus', () => ({
-  getPositionEventBus: () => ({ emitPositionClosed: vi.fn() }),
-}));
-
 vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn().mockResolvedValue({ inserted: 0, linked: 0 }),
 }));

@@ -7,3 +7,5 @@ export const ALGO_ORDER_DEFAULTS = {
 };
 
 export const DEAD_ALGO_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'REJECTED', 'EXPIRED']);
+
+export const PROTECTION_MARGIN_RETRY_DELAY_MS = 500;

@@ -71,6 +71,13 @@
       "when": 1798594238419,
       "tag": "0009_trade_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798641904087,
+      "tag": "0010_drop_removed_scalping",
+      "breakpoints": true
     }
   ]
 }

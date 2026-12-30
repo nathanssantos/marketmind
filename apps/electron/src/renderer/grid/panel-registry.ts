@@ -10,7 +10,6 @@ import {
   LuListOrdered,
   LuPackage,
   LuRadar,
-  LuTarget,
   LuTicket,
   LuWallet,
 } from 'react-icons/lu';
@@ -283,19 +282,6 @@ export const PANEL_REGISTRY: Record<PanelKind, PanelDef> = {
     load: () =>
       import('@renderer/components/AutoTrading/panels/WatchersPanel').then((m) => ({
         default: m.WatchersPanel,
-      })),
-  },
-  autoTradingSetup: {
-    kind: 'autoTradingSetup',
-    group: 'autoTrading',
-    titleKey: 'panels.autoTradingSetup.title',
-    icon: LuTarget,
-    cardinality: 'single',
-    shellMode: 'bare',
-    defaultLayout: AUTOTRADING_DEFAULT,
-    load: () =>
-      import('@renderer/components/AutoTrading/panels/AutoTradingSetupPanel').then((m) => ({
-        default: m.AutoTradingSetupPanel,
       })),
   },
   autoTradingActivity: {

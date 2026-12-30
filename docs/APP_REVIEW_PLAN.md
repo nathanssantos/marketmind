@@ -40,7 +40,7 @@ Scope: futures LONG and SHORT, spot LONG. Spot SHORT must be impossible.
 
 ## Phase 2 — Every other area
 
-Same five questions per area, in this order: chart and drawings; indicators and patterns; wallets and account; order flow; market panels and screener; strategies and setups; auto-trading; scalping; backtesting; analytics and fees; custom symbols; layouts and preferences; MCP; updates and embedded stack.
+Same five questions per area, in this order: chart and drawings; indicators and patterns; wallets and account; order flow; market panels and screener; strategies and setups; auto-trading; backtesting; analytics and fees; custom symbols; layouts and preferences; MCP; updates and embedded stack.
 
 Known starting points from the inventory:
 
@@ -49,7 +49,7 @@ Known starting points from the inventory:
 - **Dead components (no importer):** `ChartContextMenu`, `ChartControls`, `ControlPanelGroup`, `SetupTogglePopover`, `SettingsSection`, `FuturesPositionInfo`, `MarginTypeToggle`, `MarketStatusBar`, `ShortabilityBadge`, `AutoTradeConsole`, `OrphanOrders`, `SetupStatsTable`, `StockPresetsSection`. Wire up or remove.
 - **Half-finished:** Notifications tab (sound toggle plus "coming soon"); drawing properties dialog (horizontal line only).
 - **Dev-only:** Settings → Data.
-- **Routers with no dedicated test:** scalping, screener, custom-symbol, drawing, heatmap, economic-calendar, order-sync, signal-suggestions, ticker, user-patterns. No MCP package has tests.
+- **Routers with no dedicated test:** order-flow, screener, custom-symbol, drawing, heatmap, economic-calendar, order-sync, signal-suggestions, ticker, user-patterns. No MCP package has tests.
 
 ## Phase 3 — Live trading (last)
 

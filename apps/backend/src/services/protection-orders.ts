@@ -9,8 +9,7 @@ import { logger } from './logger';
 import { getMinNotionalFilterService } from './min-notional-filter';
 import { followUpOldProtectionOrder } from './old-protection-order';
 import type { ProtectionLeg } from './trading/entry-protection';
-import { ALGO_ORDER_DEFAULTS } from '../constants/algo-orders';
-import { SCALPING_EXECUTION } from '../constants/scalping';
+import { ALGO_ORDER_DEFAULTS, PROTECTION_MARGIN_RETRY_DELAY_MS } from '../constants/algo-orders';
 
 export interface ProtectionOrderParams {
   wallet: Wallet;
@@ -219,7 +218,7 @@ async function createWithMarginRetry(params: ProtectionOrderParams, leg: Replace
     const msg = serializeError(error);
     if (msg.includes('margin') || msg.includes('Margin') || msg.includes('insufficient')) {
       logger.warn({ symbol: params.symbol, error: msg }, `[ProtectionOrders] ${leg.label} creation failed (margin) — retrying after delay`);
-      await new Promise(r => setTimeout(r, SCALPING_EXECUTION.MARGIN_RETRY_DELAY_MS));
+      await new Promise(r => setTimeout(r, PROTECTION_MARGIN_RETRY_DELAY_MS));
       try {
         return await leg.create(params);
       } catch (_retryErr) {
