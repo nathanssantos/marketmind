@@ -48,7 +48,7 @@ describe('cancelling an order of a live spot wallet answers', () => {
 
   const rows = async () => ({
     order: (await readOrder(orderId))?.status,
-    trades: (await readTrades(owner.wallet)).sort((one, other) => other.status.localeCompare(one.status)).map(({ status, quantity, entryPrice }) => [status, parseFloat(quantity), parseFloat(entryPrice)]),
+    trades: (await readTrades(owner.wallet)).sort((one, other) => String(other.status).localeCompare(String(one.status))).map(({ status, quantity, entryPrice }) => [status, parseFloat(quantity), parseFloat(entryPrice)]),
   });
 
   const fillAPart = (): void => {
