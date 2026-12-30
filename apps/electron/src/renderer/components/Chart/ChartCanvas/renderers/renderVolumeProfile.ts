@@ -61,7 +61,7 @@ const buildProfile = (
 
     const bodyBottom = Math.min(open, close);
     const bodyTop = Math.max(open, close);
-    const buyRatio = vol > 0 ? takerBuyVol / vol : 0.5;
+    const buyRatio = takerBuyVol / vol;
 
     const lowBucket = Math.max(0, Math.floor((low - priceMin) / bucketSize));
     const highBucket = Math.min(numBuckets - 1, Math.floor((high - priceMin) / bucketSize));

@@ -389,7 +389,7 @@ export class MultiWatcherBacktestEngine {
     if (!portfolioFilterResult.passed) {
       watcher.stats.tradesSkipped++;
 
-      const reasonKey = portfolioFilterResult.reason?.split(']')[0]?.replace('[', '') ?? 'unknown';
+      const reasonKey = portfolioFilterResult.reason?.split(']')[0]?.split('[').at(-1) ?? 'unknown';
       watcher.stats.skippedReasons[reasonKey] = (watcher.stats.skippedReasons[reasonKey] ?? 0) + 1;
 
       return;
