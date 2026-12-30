@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.30.0] - 2026-12-30
 
 Live futures release. What the app shows on a Binance futures wallet now follows what the exchange holds: stops and targets are placed, moved and cancelled there, a close reads the real size and result, and the app says so when the exchange refuses something. **Read "On update" before you open the app with a live wallet.**
 
@@ -267,7 +267,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Database
 
-- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have. **0007** takes the removed strategies out of the saved profiles and wallet settings, and turns nothing on. **0010** deletes the tables `scalping_config` and `agg_trades`.
+- **0002** widens the key of the stored prices. **0003** and **0004** change the short trailing default. **0005** stores the trailing price clicked on the chart. **0006** stores the add count, first size, last price and Fibonacci levels of a position. The new columns are optional and stay empty on the trades you already have. **0007** takes the removed strategies out of the saved profiles and wallet settings, and turns nothing on. **0008** changes the defaults of new auto-trading settings: the target of the strategy, no filters, and trailing on the timeframe of the trade. **0009** stores the profile that opened each trade. **0010** deletes the tables `scalping_config` and `agg_trades`.
 
 ### Tests
 
