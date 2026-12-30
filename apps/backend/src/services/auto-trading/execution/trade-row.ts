@@ -24,6 +24,7 @@ export const tradeRowOf = ({ watcher, setup, takeProfit, setupId, config, entryP
     walletId: watcher.walletId,
     setupId,
     setupType: setup.type,
+    profileId: watcher.profileId,
     symbol: watcher.symbol,
     side: setup.direction,
     entryPrice: entryPrice.toString(),

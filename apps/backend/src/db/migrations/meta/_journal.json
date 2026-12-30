@@ -64,6 +64,13 @@
       "when": 1798591229715,
       "tag": "0008_trailing_follows_trade_interval",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798594238419,
+      "tag": "0009_trade_profile",
+      "breakpoints": true
     }
   ]
 }

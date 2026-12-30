@@ -126,7 +126,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### Auto-trading and scalping
 
 - **Coin rotation follows its own interval** — it runs every 4 hours by default, instead of on every candle. It reads the settings each time, so an excluded coin or a rotation turned off counts without a restart. "Rotate now" keeps the profile of the rotation.
-- **A coin with an open automatic trade stays until the trade closes** — a rotation no longer removes its watcher.
+- **A coin with an open automatic trade stays until the trade closes** — a rotation no longer removes its watcher. The coin takes no new entry while it is out of the ranking.
 - **A profile override that you turn off is cleared** — before, the old value stayed stored and kept applying.
 - **The auto-trade size stops at the maximum of the wallet** — before, the slider went to 100% and the app refused the entries above the maximum.
 - **The watcher list shows as running only the watchers that run** — it also follows the changes of a rotation. The confluence score moves in whole points, and a setting that fails to save says why.
@@ -137,8 +137,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **An inactive wallet** stops its auto-trading. Its open positions are still followed. When you activate it again, auto-trading stays off until you start it.
 - **Tighten Stop** moves the real stop on futures wallets.
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
-- **Trailing follows the profile of the trade** — a trade opened by a strategy uses the trailing settings of its watcher's profile, then the wallet's. The symbol's own settings still win. Turning Adaptive Trailing off now takes effect on these trades.
+- **Trailing follows the profile of the trade** — a trade opened by a strategy uses the trailing settings of its trading profile, then the wallet's, also after its watcher stops. The trailing line on the chart shows the same price. The symbol's own settings still win. Turning Adaptive Trailing off now takes effect on these trades.
 - **Trailing never gives a win back to fees** — once trailing moves the stop of a trade opened by a strategy, the stop stays past the entry plus the fees of both orders. The offset from the trailing price now grows and shrinks with volatility: 0.2% is the offset at an ATR of 0.5%. The trailing backtest follows the same rules. Positions opened by hand do not change.
+- **Auto trailing distance on trades you open by hand** — the offset now follows the volatility. Before, it was always 1.5%.
 - **Time-based stop tightening covers the fees** — on a trade opened by a strategy it moves the stop to the entry plus the fees of both orders, not to the exact entry. While the profit does not cover the fees, the stop stays where it is. Each candle counts once per trade, even when several wallets watch the same symbol and timeframe.
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
 - **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and sends the same quantity on live and paper wallets. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
@@ -160,6 +161,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Filters judge the candle that gave the signal** — the trend and direction filters looked at the one before it.
 - **No look into the future in backtests** — the higher timeframe filters see only the candles that were already closed.
 - **Bollinger squeeze** blocks the entry while the bands are narrow compared with their own last 100 candles, so it works on every timeframe. A threshold of 0.1 blocks the narrowest 10%.
+- **Fair Value Gap filter** — it now works in live trading too. Before, only the backtests used it.
 - **Session filter** uses the time the signal candle closed, not the clock. It is not applied from 4h up, and VWAP is not applied from 1d up. The log says so.
 - **BTC correlation** compares candles of the same time. The log says when it is not applied: BTC pairs, stocks and one-direction trading.
 - **Stochastic recovery** requires the oversold or overbought extreme first.
@@ -173,6 +175,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Adds** — the size limit and the risk per stop are checked on the whole position after the add. With the default settings no add fits the 15% maximum, so raise the maximum position size if you want adds.
 - **Maximum drawdown** — it is measured from the highest point of the balance. Deposits and withdrawals do not count.
 - **Daily loss** — it counts the whole UTC day: closed trades, partial closes, the open loss of automatic trades, entries closed because their stop was refused, and the risk of the new trade.
+- **Leverage is not capital** — a wallet with no balance left stops looking for entries, whatever its leverage.
 - **A limit that cannot be read refuses the entry.**
 - **Cooldown** — it starts when the trade closes and lasts whole candles of the trade's interval. An entry that fails also starts it, so the robot does not try again on the next candle.
 - **Price check before a live entry** — the robot reads the price again just before it sends the order. It sends nothing when the stop is already passed or the reward is too small.

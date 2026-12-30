@@ -35,7 +35,6 @@ import { withPlacementsInForce } from './trailing-stop-placement';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { getCurrentPrice } from './trailing-stop-price';
 import { loadTrailingSettings, type TrailingSettings } from './trailing-stop-settings';
-import { calculateATRPercent } from './volatility-profile';
 import { getWebSocketService } from './websocket';
 
 const MIN_KLINES_TO_TRAIL = 20;
@@ -371,7 +370,7 @@ export class TrailingStopService {
     const isLong = execution.side === 'LONG';
     const followsVolatility = resolved.trailingDistanceMode === 'auto' && atr && atr > 0 && currentPrice > 0;
     const offset = followsVolatility
-      ? calculateAutoStopOffset(calculateATRPercent(atr, currentPrice))
+      ? calculateAutoStopOffset(atr / currentPrice)
       : resolved.trailingStopOffsetPercent ?? 0;
     const newStopLoss = offset > 0 ? update.newStopLoss * (isLong ? 1 - offset : 1 + offset) : update.newStopLoss;
 

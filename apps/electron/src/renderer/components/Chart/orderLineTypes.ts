@@ -12,6 +12,7 @@ export interface BackendExecution {
   takeProfit: string | null;
   status: string | null;
   setupType: string | null;
+  profileId?: string | null;
   entryOrderType?: EntryOrderType | null;
   marketType?: MarketType | null;
   openedAt?: string | Date | null;

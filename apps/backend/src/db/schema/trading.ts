@@ -232,6 +232,7 @@ export const tradeExecutions = pgTable('trade_executions', {
     .references(() => wallets.id, { onDelete: 'cascade' }),
   setupId: varchar('setup_id', { length: 255 }),
   setupType: varchar('setup_type', { length: 100 }),
+  profileId: varchar('profile_id', { length: 255 }).references(() => tradingProfiles.id, { onDelete: 'set null' }),
   symbol: varchar({ length: 20 }).notNull(),
   side: varchar({ length: 10 }).$type<PositionSide>().notNull(),
   entryOrderId: varchar('entry_order_id', { length: 40 }).references(() => orders.orderId),

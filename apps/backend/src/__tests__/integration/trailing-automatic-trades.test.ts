@@ -16,7 +16,6 @@ import { trailingStopService } from '../../services/trailing-stop';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import {
   createAuthenticatedUser,
-  createTestActiveWatcher,
   createTestAutoTradingConfig,
   createTestTradeExecution,
   createTestTradingProfile,
@@ -29,7 +28,6 @@ const INITIAL_STOP = 95;
 const TAKE_PROFIT = '120';
 const MARKET_PRICE = 119;
 const ENTRY_INTERVAL = '1m';
-const OTHER_INTERVAL = '5m';
 const TRAILING_INTERVAL = '30m';
 const TRAILING_INTERVAL_MS = 30 * TIME_MS.MINUTE;
 const SEEDED_KLINES = 40;
@@ -71,7 +69,6 @@ interface TradeOptions {
   profile?: Partial<NewTradingProfileRow>;
   symbolConfig?: Partial<NewSymbolTrailingStopOverride>;
   openedByHand?: boolean;
-  watchedInterval?: string;
 }
 
 const WALLET_WITH_NO_OFFSET: Partial<NewAutoTradingConfig> = { trailingStopOffsetPercent: '0', trailingDistancePercentLong: WIDE_DISTANCE };
@@ -82,7 +79,6 @@ const openTrade = async ({
   profile,
   symbolConfig,
   openedByHand = false,
-  watchedInterval = ENTRY_INTERVAL,
   stopLoss = INITIAL_STOP,
   takeProfit = TAKE_PROFIT,
 }: TradeOptions): Promise<string> => {
@@ -92,11 +88,8 @@ const openTrade = async ({
   await createTestAutoTradingConfig({ userId: user.id, walletId });
   await db.update(autoTradingConfig).set({ ...WALLET_WITH_NO_OFFSET, trailingStopIndicatorInterval: TRAILING_INTERVAL, ...wallet }).where(eq(autoTradingConfig.walletId, walletId));
 
-  if (profile) {
-    const { id: profileId } = await createTestTradingProfile({ userId: user.id });
-    await db.update(tradingProfiles).set(profile).where(eq(tradingProfiles.id, profileId));
-    await createTestActiveWatcher({ userId: user.id, walletId, profileId, symbol: SYMBOL, interval: watchedInterval });
-  }
+  const storedProfile = profile && (await createTestTradingProfile({ userId: user.id }));
+  if (storedProfile) await db.update(tradingProfiles).set(profile).where(eq(tradingProfiles.id, storedProfile.id));
   if (symbolConfig) await db.insert(symbolTrailingStopOverrides).values({ walletId, symbol: SYMBOL, ...symbolConfig });
 
   const { id } = await createTestTradeExecution({
@@ -112,7 +105,7 @@ const openTrade = async ({
     .set({
       openedAt: new Date(Date.now() - TRADE_AGE_MS),
       entryInterval: ENTRY_INTERVAL,
-      ...(openedByHand ? { setupType: null } : {}),
+      ...(openedByHand ? { setupType: null } : { profileId: storedProfile?.id }),
     })
     .where(eq(tradeExecutions.id, id));
   return id;
@@ -162,7 +155,7 @@ describe('the trailing settings of a trade opened by a strategy', () => {
     await seedMarket();
   });
 
-  describe('come from the profile of its watcher', () => {
+  describe('come from the profile it opened with, also after its watcher stopped', () => {
     it('for the distance', async () => {
       expect(await stopAfterOnePass({ profile: { trailingDistancePercentLong: NARROW_DISTANCE } })).toBeCloseTo(STOP_AT_NARROW_DISTANCE, PRICE_DECIMALS);
     });
@@ -187,19 +180,6 @@ describe('the trailing settings of a trade opened by a strategy', () => {
       });
 
       expect(stop).toBeCloseTo(STOP_AT_NARROWER_DISTANCE, PRICE_DECIMALS);
-    });
-
-    it('unless the watcher follows another interval', async () => {
-      const stop = await stopAfterOnePass({ profile: { trailingStopEnabled: false }, watchedInterval: OTHER_INTERVAL });
-
-      expect(stop).toBeGreaterThan(INITIAL_STOP);
-    });
-
-    it('never for a trade opened by hand on the watched market', async () => {
-      const settings: TradeOptions = { openedByHand: true, symbolConfig: TRAILING_TURNED_ON_FOR_THE_SYMBOL };
-      const stop = await stopAfterOnePass({ ...settings, profile: { trailingDistancePercentLong: NARROW_DISTANCE } });
-
-      expect(stop).toBeCloseTo(STOP_AT_ADAPTIVE_ATR, PRICE_DECIMALS);
     });
   });
 
@@ -234,6 +214,14 @@ describe('the trailing settings of a trade opened by a strategy', () => {
       const stop = await stopAfterOnePass({ ...trade, openedByHand: true, symbolConfig: TRAILING_TURNED_ON_FOR_THE_SYMBOL });
 
       expect(stop).toBeCloseTo(SMALL_TARGET_STOP_AT_FIXED_OFFSET, PRICE_DECIMALS);
+    });
+
+    it('take no offset off a calm market in auto distance mode for a trade opened by hand', async () => {
+      const stop = await stopAfterOnePass({
+        ...trade, wallet: { ...wallet, trailingDistanceMode: 'auto' }, openedByHand: true, symbolConfig: TRAILING_TURNED_ON_FOR_THE_SYMBOL,
+      });
+
+      expect(stop).toBeCloseTo(SMALL_TARGET_TRAILING_FLOOR, PRICE_DECIMALS);
     });
 
     it('take no offset off a calm market in auto distance mode', async () => {

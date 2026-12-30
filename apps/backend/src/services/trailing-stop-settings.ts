@@ -1,79 +1,44 @@
-import type { MarketType } from '@marketmind/types';
-import { isOpenedByHand } from '@marketmind/utils';
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { db } from '../db';
 import type { AutoTradingConfig, SymbolTrailingStopOverride, TradeExecution, TradingProfileRow } from '../db/schema';
-import { activeWatchers, autoTradingConfig, symbolTrailingStopOverrides, tradingProfiles } from '../db/schema';
+import { autoTradingConfig, symbolTrailingStopOverrides, tradingProfiles } from '../db/schema';
 import { applyProfileOverrides } from './profile-applicator';
 
 type SettingsOwner = Pick<TradeExecution, 'walletId' | 'symbol'>;
 
-interface WatchedMarket extends SettingsOwner {
-  interval: string;
-  marketType: MarketType;
-}
-
-interface WatcherProfile extends WatchedMarket {
-  profile: TradingProfileRow;
-}
-
 const symbolKey = ({ walletId, symbol }: SettingsOwner): string => `${walletId}:${symbol}`;
-
-const watchedMarketKey = ({ walletId, symbol, interval, marketType }: WatchedMarket): string =>
-  [walletId, symbol, interval, marketType].join(':');
 
 export class TrailingSettings {
   private readonly configByWallet: Map<string, AutoTradingConfig>;
   private readonly overrideBySymbol: Map<string, SymbolTrailingStopOverride>;
-  private readonly profileByWatchedMarket: Map<string, TradingProfileRow>;
+  private readonly profileById: Map<string, TradingProfileRow>;
 
-  constructor(configs: AutoTradingConfig[], overrides: SymbolTrailingStopOverride[], watcherProfiles: WatcherProfile[] = []) {
+  constructor(configs: AutoTradingConfig[], overrides: SymbolTrailingStopOverride[], profiles: TradingProfileRow[] = []) {
     this.configByWallet = new Map(configs.map((config) => [config.walletId, config]));
     this.overrideBySymbol = new Map(overrides.map((override) => [symbolKey(override), override]));
-    this.profileByWatchedMarket = new Map(watcherProfiles.map((watcher) => [watchedMarketKey(watcher), watcher.profile]));
+    this.profileById = new Map(profiles.map((profile) => [profile.id, profile]));
   }
 
-  configOf(execution: TradeExecution): AutoTradingConfig | undefined {
-    const walletConfig = this.configByWallet.get(execution.walletId);
-    return walletConfig && applyProfileOverrides(walletConfig, this.profileOf(execution));
+  configOf({ walletId, profileId }: TradeExecution): AutoTradingConfig | undefined {
+    const walletConfig = this.configByWallet.get(walletId);
+    return walletConfig && applyProfileOverrides(walletConfig, profileId ? this.profileById.get(profileId) : undefined);
   }
 
   symbolOverrideOf(execution: SettingsOwner): SymbolTrailingStopOverride | undefined {
     return this.overrideBySymbol.get(symbolKey(execution));
   }
-
-  private profileOf(execution: TradeExecution): TradingProfileRow | undefined {
-    const { walletId, symbol, entryInterval, marketType } = execution;
-    if (isOpenedByHand(execution) || !entryInterval) return undefined;
-    return this.profileByWatchedMarket.get(watchedMarketKey({ walletId, symbol, interval: entryInterval, marketType: marketType ?? 'FUTURES' }));
-  }
 }
-
-const loadWatcherProfiles = async (executions: TradeExecution[]): Promise<WatcherProfile[]> => {
-  const watchedWalletIds = [...new Set(
-    executions.filter((execution) => !isOpenedByHand(execution) && execution.entryInterval).map((execution) => execution.walletId)
-  )];
-  if (watchedWalletIds.length === 0) return [];
-
-  return db
-    .select({
-      walletId: activeWatchers.walletId,
-      symbol: activeWatchers.symbol,
-      interval: activeWatchers.interval,
-      marketType: activeWatchers.marketType,
-      profile: tradingProfiles,
-    })
-    .from(activeWatchers)
-    .innerJoin(tradingProfiles, eq(tradingProfiles.id, activeWatchers.profileId))
-    .where(inArray(activeWatchers.walletId, watchedWalletIds));
-};
 
 export const loadTrailingSettings = async (executions: TradeExecution[]): Promise<TrailingSettings> => {
   const walletIds = [...new Set(executions.map((execution) => execution.walletId))];
   if (walletIds.length === 0) return new TrailingSettings([], []);
 
-  const configs = await db.select().from(autoTradingConfig).where(inArray(autoTradingConfig.walletId, walletIds));
-  const overrides = await db.select().from(symbolTrailingStopOverrides).where(inArray(symbolTrailingStopOverrides.walletId, walletIds));
+  const profileIds = [...new Set(executions.flatMap(({ profileId }) => profileId ?? []))];
+  const [configs, overrides, profiles] = await Promise.all([
+    db.select().from(autoTradingConfig).where(inArray(autoTradingConfig.walletId, walletIds)),
+    db.select().from(symbolTrailingStopOverrides).where(inArray(symbolTrailingStopOverrides.walletId, walletIds)),
+    profileIds.length > 0 ? db.select().from(tradingProfiles).where(inArray(tradingProfiles.id, profileIds)) : [],
+  ]);
 
-  return new TrailingSettings(configs, overrides, await loadWatcherProfiles(executions));
+  return new TrailingSettings(configs, overrides, profiles);
 };
