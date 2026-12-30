@@ -136,7 +136,7 @@ describe('the candles an entry filter decides with', () => {
     expect(await allowsLong(filter)).toBe(true);
   });
 
-  it.each(FILTERS)('are the stored ones for the %s filter when the exchange refuses, and the log says so', async (_, filter, symbol, interval) => {
+  it.each(FILTERS)('are not used by the %s filter when they are old and the exchange refuses, and the log says so', async (_, filter, symbol, interval) => {
     await storeFallingCandles(symbol, interval);
     exchange.mockImplementation(async () => new Response('{}', { status: 400 }));
 
@@ -148,8 +148,28 @@ describe('the candles an entry filter decides with', () => {
         interval,
         newestStoredCloseTime: new Date(newestStoredOpenTime(interval) + INTERVAL_MS[interval] - 1).toISOString(),
       }),
-      expect.stringContaining('stored'),
+      expect.stringContaining('Could not fill'),
     );
+  });
+
+  it.each(FILTERS.flatMap(([name, filter, symbol, interval]) => [
+    { name, filter, symbol, interval, behind: 1, decides: true },
+    { name, filter, symbol, interval, behind: 2, decides: false },
+  ]))('decide the $name filter $behind candle(s) behind when the exchange refuses: $decides', async ({ filter, symbol, interval, behind, decides }) => {
+    await getTestDatabase().insert(klines).values(
+      Array.from({ length: STORED_CANDLES }, (_, ago) => {
+        const openTime = lastClosedOpenTime(interval) - (behind + ago) * INTERVAL_MS[interval];
+        const price = RISING_FROM - ago * RISE_PER_CANDLE;
+        return {
+          symbol, interval, marketType: 'FUTURES' as const,
+          openTime: new Date(openTime), closeTime: new Date(openTime + INTERVAL_MS[interval] - 1),
+          open: String(price), high: String(price + 1), low: String(price - 1), close: String(price), volume: '7',
+        };
+      }),
+    );
+    exchange.mockImplementation(async () => new Response('{}', { status: 400 }));
+
+    expect(await allowsLong(filter)).toBe(decides);
   });
 
   it('are never asked of Binance for an Interactive Brokers watcher', async () => {

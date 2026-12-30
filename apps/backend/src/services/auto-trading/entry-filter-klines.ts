@@ -1,6 +1,7 @@
-import type { Kline } from '@marketmind/types';
+import { getPreviousOpenTime, type Kline, type TimeInterval } from '@marketmind/types';
 import { KLINE_FILL_MAX_WAIT_MS } from '../../constants';
 import { serializeError } from '../../utils/errors';
+import { newestClosedOpenTimeOf } from '../newest-closed-candle';
 import { prefetchKlines } from '../kline-prefetch';
 import { logger } from '../logger';
 import { StoredCandleRepair, type StoredSeries } from '../stored-candle-repair';
@@ -37,7 +38,9 @@ export const readFilledKlines = async ({ series, targetCount, read }: FilledRead
   const newest = stored[stored.length - 1];
   logger.warn(
     { ...series, reason: failure, newestStoredCloseTime: newest ? new Date(newest.closeTime).toISOString() : null },
-    'Could not fill the candles an entry filter reads, deciding with the stored ones',
+    'Could not fill the candles an entry filter reads',
   );
-  return stored;
+  const interval = series.interval as TimeInterval;
+  const isRecent = newest !== undefined && newest.openTime >= getPreviousOpenTime(newestClosedOpenTimeOf(interval), interval);
+  return isRecent ? stored : [];
 };

@@ -31,7 +31,8 @@ vi.mock('drizzle-orm', () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
 }));
 
-vi.mock('../../../constants', () => ({
+vi.mock('../../../constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../constants')>()),
   AUTO_TRADING_CACHE: {
     DEFAULT_TTL_MS: 60_000,
     CONFIG_TTL_MS: 30_000,
@@ -235,12 +236,15 @@ describe('CacheManager', () => {
   });
 
   describe('a fill that does not answer', () => {
-    const storedKline = { symbol: 'ETHUSDT', interval: '4h', openTime: new Date(1000), closeTime: new Date(2000), open: '100', high: '101', low: '99', close: '100', volume: '1000' };
+    const NEWEST_CLOSED = Date.UTC(2026, 5, 10, 8);
+    const CLOSE_TIME = Date.UTC(2026, 5, 10, 12) - 1;
+    const storedKline = { symbol: 'ETHUSDT', interval: '4h', openTime: new Date(NEWEST_CLOSED), closeTime: new Date(CLOSE_TIME), open: '100', high: '101', low: '99', close: '100', volume: '1000' };
 
     it.each([
       ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' })],
       ['BTC', (cache: CacheManager) => cache.getBtcKlines('4h', 'FUTURES')],
     ])('holds the %s read back for the maximum wait only, then the stored candles are read', async (_, read) => {
+      vi.setSystemTime(CLOSE_TIME + 3_000);
       vi.mocked(prefetchKlines).mockReturnValueOnce(new Promise(() => {}));
       vi.mocked(db.query.klines.findMany).mockResolvedValue([storedKline] as never);
       const answered = vi.fn();
@@ -250,9 +254,9 @@ describe('CacheManager', () => {
       expect(answered).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
 
-      expect(answered).toHaveBeenCalledWith([expect.objectContaining({ close: '100', closeTime: 2000 })]);
+      expect(answered).toHaveBeenCalledWith([expect.objectContaining({ close: '100', closeTime: CLOSE_TIME })]);
       expect(logger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ interval: '4h', newestStoredCloseTime: new Date(2000).toISOString() }),
+        expect.objectContaining({ interval: '4h', newestStoredCloseTime: new Date(CLOSE_TIME).toISOString() }),
         expect.any(String),
       );
     });
