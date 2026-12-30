@@ -85,3 +85,18 @@ describe.each(LINES)('grabbing the tag of $line a few pixels off its line', ({ o
     expect(updateOrder).not.toHaveBeenCalled();
   });
 });
+
+describe('grabbing the stop or target tag of an order that is still waiting', () => {
+  it.each(['stopLoss', 'takeProfit'] as const)('takes the click on the %s, so the entry under it does not move', (type) => {
+    const waiting = orderOf('NEW');
+    const { result } = renderHook(() => useOrderDragHandler({
+      orders: [waiting], updateOrder: vi.fn(), priceToY, yToPrice, enabled: true, getOrderAtPosition: () => waiting,
+    }));
+    let taken = false;
+    act(() => {
+      taken = result.current.handleSLTPMouseDown(10, 10, { orderId: 'order-1', type, price: 400 });
+    });
+    expect(taken).toBe(true);
+    expect(result.current.isDragging).toBe(false);
+  });
+});

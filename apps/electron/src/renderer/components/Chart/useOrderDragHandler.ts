@@ -75,7 +75,8 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
       if (sltpInfo.type === 'takeProfit' && config.tpDragEnabled === false) return true;
 
       const order = config.orders.find((o) => getOrderId(o) === sltpInfo.orderId);
-      if (!order || !isOrderActive(order)) return false;
+      if (!order) return false;
+      if (!isOrderActive(order)) return true;
 
       draggedOrderIdRef.current = getOrderId(order);
       setDraggedOrder(order);
