@@ -39,7 +39,7 @@ export const drawZoneFill = ({
   chartWidth,
   topY,
   bottomY,
-}: OscillatorPanelConfig & { topY: number; bottomY: number }): void => {
+}: Pick<OscillatorPanelConfig, 'ctx' | 'chartWidth'> & { topY: number; bottomY: number }): void => {
   ctx.fillStyle = PANEL_COLORS.ZONE_FILL;
   const y = Math.min(topY, bottomY);
   const height = Math.abs(bottomY - topY);
@@ -63,6 +63,20 @@ export const drawZoneLines = ({
   }
 
   ctx.setLineDash([]);
+};
+
+export const drawOscillatorBand = ({
+  ctx,
+  chartWidth,
+  valueToY,
+  oversold,
+  overbought,
+}: Pick<OscillatorPanelConfig, 'ctx' | 'chartWidth'> & { valueToY: (value: number) => number; oversold: number; overbought: number }): void => {
+  const topY = valueToY(overbought);
+  const bottomY = valueToY(oversold);
+  const centerY = valueToY((oversold + overbought) / 2);
+  drawZoneFill({ ctx, chartWidth, topY, bottomY });
+  drawZoneLines({ ctx, chartWidth, levels: [{ y: topY }, { y: centerY }, { y: bottomY }] });
 };
 
 export const drawLineOnPanel = (

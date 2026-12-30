@@ -7,7 +7,7 @@ import {
   drawHistogramBars,
   drawLineOnPanel,
   drawPanelValueTag,
-  drawZoneFill,
+  drawOscillatorBand,
   drawZoneLines,
 } from '../../utils/oscillatorRendering';
 import { getOscillatorSetup } from '../../hooks/useOscillatorSetup';
@@ -78,10 +78,7 @@ export const renderPaneMulti: GenericRenderer = (ctx, input) => {
 
   const { oversold, overbought } = getEffectiveOscillatorThresholds(input.definition, input.instance.params);
   if (typeof oversold === 'number' && typeof overbought === 'number' && valueRange) {
-    const overboughtY = valueToY(overbought);
-    const oversoldY = valueToY(oversold);
-    drawZoneFill({ ctx: canvasCtx, chartWidth, panelY: panelTop, panelHeight, topY: overboughtY, bottomY: oversoldY });
-    drawZoneLines({ ctx: canvasCtx, chartWidth, levels: [{ y: overboughtY }, { y: oversoldY }] });
+    drawOscillatorBand({ ctx: canvasCtx, chartWidth, valueToY, oversold, overbought });
   }
 
   const zeroY = minValue <= 0 && maxValue >= 0 ? valueToY(0) : panelTop + panelHeight;
