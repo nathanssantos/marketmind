@@ -23,6 +23,7 @@ export interface OpenExecutionInput {
   leverage?: number | null;
   entryFee?: string | number | null;
   commissionAsset?: string | null;
+  accumulatedFunding?: string | number | null;
 }
 
 const num = (v: string | number | null | undefined, fallback = 0): number => {
@@ -103,6 +104,7 @@ export const buildPortfolioPositions = (
       leverage,
       entryFee: groupEntryFee,
       notionalWithUnknownEntryFee,
+      accumulatedFunding: group.reduce((sum, e) => sum + num(e.accumulatedFunding), 0),
     });
   }
   return out;
@@ -150,7 +152,7 @@ export const computeStopProtectedPnl = (
     const gross = pos.side === 'LONG'
       ? (pos.stopLoss - pos.avgPrice) * pos.quantity
       : (pos.avgPrice - pos.stopLoss) * pos.quantity;
-    total += gross - positionFeesAtExit(pos, pos.stopLoss, takerRate);
+    total += gross - positionFeesAtExit(pos, pos.stopLoss, takerRate) + (pos.accumulatedFunding ?? 0);
   }
   return { total, positionsWithStops };
 };
@@ -172,7 +174,7 @@ export const computeTpProjectedProfit = (
     const gross = pos.side === 'LONG'
       ? (pos.takeProfit - pos.avgPrice) * pos.quantity
       : (pos.avgPrice - pos.takeProfit) * pos.quantity;
-    total += gross - positionFeesAtExit(pos, pos.takeProfit, takerRate);
+    total += gross - positionFeesAtExit(pos, pos.takeProfit, takerRate) + (pos.accumulatedFunding ?? 0);
   }
   return { total, positionsWithTp };
 };
@@ -213,6 +215,9 @@ export const computeTotalFees = (
   }
   return total;
 };
+
+export const computeTotalFunding = (positions: PortfolioPosition[]): number =>
+  positions.reduce((total, { accumulatedFunding }) => total + (accumulatedFunding ?? 0), 0);
 
 /**
  * Effective capital for performance calculations:

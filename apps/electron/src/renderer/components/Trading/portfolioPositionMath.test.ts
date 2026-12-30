@@ -5,6 +5,7 @@ import {
   computeStopProtectedPnl,
   computeTotalExposure,
   computeTotalFees,
+  computeTotalFunding,
   computeTotalMargin,
   computeTpProjectedProfit,
   hasLeveragedPosition,
@@ -306,6 +307,20 @@ describe('computeStopProtectedPnl', () => {
       pos({ side: 'LONG', avgPrice: 100, quantity: 1, stopLoss: 95 }),
     ], 0.0004);
     expect(out.total).toBeCloseTo(-5.078, 4);
+  });
+
+  it('takes the funding already paid off the stop and the target', () => {
+    const [held] = buildPortfolioPositions([
+      { ...exec({ id: 'a' }), accumulatedFunding: '-0.5' },
+      { ...exec({ id: 'b' }), accumulatedFunding: '-0.36' },
+    ], {}, {});
+    expect(held!.accumulatedFunding).toBeCloseTo(-0.86);
+
+    expect(computeTotalFunding(held ? [held, held] : [])).toBeCloseTo(-1.72);
+
+    const position = pos({ side: 'LONG', avgPrice: 100, quantity: 1, stopLoss: 110, takeProfit: 120, accumulatedFunding: -0.86 });
+    expect(computeStopProtectedPnl([position], 0).total).toBeCloseTo(9.14);
+    expect(computeTpProjectedProfit([position], 0).total).toBeCloseTo(19.14);
   });
 
   it('LONG with stop above entry (trailing): positive locked-in PnL minus fees', () => {

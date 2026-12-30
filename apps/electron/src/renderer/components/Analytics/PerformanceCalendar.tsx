@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { QUERY_CONFIG } from '@shared/constants';
 import { convertUsdtToBrl, useCurrencyStore } from '../../store/currencyStore';
-import { formatBRL, formatWalletCurrencyWithSign } from '../../utils/currencyFormatter';
+import { formatBRL, formatRatio, formatWalletCurrencyWithSign } from '../../utils/currencyFormatter';
 import { trpc } from '../../utils/trpc';
 import { Button, PanelHeader } from '@renderer/components/ui';
 import { MM } from '@marketmind/tokens';
@@ -14,6 +14,8 @@ interface PerformanceCalendarProps {
   walletId: string;
   currency?: string;
 }
+
+const percentOf = (pnl: number, balance: number): number => (balance > 0 ? (pnl / balance) * 100 : 0);
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
@@ -84,7 +86,7 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
 
   const getWeekPnl = (week: (number | null)[]) => {
     let pnl = 0;
-    let pnlPercent = 0;
+    let balanceAtStart: number | null = null;
     let wins = 0;
     let losses = 0;
     let grossProfit = 0;
@@ -95,7 +97,7 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
       const entry = dailyMap.get(formatDateKey(day));
       if (entry) {
         pnl += entry.pnl;
-        pnlPercent += entry.pnlPercent;
+        balanceAtStart ??= entry.balanceAtStart;
         wins += entry.wins;
         losses += entry.losses;
         grossProfit += entry.grossProfit;
@@ -105,28 +107,28 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
     }
     const totalTrades = wins + losses;
     const winRate = totalTrades > 0 ? (wins / totalTrades) * 100 : 0;
-    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? Infinity : 0;
-    return { pnl, pnlPercent, wins, losses, winRate, profitFactor, hasTrades };
+    const profitFactor = grossLoss > 0 ? grossProfit / grossLoss : grossProfit > 0 ? null : 0;
+    return { pnl, pnlPercent: percentOf(pnl, balanceAtStart ?? 0), wins, losses, winRate, profitFactor, hasTrades };
   };
 
   const monthTotal = (data ?? []).reduce(
     (acc, d) => ({
       pnl: acc.pnl + d.pnl,
-      pnlPercent: acc.pnlPercent + d.pnlPercent,
       trades: acc.trades + d.tradesCount,
       wins: acc.wins + d.wins,
       losses: acc.losses + d.losses,
       grossProfit: acc.grossProfit + d.grossProfit,
       grossLoss: acc.grossLoss + d.grossLoss,
     }),
-    { pnl: 0, pnlPercent: 0, trades: 0, wins: 0, losses: 0, grossProfit: 0, grossLoss: 0 }
+    { pnl: 0, trades: 0, wins: 0, losses: 0, grossProfit: 0, grossLoss: 0 }
   );
 
   const monthTotalTrades = monthTotal.wins + monthTotal.losses;
   const monthWinRate = monthTotalTrades > 0 ? (monthTotal.wins / monthTotalTrades) * 100 : 0;
   const monthProfitFactor = monthTotal.grossLoss > 0
     ? monthTotal.grossProfit / monthTotal.grossLoss
-    : monthTotal.grossProfit > 0 ? Infinity : 0;
+    : monthTotal.grossProfit > 0 ? null : 0;
+  const monthPercent = percentOf(monthTotal.pnl, data?.[0]?.balanceAtStart ?? 0);
 
   const formatDateKey = (day: number) => {
     const mm = String(month).padStart(2, '0');
@@ -256,7 +258,7 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
                       )}
                       {weekSummary.wins + weekSummary.losses > 0 && (
                         <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                          WR {weekSummary.winRate.toFixed(0)}% · PF {weekSummary.profitFactor === Infinity ? '\u221E' : weekSummary.profitFactor.toFixed(1)}
+                          WR {weekSummary.winRate.toFixed(0)}% · PF {formatRatio(weekSummary.profitFactor, 1)}
                         </Text>
                       )}
                     </Box>
@@ -280,7 +282,7 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
                     {formatWalletCurrencyWithSign(monthTotal.pnl, currency)}
                   </Text>
                   <Text fontSize="9px" color={getSignColor(monthTotal.pnl)} lineHeight="1.2">
-                    {monthTotal.pnlPercent >= 0 ? '+' : ''}{monthTotal.pnlPercent.toFixed(2)}%
+                    {monthPercent >= 0 ? '+' : ''}{monthPercent.toFixed(2)}%
                   </Text>
                   {showBrlValues && (
                     <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
@@ -289,7 +291,7 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
                   )}
                   {monthTotalTrades > 0 && (
                     <Text fontSize="9px" color="fg.muted" lineHeight="1.2">
-                      WR {monthWinRate.toFixed(0)}% · PF {monthProfitFactor === Infinity ? '\u221E' : monthProfitFactor.toFixed(1)}
+                      WR {monthWinRate.toFixed(0)}% · PF {formatRatio(monthProfitFactor, 1)}
                     </Text>
                   )}
                 </Box>

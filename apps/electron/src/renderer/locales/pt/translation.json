@@ -1481,7 +1481,8 @@
       "grossPnl": "L&P Bruto",
       "entryFee": "Taxa de Entrada",
       "exitFee": "Taxa de Saída",
-      "funding": "Funding"
+      "funding": "Funding",
+      "exitPrice": "Preço de Saída"
     },
     "notifications": {
       "orderFilled": {
@@ -2366,7 +2367,8 @@
     "durationHours": "{{hours}}h",
     "durationMinutes": "{{minutes}}m",
     "tradeCount": "{{count}} trade",
-    "tradeCount_other": "{{count}} trades"
+    "tradeCount_other": "{{count}} trades",
+    "moreRows": "+{{count}} outros"
   },
   "backtest": {
     "title": "Backtest",

@@ -46,13 +46,13 @@ export const AnalyticsDialog = memo(() => {
   const setupRows = useMemo(
     () =>
       setupStats.map((s) => ({
-        label: s.setupType,
+        label: s.setupType ? t(`setups.${s.setupType}`, { defaultValue: s.setupType }) : t('trading.portfolio.manual'),
         trades: s.totalTrades,
         winRate: s.winRate,
         totalPnL: s.totalPnL,
         avgPnL: s.avgPnL,
       })),
-    [setupStats]
+    [setupStats, t]
   );
 
   const symbolRows = useMemo(

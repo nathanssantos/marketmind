@@ -85,7 +85,7 @@ export const BreakdownTable = memo(({
       </TradingTable>
       {truncated && (
         <Text fontSize="2xs" color="fg.muted" textAlign="end">
-          +{rows.length - maxRows} more
+          {t('analytics.moreRows', { count: rows.length - maxRows })}
         </Text>
       )}
     </Stack>

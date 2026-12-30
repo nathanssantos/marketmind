@@ -37,7 +37,6 @@ vi.mock('@renderer/utils/trpc', () => ({
     trading: {
       getOrders: { useQuery: () => ({ data: orders, isLoading: false }) },
       getTradeExecutions: { useQuery: () => ({ data: trades, isLoading: false }) },
-      getOrdersStats: { useQuery: () => ({ data: undefined }) },
     },
   },
 }));

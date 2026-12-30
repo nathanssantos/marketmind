@@ -1,6 +1,7 @@
 import { Box, HStack, Stack, Text, useToken } from '@chakra-ui/react';
 import { Callout, LoadingSpinner, PanelHeader, RecordRow } from '@renderer/components/ui';
 import { useBackendAnalytics } from '@renderer/hooks/useBackendAnalytics';
+import { formatWalletCurrency, formatWalletCurrencyWithSign, getCurrencySymbol, UTC_DAY_FORMAT } from '@renderer/utils/currencyFormatter';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,7 +25,7 @@ interface EquityCurveChartProps {
 type SeriesKey = 'pnl' | 'fees' | 'funding';
 
 export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { wallets } = useActiveWallet();
   const backendWallet = wallets.find((w) => w.id === walletId);
   const { equityCurve, isLoadingEquityCurve } = useBackendAnalytics(walletId, 'all');
@@ -75,19 +76,12 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
         const cumulativeFunding = (point as { cumulativeFunding?: number }).cumulativeFunding ?? 0;
         const breakeven = initialCapital + transfers;
         return {
-          time: new Date(point.timestamp).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-          }),
+          time: new Date(point.timestamp).toLocaleDateString(i18n.language, UTC_DAY_FORMAT),
           rawTime: point.timestamp,
           equity: point.balance,
           breakeven,
-          // Cumulative-since-creation overlays. Fees stored negative on
-          // Binance; flip sign so the line trends downward visually as
-          // a cost (red, growing). Funding can be either direction so
-          // we keep the raw signed value.
           cumulativePnl,
-          cumulativeFees: -cumulativeFees,
+          cumulativeFees,
           cumulativeFunding,
           // Real profit at this timestamp — what survived after every
           // cost. Useful for tooltip summary even if we don't plot it
@@ -95,16 +89,12 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
           realProfit: point.balance - breakeven,
         };
       }),
-    [equityCurve, initialCapital]
+    [equityCurve, initialCapital, i18n.language]
   );
 
   const formatCurrency = (value: number | null | undefined, showSign = false) => {
     const v = typeof value === 'number' && Number.isFinite(value) ? value : 0;
-    const sign = showSign && v >= 0 ? '+' : '';
-    return `${sign}${currency} ${v.toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+    return showSign ? formatWalletCurrencyWithSign(v, currency) : formatWalletCurrency(v, currency);
   };
 
   const formatPercent = (value: number, showSign = true) => {
@@ -245,7 +235,7 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
             <XAxis dataKey="time" style={{ fontSize: '10px', fill: chartTextMuted }} />
             <YAxis
               yAxisId="left"
-              tickFormatter={(value) => `${currency} ${value.toLocaleString()}`}
+              tickFormatter={(value: number) => `${getCurrencySymbol(currency)}${value.toLocaleString()}`}
               style={{ fontSize: '10px', fill: chartTextMuted }}
             />
             <YAxis

@@ -42,26 +42,16 @@ export const useBackendAnalytics = (walletId: string, period: AnalyticsPeriod = 
       { enabled: !!walletId, refetchInterval: performancePolling }
     );
 
-  const { data: tradeHistory, isLoading: isLoadingTradeHistory } =
-    trpc.analytics.getTradeHistory.useQuery(
-      { walletId, limit: 100 },
-      { enabled: !!walletId }
-    );
-
   return {
     performance,
     setupStats: setupStats ?? [],
     equityCurve: equityCurve ?? [],
-    tradeHistory: tradeHistory?.trades ?? [],
-    tradeHistoryTotal: tradeHistory?.total ?? 0,
     isLoadingPerformance,
     isLoadingSetupStats,
     isLoadingEquityCurve,
-    isLoadingTradeHistory,
     isLoading:
       isLoadingPerformance ||
       isLoadingSetupStats ||
-      isLoadingEquityCurve ||
-      isLoadingTradeHistory,
+      isLoadingEquityCurve,
   };
 };

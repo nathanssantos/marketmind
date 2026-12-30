@@ -6,10 +6,10 @@ import { useTranslation } from 'react-i18next';
 interface PortfolioSummaryProps {
   positionsCount: number;
   totalPnL: number;
-  totalPnLPercent: number;
   totalExposure: number;
   totalMargin: number;
   totalFees: number;
+  totalFunding: number;
   hasLeverage: boolean;
   walletBalance: number;
   currency: string;
@@ -21,10 +21,10 @@ interface PortfolioSummaryProps {
 const PortfolioSummaryComponent = ({
   positionsCount,
   totalPnL,
-  totalPnLPercent,
   totalExposure,
   totalMargin,
   totalFees,
+  totalFunding,
   hasLeverage,
   walletBalance,
   currency,
@@ -34,12 +34,8 @@ const PortfolioSummaryComponent = ({
 }: PortfolioSummaryProps) => {
   const { t } = useTranslation();
 
-  // Net P&L = gross unrealized − round-trip taker fees. Aligns the
-  // number with the on-chart breakeven line, which is itself derived
-  // assuming round-trip taker fees. The leverage-adjusted percent is
-  // rescaled proportionally so it tracks the same color/direction.
-  const netPnL = totalPnL - totalFees;
-  const netPnLPercent = totalPnL !== 0 ? totalPnLPercent * (netPnL / totalPnL) : 0;
+  const netPnL = totalPnL - totalFees + totalFunding;
+  const netPnLPercent = totalMargin > 0 ? (netPnL / totalMargin) * 100 : 0;
   const netSign = netPnL >= 0 ? '+' : '';
   const netColor = netPnL >= 0 ? 'trading.profit' : 'trading.loss';
 

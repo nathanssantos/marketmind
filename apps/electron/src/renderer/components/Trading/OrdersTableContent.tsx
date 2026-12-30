@@ -5,12 +5,25 @@ import { Badge, CryptoIcon, IconButton, TooltipWrapper } from '@renderer/compone
 import { usePricesForSymbols } from '@renderer/store/priceStore';
 import { useUIStore } from '@renderer/store/uiStore';
 import { getOrderId, getOrderPrice, getOrderQuantity, isOrderLong } from '@shared/utils';
-import { memo, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuBot, LuX } from 'react-icons/lu';
 import { useShallow } from 'zustand/react/shallow';
-import { formatDate, formatPrice, getStatusColor, getStatusTranslationKey, isOpenTrade, restsOnTheExchange } from './orderHelpers';
+import {
+  filledAtOf,
+  formatDate,
+  formatPrice,
+  formatQuantity,
+  formatResult,
+  formatSignedAmount,
+  getStatusColor,
+  getStatusTranslationKey,
+  isClosedTrade,
+  isOpenTrade,
+  restsOnTheExchange,
+  resultOfTrade,
+} from './orderHelpers';
 import { StrategyInfoPopover } from './StrategyInfoPopover';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from './TradingTable';
 
@@ -40,6 +53,22 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
     }
   };
 
+  const priceOf = useCallback((order: Order): number | undefined => {
+    const livePrice = centralizedPrices[order.symbol] ?? order.currentPrice;
+    return isClosedTrade(order) ? (order.exitPrice ?? livePrice) : livePrice;
+  }, [centralizedPrices]);
+
+  const describeResult = (order: Order): string => {
+    const result = resultOfTrade(order);
+    if (!result) return '';
+    return [
+      `${t('trading.orders.grossPnl')}: ${formatSignedAmount(result.gross)}`,
+      `${t('trading.orders.fees')}: ${formatSignedAmount(result.fees)}`,
+      `${t('trading.orders.funding')}: ${formatSignedAmount(result.funding)}`,
+      `${t('trading.orders.pnl')}: ${formatSignedAmount(result.net)}`,
+    ].join('\n');
+  };
+
   const sortedOrders = useMemo(() => {
     return [...orders].sort((a, b) => {
       const dir = sortDirection === 'asc' ? 1 : -1;
@@ -52,7 +81,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
           return dir * (pnlA - pnlB);
         }
         case 'side':
-          return dir * (isOrderLong(a) ? 1 : -1) - (isOrderLong(b) ? 1 : -1);
+          return dir * (Number(isOrderLong(a)) - Number(isOrderLong(b)));
         case 'status':
           return dir * a.status.localeCompare(b.status);
         case 'type':
@@ -62,7 +91,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
         case 'createdAt':
           return dir * ((a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0));
         case 'filledAt':
-          return dir * ((a.updateTime || 0) - (b.updateTime || 0));
+          return dir * ((filledAtOf(a) ?? 0) - (filledAtOf(b) ?? 0));
         case 'closedAt':
           return dir * ((a.closedAt?.getTime() ?? 0) - (b.closedAt?.getTime() ?? 0));
         case 'quantity':
@@ -70,16 +99,18 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
         case 'entryPrice':
           return dir * (getOrderPrice(a) - getOrderPrice(b));
         case 'currentPrice':
-          return dir * ((a.currentPrice ?? 0) - (b.currentPrice ?? 0));
+          return dir * ((priceOf(a) ?? 0) - (priceOf(b) ?? 0));
         case 'stopLoss':
           return dir * ((a.stopLoss ?? 0) - (b.stopLoss ?? 0));
         case 'takeProfit':
           return dir * ((a.takeProfit ?? 0) - (b.takeProfit ?? 0));
+        case 'fees':
+          return dir * (parseFloat(a.totalFees ?? '0') - parseFloat(b.totalFees ?? '0'));
         default:
           return 0;
       }
     });
-  }, [orders, sortKey, sortDirection]);
+  }, [orders, sortKey, sortDirection, priceOf]);
 
   const columns: TradingTableColumn[] = [
     { key: 'symbol', header: t('trading.orders.symbol'), sticky: true },
@@ -107,15 +138,7 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
         const canCancel = restsOnTheExchange(order);
         const canClose = isOpenTrade(order);
         const pnl = order.pnl ? parseFloat(order.pnl) : undefined;
-        const pnlPercent = order.pnlPercent ? parseFloat(order.pnlPercent) : undefined;
-        const centralPrice = centralizedPrices[order.symbol];
-        // Closed orders display their actual exit price (so the price
-        // shown matches the recorded P&L). Open / pending / cancelled
-        // orders fall back to the live ticker.
-        const isClosed = order.status === 'FILLED' && order.closedAt !== undefined;
-        const currentPrice = isClosed
-          ? (order.exitPrice ?? centralPrice ?? order.currentPrice)
-          : (centralPrice ?? order.currentPrice);
+        const currentPrice = priceOf(order);
 
         return (
           <TradingTableRow key={getOrderId(order)}>
@@ -142,17 +165,10 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
                 <TooltipWrapper
                   showArrow
                   placement="left"
-                  label={buildPnlBreakdownLabel({
-                    pnl,
-                    pnlPercent,
-                    entryPrice: order.entryPrice ?? getOrderPrice(order),
-                    exitOrCurrentPrice: typeof currentPrice === 'number' ? currentPrice : (order.exitPrice ?? 0),
-                    quantity: getOrderQuantity(order),
-                  })}
+                  label={describeResult(order)}
                 >
                   <Text fontWeight="medium" color={pnl >= 0 ? 'trading.profit' : 'trading.loss'} cursor="help">
-                    {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}
-                    {pnlPercent !== undefined && ` (${pnl >= 0 ? '+' : '-'}${Math.abs(pnlPercent).toFixed(2)}%)`}
+                    {formatResult(order)}
                   </Text>
                 </TooltipWrapper>
               ) : '-'}
@@ -192,13 +208,13 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
               )}
             </TradingTableCell>
             <TradingTableCell>{formatDate(order.createdAt)}</TradingTableCell>
-            <TradingTableCell>{formatDate(order.updateTime)}</TradingTableCell>
+            <TradingTableCell>{formatDate(filledAtOf(order))}</TradingTableCell>
             <TradingTableCell>{formatDate(order.closedAt)}</TradingTableCell>
             <TradingTableCell textAlign="right">
               {order.status === 'PARTIALLY_FILLED' ? (
-                <Text>{parseFloat(order.executedQty).toFixed(8)}/{parseFloat(order.origQty).toFixed(8)}</Text>
+                <Text>{formatQuantity(parseFloat(order.executedQty))}/{formatQuantity(parseFloat(order.origQty))}</Text>
               ) : (
-                getOrderQuantity(order).toFixed(8)
+                formatQuantity(getOrderQuantity(order))
               )}
             </TradingTableCell>
             <TradingTableCell textAlign="right">{formatPrice(getOrderPrice(order), currency)}</TradingTableCell>
@@ -275,46 +291,3 @@ export const OrdersTableContent = memo(({ orders, currency, onCancel, onClose, o
 });
 
 OrdersTableContent.displayName = 'OrdersTableContent';
-
-interface PnlBreakdownArgs {
-  pnl: number;
-  pnlPercent: number | undefined;
-  entryPrice: number;
-  exitOrCurrentPrice: number;
-  quantity: number;
-}
-
-/**
- * Render a one-line P&L diagnostic for the orders table tooltip.
- * Surfaces entryValue + implied margin + implied leverage so a
- * 3000% return is obviously a high-leverage futures trade and not
- * a phantom value from corrupted entry data. The backend stores
- * `pnlPercent` as ROE (netPnl / margin); working backwards gives
- * implied margin (pnl / (pct/100)) and implied leverage
- * (entryValue / impliedMargin).
- */
-const buildPnlBreakdownLabel = ({
-  pnl, pnlPercent, entryPrice, exitOrCurrentPrice, quantity,
-}: PnlBreakdownArgs): string => {
-  const fmt = (v: number) => v.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  const entryValue = entryPrice * quantity;
-  const grossPnlEst = (exitOrCurrentPrice - entryPrice) * quantity;
-  const impliedMargin = pnlPercent && pnlPercent !== 0
-    ? Math.abs(pnl / (pnlPercent / 100))
-    : null;
-  const impliedLeverage = impliedMargin && impliedMargin > 0
-    ? entryValue / impliedMargin
-    : null;
-  const lines = [
-    `Entry × Qty: ${fmt(entryPrice)} × ${quantity}`,
-    `Exit / current: ${fmt(exitOrCurrentPrice)}`,
-    `Entry value: ${fmt(entryValue)}`,
-    `Gross P&L (est.): ${fmt(grossPnlEst)}`,
-  ];
-  if (impliedMargin !== null) lines.push(`Implied margin: ${fmt(impliedMargin)}`);
-  if (impliedLeverage !== null) lines.push(`Implied leverage: ${impliedLeverage.toFixed(1)}×`);
-  return lines.join('\n');
-};

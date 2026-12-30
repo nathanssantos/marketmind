@@ -1400,7 +1400,8 @@
       "dialogTitle": "All Orders",
       "page": "Page {{page}} of {{total}}",
       "search": "Search by symbol...",
-      "noResults": "No orders match your search."
+      "noResults": "No orders match your search.",
+      "exitPrice": "Exit Price"
     },
     "notifications": {
       "orderFilled": {
@@ -2285,7 +2286,8 @@
     "durationHours": "{{hours}}h",
     "durationMinutes": "{{minutes}}m",
     "tradeCount": "{{count}} trade",
-    "tradeCount_other": "{{count}} trades"
+    "tradeCount_other": "{{count}} trades",
+    "moreRows": "+{{count}} more"
   },
   "backtest": {
     "title": "Backtest",

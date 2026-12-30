@@ -1,7 +1,7 @@
 import { Flex, Group, Stack } from '@chakra-ui/react';
 import { Button, Callout, EmptyState, IconButton, Select } from '@renderer/components/ui';
 import { Field as ChakraField } from '@chakra-ui/react/field';
-import type { Order, OrderStatus, OrderType, TimeInForce, WalletCurrency } from '@marketmind/types';
+import type { WalletCurrency } from '@marketmind/types';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
 import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
@@ -14,9 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { BsGrid, BsTable } from 'react-icons/bs';
 import { useShallow } from 'zustand/react/shallow';
 import { CloseTradeDialog } from './CloseTradeDialog';
-import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import { OrderCard } from './OrderCard';
-import { joinEntriesWithTheirOrders, orderStateOfTrade } from './orderHelpers';
+import { listOrders } from './orderHelpers';
 import { OrdersTableContent } from './OrdersTableContent';
 import { useOrderRowActions } from './useOrderRowActions';
 
@@ -34,76 +33,7 @@ const OrdersListComponent = () => {
     closeExecution,
   } = useBackendTrading(activeWalletId ?? '', undefined, 'FUTURES', { skipPrices: true });
 
-  const orders: Order[] = useMemo(() => {
-    const ordersFromApi = backendOrdersData.map((o): Order => ({
-      symbol: o.symbol,
-      orderId: o.orderId,
-      orderListId: '0',
-      clientOrderId: '',
-      price: o.price ?? '0',
-      origQty: o.origQty ?? '0',
-      executedQty: o.executedQty ?? '0',
-      cummulativeQuoteQty: '0',
-      status: (o.status || 'NEW') as OrderStatus,
-      timeInForce: (o.timeInForce ?? 'GTC') as TimeInForce,
-      type: (o.type || 'LIMIT') as OrderType,
-      side: o.side,
-      time: typeof o.time === 'number' ? o.time : Date.now(),
-      updateTime: typeof o.updateTime === 'number' ? o.updateTime : Date.now(),
-      isWorking: o.status === 'NEW' || o.status === 'PARTIALLY_FILLED',
-      origQuoteOrderQty: '0',
-      id: o.orderId,
-      walletId: o.walletId,
-      orderDirection: o.side === 'BUY' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(o.price ?? '0'),
-      quantity: parseFloat(o.origQty ?? '0'),
-      createdAt: new Date(o.createdAt),
-      marketType: o.marketType ?? 'FUTURES',
-    }));
-
-    const ordersFromExecutions = tradeExecutions.map((e): Order => ({
-      symbol: e.symbol,
-      ...orderStateOfTrade(e),
-      orderListId: '0',
-      clientOrderId: e.id,
-      price: e.entryPrice,
-      origQty: e.quantity,
-      cummulativeQuoteQty: '0',
-      timeInForce: 'GTC',
-      side: e.side === 'LONG' ? 'BUY' : 'SELL',
-      time: new Date(e.openedAt).getTime(),
-      updateTime: new Date(e.openedAt).getTime(),
-      origQuoteOrderQty: '0',
-      id: e.id,
-      walletId: e.walletId,
-      orderDirection: e.side === 'LONG' ? ('long' as const) : ('short' as const),
-      entryPrice: parseFloat(e.entryPrice),
-      quantity: parseFloat(e.quantity),
-      createdAt: new Date(e.createdAt),
-      stopLoss: e.stopLoss ? parseFloat(e.stopLoss) : undefined,
-      takeProfit: e.takeProfit ? parseFloat(e.takeProfit) : undefined,
-      pnl: e.pnl ?? undefined,
-      pnlPercent: e.pnlPercent ?? undefined,
-      // Surface the actual exit price so the table can show what the
-      // position closed at — without it the "Current Price" column
-      // displays the live ticker for every closed trade, making the
-      // displayed P&L look mismatched against the prices on screen.
-      exitPrice: e.exitPrice ? parseFloat(e.exitPrice) : undefined,
-      // Surface entry/exit fees so OrderCard can break them out.
-      // Important for the user to see what was actually paid in fees,
-      // since on small wins/losses fees can dominate the net P&L.
-      entryFee: isEntryFeeInQuoteAsset(e) ? (e.entryFee ?? undefined) : undefined,
-      exitFee: e.exitFee ?? undefined,
-      totalFees: e.fees ?? undefined,
-      closedAt: e.closedAt ? new Date(e.closedAt) : undefined,
-      setupType: e.setupType ?? undefined,
-      marketType: e.marketType ?? 'FUTURES',
-
-      isAutoTrade: !!e.setupType,
-    }));
-
-    return joinEntriesWithTheirOrders(ordersFromApi, ordersFromExecutions);
-  }, [backendOrdersData, tradeExecutions]);
+  const orders = useMemo(() => listOrders(backendOrdersData, tradeExecutions), [backendOrdersData, tradeExecutions]);
 
   const wallets = backendWallets.map((w) => ({
     id: w.id,

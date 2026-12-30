@@ -1509,7 +1509,8 @@
       "grossPnl": "P&G Bruto",
       "entryFee": "Comisión de Entrada",
       "exitFee": "Comisión de Salida",
-      "funding": "Funding"
+      "funding": "Funding",
+      "exitPrice": "Precio de Salida"
     },
     "notifications": {
       "orderFilled": {
@@ -2396,7 +2397,8 @@
     "durationHours": "{{hours}}h",
     "durationMinutes": "{{minutes}}m",
     "tradeCount": "{{count}} operación",
-    "tradeCount_other": "{{count}} operaciones"
+    "tradeCount_other": "{{count}} operaciones",
+    "moreRows": "+{{count}} más"
   },
   "backtest": {
     "title": "Backtest",

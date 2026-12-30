@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuChartBar, LuHistory, LuRefreshCw, LuShieldCheck, LuTrash2 } from 'react-icons/lu';
 import { useUIStore } from '../../store/uiStore';
+import { formatRatio } from '@renderer/utils/currencyFormatter';
 import { toaster } from '@renderer/utils/toaster';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { trpcErrorCodeOf, trpcRefusalOf } from '@renderer/utils/trpcErrorCode';
@@ -318,7 +319,7 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
   const totalTrades = performance?.totalTrades ?? 0;
   const winRate = performance?.winRate ?? 0;
   const maxDrawdown = performance?.maxDrawdown ?? 0;
-  const profitFactor = performance?.profitFactor ?? 0;
+  const profitFactor = performance ? performance.profitFactor : 0;
   const avgTradeDurationHours = performance?.avgTradeDurationHours ?? 0;
   const hasPnlBreakdown = grossPnL !== 0 || totalFees !== 0 || totalFunding !== 0;
   const hasTradeStats = totalTrades > 0;
@@ -533,10 +534,10 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
                 <Text color="trading.loss">-{maxDrawdown.toFixed(2)}%</Text>
               </Flex>
             )}
-            {profitFactor > 0 && (
+            {profitFactor !== 0 && (
               <Flex justify="space-between">
                 <Text color="fg.muted">{t('trading.analytics.performance.profitFactor')}</Text>
-                <Text>{profitFactor.toFixed(2)}</Text>
+                <Text>{formatRatio(profitFactor)}</Text>
               </Flex>
             )}
             {avgTradeDurationHours > 0 && (
