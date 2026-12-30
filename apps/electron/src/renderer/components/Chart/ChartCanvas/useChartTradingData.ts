@@ -135,6 +135,9 @@ export const useChartTradingData = ({
         leverage: exec.leverage ?? 1,
         liquidationPrice: exec.liquidationPrice,
         breakevenPrice: exec.breakevenPrice,
+        entryFee: exec.entryFee,
+        commissionAsset: exec.commissionAsset,
+        accumulatedFunding: exec.accumulatedFunding,
       }));
   }, [backendExecutions, symbol, marketType]);
 

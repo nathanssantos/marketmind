@@ -2,6 +2,7 @@ import type { MarketType, Order, PositionSide } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { roundTradingPrice } from '@shared/utils';
 import type { MutableRefObject } from 'react';
+import { costsOfExecution } from '../netResultAtPrice';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { EntryAnswer, UnconfirmedEntry } from './unconfirmedEntries';
 
@@ -131,5 +132,6 @@ export const mapExecutionToOrder = (exec: BackendExecution, backendWalletId: str
   setupType: exec.setupType ?? undefined,
   isPendingLimitOrder: exec.status === 'pending',
   leverage: exec.leverage ?? 1,
+  ...costsOfExecution(exec),
 } as Order);
 

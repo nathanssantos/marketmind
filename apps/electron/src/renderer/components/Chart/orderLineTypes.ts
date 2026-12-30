@@ -20,6 +20,9 @@ export interface BackendExecution {
   fibonacciProjection?: FibonacciProjectionData | null;
   leverage?: number;
   liquidationPrice?: string | null;
+  entryFee?: string | null;
+  commissionAsset?: string | null;
+  accumulatedFunding?: string | null;
   /** Binance's break-even price snapshot (captured in handle-account-events
    *  from ACCOUNT_UPDATE.P[].bep). The chart's BE line prefers this over the
    *  default round-trip-taker computation when present. */

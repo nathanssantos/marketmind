@@ -37,8 +37,8 @@ const labelWhileDraggingTheTargetTo = (price: number): { text: string; y: number
 describe('the label of a dragged target', () => {
   beforeEach(() => vi.mocked(drawInfoTag).mockClear());
 
-  it('shows the result from the average entry of the position, with its leverage', () => {
-    expect(labelWhileDraggingTheTargetTo(825).text).toBe('TP 825.00 (+50.00%)');
+  it('shows the net result from the average entry of the position, with its leverage', () => {
+    expect(labelWhileDraggingTheTargetTo(825).text).toBe('TP 825.00 (+49.47%)');
   });
 
   it('stays whole at the edges of the price area', () => {
