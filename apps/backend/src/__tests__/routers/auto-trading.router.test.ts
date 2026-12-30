@@ -9,9 +9,6 @@ import { eq } from 'drizzle-orm';
 import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
 import { generateEntityId } from '../../utils/id';
 import { SETUP_EXECUTION_IS_PAPER_ONLY } from '../../utils/trading-validation';
-import { autoTradingRouter } from '../../routers/auto-trading';
-import { router } from '../../trpc';
-import { createTestContext } from '../helpers/test-context';
 
 vi.mock('../../services/binance-kline-stream', () => ({
   binanceKlineStreamService: {
@@ -379,14 +376,12 @@ describe('Auto-Trading Router', () => {
       ).rejects.toThrow('below minimum required');
     });
 
-    it.each([
-      ['the router in use', autoTradingRouter],
-    ])('opens nothing on a live wallet through %s', async (_name, { executeSetup }) => {
+    it('opens nothing on a live wallet', async () => {
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'key', apiSecret: 'secret' });
-      const caller = router({ executeSetup }).createCaller(createTestContext({ user, session }));
+      const caller = createAuthenticatedCaller(user, session);
 
-      await expect(caller.executeSetup({ setupId: 'setup-1', walletId: wallet.id })).rejects.toThrow(SETUP_EXECUTION_IS_PAPER_ONLY);
+      await expect(caller.autoTrading.executeSetup({ setupId: 'setup-1', walletId: wallet.id })).rejects.toThrow(SETUP_EXECUTION_IS_PAPER_ONLY);
 
       expect(await getTestDatabase().select().from(tradeExecutions)).toEqual([]);
     });
