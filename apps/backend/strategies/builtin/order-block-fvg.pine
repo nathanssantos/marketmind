@@ -6,6 +6,7 @@
 // @tags smart-money,order-block,fvg,institutional
 // @strategyType ANY
 // @momentumType ANY
+// @timeframes 1d
 // @param lookbackPeriod Lookback for order blocks
 // @param orderBlockVolumeMultiplier Volume multiplier to identify order blocks
 // @param fvgMinSize Minimum FVG size as % of price

@@ -3,6 +3,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { klines, priceCache } from '../db/schema';
 import { logger } from './logger';
+import { priceRowKey } from './price-row-key';
 
 export const fetchPriceFromApi = async (symbol: string, marketType: MarketType): Promise<number> => {
   const controller = new AbortController();
@@ -55,7 +56,7 @@ export const getLastKlinePrice = async (symbol: string, marketType: MarketType):
 };
 
 export const getCurrentPrice = async (symbol: string, marketType: MarketType = 'FUTURES'): Promise<number> => {
-  const cacheKey = marketType === 'FUTURES' ? `${symbol}_FUTURES` : symbol;
+  const cacheKey = priceRowKey(symbol, marketType);
   const maxRetries = 3;
   const retryDelayMs = 1000;
 

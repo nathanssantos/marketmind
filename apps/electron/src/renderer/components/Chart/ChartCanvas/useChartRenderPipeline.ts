@@ -19,12 +19,13 @@ export interface UseChartRenderPipelineProps {
   allExecutions: BackendExecution[];
   baseRenderers: UseChartBaseRenderersResult;
   genericRenderers: UseGenericChartIndicatorRenderersResult;
-  renderOrderLines: () => void;
+  renderOrderLines: () => boolean;
   renderGridPreview: () => void;
   renderDrawings: () => void;
   renderEventScale: () => void;
   /** Optional candle-pattern overlay renderer. Gated on `layerFlags.candlePatterns` upstream. */
   renderCandlePatterns?: () => void;
+  renderStrategies: () => void;
   orderDragHandler: ReturnType<typeof useOrderDragHandler>;
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
   tsPlacementActive: boolean;
@@ -37,11 +38,12 @@ interface PipelineRefs {
   allExecutions: BackendExecution[];
   base: UseChartBaseRenderersResult;
   generic: UseGenericChartIndicatorRenderersResult;
-  renderOrderLines: () => void;
+  renderOrderLines: () => boolean;
   renderGridPreview: () => void;
   renderDrawings: () => void;
   renderEventScale: () => void;
   renderCandlePatterns: () => void;
+  renderStrategies: () => void;
   orderDragHandler: ReturnType<typeof useOrderDragHandler>;
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
   tsPlacementActive: boolean;
@@ -62,6 +64,7 @@ export const useChartRenderPipeline = ({
   renderDrawings,
   renderEventScale,
   renderCandlePatterns,
+  renderStrategies,
   orderDragHandler,
   slTpPlacement,
   tsPlacementActive,
@@ -80,6 +83,7 @@ export const useChartRenderPipeline = ({
     renderDrawings,
     renderEventScale,
     renderCandlePatterns: renderCandlePatterns ?? (() => undefined),
+    renderStrategies,
     orderDragHandler,
     slTpPlacement,
     tsPlacementActive,
@@ -97,6 +101,7 @@ export const useChartRenderPipeline = ({
   refs.current.renderDrawings = renderDrawings;
   refs.current.renderEventScale = renderEventScale;
   refs.current.renderCandlePatterns = renderCandlePatterns ?? (() => undefined);
+  refs.current.renderStrategies = renderStrategies;
   refs.current.orderDragHandler = orderDragHandler;
   refs.current.slTpPlacement = slTpPlacement;
   refs.current.tsPlacementActive = tsPlacementActive;
@@ -134,14 +139,15 @@ export const useChartRenderPipeline = ({
       timed('currentPriceLine', b.renderCurrentPriceLine_Line);
     };
 
-    const renderOverlayOnly = (): void => {
+    const renderOverlayOnly = (): boolean => {
       const r = refs.current;
       const b = r.base;
 
       timed('drawings', r.renderDrawings);
       timed('candlePatterns', r.renderCandlePatterns);
+      timed('strategies', r.renderStrategies);
       timed('eventScale', r.renderEventScale);
-      timed('orderLines', r.renderOrderLines);
+      const orderLinesAnimate = timed('orderLines', r.renderOrderLines);
       timed('gridPreview', r.renderGridPreview);
 
       timed('previews', () => {
@@ -154,6 +160,8 @@ export const useChartRenderPipeline = ({
       timed('crosshair', b.renderCrosshairPriceLine);
 
       timed('orderPreview', () => renderOrderPreview(manager, r.orderPreviewRef, r.t, _colors.background, _colors.text));
+
+      return orderLinesAnimate;
     };
 
     const renderWithDirtyFlagCleanup = (): void => {
@@ -161,15 +169,15 @@ export const useChartRenderPipeline = ({
       const flags = manager.getDirtyFlags();
       const isOverlayOnly = flags.overlays && !flags.all && !flags.klines && !flags.viewport && !flags.dimensions;
 
-      if (isOverlayOnly && manager.hasBaseSnapshot() && manager.restoreBaseLayer()) {
-        renderOverlayOnly();
-      } else {
+      const baseIsReused = isOverlayOnly && manager.hasBaseSnapshot() && manager.restoreBaseLayer();
+      if (!baseIsReused) {
         renderBase();
         if (manager.shouldSnapshotBaseLayer()) manager.snapshotBaseLayer();
-        renderOverlayOnly();
       }
+      const orderLinesAnimate = renderOverlayOnly();
 
       manager.clearDirtyFlags();
+      if (orderLinesAnimate) manager.markDirty('overlays');
       perfMonitor.endFrame(frameTs);
     };
 

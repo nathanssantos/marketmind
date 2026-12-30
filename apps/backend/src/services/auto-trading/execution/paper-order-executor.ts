@@ -109,15 +109,14 @@ export const executePaperOrder = async (
             });
           }
 
-          await cooldownService.setCooldown(
-            setup.type,
-            watcher.symbol,
-            watcher.interval,
-            watcher.walletId,
+          await cooldownService.setCooldown({
+            strategyId: setup.type,
+            symbol: watcher.symbol,
+            interval: watcher.interval,
+            walletId: watcher.walletId,
             executionId,
-            15,
-            'Pending order created'
-          );
+            reason: 'Pending order created',
+          });
         } catch (pendingError) {
           log('✗ Failed to create pending order', {
             error: serializeError(pendingError),

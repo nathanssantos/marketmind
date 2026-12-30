@@ -1,5 +1,5 @@
 import type { Interval, Kline, PositionSide, TimeInterval, TradingSetup } from '@marketmind/types';
-import { TRADING_DEFAULTS } from '@marketmind/types';
+import { alignToIntervalStart } from '@marketmind/types';
 import { TIME_MS, UNIT_MS } from '../../../constants';
 import { db } from '../../../db';
 import { signalSuggestions } from '../../../db/schema';
@@ -9,7 +9,9 @@ import { getWebSocketService } from '../../websocket';
 import { generateEntityId } from '../../../utils/id';
 import type { AutoTradingConfig } from '../../../db/schema';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
+import { minRewardToRiskOf } from '../validation/entry-levels';
 import type { PineStrategy } from '../../pine/types';
+import type { StrategyPlots } from '../../pine/strategy-plots';
 import { detectSetups } from '../../indicator-engine';
 import { fetchKlinesFromDbWithBackfill } from '../../backtesting/kline-fetcher';
 import { BACKTEST_ENGINE } from '../../../constants';
@@ -68,7 +70,7 @@ const fetchSecondaryKlinesForStrategies = async (
     const htfIntervalMs = tfToIntervalMs(tf);
     const cached = htfCache.get(cacheKey);
 
-    if (cached && now - cached.fetchedAt < htfIntervalMs) {
+    if (cached && now < alignToIntervalStart(cached.fetchedAt, tf as TimeInterval) + htfIntervalMs) {
       out[tf] = cached.klines;
       continue;
     }
@@ -115,16 +117,10 @@ export const runSetupDetection = async (
   effectiveConfig: AutoTradingConfig | null,
   directionMode: string,
   watcher: ActiveWatcher,
-  logBuffer: WatcherLogBuffer
+  logBuffer: WatcherLogBuffer,
+  evaluateLastCandle?: (strategy: PineStrategy) => Promise<StrategyPlots>
 ): Promise<TradingSetup[]> => {
   const currentIndex = closedKlines.length - 1;
-
-  const minRRLong = effectiveConfig?.minRiskRewardRatioLong
-    ? parseFloat(effectiveConfig.minRiskRewardRatioLong)
-    : TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO;
-  const minRRShort = effectiveConfig?.minRiskRewardRatioShort
-    ? parseFloat(effectiveConfig.minRiskRewardRatioShort)
-    : TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO;
 
   // Multi-TF wiring: if any of the filtered strategies declares
   // `@requires-tf 4h, 1d` etc., pre-load those HTF klines from the
@@ -145,7 +141,7 @@ export const runSetupDetection = async (
     currentIndex,
     config: {
       minConfidence: 50,
-      minRiskReward: Math.min(minRRLong, minRRShort),
+      minRiskReward: Math.min(minRewardToRiskOf(effectiveConfig, 'LONG'), minRewardToRiskOf(effectiveConfig, 'SHORT')),
       silent: true,
       interval: watcher.interval as TimeInterval,
       directionMode: directionMode !== 'auto' ? directionMode as 'long_only' | 'short_only' : undefined,
@@ -154,6 +150,7 @@ export const runSetupDetection = async (
       fibonacciSwingRange: (effectiveConfig?.fibonacciSwingRange) ?? undefined,
     },
     ...(Object.keys(secondaryKlines).length > 0 ? { secondaryKlines } : {}),
+    ...(evaluateLastCandle ? { evaluateLastCandle } : {}),
   });
 
   const detectedSetups: TradingSetup[] = [];

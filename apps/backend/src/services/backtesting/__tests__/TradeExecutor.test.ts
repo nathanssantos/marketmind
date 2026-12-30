@@ -372,6 +372,16 @@ describe('TradeExecutor', () => {
   });
 
   describe('checkRiskReward', () => {
+    it.each([
+      ['LONG', 48900, 52000],
+      ['SHORT', 51100, 48000],
+      ['LONG', 48900, undefined],
+    ] as const)('refuses a %s entered at %s beyond its stop, target %s', (direction, entryPrice, takeProfit) => {
+      const executor = new TradeExecutor({ minRiskRewardRatio: 1 });
+
+      expect(executor.checkRiskReward(entryPrice, direction === 'LONG' ? 49000 : 51000, takeProfit, direction, 0)).toBe(false);
+    });
+
     it('should return true when no stopLoss', () => {
       const executor = new TradeExecutor({ minRiskRewardRatio: 2 });
 
@@ -418,14 +428,6 @@ describe('TradeExecutor', () => {
       const result = executor.checkRiskReward(50000, 51000, 49500, 'SHORT', 0);
 
       expect(result).toBe(false);
-    });
-
-    it('should return true when risk is zero or negative', () => {
-      const executor = new TradeExecutor({ minRiskRewardRatio: 2 });
-
-      const result = executor.checkRiskReward(50000, 50000, 52000, 'LONG', 0);
-
-      expect(result).toBe(true);
     });
   });
 

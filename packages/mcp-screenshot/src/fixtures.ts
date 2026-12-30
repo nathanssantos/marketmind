@@ -267,8 +267,8 @@ const OPEN_EXECUTIONS = [
     id: 'exec-open-002',
     userId: 'e2e-user',
     walletId: DEMO_WALLET.id,
-    setupId: 'pin-inside-combo',
-    setupType: 'pin-inside-combo',
+    setupId: 'ema-crossover',
+    setupType: 'ema-crossover',
     symbol: 'ETHUSDT',
     side: 'SHORT',
     entryPrice: '3540',
@@ -343,8 +343,8 @@ const DAILY_PERFORMANCE = closedExecutions
 // User indicator instances — one per default seed in trading-core. Stable
 // IDs so confluence conditions can reference them.
 const USER_INDICATORS = [
-  { id: 'ui-ema9', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 9', params: '{"period":9,"color":"#ff00ff","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
-  { id: 'ui-ema21', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 21', params: '{"period":21,"color":"#00e676","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
+  { id: 'ui-ema9', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 9', params: '{"period":9,"color":"#00e676","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
+  { id: 'ui-ema21', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 21', params: '{"period":21,"color":"#ff00ff","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-ema200', userId: 'e2e-user', catalogType: 'ema', label: 'EMA 200', params: '{"period":200,"color":"#607d8b","lineWidth":3}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-rsi2', userId: 'e2e-user', catalogType: 'rsi', label: 'RSI 2', params: '{"period":2,"color":"#ef5350","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
   { id: 'ui-stoch14', userId: 'e2e-user', catalogType: 'stoch', label: 'Stoch 14', params: '{"period":14,"smoothK":3,"smoothD":3,"color":"#2196f3","lineWidth":1}', isCustom: false, createdAt: NOW, updatedAt: NOW },
@@ -470,7 +470,7 @@ const TRADING_PROFILES = [
     name: 'Default Profile',
     description: 'RSI 2 + Stoch 14 multi-timeframe ladder',
     isDefault: true,
-    enabledSetupTypes: ['breakout-retest', 'golden-cross-sma', 'pin-inside-combo'],
+    enabledSetupTypes: ['breakout-retest', 'hull-ma-trend', 'ema-crossover'],
     confluenceConditions: CONFLUENCE_CONDITIONS,
     riskPerTradePercent: '1.0',
     maxConcurrentPositions: 3,
@@ -681,11 +681,17 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'futuresTrading.getOpenOrders', value: [] },
   { path: 'futuresTrading.getOpenAlgoOrders', value: [] },
   { path: 'futuresTrading.getOpenDbOrderIds', value: [] },
+  { path: 'strategySignals.catalog', value: [
+      { id: 'strong-candle-breakout', name: null, testedTimeframes: ['4h'], hasArmingPrice: true },
+      { id: 'hull-ma-trend', name: 'Hull MA Trend', testedTimeframes: ['1d'], hasArmingPrice: false },
+    ],
+  },
+  { path: 'strategySignals.list', value: { signals: [], arming: [], formingOpenTime: null } },
   // Auto-trading
   { path: 'autoTrading.getConfig', value: {
       walletId: DEMO_WALLET.id,
       isEnabled: true,
-      enabledSetupTypes: ['breakout-retest', 'golden-cross-sma'],
+      enabledSetupTypes: ['breakout-retest', 'hull-ma-trend'],
       maxConcurrentPositions: 3,
       riskPerTradePercent: '1.0',
       activeProfileId: 'profile-1',
@@ -739,8 +745,8 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'preferences.getByCategory', value: [] },
   { path: 'preferences.getAll', value: [] },
   { path: 'drawing.list', value: [] },
-  // The user's full saved layouts (9 presets: 6 trading multi-tf
-   // variants + Auto-Trading + Auto-Scalping + Market Indicators).
+  // The user's full saved layouts (8 presets: 6 trading multi-tf
+   // variants + Auto-Trading + Market Indicators).
    // Cloned from local DB; lets the marketing-screenshots script switch
    // between presets via `setActiveLayout(presetId)` (single-arg, global
    // since v1.6 — was `(tabId, presetId)` before #467). The

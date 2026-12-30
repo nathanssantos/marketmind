@@ -5,7 +5,6 @@ import {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
 } from '../services/pyramiding';
@@ -146,38 +145,12 @@ describe('Pyramiding Pure Functions', () => {
     });
   });
 
-  describe('calculatePyramidSize', () => {
-    it('should apply scale factor correctly', () => {
-      expect(calculatePyramidSize(1, 0, 0.8)).toBe(1);
-      expect(calculatePyramidSize(1, 1, 0.8)).toBe(0.8);
-      expect(calculatePyramidSize(1, 2, 0.8)).toBeCloseTo(0.64, 4);
-    });
-
-    it('should apply ML confidence boost when confidence > 0.7', () => {
-      const withoutBoost = calculatePyramidSize(1, 1, 0.8);
-      const withBoost = calculatePyramidSize(1, 1, 0.8, 0.8);
-      expect(withBoost).toBe(withoutBoost * 1.2);
-    });
-
-    it('should not apply ML confidence boost when confidence <= 0.7', () => {
-      const withoutBoost = calculatePyramidSize(1, 1, 0.8);
-      const withLowConfidence = calculatePyramidSize(1, 1, 0.8, 0.7);
-      expect(withLowConfidence).toBe(withoutBoost);
-    });
-
-    it('should apply custom ML confidence boost', () => {
-      const result = calculatePyramidSize(1, 1, 0.8, 0.9, 1.5);
-      expect(result).toBe(0.8 * 1.5);
-    });
-  });
-
   describe('DEFAULT_PYRAMIDING_CONFIG', () => {
     it('should have expected default values', () => {
       expect(DEFAULT_PYRAMIDING_CONFIG.profitThreshold).toBe(0.01);
       expect(DEFAULT_PYRAMIDING_CONFIG.minDistance).toBe(0.005);
       expect(DEFAULT_PYRAMIDING_CONFIG.maxEntries).toBe(5);
       expect(DEFAULT_PYRAMIDING_CONFIG.scaleFactor).toBe(0.8);
-      expect(DEFAULT_PYRAMIDING_CONFIG.mlConfidenceBoost).toBe(1.2);
     });
   });
 });

@@ -19,9 +19,8 @@ import {
     type WatcherResult,
 } from '@marketmind/logger';
 import type { PendingOrdersCheckResult, PositionSyncResult, ReconnectionValidationResult } from '@marketmind/logger';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import { logger, serializeError } from './logger';
+import { appendToTradingEngineLog } from './logging/trading-engine-log';
 import { priceCache } from './price-cache';
 import {
     formatBatchResults,
@@ -34,10 +33,6 @@ import {
     formatRotationResults,
     header,
 } from './watcher-batch-formatters';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const LOG_FILE = path.join(__dirname, '../../logs/trading-engine.log');
 
 export {
     MaintenanceLogBuffer,
@@ -63,19 +58,11 @@ const STATUS = {
   FAILED: 'failed',
 } as const;
 
-const ensureLogDir = (): void => {
-  const logDir = path.dirname(LOG_FILE);
-  if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
-  }
-};
-
 const writeToFile = (content: string): void => {
   try {
-    ensureLogDir();
-    fs.appendFileSync(LOG_FILE, stripAnsi(content));
-  } catch {
-    // Silent fail for file logging
+    appendToTradingEngineLog(stripAnsi(content));
+  } catch (error) {
+    logger.warn({ error: serializeError(error) }, 'Could not write to the trading engine log');
   }
 };
 
@@ -89,7 +76,8 @@ export interface ConfigCacheStats {
 
 export const outputBatchResults = (batch: BatchResult, verbose = false, configCacheStats?: ConfigCacheStats): void => {
   const summary = formatBatchResults(batch);
-  console.log(summary);
+  const hasSomethingToShow = batch.totalSetupsDetected > 0 || batch.totalTradesExecuted > 0 || batch.errorCount > 0;
+  if (hasSomethingToShow) console.log(summary);
   writeToFile(`${summary}\n`);
 
   const priceCacheStats = priceCache.getStats();
@@ -113,7 +101,6 @@ export const outputBatchResults = (batch: BatchResult, verbose = false, configCa
     }
 
     const cacheInfo = colorize(cacheLines.join('\n'), 'dim');
-    console.log(cacheInfo);
     writeToFile(`${stripAnsi(cacheInfo)}\n`);
   }
 
@@ -237,7 +224,6 @@ export const outputMaintenanceResults = (result: MaintenanceResult): void => {
 export const outputRotationResults = (result: RotationResult): void => {
   if (!result.hasChanges) {
     const summary = formatRotationNoChanges(result);
-    console.log(summary);
     writeToFile(`${summary}\n`);
     return;
   }

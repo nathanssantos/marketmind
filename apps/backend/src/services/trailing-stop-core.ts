@@ -1,5 +1,13 @@
 import type { FibonacciProjectionData, PositionSide } from '@marketmind/types';
+import {
+  calculateFibonacciPriceAtLevel,
+  interpolateActivationPrice,
+  resolveAutomaticTrailingActivation,
+  shouldUpdateStopLoss,
+} from '@marketmind/utils';
 import { TRAILING_STOP } from '../constants';
+
+export { calculateFibonacciPriceAtLevel, interpolateActivationPrice, shouldUpdateStopLoss };
 
 export interface TrailingStopCoreConfig {
   minTrailingDistancePercent?: number;
@@ -131,65 +139,6 @@ export const getFibonacciLevelPrice = (
   return levelData?.price ?? null;
 };
 
-export const calculateFibonacciPriceAtLevel = (
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  level: number,
-  isLong: boolean
-): number | null => {
-  if (!fibonacciProjection?.swingLow || !fibonacciProjection?.swingHigh) return null;
-
-  const swingLow = fibonacciProjection.swingLow.price;
-  const swingHigh = fibonacciProjection.swingHigh.price;
-  const range = Math.abs(swingHigh - swingLow);
-
-  if (range === 0) return null;
-
-  if (isLong) {
-    return level <= 1
-      ? swingLow + range * level
-      : swingHigh + range * (level - 1);
-  }
-  return level <= 1
-    ? swingHigh - range * level
-    : swingLow - range * (level - 1);
-};
-
-export const interpolateActivationPrice = (
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  activationLevel: number,
-  isLong: boolean
-): number | null => {
-  if (!fibonacciProjection?.levels?.length) return null;
-
-  const sorted = [...fibonacciProjection.levels].sort((a, b) => a.level - b.level);
-
-  const exactMatch = sorted.find(l => Math.abs(l.level - activationLevel) < 0.001);
-  if (exactMatch) return exactMatch.price;
-
-  let lower = sorted[0]!;
-  let upper = sorted[sorted.length - 1]!;
-
-  if (activationLevel <= lower.level) return lower.price;
-  if (activationLevel >= upper.level) return upper.price;
-
-  for (let i = 0; i < sorted.length - 1; i++) {
-    if (sorted[i]!.level <= activationLevel && sorted[i + 1]!.level >= activationLevel) {
-      lower = sorted[i]!;
-      upper = sorted[i + 1]!;
-      break;
-    }
-  }
-
-  const levelRange = upper.level - lower.level;
-  if (levelRange === 0) return lower.price;
-
-  const t = (activationLevel - lower.level) / levelRange;
-  const interpolatedPrice = lower.price + t * (upper.price - lower.price);
-
-  if (isLong) return interpolatedPrice;
-  return interpolatedPrice;
-};
-
 export const hasReachedFibonacciLevel = (
   currentPrice: number,
   fibonacciProjection: FibonacciProjectionData | null | undefined,
@@ -261,21 +210,6 @@ export const hasReachedTPProgressThreshold = (
   return false;
 };
 
-export const shouldUpdateStopLoss = (
-  newStopLoss: number,
-  currentStopLoss: number | null,
-  isLong: boolean
-): boolean => {
-  if (currentStopLoss === null) return true;
-
-  const priceDiff = Math.abs(newStopLoss - currentStopLoss);
-  const percentDiff = priceDiff / currentStopLoss;
-  const MIN_STOP_CHANGE_PERCENT = 0.001;
-  if (percentDiff < MIN_STOP_CHANGE_PERCENT) return false;
-
-  return isLong ? newStopLoss > currentStopLoss : newStopLoss < currentStopLoss;
-};
-
 const selectBestCandidate = (
   candidates: Array<{ price: number; reason: TrailingStopReason }>,
   isLong: boolean
@@ -317,25 +251,17 @@ export const computeTrailingStopCore = (
   const canUseFibonacciThresholds = useFibonacciThresholds && fibonacciProjection?.levels?.length;
 
   if (!forceActivated) {
-    if (canUseFibonacciThresholds) {
-      const reachedThreshold = hasReachedTPProgressThreshold(
-        entryPrice,
-        currentPrice,
-        takeProfit,
-        fibonacciProjection,
-        isLong,
-        activationPercentLong,
-        activationPercentShort
-      );
-      if (!reachedThreshold) return null;
-    } else if (takeProfit) {
-      const activationLevel = isLong
-        ? (activationPercentLong ?? TP_PROGRESS_THRESHOLD_LONG)
-        : (activationPercentShort ?? TP_PROGRESS_THRESHOLD_SHORT);
-      const progress = calculateTPProgress(entryPrice, currentPrice, takeProfit, isLong);
-      if (progress < activationLevel) return null;
-    } else {
-      return null;
+    const activation = resolveAutomaticTrailingActivation({
+      side,
+      entryPrice,
+      takeProfit,
+      fibonacciProjection: canUseFibonacciThresholds ? fibonacciProjection : null,
+      activationLevel: isLong ? activationPercentLong : activationPercentShort,
+    });
+    if (activation.kind === 'never') return null;
+    if (activation.kind === 'atPrice') {
+      const hasReachedActivationPrice = isLong ? currentPrice >= activation.price : currentPrice <= activation.price;
+      if (!hasReachedActivationPrice) return null;
     }
   }
 

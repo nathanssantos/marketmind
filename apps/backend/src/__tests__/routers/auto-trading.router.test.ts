@@ -6,7 +6,9 @@ import { createAuthenticatedUser, createTestWallet, createTestTradingProfile, cr
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import { autoTradingConfig, tradeExecutions, setupDetections, activeWatchers } from '../../db/schema';
 import { eq } from 'drizzle-orm';
+import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
 import { generateEntityId } from '../../utils/id';
+import { SETUP_EXECUTION_IS_PAPER_ONLY } from '../../utils/trading-validation';
 
 vi.mock('../../services/binance-kline-stream', () => ({
   binanceKlineStreamService: {
@@ -189,6 +191,26 @@ describe('Auto-Trading Router', () => {
       ).rejects.toThrow(TRPCError);
     });
 
+    it('still accepts the margin top-up settings an older app version sends', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id });
+      const caller = createAuthenticatedCaller(user, session);
+
+      await caller.autoTrading.getConfig({ walletId: wallet.id });
+
+      const result = await caller.autoTrading.updateConfig({
+        walletId: wallet.id,
+        maxConcurrentPositions: 10,
+        marginTopUpEnabled: true,
+        marginTopUpThreshold: '30',
+        marginTopUpPercent: '10',
+        marginTopUpMaxCount: 3,
+      });
+
+      expect(result.success).toBe(true);
+      expect((await caller.autoTrading.getConfig({ walletId: wallet.id })).maxConcurrentPositions).toBe(10);
+    });
+
     it('should update only specified fields', async () => {
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id });
@@ -352,6 +374,16 @@ describe('Auto-Trading Router', () => {
       await expect(
         caller.autoTrading.executeSetup({ setupId, walletId: wallet.id })
       ).rejects.toThrow('below minimum required');
+    });
+
+    it('opens nothing on a live wallet', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'key', apiSecret: 'secret' });
+      const caller = createAuthenticatedCaller(user, session);
+
+      await expect(caller.autoTrading.executeSetup({ setupId: 'setup-1', walletId: wallet.id })).rejects.toThrow(SETUP_EXECUTION_IS_PAPER_ONLY);
+
+      expect(await getTestDatabase().select().from(tradeExecutions)).toEqual([]);
     });
 
     it('should create execution for valid setup', async () => {
@@ -1176,13 +1208,21 @@ describe('Auto-Trading Router', () => {
       ).rejects.toThrow(TRPCError);
     });
 
-    it('should return funding rates object', async () => {
+    it('should return the funding rate of each symbol and the side an extreme rate blocks', async () => {
+      const marketAt = { markPrice: 100, indexPrice: 100, nextFundingTime: 0, time: 0 };
+      vi.spyOn(getBinanceFuturesDataService(), 'getAllMarkPrices').mockResolvedValueOnce([
+        { ...marketAt, symbol: 'BTCUSDT', lastFundingRate: 0.01 },
+        { ...marketAt, symbol: 'ETHUSDT', lastFundingRate: -0.2 },
+      ]);
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);
 
       const result = await caller.autoTrading.getBatchFundingRates({ symbols: ['BTCUSDT', 'ETHUSDT'] });
 
-      expect(typeof result).toBe('object');
+      expect(result).toEqual([
+        { symbol: 'BTCUSDT', rate: 0.0001, isExtreme: false, blocksLong: false, blocksShort: false },
+        { symbol: 'ETHUSDT', rate: -0.002, isExtreme: true, blocksLong: false, blocksShort: true },
+      ]);
     });
   });
 });

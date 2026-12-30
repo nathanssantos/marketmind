@@ -1,5 +1,6 @@
 import { Box, ChakraProvider, Flex, Text as ChakraText, Toaster } from '@chakra-ui/react';
 import { IconButton, ToggleIconButton, TooltipWrapper } from '../components/ui';
+import { useCustomSymbolsOnSpot } from '../hooks/useCustomSymbolsOnSpot';
 import { useIsCustomSymbol } from '../hooks/useIsCustomSymbol';
 import { useCallback, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import { SymbolTabBar } from '../components/Layout/SymbolTabBar';
 import { Toolbar } from '../components/Layout/Toolbar';
 import { PreferencesHydrator } from '../components/PreferencesHydrator';
 import { ChartProvider } from '../context/ChartContext';
+import { TradingSyncProviders } from '../context/TradingSyncProviders';
 import { useLayoutSync } from '../hooks/useLayoutSync';
 import { useCurrencyAutoRefresh } from '../store/currencyStore';
 import { system } from '@marketmind/tokens';
@@ -24,6 +26,7 @@ function ChartWindowContent(): ReactElement {
   const [showQuickTrade, setShowQuickTrade] = useState(false);
 
   useCurrencyAutoRefresh();
+  useCustomSymbolsOnSpot();
 
   const {
     effectiveSymbol,
@@ -145,7 +148,9 @@ export function ChartWindow(): ReactElement {
       <PreferencesHydrator>
         <ChartProvider>
           <PinnedControlsProvider>
-            <ChartWindowContent />
+            <TradingSyncProviders showsNotices={false}>
+              <ChartWindowContent />
+            </TradingSyncProviders>
           </PinnedControlsProvider>
         </ChartProvider>
       </PreferencesHydrator>

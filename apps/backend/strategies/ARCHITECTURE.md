@@ -117,10 +117,6 @@ Supported indicators (35+):
 | `supertrend` | `ta.supertrend()` | `{ value, direction }` |
 | `dmi` | `ta.dmi()` | `{ plus, minus, adx }` |
 
-### 4. PineIndicatorCache (`services/pine/PineIndicatorCache.ts`)
-
-Caching layer for batch backtesting performance. Precomputes indicators once per kline dataset, shared across multiple strategy evaluations via `FilterManager`.
-
 ---
 
 ## PineScript File Format
@@ -192,6 +188,7 @@ plot(0, 'exitSignal', display=display.none)
 | `@tags` | No | Comma-separated tags |
 | `@strategyType` | No | TREND_FOLLOWING, MEAN_REVERSION, BREAKOUT, etc. |
 | `@momentumType` | No | BREAKOUT, REVERSAL, CONTINUATION |
+| `@timeframes` | No | Comma-separated timeframes where the strategy was tested, e.g. `1d`. Shown as a hint beside its name. It runs on any timeframe |
 | `@param` | No | Parameter name + description |
 
 ---
@@ -203,10 +200,10 @@ apps/backend/
 ├── strategies/
 │   ├── README.md              # Usage documentation
 │   ├── ARCHITECTURE.md        # This file
-│   └── builtin/               # 106 PineScript v5 strategies
+│   └── builtin/               # 19 PineScript v5 strategies, live only on 1d
 │       ├── ema-crossover.pine
-│       ├── macd-divergence.pine
-│       ├── rsi-oversold-bounce.pine
+│       ├── hull-ma-trend.pine
+│       ├── breakout-retest.pine
 │       └── ...
 │
 ├── src/services/
@@ -220,8 +217,7 @@ apps/backend/
 │   │       └── ExitCalculator.ts
 │   │
 │   └── pine/
-│       ├── PineIndicatorService.ts   # Single-source indicator computation
-│       └── PineIndicatorCache.ts     # Shared cache for batch backtesting
+│       └── PineIndicatorService.ts   # Single-source indicator computation
 ```
 
 ---
@@ -261,11 +257,6 @@ apps/backend/
 - **No changes needed** — receives `TradingSetup[]` as always
 - Does not know if setup came from PineScript or any other source
 
-### PineIndicatorCache + FilterManager
-- `PineIndicatorCache` precomputes indicators once per kline dataset
-- `FilterManager` uses cached indicators for filter evaluation during batch backtesting
-- Avoids redundant computation when testing multiple parameter combinations
-
 ### SetupType
 - Accepts `string` to support dynamic strategy IDs
 - `type SetupType = BuiltinSetupType | string`
@@ -285,8 +276,7 @@ apps/backend/
 ### Adding a new indicator to PineIndicatorService
 
 1. Add the compute method in `PineIndicatorService`
-2. Register in `PineIndicatorCache.precompute()` (single or multi type)
-3. Available for use in all `.pine` strategies via `ta.*` functions
+2. Available for use in all `.pine` strategies via `ta.*` functions
 
 ---
 

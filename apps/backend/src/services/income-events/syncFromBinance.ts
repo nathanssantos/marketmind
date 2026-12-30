@@ -12,7 +12,7 @@ import {
 import { logger } from '../logger';
 import { serializeError } from '../../utils/errors';
 import { INCOME_TYPES, type IncomeType } from '../../constants/income-types';
-import { insertIncomeEventsBatch, type InsertIncomeEventInput } from './insertIncomeEvent';
+import { insertIncomeEventsReturningKeys, type InsertIncomeEventInput } from './insertIncomeEvent';
 import { linkIncomeToExecution } from './matcher';
 
 const SYNTHETIC_WINDOW_MS = 60_000;
@@ -135,7 +135,7 @@ const takeOverSyntheticTransferRow = async (
 const updateTransferTotals = async (
   wallet: Wallet,
   records: IncomeHistoryRecord[],
-  skipTranIds: ReadonlySet<number>,
+  uncountedTransferTranIds: ReadonlySet<number>,
 ): Promise<{ deposits: number; withdrawals: number }> => {
   const walletCreatedAt = wallet.createdAt.getTime();
   let deposits = 0;
@@ -144,7 +144,7 @@ const updateTransferTotals = async (
   for (const record of records) {
     if (record.incomeType !== 'TRANSFER') continue;
     if (record.time < walletCreatedAt) continue;
-    if (skipTranIds.has(record.tranId)) continue;
+    if (!uncountedTransferTranIds.has(record.tranId)) continue;
 
     const amount = parseFloat(record.income);
     if (amount > 0) deposits += amount;
@@ -212,7 +212,7 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
 
     // Paginate in 7-day windows because Binance enforces a max time
     // range per call. Within each window, paginate again on `time` if
-    // a single 7-day slice somehow has >1000 events (a heavy scalping
+    // a single 7-day slice somehow has >1000 events (a heavy
     // session can hit this). The outer loop runs at least once even
     // when startTime >= now (e.g. wallet was created in the same ms
     // we're syncing — happens in tests, and harmless in prod since
@@ -259,9 +259,15 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
     }
 
     const insertRows = toInsertRows(wallet, records);
-    result.inserted = await insertIncomeEventsBatch(insertRows);
+    const insertedKeys = await insertIncomeEventsReturningKeys(insertRows);
+    result.inserted = insertedKeys.length;
 
-    const { deposits, withdrawals } = await updateTransferTotals(wallet, records, skipTranIds);
+    const uncountedTransferTranIds = new Set(
+      insertedKeys
+        .filter((key) => key.incomeType === 'TRANSFER' && !skipTranIds.has(key.binanceTranId))
+        .map((key) => key.binanceTranId),
+    );
+    const { deposits, withdrawals } = await updateTransferTotals(wallet, records, uncountedTransferTranIds);
     result.totalDeposits = deposits;
     result.totalWithdrawals = withdrawals;
 
@@ -352,7 +358,7 @@ export const startIncomeSync = (options: StartIncomeSyncOptions = {}): void => {
     void syncAllWalletsIncome();
   }
 
-  logger.info('[IncomeSync] Started');
+  logger.trace('[IncomeSync] Started');
 };
 
 export const stopIncomeSync = (): void => {

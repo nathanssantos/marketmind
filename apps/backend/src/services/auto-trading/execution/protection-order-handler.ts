@@ -1,4 +1,5 @@
 import type { TradingSetup } from '@marketmind/types';
+import { calculatePnl } from '@marketmind/utils';
 import {
   EXIT_REASON,
   PROTECTION_ORDER_RETRY,
@@ -10,7 +11,9 @@ import { tradeExecutions, type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { withRetrySafe } from '../../../utils/retry';
 import { autoTradingService } from '../../auto-trading';
+import { logger } from '../../logger';
 import { ocoOrderService } from '../../oco-orders';
+import { cancelProtectionOrder } from '../../protection-orders';
 import { getWebSocketService } from '../../websocket';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
@@ -22,6 +25,7 @@ export interface ProtectionOrderResult {
   takeProfitAlgoId: string | null;
   stopLossIsAlgo: boolean;
   takeProfitIsAlgo: boolean;
+  stopLossRefusal: string | null;
   orderListId: string | null;
 }
 
@@ -29,6 +33,23 @@ export interface SingleStopLossResult {
   stopLossOrderId: string | null;
   stopLossAlgoId: string | null;
   stopLossIsAlgo: boolean;
+  stopLossRefusal: string | null;
+}
+
+const refusalReason = (error: Error): string => serializeError(error.cause ?? error);
+
+export interface FailedProtection {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  effectiveTakeProfit: number | undefined;
+  wallet: Wallet;
+  actualEntryPrice: number;
+  actualQuantity: number;
+  executionId: string;
+  setupId: string;
+  entryOrderId: string;
+  stopLossRefusal: string | null;
+  placedTarget?: { algoId: string | null; orderId: string | null };
 }
 
 export class ProtectionOrderHandler {
@@ -44,6 +65,7 @@ export class ProtectionOrderHandler {
     let stopLossAlgoId: string | null = null;
     let takeProfitAlgoId: string | null = null;
     let stopLossIsAlgo = false;
+    let stopLossRefusal: string | null = null;
     let takeProfitIsAlgo = false;
     let orderListId: string | null = null;
 
@@ -100,6 +122,7 @@ export class ProtectionOrderHandler {
         log('✗ FUTURES: Failed to place stop loss order after retries', {
           error: serializeError(slRetryResult.lastError),
         });
+        stopLossRefusal = refusalReason(slRetryResult.lastError);
       }
 
       if (tpRetryResult.success) {
@@ -126,7 +149,10 @@ export class ProtectionOrderHandler {
       const hasTP = takeProfitOrderId !== null || takeProfitAlgoId !== null;
 
       if (!hasSL || !hasTP) {
-        this.emitIncompleteProtectionAlert(watcher, setup, hasSL, hasTP, stopLossAlgoId, takeProfitAlgoId);
+        log('! CRITICAL: Incomplete protection orders', { symbol: watcher.symbol, hasSL, hasTP, stopLossAlgoId, takeProfitAlgoId });
+      }
+      if (hasSL && !tpRetryResult.success) {
+        this.emitTargetNotPlacedAlert(watcher, setup.direction, refusalReason(tpRetryResult.lastError));
       }
     } else {
       try {
@@ -169,6 +195,7 @@ export class ProtectionOrderHandler {
           takeProfitAlgoId = fallbackResult.takeProfitAlgoId;
           stopLossIsAlgo = fallbackResult.stopLossIsAlgo;
           takeProfitIsAlgo = fallbackResult.takeProfitIsAlgo;
+          stopLossRefusal = fallbackResult.stopLossRefusal;
         }
       } catch (ocoError) {
         log('! Failed to place OCO exit orders, falling back to separate orders', {
@@ -189,6 +216,7 @@ export class ProtectionOrderHandler {
         takeProfitAlgoId = fallbackResult.takeProfitAlgoId;
         stopLossIsAlgo = fallbackResult.stopLossIsAlgo;
         takeProfitIsAlgo = fallbackResult.takeProfitIsAlgo;
+        stopLossRefusal = fallbackResult.stopLossRefusal;
       }
     }
 
@@ -199,6 +227,7 @@ export class ProtectionOrderHandler {
       takeProfitAlgoId,
       stopLossIsAlgo,
       takeProfitIsAlgo,
+      stopLossRefusal,
       orderListId,
     };
   }
@@ -215,6 +244,7 @@ export class ProtectionOrderHandler {
     let stopLossAlgoId: string | null = null;
     let takeProfitAlgoId: string | null = null;
     let stopLossIsAlgo = false;
+    let stopLossRefusal: string | null = null;
     let takeProfitIsAlgo = false;
 
     const [slFallbackResult, tpFallbackResult] = await Promise.all([
@@ -255,6 +285,7 @@ export class ProtectionOrderHandler {
       log('! Failed to place stop loss order (fallback) after retries', {
         error: serializeError(slFallbackResult.lastError),
       });
+      stopLossRefusal = refusalReason(slFallbackResult.lastError);
     }
 
     if (tpFallbackResult.success) {
@@ -279,6 +310,7 @@ export class ProtectionOrderHandler {
       takeProfitAlgoId,
       stopLossIsAlgo,
       takeProfitIsAlgo,
+      stopLossRefusal,
     };
   }
 
@@ -291,6 +323,7 @@ export class ProtectionOrderHandler {
     let stopLossOrderId: string | null = null;
     let stopLossAlgoId: string | null = null;
     let stopLossIsAlgo = false;
+    let stopLossRefusal: string | null = null;
 
     const slOnlyResult = await withRetrySafe(
       () => autoTradingService.createStopLossOrder(
@@ -317,22 +350,25 @@ export class ProtectionOrderHandler {
       log('! Failed to place stop loss order after retries', {
         error: serializeError(slOnlyResult.lastError),
       });
+      stopLossRefusal = refusalReason(slOnlyResult.lastError);
     }
 
-    return { stopLossOrderId, stopLossAlgoId, stopLossIsAlgo };
+    return { stopLossOrderId, stopLossAlgoId, stopLossIsAlgo, stopLossRefusal };
   }
 
-  async handleFailedProtection(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    effectiveTakeProfit: number | undefined,
-    wallet: Wallet,
-    actualEntryPrice: number,
-    actualQuantity: number,
-    executionId: string,
-    setupId: string,
-    entryOrderId: string
-  ): Promise<{ shouldReturn: boolean }> {
+  async handleFailedProtection({
+    watcher,
+    setup,
+    effectiveTakeProfit,
+    wallet,
+    actualEntryPrice,
+    actualQuantity,
+    executionId,
+    setupId,
+    entryOrderId,
+    stopLossRefusal,
+    placedTarget,
+  }: FailedProtection): Promise<{ shouldReturn: boolean }> {
     log('! CRITICAL: SL creation failed - attempting to close entry position', {
       executionId,
       symbol: watcher.symbol,
@@ -341,6 +377,8 @@ export class ProtectionOrderHandler {
       quantity: actualQuantity,
       marketType: watcher.marketType,
     });
+
+    const refusal = { symbol: watcher.symbol, side: setup.direction, reason: stopLossRefusal ?? serializeError(null) };
 
     try {
       const closeSide = setup.direction === 'LONG' ? 'SELL' : 'BUY';
@@ -358,6 +396,7 @@ export class ProtectionOrderHandler {
           avgPrice: closeResult.avgPrice,
           entryPrice: actualEntryPrice,
         });
+        await this.cancelTargetOfClosedEntry({ wallet, watcher, placedTarget });
 
         const wsServiceCompensation = getWebSocketService();
         wsServiceCompensation?.emitRiskAlert(watcher.walletId, {
@@ -365,6 +404,9 @@ export class ProtectionOrderHandler {
           level: RISK_ALERT_LEVELS.WARNING,
           symbol: watcher.symbol,
           message: `Position ${watcher.symbol} was closed due to failed SL creation. Entry: ${actualEntryPrice}, Exit: ${closeResult.avgPrice}`,
+          translation: closeResult.avgPrice > 0
+            ? { key: 'entryClosedWithoutStop', params: { ...refusal, exitPrice: String(closeResult.avgPrice) } }
+            : { key: 'entryClosedWithoutStopNoPrice', params: refusal },
           data: {
             reason: 'sl_creation_failed_compensation',
             side: setup.direction,
@@ -374,27 +416,40 @@ export class ProtectionOrderHandler {
           timestamp: Date.now(),
         });
 
-        await db.insert(tradeExecutions).values({
-          id: executionId,
-          userId: watcher.userId,
-          walletId: watcher.walletId,
-          setupId,
-          setupType: setup.type,
-          symbol: watcher.symbol,
-          side: setup.direction,
-          entryPrice: actualEntryPrice.toString(),
-          quantity: actualQuantity.toFixed(8),
-          stopLoss: setup.stopLoss?.toString(),
-          takeProfit: effectiveTakeProfit?.toString(),
-          openedAt: new Date(),
-          closedAt: new Date(),
-          status: 'cancelled',
-          exitReason: EXIT_REASON.SL_CREATION_FAILED,
-          exitPrice: closeResult.avgPrice.toString(),
-          marketType: watcher.marketType,
-          entryInterval: watcher.interval,
-          entryOrderId,
-        });
+        const result = closeResult.avgPrice > 0
+          ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice: closeResult.avgPrice, quantity: actualQuantity, side: setup.direction, marketType: watcher.marketType ?? 'FUTURES' })
+          : null;
+
+        try {
+          await db.insert(tradeExecutions).values({
+            id: executionId,
+            userId: watcher.userId,
+            walletId: watcher.walletId,
+            setupId,
+            setupType: setup.type,
+            symbol: watcher.symbol,
+            side: setup.direction,
+            entryPrice: actualEntryPrice.toString(),
+            quantity: actualQuantity.toFixed(8),
+            stopLoss: setup.stopLoss?.toString(),
+            takeProfit: effectiveTakeProfit?.toString(),
+            openedAt: new Date(),
+            closedAt: new Date(),
+            status: 'cancelled',
+            exitReason: EXIT_REASON.SL_CREATION_FAILED,
+            exitPrice: closeResult.avgPrice.toString(),
+            pnl: result?.netPnl.toFixed(8),
+            fees: result?.totalFees.toFixed(8),
+            marketType: watcher.marketType,
+            entryInterval: watcher.interval,
+            entryOrderId,
+          });
+        } catch (writeError) {
+          logger.error(
+            { walletId: watcher.walletId, symbol: watcher.symbol, executionId, entryOrderId, error: serializeError(writeError) },
+            '[ProtectionOrderHandler] Entry closed on the exchange was not stored',
+          );
+        }
 
         return { shouldReturn: true };
       }
@@ -410,6 +465,8 @@ export class ProtectionOrderHandler {
       level: RISK_ALERT_LEVELS.CRITICAL,
       symbol: watcher.symbol,
       message: `CRITICAL: Position ${watcher.symbol} ${setup.direction} is UNPROTECTED. SL creation failed and compensation failed. MANUAL INTERVENTION REQUIRED!`,
+      positionId: executionId,
+      translation: { key: 'positionUnprotected', params: refusal },
       data: {
         reason: 'sl_creation_failed_compensation_failed',
         side: setup.direction,
@@ -424,40 +481,28 @@ export class ProtectionOrderHandler {
     return { shouldReturn: false };
   }
 
-  private emitIncompleteProtectionAlert(
-    watcher: ActiveWatcher,
-    setup: TradingSetup,
-    hasSL: boolean,
-    hasTP: boolean,
-    stopLossAlgoId: string | null,
-    takeProfitAlgoId: string | null
-  ): void {
-    log('! CRITICAL: Incomplete protection orders - emitting alert', {
-      symbol: watcher.symbol,
-      hasSL,
-      hasTP,
-      stopLossAlgoId,
-      takeProfitAlgoId,
-    });
+  private async cancelTargetOfClosedEntry({ wallet, watcher, placedTarget }: Pick<FailedProtection, 'wallet' | 'watcher' | 'placedTarget'>): Promise<void> {
+    if (!placedTarget?.algoId && !placedTarget?.orderId) return;
+    const target = { wallet, symbol: watcher.symbol, marketType: watcher.marketType, ...placedTarget };
+    const { success } = await withRetrySafe(
+      async () => {
+        if (!(await cancelProtectionOrder(target))) throw new Error('The take profit was not cancelled');
+      },
+      { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
+    );
+    if (!success) logger.error({ symbol: watcher.symbol, ...placedTarget }, '[ProtectionOrderHandler] Take profit of an entry already closed is still on the exchange');
+  }
 
-    const wsServiceProtection = getWebSocketService();
-    if (wsServiceProtection) {
-      wsServiceProtection.emitRiskAlert(watcher.walletId, {
-        type: 'ORDER_REJECTED',
-        level: 'critical',
-        symbol: watcher.symbol,
-        message: `CRITICAL: Position ${watcher.symbol} ${setup.direction} has incomplete protection. SL: ${hasSL ? 'OK' : 'MISSING'}, TP: ${hasTP ? 'OK' : 'MISSING'}. Please add missing orders manually!`,
-        data: {
-          reason: 'incomplete_protection_orders',
-          side: setup.direction,
-          hasSL,
-          hasTP,
-          stopLossAlgoId,
-          takeProfitAlgoId,
-        },
-        timestamp: Date.now(),
-      });
-    }
+  private emitTargetNotPlacedAlert({ walletId, symbol }: ActiveWatcher, side: TradingSetup['direction'], reason: string): void {
+    getWebSocketService()?.emitRiskAlert(walletId, {
+      type: RISK_ALERT_TYPES.ORDER_REJECTED,
+      level: RISK_ALERT_LEVELS.CRITICAL,
+      symbol,
+      message: `${symbol} ${side}: the stop loss is set, but the take profit was refused. Reason: ${reason}`,
+      translation: { key: 'targetNotPlaced', params: { symbol, side, reason } },
+      data: { side, reason },
+      timestamp: Date.now(),
+    });
   }
 }
 

@@ -70,12 +70,12 @@ const STRATEGY_FIXTURE = [
     recommendedTimeframes: { primary: '1h', secondary: ['4h'] },
   },
   {
-    id: 'liquidity-sweep',
-    name: 'Liquidity Sweep',
+    id: 'hull-ma-trend',
+    name: 'Hull MA Trend',
     version: '1.0',
-    description: 'Stop-hunt reversal',
+    description: 'Hull moving average trend following',
     author: 'mm',
-    tags: ['reversal'],
+    tags: ['trend-following'],
     status: 'active',
     enabled: true,
     recommendedTimeframes: { primary: '1h' },
@@ -148,7 +148,7 @@ test.describe('Backtest modal — full flow coverage', () => {
 
     await dialog.getByRole('tab', { name: 'Strategies' }).click();
     await expect(dialog.getByText('Breakout Retest', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('Liquidity Sweep', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Hull MA Trend', { exact: true })).toBeVisible();
 
     await dialog.getByRole('tab', { name: 'Filters' }).click();
     // Group headers are buttons with title + summary
@@ -176,8 +176,10 @@ test.describe('Backtest modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
     await dialog.getByRole('tab', { name: 'Filters' }).click();
-    // Open Volatility group (has choppiness)
     await dialog.getByRole('button', { name: /^Volatility\b/ }).click();
+    await expect(dialog.getByText('High threshold', { exact: true })).toBeHidden();
+    const choppinessRow = dialog.locator('div').filter({ hasText: /^Choppiness$/ }).filter({ has: page.locator('label') }).last();
+    await choppinessRow.locator('label').click();
     await expect(dialog.getByText('High threshold', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Low threshold', { exact: true })).toBeVisible();
   });
@@ -398,14 +400,14 @@ test.describe('Backtest modal — full flow coverage', () => {
     // "Futures".
     const marketTrigger = dialog.locator('button').filter({ hasText: 'Futures' }).first();
     await marketTrigger.click();
-    await dialog.locator('text=Spot').first().click();
+    await page.getByRole('option', { name: 'Spot' }).click();
 
     await expect(dialog.getByText('Leverage', { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeEnabled();
 
     // Switch back to FUTURES — leverage reappears
     await dialog.locator('button').filter({ hasText: 'Spot' }).first().click();
-    await dialog.locator('text=Futures').first().click();
+    await page.getByRole('option', { name: 'Futures' }).click();
     await expect(dialog.getByText('Leverage', { exact: true })).toBeVisible();
   });
 

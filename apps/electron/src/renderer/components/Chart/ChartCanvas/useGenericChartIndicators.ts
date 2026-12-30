@@ -1,7 +1,6 @@
 import type { Kline, MarketType } from '@marketmind/types';
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
-import { computeMulti, computeSingle } from '@renderer/workers/pineWorkerService';
 import { getNativeEvaluator, type NativeEvaluatorContext } from '@renderer/lib/indicators/nativeEvaluators';
 import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
 import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indicatorStore';
@@ -33,34 +32,9 @@ export interface BatchKey {
   instanceIds: string[];
 }
 
-export const SINGLE_PINE_SCRIPTS = new Set([
-  'sma', 'ema', 'rsi', 'atr', 'hma', 'wma', 'cci', 'mfi',
-  'roc', 'cmo', 'vwap', 'obv', 'wpr', 'tsi', 'sar',
-]);
-
-export const MULTI_PINE_SCRIPTS = new Set(['bb', 'macd', 'stoch', 'kc', 'supertrend', 'dmi']);
-
 export const COSMETIC_PARAM_KEYS = new Set(['color', 'lineWidth']);
 
-// Indicator recompute cadence between candle closes. Lowered from 500ms
-// to 150ms so EMA / Stoch / etc. visibly track candle movement during a
-// live tick stream — the previous setting made indicators noticeably lag
-// the candle. The pendingRef + cancellation-token guard in runCompute()
-// already coalesces in-flight work, so faster polling doesn't multiply
-// worker load — at most one compute is mid-flight at any moment, with
-// the most-recent token winning. Pan-aware skip below (`isRecentlyPanning`)
-// keeps indicators frozen during the gesture so the budget stays under
-// control.
 const TICK_POLL_MS = 150;
-const PINE_CONCURRENCY_CAP = 6;
-const PINE_CONCURRENCY_MIN = 2;
-const PINE_CONCURRENCY_FALLBACK = 4;
-
-const getPineConcurrency = (): number => {
-  const hw = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined;
-  const hint = (hw && hw > 1 ? hw : PINE_CONCURRENCY_FALLBACK) - 1;
-  return Math.max(PINE_CONCURRENCY_MIN, Math.min(PINE_CONCURRENCY_CAP, hint));
-};
 
 export const stableSerialize = (params: Record<string, IndicatorParamValue>): string => {
   const keys = Object.keys(params).filter((k) => !COSMETIC_PARAM_KEYS.has(k)).sort();
@@ -97,39 +71,13 @@ export const buildBatches = (instances: IndicatorInstance[]): BatchKey[] => {
   return Array.from(map.values());
 };
 
-const runPineBatch = async (
-  klines: Kline[],
-  scriptId: string,
-  params: Record<string, IndicatorParamValue>,
-): Promise<IndicatorOutputs> => {
-  const numericParams: Record<string, number> = {};
-  for (const [k, v] of Object.entries(params)) {
-    if (typeof v === 'number') numericParams[k] = v;
-    else if (typeof v === 'string' && v !== '' && Number.isFinite(Number(v))) numericParams[k] = Number(v);
+const runBatch = (klines: Kline[], { scriptId, params }: BatchKey, ctx: NativeEvaluatorContext): IndicatorOutputs => {
+  try {
+    return getNativeEvaluator(scriptId)?.(klines, params, ctx) ?? {};
+  } catch (err) {
+    console.error(`[useGenericChartIndicators] batch failed: ${scriptId}`, err);
+    return {};
   }
-
-  if (SINGLE_PINE_SCRIPTS.has(scriptId)) {
-    const series = await computeSingle(scriptId as Parameters<typeof computeSingle>[0], klines, numericParams);
-    return { value: series };
-  }
-
-  if (MULTI_PINE_SCRIPTS.has(scriptId)) {
-    const result = await computeMulti(scriptId as Parameters<typeof computeMulti>[0], klines, numericParams);
-    return result;
-  }
-
-  return {};
-};
-
-const runNativeBatch = (
-  klines: Kline[],
-  scriptId: string,
-  params: Record<string, IndicatorParamValue>,
-  ctx: NativeEvaluatorContext,
-): IndicatorOutputs => {
-  const evaluator = getNativeEvaluator(scriptId);
-  if (!evaluator) return {};
-  return evaluator(klines, params, ctx);
 };
 
 const syncLiveData = (
@@ -190,92 +138,29 @@ export const useGenericChartIndicators = (
   liveTargetRef.current = liveDataTarget ?? null;
 
   const outputsRef = useRef<Map<string, IndicatorOutputs>>(new Map());
-  const cancellationRef = useRef<{ cancelled: boolean } | null>(null);
   const pendingRef = useRef(false);
 
   const runCompute = useCallback(() => {
     if (pendingRef.current) return;
     pendingRef.current = true;
 
-    const compute = async (): Promise<void> => {
+    queueMicrotask(() => {
       pendingRef.current = false;
-      if (cancellationRef.current) cancellationRef.current.cancelled = true;
-      const token = { cancelled: false };
-      cancellationRef.current = token;
-
-      const currentBatches = batchesRef.current;
+      const batches = batchesRef.current;
       const currentKlines = klinesRef.current;
-      const currentCtx = ctxRef.current;
-      const currentInstances = instancesRef.current;
-      const currentTarget = liveTargetRef.current;
-      const currentManagerRef = managerRefStable.current;
+      const outputs = outputsRef.current;
 
-      const out = outputsRef.current;
-
-      if (currentKlines.length === 0 || currentBatches.length === 0) {
-        if (out.size > 0) out.clear();
-        currentManagerRef?.current?.markDirty('overlays');
-        if (currentTarget) syncLiveData(currentTarget, currentInstances, out, currentKlines);
-        return;
-      }
-
-      const expectedIds = new Set<string>();
-
-      for (const batch of currentBatches) {
-        if (batch.service !== 'native') continue;
-        if (token.cancelled) return;
-        try {
-          const result = runNativeBatch(currentKlines, batch.scriptId, batch.params, currentCtx);
-          for (const id of batch.instanceIds) {
-            out.set(id, result);
-            expectedIds.add(id);
-          }
-        } catch (err) {
-          console.error(`[useGenericChartIndicators] batch failed: native/${batch.scriptId}`, err);
-          for (const id of batch.instanceIds) {
-            out.set(id, {});
-            expectedIds.add(id);
-          }
+      outputs.clear();
+      if (currentKlines.length > 0) {
+        for (const batch of batches) {
+          const result = runBatch(currentKlines, batch, ctxRef.current);
+          for (const id of batch.instanceIds) outputs.set(id, result);
         }
       }
 
-      const pineBatches = currentBatches.filter((b) => b.service === 'pine');
-      const concurrency = getPineConcurrency();
-      for (let i = 0; i < pineBatches.length; i += concurrency) {
-        if (token.cancelled) return;
-        const chunk = pineBatches.slice(i, i + concurrency);
-        const settled = await Promise.allSettled(
-          chunk.map((batch) => runPineBatch(currentKlines, batch.scriptId, batch.params)),
-        );
-        if (token.cancelled) return;
-        for (let j = 0; j < chunk.length; j++) {
-          const batch = chunk[j]!;
-          const outcome = settled[j]!;
-          if (outcome.status === 'fulfilled') {
-            for (const id of batch.instanceIds) {
-              out.set(id, outcome.value);
-              expectedIds.add(id);
-            }
-          } else {
-            console.error(`[useGenericChartIndicators] batch failed: pine/${batch.scriptId}`, outcome.reason);
-            for (const id of batch.instanceIds) {
-              out.set(id, {});
-              expectedIds.add(id);
-            }
-          }
-        }
-      }
-      if (token.cancelled) return;
-
-      for (const id of Array.from(out.keys())) {
-        if (!expectedIds.has(id)) out.delete(id);
-      }
-
-      currentManagerRef?.current?.markDirty('overlays');
-      if (currentTarget) syncLiveData(currentTarget, currentInstances, out, currentKlines);
-    };
-
-    queueMicrotask(() => void compute());
+      managerRefStable.current?.current?.markDirty('klines');
+      if (liveTargetRef.current) syncLiveData(liveTargetRef.current, instancesRef.current, outputs, currentKlines);
+    });
   }, []);
 
   const klinesSignature = useMemo(() => {
@@ -311,17 +196,6 @@ export const useGenericChartIndicators = (
     runCompute();
   }, [klinesSignature, ctxSignature, runCompute]);
 
-  // Subscribe to live tick events so `klinesRef.current` reflects the
-  // in-flight bar's close/high/low/volume between candle closes. The
-  // ChartCanvas memoizes on `arePropsStructurallyEqual` (only re-renders
-  // on candle rotation when `klineSource` is provided) to keep the chart
-  // ~free of intra-candle React work — but that also blocks the
-  // indicator hook from seeing the live bar through the `klines` prop.
-  // The subscription updates the ref imperatively (no React re-render)
-  // and the `TICK_POLL_MS` polling below picks up the o/h/l/c change to
-  // trigger `runCompute()` at most once per 500ms. `pendingRef` then
-  // ensures only one compute is in-flight, so a hot tick stream still
-  // produces ≤2 worker invocations/sec.
   useEffect(() => {
     if (!klineSource) return;
     return klineSource.subscribe(() => {

@@ -1,21 +1,143 @@
 import type { MarketType } from '@marketmind/types';
 import { calculatePnl } from '@marketmind/utils';
-import { and, desc, eq, ilike } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders, tradeExecutions } from '../../db/schema';
-import { env } from '../../env';
+import { db } from '../../db';
+import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
+import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { isPaperWallet } from '../../services/binance-client';
+import { isReduceOnlyRejected } from '../../services/binance-errors';
+import { createBinanceFuturesClient } from '../../services/binance-futures-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { emitPositionClose } from '../../services/income-events';
 import { logger } from '../../services/logger';
+import { closeTradesOfGonePosition, type TradesClosedFromExchangeExit } from '../../services/position-already-closed';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
+import { entryAlreadyTriggered } from '../../services/trading/cancel-live-conditional-entry';
+import { settleCancelledLiveEntry } from '../../services/trading/cancelled-live-entry';
+import { closeInFull, type CloseTotals, type FuturesCloseResult } from '../../services/trading/close-in-full';
+import { confirmOrderOfMovedEntry } from '../../services/trading/confirm-entry-in-doubt';
+import { recordExitOrder, type FilledExitOrder } from '../../services/trading/exit-order-record';
+import { bookEntriesAtClosedQuantity, holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
+import { storedProtectionOrdersOf } from '../../services/user-stream/cancel-exchange-orders';
+import { cancelOrdersAfterClose } from '../../services/user-stream/orders-after-close';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
+import { formatQuantityForBinance } from '../../utils/formatters';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
 import { closeExecutionAndBroadcast, emitPositionClosedEvents } from '../../services/wallet-broadcast';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
+import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { cancelFuturesExecutionOrders, cancelSpotExecutionOrders } from './cancel-execution-helpers';
+import { assertNotLiveSpot } from '../../utils/trading-validation';
+
+const closeGoneTrades = (wallet: Wallet, execution: TradeExecution) =>
+  closeTradesOfGonePosition({
+    wallet,
+    client: createBinanceFuturesClient(wallet),
+    symbol: execution.symbol,
+    side: execution.side,
+  });
+
+const cancelProtectionOfClosedTrades = async (wallet: Wallet, trades: TradeExecution[]): Promise<void> => {
+  const [firstTrade] = trades;
+  if (!firstTrade) return;
+  const { walletId, symbol } = firstTrade;
+  try {
+    await cancelOrdersAfterClose({
+      apiClient: createBinanceFuturesClient(wallet),
+      walletId,
+      symbol,
+      orders: trades.flatMap(storedProtectionOrdersOf),
+      closedEntryIds: trades.map(({ id }) => id),
+      isCloseConfirmed: true,
+      quickAttempts: 1,
+    });
+  } catch (error) {
+    logger.error({ walletId, symbol, error: serializeError(error) }, 'Protection orders of the closed trades not cancelled');
+  }
+};
+
+const closeTradesIfPositionIsGone = async (wallet: Wallet, execution: TradeExecution) => {
+  const position = await getFuturesClient(wallet).getPosition(execution.symbol);
+  return holdsSide(position, execution.side) ? null : closeGoneTrades(wallet, execution);
+};
+
+const CONDITIONAL_ENTRY_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
+
+const settlesAsLiveLimitEntry = async (wallet: Wallet, execution: TradeExecution): Promise<boolean> => {
+  const { status, marketType, symbol, entryOrderId, entryOrderType } = execution;
+  const isLiveLimitEntry = !isPaperWallet(wallet) && status === 'pending' && marketType === 'FUTURES'
+    && !CONDITIONAL_ENTRY_TYPES.has(entryOrderType ?? '');
+  if (!entryOrderId || !isLiveLimitEntry) return false;
+  await settleCancelledLiveEntry({ wallet, symbol, orderId: entryOrderId });
+  return true;
+};
+
+const readTradeExecution = async ({ id, userId }: Pick<TradeExecution, 'id' | 'userId'>): Promise<TradeExecution> => {
+  const [execution] = await db
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.userId, userId)))
+    .limit(1);
+  if (!execution) throw notFound('Trade execution');
+  return execution;
+};
+
+const warnWhenTheEntryHasNoOrder = ({ id, symbol, entryOrderId }: TradeExecution): void => {
+  if (!entryOrderId) logger.warn({ executionId: id, symbol }, 'Pending entry of a live wallet had no order id when it was cancelled');
+};
+
+const cancelRowStillHoldingItsOrder = async (
+  { id, symbol, status, entryOrderId }: TradeExecution,
+  changes: Partial<Pick<TradeExecution, 'closedAt'>> = {},
+): Promise<void> => {
+  const cancelled = await db
+    .update(tradeExecutions)
+    .set({
+      ...changes,
+      status: 'cancelled',
+      updatedAt: new Date(),
+      stopLossAlgoId: null,
+      stopLossOrderId: null,
+      takeProfitAlgoId: null,
+      takeProfitOrderId: null,
+      entryOrderId: null,
+    })
+    .where(
+      and(
+        eq(tradeExecutions.id, id),
+        status ? eq(tradeExecutions.status, status) : isNull(tradeExecutions.status),
+        entryOrderId ? eq(tradeExecutions.entryOrderId, entryOrderId) : isNull(tradeExecutions.entryOrderId),
+      ),
+    )
+    .returning({ id: tradeExecutions.id });
+  if (cancelled.length === 0) logger.warn({ executionId: id, symbol, status, entryOrderId }, 'Execution changed while its entry was cancelled - left as it is');
+};
+
+const summarizeExits = (trades: TradesClosedFromExchangeExit['trades']) => {
+  const pnl = trades.reduce((sum, { exit }) => sum + exit.pnl, 0);
+  const fees = trades.reduce((sum, { exit }) => sum + exit.totalFees, 0);
+  const margin = trades.reduce(
+    (sum, { execution }) => sum + (parseFloat(execution.entryPrice) * parseFloat(execution.quantity)) / (execution.leverage ?? 1), 0,
+  );
+  return {
+    pnl: pnl.toString(),
+    grossPnl: (pnl + fees).toString(),
+    fees: fees.toString(),
+    pnlPercent: (margin > 0 ? (pnl / margin) * 100 : 0).toFixed(2),
+    exitPrice: (trades[0]?.exit.exitPrice ?? 0).toString(),
+  };
+};
+
+const summarizeCloseInParts = ({ exitPrice, grossPnl, fees, margin }: CloseTotals) => ({
+  pnl: (grossPnl - fees).toString(),
+  grossPnl: grossPnl.toString(),
+  fees: fees.toString(),
+  pnlPercent: (margin > 0 ? ((grossPnl - fees) / margin) * 100 : 0).toFixed(2),
+  exitPrice: exitPrice.toString(),
+});
 
 export const executionsRouter = router({
   getTradeExecutions: protectedProcedure
@@ -33,6 +155,7 @@ export const executionsRouter = router({
       const whereConditions = [
         eq(tradeExecutions.userId, ctx.user.id),
         eq(tradeExecutions.walletId, input.walletId),
+        isNotAnEntryBeingSent,
       ];
 
       if (input.symbol) whereConditions.push(eq(tradeExecutions.symbol, input.symbol));
@@ -58,13 +181,8 @@ export const executionsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const [execution] = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(eq(tradeExecutions.id, input.id), eq(tradeExecutions.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!execution) throw notFound('Trade execution');
+      const turn = takeTurn();
+      const requested = await readTradeExecution({ id: input.id, userId: ctx.user.id });
 
       // Serialize close+create+reverse on the same (walletId, symbol)
       // so a rapid "close LONG, open SHORT" sequence doesn't race
@@ -73,16 +191,26 @@ export const executionsRouter = router({
       // 2026-05-08 incident: user did close+open in <13s, neither
       // hit the user-stream cleanly, DB stayed on the first op's
       // partial state.
-      return withWriteLock(execution.walletId, execution.symbol, async () => {
+      const { walletId, symbol, status, marketType } = requested;
+      const canOnlyReduceThePosition = status === 'open' && marketType === 'FUTURES' && isLiveBinanceFuturesWallet(await walletQueries.getById(walletId));
+      const runInTurn = <T>(run: () => Promise<T>): Promise<T> => (canOnlyReduceThePosition
+        ? closeAfterAShortWait({ walletId, symbol, turn, run })
+        : withWriteLock(walletId, symbol, run));
+
+      return runInTurn(async () => {
+
+      await confirmOrderOfMovedEntry(requested);
+      const execution = await readTradeExecution({ id: input.id, userId: ctx.user.id });
+      if (requested.status === 'pending' && execution.status === 'open') throw entryAlreadyTriggered();
 
       if (execution.status !== 'open' && execution.status !== 'pending') {
         throw badRequest('Trade execution is not open or pending');
       }
 
       const wallet = await walletQueries.getById(execution.walletId);
+      if (execution.status === 'open') assertNotLiveSpot(wallet, execution.marketType);
 
-      const walletSupportsLive = !isPaperWallet(wallet);
-      const shouldExecuteReal = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      const shouldExecuteReal = !isPaperWallet(wallet);
       const isFutures = execution.marketType === 'FUTURES';
       const leverage = execution.leverage ?? 1;
 
@@ -97,6 +225,7 @@ export const executionsRouter = router({
         }, 'Cancelling pending execution and associated orders');
 
         if (shouldExecuteReal) {
+          warnWhenTheEntryHasNoOrder(execution);
           if (isFutures) {
             await cancelFuturesExecutionOrders(execution, wallet);
           } else {
@@ -126,31 +255,21 @@ export const executionsRouter = router({
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
-            .where(and(eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
+            .where(and(eq(orders.walletId, execution.walletId), eq(orders.orderId, execution.entryOrderId), eq(orders.status, 'NEW')));
         }
 
-        await ctx.db
-          .update(tradeExecutions)
-          .set({
-            status: 'cancelled',
-            closedAt: new Date(),
-            updatedAt: new Date(),
-            stopLossAlgoId: null,
-            stopLossOrderId: null,
-            takeProfitAlgoId: null,
-            takeProfitOrderId: null,
-            entryOrderId: null,
-          })
-          .where(eq(tradeExecutions.id, input.id));
+        if (!(await settlesAsLiveLimitEntry(wallet, execution))) {
+          await cancelRowStillHoldingItsOrder(execution, { closedAt: new Date() });
 
-        emitPositionClosedEvents({
-          walletId: execution.walletId,
-          execution,
-          exitPrice: parseFloat(execution.entryPrice ?? '0'),
-          pnl: 0,
-          pnlPercent: 0,
-          exitReason: 'MANUAL_CANCEL',
-        });
+          emitPositionClosedEvents({
+            walletId: execution.walletId,
+            execution,
+            exitPrice: parseFloat(execution.entryPrice ?? '0'),
+            pnl: 0,
+            pnlPercent: 0,
+            exitReason: 'MANUAL_CANCEL',
+          });
+        }
 
         const openExecutionsAfterCancel = await ctx.db
           .select()
@@ -187,23 +306,69 @@ export const executionsRouter = router({
                 eq(tradeExecutions.marketType, 'FUTURES')
               )
             )
+            .orderBy(asc(tradeExecutions.openedAt), asc(tradeExecutions.id))
         : [execution];
+
+      const listOpenExecutions = () => ctx.db
+        .select()
+        .from(tradeExecutions)
+        .where(and(
+          eq(tradeExecutions.walletId, execution.walletId),
+          eq(tradeExecutions.userId, ctx.user.id),
+          eq(tradeExecutions.status, 'open'),
+        ));
 
       const allExecutionsToClose = siblingExecutions.length > 0 ? siblingExecutions : [execution];
       const totalQty = allExecutionsToClose.reduce((sum, e) => sum + parseFloat(e.quantity), 0);
-      const weightedEntryPrice = allExecutionsToClose.reduce(
-        (sum, e) => sum + parseFloat(e.entryPrice) * parseFloat(e.quantity), 0
-      ) / (totalQty || 1);
 
+      const describeGoneClose = async (gone: TradesClosedFromExchangeExit) => ({
+        ...summarizeExits(gone.trades),
+        exitOrderId: null,
+        leverage,
+        marketType: execution.marketType,
+        walletId: execution.walletId,
+        openExecutions: await listOpenExecutions(),
+      });
+
+      const describeCloseInParts = async ({ outcome, orders: [firstOrder, secondOrder] }: FuturesCloseResult, totals: CloseTotals) => {
+        const gone = outcome === 'REST_ALREADY_GONE' ? await closeGoneTrades(wallet, execution) : null;
+        if (!gone) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
+        return {
+          ...summarizeCloseInParts(totals),
+          exitOrderId: (secondOrder ?? firstOrder).orderId,
+          leverage,
+          marketType: execution.marketType,
+          walletId: execution.walletId,
+          openExecutions: await listOpenExecutions(),
+        };
+      };
+
+      const closesTheExchangeSize = isFutures && isLiveBinanceFuturesWallet(wallet);
+      const position = closesTheExchangeSize
+        ? await readPositionToClose({
+            symbol: execution.symbol,
+            read: () => getFuturesClient(wallet).getPosition(execution.symbol),
+          })
+        : null;
+
+      if (closesTheExchangeSize && !holdsSide(position, execution.side)) {
+        const gone = await closeGoneTrades(wallet, execution);
+        if (!gone) throw notFound('Open position for this symbol');
+        return describeGoneClose(gone);
+      }
+
+      const quantityToClose = position ? Math.abs(parseFloat(position.positionAmt)) : totalQty;
       let exitPrice = input.exitPrice ? parseFloat(input.exitPrice) : 0;
       let exitOrderId: string | null = null;
+      let exitOrder: FilledExitOrder | null = null;
+      let protectionCancellation: Promise<unknown> = Promise.resolve();
 
       if (shouldExecuteReal) {
         try {
           const orderSide = execution.side === 'LONG' ? 'SELL' : 'BUY';
           const marketType = execution.marketType as MarketType;
 
-          await Promise.allSettled(
+          const cancelProtectionOrders = (): Promise<unknown> => closesTheExchangeSize ? cancelProtectionOfClosedTrades(wallet, allExecutionsToClose) : Promise.allSettled(
             allExecutionsToClose.map((exec) =>
               cancelAllProtectionOrders({
                 wallet,
@@ -219,21 +384,38 @@ export const executionsRouter = router({
 
           if (isFutures) {
             const client = getFuturesClient(wallet);
+            const stepSize = await readStepSizeToClose(execution.symbol);
 
-            const order = await client.submitOrder({
+            const submit = (order: { quantity: string; newClientOrderId?: string }) => client.submitOrder({
               symbol: execution.symbol,
               side: orderSide,
               type: 'MARKET',
-              quantity: String(totalQty),
               reduceOnly: true,
               newOrderRespType: 'RESULT',
+              ...order,
             });
+            const closeResult = position
+              ? await closeInFull({
+                  wallet,
+                  getClient: () => createBinanceFuturesClient(wallet),
+                  symbol: execution.symbol,
+                  position,
+                  stepSize,
+                  readPosition: () => client.getPosition(execution.symbol),
+                  submit,
+                })
+              : null;
+            if (closeResult?.closedInParts) return await describeCloseInParts(closeResult, closeResult.closedInParts);
+            const order = closeResult?.orders[0] ?? await submit({ quantity: formatQuantityForBinance(quantityToClose, stepSize) });
 
+            protectionCancellation = cancelProtectionOrders();
             exitOrderId = order.orderId;
+            exitOrder = order;
             const filledPrice = parseFloat(order.avgPrice?.toString() || order.price?.toString() || '0');
             if (filledPrice > 0) exitPrice = filledPrice;
 
           } else {
+            await cancelProtectionOrders();
             const client = getSpotClient(wallet);
 
             const order = await client.submitOrder({
@@ -244,6 +426,7 @@ export const executionsRouter = router({
             });
 
             exitOrderId = order.orderId;
+            exitOrder = order;
             const filledPrice = order.price ? parseFloat(order.price) : 0;
             if (filledPrice > 0) exitPrice = filledPrice;
           }
@@ -253,7 +436,8 @@ export const executionsRouter = router({
             orderId: exitOrderId,
             symbol: execution.symbol,
             side: orderSide,
-            quantity: totalQty,
+            quantity: quantityToClose,
+            storedQuantity: totalQty,
             executionCount: allExecutionsToClose.length,
             exitPrice,
             marketType: execution.marketType,
@@ -264,6 +448,16 @@ export const executionsRouter = router({
             executionId: execution.id,
             error: serializeError(error),
           }, 'Failed to execute Binance exit order');
+
+          const gone = closesTheExchangeSize && isReduceOnlyRejected(error)
+            ? await closeTradesIfPositionIsGone(wallet, execution).catch((readError: unknown) => {
+                logger.warn({ executionId: execution.id, error: serializeError(readError) }, 'Could not confirm on the exchange that the position is gone');
+                return null;
+              })
+            : null;
+          if (gone) {
+            return describeGoneClose(gone);
+          }
 
           throw internalServerError(
             error instanceof Error ? error.message : 'Failed to execute exit order on Binance',
@@ -277,14 +471,29 @@ export const executionsRouter = router({
         logger.info({
           executionId: execution.id,
           walletType: wallet.walletType,
-          liveEnabled: env.ENABLE_LIVE_TRADING,
           marketType: execution.marketType,
           leverage,
           executionCount: allExecutionsToClose.length,
-        }, 'Manual close: Paper/disabled mode - simulating exit');
+        }, 'Manual close: Paper mode - simulating exit');
       }
 
       const marketType = isFutures ? 'FUTURES' : 'SPOT';
+      if (exitOrder) await recordExitOrder({ wallet, marketType, order: exitOrder });
+
+      const storedEntries = allExecutionsToClose.map(({ entryPrice, quantity }) => ({
+        entryPrice: parseFloat(entryPrice),
+        quantity: parseFloat(quantity),
+      }));
+      const bookedEntries = position && exitOrder
+        ? bookEntriesAtClosedQuantity({
+            symbol: execution.symbol,
+            entries: storedEntries,
+            closedQuantity: parseFloat(exitOrder.executedQty ?? '0') || quantityToClose,
+            exchangeEntryPrice: position.entryPrice,
+          })
+        : storedEntries;
+
+      let totalMargin = 0;
       let totalNetPnl = 0;
       let totalGrossPnl = 0;
       let totalAllFees = 0;
@@ -296,17 +505,11 @@ export const executionsRouter = router({
         totalFees: number;
       }> = [];
 
-      // Each per-exec close goes through closeExecutionAndBroadcast
-      // which (a) updates the row in DB with the close fields, (b)
-      // increments wallet balance + emits wallet:update with the
-      // authoritative post-increment balance via the helper's RETURNING
-      // clause, and (c) emits the order:update + position:closed pair.
-      // Earlier this used a transaction + manual wallet UPDATE, which
-      // bypassed the wallet:update emit — leaving the renderer's
-      // wallet.list cache stale until the next debounced invalidate.
-      for (const exec of allExecutionsToClose) {
-        const execEntryPrice = parseFloat(exec.entryPrice);
-        const execQty = parseFloat(exec.quantity);
+      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
+
+      for (const [index, exec] of allExecutionsToClose.entries()) {
+        const stored = storedEntries[index]!;
+        const { entryPrice: execEntryPrice, quantity: execQty } = bookedEntries[index] ?? stored;
         const execLeverage = exec.leverage ?? 1;
 
         const { grossPnl, totalFees, netPnl, pnlPercent } = calculatePnl({
@@ -318,6 +521,7 @@ export const executionsRouter = router({
           leverage: execLeverage,
         });
 
+        totalMargin += (execEntryPrice * execQty) / leverage;
         totalNetPnl += netPnl;
         totalGrossPnl += grossPnl;
         totalAllFees += totalFees;
@@ -333,7 +537,9 @@ export const executionsRouter = router({
           pnl: finalPnl,
           pnlPercent,
           fees: totalFees,
-        });
+          ...(execQty !== stored.quantity ? { quantity: execQty } : {}),
+          ...(execEntryPrice !== stored.entryPrice ? { entryPrice: execEntryPrice } : {}),
+        }, { exchangeReportsBalance });
 
         paperCloseEmits.push({
           executionId: exec.id,
@@ -343,6 +549,10 @@ export const executionsRouter = router({
           totalFees,
         });
       }
+
+      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
+
+      await protectionCancellation;
 
       // Toast emits — UX-specific, kept inline (not in helper).
       for (const emit of paperCloseEmits) {
@@ -354,18 +564,9 @@ export const executionsRouter = router({
         });
       }
 
-      const totalPnlPercent = weightedEntryPrice > 0
-        ? (totalNetPnl / (weightedEntryPrice * totalQty / leverage)) * 100
-        : 0;
+      const totalPnlPercent = totalMargin > 0 ? (totalNetPnl / totalMargin) * 100 : 0;
 
-      const openExecutionsAfterClose = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(
-          eq(tradeExecutions.walletId, execution.walletId),
-          eq(tradeExecutions.userId, ctx.user.id),
-          eq(tradeExecutions.status, 'open'),
-        ));
+      const openExecutionsAfterClose = await listOpenExecutions();
 
       if (shouldExecuteReal && isFutures) {
         // Phase 6 (binance audit): POSITIONS no longer cached; OPEN_ORDERS
@@ -395,51 +596,34 @@ export const executionsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const [execution] = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(eq(tradeExecutions.id, input.id), eq(tradeExecutions.userId, ctx.user.id)))
-        .limit(1);
+      const requested = await readTradeExecution({ id: input.id, userId: ctx.user.id });
 
-      if (!execution) throw notFound('Trade execution');
+      return withWriteLock(requested.walletId, requested.symbol, async () => {
+        await confirmOrderOfMovedEntry(requested);
+        const execution = await readTradeExecution({ id: input.id, userId: ctx.user.id });
+        const wallet = await walletQueries.findById(execution.walletId);
 
-      const wallet = await walletQueries.findById(execution.walletId);
+        if (wallet && !isPaperWallet(wallet)) {
+          if (execution.status === 'open') throw entryAlreadyTriggered();
+          if (execution.status !== 'pending') throw badRequest('Trade execution is not open or pending');
 
-      if (wallet && !isPaperWallet(wallet) && env.ENABLE_LIVE_TRADING) {
-        const isFutures = execution.marketType === 'FUTURES';
-
-        if (isFutures) {
-          await cancelFuturesExecutionOrders(execution, wallet);
-          // No OPEN_ORDERS cache to invalidate — the WS handler updates
-          // the DB rows and `getOpenOrders` reads from there directly
-          // (Phase 5 of the binance audit).
-        } else {
-          await cancelSpotExecutionOrders(execution, wallet);
+          warnWhenTheEntryHasNoOrder(execution);
+          if (execution.marketType === 'FUTURES') await cancelFuturesExecutionOrders(execution, wallet);
+          else await cancelSpotExecutionOrders(execution, wallet);
         }
-      }
 
-      await ctx.db
-        .update(tradeExecutions)
-        .set({
-          status: 'cancelled',
-          updatedAt: new Date(),
-          stopLossAlgoId: null,
-          stopLossOrderId: null,
-          takeProfitAlgoId: null,
-          takeProfitOrderId: null,
-          entryOrderId: null,
-        })
-        .where(eq(tradeExecutions.id, input.id));
+        if (!wallet || !(await settlesAsLiveLimitEntry(wallet, execution))) await cancelRowStillHoldingItsOrder(execution);
 
-      const openExecutionsAfterCancel = await ctx.db
-        .select()
-        .from(tradeExecutions)
-        .where(and(
-          eq(tradeExecutions.walletId, execution.walletId),
-          eq(tradeExecutions.userId, ctx.user.id),
-          eq(tradeExecutions.status, 'open'),
-        ));
+        const openExecutionsAfterCancel = await ctx.db
+          .select()
+          .from(tradeExecutions)
+          .where(and(
+            eq(tradeExecutions.walletId, execution.walletId),
+            eq(tradeExecutions.userId, ctx.user.id),
+            eq(tradeExecutions.status, 'open'),
+          ));
 
-      return { success: true, walletId: execution.walletId, openExecutions: openExecutionsAfterCancel };
+        return { success: true, walletId: execution.walletId, openExecutions: openExecutionsAfterCancel };
+      });
     }),
 });

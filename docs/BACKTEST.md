@@ -66,10 +66,13 @@ Run any of them with:
 pnpm --filter @marketmind/backend exec tsx scripts/backtest/<script>.ts
 ```
 
-Multi-TF smoke:
-```bash
-MULTI_TF=true pnpm --filter @marketmind/backend exec tsx scripts/backtest/validate-pipeline.ts
-```
+## Restricting a strategy to timeframes
+
+`// @timeframes 1d` in the strategy header (comma-separated for several) limits where the strategy runs **live**: a watcher on another timeframe skips it and writes one log line. Without the header the strategy runs on any timeframe. Every built-in strategy is limited to `1d`.
+
+Backtests ignore the header, from the CLI and from the app, so a strategy can still be tested on any timeframe.
+
+This is not `@requires-tf`, which names the higher timeframes a strategy reads.
 
 ## Writing a multi-timeframe Pine strategy
 

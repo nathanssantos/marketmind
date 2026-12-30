@@ -3,6 +3,7 @@ import type { TradeExecution, Wallet } from '../../db/schema';
 import { getFuturesClient } from '../../exchange';
 import { calculateGrossPnl, roundToDecimals } from '../../utils/formatters';
 import { serializeError } from '../../utils/errors';
+import { feeInQuoteAsset } from '../commission-in-quote-asset';
 import { logger } from '../logger';
 
 export interface FeeReconciliationResult {
@@ -14,7 +15,7 @@ export interface FeeReconciliationResult {
   actualPnlPercent: number;
 }
 
-const recalcPnl = (
+export const recalcPnl = (
   entryPrice: number,
   exitPrice: number,
   quantity: number,
@@ -54,7 +55,8 @@ export const fetchActualFeesFromExchange = async (
 
     if (allFees) {
       actualExitPrice = allFees.exitPrice || exitPrice;
-      actualEntryFee = allFees.entryFee;
+      const keepsStoredEntryFee = allFees.isEntryFeePartial && actualEntryFeeFromRecord > 0;
+      actualEntryFee = keepsStoredEntryFee ? actualEntryFeeFromRecord : allFees.entryFee;
       actualExitFee = allFees.exitFee;
       actualFees = allFees.totalFees;
 
@@ -82,7 +84,7 @@ export const fetchActualFeesFromExchange = async (
         if (actualEntryFee === 0 && execution.entryOrderId) {
           try {
             const entryFeeResult = await client.getOrderEntryFee(execution.symbol, execution.entryOrderId);
-            if (entryFeeResult) actualEntryFee = entryFeeResult.entryFee;
+            if (entryFeeResult) actualEntryFee = feeInQuoteAsset(execution.symbol, { amount: entryFeeResult.entryFee, asset: entryFeeResult.commissionAsset });
           } catch (_e) { /* best-effort */ }
         }
 
@@ -133,7 +135,7 @@ export const fetchMissingEntryFee = async (
     const client = getFuturesClient(wallet);
     const entryFeeResult = await client.getOrderEntryFee(execution.symbol, execution.entryOrderId!);
     if (entryFeeResult) {
-      actualEntryFee = entryFeeResult.entryFee;
+      actualEntryFee = feeInQuoteAsset(execution.symbol, { amount: entryFeeResult.entryFee, asset: entryFeeResult.commissionAsset });
       actualFees = actualEntryFee + actualExitFee;
       actualPnl = recalcPnl(entryPrice, actualExitPrice, quantity, execution.side, actualFees, accumulatedFunding).pnl;
       logger.info({

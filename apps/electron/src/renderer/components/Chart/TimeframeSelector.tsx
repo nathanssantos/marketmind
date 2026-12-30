@@ -9,19 +9,26 @@ import { LuClock } from 'react-icons/lu';
 export type Timeframe = TimeInterval;
 
 export interface TimeframeSelectorProps {
-  selectedTimeframe: TimeInterval;
+  selectedTimeframe: TimeInterval | null;
   onTimeframeChange: (timeframe: TimeInterval) => void;
+  unsetOption?: { label: string; onSelect: () => void };
 }
 
 export const TimeframeSelector = ({
   selectedTimeframe,
   onTimeframeChange,
+  unsetOption,
 }: TimeframeSelectorProps): ReactElement => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
 
   const handleSelect = (timeframe: TimeInterval) => {
     onTimeframeChange(timeframe);
+    setIsOpen(false);
+  };
+
+  const handleUnset = () => {
+    unsetOption?.onSelect();
     setIsOpen(false);
   };
 
@@ -42,11 +49,14 @@ export const TimeframeSelector = ({
           gap={1.5}
         >
           <LuClock />
-          {selectedTimeframe}
+          {selectedTimeframe ?? unsetOption?.label}
         </Button>
       }
     >
       <PopoverList maxH="300px">
+        {unsetOption ? (
+          <PopoverActionItem label={unsetOption.label} active={selectedTimeframe === null} onClick={handleUnset} />
+        ) : null}
         {UI_INTERVALS.map((timeframe) => (
           <PopoverActionItem
             key={timeframe}

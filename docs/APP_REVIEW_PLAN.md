@@ -19,7 +19,7 @@
 | Topic | Decision |
 |---|---|
 | Paper engine model | Single model on `trade_executions`. The legacy `positions` table is retired. |
-| Live trading in the installer | Explicit opt-in control in Settings. Every live path, including `createOrder`, honours the same switch. |
+| Live trading in the installer | The wallet type decides, in every path. Live and testnet wallets trade on the exchange, paper wallets simulate. This replaced the plan for a separate opt-in switch in Settings. |
 | Benchmark differentiators | Separate plan, after the table-stakes items. |
 
 ## Phase 1 — Paper trading
@@ -40,7 +40,7 @@ Scope: futures LONG and SHORT, spot LONG. Spot SHORT must be impossible.
 
 ## Phase 2 — Every other area
 
-Same five questions per area, in this order: chart and drawings; indicators and patterns; wallets and account; order flow; market panels and screener; strategies and setups; auto-trading; scalping; backtesting; analytics and fees; custom symbols; layouts and preferences; MCP; updates and embedded stack.
+Same five questions per area, in this order: chart and drawings; indicators and patterns; wallets and account; order flow; market panels and screener; strategies and setups; auto-trading; backtesting; analytics and fees; custom symbols; layouts and preferences; MCP; updates and embedded stack.
 
 Known starting points from the inventory:
 
@@ -49,19 +49,19 @@ Known starting points from the inventory:
 - **Dead components (no importer):** `ChartContextMenu`, `ChartControls`, `ControlPanelGroup`, `SetupTogglePopover`, `SettingsSection`, `FuturesPositionInfo`, `MarginTypeToggle`, `MarketStatusBar`, `ShortabilityBadge`, `AutoTradeConsole`, `OrphanOrders`, `SetupStatsTable`, `StockPresetsSection`. Wire up or remove.
 - **Half-finished:** Notifications tab (sound toggle plus "coming soon"); drawing properties dialog (horizontal line only).
 - **Dev-only:** Settings → Data.
-- **Routers with no dedicated test:** scalping, screener, custom-symbol, drawing, heatmap, economic-calendar, order-sync, signal-suggestions, ticker, user-patterns. No MCP package has tests.
+- **Routers with no dedicated test:** order-flow, screener, custom-symbol, drawing, heatmap, economic-calendar, order-sync, signal-suggestions, ticker, user-patterns. No MCP package has tests.
 
 ## Phase 3 — Live trading (last)
 
-1. Fix in code, with mocked-exchange tests:
-   - `ENABLE_LIVE_TRADING` is unset in the installer, and `createOrder` ignores it while close, SL/TP edit and fallback exit honour it.
-   - A manual LIMIT entry with SL never gets its SL placed on fill (`setupId` gate).
-   - A failed SL placement after a MARKET fill is only logged.
-   - No `clientOrderId`, so a timeout plus retry duplicates the position.
-   - Margin type is forced to CROSSED; the input is ignored.
-   - Manual close cancels protection before sending an unrounded MARKET quantity.
-   - Spot: short is not blocked server-side; no asset balance check; no reconciliation.
-   - No API key permission check and no manual-path kill switch or limits.
+1. Fix in code, with mocked-exchange tests. Each line names the finding, then the item or commit that closed it:
+   - [x] `ENABLE_LIVE_TRADING` was unset in the installer, and `createOrder` ignored it while close, SL/TP edit and fallback exit honoured it. The setting is gone; the wallet type decides (`b9e10c63`).
+   - [x] A manual LIMIT entry with SL never got its SL placed on fill. It is now placed for each part that fills, and conditional entries do the same (1.29.0, `0bd1644c`, `bf3567cf`, `5c4c9e04`).
+   - [x] A failed SL placement after a MARKET fill was only logged. The order answer now carries the refused leg, and a notice stays on screen while the position has no protection (1.29.0, items 133 and 144).
+   - [x] No `clientOrderId`, so a timeout plus retry duplicated the position. Futures entries carry an id and are looked up when the answer is lost (`0c41c59e`). Stop and target orders do the same (`6f1f336d`). Spot orders are not covered.
+   - [ ] Margin type is forced to CROSSED; the input is ignored. Still open. Only the reported type was fixed (item 54).
+   - [x] Manual close cancelled protection before sending an unrounded MARKET quantity. It now closes the size held on the exchange and cancels afterwards (`e3b00730`, items 143 and 178).
+   - [ ] Spot: short is blocked server-side since item 1.2. Still open: no asset balance check and no reconciliation.
+   - [ ] Limits on the manual path. Still open. Done: API key and account checks when a futures wallet is created (`36a11058`). Emergency Stop, in the auto-trading panel, cancels the resting entries and closes every position of a futures wallet, and names what it could not finish (`6962a435`, `ea1e543a`). It leaves live spot positions open (`74739be5`).
 2. Validate on Binance testnet in the installed app: open, close, LIMIT with SL, SL failure, quitting before the fill.
 3. Validate with real money at minimum notional, with explicit confirmation at each step.
 

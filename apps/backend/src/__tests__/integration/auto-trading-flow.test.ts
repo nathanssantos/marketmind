@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as schema from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
-import { getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { getTestDatabase, cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestTradingProfile, createTestUser, createTestWallet, DEFAULT_PYRAMID_CONFIG, DEFAULT_TRAILING_STOP_USER_CONFIG, DEFAULT_VOLUME_FILTER_CONFIG, DEFAULT_ADDITIONAL_FILTERS_CONFIG } from '../helpers/test-fixtures';
 
 vi.mock('../../services/binance-kline-stream', () => ({
@@ -32,7 +32,6 @@ vi.mock('../../services/websocket', () => ({
 
 vi.mock('../../env', () => ({
   env: {
-    ENABLE_LIVE_TRADING: false,
     DATABASE_URL: 'postgresql://test:test@localhost:5432/test',
     ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   },
@@ -127,6 +126,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
   beforeAll(async () => {
     await setupTestDatabase();
+    await cleanupTables();
     db = getTestDatabase();
   });
 
@@ -395,30 +395,12 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { cooldownService } = await import('../../services/cooldown');
 
-      const checkBefore = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const checkBefore = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
       expect(checkBefore.inCooldown).toBe(false);
 
-      await cooldownService.setCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id,
-        'test-exec-id',
-        15,
-        'Test cooldown'
-      );
+      await cooldownService.setCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id, executionId: 'test-exec-id', cooldownMinutes: 15, reason: 'Test cooldown' });
 
-      const checkAfter = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const checkAfter = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
       expect(checkAfter.inCooldown).toBe(true);
       expect(checkAfter.cooldownUntil).toBeDefined();
     });
@@ -460,8 +442,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         wallet.id,
         'BTCUSDT',
         'LONG',
-        51000,
-        0.8
+        51000
       );
 
       expect(evalResult).toBeDefined();
@@ -494,11 +475,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { riskManagerService } = await import('../../services/risk-manager');
 
-      const validationResult = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config!,
-        500
-      );
+      const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
       expect(validationResult.isValid).toBe(true);
     });
@@ -548,11 +525,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { riskManagerService } = await import('../../services/risk-manager');
 
-      const validationResult = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config!,
-        500
-      );
+      const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
       expect(validationResult.isValid).toBe(false);
       expect(validationResult.reason?.toLowerCase()).toContain('daily loss');
@@ -1089,22 +1062,9 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
       const { cooldownService } = await import('../../services/cooldown');
 
-      await cooldownService.setCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id,
-        exec1Id,
-        15,
-        'Trade executed'
-      );
+      await cooldownService.setCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id, executionId: exec1Id, cooldownMinutes: 15, reason: 'Trade executed' });
 
-      const cooldownCheck = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const cooldownCheck = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
 
       expect(cooldownCheck.inCooldown).toBe(true);
 
@@ -1124,12 +1084,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .delete(schema.tradeCooldowns)
         .where(eq(schema.tradeCooldowns.walletId, wallet.id));
 
-      const cooldownAfterClear = await cooldownService.checkCooldown(
-        'larry-williams-9.1',
-        'BTCUSDT',
-        '4h',
-        wallet.id
-      );
+      const cooldownAfterClear = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
 
       expect(cooldownAfterClear.inCooldown).toBe(false);
     });

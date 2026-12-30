@@ -6,6 +6,7 @@
 // @tags trend-following,ema,crossover,momentum
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param fastPeriod Período da EMA rápida
 // @param slowPeriod Período da EMA lenta
 // @param atrMultiplier Multiplicador do ATR para stop loss

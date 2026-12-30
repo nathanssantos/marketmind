@@ -1,7 +1,8 @@
-import type { FuturesOrder } from '@marketmind/types';
+import type { FuturesOrder, FuturesPosition } from '@marketmind/types';
 import type { wallets, tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrder } from '../binance-futures-client';
 import type { createBinanceFuturesClient } from '../binance-futures-client';
+import type { ReducedPosition } from '../order-sync-reduced-positions';
 
 export interface AuditSummary {
   walletId: string;
@@ -30,14 +31,17 @@ export interface AuditContext {
   dryRun: boolean;
   summary: AuditSummary;
   client: ReturnType<typeof createBinanceFuturesClient>;
+  readStartedAt: number;
   dbOpenExecutions: TradeExecutionRecord[];
   dbPendingExecutions: TradeExecutionRecord[];
   exchangePositionsBySymbol: Map<string, { symbol: string; positionAmt: string | number; entryPrice: string | number; leverage?: number }>;
+  positions: FuturesPosition[];
   openOrderIds: Set<string>;
   openAlgoOrderIds: Set<string>;
   openOrders: FuturesOrder[];
   openAlgoOrders: FuturesAlgoOrder[];
   linkedAlgoIds: Set<string>;
+  reducedPositions: ReducedPosition[];
   accountInfo: { totalWalletBalance: string; availableBalance: string };
   /** Override the default trade cap for the fees check. */
   feesCap?: number;
@@ -56,21 +60,6 @@ export interface AuditContext {
 
 export function generateExecutionId(): string {
   return `exec-audit-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-export function findProtectionOrders(
-  symbol: string,
-  openAlgoOrders: FuturesAlgoOrder[]
-): { slAlgoId: string | null; tpAlgoId: string | null } {
-  const symbolAlgoOrders = openAlgoOrders.filter(
-    (o) => o.symbol === symbol && !o.reduceOnly && !o.closePosition
-  );
-  const slOrder = symbolAlgoOrders.find((o) => o.type === 'STOP_MARKET');
-  const tpOrder = symbolAlgoOrders.find((o) => o.type === 'TAKE_PROFIT_MARKET');
-  return {
-    slAlgoId: slOrder?.algoId ?? null,
-    tpAlgoId: tpOrder?.algoId ?? null,
-  };
 }
 
 export async function sleep(ms: number): Promise<void> {

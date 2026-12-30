@@ -2,7 +2,6 @@ import type { ExposureConfig, ExposureCalculation, PositionLike, OrderSizeValida
 
 export const calculateDynamicExposure = (
   walletBalance: number,
-  _activeWatchersCount: number,
   config: ExposureConfig
 ): ExposureCalculation => {
   const { positionSizePercent, maxConcurrentPositions } = config;

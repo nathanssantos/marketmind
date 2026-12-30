@@ -109,7 +109,7 @@ export const withRetry = async <T>(
     try {
       return await fn();
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
+      lastError = error instanceof Error ? error : new Error(String(error), { cause: error });
 
       if (attempt > maxRetries) {
         logger.error({
@@ -165,9 +165,17 @@ export const withRetrySafe = async <T>(
   } catch (error) {
     return {
       success: false,
-      lastError: error instanceof Error ? error : new Error(String(error)),
+      lastError: error instanceof Error ? error : new Error(String(error), { cause: error }),
     };
   }
+};
+
+const BINANCE_DOMAIN = 'binance.com';
+
+const isBinanceUrl = (url: string): boolean => {
+  if (!URL.canParse(url)) return false;
+  const { hostname } = new URL(url);
+  return hostname === BINANCE_DOMAIN || hostname.endsWith(`.${BINANCE_DOMAIN}`);
 };
 
 export const withRetryFetch = async (
@@ -175,8 +183,7 @@ export const withRetryFetch = async (
   fetchOptions: RequestInit = {},
   retryOptions: Partial<RetryOptions> = {}
 ): Promise<Response> => {
-  const isBinance = url.includes('binance.com');
-  if (isBinance) {
+  if (isBinanceUrl(url)) {
     if (binanceApiCache.isBanned()) {
       const waitSeconds = Math.ceil(binanceApiCache.getBanExpiresIn() / 1000);
       throw new BinanceIpBannedError(waitSeconds);

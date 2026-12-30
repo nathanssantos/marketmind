@@ -1,24 +1,26 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, ObvTrend, PositionSide, SetupVolumeType, VolumeFilterConfig, VolumeFilterResult } from '@marketmind/types';
+import { FILTER_DEFAULTS } from '@marketmind/types';
 import { getStrategyVolumeType } from './strategy-filter-types';
-
-const pineService = new PineIndicatorService();
 
 const VOLUME_AVG_PERIOD = 20;
 const BREAKOUT_MULTIPLIER = 1.5;
 const PULLBACK_MULTIPLIER = 1.0;
-const OBV_LOOKBACK = 5;
 const MIN_KLINES_REQUIRED = 25;
 
 export const VOLUME_FILTER = {
   VOLUME_AVG_PERIOD,
   BREAKOUT_MULTIPLIER,
   PULLBACK_MULTIPLIER,
-  OBV_LOOKBACK,
   MIN_KLINES_REQUIRED,
 } as const;
 
 export type { ObvTrend, SetupVolumeType, VolumeFilterConfig, VolumeFilterResult };
+
+const OBV_DEFAULTS: Record<PositionSide, { useObv: boolean; obvLookback: number }> = {
+  LONG: { useObv: FILTER_DEFAULTS.useObvCheckLong, obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackLong },
+  SHORT: { useObv: FILTER_DEFAULTS.useObvCheckShort, obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackShort },
+};
 
 const getDirectionalConfig = (
   direction: PositionSide,
@@ -29,8 +31,8 @@ const getDirectionalConfig = (
   return {
     breakoutMult: directionalConfig?.breakoutMultiplier ?? config?.breakoutMultiplier ?? BREAKOUT_MULTIPLIER,
     pullbackMult: directionalConfig?.pullbackMultiplier ?? config?.pullbackMultiplier ?? PULLBACK_MULTIPLIER,
-    useObv: directionalConfig?.useObvCheck ?? config?.useObvCheck ?? true,
-    obvLookback: directionalConfig?.obvLookback ?? config?.obvLookback ?? OBV_LOOKBACK,
+    useObv: directionalConfig?.useObvCheck ?? config?.useObvCheck ?? OBV_DEFAULTS[direction].useObv,
+    obvLookback: directionalConfig?.obvLookback ?? config?.obvLookback ?? OBV_DEFAULTS[direction].obvLookback,
   };
 };
 
@@ -87,13 +89,13 @@ export const checkVolumeCondition = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentVolume: null,
       averageVolume: null,
       volumeRatio: null,
       isVolumeSpike: false,
       obvTrend: 'FLAT',
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
@@ -103,13 +105,13 @@ export const checkVolumeCondition = async (
   const lastKline = klines[klines.length - 1];
   if (!lastKline) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentVolume: null,
       averageVolume: null,
       volumeRatio: null,
       isVolumeSpike: false,
       obvTrend: 'FLAT',
-      reason: 'Last kline not found - allowing trade (soft pass)',
+      reason: 'No data: Last kline not found',
     };
   }
 
@@ -118,20 +120,20 @@ export const checkVolumeCondition = async (
 
   if (averageVolume === null || averageVolume === 0) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentVolume,
       averageVolume: null,
       volumeRatio: null,
       isVolumeSpike: false,
       obvTrend: 'FLAT',
-      reason: 'Volume average calculation failed - allowing trade (soft pass)',
+      reason: 'No data: Volume average calculation failed',
     };
   }
 
   const volumeRatio = currentVolume / averageVolume;
   const isVolumeSpike = requiredMultiplier > 0 ? volumeRatio >= requiredMultiplier : true;
 
-  const obvValues = await pineService.compute('obv', klines);
+  const obvValues = await latestIndicators.compute('obv', klines, {}, { latest: obvLookback + 1 });
   const obvTrend = getObvTrend(obvValues, obvLookback);
 
   const obvAligned = !useObv || (

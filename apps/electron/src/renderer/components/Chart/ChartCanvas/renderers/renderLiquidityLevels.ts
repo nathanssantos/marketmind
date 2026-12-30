@@ -1,8 +1,20 @@
-import { calculateLiquidityLevels } from '@renderer/lib/indicators/liquidityLevels';
+import { candleColumnsOf } from '@marketmind/trading-core';
+import type { Kline } from '@marketmind/types';
+import { calculateLiquidityLevels, type LiquidityLevel } from '@renderer/lib/indicators/liquidityLevels';
 import { CHART_CONFIG, INDICATOR_COLORS } from '@shared/constants';
 import type { GenericRenderer } from './types';
 
 const MAX_RENDERED_LEVELS = 10;
+const levelsByKlines = new WeakMap<Kline[], LiquidityLevel[]>();
+
+const topLevelsOf = (klines: Kline[]): LiquidityLevel[] => {
+  const known = levelsByKlines.get(klines);
+  if (known) return known;
+  const { high, low, close } = candleColumnsOf(klines);
+  const levels = calculateLiquidityLevels(high, low, close).slice(0, MAX_RENDERED_LEVELS);
+  levelsByKlines.set(klines, levels);
+  return levels;
+};
 
 export const renderLiquidityLevels: GenericRenderer = (ctx, _input) => {
   const { manager, colors } = ctx;
@@ -13,17 +25,8 @@ export const renderLiquidityLevels: GenericRenderer = (ctx, _input) => {
   const klines = manager.getKlines();
   if (!klines.length) return;
 
-  const highs: number[] = [];
-  const lows: number[] = [];
-  const closes: number[] = [];
-  for (const k of klines) {
-    highs.push(parseFloat(k.high));
-    lows.push(parseFloat(k.low));
-    closes.push(parseFloat(k.close));
-  }
-
-  const levels = calculateLiquidityLevels(highs, lows, closes);
-  if (!levels.length) return;
+  const topLevels = topLevelsOf(klines);
+  if (!topLevels.length) return;
 
   const { chartWidth, chartHeight } = dimensions;
   const effectiveWidth = chartWidth - CHART_CONFIG.CHART_RIGHT_MARGIN;
@@ -32,8 +35,6 @@ export const renderLiquidityLevels: GenericRenderer = (ctx, _input) => {
   canvasCtx.beginPath();
   canvasCtx.rect(0, 0, chartWidth, chartHeight);
   canvasCtx.clip();
-
-  const topLevels = levels.slice(0, MAX_RENDERED_LEVELS);
 
   for (const level of topLevels) {
     const y = manager.priceToY(level.price);

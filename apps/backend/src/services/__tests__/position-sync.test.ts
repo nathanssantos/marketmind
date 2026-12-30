@@ -8,20 +8,31 @@ const mockDbSelect = vi.fn(() => ({
 
 const mockDbUpdate = vi.fn(() => ({
   set: vi.fn().mockReturnThis(),
-  where: vi.fn().mockResolvedValue([]),
+  where: vi.fn(() => Object.assign(Promise.resolve([]), { returning: vi.fn().mockResolvedValue([{ id: 'exec-1' }]) })),
 }));
 
 const mockDbInsert = vi.fn(() => ({
-  values: vi.fn().mockResolvedValue([]),
+  values: vi.fn((entry: Record<string, unknown>) => ({ returning: vi.fn().mockResolvedValue([entry]) })),
 }));
 
-vi.mock('../../db', () => ({
-  db: {
+vi.mock('../position-sync-pending-entries', () => ({
+  PendingEntryWaits: class {
+    startSync = vi.fn();
+    endSync = vi.fn();
+    numberCycle = vi.fn();
+    explains = vi.fn().mockResolvedValue(false);
+  },
+}));
+
+vi.mock('../../db', () => {
+  const statements = {
     select: () => mockDbSelect(),
     update: () => mockDbUpdate(),
     insert: () => mockDbInsert(),
-  },
-}));
+    execute: async () => undefined,
+  };
+  return { db: { ...statements, transaction: (work: (transaction: typeof statements) => unknown) => work(statements) } };
+});
 
 const mockGetPositions = vi.fn().mockResolvedValue([]);
 const mockCreateBinanceFuturesClient = vi.fn().mockReturnValue({});
@@ -36,6 +47,16 @@ vi.mock('../binance-futures-client', () => ({
   getPositions: (client: unknown) => mockGetPositions(client),
   closePosition: (...args: unknown[]) => mockClosePosition(...args),
   getAllTradeFeesForPosition: (...args: unknown[]) => mockGetAllTradeFeesForPosition(...args),
+}));
+
+vi.mock('../trading/intended-entry', () => ({ findIntentOfPosition: async () => ({ state: 'NONE' }), openIntendedEntry: vi.fn() }));
+
+vi.mock('../entry-on-the-exchange', () => ({
+  isSideStillFlat: vi.fn().mockResolvedValue(true),
+  closeEntryAsRead: vi.fn(async (entryAsRead: unknown) => {
+    mockDbUpdate();
+    return entryAsRead;
+  }),
 }));
 
 const mockGetMarkPrice = vi.fn().mockResolvedValue({ markPrice: 50000 });
@@ -64,11 +85,6 @@ vi.mock('../watcher-batch-logger', () => ({
 
 const mockEmitPositionUpdate = vi.fn();
 const mockEmitRiskAlert = vi.fn();
-// position-sync now routes orphan-close through emitPositionClosedEvents
-// (which fires emitOrderUpdate + emitPositionClosed) and through
-// incrementWalletBalanceAndBroadcast (emits emitWalletUpdate). The mock
-// must include those methods so the helper doesn't TypeError when the
-// orphan path runs in tests.
 let mockWebSocketService: {
   emitPositionUpdate: typeof mockEmitPositionUpdate;
   emitPositionClosed: ReturnType<typeof vi.fn>;
@@ -85,6 +101,10 @@ vi.mock('../protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../wallet-snapshot', () => ({
+  syncAndBroadcastLiveWalletSnapshot: vi.fn().mockResolvedValue({ totalWalletBalance: '10000', currentBalance: '10000' }),
+}));
+
 vi.mock('../auto-trading', () => ({
   autoTradingService: {
     createStopLossOrder: vi.fn().mockResolvedValue({ orderId: 999, isAlgoOrder: false }),
@@ -99,6 +119,8 @@ vi.mock('@marketmind/types', async (importOriginal) => {
     calculateTotalFees: vi.fn(() => ({ entryFee: 0, exitFee: 0, totalFees: 0 })),
   };
 });
+
+const OPENED_AT = new Date('2026-01-01T00:00:00Z');
 
 describe('PositionSyncService', () => {
   let service: PositionSyncService;
@@ -246,6 +268,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -349,6 +372,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -386,6 +410,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -427,6 +452,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -500,6 +526,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -552,6 +579,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -579,6 +607,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -604,6 +633,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'SHORT',
             entryPrice: '50000',
@@ -629,6 +659,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'SHORT',
             entryPrice: '50000',
@@ -654,6 +685,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -678,6 +710,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -733,6 +766,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -825,6 +859,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -897,6 +932,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -936,6 +972,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -975,6 +1012,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000',
@@ -1005,6 +1043,7 @@ describe('PositionSyncService', () => {
         where: vi.fn().mockResolvedValue([
           {
             id: 'exec-1',
+            openedAt: OPENED_AT,
             symbol: 'BTCUSDT',
             side: 'LONG',
             entryPrice: '50000.005',

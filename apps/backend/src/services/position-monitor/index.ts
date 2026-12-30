@@ -1,24 +1,44 @@
 import type { MarketType } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
-import { AUTO_TRADING_TIMING, PROTECTION_CONFIG, RISK_ALERT_TYPES, RISK_ALERT_LEVELS } from '../../constants';
+import { AUTO_TRADING_TIMING, PROTECTION_CONFIG } from '../../constants';
 import { db } from '../../db';
 import type { TradeExecution } from '../../db/schema';
-import { tradeExecutions } from '../../db/schema';
+import { tradeExecutions, wallets } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import { BinanceIpBannedError, binanceApiCache } from '../binance-api-cache';
+import { isPaperWallet } from '../binance-client';
 import { logger } from '../logger';
-import { trailingStopService } from '../trailing-stop';
-import { getWebSocketService } from '../websocket';
+import { runTrailingStopPass } from '../trailing-stop-pass';
 import { opportunityCostManagerService } from '../opportunity-cost-manager';
 import { checkLiquidationRisk } from './liquidation-checks';
 import { checkPendingOrders } from './pending-orders';
 import { checkPaperPendingOrders } from '../trading/paper-order-engine';
 import { getCurrentPrice, updatePrice, invalidatePriceCache } from './price-service';
+import type { MarketPrice, MarketSymbol } from './price-service';
 import { executeExit } from './exit-execution';
 import type { PositionCheckResult } from './types';
 
 export type { PositionCheckResult } from './types';
 export type { LiquidationRiskCheck } from './types';
+
+const positionGroupKey = ({ walletId, marketType, symbol, side }: TradeExecution): string =>
+  [walletId, marketType, symbol, side].join('-');
+
+type ExitReason = 'STOP_LOSS' | 'TAKE_PROFIT';
+
+const ownCrossedLeg = ({ side, stopLoss, takeProfit }: TradeExecution, currentPrice: number): ExitReason | null => {
+  const isLong = side === 'LONG';
+  const stopPrice = stopLoss ? parseFloat(stopLoss) : null;
+  const targetPrice = takeProfit ? parseFloat(takeProfit) : null;
+  if (stopPrice && (isLong ? currentPrice <= stopPrice : currentPrice >= stopPrice)) return 'STOP_LOSS';
+  if (targetPrice && (isLong ? currentPrice >= targetPrice : currentPrice <= targetPrice)) return 'TAKE_PROFIT';
+  return null;
+};
+
+const hasExchangeOrderFor = (execution: TradeExecution, reason: ExitReason): boolean =>
+  reason === 'STOP_LOSS'
+    ? !!(execution.stopLossAlgoId ?? execution.stopLossOrderId)
+    : !!(execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
 
 export class PositionMonitorService {
   private monitoringTimeout: NodeJS.Timeout | null = null;
@@ -29,6 +49,7 @@ export class PositionMonitorService {
   private readonly OPPORTUNITY_COST_INTERVAL_MS = AUTO_TRADING_TIMING.OPPORTUNITY_COST_INTERVAL_MS;
   private processingGroups: Set<string> = new Set();
   private unprotectedAlerts: Map<string, number> = new Map();
+  private paperByWallet: Map<string, boolean> = new Map();
 
   start(): void {
     if (this.monitoringTimeout) {
@@ -91,7 +112,7 @@ export class PositionMonitorService {
         void (async () => {
           try {
             if (binanceApiCache.isBanned()) { scheduleNext(); return; }
-            const trailingUpdates = await trailingStopService.updateTrailingStops();
+            const trailingUpdates = await runTrailingStopPass();
             if (trailingUpdates.length > 0) {
               logger.info({ updateCount: trailingUpdates.length }, 'Trailing stops updated');
             }
@@ -214,7 +235,7 @@ export class PositionMonitorService {
     }
 
     if (!execution.stopLoss && !execution.takeProfit) {
-      this.emitUnprotectedAlert(execution);
+      this.logUnprotectedPosition(execution);
       return result;
     }
 
@@ -258,12 +279,12 @@ export class PositionMonitorService {
     return getCurrentPrice(symbol, marketType);
   }
 
-  async updatePrice(symbol: string, price: number): Promise<void> {
-    return updatePrice(symbol, price);
+  async updatePrice(marketPrice: MarketPrice): Promise<void> {
+    return updatePrice(marketPrice);
   }
 
-  async invalidatePriceCache(symbol?: string): Promise<void> {
-    return invalidatePriceCache(symbol);
+  async invalidatePriceCache(marketSymbol?: MarketSymbol): Promise<void> {
+    return invalidatePriceCache(marketSymbol);
   }
 
   async checkPositionByPrice(
@@ -314,7 +335,7 @@ export class PositionMonitorService {
     if (!firstExecution) return;
 
     const isLong = firstExecution.side === 'LONG';
-    const groupKey = `${firstExecution.symbol}-${firstExecution.side}`;
+    const groupKey = positionGroupKey(firstExecution);
 
     if (this.processingGroups.has(groupKey)) {
       logger.trace({ groupKey }, 'Skipping group check - already processing');
@@ -334,19 +355,20 @@ export class PositionMonitorService {
 
     if (!slTriggered && !tpTriggered) return;
 
-    const allDeferredToExchange = executions.every((e) => {
-      if (slTriggered) return !!(e.stopLossAlgoId ?? e.stopLossOrderId);
-      return !!(e.takeProfitAlgoId ?? e.takeProfitOrderId);
-    });
-
-    if (allDeferredToExchange) {
-      logger.trace({ groupKey, slTriggered, tpTriggered }, 'All executions have exchange-side protection - skipping consolidated check');
-      return;
-    }
-
     this.processingGroups.add(groupKey);
 
     try {
+      if (!(await this.isOnPaperWallet(firstExecution))) {
+        await this.exitTradesOnTheirOwnLeg(executions, currentPrice);
+        return;
+      }
+
+      const reason = slTriggered ? 'STOP_LOSS' : 'TAKE_PROFIT';
+      if (executions.every((execution) => hasExchangeOrderFor(execution, reason))) {
+        logger.trace({ groupKey, slTriggered, tpTriggered }, 'All executions have exchange-side protection - skipping consolidated check');
+        return;
+      }
+
       if (slTriggered) {
         logger.info({
           groupKey,
@@ -377,19 +399,37 @@ export class PositionMonitorService {
     }
   }
 
-  groupExecutionsBySymbolAndSidePublic(executions: TradeExecution[]): Map<string, TradeExecution[]> {
-    return this.groupExecutionsBySymbolAndSide(executions);
+  private async exitTradesOnTheirOwnLeg(executions: TradeExecution[], currentPrice: number): Promise<void> {
+    for (const execution of executions) {
+      const reason = ownCrossedLeg(execution, currentPrice);
+      if (!reason || hasExchangeOrderFor(execution, reason)) continue;
+
+      logger.info({ executionId: execution.id, symbol: execution.symbol, reason, currentPrice }, 'Trade crossed its own price with no order on the exchange - closing it');
+      await this.executeExit(execution, currentPrice, reason);
+    }
+  }
+
+  private async isOnPaperWallet({ walletId }: TradeExecution): Promise<boolean> {
+    const known = this.paperByWallet.get(walletId);
+    if (known !== undefined) return known;
+
+    const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+    if (!wallet) return false;
+
+    const isPaper = isPaperWallet(wallet);
+    this.paperByWallet.set(walletId, isPaper);
+    return isPaper;
   }
 
   async checkLiquidationRisk(futuresExecutions: TradeExecution[]) {
     return checkLiquidationRisk(futuresExecutions);
   }
 
-  private groupExecutionsBySymbolAndSide(executions: TradeExecution[]): Map<string, TradeExecution[]> {
+  groupExecutionsByPosition(executions: TradeExecution[]): Map<string, TradeExecution[]> {
     const groups = new Map<string, TradeExecution[]>();
 
     for (const execution of executions) {
-      const key = `${execution.symbol}-${execution.side}`;
+      const key = positionGroupKey(execution);
       const existing = groups.get(key) ?? [];
       existing.push(execution);
       groups.set(key, existing);
@@ -418,7 +458,7 @@ export class PositionMonitorService {
     return isLong ? Math.min(...takeProfits) : Math.max(...takeProfits);
   }
 
-  private emitUnprotectedAlert(execution: TradeExecution): void {
+  private logUnprotectedPosition(execution: TradeExecution): void {
     const alertKey = `unprotected-${execution.id}`;
     const lastAlert = this.unprotectedAlerts.get(alertKey);
     const now = Date.now();
@@ -426,20 +466,6 @@ export class PositionMonitorService {
     if (lastAlert && now - lastAlert <= PROTECTION_CONFIG.UNPROTECTED_ALERT_COOLDOWN_MS) return;
 
     this.unprotectedAlerts.set(alertKey, now);
-
-    const wsService = getWebSocketService();
-    wsService?.emitRiskAlert(execution.walletId, {
-      type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
-      level: RISK_ALERT_LEVELS.DANGER,
-      symbol: execution.symbol,
-      message: `Position ${execution.symbol} ${execution.side} has NO stop loss protection. Add SL manually!`,
-      data: {
-        executionId: execution.id,
-        entryPrice: execution.entryPrice,
-        quantity: execution.quantity,
-      },
-      timestamp: now,
-    });
 
     logger.warn({ executionId: execution.id, symbol: execution.symbol },
       '[PositionMonitor] UNPROTECTED POSITION - no SL/TP');

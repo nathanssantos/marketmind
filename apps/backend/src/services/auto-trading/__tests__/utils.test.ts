@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('fs', () => ({
-  default: {
-    existsSync: vi.fn(() => true),
-    mkdirSync: vi.fn(),
-    appendFileSync: vi.fn(),
-  },
-}));
+const { appendToTradingEngineLog } = vi.hoisted(() => ({ appendToTradingEngineLog: vi.fn() }));
+vi.mock('../../logging/trading-engine-log', () => ({ appendToTradingEngineLog }));
 
 vi.mock('../../../constants', () => ({
   INTERVAL_MS: {
@@ -42,7 +37,8 @@ vi.mock('../../dynamic-symbol-rotation', () => ({
   }),
 }));
 
-vi.mock('../../../utils/errors', () => ({
+vi.mock('../../logger', () => ({
+  logger: { info: vi.fn(), error: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
@@ -52,41 +48,28 @@ import {
   getPollingIntervalForTimeframe,
   getRotationAnticipationMs,
   getCandleCloseTime,
-  getNextCandleCloseTime,
 } from '../utils';
-import fs from 'fs';
 
 describe('log', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
+    appendToTradingEngineLog.mockReset();
   });
 
-  it('should log message without data', () => {
-    log('test message');
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('test message'));
-    expect(fs.appendFileSync).toHaveBeenCalled();
-  });
-
-  it('should log message with data', () => {
+  it('writes the message and its data as one line', () => {
     log('test message', { key: 'value' });
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('"key":"value"'));
+    expect(appendToTradingEngineLog).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\[.+\] test message \{"key":"value"\}\n$/));
   });
 
-  it('should handle file write failure gracefully', () => {
-    vi.mocked(fs.appendFileSync).mockImplementation(() => { throw new Error('write failed'); });
+  it('writes a message without data', () => {
     log('test message');
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to write'),
-      expect.any(String),
-    );
+    expect(appendToTradingEngineLog).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^\[.+\] test message\n$/));
   });
 
-  it('should create log directory if it does not exist', () => {
-    vi.mocked(fs.existsSync).mockReturnValue(false);
-    log('test');
-    expect(fs.mkdirSync).toHaveBeenCalledWith(expect.any(String), { recursive: true });
+  it('does not stop the robot when the file cannot be written', () => {
+    appendToTradingEngineLog.mockImplementation(() => {
+      throw new Error('write failed');
+    });
+    expect(() => log('test message')).not.toThrow();
   });
 });
 
@@ -149,10 +132,3 @@ describe('getCandleCloseTime', () => {
   });
 });
 
-describe('getNextCandleCloseTime', () => {
-  it('should return close time one interval after current candle close', () => {
-    const timestamp = 3_600_000 * 5 + 1000;
-    const result = getNextCandleCloseTime('1h', timestamp);
-    expect(result).toBe(3_600_000 * 7);
-  });
-});

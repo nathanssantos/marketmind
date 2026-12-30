@@ -37,14 +37,20 @@ export const useTradingShortcuts = (config: TradingShortcutsConfig) => {
       if (e.key === 'Alt' || e.key === 'Option') setAltPressed(false);
     };
 
+    const releaseKeys = () => {
+      setShiftPressed(false);
+      setAltPressed(false);
+    };
+
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', releaseKeys);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
-      setShiftPressed(false);
-      setAltPressed(false);
+      window.removeEventListener('blur', releaseKeys);
+      releaseKeys();
     };
   }, [featureEnabled]);
 

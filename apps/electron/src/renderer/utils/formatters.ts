@@ -184,14 +184,3 @@ export const formatTimeLabel = (
       return `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
   }
 };
-
-export const getPriorityWeight = (priority: TimeLabelPriority): number => {
-  const weights: Record<TimeLabelPriority, number> = {
-    year: 5,
-    month: 4,
-    day: 3,
-    hour: 2,
-    minute: 1,
-  };
-  return weights[priority];
-};

@@ -711,24 +711,22 @@
         },
         "session": {
           "title": "Session Filter",
-          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap)."
+          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap). Not applied from 4h up."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Wait for volatility contraction (tight bands) before entry to catch breakouts."
+          "description": "Blocks entries while the market is contracted: Bollinger Bands among the narrowest of their recent width."
         },
         "vwap": {
           "title": "VWAP Filter",
-          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow."
+          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow. Not applied from 1d up."
         },
         "supertrend": {
           "title": "SuperTrend Filter",
           "description": "Only trade in the direction of SuperTrend indicator (ATR-based trend detection)."
         },
-        "smartMoneyFilters": "Smart Money Filters",
         "fvg": {
-          "title": "FVG Filter",
-          "description": "Only enter trades near unfilled Fair Value Gaps (institutional imbalance zones used as support/resistance)."
+          "title": "FVG Filter"
         }
       },
       "opportunityCost": {
@@ -739,14 +737,11 @@
         "maxHoldingPeriod": "Maximum Holding Period",
         "bars": "bars",
         "staleThreshold": "Stale Price Threshold",
-        "staleThresholdDescription": "Consider stale if price moves less than this.",
         "actionWhenStale": "Action When Trade is Stale",
+        "chooseAction": "Choose an action",
         "alertOnly": "Alert Only",
-        "alertOnlyDescription": "Send notification but take no action.",
         "tightenStop": "Tighten Stop",
-        "tightenStopDescription": "Progressively tighten stop loss.",
         "autoClose": "Auto Close",
-        "autoCloseDescription": "Automatically close stale trades.",
         "timeBasedTightening": {
           "title": "Time-Based Stop Tightening",
           "description": "Progressively tighten stops as trade ages (when in profit)."
@@ -784,6 +779,7 @@
         "leverageAwareDesc": "Automatically reduce pyramid size with higher leverage.",
         "fiboLevels": "Fibonacci Level Presets",
         "fiboLevelsDesc": "Select which Fibo extension levels trigger new pyramid entries.",
+        "fiboDefault": "Default (1.0, 1.272, 1.618)",
         "fiboGolden": "Golden Ratio Only (1.618)",
         "fiboGoldenDesc": "Single entry at the golden ratio extension.",
         "fiboConservative": "Conservative (1.0, 1.618)",
@@ -822,12 +818,41 @@
       "drawings": "Drawings",
       "indicators": "Indicators",
       "orderLines": "Order lines",
-      "setupMarkers": "Setup markers",
+      "setupMarkers": "Strategies",
       "heatmap": "Heatmap / liquidations",
       "candlePatterns": "Candle patterns",
       "showAll": "Show all",
       "hideAll": "Hide all",
       "noFocusedChart": "Focus a chart panel to toggle layers."
+    },
+    "strategies": {
+      "title": "Strategies",
+      "configure": "Choose the strategies shown on the chart",
+      "empty": "No strategies available.",
+      "names": {
+        "strong-candle-breakout": "Strong candle + breakout",
+        "three-candle-momentum": "Three candles in a row"
+      },
+      "arming": {
+        "LONG": "Buy arms above {{price}}",
+        "SHORT": "Sell arms below {{price}}"
+      },
+      "signal": {
+        "long": "Buy",
+        "short": "Sell",
+        "entry": "Entry",
+        "stop": "Stop",
+        "target": "Target",
+        "exit": {
+          "stop": "Exit at stop",
+          "target": "Exit at target",
+          "time": "Exit by time",
+          "signal": "Exit by signal"
+        },
+        "result": "Result",
+        "open": "Open",
+        "resultNote": "R is the amount risked on the trade. Fees and funding are not included."
+      }
     },
     "patterns": {
       "title": "Patterns",
@@ -894,7 +919,7 @@
       "showBreakevenLines": "Breakeven lines",
       "showBreakevenLinesHelper": "Draw a dashed line at the price where the open position would close net-flat after round-trip fees (taker × 2). Assumes Binance Futures VIP 0.",
       "riskWarningThresholdPct": "Risk warning threshold (% of balance)",
-      "riskWarningThresholdPctHelper": "On the long/short position drawing tool, show a ⚠ next to the projected Risk % when the SL would lose more than this fraction of the wallet balance (including round-trip taker fees). 2% is a common scalp ceiling.",
+      "riskWarningThresholdPctHelper": "On the long/short position drawing tool, show a ⚠ next to the projected Risk % when the SL would lose more than this fraction of the wallet balance (including round-trip taker fees). 2% is a common ceiling.",
       "confluenceLongThreshold": "Long entry threshold",
       "confluenceLongThresholdHelper": "Absolute net-score needed to mark the long-bias entry line on the confluence chart. The band between the two thresholds is shaded as a no-trade zone so middling setups are obvious to skip.",
       "confluenceShortThreshold": "Short entry threshold",
@@ -1160,8 +1185,7 @@
       "ticket": "Ticket",
       "portfolio": "Portfolio",
       "orders": "Orders",
-      "analytics": "Analytics",
-      "scalping": "Scalping"
+      "analytics": "Analytics"
     },
     "wallets": {
       "title": "Wallets",
@@ -1183,7 +1207,7 @@
       "backfillHistory": "Backfill history",
       "runFullAudit": "Run full Binance audit",
       "auditDone": "Audit complete: {{inserted}} new income events, {{fixed}} rows fixed",
-      "auditFailed": "Audit failed — see logs",
+      "auditFailed": "Audit failed",
       "delete": "Delete Wallet",
       "performanceTitle": "Performance - {{name}}",
       "currentBalance": "Current Balance",
@@ -1214,12 +1238,19 @@
       "liveDescription": "Live trading uses real funds. Make sure you understand the risks.",
       "selectWallet": "Select a wallet first",
       "syncBalance": "Sync balance from Binance",
+      "options": "Wallet options",
       "marketType": "Market",
       "marketFutures": "Futures",
       "marketSpot": "Spot",
       "apiKeysRequired": "API Key and Secret are required",
       "realCreationUnavailable": "Real wallet creation is not available",
-      "createFailed": "Failed to create wallet"
+      "createFailed": "Failed to create wallet",
+      "deleteRefusedTitle": "Wallet not deleted",
+      "deleteRefusedDescription": "It has open positions or pending orders. Close the positions and cancel the orders first.",
+      "deleteFailed": "Failed to delete wallet",
+      "syncFailed": "Failed to sync balance",
+      "syncTransfersFailed": "Failed to sync transfers",
+      "backfillFailed": "Failed to backfill history"
     },
     "ticket": {
       "title": "Ticket",
@@ -1416,8 +1447,8 @@
         "manual": "Manual"
       },
       "setupDetected": {
-        "title": "New setup detected",
-        "body": "{{symbol}} {{setupType}}{{direction}}"
+        "title": "Signal detected",
+        "body": "{{symbol}}: {{setupType}}{{direction}}"
       }
     },
     "order": {
@@ -1425,17 +1456,42 @@
       "short": "SELL",
       "failed": "Failed to create order",
       "cancelFailed": "Failed to cancel order",
+      "entryAlreadyTriggered": "This entry already triggered and can no longer be cancelled.",
       "cancelSuccess": "Order cancelled",
       "closeFailed": "Failed to close order",
       "slTpUpdateFailed": "Failed to update SL/TP",
+      "stopLossNotChanged": {
+        "title": "Stop loss not changed",
+        "message": "The exchange refused the stop loss. The take profit was changed. Reason: {{reason}}"
+      },
+      "takeProfitNotChanged": {
+        "title": "Take profit not changed",
+        "message": "The exchange refused the take profit. The stop loss was changed. Reason: {{reason}}"
+      },
+      "stopLossAndTakeProfitNotChanged": {
+        "title": "Stop loss and take profit not changed",
+        "message": "The exchange refused both. Stop loss: {{stopLossReason}}. Take profit: {{takeProfitReason}}"
+      },
+      "targetNotMoved": {
+        "title": "Take profit not moved",
+        "long": "It must be above the average entry of {{entry}}.",
+        "short": "It must be below the average entry of {{entry}}."
+      },
       "slTpCreateFailed": "Failed to create SL/TP",
       "entryUpdateFailed": "Failed to move pending order",
+      "orderWithoutTradeNotMoved": "This order has no trade in the app, so it cannot be moved here. Nothing was changed. Cancel it and create it again at the new price.",
       "protectionFailed": "Protection order not placed"
     },
     "dialogs": {
+      "deleteWallet": {
+        "title": "Delete {{name}}?",
+        "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
+        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
+      },
       "chartClose": {
         "title": "Close position?",
         "description": "{{side}} entered at {{entry}} · current price {{current}}",
+        "allEntries": "This closes all {{count}} open entries on {{symbol}}. On the exchange they are one position.",
         "submit": "Close position"
       },
       "chartRemoveSlTp": {
@@ -1444,6 +1500,21 @@
         "submit": "Remove {{type}}",
         "typeStopLoss": "Stop Loss",
         "typeTakeProfit": "Take Profit"
+      },
+      "chartDisableTrailingStop": {
+        "title": "Turn off Trailing Stop for {{symbol}}?",
+        "section": {
+          "scope": {
+            "description": "Turns Trailing Stop off for this symbol on this wallet, for this and future positions."
+          },
+          "exchange": {
+            "description": "Nothing is sent to or cancelled on the exchange. The current Stop Loss and Take Profit stay as they are."
+          },
+          "reenable": {
+            "description": "You can turn it back on from Trailing Stop in the ticket."
+          }
+        },
+        "submit": "Turn off Trailing Stop"
       }
     },
     "active": "ACTIVE",
@@ -1531,13 +1602,16 @@
       "title": "Suggestions",
       "accept": "Accept",
       "reject": "Reject",
+      "acceptFailed": "Could not open the trade",
+      "rejectFailed": "Could not reject the suggestion",
       "expired": "Expired",
       "positionSize": "Position Size",
       "noSuggestions": "No pending suggestions"
     },
     "spot": {
       "shortNotAllowed": "Spot wallets cannot open short positions.",
-      "nothingToSell": "Nothing to sell: this wallet holds none of this asset."
+      "nothingToSell": "Nothing to sell: this wallet holds none of this asset.",
+      "liveOrdersOff": "Orders on live spot wallets are turned off in this version. Use the exchange to buy or sell."
     }
   },
   "about": {
@@ -1742,22 +1816,11 @@
       "description": "Optional description for this profile"
     },
     "setups": {
-      "larry-williams-9-1": "Larry Williams 9.1",
-      "larry-williams-9-2": "Larry Williams 9.2",
       "larry-williams-9-3": "Larry Williams 9.3",
-      "larry-williams-9-4": "Larry Williams 9.4",
       "qullamaggie-breakout": "Qullamaggie Breakout",
-      "qullamaggie-htf": "Qullamaggie HTF",
-      "qullamaggie-ep": "Qullamaggie EP",
       "keltner-breakout-optimized": "Keltner Breakout",
-      "bollinger-breakout-crypto": "Bollinger Breakout",
-      "williams-momentum": "Williams Momentum",
       "tema-momentum": "TEMA Momentum",
-      "elder-ray-crypto": "Elder Ray",
-      "ppo-momentum": "PPO Momentum",
-      "parabolic-sar-crypto": "Parabolic SAR",
-      "supertrend-follow": "Supertrend",
-      "stochastic-double-touch": "Stochastic Double Touch"
+      "elder-ray-crypto": "Elder Ray"
     },
     "watchers": {
       "title": "Active Watchers",
@@ -1792,7 +1855,24 @@
       "button": "Emergency Stop",
       "confirmTitle": "Confirm Emergency Stop",
       "confirmDescription": "This will stop all watchers, cancel all open orders, and close all open positions at market price. This action cannot be undone.",
-      "confirm": "Yes, Stop Everything"
+      "confirmDescriptionSpot": "This will stop all watchers. Open orders will not be cancelled. Spot positions must be closed by hand on the exchange. This action cannot be undone.",
+      "confirmDescriptionPaper": "This will stop all watchers and close all open positions in the app, with no profit or loss recorded. Open orders will not be cancelled. This action cannot be undone.",
+      "confirm": "Yes, Stop Everything",
+      "unfinishedTitle": "Emergency stop did not finish",
+      "didNotRunToTheEnd": "The emergency stop did not run to the end. Positions and orders may still be open. Check them on the exchange. Reason: {{reason}}",
+      "problems": {
+        "automationNotStopped": "Auto-trading could not be fully turned off, so it may open new positions: {{reason}}",
+        "positionNotClosed": "{{symbol}} was not closed: {{reason}}",
+        "positionPartlyClosed": "Only {{executed}} of {{quantity}} {{symbol}} was closed. The rest is still open on the exchange.",
+        "closeNotConfirmed": "The close of {{symbol}} could not be confirmed. Check it on the exchange.",
+        "orderNotCancelled": "{{symbol}}: an open order could not be cancelled: {{reason}}",
+        "ordersNotReadable": "The open orders could not be read, so some may still be on the exchange: {{reason}}",
+        "positionsNotReadable": "The positions could not be read at the end, so one may still be open on the exchange: {{reason}}",
+        "exitPriceNotFound": "{{symbol}}: the position is no longer on the exchange, but its exit price was not found. The trade stays open in the app until the next sync.",
+        "entryStillInProgress": "{{symbol}}: an automatic entry was still in progress when the stop ended, so it may still open a position. Check this symbol on the exchange.",
+        "entryOutcomeUnknown": "{{symbol}}: an entry was cancelled, but the app could not confirm whether part of it executed. Check this symbol on the exchange.",
+        "spotPositionsNotClosed": "Spot positions must be closed by hand on the exchange"
+      }
     },
     "dynamicSelection": {
       "title": "Dynamic Symbol Selection",
@@ -1847,13 +1927,14 @@
     }
   },
   "watcherManager": {
+    "saveFailed": "Failed to save auto-trading settings",
     "positionSize": {
       "title": "Exposure & Position Size",
       "description": "Configure global exposure limit and per-position sizing",
       "globalExposure": "Global Exposure Limit (%)",
       "globalExposureDescription": "Maximum total portfolio exposure as percentage of balance",
       "sizePercent": "Auto-Trade Position Size (%)",
-      "sizePercentDescription": "Percentage of capital used per position for auto-trading entries",
+      "sizePercentDescription": "Percentage of capital used per position for auto-trading entries. This wallet allows up to {{max}}% per position.",
       "manualSizePercent": "Manual Position Size (%)",
       "manualSizePercentDescription": "Percentage of capital used per position for manual orders placed on the chart"
     },
@@ -1864,6 +1945,7 @@
       "enabledDescription": "Works independently - continues for open positions even when watchers are paused",
       "indicatorInterval": "Indicator Timeframe",
       "indicatorIntervalDescription": "Timeframe used for trailing stop indicator calculations",
+      "sameAsTrade": "Same as the trade",
       "activationLong": "LONG Activation",
       "activationLongDescription": "TP progress required to activate trailing stop for LONG positions",
       "activationShort": "SHORT Activation",
@@ -1901,16 +1983,6 @@
       "maxRiskPerStop": {
         "title": "Max Risk Per Stop",
         "description": "Filters trades where the potential stop loss exceeds this % of the portfolio"
-      },
-      "marginTopUp": {
-        "title": "Margin Top-Up",
-        "description": "Auto-add margin to prevent liquidation",
-        "threshold": "Trigger Threshold",
-        "thresholdDescription": "Margin ratio at which top-up is triggered",
-        "amount": "Top-Up Amount",
-        "amountDescription": "Percentage of position margin to add per top-up",
-        "maxCount": "Max Top-Ups Per Position",
-        "maxCountDescription": "Maximum number of margin top-ups allowed per position"
       },
       "autoCancelOrphans": {
         "title": "Auto-Cancel Orphan Orders",
@@ -2375,7 +2447,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Enable BB squeeze filter",
-        "threshold": "Threshold",
+        "threshold": "Narrowest share (0–1)",
         "period": "Period",
         "stdDev": "Std dev"
       },
@@ -2542,8 +2614,6 @@
     "title": "Trailing Stop",
     "useIndividualConfig": "Individual config",
     "useIndividualConfigDescription": "Override global trailing stop settings for this symbol",
-    "useGlobalConfig": "Global config",
-    "useGlobalConfigDescription": "Using wallet-level trailing stop settings",
     "activateTrailingLong": "Activate LONG Trailing",
     "activateTrailingShort": "Activate SHORT Trailing",
     "trailingStopEnabled": "Trailing Stop enabled for {{symbol}}",
@@ -2585,78 +2655,18 @@
       "closed": "Closed"
     }
   },
-  "scalping": {
-    "config": {
-      "title": "Scalping Configuration",
-      "strategies": "Strategies",
-      "execution": "Execution",
-      "risk": "Risk Management",
-      "symbols": "Symbols",
-      "chart": "Chart Settings",
-      "imbalanceThreshold": "Imbalance Threshold",
-      "cvdDivergenceBars": "CVD Divergence Bars",
-      "vwapDeviationSigma": "VWAP Deviation Sigma",
-      "absorptionThreshold": "Absorption Threshold",
-      "executionMode": "Execution Mode",
-      "microTrailingTicks": "Micro Trailing Ticks",
-      "maxSpreadPercent": "Max Spread %",
-      "positionSize": "Position Size %",
-      "maxConcurrent": "Max Concurrent Positions",
-      "maxDailyTrades": "Max Daily Trades",
-      "maxDailyLoss": "Max Daily Loss %",
-      "leverage": "Leverage",
-      "circuitBreaker": "Circuit Breaker",
-      "cbLossPercent": "CB Loss %",
-      "cbMaxTrades": "CB Max Trades",
-      "ticksPerBar": "Ticks per Bar",
-      "volumePerBar": "Volume per Bar",
-      "depthLevels": "Depth Levels",
-      "noSymbols": "No symbols configured",
-      "signalInterval": "Signal Interval"
-    },
-    "strategy": {
-      "imbalance": "Imbalance",
-      "cvd-divergence": "CVD Divergence",
-      "mean-reversion": "Mean Reversion",
-      "momentum-burst": "Momentum Burst",
-      "absorption-reversal": "Absorption Reversal",
-      "ema-cross": "EMA Cross"
-    },
-    "dashboard": {
-      "title": "Scalping"
-    },
-    "status": {
-      "running": "Running",
-      "stopped": "Stopped"
-    },
-    "metric": {
-      "sessionPnl": "Session P&L",
-      "trades": "Trades",
-      "winRate": "Win Rate",
-      "orderFlow": "Order Flow",
-      "imbalance": "Imbalance",
-      "spread": "Spread",
-      "absorption": "Absorption",
-      "domLadder": "DOM Ladder",
-      "microprice": "Microprice",
-      "exhaustion": "Exhaustion"
-    },
-    "signals": {
-      "title": "Signals"
-    },
-    "circuitBreaker": {
-      "tripped": "CB Tripped",
-      "reset": "Reset"
-    },
-    "cooldown": {
-      "active": "Cooldown"
-    }
-  },
   "orderFlow": {
     "title": "Order Flow",
     "tabs": {
       "dom": "DOM",
       "metrics": "Metrics"
+    },
+    "metric": {
+      "imbalance": "Imbalance",
+      "spread": "Spread",
+      "absorption": "Absorption",
+      "microprice": "Microprice",
+      "exhaustion": "Exhaustion"
     }
   },
   "auth": {
@@ -2955,6 +2965,7 @@
     "addPanel": "Add panel",
     "alreadyOnGrid": "Already on grid",
     "editLayout": "Edit layout",
+    "deletePanel": "Delete panel",
     "organize": "Organize grid",
     "organizeCompact": "Compact",
     "organizeColumns": "By columns",
@@ -3001,9 +3012,6 @@
     "watchers": {
       "title": "Auto-Trading"
     },
-    "autoTradingSetup": {
-      "title": "Auto-Scalping"
-    },
     "autoTradingActivity": {
       "title": "Logs"
     },
@@ -3024,6 +3032,166 @@
     },
     "orderBook": {
       "title": "Order Book"
+    }
+  },
+  "notices": {
+    "entryNotSaved": {
+      "title": "Automatic entry not saved",
+      "message": "{{symbol}}: an automatic entry of {{quantity}} was filled on the exchange, but the app could not save it. Check the position and its stop on the exchange. The app sends no more automatic entries on {{symbol}} for now."
+    },
+    "leftoverClosed": {
+      "title": "Leftover closed",
+      "message": "{{symbol}}: the {{quantity}} left after the close was closed at market."
+    },
+    "leftoverNotClosed": {
+      "title": "Leftover not closed",
+      "message": "{{symbol}}: {{quantity}} is still open on the exchange. Reason: {{reason}}"
+    },
+    "oldStopStillOpen": {
+      "title": "Old stop still on the exchange",
+      "message": "{{symbol}}: the old stop order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "oldTargetStillOpen": {
+      "title": "Old target still on the exchange",
+      "message": "{{symbol}}: the old target order {{orderId}} at {{price}} was not cancelled. The app will try again."
+    },
+    "stopLeftAfterClose": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but its stop loss order at {{price}} (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "targetLeftAfterClose": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but its take profit order at {{price}} (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "orderLeftAfterClose": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but an order at {{price}} (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "orderLeftAfterCloseUnpriced": {
+      "title": "Order left after the close",
+      "message": "{{symbol}}: the position is closed, but an order (id {{orderId}}) could not be cancelled. The app will keep trying for a few minutes. Do not open another position on {{symbol}} before it is gone."
+    },
+    "orderNotCancelled": {
+      "title": "Order not cancelled",
+      "message": "{{symbol}}: the order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "orderNotCancelledUnpriced": {
+      "title": "Order not cancelled",
+      "message": "{{symbol}}: the order {{orderId}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "oldStopNotCancelled": {
+      "title": "Old stop not cancelled",
+      "message": "{{symbol}}: the old stop order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "oldTargetNotCancelled": {
+      "title": "Old target not cancelled",
+      "message": "{{symbol}}: the old target order {{orderId}} at {{price}} is still on the exchange after the last attempt. Cancel it on the exchange. Reason: {{reason}}"
+    },
+    "stopNotMoved": {
+      "title": "Stop loss not moved",
+      "message": "{{symbol}}: the stop loss was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
+    },
+    "stopNotResized": {
+      "title": "Stop loss not resized",
+      "message": "{{symbol}}: the stop loss still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "targetNotResized": {
+      "title": "Take profit not resized",
+      "message": "{{symbol}}: the take profit still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopResizeFailed": {
+      "title": "Stop loss not resized",
+      "message": "{{symbol}}: the stop loss could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "targetResizeFailed": {
+      "title": "Take profit not resized",
+      "message": "{{symbol}}: the take profit could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopResizeGivenUp": {
+      "title": "Stop loss still not resized",
+      "message": "{{symbol}}: the stop loss could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "targetResizeGivenUp": {
+      "title": "Take profit still not resized",
+      "message": "{{symbol}}: the take profit could not be adjusted to the {{quantity}} position, and the app stopped trying. Set it again. Reason: {{reason}}"
+    },
+    "resizeNotRun": {
+      "title": "Protection not adjusted",
+      "message": "{{symbol}}: the position changed size, but the app could not adjust its protection orders and stopped trying. Check them on Binance."
+    },
+    "trailingStopNotMoved": {
+      "title": "Trailing stop not moved",
+      "message": "{{symbol}}: the trailing stop could not move the stop loss. It stays at {{price}} on the exchange, and the app will keep trying. Reason: {{reason}}"
+    },
+    "trailingStopWithoutStop": {
+      "title": "Trailing stop has nothing to move",
+      "message": "{{symbol}}: trailing is on, but this position has no stop loss on the exchange. Set a stop loss and the trailing will move it."
+    },
+    "positionAlreadyClosed": {
+      "title": "Position already closed",
+      "message": "{{symbol}}: this position was no longer open on the exchange. The app closed the trade with the exit price, fees and result from the exchange."
+    },
+    "stopNoLongerOnExchange": {
+      "title": "Stop loss no longer on the exchange",
+      "message": "{{symbol}}: the stop loss at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    },
+    "targetNoLongerOnExchange": {
+      "title": "Take profit no longer on the exchange",
+      "message": "{{symbol}}: the take profit at {{price}} is not on the exchange anymore. If you did not remove it, set it again."
+    },
+    "targetNotPlaced": {
+      "title": "Take profit not placed",
+      "message": "{{symbol}} {{side}}: the stop loss is set, but the take profit was refused. Reason: {{reason}}"
+    },
+    "positionUnprotected": {
+      "title": "Position without a stop loss",
+      "message": "{{symbol}} {{side}}: the stop loss was refused and the app could not close the position. It is still open without a stop loss. Set one or close the position. Reason: {{reason}}"
+    },
+    "entryClosedWithoutStop": {
+      "title": "Position closed by the app",
+      "message": "{{symbol}} {{side}}: the stop loss was refused, so the app closed the position at {{exitPrice}}. Reason: {{reason}}"
+    },
+    "entryClosedWithoutStopNoPrice": {
+      "title": "Position closed by the app",
+      "message": "{{symbol}} {{side}}: the stop loss was refused, so the app closed the position. Reason: {{reason}}"
+    },
+    "stopRejected": {
+      "title": "Stop loss refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again. Reason: {{reason}}"
+    },
+    "targetRejected": {
+      "title": "Take profit refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the take profit order. The position no longer has it. Set it again. Reason: {{reason}}"
+    },
+    "stopRejectedWithoutReason": {
+      "title": "Stop loss refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the stop loss order. The position no longer has it. Set it again."
+    },
+    "targetRejectedWithoutReason": {
+      "title": "Take profit refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the take profit order. The position no longer has it. Set it again."
+    },
+    "conditionalOrderRejected": {
+      "title": "Conditional order refused",
+      "message": "{{symbol}}: the exchange refused the conditional order {{orderId}}. Reason: {{reason}}"
+    },
+    "entryRejected": {
+      "title": "Entry order refused",
+      "message": "{{symbol}} {{side}}: the exchange refused the entry order. No position was opened by it."
+    },
+    "entryExpired": {
+      "title": "Entry order expired",
+      "message": "{{symbol}} {{side}}: the entry order expired before it was filled."
+    }
+  },
+  "streamReconnected": {
+    "connectionDropped": {
+      "title": "Connection to Binance restored",
+      "message": "The connection to Binance dropped for {{seconds}} seconds. The data has been updated."
+    },
+    "sessionRenewed": {
+      "title": "Binance session renewed",
+      "message": "The Binance session expired and was renewed. The data has been updated."
     }
   }
 }

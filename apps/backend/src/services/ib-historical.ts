@@ -6,6 +6,7 @@ import { klines as klinesTable } from '../db/schema';
 import { IBKlineStream } from '../exchange/interactive-brokers/kline-stream';
 import type { IBConnectionManager } from '../exchange/interactive-brokers/connection-manager';
 import { IB_OPTIMAL_DURATION } from '../exchange/interactive-brokers/constants';
+import { hasCandleClosed } from '../utils/candle-close';
 import { logger } from './logger';
 import type { SmartBackfillResult } from './binance-historical';
 
@@ -62,6 +63,7 @@ export const smartBackfillIBKlines = async (
 
     logger.info({ symbol, interval, duration }, '[IB Backfill] Fetching historical data from IB Gateway');
 
+    const requestedAt = Date.now();
     const ibKlines = await klineStream.getHistoricalData(
       symbol,
       interval,
@@ -71,7 +73,7 @@ export const smartBackfillIBKlines = async (
     );
 
     if (ibKlines.length > 0) {
-      downloaded = await storeIBKlines(ibKlines, symbol, interval);
+      downloaded = await storeIBKlines(ibKlines.filter((kline) => hasCandleClosed(kline.closeTime, requestedAt)), symbol, interval);
       logger.info({ symbol, interval, downloaded }, '[IB Backfill] Stored klines from IB Gateway');
     }
 

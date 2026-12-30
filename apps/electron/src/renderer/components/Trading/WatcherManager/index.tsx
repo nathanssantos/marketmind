@@ -1,5 +1,5 @@
 import { Stack } from '@chakra-ui/react';
-import { AUTO_TRADING_CONFIG } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG, TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import type { MarketType, TimeInterval } from '@marketmind/types';
 import { EmptyState, Field, FormSection, Select } from '@renderer/components/ui';
 import { useBackendAutoTrading, useCapitalLimits, useFilteredSymbolsForQuickStart, useRotationStatus, useTriggerRotation } from '@renderer/hooks/useBackendAutoTrading';
@@ -9,6 +9,8 @@ import { trpc } from '@renderer/utils/trpc';
 import { useTradingPref } from '@renderer/store/preferencesStore';
 import { useMemo } from 'react';
 import { useDebounce } from '@renderer/hooks/useDebounce';
+import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
+import { emergencyStopQuestion } from '@renderer/utils/emergencyStopNotice';
 import { useTranslation } from 'react-i18next';
 import { AddWatcherDialog } from '../AddWatcherDialog';
 import { DynamicSymbolRankings } from '../DynamicSymbolRankings';
@@ -16,6 +18,7 @@ import { DynamicSelectionSection } from './DynamicSelectionSection';
 import { EmergencyStopSection } from './EmergencyStopSection';
 import { EntrySettingsSection } from './EntrySettingsSection';
 import { FiltersSection } from './FiltersSection';
+import { useEmergencyStop } from './hooks/useEmergencyStop';
 import { useWatcherConfig } from './hooks/useWatcherConfig';
 import { useWatcherState } from './hooks/useWatcherState';
 import { LeverageSettingsSection } from './LeverageSettingsSection';
@@ -66,10 +69,6 @@ export const WatcherManager = () => {
     handleMaxDrawdownChange,
     handleMaxRiskPerStopEnabledChange,
     handleMaxRiskPerStopChange,
-    handleMarginTopUpEnabledChange,
-    handleMarginTopUpThresholdChange,
-    handleMarginTopUpPercentChange,
-    handleMarginTopUpMaxCountChange,
     handleConfluenceMinScoreChange,
     handleTradingModeChange,
   } = useWatcherConfig(walletId);
@@ -166,10 +165,7 @@ export const WatcherManager = () => {
     await stopAllWatchers();
   };
 
-  const handleEmergencyStop = async () => {
-    await emergencyStop();
-    setShowEmergencyConfirm(false);
-  };
+  const handleEmergencyStop = useEmergencyStop({ walletId, emergencyStop, onFinished: () => setShowEmergencyConfirm(false) });
 
   if (!walletId) {
     return <EmptyState size="sm" title={t('tradingProfiles.noWallet')} />;
@@ -178,6 +174,7 @@ export const WatcherManager = () => {
   return (
     <Stack gap={5}>
       <EmergencyStopSection
+        question={emergencyStopQuestion(t, activeWallet)}
         showConfirm={showEmergencyConfirm}
         onShowConfirm={() => setShowEmergencyConfirm(true)}
         onHideConfirm={() => setShowEmergencyConfirm(false)}
@@ -199,13 +196,13 @@ export const WatcherManager = () => {
             ]}
             onChange={(v) => handleTradingModeChange(v as 'auto' | 'semi_assisted')}
             size="xs"
-            usePortal={false}
           />
         </Field>
       </FormSection>
 
       <WatchersList
         activeWatchers={activeWatchers}
+        isRunning={watcherStatus?.active ?? false}
         persistedWatchers={persistedWatchers}
         isLoading={isLoadingWatcherStatus}
         onAddWatcher={() => setShowAddDialog(true)}
@@ -262,6 +259,7 @@ export const WatcherManager = () => {
       <PositionSizeSection
         positionSizePercent={Number(config?.positionSizePercent ?? 10)}
         onPositionSizeChange={(value) => handleConfigUpdate({ positionSizePercent: value.toString() })}
+        maxPositionSizePercent={getAutoTradeSizeLimit(config?.maxPositionSize)}
         manualPositionSizePercent={Number(config?.manualPositionSizePercent ?? 2.5)}
         onManualPositionSizeChange={(value) => handleConfigUpdate({ manualPositionSizePercent: value.toString() })}
         maxGlobalExposurePercent={Number(config?.maxGlobalExposurePercent ?? 100)}
@@ -278,18 +276,9 @@ export const WatcherManager = () => {
         onMaxRiskPerStopEnabledChange={handleMaxRiskPerStopEnabledChange}
         maxRiskPerStopPercent={Number(config?.maxRiskPerStopPercent ?? 2)}
         onMaxRiskPerStopChange={handleMaxRiskPerStopChange}
-        marginTopUpEnabled={config?.marginTopUpEnabled ?? false}
-        onMarginTopUpEnabledChange={handleMarginTopUpEnabledChange}
-        marginTopUpThreshold={Number(config?.marginTopUpThreshold ?? 30)}
-        onMarginTopUpThresholdChange={handleMarginTopUpThresholdChange}
-        marginTopUpPercent={Number(config?.marginTopUpPercent ?? 10)}
-        onMarginTopUpPercentChange={handleMarginTopUpPercentChange}
-        marginTopUpMaxCount={config?.marginTopUpMaxCount ?? 3}
-        onMarginTopUpMaxCountChange={handleMarginTopUpMaxCountChange}
         autoCancelOrphans={config?.autoCancelOrphans ?? false}
         onAutoCancelOrphansChange={(enabled) => handleConfigUpdate({ autoCancelOrphans: enabled })}
         isPending={updateConfig.isPending}
-        isIB={isIB}
       />
 
       <TrailingStopSection
@@ -297,7 +286,7 @@ export const WatcherManager = () => {
         onTrailingStopEnabledChange={(enabled) => handleConfigUpdate({ trailingStopEnabled: enabled })}
         trailingActivationPercentLong={Number(config?.trailingActivationPercentLong ?? 0.9)}
         onTrailingActivationPercentLongChange={(value) => handleConfigUpdate({ trailingActivationPercentLong: value.toString() })}
-        trailingActivationPercentShort={Number(config?.trailingActivationPercentShort ?? 0.8)}
+        trailingActivationPercentShort={Number(config?.trailingActivationPercentShort ?? TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort)}
         onTrailingActivationPercentShortChange={(value) => handleConfigUpdate({ trailingActivationPercentShort: value.toString() })}
         trailingDistancePercentLong={Number(config?.trailingDistancePercentLong ?? 0.4)}
         onTrailingDistancePercentLongChange={(value) => handleConfigUpdate({ trailingDistancePercentLong: value.toString() })}
@@ -310,8 +299,9 @@ export const WatcherManager = () => {
         trailingStopOffsetPercent={Number(config?.trailingStopOffsetPercent ?? 0)}
         onTrailingStopOffsetPercentChange={(value) => handleConfigUpdate({ trailingStopOffsetPercent: value.toString() })}
         isPending={updateConfig.isPending}
-        indicatorInterval={(config?.trailingStopIndicatorInterval ?? '30m') as TimeInterval}
+        indicatorInterval={(config?.trailingStopIndicatorInterval ?? null) as TimeInterval | null}
         onIndicatorIntervalChange={(interval) => handleConfigUpdate({ trailingStopIndicatorInterval: interval })}
+        onFollowTradeInterval={() => handleConfigUpdate({ trailingStopIndicatorInterval: null })}
         activationModeLong={config?.trailingActivationModeLong ?? 'auto'}
         onActivationModeLongChange={(mode) => handleConfigUpdate({ trailingActivationModeLong: mode })}
         activationModeShort={config?.trailingActivationModeShort ?? 'auto'}
@@ -366,6 +356,7 @@ export const WatcherManager = () => {
       <OpportunityCostSection
         config={config}
         walletId={walletId}
+        walletType={activeWallet?.walletType}
         onConfigUpdate={handleConfigUpdate}
         onFilterToggle={handleFilterToggle}
         isPending={updateConfig.isPending}

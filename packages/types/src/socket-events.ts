@@ -1,7 +1,8 @@
 import type { PositionSide } from './direction';
-import type { AggTrade, BookTickerUpdate, DepthUpdate, MarkPriceUpdate, ScalpingMetrics, ScalpingSignal } from './scalping';
+import type { AggTrade, BookTickerUpdate, DepthUpdate, MarkPriceUpdate, OrderFlowSnapshot } from './orderFlow';
 import type { LiquidityHeatmapBucket, LiquidityHeatmapSnapshot } from './liquidityHeatmap';
 import type { MarketType } from './futures';
+import type { NoticeTranslation } from './notices';
 import type { RiskAlertLevel, RiskAlertType } from './trading-config';
 
 export const CLIENT_TO_SERVER_EVENTS = {
@@ -30,10 +31,8 @@ export const CLIENT_TO_SERVER_EVENTS = {
   unsubscribeDepth: 'unsubscribe:depth',
   subscribeLiquidityHeatmap: 'subscribe:liquidityHeatmap',
   unsubscribeLiquidityHeatmap: 'unsubscribe:liquidityHeatmap',
-  subscribeScalpingMetrics: 'subscribe:scalpingMetrics',
-  unsubscribeScalpingMetrics: 'unsubscribe:scalpingMetrics',
-  subscribeScalpingSignals: 'subscribe:scalpingSignals',
-  unsubscribeScalpingSignals: 'unsubscribe:scalpingSignals',
+  subscribeOrderFlowMetrics: 'subscribe:orderFlowMetrics',
+  unsubscribeOrderFlowMetrics: 'unsubscribe:orderFlowMetrics',
 } as const;
 
 export const SERVER_TO_CLIENT_EVENTS = {
@@ -60,8 +59,7 @@ export const SERVER_TO_CLIENT_EVENTS = {
   markPriceUpdate: 'markPrice:update',
   aggTradeUpdate: 'aggTrade:update',
   depthUpdate: 'depth:update',
-  scalpingMetricsUpdate: 'scalpingMetrics:update',
-  scalpingSignalNew: 'scalpingSignal:new',
+  orderFlowMetricsUpdate: 'orderFlowMetrics:update',
   liquidityHeatmapSnapshot: 'liquidityHeatmap:snapshot',
   liquidityHeatmapBucket: 'liquidityHeatmap:bucket',
   symbolsActiveUpdated: 'symbols:active:updated',
@@ -105,8 +103,8 @@ export interface StreamReconnectedPayload {
   // 'user' = Binance Futures user-stream (orders/positions/balance);
   // others can be added later (e.g. 'kline').
   source: 'user';
-  reason: 'recovered_message' | 'forced_reconnect' | 'listenkey_expired';
-  silenceMs?: number;
+  reason: 'recovered_message' | 'forced_reconnect' | 'listenkey_expired' | 'reconnected';
+  down?: { from: number; to: number };
 }
 
 export interface RiskAlertPayload {
@@ -115,6 +113,7 @@ export interface RiskAlertPayload {
   positionId?: string;
   symbol?: string;
   message: string;
+  translation?: NoticeTranslation;
   data?: Record<string, unknown>;
   timestamp: number;
 }
@@ -216,6 +215,7 @@ export interface AppNotificationPayload {
   type: 'info' | 'warning' | 'success' | 'error';
   title: string;
   message: string;
+  translation?: NoticeTranslation;
 }
 
 export interface BackfillProgressPayload {
@@ -297,10 +297,8 @@ export type ClientToServerEvents = {
   [CLIENT_TO_SERVER_EVENTS.unsubscribeDepth]: (symbol: string) => void;
   [CLIENT_TO_SERVER_EVENTS.subscribeLiquidityHeatmap]: (symbol: string) => void;
   [CLIENT_TO_SERVER_EVENTS.unsubscribeLiquidityHeatmap]: (symbol: string) => void;
-  [CLIENT_TO_SERVER_EVENTS.subscribeScalpingMetrics]: (symbol: string) => void;
-  [CLIENT_TO_SERVER_EVENTS.unsubscribeScalpingMetrics]: (symbol: string) => void;
-  [CLIENT_TO_SERVER_EVENTS.subscribeScalpingSignals]: (walletId: string) => void;
-  [CLIENT_TO_SERVER_EVENTS.unsubscribeScalpingSignals]: (walletId: string) => void;
+  [CLIENT_TO_SERVER_EVENTS.subscribeOrderFlowMetrics]: (symbol: string) => void;
+  [CLIENT_TO_SERVER_EVENTS.unsubscribeOrderFlowMetrics]: (symbol: string) => void;
 };
 
 export type ServerToClientEvents = {
@@ -327,8 +325,7 @@ export type ServerToClientEvents = {
   [SERVER_TO_CLIENT_EVENTS.markPriceUpdate]: (data: MarkPriceUpdate) => void;
   [SERVER_TO_CLIENT_EVENTS.aggTradeUpdate]: (data: AggTrade & { isLargeTrade?: boolean }) => void;
   [SERVER_TO_CLIENT_EVENTS.depthUpdate]: (data: DepthUpdate) => void;
-  [SERVER_TO_CLIENT_EVENTS.scalpingMetricsUpdate]: (data: ScalpingMetrics) => void;
-  [SERVER_TO_CLIENT_EVENTS.scalpingSignalNew]: (data: ScalpingSignal) => void;
+  [SERVER_TO_CLIENT_EVENTS.orderFlowMetricsUpdate]: (data: OrderFlowSnapshot) => void;
   [SERVER_TO_CLIENT_EVENTS.liquidityHeatmapSnapshot]: (data: LiquidityHeatmapSnapshot) => void;
   [SERVER_TO_CLIENT_EVENTS.liquidityHeatmapBucket]: (data: LiquidityHeatmapBucketEvent) => void;
   [SERVER_TO_CLIENT_EVENTS.symbolsActiveUpdated]: (symbols: string[]) => void;
@@ -343,7 +340,8 @@ export const ROOMS = {
   positions: (walletId: string): string => `positions:${walletId}`,
   wallet: (walletId: string): string => `wallet:${walletId}`,
   prices: (symbol: string): string => `prices:${symbol}`,
-  klines: (symbol: string, interval: string): string => `klines:${symbol}:${interval}`,
+  klines: (symbol: string, interval: string, marketType?: MarketType): string =>
+    `klines:${marketType === 'SPOT' ? 'SPOT' : 'FUTURES'}:${symbol}:${interval}`,
   user: (userId: string): string => `user:${userId}`,
   autoTradingLogs: (walletId: string): string => `autoTradingLogs:${walletId}`,
   bookTicker: (symbol: string): string => `bookTicker:${symbol}`,
@@ -351,8 +349,7 @@ export const ROOMS = {
   aggTrades: (symbol: string): string => `aggTrades:${symbol}`,
   depth: (symbol: string): string => `depth:${symbol}`,
   liquidityHeatmap: (symbol: string): string => `liquidityHeatmap:${symbol}`,
-  scalpingMetrics: (symbol: string): string => `scalpingMetrics:${symbol}`,
-  scalpingSignals: (walletId: string): string => `scalpingSignals:${walletId}`,
+  orderFlowMetrics: (symbol: string): string => `orderFlowMetrics:${symbol}`,
 } as const;
 
 export const ROOM_PREFIXES = {
@@ -367,6 +364,5 @@ export const ROOM_PREFIXES = {
   aggTrades: 'aggTrades:',
   depth: 'depth:',
   liquidityHeatmap: 'liquidityHeatmap:',
-  scalpingMetrics: 'scalpingMetrics:',
-  scalpingSignals: 'scalpingSignals:',
+  orderFlowMetrics: 'orderFlowMetrics:',
 } as const;

@@ -48,7 +48,26 @@ vi.mock('./socket', () => ({
   },
 }));
 
+vi.mock('./useStrategyName', () => ({
+  useStrategyName: () => (strategyId: string) => `name of ${strategyId}`,
+}));
+
+import type { SetupDetectedPayload } from '@marketmind/types';
 import { useSetupToasts } from './useSetupToasts';
+
+const detectedSetup = (direction: 'LONG' | 'SHORT'): SetupDetectedPayload => ({
+  symbol: 'BTCUSDT',
+  interval: '4h',
+  setup: {
+    id: 'signal-1',
+    setupType: 'strong-candle-breakout',
+    direction,
+    entryPrice: 100,
+    stopLoss: 95,
+    takeProfit: null,
+    detectedAt: new Date(0),
+  },
+});
 
 describe('useSetupToasts', () => {
   beforeEach(() => {
@@ -65,34 +84,20 @@ describe('useSetupToasts', () => {
     expect(socketHandler).not.toBeNull();
   });
 
-  it('fires info toast when setup arrives and toasts enabled', () => {
+  it('names the strategy and the direction of the payload the server sends', () => {
     renderHook(() => useSetupToasts());
-    socketHandler?.({ symbol: 'BTCUSDT', setupType: 'rsi-bull', direction: 'LONG' });
-    expect(infoMock).toHaveBeenCalled();
+    socketHandler?.(detectedSetup('LONG'));
+    socketHandler?.(detectedSetup('SHORT'));
+    expect(infoMock.mock.calls.map(([, body]) => body)).toEqual([
+      'BTCUSDT name of strong-candle-breakout ↑',
+      'BTCUSDT name of strong-candle-breakout ↓',
+    ]);
   });
 
   it('does NOT fire toast when setupToastsEnabled=false', () => {
     setupToastsEnabled = false;
     renderHook(() => useSetupToasts());
-    socketHandler?.({ symbol: 'BTCUSDT', setupType: 'rsi-bull', direction: 'LONG' });
+    socketHandler?.(detectedSetup('LONG'));
     expect(infoMock).not.toHaveBeenCalled();
-  });
-
-  it('skips payload without symbol', () => {
-    renderHook(() => useSetupToasts());
-    socketHandler?.({ setupType: 'rsi-bull', direction: 'LONG' });
-    expect(infoMock).not.toHaveBeenCalled();
-  });
-
-  it('skips payload without setupType', () => {
-    renderHook(() => useSetupToasts());
-    socketHandler?.({ symbol: 'BTCUSDT', direction: 'LONG' });
-    expect(infoMock).not.toHaveBeenCalled();
-  });
-
-  it('handles missing direction gracefully', () => {
-    renderHook(() => useSetupToasts());
-    socketHandler?.({ symbol: 'BTCUSDT', setupType: 'rsi-bull' });
-    expect(infoMock).toHaveBeenCalled();
   });
 });

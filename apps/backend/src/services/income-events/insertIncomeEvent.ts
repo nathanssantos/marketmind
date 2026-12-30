@@ -41,8 +41,15 @@ export const insertIncomeEvent = async (input: InsertIncomeEventInput): Promise<
 
 const INSERT_CHUNK_SIZE = 500;
 
-export const insertIncomeEventsBatch = async (inputs: InsertIncomeEventInput[]): Promise<number> => {
-  if (inputs.length === 0) return 0;
+export interface InsertedIncomeEventKey {
+  binanceTranId: number;
+  incomeType: IncomeType;
+}
+
+export const insertIncomeEventsReturningKeys = async (
+  inputs: InsertIncomeEventInput[],
+): Promise<InsertedIncomeEventKey[]> => {
+  if (inputs.length === 0) return [];
 
   const rows: NewIncomeEvent[] = inputs.map((input) => ({
     walletId: input.walletId,
@@ -59,16 +66,19 @@ export const insertIncomeEventsBatch = async (inputs: InsertIncomeEventInput[]):
     incomeTime: input.incomeTime,
   }));
 
-  let totalInserted = 0;
+  const insertedKeys: InsertedIncomeEventKey[] = [];
   for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
     const chunk = rows.slice(i, i + INSERT_CHUNK_SIZE);
     const inserted = await db
       .insert(incomeEvents)
       .values(chunk)
       .onConflictDoNothing({ target: [incomeEvents.walletId, incomeEvents.binanceTranId, incomeEvents.incomeType] })
-      .returning({ id: incomeEvents.id });
-    totalInserted += inserted.length;
+      .returning({ binanceTranId: incomeEvents.binanceTranId, incomeType: incomeEvents.incomeType });
+    insertedKeys.push(...inserted);
   }
 
-  return totalInserted;
+  return insertedKeys;
 };
+
+export const insertIncomeEventsBatch = async (inputs: InsertIncomeEventInput[]): Promise<number> =>
+  (await insertIncomeEventsReturningKeys(inputs)).length;

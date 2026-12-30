@@ -15,7 +15,7 @@ import {
 } from './orderLineDrawing';
 import type { GroupedPosition } from './orderLineTypes';
 import { PRICE_TAG_WIDTH } from './orderLineTypes';
-import type { RenderContext } from './renderContext';
+import { recordTag, type RenderContext } from './renderContext';
 
 const BREAKEVEN_DASH_PATTERN: [number, number] = [4, 3];
 
@@ -198,7 +198,7 @@ const renderPositionEntry = (
   // SL/TP buttons stay on the order line ALWAYS — even when an SL/TP
   // order already exists. Lets the user grab the button to drag-
   // reposition the existing SL/TP without having to scroll/search for
-  // it off-screen during a fast scalp.
+  // it off-screen during a fast move.
   const showSl = true;
   const showTp = true;
   const slButtonRef = { x: 0, y: 0, width: 0, height: 0 };
@@ -226,7 +226,9 @@ const renderPositionEntry = (
     drawFlashLine(ctx, posFlash, y, chartWidth);
   }
 
+  const tag = recordTag(rc, y, infoTagSize);
   rc.orderHitboxes.push({
+    tag,
     orderId: positionId,
     x: 0,
     y: y - infoTagSize.height / 2,
@@ -243,6 +245,7 @@ const renderPositionEntry = (
   });
 
   rc.actionsButtons.push({
+    tag,
     positionId,
     x: actionsButtonRef.x,
     y: actionsButtonRef.y,
@@ -253,6 +256,7 @@ const renderPositionEntry = (
   const primaryOrderId = position.orderIds[0] ?? '';
   if (slButtonRef) {
     rc.slTpButtonHitboxes.push({
+      tag,
       executionId: primaryOrderId,
       type: 'stopLoss',
       x: slButtonRef.x,
@@ -263,6 +267,7 @@ const renderPositionEntry = (
   }
   if (tpButtonRef) {
     rc.slTpButtonHitboxes.push({
+      tag,
       executionId: primaryOrderId,
       type: 'takeProfit',
       x: tpButtonRef.x,

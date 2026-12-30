@@ -38,7 +38,7 @@ import { Button, IconButton, Badge, Switch, Tabs } from '@renderer/components/ui
 | **Data Display** | `Badge`, `Card`, `Table`, `Stat`, `StatRow`, `PnLDisplay`, `MetricCard`, `CryptoIcon`, `RecordRow`, `TradingSideCard` |
 | **Feedback** | `Alert`, `Skeleton`, `Progress` (`ProgressRoot`, `ProgressBar`), `LoadingSpinner`, `ErrorMessage`, `EmptyState` |
 | **Navigation** | `Tabs`, `Menu`, `Link` |
-| **Overlay** | `Dialog`, `FormDialog`, `ConfirmationDialog`, `Popover`, `TooltipWrapper` |
+| **Overlay** | `Dialog`, `FormDialog`, `ConfirmationDialog`, `Popover`, `TooltipWrapper`, `PointTooltip` |
 | **Layout** | `CollapsibleSection`, `Separator`, `SidebarContainer`, `SidebarHeader` |
 | **Media** | `Image`, `Logo` |
 | **Theme** | `useColorMode`, `ColorModeProvider` |
@@ -382,6 +382,16 @@ import { TooltipWrapper } from '@renderer/components/ui';
 <TooltipWrapper label="Tooltip text">
   <Button>Hover me</Button>
 </TooltipWrapper>
+```
+
+### PointTooltip
+
+Tooltip for something drawn on a canvas, where there is no element to wrap. Render it while the pointer is over the mark; `anchor` is the mark's rectangle on the screen.
+
+```tsx
+import { PointTooltip } from '@renderer/components/ui';
+
+{hovered ? <PointTooltip label={hovered.label} anchor={hovered.anchor} /> : null}
 ```
 
 ---

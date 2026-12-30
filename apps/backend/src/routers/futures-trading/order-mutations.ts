@@ -1,17 +1,14 @@
 import { and, eq } from 'drizzle-orm';
-import { badRequest, conflict } from '../../utils/trpc-errors';
+import { badRequest } from '../../utils/trpc-errors';
 import { assertFuturesWallet } from '../../utils/trading-validation';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
-  cancelAllFuturesAlgoOrders,
-  cancelAllFuturesOrders,
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
   createBinanceFuturesClient,
   getConfiguredLeverage,
-  getOpenAlgoOrders,
   isPaperWallet,
   setLeverage,
   setMarginType,
@@ -20,14 +17,18 @@ import {
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
-import { getScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
+import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
-import { withWriteLock } from '../../services/write-op-mutex';
+import { cancelAllLiveOrders } from '../../services/trading/cancel-all-live-orders';
+import { settleCancelledOrder } from '../../services/trading/settle-cancelled-order';
+import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
+import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
+import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
 
 export const orderMutationsRouter = router({
@@ -51,14 +52,11 @@ export const orderMutationsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const turn = takeTurn();
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
       assertFuturesWallet(wallet);
-
-      if (!input.reduceOnly && getScalpingScheduler().isSymbolBeingScalped(input.walletId, input.symbol)) {
-        throw conflict(`Cannot trade ${input.symbol}: scalping is active on this symbol. Stop scalping first.`);
-      }
 
       // Serialize this createOrder against any concurrent close/cancel/
       // reverse on the same (walletId, symbol). Without this, "close
@@ -115,6 +113,8 @@ export const orderMutationsRouter = router({
         const isConditionalOrder =
           input.type === 'STOP_MARKET' || input.type === 'TAKE_PROFIT_MARKET';
 
+        if (!input.reduceOnly) refuseEntryPassedByAClose({ walletId: input.walletId, symbol: input.symbol, turn });
+
         if (isConditionalOrder) {
           return await handleConditionalOrder(ctx, input, client, tickSize, stepSize, actualLeverage);
         }
@@ -128,6 +128,9 @@ export const orderMutationsRouter = router({
           stopPrice: input.stopPrice ? formatPriceForBinance(parseFloat(input.stopPrice), tickSize) : undefined,
           reduceOnly: input.reduceOnly,
           timeInForce: input.type === 'LIMIT' ? 'GTC' : undefined,
+        }).catch(async (error: unknown) => {
+          if (!input.reduceOnly) await keepEntryInDoubt(error, { ...input, wallet });
+          throw error;
         });
 
         await ctx.db.insert(orders).values({
@@ -251,6 +254,7 @@ export const orderMutationsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       try {
         if (isPaperWallet(wallet)) {
@@ -268,26 +272,20 @@ export const orderMutationsRouter = router({
           return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions: paperOpenExecutions };
         }
 
-        const [dbOrder] = await ctx.db.select().from(orders).where(eq(orders.orderId, input.orderId)).limit(1);
+        const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);
         const isAlgoOrder = input.isAlgo ?? (dbOrder && (dbOrder.type === 'STOP_MARKET' || dbOrder.type === 'TAKE_PROFIT_MARKET'));
 
         const client = createBinanceFuturesClient(wallet);
         if (isAlgoOrder) {
-          await cancelFuturesAlgoOrder(client, input.orderId);
+          const isEntry = await isEntryOrder({ wallet, orderId: input.orderId });
+          await (isEntry
+            ? cancelLiveConditionalEntry({ wallet, symbol: input.symbol, orderId: input.orderId })
+            : cancelFuturesAlgoOrder(client, input.orderId));
         } else {
           await cancelFuturesOrder(client, input.symbol, input.orderId);
         }
 
-        await ctx.db
-          .update(orders)
-          .set({ status: 'CANCELED', updateTime: Date.now() })
-          .where(eq(orders.orderId, input.orderId));
-
-        const cancelledExecs = await ctx.db
-          .update(tradeExecutions)
-          .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-          .where(and(eq(tradeExecutions.entryOrderId, input.orderId), eq(tradeExecutions.status, 'pending')))
-          .returning();
+        await settleCancelledOrder({ wallet, symbol: input.symbol, orderId: input.orderId, isConditional: !!isAlgoOrder });
 
         const openExecutions = await ctx.db.select().from(tradeExecutions)
           .where(and(
@@ -295,15 +293,6 @@ export const orderMutationsRouter = router({
             eq(tradeExecutions.userId, ctx.user.id),
             eq(tradeExecutions.status, 'open'),
           ));
-
-        const cancelWsService = getWebSocketService();
-        if (cancelWsService) {
-          cancelWsService.emitOrderCancelled(input.walletId, input.orderId);
-          for (const exec of cancelledExecs) {
-            cancelWsService.emitOrderUpdate(input.walletId, { id: exec.id, status: 'cancelled' });
-            cancelWsService.emitPositionUpdate(input.walletId, exec);
-          }
-        }
 
         // Cancel releases locked margin on a pending LIMIT/STOP order —
         // available balance shifts. Sync so the frontend's max-position-
@@ -315,41 +304,7 @@ export const orderMutationsRouter = router({
         // reads from there directly.
         return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
-      }
-    }),
-
-  cancelAllAlgoOrders: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        symbol: z.string(),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
-
-      if (isPaperWallet(wallet)) {
-        logger.info({ symbol: input.symbol }, 'Paper wallet - skipping algo order cancellation');
-        return { success: true, cancelled: 0 };
-      }
-
-      try {
-        const client = createBinanceFuturesClient(wallet);
-        const openOrders = await getOpenAlgoOrders(client, input.symbol);
-        const orderCount = openOrders.length;
-
-        if (orderCount === 0) {
-          logger.info({ symbol: input.symbol }, 'No algo orders to cancel');
-          return { success: true, cancelled: 0 };
-        }
-
-        await cancelAllFuturesAlgoOrders(client, input.symbol);
-        logger.info({ symbol: input.symbol, cancelled: orderCount }, 'Cancelled all algo orders for symbol');
-
-        return { success: true, cancelled: orderCount };
-      } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
+        throw errorOfTheExchange(error);
       }
     }),
 
@@ -362,6 +317,7 @@ export const orderMutationsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       if (isPaperWallet(wallet)) {
         const cancelled = await withWriteLock(input.walletId, input.symbol, () =>
@@ -373,11 +329,9 @@ export const orderMutationsRouter = router({
       }
 
       try {
-        const client = createBinanceFuturesClient(wallet);
-        await cancelAllFuturesOrders(client, input.symbol);
-        logger.info({ symbol: input.symbol }, 'Cancelled all regular orders for symbol');
+        const cancelledOrderIds = await cancelAllLiveOrders({ wallet, symbol: input.symbol });
 
-        return { success: true };
+        return { success: true, cancelled: cancelledOrderIds.length, cancelledOrderIds };
       } catch (error) {
         throw mapBinanceErrorToTRPC(error);
       }

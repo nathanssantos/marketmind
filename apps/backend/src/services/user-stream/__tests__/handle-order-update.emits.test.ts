@@ -17,6 +17,7 @@ vi.mock('../../../db', () => ({
 }));
 
 vi.mock('../../../db/schema', () => ({
+  orders: {},
   tradeExecutions: {},
 }));
 
@@ -42,6 +43,11 @@ vi.mock('../../websocket', () => ({
 }));
 
 vi.mock('../handle-pending-fill', () => ({ handlePendingFill: vi.fn() }));
+const mockHandleEntryPart = vi.fn();
+vi.mock('../handle-entry-part', () => ({
+  handleEntryPart: (...args: unknown[]) => mockHandleEntryPart(...args),
+  waitForPartsUnderWay: async () => undefined,
+}));
 vi.mock('../handle-untracked-fill', () => ({ handleUntrackedReduceFill: vi.fn(), handleManualOrderFill: vi.fn() }));
 vi.mock('../handle-exit-fill', () => ({ handleExitFill: vi.fn() }));
 
@@ -52,7 +58,7 @@ const createMockCtx = (): UserStreamContext => ({
   connections: new Map(),
   getCachedWallet: vi.fn(),
   invalidateWalletCache: vi.fn(),
-  withPyramidLock: vi.fn(),
+  withPyramidLock: vi.fn(async (_walletId: string, _symbol: string, fn: () => Promise<unknown>) => fn()),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
   scheduleDebouncedSlTpUpdate: vi.fn(),
@@ -88,6 +94,16 @@ const makeEvent = (overrides: Partial<FuturesOrderUpdate['o']> = {}): FuturesOrd
   } as never,
 } as never);
 
+const letThePendingEntryBe = (rows: unknown[]): void => {
+  mockDbSelect.mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        limit: vi.fn().mockResolvedValue(rows),
+      }),
+    }),
+  });
+};
+
 describe('handleOrderUpdate — CANCELED branch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -95,6 +111,7 @@ describe('handleOrderUpdate — CANCELED branch', () => {
 
   it('emits order:cancelled + per-execution order:update + position:update when pending execution was cancelled', async () => {
     const cancelledRow = { id: 'exec-99', walletId: 'wallet-1', entryOrderId: '99', status: 'cancelled' };
+    letThePendingEntryBe([{ ...cancelledRow, status: 'pending' }]);
     mockDbUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -113,6 +130,7 @@ describe('handleOrderUpdate — CANCELED branch', () => {
   });
 
   it('still emits order:cancelled even when no pending execution matched', async () => {
+    letThePendingEntryBe([]);
     mockDbUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -140,6 +158,7 @@ describe('handleOrderUpdate — CANCELED branch', () => {
     ['REJECTED', 'REJECTED'],
   ])('cascades %s order to pending exec → cancelled, emits expected events', async (status, execType) => {
     const cancelledRow = { id: 'exec-77', walletId: 'wallet-1', entryOrderId: '77', status: 'cancelled' };
+    letThePendingEntryBe([{ ...cancelledRow, status: 'pending' }]);
     mockDbUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -162,8 +181,8 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
     vi.clearAllMocks();
   });
 
-  it('emits position:update with the partial fill quantity so the chart paints immediately', async () => {
-    const pending = { id: 'exec-99', walletId: 'wallet-1', symbol: 'BTCUSDT', entryOrderId: '99', status: 'pending', quantity: '0' };
+  it('hands the executed part of a pending entry over with the quantities of the report', async () => {
+    const pending = { id: 'exec-99', walletId: 'wallet-1', symbol: 'BTCUSDT', entryOrderId: '99', status: 'pending', quantity: '1.0' };
     mockDbSelect.mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -171,30 +190,30 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
         }),
       }),
     });
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
 
-    const event = makeEvent({
+    await handleOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({
       X: 'PARTIALLY_FILLED',
       x: 'TRADE',
       i: 99,
       q: '1.0',
       z: '0.4',
-    });
+      ap: '50010',
+      L: '50020',
+    }));
 
-    await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
-
-    expect(mockEmitPositionUpdate).toHaveBeenCalledTimes(1);
-    expect(mockEmitPositionUpdate).toHaveBeenCalledWith(
-      'wallet-1',
-      expect.objectContaining({ id: 'exec-99', quantity: '0.4' }),
-    );
+    expect(mockHandleEntryPart).toHaveBeenCalledTimes(1);
+    expect(mockHandleEntryPart).toHaveBeenCalledWith(expect.objectContaining({
+      walletId: 'wallet-1',
+      pendingExecutionId: 'exec-99',
+      orderId: '99',
+      orderQuantity: 1,
+      executedQuantity: 0.4,
+      averagePrice: 50010,
+      lastFilledPrice: 50020,
+    }));
   });
 
-  it('does not emit when there is no pending execution to update', async () => {
+  it('does nothing when there is no pending execution for the order', async () => {
     mockDbSelect.mockReturnValue({
       from: vi.fn().mockReturnValue({
         where: vi.fn().mockReturnValue({
@@ -213,6 +232,7 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
 
     await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
 
+    expect(mockHandleEntryPart).not.toHaveBeenCalled();
     expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
   });
 });
@@ -261,12 +281,13 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
     });
     const setMock = vi.fn().mockReturnValue({
-      where: vi.fn().mockResolvedValue(undefined),
+      where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([trackedExec()]) }),
     });
     mockDbUpdate.mockReturnValue({ set: setMock });
 
@@ -284,10 +305,8 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
 
     await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
 
-    expect(setMock).toHaveBeenCalledWith(expect.objectContaining({
-      entryPrice: '79408.55',
-      entryFee: '34.21',
-    }));
+    expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ entryPrice: '79408.55' }));
+    expect(setMock).toHaveBeenCalledWith(expect.objectContaining({ entryFee: '34.21', commissionAsset: 'USDT' }));
   });
 
   it('routes a TP fill to handleExitFill when both SL and TP order ids are set on the exec (regression: ?? bug stopped the OR chain at first non-match)', async () => {
@@ -329,6 +348,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
@@ -371,12 +391,13 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       const limitFn = vi.fn().mockResolvedValue(data);
       const whereFn = vi.fn().mockImplementation(() => ({
         limit: limitFn,
+        orderBy: vi.fn().mockResolvedValue(data),
         then: (resolve: (value: unknown[]) => unknown) => resolve(data),
       }));
       return { from: vi.fn().mockReturnValue({ where: whereFn }) };
     });
     const setMock = vi.fn().mockReturnValue({
-      where: vi.fn().mockResolvedValue(undefined),
+      where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([trackedExec()]) }),
     });
     mockDbUpdate.mockReturnValue({ set: setMock });
 

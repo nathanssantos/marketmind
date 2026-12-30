@@ -75,14 +75,14 @@ describe('checkChoppinessCondition', () => {
   });
 
   describe('insufficient klines', () => {
-    it('should return soft pass when klines < period', async () => {
+    it('should block when klines < period', async () => {
       const result = await checkChoppinessCondition(createKlines(5));
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.choppinessValue).toBeNull();
       expect(result.isChoppy).toBe(false);
       expect(result.isTrending).toBe(false);
-      expect(result.reason).toContain('Insufficient klines');
+      expect(result.reason).toContain('insufficient klines');
       expect(result.reason).toContain('5');
     });
 
@@ -93,16 +93,16 @@ describe('checkChoppinessCondition', () => {
   });
 
   describe('invalid calculation result', () => {
-    it('should return soft pass when all indicator values are null', async () => {
+    it('should block when all indicator values are null', async () => {
       setupChoppinessMocks(null, 20);
       const result = await checkChoppinessCondition(createKlines(20));
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.choppinessValue).toBeNull();
       expect(result.reason).toContain('invalid value');
     });
 
-    it('should return soft pass when range is zero', async () => {
+    it('should block when range is zero', async () => {
       mockCompute.mockImplementation((type: string) => {
         if (type === 'atr') return Promise.resolve(Array.from({ length: 20 }, (_, i) => i >= 1 ? 1.0 : null));
         if (type === 'highest') return Promise.resolve(Array.from({ length: 20 }, (_, i) => i >= 13 ? 100 : null));
@@ -111,7 +111,7 @@ describe('checkChoppinessCondition', () => {
       });
       const result = await checkChoppinessCondition(createKlines(20));
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.choppinessValue).toBeNull();
     });
   });
@@ -194,8 +194,8 @@ describe('checkChoppinessCondition', () => {
     it('should use custom period for kline check', async () => {
       const result = await checkChoppinessCondition(createKlines(8), 61.8, 38.2, 10);
 
-      expect(result.isAllowed).toBe(true);
-      expect(result.reason).toContain('Insufficient');
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('insufficient');
       expect(mockCompute).not.toHaveBeenCalled();
     });
 

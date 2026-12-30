@@ -1,7 +1,5 @@
 import type { MarketType } from '@marketmind/types';
 import {
-  bigint,
-  boolean,
   index,
   integer,
   numeric,
@@ -59,23 +57,8 @@ export const pairMaintenanceLog = pgTable('pair_maintenance_log', {
   corruptionCheckIdx: index('idx_last_corruption_check').on(table.lastCorruptionCheck),
 }));
 
-export const aggTrades = pgTable('agg_trades', {
-  symbol: varchar({ length: 20 }).notNull(),
-  tradeId: bigint('trade_id', { mode: 'number' }).notNull(),
-  price: numeric({ precision: 20, scale: 8 }).notNull(),
-  quantity: numeric({ precision: 20, scale: 8 }).notNull(),
-  quoteQuantity: numeric('quote_quantity', { precision: 20, scale: 8 }).notNull(),
-  isBuyerMaker: boolean('is_buyer_maker').notNull(),
-  marketType: varchar('market_type', { length: 10 }).notNull().default('FUTURES').$type<'FUTURES' | 'SPOT'>(),
-  timestamp: timestamp({ mode: 'date' }).notNull(),
-}, (table) => ({
-  pk: primaryKey({ columns: [table.symbol, table.tradeId, table.marketType, table.timestamp] }),
-  lookupIdx: index('agg_trades_lookup_idx').on(table.symbol, table.marketType, table.timestamp),
-  timestampIdx: index('agg_trades_timestamp_idx').on(table.timestamp.desc()),
-}));
-
 export const priceCache = pgTable('price_cache', {
-  symbol: varchar({ length: 20 }).primaryKey(),
+  symbol: varchar({ length: 32 }).primaryKey(),
   price: numeric({ precision: 20, scale: 8 }).notNull(),
   timestamp: timestamp({ mode: 'date' }).notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
@@ -89,8 +72,6 @@ export type NewKline = typeof klines.$inferInsert;
 export type PairMaintenanceLog = typeof pairMaintenanceLog.$inferSelect;
 export type NewPairMaintenanceLog = typeof pairMaintenanceLog.$inferInsert;
 
-export type AggTradeRecord = typeof aggTrades.$inferSelect;
-export type NewAggTradeRecord = typeof aggTrades.$inferInsert;
 
 export type PriceCache = typeof priceCache.$inferSelect;
 export type NewPriceCache = typeof priceCache.$inferInsert;

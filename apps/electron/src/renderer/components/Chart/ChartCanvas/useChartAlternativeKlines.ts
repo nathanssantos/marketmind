@@ -1,13 +1,13 @@
 import type { Kline } from '@marketmind/types';
-import { useScalpingMetrics, type ScalpingMetricsHistoryEntry } from '@renderer/hooks/useScalpingMetrics';
+import { useOrderFlowMetrics, type OrderFlowHistoryEntry } from '@renderer/hooks/useOrderFlowMetrics';
 import type { MutableRefObject, RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 
 const mapHistoryToKlineValues = (
-  history: ScalpingMetricsHistoryEntry[],
+  history: OrderFlowHistoryEntry[],
   klines: Kline[],
-  selector: (entry: ScalpingMetricsHistoryEntry) => number,
+  selector: (entry: OrderFlowHistoryEntry) => number,
   fallback: number,
 ): (number | null)[] => {
   if (history.length === 0 || klines.length === 0) return [];
@@ -30,7 +30,7 @@ const mapHistoryToKlineValues = (
 export interface UseChartAlternativeKlinesProps {
   klines: Kline[];
   symbol?: string;
-  needsScalpingMetrics: boolean;
+  needsOrderFlowMetrics: boolean;
   managerRef: RefObject<CanvasManager | null>;
 }
 
@@ -43,31 +43,31 @@ export interface UseChartAlternativeKlinesResult {
 export const useChartAlternativeKlines = ({
   klines,
   symbol,
-  needsScalpingMetrics,
+  needsOrderFlowMetrics,
   managerRef,
 }: UseChartAlternativeKlinesProps): UseChartAlternativeKlinesResult => {
-  const scalpingMetrics = useScalpingMetrics(needsScalpingMetrics ? (symbol ?? null) : null, needsScalpingMetrics);
+  const orderFlowMetrics = useOrderFlowMetrics(needsOrderFlowMetrics ? (symbol ?? null) : null, needsOrderFlowMetrics);
 
   const cvdValuesRef = useRef<(number | null)[]>([]);
   const imbalanceValuesRef = useRef<(number | null)[]>([]);
 
   useEffect(() => {
-    if (!needsScalpingMetrics || klines.length === 0) {
+    if (!needsOrderFlowMetrics || klines.length === 0) {
       cvdValuesRef.current = [];
       return;
     }
-    cvdValuesRef.current = mapHistoryToKlineValues(scalpingMetrics.metricsHistory(), klines, (e) => e.cvd, scalpingMetrics.cvd);
+    cvdValuesRef.current = mapHistoryToKlineValues(orderFlowMetrics.metricsHistory(), klines, (e) => e.cvd, orderFlowMetrics.cvd);
     managerRef.current?.markDirty('overlays');
-  }, [needsScalpingMetrics, klines, scalpingMetrics.cvd, scalpingMetrics.metricsHistory, managerRef]);
+  }, [needsOrderFlowMetrics, klines, orderFlowMetrics.cvd, orderFlowMetrics.metricsHistory, managerRef]);
 
   useEffect(() => {
-    if (!needsScalpingMetrics || klines.length === 0) {
+    if (!needsOrderFlowMetrics || klines.length === 0) {
       imbalanceValuesRef.current = [];
       return;
     }
-    imbalanceValuesRef.current = mapHistoryToKlineValues(scalpingMetrics.metricsHistory(), klines, (e) => e.imbalanceRatio, scalpingMetrics.imbalanceRatio);
+    imbalanceValuesRef.current = mapHistoryToKlineValues(orderFlowMetrics.metricsHistory(), klines, (e) => e.imbalanceRatio, orderFlowMetrics.imbalanceRatio);
     managerRef.current?.markDirty('overlays');
-  }, [needsScalpingMetrics, klines, scalpingMetrics.imbalanceRatio, scalpingMetrics.metricsHistory, managerRef]);
+  }, [needsOrderFlowMetrics, klines, orderFlowMetrics.imbalanceRatio, orderFlowMetrics.metricsHistory, managerRef]);
 
   return {
     effectiveKlines: klines,

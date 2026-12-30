@@ -1,4 +1,5 @@
 import { trpc } from '@renderer/utils/trpc';
+import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { useToast } from '@renderer/hooks/useToast';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,11 +17,14 @@ export const useWatcherConfig = (walletId: string) => {
 
   const lastSentBatchRef = useRef<Record<string, unknown>>({});
 
-  const updateConfig = trpc.autoTrading.updateConfig.useMutation({
-    onSuccess: () => {
-      if (Object.keys(pendingUpdates.current).length === 0) {
-        void utils.autoTrading.getConfig.invalidate({ walletId });
-      }
+  const reloadConfigWhenIdle = (): void => {
+    if (Object.keys(pendingUpdates.current).length > 0) return;
+    void utils.autoTrading.getConfig.invalidate({ walletId });
+  };
+
+  const updateConfig = useSaveAutoTradingConfig({
+    reload: reloadConfigWhenIdle,
+    onSaved: () => {
       const sent = lastSentBatchRef.current;
       if ('trailingStopEnabled' in sent) {
         const enabled = sent['trailingStopEnabled'];
@@ -106,24 +110,6 @@ export const useWatcherConfig = (walletId: string) => {
     handleConfigUpdate({ maxRiskPerStopPercent: value.toString() });
   };
 
-  const handleMarginTopUpEnabledChange = (enabled: boolean): void => {
-    handleConfigUpdate({ marginTopUpEnabled: enabled });
-  };
-
-  const handleMarginTopUpThresholdChange = (value: number): void => {
-    handleConfigUpdate({ marginTopUpThreshold: value.toString() });
-  };
-
-  const handleMarginTopUpPercentChange = (value: number): void => {
-    handleConfigUpdate({ marginTopUpPercent: value.toString() });
-  };
-
-  const handleMarginTopUpMaxCountChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    const count = parseInt(e.target.value, 10);
-    if (isNaN(count) || count < 1 || count > 10) return;
-    handleConfigUpdate({ marginTopUpMaxCount: count });
-  };
-
   const handleConfluenceMinScoreChange = (value: number): void => {
     handleConfigUpdate({ confluenceMinScore: value });
   };
@@ -149,10 +135,6 @@ export const useWatcherConfig = (walletId: string) => {
     handleMaxDrawdownChange,
     handleMaxRiskPerStopEnabledChange,
     handleMaxRiskPerStopChange,
-    handleMarginTopUpEnabledChange,
-    handleMarginTopUpThresholdChange,
-    handleMarginTopUpPercentChange,
-    handleMarginTopUpMaxCountChange,
     handleConfluenceMinScoreChange,
     handleTradingModeChange,
   };

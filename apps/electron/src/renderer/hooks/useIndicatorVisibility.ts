@@ -5,7 +5,7 @@ export interface IndicatorVisibility {
   showVolume: boolean;
   showOrb: boolean;
   heatmapEnabled: boolean;
-  needsScalpingMetrics: boolean;
+  needsOrderFlowMetrics: boolean;
   needsVolumeProfile: boolean;
 }
 
@@ -15,7 +15,7 @@ export const useIndicatorVisibility = (): IndicatorVisibility =>
       let showVolume = false;
       let showOrb = false;
       let heatmapEnabled = false;
-      let needsScalpingMetrics = false;
+      let needsOrderFlowMetrics = false;
       let needsVolumeProfile = false;
       for (const i of s.instances) {
         if (!i.visible) continue;
@@ -32,13 +32,13 @@ export const useIndicatorVisibility = (): IndicatorVisibility =>
             break;
           case 'cvd':
           case 'bookImbalance':
-            needsScalpingMetrics = true;
+            needsOrderFlowMetrics = true;
             break;
           case 'volumeProfile':
             needsVolumeProfile = true;
             break;
         }
       }
-      return { showVolume, showOrb, heatmapEnabled, needsScalpingMetrics, needsVolumeProfile };
+      return { showVolume, showOrb, heatmapEnabled, needsOrderFlowMetrics, needsVolumeProfile };
     }),
   );

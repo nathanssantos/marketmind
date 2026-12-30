@@ -25,7 +25,6 @@ import {
   calculateBaseSize,
   roundQuantity,
   calculatePyramidProfitPercent,
-  calculatePyramidSize,
   logPyramidDecision,
   getExposureSummary,
   calculateInitialPositionSize,
@@ -54,7 +53,6 @@ describe('DEFAULT_PYRAMIDING_CONFIG', () => {
     expect(DEFAULT_PYRAMIDING_CONFIG.minDistance).toBe(0.005);
     expect(DEFAULT_PYRAMIDING_CONFIG.maxEntries).toBe(5);
     expect(DEFAULT_PYRAMIDING_CONFIG.scaleFactor).toBe(0.8);
-    expect(DEFAULT_PYRAMIDING_CONFIG.mlConfidenceBoost).toBe(1.2);
     expect(DEFAULT_PYRAMIDING_CONFIG.mode).toBe('static');
     expect(DEFAULT_PYRAMIDING_CONFIG.useAtr).toBe(true);
     expect(DEFAULT_PYRAMIDING_CONFIG.useAdx).toBe(true);
@@ -177,45 +175,6 @@ describe('calculatePyramidProfitPercent', () => {
   it('should return 0 when current price equals entry', () => {
     expect(calculatePyramidProfitPercent(100, 100, 'LONG')).toBe(0);
     expect(calculatePyramidProfitPercent(100, 100, 'SHORT')).toBe(0);
-  });
-});
-
-describe('calculatePyramidSize', () => {
-  it('should scale size with scaleFactor and entryCount', () => {
-    expect(calculatePyramidSize(1.0, 0, 0.8)).toBeCloseTo(1.0);
-    expect(calculatePyramidSize(1.0, 1, 0.8)).toBeCloseTo(0.8);
-    expect(calculatePyramidSize(1.0, 2, 0.8)).toBeCloseTo(0.64);
-  });
-
-  it('should apply ML confidence boost when confidence > 0.7', () => {
-    const sizeWithoutML = calculatePyramidSize(1.0, 1, 0.8);
-    const sizeWithML = calculatePyramidSize(1.0, 1, 0.8, 0.8);
-    expect(sizeWithML).toBeCloseTo(sizeWithoutML * 1.2);
-  });
-
-  it('should not apply ML boost when confidence <= 0.7', () => {
-    const sizeWithoutML = calculatePyramidSize(1.0, 1, 0.8);
-    const sizeWithLowML = calculatePyramidSize(1.0, 1, 0.8, 0.5);
-    expect(sizeWithLowML).toBeCloseTo(sizeWithoutML);
-  });
-
-  it('should not apply ML boost when confidence is undefined', () => {
-    const base = calculatePyramidSize(1.0, 1, 0.8);
-    const noML = calculatePyramidSize(1.0, 1, 0.8, undefined);
-    expect(noML).toBeCloseTo(base);
-  });
-
-  it('should use custom mlConfidenceBoost', () => {
-    const result = calculatePyramidSize(1.0, 0, 1.0, 0.9, 1.5);
-    expect(result).toBeCloseTo(1.5);
-  });
-
-  it('should handle zero baseSize', () => {
-    expect(calculatePyramidSize(0, 1, 0.8)).toBe(0);
-  });
-
-  it('should handle scaleFactor of 1 (no scaling)', () => {
-    expect(calculatePyramidSize(2.0, 3, 1.0)).toBe(2.0);
   });
 });
 

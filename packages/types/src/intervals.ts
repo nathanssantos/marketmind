@@ -108,6 +108,29 @@ export const BINANCE_NATIVE_INTERVALS: TimeInterval[] = [
   '1M',
 ];
 
+export const STRATEGY_SIGNAL_INTERVALS = [
+  '1m',
+  '3m',
+  '5m',
+  '15m',
+  '30m',
+  '1h',
+  '2h',
+  '4h',
+  '6h',
+  '8h',
+  '12h',
+  '1d',
+  '3d',
+  '1w',
+  '1M',
+] as const satisfies readonly TimeInterval[];
+
+export type StrategySignalInterval = (typeof STRATEGY_SIGNAL_INTERVALS)[number];
+
+export const isStrategySignalInterval = (interval: string): interval is StrategySignalInterval =>
+  STRATEGY_SIGNAL_INTERVALS.some((supported) => supported === interval);
+
 export const BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '30m',
   '1h',
@@ -135,8 +158,6 @@ export const BATCH_BACKTEST_TIMEFRAMES: TimeInterval[] = [
   '1d',
   '1w',
 ];
-
-export const SCALPING_INTERVALS: TimeInterval[] = ['1s', '1m', '5m'];
 
 export type TimeMsConstants = typeof TIME_MS;
 export type IntervalMsConstants = typeof INTERVAL_MS;

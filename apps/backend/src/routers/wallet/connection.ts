@@ -2,10 +2,12 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { STABLECOINS } from '../../constants';
 import { wallets } from '../../db/schema';
-import { createBinanceClient, createBinanceFuturesClient, isPaperWallet } from '../../services/binance-client';
+import { createBinanceClient, createBinanceFuturesClient, getWalletType, isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient } from '../../exchange';
 import { protectedProcedure, router } from '../../trpc';
+import { serializeError } from '../../utils/errors';
 import { internalServerError, notFound } from '../../utils/trpc-errors';
+import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
 
 export const walletConnectionRouter = router({
   testConnection: protectedProcedure
@@ -54,6 +56,10 @@ export const walletConnectionRouter = router({
         if (wallet.marketType === 'FUTURES') {
           const client = createBinanceFuturesClient(wallet);
           serverTime = await client.getServerTime();
+          await assertBinanceFuturesAccountIsSupported({
+            futures: client,
+            liveKeyPermissions: getWalletType(wallet) === 'testnet' ? null : createBinanceClient(wallet),
+          });
         } else {
           const client = createBinanceClient(wallet);
           await client.testConnectivity();
@@ -71,7 +77,7 @@ export const walletConnectionRouter = router({
           connected: false,
           walletType: wallet.walletType,
           marketType: wallet.marketType,
-          error: error instanceof Error ? error.message : 'Unknown error',
+          error: serializeError(error),
         };
       }
     }),
@@ -212,9 +218,8 @@ export const walletConnectionRouter = router({
           assets: sortedAssets,
         };
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         throw internalServerError(
-          `Failed to fetch portfolio from Binance ${wallet.walletType} ${wallet.marketType}: ${errorMessage}`,
+          `Failed to fetch portfolio from Binance ${wallet.walletType} ${wallet.marketType}: ${serializeError(error)}`,
           error,
         );
       }

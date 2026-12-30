@@ -31,16 +31,40 @@ vi.mock('drizzle-orm', () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
 }));
 
-vi.mock('../../../constants', () => ({
+vi.mock('../../../constants', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../constants')>()),
   AUTO_TRADING_CACHE: {
     DEFAULT_TTL_MS: 60_000,
     CONFIG_TTL_MS: 30_000,
     FUNDING_RATE_TTL_MS: 300_000,
   },
+  KLINE_FILL_MAX_WAIT_MS: 5_000,
 }));
 
+vi.mock('../../kline-prefetch', () => ({
+  prefetchKlines: vi.fn().mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
+}));
+
+vi.mock('../../kline-maintenance', () => ({
+  getKlineMaintenance: () => ({ forceCheckSymbol: vi.fn().mockReturnValue(new Promise(() => {})) }),
+}));
+
+vi.mock('../../logger', () => ({ logger: { warn: vi.fn() } }));
+
+import { prefetchKlines } from '../../kline-prefetch';
+import { logger } from '../../logger';
 import { CacheManager } from '../cache-manager';
 import { db } from '../../../db';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+const storeNewestOpenedAt = (openTime: number, intervalMs = MINUTE): void => {
+  vi.mocked(db.query.klines.findMany).mockResolvedValue([{
+    symbol: 'BTCUSDT', interval: '1m', openTime: new Date(openTime), closeTime: new Date(openTime + intervalMs - 1),
+    open: '100', high: '101', low: '99', close: '100', volume: '1000',
+  }] as never);
+};
 
 describe('CacheManager', () => {
   let manager: CacheManager;
@@ -80,28 +104,83 @@ describe('CacheManager', () => {
   });
 
   describe('getBtcKlines', () => {
-    it('should return cached klines when cache is valid', async () => {
-      vi.mocked(db.query.klines.findMany).mockResolvedValueOnce(
-        [{ symbol: 'BTCUSDT', interval: '1h', openTime: new Date(1000), closeTime: new Date(2000), open: '100', high: '101', low: '99', close: '100', volume: '1000', quoteVolume: '10000', trades: 50, takerBuyBaseVolume: '500', takerBuyQuoteVolume: '5000' }] as never
-      );
+    it('holds a forming candle until the moment it closes', async () => {
+      storeNewestOpenedAt(MINUTE);
+      vi.setSystemTime(MINUTE + 10_000);
 
-      const first = await manager.getBtcKlines('1h');
-      const second = await manager.getBtcKlines('1h');
-
+      const first = await manager.getBtcKlines('1m');
+      vi.setSystemTime(2 * MINUTE - 1);
+      expect(await manager.getBtcKlines('1m')).toEqual(first);
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
-      expect(first).toEqual(second);
+
+      vi.setSystemTime(2 * MINUTE);
+      await manager.getBtcKlines('1m');
+      expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
     });
 
-    it('should refetch when cache expires', async () => {
-      vi.mocked(db.query.klines.findMany).mockResolvedValue(
-        [{ symbol: 'BTCUSDT', interval: '1h', openTime: new Date(1000), closeTime: new Date(2000), open: '100', high: '101', low: '99', close: '100', volume: '1000', quoteVolume: null, trades: null, takerBuyBaseVolume: null, takerBuyQuoteVolume: null }] as never
-      );
+    it('holds closed candles until the next one closes, far longer than a minute', async () => {
+      storeNewestOpenedAt(0, 4 * HOUR);
+      vi.setSystemTime(5 * HOUR);
 
-      await manager.getBtcKlines('1h');
-      vi.advanceTimersByTime(60_001);
-      await manager.getBtcKlines('1h');
+      await manager.getBtcKlines('4h');
+      vi.setSystemTime(8 * HOUR - 1);
+      await manager.getBtcKlines('4h');
+      expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(8 * HOUR);
+      await manager.getBtcKlines('4h');
+      expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not hold candles that are already behind', async () => {
+      storeNewestOpenedAt(0);
+      vi.setSystemTime(10 * MINUTE);
+
+      await manager.getBtcKlines('1m');
+      await manager.getBtcKlines('1m');
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('serves concurrent readers with one read', async () => {
+      storeNewestOpenedAt(MINUTE);
+      vi.setSystemTime(MINUTE + 10_000);
+
+      const reads = await Promise.all([manager.getBtcKlines('1m'), manager.getBtcKlines('1m'), manager.getBtcKlines('1m')]);
+
+      expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
+      expect(reads[2]).toBe(reads[0]);
+    });
+
+    it('does not hand a read started before a candle closed to a reader that comes after', async () => {
+      storeNewestOpenedAt(MINUTE);
+      vi.setSystemTime(2 * MINUTE - 1);
+      const before = manager.getBtcKlines('1m');
+      vi.setSystemTime(2 * MINUTE);
+
+      await Promise.all([before, manager.getBtcKlines('1m')]);
+
+      expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not keep a read that was under way when the caches were cleared', async () => {
+      storeNewestOpenedAt(MINUTE);
+      vi.setSystemTime(MINUTE + 10_000);
+      const underWay = manager.getBtcKlines('1m');
+      manager.clearAll();
+      await underWay;
+
+      await manager.getBtcKlines('1m');
+
+      expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads again after a read that failed', async () => {
+      vi.mocked(db.query.klines.findMany).mockRejectedValueOnce(new Error('gone'));
+      await expect(manager.getBtcKlines('1m')).rejects.toThrow('gone');
+
+      storeNewestOpenedAt(MINUTE);
+      expect(await manager.getBtcKlines('1m')).toHaveLength(1);
     });
 
     it('should use separate cache keys for different intervals', async () => {
@@ -137,10 +216,11 @@ describe('CacheManager', () => {
 
   describe('getHtfKlines', () => {
     it('should fetch and cache HTF klines', async () => {
-      vi.mocked(db.query.klines.findMany).mockResolvedValue([] as never);
+      storeNewestOpenedAt(0, 4 * HOUR);
+      vi.setSystemTime(5 * HOUR);
 
-      await manager.getHtfKlines('ETHUSDT', '4h');
-      await manager.getHtfKlines('ETHUSDT', '4h');
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(1);
     });
@@ -148,10 +228,37 @@ describe('CacheManager', () => {
     it('should use separate keys for different symbols', async () => {
       vi.mocked(db.query.klines.findMany).mockResolvedValue([] as never);
 
-      await manager.getHtfKlines('ETHUSDT', '4h');
-      await manager.getHtfKlines('BTCUSDT', '4h');
+      await manager.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
+      await manager.getHtfKlines({ symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' });
 
       expect(db.query.klines.findMany).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('a fill that does not answer', () => {
+    const NEWEST_CLOSED = Date.UTC(2026, 5, 10, 8);
+    const CLOSE_TIME = Date.UTC(2026, 5, 10, 12) - 1;
+    const storedKline = { symbol: 'ETHUSDT', interval: '4h', openTime: new Date(NEWEST_CLOSED), closeTime: new Date(CLOSE_TIME), open: '100', high: '101', low: '99', close: '100', volume: '1000' };
+
+    it.each([
+      ['higher timeframe', (cache: CacheManager) => cache.getHtfKlines({ symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', exchange: 'BINANCE' })],
+      ['BTC', (cache: CacheManager) => cache.getBtcKlines('4h', 'FUTURES')],
+    ])('holds the %s read back for the maximum wait only, then the stored candles are read', async (_, read) => {
+      vi.setSystemTime(CLOSE_TIME + 3_000);
+      vi.mocked(prefetchKlines).mockReturnValueOnce(new Promise(() => {}));
+      vi.mocked(db.query.klines.findMany).mockResolvedValue([storedKline] as never);
+      const answered = vi.fn();
+      void read(manager).then(answered);
+
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(answered).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(answered).toHaveBeenCalledWith([expect.objectContaining({ close: '100', closeTime: CLOSE_TIME })]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ interval: '4h', newestStoredCloseTime: new Date(CLOSE_TIME).toISOString() }),
+        expect.any(String),
+      );
     });
   });
 
@@ -215,20 +322,35 @@ describe('CacheManager', () => {
     });
   });
 
-  describe('funding rate cache', () => {
-    it('should set and get funding rate', () => {
-      manager.setFundingRateCache('BTCUSDT', 0.001);
-      expect(manager.getCachedFundingRate('BTCUSDT')).toBe(0.001);
+  describe('getFundingRate', () => {
+    it('keeps the rate until the next five minute close', async () => {
+      const read = vi.fn().mockResolvedValue(0.01);
+      vi.setSystemTime(4 * MINUTE);
+
+      await manager.getFundingRate('ETHUSDT', read);
+      vi.setSystemTime(5 * MINUTE - 1);
+      expect(await manager.getFundingRate('ETHUSDT', read)).toBe(0.01);
+      expect(read).toHaveBeenCalledTimes(1);
+
+      vi.setSystemTime(5 * MINUTE);
+      await manager.getFundingRate('ETHUSDT', read);
+      expect(read).toHaveBeenCalledTimes(2);
     });
 
-    it('should return null for missing symbol', () => {
-      expect(manager.getCachedFundingRate('ETHUSDT')).toBeNull();
+    it('serves concurrent readers with one read', async () => {
+      const read = vi.fn().mockResolvedValue(0.01);
+
+      expect(await Promise.all([manager.getFundingRate('ETHUSDT', read), manager.getFundingRate('ETHUSDT', read)])).toEqual([0.01, 0.01]);
+      expect(read).toHaveBeenCalledTimes(1);
     });
 
-    it('should return null after TTL expires', () => {
-      manager.setFundingRateCache('BTCUSDT', 0.001);
-      vi.advanceTimersByTime(300_001);
-      expect(manager.getCachedFundingRate('BTCUSDT')).toBeNull();
+    it('asks again when there was no rate', async () => {
+      const read = vi.fn().mockResolvedValue(null);
+
+      await manager.getFundingRate('ETHUSDT', read);
+      await manager.getFundingRate('ETHUSDT', read);
+
+      expect(read).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -270,13 +392,14 @@ describe('CacheManager', () => {
   });
 
   describe('clearAll', () => {
-    it('should clear all caches', () => {
-      manager.setFundingRateCache('BTCUSDT', 0.001);
-      manager.preloadConfig('w1', { walletId: 'w1' } as never);
+    it('should clear all caches', async () => {
+      const read = vi.fn().mockResolvedValue(0.01);
+      await manager.getFundingRate('BTCUSDT', read);
 
       manager.clearAll();
+      await manager.getFundingRate('BTCUSDT', read);
 
-      expect(manager.getCachedFundingRate('BTCUSDT')).toBeNull();
+      expect(read).toHaveBeenCalledTimes(2);
     });
   });
 

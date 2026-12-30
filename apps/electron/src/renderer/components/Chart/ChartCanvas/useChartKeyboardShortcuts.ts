@@ -1,6 +1,6 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getDrawingClipboard, setDrawingClipboard, useDrawingStore } from '@renderer/store/drawingStore';
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { useKeyboardShortcut } from '@renderer/hooks/useKeyboardShortcut';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
@@ -27,8 +27,11 @@ export const useChartKeyboardShortcuts = ({
   orderDragHandler,
   allExecutions,
 }: UseChartKeyboardShortcutsProps): void => {
+  const chartId = useId();
+
   useKeyboardShortcut({
     id: 'trading.cancelSlTpPlacement',
+    owner: chartId,
     keys: 'Escape',
     scope: 'when-condition',
     group: 'trading',
@@ -44,6 +47,7 @@ export const useChartKeyboardShortcuts = ({
 
   useKeyboardShortcut({
     id: 'trading.cancelTrailingStopPlacement',
+    owner: chartId,
     keys: 'Escape',
     scope: 'when-condition',
     group: 'trading',
@@ -59,6 +63,7 @@ export const useChartKeyboardShortcuts = ({
 
   useKeyboardShortcut({
     id: 'trading.cancelOrderDrag',
+    owner: chartId,
     keys: 'Escape',
     scope: 'when-condition',
     group: 'trading',

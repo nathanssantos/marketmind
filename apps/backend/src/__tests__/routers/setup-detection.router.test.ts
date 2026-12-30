@@ -4,6 +4,8 @@ import { createAuthenticatedUser } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import * as schema from '../../db/schema';
 import type { Interval } from '@marketmind/types';
+import { detectSetups } from '../../services/indicator-engine';
+import { SetupDetectionService } from '../../services/setup-detection/SetupDetectionService';
 
 vi.mock('../../services/pine/PineStrategyLoader', () => {
   const mockStrategiesInternal = [
@@ -37,6 +39,23 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         parameters: {},
         filters: {},
         recommendedTimeframes: { primary: '15m' },
+      },
+      source: '',
+      filePath: 'test',
+    },
+    {
+      metadata: {
+        id: 'daily-strategy',
+        name: 'Daily Strategy',
+        version: '1.0.0',
+        description: 'Tested on the daily timeframe',
+        author: 'Test Author',
+        tags: ['test'],
+        status: 'active',
+        enabled: true,
+        parameters: {},
+        filters: {},
+        testedTimeframes: ['1d'],
       },
       source: '',
       filePath: 'test',
@@ -180,6 +199,50 @@ describe('Setup Detection Router', () => {
 
       expect(result[0]).toHaveProperty('recommendedTimeframes');
       expect(result[0]!.recommendedTimeframes).toBeDefined();
+    });
+  });
+
+  describe('tested timeframe', () => {
+    const ALL_IDS = ['test-strategy-1', 'test-strategy-2', 'daily-strategy'];
+    const idsOf = (strategies: Array<{ metadata: { id: string } }>) => strategies.map((s) => s.metadata.id);
+
+    const callerWithKlines = async (interval: Interval) => {
+      const { user, session } = await createAuthenticatedUser();
+      await createTestKline({ interval });
+      return createAuthenticatedCaller(user, session);
+    };
+
+    it('is listed with each strategy, empty when it has none', async () => {
+      const strategies = await createUnauthenticatedCaller().setupDetection.listStrategies();
+
+      expect(strategies.map(({ id, testedTimeframes }) => ({ id, testedTimeframes }))).toEqual([
+        { id: 'test-strategy-1', testedTimeframes: [] },
+        { id: 'test-strategy-2', testedTimeframes: [] },
+        { id: 'daily-strategy', testedTimeframes: ['1d'] },
+      ]);
+    });
+
+    it.each<Interval>(['1h', '1d'])('detectSetups runs every strategy on %s', async (interval) => {
+      const caller = await callerWithKlines(interval);
+
+      const result = await caller.setupDetection.detectSetups({ symbol: 'BTCUSDT', interval, marketType: 'SPOT' });
+
+      expect(idsOf(vi.mocked(detectSetups).mock.calls[0]![0].strategies)).toEqual(ALL_IDS);
+      expect(result.strategiesUsed).toBe(ALL_IDS.length);
+    });
+
+    it('detectSetupsInRange runs every strategy on another timeframe', async () => {
+      const caller = await callerWithKlines('1h');
+      const loadPineStrategy = vi.spyOn(SetupDetectionService.prototype, 'loadPineStrategy');
+      const detectInRange = vi.spyOn(SetupDetectionService.prototype, 'detectSetupsInRange').mockResolvedValue([]);
+
+      await caller.setupDetection.detectSetupsInRange({
+        symbol: 'BTCUSDT', interval: '1h', marketType: 'SPOT', startTime: 0, endTime: Date.now(),
+      });
+
+      expect(idsOf(loadPineStrategy.mock.calls.map(([strategy]) => strategy))).toEqual(ALL_IDS);
+      loadPineStrategy.mockRestore();
+      detectInRange.mockRestore();
     });
   });
 

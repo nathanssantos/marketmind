@@ -1,11 +1,9 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { DirectionFilterConfig, DirectionFilterResult, Kline, MarketDirection, PositionSide } from '@marketmind/types';
 
-const pineService = new PineIndicatorService();
-
 const EMA_PERIOD = 200;
-const MIN_KLINES_REQUIRED = 212;
 const SLOPE_LOOKBACK = 20;
+const MIN_KLINES_REQUIRED = EMA_PERIOD + SLOPE_LOOKBACK - 1;
 const SLOPE_THRESHOLD = 0.001;
 
 export const DIRECTION_FILTER = {
@@ -64,37 +62,35 @@ export const checkDirectionFilter = async (
   if (klines.length < MIN_KLINES_REQUIRED) {
     const currentPrice = getKlineClose(klines[klines.length - 1]);
     return {
-      isAllowed: true,
+      isAllowed: false,
       direction: 'NEUTRAL',
       ema200: null,
       ema200Slope: null,
       currentPrice,
       priceVsEma200Percent: null,
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
-  const emaValues = await pineService.compute('ema', klines, { period: EMA_PERIOD });
-  const lastIndex = klines.length - 1;
-
-  const prevIndex = lastIndex - 1;
-  const ema200 = emaValues[prevIndex] ?? null;
-  const currentPrice = getKlineClose(klines[prevIndex]);
+  const emaValues = await latestIndicators.compute('ema', klines, { period: EMA_PERIOD });
+  const signalIndex = klines.length - 1;
+  const ema200 = emaValues[signalIndex] ?? null;
+  const currentPrice = getKlineClose(klines[signalIndex]);
   const openPrice = (() => {
-    const k = klines[prevIndex];
+    const k = klines[signalIndex];
     if (!k) return currentPrice;
     return typeof k.open === 'string' ? parseFloat(k.open) : (k.open as number);
   })();
 
   if (ema200 === null || isNaN(ema200) || ema200 === 0) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       direction: 'NEUTRAL',
       ema200: null,
       ema200Slope: null,
       currentPrice,
       priceVsEma200Percent: null,
-      reason: 'EMA200 calculation incomplete - allowing trade (soft pass)',
+      reason: 'No data: EMA200 calculation incomplete',
     };
   }
 
@@ -132,7 +128,7 @@ export const checkDirectionFilter = async (
     }
   } else if (effectiveDirection === 'NEUTRAL') {
     isAllowed = false;
-    reason = `${tradeDirection} blocked: EMA200 crossover candle not yet confirmed (prev candle crossed EMA200, wait for one candle to open and close entirely above/below)`;
+    reason = `${tradeDirection} blocked: EMA200 crossover candle not yet confirmed (signal candle crossed EMA200, wait for one candle to open and close entirely above/below)`;
   } else {
     reason = `${tradeDirection} allowed: Market is ${effectiveDirection} (price ${priceVsEma200Percent.toFixed(1)}% vs EMA200)`;
   }

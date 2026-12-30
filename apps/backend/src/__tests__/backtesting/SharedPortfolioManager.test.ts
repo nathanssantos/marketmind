@@ -1,5 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { TRADING_DEFAULTS } from '@marketmind/types';
+import { TIME_MS } from '../../constants';
 import {
   SharedPortfolioManager,
   type PortfolioConfig,
@@ -44,47 +45,25 @@ const createSetup = (overrides: Partial<TradingSetup> = {}): TradingSetup => ({
 describe('SharedPortfolioManager', () => {
   describe('Dynamic Position Size Calculation', () => {
     it('should calculate position size based on positionSizePercent', () => {
-      const activeWatchers = 3;
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), activeWatchers);
+      const maxConcurrentPositions = 3;
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions }));
       const { exposurePerWatcher, maxPositionValue, maxTotalExposure } =
         portfolio.calculateExposureForNewPosition();
 
       const expectedExposure = TRADING_DEFAULTS.POSITION_SIZE_PERCENT;
       const expectedPositionValue = (TRADING_DEFAULTS.INITIAL_CAPITAL * TRADING_DEFAULTS.POSITION_SIZE_PERCENT) / 100;
-      const expectedTotalExposure = (TRADING_DEFAULTS.INITIAL_CAPITAL * TRADING_DEFAULTS.POSITION_SIZE_PERCENT * activeWatchers) / 100;
+      const expectedTotalExposure = (TRADING_DEFAULTS.INITIAL_CAPITAL * TRADING_DEFAULTS.POSITION_SIZE_PERCENT * maxConcurrentPositions) / 100;
 
       expect(exposurePerWatcher).toBe(expectedExposure);
       expect(maxPositionValue).toBe(expectedPositionValue);
       expect(maxTotalExposure).toBe(expectedTotalExposure);
     });
 
-    it('should return positionSizePercent as exposurePerWatcher regardless of watchers', () => {
-      const portfolio = new SharedPortfolioManager(
-        createPortfolioConfig({ positionSizePercent: 50 }),
-        2
-      );
-      const { exposurePerWatcher } = portfolio.calculateExposureForNewPosition();
-
-      expect(exposurePerWatcher).toBe(50);
-    });
-
-    it('should return positionSizePercent even with zero watchers', () => {
-      const portfolio = new SharedPortfolioManager(
-        createPortfolioConfig({ positionSizePercent: 20 }),
-        0
-      );
-      const { exposurePerWatcher, maxTotalExposure } = portfolio.calculateExposureForNewPosition();
-
-      expect(exposurePerWatcher).toBe(20);
-      expect(maxTotalExposure).toBe(0);
-    });
-
-    it('should calculate position size correctly with multiple watchers', () => {
+    it('should calculate position size correctly with several concurrent positions', () => {
       const positionSizePercent = 15;
-      const activeWatchers = 4;
+      const maxConcurrentPositions = 4;
       const portfolio = new SharedPortfolioManager(
-        createPortfolioConfig({ positionSizePercent }),
-        activeWatchers
+        createPortfolioConfig({ positionSizePercent, maxConcurrentPositions })
       );
 
       const { exposurePerWatcher, maxPositionValue, maxTotalExposure } = portfolio.calculateExposureForNewPosition();
@@ -100,7 +79,7 @@ describe('SharedPortfolioManager', () => {
     let portfolio: SharedPortfolioManager;
 
     beforeEach(() => {
-      portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
     });
 
     it('should open a position and track it', () => {
@@ -164,7 +143,7 @@ describe('SharedPortfolioManager', () => {
     let portfolio: SharedPortfolioManager;
 
     beforeEach(() => {
-      portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
     });
 
     it('should pass max positions check when below limit', () => {
@@ -188,33 +167,19 @@ describe('SharedPortfolioManager', () => {
       expect(result.passed).toBe(true);
     });
 
-    it('should fail cooldown check when trade too recent', () => {
-      const now = Date.now();
-      portfolio.setCooldown('larry-williams-9-1', 'BTCUSDT', '4h', now);
+    it('cools down from the close of a trade, not from its entry', () => {
+      const candle = 5 * 60 * 1000;
+      const entryTime = Date.UTC(2026, 4, 6);
+      const exitTime = entryTime + 2 * candle;
+      const passes = (time: number) => portfolio.checkCooldown('larry-williams-9-1', 'BTCUSDT', '5m', time).passed;
 
-      const result = portfolio.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '4h',
-        now + 5 * 60 * 1000
-      );
+      const position = portfolio.openPosition(createSetup({ type: 'larry-williams-9-1' }), 'BTCUSDT', '5m', 1, entryTime);
+      expect(passes(entryTime)).toBe(true);
 
-      expect(result.passed).toBe(false);
-      expect(result.reason).toContain('Cooldown active');
-    });
-
-    it('should pass cooldown check after cooldown period', () => {
-      const now = Date.now();
-      portfolio.setCooldown('larry-williams-9-1', 'BTCUSDT', '4h', now);
-
-      const result = portfolio.checkCooldown(
-        'larry-williams-9-1',
-        'BTCUSDT',
-        '4h',
-        now + 20 * 60 * 1000
-      );
-
-      expect(result.passed).toBe(true);
+      portfolio.closePosition(position.id, 100, exitTime, 'STOP_LOSS', 0);
+      expect(passes(exitTime)).toBe(false);
+      expect(passes(exitTime + 2 * candle)).toBe(false);
+      expect(passes(exitTime + 3 * candle)).toBe(true);
     });
 
     it('should fail daily loss limit check when exceeded', () => {
@@ -274,7 +239,7 @@ describe('SharedPortfolioManager', () => {
     let portfolio: SharedPortfolioManager;
 
     beforeEach(() => {
-      portfolio = new SharedPortfolioManager(createPortfolioConfig({ minRiskRewardRatio: 1.5 }), 3);
+      portfolio = new SharedPortfolioManager(createPortfolioConfig({ minRiskRewardRatio: 1.5 }));
     });
 
     it('should pass R:R check for valid setup', () => {
@@ -327,7 +292,7 @@ describe('SharedPortfolioManager', () => {
 
   describe('runAllFilters', () => {
     it('should pass all filters for valid setup', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup({
         entryPrice: 100,
         stopLoss: 95,
@@ -340,7 +305,7 @@ describe('SharedPortfolioManager', () => {
     });
 
     it('should fail and return first failing filter', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup({
         entryPrice: 100,
         stopLoss: undefined,
@@ -353,9 +318,20 @@ describe('SharedPortfolioManager', () => {
     });
   });
 
+  describe('the daily loss limit', () => {
+    it.each([
+      [96, true],
+      [94, false],
+    ])('counts the risk of the new trade with its stop at %s', (stopLoss, passed) => {
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ dailyLossLimitPercent: 0.5 }));
+
+      expect(portfolio.runAllFilters(createSetup({ entryPrice: 100, stopLoss, takeProfit: 120 }), 'BTCUSDT', '4h', Date.now(), 1000).passed).toBe(passed);
+    });
+  });
+
   describe('Portfolio State', () => {
     it('should track drawdown correctly', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup({ entryPrice: 100 });
       const position = portfolio.openPosition(setup, 'BTCUSDT', '4h', 100, Date.now());
 
@@ -366,7 +342,7 @@ describe('SharedPortfolioManager', () => {
     });
 
     it('should provide complete state snapshot', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig(), 3);
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
       const setup = createSetup();
       portfolio.openPosition(setup, 'BTCUSDT', '4h', 10, Date.now());
 
@@ -377,6 +353,24 @@ describe('SharedPortfolioManager', () => {
       expect(state.openPositions).toHaveLength(1);
       expect(state.closedTrades).toBe(0);
       expect(state.currentExposure).toBe(1000);
+    });
+  });
+
+  describe('Bars in trade', () => {
+    const FOUR_HOURS_MS = 4 * TIME_MS.HOUR;
+    const candleAfterEntry = (entryTime: number, index: number) => {
+      const openTime = entryTime + index * FOUR_HOURS_MS;
+      return { openTime, closeTime: openTime + FOUR_HOURS_MS - 1 };
+    };
+
+    it('counts a candle once when it is read again on a later event', () => {
+      const portfolio = new SharedPortfolioManager(createPortfolioConfig());
+      const entryTime = Date.UTC(2026, 0, 5);
+      const position = portfolio.openPosition(createSetup(), 'BTCUSDT', '4h', 10, entryTime);
+
+      for (const index of [1, 1, 2, 1, 2, 3]) portfolio.countClosedCandle(position.id, candleAfterEntry(entryTime, index));
+
+      expect(position.barsInTrade).toBe(3);
     });
   });
 });

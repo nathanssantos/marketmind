@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
@@ -9,8 +9,14 @@ import {
   runSetupDetection,
   __resetHtfCacheForTests,
 } from '../../services/auto-trading/processing/signal-helpers';
+import { fetchKlinesFromDbWithBackfill } from '../../services/backtesting/kline-fetcher';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+
+vi.mock('../../services/backtesting/kline-fetcher', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/backtesting/kline-fetcher')>();
+  return { ...actual, fetchKlinesFromDbWithBackfill: vi.fn(actual.fetchKlinesFromDbWithBackfill) };
+});
 
 /**
  * Integration test for the live auto-trader's multi-TF wiring
@@ -33,7 +39,7 @@ import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 const SYMBOL = 'TESTUSDT';
 const LTF_INTERVAL = '15m';
 const HTF_INTERVAL = '4h';
-const PINE_DIR = join(tmpdir(), `pine-live-htf-${Date.now()}`);
+const PINE_DIR = mkdtempSync(join(tmpdir(), 'pine-live-htf-'));
 const PINE_FILE = join(PINE_DIR, 'live-htf-test.pine');
 
 const STRATEGY_SOURCE = `
@@ -93,7 +99,6 @@ const seedKlines = async (interval: string, intervalMs: number, count: number, e
 describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', () => {
   beforeAll(async () => {
     await setupTestDatabase();
-    mkdirSync(PINE_DIR, { recursive: true });
     writeFileSync(PINE_FILE, STRATEGY_SOURCE);
   });
 
@@ -103,6 +108,7 @@ describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', 
   });
 
   beforeEach(async () => {
+    vi.clearAllMocks();
     await cleanupTables();
     __resetHtfCacheForTests();
   });
@@ -222,21 +228,10 @@ describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', 
       'test-watcher-id', watcher.symbol, watcher.interval, watcher.marketType, undefined,
     );
 
-    // First call: HTF cache miss → DB fetch.
-    const t1 = Date.now();
-    await runSetupDetection(closedKlines, strategies, null, 'auto', watcher, logBuffer);
-    const firstCallMs = Date.now() - t1;
-
-    // Second call (within same HTF interval): cache hit → no DB fetch.
-    // Should be significantly faster (no roundtrip + no kline mapping).
-    const t2 = Date.now();
-    await runSetupDetection(closedKlines, strategies, null, 'auto', watcher, logBuffer);
-    const secondCallMs = Date.now() - t2;
-
-    // Loose assertion — the cache is doing its job if the second call is
-    // at least 20% faster than the first. On a fresh DB the first call
-    // also amortizes PineTS warmup so the cache effect is muted; we just
-    // assert it didn't regress.
-    expect(secondCallMs).toBeLessThanOrEqual(firstCallMs);
+    const run = () => runSetupDetection(closedKlines, strategies, null, 'auto', watcher, logBuffer);
+    await run();
+    expect(fetchKlinesFromDbWithBackfill).toHaveBeenCalledTimes(1);
+    await run();
+    expect(fetchKlinesFromDbWithBackfill).toHaveBeenCalledTimes(1);
   }, 90_000);
 });

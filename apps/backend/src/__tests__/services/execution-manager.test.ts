@@ -320,6 +320,17 @@ describe('Execution Manager - Database Operations', () => {
       expect(parseFloat(execution?.stopLoss || '0')).toBe(48000);
     });
 
+    it.each([
+      ['stopLoss', 'stopLossAlgoId', 'stopLossOrderId'],
+      ['takeProfit', 'takeProfitAlgoId', 'takeProfitOrderId'],
+    ] as const)('leaves only the algo id on the %s leg when it links an algo order', async (field, algoIdColumn, orderIdColumn) => {
+      const executionId = await createTestExecution({ [algoIdColumn]: null, [orderIdColumn]: '555' });
+
+      await updateProtectionOrderId(executionId, field, '99999');
+
+      expect(await getExecutionById(executionId)).toMatchObject({ [algoIdColumn]: '99999', [orderIdColumn]: null });
+    });
+
     it('should set algo ID to null', async () => {
       const executionId = await createTestExecution();
 
@@ -469,6 +480,26 @@ describe('Execution Manager - Database Operations', () => {
       const execution = await getExecutionById(executionId);
       expect(execution?.takeProfitAlgoId).toBe('222222');
       expect(parseFloat(execution?.takeProfit || '0')).toBe(56500);
+    });
+
+    it('should record the stop loss as an algo order when linking it from the exchange', async () => {
+      const executionId = await createTestExecution();
+
+      await syncProtectionOrderIdFromExchange(executionId, 'stopLoss', '111111', 47500);
+
+      const execution = await getExecutionById(executionId);
+      expect(execution?.stopLossIsAlgo).toBe(true);
+      expect(execution?.takeProfitIsAlgo).toBe(false);
+    });
+
+    it('should record the take profit as an algo order when linking it from the exchange', async () => {
+      const executionId = await createTestExecution();
+
+      await syncProtectionOrderIdFromExchange(executionId, 'takeProfit', '222222', 56500);
+
+      const execution = await getExecutionById(executionId);
+      expect(execution?.takeProfitIsAlgo).toBe(true);
+      expect(execution?.stopLossIsAlgo).toBe(false);
     });
   });
 });

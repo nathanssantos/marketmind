@@ -30,7 +30,7 @@ class IndicatorSchedulerService {
       void this.saveSnapshot();
     }, SNAPSHOT_INTERVAL_MS);
 
-    logger.info({
+    logger.trace({
       intervalMinutes: SNAPSHOT_INTERVAL_MS / TIME_MS.MINUTE,
     }, '[IndicatorScheduler] Started - saving snapshots every 30 minutes');
   }
@@ -41,7 +41,7 @@ class IndicatorSchedulerService {
       this.intervalId = null;
     }
     this.isRunning = false;
-    logger.info('[IndicatorScheduler] Stopped');
+    logger.trace('[IndicatorScheduler] Stopped');
   }
 
   private async saveSnapshot(): Promise<void> {
@@ -91,7 +91,7 @@ class IndicatorSchedulerService {
         askWalls: orderBook.askWalls.length,
       });
 
-      logger.info({
+      logger.trace({
         adx: adxSaved,
         altcoinSeason: altSeason.altSeasonIndex.toFixed(1),
         orderBookImbalance: orderBook.imbalanceRatio.toFixed(2),

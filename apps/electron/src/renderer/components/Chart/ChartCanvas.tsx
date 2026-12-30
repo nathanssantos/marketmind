@@ -3,6 +3,7 @@ import type { PatternHit } from '@marketmind/trading-core';
 import type { Kline, MarketType, TimeInterval, TradingSetup, Viewport } from '@marketmind/types';
 import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
 import { useChartColors } from '@renderer/hooks/useChartColors';
+import { PointTooltip } from '@renderer/components/ui';
 import { useEventRefreshScheduler } from '@renderer/hooks/useEventRefreshScheduler';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';
 import { useLiquidityHeatmap } from '@renderer/hooks/useLiquidityHeatmap';
@@ -38,7 +39,10 @@ import {
   findPatternHitAtPosition,
   type PatternHitDraw,
 } from './ChartCanvas/renderers/renderCandlePatterns';
+import { useStrategyLayer } from './ChartCanvas/useStrategyLayer';
 import { PatternInfoPopover } from './PatternInfoPopover';
+import { StrategySignalPopover } from './StrategySignalPopover';
+import { entriesClosedTogether, totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
 import { PositionActionsPopover } from '@renderer/components/Trading/PositionActionsPopover';
 import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfigDialog';
 import { useUserPatterns, type UserPattern } from '@renderer/hooks/useUserPatterns';
@@ -163,7 +167,7 @@ const ChartCanvasInternal = ({
     hasTradingEnabled,
     backendExecutions,
     allExecutions,
-    trailingStopLineConfig,
+    trailingStopLines,
     watcherStatus,
     setOptimisticExecutions,
     orderLoadingMapRef,
@@ -177,7 +181,7 @@ const ChartCanvasInternal = ({
     symbolFiltersData,
     exchangeOpenOrders,
     exchangeAlgoOrders,
-    needsScalpingMetrics,
+    needsOrderFlowMetrics,
   } = tradingData;
 
   const managerRef = useRef<CanvasManager | null>(null);
@@ -197,7 +201,7 @@ const ChartCanvasInternal = ({
   const { effectiveKlines } = useChartAlternativeKlines({
     klines,
     symbol,
-    needsScalpingMetrics,
+    needsOrderFlowMetrics,
     managerRef,
   });
 
@@ -319,7 +323,7 @@ const ChartCanvasInternal = ({
     latestKlinesPriceRef, setOrderToClose,
   });
 
-  const { handleLongEntry, handleShortEntry, handleOrderCloseRequest, handleConfirmCloseOrder, handleUpdateOrder, handleGridConfirm, draggableOrders, updateTsConfig, warning: tradingWarning } = tradingActions;
+  const { handleLongEntry, handleShortEntry, handleOrderCloseRequest, handleConfirmCloseOrder, handleUpdateOrder, handleTargetRefused, handleGridConfirm, draggableOrders, updateTsConfig, warning: tradingWarning } = tradingActions;
 
   const { shiftPressed, altPressed } = useTradingShortcuts({
     onLongEntry: (price: number) => { void handleLongEntry(price); },
@@ -419,13 +423,13 @@ const ChartCanvasInternal = ({
 
   const draggedOrderIdRef = useRef<string | null>(null);
 
-  const { renderOrderLines: rawRenderOrderLines, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLineConfig, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
+  const { renderOrderLines: rawRenderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLines, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
 
   const auxiliarySetup = useChartAuxiliarySetup({
     manager, klines, symbol: symbol ?? '', timeframe, colors, hasTradingEnabled,
     allExecutions, draggableOrders, handleUpdateOrder, handleGridConfirm,
     dragSlEnabled, dragTpEnabled, slTightenOnly, symbolFiltersData,
-    getOrderAtPosition, draggedOrderIdRef,
+    getOrderAtPosition, draggedOrderIdRef, onTargetRefused: handleTargetRefused,
   });
 
   const { orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, tsPlacementDeactivate, tsPlacementSetPreview, isGridModeActive, gridInteraction, renderGridPreview, drawingInteraction, renderDrawings: rawRenderDrawings, getClickedTicketButton } = auxiliarySetup;
@@ -435,10 +439,13 @@ const ChartCanvasInternal = ({
   // are session-only, per (symbol, interval).
   const renderOrderLines = useCallback<typeof rawRenderOrderLines>(
     (...args) => {
-      if (!layerFlags.orderLines) return false;
+      if (!layerFlags.orderLines) {
+        forgetClickableAreas();
+        return false;
+      }
       return rawRenderOrderLines(...args);
     },
-    [rawRenderOrderLines, layerFlags.orderLines],
+    [rawRenderOrderLines, forgetClickableAreas, layerFlags.orderLines],
   );
   const renderDrawings = useCallback<typeof rawRenderDrawings>(
     (...args) => {
@@ -499,7 +506,7 @@ const ChartCanvasInternal = ({
 
   useChartKeyboardShortcuts({ manager, symbol, timeframe, slTpPlacement, tsPlacementActive, tsPlacementDeactivate, orderDragHandler, allExecutions });
 
-  useChartOverlayEffects({ manager, allExecutions, orderLoadingMapRef, orderFlashMapRef, backendExecutions, exchangeOpenOrders, exchangeAlgoOrders });
+  useChartOverlayEffects({ manager, allExecutions, orderLoadingMapRef, backendExecutions, exchangeOpenOrders, exchangeAlgoOrders });
 
   useChartPanelHeights({ manager, showEventRow, advancedConfig, indicatorsEnabled: layerFlags.indicators, panelId });
 
@@ -516,6 +523,8 @@ const ChartCanvasInternal = ({
     drawCandlePatterns(ctx, manager, klines, patternHits, colors, patternDrawsRef.current);
     ctx.restore();
   }, [layerFlags.candlePatterns, manager, patternHits, klines, colors]);
+
+  const strategyLayer = useStrategyLayer({ panelId, symbol, timeframe, marketType, visible: layerFlags.setupMarkers, manager, klines, colors });
 
   // M1.1 — click a pattern glyph → info popover at the click point.
   // M2 — popover gains an "Edit pattern" button that opens the config dialog.
@@ -543,8 +552,15 @@ const ChartCanvasInternal = ({
       (e) => e.symbol === posSymbol && e.side === posSide && e.status === 'open',
     );
     if (!exec) return null;
-    return { id: exec.id, side: exec.side, quantity: exec.quantity };
-  }, [positionActionsAnchor, allExecutions]);
+    const entriesToClose = entriesClosedTogether(allExecutions, exec.id, tradingData.activeWallet);
+    return {
+      id: exec.id,
+      side: exec.side,
+      quantity: exec.quantity,
+      entriesToClose: entriesToClose.length,
+      quantityToClose: totalQuantityOf(entriesToClose),
+    };
+  }, [positionActionsAnchor, allExecutions, tradingData.activeWallet]);
 
   // Update cursor to `pointer` when hovering a pattern glyph so it reads as
   // clickable. Imperative — bypass React re-renders to keep mousemove cheap.
@@ -552,7 +568,9 @@ const ChartCanvasInternal = ({
     (e: React.MouseEvent<HTMLCanvasElement>) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
-      if (!layerFlags.candlePatterns || patternDrawsRef.current.length === 0) {
+      const { clientX, clientY } = e;
+      if (patternDrawsRef.current.length === 0 && !strategyLayer.hasMarks()) {
+        strategyLayer.hoverAt(null);
         if (canvas.dataset['patternCursor'] === 'pointer') {
           canvas.style.cursor = 'crosshair';
           delete canvas.dataset['patternCursor'];
@@ -560,7 +578,10 @@ const ChartCanvasInternal = ({
         return;
       }
       const rect = canvas.getBoundingClientRect();
-      const draw = findPatternHitAtPosition(patternDrawsRef.current, e.clientX - rect.left, e.clientY - rect.top);
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      strategyLayer.hoverAt(e.buttons === 0 ? { x, y } : null, { x: rect.left, y: rect.top });
+      const draw = findPatternHitAtPosition(patternDrawsRef.current, x, y) ?? strategyLayer.signalAt(x, y);
       if (draw && canvas.dataset['patternCursor'] !== 'pointer') {
         canvas.style.cursor = 'pointer';
         canvas.dataset['patternCursor'] = 'pointer';
@@ -569,17 +590,20 @@ const ChartCanvasInternal = ({
         delete canvas.dataset['patternCursor'];
       }
     },
-    [layerFlags.candlePatterns, canvasRef],
+    [strategyLayer, canvasRef],
   );
 
   const handlePatternClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {
-      if (!layerFlags.candlePatterns || !canvasRef.current) return;
+      if (!canvasRef.current) return;
       const rect = canvasRef.current.getBoundingClientRect();
       const localX = e.clientX - rect.left;
       const localY = e.clientY - rect.top;
       const draw = findPatternHitAtPosition(patternDrawsRef.current, localX, localY);
-      if (!draw) return;
+      if (!draw) {
+        if (strategyLayer.openSignalAt({ x: localX, y: localY }, { x: e.clientX, y: e.clientY })) e.stopPropagation();
+        return;
+      }
       // Stop propagation so the click doesn't also trigger drawing-tool / order
       // placement handlers that listen to the canvas. Mousedown/up still flow
       // through their normal paths so drag gestures aren't broken.
@@ -595,7 +619,7 @@ const ChartCanvasInternal = ({
           : {}),
       });
     },
-    [layerFlags.candlePatterns, canvasRef, klines, userPatterns],
+    [strategyLayer, canvasRef, klines, userPatterns],
   );
 
   useEffect(() => {
@@ -645,6 +669,7 @@ const ChartCanvasInternal = ({
     baseRenderers: { renderGrid, renderKlines, renderLineChart, renderCurrentPriceLine_Line, renderCurrentPriceLine_Label, renderCrosshairPriceLine, renderWatermark },
     genericRenderers, renderOrderLines, renderGridPreview, renderDrawings, renderEventScale,
     renderCandlePatterns: renderCandlePatternsCb,
+    renderStrategies: strategyLayer.render,
     orderDragHandler, slTpPlacement, tsPlacementActive, tsPlacementPreviewPrice, orderPreviewRef,
   });
 
@@ -659,6 +684,8 @@ const ChartCanvasInternal = ({
         onConfirmClose={() => { void handleConfirmCloseOrder(orderToClose); }}
         allExecutions={allExecutions}
         manager={manager}
+        symbol={symbol ?? ''}
+        wallet={tradingData.activeWallet}
       />
       <PositionActionsPopover
         open={!!positionActionsAnchor}
@@ -681,9 +708,9 @@ const ChartCanvasInternal = ({
           onMouseDown={handleCanvasMouseDownWrapped}
           onMouseMove={(e) => { handlePatternHover(e); handleCanvasMouseMoveWrapped(e); }}
           onMouseUp={handleCanvasMouseUp}
-          onMouseLeave={handleCanvasMouseLeave}
+          onMouseLeave={() => { strategyLayer.hoverAt(null); handleCanvasMouseLeave(); }}
           onClick={handlePatternClick}
-          onWheel={handleWheel}
+          onWheel={() => { strategyLayer.hoverAt(null); handleWheel(); }}
           style={{ width: '100%', height: '100%', cursor: 'crosshair', display: 'block' }}
         />
         <DrawingToolbar manager={manager} symbol={symbol ?? ''} interval={timeframe} />
@@ -708,6 +735,14 @@ const ChartCanvasInternal = ({
               }
             : {})}
           onClose={() => setPatternPopover(null)}
+        />
+      ) : null}
+      {strategyLayer.hovered ? <PointTooltip {...strategyLayer.hovered} /> : null}
+      {strategyLayer.selected ? (
+        <StrategySignalPopover
+          anchor={strategyLayer.selected.anchor}
+          signal={strategyLayer.selected.signal}
+          onClose={strategyLayer.closeSelected}
         />
       ) : null}
       <PatternConfigDialog

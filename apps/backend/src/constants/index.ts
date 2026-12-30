@@ -76,17 +76,8 @@ export const BACKTEST_DEFAULTS = {
 export const DEFAULT_ENABLED_SETUPS = [
   '7day-momentum-crypto',
   'breakout-retest',
-  'bull-trap',
-  'cumulative-rsi-r3',
-  'divergence-rsi-macd',
-  'golden-cross-sma',
   'hull-ma-trend',
-  'liquidity-sweep',
-  'macd-divergence',
   'momentum-breakout-2025',
-  'nr7-breakout',
-  'pin-inside-combo',
-  'triple-ema-confluence',
 ] as const;
 
 export const SESSION_DURATION_DAYS = 30;
@@ -167,6 +158,10 @@ export type TimeMsConstants = typeof TIME_MS;
 export type IntervalMsConstants = typeof INTERVAL_MS;
 export type UnitMsConstants = typeof UNIT_MS;
 
+export const HELD_CANDLES_REPAIR_MIN_INTERVAL_MS = 30 * TIME_MS.MINUTE;
+
+export const KLINE_FILL_MAX_WAIT_MS = 5 * TIME_MS.SECOND;
+
 export const STARTUP_CONFIG = {
   KLINE_MAINTENANCE_DELAY_MS: 30 * TIME_MS.SECOND,
   ORDER_SYNC_DELAY_MS: 60 * TIME_MS.SECOND,
@@ -205,12 +200,7 @@ export const STARTUP_CONFIG = {
 
 export type StartupConfigConstants = typeof STARTUP_CONFIG;
 
-export {
-  SCALPING_DEFAULTS,
-  SCALPING_STREAM,
-  SCALPING_ENGINE,
-  SCALPING_EXECUTION,
-} from './scalping';
+export { ORDER_FLOW } from './order-flow';
 
 export { FUNDING, SESSION_SCANNER } from './timing';
 export { LIQUIDITY_HEATMAP } from './heatmap';

@@ -34,6 +34,19 @@ describe('keyboard shortcut registry', () => {
     register({ id: 'x', keys: '?', scope: 'global', group: 'global', description: 'x', action: b });
     expect(useKeyboardShortcutStore.getState().shortcuts['x']?.action).toBe(b);
   });
+
+  it('keeps the same shortcut of two owners apart, also when one of them leaves', () => {
+    const { register } = useKeyboardShortcutStore.getState();
+    const definition = { id: 'cancel', keys: 'Escape', scope: 'when-condition', group: 'trading', description: 'x' } as const;
+    const first = () => {};
+    const second = () => {};
+    register({ ...definition, owner: 'chart-1', action: first });
+    const leave = register({ ...definition, owner: 'chart-2', action: second });
+    const actions = () => Object.values(useKeyboardShortcutStore.getState().shortcuts).map((s) => s.action);
+    expect(actions()).toEqual([first, second]);
+    leave();
+    expect(actions()).toEqual([first]);
+  });
 });
 
 describe('matchesShortcut', () => {

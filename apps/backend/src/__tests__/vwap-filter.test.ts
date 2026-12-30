@@ -40,14 +40,14 @@ describe('checkVwapCondition', () => {
   });
 
   describe('insufficient klines', () => {
-    it('should return soft pass when klines < MIN_KLINES_REQUIRED', async () => {
+    it('should block when klines < MIN_KLINES_REQUIRED', async () => {
       const result = await checkVwapCondition(createKlines(3), 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.vwap).toBeNull();
       expect(result.currentPrice).toBeNull();
       expect(result.priceVsVwap).toBeNull();
-      expect(result.reason).toContain('Insufficient');
+      expect(result.reason).toContain('insufficient');
     });
 
     it('should not call compute for insufficient klines', async () => {
@@ -57,20 +57,20 @@ describe('checkVwapCondition', () => {
   });
 
   describe('invalid VWAP calculation', () => {
-    it('should return soft pass when VWAP is NaN', async () => {
+    it('should block when VWAP is NaN', async () => {
       mockCompute.mockResolvedValue([NaN]);
       const result = await checkVwapCondition(createKlines(10), 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.vwap).toBeNull();
       expect(result.reason).toContain('invalid value');
     });
 
-    it('should return soft pass when VWAP array is empty', async () => {
+    it('should block when VWAP array is empty', async () => {
       mockCompute.mockResolvedValue([]);
       const result = await checkVwapCondition(createKlines(10), 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.vwap).toBeNull();
     });
   });

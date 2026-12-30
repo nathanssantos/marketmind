@@ -6,7 +6,7 @@
 
 ```bash
 npm run backtest:validate -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 1h \
   --start 2024-11-01 \
@@ -16,7 +16,7 @@ npm run backtest:validate -- \
 
 **What happens:**
 - ✅ Fetches historical data from Binance (BTCUSDT, 1 hour, Nov 2024)
-- ✅ Simulates trades with Setup 9.1
+- ✅ Simulates trades with EMA Crossover
 - ✅ Calculates metrics (win rate, profit factor, Sharpe ratio, etc.)
 - ✅ Shows automatic interpretation of results
 - ✅ Saves result as JSON
@@ -42,7 +42,7 @@ Sharpe Ratio: 2.55
 
 ✓ RECOMMENDATION: Strategy needs optimization before live trading.
 
-✔ Result saved to: results/validations/setup91_BTCUSDT_1h_*.json
+✔ Result saved to: results/validations/ema-crossover_BTCUSDT_1h_*.json
 ```
 
 ---
@@ -53,7 +53,7 @@ Find the best parameters automatically:
 
 ```bash
 npm run backtest:optimize -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 1h \
   --start 2024-10-01 \
@@ -83,7 +83,7 @@ npm run backtest:optimize -- \
 ...
 
 ✓ BEST: SL=2%, TP=6%, MC=70 → PnL=+28.75%
-✔ Results saved to: results/optimizations/setup91_BTCUSDT_*.json
+✔ Results saved to: results/optimizations/ema-crossover_BTCUSDT_*.json
 ```
 
 ---
@@ -95,7 +95,7 @@ Compare BTC vs ETH:
 ```bash
 # Test ETH
 npm run backtest:validate -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol ETHUSDT \
   --interval 1h \
   --start 2024-11-01 \
@@ -104,8 +104,8 @@ npm run backtest:validate -- \
 
 # Compare BTC vs ETH
 npm run backtest:compare -- \
-  results/validations/setup91_BTCUSDT_*.json \
-  results/validations/setup91_ETHUSDT_*.json
+  results/validations/ema-crossover_BTCUSDT_*.json \
+  results/validations/ema-crossover_ETHUSDT_*.json
 ```
 
 **Output:**
@@ -130,7 +130,7 @@ Avoid overfitting by validating on out-of-sample periods:
 
 ```bash
 npm run backtest:walkforward -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-06-01 \
@@ -165,7 +165,7 @@ Robustness Assessment:
 ✓ Strategy is ROBUST
   Performance degradation is acceptable (<30%)
 
-✔ Results saved to: results/walkforward/setup91_BTCUSDT_4h_wf_*.json
+✔ Results saved to: results/walkforward/ema-crossover_BTCUSDT_4h_wf_*.json
 ```
 
 ---
@@ -176,7 +176,7 @@ Assess the statistical significance of results:
 
 ```bash
 npm run backtest:montecarlo -- \
-  --strategy setup91 \
+  --strategy ema-crossover \
   --symbol BTCUSDT \
   --interval 4h \
   --start 2024-10-01 \
@@ -238,7 +238,7 @@ ASSESSMENT:
 ✓ Low probability of large drawdowns
 ✓ Even worst case is profitable
 
-✔ Results saved to: results/montecarlo/setup91_BTCUSDT_4h_mc_*.json
+✔ Results saved to: results/montecarlo/ema-crossover_BTCUSDT_4h_mc_*.json
 ```
 
 ---
@@ -249,7 +249,7 @@ Analyze in Excel/Google Sheets:
 
 ```bash
 npm run backtest:export -- \
-  results/validations/setup91_BTCUSDT_*.json \
+  results/validations/ema-crossover_BTCUSDT_*.json \
   --verbose
 ```
 
@@ -275,19 +275,17 @@ Trade,Type,Entry Date,Entry Price,Exit Price,PnL ($),PnL (%)
 ### Option A: Test Other Strategies
 
 ```bash
-# Setup 9.2 (pullback/retest)
-npm run backtest:validate -- --strategy setup92 --symbol BTCUSDT --interval 4h ...
+# Larry Williams 9.3 (double pullback)
+npm run backtest:validate -- --strategy larry-williams-9-3 --symbol BTCUSDT --interval 1d ...
 
 # Breakout Retest
-npm run backtest:validate -- --strategy breakoutRetest --symbol BTCUSDT --interval 1h ...
+npm run backtest:validate -- --strategy breakout-retest --symbol BTCUSDT --interval 1d ...
 
-# Bull Trap (SHORT reversal)
-npm run backtest:validate -- --strategy bullTrap --symbol BTCUSDT --interval 1h ...
+# Connors RSI 2 (mean reversion)
+npm run backtest:validate -- --strategy connors-rsi2-original --symbol BTCUSDT --interval 1d ...
 ```
 
-**Available strategies (8):**
-- `setup91`, `setup92`, `setup93`, `setup94`
-- `pattern123`, `bullTrap`, `bearTrap`, `breakoutRetest`
+**Available strategies:** see the [19 built-in strategies](CLI.md#available-strategies).
 
 ### Option B: Test Other Symbols
 
@@ -310,7 +308,7 @@ npm run backtest:validate -- --strategy bullTrap --symbol BTCUSDT --interval 1h 
 ### Option C: Test Other Timeframes
 
 ```bash
-# Scalping (15 minutes)
+# Short trades (15 minutes)
 --interval 15m
 
 # Day trading (1 hour)
@@ -343,7 +341,7 @@ ls -lh results/comparisons/
 
 ### View a specific result
 ```bash
-cat results/validations/setup91_BTCUSDT_*.json | jq '.metrics'
+cat results/validations/ema-crossover_BTCUSDT_*.json | jq '.metrics'
 ```
 
 ---

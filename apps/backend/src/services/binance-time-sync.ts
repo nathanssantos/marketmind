@@ -46,6 +46,8 @@ const getTimeClient = (): USDMClient => {
  */
 export const getBinanceTimeOffset = (): number => currentOffset;
 
+export const binanceNow = (): number => Date.now() + currentOffset;
+
 interface OffsetAwareClient {
   setTimeOffset: (v: number) => void;
   getTimeOffset: () => number;
@@ -129,7 +131,7 @@ export const startBinanceTimeSync = async (): Promise<void> => {
     void refresh();
   }, REFRESH_INTERVAL_MS);
   refreshTimer.unref();
-  logger.info({ offsetMs: currentOffset, refreshIntervalMs: REFRESH_INTERVAL_MS }, '[binance-time-sync] Started');
+  logger.trace({ offsetMs: currentOffset, refreshIntervalMs: REFRESH_INTERVAL_MS }, '[binance-time-sync] Started');
 };
 
 export const stopBinanceTimeSync = (): void => {

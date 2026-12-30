@@ -34,6 +34,7 @@ vi.mock('../../services/binance-futures-client', () => ({
   })),
   getAllTradeFeesForPosition: vi.fn(),
   getLastClosingTrade: vi.fn(),
+  getAccountInfo: vi.fn().mockResolvedValue({ totalWalletBalance: '10000' }),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
 }));
 
@@ -79,7 +80,6 @@ vi.mock('../../services/logger', () => ({
 
 vi.mock('../../env', () => ({
   env: {
-    ENABLE_LIVE_TRADING: false,
     ENCRYPTION_KEY: '0'.repeat(64),
   },
 }));
@@ -89,14 +89,14 @@ vi.mock('../../exchange', () => ({
     getPosition: vi.fn(),
     getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
     getLastClosingTrade: vi.fn().mockResolvedValue(null),
-    submitOrder: vi.fn().mockResolvedValue({ orderId: '12345' }),
+    submitOrder: vi.fn().mockResolvedValue({ orderId: '12345', symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', status: 'FILLED' }),
     cancelOrder: vi.fn(),
     cancelAllOrders: vi.fn(),
     getOpenOrders: vi.fn().mockResolvedValue([]),
     getOrderEntryFee: vi.fn().mockResolvedValue(null),
   })),
   getSpotClient: vi.fn(() => ({
-    submitOrder: vi.fn().mockResolvedValue({ orderId: '67890' }),
+    submitOrder: vi.fn().mockResolvedValue({ orderId: '67890', symbol: 'BTCUSDT', side: 'SELL', type: 'MARKET', status: 'FILLED' }),
     getAccountInfo: vi.fn().mockResolvedValue({ balances: [] }),
   })),
 }));
@@ -129,6 +129,10 @@ vi.mock('../../services/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../../services/user-stream/orders-after-close', () => ({
+  cancelStoredProtectionOrders: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../services/auto-trading-scheduler', () => ({
   autoTradingScheduler: {
     isWalletPaused: vi.fn().mockReturnValue(false),
@@ -147,7 +151,9 @@ import { priceCache } from '../../services/price-cache';
 import { getWebSocketService } from '../../services/websocket';
 import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { encryptApiKey } from '../../services/encryption';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { binancePriceStreamService } from '../../services/binance-price-stream';
 
@@ -499,48 +505,42 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
   });
 
-  describe('groupExecutionsBySymbolAndSidePublic', () => {
-    it('should group executions by symbol and side', async () => {
+  describe('groupExecutionsByPosition', () => {
+    it('groups executions of the same wallet, market, symbol and side', async () => {
       const { user } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
+      const otherWallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
+      const position = { userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', side: 'LONG', marketType: 'FUTURES' } as const;
 
-      const exec1 = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-      });
+      const first = await createTestExecution(position);
+      const second = await createTestExecution(position);
+      const onOtherWallet = await createTestExecution({ ...position, walletId: otherWallet.id });
+      const onOtherMarket = await createTestExecution({ ...position, marketType: 'SPOT' });
+      const ofOtherSymbol = await createTestExecution({ ...position, symbol: 'ETHUSDT' });
+      const onOtherSide = await createTestExecution({ ...position, side: 'SHORT' });
 
-      const exec2 = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-      });
+      const groups = service.groupExecutionsByPosition(
+        [first!, onOtherWallet!, onOtherMarket!, ofOtherSymbol!, onOtherSide!, second!],
+      );
 
-      const exec3 = await createTestExecution({
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'ETHUSDT',
-        side: 'SHORT',
-      });
-
-      const groups = service.groupExecutionsBySymbolAndSidePublic([exec1!, exec2!, exec3!]);
-
-      expect(groups.size).toBe(2);
-      expect(groups.get('BTCUSDT-LONG')?.length).toBe(2);
-      expect(groups.get('ETHUSDT-SHORT')?.length).toBe(1);
+      expect([...groups.values()].map((group) => group.map(({ id }) => id))).toEqual([
+        [first!.id, second!.id],
+        [onOtherWallet!.id],
+        [onOtherMarket!.id],
+        [ofOtherSymbol!.id],
+        [onOtherSide!.id],
+      ]);
     });
 
     it('should handle empty array', () => {
-      const groups = service.groupExecutionsBySymbolAndSidePublic([]);
+      const groups = service.groupExecutionsByPosition([]);
       expect(groups.size).toBe(0);
     });
   });
 
   describe('updatePrice', () => {
     it('should upsert price in cache table', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
 
       const [cached] = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
@@ -550,8 +550,8 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
 
     it('should update existing price on conflict', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
-      await service.updatePrice('BTCUSDT', 52000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 52000 });
 
       const results = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
@@ -563,10 +563,10 @@ describe('PositionMonitorService - Extended Coverage', () => {
 
   describe('invalidatePriceCache', () => {
     it('should invalidate specific symbol cache', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
-      await service.updatePrice('ETHUSDT', 3000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
+      await service.updatePrice({ symbol: 'ETHUSDT', marketType: 'SPOT', price: 3000 });
 
-      await service.invalidatePriceCache('BTCUSDT');
+      await service.invalidatePriceCache({ symbol: 'BTCUSDT', marketType: 'SPOT' });
 
       const [btc] = await db.select().from(schema.priceCache)
         .where(eq(schema.priceCache.symbol, 'BTCUSDT'));
@@ -578,8 +578,8 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
 
     it('should invalidate all cache when no symbol provided', async () => {
-      await service.updatePrice('BTCUSDT', 51000);
-      await service.updatePrice('ETHUSDT', 3000);
+      await service.updatePrice({ symbol: 'BTCUSDT', marketType: 'SPOT', price: 51000 });
+      await service.updatePrice({ symbol: 'ETHUSDT', marketType: 'SPOT', price: 3000 });
 
       await service.invalidatePriceCache();
 
@@ -993,40 +993,8 @@ describe('PositionMonitorService - Extended Coverage', () => {
     });
 
     it('should cancel protection orders for live wallet after exit', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = false;
-
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
-
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          stopLossAlgoId: '111',
-          takeProfitAlgoId: '222',
-        });
-
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-        expect(cancelAllProtectionOrders).toHaveBeenCalledWith(
-          expect.objectContaining({
-            symbol: 'BTCUSDT',
-            stopLossAlgoId: '111',
-            takeProfitAlgoId: '222',
-          })
-        );
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
-    });
-
-    it('should handle cancel protection orders failure gracefully', async () => {
-      vi.mocked(cancelAllProtectionOrders).mockRejectedValueOnce(new Error('Cancel failed'));
-
       const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret') });
 
       const execution = await createTestExecution({
         userId: user.id,
@@ -1034,7 +1002,28 @@ describe('PositionMonitorService - Extended Coverage', () => {
         stopLossAlgoId: '111',
       });
 
-      await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 52000, 'TAKE_PROFIT');
+
+      expect(cancelStoredProtectionOrders).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ symbol: 'BTCUSDT', stopLossAlgoId: '111' }),
+        { quickAttempts: 1 },
+      );
+    });
+
+    it('should handle cancel protection orders failure gracefully', async () => {
+      vi.mocked(cancelStoredProtectionOrders).mockRejectedValueOnce(new Error('Cancel failed'));
+
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret') });
+
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        stopLossAlgoId: '111',
+      });
+
+      await service.executeExit(execution!, 52000, 'TAKE_PROFIT');
 
       const [updatedExecution] = await db.select().from(schema.tradeExecutions)
         .where(eq(schema.tradeExecutions.id, execution!.id));
@@ -1054,6 +1043,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
       expect(cancelAllProtectionOrders).not.toHaveBeenCalled();
+      expect(cancelStoredProtectionOrders).not.toHaveBeenCalled();
     });
 
     it('should handle SHORT position exit with correct PnL sign', async () => {
@@ -1114,85 +1104,73 @@ describe('PositionMonitorService - Extended Coverage', () => {
   });
 
   describe('executeExit - live trading paths', () => {
-    it('should create real exit order for live FUTURES wallet', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
-
-        const order = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '12345' });
-
-        vi.mocked(getFuturesClient).mockReturnValueOnce({
-          getPosition: vi.fn(),
-          getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
-          getLastClosingTrade: vi.fn().mockResolvedValue(null),
-          submitOrder: vi.fn().mockResolvedValue({ orderId: order.orderId }),
-          cancelOrder: vi.fn(),
-          cancelAllOrders: vi.fn(),
-          getOpenOrders: vi.fn().mockResolvedValue([]),
-          getOrderEntryFee: vi.fn().mockResolvedValue(null),
-        } as unknown as ReturnType<typeof getFuturesClient>);
-
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          marketType: 'FUTURES',
-        });
-
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-        expect(getFuturesClient).toHaveBeenCalled();
-
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+    const filledExitOrder = (orderId: string) => ({
+      orderId,
+      symbol: 'BTCUSDT',
+      side: 'SELL' as const,
+      type: 'MARKET',
+      status: 'FILLED',
     });
 
-    it('should create real exit order for live SPOT wallet', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
+    it('should create real exit order for live FUTURES wallet', async () => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const order = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '12345' });
 
-        const order = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '67890' });
+      vi.mocked(getFuturesClient).mockReturnValueOnce({
+        getPosition: vi.fn(),
+        getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
+        getLastClosingTrade: vi.fn().mockResolvedValue(null),
+        submitOrder: vi.fn().mockResolvedValue(filledExitOrder(order.orderId)),
+        cancelOrder: vi.fn(),
+        cancelAllOrders: vi.fn(),
+        getOpenOrders: vi.fn().mockResolvedValue([]),
+        getOrderEntryFee: vi.fn().mockResolvedValue(null),
+      } as unknown as ReturnType<typeof getFuturesClient>);
 
-        vi.mocked(getSpotClient).mockReturnValueOnce({
-          submitOrder: vi.fn().mockResolvedValue({ orderId: order.orderId }),
-          getAccountInfo: vi.fn().mockResolvedValue({ balances: [] }),
-        } as unknown as ReturnType<typeof getSpotClient>);
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        marketType: 'FUTURES',
+      });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          marketType: 'SPOT',
-        });
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      expect(getFuturesClient).toHaveBeenCalled();
 
-        expect(getSpotClient).toHaveBeenCalled();
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
+    });
 
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+    it('should create real exit order for testnet SPOT wallet', async () => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'testnet', initialBalance: '10000' });
+
+      const order = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '67890' });
+
+      vi.mocked(getSpotClient).mockReturnValueOnce({
+        submitOrder: vi.fn().mockResolvedValue(filledExitOrder(order.orderId)),
+        getAccountInfo: vi.fn().mockResolvedValue({ balances: [] }),
+      } as unknown as ReturnType<typeof getSpotClient>);
+
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        marketType: 'SPOT',
+      });
+
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
+
+      expect(getSpotClient).toHaveBeenCalled();
+
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
     });
 
     it('should re-throw non-ReduceOnly exchange errors', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
       const mockSubmitOrder = vi.fn().mockRejectedValue(new Error('Insufficient balance'));
       vi.mocked(getFuturesClient).mockReturnValueOnce({
         getPosition: vi.fn(),
@@ -1205,27 +1183,19 @@ describe('PositionMonitorService - Extended Coverage', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue(null),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+      });
 
-        await expect(service.executeExit(execution!, 49000, 'STOP_LOSS'))
-          .rejects.toThrow('Insufficient balance');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      await expect(service.executeExit(execution!, 49000, 'STOP_LOSS'))
+        .rejects.toThrow('Insufficient balance');
     });
 
     it('should handle ReduceOnly rejection with message-based detection', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
       const mockSubmitOrder = vi.fn().mockRejectedValue(
         new Error('ReduceOnly Order is rejected')
       );
@@ -1240,31 +1210,23 @@ describe('PositionMonitorService - Extended Coverage', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue(null),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+      });
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-        expect(updated!.exitSource).toBe('EXCHANGE_SYNC');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
+      expect(updated!.exitSource).toBe('EXCHANGE_SYNC');
     });
 
     it('should fetch actual fees from Binance on ReduceOnly rejection with allFees', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
       const mockSubmitOrder = vi.fn().mockRejectedValue(
         Object.assign(new Error('Order failed'), { code: -2022 })
       );
@@ -1285,37 +1247,29 @@ describe('PositionMonitorService - Extended Coverage', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue(null),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+      });
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-        expect(parseFloat(updated!.entryFee!)).toBe(2.5);
-        expect(parseFloat(updated!.exitFee!)).toBe(2.5);
-        expect(parseFloat(updated!.fees!)).toBe(5.0);
-        expect(updated!.exitSource).toBe('EXCHANGE_SYNC');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
+      expect(parseFloat(updated!.entryFee!)).toBe(2.5);
+      expect(parseFloat(updated!.exitFee!)).toBe(2.5);
+      expect(parseFloat(updated!.fees!)).toBe(5.0);
+      expect(updated!.exitSource).toBe('EXCHANGE_SYNC');
     });
 
     it('should fall back to getLastClosingTrade when getAllTradeFeesForPosition returns null', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
       const mockSubmitOrder = vi.fn().mockRejectedValue(
         Object.assign(new Error('Order failed'), { code: -2022 })
       );
@@ -1333,34 +1287,26 @@ describe('PositionMonitorService - Extended Coverage', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue(null),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+      });
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-        expect(parseFloat(updated!.exitFee!)).toBe(1.5);
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
+      expect(parseFloat(updated!.exitFee!)).toBe(1.5);
     });
 
     it('should fetch entry fee from Binance when positionSynced and closing trade found and entryFee is 0', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
       const mockSubmitOrder = vi.fn().mockRejectedValue(
         Object.assign(new Error('Order failed'), { code: -2022 })
       );
@@ -1378,38 +1324,30 @@ describe('PositionMonitorService - Extended Coverage', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 2.0 }),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const entryOrder = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '99999' });
+      const entryOrder = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '99999' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-          entryFee: '0',
-          entryOrderId: entryOrder.orderId,
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+        entryFee: '0',
+        entryOrderId: entryOrder.orderId,
+      });
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-        expect(parseFloat(updated!.entryFee!)).toBe(2.0);
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
+      expect(parseFloat(updated!.entryFee!)).toBe(2.0);
     });
 
     it('should handle fee fetch error gracefully on synced close', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
-
       const mockSubmitOrder = vi.fn().mockRejectedValue(
         Object.assign(new Error('Order failed'), { code: -2022 })
       );
@@ -1424,98 +1362,78 @@ describe('PositionMonitorService - Extended Coverage', () => {
         getOrderEntryFee: vi.fn().mockResolvedValue(null),
       } as unknown as ReturnType<typeof getFuturesClient>);
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-        });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+      });
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
     });
 
     it('should fetch missing entry fee for non-synced live futures position', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const exitOrder = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '55555' });
 
-        const exitOrder = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '55555' });
+      vi.mocked(getFuturesClient).mockReturnValue({
+        getPosition: vi.fn(),
+        getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
+        getLastClosingTrade: vi.fn().mockResolvedValue(null),
+        submitOrder: vi.fn().mockResolvedValue(filledExitOrder(exitOrder.orderId)),
+        cancelOrder: vi.fn(),
+        cancelAllOrders: vi.fn(),
+        getOpenOrders: vi.fn().mockResolvedValue([]),
+        getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 3.0 }),
+      } as unknown as ReturnType<typeof getFuturesClient>);
 
-        vi.mocked(getFuturesClient).mockReturnValue({
-          getPosition: vi.fn(),
-          getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
-          getLastClosingTrade: vi.fn().mockResolvedValue(null),
-          submitOrder: vi.fn().mockResolvedValue({ orderId: exitOrder.orderId }),
-          cancelOrder: vi.fn(),
-          cancelAllOrders: vi.fn(),
-          getOpenOrders: vi.fn().mockResolvedValue([]),
-          getOrderEntryFee: vi.fn().mockResolvedValue({ entryFee: 3.0 }),
-        } as unknown as ReturnType<typeof getFuturesClient>);
+      const entryOrder = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '88888' });
 
-        const entryOrder = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '88888' });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        marketType: 'FUTURES',
+        entryFee: '0',
+        entryOrderId: entryOrder.orderId,
+      });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          marketType: 'FUTURES',
-          entryFee: '0',
-          entryOrderId: entryOrder.orderId,
-        });
+      await service.executeExit(execution!, 49000, 'STOP_LOSS');
 
-        await service.executeExit(execution!, 49000, 'STOP_LOSS');
-
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('closed');
-        expect(parseFloat(updated!.entryFee!)).toBe(3.0);
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('closed');
+      expect(parseFloat(updated!.entryFee!)).toBe(3.0);
     });
   });
 
   describe('executeExit - exchange deferral', () => {
     it('should not close position when exchange-side SL protection exists on live wallet', async () => {
-      const { env } = await import('../../env');
-      const originalLiveTrading = env.ENABLE_LIVE_TRADING;
-      (env as Record<string, unknown>).ENABLE_LIVE_TRADING = true;
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
 
-      try {
-        const { user } = await createAuthenticatedUser();
-        const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const execution = await createTestExecution({
+        userId: user.id,
+        walletId: wallet.id,
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+        stopLoss: '49000',
+        stopLossAlgoId: '12345',
+      });
 
-        const execution = await createTestExecution({
-          userId: user.id,
-          walletId: wallet.id,
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-          stopLoss: '49000',
-          stopLossAlgoId: '12345',
-        });
+      await service.executeExit(execution!, 48900, 'STOP_LOSS');
+      await service.executeExit(execution!, 48800, 'STOP_LOSS');
 
-        await service.executeExit(execution!, 48900, 'STOP_LOSS');
-        await service.executeExit(execution!, 48800, 'STOP_LOSS');
-
-        const [updated] = await db.select().from(schema.tradeExecutions)
-          .where(eq(schema.tradeExecutions.id, execution!.id));
-        expect(updated!.status).toBe('open');
-      } finally {
-        (env as Record<string, unknown>).ENABLE_LIVE_TRADING = originalLiveTrading;
-      }
+      const [updated] = await db.select().from(schema.tradeExecutions)
+        .where(eq(schema.tradeExecutions.id, execution!.id));
+      expect(updated!.status).toBe('open');
     });
   });
 
@@ -1787,7 +1705,7 @@ describe('PositionMonitorService - Extended Coverage', () => {
       expect(result.action).toBe('NONE');
     });
 
-    it('should emit unprotected position alert via checkPosition', async () => {
+    it('sends no alert for a position left without a stop and a target', async () => {
       const { user } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
 
@@ -1816,16 +1734,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
       expect(result.action).toBe('NONE');
       expect(result.currentPrice).toBe(50000);
 
-      expect(localEmitRiskAlert).toHaveBeenCalledWith(
-        wallet.id,
-        expect.objectContaining({
-          type: 'UNPROTECTED_POSITION',
-          level: 'danger',
-        })
-      );
-
-      localEmitRiskAlert.mockClear();
-      await service.checkPosition(execution!);
       expect(localEmitRiskAlert).not.toHaveBeenCalled();
     });
   });

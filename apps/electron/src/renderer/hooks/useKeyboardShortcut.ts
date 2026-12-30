@@ -24,5 +24,5 @@ export const useKeyboardShortcut = (def: ShortcutDefinition | null): void => {
     };
 
     return register(wrapped);
-  }, [def?.id, def?.keys, def?.scope, register]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [def?.id, def?.owner, def?.keys, def?.scope, register]); // eslint-disable-line react-hooks/exhaustive-deps
 };

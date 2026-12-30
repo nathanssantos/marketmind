@@ -1,21 +1,8 @@
 import type { Interval } from '@marketmind/types';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { AUTO_TRADING_ROTATION, INTERVAL_MS, TIME_MS } from '../../constants';
 import { getIntervalMs } from '../dynamic-symbol-rotation';
-import { serializeError } from '../../utils/errors';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const LOG_FILE = path.join(__dirname, '../../../logs/trading-engine.log');
-
-const ensureLogDir = (): void => {
-  const logDir = path.dirname(LOG_FILE);
-  if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
-  }
-};
+import { logger, serializeError } from '../logger';
+import { appendToTradingEngineLog } from '../logging/trading-engine-log';
 
 export const log = (message: string, data?: Record<string, unknown>): void => {
   const timestamp = new Date().toISOString();
@@ -23,13 +10,12 @@ export const log = (message: string, data?: Record<string, unknown>): void => {
     ? `[${timestamp}] ${message} ${JSON.stringify(data)}`
     : `[${timestamp}] ${message}`;
 
-  console.log(`[Auto-Trading] ${logLine}`);
+  logger.info(data ?? {}, `[Auto-Trading] ${message}`);
 
   try {
-    ensureLogDir();
-    fs.appendFileSync(LOG_FILE, `${logLine}\n`);
+    appendToTradingEngineLog(`${logLine}\n`);
   } catch (error) {
-    console.error('[Auto-Trading] Failed to write to log file:', serializeError(error));
+    logger.error({ error: serializeError(error) }, '[Auto-Trading] Failed to write to log file');
   }
 };
 
@@ -58,8 +44,4 @@ export const getCandleCloseTime = (interval: string, timestamp: number = Date.no
   const intervalMs = getIntervalMs(interval);
   const candleOpenTime = Math.floor(timestamp / intervalMs) * intervalMs;
   return candleOpenTime + intervalMs;
-};
-
-export const getNextCandleCloseTime = (interval: string, timestamp: number = Date.now()): number => {
-  return getCandleCloseTime(interval, timestamp) + getIntervalMs(interval);
 };

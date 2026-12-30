@@ -14,6 +14,8 @@ export interface UseLiveStreamOptions<E extends LiveStreamEvent> {
   /** Optional override of the registry policy. Useful for tests or
    *  one-off panels that need a different cadence. */
   policyOverride?: Partial<LiveStreamPolicy>;
+  accepts?: (payload: Parameters<ServerToClientEvents[E]>[0]) => boolean;
+  isSamePayload?: (next: Parameters<ServerToClientEvents[E]>[0], published: Parameters<ServerToClientEvents[E]>[0]) => boolean;
   /**
    * Imperative tap fired on EVERY raw payload — before throttle and
    * coalesce decisions. Use for ref-only side effects that must capture
@@ -52,7 +54,7 @@ export const useLiveStream = <E extends LiveStreamEvent>(
   event: E,
   options: UseLiveStreamOptions<E> = {},
 ): Parameters<ServerToClientEvents[E]>[0] | null => {
-  const { enabled = true, initialValue = null, policyOverride, onRawTick } = options;
+  const { enabled = true, initialValue = null, policyOverride, onRawTick, accepts, isSamePayload } = options;
   const onRawTickRef = useRef(onRawTick);
   onRawTickRef.current = onRawTick;
 
@@ -89,6 +91,7 @@ export const useLiveStream = <E extends LiveStreamEvent>(
   useSocketEvent(
     event,
     ((payload: Payload) => {
+      if (accepts && !accepts(payload)) return;
       perfMonitor.recordLiveStreamReceived(event);
       // Imperative side effect (e.g. ref-only history buffer) BEFORE
       // throttle decisions. Errors here don't abort the throttle path.
@@ -147,10 +150,12 @@ export const useLiveStream = <E extends LiveStreamEvent>(
     if (next === null) return;
 
     const { coalesce = 'off' } = policy.current;
-    if (coalesce !== 'off' && lastPublishedRef.current !== null) {
-      const same = coalesce === 'shallow'
-        ? shallowEqual(next, lastPublishedRef.current)
-        : next === lastPublishedRef.current;
+    if ((isSamePayload || coalesce !== 'off') && lastPublishedRef.current !== null) {
+      const same = isSamePayload
+        ? isSamePayload(next, lastPublishedRef.current)
+        : coalesce === 'shallow'
+          ? shallowEqual(next, lastPublishedRef.current)
+          : next === lastPublishedRef.current;
       if (same) {
         lastFlushAtRef.current = performance.now();
         return;

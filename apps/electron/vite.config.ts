@@ -143,7 +143,6 @@ export default defineConfig(({ mode }) => {
             // V1_3 D.1 — split heavy single-purpose deps into their own chunks so
             // they can be cached independently and lazy-loaded callsites benefit
             // from a smaller main bundle.
-            if (id.includes('/node_modules/pinets/')) return 'vendor-pinets';
             if (id.includes('/node_modules/recharts/')) return 'vendor-recharts';
             if (id.includes('/node_modules/d3-')) return 'vendor-d3';
             if (/[\\/]node_modules[\\/](socket\.io-client|engine\.io-client|socket\.io-parser|engine\.io-parser)[\\/]/.test(id)) return 'vendor-socket';

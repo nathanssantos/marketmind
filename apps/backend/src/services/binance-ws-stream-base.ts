@@ -1,10 +1,10 @@
 import { WebsocketClient } from 'binance';
-import { SCALPING_STREAM } from '../constants/scalping';
 import { serializeError } from '../utils/errors';
 import { silentWsLogger } from './binance-client';
 import { logger } from './logger';
 
 const RECONNECT_DEDUPE_MS = 2000;
+const RECONNECT_DELAY_MS = 5_000;
 
 /**
  * Shared lifecycle for the public Binance market-data WebSocket streams
@@ -29,7 +29,7 @@ export abstract class BinanceWebSocketStreamBase {
   /** Human-readable name for log lines, e.g. "BookTicker". */
   protected abstract readonly label: string;
   /** Reconnect backoff handed to the SDK. Override per stream if needed. */
-  protected readonly reconnectTimeoutMs: number = SCALPING_STREAM.RECONNECT_DELAY_MS;
+  protected readonly reconnectTimeoutMs: number = RECONNECT_DELAY_MS;
 
   protected abstract handleMessage(data: unknown): void;
   /** Re-establish subscriptions after a reconnect (post-dedupe). */
@@ -73,7 +73,7 @@ export abstract class BinanceWebSocketStreamBase {
     });
 
     this.onStart();
-    logger.info(`${this.label} stream service started`);
+    logger.trace(`${this.label} stream service started`);
   }
 
   stop(): void {

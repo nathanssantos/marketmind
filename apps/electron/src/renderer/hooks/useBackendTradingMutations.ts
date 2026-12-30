@@ -3,8 +3,32 @@ import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
 import { trpc } from '../utils/trpc';
-import { replaceOpenExecutionsInAllCaches } from '../services/executionCacheSync';
+import { patchExecutionFromAnswer, replaceOpenExecutionsInAllCaches } from '../services/executionCacheSync';
+import { removeFromOpenOrderLists } from '../services/openOrderLists';
 import { useOptimisticOrderOverrides } from '../context/OptimisticOrderOverridesContext';
+
+const COLUMNS_OF_LEG = {
+  stopLoss: ['stopLoss', 'stopLossOrderId', 'stopLossAlgoId', 'stopLossIsAlgo'],
+  takeProfit: ['takeProfit', 'takeProfitOrderId', 'takeProfitAlgoId', 'takeProfitIsAlgo'],
+} as const;
+
+interface ProtectionAnswer {
+  stopLoss?: string;
+  takeProfit?: string;
+  openExecutions: Array<{ id: string } & Record<string, unknown>>;
+}
+
+const movedLegsOf = (
+  request: { id: string; stopLoss?: number; takeProfit?: number },
+  answer: ProtectionAnswer,
+): Record<string, unknown> => {
+  const row = answer.openExecutions.find(({ id }) => id === request.id);
+  const columns = (['stopLoss', 'takeProfit'] as const).filter((leg) => request[leg] !== undefined).flatMap((leg) => {
+    if (row) return COLUMNS_OF_LEG[leg].map((column) => [column, row[column]]);
+    return answer[leg] === undefined ? [] : [[leg, answer[leg]]];
+  });
+  return Object.fromEntries(columns);
+};
 
 // Mutation onSuccess invalidations are scoped narrowly: trading caches
 // (executions, orders, positions, wallet balance) are kept in sync via
@@ -21,29 +45,6 @@ export const useBackendTradingMutations = () => {
   const queryClient = useQueryClient();
   const { blockOrderId, unblockOrderId } = useOptimisticOrderOverrides();
 
-  // Drop a cancelled order from every cached variant of
-  // getOpenOrders / getOpenAlgoOrders, regardless of input shape.
-  // updatePendingEntry can be invoked across (walletId), (walletId,
-  // symbol), and any other future input combo — using setQueriesData
-  // with a partial key match keeps each variant in sync without us
-  // having to mirror the call site's input.
-  const removeOrderFromAllOpenOrderCaches = (orderIdToRemove: string) => {
-    const removeFn = (data: unknown): unknown => {
-      if (!Array.isArray(data)) return data;
-      return (data as Array<{ orderId?: string | number; id?: string }>).filter(
-        (o) => String(o.orderId ?? o.id) !== orderIdToRemove,
-      );
-    };
-    queryClient.setQueriesData(
-      { queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders) },
-      removeFn,
-    );
-    queryClient.setQueriesData(
-      { queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders) },
-      removeFn,
-    );
-  };
-
   // Helper: every mutation whose response carries `data.openExecutions`
   // funnels the snapshot through `replaceOpenExecutionsInAllCaches`,
   // which fans out across both `trading.getTradeExecutions` and
@@ -55,12 +56,13 @@ export const useBackendTradingMutations = () => {
     data: {
       walletId?: string | null;
       openExecutions?: Array<{ walletId?: string | null; [k: string]: unknown }>;
-    }
+    },
+    options?: Parameters<typeof replaceOpenExecutionsInAllCaches>[3],
   ) => {
     if (!data.openExecutions) return;
     const wId = data.walletId ?? data.openExecutions[0]?.walletId ?? '';
     if (!wId) return;
-    replaceOpenExecutionsInAllCaches(queryClient, wId, data.openExecutions as never);
+    replaceOpenExecutionsInAllCaches(queryClient, wId, data.openExecutions as never, options);
   };
 
   // Single source for the analytics invalidation cascade triggered by
@@ -78,6 +80,11 @@ export const useBackendTradingMutations = () => {
       // to every cache variant so charts/Portfolio/dialogs all reflect
       // the new entry in the same render frame.
       fanOutOpenExecutions(data);
+      void utils.autoTrading.getActiveExecutions.invalidate();
+      void utils.trading.getTradeExecutions.invalidate();
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+      void utils.futuresTrading.getOpenDbOrderIds.invalidate();
       invalidateTradingAnalytics({ daily: true });
       // Refresh the wallet balance immediately on entry. The opening fee
       // (and, for paper wallets, the locked margin) just changed the
@@ -89,6 +96,14 @@ export const useBackendTradingMutations = () => {
     },
   });
 
+  const bringBackOrder = (orderId: string): void => {
+    unblockOrderId(orderId);
+    void utils.futuresTrading.getOpenOrders.invalidate();
+    void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+    void utils.futuresTrading.getOpenDbOrderIds.invalidate();
+    void utils.trading.getOrders.invalidate();
+  };
+
   const cancelOrderMutation = trpc.trading.cancelOrder.useMutation({
     onMutate: ({ orderId }) => {
       // Optimistically drop the order from every open-orders cache
@@ -96,20 +111,16 @@ export const useBackendTradingMutations = () => {
       // chart's pending lines, etc.). Without this the cancelled
       // order's entry line lingers on the chart for the 200–500ms
       // refetch round-trip after the cancel ACKs.
-      // Also block-list the orderId so any concurrent refetch during
-      // the Binance cancel ack window (it's eventually-consistent and
-      // keeps listing the cancelled order for several seconds) can't
-      // re-surface the order via useOrphanOrders. Auto-cleanup effect
-      // in useChartTradingData unblocks when Binance stops listing it;
-      // 30s safety TTL backstops a hung cancel.
       if (orderId) {
-        removeOrderFromAllOpenOrderCaches(String(orderId));
+        removeFromOpenOrderLists(queryClient, String(orderId));
         blockOrderId(String(orderId));
-        setTimeout(() => unblockOrderId(String(orderId)), 30_000);
       }
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onError: (_error, { orderId }) => bringBackOrder(orderId),
+    onSuccess: (data, { orderId }) => {
+      const wasCancelled = data.status === 'CANCELED';
+      if (!wasCancelled) bringBackOrder(orderId);
+      fanOutOpenExecutions(data, { isCancelledEntry: ({ entryOrderId }) => wasCancelled && entryOrderId === orderId });
       invalidateTradingAnalytics();
     },
   });
@@ -152,13 +163,18 @@ export const useBackendTradingMutations = () => {
         ].filter((x): x is string => !!x).map(String);
         for (const oid of idsToBlock) {
           blockOrderId(oid);
-          setTimeout(() => unblockOrderId(oid), 30_000);
         }
-        break;
+        return { blockedOrderIds: idsToBlock };
       }
+      return { blockedOrderIds: [] };
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onError: (_error, _input, hidden) => {
+      for (const orderId of hidden?.blockedOrderIds ?? []) unblockOrderId(orderId);
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+    },
+    onSuccess: (data, { id: cancelledId }) => {
+      fanOutOpenExecutions(data, { isCancelledEntry: ({ id }) => id === cancelledId });
       invalidateTradingAnalytics();
     },
   });
@@ -185,18 +201,23 @@ export const useBackendTradingMutations = () => {
           .filter((x): x is string => !!x).map(String);
         for (const oid of ids) {
           blockOrderId(oid);
-          setTimeout(() => unblockOrderId(oid), 30_000);
         }
         break;
       }
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onSuccess: (data, request) => {
+      patchExecutionFromAnswer(queryClient, { id: request.id, ...movedLegsOf(request, data) });
       // SL/TP changes mutate algo-orders that have no socket coverage
       // (algo events fire on their own private channel and aren't part
       // of the user-stream we patch). Refresh the algo-order caches to
       // reflect the new SL/TP price; execution caches handled by the
       // fanout above + position:update sockets.
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+      void utils.futuresTrading.getOpenOrders.invalidate();
+    },
+    onError: () => {
+      void utils.autoTrading.getActiveExecutions.invalidate();
+      void utils.trading.getTradeExecutions.invalidate();
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.futuresTrading.getOpenOrders.invalidate();
     },
@@ -217,6 +238,7 @@ export const useBackendTradingMutations = () => {
       }>>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
+      const hiddenOrders = new Map<string, string[]>();
       for (const [, rows] of activeExecCaches) {
         if (!Array.isArray(rows)) continue;
         for (const execId of executionIds) {
@@ -225,14 +247,21 @@ export const useBackendTradingMutations = () => {
           const ids = type === 'stopLoss'
             ? [target.stopLossOrderId, target.stopLossAlgoId]
             : [target.takeProfitOrderId, target.takeProfitAlgoId];
-          for (const oid of ids.filter((x): x is string => !!x).map(String)) {
+          const orderIds = ids.filter((x): x is string => !!x).map(String);
+          hiddenOrders.set(execId, orderIds);
+          for (const oid of orderIds) {
             blockOrderId(oid);
-            setTimeout(() => unblockOrderId(oid), 30_000);
           }
         }
       }
+      return { hiddenOrders };
     },
-    onSuccess: (data) => {
+    onError: (_error, _input, hidden) => {
+      for (const orderId of [...(hidden?.hiddenOrders.values() ?? [])].flat()) unblockOrderId(orderId);
+    },
+    onSuccess: (data, _input, hidden) => {
+      const refused = data.results.filter(({ success }) => !success);
+      for (const orderId of refused.flatMap(({ executionId }) => hidden?.hiddenOrders.get(executionId) ?? [])) unblockOrderId(orderId);
       fanOutOpenExecutions(data);
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.futuresTrading.getOpenOrders.invalidate();
@@ -267,22 +296,38 @@ export const useBackendTradingMutations = () => {
         const target = rows.find((r) => r.id === id);
         if (target?.entryOrderId) {
           const oid = String(target.entryOrderId);
-          removeOrderFromAllOpenOrderCaches(oid);
+          removeFromOpenOrderLists(queryClient, oid);
           // Block-list survives concurrent refetches that re-pull the
           // still-listed cancelled orderId from Binance.
           blockOrderId(oid);
-          setTimeout(() => unblockOrderId(oid), 30_000);
-          break;
+          return { blockedOrderId: oid };
         }
       }
+      return { blockedOrderId: null };
     },
-    onSuccess: (data) => {
+    onError: (_error, _input, hidden) => {
+      if (hidden?.blockedOrderId) unblockOrderId(hidden.blockedOrderId);
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+    },
+    onSuccess: (data, { id }) => {
+      patchExecutionFromAnswer(
+        queryClient,
+        {
+          id,
+          entryPrice: data.newPrice,
+          limitEntryPrice: data.newPrice,
+          quantity: data.newQty,
+          ...(data.newOrderId ? { entryOrderId: data.newOrderId } : {}),
+        },
+        { isStillTrueOf: ({ status }) => status === 'pending' },
+      );
       // Belt-and-suspenders: the cancel ack from Binance might bring a
       // new snapshot that re-includes the old order briefly between
       // onMutate's drop and Binance's actual cancellation. Drop again
       // on the authoritative server-returned oldOrderId.
       if (data?.oldOrderId) {
-        removeOrderFromAllOpenOrderCaches(String(data.oldOrderId));
+        removeFromOpenOrderLists(queryClient, String(data.oldOrderId));
       }
       // The new orderId only enters these caches once Binance returns
       // it on the next list call.
@@ -316,7 +361,7 @@ export const useBackendTradingMutations = () => {
   );
 
   const cancelOrder = useCallback(
-    async (data: { walletId: string; symbol: string; orderId: string }) => {
+    async (data: { walletId: string; symbol: string; orderId: string; marketType?: MarketType }) => {
       return cancelOrderMutation.mutateAsync(data);
     },
     [cancelOrderMutation]

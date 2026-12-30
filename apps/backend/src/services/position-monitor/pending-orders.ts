@@ -17,13 +17,11 @@ export const checkPendingOrders = async (): Promise<void> => {
 
   if (pendingExecutions.length === 0) return;
 
-  const orderBackedWalletIds = [...new Set(pendingExecutions.filter(e => e.entryOrderId).map(e => e.walletId))];
-  const paperWallets = orderBackedWalletIds.length > 0
-    ? await db
-        .select({ id: wallets.id })
-        .from(wallets)
-        .where(and(inArray(wallets.id, orderBackedWalletIds), eq(wallets.walletType, 'paper')))
-    : [];
+  const pendingWalletIds = [...new Set(pendingExecutions.map(e => e.walletId))];
+  const paperWallets = await db
+    .select({ id: wallets.id })
+    .from(wallets)
+    .where(and(inArray(wallets.id, pendingWalletIds), eq(wallets.walletType, 'paper')));
   const paperWalletIds = new Set(paperWallets.map(w => w.id));
 
   const startTime = new Date();
@@ -31,7 +29,7 @@ export const checkPendingOrders = async (): Promise<void> => {
   const now = new Date();
 
   const symbolsToFetch = pendingExecutions
-    .filter(e => e.limitEntryPrice && (!e.expiresAt || e.expiresAt >= now))
+    .filter(e => paperWalletIds.has(e.walletId) && e.limitEntryPrice && (!e.expiresAt || e.expiresAt >= now))
     .map(e => ({
       symbol: e.symbol,
       marketType: e.marketType === 'FUTURES' ? 'FUTURES' as const : 'SPOT' as const,
@@ -46,7 +44,8 @@ export const checkPendingOrders = async (): Promise<void> => {
     : new Map<string, number>();
 
   for (const execution of pendingExecutions) {
-    if (execution.entryOrderId && paperWalletIds.has(execution.walletId)) continue;
+    const isPaperWalletExecution = paperWalletIds.has(execution.walletId);
+    if (execution.entryOrderId && isPaperWalletExecution) continue;
 
     try {
       if (execution.expiresAt && execution.expiresAt < now) {
@@ -114,6 +113,7 @@ export const checkPendingOrders = async (): Promise<void> => {
       }
 
       if (execution.entryOrderType === 'STOP_MARKET' || execution.entryOrderType === 'TAKE_PROFIT_MARKET') continue;
+      if (!isPaperWalletExecution) continue;
 
       const marketType = (execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT');
       const priceKey = `${execution.symbol}-${marketType}`;

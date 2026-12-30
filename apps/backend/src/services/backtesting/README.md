@@ -8,13 +8,24 @@ The backtesting service provides comprehensive strategy testing capabilities for
 backtesting/
 ├── BacktestEngine.ts           # Main backtest execution engine
 ├── MultiWatcherBacktestEngine.ts # Multi-symbol/timeframe backtesting
-├── FilterManager.ts            # Entry filter management
+├── FilterManager.ts            # Position limits, cooldown and the entry filters of utils/filters
+├── entry-filter-candles.ts     # BTC and higher timeframe candles for the entry filters
 ├── TradeExecutor.ts            # Trade execution and position sizing
 ├── ExitManager.ts              # Exit logic and stop/take-profit handling
 ├── IndicatorCache.ts           # Performance optimization for indicators
 ├── configLoader.ts             # Configuration loading from database
 └── README.md                   # This file
 ```
+
+## Entry Filters: one rule for the robot and the backtests
+
+`evaluateEntryFilters` (`src/utils/filters/entry-filters.ts`) decides every entry, here and in the auto-trading robot. `src/utils/filters/filter-registry.ts` lists the filters.
+
+- The last candle it receives is the signal candle. It must be closed.
+- Candles of BTC and of higher timeframes count only when they closed by the close of the signal candle.
+- A filter that is on and has no data to decide blocks the entry, with a reason that starts with `No data`.
+- A filter that does not apply (VWAP from 1d up, session from 4h up, funding in a backtest, BTC correlation on a BTC pair) lets the entry through and the log says so.
+- The required entry conditions of a trading profile run only in the robot. A backtest has no profile.
 
 ## Filter Parameters
 
@@ -58,8 +69,8 @@ All filter defaults are centralized in `@marketmind/types/filter-defaults.ts` to
 | `useSessionFilter` | `false` | Trade only during high-volume hours (EU-US overlap) |
 | `sessionStartUtc` | `13` | Session start hour (UTC) |
 | `sessionEndUtc` | `16` | Session end hour (UTC) |
-| `useBollingerSqueezeFilter` | `false` | Wait for Bollinger Band squeeze before entry |
-| `bollingerSqueezeThreshold` | `0.1` | Squeeze threshold (bandwidth ratio) |
+| `useBollingerSqueezeFilter` | `false` | Skip trades while the Bollinger Bands are contracted |
+| `bollingerSqueezeThreshold` | `0.1` | Share of the last 100 band widths that counts as contracted (0.1 = narrowest 10%) |
 | `bollingerSqueezePeriod` | `20` | Bollinger Band period |
 | `bollingerSqueezeStdDev` | `2.0` | Standard deviation multiplier |
 | `useVwapFilter` | `false` | LONG above VWAP only, SHORT below VWAP only |
@@ -134,7 +145,7 @@ const result = await engine.run({
   endDate: '2025-12-31',
   initialCapital: 10000,
   marketType: 'FUTURES',
-  setupTypes: ['rsi-oversold-bounce', 'momentum-breakout-2025'],
+  setupTypes: ['connors-rsi2-original', 'momentum-breakout-2025'],
 
   // Override specific filters
   useTrendFilter: true,
@@ -152,7 +163,7 @@ import { buildMultiWatcherConfigFromWatchers } from './services/backtesting/conf
 
 const config = buildMultiWatcherConfigFromWatchers(
   [
-    { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['rsi-oversold-bounce'] },
+    { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['connors-rsi2-original'] },
     { symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['momentum-breakout-2025'] },
   ],
   {

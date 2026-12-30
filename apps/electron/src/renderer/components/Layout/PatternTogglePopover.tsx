@@ -13,6 +13,7 @@ import {
 } from '@renderer/components/ui';
 import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfigDialog';
 import { useUserPatterns, type UserPattern } from '@renderer/hooks/useUserPatterns';
+import { useChartLayersStore } from '@renderer/store/chartLayersStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 import { usePatternStore } from '@renderer/store';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -74,6 +75,7 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
   const focusedPanelId = useLayoutStore((s) => s.focusedPanelId);
   const enabledIds = usePatternStore((s) => (focusedPanelId ? s.enabledIdsByPanelId[focusedPanelId] : undefined));
   const toggleForPanel = usePatternStore((s) => s.toggleForPanel);
+  const setLayerFlag = useChartLayersStore((s) => s.setFlag);
 
   const enabledSet = useMemo(() => new Set(enabledIds ?? []), [enabledIds]);
   const groups = useMemo(() => groupByCategory(patterns), [patterns]);
@@ -85,8 +87,9 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
     (p: UserPattern) => {
       if (!focusedPanelId) return;
       toggleForPanel(focusedPanelId, p.id);
+      if (!enabledSet.has(p.id)) setLayerFlag(focusedPanelId, 'candlePatterns', true);
     },
-    [focusedPanelId, toggleForPanel],
+    [enabledSet, focusedPanelId, setLayerFlag, toggleForPanel],
   );
 
   const handleSubmit = useCallback(

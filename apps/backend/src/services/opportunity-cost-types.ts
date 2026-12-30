@@ -23,13 +23,6 @@ export interface StaleTradeCheck {
   reason?: string;
 }
 
-export interface BarIncrementResult {
-  executionId: string;
-  newBarsInTrade: number;
-  priceMovementPercent: number;
-  significantMovement: boolean;
-}
-
 export const parseNumeric = (value: string | null | undefined): number => {
   if (value === null || value === undefined) return 0;
   return parseFloat(value);

@@ -1,6 +1,7 @@
 import type { PositionSide } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MockInstance } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -25,6 +26,7 @@ vi.mock('../../services/websocket', () => ({
 import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/opportunity-cost-manager';
 import { OpportunityCostManagerService } from '../../services/opportunity-cost-manager';
 import { calculatePriceMovementPercent, calculateProfitPercent } from '../../services/opportunity-cost-types';
+import { logger } from '../../services/logger';
 import { priceCache } from '../../services/price-cache';
 
 describe('OpportunityCostManagerService', () => {
@@ -415,183 +417,6 @@ describe('OpportunityCostManagerService', () => {
     });
   });
 
-  describe('incrementBarsInTrade', () => {
-    it('should increment bar count for open position', async () => {
-      const { user } = await createAuthenticatedUser();
-      const db = getTestDatabase();
-
-      const wallet = await createTestWallet({ userId: user.id });
-
-      const executionId = generateEntityId();
-      await db.insert(tradeExecutions).values({
-        id: executionId,
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        quantity: '0.1',
-        status: 'open',
-        barsInTrade: 5,
-        highestPriceSinceEntry: '50500',
-        lowestPriceSinceEntry: '49500',
-        openedAt: new Date(),
-      });
-
-      const service = new OpportunityCostManagerService();
-      const result = await service.incrementBarsInTrade(executionId, 51000);
-
-      expect(result).not.toBeNull();
-      expect(result!.newBarsInTrade).toBe(6);
-      expect(result!.executionId).toBe(executionId);
-
-      const [execution] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(eq(tradeExecutions.id, executionId));
-
-      expect(execution!.barsInTrade).toBe(6);
-    });
-
-    it('should update highest price when current price is higher', async () => {
-      const { user } = await createAuthenticatedUser();
-      const db = getTestDatabase();
-
-      const wallet = await createTestWallet({ userId: user.id });
-
-      const executionId = generateEntityId();
-      await db.insert(tradeExecutions).values({
-        id: executionId,
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        quantity: '0.1',
-        status: 'open',
-        barsInTrade: 5,
-        highestPriceSinceEntry: '50500',
-        lowestPriceSinceEntry: '49500',
-        openedAt: new Date(),
-      });
-
-      const service = new OpportunityCostManagerService();
-      await service.incrementBarsInTrade(executionId, 52000);
-
-      const [execution] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(eq(tradeExecutions.id, executionId));
-
-      expect(parseFloat(execution!.highestPriceSinceEntry!)).toBe(52000);
-    });
-
-    it('should update lowest price when current price is lower', async () => {
-      const { user } = await createAuthenticatedUser();
-      const db = getTestDatabase();
-
-      const wallet = await createTestWallet({ userId: user.id });
-
-      const executionId = generateEntityId();
-      await db.insert(tradeExecutions).values({
-        id: executionId,
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        quantity: '0.1',
-        status: 'open',
-        barsInTrade: 5,
-        highestPriceSinceEntry: '50500',
-        lowestPriceSinceEntry: '49500',
-        openedAt: new Date(),
-      });
-
-      const service = new OpportunityCostManagerService();
-      await service.incrementBarsInTrade(executionId, 48000);
-
-      const [execution] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(eq(tradeExecutions.id, executionId));
-
-      expect(parseFloat(execution!.lowestPriceSinceEntry!)).toBe(48000);
-    });
-
-    it('should return null for non-existent execution', async () => {
-      const service = new OpportunityCostManagerService();
-      const result = await service.incrementBarsInTrade('non-existent-id', 50000);
-
-      expect(result).toBeNull();
-    });
-
-    it('should return null for closed execution', async () => {
-      const { user } = await createAuthenticatedUser();
-      const db = getTestDatabase();
-
-      const wallet = await createTestWallet({ userId: user.id });
-
-      const executionId = generateEntityId();
-      await db.insert(tradeExecutions).values({
-        id: executionId,
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        quantity: '0.1',
-        status: 'closed',
-        barsInTrade: 5,
-        openedAt: new Date(),
-      });
-
-      const service = new OpportunityCostManagerService();
-      const result = await service.incrementBarsInTrade(executionId, 50000);
-
-      expect(result).toBeNull();
-    });
-
-    it('should track significant movement', async () => {
-      const { user } = await createAuthenticatedUser();
-      const db = getTestDatabase();
-
-      const wallet = await createTestWallet({ userId: user.id });
-
-      await db.insert(autoTradingConfig).values({
-        id: generateEntityId(),
-        userId: user.id,
-        walletId: wallet.id,
-        isEnabled: true,
-        opportunityCostEnabled: true,
-        stalePriceThresholdPercent: '0.5',
-        enabledSetupTypes: JSON.stringify(['larry-williams-9-1']),
-      });
-
-      const executionId = generateEntityId();
-      await db.insert(tradeExecutions).values({
-        id: executionId,
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        quantity: '0.1',
-        status: 'open',
-        barsInTrade: 5,
-        highestPriceSinceEntry: '50000',
-        lowestPriceSinceEntry: '50000',
-        openedAt: new Date(),
-      });
-
-      const service = new OpportunityCostManagerService();
-      const result = await service.incrementBarsInTrade(executionId, 51000);
-
-      expect(result!.significantMovement).toBe(true);
-      expect(result!.priceMovementPercent).toBeGreaterThan(0.5);
-    });
-  });
-
   describe('checkAllPositions', () => {
     it('should return empty array when no open executions', async () => {
       const service = new OpportunityCostManagerService();
@@ -809,6 +634,111 @@ describe('OpportunityCostManagerService', () => {
         .where(eq(tradeExecutions.id, executionId));
 
       expect(parseFloat(updatedExecution!.stopLoss!)).toBe(50500);
+    });
+  });
+
+  describe('stale-trade auto close by wallet kind', () => {
+    const walletOptionsByKind = {
+      live: { walletType: 'live', apiKey: 'live-key', apiSecret: 'live-secret' },
+      testnet: { walletType: 'testnet', apiKey: 'testnet-key', apiSecret: 'testnet-secret' },
+      paper: { walletType: 'paper' },
+    } as const;
+
+    type WalletKind = keyof typeof walletOptionsByKind;
+
+    const EXCHANGE_WALLET_KINDS = ['live', 'testnet'] as const;
+
+    let warn: MockInstance<typeof logger.warn>;
+
+    beforeEach(() => {
+      warn = vi.spyOn(logger, 'warn');
+      vi.mocked(priceCache.fetchPrice).mockResolvedValue(50100);
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+    });
+
+    const staleTradeOn = async (kind: WalletKind): Promise<string> => {
+      const { user } = await createAuthenticatedUser();
+      const db = getTestDatabase();
+      const wallet = await createTestWallet({ userId: user.id, marketType: 'FUTURES', ...walletOptionsByKind[kind] });
+
+      await db.insert(autoTradingConfig).values({
+        id: generateEntityId(),
+        userId: user.id,
+        walletId: wallet.id,
+        isEnabled: true,
+        opportunityCostEnabled: true,
+        maxHoldingPeriodBars: 20,
+        stalePriceThresholdPercent: '0.5',
+        staleTradeAction: 'AUTO_CLOSE',
+        timeBasedStopTighteningEnabled: false,
+        enabledSetupTypes: JSON.stringify(['larry-williams-9-1']),
+      });
+
+      const executionId = generateEntityId();
+      await db.insert(tradeExecutions).values({
+        id: executionId,
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity: '0.1',
+        status: 'open',
+        marketType: 'FUTURES',
+        barsInTrade: 25,
+        highestPriceSinceEntry: '50200',
+        lowestPriceSinceEntry: '49800',
+        stopLoss: '49000',
+        stopLossAlgoId: '7000000001',
+        stopLossIsAlgo: true,
+        openedAt: new Date(),
+      });
+      return executionId;
+    };
+
+    const readExecution = async (executionId: string) => {
+      const [row] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId));
+      return row;
+    };
+
+    it.each(EXCHANGE_WALLET_KINDS)('leaves the stale trade of a %s wallet open and untouched', async (kind) => {
+      const executionId = await staleTradeOn(kind);
+      const before = await readExecution(executionId);
+
+      await new OpportunityCostManagerService().checkAllPositions();
+
+      expect(before?.status).toBe('open');
+      expect(await readExecution(executionId)).toEqual(before);
+    });
+
+    it.each(EXCHANGE_WALLET_KINDS)('says once, not on every cycle, why the stale trade of a %s wallet is not closed', async (kind) => {
+      const executionId = await staleTradeOn(kind);
+      const service = new OpportunityCostManagerService();
+
+      await service.checkAllPositions();
+      await service.checkAllPositions();
+
+      const reasonsLogged = warn.mock.calls.filter(
+        ([details]) => (details as { executionId?: string }).executionId === executionId,
+      );
+      expect(reasonsLogged).toHaveLength(1);
+      expect(reasonsLogged[0]?.[0]).toMatchObject({ executionId, symbol: 'BTCUSDT', walletType: kind });
+    });
+
+    it('closes the stale trade of a paper wallet', async () => {
+      const executionId = await staleTradeOn('paper');
+
+      await new OpportunityCostManagerService().checkAllPositions();
+
+      expect(await readExecution(executionId)).toMatchObject({
+        status: 'closed',
+        exitReason: 'STALE_TRADE',
+        exitSource: 'OPPORTUNITY_COST',
+      });
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 });

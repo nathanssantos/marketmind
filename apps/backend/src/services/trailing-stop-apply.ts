@@ -1,28 +1,78 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
-import type { TradeExecution } from '../db/schema';
+import type { TradeExecution, Wallet } from '../db/schema';
 import { tradeExecutions, wallets } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
 import { logger } from './logger';
 import { BinanceIpBannedError } from './binance-api-cache';
+import { isPaperWallet } from './binance-client';
+import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
+import { withProtectionTurn } from './protection-turn';
+import { hasStopOrder, warnOnceOfAMissingStop } from './trailing-stop-missing-order';
+import { linkedOrderOf, placedLegOf } from './user-stream/placed-protection-leg';
+import { finishPendingLinkWrite, hasPendingLinkWrite, linkPlacedLegs } from './user-stream/protection-link-write';
+import { buildTrailingStopNotMovedToast } from './user-stream/emit-position-toast';
 import { getWebSocketService } from './websocket';
 
-export const applyStopLossUpdate = async (
-  execution: TradeExecution,
+const executionsWarnedOfAFailedMove = new Set<string>();
+
+const warnOnceOfAFailedMove = ({ id, walletId, symbol, stopLoss }: TradeExecution, error: unknown): void => {
+  if (!stopLoss || executionsWarnedOfAFailedMove.has(id)) return;
+  executionsWarnedOfAFailedMove.add(id);
+  getWebSocketService()?.emitNotification(walletId, buildTrailingStopNotMovedToast({ symbol, stopLoss, reason: serializeError(error) }));
+};
+
+const livesOnTheExchange = async ({ walletId }: TradeExecution): Promise<boolean> => {
+  const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId));
+  return wallet !== undefined && !isPaperWallet(wallet);
+};
+
+const COLUMNS_THE_MOVE_WAS_COMPUTED_FROM = ['side', 'entryPrice', 'quantity', 'stopLoss', 'stopLossAlgoId', 'stopLossOrderId'] as const;
+
+const readUnlessItChanged = async (computedFrom: TradeExecution): Promise<TradeExecution | null> => {
+  const [current] = await db
+    .select()
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.id, computedFrom.id), eq(tradeExecutions.status, 'open')))
+    .limit(1);
+  if (!current) return null;
+  return COLUMNS_THE_MOVE_WAS_COMPUTED_FROM.every((column) => current[column] === computedFrom[column]) ? current : null;
+};
+
+const applyInItsTurn = async (
+  computedFrom: TradeExecution,
   newStopLoss: number,
   oldStopLoss: number | null,
   isFirstActivation?: boolean,
   currentExtremePrice?: number
-): Promise<void> => {
-  let newAlgoId: string | null = null;
+): Promise<boolean> => {
+  if (hasPendingLinkWrite(computedFrom.id)) {
+    await finishPendingLinkWrite(computedFrom.id).catch((error: unknown) => {
+      logger.warn({ executionId: computedFrom.id, error: serializeError(error) }, '[TrailingStop] Move left for the next pass, the ids of the resized orders are not written yet');
+    });
+    return false;
+  }
 
-  if (execution.marketType === 'FUTURES' && execution.stopLossAlgoId && execution.stopLossIsAlgo) {
+  const execution = await readUnlessItChanged(computedFrom);
+  if (!execution) {
+    logger.info({ executionId: computedFrom.id, newStopLoss }, '[TrailingStop] Move dropped, the trade closed or changed after it was computed');
+    return false;
+  }
+
+  let replacement: { wallet: Wallet; result: ProtectionOrderResult } | null = null;
+
+  if (execution.marketType === 'FUTURES' && !hasStopOrder(execution) && (await livesOnTheExchange(execution))) {
+    await warnOnceOfAMissingStop(execution);
+    return false;
+  }
+
+  if (execution.marketType === 'FUTURES' && hasStopOrder(execution)) {
     try {
       const [wallet] = await db.select().from(wallets).where(eq(wallets.id, execution.walletId)).limit(1);
 
-      if (wallet?.walletType === 'live') {
+      if (wallet && !isPaperWallet(wallet)) {
         const result = await updateStopLossOrder({
           wallet,
           symbol: execution.symbol,
@@ -31,23 +81,25 @@ export const applyStopLossUpdate = async (
           triggerPrice: newStopLoss,
           marketType: 'FUTURES',
           currentAlgoId: execution.stopLossAlgoId,
+          currentOrderId: execution.stopLossOrderId,
+          currentTriggerPrice: execution.stopLoss,
+          executionId: execution.id,
         });
-        newAlgoId = result.algoId ?? null;
-        logger.info({ algoId: newAlgoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
+        replacement = { wallet, result };
+        executionsWarnedOfAFailedMove.delete(execution.id);
+        logger.info({ algoId: result.algoId, executionId: execution.id }, '[TrailingStop] SL order updated via protection-orders service');
       }
     } catch (error) {
+      warnOnceOfAFailedMove(execution, error);
       if (error instanceof BinanceIpBannedError) throw error;
       logger.error({ error: serializeError(error), executionId: execution.id }, '[TrailingStop] Failed to update SL order on Binance');
+      return false;
     }
   }
 
   const isLong = execution.side === 'LONG';
 
-  const updateData: Record<string, unknown> = {
-    stopLoss: newStopLoss.toString(),
-    ...(newAlgoId && { stopLossAlgoId: newAlgoId }),
-    updatedAt: new Date(),
-  };
+  const updateData: Partial<TradeExecution> = { stopLoss: newStopLoss.toString() };
 
   if (isFirstActivation) {
     updateData['trailingActivatedAt'] = new Date();
@@ -77,10 +129,11 @@ export const applyStopLossUpdate = async (
     }
   }
 
-  await db
-    .update(tradeExecutions)
-    .set(updateData)
-    .where(eq(tradeExecutions.id, execution.id));
+  const leg = replacement
+    ? placedLegOf({ ...replacement, execution, field: 'stopLoss', update: updateData })
+    : { field: 'stopLoss' as const, replaced: linkedOrderOf(execution, 'stopLoss'), update: updateData };
+  const { missed } = await linkPlacedLegs({ executionId: execution.id, symbol: execution.symbol, legs: [leg] });
+  if (missed.length > 0) return false;
 
   const wsService = getWebSocketService();
   if (wsService) {
@@ -100,11 +153,12 @@ export const applyStopLossUpdate = async (
         newStopLoss: newStopLoss.toString(),
       },
     });
-
-    wsService.emitPositionUpdate(execution.walletId, {
-      id: execution.id,
-      status: 'open',
-      stopLoss: newStopLoss.toString(),
-    });
   }
+
+  return true;
 };
+
+export const applyStopLossUpdate = (
+  execution: TradeExecution,
+  ...move: [newStopLoss: number, oldStopLoss: number | null, isFirstActivation?: boolean, currentExtremePrice?: number]
+): Promise<boolean> => withProtectionTurn(execution.id, () => applyInItsTurn(execution, ...move));

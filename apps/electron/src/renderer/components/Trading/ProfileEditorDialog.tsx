@@ -20,6 +20,7 @@ import { ProfileFibEntrySection } from './ProfileFibEntrySection';
 import { ProfileFiltersSection } from './ProfileFiltersSection';
 import { ProfileRiskSection } from './ProfileRiskSection';
 import { ProfileTrailingStopSection } from './ProfileTrailingStopSection';
+import { TestedTimeframesBadge } from './TestedTimeframesBadge';
 import { useProfileEditorForm } from './useProfileEditorForm';
 
 interface ProfileEditorDialogProps extends DialogControlProps {
@@ -108,7 +109,6 @@ export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorD
                       options={TRADING_MODE_OPTIONS}
                       onChange={(v) => overrideActions.setOv('tradingMode', v)}
                       size="xs"
-                      usePortal={false}
                     />
                   </OverrideRow>
                   <OverrideRow
@@ -122,7 +122,6 @@ export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorD
                       options={DIRECTION_MODE_OPTIONS}
                       onChange={(v) => overrideActions.setOv('directionMode', v)}
                       size="xs"
-                      usePortal={false}
                     />
                   </OverrideRow>
                 </Stack>
@@ -185,9 +184,10 @@ export const ProfileEditorDialog = ({ isOpen, onClose, profile }: ProfileEditorD
                             checked={form.enabledSetupTypes.includes(setup.id)}
                             onCheckedChange={() => form.handleToggleSetup(setup.id)}
                           >
-                            <Text fontSize="sm">
-                              {t(`tradingProfiles.setups.${setup.id}`, setup.id)}
-                            </Text>
+                            <Flex align="center" gap={2}>
+                              <Text fontSize="sm">{t(`tradingProfiles.setups.${setup.id}`, setup.id)}</Text>
+                              <TestedTimeframesBadge timeframes={setup.testedTimeframes} />
+                            </Flex>
                           </Checkbox>
                         </Box>
                       ))}

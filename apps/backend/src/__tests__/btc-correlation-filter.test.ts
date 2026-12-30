@@ -105,12 +105,12 @@ describe('BTC Correlation Filter', () => {
     });
 
     describe('edge cases', () => {
-      it('should soft pass when insufficient BTC klines', async () => {
+      it('should block when insufficient BTC klines', async () => {
         const btcKlines = createBullishBtcKlines(10);
         const result = await checkBtcCorrelation(btcKlines, 'LONG', 'ETHUSDT');
 
-        expect(result.isAllowed).toBe(true);
-        expect(result.reason).toContain('soft pass');
+        expect(result.isAllowed).toBe(false);
+        expect(result.reason).toContain('No data');
       });
 
       it('should return all required fields', async () => {

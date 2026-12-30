@@ -38,6 +38,7 @@ import {
   verifyEmailToken,
   verifyPassword,
 } from '../services/auth';
+import { getWebSocketService } from '../services/websocket';
 import { sendPasswordResetEmail, sendTwoFactorCode, sendVerificationEmail } from '../services/email';
 import { seedDefaultTradingProfile, seedDefaultUserIndicators } from '../services/user-indicators';
 import { seedDefaultUserPatterns } from '../services/user-patterns';
@@ -298,6 +299,7 @@ export const authRouter = router({
     const userId = ctx.user?.id ?? null;
 
     await invalidateSession(ctx.sessionId);
+    getWebSocketService()?.closeSession(ctx.sessionId);
 
     logSecurityEvent(SecurityEvent.LOGOUT, userId, metadata);
 
@@ -367,6 +369,7 @@ export const authRouter = router({
       await updateUserPassword(user.id, input.newPassword);
       if (ctx.sessionId) {
         await invalidateOtherUserSessions(user.id, ctx.sessionId);
+        getWebSocketService()?.closeSessionsOfUser(user.id, { exceptSessionId: ctx.sessionId });
       }
 
       logSecurityEvent(SecurityEvent.PASSWORD_RESET_SUCCESS, user.id, {
@@ -423,15 +426,18 @@ export const authRouter = router({
       if (input.sessionId === ctx.sessionId) {
         throw badRequest('Use logout to revoke the current session');
       }
-      await ctx.db
+      const [revoked] = await ctx.db
         .delete(sessions)
-        .where(and(eq(sessions.id, input.sessionId), eq(sessions.userId, ctx.user.id)));
+        .where(and(eq(sessions.id, input.sessionId), eq(sessions.userId, ctx.user.id)))
+        .returning({ id: sessions.id });
+      if (revoked) getWebSocketService()?.closeSession(revoked.id);
       return { success: true };
     }),
 
   revokeAllOtherSessions: protectedProcedure.mutation(async ({ ctx }) => {
     if (!ctx.sessionId) throw unauthorized();
     await invalidateOtherUserSessions(ctx.user.id, ctx.sessionId);
+    getWebSocketService()?.closeSessionsOfUser(ctx.user.id, { exceptSessionId: ctx.sessionId });
     return { success: true };
   }),
 
@@ -495,6 +501,7 @@ export const authRouter = router({
       await updateUserPassword(tokenResult.userId, input.password);
       await consumePasswordResetToken(input.token);
       await invalidateAllUserSessions(tokenResult.userId);
+      getWebSocketService()?.closeSessionsOfUser(tokenResult.userId);
 
       logSecurityEvent(SecurityEvent.PASSWORD_RESET_SUCCESS, tokenResult.userId, metadata);
 

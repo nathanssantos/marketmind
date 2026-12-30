@@ -17,53 +17,20 @@ export interface FiboPyramidConfig {
 export interface FiboPyramidEvaluation {
   canPyramid: boolean;
   triggerLevel: FiboLevel | null;
+  reachedLevels?: FiboLevel[];
   nextLevel: FiboLevel | null;
   priceAtLevel: number | null;
   distanceToNextPercent: number | null;
   reason: string;
 }
 
-export interface TriggeredFiboState {
-  symbol: string;
-  direction: PositionSide;
-  entryPrice: number;
-  triggeredLevels: Set<FiboLevel>;
-}
-
 const FIBO_LEVEL_VALUES = FIBONACCI_TARGET_VALUES;
 
-const triggeredFiboStateMap = new Map<string, TriggeredFiboState>();
+export const usedFiboLevels = (stored: string | null): FiboLevel[] =>
+  (stored?.split(',') ?? []).filter((level): level is FiboLevel => level in FIBO_LEVEL_VALUES);
 
-const getStateKey = (symbol: string, direction: PositionSide): string => {
-  return `${symbol}-${direction}`;
-};
-
-export const initializeFiboState = (
-  symbol: string,
-  direction: PositionSide,
-  entryPrice: number
-): void => {
-  const key = getStateKey(symbol, direction);
-  triggeredFiboStateMap.set(key, {
-    symbol,
-    direction,
-    entryPrice,
-    triggeredLevels: new Set(),
-  });
-};
-
-export const clearFiboState = (symbol: string, direction: PositionSide): void => {
-  const key = getStateKey(symbol, direction);
-  triggeredFiboStateMap.delete(key);
-};
-
-export const getFiboState = (
-  symbol: string,
-  direction: PositionSide
-): TriggeredFiboState | undefined => {
-  const key = getStateKey(symbol, direction);
-  return triggeredFiboStateMap.get(key);
-};
+export const storedFiboLevels = (levels: FiboLevel[]): string | null =>
+  levels.length > 0 ? [...new Set(levels)].join(',') : null;
 
 export const calculateFiboTargetPrice = (
   entryPrice: number,
@@ -80,32 +47,19 @@ export const calculateFiboTargetPrice = (
 };
 
 export const evaluateFiboPyramidTrigger = (
-  symbol: string,
+  usedLevels: readonly FiboLevel[],
   direction: PositionSide,
   entryPrice: number,
   stopLoss: number,
   currentPrice: number,
   config: FiboPyramidConfig
 ): FiboPyramidEvaluation => {
-  const key = getStateKey(symbol, direction);
-  let state = triggeredFiboStateMap.get(key);
-
-  if (!state) {
-    state = {
-      symbol,
-      direction,
-      entryPrice,
-      triggeredLevels: new Set(),
-    };
-    triggeredFiboStateMap.set(key, state);
-  }
-
   const sortedLevels = [...config.enabledLevels].sort(
     (a, b) => FIBO_LEVEL_VALUES[a] - FIBO_LEVEL_VALUES[b]
   );
 
   const untriggeredLevels = sortedLevels.filter(
-    (level) => !state.triggeredLevels.has(level)
+    (level) => !usedLevels.includes(level)
   );
 
   if (untriggeredLevels.length === 0) {
@@ -141,7 +95,7 @@ export const evaluateFiboPyramidTrigger = (
     };
   }
 
-  let triggeredLevel: FiboLevel | null = null;
+  const reachedLevels: FiboLevel[] = [];
 
   for (const level of untriggeredLevels) {
     const levelPrice = calculateFiboTargetPrice(entryPrice, stopLoss, direction, level);
@@ -151,23 +105,20 @@ export const evaluateFiboPyramidTrigger = (
       : currentPrice <= levelPrice;
 
     if (levelReached) {
-      triggeredLevel = level;
-      state.triggeredLevels.add(level);
+      reachedLevels.push(level);
 
       logger.info({
-        symbol,
         direction,
         level,
         levelPrice: levelPrice.toFixed(4),
         currentPrice: currentPrice.toFixed(4),
-      }, '[FiboPyramid] Fibonacci level triggered');
+      }, '[FiboPyramid] Fibonacci level reached');
     }
   }
 
+  const triggeredLevel = reachedLevels[reachedLevels.length - 1];
   if (triggeredLevel) {
-    const remainingLevels = untriggeredLevels.filter(
-      (l) => !state.triggeredLevels.has(l)
-    );
+    const remainingLevels = untriggeredLevels.filter((level) => !reachedLevels.includes(level));
     const nextLevel = remainingLevels[0] ?? null;
     const nextLevelPrice = nextLevel
       ? calculateFiboTargetPrice(entryPrice, stopLoss, direction, nextLevel)
@@ -176,6 +127,7 @@ export const evaluateFiboPyramidTrigger = (
     return {
       canPyramid: true,
       triggerLevel: triggeredLevel,
+      reachedLevels,
       nextLevel,
       priceAtLevel: calculateFiboTargetPrice(entryPrice, stopLoss, direction, triggeredLevel),
       distanceToNextPercent: nextLevelPrice
@@ -214,16 +166,4 @@ export const getFiboLevelsWithPrices = (
 
     return { level, price, percentFromEntry };
   });
-};
-
-export const getTriggeredLevelsCount = (
-  symbol: string,
-  direction: PositionSide
-): number => {
-  const state = getFiboState(symbol, direction);
-  return state?.triggeredLevels.size ?? 0;
-};
-
-export const resetAllFiboStates = (): void => {
-  triggeredFiboStateMap.clear();
 };

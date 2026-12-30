@@ -1,21 +1,29 @@
-import type { ExchangeId, MarketType } from '@marketmind/types';
+import { getPreviousOpenTime, INTERVAL_MS, type ExchangeId, type MarketType, type TimeInterval } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
-import { INTERVAL_MS, TIME_MS } from '../../../constants';
 import { db } from '../../../db';
 import {
   activeWatchers as activeWatchersTable,
   autoTradingConfig,
   tradingProfiles,
 } from '../../../db/schema';
-import { calculateRequiredKlines } from '../../../utils/kline-calculator';
+import { isLiveWalletId, isWalletActive } from '../../database/walletQueries';
 import { serializeError } from '../../../utils/errors';
+import { candleSeriesId, type CandleSeriesKey } from '../../candle-series-key';
+import { newestClosedOpenTimeOf } from '../../newest-closed-candle';
+import type { KlineCloseHandler } from '../../binance-kline-stream-base';
+import type { KlineStreamSubscriber } from '../../exchange-stream-factory';
 import { prefetchKlines } from '../../kline-prefetch';
+import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
+import { enabledStrategyIdsOf } from '../../profile-applicator';
 import {
   outputStartupResults,
   StartupLogBuffer,
 } from '../../watcher-batch-logger';
-import type { ActiveWatcher, WatcherManagerDeps } from '../types';
-import { log, getPollingIntervalForTimeframe } from '../utils';
+import { type ActiveWatcher, createWatcherId, type WatcherManagerDeps } from '../types';
+import { log } from '../utils';
+import { msUntilCheckAfterClose, runAfterEachClose } from './candle-close-timer';
+
+const isInterval = (interval: string): interval is TimeInterval => interval in INTERVAL_MS;
 
 export interface WalletPauseInfo {
   pausedAt: Date;
@@ -27,6 +35,8 @@ export class WatcherManager {
   private configCache: Map<string, { data: typeof autoTradingConfig.$inferSelect; timestamp: number }> = new Map();
   private configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
   private pausedWallets: Map<string, WalletPauseInfo> = new Map();
+  private warmUps: Promise<void> = Promise.resolve();
+  private readonly wokenByStream = new WeakSet<KlineStreamSubscriber>();
 
   constructor(private deps: WatcherManagerDeps) {}
 
@@ -78,10 +88,26 @@ export class WatcherManager {
     targetCandleClose?: number,
     exchange: ExchangeId = 'BINANCE'
   ): Promise<void> {
-    const watcherId = `${walletId}-${symbol}-${interval}-${marketType}`;
+    const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
 
     if (this.activeWatchers.has(watcherId)) {
       if (!silent) log('! Watcher already exists', { watcherId });
+      return;
+    }
+
+    if (!isInterval(interval)) {
+      log('! Unknown interval, watcher not started', { watcherId, interval });
+      return;
+    }
+
+    if (!(await isWalletActive(walletId))) {
+      if (!silent) log('! Wallet is inactive, watcher not started', { walletId });
+      await db.delete(activeWatchersTable).where(eq(activeWatchersTable.walletId, walletId));
+      return;
+    }
+
+    if (marketType === 'SPOT' && (await isLiveWalletId(walletId))) {
+      if (!silent) log('! Orders on live spot wallets are turned off, watcher not started', { watcherId });
       return;
     }
 
@@ -96,31 +122,26 @@ export class WatcherManager {
       return;
     }
 
-    let enabledStrategies: string[];
-    let profileName: string | undefined;
+    const [profile] = profileId
+      ? await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, profileId)).limit(1)
+      : [];
+    if (profileId && !profile && !silent) log('! Profile not found, falling back to global config', { profileId });
 
-    const configWithStrategies = config as { enabledSetupTypes?: string };
-
-    if (profileId) {
-      const [profile] = await db
-        .select()
-        .from(tradingProfiles)
-        .where(eq(tradingProfiles.id, profileId))
-        .limit(1);
-
-      if (profile) {
-        enabledStrategies = JSON.parse(profile.enabledSetupTypes) as string[];
-        profileName = profile.name;
-      } else {
-        if (!silent) log('! Profile not found, falling back to global config', { profileId });
-        enabledStrategies = JSON.parse(configWithStrategies.enabledSetupTypes ?? '[]') as string[];
-      }
-    } else {
-      enabledStrategies = JSON.parse(configWithStrategies.enabledSetupTypes ?? '[]') as string[];
-    }
+    const profileName = profile?.name;
+    const enabledStrategies = enabledStrategyIdsOf({ config: config as { enabledSetupTypes: string }, profile }) ?? [];
 
     if (enabledStrategies.length === 0) {
       if (!silent) log('! No strategies enabled', { walletId, enabledStrategies, profileId });
+      await db
+        .delete(activeWatchersTable)
+        .where(
+          and(
+            eq(activeWatchersTable.walletId, walletId),
+            eq(activeWatchersTable.symbol, symbol),
+            eq(activeWatchersTable.interval, interval),
+            eq(activeWatchersTable.marketType, marketType)
+          )
+        );
       return;
     }
 
@@ -159,30 +180,9 @@ export class WatcherManager {
       }
     }
 
-    const pollIntervalMs = getPollingIntervalForTimeframe(interval);
-    const now = Date.now();
-    const nextCandleClose = Math.ceil(now / pollIntervalMs) * pollIntervalMs;
-    const delayUntilNextCandle = nextCandleClose - now;
-
-    const syncTimeoutId = setTimeout(() => {
-      this.deps.queueWatcherProcessing(watcherId);
-
-      const intervalId = setInterval(() => {
-        this.deps.queueWatcherProcessing(watcherId);
-      }, pollIntervalMs);
-
-      const watcher = this.activeWatchers.get(watcherId);
-      if (watcher) {
-        watcher.intervalId = intervalId;
-      }
-    }, delayUntilNextCandle);
-
-    const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
-    const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
-
     const isFromRotation = targetCandleClose !== undefined;
-    const candlesBack = isFromRotation ? 2 : 1;
-    const lastProcessedCandleOpenTime = currentCandleOpenTime - (intervalMs * candlesBack);
+    const newestClosed = newestClosedOpenTimeOf(interval);
+    const lastProcessedCandleOpenTime = isFromRotation ? getPreviousOpenTime(newestClosed, interval) : newestClosed;
 
     if (isFromRotation && !silent) {
       log('> [Rotation] Watcher initialized for rotation', {
@@ -192,6 +192,7 @@ export class WatcherManager {
       });
     }
 
+    if (this.activeWatchers.has(watcherId)) return;
     const watcher: ActiveWatcher = {
       walletId,
       userId,
@@ -202,7 +203,7 @@ export class WatcherManager {
       enabledStrategies,
       profileId,
       profileName,
-      intervalId: syncTimeoutId,
+      stopTimer: runAfterEachClose(interval, () => this.deps.queueWatcherProcessing(watcherId)),
       lastProcessedTime: Date.now(),
       lastProcessedCandleOpenTime,
       isManual,
@@ -213,12 +214,27 @@ export class WatcherManager {
     const { getKlineStreamService } = await import('../../exchange-stream-factory');
     const streamService = await getKlineStreamService(exchange, marketType);
     await streamService.subscribe(symbol, interval);
+    this.wakeOnCandleClose(streamService);
 
     await this.deps.ensureBtcKlineStream(walletId, userId, interval, marketType);
+    this.warmUpInTurn(watcherId, { symbol, interval, marketType });
+  }
+
+  private warmUpInTurn(watcherId: string, series: CandleSeriesKey): void {
+    this.warmUps = this.warmUps
+      .then(async () => {
+        if (!this.activeWatchers.has(watcherId)) return;
+        await prefetchKlines({ ...series, targetCount: LIVE_STRATEGY.SERIES_CANDLES, silent: true });
+        if (!this.activeWatchers.has(watcherId)) return;
+        await liveStrategyHub.open(series, newestClosedOpenTimeOf(series.interval as TimeInterval));
+        if (this.activeWatchers.has(watcherId)) this.deps.queueWatcherProcessing(watcherId);
+        else if (![...this.activeWatchers.values()].some((watcher) => candleSeriesId(watcher) === candleSeriesId(series))) liveStrategyHub.release(series);
+      })
+      .catch((error: unknown) => log('! Could not load the candles ahead of the first close', { ...series, error: serializeError(error) }));
   }
 
   async stopWatcher(walletId: string, symbol: string, interval: string, marketType: MarketType = 'FUTURES'): Promise<void> {
-    const watcherId = `${walletId}-${symbol}-${interval}-${marketType}`;
+    const watcherId = createWatcherId({ walletId, symbol, interval, marketType });
     const watcher = this.activeWatchers.get(watcherId);
 
     if (!watcher) {
@@ -226,16 +242,7 @@ export class WatcherManager {
       return;
     }
 
-    clearInterval(watcher.intervalId);
-    clearTimeout(watcher.intervalId);
-    this.activeWatchers.delete(watcherId);
-
-    const { getKlineStreamService } = await import('../../exchange-stream-factory');
-    const streamService = await getKlineStreamService(watcher.exchange, watcher.marketType);
-    streamService.unsubscribe(symbol, interval);
-    log('> Unsubscribed from kline stream', { symbol, interval, marketType: watcher.marketType, exchange: watcher.exchange });
-
-    await this.deps.cleanupBtcKlineStreamIfNeeded(interval, marketType);
+    await this.release(watcherId, watcher);
 
     await db
       .delete(activeWatchersTable)
@@ -251,26 +258,62 @@ export class WatcherManager {
     log('✗ Watcher stopped', { watcherId, marketType });
   }
 
+  private async release(watcherId: string, watcher: ActiveWatcher): Promise<void> {
+    watcher.stopTimer();
+    this.activeWatchers.delete(watcherId);
+    await this.leaveStream(watcher);
+  }
+
+  private async leaveStream({ symbol, interval, marketType, exchange }: ActiveWatcher): Promise<void> {
+    const { getKlineStreamService } = await import('../../exchange-stream-factory');
+    const streamService = await getKlineStreamService(exchange, marketType);
+    streamService.unsubscribe(symbol, interval);
+
+    const isStillWatched = [...this.activeWatchers.values()].some(
+      (other) => other.symbol === symbol && other.interval === interval && other.marketType === marketType
+    );
+    if (!isStillWatched) liveStrategyHub.release({ symbol, interval, marketType });
+
+    await this.deps.cleanupBtcKlineStreamIfNeeded(interval, marketType);
+  }
+
+  private wakeOnCandleClose(streamService: KlineStreamSubscriber): void {
+    if (!streamService.onKlineClose || this.wokenByStream.has(streamService)) return;
+    this.wokenByStream.add(streamService);
+
+    const onClose: KlineCloseHandler = (candle) => {
+      const { symbol, interval, marketType } = candle;
+      liveStrategyHub.candleClosed({ symbol, interval, marketType }, candle);
+      for (const [watcherId, watcher] of this.activeWatchers) {
+        if (watcher.symbol === symbol && watcher.interval === interval && watcher.marketType === marketType)
+          {this.deps.queueWatcherProcessing(watcherId);}
+      }
+    };
+    streamService.onKlineClose(onClose);
+  }
+
+  setWatcherProfile({ watcherId, profile }: { watcherId: string; profile: { id: string; name: string } | null }): void {
+    const watcher = this.activeWatchers.get(watcherId);
+    if (!watcher) return;
+    watcher.profileId = profile?.id;
+    watcher.profileName = profile?.name;
+  }
+
+  forgetProfile(profileId: string): void {
+    for (const [watcherId, watcher] of this.activeWatchers) if (watcher.profileId === profileId) this.setWatcherProfile({ watcherId, profile: null });
+  }
+
   async stopAllWatchersForWallet(walletId: string): Promise<void> {
-    const watchersToStop: string[] = [];
-
-    for (const [watcherId, watcher] of this.activeWatchers) {
-      if (watcher.walletId === walletId) {
-        watchersToStop.push(watcherId);
-      }
-    }
-
-    for (const watcherId of watchersToStop) {
-      const watcher = this.activeWatchers.get(watcherId);
-      if (watcher) {
-        clearInterval(watcher.intervalId);
-        this.activeWatchers.delete(watcherId);
-      }
+    const watchersToStop = [...this.activeWatchers].filter(([, watcher]) => watcher.walletId === walletId);
+    for (const [watcherId, watcher] of watchersToStop) {
+      watcher.stopTimer();
+      this.activeWatchers.delete(watcherId);
     }
 
     await db
       .delete(activeWatchersTable)
       .where(eq(activeWatchersTable.walletId, walletId));
+    for (const [, watcher] of watchersToStop) await this.leaveStream(watcher);
 
     log('✗ All watchers stopped for wallet', { walletId, count: watchersToStop.length });
 
@@ -364,35 +407,9 @@ export class WatcherManager {
       startupBuffer.setPreloadedConfigs(configs.length, walletIds.length);
     }
 
-    const requiredKlines = calculateRequiredKlines();
-    const pollIntervalMs = getPollingIntervalForTimeframe(persistedWatchers[0]?.interval ?? '4h');
-    const now = Date.now();
-    const nextCandleClose = new Date(Math.ceil(now / pollIntervalMs) * pollIntervalMs);
-
     for (const pw of persistedWatchers) {
       const marketType = (pw.marketType) ?? 'FUTURES';
       const exchange = (pw.exchange as ExchangeId) ?? 'BINANCE';
-
-      const result = await prefetchKlines({
-        symbol: pw.symbol,
-        interval: pw.interval,
-        marketType,
-        targetCount: requiredKlines,
-        silent: false,
-      });
-
-      if (!result.success) {
-        startupBuffer.addRestoredWatcher({
-          symbol: pw.symbol,
-          interval: pw.interval,
-          marketType,
-          profileId: pw.profileId ?? undefined,
-          isManual: pw.isManual,
-          status: 'failed',
-          error: result.error ?? 'Prefetch failed',
-        });
-        continue;
-      }
 
       try {
         await this.startWatcher(
@@ -417,8 +434,7 @@ export class WatcherManager {
           profileId: pw.profileId ?? undefined,
           isManual: pw.isManual,
           status: 'success',
-          totalKlinesInDb: result.totalInDb,
-          nextCandleClose,
+          nextCandleClose: new Date(Date.now() + msUntilCheckAfterClose(pw.interval as TimeInterval, Date.now())),
         });
       } catch (error) {
         startupBuffer.addRestoredWatcher({

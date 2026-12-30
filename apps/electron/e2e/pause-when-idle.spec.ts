@@ -117,7 +117,7 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
     await waitForSocket(page);
 
     // Mount BOTH ticket (uses useBookTicker) and orderFlowMetrics
-    // (uses useScalpingMetrics — different stream, but useful as a
+    // (uses useOrderFlowMetrics — different stream, but useful as a
     // bystander to confirm the ref-counter is stream-specific).
     await buildLayout(page, {
       name: 'two-consumers',
@@ -127,19 +127,19 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
     await waitForPanelsMounted(page, ['ticket', 'orderFlowMetrics']);
     // Wait deterministically for both panels' hooks to register their listeners.
     await waitForBusListenerCount(page, 'bookTicker:update', 'gt', 0);
-    await waitForBusListenerCount(page, 'scalpingMetrics:update', 'gt', 0);
+    await waitForBusListenerCount(page, 'orderFlowMetrics:update', 'gt', 0);
 
     expect(
       await page.evaluate(() => window.__socketTestBridge!.getBusListenerCount('bookTicker:update')),
       'ticket → bookTicker',
     ).toBeGreaterThan(0);
     expect(
-      await page.evaluate(() => window.__socketTestBridge!.getBusListenerCount('scalpingMetrics:update')),
-      'orderFlowMetrics → scalpingMetrics',
+      await page.evaluate(() => window.__socketTestBridge!.getBusListenerCount('orderFlowMetrics:update')),
+      'orderFlowMetrics → orderFlowMetrics',
     ).toBeGreaterThan(0);
 
     // Remove the ticket panel — bookTicker listener should drop to
-    // zero, scalpingMetrics should be untouched.
+    // zero, orderFlowMetrics should be untouched.
     const ticketId = await findPanelId(page, 'ticket');
     const lid = await layoutId(page);
     await page.evaluate(({ layoutId: l, panelId }) => {
@@ -152,8 +152,8 @@ test.describe('pauseWhenIdle: WS subscription release on panel unmount', () => {
       'bookTicker should release when ticket unmounts',
     ).toBe(0);
     expect(
-      await page.evaluate(() => window.__socketTestBridge!.getBusListenerCount('scalpingMetrics:update')),
-      'scalpingMetrics should stay active while orderFlowMetrics is mounted',
+      await page.evaluate(() => window.__socketTestBridge!.getBusListenerCount('orderFlowMetrics:update')),
+      'orderFlowMetrics should stay active while orderFlowMetrics is mounted',
     ).toBeGreaterThan(0);
   });
 });

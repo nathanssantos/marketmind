@@ -15,6 +15,69 @@
       "when": 1791036684250,
       "tag": "0001_orders_protection_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798344309135,
+      "tag": "0002_price_cache_key_width",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798347231666,
+      "tag": "0003_trailing_short_activation_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798347248988,
+      "tag": "0004_trailing_short_default_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798352062443,
+      "tag": "0005_trailing_activation_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798368935030,
+      "tag": "0006_pyramid_entry_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798583160891,
+      "tag": "0007_drop_removed_strategies",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798591229715,
+      "tag": "0008_trailing_follows_trade_interval",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798594238419,
+      "tag": "0009_trade_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798641904087,
+      "tag": "0010_drop_removed_scalping",
+      "breakpoints": true
     }
   ]
 }

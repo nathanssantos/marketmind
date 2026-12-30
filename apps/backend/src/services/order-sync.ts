@@ -1,22 +1,50 @@
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../db';
-import { autoTradingConfig, orders, tradeExecutions, wallets, type Wallet } from '../db/schema';
+import { autoTradingConfig, orders, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
+import { wasCancelledByTheApp } from './app-cancelled-orders';
 import { BinanceIpBannedError, guardBinanceCall } from './binance-api-cache';
 import { binanceErrorText, isOrderNotFound } from './binance-errors';
 import { createBinanceFuturesClient, getOpenAlgoOrders, getPositions, isPaperWallet, type FuturesAlgoOrder } from './binance-futures-client';
 import { getOpenOrders as getBinanceOpenOrders } from './binance-futures-orders';
-import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange } from './execution-manager';
+import { binancePriceStreamService } from './binance-price-stream';
+import { clearProtectionOrderIds, syncProtectionOrderIdFromExchange, type ProtectionOrderField } from './execution-manager';
 import { logger, serializeError } from './logger';
+import { getMinNotionalFilterService } from './min-notional-filter';
+import {
+  openPendingEntryOfFilledAlgoOrder,
+  readConditionalOrderOnExchange,
+  storeFillDetailsOfFilledAlgoOrder,
+  type AlgoOrderOnExchange,
+} from './order-sync-conditional-orders';
+import { linkOpenOrdersToEmptyLegs, type EmptyLegsRequest } from './order-sync-empty-legs';
+import {
+  assignProtectionOrders,
+  collectPendingEntryOrderIds,
+  collectProtectionAlgoOrderIds,
+  collectTicketOrderIds,
+  isAppOwnAlgoOrder,
+  isConditionalOrderType,
+  OPEN_ORDER_ROW_STATUS,
+  protectionPriceMatchesExchange,
+} from './order-sync-matching';
+import { openPendingEntryOfFilledOrder } from './order-sync-missed-entry-fills';
+import { belongsToReducedPosition, findReducedPositions, ReducedPositionWaits } from './order-sync-reduced-positions';
+import { readSettledOrdersOfPendingEntries } from './order-sync-settled-entry-orders';
+import { notifyProtectionGoneOnce, readProtectionDisappearance, wasProtectionReported, type ProtectionDisappearance } from './order-sync-vanished-protection';
 import { cancelProtectionOrder } from './protection-orders';
+import { isFuturesClientOrderIdIssuedByTheApp } from './trading/submit-outcome-recovery';
+import { isSideHeld } from './user-stream/symbol-held';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
-import { type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
+import { type FixedOrder, type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
 
 export class OrderSyncService {
   private isRunning = false;
   private syncInterval: ReturnType<typeof setInterval> | null = null;
   private autoCancelOrphans = false;
   private autoFixMismatches = false;
+  private readonly algoOrdersSeenOpen = new Set<string>();
+  private readonly reducedPositionWaits = new ReducedPositionWaits();
 
   async start(options?: OrderSyncServiceStartOptions): Promise<void> {
     if (this.isRunning) return;
@@ -77,6 +105,8 @@ export class OrderSyncService {
               orphanOrders: result.orphanOrders.length,
               fixedOrders: result.fixedOrders.length,
               cancelledOrphans: result.cancelledOrphans,
+              orphanOrderDetails: result.orphanOrders,
+              fixedOrderDetails: result.fixedOrders,
             }, '[OrderSync] Sync found issues');
           }
         } catch (error) {
@@ -133,46 +163,65 @@ export class OrderSyncService {
 
       const client = createBinanceFuturesClient(wallet);
 
-      const [dbOpenPositions, exchangeOrders, exchangePositions, exchangeRegularOrders] = await Promise.all([
+      const [trackedExecutions, walletOpenOrderRows, exchangeOrders, exchangePositions, exchangeRegularOrders] = await Promise.all([
         db
           .select()
           .from(tradeExecutions)
           .where(
             and(
               eq(tradeExecutions.walletId, wallet.id),
-              eq(tradeExecutions.status, 'open'),
+              inArray(tradeExecutions.status, ['open', 'pending']),
               eq(tradeExecutions.marketType, 'FUTURES')
             )
           ),
+        db
+          .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
+          .from(orders)
+          .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS))),
         getOpenAlgoOrders(client),
         getPositions(client, { walletId: wallet.id }),
         getBinanceOpenOrders(client),
       ]);
 
-      await this.reconcileOrdersTable(wallet.id, wallet, exchangeRegularOrders, exchangeOrders);
+      await this.reconcileOrdersTable({
+        wallet,
+        binanceOpenOrders: exchangeRegularOrders,
+        binanceOpenAlgos: exchangeOrders,
+        pendingExecutions: trackedExecutions.filter((execution) => execution.status === 'pending'),
+        exchangePositionAmounts: new Map(
+          exchangePositions.map((position) => [position.symbol, parseFloat(position.positionAmt)])
+        ),
+      });
+
+      for (const order of exchangeOrders) this.algoOrdersSeenOpen.add(order.algoId);
+
+      const dbOpenPositions = trackedExecutions.filter((execution) => execution.status === 'open');
+      const pendingEntryOrderIds = collectPendingEntryOrderIds(
+        trackedExecutions.filter((execution) => execution.status === 'pending')
+      );
+      const algoOrdersExcludingPendingEntries = exchangeOrders.filter((order) => !pendingEntryOrderIds.has(order.algoId));
 
       const symbolsWithPositionOnExchange = new Set(
         exchangePositions.filter(p => parseFloat(p.positionAmt) !== 0).map(p => p.symbol)
       );
 
-      const dbAlgoIds = new Set<string>();
-      const dbOrdersBySymbol = new Map<string, typeof dbOpenPositions[0]>();
-
-      for (const position of dbOpenPositions) {
-        dbOrdersBySymbol.set(position.symbol, position);
-        if (position.stopLossAlgoId) dbAlgoIds.add(position.stopLossAlgoId);
-        if (position.takeProfitAlgoId) dbAlgoIds.add(position.takeProfitAlgoId);
-      }
+      const ticketOrderIds = collectTicketOrderIds(walletOpenOrderRows);
+      const appOwnAlgoOrders = {
+        protectionAlgoOrderIds: collectProtectionAlgoOrderIds(dbOpenPositions),
+        pendingEntryOrderIds,
+        ticketOrderIds,
+        symbolsWithPosition: symbolsWithPositionOnExchange,
+      };
 
       const exchangeOrdersBySymbol = new Map<string, FuturesAlgoOrder[]>();
-      for (const order of exchangeOrders) {
+      for (const order of algoOrdersExcludingPendingEntries) {
         const orders = exchangeOrdersBySymbol.get(order.symbol) ?? [];
         orders.push(order);
         exchangeOrdersBySymbol.set(order.symbol, orders);
       }
 
       for (const order of exchangeOrders) {
-        if (!dbAlgoIds.has(order.algoId)) {
+        if (!isAppOwnAlgoOrder(order, appOwnAlgoOrders)) {
           const hasPositionOnExchange = symbolsWithPositionOnExchange.has(order.symbol);
 
           result.orphanOrders.push({
@@ -185,7 +234,7 @@ export class OrderSyncService {
             hasPositionOnExchange,
           });
 
-          const shouldCancel = effectiveAutoCancelOrphans && !hasPositionOnExchange;
+          const shouldCancel = effectiveAutoCancelOrphans && !hasPositionOnExchange && isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId);
 
           if (shouldCancel) {
             try {
@@ -209,7 +258,31 @@ export class OrderSyncService {
         }
       }
 
-      for (const [symbol, position] of dbOrdersBySymbol) {
+      const algoOrderIsOpen = (algoId: string, symbol: string, type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET'): boolean =>
+        (exchangeOrdersBySymbol.get(symbol) ?? []).some((order) => order.algoId === algoId && order.type === type);
+      const adoption = {
+        orders: algoOrdersExcludingPendingEntries.filter((order) => !ticketOrderIds.has(order.algoId)),
+        linkedAlgoIds: appOwnAlgoOrders.protectionAlgoOrderIds,
+      };
+      const reducedPositions = findReducedPositions(dbOpenPositions, exchangePositions);
+      this.reducedPositionWaits.count(wallet.id, reducedPositions);
+      const tradesToCheck = dbOpenPositions.filter((trade) => !belongsToReducedPosition(trade, reducedPositions));
+      if (this.autoFixMismatches) {
+        await this.reportProtectionGoneFrom({ client, trades: dbOpenPositions.filter((trade) => belongsToReducedPosition(trade, reducedPositions)), algoOrderIsOpen });
+      }
+      const stopToAdoptByTradeId = assignProtectionOrders({
+        ...adoption,
+        type: 'STOP_MARKET',
+        trades: tradesToCheck.filter((trade) => trade.stopLossAlgoId && !algoOrderIsOpen(trade.stopLossAlgoId, trade.symbol, 'STOP_MARKET')),
+      });
+      const targetToAdoptByTradeId = assignProtectionOrders({
+        ...adoption,
+        type: 'TAKE_PROFIT_MARKET',
+        trades: tradesToCheck.filter((trade) => trade.takeProfitAlgoId && !algoOrderIsOpen(trade.takeProfitAlgoId, trade.symbol, 'TAKE_PROFIT_MARKET')),
+      });
+
+      for (const position of tradesToCheck) {
+        const { symbol } = position;
         const exchangeOrdersForSymbol = exchangeOrdersBySymbol.get(symbol) ?? [];
 
         if (position.stopLossAlgoId) {
@@ -218,25 +291,31 @@ export class OrderSyncService {
           );
 
           if (!slOrder) {
-            const anySlOrder = exchangeOrdersForSymbol.find((o) => o.type === 'STOP_MARKET');
+            const anySlOrder = stopToAdoptByTradeId.get(position.id);
 
             if (this.autoFixMismatches && anySlOrder) {
               try {
-                await syncProtectionOrderIdFromExchange(
+                const written = await syncProtectionOrderIdFromExchange(
                   position.id,
                   'stopLoss',
                   anySlOrder.algoId,
-                  parseFloat(anySlOrder.triggerPrice ?? '0')
+                  parseFloat(anySlOrder.triggerPrice ?? '0'),
+                  { stopLoss: position.stopLossAlgoId }
                 );
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
-                  field: 'stopLoss',
-                  oldAlgoId: position.stopLossAlgoId,
-                  newAlgoId: anySlOrder.algoId,
-                  newTriggerPrice: anySlOrder.triggerPrice ?? '',
+                this.recordProtectionFix({
+                  result,
+                  written,
+                  appliedLog: '[OrderSync] Auto-fixed SL order ID from exchange',
+                  fix: {
+                    executionId: position.id,
+                    symbol,
+                    field: 'stopLoss',
+                    oldAlgoId: position.stopLossAlgoId,
+                    oldTriggerPrice: position.stopLoss,
+                    newAlgoId: anySlOrder.algoId,
+                    newTriggerPrice: anySlOrder.triggerPrice ?? '',
+                  },
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.stopLossAlgoId, newAlgoId: anySlOrder.algoId }, '[OrderSync] Auto-fixed SL order ID from exchange');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix SL order');
                 result.mismatchedOrders.push({
@@ -251,16 +330,14 @@ export class OrderSyncService {
               }
             } else if (this.autoFixMismatches) {
               try {
-                await clearProtectionOrderIds(position.id, 'stopLoss');
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
+                await this.clearVanishedProtection({
+                  result,
+                  client,
+                  position,
                   field: 'stopLoss',
-                  oldAlgoId: position.stopLossAlgoId,
-                  newAlgoId: '',
-                  newTriggerPrice: '',
+                  algoId: position.stopLossAlgoId,
+                  positionIsOnExchange: symbolsWithPositionOnExchange.has(symbol),
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.stopLossAlgoId }, '[OrderSync] Cleared stale SL order ID (no matching order on exchange)');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to clear SL order ID');
                 result.mismatchedOrders.push({
@@ -287,19 +364,30 @@ export class OrderSyncService {
           } else {
             const dbSL = position.stopLoss ? parseFloat(position.stopLoss) : 0;
             const exchangeSL = parseFloat(slOrder.triggerPrice ?? '0');
-            if (Math.abs(dbSL - exchangeSL) > 0.00001) {
+            if (!(await this.protectionPriceIsInSync({ symbol, storedPrice: dbSL, exchangeTriggerPrice: exchangeSL }))) {
               if (this.autoFixMismatches) {
                 try {
-                  await syncProtectionOrderIdFromExchange(position.id, 'stopLoss', slOrder.algoId, exchangeSL);
-                  result.fixedOrders.push({
-                    executionId: position.id,
-                    symbol,
-                    field: 'stopLoss',
-                    oldAlgoId: position.stopLossAlgoId,
-                    newAlgoId: slOrder.algoId,
-                    newTriggerPrice: slOrder.triggerPrice ?? '',
+                  const written = await syncProtectionOrderIdFromExchange(
+                    position.id,
+                    'stopLoss',
+                    slOrder.algoId,
+                    exchangeSL,
+                    { stopLoss: position.stopLossAlgoId }
+                  );
+                  this.recordProtectionFix({
+                    result,
+                    written,
+                    appliedLog: '[OrderSync] Auto-fixed SL trigger price from exchange',
+                    fix: {
+                      executionId: position.id,
+                      symbol,
+                      field: 'stopLoss',
+                      oldAlgoId: position.stopLossAlgoId,
+                      oldTriggerPrice: position.stopLoss,
+                      newAlgoId: slOrder.algoId,
+                      newTriggerPrice: slOrder.triggerPrice ?? '',
+                    },
                   });
-                  logger.info({ executionId: position.id, symbol, dbValue: dbSL, exchangeValue: exchangeSL }, '[OrderSync] Auto-fixed SL trigger price from exchange');
                 } catch (fixError) {
                   logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix SL trigger price');
                   result.mismatchedOrders.push({
@@ -333,25 +421,31 @@ export class OrderSyncService {
           );
 
           if (!tpOrder) {
-            const anyTpOrder = exchangeOrdersForSymbol.find((o) => o.type === 'TAKE_PROFIT_MARKET');
+            const anyTpOrder = targetToAdoptByTradeId.get(position.id);
 
             if (this.autoFixMismatches && anyTpOrder) {
               try {
-                await syncProtectionOrderIdFromExchange(
+                const written = await syncProtectionOrderIdFromExchange(
                   position.id,
                   'takeProfit',
                   anyTpOrder.algoId,
-                  parseFloat(anyTpOrder.triggerPrice ?? '0')
+                  parseFloat(anyTpOrder.triggerPrice ?? '0'),
+                  { takeProfit: position.takeProfitAlgoId }
                 );
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
-                  field: 'takeProfit',
-                  oldAlgoId: position.takeProfitAlgoId,
-                  newAlgoId: anyTpOrder.algoId,
-                  newTriggerPrice: anyTpOrder.triggerPrice ?? '',
+                this.recordProtectionFix({
+                  result,
+                  written,
+                  appliedLog: '[OrderSync] Auto-fixed TP order ID from exchange',
+                  fix: {
+                    executionId: position.id,
+                    symbol,
+                    field: 'takeProfit',
+                    oldAlgoId: position.takeProfitAlgoId,
+                    oldTriggerPrice: position.takeProfit,
+                    newAlgoId: anyTpOrder.algoId,
+                    newTriggerPrice: anyTpOrder.triggerPrice ?? '',
+                  },
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.takeProfitAlgoId, newAlgoId: anyTpOrder.algoId }, '[OrderSync] Auto-fixed TP order ID from exchange');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix TP order');
                 result.mismatchedOrders.push({
@@ -366,16 +460,14 @@ export class OrderSyncService {
               }
             } else if (this.autoFixMismatches) {
               try {
-                await clearProtectionOrderIds(position.id, 'takeProfit');
-                result.fixedOrders.push({
-                  executionId: position.id,
-                  symbol,
+                await this.clearVanishedProtection({
+                  result,
+                  client,
+                  position,
                   field: 'takeProfit',
-                  oldAlgoId: position.takeProfitAlgoId,
-                  newAlgoId: '',
-                  newTriggerPrice: '',
+                  algoId: position.takeProfitAlgoId,
+                  positionIsOnExchange: symbolsWithPositionOnExchange.has(symbol),
                 });
-                logger.info({ executionId: position.id, symbol, oldAlgoId: position.takeProfitAlgoId }, '[OrderSync] Cleared stale TP order ID (no matching order on exchange)');
               } catch (fixError) {
                 logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to clear TP order ID');
                 result.mismatchedOrders.push({
@@ -402,19 +494,30 @@ export class OrderSyncService {
           } else {
             const dbTP = position.takeProfit ? parseFloat(position.takeProfit) : 0;
             const exchangeTP = parseFloat(tpOrder.triggerPrice ?? '0');
-            if (Math.abs(dbTP - exchangeTP) > 0.00001) {
+            if (!(await this.protectionPriceIsInSync({ symbol, storedPrice: dbTP, exchangeTriggerPrice: exchangeTP }))) {
               if (this.autoFixMismatches) {
                 try {
-                  await syncProtectionOrderIdFromExchange(position.id, 'takeProfit', tpOrder.algoId, exchangeTP);
-                  result.fixedOrders.push({
-                    executionId: position.id,
-                    symbol,
-                    field: 'takeProfit',
-                    oldAlgoId: position.takeProfitAlgoId,
-                    newAlgoId: tpOrder.algoId,
-                    newTriggerPrice: tpOrder.triggerPrice ?? '',
+                  const written = await syncProtectionOrderIdFromExchange(
+                    position.id,
+                    'takeProfit',
+                    tpOrder.algoId,
+                    exchangeTP,
+                    { takeProfit: position.takeProfitAlgoId }
+                  );
+                  this.recordProtectionFix({
+                    result,
+                    written,
+                    appliedLog: '[OrderSync] Auto-fixed TP trigger price from exchange',
+                    fix: {
+                      executionId: position.id,
+                      symbol,
+                      field: 'takeProfit',
+                      oldAlgoId: position.takeProfitAlgoId,
+                      oldTriggerPrice: position.takeProfit,
+                      newAlgoId: tpOrder.algoId,
+                      newTriggerPrice: tpOrder.triggerPrice ?? '',
+                    },
                   });
-                  logger.info({ executionId: position.id, symbol, dbValue: dbTP, exchangeValue: exchangeTP }, '[OrderSync] Auto-fixed TP trigger price from exchange');
                 } catch (fixError) {
                   logger.warn({ executionId: position.id, error: serializeError(fixError) }, '[OrderSync] Failed to auto-fix TP trigger price');
                   result.mismatchedOrders.push({
@@ -441,6 +544,10 @@ export class OrderSyncService {
             }
           }
         }
+      }
+
+      if (this.autoFixMismatches) {
+        await this.linkEmptyLegs({ result, client, openAlgoOrders: exchangeOrders, positions: exchangePositions, reducedPositions });
       }
 
       const dangerousOrphans = result.orphanOrders.filter((o) => !o.hasPositionOnExchange);
@@ -485,6 +592,129 @@ export class OrderSyncService {
     return result;
   }
 
+  private async linkEmptyLegs({ result, ...request }: { result: OrderSyncResult } & Omit<EmptyLegsRequest, 'walletId'>): Promise<void> {
+    try {
+      const { links } = await linkOpenOrdersToEmptyLegs({ ...request, walletId: result.walletId });
+      for (const { trade, field, order } of links) {
+        this.recordProtectionFix({
+          result,
+          written: true,
+          appliedLog: '[OrderSync] Open order on the exchange linked to the trade that had no order on that leg',
+          fix: {
+            executionId: trade.id,
+            symbol: trade.symbol,
+            field,
+            oldAlgoId: null,
+            oldTriggerPrice: trade[field],
+            newAlgoId: order.algoId,
+            newTriggerPrice: order.triggerPrice ?? '',
+          },
+        });
+      }
+    } catch (error) {
+      if (error instanceof BinanceIpBannedError) throw error;
+      logger.warn({ walletId: result.walletId, error: serializeError(error) }, '[OrderSync] Trades without a stop or target could not be checked against the open orders');
+    }
+  }
+
+  private async clearVanishedProtection({ result, client, position, field, algoId, positionIsOnExchange }: {
+    result: OrderSyncResult;
+    client: ReturnType<typeof createBinanceFuturesClient>;
+    position: TradeExecution;
+    field: ProtectionOrderField;
+    algoId: string;
+    positionIsOnExchange: boolean;
+  }): Promise<void> {
+    const disappearance = await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: this.algoOrdersSeenOpen.has(algoId) });
+    const report = positionIsOnExchange ? await this.readWhetherToReport({ client, position, algoId, disappearance }) : 'NOT_NEEDED';
+    if (disappearance === 'NOT_CONFIRMED' || report === 'NOT_CONFIRMED') return;
+
+    const written = await clearProtectionOrderIds(position.id, field, { [field]: algoId });
+    if (written) binancePriceStreamService.invalidateExecutionCache(position.symbol);
+    this.recordProtectionFix({
+      result,
+      written,
+      appliedLog: `[OrderSync] Cleared stale ${field === 'stopLoss' ? 'SL' : 'TP'} order ID (no matching order on exchange)`,
+      fix: {
+        executionId: position.id,
+        symbol: position.symbol,
+        field,
+        oldAlgoId: algoId,
+        oldTriggerPrice: position[field],
+        newAlgoId: '',
+        newTriggerPrice: '',
+      },
+    });
+
+    if (written && report === 'NEEDED') notifyProtectionGoneOnce({ position, field, orderId: algoId });
+  }
+
+  private async readWhetherToReport({ client, position: { walletId, symbol, side }, algoId, disappearance }: {
+    client: ReturnType<typeof createBinanceFuturesClient>;
+    position: TradeExecution;
+    algoId: string;
+    disappearance: ProtectionDisappearance;
+  }): Promise<'NEEDED' | 'NOT_NEEDED' | 'NOT_CONFIRMED'> {
+    if (disappearance === 'NOT_CONFIRMED') return 'NOT_CONFIRMED';
+    if (disappearance === 'TRIGGERED' || wasCancelledByTheApp({ symbol, orderId: algoId })) return 'NOT_NEEDED';
+    if (disappearance === 'WHILE_THE_APP_WAS_CLOSED') return 'NEEDED';
+    try {
+      return await isSideHeld({ apiClient: client, walletId, symbol, side }) ? 'NEEDED' : 'NOT_NEEDED';
+    } catch (error) {
+      logger.warn({ walletId, symbol, algoId, error: serializeError(error) }, '[OrderSync] Position of a vanished protection order could not be read — link kept');
+      return 'NOT_CONFIRMED';
+    }
+  }
+
+  private async reportProtectionGoneFrom({ client, trades, algoOrderIsOpen }: {
+    client: ReturnType<typeof createBinanceFuturesClient>;
+    trades: ReadonlyArray<TradeExecution>;
+    algoOrderIsOpen: (algoId: string, symbol: string, type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET') => boolean;
+  }): Promise<void> {
+    for (const position of trades) {
+      const legs = [
+        { field: 'stopLoss', algoId: position.stopLossAlgoId, type: 'STOP_MARKET' },
+        { field: 'takeProfit', algoId: position.takeProfitAlgoId, type: 'TAKE_PROFIT_MARKET' },
+      ] as const;
+      for (const { field, algoId, type } of legs) {
+        if (!algoId || wasProtectionReported({ walletId: position.walletId, orderId: algoId }) || algoOrderIsOpen(algoId, position.symbol, type)) continue;
+        const disappearance = await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: this.algoOrdersSeenOpen.has(algoId) });
+        const report = await this.readWhetherToReport({ client, position, algoId, disappearance });
+        if (report === 'NEEDED') notifyProtectionGoneOnce({ position, field, orderId: algoId });
+      }
+    }
+  }
+
+  private recordProtectionFix({ result, written, appliedLog, fix }: {
+    result: OrderSyncResult;
+    written: boolean;
+    appliedLog: string;
+    fix: FixedOrder;
+  }): void {
+    if (!written) {
+      logger.info(fix, '[OrderSync] Protection changed since the snapshot — fix skipped');
+      return;
+    }
+
+    result.fixedOrders.push(fix);
+    logger.info(fix, appliedLog);
+  }
+
+  private async protectionPriceIsInSync({ symbol, storedPrice, exchangeTriggerPrice }: {
+    symbol: string;
+    storedPrice: number;
+    exchangeTriggerPrice: number;
+  }): Promise<boolean> {
+    if (protectionPriceMatchesExchange({ storedPrice, exchangeTriggerPrice })) return true;
+
+    const symbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+    return protectionPriceMatchesExchange({
+      storedPrice,
+      exchangeTriggerPrice,
+      tickSize: symbolFilters.get(symbol)?.tickSize,
+    });
+  }
+
   /**
    * Mark DB orders that no longer exist on Binance as EXPIRED.
    * Without this, orders accumulate forever in NEW status whenever the
@@ -493,19 +723,21 @@ export class OrderSyncService {
    * by 2026-05-07. Runs as part of the normal periodic sync — covers
    * regular orders + algo (STOP_MARKET / TAKE_PROFIT_MARKET) orders.
    */
-  private async reconcileOrdersTable(
-    walletId: string,
-    wallet: Wallet,
-    binanceOpenOrders: ReadonlyArray<{ orderId: number | string }>,
-    binanceOpenAlgos: ReadonlyArray<FuturesAlgoOrder>,
-  ): Promise<void> {
+  private async reconcileOrdersTable({ wallet, binanceOpenOrders, binanceOpenAlgos, pendingExecutions, exchangePositionAmounts }: {
+    wallet: Wallet;
+    binanceOpenOrders: ReadonlyArray<{ orderId: number | string }>;
+    binanceOpenAlgos: ReadonlyArray<FuturesAlgoOrder>;
+    pendingExecutions: ReadonlyArray<TradeExecution>;
+    exchangePositionAmounts: ReadonlyMap<string, number>;
+  }): Promise<void> {
+    const walletId = wallet.id;
     const liveIds = new Set<string>([
       ...binanceOpenOrders.map((o) => String(o.orderId)),
       ...binanceOpenAlgos.map((a) => String(a.algoId)),
     ]);
 
     const dbActiveOrders = await db
-      .select({ orderId: orders.orderId, symbol: orders.symbol })
+      .select({ orderId: orders.orderId, symbol: orders.symbol, type: orders.type })
       .from(orders)
       .where(
         and(
@@ -514,7 +746,9 @@ export class OrderSyncService {
         ),
       );
 
-    const staleRows = dbActiveOrders.filter((r) => !liveIds.has(r.orderId));
+    const activeOrderIds = new Set(dbActiveOrders.map((order) => order.orderId));
+    const settledOrdersOfPendingEntries = await readSettledOrdersOfPendingEntries({ walletId, pendingExecutions, activeOrderIds });
+    const staleRows = [...dbActiveOrders, ...settledOrdersOfPendingEntries].filter((r) => !liveIds.has(r.orderId));
     if (staleRows.length === 0) return;
 
     // For each stale order, query Binance for the actual final status.
@@ -530,9 +764,7 @@ export class OrderSyncService {
     // current backlog; in practice 0–3 stale orders per wallet.
     const client = createBinanceFuturesClient(wallet);
     let fixed = 0;
-    let filled = 0;
-    let canceled = 0;
-    let expired = 0;
+    const settledAs = { FILLED: 0, CANCELED: 0, EXPIRED: 0 };
     const wsService = getWebSocketService();
 
     let skippedStillLive = 0;
@@ -540,17 +772,22 @@ export class OrderSyncService {
       let realStatus: 'FILLED' | 'CANCELED' | 'EXPIRED' | 'STILL_LIVE' = 'EXPIRED';
       let avgPrice = '0';
       let executedQty = '0';
+      let lastChangedAt = 0;
+      let filledAlgoOrder: AlgoOrderOnExchange | undefined;
       try {
-        const order = await guardBinanceCall(() => client.getOrder({ symbol: row.symbol, orderId: Number(row.orderId) }));
+        const conditionalOrder = isConditionalOrderType(row.type)
+          ? await readConditionalOrderOnExchange({ client, walletId, row })
+          : null;
+        const order = conditionalOrder ?? await guardBinanceCall(() => client.getOrder({ symbol: row.symbol, orderId: Number(row.orderId) }));
+        filledAlgoOrder = conditionalOrder?.filledAlgoOrder;
         const binanceStatus = String(order.status ?? '').toUpperCase();
+        avgPrice = String(order.avgPrice ?? '0');
+        executedQty = String(order.executedQty ?? '0');
+        lastChangedAt = Number(order.updateTime ?? 0);
         if (binanceStatus === 'FILLED') {
           realStatus = 'FILLED';
-          avgPrice = String(order.avgPrice ?? '0');
-          executedQty = String(order.executedQty ?? '0');
-          filled++;
         } else if (binanceStatus === 'CANCELED') {
           realStatus = 'CANCELED';
-          canceled++;
         } else if (binanceStatus === 'NEW' || binanceStatus === 'PARTIALLY_FILLED') {
           // The order was placed AFTER `binanceOpenOrders` was fetched
           // — i.e. the snapshot for `liveIds` is stale by a few hundred
@@ -563,7 +800,6 @@ export class OrderSyncService {
           skippedStillLive++;
         } else if (binanceStatus === 'EXPIRED' || binanceStatus === 'REJECTED') {
           realStatus = 'EXPIRED';
-          expired++;
         } else {
           // Unknown Binance status — be conservative and don't mark
           // EXPIRED, since misclassifying a still-live order has worse
@@ -599,7 +835,6 @@ export class OrderSyncService {
             { walletId, orderId: row.orderId, symbol: row.symbol, error: serializeError(err) },
             '[OrderSync] getOrder reports order not found — marking EXPIRED',
           );
-          expired++;
           // realStatus already initialised to 'EXPIRED'
         } else {
           logger.warn(
@@ -612,6 +847,30 @@ export class OrderSyncService {
       }
 
       if (realStatus === 'STILL_LIVE') continue;
+
+      if (filledAlgoOrder && !(await openPendingEntryOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty, avgPrice }))) {
+        skippedStillLive++;
+        continue;
+      }
+
+      const orderFilledCompletely = realStatus === 'FILLED';
+      const executedSomething = parseFloat(executedQty) > 0;
+      if (!isConditionalOrderType(row.type) && (orderFilledCompletely || executedSomething)) {
+        const entryOpening = await openPendingEntryOfFilledOrder({
+          walletId,
+          symbol: row.symbol,
+          orderId: row.orderId,
+          executedQty,
+          avgPrice,
+          lastChangedAt,
+          exchangePositionAmount: exchangePositionAmounts.get(row.symbol) ?? 0,
+        });
+        if (entryOpening === 'LEFT_PENDING') {
+          skippedStillLive++;
+          continue;
+        }
+        if (entryOpening === 'OPENED') realStatus = 'FILLED';
+      }
 
       const updateValues: { status: string; updateTime: number; avgPrice?: string; executedQty?: string } = {
         status: realStatus,
@@ -682,11 +941,15 @@ export class OrderSyncService {
           });
         }
       }
+
+      if (filledAlgoOrder) await storeFillDetailsOfFilledAlgoOrder({ walletId, algoOrder: filledAlgoOrder, executedQty, avgPrice });
+
+      settledAs[realStatus] += 1;
       fixed++;
     }
 
     logger.info(
-      { walletId, fixed, filled, canceled, expired, skippedStillLive },
+      { walletId, fixed, filled: settledAs.FILLED, canceled: settledAs.CANCELED, expired: settledAs.EXPIRED, skippedStillLive },
       '[OrderSync] Reconciled stale orders with real Binance status',
     );
   }

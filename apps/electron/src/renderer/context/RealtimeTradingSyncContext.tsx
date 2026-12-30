@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   AppNotificationPayload,
+  NoticeKey,
   PositionClosedPayload,
   RiskAlertPayload,
   StreamReconnectedPayload,
   TradeNotificationPayload,
 } from '@marketmind/types';
+import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { createPlatformAdapter } from '../adapters/factory';
 import { useSocketEvent, useWalletSubscription, useAllWalletsBalanceSubscription } from '../hooks/socket';
 import { socketBus } from '../services/socketBus';
@@ -24,6 +27,10 @@ import {
 import { trpc } from '../utils/trpc';
 import { usePriceStore } from '../store/priceStore';
 import { usePreferencesStore } from '../store/preferencesStore';
+import { downWhileAwakeMs } from '../utils/connectionDrop';
+import { noticeText } from '../utils/noticeText';
+import { addLineForPosition, removeNoticesOfPosition, showLatestForPosition } from '../utils/positionNotice';
+import { createSleepRecorder } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 
 /**
@@ -48,6 +55,8 @@ import { toaster } from '../utils/toaster';
  */
 const HOT_FLUSH_MS = 200;
 const COLD_FLUSH_MS = 2000;
+const LONGEST_DROP_WITHOUT_NOTICE_MS = 30_000;
+const MS_PER_SECOND = 1000;
 
 const COLD_KEYS = new Set(['setupStats', 'equityCurve']);
 
@@ -61,18 +70,37 @@ interface RealtimeTradingSyncProviderProps {
    * the others go stale until manual refresh.
    */
   allWalletIds?: readonly string[];
+  showsNotices?: boolean;
   children: ReactNode;
 }
 
-export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }: RealtimeTradingSyncProviderProps) => {
+const REFUSED_ORDER_ALERTS: ReadonlySet<RiskAlertPayload['type']> = new Set([
+  RISK_ALERT_TYPES.ORDER_REJECTED,
+  RISK_ALERT_TYPES.UNPROTECTED_POSITION,
+]);
+
+const STOP_REFUSALS: ReadonlySet<NoticeKey> = new Set(['stopRejected', 'stopRejectedWithoutReason', 'positionUnprotected']);
+
+const marginCallPosition = ({ symbol, data }: RiskAlertPayload): string | undefined => {
+  const positionSide = data?.['positionSide'];
+  if (!symbol || typeof positionSide !== 'string') return undefined;
+  const sideOfAmount = Number(data?.['positionAmount']) < 0 ? 'SHORT' : 'LONG';
+  return `${symbol}:${positionSide === 'BOTH' ? sideOfAmount : positionSide}`;
+};
+
+export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotices = true, children }: RealtimeTradingSyncProviderProps) => {
   const recentAlertsRef = useRef<Map<string, number>>(new Map());
+  const { t } = useTranslation();
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const hasDisconnectedRef = useRef<boolean>(false);
+  const [sleepRecorder] = useState(createSleepRecorder);
   const pendingHot = useRef(new Set<string>());
   const pendingCold = useRef(new Set<string>());
   const hotTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coldTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => sleepRecorder.start(), [sleepRecorder]);
 
   const flushHot = useCallback(() => {
     if (!walletId) return;
@@ -95,6 +123,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
       void utils.trading.getTradeExecutions.invalidate();
       void utils.autoTrading.getActiveExecutions.invalidate();
       void utils.autoTrading.getExecutionHistory.invalidate();
+      void utils.trading.getSymbolTrailingConfig.invalidate();
     }
     if (keys.has('orders')) {
       void utils.trading.getOrders.invalidate();
@@ -139,7 +168,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     // Two-tier flush: hot keys (positions/orders/wallet → drives the
     // ticket sizing widget + chart lines) flush in 500 ms; cold keys
     // (setupStats / equityCurve → historical analytics, not in the
-    // scalping hot path) flush in 2000 ms. Bursts of close events
+    // order hot path) flush in 2000 ms. Bursts of close events
     // collapse multiple equityCurve refetches into one without affecting
     // the responsive UI surfaces. Timers are NOT reset on later calls —
     // accumulate into the existing window for a stable cadence under
@@ -197,6 +226,14 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     return () => unsubs.forEach((u) => u());
   }, [requiredSymbolsKey]);
 
+  const subscribedWalletIdRef = useRef(walletId);
+  useEffect(() => {
+    const previousWalletId = subscribedWalletIdRef.current;
+    subscribedWalletIdRef.current = walletId;
+    if (!previousWalletId || previousWalletId === walletId) return;
+    scheduleRef.current('positions', 'orders', 'wallet', 'setupStats', 'equityCurve');
+  }, [walletId]);
+
   useWalletSubscription(walletId);
   useAllWalletsBalanceSubscription(allWalletIds ?? []);
 
@@ -245,6 +282,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     // on the well-behaved path (handleExitFill / closeTradeExecution)
     // still drives the proper trio — this branch is just a safety net.
     if (payload?.id && payload.status === 'closed') {
+      removeNoticesOfPosition(payload.id);
       const toNum = (v: unknown): number | undefined =>
         typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : undefined;
       closeExecutionInCaches({
@@ -268,6 +306,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
 
   useSocketEvent('position:closed', (data: PositionClosedPayload) => {
     closeExecutionInCaches(data);
+    removeNoticesOfPosition(data.positionId);
     scheduleRef.current('positions', 'wallet', 'setupStats', 'equityCurve');
   }, !!walletId);
 
@@ -354,7 +393,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     if (!targetWalletId) return;
     // Patch wallet.list cache directly with the new balance from the
     // payload — same render frame as the socket event, no tRPC round
-    // trip. Critical for scalping: when a position closes, the ticket
+    // trip. When a position closes, the ticket
     // percentage must reflect freed-up capital immediately so the next
     // entry sizes against the live total. Without this patch the
     // ticket waits ~300–700ms (debounce + refetch) before reflecting
@@ -371,19 +410,60 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   // while offline; force-refresh everything.
   useSocketEvent('stream:reconnected', (data: StreamReconnectedPayload) => {
     scheduleRef.current('positions', 'orders', 'wallet', 'setupStats', 'equityCurve');
-    if ((data.silenceMs ?? 0) > 30_000 || data.reason === 'listenkey_expired') {
+    if (!showsNotices) return;
+    const downMs = downWhileAwakeMs(data.down, sleepRecorder);
+    if (downMs > LONGEST_DROP_WITHOUT_NOTICE_MS || data.reason === 'listenkey_expired') {
       toaster.create({
         type: 'info',
-        title: 'Trading data refreshed',
-        description: data.reason === 'listenkey_expired'
-          ? 'Reconnected to Binance after a session timeout.'
-          : `Reconnected after ${Math.floor((data.silenceMs ?? 0) / 1000)}s gap.`,
+        ...(data.reason === 'listenkey_expired'
+          ? { title: t('streamReconnected.sessionRenewed.title'), description: t('streamReconnected.sessionRenewed.message') }
+          : {
+              title: t('streamReconnected.connectionDropped.title'),
+              description: t('streamReconnected.connectionDropped.message', { seconds: Math.floor(downMs / MS_PER_SECOND) }),
+            }),
         duration: 5000,
       });
     }
   }, !!walletId);
 
   useSocketEvent('risk:alert', (alert: RiskAlertPayload) => {
+    if (alert.type === RISK_ALERT_TYPES.ENTRY_PROTECTION_FAILED) {
+      const { title, message } = noticeText(t, alert.translation, {
+        title: t('trading.order.protectionFailed'),
+        message: alert.message,
+      });
+      if (alert.level === RISK_ALERT_LEVELS.CRITICAL) {
+        addLineForPosition({
+          kind: 'entry-protection',
+          positionId: alert.positionId,
+          title,
+          description: message,
+          symbol: alert.symbol,
+        });
+        return;
+      }
+      toaster.create({ type: 'error', title, description: message, meta: { symbol: alert.symbol } });
+      return;
+    }
+    if (REFUSED_ORDER_ALERTS.has(alert.type) && alert.translation) {
+      const { title, message } = noticeText(t, alert.translation, {
+        title: t('trading.order.protectionFailed'),
+        message: alert.message,
+      });
+      const { symbol } = alert;
+      if (alert.level !== RISK_ALERT_LEVELS.CRITICAL) {
+        toaster.create({ type: 'warning', title, description: message, meta: { symbol } });
+        return;
+      }
+      showLatestForPosition({
+        kind: STOP_REFUSALS.has(alert.translation.key) ? 'stop-refused' : 'target-refused',
+        positionId: alert.positionId,
+        title,
+        description: message,
+        symbol,
+      });
+      return;
+    }
     if (alert.type !== 'LIQUIDATION_RISK' || alert.level !== 'critical') return;
     if (usePreferencesStore.getState().ui['liquidationRiskToastsEnabled'] === false) return;
     const dedupKey = `${alert.type}:${alert.symbol ?? ''}:${alert.message}`;
@@ -392,19 +472,13 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     if (Date.now() - lastShown < COOLDOWN_MS) return;
     recentAlertsRef.current.set(dedupKey, Date.now());
 
-    const toastType =
-      alert.level === 'critical' || (alert.level as string) === 'danger'
-        ? 'error'
-        : alert.level === 'warning'
-          ? 'warning'
-          : 'info';
-    toaster.create({
-      type: toastType,
+    showLatestForPosition({
+      kind: 'liquidation',
+      positionId: alert.positionId ?? marginCallPosition(alert),
       title: alert.symbol ? `${alert.type.replace(/_/g, ' ')} — ${alert.symbol}` : alert.type.replace(/_/g, ' '),
       description: alert.message,
-      duration: alert.level === 'critical' ? undefined : 10000,
     });
-  }, !!walletId);
+  }, !!walletId && showsNotices);
 
   useSocketEvent('trade:notification', (notification: TradeNotificationPayload) => {
     void (async () => {
@@ -425,7 +499,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
         title: notification.title,
         description: notification.body,
         type: toastType,
-        duration: notification.urgency === 'critical' ? undefined : 8000,
+        duration: notification.data.exitReason === 'LIQUIDATION' ? Infinity : 8000,
         meta: { symbol: notification.data.symbol },
       });
     }
@@ -452,15 +526,12 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     // appropriate invalidate. Scheduling here too just doubled the
     // safety-net work without adding freshness.
     })();
-  }, !!walletId);
+  }, !!walletId && showsNotices);
 
   useSocketEvent('notification', (notification: AppNotificationPayload) => {
-    toaster.create({
-      type: notification.type,
-      title: notification.title,
-      description: notification.message,
-    });
-  }, !!walletId);
+    const { title, message } = noticeText(t, notification.translation, notification);
+    toaster.create({ type: notification.type, title, description: message });
+  }, !!walletId && showsNotices);
 
   // Reconnect-aware refetch: on socket reconnect, force a full trading-query refresh.
   useEffect(() => {

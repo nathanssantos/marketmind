@@ -1,5 +1,7 @@
 import type { Kline, MarketEvent } from '@marketmind/types';
 import { getSessionById } from '@shared/constants/marketSessions';
+import { getKlineHigh, getKlineLow } from '@shared/utils';
+import { findKlineIndexByTime } from '../../orderLineDrawing';
 import { buildSessionWindows } from './sessionWindows';
 import { drawZoneArea } from './drawZoneArea';
 import type { GenericRenderer } from './types';
@@ -123,14 +125,12 @@ const buildORBZones = (events: MarketEvent[], klines: Kline[], orbPeriodMinutes:
     let low = Infinity;
     let found = false;
 
-    for (const kline of klines) {
-      const openTime = typeof kline.openTime === 'number' ? kline.openTime : new Date(kline.openTime).getTime();
-      if (openTime < win.openTimestamp) continue;
-      if (openTime >= orbEndTs) break;
-      const kHigh = typeof kline.high === 'number' ? kline.high : Number(kline.high);
-      const kLow = typeof kline.low === 'number' ? kline.low : Number(kline.low);
-      if (kHigh > high) high = kHigh;
-      if (kLow < low) low = kLow;
+    for (let index = findKlineIndexByTime(klines, win.openTimestamp); index < klines.length; index += 1) {
+      const kline = klines[index]!;
+      if (kline.openTime < win.openTimestamp) continue;
+      if (kline.openTime >= orbEndTs) break;
+      high = Math.max(high, getKlineHigh(kline));
+      low = Math.min(low, getKlineLow(kline));
       found = true;
     }
 
@@ -153,6 +153,22 @@ const buildORBZones = (events: MarketEvent[], klines: Kline[], orbPeriodMinutes:
   return zones;
 };
 
+interface KnownZones {
+  events: MarketEvent[];
+  orbPeriodMinutes: number;
+  zones: MergedORBZone[];
+}
+
+const zonesByKlines = new WeakMap<Kline[], KnownZones>();
+
+const orbZonesOf = (events: MarketEvent[], klines: Kline[], orbPeriodMinutes: number): MergedORBZone[] => {
+  const known = zonesByKlines.get(klines);
+  if (known?.events === events && known.orbPeriodMinutes === orbPeriodMinutes) return known.zones;
+  const zones = mergeORBZones(buildORBZones(events, klines, orbPeriodMinutes));
+  zonesByKlines.set(klines, { events, orbPeriodMinutes, zones });
+  return zones;
+};
+
 export const renderORB: GenericRenderer = (ctx, input) => {
   const { manager, external } = ctx;
   const events = external?.marketEvents;
@@ -168,7 +184,7 @@ export const renderORB: GenericRenderer = (ctx, input) => {
     (getInstanceParam<number>(input.instance, input.definition, 'orbPeriodMinutes') ??
       DEFAULT_ORB_PERIOD_MINUTES);
 
-  const zones = buildORBZones(events, klines, orbPeriodMinutes);
+  const zones = orbZonesOf(events, klines, orbPeriodMinutes);
   if (zones.length === 0) return;
 
   const dimensions = manager.getDimensions();
@@ -190,7 +206,7 @@ export const renderORB: GenericRenderer = (ctx, input) => {
 
   const labels: { x: number; y: number; names: string[]; color: string }[] = [];
 
-  for (const zone of mergeORBZones(zones)) {
+  for (const zone of zones) {
     const orbStartX = manager.timestampToX(zone.orbEndTimestamp, intervalMs);
     const sessionEndX = manager.timestampToX(zone.sessionCloseTimestamp, intervalMs);
 

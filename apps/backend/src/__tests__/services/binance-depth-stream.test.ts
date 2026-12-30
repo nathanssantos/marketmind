@@ -60,4 +60,72 @@ describe('BinanceDepthStreamService', () => {
     // No snapshot → the diff can't be applied yet → no emit.
     expect(observer).not.toHaveBeenCalled();
   });
+
+  describe('with a book of the exchange', () => {
+    const change = (previous: number, id: number, bids: Array<[string, string]>) => ({ e: 'depthUpdate', s: 'BTCUSDT', pu: previous, u: id, b: bids, a: [] });
+    const bestBid = () => service.getBook('BTCUSDT')?.bids[0];
+    const answerWith = (lastUpdateId: number) => {
+      let answer: () => void = () => undefined;
+      fakeRest.getOrderBook.mockImplementationOnce(() => new Promise((resolve) => {
+        answer = () => resolve({ lastUpdateId, bids: [['100', '2'], ['99', '2']], asks: [['101', '2']] });
+      }));
+      return () => answer();
+    };
+
+    beforeEach(() => {
+      fakeRest.getOrderBook.mockClear();
+      service.subscribe('BTCUSDT');
+    });
+
+    it('is read only after the changes started to arrive, and keeps the ones that came while it was read', async () => {
+      const observer = vi.fn();
+      service.onDepthUpdate(observer);
+      const answer = answerWith(10);
+      expect(fakeRest.getOrderBook).not.toHaveBeenCalled();
+
+      client(service).emitMessage(change(8, 9, [['100', '7']]));
+      client(service).emitMessage(change(9, 12, [['100', '0']]));
+      expect(observer).not.toHaveBeenCalled();
+      answer();
+
+      await vi.waitFor(() => expect(bestBid()).toEqual({ price: 99, quantity: 2 }));
+      client(service).emitMessage(change(12, 13, [['100', '5']]));
+      expect(observer).toHaveBeenCalledTimes(1);
+      expect(bestBid()).toEqual({ price: 100, quantity: 5 });
+      expect(fakeRest.getOrderBook).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not asked for again right after the exchange refused it', async () => {
+      const now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+      fakeRest.getOrderBook.mockRejectedValueOnce(new Error('Too many requests'));
+      client(service).emitMessage(change(8, 9, []));
+      await new Promise((resolve) => setImmediate(resolve));
+
+      clock.mockReturnValue(now + 30_000);
+      client(service).emitMessage(change(9, 10, []));
+      expect(fakeRest.getOrderBook).toHaveBeenCalledTimes(1);
+
+      clock.mockReturnValue(now + 60_000);
+      client(service).emitMessage(change(10, 11, []));
+      expect(fakeRest.getOrderBook).toHaveBeenCalledTimes(2);
+      clock.mockRestore();
+    });
+
+    it('is read again when a change is missing', async () => {
+      const first = answerWith(10);
+      client(service).emitMessage(change(9, 11, []));
+      first();
+      await vi.waitFor(() => expect(bestBid()).toEqual({ price: 100, quantity: 2 }));
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+
+      const second = answerWith(20);
+      client(service).emitMessage(change(15, 21, [['100', '0']]));
+      second();
+
+      await vi.waitFor(() => expect(bestBid()).toEqual({ price: 99, quantity: 2 }));
+      expect(fakeRest.getOrderBook).toHaveBeenCalledTimes(2);
+      vi.restoreAllMocks();
+    });
+  });
 });

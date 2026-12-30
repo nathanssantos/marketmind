@@ -142,6 +142,8 @@ const symbolConfigToInfo = (cfg: SymbolConfigLite): LeverageInfo | undefined => 
   return { leverage, isolated };
 };
 
+const marginTypeOf = (info: LeverageInfo | undefined): MarginType => (info?.isolated ? 'ISOLATED' : 'CROSSED');
+
 const buildLeverageMapFromSymbolConfigs = (
   configs: ReadonlyArray<SymbolConfigLite>,
 ): Map<string, LeverageInfo> => {
@@ -241,7 +243,7 @@ export async function getPositions(
         unrealizedPnl: String(p.unRealizedProfit),
         liquidationPrice: String(p.liquidationPrice),
         leverage: info?.leverage ?? 1,
-        marginType: (info?.isolated ? 'isolated' : 'cross') as MarginType,
+        marginType: marginTypeOf(info),
         isolatedMargin: String(p.isolatedMargin),
         notional: String(p.notional),
         isolatedWallet: String(p.isolatedWallet),
@@ -278,7 +280,7 @@ export class LeverageUnavailableError extends Error {
  * Throws `LeverageUnavailableError` when both sources fail. Earlier
  * this returned `1` as a "safe" default — it isn't safe: a frontend
  * 95% × intended-15× sizing silently fell to 95% × 1× = 6.3% of the
- * intended notional, producing scalp-killer 0.006 BTC entries. Failing
+ * intended notional, producing 0.006 BTC entries. Failing
  * loud lets the caller surface the error and disable the buy button
  * instead of placing a wrong-sized order.
  */
@@ -332,11 +334,12 @@ export async function getPosition(
       positionSide: position.positionSide,
       positionAmt: String(position.positionAmt),
       entryPrice: String(position.entryPrice),
+      breakEvenPrice: String(position.breakEvenPrice),
       markPrice: String(position.markPrice || '0'),
       unrealizedPnl: String(position.unRealizedProfit),
       liquidationPrice: String(position.liquidationPrice),
       leverage: info?.leverage ?? 1,
-      marginType: (info?.isolated ? 'isolated' : 'cross') as MarginType,
+      marginType: marginTypeOf(info),
       isolatedMargin: String(position.isolatedMargin),
       notional: String(position.notional),
       isolatedWallet: String(position.isolatedWallet),
@@ -402,7 +405,7 @@ export async function getAccountInfo(client: USDMClient): Promise<FuturesAccount
             unrealizedPnl: String(p.unrealizedProfit),
             liquidationPrice: '0',
             leverage: info?.leverage ?? 1,
-            marginType: (info?.isolated ? 'isolated' : 'cross') as MarginType,
+            marginType: marginTypeOf(info),
             isolatedMargin: String((p as unknown as { isolatedMargin?: number }).isolatedMargin ?? 0),
             notional: String(p.notional),
             isolatedWallet: String(p.isolatedWallet),
@@ -429,6 +432,8 @@ export {
     cancelFuturesAlgoOrder,
     cancelFuturesOrder,
     closePosition,
+    findFuturesAlgoOrderByClientId,
+    findFuturesOrderByClientId,
     getAlgoOrder,
     getOpenAlgoOrders,
     getOpenOrders,
@@ -441,6 +446,7 @@ export {
     getIncomeHistory,
     getLastClosingTrade,
     getOrderEntryFee,
+    getOrderFill,
     getRecentTrades,
     getSymbolLeverageBrackets,
 } from './binance-futures-queries';

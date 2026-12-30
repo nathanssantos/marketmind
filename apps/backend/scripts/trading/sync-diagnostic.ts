@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../src/db';
-import { tradeExecutions, wallets } from '../../src/db/schema';
+import { orders, tradeExecutions, wallets } from '../../src/db/schema';
 import { getWalletType } from '../../src/services/binance-client';
 import {
   createBinanceFuturesClient,
@@ -10,6 +10,16 @@ import {
   getOpenOrders,
   getPositions,
 } from '../../src/services/binance-futures-client';
+import { getMinNotionalFilterService } from '../../src/services/min-notional-filter';
+import {
+  collectPendingEntryOrderIds,
+  collectProtectionAlgoOrderIds,
+  collectTicketOrderIds,
+  findPendingEntryOnExchange,
+  isAppOwnAlgoOrder,
+  OPEN_ORDER_ROW_STATUS,
+  protectionPriceMatchesExchange,
+} from '../../src/services/order-sync-matching';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 async function syncDiagnostic() {
@@ -26,6 +36,11 @@ async function syncDiagnostic() {
   if (futuresWallets.length === 0) {
     console.log('No FUTURES wallets with API keys found.');
     return;
+  }
+
+  const futuresSymbolFilters = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+  if (futuresSymbolFilters.size === 0) {
+    console.log('! Symbol tick sizes unavailable: SL/TP prices are compared exactly, not per tick.\n');
   }
 
   for (const wallet of futuresWallets) {
@@ -215,18 +230,18 @@ async function syncDiagnostic() {
         }
       }
 
-      const dbSLAlgoIds = new Set(
-        dbOpenPositions.filter((p) => p.stopLossAlgoId).map((p) => p.stopLossAlgoId!)
-      );
-      const dbTPAlgoIds = new Set(
-        dbOpenPositions.filter((p) => p.takeProfitAlgoId).map((p) => p.takeProfitAlgoId!)
-      );
-      const dbTrailingAlgoIds = new Set(
-        dbOpenPositions.filter((p) => p.trailingStopAlgoId).map((p) => p.trailingStopAlgoId!)
-      );
-      const allDbAlgoIds = new Set([...dbSLAlgoIds, ...dbTPAlgoIds, ...dbTrailingAlgoIds]);
+      const walletOpenOrderRows = await db
+        .select({ orderId: orders.orderId, type: orders.type, status: orders.status })
+        .from(orders)
+        .where(and(eq(orders.walletId, wallet.id), eq(orders.status, OPEN_ORDER_ROW_STATUS)));
+      const appOwnAlgoOrders = {
+        protectionAlgoOrderIds: collectProtectionAlgoOrderIds(dbOpenPositions),
+        pendingEntryOrderIds: collectPendingEntryOrderIds(dbPendingPositions),
+        ticketOrderIds: collectTicketOrderIds(walletOpenOrderRows),
+        symbolsWithPosition: new Set(exchangePositions.filter((p) => parseFloat(p.positionAmt) !== 0).map((p) => p.symbol)),
+      };
 
-      const orphanAlgoOrders = exchangeAlgoOrders.filter((o) => !allDbAlgoIds.has(o.algoId));
+      const orphanAlgoOrders = exchangeAlgoOrders.filter((o) => !isAppOwnAlgoOrder(o, appOwnAlgoOrders));
       if (orphanAlgoOrders.length > 0) {
         console.log(`\n  ORPHAN ALGO ORDERS (on Binance but not in DB): ${orphanAlgoOrders.length}`);
         for (const order of orphanAlgoOrders) {
@@ -259,7 +274,8 @@ async function syncDiagnostic() {
           } else {
             const dbSL = pos.stopLoss ? parseFloat(pos.stopLoss) : 0;
             const exchSL = parseFloat(found.triggerPrice || '0');
-            if (Math.abs(dbSL - exchSL) > 0.01) {
+            const tickSize = futuresSymbolFilters.get(pos.symbol)?.tickSize;
+            if (!protectionPriceMatchesExchange({ storedPrice: dbSL, exchangeTriggerPrice: exchSL, tickSize })) {
               protectionIssues.push(
                 `${pos.symbol} SL price mismatch: DB=${dbSL}, Binance=${exchSL}`
               );
@@ -276,7 +292,8 @@ async function syncDiagnostic() {
           } else {
             const dbTP = pos.takeProfit ? parseFloat(pos.takeProfit) : 0;
             const exchTP = parseFloat(found.triggerPrice || '0');
-            if (Math.abs(dbTP - exchTP) > 0.01) {
+            const tickSize = futuresSymbolFilters.get(pos.symbol)?.tickSize;
+            if (!protectionPriceMatchesExchange({ storedPrice: dbTP, exchangeTriggerPrice: exchTP, tickSize })) {
               protectionIssues.push(
                 `${pos.symbol} TP price mismatch: DB=${dbTP}, Binance=${exchTP}`
               );
@@ -331,17 +348,22 @@ async function syncDiagnostic() {
           );
 
           if (pos.entryOrderId) {
-            const matchingExchangeOrder = exchangeOrders.find((o) => o.orderId === pos.entryOrderId);
-            if (!matchingExchangeOrder) {
+            const entryOnExchange = findPendingEntryOnExchange({
+              entryOrderId: pos.entryOrderId,
+              regularOrders: exchangeOrders,
+              algoOrders: exchangeAlgoOrders,
+            });
+            if (!entryOnExchange) {
               console.log(
-                '      ! Entry order %d NOT found on Binance',
+                '      ! Entry order %s NOT found on Binance',
                 pos.entryOrderId
               );
             } else {
               console.log(
-                '      Entry order %d found on Binance: %s',
+                '      Entry order %s found on Binance as %s order: %s',
                 pos.entryOrderId,
-                matchingExchangeOrder.status
+                entryOnExchange.source,
+                entryOnExchange.status
               );
             }
           }

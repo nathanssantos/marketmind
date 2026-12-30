@@ -1,9 +1,8 @@
-import type { Order, TradingSetup } from '@marketmind/types';
+import type { TradingSetup } from '@marketmind/types';
 import { calculateLiquidationPrice } from '@marketmind/types';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { ORDER_LINE_COLORS } from '@shared/constants';
-import { getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong } from '@shared/utils';
 
 import {
   drawHorizontalLine,
@@ -12,9 +11,10 @@ import {
   isSLInProfitZone,
   setStandardFont,
 } from './orderLineDrawing';
-import type { GroupedPosition, TrailingStopLineConfig } from './orderLineTypes';
+import type { GroupedPosition, TrailingStopLine } from './orderLineTypes';
 import { PRICE_TAG_WIDTH } from './orderLineTypes';
-import type { RenderContext } from './renderContext';
+import { recordTag, type RenderContext } from './renderContext';
+import { layOutTrailingStopTags } from './trailingStopTags';
 import { PRICE_TAG_HEIGHT, resolvePriceTagCollisions } from './utils/priceTagCollision';
 import { drainPriceTagBuffer } from './utils/priceTagBuffer';
 
@@ -107,61 +107,47 @@ export const renderPendingSetups = (
   });
 };
 
+const trailingStopLabel = ({ entryPrice, activationPrice }: TrailingStopLine): string => {
+  if (activationPrice === null) return 'TS';
+  const percentFromEntry = (activationPrice / entryPrice - 1) * 100;
+  return `TS (${percentFromEntry >= 0 ? '+' : ''}${percentFromEntry.toFixed(1)}%)`;
+};
+
+const drawTrailingStopLevel = (rc: RenderContext, activationPrice: number, levelY: number): void => {
+  const { ctx, chartWidth } = rc;
+  ctx.strokeStyle = ORDER_LINE_COLORS.TRAILING_STOP_LINE;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, levelY);
+  ctx.lineTo(chartWidth, levelY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  rc.priceTags.push({ priceText: formatChartPrice(activationPrice), y: levelY, fillColor: ORDER_LINE_COLORS.TRAILING_STOP_FILL });
+};
+
 export const renderTrailingStops = (
   rc: RenderContext,
-  activeOrders: Order[],
-  trailingStopConfig: TrailingStopLineConfig
+  trailingStopLines: TrailingStopLine[]
 ): void => {
-  const { ctx, manager, chartWidth, chartHeight } = rc;
-  const openPositions = activeOrders.filter(o => isOrderActive(o));
-  const positionsByKey = new Map<string, { side: 'long' | 'short'; avgPrice: number; totalQty: number }>();
+  const { ctx, manager, chartHeight } = rc;
+  const tags = layOutTrailingStopTags({
+    lines: trailingStopLines,
+    priceToY: (price) => manager.priceToY(price),
+    chartHeight,
+    drawnTags: rc.tagsInDrawOrder,
+  });
 
-  for (const order of openPositions) {
-    const side = isOrderLong(order) ? 'long' as const : 'short' as const;
-    const qty = getOrderQuantity(order);
-    const existing = positionsByKey.get(side);
-    if (existing) {
-      const newTotalQty = existing.totalQty + qty;
-      existing.avgPrice = (existing.avgPrice * existing.totalQty + getOrderPrice(order) * qty) / newTotalQty;
-      existing.totalQty = newTotalQty;
-    } else {
-      positionsByKey.set(side, { side, avgPrice: getOrderPrice(order), totalQty: qty });
-    }
-  }
-
-  for (const pos of positionsByKey.values()) {
-    const activationPercent = pos.side === 'long'
-      ? trailingStopConfig.activationPercentLong
-      : trailingStopConfig.activationPercentShort;
-    if (activationPercent <= 0) continue;
-
-    const activationPrice = pos.avgPrice * activationPercent;
-    const tsY = manager.priceToY(activationPrice);
-    if (tsY < 0 || tsY > chartHeight) continue;
-
-    const activationPctDisplay = ((activationPercent - 1) * 100);
-    const pctSign = activationPctDisplay >= 0 ? '+' : '';
-    const tsDirection: 'up' | 'down' = (pos.side === 'long' ? !manager.isFlipped() : manager.isFlipped()) ? 'up' : 'down';
-    const tsLabel = `TS (${pctSign}${activationPctDisplay.toFixed(1)}%)`;
+  for (const { line, levelY, isLevelVisible, tagY } of tags) {
+    const tsDirection: 'up' | 'down' = (line.side === 'LONG' ? !manager.isFlipped() : manager.isFlipped()) ? 'up' : 'down';
 
     ctx.save();
-    ctx.strokeStyle = ORDER_LINE_COLORS.TRAILING_STOP_LINE;
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    ctx.moveTo(0, tsY);
-    ctx.lineTo(chartWidth, tsY);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (isLevelVisible && levelY !== null && line.activationPrice !== null) drawTrailingStopLevel(rc, line.activationPrice, levelY);
 
     setStandardFont(ctx);
     const tsCloseBtn = { x: 0, y: 0, size: 14 };
-    drawInfoTag(ctx, tsLabel, tsY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, tsCloseBtn, 'shield', false, 0, null, tsDirection);
-    rc.tsCloseButtons.push(tsCloseBtn);
-
-    const tsPriceText = formatChartPrice(activationPrice);
-    rc.priceTags.push({ priceText: tsPriceText, y: tsY, fillColor: ORDER_LINE_COLORS.TRAILING_STOP_FILL });
-
+    const tagSize = drawInfoTag(ctx, trailingStopLabel(line), tagY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, tsCloseBtn, 'shield', false, 0, null, tsDirection);
+    rc.tsCloseButtons.push({ ...tsCloseBtn, tag: recordTag(rc, tagY, tagSize) });
     ctx.restore();
   }
 };

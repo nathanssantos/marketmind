@@ -9,7 +9,6 @@ export type PanelKindLite =
   | 'orderBook'
   | 'orderFlowMetrics'
   | 'watchers'
-  | 'autoTradingSetup'
   | 'autoTradingActivity'
   | 'marketFearGreed'
   | 'marketBtcDominance'
@@ -79,7 +78,6 @@ export const waitForPanelsMounted = async (
     orderBook: '[data-panel-kind="orderBook"]',
     orderFlowMetrics: '[data-panel-kind="orderFlowMetrics"]',
     watchers: '[data-panel-kind="watchers"]',
-    autoTradingSetup: '[data-panel-kind="autoTradingSetup"]',
     autoTradingActivity: '[data-panel-kind="autoTradingActivity"]',
     marketFearGreed: '[data-panel-kind="marketFearGreed"]',
     marketBtcDominance: '[data-panel-kind="marketBtcDominance"]',
@@ -92,6 +90,12 @@ export const waitForPanelsMounted = async (
   }
 };
 
+export interface KlineStreamCadence {
+  interval: string;
+  intervalMs: number;
+  everyMs: number;
+}
+
 export interface EmitterStats {
   emitted: Record<string, number>;
 }
@@ -103,19 +107,20 @@ export interface EmitterStats {
  * Binance's burst cadence:
  *   - bookTicker: 20Hz × N symbols
  *   - depth:      10Hz × N symbols
- *   - scalping:   10Hz × N symbols
+ *   - order flow: 10Hz × N symbols
  *   - kline:       2Hz × N symbols (chart paints intra-minute)
  *   - price:      20Hz × N symbols (priceStore hot path)
  */
 export const startRealisticEmitter = async (
   page: Page,
   symbols: string[] = ['BTCUSDT'],
+  klineStreams: KlineStreamCadence[] = [{ interval: '1m', intervalMs: 60_000, everyMs: 500 }],
 ): Promise<{ stop: () => Promise<EmitterStats> }> => {
-  await page.evaluate((syms) => {
+  await page.evaluate(({ syms, streams }) => {
     const bridge = window.__socketTestBridge;
     if (!bridge) throw new Error('__socketTestBridge not exposed');
 
-    const counters = { bookTicker: 0, depth: 0, scalping: 0, price: 0, kline: 0 };
+    const counters = { bookTicker: 0, depth: 0, orderFlow: 0, price: 0, kline: 0 };
     const intervals: Array<ReturnType<typeof setInterval>> = [];
 
     for (const symbol of syms) {
@@ -142,14 +147,14 @@ export const startRealisticEmitter = async (
       }, 100));
 
       intervals.push(setInterval(() => {
-        bridge.emit('scalpingMetrics:update', {
+        bridge.emit('orderFlowMetrics:update', {
           cvd: Math.random() * 1000, imbalanceRatio: Math.random() * 2,
           microprice: bidPrice, spread: 0.5, spreadPercent: 0.0001,
           largeBuyVol: Math.random() * 100, largeSellVol: Math.random() * 100,
           absorptionScore: Math.random(), exhaustionScore: Math.random(),
           timestamp: Date.now(),
         });
-        counters.scalping += 1;
+        counters.orderFlow += 1;
       }, 100));
 
       intervals.push(setInterval(() => {
@@ -157,26 +162,28 @@ export const startRealisticEmitter = async (
         counters.price += 1;
       }, 50));
 
-      intervals.push(setInterval(() => {
-        const now = Date.now();
-        const openTime = Math.floor(now / 60_000) * 60_000;
-        bridge.emit('kline:update', {
-          symbol, interval: '1m',
-          openTime, closeTime: openTime + 59_999,
-          open: '80000', high: bidPrice.toFixed(2), low: '79900',
-          close: bidPrice.toFixed(2), volume: '10', quoteVolume: '800000',
-          trades: 50, takerBuyBaseVolume: '5', takerBuyQuoteVolume: '400000',
-          isClosed: false, timestamp: now,
-        });
-        counters.kline += 1;
-      }, 500));
+      for (const { interval, intervalMs, everyMs } of streams) {
+        intervals.push(setInterval(() => {
+          const now = Date.now();
+          const openTime = Math.floor(now / intervalMs) * intervalMs;
+          bridge.emit('kline:update', {
+            symbol, interval,
+            openTime, closeTime: openTime + intervalMs - 1,
+            open: '80000', high: Math.max(80000, bidPrice).toFixed(2), low: '79900',
+            close: bidPrice.toFixed(2), volume: '10', quoteVolume: '800000',
+            trades: 50, takerBuyBaseVolume: '5', takerBuyQuoteVolume: '400000',
+            isClosed: false, timestamp: now,
+          });
+          counters.kline += 1;
+        }, everyMs));
+      }
     }
 
     (window as unknown as { __mmEmitterStop?: () => void }).__mmEmitterStop = () => {
       for (const id of intervals) clearInterval(id);
       (window as unknown as { __mmEmitterCounters?: typeof counters }).__mmEmitterCounters = counters;
     };
-  }, symbols);
+  }, { syms: symbols, streams: klineStreams });
 
   return {
     stop: async () => {

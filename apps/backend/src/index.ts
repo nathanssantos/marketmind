@@ -3,7 +3,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import Fastify from 'fastify';
+import Fastify, { type FastifyBaseLogger } from 'fastify';
 import { STARTUP_CONFIG } from './constants';
 import { db } from './db/client';
 import { ensureDatabaseExists } from './db/bootstrap';
@@ -14,14 +14,15 @@ import { listenWithFallback } from './server/listen';
 import { RENDERER_CONNECT_SRC, registerRendererStatic } from './server/renderer-static';
 import { BACKEND_HEALTH_SERVICE, readBackendRuntime, removeBackendRuntime, writeBackendRuntime } from './server/runtime-file';
 import { BACKEND_RUNTIME_FILE } from './utils/runtime-dirs';
+import { logger } from './services/logger';
 import { initializeWebSocket } from './services/websocket';
 import { createContext, setWebSocketService } from './trpc/context';
 import { appRouter } from './trpc/router';
 
+const serverLogger: FastifyBaseLogger = logger.child({}, { level: 'warn' });
+
 const fastify = Fastify({
-  logger: {
-    level: 'warn',
-  },
+  loggerInstance: serverLogger,
   routerOptions: {
     maxParamLength: 5000,
   },
@@ -29,13 +30,13 @@ const fastify = Fastify({
 
 const start = async (): Promise<void> => {
   try {
-    if (env.MM_EMBEDDED && (await ensureDatabaseExists(env.DATABASE_URL))) fastify.log.info('> Database created');
+    if (env.MM_EMBEDDED && (await ensureDatabaseExists(env.DATABASE_URL))) logger.info('> Database created');
 
     await assertDatabaseReachable();
 
     if (env.MM_RUN_MIGRATIONS) {
       await runMigrations();
-      fastify.log.info('> Database migrations applied');
+      logger.info('> Database migrations applied');
     }
 
     const servesRenderer = env.MM_RENDERER_DIR !== undefined;
@@ -126,7 +127,7 @@ const start = async (): Promise<void> => {
           // axios stack on each retry just floods the feed. Demote to debug.
           const isOutage = code === 'SERVICE_UNAVAILABLE';
           if (is4xx || isOutage) {
-            fastify.log.debug({ path, code }, 'tRPC client error');
+            logger.trace({ path, code }, 'tRPC client error');
           } else {
             fastify.log.error({ path, error }, 'tRPC error');
           }
@@ -170,7 +171,7 @@ const start = async (): Promise<void> => {
     if (!env.DEMO_MODE) {
       const { startCustomSymbolService } = await import('./services/custom-symbol-service');
       await startCustomSymbolService();
-      fastify.log.info('> Custom symbol service started');
+      logger.trace('> Custom symbol service started');
     }
 
     const preferredPort = parseInt(env.PORT, 10);
@@ -199,12 +200,12 @@ const start = async (): Promise<void> => {
     binanceFuturesKlineStreamService.start();
 
     if (env.DEMO_MODE) {
-      fastify.log.info(`> Backend server running on http://localhost:${port} [DEMO MODE]`);
-      fastify.log.info(`> tRPC endpoint: http://localhost:${port}/trpc`);
-      fastify.log.info(`> WebSocket server initialized`);
-      fastify.log.info(`> Binance price stream service started`);
-      fastify.log.info(`> Binance kline stream service started (SPOT + FUTURES)`);
-      fastify.log.info(`> Trading services SKIPPED (demo mode)`);
+      logger.info(`> Backend server running on http://localhost:${port} [DEMO MODE]`);
+      logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
+      logger.trace(`> WebSocket server initialized`);
+      logger.trace(`> Binance price stream service started`);
+      logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
+      logger.trace(`> Trading services SKIPPED (demo mode)`);
     } else {
       // Bootstrap the Binance server-time offset BEFORE any service spins
       // up an authed client. Signed requests fail with -1021 if the local
@@ -233,6 +234,9 @@ const start = async (): Promise<void> => {
         binanceFuturesUserStreamService.start(),
         positionSyncService.start(),
       ]);
+
+      const { startConfirmingEntriesInDoubt } = await import('./services/trading/confirm-entry-in-doubt');
+      startConfirmingEntriesInDoubt();
 
       const { autoTradingScheduler } = await import('./services/auto-trading-scheduler');
       await autoTradingScheduler.restoreWatchersFromDb();
@@ -283,6 +287,9 @@ const start = async (): Promise<void> => {
       const { startIncomeSync } = await import('./services/income-events');
       startIncomeSync({ delayFirstSync: STARTUP_CONFIG.INCOME_SYNC_DELAY_MS });
 
+      const { startStrategySignalAlerts } = await import('./services/strategy-signals');
+      startStrategySignalAlerts();
+
       const { indicatorSchedulerService } = await import('./services/indicator-scheduler');
       await indicatorSchedulerService.start();
 
@@ -290,12 +297,12 @@ const start = async (): Promise<void> => {
       const { binanceMarkPriceStreamService } = await import('./services/binance-mark-price-stream');
       const { binanceAggTradeStreamService } = await import('./services/binance-agg-trade-stream');
       const { binanceDepthStreamService } = await import('./services/binance-depth-stream');
-      const { createBinanceClientForPrices } = await import('./services/binance-client');
+      const { createBinanceFuturesClientForPrices } = await import('./services/binance-client');
 
       binanceBookTickerStreamService.start();
       binanceMarkPriceStreamService.start();
       binanceAggTradeStreamService.start();
-      binanceDepthStreamService.start(createBinanceClientForPrices());
+      binanceDepthStreamService.start(createBinanceFuturesClientForPrices());
 
       const { heatmapAlwaysCollectSymbols } = await import('./db/schema');
       const alwaysCollectRows = await db.select().from(heatmapAlwaysCollectSymbols);
@@ -310,25 +317,14 @@ const start = async (): Promise<void> => {
       const { liquidityHeatmapAggregator } = await import('./services/liquidity-heatmap-aggregator');
       liquidityHeatmapAggregator.start(binanceDepthStreamService, binanceLiquidationStreamService, symbols);
 
-      setTimeout(() => {
-        void (async () => {
-          try {
-            const { getScalpingScheduler } = await import('./services/scalping/scalping-scheduler');
-            await getScalpingScheduler().restoreFromDb();
-          } catch (err) {
-            fastify.log.error({ err }, '[scalping-scheduler] Failed to restore from DB');
-          }
-        })();
-      }, STARTUP_CONFIG.AUDIT_DELAY_MS);
-
-      fastify.log.info(`> Backend server running on http://localhost:${port}`);
-      fastify.log.info(`> tRPC endpoint: http://localhost:${port}/trpc`);
-      fastify.log.info(`> WebSocket server initialized`);
-      fastify.log.info(`> Position monitor service started`);
-      fastify.log.info(`> Binance price stream service started`);
-      fastify.log.info(`> Binance kline stream service started (SPOT + FUTURES)`);
-      fastify.log.info(`> Binance user stream service started (SPOT + FUTURES)`);
-      fastify.log.info(`> Indicator scheduler started (snapshots every 30min)`);
+      logger.info(`> Backend server running on http://localhost:${port}`);
+      logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
+      logger.trace(`> WebSocket server initialized`);
+      logger.trace(`> Position monitor service started`);
+      logger.trace(`> Binance price stream service started`);
+      logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
+      logger.trace(`> Binance user stream service started (SPOT + FUTURES)`);
+      logger.trace(`> Indicator scheduler started (snapshots every 30min)`);
     }
   } catch (err) {
     if (err instanceof DatabaseUnreachableError) fastify.log.fatal(err.message);
@@ -338,7 +334,7 @@ const start = async (): Promise<void> => {
 };
 
 const shutdown = async (reason: string): Promise<void> => {
-  fastify.log.info(`> Shutting down (${reason})`);
+  logger.info(`> Shutting down (${reason})`);
   if (!env.MM_EMBEDDED) removeBackendRuntime(BACKEND_RUNTIME_FILE);
   await fastify.close();
   process.exit(0);

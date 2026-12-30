@@ -6,6 +6,7 @@
 // @tags larry-williams,ema,pullback,double-confirmation
 // @strategyType TREND_FOLLOWING
 // @momentumType PULLBACK
+// @timeframes 1d
 // @param emaPeriod EMA period (Larry Williams uses 9)
 // @param atrPeriod ATR period for stop/target
 // @param atrStopMultiplier ATR multiplier for stop loss

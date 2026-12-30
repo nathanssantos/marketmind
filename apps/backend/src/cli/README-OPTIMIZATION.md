@@ -117,7 +117,7 @@ apps/backend/src/
 ```json
 {
   "trailingStopEnabled": true,
-  "useAdaptiveTrailing": true,
+  "useAdaptiveTrailing": false,
   "long": {
     "activationPercent": 80,
     "distancePercent": 40,
@@ -133,9 +133,9 @@ apps/backend/src/
 }
 ```
 
-## Testing the 106 Strategies
+## Testing the Built-in Strategies
 
-The system has **106 strategies** in `strategies/builtin/*.json`. After finding the optimal trailing stop config:
+The system has **19 strategies** in `strategies/builtin/*.pine`. After finding the optimal trailing stop config:
 
 ### Workflow
 
@@ -144,14 +144,12 @@ The system has **106 strategies** in `strategies/builtin/*.json`. After finding 
    └── Find best LONG/SHORT config
 
 2. Strategy Screening
-   └── Test all 106 with optimal config
+   └── Test all 19 with optimal config
    └── Filter: PnL > 0, Trades > 50, WinRate > 40%
-   └── Result: ~30 strategies
 
 3. Ranking
    └── Score = PnL×0.3 + Sharpe×0.4 + (1-DD)×0.3
    └── Validate with Walk-Forward
-   └── Result: Top 15 strategies
 
 4. Individual Optimization
    └── Optimize specific params per strategy
@@ -177,24 +175,21 @@ pnpm tsx src/cli/optimize-strategy.ts \
 
 ### Categories
 
-| Category | Examples | ~Count |
-|----------|----------|--------|
-| Larry Williams | 9.1, 9.2, 9.3, 9.4 | 4 |
-| Momentum | momentum-breakout-2025 | 15 |
-| Mean Reversion | rsi-oversold-bounce | 12 |
-| Trend Following | ema-crossover, supertrend | 20 |
-| Breakout | range-breakout, keltner | 15 |
-| Pattern | engulfing, three-bar | 10 |
-| Divergence | rsi-divergence, macd | 8 |
-| Volume/Order Flow | whale-accumulation | 10 |
-| Other | scalping, grid-trading | 12 |
+| Category | Strategies |
+|----------|------------|
+| Breakout | atr-volatility-breakout, breakout-retest, donchian-adx-breakout-crypto, keltner-breakout-optimized, qullamaggie-breakout |
+| Moving averages | dema-crossover-crypto, ema-crossover, hull-ma-trend, tema-momentum |
+| Momentum | 7day-momentum-crypto, elder-ray-crypto, momentum-25day-crypto, momentum-breakout-2025, momentum-rotation, rsi-momentum-breakout-70, vortex-indicator |
+| Pullback | larry-williams-9-3 |
+| Mean reversion | connors-rsi2-original |
+| Smart money | order-block-fvg |
 
 ---
 
 ## Next Steps
 
 1. ✅ Trailing stop optimization (running)
-2. [ ] Test 106 strategies with optimal config
-3. [ ] Select top 15-20 strategies
+2. [ ] Test the 19 strategies with optimal config
+3. [ ] Select the top strategies
 4. [ ] Individually optimize selected strategies
 5. [ ] Apply best config as system default

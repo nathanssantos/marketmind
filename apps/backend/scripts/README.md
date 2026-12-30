@@ -48,10 +48,10 @@ Available checks:
 
 | Check | What it fixes | Binance API calls |
 |-------|--------------|-------------------|
-| `positions` | Orphaned DB positions, unknown Binance positions | 0 (uses initial fetch) |
-| `pending` | Stale pending entries, untracked LIMIT/algo orders | 0 (uses initial fetch) |
-| `protection` | Stale/missing SL/TP IDs, orphan algo orders | 0-N (cancel orphans) |
-| `fees` | Fee discrepancies on recent closed trades (last 3 days) | 1 per trade (max 10) |
+| `positions` | Orphaned DB positions (closed only after a second reading shows the position is gone), unknown Binance positions | 0-N (reads the exit and the position again for each orphan) |
+| `pending` | Stale pending entries, untracked LIMIT/algo orders, entries that lost the link to their order | 0-N (reads the order of a stale entry) |
+| `protection` | SL/TP orders that ended (removed with their price), missing SL/TP IDs, orphan algo orders | 0-N (reads each linked order that is not open; cancels orphans the app placed, only with the wallet option on) |
+| `fees` | Fee discrepancies on recent closed trades (last 3 days), BNB fees stored without conversion | 1 per trade (max 10), plus the BNB price when a fee was paid in BNB |
 | `balance` | DB balance vs Binance wallet balance | 0 (uses initial fetch) |
 
 Rate limiting: initial data fetched via `Promise.all` (5 requests), fees check uses 1.5s delay between API calls, respects IP ban detection.
@@ -71,7 +71,7 @@ Full-pipeline parameter optimization for trading strategies.
 | Script | Description |
 |--------|-------------|
 | `run-optimization.ts` | Production-parity 3-stage optimization (sensitivity sweep, cross-product, trailing stop) |
-| `rank-strategies.ts` | Rank all 105 strategies on BTC/ETH/SOL |
+| `rank-strategies.ts` | Rank every built-in strategy on BTC/ETH/SOL |
 | `rank-strategies-with-filters.ts` | Test each strategy against 6 filter presets |
 
 ```bash
@@ -154,6 +154,7 @@ Database cleanup and reset operations.
 | `audit-klines.ts` | Audit klines against Binance API (with `--fix` option) |
 | `clear-klines.ts` | Delete all klines from database |
 | `fill-kline-gaps.ts` | Download every missing closed candle for the given symbols and intervals over the last N days (default 60) |
+| `replace-binance-key.ts` | Move the live Binance futures wallet to a self-generated (Ed25519) API key |
 
 ```bash
 pnpm reset-wallet
@@ -162,13 +163,29 @@ pnpm clear-klines
 pnpm fill-kline-gaps -s BTCUSDT,ETHUSDT -i 1m,5m,15m -d 60
 ```
 
+### replace-binance-key.ts
+
+Binance lets a self-generated key trade from any address. A system-generated key needs a list of addresses. Run it in your own terminal, because it asks for the API Key without showing it.
+
+```bash
+pnpm tsx scripts/maintenance/replace-binance-key.ts generate   # creates the key pair and prints the public key to register on Binance
+pnpm tsx scripts/maintenance/replace-binance-key.ts check      # tests the new key, changes nothing
+pnpm tsx scripts/maintenance/replace-binance-key.ts apply      # tests it again and stores it in the wallet
+pnpm tsx scripts/maintenance/replace-binance-key.ts restore    # brings the previous key back
+```
+
+- The private key and the previous key stay in `~/.marketmind`, readable only by your user. Never share the private key.
+- `check` and `apply` refuse a key of another account, a key that cannot trade futures and a key that can withdraw.
+- Restart the app after `apply` and `restore`.
+- Binance deletes a key open to any address after 30 days without an order. Keep the old key there as a fallback.
+- `apply` never overwrites a stored previous key. Remove `previous-wallet-key.json` yourself before you replace the key again.
+
 ## debug/
 
 Debugging and investigation tools.
 
 | Script | Description |
 |--------|-------------|
-| `dump-scalping-config.ts` | Print all scalping configs as JSON |
 | `check-open-positions.ts` | List all open/pending executions with full state |
 
 ## sql/

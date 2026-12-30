@@ -1,6 +1,6 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
-import { ORDER_LINE_COLORS } from '@shared/constants';
+import { ORDER_LINE_COLORS, ORDER_LINE_LAYOUT } from '@shared/constants';
 import { drawInfoTag } from '../orderLineDrawing';
 import { getOrderPrice, isOrderLong, isOrderPending } from '@shared/utils';
 import type { Order } from '@marketmind/types';
@@ -35,10 +35,10 @@ export const renderDragPreview = (
     const isLong = isOrderLong(draggedOrder);
     color = isLong ? ORDER_LINE_COLORS.POSITION_LONG_LINE : ORDER_LINE_COLORS.POSITION_SHORT_LINE;
     direction = (isLong !== manager.isFlipped()) ? 'up' : 'down';
-    label = `${isLong ? 'L' : 'S'} ${previewPrice.toFixed(2)}`;
+    label = `${isLong ? 'L' : 'S'} ${formatChartPrice(previewPrice)}`;
   } else {
     const isStopLoss = dragType === 'stopLoss';
-    const entryPrice = getOrderPrice(draggedOrder);
+    const entryPrice = orderDragHandler.getPositionEntryPrice() ?? getOrderPrice(draggedOrder);
     const isLong = isOrderLong(draggedOrder);
     const dragExecLeverage = (draggedOrder as Order & { leverage?: number }).leverage ?? 1;
     const pctChange = (isLong
@@ -51,7 +51,7 @@ export const renderDragPreview = (
       color = ORDER_LINE_COLORS.TP_LINE;
     }
     const pctSign = pctChange >= 0 ? '+' : '';
-    label = `${isStopLoss ? 'SL' : 'TP'} ${previewPrice.toFixed(2)} (${pctSign}${pctChange.toFixed(2)}%)`;
+    label = `${isStopLoss ? 'SL' : 'TP'} ${formatChartPrice(previewPrice)} (${pctSign}${pctChange.toFixed(2)}%)`;
   }
 
   ctx.save();
@@ -67,7 +67,9 @@ export const renderDragPreview = (
   ctx.font = '11px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  drawInfoTag(ctx, label, y, color, infoTagBg, infoTagText, false, null, null, false, 0, null, direction);
+  const spaceForHalfTheTag = (ORDER_LINE_LAYOUT.LABEL_HEIGHT + ORDER_LINE_LAYOUT.LABEL_BORDER_WIDTH) / 2;
+  const tagY = Math.min(Math.max(y, spaceForHalfTheTag), dimensions.chartHeight - spaceForHalfTheTag);
+  drawInfoTag(ctx, label, tagY, color, infoTagBg, infoTagText, false, null, null, false, 0, null, direction);
   ctx.restore();
 };
 

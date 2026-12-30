@@ -3,6 +3,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { roundTradingPrice } from '@shared/utils';
 import type { MutableRefObject } from 'react';
 import type { BackendExecution } from '../useOrderLinesRenderer';
+import type { EntryAnswer, UnconfirmedEntry } from './unconfirmedEntries';
 
 export interface OptimisticEntryParams {
   symbol: string;
@@ -10,7 +11,8 @@ export interface OptimisticEntryParams {
   price: number;
   marketType: MarketType;
   getOrderQuantity: (price: number) => string;
-  setOptimisticExecutions: React.Dispatch<React.SetStateAction<BackendExecution[]>>;
+  rowIdsBefore: ReadonlySet<string>;
+  setOptimisticExecutions: React.Dispatch<React.SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: MutableRefObject<Map<string, number>>;
   manager: CanvasManager | null;
 }
@@ -21,6 +23,7 @@ export const createOptimisticEntry = ({
   price,
   marketType,
   getOrderQuantity,
+  rowIdsBefore,
   setOptimisticExecutions,
   orderLoadingMapRef,
   manager,
@@ -41,6 +44,7 @@ export const createOptimisticEntry = ({
     openedAt: new Date(),
     triggerKlineOpenTime: null,
     fibonacciProjection: null,
+    rowIdsBefore,
   }]);
   orderLoadingMapRef.current.set(optimisticId, Date.now());
   manager?.markDirty('overlays');
@@ -67,7 +71,7 @@ export interface SubmitEntryOrderParams {
     quantity: string;
     reduceOnly?: boolean;
     marketType?: MarketType;
-  }) => Promise<unknown>;
+  }) => Promise<EntryAnswer>;
 }
 
 export const submitEntryOrder = async ({
@@ -80,13 +84,13 @@ export const submitEntryOrder = async ({
   reduceOnly,
   marketType,
   addBackendOrder,
-}: SubmitEntryOrderParams): Promise<void> => {
+}: SubmitEntryOrderParams): Promise<EntryAnswer> => {
   const isBuy = side === 'BUY';
   const isAboveMarket = marketPrice > 0 && price > marketPrice;
   const isBelowMarket = marketPrice > 0 && price < marketPrice;
   const useStopMarket = isBuy ? isAboveMarket : isBelowMarket;
 
-  await addBackendOrder({
+  return addBackendOrder({
     walletId: backendWalletId,
     symbol,
     side,
@@ -126,5 +130,6 @@ export const mapExecutionToOrder = (exec: BackendExecution, backendWalletId: str
   walletId: backendWalletId,
   setupType: exec.setupType ?? undefined,
   isPendingLimitOrder: exec.status === 'pending',
+  leverage: exec.leverage ?? 1,
 } as Order);
 

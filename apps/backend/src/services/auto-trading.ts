@@ -19,6 +19,7 @@ import {
   setFuturesLeverage as setFuturesLeverageImpl,
   setFuturesMarginType as setFuturesMarginTypeImpl,
   setFuturesPositionMode as setFuturesPositionModeImpl,
+  type AcceptedBinanceOrder,
 } from './binance-order-executor';
 import { createStopLossOrder as createSLOrder, createTakeProfitOrder as createTPOrder } from './protection-orders';
 
@@ -43,6 +44,7 @@ export interface OrderParams {
   stopPrice?: number;
   timeInForce?: 'GTC' | 'IOC' | 'FOK';
   reduceOnly?: boolean;
+  clientOrderId?: string;
 }
 
 export interface RiskValidationResult {
@@ -310,7 +312,7 @@ export class AutoTradingService {
     wallet: Wallet,
     orderParams: OrderParams,
     marketType: MarketType = 'FUTURES'
-  ): Promise<{ orderId: string; executedQty: string; price: string }> {
+  ): Promise<AcceptedBinanceOrder> {
     return executeBinanceOrderImpl(wallet, orderParams, marketType);
   }
 

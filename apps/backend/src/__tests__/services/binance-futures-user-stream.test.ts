@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestWallet, createAuthenticatedUser } from '../helpers/test-fixtures';
 import { tradeExecutions, wallets, orders } from '../../db/schema';
@@ -40,7 +40,7 @@ const { MockWebsocketClient, getMockWsClient, setMockWsClient: _setMockWsClient 
         if (!this.handlers[event]) this.handlers[event] = [];
         this.handlers[event].push(handler);
       });
-      this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue(undefined);
+      this.subscribeUsdFuturesUserDataStream = vi.fn().mockResolvedValue({ wsKey: 'usdmPrivate', ws: {} });
       this.closeAll = vi.fn();
       mockWsClient = this;
     }
@@ -61,33 +61,43 @@ vi.mock('binance', () => {
 
 const mockGetPosition = vi.fn().mockResolvedValue(null);
 const mockCancelFuturesAlgoOrder = vi.fn().mockResolvedValue({ status: 'CANCELLED' });
+const mockCancelAlgoOrderOnTheClient = vi.fn().mockResolvedValue({ code: '200', msg: 'success' });
 
 vi.mock('../../services/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     cancelOrder: vi.fn().mockResolvedValue({ status: 'CANCELED' }),
+    getOrder: vi.fn().mockResolvedValue({ status: 'CANCELED', origQty: '0.5', executedQty: '0', avgPrice: '0' }),
+    cancelAlgoOrder: (...args: unknown[]) => mockCancelAlgoOrderOnTheClient(...args),
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
   getWalletType: vi.fn((wallet) => wallet.walletType === 'testnet' ? 'testnet' : 'live'),
   cancelFuturesAlgoOrder: (...args: unknown[]) => mockCancelFuturesAlgoOrder(...args),
+  cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
+  getOpenOrders: vi.fn().mockResolvedValue([]),
+  getOpenAlgoOrders: vi.fn().mockResolvedValue([]),
   getOrderEntryFee: vi.fn().mockResolvedValue(null),
   getLastClosingTrade: vi.fn().mockResolvedValue(null),
   getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
+  getPositions: vi.fn().mockResolvedValue([]),
   closePosition: vi.fn().mockResolvedValue(undefined),
   cancelAllSymbolOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-const mockCancelAllProtectionOrders = vi.fn().mockResolvedValue(undefined);
 const mockCancelAllOpenProtectionOrdersOnExchange = vi.fn().mockResolvedValue(undefined);
 const mockCreateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999001', isAlgoOrder: true });
 const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999002', isAlgoOrder: true });
+const mockUpdateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999003', isAlgoOrder: true });
+const mockUpdateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999004', isAlgoOrder: true });
 
 vi.mock('../../services/protection-orders', () => ({
-  cancelAllProtectionOrders: (...args: unknown[]) => mockCancelAllProtectionOrders(...args),
+  cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
   cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
+  updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
+  updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
 }));
 
 vi.mock('../../services/position-sync', () => ({
@@ -120,16 +130,82 @@ vi.mock('../../services/websocket', () => ({
     emitOrderUpdate: mockEmitOrderUpdate,
     emitPositionClosed: mockEmitPositionClosed,
     emitTradeNotification: vi.fn(),
+    emitOrderCancelled: vi.fn(),
   })),
 }));
 
-vi.mock('../../services/scalping/position-event-bus', () => ({
-  getPositionEventBus: vi.fn(() => ({
-    emitPositionClosed: vi.fn(),
-  })),
-}));
+vi.mock('../../services/user-stream/handle-order-update', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/handle-order-update')>();
+  return { ...actual, handleOrderUpdate: vi.fn(actual.handleOrderUpdate) };
+});
+
+vi.mock('../../services/user-stream/handle-algo-update', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/handle-algo-update')>();
+  return { ...actual, handleAlgoOrderUpdate: vi.fn(actual.handleAlgoOrderUpdate) };
+});
+
+vi.mock('../../services/user-stream/handle-account-events', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/handle-account-events')>();
+  return {
+    ...actual,
+    handleAccountUpdate: vi.fn(actual.handleAccountUpdate),
+    handleMarginCall: vi.fn(actual.handleMarginCall),
+    handleConditionalOrderReject: vi.fn(actual.handleConditionalOrderReject),
+  };
+});
+
+vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/orders-after-close')>();
+  return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
+});
+
+vi.mock('../../services/user-stream/debounced-sltp-update', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/debounced-sltp-update')>();
+  return { ...actual, executeDebouncedSlTpUpdate: vi.fn(actual.executeDebouncedSlTpUpdate) };
+});
 
 import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
+import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { handleAccountUpdate, handleConditionalOrderReject, handleMarginCall } from '../../services/user-stream/handle-account-events';
+import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
+import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import { REFUSED_LEG_RECHECK_MS } from '../../services/user-stream/refused-order-notice';
+
+interface StartedWorkSource {
+  mock: { results: Array<{ value: unknown }> };
+}
+
+const streamWorkSources: StartedWorkSource[] = [
+  vi.mocked(handleOrderUpdate),
+  vi.mocked(handleAccountUpdate),
+  vi.mocked(handleMarginCall),
+  vi.mocked(handleConditionalOrderReject),
+  vi.mocked(handleAlgoOrderUpdate),
+  vi.mocked(executeDebouncedSlTpUpdate),
+  vi.mocked(cancelStoredProtectionOrders),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype, 'cancelPendingEntryOrders'),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype, 'closeResidualPosition'),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtection: () => Promise<unknown> }, 'resizeProtection'),
+];
+
+const startedStreamWork = (): unknown[] =>
+  streamWorkSources.flatMap((source) => source.mock.results.map((result) => result.value));
+
+const streamWorkSettled = async (): Promise<void> => {
+  let settledCount = -1;
+  let started = startedStreamWork();
+  while (started.length !== settledCount) {
+    settledCount = started.length;
+    await Promise.allSettled(started);
+    started = startedStreamWork();
+  }
+};
+
+const deliver = async (event: unknown): Promise<void> => {
+  getMockWsClient()?.emit('message', event);
+  await streamWorkSettled();
+};
 
 describe('BinanceFuturesUserStreamService', () => {
   beforeAll(async () => {
@@ -280,9 +356,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -339,9 +413,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -397,9 +469,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -433,9 +503,7 @@ describe('BinanceFuturesUserStreamService', () => {
         balances: [{ asset: 'USDT', walletBalance: '15000', crossWalletBalance: '15000', balanceChange: '5000' }],
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [updatedWallet] = await db
         .select()
@@ -474,9 +542,7 @@ describe('BinanceFuturesUserStreamService', () => {
         }],
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       expect(mockEmitWalletUpdate).toHaveBeenCalledWith(
         wallet.id,
@@ -519,9 +585,7 @@ describe('BinanceFuturesUserStreamService', () => {
         }],
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       expect(mockEmitRiskAlert).toHaveBeenCalledWith(
         wallet.id,
@@ -615,11 +679,11 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      getMockWsClient()?.emit('message', { e: 'TRADE_LITE', E: Date.now(), T: Date.now(), s: 'BTCUSDT', q: '0.1', p: '50000', m: false, c: 'x', S: 'BUY', L: '50000', l: '0.1', t: 1, i: 1 });
-      getMockWsClient()?.emit('message', { e: 'STRATEGY_UPDATE', E: Date.now(), T: Date.now(), su: {} });
-      getMockWsClient()?.emit('message', { e: 'GRID_UPDATE', E: Date.now(), T: Date.now(), gu: {} });
+      await deliver({ e: 'TRADE_LITE', E: Date.now(), T: Date.now(), s: 'BTCUSDT', q: '0.1', p: '50000', m: false, c: 'x', S: 'BUY', L: '50000', l: '0.1', t: 1, i: 1 });
+      await deliver({ e: 'STRATEGY_UPDATE', E: Date.now(), T: Date.now(), su: {} });
+      await deliver({ e: 'GRID_UPDATE', E: Date.now(), T: Date.now(), gu: {} });
 
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(startedStreamWork()).toEqual([]);
 
       const [updated] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
       expect(parseFloat(updated!.currentBalance ?? '0')).toBe(10000);
@@ -643,12 +707,10 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      getMockWsClient()?.emit('message', createFuturesAccountUpdateEvent({
+      await deliver(createFuturesAccountUpdateEvent({
         reason: 'DEPOSIT',
         balances: [{ asset: 'USDT', walletBalance: '12000', crossWalletBalance: '12000', balanceChange: '2000' }],
       }));
-
-      await new Promise((resolve) => setTimeout(resolve, 200));
 
       const [updated] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
       expect(parseFloat(updated!.currentBalance ?? '0')).toBe(12000);
@@ -671,12 +733,10 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      getMockWsClient()?.emit('message', createFuturesAccountUpdateEvent({
+      await deliver(createFuturesAccountUpdateEvent({
         reason: 'ORDER',
         balances: [{ asset: 'USDT', walletBalance: '10050', crossWalletBalance: '10050', balanceChange: '50' }],
       }));
-
-      await new Promise((resolve) => setTimeout(resolve, 200));
 
       const [updated] = await db.select().from(wallets).where(eq(wallets.id, wallet.id));
       expect(parseFloat(updated!.currentBalance ?? '0')).toBe(10050);
@@ -725,9 +785,7 @@ describe('BinanceFuturesUserStreamService', () => {
         side: 'SELL',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -778,9 +836,7 @@ describe('BinanceFuturesUserStreamService', () => {
         side: 'SELL',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -830,9 +886,7 @@ describe('BinanceFuturesUserStreamService', () => {
         orderType: 'STOP_MARKET',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -847,7 +901,11 @@ describe('BinanceFuturesUserStreamService', () => {
   });
 
   describe('handleConditionalOrderReject', () => {
-    it('should clear order IDs when order is rejected', async () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('should clear the order id and the price of a rejected order at the recheck', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
       const wallet = await createTestWallet({
@@ -884,19 +942,15 @@ describe('BinanceFuturesUserStreamService', () => {
         reason: 'PRICE_NOT_MET',
       });
 
-      getMockWsClient()?.emit('message', event);
+      const readExecution = async () => (await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)))[0];
 
-      await new Promise(resolve => setTimeout(resolve, 100));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
+      await deliver(event);
+      expect((await readExecution())?.stopLossAlgoId).toBe('111111');
 
-      const [execution] = await db
-        .select()
-        .from(tradeExecutions)
-        .where(eq(tradeExecutions.id, executionId));
-
-      expect(execution!.stopLoss).toBeNull();
-      expect(execution!.stopLossAlgoId).toBeNull();
-      expect(execution!.takeProfitAlgoId).toBe('222222');
-      expect(execution!.status).toBe('open');
+      vi.advanceTimersByTime(REFUSED_LEG_RECHECK_MS);
+      await vi.waitFor(async () =>
+        expect(await readExecution()).toMatchObject({ status: 'open', stopLoss: null, stopLossAlgoId: null, takeProfitAlgoId: '222222' }));
 
       service.stop();
     });
@@ -945,9 +999,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await deliver(event);
 
       const [execution] = await db
         .select()
@@ -965,8 +1017,6 @@ describe('BinanceFuturesUserStreamService', () => {
   });
 
   describe('cancelPendingEntryOrders', () => {
-    const PENDING_ORDER_CANCEL_DELAY_MS = 300;
-
     it('should cancel pending LIMIT entry orders via regular cancelOrder', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
@@ -1034,9 +1084,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, PENDING_ORDER_CANCEL_DELAY_MS));
+      await deliver(event);
 
       const [pendingExec] = await db
         .select()
@@ -1052,7 +1100,7 @@ describe('BinanceFuturesUserStreamService', () => {
       service.stop();
     });
 
-    it('should cancel pending STOP_MARKET entry orders via cancelFuturesAlgoOrder', async () => {
+    it('should cancel pending STOP_MARKET entry orders with an algo order cancel', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
       const wallet = await createTestWallet({
@@ -1110,7 +1158,7 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      mockCancelFuturesAlgoOrder.mockClear();
+      mockCancelAlgoOrderOnTheClient.mockClear();
 
       const event = createFuturesOrderUpdateEvent({
         symbol: 'SOLUSDT',
@@ -1122,9 +1170,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '10',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, PENDING_ORDER_CANCEL_DELAY_MS));
+      await deliver(event);
 
       const [pendingExec] = await db
         .select()
@@ -1132,10 +1178,7 @@ describe('BinanceFuturesUserStreamService', () => {
         .where(eq(tradeExecutions.id, pendingExecutionId));
 
       expect(pendingExec!.status).toBe('cancelled');
-      expect(mockCancelFuturesAlgoOrder).toHaveBeenCalledWith(
-        expect.anything(),
-        algoEntryOrderId
-      );
+      expect(mockCancelAlgoOrderOnTheClient).toHaveBeenCalledWith({ algoId: Number(algoEntryOrderId) });
 
       service.stop();
     });
@@ -1187,7 +1230,7 @@ describe('BinanceFuturesUserStreamService', () => {
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
 
-      mockCancelAllProtectionOrders.mockClear();
+      mockCancelFuturesAlgoOrder.mockClear();
 
       const event = createFuturesOrderUpdateEvent({
         symbol: 'BTCUSDT',
@@ -1198,18 +1241,9 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
+      await deliver(event);
 
-      await new Promise(resolve => setTimeout(resolve, PENDING_ORDER_CANCEL_DELAY_MS));
-
-      expect(mockCancelAllProtectionOrders).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'BTCUSDT',
-          marketType: 'FUTURES',
-          stopLossAlgoId: '910001',
-          takeProfitAlgoId: '910002',
-        })
-      );
+      expect(mockCancelFuturesAlgoOrder.mock.calls.map(([, algoId]) => algoId).sort()).toEqual(['910001', '910002']);
 
       service.stop();
     });
@@ -1270,7 +1304,6 @@ describe('BinanceFuturesUserStreamService', () => {
       });
 
       mockCancelFuturesAlgoOrder.mockRejectedValueOnce(new Error('Network timeout'));
-      mockCancelAllProtectionOrders.mockRejectedValueOnce(new Error('Exchange unavailable'));
 
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
@@ -1284,9 +1317,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, PENDING_ORDER_CANCEL_DELAY_MS));
+      await deliver(event);
 
       const [pendingExec] = await db
         .select()
@@ -1355,9 +1386,7 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.1',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, PENDING_ORDER_CANCEL_DELAY_MS));
+      await deliver(event);
 
       for (const pendingId of pendingIds) {
         const [exec] = await db
@@ -1372,8 +1401,11 @@ describe('BinanceFuturesUserStreamService', () => {
   });
 
   describe('partial close SL/TP update', () => {
-    const PARTIAL_CLOSE_DELAY_MS = 200;
     const SLTP_DEBOUNCE_DELAY_MS = 3500;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
 
     it('should trigger scheduleDebouncedSlTpUpdate when partial close happens with existing SL/TP', async () => {
       const { user } = await createAuthenticatedUser();
@@ -1429,8 +1461,8 @@ describe('BinanceFuturesUserStreamService', () => {
       await service.subscribeWallet(wallet);
 
       mockCancelAllOpenProtectionOrdersOnExchange.mockClear();
-      mockCreateStopLossOrder.mockClear();
-      mockCreateTakeProfitOrder.mockClear();
+      mockUpdateStopLossOrder.mockClear();
+      mockUpdateTakeProfitOrder.mockClear();
 
       const event = createFuturesOrderUpdateEvent({
         symbol: 'XRPUSDT',
@@ -1441,9 +1473,8 @@ describe('BinanceFuturesUserStreamService', () => {
         executedQty: '0.04',
       });
 
-      getMockWsClient()?.emit('message', event);
-
-      await new Promise(resolve => setTimeout(resolve, PARTIAL_CLOSE_DELAY_MS));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldClearNativeTimers: true });
+      await deliver(event);
 
       const [updatedExec] = await db
         .select()
@@ -1452,33 +1483,107 @@ describe('BinanceFuturesUserStreamService', () => {
 
       expect(updatedExec!.status).toBe('open');
       expect(parseFloat(updatedExec!.quantity)).toBe(parseFloat(remainingQty));
+      expect(mockUpdateStopLossOrder).not.toHaveBeenCalled();
+      expect(mockUpdateTakeProfitOrder).not.toHaveBeenCalled();
 
-      await new Promise(resolve => setTimeout(resolve, SLTP_DEBOUNCE_DELAY_MS));
+      vi.advanceTimersByTime(SLTP_DEBOUNCE_DELAY_MS);
+      await streamWorkSettled();
 
-      expect(mockCancelAllOpenProtectionOrdersOnExchange).toHaveBeenCalledWith(
-        expect.objectContaining({
-          symbol: 'XRPUSDT',
-          marketType: 'FUTURES',
-        })
-      );
-      expect(mockCreateStopLossOrder).toHaveBeenCalledWith(
+      expect(mockCancelAllOpenProtectionOrdersOnExchange).not.toHaveBeenCalled();
+      expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'XRPUSDT',
           quantity: parseFloat(remainingQty),
           triggerPrice: parseFloat(slPrice),
+          currentOrderId: '555001',
         })
       );
-      expect(mockCreateTakeProfitOrder).toHaveBeenCalledWith(
+      expect(mockUpdateTakeProfitOrder).toHaveBeenCalledWith(
         expect.objectContaining({
           symbol: 'XRPUSDT',
           quantity: parseFloat(remainingQty),
           triggerPrice: parseFloat(tpPrice),
+          currentOrderId: '555002',
         })
       );
 
       mockGetPosition.mockReset();
       mockGetPosition.mockResolvedValue(null);
 
+      service.stop();
+    });
+  });
+
+  describe('protection resize scheduling', () => {
+    const openProtectedPosition = async (quantity: string) => {
+      const { user } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({
+        userId: user.id,
+        walletType: 'live',
+        apiKey: 'test-api-key',
+        apiSecret: 'test-api-secret',
+        initialBalance: '10000',
+      });
+      const executionId = generateEntityId();
+      await getTestDatabase().insert(tradeExecutions).values({
+        id: executionId,
+        userId: user.id,
+        walletId: wallet.id,
+        symbol: 'BTCUSDT',
+        side: 'LONG',
+        entryPrice: '50000',
+        quantity,
+        stopLoss: '48000',
+        status: 'open',
+        marketType: 'FUTURES',
+        leverage: 1,
+        openedAt: new Date(),
+      });
+      const service = new BinanceFuturesUserStreamService();
+      await service.subscribeWallet(wallet);
+      const scheduled = vi.spyOn(service, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+      return { wallet, executionId, service, scheduled };
+    };
+
+    const exchangePositionOf = (quantity: string) => ({
+      symbol: 'BTCUSDT',
+      positionAmt: quantity,
+      entryPrice: '50000',
+      liquidationPrice: '45000',
+      markPrice: '50000',
+      unrealizedProfit: '0',
+      leverage: 1,
+      positionSide: 'BOTH',
+    });
+
+    it('schedules the resize as a size increase when an add is merged into the position', async () => {
+      const { wallet, executionId, service, scheduled } = await openProtectedPosition('0.1');
+      mockGetPosition.mockResolvedValueOnce(exchangePositionOf('0.15'));
+
+      await service.mergeIntoExistingPosition(wallet.id, 'BTCUSDT', executionId, 0.05, 50100);
+
+      expect(scheduled).toHaveBeenCalledTimes(1);
+      expect(scheduled).toHaveBeenCalledWith(executionId, wallet.id, 'BTCUSDT', { sizeIncreased: true });
+
+      mockGetPosition.mockReset();
+      mockGetPosition.mockResolvedValue(null);
+      service.stop();
+    });
+
+    it.each([
+      ['a size increase', '0.15', true],
+      ['not a size increase', '0.06', false],
+    ])('schedules the resize as %s when the exchange sync finds the position at %s', async (_kind, exchangeQuantity, sizeIncreased) => {
+      const { wallet, executionId, service, scheduled } = await openProtectedPosition('0.1');
+      mockGetPosition.mockResolvedValueOnce(exchangePositionOf(exchangeQuantity));
+
+      await service.syncPositionFromExchange(wallet.id, 'BTCUSDT', executionId, 'resize scheduling test');
+
+      expect(scheduled).toHaveBeenCalledTimes(1);
+      expect(scheduled).toHaveBeenCalledWith(executionId, wallet.id, 'BTCUSDT', { sizeIncreased });
+
+      mockGetPosition.mockReset();
+      mockGetPosition.mockResolvedValue(null);
       service.stop();
     });
   });

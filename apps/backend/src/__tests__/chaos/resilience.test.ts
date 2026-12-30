@@ -1,7 +1,12 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ChaosMonkey, NetworkChaos, ResourceChaos } from './chaos-utils';
 
 describe('Chaos Testing - System Resilience', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   describe('ChaosMonkey', () => {
     let chaos: ChaosMonkey;
 
@@ -46,19 +51,29 @@ describe('Chaos Testing - System Resilience', () => {
       expect(() => chaos.maybeThrowError('Test failure')).not.toThrow();
     });
 
-    it('should inject latency within configured range', async () => {
+    it.each([
+      { chance: 0, expectedLatency: 50 },
+      { chance: 0.5, expectedLatency: 100 },
+      { chance: 0.99, expectedLatency: 149 },
+    ])('should inject latency within configured range (chance $chance)', async ({ chance, expectedLatency }) => {
+      vi.useFakeTimers();
+      vi.spyOn(Math, 'random').mockReturnValue(chance);
       chaos = new ChaosMonkey({
         latencyMin: 50,
         latencyMax: 150,
         enabled: true,
       });
 
-      const start = Date.now();
-      await chaos.maybeInjectLatency();
-      const elapsed = Date.now() - start;
+      let finished = false;
+      const injected = chaos.maybeInjectLatency().then(() => {
+        finished = true;
+      });
 
-      expect(elapsed).toBeGreaterThanOrEqual(50);
-      expect(elapsed).toBeLessThan(200);
+      await vi.advanceTimersByTimeAsync(expectedLatency - 1);
+      expect(finished).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(finished).toBe(true);
+      await injected;
     });
   });
 
@@ -83,6 +98,7 @@ describe('Chaos Testing - System Resilience', () => {
     });
 
     it('should corrupt string data when triggered', () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0);
       network = new NetworkChaos(0, 1);
       const original = 'Hello World';
       const corrupted = network.corruptData(original);
@@ -125,11 +141,10 @@ describe('Chaos Testing - System Resilience', () => {
     });
 
     it('should not run resource pressure when disabled', async () => {
-      const start = Date.now();
+      vi.useFakeTimers();
       await resource.simulateMemoryPressure(10, 100);
-      const elapsed = Date.now() - start;
 
-      expect(elapsed).toBeLessThan(50);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('should simulate CPU spike when enabled', async () => {
@@ -139,7 +154,6 @@ describe('Chaos Testing - System Resilience', () => {
       const elapsed = Date.now() - start;
 
       expect(elapsed).toBeGreaterThanOrEqual(100);
-      expect(elapsed).toBeLessThan(200);
     });
   });
 

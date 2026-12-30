@@ -38,7 +38,8 @@ vi.mock('../../db/schema', () => ({
   wallets: { id: 'id' },
 }));
 
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   and: vi.fn((...args) => ({ type: 'and', args })),
   eq: vi.fn((a, b) => ({ type: 'eq', a, b })),
   sql: Object.assign((...args: unknown[]) => ({ type: 'sql', args }), {
@@ -577,6 +578,13 @@ describe('BinanceUserStreamService', () => {
         }),
       });
 
+      const opened = { ...pendingExecution, status: 'open', entryPrice: '50100' };
+      mockDbUpdate.mockReturnValue({
+        set: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({ returning: vi.fn().mockResolvedValue([opened]) }),
+        }),
+      });
+
       const messageHandler = mockOn.mock.calls.find((c) => c[0] === 'message')?.[1];
 
       const executionReport = {
@@ -594,7 +602,7 @@ describe('BinanceUserStreamService', () => {
       await vi.runOnlyPendingTimersAsync();
 
       expect(mockDbUpdate).toHaveBeenCalled();
-      expect(mockEmitPositionUpdate).toHaveBeenCalled();
+      expect(mockEmitPositionUpdate).toHaveBeenCalledWith('wallet-1', opened);
     });
 
     it('should handle SL order fill and cancel TP', async () => {

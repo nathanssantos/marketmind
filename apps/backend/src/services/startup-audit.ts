@@ -10,6 +10,7 @@ import {
   getAccountInfo,
 } from './binance-futures-client';
 import { logger } from './logger';
+import { findReducedPositions } from './order-sync-reduced-positions';
 
 export type { AuditSummary, AuditCheck } from './audit/audit-types';
 export { ALL_AUDIT_CHECKS } from './audit/audit-types';
@@ -42,6 +43,7 @@ async function auditWallet(
 
     logger.info({ walletId: wallet.id }, '[startup-audit] Starting audit for wallet');
 
+    const readStartedAt = Date.now();
     const [dbOpenExecutions, dbPendingExecutions, exchangePositions, openOrders, openAlgoOrders, accountInfo] =
       await Promise.all([
         db
@@ -85,14 +87,17 @@ async function auditWallet(
       dryRun,
       summary,
       client,
+      readStartedAt,
       dbOpenExecutions,
       dbPendingExecutions,
       exchangePositionsBySymbol,
+      positions: exchangePositions,
       openOrderIds,
       openAlgoOrderIds,
       openOrders,
       openAlgoOrders,
       linkedAlgoIds,
+      reducedPositions: findReducedPositions(dbOpenExecutions, exchangePositions),
       accountInfo,
       feesCap,
       feesDays,
@@ -199,7 +204,7 @@ export function startPeriodicAuditScheduler(
   const { intervalMs, feesCap, feesDays, feesRateMs } = options;
   const runner = options.runner ?? runStartupAudit;
 
-  logger.info(
+  logger.trace(
     { intervalMs, feesCap, feesDays, feesRateMs },
     '[startup-audit] Periodic audit scheduler armed',
   );

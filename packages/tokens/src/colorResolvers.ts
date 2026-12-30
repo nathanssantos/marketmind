@@ -213,11 +213,11 @@ export const getChartColors = (colorMode: 'light' | 'dark', paletteOverride?: { 
     supportBg: resolve('chart.liquidityLevels.supportBg', colorMode),
     resistanceBg: resolve('chart.liquidityLevels.resistanceBg', colorMode),
   },
-  scalping: {
-    cvdLine: resolve('chart.scalping.cvdLine', colorMode),
-    imbalanceLine: resolve('chart.scalping.imbalanceLine', colorMode),
-    pocLine: resolve('chart.scalping.pocLine', colorMode),
-    valueAreaFill: resolve('chart.scalping.valueAreaFill', colorMode),
+  orderFlow: {
+    cvdLine: resolve('chart.orderFlow.cvdLine', colorMode),
+    imbalanceLine: resolve('chart.orderFlow.imbalanceLine', colorMode),
+    pocLine: resolve('chart.orderFlow.pocLine', colorMode),
+    valueAreaFill: resolve('chart.orderFlow.valueAreaFill', colorMode),
   },
   vwap: {
     daily: resolve('chart.vwap.daily', colorMode),

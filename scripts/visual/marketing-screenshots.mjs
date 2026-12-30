@@ -21,7 +21,7 @@
  */
 import path from 'node:path';
 import { copyFile, mkdir } from 'node:fs/promises';
-import { captureFullPage, captureModal } from '../../packages/mcp-screenshot/dist/capture.js';
+import { captureFullPage } from '../../packages/mcp-screenshot/dist/capture.js';
 import { closeBrowser, getPage, setTheme } from '../../packages/mcp-screenshot/dist/browser.js';
 
 process.env.MM_MCP_BASE_URL ??= 'http://localhost:5174';
@@ -58,7 +58,7 @@ const switchLayout = async (presetName) => {
 };
 
 // Order-book ladder and order-flow metrics are fed by socket streams
-// (`depth:update` / `scalpingMetrics:update`), not tRPC — so the fixture
+// (`depth:update` / `orderFlowMetrics:update`), not tRPC — so the fixture
 // fetch-patch can't populate them and the panels render empty/zero. Push a
 // realistic snapshot through the e2e socket bridge for the active symbol.
 const emitLiveData = async () => {
@@ -74,7 +74,7 @@ const emitLiveData = async () => {
     const bids = Array.from({ length: 14 }, (_, i) => ({ price: +(mid - tick * (i + 1)).toFixed(2), quantity: +(0.4 + r() * 4).toFixed(3) }));
     const asks = Array.from({ length: 14 }, (_, i) => ({ price: +(mid + tick * (i + 1)).toFixed(2), quantity: +(0.4 + r() * 4).toFixed(3) }));
     bridge.emit('depth:update', { symbol, bids, asks, lastUpdateId: 1, timestamp: 0 });
-    bridge.emit('scalpingMetrics:update', {
+    bridge.emit('orderFlowMetrics:update', {
       cvd: 1240.5, imbalanceRatio: 1.18, microprice: +(mid + tick * 0.3).toFixed(2),
       spread: tick * 1.6, spreadPercent: 0.012, largeBuyVol: 32.4, largeSellVol: 27.1,
       absorptionScore: 0.62, exhaustionScore: 0.34, timestamp: 0,
@@ -148,7 +148,7 @@ const scenes = [
   },
   {
     name: 'screenshot-1',
-    title: 'Scalping (1m / 5m / 15min)',
+    title: '1m / 5m / 15min layout',
     setup: async () => {
       await closeAll();
       await switchLayout('1m / 5m / 15min');
@@ -175,16 +175,6 @@ const scenes = [
       await setTheme('dark');
     },
     capture: async () => captureFullPage('screenshot-3', 'dark'),
-  },
-  {
-    name: 'screenshot-4',
-    title: 'Auto-Scalping layout',
-    setup: async () => {
-      await closeAll();
-      await switchLayout('Auto-Scalping');
-      await setTheme('dark');
-    },
-    capture: async () => captureFullPage('screenshot-4', 'dark'),
   },
   {
     name: 'screenshot-5',

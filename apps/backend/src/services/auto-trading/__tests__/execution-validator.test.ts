@@ -135,25 +135,9 @@ describe('resolveTpConfig', () => {
 });
 
 describe('buildFilterConfig', () => {
-  it('should enable BTC correlation filter only in auto direction mode', () => {
-    const config = {
-      useBtcCorrelationFilter: true,
-      useObvCheckLong: true,
-      volumeFilterObvLookbackLong: 10,
-      useObvCheckShort: false,
-      volumeFilterObvLookbackShort: 7,
-    } as never;
-
-    const autoResult = buildFilterConfig(config, 'auto');
-    expect(autoResult.useBtcCorrelationFilter).toBe(true);
-
-    const longResult = buildFilterConfig(config, 'long_only');
-    expect(longResult.useBtcCorrelationFilter).toBe(false);
-  });
-
   it('should use volume filter config defaults', () => {
     const config = {} as never;
-    const result = buildFilterConfig(config, 'auto');
+    const result = buildFilterConfig(config);
     expect(result.volumeFilterConfig!.longConfig!.useObvCheck).toBe(false);
     expect(result.volumeFilterConfig!.longConfig!.obvLookback).toBe(7);
     expect(result.volumeFilterConfig!.shortConfig!.useObvCheck).toBe(true);
@@ -167,7 +151,7 @@ describe('buildFilterConfig', () => {
       useObvCheckShort: false,
       volumeFilterObvLookbackShort: 3,
     } as never;
-    const result = buildFilterConfig(config, 'auto');
+    const result = buildFilterConfig(config);
     expect(result.volumeFilterConfig!.longConfig!.useObvCheck).toBe(true);
     expect(result.volumeFilterConfig!.longConfig!.obvLookback).toBe(14);
     expect(result.volumeFilterConfig!.shortConfig!.useObvCheck).toBe(false);

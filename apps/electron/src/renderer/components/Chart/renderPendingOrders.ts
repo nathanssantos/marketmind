@@ -15,7 +15,7 @@ import {
   setStandardFont,
 } from './orderLineDrawing';
 import { PRICE_TAG_WIDTH } from './orderLineTypes';
-import type { RenderContext } from './renderContext';
+import { recordTag, type RenderContext } from './renderContext';
 
 const renderSLTPForPendingOrder = (
   rc: RenderContext,
@@ -47,7 +47,7 @@ const renderSLTPForPendingOrder = (
     const slInfoText = `SL (${slSign}${slResultPercent.toFixed(2)}%)`;
 
     if (isHoveredOnly) {
-      drawInfoTag(ctx, slInfoText, stopY, slIsProfit ? ORDER_LINE_COLORS.SL_PROFIT_FILL : ORDER_LINE_COLORS.SL_LOSS_FILL, rc.infoTagBg, rc.infoTagText, true, null);
+      recordTag(rc, stopY, drawInfoTag(ctx, slInfoText, stopY, slIsProfit ? ORDER_LINE_COLORS.SL_PROFIT_FILL : ORDER_LINE_COLORS.SL_LOSS_FILL, rc.infoTagBg, rc.infoTagText, true, null));
     } else {
       const slFlashAlphaVal = rc.getFlashAlpha(`${orderId}-sl`);
       rc.priceTags.push({ priceText: formatChartPrice(order.stopLoss), y: stopY, fillColor: slTagColor, flashAlpha: slFlashAlphaVal });
@@ -57,8 +57,10 @@ const renderSLTPForPendingOrder = (
       if (slLoading) rc.needsAnimation = true;
       const slTagSize = drawInfoTag(ctx, slInfoText, stopY, slTagColor, rc.infoTagBg, rc.infoTagText, true, slCloseButtonRef, null, slLoading, rc.now);
       drawInfoTagFlash(ctx, slTagSize, stopY, slFlashAlphaVal);
+      const tag = recordTag(rc, stopY, slTagSize);
 
       rc.sltpHitboxes.push({
+        tag,
         orderId: getOrderId(order),
         x: 0,
         y: stopY - slTagSize.height / 2,
@@ -69,6 +71,7 @@ const renderSLTPForPendingOrder = (
       });
 
       rc.sltpCloseButtons.push({
+        tag,
         orderIds: [getOrderId(order)],
         x: slCloseButtonRef.x,
         y: slCloseButtonRef.y,
@@ -100,7 +103,7 @@ const renderSLTPForPendingOrder = (
     const tpInfoText = `TP (${tpProfitPercent >= 0 ? '+' : ''}${tpProfitPercent.toFixed(2)}%)`;
 
     if (isHoveredOnly) {
-      drawInfoTag(ctx, tpInfoText, tpY, ORDER_LINE_COLORS.TP_FILL, rc.infoTagBg, rc.infoTagText, true, null);
+      recordTag(rc, tpY, drawInfoTag(ctx, tpInfoText, tpY, ORDER_LINE_COLORS.TP_FILL, rc.infoTagBg, rc.infoTagText, true, null));
     } else {
       const tpFillColor = ORDER_LINE_COLORS.TP_FILL;
       const tpFlashAlphaVal = rc.getFlashAlpha(`${orderId}-tp`);
@@ -111,8 +114,10 @@ const renderSLTPForPendingOrder = (
       if (tpLoading) rc.needsAnimation = true;
       const tpTagSize = drawInfoTag(ctx, tpInfoText, tpY, tpFillColor, rc.infoTagBg, rc.infoTagText, true, tpCloseButtonRef, null, tpLoading, rc.now);
       drawInfoTagFlash(ctx, tpTagSize, tpY, tpFlashAlphaVal);
+      const tag = recordTag(rc, tpY, tpTagSize);
 
       rc.sltpHitboxes.push({
+        tag,
         orderId: getOrderId(order),
         x: 0,
         y: tpY - tpTagSize.height / 2,
@@ -123,6 +128,7 @@ const renderSLTPForPendingOrder = (
       });
 
       rc.sltpCloseButtons.push({
+        tag,
         orderIds: [getOrderId(order)],
         x: tpCloseButtonRef.x,
         y: tpCloseButtonRef.y,
@@ -172,6 +178,7 @@ export const renderPendingOrders = (
     const closeButtonRef = { x: 0, y: 0, size: 14 };
     const entryTagSize = drawInfoTag(ctx, infoText, y, lineColor, rc.infoTagBg, rc.infoTagText, true, closeButtonRef, order.isAutoTrade ? 'bot' : null, loading, rc.now, null, direction);
     drawInfoTagFlash(ctx, entryTagSize, y, flashAlpha);
+    const tag = recordTag(rc, y, entryTagSize);
 
     // Hitbox = the info tag only (NOT the full line). Drag + hover both
     // read from `orderHitboxes`, so this also restricts drag to the tag
@@ -179,6 +186,7 @@ export const renderPendingOrders = (
     // on the tag. Clicking the line itself does nothing — the chart's
     // panning kicks in instead.
     rc.orderHitboxes.push({
+      tag,
       orderId,
       x: 0,
       y: y - entryTagSize.height / 2,
@@ -188,6 +196,7 @@ export const renderPendingOrders = (
     });
 
     rc.closeButtons.push({
+      tag,
       orderId,
       x: closeButtonRef.x,
       y: closeButtonRef.y,
@@ -250,9 +259,11 @@ export const renderHoveredPendingOrder = (
   if (hoveredLoading) rc.needsAnimation = true;
   const closeButtonRef = { x: 0, y: 0, size: 14 };
   const hoveredTagSize = drawInfoTag(ctx, infoText, y, lineColor, rc.infoTagBg, rc.infoTagText, true, closeButtonRef, order.isAutoTrade ? 'bot' : null, hoveredLoading, rc.now, null, direction);
+  const tag = recordTag(rc, y, hoveredTagSize);
 
   // Tag-only hitbox — same rule as in `renderPendingOrders` above.
   rc.orderHitboxes.push({
+    tag,
     orderId: hoveredOrderId,
     x: 0,
     y: y - hoveredTagSize.height / 2,
@@ -262,6 +273,7 @@ export const renderHoveredPendingOrder = (
   });
 
   rc.closeButtons.push({
+    tag,
     orderId: hoveredOrderId,
     x: closeButtonRef.x,
     y: closeButtonRef.y,

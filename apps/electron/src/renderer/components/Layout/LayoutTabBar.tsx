@@ -94,7 +94,6 @@ const TEMPLATE_LABELS: Record<LayoutTemplateKey, string> = {
   tradingPosition: '4h / 1d / 1w',
   tradingLong: '1d / 1w / 1M',
   autoTrading: 'Auto-Trading',
-  autoScalping: 'Auto-Scalping',
   marketIndicators: 'Market Indicators',
 };
 
@@ -241,7 +240,6 @@ export const LayoutTabBar = memo(() => {
         submitLabel={dialog.mode === 'create' ? 'Create' : 'Save'}
         submitDisabled={!dialog.value.trim()}
         size="sm"
-        bodyOverflow="visible"
       >
         <Stack gap={3}>
           {dialog.mode === 'create' && (
@@ -252,7 +250,6 @@ export const LayoutTabBar = memo(() => {
                 value={dialog.template}
                 onChange={handleTemplateChange}
                 options={templateOptions}
-                usePortal={false}
               />
             </ChakraField.Root>
           )}

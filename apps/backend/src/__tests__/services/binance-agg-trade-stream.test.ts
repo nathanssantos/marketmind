@@ -7,9 +7,6 @@ vi.mock('../../services/websocket', () => ({
 vi.mock('../../services/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
-// DB is only touched by the flush timer; stub it so nothing hits Postgres.
-vi.mock('../../db', () => ({ db: { insert: () => ({ values: () => Promise.resolve() }) } }));
-vi.mock('../../db/schema', () => ({ aggTrades: {} }));
 vi.mock('binance', () => {
   class FakeWebsocketClient {
     private handlers = new Map<string, ((data: unknown) => void)[]>();

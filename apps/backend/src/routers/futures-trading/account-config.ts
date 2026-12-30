@@ -14,6 +14,7 @@ import {
 import { getCustomSymbolService } from '../../services/custom-symbol-service';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
+import { assertFuturesWallet } from '../../utils/trading-validation';
 
 const isCustomSymbol = (symbol: string | undefined): boolean =>
   symbol ? (getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false) : false;
@@ -29,6 +30,7 @@ export const accountConfigRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       if (isPaperWallet(wallet)) {
         return { leverage: input.leverage, maxNotionalValue: '0', symbol: input.symbol };
@@ -65,6 +67,7 @@ export const accountConfigRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       if (isPaperWallet(wallet)) {
         return { success: true, marginType: input.marginType };

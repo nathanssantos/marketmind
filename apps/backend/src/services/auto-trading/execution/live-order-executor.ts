@@ -1,12 +1,23 @@
 import type { TradingSetup } from '@marketmind/types';
-import type { autoTradingConfig} from '../../../db/schema';
 import { type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
 import { autoTradingService } from '../../auto-trading';
 import { getFuturesClient } from '../../../exchange';
+import { feeInQuoteAsset } from '../../commission-in-quote-asset';
+import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueries';
+import { positionMonitorService } from '../../position-monitor';
+import type { EffectiveAutoTradingConfig } from '../../profile-applicator';
+import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
+import { forgetIntendedEntry, storeIntendedEntry } from '../../trading/intended-entry';
+import { generateFuturesClientOrderId, isSubmitOutcomeUnknown } from '../../trading/submit-outcome-recovery';
+import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import { takeTurn } from '../../write-op-mutex';
+import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { protectionOrderHandler } from './protection-order-handler';
+import { tradeRowOf } from './trade-row';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
+import { areLevelsValidAt } from '../validation/entry-levels';
 
 export interface LiveOrderResult {
   entryOrderId: string | null;
@@ -20,24 +31,67 @@ export interface LiveOrderResult {
   stopLossIsAlgo: boolean;
   takeProfitIsAlgo: boolean;
   orderListId: string | null;
+  intendedEntryId?: string | null;
 }
 
-export const executeLiveOrder = async (
-  watcher: ActiveWatcher,
-  setup: TradingSetup,
-  effectiveTakeProfit: number | undefined,
-  wallet: Wallet,
-  config: typeof autoTradingConfig.$inferSelect,
-  dynamicSize: { quantity: number; sizePercent: number; reason?: string },
-  executionId: string,
-  setupId: string,
-  orderType: 'MARKET',
-  useLimit: boolean,
-): Promise<LiveOrderResult | null> => {
+interface EntryFill {
+  entryPrice: number | null;
+  entryFee: number | null;
+}
+
+const readEntryFill = async ({ wallet, symbol, entryOrderId }: {
+  wallet: Wallet;
+  symbol: string;
+  entryOrderId: string;
+}): Promise<EntryFill | null> => {
+  try {
+    const fill = await getFuturesClient(wallet).getOrderEntryFee(symbol, entryOrderId);
+    if (!fill) return null;
+
+    log('> Entry fee captured from Binance', { entryOrderId, entryFee: fill.entryFee, commissionAsset: fill.commissionAsset, avgPrice: fill.avgPrice });
+    return {
+      entryPrice: fill.avgPrice > 0 ? fill.avgPrice : null,
+      entryFee: feeInQuoteAsset(symbol, { amount: fill.entryFee, asset: fill.commissionAsset }) || null,
+    };
+  } catch (feeError) {
+    log('! Failed to fetch entry fee, will be captured on close', { entryOrderId, error: serializeError(feeError) });
+    return null;
+  }
+};
+
+export interface LiveEntry {
+  watcher: ActiveWatcher;
+  setup: TradingSetup;
+  effectiveTakeProfit: number | undefined;
+  wallet: Wallet;
+  config: EffectiveAutoTradingConfig;
+  dynamicSize: { quantity: number; sizePercent: number; reason?: string };
+  executionId: string;
+  setupId: string;
+  orderType: 'MARKET';
+  useLimit: boolean;
+  logBuffer: WatcherLogBuffer;
+}
+
+const isStillWorthEntering = async ({ watcher, setup, effectiveTakeProfit, config, logBuffer }: LiveEntry): Promise<boolean> => {
+  try {
+    const entryPrice = await positionMonitorService.getCurrentPrice(watcher.symbol, watcher.marketType);
+    if (entryPrice > 0) return areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice, config, logBuffer });
+  } catch (priceError) {
+    log('✗ Failed to read the current price', { symbol: watcher.symbol, error: serializeError(priceError) });
+  }
+  logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Current price not available' });
+  return false;
+};
+
+export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResult | null> => {
+  const { watcher, setup, effectiveTakeProfit, wallet, config, dynamicSize, executionId, setupId, orderType, useLimit } = entry;
+  let isAccepted = false;
+  const turn = takeTurn();
   let entryOrderId: string;
   let actualEntryPrice: number;
   let actualQuantity: number;
-  let actualEntryFee: number | null = null;
+  let actualEntryFee: number | null;
   let stopLossOrderId: string | null = null;
   let takeProfitOrderId: string | null = null;
   let stopLossAlgoId: string | null = null;
@@ -45,16 +99,25 @@ export const executeLiveOrder = async (
   let stopLossIsAlgo = false;
   let takeProfitIsAlgo = false;
   let orderListId: string | null = null;
+  const intendedEntryId = watcher.marketType === 'FUTURES' ? generateFuturesClientOrderId() : null;
+  const endFailedEntry = async (): Promise<null> => {
+    if (intendedEntryId) await forgetIntendedEntry(intendedEntryId);
+    await coolDownFailedEntry({ watcher, setup, executionId, config });
+    return null;
+  };
 
   if (watcher.marketType === 'FUTURES') {
     try {
-      // Respect the user's manually-configured leverage for this symbol
-      // when the auto-trading config doesn't specify one. Previously the
-      // `?? 1` fallback forced leverage=1 on every entry, silently
-      // resetting whatever the user had set in the leverage popover. We
-      // now only override when config.leverage is explicitly set —
-      // null / undefined means "use whatever Binance has for this
-      // symbol".
+      const position = await getFuturesClient(wallet).getPosition(watcher.symbol);
+      if (!(await openTradesAddUpToPosition({ walletId: watcher.walletId, symbol: watcher.symbol, position }))) return null;
+    } catch (positionError) {
+      log('✗ Failed to read the position on the exchange, aborting entry', { symbol: watcher.symbol, error: serializeError(positionError) });
+      return null;
+    }
+
+    const marginType = config.marginType ?? 'CROSSED';
+
+    try {
       if (config.leverage != null) {
         await autoTradingService.setFuturesLeverage(
           wallet,
@@ -66,13 +129,13 @@ export const executeLiveOrder = async (
       await autoTradingService.setFuturesMarginType(
         wallet,
         watcher.symbol,
-        'CROSSED'
+        marginType
       );
 
       log('> Futures leverage/margin configured', {
         symbol: watcher.symbol,
         leverage: config.leverage ?? '(user-configured)',
-        marginType: 'CROSSED',
+        marginType,
       });
     } catch (leverageError) {
       const errorMsg = serializeError(leverageError);
@@ -89,6 +152,7 @@ export const executeLiveOrder = async (
         log('✗ Failed to configure leverage/margin, aborting entry', {
           error: errorMsg,
         });
+        await coolDownFailedEntry({ watcher, setup, executionId, config });
         return null;
       }
     }
@@ -103,36 +167,52 @@ export const executeLiveOrder = async (
     limitPrice: useLimit ? setup.limitEntryPrice : undefined,
   });
 
-  try {
-    const configLeverageForQty = config.leverage ?? 1;
-    const adjustedQuantity = watcher.marketType === 'FUTURES'
-      ? dynamicSize.quantity / configLeverageForQty
-      : dynamicSize.quantity;
+  if (!(await isStillWorthEntering(entry))) return null;
 
-    if (watcher.marketType === 'FUTURES') {
-      log('> Quantity adjusted for leverage', {
-        originalQuantity: dynamicSize.quantity,
-        adjustedQuantity,
-        leverage: configLeverageForQty,
+  try {
+    if (!(await isWalletActive(watcher.walletId))) {
+      log('! Wallet is inactive, entry skipped', { walletId: watcher.walletId, symbol: watcher.symbol });
+      return null;
+    }
+
+    if (!(await isAutoTradingEnabled(watcher.walletId))) {
+      log('! Auto-trading was switched off, entry skipped', { walletId: watcher.walletId, symbol: watcher.symbol });
+      return null;
+    }
+
+    if (intendedEntryId) {
+      await storeIntendedEntry({
+        ...tradeRowOf({ watcher, setup, takeProfit: effectiveTakeProfit, setupId, config, entryPrice: setup.entryPrice, quantity: dynamicSize.quantity }),
+        clientOrderId: intendedEntryId,
       });
     }
 
-    const orderResult = await autoTradingService.executeBinanceOrder(
+    const side = setup.direction === 'LONG' ? 'BUY' : 'SELL';
+    const orderResult = await sendAutomaticEntry({
       wallet,
-      {
-        symbol: watcher.symbol,
-        side: setup.direction === 'LONG' ? 'BUY' : 'SELL',
-        type: orderType,
-        quantity: adjustedQuantity,
-        price: useLimit ? setup.limitEntryPrice : undefined,
-        timeInForce: useLimit ? 'GTC' : undefined,
-      },
-      watcher.marketType
-    );
+      symbol: watcher.symbol,
+      marketType: watcher.marketType,
+      side,
+      turn,
+      send: () => autoTradingService.executeBinanceOrder(
+        wallet,
+        {
+          symbol: watcher.symbol,
+          side,
+          type: orderType,
+          quantity: dynamicSize.quantity,
+          price: useLimit ? setup.limitEntryPrice : undefined,
+          timeInForce: useLimit ? 'GTC' : undefined,
+          clientOrderId: intendedEntryId ?? undefined,
+        },
+        watcher.marketType
+      ),
+    });
 
+    isAccepted = true;
     entryOrderId = orderResult.orderId;
     actualEntryPrice = parseFloat(orderResult.price) || setup.entryPrice;
-    actualQuantity = parseFloat(orderResult.executedQty) || adjustedQuantity;
+    actualQuantity = parseFloat(orderResult.executedQty) || dynamicSize.quantity;
 
     const orderFilled = parseFloat(orderResult.executedQty) > 0;
 
@@ -151,31 +231,12 @@ export const executeLiveOrder = async (
         orderType,
         executedQty: orderResult.executedQty,
       });
-      return null;
+      return await endFailedEntry();
     }
 
-    if (orderFilled && entryOrderId && watcher.marketType === 'FUTURES') {
-      try {
-        const client = getFuturesClient(wallet);
-        const feeResult = await client.getOrderEntryFee(watcher.symbol, entryOrderId);
-        if (feeResult) {
-          actualEntryFee = feeResult.entryFee;
-          if (feeResult.avgPrice > 0) {
-            actualEntryPrice = feeResult.avgPrice;
-          }
-          log('> Entry fee captured from Binance', {
-            entryOrderId,
-            entryFee: actualEntryFee,
-            avgPrice: feeResult.avgPrice,
-          });
-        }
-      } catch (feeError) {
-        log('! Failed to fetch entry fee, will be captured on close', {
-          entryOrderId,
-          error: serializeError(feeError),
-        });
-      }
-    }
+    const entryFillReading = orderFilled && entryOrderId && watcher.marketType === 'FUTURES'
+      ? readEntryFill({ wallet, symbol: watcher.symbol, entryOrderId })
+      : Promise.resolve(null);
 
     if (orderFilled && setup.stopLoss && effectiveTakeProfit) {
       const protectionResult = await protectionOrderHandler.placeProtectionOrders(
@@ -196,7 +257,8 @@ export const executeLiveOrder = async (
 
       const hasStopLossProtection = stopLossOrderId !== null || stopLossAlgoId !== null;
       if (!hasStopLossProtection && entryOrderId !== null && orderFilled) {
-        const compensationResult = await protectionOrderHandler.handleFailedProtection(
+        actualEntryPrice = (await entryFillReading)?.entryPrice ?? actualEntryPrice;
+        const compensationResult = await protectionOrderHandler.handleFailedProtection({
           watcher,
           setup,
           effectiveTakeProfit,
@@ -205,9 +267,11 @@ export const executeLiveOrder = async (
           actualQuantity,
           executionId,
           setupId,
-          entryOrderId
-        );
-        if (compensationResult.shouldReturn) return null;
+          entryOrderId,
+          stopLossRefusal: protectionResult.stopLossRefusal,
+          placedTarget: { algoId: protectionResult.takeProfitAlgoId, orderId: protectionResult.takeProfitOrderId },
+        });
+        if (compensationResult.shouldReturn) return await endFailedEntry();
       }
     } else if (orderFilled && setup.stopLoss) {
       const slResult = await protectionOrderHandler.placeSingleStopLoss(
@@ -223,7 +287,8 @@ export const executeLiveOrder = async (
 
       const hasStopLossProtection = stopLossOrderId !== null || stopLossAlgoId !== null;
       if (!hasStopLossProtection && entryOrderId !== null && orderFilled) {
-        const compensationResult = await protectionOrderHandler.handleFailedProtection(
+        actualEntryPrice = (await entryFillReading)?.entryPrice ?? actualEntryPrice;
+        const compensationResult = await protectionOrderHandler.handleFailedProtection({
           watcher,
           setup,
           effectiveTakeProfit,
@@ -232,15 +297,22 @@ export const executeLiveOrder = async (
           actualQuantity,
           executionId,
           setupId,
-          entryOrderId
-        );
-        if (compensationResult.shouldReturn) return null;
+          entryOrderId,
+          stopLossRefusal: slResult.stopLossRefusal,
+        });
+        if (compensationResult.shouldReturn) return await endFailedEntry();
       }
     }
+
+    const entryFill = await entryFillReading;
+    actualEntryPrice = entryFill?.entryPrice ?? actualEntryPrice;
+    actualEntryFee = entryFill?.entryFee ?? null;
   } catch (orderError) {
     log('✗ Failed to execute Binance order', {
       error: serializeError(orderError),
     });
+    if (!isAccepted && !isSubmitOutcomeUnknown(orderError)) return endFailedEntry();
+    await coolDownFailedEntry({ watcher, setup, executionId, config });
     return null;
   }
 
@@ -256,5 +328,6 @@ export const executeLiveOrder = async (
     stopLossIsAlgo,
     takeProfitIsAlgo,
     orderListId,
+    intendedEntryId,
   };
 };

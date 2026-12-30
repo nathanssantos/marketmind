@@ -12,11 +12,15 @@ import { z } from 'zod';
 import { klines, strategyPerformance, tradeExecutions } from '../db/schema';
 import { detectSetups as detectSetupsUnified } from '../services/indicator-engine';
 import { PineStrategyLoader } from '../services/pine/PineStrategyLoader';
+import type { PineStrategy } from '../services/pine/types';
 import { protectedProcedure, publicProcedure, router } from '../trpc';
 import { mapDbKlinesToApi } from '../utils/kline-mapper';
-import { STRATEGY_DIRS } from '../utils/runtime-dirs';
+import { createStrategyLibrary } from '../services/pine/strategy-library';
 
-const sharedStrategyLoader = new PineStrategyLoader(STRATEGY_DIRS);
+const sharedStrategyLoader = createStrategyLibrary();
+
+const selectEnabledStrategies = (strategies: PineStrategy[], enabledStrategies?: string[]): PineStrategy[] =>
+  enabledStrategies ? strategies.filter((s) => enabledStrategies.includes(s.metadata.id)) : strategies;
 
 const strategyStatusSchema = z.enum(['active', 'experimental', 'deprecated', 'unprofitable']);
 
@@ -68,6 +72,7 @@ export const setupDetectionRouter = router({
         // badge and the user knows extra kline data will load on each
         // backtest tick.
         requiresTimeframes: strategy.metadata.requiresTimeframes ?? [],
+        testedTimeframes: strategy.metadata.testedTimeframes ?? [],
         // Tunable parameters for the strategyParams override editor in
         // BacktestDialog. Each entry mirrors the `input.int/float(...)`
         // signature from the .pine source.
@@ -120,9 +125,7 @@ export const setupDetectionRouter = router({
 
       const strategies = await sharedStrategyLoader.loadAllCached();
 
-      const filteredStrategies = enabledStrategies
-        ? strategies.filter((s) => enabledStrategies.includes(s.metadata.id))
-        : strategies;
+      const filteredStrategies = selectEnabledStrategies(strategies, enabledStrategies);
 
       const results = await detectSetupsUnified({
         klines: mappedKlines,
@@ -177,9 +180,7 @@ export const setupDetectionRouter = router({
 
       const strategies = await sharedStrategyLoader.loadAllCached();
 
-      const filteredStrategies = enabledStrategies
-        ? strategies.filter((s) => enabledStrategies.includes(s.metadata.id))
-        : strategies;
+      const filteredStrategies = selectEnabledStrategies(strategies, enabledStrategies);
 
       const startIdx = mappedKlines.findIndex((k) => k.openTime >= startTime);
       const endIdx = mappedKlines.findIndex((k) => k.openTime > endTime);

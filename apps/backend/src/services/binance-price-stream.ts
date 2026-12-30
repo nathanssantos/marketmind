@@ -1,9 +1,9 @@
 import type { MarketType } from '@marketmind/types';
 import { serializeError } from '../utils/errors';
-import { WebsocketClient } from 'binance';
+import { WebsocketClient, getWsKeyForProductGroup, type WsKey } from 'binance';
 import { and, eq, inArray } from 'drizzle-orm';
 import { ROOM_PREFIXES } from '@marketmind/types';
-import { AUTO_TRADING_TIMING, WEBSOCKET_CONFIG } from '../constants';
+import { AUTO_TRADING_TIMING, TIME_MS, WEBSOCKET_CONFIG } from '../constants';
 import { db } from '../db';
 import type { TradeExecution } from '../db/schema';
 import { tradeExecutions } from '../db/schema';
@@ -48,7 +48,62 @@ export interface PriceUpdate {
   symbol: string;
   price: number;
   timestamp: number;
+  marketType: MarketType | null;
 }
+
+const MARKET_TYPE_BY_STREAM_MARKET = new Map<string, MarketType>([
+  ['spot', 'SPOT'],
+  ['usdm', 'FUTURES'],
+]);
+const UNLABELLED_STREAM_MARKET = 'unlabelled';
+const PRICE_STREAM_NAME = 'aggTrade';
+
+const connectionOf = (marketType: MarketType): WsKey =>
+  getWsKeyForProductGroup(marketType === 'FUTURES' ? 'usdm' : 'spot', PRICE_STREAM_NAME);
+const STREAMED_MARKET_TYPES = ['SPOT', 'FUTURES'] as const satisfies readonly MarketType[];
+
+interface PriceSubscription {
+  symbol: string;
+  marketType: MarketType;
+}
+
+interface StreamRequestState {
+  isConfirmed: boolean;
+  requestedAt: number;
+  requestCount: number;
+  askedAfterRequestId: number;
+  refusal?: unknown;
+}
+
+interface StreamRequest {
+  method: string;
+  params?: string[];
+}
+
+interface StreamAnswer {
+  wsKey?: string;
+  id?: number;
+  code?: number;
+  msg?: string;
+  error?: unknown;
+  request?: StreamRequest;
+}
+
+class PriceStreamClient extends WebsocketClient {
+  lastRequestId = 0;
+
+  protected override getNewRequestId(): number {
+    this.lastRequestId = super.getNewRequestId();
+    return this.lastRequestId;
+  }
+}
+
+const subscriptionKey = ({ symbol, marketType }: PriceSubscription): string => `${marketType}:${symbol.toLowerCase()}`;
+
+const priceTopicOf = ({ symbol }: PriceSubscription): string => `${symbol.toLowerCase()}@${PRICE_STREAM_NAME}`;
+
+const marketTypeOfExecution = ({ marketType }: TradeExecution): MarketType =>
+  marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
 
 export interface TradeTick {
   symbol: string;
@@ -61,18 +116,28 @@ export interface TradeTick {
 export type TradeTickHandler = (tick: TradeTick) => void;
 
 const POSITION_CHECK_THROTTLE_MS = AUTO_TRADING_TIMING.POSITION_CHECK_THROTTLE_MS;
-const SUBSCRIPTION_RECONCILE_SAFETY_MS = 30 * 60_000;
+const SUBSCRIPTION_RECONCILE_INTERVAL_MS = AUTO_TRADING_TIMING.CHECK_INTERVAL_MS;
+const LONGEST_PAUSE_BETWEEN_REQUESTS_MS = 5 * TIME_MS.MINUTE;
 const EXECUTION_CACHE_TTL_MS = 10_000;
 
+const pauseAfter = (requestCount: number): number =>
+  Math.min(SUBSCRIPTION_RECONCILE_INTERVAL_MS * 2 ** (requestCount - 1), LONGEST_PAUSE_BETWEEN_REQUESTS_MS);
+
 export class BinancePriceStreamService {
-  private client: WebsocketClient | null = null;
-  private subscribedSymbols: Set<string> = new Set();
+  private client: PriceStreamClient | null = null;
+  private subscriptions: Map<string, PriceSubscription> = new Map();
+  private requestStates: Map<string, StreamRequestState> = new Map();
+  private openConnections: Set<string> = new Set();
+  private symbolsWithFuturesTicks: Set<string> = new Set();
+  private reconcileInProgress: Promise<void> | null = null;
+  private needsChangedWhileReconciling = false;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isReconnecting = false;
   private subscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private lastPositionCheck: Map<string, number> = new Map();
+  private readonly reportedUntradedStreamMarkets = new Set<string>();
   private openExecutionsCache: Map<string, { executions: TradeExecution[]; timestamp: number }> = new Map();
-  private priceObservers: Array<(symbol: string, price: number, timestamp: number) => void> = [];
+  private priceObservers: Array<(update: PriceUpdate) => void> = [];
   private tradeTickObservers: TradeTickHandler[] = [];
 
   start(): void {
@@ -83,7 +148,7 @@ export class BinancePriceStreamService {
 
     logger.trace('Starting Binance price stream service');
 
-    this.client = new WebsocketClient(
+    this.client = new PriceStreamClient(
       { beautify: true, reconnectTimeout: WEBSOCKET_CONFIG.RECONNECT_DELAY_MS },
       silentWsLogger
     );
@@ -99,7 +164,16 @@ export class BinancePriceStreamService {
       }, 'Binance WebSocket error');
     });
 
+    this.client.on('response', (answer) => {
+      this.handleStreamAnswer(answer as StreamAnswer);
+    });
+
+    this.client.on('exception', (answer) => {
+      this.handleStreamAnswer(answer as StreamAnswer);
+    });
+
     this.client.on('open', (data) => {
+      this.noteConnectionOpened(data?.wsKey);
       logger.info({ wsKey: data?.wsKey }, 'Binance WebSocket connection opened');
     });
 
@@ -109,20 +183,22 @@ export class BinancePriceStreamService {
     });
 
     this.client.on('reconnecting', (data) => {
+      this.openConnections.delete(data?.wsKey);
       logger.info({ wsKey: data?.wsKey }, 'Binance WebSocket reconnecting...');
+      if (data?.wsKey === connectionOf('FUTURES')) this.symbolsWithFuturesTicks.clear();
     });
 
-    this.client.on('reconnected', () => {
+    this.client.on('reconnected', (data) => {
+      this.noteConnectionOpened(data?.wsKey);
       if (this.isReconnecting) {
         logger.trace('Ignoring duplicate reconnected event');
         return;
       }
       this.isReconnecting = true;
       logger.info({
-        symbolCount: this.subscribedSymbols.size,
-        symbols: Array.from(this.subscribedSymbols),
+        subscriptions: Array.from(this.subscriptions.keys()),
       }, 'Binance WebSocket reconnected - resubscribing');
-      void this.resubscribeAll();
+      this.requestStreams('subscribe', Array.from(this.subscriptions.values()));
       setTimeout(() => {
         this.isReconnecting = false;
       }, 2000);
@@ -132,7 +208,7 @@ export class BinancePriceStreamService {
 
     this.subscriptionInterval = setInterval(() => {
       void this.reconcileSubscriptions();
-    }, SUBSCRIPTION_RECONCILE_SAFETY_MS);
+    }, SUBSCRIPTION_RECONCILE_INTERVAL_MS);
   }
 
   stop(): void {
@@ -149,7 +225,10 @@ export class BinancePriceStreamService {
     if (this.client) {
       this.client.closeAll(true);
       this.client = null;
-      this.subscribedSymbols.clear();
+      this.subscriptions.clear();
+      this.requestStates.clear();
+      this.openConnections.clear();
+      this.symbolsWithFuturesTicks.clear();
       this.lastPositionCheck.clear();
       this.openExecutionsCache.clear();
       logger.info('Binance price stream service stopped');
@@ -208,6 +287,7 @@ export class BinancePriceStreamService {
           symbol,
           price,
           timestamp,
+          marketType: this.marketTypeOfStreamMessage(message),
         });
       }
     } catch (error) {
@@ -217,7 +297,7 @@ export class BinancePriceStreamService {
     }
   }
 
-  public onPriceUpdate(handler: (symbol: string, price: number, timestamp: number) => void): () => void {
+  public onPriceUpdate(handler: (update: PriceUpdate) => void): () => void {
     this.priceObservers.push(handler);
     return () => {
       const idx = this.priceObservers.indexOf(handler);
@@ -235,35 +315,50 @@ export class BinancePriceStreamService {
 
   private async processPriceUpdate(update: PriceUpdate): Promise<void> {
     try {
+      this.noteFuturesTick(update);
+
       const wsService = getWebSocketService();
-      if (wsService) {
+      if (wsService && this.isPriceForRenderer(update)) {
         wsService.emitPriceUpdate(update.symbol, update.price, update.timestamp);
       }
 
       for (const observer of this.priceObservers) {
         try {
-          observer(update.symbol, update.price, update.timestamp);
+          observer(update);
         } catch (err) {
           logger.warn({ error: err }, 'Price observer error');
         }
       }
 
+      const { marketType } = update;
+      if (!marketType) return;
+
       const now = Date.now();
-      const lastCheck = this.lastPositionCheck.get(update.symbol) ?? 0;
+      const checkedMarket = subscriptionKey({ symbol: update.symbol, marketType });
+      const lastCheck = this.lastPositionCheck.get(checkedMarket) ?? 0;
       if (now - lastCheck < POSITION_CHECK_THROTTLE_MS) {
         return;
       }
-      this.lastPositionCheck.set(update.symbol, now);
+      this.lastPositionCheck.set(checkedMarket, now);
 
-      void positionMonitorService.updatePrice(update.symbol, update.price);
+      void positionMonitorService.updatePrice({ symbol: update.symbol, marketType, price: update.price });
 
       const openExecutions = await this.getOpenExecutionsForSymbol(update.symbol);
-      if (openExecutions.length === 0) return;
+      const executionsOnTickMarket = openExecutions.filter((execution) => marketTypeOfExecution(execution) === marketType);
+      if (executionsOnTickMarket.length === 0) return;
 
-      const groups = positionMonitorService.groupExecutionsBySymbolAndSidePublic(openExecutions);
+      const groups = positionMonitorService.groupExecutionsByPosition(executionsOnTickMarket);
 
-      for (const [_groupKey, groupExecutions] of groups) {
-        await positionMonitorService.checkPositionGroupByPrice(groupExecutions, update.price);
+      for (const [groupKey, groupExecutions] of groups) {
+        try {
+          await positionMonitorService.checkPositionGroupByPrice(groupExecutions, update.price);
+        } catch (error) {
+          logger.error({
+            groupKey,
+            price: update.price,
+            error: serializeError(error),
+          }, 'Error checking a position group on a price update');
+        }
       }
     } catch (error) {
       logger.error({
@@ -272,6 +367,27 @@ export class BinancePriceStreamService {
         error: serializeError(error),
       }, 'Error processing price update');
     }
+  }
+
+  private noteFuturesTick({ symbol, marketType }: PriceUpdate): void {
+    if (marketType !== 'FUTURES') return;
+    if (!this.subscriptions.has(subscriptionKey({ symbol, marketType }))) return;
+    this.symbolsWithFuturesTicks.add(symbol.toLowerCase());
+  }
+
+  private isPriceForRenderer({ symbol, marketType }: PriceUpdate): boolean {
+    return marketType !== 'SPOT' || !this.symbolsWithFuturesTicks.has(symbol.toLowerCase());
+  }
+
+  private marketTypeOfStreamMessage(message: Record<string, unknown>): MarketType | null {
+    const streamMarket = typeof message['wsMarket'] === 'string' ? message['wsMarket'] : UNLABELLED_STREAM_MARKET;
+    const marketType = MARKET_TYPE_BY_STREAM_MARKET.get(streamMarket);
+    if (marketType) return marketType;
+    if (this.reportedUntradedStreamMarkets.has(streamMarket)) return null;
+
+    this.reportedUntradedStreamMarkets.add(streamMarket);
+    logger.warn({ wsMarket: streamMarket }, 'Price tick from a market the app does not trade: no price row is written for it');
+    return null;
   }
 
   private async getOpenExecutionsForSymbol(symbol: string): Promise<TradeExecution[]> {
@@ -300,92 +416,40 @@ export class BinancePriceStreamService {
     }
   }
 
-  public async reconcileSubscriptions(): Promise<void> {
+  public reconcileSubscriptions(): Promise<void> {
+    if (this.reconcileInProgress) {
+      this.needsChangedWhileReconciling = true;
+      return this.reconcileInProgress;
+    }
+
+    this.reconcileInProgress = this.reconcileUntilNeedsSettle().finally(() => {
+      this.reconcileInProgress = null;
+    });
+    return this.reconcileInProgress;
+  }
+
+  private async reconcileUntilNeedsSettle(): Promise<void> {
+    do {
+      this.needsChangedWhileReconciling = false;
+      await this.reconcileOnce();
+    } while (this.needsChangedWhileReconciling);
+  }
+
+  private async reconcileOnce(): Promise<void> {
     try {
-      await ensureCustomSymbolImport();
-      const openExecutions = await db
-        .select()
-        .from(tradeExecutions)
-        .where(inArray(tradeExecutions.status, ['open', 'pending']));
+      const needed = await this.neededSubscriptions();
+      const released = Array.from(this.subscriptions.values())
+        .filter((subscription) => !needed.has(subscriptionKey(subscription)));
 
-      const spotSymbols = new Set<string>();
-      const futuresSymbols = new Set<string>();
+      const removed = this.unsubscribe(released);
+      const added = this.subscribe(Array.from(needed.values()));
+      if (added.length === 0 && removed.length === 0) return;
 
-      for (const execution of openExecutions) {
-        const symbol = execution.symbol.toLowerCase();
-        // Custom basket symbols (POLITIFI etc.) don't exist on Binance —
-        // subscribing them closes the connection and triggers the reconnect
-        // loop seen at 2026-05-11T19:59. Skip; the custom-symbol service
-        // synthesizes their trades separately.
-        if (isCustomSymbol(symbol)) continue;
-        if (execution.marketType === 'FUTURES') {
-          futuresSymbols.add(symbol);
-        } else {
-          spotSymbols.add(symbol);
-        }
-      }
-
-      const wsService = getWebSocketService();
-      const viewedRooms = wsService?.getActiveRooms(ROOM_PREFIXES.prices) ?? [];
-      for (const symbol of viewedRooms) {
-        const lower = symbol.toLowerCase();
-        if (isCustomSymbol(lower)) continue;
-        futuresSymbols.add(lower);
-      }
-
-      // Components of synthetic baskets (POLITIFI etc.) must be streamed
-      // regardless of execution/viewer state: the renderer only joins the
-      // synthetic room, and `CustomSymbolService.start()` runs *before*
-      // `binancePriceStreamService.start()` in `index.ts` so the inline
-      // `subscribeSymbol` calls during boot silently no-op. Reconcile is
-      // the canonical mechanism.
-      for (const { symbol, marketType } of getCustomComponentSymbols()) {
-        if (marketType === 'FUTURES') {
-          futuresSymbols.add(symbol);
-        } else {
-          spotSymbols.add(symbol);
-        }
-      }
-
-      const allSymbolsNeeded = new Set([...spotSymbols, ...futuresSymbols]);
-
-      const currentSymbols = new Set(this.subscribedSymbols);
-      const unsubscribed: string[] = [];
-      for (const symbol of currentSymbols) {
-        if (!allSymbolsNeeded.has(symbol)) {
-          this.unsubscribe(symbol);
-          unsubscribed.push(symbol);
-        }
-      }
-
-      const newSubscriptions: string[] = [];
-      for (const symbol of spotSymbols) {
-        if (!this.subscribedSymbols.has(symbol)) {
-          this.subscribe(symbol, 'spot');
-          newSubscriptions.push(`${symbol}:spot`);
-        }
-      }
-
-      for (const symbol of futuresSymbols) {
-        if (!this.subscribedSymbols.has(symbol)) {
-          this.subscribe(symbol, 'usdm');
-          newSubscriptions.push(`${symbol}:futures`);
-        }
-      }
-
-      if (newSubscriptions.length > 0) {
-        logger.trace({
-          newSymbols: newSubscriptions,
-          totalSubscribed: this.subscribedSymbols.size,
-        }, `Subscribed to ${newSubscriptions.length} new symbol(s)`);
-      }
-
-      if (unsubscribed.length > 0) {
-        logger.trace({
-          removedSymbols: unsubscribed,
-          totalSubscribed: this.subscribedSymbols.size,
-        }, `Unsubscribed from ${unsubscribed.length} symbol(s) — no open positions and no active room subscribers`);
-      }
+      logger.trace({
+        added: added.map(subscriptionKey),
+        removed: removed.map(subscriptionKey),
+        totalSubscribed: this.subscriptions.size,
+      }, 'Price stream subscriptions reconciled');
     } catch (error) {
       logger.error({
         error: serializeError(error),
@@ -393,116 +457,137 @@ export class BinancePriceStreamService {
     }
   }
 
-  private subscribe(symbol: string, market: 'spot' | 'usdm' = 'usdm'): void {
-    if (!this.client) {
-      return;
-    }
+  private async neededSubscriptions(): Promise<Map<string, PriceSubscription>> {
+    await ensureCustomSymbolImport();
+    const openExecutions = await db
+      .select()
+      .from(tradeExecutions)
+      .where(inArray(tradeExecutions.status, ['open', 'pending']));
 
-    if (this.subscribedSymbols.has(symbol)) {
-      return;
-    }
+    const positions = openExecutions.map((execution): PriceSubscription => ({
+      symbol: execution.symbol,
+      marketType: marketTypeOfExecution(execution),
+    }));
+    const watchedByRenderer = (getWebSocketService()?.getActiveRooms(ROOM_PREFIXES.prices) ?? [])
+      .map((symbol): PriceSubscription => ({ symbol, marketType: 'FUTURES' }));
+    const listedOnBinance = [...positions, ...watchedByRenderer].filter(({ symbol }) => !isCustomSymbol(symbol));
 
-    try {
-      // Use @aggTrade (public market stream) instead of @trade. The Binance SDK
-      // routes `subscribeTrades` for usdm/coinm to a "private" wsKey that requires
-      // API authentication and returns HTTP 400 without it; this silently drops
-      // every futures trade subscription. `subscribeAggregateTrades` routes to
-      // the public `usdmMarket` wsKey. Aggregated trades carry the same price/qty
-      // info our `handleMessage` already recognizes (`e: 'aggTrade'`).
-      void this.client.subscribeAggregateTrades(symbol, market);
-      this.subscribedSymbols.add(symbol);
-    } catch (error) {
-      logger.error({
-        error: serializeError(error),
-      }, `Failed to subscribe to ${symbol}`);
+    return new Map(
+      [...listedOnBinance, ...getCustomComponentSymbols()]
+        .map((subscription) => [subscriptionKey(subscription), subscription]),
+    );
+  }
+
+  private subscribe(wanted: PriceSubscription[]): PriceSubscription[] {
+    if (!this.client) return [];
+
+    const requested = wanted.filter((subscription) => this.needsRequest(subscription));
+    this.warnAboutUnconfirmed(requested);
+    for (const subscription of requested) {
+      const key = subscriptionKey(subscription);
+      const requestCount = (this.requestStates.get(key)?.requestCount ?? 0) + 1;
+      this.subscriptions.set(key, subscription);
+      this.requestStates.set(key, { isConfirmed: false, requestedAt: Date.now(), requestCount, askedAfterRequestId: this.client?.lastRequestId ?? 0 });
+    }
+    this.requestStreams('subscribe', requested);
+    return requested;
+  }
+
+  private needsRequest(subscription: PriceSubscription): boolean {
+    const state = this.requestStates.get(subscriptionKey(subscription));
+    if (!state) return true;
+    if (state.isConfirmed || !this.openConnections.has(connectionOf(subscription.marketType))) return false;
+    return Date.now() - state.requestedAt >= pauseAfter(state.requestCount);
+  }
+
+  private warnAboutUnconfirmed(requested: PriceSubscription[]): void {
+    for (const { symbol, marketType } of requested) {
+      const state = this.requestStates.get(subscriptionKey({ symbol, marketType }));
+      if (!state) continue;
+      logger.warn({
+        symbol,
+        marketType,
+        requestCount: state.requestCount,
+        refusal: state.refusal ?? 'no answer',
+      }, 'Price stream not confirmed by the exchange, asking again');
     }
   }
 
-  private unsubscribe(symbol: string): void {
-    if (!this.client || !this.subscribedSymbols.has(symbol)) {
-      return;
-    }
+  private noteConnectionOpened(connection: string | undefined): void {
+    if (!connection) return;
 
-    this.subscribedSymbols.delete(symbol);
-    this.lastPositionCheck.delete(symbol);
-  }
-
-  private async resubscribeAll(): Promise<void> {
-    const symbols = Array.from(this.subscribedSymbols);
-    if (symbols.length === 0) {
-      logger.trace('No symbols to resubscribe');
-      return;
-    }
-
-    this.subscribedSymbols.clear();
-
-    try {
-      await ensureCustomSymbolImport();
-      const openExecutions = await db
-        .select()
-        .from(tradeExecutions)
-        .where(inArray(tradeExecutions.status, ['open', 'pending']));
-
-      const futuresSymbols = new Set<string>();
-      for (const execution of openExecutions) {
-        if (execution.marketType === 'FUTURES') {
-          futuresSymbols.add(execution.symbol.toLowerCase());
-        }
-      }
-
-      // Chart-driven price subscriptions (every renderer-mounted chart
-      // subscribes to its symbol via `subscribe:prices:batch` →
-      // `ROOM_PREFIXES.prices`) are always FUTURES — only the futures
-      // wsKey (`usdm`) is wired up for the renderer. Without this set,
-      // when a user has no open execs in the DB but is viewing a chart,
-      // the reconnect path defaults every symbol to `'spot'` (wsKey
-      // `main` → `wss://stream.binance.com:9443/stream`) — the chart
-      // never recovers a futures price feed and Binance closes the
-      // misrouted spot subscriptions, triggering an immediate reconnect
-      // loop (every ~7s in production: cancel → 1s → reconnecting).
-      const wsService = getWebSocketService();
-      const activePriceRooms = wsService?.getActiveRooms(ROOM_PREFIXES.prices) ?? [];
-      for (const symbol of activePriceRooms) {
-        const lower = symbol.toLowerCase();
-        if (isCustomSymbol(lower)) continue;
-        futuresSymbols.add(lower);
-      }
-
-      for (const { symbol, marketType } of getCustomComponentSymbols()) {
-        if (marketType === 'FUTURES') futuresSymbols.add(symbol);
-      }
-
-      for (const symbol of symbols) {
-        const market = futuresSymbols.has(symbol) ? 'usdm' : 'spot';
-        this.subscribe(symbol, market);
-      }
-
-      logger.info({
-        resubscribedCount: symbols.length,
-        symbols,
-        futuresCount: futuresSymbols.size,
-      }, 'Resubscription complete');
-    } catch (error) {
-      logger.error({
-        error: serializeError(error),
-      }, 'Error during resubscription - falling back to spot');
-
-      for (const symbol of symbols) {
-        this.subscribe(symbol);
-      }
+    this.openConnections.add(connection);
+    for (const [key, { marketType }] of this.subscriptions) {
+      if (connectionOf(marketType) !== connection) continue;
+      this.requestStates.set(key, { isConfirmed: false, requestedAt: Date.now(), requestCount: 1, askedAfterRequestId: this.client?.lastRequestId ?? 0 });
     }
   }
 
-  public subscribeSymbol(symbol: string): void {
-    this.subscribe(symbol.toLowerCase());
+  private handleStreamAnswer(answer: StreamAnswer): void {
+    const marketType = STREAMED_MARKET_TYPES.find((market) => connectionOf(market) === answer.wsKey);
+    if (!marketType || answer.id === undefined) return;
+
+    const request = answer.request ?? this.requestAnsweredBy(connectionOf(marketType), answer.id);
+    if (request?.method !== 'SUBSCRIBE') return;
+
+    const refusal = answer.error ?? (answer.code === undefined ? undefined : { code: answer.code, msg: answer.msg });
+    for (const [key, subscription] of this.subscriptions) {
+      if (subscription.marketType !== marketType || !request.params?.includes(priceTopicOf(subscription))) continue;
+      const state = this.requestStates.get(key);
+      if (!state || answer.id <= state.askedAfterRequestId) continue;
+      this.requestStates.set(key, { ...state, isConfirmed: refusal === undefined, refusal });
+    }
   }
 
-  public unsubscribeSymbol(symbol: string): void {
-    this.unsubscribe(symbol.toLowerCase());
+  private requestAnsweredBy(connection: WsKey, id: number): StreamRequest | undefined {
+    return this.client?.getCachedMidFlightRequest(connection, String(id)) as StreamRequest | undefined;
+  }
+
+  private unsubscribe(released: PriceSubscription[]): PriceSubscription[] {
+    if (!this.client) return [];
+
+    const removed = released.filter((subscription) => this.subscriptions.has(subscriptionKey(subscription)));
+    for (const subscription of removed) {
+      const key = subscriptionKey(subscription);
+      this.subscriptions.delete(key);
+      this.requestStates.delete(key);
+      this.lastPositionCheck.delete(key);
+      if (subscription.marketType === 'FUTURES') this.symbolsWithFuturesTicks.delete(subscription.symbol.toLowerCase());
+    }
+    this.requestStreams('unsubscribe', removed);
+    return removed;
+  }
+
+  private requestStreams(operation: 'subscribe' | 'unsubscribe', subscriptions: PriceSubscription[]): void {
+    if (!this.client) return;
+
+    for (const marketType of STREAMED_MARKET_TYPES) {
+      const topics = subscriptions
+        .filter((subscription) => subscription.marketType === marketType)
+        .map(priceTopicOf);
+      if (topics.length === 0) continue;
+
+      this.client[operation](topics, connectionOf(marketType)).catch((error: unknown) => {
+        logger.error({
+          operation,
+          marketType,
+          topics,
+          error: serializeError(error),
+        }, 'Price stream request failed');
+      });
+    }
+  }
+
+  public subscribeSymbol(symbol: string, marketType: MarketType = 'FUTURES'): void {
+    this.subscribe([{ symbol, marketType }]);
+  }
+
+  public unsubscribeSymbol(symbol: string, marketType: MarketType = 'FUTURES'): void {
+    this.unsubscribe([{ symbol, marketType }]);
   }
 
   public getSubscribedSymbols(): string[] {
-    return Array.from(this.subscribedSymbols);
+    return Array.from(new Set(Array.from(this.subscriptions.values(), ({ symbol }) => symbol.toLowerCase())));
   }
 }
 

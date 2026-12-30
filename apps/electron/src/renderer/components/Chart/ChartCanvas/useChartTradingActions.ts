@@ -2,24 +2,30 @@ import type { MarketType, Order } from '@marketmind/types';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
 import { useToast } from '@renderer/hooks/useToast';
+import { cancelFailureReason } from '@renderer/utils/cancelFailureReason';
 import { trpc } from '@renderer/utils/trpc';
+import { findOpenOrderLists, isRowOf, removeFromOpenOrderLists, type OpenOrderRow } from '@renderer/services/openOrderLists';
+import { formatChartPrice } from '@renderer/utils/formatters';
 import { useQueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
 import { ORDER_LINE_ANIMATION } from '@shared/constants';
 import { getKlineClose, roundTradingPrice } from '@shared/utils';
 import type { MutableRefObject } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { RefusedTarget } from '../useOrderDragHandler';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { OptimisticOverride } from './useChartTradingData';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { protectionUpdateNotice } from '@renderer/utils/protectionUpdateNotice';
+import { protectionUpdateOf } from '@renderer/utils/trpcErrorCode';
 import {
   createOptimisticEntry,
   submitEntryOrder,
   mapExecutionToOrder,
 } from './chartOrderHelpers';
 import { parseCloseTarget } from './closeOrderTargetParser';
-import { buildExchangeMoveRequest } from './exchangeMoveBuilder';
+import { afterAnswer, type UnconfirmedEntry } from './unconfirmedEntries';
 
 export interface UseChartTradingActionsProps {
   symbol?: string;
@@ -28,13 +34,17 @@ export interface UseChartTradingActionsProps {
   backendWalletId: string | undefined;
   backendExecutions: BackendExecution[] | undefined;
   allExecutions: BackendExecution[];
-  setOptimisticExecutions: React.Dispatch<React.SetStateAction<BackendExecution[]>>;
+  setOptimisticExecutions: React.Dispatch<React.SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: MutableRefObject<Map<string, number>>;
   orderFlashMapRef: MutableRefObject<Map<string, number>>;
   closingSnapshotsRef: MutableRefObject<Map<string, BackendExecution>>;
   setClosingVersion: React.Dispatch<React.SetStateAction<number>>;
   applyOptimistic: (id: string, patches: OptimisticOverride['patches'], previousValues: OptimisticOverride['previousValues']) => void;
-  clearOptimistic: (id: string, expectedPatches?: OptimisticOverride['patches']) => void;
+  clearOptimistic: (
+    id: string,
+    expectedPatches?: OptimisticOverride['patches'],
+    confirmedPatches?: OptimisticOverride['patches'],
+  ) => void;
   blockOrderId: (orderId: string) => void;
   unblockOrderId: (orderId: string) => void;
   latestKlinesPriceRef: MutableRefObject<number>;
@@ -65,34 +75,34 @@ export const useChartTradingActions = ({
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
 
-  // Drop a single orderId from every variant of getOpenOrders /
-  // getOpenAlgoOrders the renderer holds. Mirrors the helper in
-  // useBackendTradingMutations.ts — duplicated here to keep this hook
-  // independent. Used by cancelFuturesOrderMutation.onMutate so the
-  // old exchange order vanishes from `useOrphanOrders` the instant the
-  // drag-release fires, not after the 100–500ms Binance cancel ack.
-  // Without this, a drag-to-move briefly painted the order at BOTH the
-  // origin (stale cache) and destination (optimistic) until the cache
-  // invalidation completed.
-  const removeOrderFromAllOpenOrderCaches = useCallback(
-    (orderIdToRemove: string) => {
-      const removeFn = (data: unknown): unknown => {
-        if (!Array.isArray(data)) return data;
-        return (data as Array<{ orderId?: string | number; id?: string }>).filter(
-          (o) => String(o.orderId ?? o.id) !== orderIdToRemove,
-        );
-      };
-      queryClient.setQueriesData(
-        { queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders) },
-        removeFn,
-      );
-      queryClient.setQueriesData(
-        { queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders) },
-        removeFn,
-      );
-    },
-    [queryClient],
-  );
+  const actionsInFlightRef = useRef(new Map<string, number>());
+
+  const markBusy = useCallback((id: string): void => {
+    actionsInFlightRef.current.set(id, (actionsInFlightRef.current.get(id) ?? 0) + 1);
+    orderLoadingMapRef.current.set(id, Date.now());
+  }, [orderLoadingMapRef]);
+
+  const markSettled = useCallback((id: string): void => {
+    const actionsLeft = (actionsInFlightRef.current.get(id) ?? 1) - 1;
+    if (actionsLeft > 0) {
+      actionsInFlightRef.current.set(id, actionsLeft);
+      return;
+    }
+    actionsInFlightRef.current.delete(id);
+    orderLoadingMapRef.current.delete(id);
+  }, [orderLoadingMapRef]);
+
+  const readOpenOrderLists = () =>
+    findOpenOrderLists(queryClient).map(({ queryKey }) => [queryKey, queryClient.getQueryData<OpenOrderRow[]>(queryKey)] as const);
+
+  const putOrderBackInOpenOrderLists = (orderId: string, listsBefore: ReturnType<typeof readOpenOrderLists>): void => {
+    for (const [queryKey, rowsBefore] of listsBefore) {
+      const removedRow = rowsBefore?.find(isRowOf(orderId));
+      if (!removedRow) continue;
+      queryClient.setQueryData<OpenOrderRow[]>(queryKey, (rows = []) =>
+        (rows.some(isRowOf(orderId)) ? rows : [...rows, removedRow]));
+    }
+  };
 
   const updateTsConfig = trpc.trading.updateSymbolTrailingConfig.useMutation({
     onSuccess: () => {
@@ -105,7 +115,18 @@ export const useChartTradingActions = ({
 
   const cancelFuturesOrderMutation = trpc.futuresTrading.cancelOrder.useMutation({
     onMutate: ({ orderId }) => {
-      if (orderId) removeOrderFromAllOpenOrderCaches(String(orderId));
+      const listsBefore = readOpenOrderLists();
+      removeFromOpenOrderLists(queryClient, orderId);
+      blockOrderId(orderId);
+      return { listsBefore };
+    },
+    onError: (_error, { orderId }, context) => {
+      unblockOrderId(orderId);
+      putOrderBackInOpenOrderLists(orderId, context?.listsBefore ?? []);
+      void utils.futuresTrading.getOpenOrders.invalidate();
+      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
+      void utils.futuresTrading.getOpenDbOrderIds.invalidate();
+      void utils.autoTrading.getActiveExecutions.invalidate();
     },
     onSuccess: (data) => {
       if (data.openExecutions) {
@@ -154,15 +175,15 @@ export const useChartTradingActions = ({
 
     const optimisticId = createOptimisticEntry({
       symbol, side: 'LONG', price, marketType: marketType ?? 'FUTURES',
-      getOrderQuantity, setOptimisticExecutions, orderLoadingMapRef, manager,
+      getOrderQuantity, rowIdsBefore: new Set(allExecutions.map(({ id }) => id)), setOptimisticExecutions, orderLoadingMapRef, manager,
     });
 
     try {
-      await submitEntryOrder({
+      const answer = await submitEntryOrder({
         backendWalletId, symbol, side: 'BUY', price, marketPrice,
         quantity: getOrderQuantity(price), reduceOnly: hasOpenShort, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
-      void utils.autoTrading.getActiveExecutions.invalidate();
+      setOptimisticExecutions(prev => afterAnswer(prev, optimisticId, answer));
       orderFlashMapRef.current.set(optimisticId, performance.now());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -172,7 +193,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, utils, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, allExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleShortEntry = useCallback(async (price: number) => {
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
@@ -195,15 +216,15 @@ export const useChartTradingActions = ({
 
     const optimisticId = createOptimisticEntry({
       symbol, side: 'SHORT', price, marketType: marketType ?? 'FUTURES',
-      getOrderQuantity, setOptimisticExecutions, orderLoadingMapRef, manager,
+      getOrderQuantity, rowIdsBefore: new Set(allExecutions.map(({ id }) => id)), setOptimisticExecutions, orderLoadingMapRef, manager,
     });
 
     try {
-      await submitEntryOrder({
+      const answer = await submitEntryOrder({
         backendWalletId, symbol, side: 'SELL', price, marketPrice,
         quantity: getOrderQuantity(price), reduceOnly: hasOpenLong, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
-      void utils.autoTrading.getActiveExecutions.invalidate();
+      setOptimisticExecutions(prev => afterAnswer(prev, optimisticId, answer));
       orderFlashMapRef.current.set(optimisticId, performance.now());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -213,7 +234,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, utils, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, allExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleOrderCloseRequest = useCallback((orderId: string | null): void => {
     const target = parseCloseTarget(orderId);
@@ -225,12 +246,7 @@ export const useChartTradingActions = ({
 
       case 'ts-disable':
         if (!backendWalletId || !symbol) return;
-        updateTsConfig.mutate({
-          walletId: backendWalletId,
-          symbol,
-          useIndividualConfig: true,
-          trailingStopEnabled: false,
-        });
+        setOrderToClose(orderId);
         return;
 
       case 'sltp':
@@ -248,21 +264,19 @@ export const useChartTradingActions = ({
         // filter). Deferred finally lets the flash play out.
         orderFlashMapRef.current.set(target.rawId, performance.now());
         applyOptimistic(target.rawId, cancelPatches, { status: 'pending' });
-        orderLoadingMapRef.current.set(target.rawId, Date.now());
-        // The block-list against refetch races is set by
-        // cancelFuturesOrderMutation.onMutate inside useBackendFuturesTrading.
+        markBusy(target.rawId);
         manager?.markDirty('overlays');
-        cancelFuturesOrderMutation.mutateAsync({ walletId: backendWalletId, symbol, orderId: target.exchangeOrderId })
+        cancelFuturesOrderMutation.mutateAsync({ walletId: backendWalletId, symbol, orderId: target.exchangeOrderId, ...(target.isAlgo && { isAlgo: true }) })
           .then(() => {
             manager?.markDirty('overlays');
           })
           .catch((error) => {
             clearOptimistic(target.rawId, cancelPatches);
-            toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+            toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
           })
           .finally(() => {
             setTimeout(() => {
-              orderLoadingMapRef.current.delete(target.rawId);
+              markSettled(target.rawId);
               manager?.markDirty('overlays');
             }, ORDER_LINE_ANIMATION.FLASH_DURATION_MS);
           });
@@ -276,7 +290,7 @@ export const useChartTradingActions = ({
           const cancelPatches = { status: 'cancelled' as const };
           orderFlashMapRef.current.set(exec.id, performance.now());
           applyOptimistic(exec.id, cancelPatches, { status: exec.status });
-          orderLoadingMapRef.current.set(exec.id, Date.now());
+          markBusy(exec.id);
           // The block-list of underlying orderIds is set by
           // cancelExecutionMutation.onMutate in useBackendTradingMutations.
           manager?.markDirty('overlays');
@@ -284,10 +298,10 @@ export const useChartTradingActions = ({
             manager?.markDirty('overlays');
           }).catch((error: unknown) => {
             clearOptimistic(exec.id, cancelPatches);
-            toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+            toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
           }).finally(() => {
             setTimeout(() => {
-              orderLoadingMapRef.current.delete(exec.id);
+              markSettled(exec.id);
               manager?.markDirty('overlays');
             }, ORDER_LINE_ANIMATION.FLASH_DURATION_MS);
           });
@@ -297,9 +311,25 @@ export const useChartTradingActions = ({
         return;
       }
     }
-  }, [allExecutions, cancelExecution, setOrderToClose, manager, backendWalletId, symbol, cancelFuturesOrderMutation, applyOptimistic, clearOptimistic, toastError, t, updateTsConfig, orderLoadingMapRef, orderFlashMapRef]);
+  }, [allExecutions, cancelExecution, setOrderToClose, manager, backendWalletId, symbol, cancelFuturesOrderMutation, applyOptimistic, clearOptimistic, toastError, t, markBusy, markSettled, orderFlashMapRef]);
+
+  const disableSymbolTrailingStop = useCallback((): void => {
+    if (!backendWalletId || !symbol) return;
+    updateTsConfig.mutate({
+      walletId: backendWalletId,
+      symbol,
+      useIndividualConfig: true,
+      trailingStopEnabled: false,
+    });
+  }, [backendWalletId, symbol, updateTsConfig]);
 
   const handleConfirmCloseOrder = useCallback(async (orderToClose: string | null): Promise<void> => {
+    if (parseCloseTarget(orderToClose).kind === 'ts-disable') {
+      setOrderToClose(null);
+      disableSymbolTrailingStop();
+      return;
+    }
+
     if (!orderToClose || !manager) return;
 
     // Dismiss the modal immediately on confirm. The order itself stays
@@ -329,19 +359,25 @@ export const useChartTradingActions = ({
         executionIds.forEach(id => {
           const exec = allExecutions.find(e => e.id === id);
           applyOptimistic(id, { [patchField]: null }, { [patchField]: exec?.[patchField] });
-          orderLoadingMapRef.current.set(id, Date.now());
+          markBusy(id);
         });
         manager.markDirty('overlays');
         try {
-          await cancelProtectionOrder(executionIds, type);
+          const { results } = await cancelProtectionOrder(executionIds, type);
+          const refused = results.filter(({ success }) => !success);
+          if (refused.length > 0) {
+            refused.forEach(({ executionId }) => clearOptimistic(executionId, { [patchField]: null }));
+            const reasons = new Set(refused.flatMap(({ error }) => error ?? []));
+            toastError(t('trading.order.cancelFailed'), [...reasons].join('\n') || undefined);
+          }
         } catch (error) {
           executionIds.forEach(id => clearOptimistic(id, { [patchField]: null }));
-          toastError(t('trading.order.cancelFailed'), error instanceof Error ? error.message : undefined);
+          toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
         } finally {
           // Defer the loading-clear so the flash gets to play out instead of
           // being yanked off-screen the same tick the mutation resolves.
           setTimeout(() => {
-            executionIds.forEach(id => orderLoadingMapRef.current.delete(id));
+            executionIds.forEach(markSettled);
             manager.markDirty('overlays');
           }, ORDER_LINE_ANIMATION.FLASH_DURATION_MS);
         }
@@ -360,7 +396,7 @@ export const useChartTradingActions = ({
       orderFlashMapRef.current.set(exec.id, performance.now());
       closingSnapshotsRef.current.set(exec.id, exec);
       setClosingVersion(v => v + 1);
-      orderLoadingMapRef.current.set(exec.id, Date.now());
+      markBusy(exec.id);
       manager.markDirty('overlays');
       try {
         const klines = manager.getKlines();
@@ -374,94 +410,18 @@ export const useChartTradingActions = ({
         setTimeout(() => {
           closingSnapshotsRef.current.delete(exec.id);
           setClosingVersion(v => v + 1);
-          orderLoadingMapRef.current.delete(exec.id);
+          markSettled(exec.id);
           manager.markDirty('overlays');
         }, ORDER_LINE_ANIMATION.FLASH_DURATION_MS);
       }
     }
-  }, [manager, allExecutions, closeExecution, cancelProtectionOrder, toastError, t, applyOptimistic, clearOptimistic, orderLoadingMapRef, orderFlashMapRef, closingSnapshotsRef, setClosingVersion, setOrderToClose]);
+  }, [manager, allExecutions, closeExecution, cancelProtectionOrder, toastError, t, applyOptimistic, clearOptimistic, markBusy, markSettled, orderFlashMapRef, closingSnapshotsRef, setClosingVersion, setOrderToClose, disableSymbolTrailingStop]);
 
   const handleUpdateOrder = useCallback((id: string, updates: Partial<Order>) => {
     if (!id) return;
 
-    if (id.startsWith('exchange-') && updates.entryPrice !== undefined && backendWalletId && symbol) {
-      const isAlgo = id.startsWith('exchange-algo-');
-      const exchangeOrderId = id.replace(/^exchange-(order|algo)-/, '');
-      if (!exchangeOrderId) return;
-
-      const exec = allExecutions.find(e => e.id === id);
-      if (!exec) return;
-
-      const newPrice = roundTradingPrice(updates.entryPrice).toString();
-      const { optimisticExecution, newOrderRequest } = buildExchangeMoveRequest(
-        { symbol: exec.symbol, side: exec.side, quantity: exec.quantity, marketType: exec.marketType, entryOrderType: exec.entryOrderType },
-        newPrice,
-        isAlgo,
-      );
-
-      // Move = backend cancel + create. The OLD id should disappear from
-      // the chart immediately (loading flag NOT set on it — would bypass
-      // the cancelled-status filter and render a duplicate next to the
-      // new optimistic). The NEW optimistic at the new price IS the
-      // user-visible "moving" order, with its own loading + flash keys.
-      //
-      // Drop the OLD exchange orderId from the open-orders / open-algo
-      // caches AND add it to the pendingCancel block-list. The cache
-      // drop alone is not enough — WS-triggered refetches during the
-      // cancel ack window can re-fetch from Binance (which still
-      // lists the old order) and put it back in the cache. The
-      // block-list survives those refetches and is cleared on
-      // mutation settle (with a safety TTL fallback).
-      removeOrderFromAllOpenOrderCaches(exchangeOrderId);
-      blockOrderId(exchangeOrderId);
-
-      const cancelPatches = { status: 'cancelled' as const };
-      applyOptimistic(id, cancelPatches, { status: 'pending' });
-
-      setOptimisticExecutions(prev => [...prev, optimisticExecution]);
-      orderLoadingMapRef.current.set(optimisticExecution.id, Date.now());
-      manager?.markDirty('overlays');
-
-      // Block lasts UNTIL the orderId disappears from getOpenOrders /
-      // getOpenAlgoOrders for real (auto-cleanup effect in
-      // useChartTradingData watches the cache), or hits the 30s TTL.
-      // We do NOT unblock in .finally() — Binance is eventually-consistent
-      // and keeps listing the cancelled orderId for a few seconds after
-      // our backend reports success; unblocking immediately re-exposes
-      // the phantom.
-      setTimeout(() => unblockOrderId(exchangeOrderId), 30_000);
-
-      cancelFuturesOrderMutation.mutateAsync({ walletId: backendWalletId, symbol, orderId: exchangeOrderId })
-        .then(() => addBackendOrder({
-          walletId: backendWalletId,
-          symbol,
-          ...newOrderRequest,
-        }))
-        .then(() => {
-          // `trading.createOrder.onSuccess` invalidates getOrders /
-          // getPositions / getTradeExecutions, but the chart for an
-          // exchange-moved order reads from `futuresTrading.getOpenOrders`
-          // / `getOpenAlgoOrders`. Those keys were invalidated by the
-          // cancel above (returning a snapshot WITHOUT the not-yet-created
-          // replacement) and never re-invalidated by createOrder, so the
-          // new order sat in Binance but was absent from the chart until
-          // a manual refresh. Force the refetch here so the new order
-          // appears in the same render tick the optimistic was placed.
-          void utils.futuresTrading.getOpenOrders.invalidate();
-          void utils.futuresTrading.getOpenAlgoOrders.invalidate();
-          void utils.futuresTrading.getOpenDbOrderIds.invalidate();
-          orderFlashMapRef.current.set(optimisticExecution.id, performance.now());
-          manager?.markDirty('overlays');
-        })
-        .catch((error) => {
-          clearOptimistic(id, cancelPatches);
-          setOptimisticExecutions(prev => prev.filter(e => e.id !== optimisticExecution.id));
-          toastError(t('trading.order.entryUpdateFailed'), error instanceof Error ? error.message : undefined);
-        })
-        .finally(() => {
-          orderLoadingMapRef.current.delete(optimisticExecution.id);
-          manager?.markDirty('overlays');
-        });
+    if (parseCloseTarget(id).kind === 'exchange') {
+      toastError(t('trading.order.entryUpdateFailed'), t('trading.order.orderWithoutTradeNotMoved'));
       return;
     }
 
@@ -471,7 +431,7 @@ export const useChartTradingActions = ({
       const prevValues = { entryPrice: exec?.entryPrice };
       const patches = { entryPrice: newPrice };
       applyOptimistic(id, patches, prevValues);
-      orderLoadingMapRef.current.set(id, Date.now());
+      markBusy(id);
 
       // Look up the old entryOrderId from the autoTrading exec cache.
       // The backend cancels this orderId on Binance and creates a new
@@ -482,7 +442,6 @@ export const useChartTradingActions = ({
       // useBackendTradingMutations also clears the orderId from the
       // open-orders cache on onMutate, but that's a one-shot — the
       // block-list survives every refetch until we unblock.
-      let blockedEntryOrderId: string | null = null;
       const activeExecCaches = queryClient.getQueriesData<Array<{ id: string; entryOrderId?: string | null }>>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
@@ -490,30 +449,20 @@ export const useChartTradingActions = ({
         if (!Array.isArray(rows)) continue;
         const target = rows.find((r) => r.id === id);
         if (target?.entryOrderId) {
-          blockedEntryOrderId = String(target.entryOrderId);
-          blockOrderId(blockedEntryOrderId);
+          blockOrderId(String(target.entryOrderId));
           break;
         }
       }
-      // Block lasts UNTIL the orderId disappears from getOpenOrders /
-      // getOpenAlgoOrders (auto-cleanup effect in useChartTradingData
-      // watches the cache), or hits the 30s TTL. We do NOT unblock in
-      // .finally() — Binance is eventually-consistent and keeps listing
-      // the cancelled orderId for a few seconds after our backend
-      // reports success; unblocking immediately re-exposes the phantom.
-      if (blockedEntryOrderId) {
-        setTimeout(() => unblockOrderId(blockedEntryOrderId), 30_000);
-      }
-
       manager?.markDirty('overlays');
 
       updatePendingEntry({ id, newPrice: updates.entryPrice }).then(() => {
+        clearOptimistic(id, patches);
         orderFlashMapRef.current.set(id, performance.now());
       }).catch((error) => {
         clearOptimistic(id, patches);
-        toastError(t('trading.order.entryUpdateFailed'), error instanceof Error ? error.message : undefined);
+        toastError(t('trading.order.entryUpdateFailed'), cancelFailureReason(error, t));
       }).finally(() => {
-        orderLoadingMapRef.current.delete(id);
+        markSettled(id);
         manager?.markDirty('overlays');
       });
       return;
@@ -541,20 +490,32 @@ export const useChartTradingActions = ({
       }
 
       applyOptimistic(id, patches, prevValues);
-      orderLoadingMapRef.current.set(id, Date.now());
+      markBusy(id);
       manager?.markDirty('overlays');
 
       updateExecutionSLTP(id, updatePayload).then(() => {
+        clearOptimistic(id, patches);
         orderFlashMapRef.current.set(flashKey, performance.now());
       }).catch((error) => {
-        clearOptimistic(id, patches);
-        toastError(t('trading.order.slTpUpdateFailed'), error instanceof Error ? error.message : undefined);
+        const update = protectionUpdateOf(error);
+        clearOptimistic(id, patches, Object.fromEntries((update?.changed ?? []).map(({ leg, price }) => [leg, price])));
+        const notice = update ? protectionUpdateNotice(t, update) : null;
+        if (notice) toastError(notice.title, notice.description);
+        else toastError(t('trading.order.slTpUpdateFailed'), error instanceof Error ? error.message : undefined);
       }).finally(() => {
-        orderLoadingMapRef.current.delete(id);
+        markSettled(id);
         manager?.markDirty('overlays');
       });
     }
-  }, [updateExecutionSLTP, updatePendingEntry, manager, backendWalletId, symbol, allExecutions, cancelFuturesOrderMutation, addBackendOrder, toastError, t, applyOptimistic, clearOptimistic, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, removeOrderFromAllOpenOrderCaches, utils]);
+  }, [updateExecutionSLTP, updatePendingEntry, manager, allExecutions, toastError, t, applyOptimistic, clearOptimistic, blockOrderId, queryClient, markBusy, markSettled, orderFlashMapRef]);
+
+  const handleTargetRefused = useCallback(({ entryPrice, side }: RefusedTarget): void => {
+    const entry = formatChartPrice(entryPrice);
+    warning(
+      t('trading.order.targetNotMoved.title'),
+      side === 'LONG' ? t('trading.order.targetNotMoved.long', { entry }) : t('trading.order.targetNotMoved.short', { entry }),
+    );
+  }, [warning, t]);
 
   const handleGridConfirm = useCallback(async (prices: number[], side: 'BUY' | 'SELL') => {
     if (!backendWalletId || !symbol) return;
@@ -567,6 +528,7 @@ export const useChartTradingActions = ({
     const marketPrice = latestKlinesPriceRef.current;
     const gridSide = side === 'BUY' ? 'LONG' as const : 'SHORT' as const;
     const optimisticIds: string[] = [];
+    const rowIdsBefore = new Set(allExecutions.map(({ id }) => id));
 
     for (let i = 0; i < prices.length; i++) {
       const price = prices[i]!;
@@ -589,6 +551,7 @@ export const useChartTradingActions = ({
         openedAt: new Date(),
         triggerKlineOpenTime: null,
         fibonacciProjection: null,
+        rowIdsBefore,
       }]);
       orderLoadingMapRef.current.set(optId, Date.now());
     }
@@ -603,10 +566,11 @@ export const useChartTradingActions = ({
       idx++;
 
       try {
-        await submitEntryOrder({
+        const answer = await submitEntryOrder({
           backendWalletId, symbol, side, price, marketPrice,
           quantity, reduceOnly: false, marketType: marketType ?? 'FUTURES', addBackendOrder,
         });
+        setOptimisticExecutions(prev => afterAnswer(prev, optId, answer));
         orderFlashMapRef.current.set(optId, performance.now());
         orderLoadingMapRef.current.delete(optId);
       } catch (err) {
@@ -619,9 +583,7 @@ export const useChartTradingActions = ({
       }
     }
     manager?.markDirty('overlays');
-
-    void utils.autoTrading.getActiveExecutions.invalidate();
-  }, [backendWalletId, symbol, marketType, getOrderQuantity, addBackendOrder, utils, manager, toastError, t, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [backendWalletId, symbol, marketType, allExecutions, getOrderQuantity, addBackendOrder, manager, toastError, t, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const draggableOrders = useMemo((): Order[] =>
     allExecutions
@@ -635,6 +597,7 @@ export const useChartTradingActions = ({
     handleOrderCloseRequest,
     handleConfirmCloseOrder,
     handleUpdateOrder,
+    handleTargetRefused,
     handleGridConfirm,
     getOrderQuantity,
     draggableOrders,

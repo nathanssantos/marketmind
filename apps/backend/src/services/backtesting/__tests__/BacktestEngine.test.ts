@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { TradingSetup } from '@marketmind/types';
+import { SetupDetectionService } from '../../setup-detection/SetupDetectionService';
 import { BacktestEngine } from '../BacktestEngine';
 import {
   generateMockKlines,
@@ -15,6 +17,7 @@ vi.mock('pinets', () => ({
 }));
 
 vi.mock('../../binance-historical', () => ({
+  fetchFuturesKlinesFromAPI: vi.fn(),
   fetchHistoricalKlinesFromAPI: vi.fn(),
   smartBackfillKlines: vi.fn().mockResolvedValue({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: false }),
 }));
@@ -157,6 +160,24 @@ describe('BacktestEngine', () => {
       expect(result.metrics.maxDrawdown).toBeGreaterThanOrEqual(0);
       expect(result.metrics.maxDrawdownPercent).toBeGreaterThanOrEqual(0);
       expect(result.metrics.maxDrawdownPercent).toBeLessThanOrEqual(100);
+    });
+  });
+
+  describe('run() - Cooldown', () => {
+    it('skips a signal of the candle the last trade closed in, not the later ones', async () => {
+      const PRICE = 100;
+      const CANDLE_OF_THE_STOP = 52;
+      const klines = generateMockKlines(60, PRICE, '1h').map((kline, index) => ({
+        ...kline, open: String(PRICE), close: String(PRICE), high: '101', low: index === CANDLE_OF_THE_STOP ? '97' : '99.5',
+      }));
+      const setups = [50, CANDLE_OF_THE_STOP, 53].map((index) => ({
+        id: `setup-${index}`, type: 'repeated', direction: 'LONG', openTime: klines[index]!.openTime, entryPrice: PRICE, stopLoss: 98, takeProfit: 110, confidence: 90,
+      }) as unknown as TradingSetup);
+      vi.spyOn(SetupDetectionService.prototype, 'detectSetupsWithExitSignals').mockResolvedValueOnce({ setups, exitSignalsMap: new Map() });
+
+      const { trades } = await engine.run(createMockBacktestConfig({ useCooldown: true, cooldownMinutes: 60, stopLossPercent: undefined, takeProfitPercent: undefined, minConfidence: 0 }), klines);
+
+      expect(trades.map(({ setupId }) => setupId)).toEqual(['setup-50', 'setup-53']);
     });
   });
 

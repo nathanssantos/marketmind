@@ -1,11 +1,13 @@
 import type { CreateTradingProfileInput, ProfileConfigOverrides, StrategyDefinition, TradingProfile, UpdateTradingProfileInput } from '@marketmind/types';
 import { PROFILE_CONFIG_KEYS } from '@marketmind/types';
+import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStrategyList } from './useSetupDetection';
 
 export interface AvailableSetup {
   id: string;
   group: string;
+  testedTimeframes: string[] | undefined;
 }
 
 export interface SetupGroup {
@@ -34,7 +36,7 @@ export const useAvailableSetups = () => {
   const setups = useMemo<AvailableSetup[]>(() => {
     return (strategies ?? [])
       .filter((s: StrategyDefinition) => s.enabled)
-      .map((s: StrategyDefinition) => ({ id: s.id, group: s.group ?? 'other' }));
+      .map((s: StrategyDefinition) => ({ id: s.id, group: s.group ?? 'other', testedTimeframes: s.testedTimeframes }));
   }, [strategies]);
 
   const groups = useMemo<SetupGroup[]>(() => {
@@ -140,27 +142,31 @@ export const canSubmitProfile = (state: ProfileEditorState, isSubmitting: boolea
   return state.name.trim().length > 0 && state.enabledSetupTypes.length > 0 && !isSubmitting;
 };
 
+const withinSizeLimit = ({ configOverrides, overridePositionSize, maxPositionSize }: ProfileEditorState): Record<string, unknown> => {
+  const { positionSizePercent } = configOverrides;
+  if (!overridePositionSize || typeof positionSizePercent !== 'number') return configOverrides;
+  return { ...configOverrides, positionSizePercent: Math.min(positionSizePercent, getAutoTradeSizeLimit(maxPositionSize)) };
+};
+
 export const buildCreateInput = (state: ProfileEditorState): CreateTradingProfileInput => ({
-  name: state.name.trim(),
+  name: state.name.trim() || undefined,
   description: state.description.trim() || undefined,
-  enabledSetupTypes: state.enabledSetupTypes,
+  enabledSetupTypes: state.enabledSetupTypes.length > 0 ? state.enabledSetupTypes : undefined,
   maxPositionSize: state.overridePositionSize ? state.maxPositionSize : undefined,
   maxConcurrentPositions: state.overrideConcurrentPositions ? state.maxConcurrentPositions : undefined,
   isDefault: state.isDefault,
-  ...(state.configOverrides as Partial<ProfileConfigOverrides>),
+  ...(withinSizeLimit(state) as Partial<ProfileConfigOverrides>),
 });
 
 export const buildUpdateInput = (state: ProfileEditorState): UpdateTradingProfileInput => {
-  const nulledOverrides: Record<string, unknown> = {};
-  for (const key of PROFILE_CONFIG_KEYS) {
-    nulledOverrides[key] = state.configOverrides[key] !== undefined ? state.configOverrides[key] : null;
-  }
+  const overrides = withinSizeLimit(state);
+  const nulledOverrides = Object.fromEntries(PROFILE_CONFIG_KEYS.map((key) => [key, overrides[key] ?? null]));
   return {
     name: state.name.trim(),
     description: state.description.trim() || undefined,
     enabledSetupTypes: state.enabledSetupTypes,
-    maxPositionSize: state.overridePositionSize ? state.maxPositionSize : undefined,
-    maxConcurrentPositions: state.overrideConcurrentPositions ? state.maxConcurrentPositions : undefined,
+    maxPositionSize: state.overridePositionSize ? state.maxPositionSize ?? null : null,
+    maxConcurrentPositions: state.overrideConcurrentPositions ? state.maxConcurrentPositions ?? null : null,
     isDefault: state.isDefault,
     ...(nulledOverrides as Partial<ProfileConfigOverrides>),
   };

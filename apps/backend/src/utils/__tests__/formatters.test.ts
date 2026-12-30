@@ -132,6 +132,17 @@ describe('formatters', () => {
     it('should handle integer stepSize', () => {
       expect(formatQuantityForBinance(5.7, '1')).toBe('5');
     });
+
+    it('should keep the decimals of a step below 0.000001, which a number prints as an exponent', () => {
+      expect((0.00000001).toString()).toBe('1e-8');
+      expect(formatQuantityForBinance(0.00000123, (0.00000001).toString())).toBe('0.00000123');
+      expect(formatQuantityForBinance(0.000001239, (0.0000001).toString())).toBe('0.0000012');
+    });
+
+    it('should keep the decimals of a step that is not a power of ten', () => {
+      expect(formatQuantityForBinance(1.3, '0.25')).toBe('1.25');
+      expect(formatQuantityForBinance(0.00000131, (0.00000025).toString())).toBe('0.00000125');
+    });
   });
 
   describe('formatPriceForBinance', () => {
@@ -158,6 +169,19 @@ describe('formatters', () => {
 
     it('should handle tickSize with trailing zeros in step', () => {
       expect(formatPriceForBinance(0.12345, '0.00010')).toBe('0.1235');
+    });
+
+    it('should keep the decimals of a tick below 0.000001, which a number prints as an exponent', () => {
+      expect((0.0000001).toString()).toBe('1e-7');
+      expect(formatPriceForBinance(0.0098765, (0.0000001).toString())).toBe('0.0098765');
+      expect(formatPriceForBinance(0.00001234, (0.00000001).toString())).toBe('0.00001234');
+      expect(formatPriceForBinance(0.00001234, '0.00000001')).toBe('0.00001234');
+    });
+
+    it('should keep the decimals of a tick that is not a power of ten', () => {
+      expect(formatPriceForBinance(0.0000123, (0.0000005).toString())).toBe('0.0000125');
+      expect(formatPriceForBinance(101.3, '0.25')).toBe('101.25');
+      expect(formatPriceForBinance(49328.16, '0.5')).toBe('49328');
     });
   });
 });

@@ -1,5 +1,6 @@
 import { Box, HStack, Stack, Text } from '@chakra-ui/react';
 import { CollapsibleSection, Field, NumberInput, Slider, Switch } from '@renderer/components/ui';
+import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import { useTranslation } from 'react-i18next';
 import { RISK_KEYS } from './profileEditorConstants';
 import { OverrideBadge, OverrideRow, ovBool, ovNum } from './profileEditorUtils';
@@ -30,6 +31,9 @@ export const ProfileRiskSection = ({
 }: ProfileRiskSectionProps) => {
   const { t } = useTranslation();
   const { co, isActive, setOv, tog, ovCount } = actions;
+
+  const sizeLimit = getAutoTradeSizeLimit(overridePositionSize ? maxPositionSize : undefined);
+  const positionSizePercent = Math.min(ovNum(co, 'positionSizePercent', 5), sizeLimit);
 
   const riskBadgeCount = ovCount(RISK_KEYS) + (overridePositionSize ? 1 : 0) + (overrideConcurrentPositions ? 1 : 0);
 
@@ -104,18 +108,18 @@ export const ProfileRiskSection = ({
           label={t('tradingProfiles.overrides.positionSizePercent')}
           description={t('tradingProfiles.overrides.usingGlobalDefault')}
           isActive={isActive('positionSizePercent')}
-          onToggle={tog('positionSizePercent', 5)}
+          onToggle={tog('positionSizePercent', Math.min(5, sizeLimit))}
         >
           <Stack gap={1}>
             <Slider
-              value={[ovNum(co, 'positionSizePercent', 5)]}
+              value={[positionSizePercent]}
               onValueChange={(v) => setOv('positionSizePercent', v[0])}
               min={0.3}
-              max={100}
+              max={sizeLimit}
               step={0.1}
             />
             <Text fontSize="xs" color="fg.muted" textAlign="right">
-              {ovNum(co, 'positionSizePercent', 5)}%
+              {positionSizePercent}%
             </Text>
           </Stack>
         </OverrideRow>

@@ -182,6 +182,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const profile = useTicketAssetProfile(marketType);
   const fees = useWalletFees(activeWallet?.id, profile.marketType);
   const isPaperWallet = activeWallet?.walletType === 'paper';
+  const isLiveSpotOff = activeWallet?.walletType === 'live' && profile.marketType === 'SPOT';
 
   const [side, setSide] = useState<OrderSide>('BUY');
   const [orderType, setOrderType] = useState<OrderTypeChoice>('MARKET');
@@ -199,9 +200,10 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const [showCancelOrdersConfirm, setShowCancelOrdersConfirm] = useState(false);
 
   const { bidPrice, askPrice } = useBookTicker(symbol);
-  const priceSymbols = useMemo(() => [symbol], [symbol]);
+  const hasBothQuotes = bidPrice > 0 && askPrice > 0;
+  const priceSymbols = useMemo(() => (hasBothQuotes ? [] : [symbol]), [hasBothQuotes, symbol]);
   const currentPrice = usePricesForSymbols(priceSymbols)[symbol] ?? 0;
-  const midPrice = bidPrice > 0 && askPrice > 0 ? (bidPrice + askPrice) / 2 : currentPrice;
+  const midPrice = hasBothQuotes ? (bidPrice + askPrice) / 2 : currentPrice;
   const marketPriceForSide = side === 'BUY' ? (askPrice > 0 ? askPrice : currentPrice) : (bidPrice > 0 ? bidPrice : currentPrice);
   const limitPriceNum = parseFloat(limitPrice);
   const referencePrice = orderType === 'LIMIT' ? limitPriceNum : marketPriceForSide;
@@ -247,6 +249,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const baseAsset = baseAssetOf(symbol, profile.isStocks);
   const disabledReason = useMemo((): string | null => {
     if (!activeWallet?.id) return t('trading.ticket.noWallet');
+    if (isLiveSpotOff) return t('trading.spot.liveOrdersOff');
     if (!isReady) return notReadyReason ?? t('chart.quickTrade.invalidQuantityError');
     if (!hasReferencePrice) return t('chart.quickTrade.noPriceError');
     if (!(quantityNum > 0) && stepSize > 0) return t('chart.quickTrade.reason.sizeBelowStep', { percent: Math.round(sizePercent * 10) / 10, step: stepSize, asset: baseAsset });
@@ -258,7 +261,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
     if (slInvalid) return t('chart.quickTrade.slInvalid');
     if (tpInvalid) return t('chart.quickTrade.tpInvalid');
     return null;
-  }, [activeWallet?.id, isReady, notReadyReason, hasReferencePrice, quantityNum, stepSize, sizePercent, baseAsset, reducesPosition, minNotional, referencePrice, profile.quoteCurrency, sellBlockedBySpotHoldings, sellBlockedByShortability, marketClosedForMarketOrder, slInvalid, tpInvalid, t]);
+  }, [activeWallet?.id, isLiveSpotOff, isReady, notReadyReason, hasReferencePrice, quantityNum, stepSize, sizePercent, baseAsset, reducesPosition, minNotional, referencePrice, profile.quoteCurrency, sellBlockedBySpotHoldings, sellBlockedByShortability, marketClosedForMarketOrder, slInvalid, tpInvalid, t]);
 
   const totalValue = hasReferencePrice ? quantityNum * referencePrice : 0;
   const marginRequired = profile.isFutures ? totalValue / leverage : totalValue;

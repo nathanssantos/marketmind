@@ -1,17 +1,18 @@
+import { checkEntryLevels } from '@marketmind/risk';
 import { calculatePnl } from '@marketmind/utils';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
 import { positions, wallets } from '../../db/schema';
-import { env } from '../../env';
 import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
+import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
-import { assertSideAllowedOnMarket } from '../../utils/trading-validation';
+import { assertFuturesWallet, assertNotLiveSpot, assertSideAllowedOnMarket } from '../../utils/trading-validation';
 import { generateEntityId } from '../../utils/id';
 
 export const positionsRouter = router({
@@ -65,24 +66,15 @@ export const positionsRouter = router({
         const stopLoss = parseFloat(input.stopLoss);
         const takeProfit = parseFloat(input.takeProfit);
 
-        let risk: number;
-        let reward: number;
+        const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({
+          side: input.side, entryPrice, stopLoss, takeProfit, minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
+        });
 
-        if (input.side === 'LONG') {
-          risk = entryPrice - stopLoss;
-          reward = takeProfit - entryPrice;
-        } else {
-          risk = stopLoss - entryPrice;
-          reward = entryPrice - takeProfit;
-        }
-
-        if (risk <= 0) {
+        if (riskRewardRatio === null) {
           throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
         }
 
-        const riskRewardRatio = reward / risk;
-
-        if (riskRewardRatio < TRADING_CONFIG.MIN_RISK_REWARD_RATIO) {
+        if (refusal) {
           throw badRequest(
             `Risk/reward ratio (${riskRewardRatio.toFixed(2)}:1) is below minimum required (${TRADING_CONFIG.MIN_RISK_REWARD_RATIO}:1)`,
           );
@@ -109,6 +101,7 @@ export const positionsRouter = router({
         stopLoss: input.stopLoss,
         takeProfit: input.takeProfit,
         setupId: input.setupId,
+        marketType: wallet.marketType ?? 'FUTURES',
         status: 'open',
       });
 
@@ -119,6 +112,7 @@ export const positionsRouter = router({
     .input(
       z.object({
         id: z.string(),
+        walletId: z.string().optional(),
         exitPrice: z.string().optional(),
       })
     )
@@ -126,7 +120,11 @@ export const positionsRouter = router({
       const [position] = await ctx.db
         .select()
         .from(positions)
-        .where(and(eq(positions.id, input.id), eq(positions.userId, ctx.user.id)))
+        .where(and(
+          eq(positions.id, input.id),
+          eq(positions.userId, ctx.user.id),
+          input.walletId === undefined ? undefined : eq(positions.walletId, input.walletId),
+        ))
         .limit(1);
 
       if (!position) throw notFound('Position');
@@ -134,14 +132,15 @@ export const positionsRouter = router({
       if (position.status !== 'open') throw badRequest('Position is not open');
 
       const wallet = await walletQueries.getById(position.walletId);
+      assertNotLiveSpot(wallet, wallet.marketType);
+      if (!isPaperWallet(wallet) && position.marketType === 'FUTURES') assertFuturesWallet(wallet);
 
       const entryPrice = parseFloat(position.entryPrice);
       const qty = parseFloat(position.entryQty);
       let exitPrice = input.exitPrice ? parseFloat(input.exitPrice) : 0;
       let exitOrderId: string | null = null;
 
-      const walletSupportsLive = !isPaperWallet(wallet);
-      const shouldExecuteReal = walletSupportsLive && env.ENABLE_LIVE_TRADING;
+      const shouldExecuteReal = !isPaperWallet(wallet);
 
       const isFutures = position.marketType === 'FUTURES';
       const leverage = position.leverage ?? 1;
@@ -206,12 +205,11 @@ export const positionsRouter = router({
         logger.info({
           positionId: position.id,
           walletType: wallet.walletType,
-          liveEnabled: env.ENABLE_LIVE_TRADING,
           exitSource: 'MANUAL',
           marketType: position.marketType,
           leverage,
           message: 'Position closed manually by user (paper trading)',
-        }, '> [MANUAL] Manual close position: Paper/disabled mode - simulating exit');
+        }, '> [MANUAL] Manual close position: Paper mode - simulating exit');
       }
 
       const marketType = isFutures ? 'FUTURES' : 'SPOT';
@@ -226,6 +224,7 @@ export const positionsRouter = router({
 
       const currentBalance = parseFloat(wallet.currentBalance ?? '0');
       const newBalance = currentBalance + netPnl;
+      const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
 
       await ctx.db.transaction(async (tx) => {
         await tx
@@ -240,6 +239,8 @@ export const positionsRouter = router({
           })
           .where(eq(positions.id, input.id));
 
+        if (exchangeReportsBalance) return;
+
         await tx
           .update(wallets)
           .set({
@@ -248,6 +249,8 @@ export const positionsRouter = router({
           })
           .where(eq(wallets.id, wallet.id));
       });
+
+      if (exchangeReportsBalance) await refreshLiveBinanceFuturesWalletBalance({ db: ctx.db }, wallet);
 
       return {
         pnl: netPnl.toString(),

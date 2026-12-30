@@ -32,7 +32,7 @@ vi.mock('../../db', () => ({
           };
         }
         return {
-          where: () => Promise.resolve(mockExecutionsData),
+          where: () => Object.assign(Promise.resolve(mockExecutionsData), { limit: () => Promise.resolve(mockExecutionsData) }),
         };
       },
     }),
@@ -118,8 +118,20 @@ vi.mock('../../services/protection-orders', () => ({
   cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
 }));
 
+const mockGetSymbolFilters = vi.fn();
+
+vi.mock('../../services/min-notional-filter', () => ({
+  getMinNotionalFilterService: () => ({
+    getSymbolFilters: (...args: unknown[]) => mockGetSymbolFilters(...args),
+  }),
+}));
+
 const mockEmitRiskAlert = vi.fn();
 const mockGetWebSocketService = vi.fn();
+
+vi.mock('../../services/binance-price-stream', () => ({
+  binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
+}));
 
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: (...args: unknown[]) => mockGetWebSocketService(...args),
@@ -136,6 +148,7 @@ vi.mock('../../services/logger', () => ({
 }));
 
 import { OrderSyncService } from '../../services/order-sync';
+import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
 import type { FuturesAlgoOrder } from '../../exchange/futures-client';
 
 interface TestWallet {
@@ -210,9 +223,13 @@ const createTestExecution = (overrides: Partial<TestExecution> = {}): TestExecut
   ...overrides,
 });
 
+const clientThatReportsCancelledAlgoOrders = {
+  getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
+};
+
 const createAlgoOrder = (overrides: Partial<FuturesAlgoOrder> = {}): FuturesAlgoOrder => ({
   algoId: '100',
-  clientAlgoId: 'client-100',
+  clientAlgoId: generateFuturesClientOrderId(),
   symbol: 'BTCUSDT',
   side: 'SELL',
   positionSide: 'BOTH',
@@ -240,7 +257,7 @@ describe('OrderSyncService', () => {
     mockAutoTradingConfigData = [];
     mockOrdersData = [];
 
-    mockCreateBinanceFuturesClient.mockReturnValue({});
+    mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
     mockGetOpenAlgoOrders.mockResolvedValue([]);
     mockGetPositions.mockResolvedValue([]);
     mockGetBinanceOpenOrders.mockResolvedValue([]);
@@ -249,8 +266,9 @@ describe('OrderSyncService', () => {
       emitRiskAlert: mockEmitRiskAlert,
     });
     mockCancelProtectionOrder.mockResolvedValue(true);
-    mockSyncProtectionOrderIdFromExchange.mockResolvedValue(undefined);
-    mockClearProtectionOrderIds.mockResolvedValue(undefined);
+    mockGetSymbolFilters.mockResolvedValue(new Map());
+    mockSyncProtectionOrderIdFromExchange.mockResolvedValue(true);
+    mockClearProtectionOrderIds.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -740,7 +758,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'stopLoss',
         '150',
-        44500
+        44500,
+        { stopLoss: '100' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.field).toBe('stopLoss');
@@ -770,7 +789,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'takeProfit',
         '250',
-        56000
+        56000,
+        { takeProfit: '200' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.field).toBe('takeProfit');
@@ -789,7 +809,7 @@ describe('OrderSyncService', () => {
       await service.start({ autoFixMismatches: true });
       const results = await service.syncAllWallets();
 
-      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'stopLoss');
+      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'stopLoss', { stopLoss: '100' });
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.newAlgoId).toBe('');
     });
@@ -807,7 +827,7 @@ describe('OrderSyncService', () => {
       await service.start({ autoFixMismatches: true });
       const results = await service.syncAllWallets();
 
-      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'takeProfit');
+      expect(mockClearProtectionOrderIds).toHaveBeenCalledWith('exec-1', 'takeProfit', { takeProfit: '200' });
       expect(results[0]?.fixedOrders).toHaveLength(1);
       expect(results[0]?.fixedOrders[0]?.newAlgoId).toBe('');
     });
@@ -832,7 +852,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'stopLoss',
         '100',
-        44000
+        44000,
+        { stopLoss: '100' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
     });
@@ -861,7 +882,8 @@ describe('OrderSyncService', () => {
         'exec-1',
         'takeProfit',
         '200',
-        56000
+        56000,
+        { takeProfit: '200' }
       );
       expect(results[0]?.fixedOrders).toHaveLength(1);
     });
@@ -1024,7 +1046,7 @@ describe('OrderSyncService', () => {
       vi.clearAllMocks();
       mockGetOpenAlgoOrders.mockResolvedValue([orphanOrder]);
       mockGetPositions.mockResolvedValue([]);
-      mockCreateBinanceFuturesClient.mockReturnValue({});
+      mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
 
@@ -1050,10 +1072,10 @@ describe('OrderSyncService', () => {
       vi.clearAllMocks();
       mockGetOpenAlgoOrders.mockResolvedValue([]);
       mockGetPositions.mockResolvedValue([]);
-      mockCreateBinanceFuturesClient.mockReturnValue({});
+      mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
-      mockClearProtectionOrderIds.mockResolvedValue(undefined);
+      mockClearProtectionOrderIds.mockResolvedValue(true);
 
       await service.syncAllWallets();
 
@@ -1083,11 +1105,11 @@ describe('OrderSyncService', () => {
       vi.clearAllMocks();
       mockGetOpenAlgoOrders.mockResolvedValue([orphanOrder]);
       mockGetPositions.mockResolvedValue([]);
-      mockCreateBinanceFuturesClient.mockReturnValue({});
+      mockCreateBinanceFuturesClient.mockReturnValue(clientThatReportsCancelledAlgoOrders);
       mockIsPaperWallet.mockReturnValue(false);
       mockGetWebSocketService.mockReturnValue({ emitRiskAlert: mockEmitRiskAlert });
       mockCancelProtectionOrder.mockResolvedValue(true);
-      mockClearProtectionOrderIds.mockResolvedValue(undefined);
+      mockClearProtectionOrderIds.mockResolvedValue(true);
 
       await service.syncAllWallets();
 

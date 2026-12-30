@@ -1,4 +1,5 @@
 import type { EntryOrderType, MarketType, PositionSide } from '@marketmind/types';
+import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -42,8 +43,8 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   useStochasticHtfFilter: boolean('use_stochastic_htf_filter').default(false).notNull(),
   useStochasticRecoveryHtfFilter: boolean('use_stochastic_recovery_htf_filter').default(false).notNull(),
   useMomentumTimingFilter: boolean('use_momentum_timing_filter').default(false).notNull(),
-  useAdxFilter: boolean('use_adx_filter').default(true).notNull(),
-  useTrendFilter: boolean('use_trend_filter').default(true).notNull(),
+  useAdxFilter: boolean('use_adx_filter').default(false).notNull(),
+  useTrendFilter: boolean('use_trend_filter').default(false).notNull(),
   useMtfFilter: boolean('use_mtf_filter').default(false).notNull(),
   useBtcCorrelationFilter: boolean('use_btc_correlation_filter').default(false).notNull(),
   useMarketRegimeFilter: boolean('use_market_regime_filter').default(false).notNull(),
@@ -59,7 +60,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   useFundingFilter: boolean('use_funding_filter').default(false).notNull(),
   useConfluenceScoring: boolean('use_confluence_scoring').default(false).notNull(),
   confluenceMinScore: integer('confluence_min_score').default(60).notNull(),
-  useChoppinessFilter: boolean('use_choppiness_filter').default(true).notNull(),
+  useChoppinessFilter: boolean('use_choppiness_filter').default(false).notNull(),
   choppinessThresholdHigh: numeric('choppiness_threshold_high', { precision: 5, scale: 2 }).default('61.80'),
   choppinessThresholdLow: numeric('choppiness_threshold_low', { precision: 5, scale: 2 }).default('38.20'),
   choppinessPeriod: integer('choppiness_period').default(14),
@@ -70,7 +71,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   bollingerSqueezeThreshold: numeric('bollinger_squeeze_threshold', { precision: 5, scale: 3 }).default('0.100'),
   bollingerSqueezePeriod: integer('bollinger_squeeze_period').default(20),
   bollingerSqueezeStdDev: numeric('bollinger_squeeze_std_dev', { precision: 4, scale: 2 }).default('2.00'),
-  useVwapFilter: boolean('use_vwap_filter').default(true).notNull(),
+  useVwapFilter: boolean('use_vwap_filter').default(false).notNull(),
   useSuperTrendFilter: boolean('use_super_trend_filter').default(false).notNull(),
   superTrendPeriod: integer('super_trend_period').default(10),
   superTrendMultiplier: numeric('super_trend_multiplier', { precision: 4, scale: 2 }).default('3.00'),
@@ -89,7 +90,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   minRiskRewardRatioShort: numeric('min_risk_reward_ratio_short', { precision: 4, scale: 2 }).default('1.00'),
   maxFibonacciEntryProgressPercentLong: numeric('max_fibonacci_entry_progress_percent_long', { precision: 5, scale: 1 }).default('127.2').notNull(),
   maxFibonacciEntryProgressPercentShort: numeric('max_fibonacci_entry_progress_percent_short', { precision: 5, scale: 1 }).default('127.2').notNull(),
-  tpCalculationMode: varchar('tp_calculation_mode', { length: 20 }).$type<'default' | 'fibonacci'>().default('fibonacci').notNull(),
+  tpCalculationMode: varchar('tp_calculation_mode', { length: 20 }).$type<'default' | 'fibonacci'>().default('default').notNull(),
   fibonacciTargetLevel: varchar('fibonacci_target_level', { length: 10 }).$type<'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236'>().default('1.272').notNull(),
   fibonacciTargetLevelLong: varchar('fibonacci_target_level_long', { length: 10 }).$type<'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236'>().default('1.272').notNull(),
   fibonacciTargetLevelShort: varchar('fibonacci_target_level_short', { length: 10 }).$type<'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236'>().default('1.272').notNull(),
@@ -102,7 +103,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   trailingStopMode: varchar('trailing_stop_mode', { length: 10 }).$type<'local' | 'binance'>().default('local'),
   trailingStopEnabled: boolean('trailing_stop_enabled').default(true).notNull(),
   trailingActivationPercentLong: numeric('trailing_activation_percent_long', { precision: 5, scale: 4 }).default('0.9').notNull(),
-  trailingActivationPercentShort: numeric('trailing_activation_percent_short', { precision: 5, scale: 4 }).default('1.272').notNull(),
+  trailingActivationPercentShort: numeric('trailing_activation_percent_short', { precision: 5, scale: 4 }).default(String(TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort)).notNull(),
   trailingDistancePercentLong: numeric('trailing_distance_percent_long', { precision: 5, scale: 4 }).default('0.6').notNull(),
   trailingDistancePercentShort: numeric('trailing_distance_percent_short', { precision: 5, scale: 4 }).default('0.15').notNull(),
   useAdaptiveTrailing: boolean('use_adaptive_trailing').default(true).notNull(),
@@ -139,7 +140,7 @@ export const autoTradingConfig = pgTable('auto_trading_config', {
   sessionScanEnabled: boolean('session_scan_enabled').default(false).notNull(),
   sessionScanMarkets: text('session_scan_markets').default('[]').notNull(),
   autoCancelOrphans: boolean('auto_cancel_orphans').default(false).notNull(),
-  trailingStopIndicatorInterval: varchar('trailing_stop_indicator_interval', { length: 10 }).default('30m').notNull(),
+  trailingStopIndicatorInterval: varchar('trailing_stop_indicator_interval', { length: 10 }),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({
@@ -231,6 +232,7 @@ export const tradeExecutions = pgTable('trade_executions', {
     .references(() => wallets.id, { onDelete: 'cascade' }),
   setupId: varchar('setup_id', { length: 255 }),
   setupType: varchar('setup_type', { length: 100 }),
+  profileId: varchar('profile_id', { length: 255 }).references(() => tradingProfiles.id, { onDelete: 'set null' }),
   symbol: varchar({ length: 20 }).notNull(),
   side: varchar({ length: 10 }).$type<PositionSide>().notNull(),
   entryOrderId: varchar('entry_order_id', { length: 40 }).references(() => orders.orderId),
@@ -289,6 +291,10 @@ export const tradeExecutions = pgTable('trade_executions', {
   opportunityCostAlertSentAt: timestamp('opportunity_cost_alert_sent_at', { mode: 'date' }),
   originalStopLoss: numeric('original_stop_loss', { precision: 20, scale: 8 }),
   partialClosePnl: numeric('partial_close_pnl', { precision: 20, scale: 8 }).default('0'),
+  entryCount: integer('entry_count'),
+  firstEntryQuantity: numeric('first_entry_quantity', { precision: 20, scale: 8 }),
+  lastEntryPrice: numeric('last_entry_price', { precision: 20, scale: 8 }),
+  usedFibonacciLevels: text('used_fibonacci_levels'),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({
@@ -393,48 +399,6 @@ export const strategyPerformance = pgTable('strategy_performance', {
   winRateIdx: index('strategy_performance_win_rate_idx').on(table.winRate.desc()),
 }));
 
-export const scalpingConfig = pgTable('scalping_config', {
-  id: varchar({ length: 255 }).primaryKey(),
-  userId: varchar('user_id', { length: 255 })
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  walletId: varchar('wallet_id', { length: 255 })
-    .notNull()
-    .references(() => wallets.id, { onDelete: 'cascade' }),
-  isEnabled: boolean('is_enabled').default(false).notNull(),
-  symbols: text().default('[]').notNull(),
-  enabledStrategies: text('enabled_strategies').default('["imbalance"]').notNull(),
-  executionMode: varchar('execution_mode', { length: 20 })
-    .default('MARKET')
-    .$type<'POST_ONLY' | 'IOC' | 'MARKET'>(),
-  positionSizePercent: numeric('position_size_percent', { precision: 5, scale: 2 }).default('2.00'),
-  maxConcurrentPositions: integer('max_concurrent_positions').default(2),
-  maxDailyTrades: integer('max_daily_trades').default(50),
-  maxDailyLossPercent: numeric('max_daily_loss_percent', { precision: 5, scale: 2 }).default('2.00'),
-  leverage: integer().default(3),
-  marginType: varchar('margin_type', { length: 10 }).default('CROSSED').$type<'CROSSED' | 'ISOLATED'>(),
-  imbalanceThreshold: numeric('imbalance_threshold', { precision: 5, scale: 3 }).default('0.150'),
-  cvdDivergenceBars: integer('cvd_divergence_bars').default(5),
-  vwapDeviationSigma: numeric('vwap_deviation_sigma', { precision: 4, scale: 2 }).default('0.50'),
-  largeTradeMult: numeric('large_trade_mult', { precision: 4, scale: 1 }).default('2.0'),
-  absorptionThreshold: numeric('absorption_threshold', { precision: 4, scale: 1 }).default('1.5'),
-  maxSpreadPercent: numeric('max_spread_percent', { precision: 5, scale: 4 }).default('0.1500'),
-  microTrailingTicks: integer('micro_trailing_ticks').default(8),
-  ticksPerBar: integer('ticks_per_bar').default(233),
-  volumePerBar: numeric('volume_per_bar', { precision: 20, scale: 8 }).default('1000'),
-  depthLevels: integer('depth_levels').default(20),
-  circuitBreakerEnabled: boolean('circuit_breaker_enabled').default(true).notNull(),
-  circuitBreakerLossPercent: numeric('circuit_breaker_loss_percent', { precision: 5, scale: 2 }).default('2.00'),
-  circuitBreakerMaxTrades: integer('circuit_breaker_max_trades').default(50),
-  signalInterval: varchar('signal_interval', { length: 5 }).default('3m'),
-  directionMode: varchar('direction_mode', { length: 15 }).$type<'auto' | 'long_only' | 'short_only'>().default('auto').notNull(),
-  createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
-  updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
-}, (table) => ({
-  userIdx: index('scalping_config_user_idx').on(table.userId),
-  walletIdx: uniqueIndex('scalping_config_wallet_idx').on(table.walletId),
-}));
-
 export const symbolTrailingStopOverrides = pgTable('symbol_trailing_stop_overrides', {
   id: serial('id').primaryKey(),
   walletId: varchar('wallet_id', { length: 255 })
@@ -456,6 +420,10 @@ export const symbolTrailingStopOverrides = pgTable('symbol_trailing_stop_overrid
     .$type<'auto' | 'manual'>(),
   trailingActivationModeShort: varchar('trailing_activation_mode_short', { length: 10 })
     .$type<'auto' | 'manual'>(),
+  trailingActivationPriceLong: numeric('trailing_activation_price_long', { precision: 20, scale: 8 }),
+  trailingActivationPriceShort: numeric('trailing_activation_price_short', { precision: 20, scale: 8 }),
+  trailingActivationSetAtLong: timestamp('trailing_activation_set_at_long', { mode: 'date' }),
+  trailingActivationSetAtShort: timestamp('trailing_activation_set_at_short', { mode: 'date' }),
   manualTrailingActivatedLong: boolean('manual_trailing_activated_long').default(false),
   manualTrailingActivatedShort: boolean('manual_trailing_activated_short').default(false),
   indicatorInterval: varchar('indicator_interval', { length: 10 }),
@@ -483,8 +451,6 @@ export type NewTradeCooldown = typeof tradeCooldowns.$inferInsert;
 export type StrategyPerformance = typeof strategyPerformance.$inferSelect;
 export type NewStrategyPerformance = typeof strategyPerformance.$inferInsert;
 
-export type ScalpingConfig = typeof scalpingConfig.$inferSelect;
-export type NewScalpingConfig = typeof scalpingConfig.$inferInsert;
 
 export type SymbolTrailingStopOverride = typeof symbolTrailingStopOverrides.$inferSelect;
 export type NewSymbolTrailingStopOverride = typeof symbolTrailingStopOverrides.$inferInsert;

@@ -1,10 +1,19 @@
 import { calculateSwingPoints } from '../lib/indicators';
-import type { FibonacciProjectionData, Interval, Kline as KlineType, TrailingStopOptimizationConfig } from '@marketmind/types';
+import type { FibonacciProjectionData, Interval, Kline as KlineType, MarketType, TrailingStopOptimizationConfig } from '@marketmind/types';
+import { resolveTrailingDistances } from '@marketmind/trading-core';
+import {
+    executionTrails,
+    isOpenedByHand,
+    placeTrailingStop,
+    resolveManualTrailingActivation,
+    resolveTrailingActivationMode,
+    resolveTrailingOffset,
+} from '@marketmind/utils';
 import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
-import type { SymbolTrailingStopOverride, TradeExecution } from '../db/schema';
-import { autoTradingConfig, klines, setupDetections, symbolTrailingStopOverrides, tradeExecutions } from '../db/schema';
+import type { TradeExecution } from '../db/schema';
+import { klines, symbolTrailingStopOverrides, tradeExecutions, wallets } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
 import { logger } from './logger';
@@ -21,12 +30,27 @@ import {
     type TrailingStopInput,
     type TrailingStopUpdate,
 } from './trailing-stop-config';
+import { forgetMissingStopsNowInPlace } from './trailing-stop-missing-order';
+import { withPlacementsInForce } from './trailing-stop-placement';
+import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { getCurrentPrice } from './trailing-stop-price';
-import { calculateATRPercent, getVolatilityProfile } from './volatility-profile';
+import { loadTrailingSettings, type TrailingSettings } from './trailing-stop-settings';
 import { getWebSocketService } from './websocket';
+
+const MIN_KLINES_TO_TRAIL = 20;
+const INTERVAL_OF_TRADES_OPENED_BY_HAND = '30m';
+
+interface ComputedMove {
+  update: TrailingStopUpdate;
+  resolved: TrailingStopOptimizationConfig;
+  currentStopLoss: number | null;
+  currentPrice: number;
+  atr: number | undefined;
+}
 
 export class TrailingStopService {
   private config: TrailingStopOptimizationConfig;
+  private executionsWarnedAboutMissingKlines = new Set<string>();
 
   constructor(config?: Partial<TrailingStopOptimizationConfig>) {
     this.config = { ...DEFAULT_TRAILING_STOP_CONFIG, ...config };
@@ -43,25 +67,52 @@ export class TrailingStopService {
   private getCurrentPrice = getCurrentPrice;
   private applyStopLossUpdate = applyStopLossUpdate;
 
-  async updateTrailingStops(): Promise<TrailingStopUpdate[]> {
-    const updates: TrailingStopUpdate[] = [];
-
+  private async openTrailingExecutions(): Promise<{ executions: TradeExecution[]; settings: TrailingSettings }> {
     const openExecutions = await db
       .select()
       .from(tradeExecutions)
       .where(eq(tradeExecutions.status, 'open'));
+    const settings = await loadTrailingSettings(openExecutions);
 
-    if (openExecutions.length === 0) return updates;
+    return { executions: this.executionsThatTrail(openExecutions, settings), settings };
+  }
 
-    const enabledExecutions = await this.filterByTrailingStopEnabled(openExecutions);
+  async klineStreamsRead(): Promise<TrailingKlineStream[]> {
+    const { executions, settings } = await this.openTrailingExecutions();
+    if (executions.length === 0) return [];
+
+    const walletRows = await db
+      .select({ id: wallets.id, exchange: wallets.exchange })
+      .from(wallets)
+      .where(inArray(wallets.id, [...new Set(executions.map(e => e.walletId))]));
+    const interactiveBrokersWallets = new Set(walletRows.filter(w => w.exchange === 'INTERACTIVE_BROKERS').map(w => w.id));
+
+    const streams: TrailingKlineStream[] = [];
+    for (const execution of executions) {
+      const interval = this.resolveIndicatorInterval(execution, settings);
+      streams.push({
+        exchange: interactiveBrokersWallets.has(execution.walletId) ? 'INTERACTIVE_BROKERS' : 'BINANCE',
+        marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
+        symbol: execution.symbol,
+        interval,
+      });
+    }
+    return streams;
+  }
+
+  async updateTrailingStops(): Promise<TrailingStopUpdate[]> {
+    const updates: TrailingStopUpdate[] = [];
+
+    const { executions: enabledExecutions, settings } = await this.openTrailingExecutions();
 
     if (enabledExecutions.length === 0) return updates;
+    forgetMissingStopsNowInPlace(enabledExecutions);
 
     const executionGroups = this.groupExecutionsBySymbol(enabledExecutions);
 
     for (const [symbol, executions] of executionGroups) {
       try {
-        const groupUpdates = await this.processSymbolGroup(symbol, executions);
+        const groupUpdates = await this.processSymbolGroup(symbol, executions, settings);
         updates.push(...groupUpdates);
       } catch (error) {
         logger.error({
@@ -74,48 +125,12 @@ export class TrailingStopService {
     return updates;
   }
 
-  private async filterByTrailingStopEnabled(executions: TradeExecution[]): Promise<TradeExecution[]> {
-    const walletIds = [...new Set(executions.map(e => e.walletId))];
-
-    if (walletIds.length === 0) return executions;
-
-    const configs = await db
-      .select({ walletId: autoTradingConfig.walletId, trailingStopEnabled: autoTradingConfig.trailingStopEnabled })
-      .from(autoTradingConfig)
-      .where(inArray(autoTradingConfig.walletId, walletIds));
-
-    const overrides = await db
-      .select()
-      .from(symbolTrailingStopOverrides)
-      .where(inArray(symbolTrailingStopOverrides.walletId, walletIds));
-
-    const overrideMap = new Map<string, SymbolTrailingStopOverride>();
-    for (const override of overrides) {
-      overrideMap.set(`${override.walletId}:${override.symbol}`, override);
-    }
-
-    const enabledWallets = new Set<string>();
-    for (const config of configs) {
-      if (config.trailingStopEnabled !== false) {
-        enabledWallets.add(config.walletId);
-      }
-    }
-
-    for (const walletId of walletIds) {
-      if (!configs.some(c => c.walletId === walletId)) {
-        enabledWallets.add(walletId);
-      }
-    }
-
-    const filtered = executions.filter(e => {
-      const override = overrideMap.get(`${e.walletId}:${e.symbol}`);
-      if (override?.useIndividualConfig && override.trailingStopEnabled !== null) {
-        return override.trailingStopEnabled;
-      }
-      return enabledWallets.has(e.walletId);
-    });
-
-    return filtered;
+  private executionsThatTrail(executions: TradeExecution[], settings: TrailingSettings): TradeExecution[] {
+    return executions.filter(execution => executionTrails({
+      execution,
+      symbolConfig: settings.symbolOverrideOf(execution),
+      walletConfig: settings.configOf(execution),
+    }));
   }
 
   private groupExecutionsBySymbol(executions: TradeExecution[]): Map<string, TradeExecution[]> {
@@ -130,56 +145,43 @@ export class TrailingStopService {
     return groups;
   }
 
+  private resolveIndicatorInterval(execution: TradeExecution, settings: TrailingSettings): string {
+    const override = settings.symbolOverrideOf(execution);
+    const symbolInterval = override?.useIndividualConfig ? override.indicatorInterval : null;
+    return symbolInterval
+      ?? settings.configOf(execution)?.trailingStopIndicatorInterval
+      ?? execution.entryInterval
+      ?? INTERVAL_OF_TRADES_OPENED_BY_HAND;
+  }
+
+  private warnOnceAboutMissingKlines(executions: TradeExecution[], stored: { symbol: string; interval: string; marketType: string; storedKlines: number }): void {
+    for (const execution of executions) {
+      if (this.executionsWarnedAboutMissingKlines.has(execution.id)) continue;
+      this.executionsWarnedAboutMissingKlines.add(execution.id);
+      logger.warn({ executionId: execution.id, ...stored, neededKlines: MIN_KLINES_TO_TRAIL }, 'Trailing stop skipped: too few stored candles on its interval');
+    }
+  }
+
   private async processSymbolGroup(
     symbol: string,
-    executions: TradeExecution[]
+    executions: TradeExecution[],
+    settings: TrailingSettings
   ): Promise<TrailingStopUpdate[]> {
     const updates: TrailingStopUpdate[] = [];
 
-    const executionsByInterval = new Map<string, TradeExecution[]>();
+    const executionsByCandles = new Map<string, { interval: string; marketType: MarketType; executions: TradeExecution[] }>();
 
     for (const execution of executions) {
-      const walletId = execution.walletId;
-      const override = await db.query.symbolTrailingStopOverrides.findFirst({
-        where: and(
-          eq(symbolTrailingStopOverrides.walletId, walletId),
-          eq(symbolTrailingStopOverrides.symbol, symbol)
-        ),
-      });
-      const walletCfg = await db.query.autoTradingConfig.findFirst({
-        where: eq(autoTradingConfig.walletId, walletId),
-      });
+      const interval = this.resolveIndicatorInterval(execution, settings);
 
-      const configuredInterval = override?.useIndividualConfig && override.indicatorInterval
-        ? override.indicatorInterval
-        : walletCfg?.trailingStopIndicatorInterval ?? null;
-
-      let interval: string;
-
-      if (configuredInterval) {
-        interval = configuredInterval;
-      } else if (!execution.setupId) {
-        interval = '30m';
-      } else {
-        const setup = await db.query.setupDetections.findFirst({
-          where: eq(setupDetections.id, execution.setupId),
-        });
-
-        if (!setup) {
-          logger.warn({ executionId: execution.id, setupId: execution.setupId }, 'Setup not found for execution');
-          continue;
-        }
-
-        interval = setup.interval;
-      }
-
-      const existing = executionsByInterval.get(interval) ?? [];
-      existing.push(execution);
-      executionsByInterval.set(interval, existing);
+      const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+      const candlesKey = `${marketType}:${interval}`;
+      const group = executionsByCandles.get(candlesKey) ?? { interval, marketType, executions: [] };
+      group.executions.push(execution);
+      executionsByCandles.set(candlesKey, group);
     }
 
-    for (const [interval, groupExecutions] of executionsByInterval) {
-      const execMarketType = groupExecutions[0]?.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
+    for (const { interval, marketType: execMarketType, executions: groupExecutions } of executionsByCandles.values()) {
       const klinesData = await db.query.klines.findMany({
         where: and(
           eq(klines.symbol, symbol),
@@ -187,10 +189,13 @@ export class TrailingStopService {
           eq(klines.marketType, execMarketType)
         ),
         orderBy: [desc(klines.openTime)],
-        limit: 100,
+        limit: TRAILING_STOP_KLINES_READ,
       });
 
-      if (klinesData.length < 20) continue;
+      if (klinesData.length < MIN_KLINES_TO_TRAIL) {
+        this.warnOnceAboutMissingKlines(groupExecutions, { symbol, interval, marketType: execMarketType, storedKlines: klinesData.length });
+        continue;
+      }
 
       klinesData.reverse();
 
@@ -221,91 +226,54 @@ export class TrailingStopService {
         currentATR = lastAtr !== null ? lastAtr : undefined;
       }
 
-      let effectiveConfig = this.config;
-      if (this.config.useVolatilityBasedThresholds && currentATR && currentATR > 0 && currentPrice > 0) {
-        const atrPercent = calculateATRPercent(currentATR, currentPrice);
-        const marketType = this.config.marketType ?? 'FUTURES';
-        const useBnbDiscount = this.config.useBnbDiscount ?? false;
-        const profile = getVolatilityProfile(atrPercent, { marketType, useBnbDiscount });
-
-        effectiveConfig = {
-          ...this.config,
-          atrMultiplier: profile.atrMultiplier,
-          minTrailingDistancePercent: profile.minTrailingDistance,
-          marketType,
-          useBnbDiscount,
-        };
-      }
-
-      const groupWalletId = groupExecutions[0]?.walletId;
-      const symbolOverride = groupWalletId
-        ? await db.query.symbolTrailingStopOverrides.findFirst({
-            where: and(
-              eq(symbolTrailingStopOverrides.walletId, groupWalletId),
-              eq(symbolTrailingStopOverrides.symbol, symbol)
-            ),
-          })
-        : null;
+      const symbolOverrides = [...new Set(groupExecutions.map(e => e.walletId))]
+        .map(walletId => settings.symbolOverrideOf({ walletId, symbol }))
+        .filter(override => override !== undefined);
+      const overridesInForce = await Promise.all(symbolOverrides.map(withPlacementsInForce));
+      const symbolOverrideByWallet = new Map(overridesInForce.map(override => [override.walletId, override]));
 
       for (const execution of groupExecutions) {
-        const walletConfig = await db.query.autoTradingConfig.findFirst({
-          where: eq(autoTradingConfig.walletId, execution.walletId),
-        });
+        const symbolOverride = symbolOverrideByWallet.get(execution.walletId);
+        const walletConfig = settings.configOf(execution);
 
-        const useOverride = symbolOverride?.useIndividualConfig === true;
-        const activationMode = execution.side === 'LONG'
-          ? (useOverride && symbolOverride?.trailingActivationModeLong !== null
-              ? symbolOverride.trailingActivationModeLong
-              : walletConfig?.trailingActivationModeLong ?? 'auto')
-          : (useOverride && symbolOverride?.trailingActivationModeShort !== null
-              ? symbolOverride.trailingActivationModeShort
-              : walletConfig?.trailingActivationModeShort ?? 'auto');
+        const activationMode = resolveTrailingActivationMode({ side: execution.side, symbolConfig: symbolOverride, walletConfig });
 
         if (activationMode === 'manual') {
           const isLong = execution.side === 'LONG';
-          const manualFlag = isLong
-            ? (symbolOverride?.manualTrailingActivatedLong ?? false)
-            : (symbolOverride?.manualTrailingActivatedShort ?? false);
+          const entryPrice = parseFloat(execution.entryPrice);
+          const manualActivation = resolveManualTrailingActivation({ side: execution.side, entryPrice, symbolConfig: symbolOverride });
 
-          if (!manualFlag) {
-            const activationPercent = isLong
-              ? (symbolOverride?.trailingActivationPercentLong ? parseFloat(symbolOverride.trailingActivationPercentLong) : null)
-              : (symbolOverride?.trailingActivationPercentShort ? parseFloat(symbolOverride.trailingActivationPercentShort) : null);
+          if (manualActivation.kind === 'never' || !symbolOverride) continue;
 
-            if (activationPercent && activationPercent > 0 && symbolOverride) {
-              const entryPrice = parseFloat(execution.entryPrice);
-              const activationPrice = entryPrice * activationPercent;
-              const crossed = isLong ? currentPrice >= activationPrice : currentPrice <= activationPrice;
+          if (manualActivation.kind === 'atPrice') {
+            const activationPrice = manualActivation.price;
+            const crossed = isLong ? currentPrice >= activationPrice : currentPrice <= activationPrice;
+            if (!crossed) continue;
 
-              if (crossed) {
-                const flagField = isLong ? 'manualTrailingActivatedLong' : 'manualTrailingActivatedShort';
-                await db.update(symbolTrailingStopOverrides)
-                  .set({ [flagField]: true, updatedAt: new Date() })
-                  .where(eq(symbolTrailingStopOverrides.id, symbolOverride.id));
+            const startedNow = isLong
+              ? { manualTrailingActivatedLong: true, trailingActivationSetAtLong: symbolOverride.trailingActivationSetAtLong ?? new Date() }
+              : { manualTrailingActivatedShort: true, trailingActivationSetAtShort: symbolOverride.trailingActivationSetAtShort ?? new Date() };
+            await db.update(symbolTrailingStopOverrides)
+              .set({ ...startedNow, updatedAt: new Date() })
+              .where(eq(symbolTrailingStopOverrides.id, symbolOverride.id));
 
-                logger.info({
-                  symbol,
-                  side: execution.side,
-                  activationPrice,
-                  currentPrice,
-                  activationPercent,
-                }, 'Trailing stop auto-activated: price crossed activation line');
+            logger.info({
+              symbol,
+              side: execution.side,
+              activationPrice,
+              currentPrice,
+              activationPercent: activationPrice / entryPrice,
+            }, 'Trailing stop auto-activated: price crossed activation line');
 
-                const wsService = getWebSocketService();
-                wsService?.emitRiskAlert(execution.walletId, {
-                  type: 'TRAILING_ACTIVATED',
-                  level: 'info',
-                  symbol,
-                  message: `Trailing stop ${execution.side} activated for ${symbol} — price crossed ${formatPrice(activationPrice)}`,
-                  data: { side: execution.side, activationPrice, currentPrice },
-                  timestamp: Date.now(),
-                });
-              } else {
-                continue;
-              }
-            } else {
-              continue;
-            }
+            const wsService = getWebSocketService();
+            wsService?.emitRiskAlert(execution.walletId, {
+              type: 'TRAILING_ACTIVATED',
+              level: 'info',
+              symbol,
+              message: `Trailing stop ${execution.side} activated for ${symbol} — price crossed ${formatPrice(activationPrice)}`,
+              data: { side: execution.side, activationPrice, currentPrice },
+              timestamp: Date.now(),
+            });
           }
         }
 
@@ -324,11 +292,18 @@ export class TrailingStopService {
           execution.side,
           symbolOverride ?? null,
           walletConfig ?? null,
-          effectiveConfig
+          this.config
         );
+        const adaptiveSource = isOpenedByHand(execution) ? this.config : resolved;
 
         const executionConfig: TrailingStopOptimizationConfig = {
           ...resolved,
+          ...resolveTrailingDistances({
+            isAdaptive: adaptiveSource.useVolatilityBasedThresholds === true,
+            atr: currentATR,
+            price: currentPrice,
+            fixed: this.config,
+          }),
           useFibonacciThresholds,
         };
 
@@ -343,21 +318,13 @@ export class TrailingStopService {
         );
 
         if (update) {
-          let offsetPercent = resolved.trailingStopOffsetPercent ?? 0;
-          if (resolved.trailingDistanceMode === 'auto' && currentATR && currentATR > 0 && currentPrice > 0) {
-            const atrPct = calculateATRPercent(currentATR, currentPrice);
-            offsetPercent = calculateAutoStopOffset(atrPct);
-          }
-
-          if (offsetPercent > 0) {
-            const isLong = execution.side === 'LONG';
-            update.newStopLoss = isLong
-              ? update.newStopLoss * (1 - offsetPercent)
-              : update.newStopLoss * (1 + offsetPercent);
-          }
-
           const currentStopLoss = execution.stopLoss ? parseFloat(execution.stopLoss) : null;
-          if (!shouldUpdateStopLoss(update.newStopLoss, currentStopLoss, execution.side === 'LONG')) continue;
+          const move = { update, resolved, currentStopLoss, currentPrice, atr: currentATR };
+          const newStopLoss = isOpenedByHand(execution)
+            ? this.stopOfATradeOpenedByHand(execution, move)
+            : this.stopOfAnAutomaticTrade(execution, move);
+          if (newStopLoss === null) continue;
+          update.newStopLoss = newStopLoss;
 
           const profitPct = calculateProfitPercent(parseFloat(execution.entryPrice), currentPrice, execution.side === 'LONG');
           logger.info({
@@ -371,16 +338,43 @@ export class TrailingStopService {
             newStopLoss: update.newStopLoss,
             reason: update.reason,
             isFirstActivation: update.isFirstActivation,
-            offsetPercent: offsetPercent > 0 ? `${(offsetPercent * 100).toFixed(2)}%` : undefined,
           }, 'Trailing stop updated');
 
-          await this.applyStopLossUpdate(execution, update.newStopLoss, update.oldStopLoss, update.isFirstActivation, update.currentExtremePrice);
-          updates.push(update);
+          const applied = await this.applyStopLossUpdate(execution, update.newStopLoss, update.oldStopLoss, update.isFirstActivation, update.currentExtremePrice);
+          if (applied) updates.push(update);
         }
       }
     }
 
     return updates;
+  }
+
+  private stopOfAnAutomaticTrade(execution: TradeExecution, { update, resolved, currentStopLoss, currentPrice, atr }: ComputedMove): number | null {
+    return placeTrailingStop({
+      side: execution.side,
+      entryPrice: parseFloat(execution.entryPrice),
+      candidateStop: update.newStopLoss,
+      currentStop: currentStopLoss,
+      currentPrice,
+      offset: resolveTrailingOffset({
+        configuredOffset: resolved.trailingStopOffsetPercent ?? 0,
+        distanceMode: resolved.trailingDistanceMode,
+        atr,
+        price: currentPrice,
+      }),
+      fees: { marketType: execution.marketType ?? 'FUTURES', useBnbDiscount: this.config.useBnbDiscount },
+    });
+  }
+
+  private stopOfATradeOpenedByHand(execution: TradeExecution, { update, resolved, currentStopLoss, currentPrice, atr }: ComputedMove): number | null {
+    const isLong = execution.side === 'LONG';
+    const followsVolatility = resolved.trailingDistanceMode === 'auto' && atr && atr > 0 && currentPrice > 0;
+    const offset = followsVolatility
+      ? calculateAutoStopOffset(atr / currentPrice)
+      : resolved.trailingStopOffsetPercent ?? 0;
+    const newStopLoss = offset > 0 ? update.newStopLoss * (isLong ? 1 - offset : 1 + offset) : update.newStopLoss;
+
+    return shouldUpdateStopLoss(newStopLoss, currentStopLoss, isLong) ? newStopLoss : null;
   }
 
   private calculateTrailingStopWithConfig(

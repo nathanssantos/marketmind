@@ -4,7 +4,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-1.29.0-blue.svg)
+![Version](https://img.shields.io/badge/version-1.30.0-blue.svg)
 ![Tests](https://img.shields.io/badge/tests-8,500%2B%20passing-brightgreen.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)
@@ -28,7 +28,7 @@ Visit the **[landing page](https://marketmind-app.vercel.app)** for a full overv
 
 Your data lives in the app's user-data folder (macOS: `~/Library/Application Support/MarketMind/data`, Windows: `%APPDATA%\MarketMind\data`): the PostgreSQL cluster, logs and `strategies/user`, where you can drop your own `.pine` files. **Settings → About → Your data** opens it. Back it up with the app closed. Updates are installed by the app itself from GitHub releases.
 
-Live order execution stays off until `ENABLE_LIVE_TRADING=true` is set for the backend; the embedded backend runs with the defaults, so it trades paper wallets only. Email features (verification, 2FA, password reset) need a `RESEND_API_KEY` and are off in the embedded build.
+The wallet type decides where orders go. A paper wallet simulates them. A testnet wallet sends them to Binance Testnet, and a live wallet sends **real orders with real money** to your Binance account. There is no other switch. Email features (verification, 2FA, password reset) need a `RESEND_API_KEY` and are off in the embedded build.
 
 ### Key Features
 
@@ -44,8 +44,8 @@ Live order execution stays off until `ENABLE_LIVE_TRADING=true` is set for the b
 - **Grid System**: Dynamic grid with price and time labels
 - **Smart Tooltip**: Hover to see OHLCV data with intelligent positioning
 
-#### Trading Strategies (107 Pine Script v5)
-- **Built-in library**: breakouts, pullbacks, divergences, mean reversion and momentum, executed by a Pine engine on the backend
+#### Trading Strategies (19 Pine Script v5)
+- **Built-in library**: breakouts, pullbacks, trend following, mean reversion and momentum, executed by a Pine engine on the backend. Each one was profitable in a 5-year backtest and trades live only on the daily timeframe
 - **Your own scripts**: drop `.pine` files into `strategies/user` in the data folder and they load next to the built-in ones
 - **Confluence**: per-profile conditions across timeframes, scored before an entry fires
 #### Auto-Trading System
@@ -90,23 +90,23 @@ Full reference: [`docs/MCP_SERVERS.md`](docs/MCP_SERVERS.md) · agent recipes: [
 
 ### Frontend
 - **TypeScript** - End-to-end typing
-- **Electron 39** - Cross-platform desktop framework
+- **Electron 44** - Cross-platform desktop framework
 - **React 19** - User interface
 - **Chakra UI v3** - Components and design system
 - **Canvas API** - High-performance chart rendering
-- **Vite 7** - Optimized build tool
+- **Vite 8** - Optimized build tool
 
 ### Backend
-- **Fastify 5.6.2** - High-performance HTTP server
-- **tRPC 11.7.2** - Type-safe RPC framework
-- **Drizzle ORM 0.44.7** - TypeScript SQL ORM
+- **Fastify 5.12.5** - High-performance HTTP server
+- **tRPC 11.19.0** - Type-safe RPC framework
+- **Drizzle ORM 0.45.3** - TypeScript SQL ORM
 - **PostgreSQL 17** - Relational database
 - **TimescaleDB 2.23.1** - Time-series extension
-- **Binance SDK 3.1.5** - Trading integration
+- **Binance SDK 3.6.5** - Trading integration
 
 ### Architecture
 - **Monorepo** - pnpm workspaces
-- **Shared Packages** - 6 packages (@marketmind/types, chart-studies, fibonacci, logger, trading-core, risk, utils)
+- **Shared Packages** - 9 packages (@marketmind/types, chart-studies, fibonacci, logger, trading-core, risk, utils, tokens, ui)
 - **Exchange Abstraction** - Binance (crypto)
 - **Real-time API** - Backend server with tRPC endpoints
 - **Session Auth** - Secure cookie-based authentication
@@ -201,7 +201,7 @@ See [`docs/BROWSER_TESTING.md`](docs/BROWSER_TESTING.md) for the full layered-te
 
 **Test Stats:**
 - **~7,600+ tests** across the monorepo
-- **5,129 backend tests** + 40 skipped — now includes a golden-output snapshot per builtin strategy (106 snapshots)
+- **5,129 backend tests** + 40 skipped — now includes a golden-output snapshot per builtin strategy (19 snapshots)
 - **2,400+ frontend tests** (2,341 unit + 92 browser across 6 files)
 - **Browser tests** (`apps/electron/src/**/*.browser.test.ts(x)`) cover Canvas pixel math, `getBoundingClientRect` hit-testing, and `CanvasManager` mount/unmount lifecycle — surfaces jsdom can't exercise. Run via `pnpm --filter @marketmind/electron test:browser:run`
 - **CI** runs lint, unit tests (with coverage artifact), browser tests, E2E, and backend build on every PR
@@ -263,16 +263,16 @@ MarketMind includes a CLI for backtesting:
 cd apps/backend
 
 # Validate a strategy
-pnpm backtest validate -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01
+pnpm backtest validate -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01
 
 # Optimize parameters
-pnpm backtest optimize -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01 --preset balanced
+pnpm backtest optimize -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01 --preset balanced
 
 # Run walk-forward analysis
-pnpm backtest walkforward -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01
+pnpm backtest walkforward -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01
 
 # Monte Carlo simulation
-pnpm backtest montecarlo -s larry-williams-9-1 --symbol BTCUSDT -i 1h --start 2024-01-01 --end 2024-12-01
+pnpm backtest montecarlo -s larry-williams-9-3 --symbol BTCUSDT -i 1d --start 2024-01-01 --end 2024-12-01
 
 # Batch backtest all strategies
 pnpm backtest batch --start 2024-01-01 --end 2024-12-01

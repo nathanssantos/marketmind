@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { activeWatchers, tradingProfiles } from '../db/schema';
+import { autoTradingScheduler } from '../services/auto-trading-scheduler';
 import { protectedProcedure, router } from '../trpc';
 import { notFound } from '../utils/trpc-errors';
 import type { NewTradingProfileRow } from '../db/schema';
@@ -211,6 +212,7 @@ export const tradingProfilesRouter = router({
   delete: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ ctx, input }) => {
     await tradingProfileQueries.getByIdAndUser(input.id, ctx.user.id);
     await db.delete(tradingProfiles).where(eq(tradingProfiles.id, input.id));
+    autoTradingScheduler.forgetProfile(input.id);
     return { success: true };
   }),
 
@@ -275,14 +277,13 @@ export const tradingProfilesRouter = router({
 
       if (!watcher) throw notFound('Watcher');
 
-      if (input.profileId) {
-        await tradingProfileQueries.getByIdAndUser(input.profileId, ctx.user.id);
-      }
+      const profile = input.profileId ? await tradingProfileQueries.getByIdAndUser(input.profileId, ctx.user.id) : null;
 
       await db
         .update(activeWatchers)
         .set({ profileId: input.profileId })
         .where(eq(activeWatchers.id, input.watcherId));
+      autoTradingScheduler.setWatcherProfile({ watcherId: input.watcherId, profile });
 
       return { success: true };
     }),

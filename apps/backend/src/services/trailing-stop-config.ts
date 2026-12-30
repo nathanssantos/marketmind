@@ -1,4 +1,5 @@
 import type { FibonacciProjectionData, PositionSide, TrailingStopOptimizationConfig } from '@marketmind/types';
+import { calculateAutoStopOffset, resolveConfiguredTrailingActivationLevel, resolveTrailingActivationMode } from '@marketmind/utils';
 import { TRAILING_STOP } from '../constants';
 import type { AutoTradingConfig, SymbolTrailingStopOverride } from '../db/schema';
 import {
@@ -6,14 +7,7 @@ import {
     type TrailingStopReason,
 } from './trailing-stop-core';
 
-export const calculateAutoStopOffset = (atrPercent: number): number => {
-  if (atrPercent < 0.005) return 0;
-  if (atrPercent < 0.01) return 0.0025;
-  if (atrPercent < 0.02) return 0.005;
-  if (atrPercent < 0.03) return 0.0075;
-  if (atrPercent < 0.04) return 0.01;
-  return 0.015;
-};
+export { calculateAutoStopOffset };
 
 export const DEFAULT_TRAILING_STOP_CONFIG: TrailingStopOptimizationConfig = {
   minTrailingDistancePercent: 0.002,
@@ -34,17 +28,8 @@ export const resolveTrailingStopConfig = (
 ): TrailingStopOptimizationConfig => {
   const useOverride = symbolOverride?.useIndividualConfig === true;
 
-  const activationPercentLong = useOverride && symbolOverride.trailingActivationPercentLong !== null
-    ? parseFloat(symbolOverride.trailingActivationPercentLong)
-    : walletConfig?.trailingActivationPercentLong
-      ? parseFloat(walletConfig.trailingActivationPercentLong)
-      : undefined;
-
-  const activationPercentShort = useOverride && symbolOverride.trailingActivationPercentShort !== null
-    ? parseFloat(symbolOverride.trailingActivationPercentShort)
-    : walletConfig?.trailingActivationPercentShort
-      ? parseFloat(walletConfig.trailingActivationPercentShort)
-      : undefined;
+  const activationPercentLong = resolveConfiguredTrailingActivationLevel({ side: 'LONG', symbolConfig: symbolOverride, walletConfig });
+  const activationPercentShort = resolveConfiguredTrailingActivationLevel({ side: 'SHORT', symbolConfig: symbolOverride, walletConfig });
 
   const distanceLong = useOverride && symbolOverride.trailingDistancePercentLong !== null
     ? parseFloat(symbolOverride.trailingDistancePercentLong)
@@ -74,13 +59,7 @@ export const resolveTrailingStopConfig = (
     ? symbolOverride.useAdaptiveTrailing
     : walletConfig?.useAdaptiveTrailing ?? baseConfig.useVolatilityBasedThresholds;
 
-  const activationModeLong = useOverride && symbolOverride.trailingActivationModeLong !== null
-    ? symbolOverride.trailingActivationModeLong
-    : walletConfig?.trailingActivationModeLong ?? 'auto';
-  const activationModeShort = useOverride && symbolOverride.trailingActivationModeShort !== null
-    ? symbolOverride.trailingActivationModeShort
-    : walletConfig?.trailingActivationModeShort ?? 'auto';
-  const activationMode = side === 'LONG' ? activationModeLong : activationModeShort;
+  const activationMode = resolveTrailingActivationMode({ side, symbolConfig: symbolOverride, walletConfig });
   const isManuallyActivated = side === 'LONG'
     ? (symbolOverride?.manualTrailingActivatedLong ?? false)
     : (symbolOverride?.manualTrailingActivatedShort ?? false);

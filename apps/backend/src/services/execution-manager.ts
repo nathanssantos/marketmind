@@ -1,10 +1,11 @@
 import type { PositionSide } from '@marketmind/types';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
 import { calculatePnl } from '@marketmind/utils';
 import { cancelProtectionOrder } from './protection-orders';
 import { logger } from './logger';
+import { broadcastStoredExecution } from './stored-execution-broadcast';
 
 export const PROTECTION_ORDER_TYPES = {
   STOP_LOSS: 'STOP_MARKET',
@@ -12,6 +13,8 @@ export const PROTECTION_ORDER_TYPES = {
 } as const;
 
 export type ProtectionOrderField = 'stopLoss' | 'takeProfit';
+
+export type LastSeenProtectionAlgoIds = Partial<Record<ProtectionOrderField, string>>;
 
 export interface PnLResult {
   pnl: number;
@@ -53,10 +56,32 @@ export function calculatePnL(
   return { pnl: result.netPnl, pnlPercent: result.pnlPercent };
 }
 
+const writeProtectionUpdates = async (
+  executionId: string,
+  updates: Partial<TradeExecution>,
+  { stopLoss, takeProfit }: LastSeenProtectionAlgoIds = {}
+): Promise<boolean> => {
+  const [stored] = await db
+    .update(tradeExecutions)
+    .set(updates)
+    .where(
+      and(
+        eq(tradeExecutions.id, executionId),
+        stopLoss === undefined ? undefined : eq(tradeExecutions.stopLossAlgoId, stopLoss),
+        takeProfit === undefined ? undefined : eq(tradeExecutions.takeProfitAlgoId, takeProfit)
+      )
+    )
+    .returning();
+  if (!stored) return false;
+  broadcastStoredExecution(stored);
+  return true;
+};
+
 export async function clearProtectionOrderIds(
   executionId: string,
-  field: ProtectionOrderField | 'both'
-): Promise<void> {
+  field: ProtectionOrderField | 'both',
+  onlyWhileRowHolds?: LastSeenProtectionAlgoIds
+): Promise<boolean> {
   const updates: Partial<TradeExecution> = { updatedAt: new Date() };
 
   if (field === 'stopLoss' || field === 'both') {
@@ -71,40 +96,41 @@ export async function clearProtectionOrderIds(
     updates.takeProfit = null;
   }
 
-  await db
-    .update(tradeExecutions)
-    .set(updates)
-    .where(eq(tradeExecutions.id, executionId));
+  const written = await writeProtectionUpdates(executionId, updates, onlyWhileRowHolds);
 
-  logger.trace({ executionId, field }, '[ExecutionManager] Cleared protection order IDs');
+  logger.trace({ executionId, field, written }, '[ExecutionManager] Cleared protection order IDs');
+  return written;
 }
 
 export async function updateProtectionOrderId(
   executionId: string,
   field: ProtectionOrderField,
   newAlgoId: string | null,
-  newTriggerPrice?: number
-): Promise<void> {
+  newTriggerPrice?: number,
+  onlyWhileRowHolds?: LastSeenProtectionAlgoIds
+): Promise<boolean> {
   const updates: Partial<TradeExecution> = { updatedAt: new Date() };
 
   if (field === 'stopLoss') {
     updates.stopLossAlgoId = newAlgoId;
+    if (newAlgoId !== null) updates.stopLossOrderId = null;
+    updates.stopLossIsAlgo = newAlgoId !== null;
     if (newTriggerPrice !== undefined) {
       updates.stopLoss = newTriggerPrice.toString();
     }
   } else {
     updates.takeProfitAlgoId = newAlgoId;
+    if (newAlgoId !== null) updates.takeProfitOrderId = null;
+    updates.takeProfitIsAlgo = newAlgoId !== null;
     if (newTriggerPrice !== undefined) {
       updates.takeProfit = newTriggerPrice.toString();
     }
   }
 
-  await db
-    .update(tradeExecutions)
-    .set(updates)
-    .where(eq(tradeExecutions.id, executionId));
+  const written = await writeProtectionUpdates(executionId, updates, onlyWhileRowHolds);
 
-  logger.trace({ executionId, field, newAlgoId, newTriggerPrice }, '[ExecutionManager] Updated protection order ID');
+  logger.trace({ executionId, field, newAlgoId, newTriggerPrice, written }, '[ExecutionManager] Updated protection order ID');
+  return written;
 }
 
 export interface CloseExecutionParams {
@@ -288,9 +314,11 @@ export async function syncProtectionOrderIdFromExchange(
   executionId: string,
   field: ProtectionOrderField,
   exchangeAlgoId: string,
-  exchangeTriggerPrice: number
-): Promise<void> {
-  await updateProtectionOrderId(executionId, field, exchangeAlgoId, exchangeTriggerPrice);
+  exchangeTriggerPrice: number,
+  onlyWhileRowHolds?: LastSeenProtectionAlgoIds
+): Promise<boolean> {
+  const written = await updateProtectionOrderId(executionId, field, exchangeAlgoId, exchangeTriggerPrice, onlyWhileRowHolds);
+  if (!written) return false;
 
   logger.info({
     executionId,
@@ -298,4 +326,5 @@ export async function syncProtectionOrderIdFromExchange(
     exchangeAlgoId,
     exchangeTriggerPrice,
   }, '[ExecutionManager] Synced protection order ID from exchange');
+  return true;
 }

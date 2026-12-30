@@ -15,11 +15,15 @@ vi.mock('../../../db', () => ({
 }));
 
 vi.mock('../../../db/schema', () => ({
+  orders: {},
   tradeExecutions: {},
 }));
 
 vi.mock('../../binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
+  cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
+  getOrderEntryFee: vi.fn().mockResolvedValue(null),
+  getPosition: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../logger', () => ({
@@ -72,6 +76,16 @@ const makeEvent = (overrides: Partial<FuturesAlgoOrderUpdate['o']> = {}): Future
   } as never,
 } as never);
 
+const keepWhatIsWrittenTo = (row: object): void => {
+  const stored = { ...row };
+  mockDbUpdate.mockReturnValue({
+    set: (changes: object) => {
+      Object.assign(stored, changes);
+      return { where: () => ({ returning: async () => [{ ...stored }] }) };
+    },
+  });
+};
+
 describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitReason', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -106,11 +120,7 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
       };
     });
 
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    keepWhatIsWrittenTo(openExec);
 
     await handleAlgoOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({ aid: 555 }));
 
@@ -151,11 +161,7 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
       };
     });
 
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    keepWhatIsWrittenTo(openExec);
 
     await handleAlgoOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({ aid: 777 }));
 
@@ -167,5 +173,29 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
         takeProfitAlgoId: null,
       })
     );
+  });
+});
+
+describe('handleAlgoOrderUpdate — FINISHED', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('resolves when the fill details of a finished algo entry cannot be stored', async () => {
+    mockDbUpdate.mockReturnValue({
+      set: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          returning: vi.fn().mockResolvedValue([]),
+        }),
+      }),
+    });
+    mockDbSelect.mockImplementation(() => {
+      throw new Error('database unavailable');
+    });
+
+    await expect(
+      handleAlgoOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({ X: 'FINISHED', ai: '777' })),
+    ).resolves.toBeUndefined();
+    expect(mockDbSelect).toHaveBeenCalledTimes(1);
   });
 });

@@ -61,7 +61,7 @@ const buildProfile = (
 
     const bodyBottom = Math.min(open, close);
     const bodyTop = Math.max(open, close);
-    const buyRatio = vol > 0 ? takerBuyVol / vol : 0.5;
+    const buyRatio = takerBuyVol / vol;
 
     const lowBucket = Math.max(0, Math.floor((low - priceMin) / bucketSize));
     const highBucket = Math.min(numBuckets - 1, Math.floor((high - priceMin) / bucketSize));
@@ -162,7 +162,7 @@ export const renderVolumeProfile: GenericRenderer = (ctx, input) => {
     canvasCtx.fillRect(x + buyWidth, y - barHeight / 2, sellWidth, barHeight);
 
     if (isPOC) {
-      canvasCtx.strokeStyle = colors.scalping?.pocLine ?? INDICATOR_COLORS.POC_LINE;
+      canvasCtx.strokeStyle = colors.orderFlow?.pocLine ?? INDICATOR_COLORS.POC_LINE;
       canvasCtx.lineWidth = 1;
       canvasCtx.setLineDash([4, 2]);
       canvasCtx.beginPath();

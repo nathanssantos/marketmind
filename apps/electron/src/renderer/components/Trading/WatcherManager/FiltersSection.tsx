@@ -57,7 +57,7 @@ export const FiltersSection = ({
               <FilterToggle
                 label={t('settings.algorithmicAutoTrading.filters.trend.title')}
                 description={t('settings.algorithmicAutoTrading.filters.trend.description')}
-                checked={config?.useTrendFilter ?? true}
+                checked={config?.useTrendFilter ?? false}
                 onChange={(value) => onFilterToggle('useTrendFilter', value)}
                 disabled={isPending}
               />
@@ -134,7 +134,7 @@ export const FiltersSection = ({
               <FilterToggle
                 label={t('settings.algorithmicAutoTrading.filters.adx.title')}
                 description={t('settings.algorithmicAutoTrading.filters.adx.description')}
-                checked={config?.useAdxFilter ?? true}
+                checked={config?.useAdxFilter ?? false}
                 onChange={(value) => onFilterToggle('useAdxFilter', value)}
                 disabled={isPending}
               />
@@ -184,7 +184,7 @@ export const FiltersSection = ({
                       onValueChange={(values) => onConfluenceMinScoreChange(values[0] ?? 60)}
                       min={0}
                       max={100}
-                      step={0.1}
+                      step={1}
                       width="full"
                     />
                     <Text fontSize="sm" fontWeight="medium" minW="40px" textAlign="right">
@@ -234,21 +234,6 @@ export const FiltersSection = ({
                 description={t('settings.algorithmicAutoTrading.filters.supertrend.description')}
                 checked={config?.useSuperTrendFilter ?? false}
                 onChange={(value) => onFilterToggle('useSuperTrendFilter', value)}
-                disabled={isPending}
-              />
-            </Grid>
-
-            <Separator />
-
-            <Text fontSize="sm" fontWeight="semibold" color="fg.muted">
-              {t('settings.algorithmicAutoTrading.filters.smartMoneyFilters')}
-            </Text>
-            <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.fvg.title')}
-                description={t('settings.algorithmicAutoTrading.filters.fvg.description')}
-                checked={config?.useFvgFilter ?? false}
-                onChange={(value) => onFilterToggle('useFvgFilter', value)}
                 disabled={isPending}
               />
             </Grid>

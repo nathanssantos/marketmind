@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PyramidingService,
@@ -51,21 +52,17 @@ vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => 
       distanceToNextPercent: 2.5,
       reason: 'Fibonacci 1 level reached',
     })),
-    initializeFiboState: vi.fn(),
-    clearFiboState: vi.fn(),
   };
 });
 
 import { positionMonitorService } from '../../services/position-monitor';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { evaluateDynamicConditions } from '../../services/dynamic-pyramid-evaluator';
-import { evaluateFiboPyramidTrigger, initializeFiboState, clearFiboState } from '../../services/fibonacci-pyramid-evaluator';
+import { evaluateFiboPyramidTrigger } from '../../services/fibonacci-pyramid-evaluator';
 
 const mockedGetCurrentPrice = vi.mocked(positionMonitorService.getCurrentPrice);
 const mockedEvaluateDynamic = vi.mocked(evaluateDynamicConditions);
 const mockedEvaluateFibo = vi.mocked(evaluateFiboPyramidTrigger);
-const mockedInitFibo = vi.mocked(initializeFiboState);
-const mockedClearFibo = vi.mocked(clearFiboState);
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,
@@ -154,6 +151,11 @@ const insertTradeExecution = async (
   return execution!;
 };
 
+const storedConfig = async (walletId: string): Promise<AutoTradingConfig> => {
+  const [config] = await getTestDatabase().select().from(autoTradingConfig).where(eq(autoTradingConfig.walletId, walletId));
+  return config!;
+};
+
 describe('PyramidingService Extended', () => {
   let service: PyramidingService;
 
@@ -229,19 +231,6 @@ describe('PyramidingService Extended', () => {
   });
 
   describe('evaluatePyramidByMode', () => {
-    it('should reject when no trading config found', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
-
-      expect(result.canPyramid).toBe(false);
-      expect(result.reason).toBe('No trading configuration found');
-      expect(result.mode).toBe('static');
-    });
-
     it('should reject when pyramiding is disabled', async () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
@@ -252,9 +241,9 @@ describe('PyramidingService Extended', () => {
         pyramidingMode: 'dynamic',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toBe('Pyramiding is disabled');
@@ -276,9 +265,9 @@ describe('PyramidingService Extended', () => {
         quantity: '0.1',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.reason).toContain('eligible for pyramid entry');
@@ -299,9 +288,9 @@ describe('PyramidingService Extended', () => {
         quantity: '0.1',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(mockedEvaluateDynamic).toHaveBeenCalled();
       expect(result.mode).toBe('dynamic');
@@ -324,9 +313,9 @@ describe('PyramidingService Extended', () => {
         stopLoss: '49000',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), 49000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: 49000, config: await storedConfig(wallet.id),
+      });
 
       expect(mockedEvaluateFibo).toHaveBeenCalled();
       expect(result.mode).toBe('fibonacci');
@@ -355,9 +344,9 @@ describe('PyramidingService Extended', () => {
         reason: 'ADX (18.0) below threshold (25) - weak trend',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('ADX');
@@ -393,9 +382,9 @@ describe('PyramidingService Extended', () => {
         reason: 'Dynamic conditions met',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.mode).toBe('dynamic');
@@ -431,9 +420,9 @@ describe('PyramidingService Extended', () => {
         reason: 'Dynamic conditions met',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.mode).toBe('dynamic');
@@ -452,9 +441,9 @@ describe('PyramidingService Extended', () => {
         pyramidingMode: 'fibonacci',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), 49000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: 49000, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toBe('No existing position to pyramid into');
@@ -481,9 +470,9 @@ describe('PyramidingService Extended', () => {
         openedAt: new Date('2024-01-02'),
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 53000, createKlines(50), 49000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 53000, klines: createKlines(50), stopLoss: 49000, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toContain('Maximum entries reached');
@@ -506,9 +495,9 @@ describe('PyramidingService Extended', () => {
         stopLoss: '0',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.reason).toBe('Stop loss required for Fibonacci pyramid mode');
@@ -531,12 +520,12 @@ describe('PyramidingService Extended', () => {
         stopLoss: '49000',
       });
 
-      await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), null
-      );
+      await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: null, config: await storedConfig(wallet.id),
+      });
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        'BTCUSDT', 'LONG', expect.any(Number), 49000, 52000,
+        [], 'LONG', expect.any(Number), 49000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -557,12 +546,12 @@ describe('PyramidingService Extended', () => {
         stopLoss: '49000',
       });
 
-      await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), 48000
-      );
+      await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: 48000, config: await storedConfig(wallet.id),
+      });
 
       expect(mockedEvaluateFibo).toHaveBeenCalledWith(
-        'BTCUSDT', 'LONG', expect.any(Number), 48000, 52000,
+        [], 'LONG', expect.any(Number), 48000, 52000,
         expect.objectContaining({ enabledLevels: expect.any(Array) })
       );
     });
@@ -592,9 +581,9 @@ describe('PyramidingService Extended', () => {
         reason: 'Waiting for Fibonacci 1 level',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 50500, createKlines(50), 49000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 50500, klines: createKlines(50), stopLoss: 49000, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(false);
       expect(result.mode).toBe('fibonacci');
@@ -626,9 +615,9 @@ describe('PyramidingService Extended', () => {
         reason: 'Fibonacci 1 level reached',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), 49000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: 49000, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.mode).toBe('fibonacci');
@@ -655,9 +644,9 @@ describe('PyramidingService Extended', () => {
         stopLoss: '49000',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, createKlines(50), 49000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', currentPrice: 52000, klines: createKlines(50), stopLoss: 49000, config: await storedConfig(wallet.id),
+      });
 
       expect(result.canPyramid).toBe(true);
       expect(result.adjustedScaleFactor).toBeDefined();
@@ -684,9 +673,9 @@ describe('PyramidingService Extended', () => {
         stopLoss: '51000',
       });
 
-      const result = await service.evaluatePyramidByMode(
-        user.id, wallet.id, 'BTCUSDT', 'SHORT', 48000, createKlines(50), 51000
-      );
+      const result = await service.evaluatePyramidByMode({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'SHORT', currentPrice: 48000, klines: createKlines(50), stopLoss: 51000, config: await storedConfig(wallet.id),
+      });
 
       expect(result.profitPercent).toBeGreaterThan(0);
     });
@@ -817,44 +806,9 @@ describe('PyramidingService Extended', () => {
       expect(config.leverage).toBe(1);
     });
 
-    it('should preserve mlConfidenceBoost from service config', () => {
-      const customService = new PyramidingService({ mlConfidenceBoost: 1.5 });
-      const tradingConfig = {
-        pyramidProfitThreshold: '0.01',
-        pyramidMinDistance: '0.005',
-        maxPyramidEntries: 5,
-        pyramidScaleFactor: '0.80',
-        pyramidingMode: 'static' as const,
-        pyramidUseAtr: true,
-        pyramidUseAdx: true,
-        pyramidUseRsi: false,
-        pyramidAdxThreshold: 25,
-        pyramidRsiLowerBound: 40,
-        pyramidRsiUpperBound: 60,
-        pyramidFiboLevels: null,
-        leverage: 1,
-        leverageAwarePyramid: true,
-      } as unknown as AutoTradingConfig;
-
-      const config = customService.buildPyramidConfigFromDb(tradingConfig);
-      expect(config.mlConfidenceBoost).toBe(1.5);
-    });
   });
 
   describe('calculateDynamicPositionSize', () => {
-    it('should return 0 when no trading config found', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 10000, 50000
-      );
-
-      expect(result.quantity).toBe(0);
-      expect(result.sizePercent).toBe(0);
-      expect(result.reason).toBe('No trading configuration found');
-    });
-
     it('should calculate initial entry size when no open executions', async () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
@@ -862,9 +816,9 @@ describe('PyramidingService Extended', () => {
 
       await insertAutoTradingConfig(db, user.id, wallet.id);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 10000, 50000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 10000, entryPrice: 50000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBeGreaterThan(0);
       expect(result.sizePercent).toBeGreaterThan(0);
@@ -880,9 +834,9 @@ describe('PyramidingService Extended', () => {
         maxPositionSize: '100',
       });
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 0, 50000, undefined, 1
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 0, entryPrice: 50000, activeWatchersCount: 1, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBe(0);
       expect(result.reason).toContain('No remaining balance');
@@ -904,9 +858,9 @@ describe('PyramidingService Extended', () => {
 
       mockedGetCurrentPrice.mockResolvedValue(49000);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 100000, 50000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 100000, entryPrice: 50000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBe(0);
       expect(result.reason).toContain('not in profit');
@@ -926,9 +880,9 @@ describe('PyramidingService Extended', () => {
         quantity: '10',
       });
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 1000, 50000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 1000, entryPrice: 50000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBe(0);
       expect(result.reason).toBe('Maximum exposure reached');
@@ -950,9 +904,9 @@ describe('PyramidingService Extended', () => {
 
       mockedGetCurrentPrice.mockResolvedValue(52000);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 100000, 52000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 100000, entryPrice: 52000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBeGreaterThan(0);
       expect(result.reason).toContain('Pyramid entry');
@@ -974,9 +928,9 @@ describe('PyramidingService Extended', () => {
 
       mockedGetCurrentPrice.mockRejectedValue(new Error('Connection failed'));
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 100000, 52000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 100000, entryPrice: 52000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBeGreaterThan(0);
     });
@@ -998,9 +952,9 @@ describe('PyramidingService Extended', () => {
 
       mockedGetCurrentPrice.mockResolvedValue(48000);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'SHORT', 100000, 48000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'SHORT', walletBalance: 100000, entryPrice: 48000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBeGreaterThan(0);
     });
@@ -1031,9 +985,9 @@ describe('PyramidingService Extended', () => {
         validateQuantityAgainstMinQty: mockValidate,
       } as never);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 100000, 52000, undefined, 3
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 100000, entryPrice: 52000, activeWatchersCount: 3, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBe(0);
       expect(result.reason).toContain('below minimum');
@@ -1056,9 +1010,9 @@ describe('PyramidingService Extended', () => {
       };
       vi.mocked(getMinNotionalFilterService).mockReturnValue(mockFilterService as never);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 10000, 50000, undefined, 10
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 10000, entryPrice: 50000, activeWatchersCount: 10, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBe(0);
       expect(result.reason).toContain('Below minimum');
@@ -1090,9 +1044,9 @@ describe('PyramidingService Extended', () => {
       };
       vi.mocked(getMinNotionalFilterService).mockReturnValue(mockFilterService as never);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 10000, 100, undefined, 1
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 10000, entryPrice: 100, activeWatchersCount: 1, config: await storedConfig(wallet.id),
+      });
 
       expect(result.quantity).toBeGreaterThan(0);
       expect(result.sizePercent).toBeGreaterThan(0);
@@ -1130,62 +1084,12 @@ describe('PyramidingService Extended', () => {
       };
       vi.mocked(getMinNotionalFilterService).mockReturnValue(mockFilterService as never);
 
-      const result = await service.calculateDynamicPositionSize(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 10000, 50000, undefined, 1
-      );
+      const result = await service.calculateDynamicPositionSize({
+        userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 10000, entryPrice: 50000, activeWatchersCount: 1, config: await storedConfig(wallet.id),
+      });
 
       if (result.quantity === 0 && result.reason.includes('below minimum')) {
         expect(result.quantity).toBe(0);
-      }
-    });
-  });
-
-  describe('evaluatePyramid with ML confidence boost', () => {
-    it('should apply ML confidence boost when confidence > 0.7', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id);
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.1',
-      });
-
-      const resultWithBoost = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.85
-      );
-
-      const resultWithoutBoost = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.5
-      );
-
-      if (resultWithBoost.canPyramid && resultWithoutBoost.canPyramid) {
-        expect(resultWithBoost.suggestedSize).toBeGreaterThan(resultWithoutBoost.suggestedSize);
-      }
-    });
-
-    it('should not boost for low ML confidence', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id);
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.1',
-      });
-
-      const resultNoMl = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000
-      );
-
-      const resultLowMl = await service.evaluatePyramid(
-        user.id, wallet.id, 'BTCUSDT', 'LONG', 52000, 0.3
-      );
-
-      if (resultNoMl.canPyramid && resultLowMl.canPyramid) {
-        expect(resultNoMl.suggestedSize).toBe(resultLowMl.suggestedSize);
       }
     });
   });
@@ -1209,18 +1113,6 @@ describe('PyramidingService Extended', () => {
 
       expect(result.canPyramid).toBe(true);
       expect(result.profitPercent).toBeCloseTo(0.04, 2);
-    });
-  });
-
-  describe('initializeFiboTracking / clearFiboTracking', () => {
-    it('should delegate to initializeFiboState', () => {
-      service.initializeFiboTracking('BTCUSDT', 'LONG', 50000);
-      expect(mockedInitFibo).toHaveBeenCalledWith('BTCUSDT', 'LONG', 50000);
-    });
-
-    it('should delegate to clearFiboState', () => {
-      service.clearFiboTracking('BTCUSDT', 'SHORT');
-      expect(mockedClearFibo).toHaveBeenCalledWith('BTCUSDT', 'SHORT');
     });
   });
 });

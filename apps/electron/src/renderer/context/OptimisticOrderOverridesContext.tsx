@@ -1,6 +1,9 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { BackendExecution } from '@renderer/components/Chart/useOrderLinesRenderer';
+import { useHiddenOrderIds } from './useHiddenOrderIds';
+
+const LONGEST_OVERRIDE_MS = 30_000;
 
 /**
  * Shared optimistic overrides for SL/TP/entryPrice/status patches.
@@ -24,7 +27,6 @@ import type { BackendExecution } from '@renderer/components/Chart/useOrderLinesR
 export interface OptimisticOverride {
   patches: Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
   previousValues: Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
-  timestamp: number;
 }
 
 interface OptimisticOrderOverridesContextValue {
@@ -36,22 +38,22 @@ interface OptimisticOrderOverridesContextValue {
     patches: OptimisticOverride['patches'],
     previousValues: OptimisticOverride['previousValues'],
   ) => void;
-  clearOptimistic: (id: string, expectedPatches?: OptimisticOverride['patches']) => void;
+  clearOptimistic: (
+    id: string,
+    expectedPatches?: OptimisticOverride['patches'],
+    confirmedPatches?: OptimisticOverride['patches'],
+  ) => void;
   /**
    * Block-list of exchange orderIds that the chart should ignore from
    * `getOpenOrders` / `getOpenAlgoOrders` even if Binance still lists
    * them. Used during the cancel+create round-trip of a drag-to-move
    * so a concurrent WS-triggered refetch can't re-surface the old
    * order as a phantom line at the origin price.
-   *
-   * Entries are added at mutation onMutate, removed when the mutation
-   * resolves (or after a safety TTL — see useChartTradingData).
    */
   pendingCancelOrderIdsRef: RefObject<Set<string>>;
   pendingCancelVersion: number;
   blockOrderId: (orderId: string) => void;
   unblockOrderId: (orderId: string) => void;
-  bumpPendingCancelVersion: () => void;
 }
 
 const OptimisticOrderOverridesContext = createContext<OptimisticOrderOverridesContextValue | null>(null);
@@ -59,25 +61,19 @@ const OptimisticOrderOverridesContext = createContext<OptimisticOrderOverridesCo
 export function OptimisticOrderOverridesProvider({ children }: { children: ReactNode }) {
   const optimisticOverridesRef = useRef<Map<string, OptimisticOverride>>(new Map());
   const [overrideVersion, setOverrideVersion] = useState(0);
+  const expiryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
-  const pendingCancelOrderIdsRef = useRef<Set<string>>(new Set());
-  const [pendingCancelVersion, setPendingCancelVersion] = useState(0);
-
-  const blockOrderId = useCallback((orderId: string) => {
-    if (pendingCancelOrderIdsRef.current.has(orderId)) return;
-    pendingCancelOrderIdsRef.current.add(orderId);
-    setPendingCancelVersion((v) => v + 1);
+  useEffect(() => {
+    const expiryTimers = expiryTimersRef.current;
+    return () => expiryTimers.forEach((timer) => clearTimeout(timer));
   }, []);
 
-  const unblockOrderId = useCallback((orderId: string) => {
-    if (!pendingCancelOrderIdsRef.current.has(orderId)) return;
-    pendingCancelOrderIdsRef.current.delete(orderId);
-    setPendingCancelVersion((v) => v + 1);
-  }, []);
-
-  const bumpPendingCancelVersion = useCallback(() => {
-    setPendingCancelVersion((v) => v + 1);
-  }, []);
+  const {
+    hiddenOrderIdsRef: pendingCancelOrderIdsRef,
+    hiddenVersion: pendingCancelVersion,
+    hideOrder: blockOrderId,
+    showOrder: unblockOrderId,
+  } = useHiddenOrderIds();
 
   const bumpOverrideVersion = useCallback(() => {
     setOverrideVersion((v) => v + 1);
@@ -89,24 +85,29 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
       optimisticOverridesRef.current.set(id, {
         patches: existing ? { ...existing.patches, ...patches } : patches,
         previousValues: existing ? existing.previousValues : previousValues,
-        timestamp: Date.now(),
       });
+      clearTimeout(expiryTimersRef.current.get(id));
+      expiryTimersRef.current.set(id, setTimeout(() => {
+        expiryTimersRef.current.delete(id);
+        if (optimisticOverridesRef.current.delete(id)) setOverrideVersion((v) => v + 1);
+      }, LONGEST_OVERRIDE_MS));
       setOverrideVersion((v) => v + 1);
     },
     [],
   );
 
   const clearOptimistic = useCallback<OptimisticOrderOverridesContextValue['clearOptimistic']>(
-    (id, expectedPatches) => {
-      if (expectedPatches) {
-        const current = optimisticOverridesRef.current.get(id);
-        if (current) {
-          const patchKeys = Object.keys(expectedPatches) as (keyof OptimisticOverride['patches'])[];
-          const stillMatches = patchKeys.every((k) => current.patches[k] === expectedPatches[k]);
-          if (!stillMatches) return;
-        }
+    (id, expectedPatches, confirmedPatches) => {
+      const current = optimisticOverridesRef.current.get(id);
+      if (!current) return;
+      const settledPatches = expectedPatches ?? current.patches;
+      const left = { ...current.patches };
+      for (const field of Object.keys(settledPatches) as (keyof OptimisticOverride['patches'])[]) {
+        if (current.patches[field] === settledPatches[field]) delete left[field];
       }
-      optimisticOverridesRef.current.delete(id);
+      const patches = { ...confirmedPatches, ...left };
+      if (Object.keys(patches).length > 0) optimisticOverridesRef.current.set(id, { ...current, patches });
+      else optimisticOverridesRef.current.delete(id);
       setOverrideVersion((v) => v + 1);
     },
     [],
@@ -123,9 +124,8 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
       pendingCancelVersion,
       blockOrderId,
       unblockOrderId,
-      bumpPendingCancelVersion,
     }),
-    [overrideVersion, bumpOverrideVersion, applyOptimistic, clearOptimistic, pendingCancelVersion, blockOrderId, unblockOrderId, bumpPendingCancelVersion],
+    [overrideVersion, bumpOverrideVersion, applyOptimistic, clearOptimistic, pendingCancelVersion, blockOrderId, unblockOrderId],
   );
 
   return (

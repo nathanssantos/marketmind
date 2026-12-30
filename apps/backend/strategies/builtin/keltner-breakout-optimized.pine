@@ -6,6 +6,7 @@
 // @tags breakout,keltner,volatility,high-winrate,proven
 // @strategyType TREND_FOLLOWING
 // @momentumType BREAKOUT
+// @timeframes 1d
 // @param emaPeriod EMA period (6 is optimal)
 // @param atrPeriod ATR period for channel
 // @param atrMultiplier ATR multiplier (1.3 is optimal)

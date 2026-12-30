@@ -43,7 +43,7 @@ export const DEFAULT_PAN_MULTIPLIER = 4;
 //   * 100ms (10Hz): bid/ask, microprice — fast enough for human eye on
 //     a price button, slow enough that we don't burn CPU on every
 //     bookTicker burst.
-//   * 200–250ms: order book ladder, scalping metrics, daily change.
+//   * 200–250ms: order book ladder, order-flow metrics, daily change.
 //     Visually indistinguishable from realtime at this cadence and
 //     drastically cheaper.
 //   * 0 (no throttle): user-action-driven events (position:closed,
@@ -52,7 +52,7 @@ export const DEFAULT_PAN_MULTIPLIER = 4;
 export const LIVE_STREAM_POLICIES: Partial<Record<LiveStreamEvent, LiveStreamPolicy>> = {
   'bookTicker:update':         { throttleMs: 100, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
   'depth:update':              { throttleMs: 250, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
-  'scalpingMetrics:update':    { throttleMs: 200, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
+  'orderFlowMetrics:update':   { throttleMs: 200, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
   'liquidityHeatmap:bucket':   { throttleMs: 250, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
   'aggTrade:update':           { throttleMs: 100, panMultiplier: DEFAULT_PAN_MULTIPLIER, coalesce: 'shallow' },
   // 250ms is fast enough to feel realtime in the activity log while

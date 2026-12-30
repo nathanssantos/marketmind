@@ -1,8 +1,10 @@
-import { and, count, desc, eq, ilike } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
+import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { isPaperWallet } from '../../services/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
+import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
@@ -22,6 +24,7 @@ export const orderQueriesRouter = router({
       const whereConditions = [
         eq(orders.userId, ctx.user.id),
         eq(orders.walletId, input.walletId),
+        notInArray(orders.status, STATUSES_IN_DOUBT),
       ];
 
       if (input.symbol) whereConditions.push(eq(orders.symbol, input.symbol));
@@ -48,7 +51,7 @@ export const orderQueriesRouter = router({
       const [executionsCount] = await ctx.db
         .select({ count: count() })
         .from(tradeExecutions)
-        .where(and(eq(tradeExecutions.userId, ctx.user.id), eq(tradeExecutions.walletId, input.walletId)));
+        .where(and(eq(tradeExecutions.userId, ctx.user.id), eq(tradeExecutions.walletId, input.walletId), isNotAnEntryBeingSent));
       return {
         ordersCount: ordersCount?.count ?? 0,
         executionsCount: executionsCount?.count ?? 0,
@@ -107,7 +110,7 @@ export const orderQueriesRouter = router({
           const [existingOrder] = await ctx.db
             .select()
             .from(orders)
-            .where(eq(orders.orderId, binanceOrder.orderId))
+            .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, binanceOrder.orderId)))
             .limit(1);
 
           if (existingOrder) {
@@ -118,7 +121,7 @@ export const orderQueriesRouter = router({
                 executedQty: binanceOrder.executedQty,
                 updateTime: binanceOrder.updateTime,
               })
-              .where(eq(orders.orderId, binanceOrder.orderId));
+              .where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, binanceOrder.orderId)));
           } else {
             await ctx.db.insert(orders).values({
               orderId: binanceOrder.orderId,
@@ -136,7 +139,7 @@ export const orderQueriesRouter = router({
               updateTime: binanceOrder.updateTime,
               marketType: input.marketType,
               reduceOnly: binanceOrder.reduceOnly,
-            });
+            }).onConflictDoNothing();
           }
         }
 
