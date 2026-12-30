@@ -1582,6 +1582,11 @@
         "title": "Stop Loss y Take Profit no modificados",
         "message": "El exchange rechazó los dos. Stop Loss: {{stopLossReason}}. Take Profit: {{takeProfitReason}}"
       },
+      "targetNotMoved": {
+        "title": "Take profit no movido",
+        "long": "Debe quedar por encima de la entrada media de {{entry}}.",
+        "short": "Debe quedar por debajo de la entrada media de {{entry}}."
+      },
       "slTpCreateFailed": "Error al crear SL/TP",
       "entryUpdateFailed": "Error al mover orden pendiente",
       "orderWithoutTradeNotMoved": "Esta orden no tiene una operación en la app, así que no se puede mover aquí. No se cambió nada. Cancélala y créala de nuevo al nuevo precio.",

@@ -6,7 +6,7 @@ import type { MutableRefObject } from 'react';
 import { useCallback } from 'react';
 import { useGridInteraction } from '../useGridInteraction';
 import { useGridPreviewRenderer } from '../useGridPreviewRenderer';
-import { useOrderDragHandler } from '../useOrderDragHandler';
+import { useOrderDragHandler, type RefusedTarget } from '../useOrderDragHandler';
 import { usePriceMagnet } from '../usePriceMagnet';
 import { useDrawingInteraction } from '../drawings/useDrawingInteraction';
 import { useDrawingsRenderer } from '../drawings/useDrawingsRenderer';
@@ -32,6 +32,7 @@ export interface UseChartAuxiliarySetupProps {
   symbolFiltersData: { tickSize: number } | undefined;
   getOrderAtPosition: (x: number, y: number) => Order | null;
   draggedOrderIdRef: MutableRefObject<string | null>;
+  onTargetRefused: (refused: RefusedTarget) => void;
 }
 
 export const useChartAuxiliarySetup = ({
@@ -51,10 +52,12 @@ export const useChartAuxiliarySetup = ({
   symbolFiltersData,
   getOrderAtPosition: getOrderAtPositionFn,
   draggedOrderIdRef,
+  onTargetRefused,
 }: UseChartAuxiliarySetupProps) => {
 
   const memoizedPriceToY = useCallback((price: number) => manager?.priceToY(price) ?? 0, [manager]);
   const memoizedYToPrice = useCallback((y: number) => manager?.yToPrice(y) ?? 0, [manager]);
+  const getPriceAreaHeight = useCallback(() => manager?.getDimensions()?.chartHeight, [manager]);
   const memoizedGetOrderAtPosition = useCallback((x: number, y: number) => getOrderAtPositionFn(x, y), [getOrderAtPositionFn]);
   const memoizedMarkDirty = useCallback((layer: 'klines' | 'viewport' | 'dimensions' | 'overlays' | 'all') => manager?.markDirty(layer), [manager]);
 
@@ -63,6 +66,8 @@ export const useChartAuxiliarySetup = ({
     updateOrder: handleUpdateOrder,
     priceToY: memoizedPriceToY,
     yToPrice: memoizedYToPrice,
+    getPriceAreaHeight,
+    onTargetRefused,
     enabled: hasTradingEnabled && draggableOrders.length > 0,
     slDragEnabled: dragSlEnabled,
     tpDragEnabled: dragTpEnabled,

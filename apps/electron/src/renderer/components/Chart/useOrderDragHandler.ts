@@ -1,15 +1,22 @@
 import type { Order } from '@marketmind/types';
 import type { DirtyFlags } from '@renderer/utils/canvas/CanvasManager';
-import { getOrderId, getOrderPrice, isOrderActive, isOrderLong, isOrderPending } from '@shared/utils';
+import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong, isOrderPending } from '@shared/utils';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { clampStopToTighten, findRelatedOrdersForSlTp, isValidTakeProfit } from './orderDragValidators';
+import { averagePriceOf, clampStopToTighten, findRelatedOrdersForSlTp, isValidTakeProfit, type DragSide } from './orderDragValidators';
+
+export interface RefusedTarget {
+  entryPrice: number;
+  side: DragSide;
+}
 
 interface OrderDragConfig {
   orders: Order[];
   updateOrder: (id: string, updates: Partial<Order>) => void;
   priceToY: (price: number) => number;
   yToPrice: (y: number) => number;
+  getPriceAreaHeight?: () => number | undefined;
+  onTargetRefused?: (refused: RefusedTarget) => void;
   enabled: boolean;
   slDragEnabled?: boolean;
   tpDragEnabled?: boolean;
@@ -58,7 +65,8 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
   const priceOfLineAt = (cursorY: number, { linePrice, lineY, cursorY: grabbedAt }: Grab): number => {
     const distance = cursorY - grabbedAt;
     if (!draggedOrder || Math.abs(distance) < DRAG_THRESHOLD_PX) return linePrice;
-    const price = config.yToPrice(lineY + distance);
+    const lowestY = config.getPriceAreaHeight?.() ?? Infinity;
+    const price = config.yToPrice(Math.min(Math.max(lineY + distance, 0), lowestY));
     if (dragType !== 'stopLoss' || !config.slTightenOnly) return price;
     return clampStopToTighten(price, linePrice, isOrderLong(draggedOrder) ? 'LONG' : 'SHORT');
   };
@@ -135,9 +143,6 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
       return;
     }
 
-    const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
-    if (dragType === 'takeProfit' && !isValidTakeProfit(newPrice, getOrderPrice(draggedOrder), side)) return;
-
     const draggedRelatable = {
       id: getOrderId(draggedOrder),
       symbol: draggedOrder.symbol,
@@ -153,6 +158,17 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     const relatedIds = new Set(
       findRelatedOrdersForSlTp(orderRelatables, draggedRelatable).map((o) => o.id),
     );
+
+    const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
+    const entryPrice = averagePriceOf(
+      config.orders
+        .filter((order) => relatedIds.has(getOrderId(order)))
+        .map((order) => ({ price: getOrderPrice(order), quantity: getOrderQuantity(order) })),
+    ) ?? getOrderPrice(draggedOrder);
+    if (dragType === 'takeProfit' && !isValidTakeProfit(newPrice, entryPrice, side)) {
+      config.onTargetRefused?.({ entryPrice, side });
+      return;
+    }
 
     relatedIds.forEach((relatedId) => {
       config.updateOrder(relatedId, { [dragType]: newPrice });

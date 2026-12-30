@@ -130,6 +130,41 @@ describe('dragging an order line', () => {
     expect(orderDragHandler.handleMouseUp).toHaveBeenCalledTimes(1);
   });
 
+  const outside = (type: 'mousemove' | 'mouseup', init: MouseEventInit): void => {
+    document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, ...init }));
+  };
+
+  it('keeps following the cursor outside the chart', () => {
+    const { result, orderDragHandler } = setUp({ isDragging: true });
+    result.current.handleCanvasMouseLeave();
+    outside('mousemove', { buttons: LEFT_HELD, clientY: -40 });
+    expect(orderDragHandler.cancelDrag).not.toHaveBeenCalled();
+    expect(orderDragHandler.handleMouseMove).toHaveBeenCalledWith(-40);
+  });
+
+  it('sends the new price when the left button is released outside the chart', () => {
+    const { orderDragHandler } = setUp({ isDragging: true });
+    outside('mouseup', { button: RIGHT });
+    expect(orderDragHandler.handleMouseUp).not.toHaveBeenCalled();
+    outside('mouseup', { button: LEFT });
+    expect(orderDragHandler.handleMouseUp).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the drag up when the button turns out to be released outside the chart', () => {
+    const { orderDragHandler } = setUp({ isDragging: true });
+    outside('mousemove', { buttons: NOTHING_HELD, clientY: 90 });
+    expect(orderDragHandler.handleMouseMove).not.toHaveBeenCalled();
+    expect(orderDragHandler.cancelDrag).toHaveBeenCalledTimes(1);
+  });
+
+  it('listens outside the chart only during a drag', () => {
+    const { orderDragHandler } = setUp();
+    outside('mousemove', { buttons: LEFT_HELD, clientY: 90 });
+    outside('mouseup', { button: LEFT });
+    expect(orderDragHandler.handleMouseMove).not.toHaveBeenCalled();
+    expect(orderDragHandler.handleMouseUp).not.toHaveBeenCalled();
+  });
+
   it('ignores another button pressed during the drag', () => {
     const { result, orderDragHandler, startPan } = setUp({ isDragging: true });
     result.current.handleCanvasMouseDown(mouse({ button: MIDDLE }));

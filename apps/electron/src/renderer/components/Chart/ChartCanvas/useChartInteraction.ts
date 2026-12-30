@@ -281,7 +281,6 @@ export const useChartInteraction = ({
 
   const handleCanvasMouseLeave = useCallback((): void => {
     handleMouseLeave();
-    if (orderDragHandler.isDragging) orderDragHandler.cancelDrag();
     gridInteraction?.cancelGrid();
     drawingInteraction?.cancelInteraction();
     mousePositionRef.current = null;
@@ -428,6 +427,25 @@ export const useChartInteraction = ({
     window.addEventListener('blur', cancelDrag);
     return () => window.removeEventListener('blur', cancelDrag);
   }, [isDragging, cancelDrag]);
+
+  useEffect(() => {
+    if (!orderDragHandler.isDragging) return;
+    const isOutsideTheChart = (event: MouseEvent): boolean => event.target !== canvasRef.current;
+    const followOutside = (event: MouseEvent): void => {
+      if (!canvasRef.current || !isOutsideTheChart(event)) return;
+      if (event.buttons & LEFT_BUTTON_HELD) orderDragHandler.handleMouseMove(event.clientY - canvasRef.current.getBoundingClientRect().top);
+      else orderDragHandler.cancelDrag();
+    };
+    const releaseOutside = (event: MouseEvent): void => {
+      if (isOutsideTheChart(event) && event.button === LEFT_MOUSE_BUTTON) orderDragHandler.handleMouseUp();
+    };
+    window.addEventListener('mousemove', followOutside);
+    window.addEventListener('mouseup', releaseOutside);
+    return () => {
+      window.removeEventListener('mousemove', followOutside);
+      window.removeEventListener('mouseup', releaseOutside);
+    };
+  }, [orderDragHandler, canvasRef]);
 
   const drawingInteractionRef = useRef(drawingInteraction);
   useEffect(() => {

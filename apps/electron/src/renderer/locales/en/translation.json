@@ -1473,6 +1473,11 @@
         "title": "Stop loss and take profit not changed",
         "message": "The exchange refused both. Stop loss: {{stopLossReason}}. Take profit: {{takeProfitReason}}"
       },
+      "targetNotMoved": {
+        "title": "Take profit not moved",
+        "long": "It must be above the average entry of {{entry}}.",
+        "short": "It must be below the average entry of {{entry}}."
+      },
       "slTpCreateFailed": "Failed to create SL/TP",
       "entryUpdateFailed": "Failed to move pending order",
       "orderWithoutTradeNotMoved": "This order has no trade in the app, so it cannot be moved here. Nothing was changed. Cancel it and create it again at the new price.",

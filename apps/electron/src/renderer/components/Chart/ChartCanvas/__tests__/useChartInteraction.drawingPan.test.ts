@@ -147,10 +147,10 @@ describe('useChartInteraction — an order drag that leaves the canvas', () => {
     return props.orderDragHandler;
   };
 
-  it('is cancelled, so a later click cannot complete it', () => {
+  it('stays alive and sends nothing until the button is released', () => {
     const { cancelDrag, handleMouseUp } = leaveTheCanvas(true);
 
-    expect(cancelDrag).toHaveBeenCalledTimes(1);
+    expect(cancelDrag).not.toHaveBeenCalled();
     expect(handleMouseUp).not.toHaveBeenCalled();
   });
 
