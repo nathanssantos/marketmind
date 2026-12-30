@@ -184,7 +184,7 @@ export class SharedPortfolioManager {
     if (!stopLoss) return { passed: false, reason: 'Missing stop loss' };
 
     const { minRiskRewardRatio: minRewardToRisk } = this.config;
-    const { rewardToRisk, refusal } = checkEntryLevels({ side: direction, entryPrice, stopLoss, takeProfit: takeProfit || null, minRewardToRisk });
+    const { rewardToRisk, refusal } = checkEntryLevels({ side: direction, entryPrice, stopLoss, takeProfit: takeProfit === 0 ? null : takeProfit, minRewardToRisk });
     if (!refusal) return { passed: true };
     if (refusal === 'STOP_ALREADY_PASSED') return { passed: false, reason: 'Invalid stop loss - no risk' };
     return { passed: false, reason: `Insufficient R:R (${rewardToRisk?.toFixed(2)} < ${minRewardToRisk})` };

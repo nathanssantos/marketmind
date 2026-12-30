@@ -272,8 +272,8 @@ export class TradeExecutor {
     const { rewardToRisk, refusal } = checkEntryLevels({
       side: direction,
       entryPrice,
-      stopLoss: stopLoss || null,
-      takeProfit: takeProfit || null,
+      stopLoss: stopLoss === 0 ? null : stopLoss,
+      takeProfit: takeProfit === 0 ? null : takeProfit,
       minRewardToRisk: effectiveMinRR ?? BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO,
     });
     if (!refusal) return true;

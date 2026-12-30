@@ -266,7 +266,7 @@ export const tradeProcedures = {
       // never register as gains or drawdowns, and the trough is always
       // measured against the prior peak. Falls back to the per-trade curve
       // when the wallet has no income events (paper wallets without sync).
-      let maxDrawdown = 0;
+      let maxDrawdown: number;
       if (wallet && hasIncomeEvents) {
         const equityPoints = await getEquityCurvePoints({
           walletId: input.walletId,

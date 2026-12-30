@@ -27,7 +27,8 @@ interface EntryAtPrice {
 
 export const areLevelsValidAt = ({ setup, takeProfit, entryPrice, config, logBuffer }: EntryAtPrice): boolean => {
   const minRequired = minRewardToRiskOf(config, setup.direction);
-  const { rewardToRisk, refusal } = checkEntryLevels({ side: setup.direction, entryPrice, stopLoss: setup.stopLoss || null, takeProfit: takeProfit || null, minRewardToRisk: minRequired });
+  const stopLoss = setup.stopLoss === 0 ? null : setup.stopLoss;
+  const { rewardToRisk, refusal } = checkEntryLevels({ side: setup.direction, entryPrice, stopLoss, takeProfit: takeProfit === 0 ? null : takeProfit, minRewardToRisk: minRequired });
   if (!refusal) return true;
 
   const reason = REASON_AT_THE_CURRENT_PRICE[refusal];
