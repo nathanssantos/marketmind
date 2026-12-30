@@ -52,6 +52,7 @@ const THREE_CHARTS = [
 type Gesture = 'still' | 'hover' | 'pan' | 'pan-with-pauses' | 'wheel';
 const PAUSE_EVERY_STEPS = 60;
 const PAUSE_MS = 300;
+const ZOOM_OUT_STEPS = 40;
 
 const pricedAt = (klines: TestKline[], price: number): TestKline[] => {
   const scale = price / klines.at(-1)!.close;
@@ -98,6 +99,16 @@ const drive = async (page: Page, gesture: Gesture, durationMs: number): Promise<
   if (holdsTheButton) await page.mouse.up();
 };
 
+const zoomOut = async (page: Page): Promise<void> => {
+  const box = await page.locator('canvas').first().boundingBox();
+  if (!box) throw new Error('canvas has no bounding box');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let step = 0; step < ZOOM_OUT_STEPS; step += 1) {
+    await page.mouse.wheel(0, 40);
+    await page.waitForTimeout(INPUT_INTERVAL_MS);
+  }
+};
+
 interface ProfileNode { id: number; callFrame: { functionName: string; url: string; lineNumber: number } }
 
 const heaviestFunctions = async (client: CDPSession) => {
@@ -114,12 +125,13 @@ const heaviestFunctions = async (client: CDPSession) => {
     .map(([name, ms]) => `${ms.toFixed(0).padStart(6)} ms  ${name}`);
 };
 
-const SCENARIOS: Array<{ name: string; grid: GridPanelConfig[]; gesture: Gesture; live: boolean }> = [
+const SCENARIOS: Array<{ name: string; grid: GridPanelConfig[]; gesture: Gesture; live: boolean; isZoomedOut?: boolean }> = [
   { name: 'one-chart-still-live', grid: MAXIMIZED, gesture: 'still', live: true },
   { name: 'one-chart-hover-live', grid: MAXIMIZED, gesture: 'hover', live: true },
   { name: 'one-chart-pan', grid: MAXIMIZED, gesture: 'pan', live: false },
   { name: 'one-chart-pan-live', grid: MAXIMIZED, gesture: 'pan', live: true },
   { name: 'one-chart-paused-pan-live', grid: MAXIMIZED, gesture: 'pan-with-pauses', live: true },
+  { name: 'one-chart-zoomed-out-pan-live', grid: MAXIMIZED, gesture: 'pan', live: true, isZoomedOut: true },
   { name: 'one-chart-wheel-live', grid: MAXIMIZED, gesture: 'wheel', live: true },
   { name: 'one-chart-wheel', grid: MAXIMIZED, gesture: 'wheel', live: false },
   { name: 'three-charts-still-live', grid: THREE_CHARTS, gesture: 'still', live: true },
@@ -132,7 +144,7 @@ if (USES_GPU) test.use({ channel: 'chromium', launchOptions: { args: ['--enable-
 test.describe('Trading desk cadence', () => {
   test.use({ deviceScaleFactor: 2, viewport: { width: 1728, height: 1000 } });
 
-  for (const { name, grid, gesture, live } of SCENARIOS) {
+  for (const { name, grid, gesture, live, isZoomedOut } of SCENARIOS) {
     test(name, async ({ page }) => {
       await enablePerfOverlay(page);
       await page.route('**/socket.io/**', (route) => route.abort());
@@ -147,6 +159,7 @@ test.describe('Trading desk cadence', () => {
       const streams: KlineStreamCadence[] = Object.entries(TIMEFRAMES).map(([interval, intervalMs]) => ({ interval, intervalMs, everyMs: 250 }));
       const emitter = live ? await startRealisticEmitter(page, ['BTCUSDT'], streams) : null;
       await page.waitForTimeout(SETTLE_MS);
+      if (isZoomedOut) await zoomOut(page);
       await drive(page, gesture, SETTLE_MS);
 
       await installFrameProbe(page);

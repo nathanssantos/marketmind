@@ -1,48 +1,7 @@
-import { HEATMAP_BUCKET_DURATION_MS, type LiquidityHeatmapBucket } from '@marketmind/types';
 import { getLiquidityLUTs } from '@renderer/components/Chart/liquidityLUTs';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
+import { heatmapLevelsBetween } from './heatmapLevels';
 import type { GenericRenderer } from './types';
-
-interface MergedLevels {
-  bids: Map<number, number>;
-  asks: Map<number, number>;
-  nextSearchStart: number;
-}
-
-const mergeRecordIntoMap = (rec: Record<string, number>, target: Map<number, number>): void => {
-  for (const key in rec) {
-    const price = Number(key);
-    const qty = rec[key]!;
-    const existing = target.get(price) ?? 0;
-    if (qty > existing) target.set(price, qty);
-  }
-};
-
-function findBucketsForKline(
-  buckets: LiquidityHeatmapBucket[],
-  openTime: number,
-  closeTime: number,
-  searchStart: number,
-): MergedLevels {
-  const bids = new Map<number, number>();
-  const asks = new Map<number, number>();
-  let nextStart = searchStart;
-
-  for (let i = searchStart; i < buckets.length; i++) {
-    const bt = buckets[i]!.time;
-    if (bt >= closeTime) break;
-    if (bt + HEATMAP_BUCKET_DURATION_MS <= openTime) {
-      nextStart = i + 1;
-      continue;
-    }
-    nextStart = i;
-    const bucket = buckets[i]!;
-    mergeRecordIntoMap(bucket.bids, bids);
-    mergeRecordIntoMap(bucket.asks, asks);
-  }
-
-  return { bids, asks, nextSearchStart: nextStart };
-}
 
 function paintLevels(
   canvasCtx: CanvasRenderingContext2D,
@@ -105,12 +64,7 @@ export const renderLiquidityHeatmap: GenericRenderer = (ctx) => {
     const x = manager.indexToX(i);
     if (x + colWidth <= 0 || x >= chartWidth) continue;
 
-    const { bids, asks, nextSearchStart } = findBucketsForKline(
-      data.buckets,
-      kline.openTime,
-      kline.closeTime,
-      searchStart,
-    );
+    const { bids, asks, nextSearchStart } = heatmapLevelsBetween(data.buckets, kline.openTime, kline.closeTime, searchStart);
     searchStart = nextSearchStart;
 
     paintLevels(canvasCtx, bids, BID_LUT, manager, x, colWidth, cellHeight, chartHeight, invMax);

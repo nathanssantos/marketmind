@@ -24,6 +24,7 @@ export * from './ao';
 export * from './aroon';
 export * from './atr';
 export * from './choppiness';
+export * from './candleColumns';
 export * from './cmf';
 export * from './dema';
 export * from './donchian';
