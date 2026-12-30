@@ -5,12 +5,10 @@ import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
-  cancelAllFuturesAlgoOrders,
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
   createBinanceFuturesClient,
   getConfiguredLeverage,
-  getOpenAlgoOrders,
   isPaperWallet,
   setLeverage,
   setMarginType,
@@ -312,41 +310,6 @@ export const orderMutationsRouter = router({
         return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
         throw errorOfTheExchange(error);
-      }
-    }),
-
-  cancelAllAlgoOrders: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        symbol: z.string(),
-      })
-    )
-    .mutation(async ({ input, ctx }) => {
-      const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
-      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
-
-      if (isPaperWallet(wallet)) {
-        logger.info({ symbol: input.symbol }, 'Paper wallet - skipping algo order cancellation');
-        return { success: true, cancelled: 0 };
-      }
-
-      try {
-        const client = createBinanceFuturesClient(wallet);
-        const openOrders = await getOpenAlgoOrders(client, input.symbol);
-        const orderCount = openOrders.length;
-
-        if (orderCount === 0) {
-          logger.info({ symbol: input.symbol }, 'No algo orders to cancel');
-          return { success: true, cancelled: 0 };
-        }
-
-        await cancelAllFuturesAlgoOrders(client, input.symbol);
-        logger.info({ symbol: input.symbol, cancelled: orderCount }, 'Cancelled all algo orders for symbol');
-
-        return { success: true, cancelled: orderCount };
-      } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
       }
     }),
 

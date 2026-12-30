@@ -231,8 +231,8 @@ describe('order sync of an open position whose linked order is not on the exchan
       expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
     });
 
-    it('is cleared without a notice when the exchange no longer knows an order this process saw open', async () => {
-      const { executionId, algoIdOf } = await openPositionWithBothOrders();
+    it('is cleared and reported once when the exchange no longer knows an order this process saw open', async () => {
+      const { walletId, executionId, algoIdOf } = await openPositionWithBothOrders();
       const app = startTheApp();
       await syncOrders(app);
       await takeOffTheExchange(algoIdOf[field]);
@@ -240,12 +240,24 @@ describe('order sync of an open position whose linked order is not on the exchan
 
       await syncOrders(app);
 
-      expect(mockEmitNotification).not.toHaveBeenCalled();
+      expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
+      expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
+    });
+
+    it('is reported once when it was cancelled while the app was open', async () => {
+      const { walletId, executionId, algoIdOf } = await openPositionWithBothOrders();
+      await takeOffTheExchange(algoIdOf[field]);
+      letTheExchangeReportTheMissingOrderAs('CANCELED', Date.now());
+
+      const app = startTheApp();
+      await syncOrders(app);
+      await syncOrders(app);
+
+      expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
       expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
     });
 
     it.each([
-      { ending: 'cancelled while the app was open', algoStatus: 'CANCELED', age: 0 },
       { ending: 'triggered while the app was closed', algoStatus: 'TRIGGERED', age: ONE_DAY_MS },
       { ending: 'filled while the app was closed', algoStatus: 'FINISHED', age: ONE_DAY_MS },
     ])('is cleared without a notice when it was $ending', async ({ algoStatus, age }) => {
@@ -316,14 +328,15 @@ describe('order sync of an open position whose linked order is not on the exchan
       expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
     });
 
-    it('is removed with its price by the startup audit without a notice when it was cancelled while the app was open', async () => {
+    it('is removed with its price by the startup audit, and reported once, when it was cancelled while the app was open', async () => {
       const { walletId, executionId, algoIdOf } = await openPositionWithBothOrders();
       await takeOffTheExchange(algoIdOf[field]);
       letTheExchangeReportTheMissingOrderAs('CANCELED', Date.now());
 
       await auditProtectionOf(walletId);
 
-      expect(mockEmitNotification).not.toHaveBeenCalled();
+      await syncOrders(startTheApp());
+      expect(mockEmitNotification.mock.calls).toEqual([[walletId, NOTICE[field]]]);
       expect((await readExecution(executionId))[field]).toBeNull();
       expect(await linkedAlgoIdOf(executionId, field)).toBeNull();
       expect(await linkedAlgoIdOf(executionId, other)).toBe(algoIdOf[other]);

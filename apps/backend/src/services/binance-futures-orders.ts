@@ -6,6 +6,7 @@ import type {
     FuturesOrderParams,
 } from '../exchange/futures-client';
 import { formatQuantityForBinance } from '../utils/formatters';
+import { forgetCancelByTheApp, rememberCancelByTheApp, rememberCancelOfEveryOrder } from './app-cancelled-orders';
 import { guardBinanceCall } from './binance-api-cache';
 import { isOrderNotFound } from './binance-errors';
 import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './bounded-exchange-call';
@@ -164,10 +165,15 @@ const settleUnknownCancel = async ({ orderId, cancel, isStillWorking }: Recovera
 };
 
 const cancelRecoveringUnknownOutcome = async (recoverable: RecoverableCancel): Promise<void> => {
+  rememberCancelByTheApp(recoverable.orderId);
   try {
     await recoverable.cancel();
   } catch (cancelError) {
-    if (isOrderNotFound(cancelError) || !isSubmitOutcomeUnknown(cancelError)) throw cancelError;
+    if (isOrderNotFound(cancelError)) throw cancelError;
+    if (!isSubmitOutcomeUnknown(cancelError)) {
+      forgetCancelByTheApp(recoverable.orderId);
+      throw cancelError;
+    }
     await settleUnknownCancel(recoverable, cancelError);
   }
 };
@@ -210,6 +216,7 @@ export async function cancelAllFuturesOrders(
   client: USDMClient,
   symbol: string
 ): Promise<void> {
+  rememberCancelOfEveryOrder(symbol);
   try {
     await guardBinanceCall(() => withinTimeLimit(client.cancelAllOpenOrders({ symbol }), ORDER_REQUEST_LIMIT_MS));
   } catch (error) {
@@ -382,6 +389,7 @@ export async function cancelAllFuturesAlgoOrders(
   client: USDMClient,
   symbol: string
 ): Promise<void> {
+  rememberCancelOfEveryOrder(symbol);
   try {
     await guardBinanceCall(() => withinTimeLimit(client.cancelAllAlgoOpenOrders({ symbol }), ORDER_REQUEST_LIMIT_MS));
     logger.info({ symbol }, '[Futures] All algo orders cancelled successfully');

@@ -5,6 +5,7 @@ import { tradeExecutions, wallets, type TradeExecution, type Wallet } from '../d
 import { calculatePnl } from '@marketmind/utils';
 import { cancelProtectionOrder } from './protection-orders';
 import { logger } from './logger';
+import { broadcastStoredExecution } from './stored-execution-broadcast';
 
 export const PROTECTION_ORDER_TYPES = {
   STOP_LOSS: 'STOP_MARKET',
@@ -58,18 +59,9 @@ export function calculatePnL(
 const writeProtectionUpdates = async (
   executionId: string,
   updates: Partial<TradeExecution>,
-  onlyWhileRowHolds?: LastSeenProtectionAlgoIds
+  { stopLoss, takeProfit }: LastSeenProtectionAlgoIds = {}
 ): Promise<boolean> => {
-  if (!onlyWhileRowHolds) {
-    await db
-      .update(tradeExecutions)
-      .set(updates)
-      .where(eq(tradeExecutions.id, executionId));
-    return true;
-  }
-
-  const { stopLoss, takeProfit } = onlyWhileRowHolds;
-  const updatedRows = await db
+  const [stored] = await db
     .update(tradeExecutions)
     .set(updates)
     .where(
@@ -79,8 +71,10 @@ const writeProtectionUpdates = async (
         takeProfit === undefined ? undefined : eq(tradeExecutions.takeProfitAlgoId, takeProfit)
       )
     )
-    .returning({ id: tradeExecutions.id });
-  return updatedRows.length > 0;
+    .returning();
+  if (!stored) return false;
+  broadcastStoredExecution(stored);
+  return true;
 };
 
 export async function clearProtectionOrderIds(

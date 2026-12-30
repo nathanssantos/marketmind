@@ -80,6 +80,7 @@ vi.mock('../../services/binance-futures-client', () => ({
   getLastClosingTrade: vi.fn().mockResolvedValue(null),
   getAllTradeFeesForPosition: vi.fn().mockResolvedValue(null),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
+  getPositions: vi.fn().mockResolvedValue([]),
   closePosition: vi.fn().mockResolvedValue(undefined),
   cancelAllSymbolOrders: vi.fn().mockResolvedValue(undefined),
 }));

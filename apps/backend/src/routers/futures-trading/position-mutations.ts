@@ -24,6 +24,7 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger, serializeError } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { closeTradesOfGonePosition } from '../../services/position-already-closed';
+import { positionSyncService } from '../../services/position-sync';
 import { closeInFull, sideOf, type FuturesCloseResult } from '../../services/trading/close-in-full';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
 import { holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
@@ -659,7 +660,10 @@ export const positionMutationsRouter = router({
           // and open changed margin/balance — the frontend's max-order
           // sizer reads `wallet.currentBalance` and would otherwise
           // see stale capital until the next user-stream event.
-          const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
+          const [walletSnapshot] = await Promise.all([
+            syncLiveWalletSnapshot(ctx, wallet, client),
+            positionSyncService.adoptPositionOf({ wallet, symbol: input.symbol }),
+          ]);
 
           // Phase 6 (binance audit): `getPositions` is REST-direct, no
           // cache to invalidate. The reverse flips the side on Binance

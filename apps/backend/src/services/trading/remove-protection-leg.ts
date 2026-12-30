@@ -7,6 +7,7 @@ import type { ProtectionOrderField } from '../execution-manager';
 import { logger } from '../logger';
 import { reasonProtectionOrderStays } from '../protection-orders';
 import { withProtectionTurn } from '../protection-turn';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
 import { withWriteLock } from '../write-op-mutex';
 
@@ -66,11 +67,11 @@ const readExecution = async ({ executionId, userId }: LegRemovalRequest): Promis
   return execution;
 };
 
-const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrderField): Promise<boolean> =>
+const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrderField): Promise<TradeExecution | null> =>
   db.transaction(async (transaction) => {
     const { level, algoId, orderId } = legOf(execution, field);
     const columns = LEG_COLUMNS[field];
-    const cleared = await transaction
+    const [cleared] = await transaction
       .update(tradeExecutions)
       .set({ ...NO_LEG[field], updatedAt: new Date() })
       .where(
@@ -82,8 +83,8 @@ const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrder
           stillHolds(columns.orderId, orderId)
         )
       )
-      .returning({ id: tradeExecutions.id });
-    if (cleared.length === 0) return false;
+      .returning();
+    if (!cleared) return null;
 
     if (execution.status === 'pending' && execution.entryOrderId) {
       await transaction
@@ -97,7 +98,7 @@ const clearWhileTheRowHolds = (execution: TradeExecution, field: ProtectionOrder
           )
         );
     }
-    return true;
+    return cleared;
   });
 
 const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> => {
@@ -120,7 +121,9 @@ const removeInItsTurn = async (request: LegRemovalRequest, wallet: Wallet): Prom
       }
     }
 
-    if (await clearWhileTheRowHolds(execution, field)) {
+    const cleared = await clearWhileTheRowHolds(execution, field);
+    if (cleared) {
+      broadcastStoredExecution(cleared);
       logger.info({ executionId, field, ...leg }, '[ProtectionOrders] Protection removed from the trade');
       return { removed: true, walletId };
     }

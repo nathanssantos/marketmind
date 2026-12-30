@@ -7,6 +7,7 @@ import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } f
 import { tradeExecutions } from '../../db/schema';
 
 const mockGetPositions = vi.fn();
+const mockEmitPositionUpdate = vi.fn();
 const algoOrderBook = createFakeFuturesExchange();
 
 vi.mock('../../exchange', async (importOriginal) => ({
@@ -36,7 +37,7 @@ vi.mock('../../services/websocket', () => ({
     emitRiskAlert: vi.fn(),
     emitOrderUpdate: vi.fn(),
     emitOrderCancelled: vi.fn(),
-    emitPositionUpdate: vi.fn(),
+    emitPositionUpdate: (...args: unknown[]) => mockEmitPositionUpdate(...args),
   })),
 }));
 
@@ -163,6 +164,50 @@ describe('order sync adopting an exchange order as the protection of an open pos
     expect(row.takeProfitAlgoId).toBeNull();
     expect(result.orphanOrders.map((orphan) => orphan.algoId)).toEqual([orderOnExchange.algoId]);
     expect(algoOrderBook.openAlgoOrders(order.type).map((open) => open.algoId)).toEqual([orderOnExchange.algoId]);
+  });
+
+  describe.each(['STOP_MARKET', 'TAKE_PROFIT_MARKET'] as const)('sends the stored row to the screen when, on the exchange, the %s order', (type) => {
+    const idColumn = LINKED_ID_COLUMN[type];
+    const priceColumn = type === 'STOP_MARKET' ? 'stopLoss' : 'takeProfit';
+
+    const holdOnlyThisLeg = async (algoId: string) => {
+      const { id } = await openPositionWhoseProtectionOrdersAreGone('LONG');
+      const onlyThisLeg = { stopLoss: null, stopLossAlgoId: null, takeProfit: null, takeProfitAlgoId: null, [priceColumn]: STORED_STOP_LOSS, [idColumn]: algoId };
+      await getTestDatabase().update(tradeExecutions).set(onlyThisLeg).where(eq(tradeExecutions.id, id));
+      return id;
+    };
+
+    const expectOneUpdateWithTheStoredRow = async (id: string, expected: { price: number | null; algoId: string | null }) => {
+      const row = await readExecution(id);
+      expect({ price: row[priceColumn] && parseFloat(row[priceColumn]), algoId: row[idColumn] }).toEqual(expected);
+      expect(mockEmitPositionUpdate.mock.calls).toEqual([[row.walletId, row]]);
+    };
+
+    it('was replaced by another one', async () => {
+      const id = await holdOnlyThisLeg(VANISHED_STOP_LOSS_ALGO_ID);
+      const { algoId } = placeOnExchange({ type, side: 'SELL', reduceOnly: true });
+
+      await syncOnlyWallet();
+
+      await expectOneUpdateWithTheStoredRow(id, { price: parseFloat(ORDER_TRIGGER_PRICE), algoId });
+    });
+
+    it('has another price', async () => {
+      const { algoId } = placeOnExchange({ type, side: 'SELL', reduceOnly: true });
+      const id = await holdOnlyThisLeg(algoId);
+
+      await syncOnlyWallet();
+
+      await expectOneUpdateWithTheStoredRow(id, { price: parseFloat(ORDER_TRIGGER_PRICE), algoId });
+    });
+
+    it('was cancelled', async () => {
+      const id = await holdOnlyThisLeg(VANISHED_STOP_LOSS_ALGO_ID);
+
+      await syncOnlyWallet();
+
+      await expectOneUpdateWithTheStoredRow(id, { price: null, algoId: null });
+    });
   });
 
   describe.each<{ type: ProtectionType; storedPrice: string }>([

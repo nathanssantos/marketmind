@@ -1,6 +1,7 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../db';
 import { autoTradingConfig, orders, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../db/schema';
+import { wasCancelledByTheApp } from './app-cancelled-orders';
 import { BinanceIpBannedError, guardBinanceCall } from './binance-api-cache';
 import { binanceErrorText, isOrderNotFound } from './binance-errors';
 import { createBinanceFuturesClient, getOpenAlgoOrders, getPositions, isPaperWallet, type FuturesAlgoOrder } from './binance-futures-client';
@@ -29,9 +30,10 @@ import {
 import { openPendingEntryOfFilledOrder } from './order-sync-missed-entry-fills';
 import { belongsToReducedPosition, findReducedPositions, ReducedPositionWaits } from './order-sync-reduced-positions';
 import { readSettledOrdersOfPendingEntries } from './order-sync-settled-entry-orders';
-import { notifyProtectionGone, readProtectionDisappearance } from './order-sync-vanished-protection';
+import { notifyProtectionGoneOnce, readProtectionDisappearance, wasProtectionReported, type ProtectionDisappearance } from './order-sync-vanished-protection';
 import { cancelProtectionOrder } from './protection-orders';
 import { isFuturesClientOrderIdIssuedByTheApp } from './trading/submit-outcome-recovery';
+import { isSideHeld } from './user-stream/symbol-held';
 import { getWebSocketService } from './websocket';
 export type { OrphanOrder, MismatchedOrder, FixedOrder, OrderSyncResult, OrderSyncServiceStartOptions } from './order-sync-types';
 import { type FixedOrder, type OrderSyncResult, type OrderSyncServiceStartOptions, createEmptyOrderSyncResult } from './order-sync-types';
@@ -42,7 +44,6 @@ export class OrderSyncService {
   private autoCancelOrphans = false;
   private autoFixMismatches = false;
   private readonly algoOrdersSeenOpen = new Set<string>();
-  private readonly algoOrdersReportedGone = new Set<string>();
   private readonly reducedPositionWaits = new ReducedPositionWaits();
 
   async start(options?: OrderSyncServiceStartOptions): Promise<void> {
@@ -625,7 +626,8 @@ export class OrderSyncService {
     positionIsOnExchange: boolean;
   }): Promise<void> {
     const disappearance = await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: this.algoOrdersSeenOpen.has(algoId) });
-    if (disappearance === 'NOT_CONFIRMED') return;
+    const report = positionIsOnExchange ? await this.readWhetherToReport({ client, position, algoId, disappearance }) : 'NOT_NEEDED';
+    if (disappearance === 'NOT_CONFIRMED' || report === 'NOT_CONFIRMED') return;
 
     const written = await clearProtectionOrderIds(position.id, field, { [field]: algoId });
     if (written) binancePriceStreamService.invalidateExecutionCache(position.symbol);
@@ -644,8 +646,23 @@ export class OrderSyncService {
       },
     });
 
-    if (written && positionIsOnExchange && disappearance === 'WHILE_THE_APP_WAS_CLOSED') {
-      this.notifyProtectionGoneOnce({ position, field, algoId });
+    if (written && report === 'NEEDED') notifyProtectionGoneOnce({ position, field, orderId: algoId });
+  }
+
+  private async readWhetherToReport({ client, position: { walletId, symbol, side }, algoId, disappearance }: {
+    client: ReturnType<typeof createBinanceFuturesClient>;
+    position: TradeExecution;
+    algoId: string;
+    disappearance: ProtectionDisappearance;
+  }): Promise<'NEEDED' | 'NOT_NEEDED' | 'NOT_CONFIRMED'> {
+    if (disappearance === 'NOT_CONFIRMED') return 'NOT_CONFIRMED';
+    if (disappearance === 'TRIGGERED' || wasCancelledByTheApp({ symbol, orderId: algoId })) return 'NOT_NEEDED';
+    if (disappearance === 'WHILE_THE_APP_WAS_CLOSED') return 'NEEDED';
+    try {
+      return await isSideHeld({ apiClient: client, walletId, symbol, side }) ? 'NEEDED' : 'NOT_NEEDED';
+    } catch (error) {
+      logger.warn({ walletId, symbol, algoId, error: serializeError(error) }, '[OrderSync] Position of a vanished protection order could not be read — link kept');
+      return 'NOT_CONFIRMED';
     }
   }
 
@@ -660,21 +677,12 @@ export class OrderSyncService {
         { field: 'takeProfit', algoId: position.takeProfitAlgoId, type: 'TAKE_PROFIT_MARKET' },
       ] as const;
       for (const { field, algoId, type } of legs) {
-        if (!algoId || this.algoOrdersReportedGone.has(algoId) || algoOrderIsOpen(algoId, position.symbol, type)) continue;
+        if (!algoId || wasProtectionReported({ walletId: position.walletId, orderId: algoId }) || algoOrderIsOpen(algoId, position.symbol, type)) continue;
         const disappearance = await readProtectionDisappearance({ client, algoId, seenOpenByThisProcess: this.algoOrdersSeenOpen.has(algoId) });
-        if (disappearance === 'WHILE_THE_APP_WAS_CLOSED') this.notifyProtectionGoneOnce({ position, field, algoId });
+        const report = await this.readWhetherToReport({ client, position, algoId, disappearance });
+        if (report === 'NEEDED') notifyProtectionGoneOnce({ position, field, orderId: algoId });
       }
     }
-  }
-
-  private notifyProtectionGoneOnce({ position, field, algoId }: {
-    position: TradeExecution;
-    field: ProtectionOrderField;
-    algoId: string;
-  }): void {
-    if (this.algoOrdersReportedGone.has(algoId)) return;
-    this.algoOrdersReportedGone.add(algoId);
-    notifyProtectionGone({ walletId: position.walletId, position, field });
   }
 
   private recordProtectionFix({ result, written, appliedLog, fix }: {

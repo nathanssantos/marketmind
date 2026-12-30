@@ -6,6 +6,8 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import type { ProtectionOrderField } from '../execution-manager';
 import { logger, serializeError } from '../logger';
 import { binancePriceStreamService } from '../binance-price-stream';
+import { markProtectionReported } from '../order-sync-vanished-protection';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { getWebSocketService } from '../websocket';
 
 export const REFUSED_LEG_RECHECK_MS = 5000;
@@ -91,21 +93,27 @@ const isHeldBy = (field: ProtectionOrderField, orderId: string): SQL | undefined
     ? or(eq(tradeExecutions.stopLossAlgoId, orderId), eq(tradeExecutions.stopLossOrderId, orderId))
     : or(eq(tradeExecutions.takeProfitAlgoId, orderId), eq(tradeExecutions.takeProfitOrderId, orderId));
 
-const clearRefusedLeg = async ({ walletId, execution: { id, symbol }, field, orderId }: RefusedLeg): Promise<void> => {
+export const clearLegHeldBy = async ({ execution: { id, symbol }, field, orderId }: Pick<RefusedLeg, 'execution' | 'field' | 'orderId'>): Promise<boolean> => {
+  const [cleared] = await db
+    .update(tradeExecutions)
+    .set({
+      ...(field === 'stopLoss'
+        ? { stopLoss: null, stopLossAlgoId: null, stopLossOrderId: null }
+        : { takeProfit: null, takeProfitAlgoId: null, takeProfitOrderId: null }),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.status, 'open'), isHeldBy(field, orderId)))
+    .returning();
+  if (!cleared) return false;
+  binancePriceStreamService.invalidateExecutionCache(symbol);
+  broadcastStoredExecution(cleared);
+  return true;
+};
+
+const clearRefusedLeg = async (refusal: RefusedLeg): Promise<void> => {
+  const { execution: { id, symbol }, field, orderId } = refusal;
   try {
-    const [cleared] = await db
-      .update(tradeExecutions)
-      .set({
-        ...(field === 'stopLoss'
-          ? { stopLoss: null, stopLossAlgoId: null, stopLossOrderId: null }
-          : { takeProfit: null, takeProfitAlgoId: null, takeProfitOrderId: null }),
-        updatedAt: new Date(),
-      })
-      .where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.status, 'open'), isHeldBy(field, orderId)))
-      .returning();
-    if (!cleared) return;
-    binancePriceStreamService.invalidateExecutionCache(symbol);
-    getWebSocketService()?.emitPositionUpdate(walletId, cleared);
+    if (!(await clearLegHeldBy(refusal))) return;
     logger.warn({ executionId: id, symbol, orderId, field }, '[FuturesUserStream] Refused protection order removed from the trade');
   } catch (error) {
     logger.error({ executionId: id, symbol, orderId, field, error: serializeError(error) }, '[FuturesUserStream] Could not remove a refused protection order from the trade');
@@ -143,6 +151,7 @@ const settleRefusedLeg = async (refusal: RefusedLeg): Promise<void> => {
 };
 
 export const announceRefusedLeg = (refusal: RefusedLeg): void => {
+  markProtectionReported(refusal);
   const cause = `${refusal.execution.id}:${refusal.field}`;
   const waiting = refusalsWaitingForRecheck.get(cause);
   refusalsWaitingForRecheck.set(cause, { ...refusal, reason: refusal.reason ?? waiting?.reason });
