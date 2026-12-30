@@ -47,6 +47,8 @@ vi.mock('../../../trading/automatic-entry-record', () => ({
   sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
+vi.mock('../../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
+
 vi.mock('../protection-order-handler', () => ({
   protectionOrderHandler: vi.fn().mockResolvedValue({
     stopLossOrderId: null,
@@ -94,7 +96,7 @@ const baseWallet = {
   marketType: 'FUTURES' as const,
 };
 
-const makeConfig = (overrides: Partial<{ leverage: number | null }> = {}) => ({
+const makeConfig = (overrides: Partial<{ leverage: number | null; marginType: 'ISOLATED' | 'CROSSED' | null }> = {}) => ({
   walletId: 'wallet-1',
   leverage: null,
   ...overrides,
@@ -124,6 +126,29 @@ describe('live-order-executor — leverage respect', () => {
     // Margin type still gets set — that's a separate concern from
     // user-configured leverage.
     expect(setFuturesMarginTypeMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', 'CROSSED');
+  });
+
+  it.each([
+    ['ISOLATED', 'ISOLATED'],
+    ['CROSSED', 'CROSSED'],
+    [null, 'CROSSED'],
+    [undefined, 'CROSSED'],
+  ] as const)('with the margin type set to %s asks the exchange for %s', async (marginType, asked) => {
+    await executeLiveOrder({
+      watcher: baseWatcher as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: baseWallet as never,
+      config: makeConfig({ marginType }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
+
+    expect(setFuturesMarginTypeMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', asked);
   });
 
   it('does NOT call setFuturesLeverage when config.leverage is undefined', async () => {

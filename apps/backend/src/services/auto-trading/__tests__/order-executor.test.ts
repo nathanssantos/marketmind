@@ -1467,7 +1467,7 @@ describe('OrderExecutor', () => {
       expect(mockAutoTradingService.setFuturesMarginType).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'w1' }),
         'ETHUSDT',
-        'CROSSED',
+        'ISOLATED',
       );
     });
 

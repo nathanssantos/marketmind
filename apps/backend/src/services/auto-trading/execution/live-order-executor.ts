@@ -115,6 +115,8 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
       return null;
     }
 
+    const marginType = config.marginType ?? 'CROSSED';
+
     try {
       if (config.leverage != null) {
         await autoTradingService.setFuturesLeverage(
@@ -127,13 +129,13 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
       await autoTradingService.setFuturesMarginType(
         wallet,
         watcher.symbol,
-        'CROSSED'
+        marginType
       );
 
       log('> Futures leverage/margin configured', {
         symbol: watcher.symbol,
         leverage: config.leverage ?? '(user-configured)',
-        marginType: 'CROSSED',
+        marginType,
       });
     } catch (leverageError) {
       const errorMsg = serializeError(leverageError);
