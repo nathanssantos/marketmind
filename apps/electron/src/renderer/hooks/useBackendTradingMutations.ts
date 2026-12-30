@@ -3,8 +3,31 @@ import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
 import { trpc } from '../utils/trpc';
-import { replaceOpenExecutionsInAllCaches } from '../services/executionCacheSync';
+import { patchExecutionFromAnswer, replaceOpenExecutionsInAllCaches } from '../services/executionCacheSync';
 import { useOptimisticOrderOverrides } from '../context/OptimisticOrderOverridesContext';
+
+const COLUMNS_OF_LEG = {
+  stopLoss: ['stopLoss', 'stopLossOrderId', 'stopLossAlgoId', 'stopLossIsAlgo'],
+  takeProfit: ['takeProfit', 'takeProfitOrderId', 'takeProfitAlgoId', 'takeProfitIsAlgo'],
+} as const;
+
+interface ProtectionAnswer {
+  stopLoss?: string;
+  takeProfit?: string;
+  openExecutions: Array<{ id: string } & Record<string, unknown>>;
+}
+
+const movedLegsOf = (
+  request: { id: string; stopLoss?: number; takeProfit?: number },
+  answer: ProtectionAnswer,
+): Record<string, unknown> => {
+  const row = answer.openExecutions.find(({ id }) => id === request.id);
+  const columns = (['stopLoss', 'takeProfit'] as const).filter((leg) => request[leg] !== undefined).flatMap((leg) => {
+    if (row) return COLUMNS_OF_LEG[leg].map((column) => [column, row[column]]);
+    return answer[leg] === undefined ? [] : [[leg, answer[leg]]];
+  });
+  return Object.fromEntries(columns);
+};
 
 // Mutation onSuccess invalidations are scoped narrowly: trading caches
 // (executions, orders, positions, wallet balance) are kept in sync via
@@ -208,8 +231,8 @@ export const useBackendTradingMutations = () => {
         break;
       }
     },
-    onSuccess: (data) => {
-      fanOutOpenExecutions(data);
+    onSuccess: (data, request) => {
+      patchExecutionFromAnswer(queryClient, { id: request.id, ...movedLegsOf(request, data) });
       // SL/TP changes mutate algo-orders that have no socket coverage
       // (algo events fire on their own private channel and aren't part
       // of the user-stream we patch). Refresh the algo-order caches to

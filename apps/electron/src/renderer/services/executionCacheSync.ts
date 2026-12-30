@@ -76,13 +76,9 @@ const ACTIVE_EXECUTIONS_KEY: unknown[] = [['autoTrading', 'getActiveExecutions']
 
 const executionQueryKeys = () => [TRADING_EXECUTIONS_KEY, ACTIVE_EXECUTIONS_KEY];
 
-const restartReadsInFlight = (qc: QueryClient, walletId: string): void => {
+const restartReadsInFlight = (qc: QueryClient, predicate: (query: Query) => boolean): void => {
   for (const queryKey of executionQueryKeys()) {
-    void qc.refetchQueries({
-      queryKey,
-      fetchStatus: 'fetching',
-      predicate: (query) => matchesWallet(queryKeyInput(query), walletId),
-    });
+    void qc.refetchQueries({ queryKey, fetchStatus: 'fetching', predicate });
   }
 };
 
@@ -114,7 +110,7 @@ export const replaceOpenExecutionsInAllCaches = (
       });
     }
   }
-  restartReadsInFlight(qc, walletId);
+  restartReadsInFlight(qc, (query) => matchesWallet(queryKeyInput(query), walletId));
 };
 
 const COLUMNS_THE_LISTS_READ = [
@@ -159,6 +155,20 @@ export const patchExecutionInAllCaches = (
       });
     }
   }
+};
+
+const rowsOf = (query: Query): ExecutionLike[] | undefined => query.state.data as ExecutionLike[] | undefined;
+
+export const patchExecutionFromAnswer = (qc: QueryClient, patch: Partial<ExecutionLike> & { id: string }): void => {
+  const mayHoldTheRow = (query: Query): boolean => rowsOf(query)?.some(({ id }) => id === patch.id) ?? true;
+
+  for (const queryKey of executionQueryKeys()) {
+    qc.setQueriesData<ExecutionLike[]>(
+      { queryKey, predicate: mayHoldTheRow },
+      (rows) => rows && mergePositionUpdate(rows, patch),
+    );
+  }
+  restartReadsInFlight(qc, mayHoldTheRow);
 };
 
 /**
