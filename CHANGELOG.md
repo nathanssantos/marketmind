@@ -126,8 +126,15 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### Auto-trading and scalping
 
 - **Coin rotation follows its own interval** — it runs every 4 hours by default, instead of on every candle. It reads the settings each time, so an excluded coin or a rotation turned off counts without a restart. "Rotate now" keeps the profile of the rotation.
-- **A coin with an open automatic trade stays until the trade closes** — a rotation no longer removes its watcher. The coin takes no new entry while it is out of the ranking.
+- **A coin with an open automatic trade stays until the trade closes** — a rotation no longer removes its watcher. The coin takes no new entry while it is out of the ranking, also after a restart.
 - **A profile override that you turn off is cleared** — before, the old value stayed stored and kept applying.
+- **The strategy's exit is checked again until it works** — when Binance refuses the close, the robot tries again every 30 seconds until the next candle. It also checks the exits of the last closed candle when a watcher starts.
+- **No late entries** — a candle seen more than 5 minutes after it closed, or more than half a candle on small timeframes, opens no trade. This happens when the computer wakes from sleep. The exits still run.
+- **Holes in the candles are filled before a decision** — when Binance does not answer, the robot uses only the candles after the hole.
+- **One broken strategy no longer stops the others** of the same watcher.
+- **Results of automatic closes** — the result now includes what an earlier partial close made, and uses the price that Binance filled.
+- **An add whose trade closed at the same moment** stays as its own trade, with its own stop and target. Before, it could be left without a stop.
+- **A target left behind** — when the stop of an entry is refused and the entry is closed, its target is cancelled too.
 - **The auto-trade size stops at the maximum of the wallet** — before, the slider went to 100% and the app refused the entries above the maximum.
 - **The watcher list shows as running only the watchers that run** — it also follows the changes of a rotation. The confluence score moves in whole points, and a setting that fails to save says why.
 - **Emergency Stop works on the exchange** — it turns off auto-trading and scalping, cancels the resting entries of every symbol, and closes each futures position by its size on the exchange. The stop and target of a position are cancelled only after its close is confirmed. Orders you placed by hand are cancelled too: the entries, and every order of a symbol it closes.
@@ -157,7 +164,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### Entry filters
 
 - **The robot and the backtests run the same filters** — one rule for each filter, with the same candles and the same meaning. Backtest results change: run again the ones you compare with live trading.
-- **A filter that is on and has no data blocks the entry** — the log says "No data" and why. Before, the entry went through. The higher timeframe filter needs 200 closed candles of the higher timeframe, so a new symbol waits for them.
+- **A filter that is on and has no data blocks the entry** — the log says "No data" and why. Before, the entry went through. Old candles count as no data when Binance does not answer. The higher timeframe filter needs 200 closed candles of the higher timeframe, so a new symbol waits for them.
 - **The entry conditions of the trading profile are checked before each automatic entry** — every condition marked as required must pass, on closed candles. Backtests do not check them yet.
 - **Filters judge the candle that gave the signal** — the trend and direction filters looked at the one before it.
 - **No look into the future in backtests** — the higher timeframe filters see only the candles that were already closed.
@@ -173,6 +180,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **Maximum open positions** — the number you set always applies. The number of watchers no longer raises it. An add to an open position does not count as a new position.
 - **Profile settings** — the position size and the cooldown of a trading profile now apply to its entries.
+- **The size chosen on a suggestion** does not change the exposure limit of the wallet.
 - **Adds** — the size limit and the risk per stop are checked on the whole position after the add. With the default settings no add fits the 15% maximum, so raise the maximum position size if you want adds.
 - **Maximum drawdown** — it is measured from the highest point of the balance. Deposits and withdrawals do not count.
 - **Daily loss** — it counts the whole UTC day: closed trades, partial closes, the open loss of automatic trades, entries closed because their stop was refused, and the risk of the new trade.
