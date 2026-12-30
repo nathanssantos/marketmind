@@ -120,14 +120,12 @@ const STOP_LOSS_ALGO_ID = '7101';
 const TAKE_PROFIT_ALGO_ID = '7102';
 const ORDER_ID_COLUMN_LENGTH = 40;
 const ORDER_ID_TOO_LONG_TO_STORE = '9'.repeat(ORDER_ID_COLUMN_LENGTH + 1);
-const SPOT_STOP_LOSS_ORDER_ID = 'spot-sl-1';
-const SPOT_TAKE_PROFIT_ORDER_ID = 'spot-tp-1';
 
-const createExchangeWallet = (userId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
+const createExchangeWallet = (userId: string) =>
   createTestWallet({
     userId,
-    walletType: marketType === 'SPOT' ? 'testnet' : 'live',
-    marketType,
+    walletType: 'live',
+    marketType: 'FUTURES',
     apiKey: 'encrypted-api-key',
     apiSecret: 'encrypted-api-secret',
   });
@@ -245,32 +243,5 @@ describe('manual close of a live position', () => {
 
     expect(fakeExchange.state.futuresCloseQuantities).toEqual(['0.01']);
     await vi.waitFor(() => expect([...fakeExchange.state.liveFuturesAlgoOrders]).toEqual([]));
-  });
-
-  it('cancels the spot stop loss and take profit before the market sell, because open orders lock the balance', async () => {
-    const db = getTestDatabase();
-    const { user, session } = await createAuthenticatedUser();
-    const wallet = await createExchangeWallet(user.id, 'SPOT');
-    const execution = await createTestTradeExecution({
-      userId: user.id,
-      walletId: wallet.id,
-      quantity: '0.01',
-      marketType: 'SPOT',
-      stopLoss: '49000',
-      stopLossOrderId: SPOT_STOP_LOSS_ORDER_ID,
-      takeProfit: '52000',
-      takeProfitOrderId: SPOT_TAKE_PROFIT_ORDER_ID,
-    });
-    fakeExchange.state.openSpotOrders.add(SPOT_STOP_LOSS_ORDER_ID).add(SPOT_TAKE_PROFIT_ORDER_ID);
-
-    await createAuthenticatedCaller(user, session).trading.closeTradeExecution({
-      id: execution.id,
-      exitPrice: '50500',
-    });
-
-    expect([...fakeExchange.state.openSpotOrders]).toEqual([]);
-
-    const [closed] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, execution.id));
-    expect(closed?.status).toBe('closed');
   });
 });

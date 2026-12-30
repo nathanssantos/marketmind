@@ -2,18 +2,14 @@ import type { TRPCError } from '@trpc/server';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
-import { internalServerError, refused } from '../../utils/trpc-errors';
+import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
+import { refused } from '../../utils/trpc-errors';
 import { createBinanceFuturesClient } from '../binance-futures-client';
-import { serializeError } from '../logger';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 
 const ENTRY_ALREADY_TRIGGERED = 'This entry already triggered and can no longer be cancelled.';
 
 export const entryAlreadyTriggered = (): TRPCError => refused('ENTRY_ALREADY_TRIGGERED', ENTRY_ALREADY_TRIGGERED);
-
-export const errorOfTheExchange = (error: unknown): TRPCError =>
-  error instanceof Error ? mapBinanceErrorToTRPC(error) : internalServerError(serializeError(error), error);
 
 export interface LiveConditionalEntry {
   wallet: Wallet;

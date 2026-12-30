@@ -1,5 +1,7 @@
 import { TRPCError } from '@trpc/server';
 import { BinanceIpBannedError, BinanceNetworkOutageError, binanceApiCache } from '../services/binance-api-cache';
+import { serializeError } from './errors';
+import { internalServerError } from './trpc-errors';
 
 export const mapBinanceErrorToTRPC = (error: unknown): TRPCError => {
   if (error instanceof TRPCError) return error;
@@ -20,3 +22,6 @@ export const guardBinanceBan = (): void => {
     throw new TRPCError({ code: 'TOO_MANY_REQUESTS', message: `IP banned by Binance. Try again in ${waitSeconds} seconds.` });
   }
 };
+
+export const errorOfTheExchange = (error: unknown): TRPCError =>
+  error instanceof Error ? mapBinanceErrorToTRPC(error) : internalServerError(serializeError(error), error);

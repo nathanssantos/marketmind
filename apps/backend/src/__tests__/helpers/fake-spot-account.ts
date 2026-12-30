@@ -255,8 +255,16 @@ class FakeSpotClient {
 
   async cancelOrder({ orderId }: { orderId: number }) {
     receive('cancelOrder');
-    cancel(findOrder(orderId));
-    return answer('cancelOrder', rowOf(findOrder(orderId)));
+    const order = findOrder(orderId);
+    const ended = [order, ...siblingsOf(order)];
+    cancel(order);
+    const isAPair = order.orderListId !== NO_LIST;
+    return answer('cancelOrder', isAPair ? { orderListId: order.orderListId, symbol: SYMBOL, orderReports: ended.map(rowOf) } : rowOf(order));
+  }
+
+  async getSymbolPriceTicker() {
+    receive('getSymbolPriceTicker');
+    return { symbol: SYMBOL, price: String(state.marketPrice) };
   }
 
   async getAccountInformation() {

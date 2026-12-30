@@ -3,7 +3,7 @@ import { badRequest } from '../../utils/trpc-errors';
 import { assertFuturesWallet } from '../../utils/trading-validation';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { errorOfTheExchange, mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
@@ -22,7 +22,7 @@ import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
-import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
+import { cancelLiveConditionalEntry, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { cancelAllLiveOrders } from '../../services/trading/cancel-all-live-orders';
 import { settleCancelledOrder } from '../../services/trading/settle-cancelled-order';

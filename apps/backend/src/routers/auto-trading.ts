@@ -14,7 +14,11 @@ import {
     klines,
     setupDetections,
     tradeExecutions,
+  type TradeExecution,
+  type Wallet,
 } from '../db/schema';
+import { changeSpotProtection, readSpotPrice } from '../services/spot/spot-protection';
+import { isLiveBinanceSpotWallet } from '../services/wallet-snapshot';
 import { isNotAnEntryBeingSent } from '../services/trading/intended-entry';
 import { autoTradingService } from '../services/auto-trading';
 import { withProtectionTurn } from '../services/protection-turn';
@@ -96,6 +100,12 @@ const stopAutomation = async (walletId: string): Promise<StoppedAutomation> => {
     watchersStopped: watchers.status === 'fulfilled' ? 1 : 0,
     problems,
   };
+};
+
+const recoverSpotTrade = async (wallet: Wallet, { id, symbol }: TradeExecution, wantedStop: number | undefined) => {
+  const stop = wantedStop ?? await readSpotPrice(wallet, symbol) * (1 - PROTECTION_CONFIG.EMERGENCY_SL_PERCENT);
+  const { stopLoss, stopLossOrderId } = await changeSpotProtection({ wallet, executionId: id, levels: { stopLoss: stop } });
+  return { success: true, stopLoss: Number(stopLoss), algoId: null, orderId: stopLossOrderId };
 };
 
 export const autoTradingRouter = router({
@@ -1664,6 +1674,7 @@ export const autoTradingRouter = router({
 
       const wallet = await walletQueries.getByIdAndUser(execution.walletId, ctx.user.id);
       const marketType = (execution.marketType ?? 'FUTURES');
+      if (isLiveBinanceSpotWallet(wallet)) return recoverSpotTrade(wallet, execution, input.stopLoss);
       assertNotLiveSpot(wallet, marketType);
 
       const currentPrice = await positionMonitorService.getCurrentPrice(execution.symbol, marketType);

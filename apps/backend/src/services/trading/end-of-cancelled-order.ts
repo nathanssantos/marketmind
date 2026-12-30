@@ -6,18 +6,20 @@ import { isOrderNotFound } from '../binance-errors';
 import { createBinanceFuturesClient } from '../binance-futures-client';
 import { logger, serializeError } from '../logger';
 import { createMarketClient, type CancelOrderResult } from '../market-client-factory';
-import { settleSpotOrder, type SettledSpotOrder } from '../spot/settle-spot-order';
+import type { SettledSpotOrder } from '../spot/settle-spot-order';
+import { settleSpotOrder } from '../spot/spot-order-turn';
 import { tellTheScreen } from '../stored-execution-broadcast';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
-import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from './cancel-live-conditional-entry';
+import { cancelLiveConditionalEntry, isEntryOrder } from './cancel-live-conditional-entry';
 import {
-  ENDED_ORDER_STATUSES,
   endingOf,
   readEndedEntryOrder,
   settleCancelledLiveEntry,
   type EndOfLiveEntryOrder,
   type EndingOfAnOrder,
 } from './cancelled-live-entry';
+import { ENDED_ORDER_STATUSES } from './ended-order-statuses';
+import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
 
 export type CancelAnswer = 'CANCELED' | 'EXECUTED' | 'NOT_CONFIRMED';
 

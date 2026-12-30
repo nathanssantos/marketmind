@@ -111,7 +111,17 @@ const openTrade = async ({ tx, order, fresh }: FillsToApply, waiting: TradeExecu
   return opened;
 };
 
-const increaseTrade = ({ tx, order, fresh }: FillsToApply, trade: TradeExecution): Promise<TradeExecution> => {
+const levelsBroughtBy = async ({ tx, order, fresh }: FillsToApply): Promise<Partial<TradeExecution>> => {
+  const isFirstFill = Number(order.executedQty) === fresh.quantity;
+  if (!isFirstFill) return {};
+  const waiting = await findWaitingEntry(tx, order);
+  const stopLoss = waiting ? waiting.stopLoss : order.stopLossIntent;
+  const takeProfit = waiting ? waiting.takeProfit : order.takeProfitIntent;
+  return { ...(stopLoss === null ? {} : { stopLoss }), ...(takeProfit === null ? {} : { takeProfit }) };
+};
+
+const increaseTrade = async (purchase: FillsToApply, trade: TradeExecution): Promise<TradeExecution> => {
+  const { tx, fresh } = purchase;
   const heldQuantity = parseFloat(trade.quantity);
   const received = fresh.quantity - fresh.feeInBaseAsset;
   const quantity = roundToDecimals(heldQuantity + received);
@@ -121,8 +131,7 @@ const increaseTrade = ({ tx, order, fresh }: FillsToApply, trade: TradeExecution
     entryPrice: entryPrice.toString(),
     entryFee: (parseFloat(trade.entryFee ?? '0') + fresh.feeInQuoteAsset).toString(),
     breakevenPrice: breakevenPriceFor('SPOT', 'LONG', entryPrice),
-    stopLoss: order.stopLossIntent ?? trade.stopLoss,
-    takeProfit: order.takeProfitIntent ?? trade.takeProfit,
+    ...(await levelsBroughtBy(purchase)),
   });
 };
 
@@ -198,6 +207,6 @@ export const applySale = async ({ tx, order, fresh, whole, stepSize }: SaleToApp
     exitFee: exitFeeOfTheOrder,
     fees: entryFeeOfTheOrder + exitFeeOfTheOrder,
   };
-  await updateTrade(tx, trade.id, closingColumnsOf(result) as Partial<TradeExecution>);
+  await updateTrade(tx, trade.id, closingColumnsOf(result));
   return [{ kind: 'CLOSED', trade, result }];
 };

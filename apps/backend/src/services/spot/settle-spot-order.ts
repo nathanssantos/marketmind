@@ -5,8 +5,7 @@ import { orders, tradeExecutions, type Order, type Wallet } from '../../db/schem
 import { createBinanceClient } from '../binance-client';
 import { logger } from '../logger';
 import { getMinNotionalFilterService } from '../min-notional-filter';
-import { ENDED_ORDER_STATUSES } from '../trading/cancelled-live-entry';
-import { withWriteLock } from '../write-op-mutex';
+import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { announceSpotChanges } from './announce-spot-changes';
 import { applyPurchase, applySale, settleWaitingEntry, type SpotTradeChange, type Transaction } from './apply-spot-fills';
 import { quantityOf, readSpotOrder, sumSpotFills } from './spot-order-fills';
@@ -25,8 +24,8 @@ export interface SettledSpotOrder {
 
 const TRADES_NOT_ALL_READ_STATUS = 'PARTIALLY_FILLED';
 
-const readStoredOrder = async ({ wallet, orderId }: SpotOrderLookup): Promise<Order | undefined> => {
-  const [stored] = await db.select().from(orders).where(and(eq(orders.walletId, wallet.id), eq(orders.orderId, orderId))).limit(1);
+const readStoredOrder = async ({ wallet, symbol, orderId }: SpotOrderLookup): Promise<Order | undefined> => {
+  const [stored] = await db.select().from(orders).where(and(eq(orders.walletId, wallet.id), eq(orders.symbol, symbol), eq(orders.orderId, orderId))).limit(1);
   return stored;
 };
 
@@ -39,7 +38,7 @@ const protectsATrade = async ({ wallet, orderId }: SpotOrderLookup): Promise<boo
   return protectedTrade !== undefined;
 };
 
-export const storeSpotOrder = async (wallet: Wallet, order: SpotOrder): Promise<Order> => {
+const storeSpotOrder = async (wallet: Wallet, order: SpotOrder): Promise<Order> => {
   const orderId = String(order.orderId);
   await db
     .insert(orders)
@@ -113,6 +112,3 @@ export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<Se
   if (changes.length > 0 || order.status !== stored.status) announceSpotChanges(order, changes);
   return { order, hasEnded, changes };
 };
-
-export const settleSpotOrder = (lookup: SpotOrderLookup): Promise<SettledSpotOrder | null> =>
-  withWriteLock(lookup.wallet.id, lookup.symbol, () => settleSpotOrderInTurn(lookup));

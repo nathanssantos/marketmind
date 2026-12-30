@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TradeExecution, Wallet } from '../../db/schema';
-import { settleSpotOrder } from '../../services/spot/settle-spot-order';
+import { settleSpotOrder } from '../../services/spot/spot-order-turn';
 import { fakeSpotAccount } from '../helpers/fake-spot-account';
 import { createLiveSpotWallet, placeAndStore, readOrder, readTrades, storeWaitingEntry, type SpotOrderRequest } from '../helpers/live-spot-wallet';
 import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
