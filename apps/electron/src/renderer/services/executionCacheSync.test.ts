@@ -58,14 +58,15 @@ describe('executionCacheSync', () => {
       const qc = new QueryClient();
       const reads: string[] = [];
       const answers: Array<() => void> = [];
+      const listsRead: Array<Promise<Execution[]>> = [];
       const readList = (name: string, queryKey: unknown[]) => {
-        void qc.fetchQuery({
+        listsRead.push(qc.fetchQuery({
           queryKey,
           queryFn: () => {
             reads.push(name);
             return new Promise<Execution[]>((resolve) => { answers.push(() => resolve([])); });
           },
-        });
+        }));
       };
       seedAllVariants(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open' }]);
       seedAllVariants(qc, 'w2', [{ id: 'e2', walletId: 'w2', status: 'open' }]);
@@ -76,6 +77,7 @@ describe('executionCacheSync', () => {
 
       expect(reads).toEqual(['w1 being read', 'w2 being read', 'w1 being read']);
       answers.forEach((answer) => answer());
+      await Promise.allSettled(listsRead);
       qc.clear();
     });
 
