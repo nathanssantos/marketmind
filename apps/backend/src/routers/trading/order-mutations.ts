@@ -11,12 +11,12 @@ import { getFuturesClient } from '../../exchange';
 import { createMarketClient } from '../../services/market-client-factory';
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
+import { placeSpotOrder, quantityHeldAt } from '../../services/spot/place-spot-order';
 import { broadcastStoredExecution } from '../../services/stored-execution-broadcast';
 import { getWebSocketService } from '../../services/websocket';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
-import { errorOfTheExchange } from '../../services/trading/cancel-live-conditional-entry';
 import { cancelsNotConfirmed } from '../../services/trading/cancel-all-live-orders';
 import { answerForAnEndedPaperOrder, cancelLiveOrder, type CancelAnswer } from '../../services/trading/end-of-cancelled-order';
 import { storeExchangeEntryFill } from '../../services/trading/entry-fill';
@@ -27,11 +27,13 @@ import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '..
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
+import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest } from '../../utils/trpc-errors';
 import { assertNotLiveSpot } from '../../utils/trading-validation';
+import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
 
 interface ProtectionOrderIds {
   stopLossAlgoId: string | null;
@@ -122,10 +124,13 @@ export const orderMutationsRouter = router({
       if (wallet.marketType && wallet.marketType !== rawInput.marketType) {
         throw badRequest(`Cannot create ${rawInput.marketType} order on ${wallet.marketType} wallet`);
       }
-      assertNotLiveSpot(wallet, rawInput.marketType);
+      const isLiveSpot = isLiveBinanceSpotWallet(wallet);
+      if (!isLiveSpot) assertNotLiveSpot(wallet, rawInput.marketType);
 
       let resolvedQuantity = rawInput.quantity;
-      if (rawInput.percent !== undefined) {
+      if (rawInput.percent !== undefined && isLiveSpot && rawInput.side === 'SELL') {
+        resolvedQuantity = await quantityHeldAt(wallet, rawInput.symbol, rawInput.percent);
+      } else if (rawInput.percent !== undefined) {
         const refPrice =
           rawInput.referencePrice ??
           (rawInput.price ? parseFloat(rawInput.price) : 0) ??
@@ -179,6 +184,25 @@ export const orderMutationsRouter = router({
             ));
 
           return { ...paperOrder, walletId: input.walletId, openExecutions: paperOpenExecutions };
+        }
+
+        if (isLiveSpot) {
+          const placed = await placeSpotOrder({ ...input, wallet });
+          return {
+            orderId: placed.orderId,
+            symbol: placed.symbol,
+            side: placed.side,
+            type: placed.type,
+            status: placed.status,
+            price: placed.price,
+            quantity: placed.origQty,
+            executedQty: placed.executedQty,
+            marketType: input.marketType,
+            walletId: input.walletId,
+            openExecutions: await ctx.db.select().from(tradeExecutions)
+              .where(and(eq(tradeExecutions.walletId, input.walletId), eq(tradeExecutions.userId, ctx.user.id), eq(tradeExecutions.status, 'open'))),
+            protectionErrors: [],
+          };
         }
 
         const hasProtection = input.stopLoss !== undefined || input.takeProfit !== undefined;

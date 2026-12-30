@@ -210,20 +210,10 @@ class FakeMainClient {
     return answerSignedRequest('spot-live/sapi/v1/account/apiRestrictions', state.keyPermissions);
   }
 
-  async getAccountInformation(): Promise<{ balances: Array<{ asset: string; free: string }> }> {
+  async getAccountInformation(): Promise<{ balances: Array<{ asset: string; free: string; locked: string }> }> {
     return answerSignedRequest(`${this.host()}/api/v3/account`, {
-      balances: [{ asset: 'USDT', free: state.spotUsdtFree }],
+      balances: [{ asset: 'USDT', free: state.spotUsdtFree, locked: '0' }],
     });
-  }
-
-  async getSpotUserDataListenKey(): Promise<{ listenKey: string }> {
-    return answerSignedRequest(`${this.host()}/api/v3/userDataStream`, {
-      listenKey: `listen-key-of-${this.options.api_key}`,
-    });
-  }
-
-  async keepAliveSpotUserDataListenKey(): Promise<Record<string, never>> {
-    return answerSignedRequest(`${this.host()}/api/v3/userDataStream/keepalive`, {});
   }
 
   private host(): string {
@@ -245,8 +235,16 @@ class FakeWebsocketClient {
     return {};
   }
 
-  async subscribeSpotUserDataStreamWithListenKey(_wsKey: string, listenKey: string): Promise<Record<string, never>> {
-    this.open(`spot:${listenKey}`);
+  setAuthOnConnect(): this {
+    return this;
+  }
+
+  setAuthEveryRequest(): this {
+    return this;
+  }
+
+  async sendWSAPIRequest(): Promise<Record<string, never>> {
+    this.open(`${this.options.testnet ? 'spot-testnet' : 'spot-live'}:${this.options.api_key}`);
     return {};
   }
 

@@ -5,6 +5,7 @@ import { Badge, ConfirmationDialog, CreateActionButton, EmptyState, FormSection,
 import { BrlValue } from '@renderer/components/BrlValue';
 import { useBackendAnalytics } from '@renderer/hooks/useBackendAnalytics';
 import { useBackendWallet } from '@renderer/hooks/useBackendWallet';
+import { useSpotHoldingsValue } from '@renderer/hooks/useSpotHoldingsValue';
 import { useDisclosure } from '@renderer/hooks';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,11 +13,13 @@ import { BsThreeDotsVertical } from 'react-icons/bs';
 import { LuChartBar, LuHistory, LuRefreshCw, LuShieldCheck, LuTrash2 } from 'react-icons/lu';
 import { useUIStore } from '../../store/uiStore';
 import { toaster } from '@renderer/utils/toaster';
+import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { trpcErrorCodeOf, trpcRefusalOf } from '@renderer/utils/trpcErrorCode';
 import { CreateWalletDialog } from './CreateWalletDialog';
 
 type WalletType = 'paper' | 'testnet' | 'live' | null;
 
+const DEFAULT_EXCHANGE: ExchangeId = 'BINANCE';
 const WALLET_STILL_TRADING_CODE = 'PRECONDITION_FAILED';
 const EXCHANGE_KEY_REFUSED = 'EXCHANGE_KEY_REFUSED';
 
@@ -24,6 +27,8 @@ const reasonOf = (error: unknown): string | undefined => (error instanceof Error
 
 interface ExtendedWallet extends Wallet {
   walletType: WalletType;
+  marketType: MarketType | null;
+  walletBalance: number;
 }
 
 export const WalletManager = () => {
@@ -52,7 +57,10 @@ export const WalletManager = () => {
       id: w.id,
       name: w.name,
       walletType: (w.walletType ?? 'paper'),
+      marketType: w.marketType,
+      exchange: (w.exchange as ExchangeId | null) ?? DEFAULT_EXCHANGE,
       balance: parseFloat(w.currentBalance ?? '0'),
+      walletBalance: parseFloat(w.totalWalletBalance ?? w.currentBalance ?? '0'),
       initialBalance: parseFloat(w.initialBalance ?? '0'),
       totalDeposits: parseFloat(w.totalDeposits ?? '0'),
       totalWithdrawals: parseFloat(w.totalWithdrawals ?? '0'),
@@ -286,6 +294,10 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
   const { t } = useTranslation();
   const { performance } = useBackendAnalytics(wallet.id, 'all');
 
+  const spotHoldingsValue = useSpotHoldingsValue(wallet);
+  const showsFreeBalance = isBinanceSpotAccount(wallet);
+  const balance = showsFreeBalance ? wallet.walletBalance + spotHoldingsValue : wallet.balance;
+
   const netDeposits = wallet.totalDeposits - wallet.totalWithdrawals;
 
   // Net P&L sourced from Binance income events (same as Analytics modal
@@ -432,11 +444,22 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
           <Text color="fg.muted">{t('trading.wallets.balance')}</Text>
           <Stack gap={0} align="flex-end">
             <Text fontWeight="medium">
-              {wallet.currency} {wallet.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              {wallet.currency} {balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </Text>
-            <BrlValue usdtValue={wallet.balance} />
+            <BrlValue usdtValue={balance} />
           </Stack>
         </Flex>
+        {showsFreeBalance && (
+          <Flex justify="space-between">
+            <Text color="fg.muted">{t('trading.wallets.freeBalance', { currency: wallet.currency })}</Text>
+            <Stack gap={0} align="flex-end">
+              <Text>
+                {wallet.currency} {wallet.balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </Text>
+              <BrlValue usdtValue={wallet.balance} />
+            </Stack>
+          </Flex>
+        )}
         <Flex justify="space-between">
           <Text color="fg.muted">{t('trading.wallets.initialBalance')}</Text>
           <Stack gap={0} align="flex-end">

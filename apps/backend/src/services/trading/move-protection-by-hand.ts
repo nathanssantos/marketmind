@@ -5,6 +5,8 @@ import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/sche
 import { badRequest, conflict, notFound } from '../../utils/trpc-errors';
 import { isPaperWallet } from '../binance-client';
 import type { ProtectionOrderField } from '../execution-manager';
+import { changeSpotProtection } from '../spot/spot-protection';
+import { isLiveBinanceSpotWallet } from '../wallet-snapshot';
 import { updateStopLossOrder, updateTakeProfitOrder } from '../protection-orders';
 import { linkedOrderOf, placedLegOf } from '../user-stream/placed-protection-leg';
 import { linkPlacedLegs, type PlacedLeg } from '../user-stream/protection-link-write';
@@ -60,7 +62,14 @@ const placeAtThePrice = async ({ wallet, field, price }: LegMovedByHand, executi
   return placedLegOf({ wallet, execution, field, result, update: { [field]: result.triggerPrice ?? price.toString() } });
 };
 
+const moveSpotLeg = async ({ wallet, executionId, field, price }: LegMovedByHand): Promise<MovedLeg> => {
+  const changed = await changeSpotProtection({ wallet, executionId, levels: { [field]: price } });
+  return { ...linkedOrderOf(changed, field), price: changed[field] ?? price.toString() };
+};
+
 export const moveLegByHand = async (move: LegMovedByHand): Promise<MovedLeg> => {
+  if (isLiveBinanceSpotWallet(move.wallet)) return moveSpotLeg(move);
+
   for (let tried = 0; tried < MAX_TRIES; tried += 1) {
     const execution = await readChangeableExecution(move);
     const leg = await placeAtThePrice(move, execution);

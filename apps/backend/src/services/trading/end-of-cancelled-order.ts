@@ -4,22 +4,22 @@ import { db } from '../../db';
 import { orders, type Wallet } from '../../db/schema';
 import { isOrderNotFound } from '../binance-errors';
 import { createBinanceFuturesClient } from '../binance-futures-client';
-import { withinReadLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { createMarketClient, type CancelOrderResult } from '../market-client-factory';
-import { openPendingSpotEntry } from '../user-stream/open-spot-entry';
+import type { SettledSpotOrder } from '../spot/settle-spot-order';
+import { settleSpotOrder } from '../spot/spot-order-turn';
+import { tellTheScreen } from '../stored-execution-broadcast';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
-import { getWebSocketService } from '../websocket';
-import { cancelLiveConditionalEntry, errorOfTheExchange, isEntryOrder } from './cancel-live-conditional-entry';
+import { cancelLiveConditionalEntry, isEntryOrder } from './cancel-live-conditional-entry';
 import {
-  ENDED_ORDER_STATUSES,
   endingOf,
   readEndedEntryOrder,
   settleCancelledLiveEntry,
-  storeEndOfEntryOrder,
   type EndOfLiveEntryOrder,
   type EndingOfAnOrder,
 } from './cancelled-live-entry';
+import { ENDED_ORDER_STATUSES } from './ended-order-statuses';
+import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
 
 export type CancelAnswer = 'CANCELED' | 'EXECUTED' | 'NOT_CONFIRMED';
 
@@ -71,41 +71,23 @@ const readUnlessItFails = async (order: OrderToCancel, read: () => Promise<EndOf
   }
 };
 
-const endOfSpotOrder = ({ status, origQty, executedQty, avgPrice }: Omit<CancelOrderResult, 'orderId' | 'symbol'>): EndOfLiveEntryOrder | null => {
-  const orderQuantity = Number(origQty);
-  const executedQuantity = Number(executedQty);
-  const averagePrice = Number(avgPrice ?? 0);
-  if (!ENDED_ORDER_STATUSES.has(status) || !Number.isFinite(orderQuantity) || !Number.isFinite(executedQuantity)) return null;
-  return { status, orderQuantity, executedQuantity, averagePrice };
-};
-
-const readEndedSpotOrder = async ({ wallet, symbol, orderId }: OrderToCancel): Promise<EndOfLiveEntryOrder | null> => {
-  const recentOrders = await withinReadLimit(createMarketClient(wallet, 'SPOT').getAllOrders(symbol));
-  const order = recentOrders.find((candidate) => candidate.orderId === orderId);
-  return order ? endOfSpotOrder(order) : null;
-};
-
-const openSpotPart = async (order: OrderToCancel, ended: EndOfLiveEntryOrder): Promise<void> => {
-  const walletId = order.wallet.id;
-  await openPendingSpotEntry({ walletId, orderId: order.orderId, price: ended.averagePrice, quantity: ended.executedQuantity });
-  await storeEndOfEntryOrder(order, ended);
-  getWebSocketService()?.emitOrderCancelled(walletId, order.orderId);
-};
-
 const cancelLiveSpotOrder = async (order: OrderToCancel): Promise<EndOfCancelledOrder> => {
   const cancelled = await cancelOnTheExchange(order, 'SPOT');
-  if (cancelled && order.wallet.exchange === EXCHANGE_THAT_REPORTS_NO_FILLS) return CANCELLED;
-  const ended = (cancelled && endOfSpotOrder(cancelled)) ?? await readUnlessItFails(order, () => readEndedSpotOrder(order));
-  if (!ended) return NOT_CONFIRMED;
-  const ending = endingOf(ended);
-  if (ending === 'CANCELLED') return CANCELLED;
-  if (ending === 'EXECUTED') {
-    await storeEndOfEntryOrder(order, ended);
-    return EXECUTED;
+  if (order.wallet.exchange === EXCHANGE_THAT_REPORTS_NO_FILLS) return cancelled ? CANCELLED : NOT_CONFIRMED;
+
+  let settled: SettledSpotOrder | null;
+  try {
+    settled = await settleSpotOrder(order);
+  } catch (error) {
+    logger.warn({ walletId: order.wallet.id, symbol: order.symbol, orderId: order.orderId, error: serializeError(error) }, '[CancelOrder] How the order ended could not be read');
+    return NOT_CONFIRMED;
   }
-  if (ended.averagePrice <= 0) return NOT_CONFIRMED;
-  await openSpotPart(order, ended);
-  return { answer: answerFor(ending, cancelled !== null), areRowsLeftAsTheyAre: true };
+  if (!settled) return cancelled ? CANCELLED : NOT_CONFIRMED;
+  if (!settled.hasEnded) return NOT_CONFIRMED;
+  const { status, origQty, executedQty } = settled.order;
+  const ending = endingOf({ status, orderQuantity: Number(origQty), executedQuantity: Number(executedQty), averagePrice: 0 });
+  if (ending !== 'CANCELLED') tellTheScreen(order.wallet.id, (socket) => socket.emitOrderCancelled(order.wallet.id, order.orderId));
+  return ending === 'CANCELLED' ? CANCELLED : { answer: answerFor(ending, cancelled !== null), areRowsLeftAsTheyAre: true };
 };
 
 const cancelLiveFuturesOrder = async (order: OrderToCancel): Promise<EndOfCancelledOrder> => {

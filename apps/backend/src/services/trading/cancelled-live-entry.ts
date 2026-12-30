@@ -6,8 +6,8 @@ import { createBinanceFuturesClient } from '../binance-futures-client';
 import { ORDER_LOOKUP_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { handleEndedEntryOrder, hasPendingEntry } from '../user-stream/handle-ended-entry-order';
+import { ENDED_ORDER_STATUSES } from './ended-order-statuses';
 
-export const ENDED_ORDER_STATUSES: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'REJECTED', 'FILLED']);
 export const FEE_NOT_REPORTED = { commission: '0', commissionAsset: '' };
 
 export interface CancelledLiveEntry {

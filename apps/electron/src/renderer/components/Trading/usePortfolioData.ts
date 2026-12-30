@@ -3,6 +3,7 @@ import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { usePortfolioFilters } from '@renderer/hooks/usePortfolioFilters';
 import { trpc } from '@renderer/utils/trpc';
+import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { QUERY_CONFIG } from '@shared/constants';
 import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
 import { useUIPref } from '@renderer/store/preferencesStore';
@@ -25,7 +26,7 @@ import {
   hasLeveragedPosition,
 } from './portfolioPositionMath';
 
-const DEFAULT_TAKER_RATE = getFeeRateForVipLevel('FUTURES', 0, 'TAKER');
+const PUBLISHED_VIP_LEVEL = 0;
 
 export const usePortfolioData = () => {
   const [summaryExpanded, setSummaryExpanded] = useUIPref('portfolioSummaryExpanded', true);
@@ -112,16 +113,20 @@ export const usePortfolioData = () => {
     createdAt: new Date(w.createdAt),
   }));
 
-  const activeWallet = wallets.find((w) => w.id === activeWalletId);
+  const storedWallet = wallets.find((w) => w.id === activeWalletId);
 
   const { positions: filteredPositions, stats } = usePortfolioFilters(positions, filterOption, sortBy);
 
+  const takerRate = getFeeRateForVipLevel(rawActiveWallet?.marketType ?? 'FUTURES', PUBLISHED_VIP_LEVEL, 'TAKER');
+  const spotHoldingsValue = isBinanceSpotAccount(rawActiveWallet) ? positions.reduce((total, { quantity, currentPrice }) => total + quantity * currentPrice, 0) : 0;
+  const activeWallet = storedWallet && { ...storedWallet, walletBalance: storedWallet.walletBalance + spotHoldingsValue };
+
   const effectiveCapital = computeEffectiveCapital(activeWallet);
-  const stopProtectedPnl = useMemo(() => computeStopProtectedPnl(positions, DEFAULT_TAKER_RATE), [positions]);
-  const tpProjectedProfit = useMemo(() => computeTpProjectedProfit(positions, DEFAULT_TAKER_RATE), [positions]);
+  const stopProtectedPnl = useMemo(() => computeStopProtectedPnl(positions, takerRate), [positions, takerRate]);
+  const tpProjectedProfit = useMemo(() => computeTpProjectedProfit(positions, takerRate), [positions, takerRate]);
   const totalExposure = useMemo(() => computeTotalExposure(positions), [positions]);
   const totalMargin = useMemo(() => computeTotalMargin(positions), [positions]);
-  const totalFees = useMemo(() => computeTotalFees(positions, DEFAULT_TAKER_RATE), [positions]);
+  const totalFees = useMemo(() => computeTotalFees(positions, takerRate), [positions, takerRate]);
   const hasLeverage = useMemo(() => hasLeveragedPosition(positions), [positions]);
 
   return {

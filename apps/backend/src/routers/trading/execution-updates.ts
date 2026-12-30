@@ -7,6 +7,7 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance } from '../../utils/formatters';
+import { moveWaitingSpotEntry } from '../../services/spot/waiting-spot-orders';
 import { withProtectionTurn } from '../../services/protection-turn';
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
 import { moveLegByHand, readChangeableExecution, type MovedLeg } from '../../services/trading/move-protection-by-hand';
@@ -16,6 +17,7 @@ import { finishPendingLinkWrite } from '../../services/user-stream/protection-li
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound, protectionUpdateRefused } from '../../utils/trpc-errors';
+import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { assertNotLiveSpot } from '../../utils/trading-validation';
 
 const RESIZED_ORDERS_NOT_SAVED = 'The new stop loss and take profit could not be saved yet. Nothing was changed. Try again in a moment.';
@@ -61,7 +63,7 @@ export const executionUpdatesRouter = router({
         const own = { executionId: input.id, userId: ctx.user.id };
         const execution = await readChangeableExecution(own);
         const wallet = await walletQueries.getById(execution.walletId);
-        assertNotLiveSpot(wallet, execution.marketType);
+        if (!isLiveBinanceSpotWallet(wallet)) assertNotLiveSpot(wallet, execution.marketType);
         const isFutures = execution.marketType === 'FUTURES';
         const refusedLegs: Array<{ leg: ProtectionUpdateLeg; error: unknown }> = [];
         const moved: Partial<Record<ProtectionUpdateLeg, MovedLeg>> = {};
@@ -155,12 +157,15 @@ export const executionUpdatesRouter = router({
 
       if (!execution) throw notFound('Pending trade execution');
 
-      if (execution.marketType !== 'FUTURES') {
-        throw badRequest('Only FUTURES pending orders can be moved');
-      }
-
       const wallet = await walletQueries.getById(execution.walletId);
-      const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+      const marketType = execution.marketType ?? 'FUTURES';
+      if (isLiveBinanceSpotWallet(wallet)) {
+        const { oldOrderId, newOrderId, newPrice, quantity } = await moveWaitingSpotEntry({ wallet, executionId: execution.id, symbol: execution.symbol, newPrice: input.newPrice });
+        return { success: true, oldOrderId, newOrderId, symbol: execution.symbol, newPrice, newQty: quantity };
+      }
+      assertNotLiveSpot(wallet, marketType);
+
+      const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters(marketType);
       const filters = symbolFiltersMap.get(execution.symbol);
       const tickSize = filters?.tickSize?.toString();
       const formattedPrice = formatPriceForBinance(input.newPrice, tickSize);

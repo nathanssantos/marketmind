@@ -7,6 +7,7 @@ import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
 import { useIndicatorVisibility } from '@renderer/hooks/useIndicatorVisibility';
 import { useSocketEvent, useSymbolStreamSubscription } from '@renderer/hooks/socket';
 import { trpc } from '@renderer/utils/trpc';
+import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { QUERY_CONFIG } from '@shared/constants/queryConfig';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendExecution, TrailingStopLine } from '../useOrderLinesRenderer';
@@ -145,9 +146,12 @@ export const useChartTradingData = ({
   // OptimisticOrderOverridesContext.
   const blockedOrderIds = pendingCancelOrderIdsRef.current;
 
+  const orderMarketType: MarketType = isBinanceSpotAccount(activeWallet) ? 'SPOT' : 'FUTURES';
+  const areOrdersOfThisMarket = orderMarketType === (marketType ?? 'FUTURES');
+
   const orphanOrderExecutions = useMemo((): BackendExecution[] =>
     orphanOrdersRaw
-      .filter((o) => !blockedOrderIds.has(o.exchangeOrderId))
+      .filter((o) => areOrdersOfThisMarket && !blockedOrderIds.has(o.exchangeOrderId))
       .map((o) => ({
         id: o.id,
         symbol: o.symbol,
@@ -158,16 +162,16 @@ export const useChartTradingData = ({
         takeProfit: null,
         status: 'pending' as const,
         setupType: null,
-        marketType: 'FUTURES' as const,
+        marketType: orderMarketType,
         openedAt: o.createdAt,
         entryOrderType: o.type as BackendExecution['entryOrderType'],
       })),
-    [orphanOrdersRaw, blockedOrderIds, pendingCancelVersion]
+    [orphanOrdersRaw, areOrdersOfThisMarket, orderMarketType, blockedOrderIds, pendingCancelVersion]
   );
 
   const trackedOrderExecutions = useMemo((): BackendExecution[] =>
     trackedOrdersRaw
-      .filter((o) => !blockedOrderIds.has(o.exchangeOrderId))
+      .filter((o) => areOrdersOfThisMarket && !blockedOrderIds.has(o.exchangeOrderId))
       .map((o) => ({
         id: o.id,
         symbol: o.symbol,
@@ -178,11 +182,11 @@ export const useChartTradingData = ({
         takeProfit: null,
         status: 'pending' as const,
         setupType: null,
-        marketType: 'FUTURES' as const,
+        marketType: orderMarketType,
         openedAt: o.createdAt,
         entryOrderType: o.type as BackendExecution['entryOrderType'],
       })),
-    [trackedOrdersRaw, blockedOrderIds, pendingCancelVersion]
+    [trackedOrdersRaw, areOrdersOfThisMarket, orderMarketType, blockedOrderIds, pendingCancelVersion]
   );
 
   const tickSize = symbolFiltersData?.tickSize ?? 0;

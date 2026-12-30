@@ -1,4 +1,4 @@
-import type { ExchangeId } from '@marketmind/types';
+import type { ExchangeId, MarketType } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import type { USDMClient } from 'binance';
 import type { db as dbType } from '../db';
@@ -77,10 +77,14 @@ export const syncAndBroadcastLiveWalletSnapshot = async (
   return snapshot;
 };
 
-export const isLiveBinanceFuturesWallet = (wallet: Wallet): boolean =>
+const isLiveBinanceWalletOf = (marketType: MarketType) => (wallet: Wallet): boolean =>
   !isPaperWallet(wallet)
-  && wallet.marketType === 'FUTURES'
+  && wallet.marketType === marketType
   && (wallet.exchange ?? BINANCE_EXCHANGE_ID) === BINANCE_EXCHANGE_ID;
+
+export const isLiveBinanceFuturesWallet = isLiveBinanceWalletOf('FUTURES');
+
+export const isLiveBinanceSpotWallet = isLiveBinanceWalletOf('SPOT');
 
 export const refreshLiveBinanceFuturesWalletBalance = async (
   ctx: { db: typeof dbType },

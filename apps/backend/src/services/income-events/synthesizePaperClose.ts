@@ -1,4 +1,5 @@
-import { insertIncomeEventsBatch, type InsertIncomeEventInput } from './insertIncomeEvent';
+import type { IncomeSource } from '../../constants/income-types';
+import { insertIncomeEventsBatch, type IncomeEventsWriter, type InsertIncomeEventInput } from './insertIncomeEvent';
 import { nextSyntheticTranId } from './syntheticTranId';
 
 export interface SynthesizePaperCloseInput {
@@ -13,7 +14,12 @@ export interface SynthesizePaperCloseInput {
   closedAt?: Date;
 }
 
-export const synthesizePaperClose = async (input: SynthesizePaperCloseInput): Promise<number> => {
+export interface TradeResultRecord {
+  source: IncomeSource;
+  executor?: IncomeEventsWriter;
+}
+
+export const recordTradeResult = async (input: SynthesizePaperCloseInput, { source, executor }: TradeResultRecord): Promise<number> => {
   const asset = input.asset ?? 'USDT';
   const time = input.closedAt ?? new Date();
   const funding = input.accumulatedFunding ?? 0;
@@ -28,7 +34,7 @@ export const synthesizePaperClose = async (input: SynthesizePaperCloseInput): Pr
       asset,
       symbol: input.symbol,
       executionId: input.executionId,
-      source: 'paper',
+      source,
       incomeTime: time,
     },
   ];
@@ -43,7 +49,7 @@ export const synthesizePaperClose = async (input: SynthesizePaperCloseInput): Pr
       asset,
       symbol: input.symbol,
       executionId: input.executionId,
-      source: 'paper',
+      source,
       incomeTime: time,
     });
   }
@@ -58,10 +64,13 @@ export const synthesizePaperClose = async (input: SynthesizePaperCloseInput): Pr
       asset,
       symbol: input.symbol,
       executionId: input.executionId,
-      source: 'paper',
+      source,
       incomeTime: time,
     });
   }
 
-  return insertIncomeEventsBatch(rows);
+  return insertIncomeEventsBatch(rows, executor);
 };
+
+export const synthesizePaperClose = async (input: SynthesizePaperCloseInput): Promise<number> =>
+  recordTradeResult(input, { source: 'paper' });

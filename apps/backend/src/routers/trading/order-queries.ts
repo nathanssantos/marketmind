@@ -4,8 +4,11 @@ import { orders, tradeExecutions } from '../../db/schema';
 import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { isPaperWallet } from '../../services/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
+import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
+import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
+import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 import { badRequest, internalServerError, notFound } from '../../utils/trpc-errors';
 
@@ -24,7 +27,7 @@ export const orderQueriesRouter = router({
       const whereConditions = [
         eq(orders.userId, ctx.user.id),
         eq(orders.walletId, input.walletId),
-        notInArray(orders.status, STATUSES_IN_DOUBT),
+        notInArray(orders.status, [...STATUSES_IN_DOUBT, SPOT_ORDER_IN_DOUBT]),
       ];
 
       if (input.symbol) whereConditions.push(eq(orders.symbol, input.symbol));
@@ -101,6 +104,11 @@ export const orderQueriesRouter = router({
       try {
         if (isPaperWallet(wallet)) {
           return { synced: 0, message: 'Paper wallets do not sync with Binance' };
+        }
+
+        if (isLiveBinanceSpotWallet(wallet)) {
+          await syncSpotOrders(wallet);
+          return { synced: 0 };
         }
 
         const marketClient = createMarketClient(wallet, input.marketType);

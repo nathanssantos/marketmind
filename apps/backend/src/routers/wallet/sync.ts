@@ -5,6 +5,9 @@ import { wallets, tradeExecutions } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { createBinanceFuturesClient, getPositions as getFuturesPositions } from '../../services/binance-futures-client';
+import { refreshSpotWalletBalance } from '../../services/spot/spot-wallet-balance';
+import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
+import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { getWebSocketService } from '../../services/websocket';
 import { logger } from '../../services/logger';
 import { protectedProcedure, router } from '../../trpc';
@@ -32,6 +35,11 @@ export const walletSyncRouter = router({
       }
 
       try {
+        if (isLiveBinanceSpotWallet(wallet)) {
+          const balance = await refreshSpotWalletBalance(wallet);
+          return { ...balance, currency: wallet.currency ?? DEFAULT_CURRENCY, walletType: wallet.walletType, debug: {} };
+        }
+
         let currentBalance = 0;
         let debugInfo: Record<string, string> = {};
 
@@ -253,6 +261,12 @@ export const walletSyncRouter = router({
       }
 
       try {
+        if (isLiveBinanceSpotWallet(wallet)) {
+          await syncSpotOrders(wallet);
+          await refreshSpotWalletBalance(wallet);
+          return { success: true, incomeFetched: 0, incomeInserted: 0, auditFixed: 0, auditWarnings: [] as string[] };
+        }
+
         const { syncWalletIncome } = await import('../../services/income-events');
         const incomeResult = await syncWalletIncome(wallet, { startTime: 0 });
 

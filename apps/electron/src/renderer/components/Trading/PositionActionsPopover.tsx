@@ -1,10 +1,13 @@
 import { Box, Flex, Stack, Text, VStack } from '@chakra-ui/react';
 import { ConfirmationDialog, Popover } from '@renderer/components/ui';
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
+import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useToast } from '@renderer/hooks/useToast';
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuArrowUpDown, LuX } from 'react-icons/lu';
+
+const PRICE_GIVEN_BY_THE_EXCHANGE = '0';
 
 interface PositionLike {
   id?: string;
@@ -21,6 +24,7 @@ interface PositionActionsPopoverProps {
   symbol: string;
   walletId: string | undefined;
   currentPosition: PositionLike | null;
+  isSpotAccount?: boolean;
 }
 
 interface ActionItemProps {
@@ -56,6 +60,7 @@ export const PositionActionsPopover = memo(({
   symbol,
   walletId,
   currentPosition,
+  isSpotAccount = false,
 }: PositionActionsPopoverProps) => {
   const { t } = useTranslation();
   const { error: toastError } = useToast();
@@ -64,12 +69,16 @@ export const PositionActionsPopover = memo(({
     isReversingPosition,
     closePositionAndCancelOrders,
     isClosingPositionAndCancellingOrders,
+    cancelAllOrders,
+    isCancellingAllOrders,
   } = useBackendFuturesTrading(walletId ?? '');
+  const { closeExecution, isClosingExecution } = useBackendTradingMutations();
 
   const [showReverseConfirm, setShowReverseConfirm] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
 
   const isDisabled = !currentPosition;
+  const isClosing = isClosingPositionAndCancellingOrders || isClosingExecution || isCancellingAllOrders;
   const positionSide = currentPosition?.side ? String(currentPosition.side).toUpperCase() : '';
   const positionQty = currentPosition?.quantity ?? '0';
   const entriesToClose = currentPosition?.entriesToClose ?? 1;
@@ -115,11 +124,16 @@ export const PositionActionsPopover = memo(({
   const handleCloseConfirm = useCallback(async () => {
     if (!walletId || !currentPosition) return;
     try {
-      await closePositionAndCancelOrders({
-        walletId,
-        symbol,
-        positionId: currentPosition.id,
-      });
+      if (isSpotAccount && currentPosition.id) {
+        await cancelAllOrders({ walletId, symbol });
+        await closeExecution(currentPosition.id, PRICE_GIVEN_BY_THE_EXCHANGE);
+      } else {
+        await closePositionAndCancelOrders({
+          walletId,
+          symbol,
+          positionId: currentPosition.id,
+        });
+      }
       setShowCloseConfirm(false);
       onOpenChange(false);
     } catch (err) {
@@ -127,7 +141,7 @@ export const PositionActionsPopover = memo(({
       toastError(t('futures.closePositionFailed'), msg);
       setShowCloseConfirm(false);
     }
-  }, [walletId, currentPosition, symbol, closePositionAndCancelOrders, toastError, t, onOpenChange]);
+  }, [walletId, currentPosition, symbol, isSpotAccount, closeExecution, cancelAllOrders, closePositionAndCancelOrders, toastError, t, onOpenChange]);
 
   const triggerAnchor = (
     <Box
@@ -155,7 +169,7 @@ export const PositionActionsPopover = memo(({
             icon={<LuArrowUpDown />}
             label={t('futures.reversePosition')}
             onClick={handleReverseClick}
-            disabled={isDisabled}
+            disabled={isDisabled || isSpotAccount}
             loading={isReversingPosition}
           />
           <ActionItem
@@ -163,7 +177,7 @@ export const PositionActionsPopover = memo(({
             label={t('futures.closePosition')}
             onClick={handleCloseClick}
             disabled={isDisabled}
-            loading={isClosingPositionAndCancellingOrders}
+            loading={isClosing}
           />
         </VStack>
       </Popover>
@@ -197,7 +211,7 @@ export const PositionActionsPopover = memo(({
         ) : closeDescription}
         confirmLabel={t('futures.closePosition')}
         colorPalette="red"
-        isLoading={isClosingPositionAndCancellingOrders}
+        isLoading={isClosing}
       />
     </>
   );

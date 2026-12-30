@@ -43,6 +43,7 @@ import { useStrategyLayer } from './ChartCanvas/useStrategyLayer';
 import { PatternInfoPopover } from './PatternInfoPopover';
 import { StrategySignalPopover } from './StrategySignalPopover';
 import { entriesClosedTogether, totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
+import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { PositionActionsPopover } from '@renderer/components/Trading/PositionActionsPopover';
 import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfigDialog';
 import { useUserPatterns, type UserPattern } from '@renderer/hooks/useUserPatterns';
@@ -694,6 +695,7 @@ const ChartCanvasInternal = ({
         symbol={symbol ?? ''}
         walletId={backendWalletId}
         currentPosition={currentPositionForActions}
+        isSpotAccount={isBinanceSpotAccount(tradingData.activeWallet)}
       />
       <ChartContextMenuManager
         hasDrawings={hasDrawings}

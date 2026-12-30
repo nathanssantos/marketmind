@@ -6,7 +6,7 @@ import { encryptApiKey } from '../../services/encryption';
 import { LIVE_SPOT_ORDERS_OFF } from '../../utils/trading-validation';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
-import { createAuthenticatedUser, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
+import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
 const exchangeCalls = vi.hoisted((): string[] => []);
 
@@ -32,27 +32,28 @@ vi.mock('binance', async () => {
 const SYMBOL = 'BTCUSDT';
 const FUTURES_REFUSED = 'Spot wallets cannot trade futures';
 
-const setup = async (walletType: 'live' | 'testnet' = 'live') => {
+const setup = async (walletType: 'live' | 'testnet' = 'live', exchange?: 'INTERACTIVE_BROKERS') => {
   const { user, session } = await createAuthenticatedUser();
-  const wallet = await createTestWallet({ userId: user.id, walletType, marketType: 'SPOT', apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret') });
+  const wallet = await createTestWallet({ userId: user.id, walletType, marketType: 'SPOT', ...(exchange ? { exchange } : {}), apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret') });
   return { user, wallet, caller: createAuthenticatedCaller(user, session), target: { walletId: wallet.id, symbol: SYMBOL } };
 };
 
-const setupTrade = async (status: 'open' | 'pending') => {
-  const context = await setup();
+const setupBrokerTrade = async () => {
+  const context = await setup('live', 'INTERACTIVE_BROKERS');
   const trade = await createTestTradeExecution({
     userId: context.user.id,
     walletId: context.wallet.id,
     symbol: SYMBOL,
     marketType: 'SPOT',
-    status,
-    ...(status === 'open' ? { stopLoss: '48000', stopLossOrderId: '7001' } : {}),
+    status: 'open',
+    stopLoss: '48000',
+    stopLossOrderId: '7001',
   });
   const readTrade = async () => (await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, trade.id)))[0];
   return { ...context, trade, readTrade };
 };
 
-describe('orders on a live spot wallet are turned off', () => {
+describe('what stays turned off on live wallets that are not futures', () => {
   beforeAll(async () => {
     await setupTestDatabase();
   });
@@ -69,15 +70,15 @@ describe('orders on a live spot wallet are turned off', () => {
   it.each([
     ['a market buy', { side: 'BUY', type: 'MARKET' }],
     ['a limit sell', { side: 'SELL', type: 'LIMIT', price: '60000' }],
-  ] as const)('refuses %s', async (_name, order) => {
-    const { caller, target } = await setup();
+  ] as const)('refuses %s on a stock broker wallet', async (_name, order) => {
+    const { caller, target } = await setup('live', 'INTERACTIVE_BROKERS');
 
     await expect(caller.trading.createOrder({ ...target, marketType: 'SPOT', quantity: '0.01', ...order })).rejects.toThrow(LIVE_SPOT_ORDERS_OFF);
     expect(exchangeCalls).toEqual([]);
   });
 
-  it('refuses a close and a stop move before it cancels the stop in place', async () => {
-    const { caller, trade, readTrade } = await setupTrade('open');
+  it('refuses a close and a stop move on a stock broker wallet before it cancels the stop in place', async () => {
+    const { caller, trade, readTrade } = await setupBrokerTrade();
 
     await expect(caller.trading.closeTradeExecution({ id: trade.id, exitPrice: '50000' })).rejects.toThrow(LIVE_SPOT_ORDERS_OFF);
     await expect(caller.trading.updateTradeExecutionSLTP({ id: trade.id, stopLoss: 49_000 })).rejects.toThrow(LIVE_SPOT_ORDERS_OFF);
@@ -86,8 +87,8 @@ describe('orders on a live spot wallet are turned off', () => {
     expect(await readTrade()).toMatchObject({ status: 'open', stopLoss: trade.stopLoss, stopLossOrderId: '7001' });
   });
 
-  it('refuses to put a stop on a trade that has none', async () => {
-    const { user, wallet, caller } = await setup();
+  it('refuses to put a stop on a stock broker trade that has none', async () => {
+    const { user, wallet, caller } = await setup('live', 'INTERACTIVE_BROKERS');
     const trade = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, symbol: SYMBOL, marketType: 'SPOT' });
 
     await expect(caller.autoTrading.recoverUnprotectedPosition({ executionId: trade.id, stopLoss: 48_000 })).rejects.toThrow(LIVE_SPOT_ORDERS_OFF);
@@ -121,7 +122,7 @@ describe('orders on a live spot wallet are turned off', () => {
     await expect(caller.futuresTrading.closePositionAndCancelOrders(target)).rejects.toThrow(closeRefused);
     await expect(caller.trading.closePosition({ id: 'futures-position', exitPrice: '50000' })).rejects.toThrow(closeRefused);
     await expect(caller.futuresTrading.cancelOrder({ ...target, orderId: '1', isAlgo: true })).rejects.toThrow(FUTURES_REFUSED);
-    await expect(caller.futuresTrading.cancelAllOrders(target)).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.futuresTrading.cancelAllOrders(target)).resolves.toMatchObject({ cancelled: 0 });
     await expect(caller.futuresTrading.setLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.futuresTrading.setMarginType({ ...target, marginType: 'CROSSED' })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.trading.setFuturesLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
@@ -137,16 +138,5 @@ describe('orders on a live spot wallet are turned off', () => {
 
     const [row] = await getTestDatabase().select().from(positions).where(eq(positions.id, id));
     expect(row?.marketType).toBe('SPOT');
-  });
-
-  it('still cancels an entry that waits', async () => {
-    const { user, wallet, caller, trade, readTrade } = await setupTrade('pending');
-    await createTestOrder({ userId: user.id, walletId: wallet.id, symbol: SYMBOL, orderId: '7002' });
-    await getTestDatabase().update(tradeExecutions).set({ entryOrderId: '7002' }).where(eq(tradeExecutions.id, trade.id));
-
-    await caller.trading.closeTradeExecution({ id: trade.id });
-
-    expect(exchangeCalls).toEqual(['cancelOrder']);
-    expect((await readTrade())?.status).toBe('cancelled');
   });
 });

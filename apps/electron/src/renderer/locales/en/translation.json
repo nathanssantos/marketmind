@@ -1201,6 +1201,7 @@
       "initialBalance": "Initial Balance",
       "currency": "Currency",
       "balance": "Balance",
+      "freeBalance": "Free {{currency}}",
       "netDeposits": "Net Deposits",
       "totalPnL": "Total P&L",
       "viewPerformance": "View Performance",
@@ -1611,7 +1612,7 @@
     "spot": {
       "shortNotAllowed": "Spot wallets cannot open short positions.",
       "nothingToSell": "Nothing to sell: this wallet holds none of this asset.",
-      "liveOrdersOff": "Orders on live spot wallets are turned off in this version. Use the exchange to buy or sell."
+      "liveOrdersOff": "Live spot orders need a Binance spot wallet. For other wallets, use the exchange or the broker."
     }
   },
   "about": {
@@ -3091,6 +3092,10 @@
       "title": "Stop loss not moved",
       "message": "{{symbol}}: the stop loss was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
     },
+    "targetNotMoved": {
+      "title": "Take profit not moved",
+      "message": "{{symbol}}: the take profit was not moved to {{to}} and stays at {{from}}. Reason: {{reason}}"
+    },
     "stopNotResized": {
       "title": "Stop loss not resized",
       "message": "{{symbol}}: the stop loss still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
@@ -3098,6 +3103,14 @@
     "targetNotResized": {
       "title": "Take profit not resized",
       "message": "{{symbol}}: the take profit still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
+    },
+    "stopNotConfirmed": {
+      "title": "Stop loss not confirmed",
+      "message": "{{symbol}}: Binance has not confirmed the stop loss yet. The position may be without it. The app checks again in a few seconds."
+    },
+    "targetNotConfirmed": {
+      "title": "Take profit not confirmed",
+      "message": "{{symbol}}: Binance has not confirmed the take profit yet. The position may be without it. The app checks again in a few seconds."
     },
     "stopResizeFailed": {
       "title": "Stop loss not resized",

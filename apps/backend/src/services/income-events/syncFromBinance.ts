@@ -181,7 +181,7 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
     errors: [],
   };
 
-  if (isPaperWallet(wallet)) return result;
+  if (isPaperWallet(wallet) || wallet.marketType !== 'FUTURES') return result;
 
   try {
     const lastSynced = options.startTime ?? (await getLastSyncedTime(wallet.id));

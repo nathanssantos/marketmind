@@ -21,11 +21,12 @@ import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close'
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { getWebSocketService } from '../websocket';
 import { takeTurn, withWriteLock, type RequestTurn } from '../write-op-mutex';
-import { cancelLiveConditionalEntry, errorOfTheExchange } from './cancel-live-conditional-entry';
+import { cancelLiveConditionalEntry } from './cancel-live-conditional-entry';
 import { FEE_NOT_REPORTED, readEndedEntryOrder, storeEndOfEntryOrder } from './cancelled-live-entry';
 import { keepEntryInDoubt } from './entry-in-doubt';
 import { refuseEntryPassedByAClose } from './entry-behind-close';
 import { generateFuturesClientOrderId, SubmitOutcomeUnreadError, submitRecoveringUnknownOutcome } from './submit-outcome-recovery';
+import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
 
 const ENTRY_NOT_PLACED_AGAIN = 'Failed to create new entry order';
 
