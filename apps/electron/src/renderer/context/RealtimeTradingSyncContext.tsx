@@ -225,6 +225,14 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     return () => unsubs.forEach((u) => u());
   }, [requiredSymbolsKey]);
 
+  const subscribedWalletIdRef = useRef(walletId);
+  useEffect(() => {
+    const previousWalletId = subscribedWalletIdRef.current;
+    subscribedWalletIdRef.current = walletId;
+    if (!previousWalletId || previousWalletId === walletId) return;
+    scheduleRef.current('positions', 'orders', 'wallet', 'setupStats', 'equityCurve');
+  }, [walletId]);
+
   useWalletSubscription(walletId);
   useAllWalletsBalanceSubscription(allWalletIds ?? []);
 
