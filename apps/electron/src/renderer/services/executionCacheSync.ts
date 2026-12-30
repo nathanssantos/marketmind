@@ -76,6 +76,16 @@ const ACTIVE_EXECUTIONS_KEY: unknown[] = [['autoTrading', 'getActiveExecutions']
 
 const executionQueryKeys = () => [TRADING_EXECUTIONS_KEY, ACTIVE_EXECUTIONS_KEY];
 
+const restartReadsInFlight = (qc: QueryClient, walletId: string): void => {
+  for (const queryKey of executionQueryKeys()) {
+    void qc.refetchQueries({
+      queryKey,
+      fetchStatus: 'fetching',
+      predicate: (query) => matchesWallet(queryKeyInput(query), walletId),
+    });
+  }
+};
+
 /**
  * Replace the open-executions list in EVERY cache variant of both
  * procedures for the given wallet. Used by mutation onSuccess handlers
@@ -104,6 +114,7 @@ export const replaceOpenExecutionsInAllCaches = (
       });
     }
   }
+  restartReadsInFlight(qc, walletId);
 };
 
 /**

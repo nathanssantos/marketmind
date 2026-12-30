@@ -54,6 +54,31 @@ const readVariants = (qc: QueryClient, walletId: string) => ({
 
 describe('executionCacheSync', () => {
   describe('replaceOpenExecutionsInAllCaches', () => {
+    it('reads again only the lists that were being read, and only of that wallet', async () => {
+      const qc = new QueryClient();
+      const reads: string[] = [];
+      const answers: Array<() => void> = [];
+      const readList = (name: string, queryKey: unknown[]) => {
+        void qc.fetchQuery({
+          queryKey,
+          queryFn: () => {
+            reads.push(name);
+            return new Promise<Execution[]>((resolve) => { answers.push(() => resolve([])); });
+          },
+        });
+      };
+      seedAllVariants(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open' }]);
+      seedAllVariants(qc, 'w2', [{ id: 'e2', walletId: 'w2', status: 'open' }]);
+      readList('w1 being read', buildKey(activeExecKey, { walletId: 'w1' }));
+      readList('w2 being read', buildKey(activeExecKey, { walletId: 'w2' }));
+
+      replaceOpenExecutionsInAllCaches(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open', stopLoss: '50000' }]);
+
+      expect(reads).toEqual(['w1 being read', 'w2 being read', 'w1 being read']);
+      answers.forEach((answer) => answer());
+      qc.clear();
+    });
+
     it('replaces open-rows variants for the target wallet on both procedures', () => {
       const qc = new QueryClient();
       const seed: Execution[] = [{ id: 'e1', walletId: 'w1', status: 'open', stopLoss: '49000' }];

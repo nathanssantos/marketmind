@@ -30,6 +30,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### Protection orders
 
 - **A stop or target stays until the new one is accepted** — on futures the new order goes first and the old one is cancelled after it. If Binance refuses the new order, the old one stays. On spot the old order is cancelled first, because it locks the coins.
+- **A moved stop or target stays where you put it on the chart** — when the app was reading the position list at that moment, the line went back to the old price until the next reload, while the exchange already had the new one.
 - **Stops on testnet wallets move on the exchange too**, not only in the app.
 - **Limit and conditional entries get their stop and target when they fill** — also when they fill in parts, for the size that filled. If Binance refuses one, a notice says so.
 - **Stop and target typed on a live futures add** — with OCO on, they move the position's own stop and target to the new prices, for the whole position, once, when the add fills. A field left empty keeps its current price. A level you change by hand after that wins. With OCO off, the add gets separate orders for its own size.
