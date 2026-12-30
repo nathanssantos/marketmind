@@ -1462,7 +1462,7 @@
       "currentPrice": "Preço Atual",
       "stopLoss": "Stop Loss",
       "takeProfit": "Take Profit",
-      "pnl": "L&P",
+      "pnl": "L&P Líquido",
       "fees": "Taxas Pagas",
       "close": "Fechar Ordem",
       "cancel": "Cancelar Ordem",

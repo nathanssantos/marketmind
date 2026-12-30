@@ -1479,7 +1479,7 @@
       "currentPrice": "Prix Actuel",
       "stopLoss": "Stop Loss",
       "takeProfit": "Take Profit",
-      "pnl": "P&L",
+      "pnl": "P&L Net",
       "fees": "Frais Payés",
       "close": "Fermer l'Ordre",
       "cancel": "Annuler l'Ordre",
