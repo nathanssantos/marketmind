@@ -125,8 +125,8 @@ export const PositionActionsPopover = memo(({
     if (!walletId || !currentPosition) return;
     try {
       if (isSpotAccount && currentPosition.id) {
-        await closeExecution(currentPosition.id, PRICE_GIVEN_BY_THE_EXCHANGE);
         await cancelAllOrders({ walletId, symbol });
+        await closeExecution(currentPosition.id, PRICE_GIVEN_BY_THE_EXCHANGE);
       } else {
         await closePositionAndCancelOrders({
           walletId,

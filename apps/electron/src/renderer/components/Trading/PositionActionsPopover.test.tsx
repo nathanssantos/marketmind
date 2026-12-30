@@ -190,7 +190,7 @@ describe('PositionActionsPopover', () => {
     expect(reversePositionMock).not.toHaveBeenCalled();
   });
 
-  it('on a spot account sells the coins on the spot market, cancels the waiting orders and offers no reverse', async () => {
+  it('on a spot account cancels the waiting orders before it sells the coins, and offers no reverse', async () => {
     const user = userEvent.setup();
     renderPopover({ isSpotAccount: true });
 
@@ -198,8 +198,9 @@ describe('PositionActionsPopover', () => {
     await user.click(await findMenuItem('futures.closePosition'));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'futures.closePosition' }));
 
-    await waitFor(() => expect(cancelAllOrdersMock).toHaveBeenCalledWith({ walletId: 'w1', symbol: 'BTCUSDT' }));
-    expect(closeExecutionMock).toHaveBeenCalledWith('pos-1', expect.any(String));
+    await waitFor(() => expect(closeExecutionMock).toHaveBeenCalledWith('pos-1', expect.any(String)));
+    expect(cancelAllOrdersMock).toHaveBeenCalledWith({ walletId: 'w1', symbol: 'BTCUSDT' });
+    expect(cancelAllOrdersMock.mock.invocationCallOrder[0]).toBeLessThan(closeExecutionMock.mock.invocationCallOrder[0]!);
     expect(closePositionAndCancelOrdersMock).not.toHaveBeenCalled();
   });
 });

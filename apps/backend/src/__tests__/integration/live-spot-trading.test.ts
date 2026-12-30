@@ -383,6 +383,17 @@ describe('trading on a live spot wallet', () => {
       expect(await readOrder(orderId)).toMatchObject({ status: 'CANCELED' });
     });
 
+    it('closes a trade whose coins were held by a resting sale once the waiting orders are cancelled', async () => {
+      const { id } = await order({}).then(openTrade);
+      await order({ side: 'SELL', type: 'LIMIT', price: '52000' });
+
+      await live.caller.futuresTrading.cancelAllOrders({ walletId: live.wallet.id, symbol: SYMBOL });
+      await live.caller.trading.closeTradeExecution({ id });
+
+      expect(await tradesNow('open')).toEqual([]);
+      expect(fakeSpotAccount.baseBalance()).toEqual({ free: 0, locked: 0 });
+    });
+
     it('lists the resting orders of the wallet without asking the futures account', async () => {
       const { orderId } = await order({ type: 'LIMIT', price: '49000' });
 
