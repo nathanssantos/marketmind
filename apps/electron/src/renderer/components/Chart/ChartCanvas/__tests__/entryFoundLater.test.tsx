@@ -45,12 +45,14 @@ const ORDER = { id: ORDER_ID, orderId: ORDER_ID, symbol: SYMBOL, side: 'BUY', ty
 
 describe('an entry found on the exchange after its answer was lost, with the socket up', () => {
   let lists: Record<string, unknown[]>;
+  let areListsHeld: boolean;
   let queryClient: QueryClient;
 
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     useConnectionStore.setState({ wsConnected: true });
     lists = {};
+    areListsHeld = false;
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   });
 
@@ -64,6 +66,7 @@ describe('an entry found on the exchange after its answer was lost, with the soc
   const openChart = () => {
     const client = trpc.createClient({
       links: [() => ({ op }) => observable((observer) => {
+        if (areListsHeld) return;
         observer.next({ result: { type: 'data', data: lists[op.path] ?? [] } });
         observer.complete();
       })],
@@ -98,6 +101,18 @@ describe('an entry found on the exchange after its answer was lost, with the soc
 
     await waitFor(() => expect(chart.current.allExecutions).toMatchObject([{ id: ENTRY_ID, status: 'pending', stopLoss: '85' }]));
     expect(chart.current.exchangeOpenOrders).toMatchObject([{ orderId: ORDER_ID }]);
+  });
+
+  it('is on the chart with its event, before any list is read again', async () => {
+    const chart = openChart();
+    await waitFor(() => expect(chart.current.backendExecutions).toEqual([]));
+    areListsHeld = true;
+
+    receive('position:update', {
+      ...RESTING_ENTRY, stopLossOrderId: null, stopLossAlgoId: null, takeProfitOrderId: null, takeProfitAlgoId: null, trailingStopAlgoId: null,
+    });
+
+    await waitFor(() => expect(chart.current.allExecutions).toMatchObject([{ id: ENTRY_ID, status: 'pending', entryPrice: '90' }]));
   });
 
   it('shows an order that only reduces after its order event alone', async () => {

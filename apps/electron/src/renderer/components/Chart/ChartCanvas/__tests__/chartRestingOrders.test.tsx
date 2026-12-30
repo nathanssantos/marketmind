@@ -203,7 +203,7 @@ describe('the resting orders of the chart', () => {
     await act(() => chart.current.cancelOrder({ walletId: WALLET_ID, symbol: SYMBOL, orderId: ROWLESS_LIMIT_ID }));
 
     await waitFor(() => expect(isListed()).toBe(isListedAgain));
-    await waitFor(() => expect(chart.current.hiddenOrderIds()).toEqual([]));
+    await waitFor(() => expect(chart.current.hiddenOrderIds()).toEqual(isListedAgain ? [] : [ROWLESS_LIMIT_ID]));
   });
 
   it.each([LIMIT_LINE, CONDITIONAL_LINE])('refuse the drag of %s, which has no trade, and send nothing', async (line) => {

@@ -3,9 +3,10 @@ import type { RiskAlertPayload, StreamReconnectedPayload, TradeNotificationPaylo
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '@marketmind/types';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
+const { socketHandlers, invalidatedQueries, queryUtils, openRooms } = vi.hoisted(() => {
   const invalidated: string[] = [];
   const recordingUtilsAt = (path: string[]): unknown =>
     new Proxy(() => undefined, {
@@ -24,6 +25,7 @@ const { socketHandlers, invalidatedQueries, queryUtils } = vi.hoisted(() => {
     socketHandlers: new Map<string, Set<(payload: unknown) => void>>(),
     invalidatedQueries: invalidated,
     queryUtils: recordingUtilsAt([]),
+    openRooms: new Set<string>(),
   };
 });
 
@@ -40,7 +42,12 @@ vi.mock('../services/socketBus', () => ({
       };
     },
     emit: vi.fn(),
-    subscribeRoom: () => () => undefined,
+    subscribeRoom: ({ dedupKey }: { dedupKey: string }) => {
+      openRooms.add(dedupKey);
+      return () => {
+        openRooms.delete(dedupKey);
+      };
+    },
     getSocket: () => null,
   },
 }));
@@ -100,16 +107,20 @@ const liquidationAlert = (message: string): RiskAlertPayload => ({
   timestamp: 1,
 });
 
+const queryClient = new QueryClient();
+
+const realtimeSyncOf = (walletId: string | undefined): ReactElement => (
+  <ChakraProvider value={defaultSystem}>
+    <QueryClientProvider client={queryClient}>
+      <RealtimeTradingSyncProvider walletId={walletId} allWalletIds={[WALLET_ID]}>
+        <ToastShelf />
+      </RealtimeTradingSyncProvider>
+    </QueryClientProvider>
+  </ChakraProvider>
+);
+
 const renderRealtimeSync = (): void => {
-  render(
-    <ChakraProvider value={defaultSystem}>
-      <QueryClientProvider client={new QueryClient()}>
-        <RealtimeTradingSyncProvider walletId={WALLET_ID} allWalletIds={[WALLET_ID]}>
-          <ToastShelf />
-        </RealtimeTradingSyncProvider>
-      </QueryClientProvider>
-    </ChakraProvider>,
-  );
+  render(realtimeSyncOf(WALLET_ID));
 };
 
 const receive = (event: string, payload: unknown): void => {
@@ -387,6 +398,44 @@ describe('RealtimeTradingSyncProvider — a position that closes', () => {
     receivePositionClosed();
 
     await waitFor(() => expect(invalidatedQueries).toContain('trading.getSymbolTrailingConfig'));
+  });
+});
+
+describe('RealtimeTradingSyncProvider — the active wallet changes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    invalidatedQueries.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    socketHandlers.clear();
+  });
+
+  const afterHotRefetchDelay = (): void => {
+    act(() => {
+      vi.advanceTimersByTime(HOT_REFETCH_DELAY_MS);
+    });
+  };
+
+  it('listens to the new wallet and refetches its trading data, which changed unheard until then', () => {
+    const { rerender } = render(realtimeSyncOf(WALLET_ID));
+
+    rerender(realtimeSyncOf('wallet-2'));
+    afterHotRefetchDelay();
+
+    expect([...openRooms]).toEqual(expect.arrayContaining(['positions:wallet-2', 'orders:wallet-2']));
+    expect(openRooms).not.toContain(`positions:${WALLET_ID}`);
+    expect(invalidatedQueries).toEqual(expect.arrayContaining(TRADING_QUERIES_REFETCHED));
+  });
+
+  it('does not refetch when the first wallet becomes known, for its lists are being read then', () => {
+    const { rerender } = render(realtimeSyncOf(undefined));
+
+    rerender(realtimeSyncOf(WALLET_ID));
+    afterHotRefetchDelay();
+
+    expect(invalidatedQueries).toEqual([]);
   });
 });
 

@@ -58,27 +58,26 @@ describe('executionCacheSync', () => {
       const qc = new QueryClient();
       const reads: string[] = [];
       const answers: Array<() => void> = [];
-      const listsRead: Array<Promise<Execution[]>> = [];
-      const readList = (name: string, queryKey: unknown[]) => {
-        listsRead.push(qc.fetchQuery({
+      const readList = (name: string, queryKey: unknown[]) =>
+        qc.fetchQuery({
           queryKey,
           queryFn: () => {
             reads.push(name);
             return new Promise<Execution[]>((resolve) => { answers.push(() => resolve([])); });
           },
-        }));
-      };
+        });
       seedAllVariants(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open' }]);
       seedAllVariants(qc, 'w2', [{ id: 'e2', walletId: 'w2', status: 'open' }]);
-      readList('w1 being read', buildKey(activeExecKey, { walletId: 'w1' }));
-      readList('w2 being read', buildKey(activeExecKey, { walletId: 'w2' }));
+      const lists = [
+        readList('w1 being read', buildKey(activeExecKey, { walletId: 'w1' })),
+        readList('w2 being read', buildKey(activeExecKey, { walletId: 'w2' })),
+      ];
 
       replaceOpenExecutionsInAllCaches(qc, 'w1', [{ id: 'e1', walletId: 'w1', status: 'open', stopLoss: '50000' }]);
 
       expect(reads).toEqual(['w1 being read', 'w2 being read', 'w1 being read']);
       answers.forEach((answer) => answer());
-      await Promise.allSettled(listsRead);
-      qc.clear();
+      await Promise.all(lists);
     });
 
     it('replaces open-rows variants for the target wallet on both procedures', () => {
@@ -199,6 +198,71 @@ describe('executionCacheSync', () => {
       const after = readVariants(qc, 'w1');
       expect(after.tradeOpen500).toBe(seed);
       expect(after.activeWallet).toBe(seed);
+    });
+  });
+
+  describe('patchExecutionInAllCaches with a row the lists do not have', () => {
+    const fullRow = (over: Partial<Execution> & Record<string, unknown> = {}) => ({
+      id: 'new', walletId: 'w1', symbol: 'BTCUSDT', side: 'LONG', status: 'pending', entryPrice: '100', quantity: '1', stopLoss: null, takeProfit: null,
+      marketType: 'FUTURES', openedAt: '2026-01-01T00:00:00.000Z', entryOrderId: '1', stopLossOrderId: null, stopLossAlgoId: null,
+      takeProfitOrderId: null, takeProfitAlgoId: null, trailingStopAlgoId: null, ...over,
+    });
+    const known: Execution = { id: 'e1', walletId: 'w1', status: 'open' };
+    const idsOf = (rows?: Execution[]) => rows?.map(({ id }) => id);
+
+    it.each([
+      { status: 'pending', inTheOpenList: ['e1'] },
+      { status: 'open', inTheOpenList: ['new', 'e1'] },
+    ])('adds a whole $status row to every list it belongs to, and to no other', ({ status, inTheOpenList }) => {
+      const qc = new QueryClient();
+      seedAllVariants(qc, 'w1', [known]);
+      seedAllVariants(qc, 'w2', [{ id: 'x', walletId: 'w2', status: 'open' }]);
+
+      patchExecutionInAllCaches(qc, 'w1', fullRow({ status }));
+
+      const after = readVariants(qc, 'w1');
+      expect(idsOf(after.activeWallet)).toEqual(['new', 'e1']);
+      expect(idsOf(after.tradeAll100)).toEqual(['new', 'e1']);
+      expect(idsOf(after.tradeOpen500)).toEqual(inTheOpenList);
+      expect(idsOf(after.tradeClosed100)).toEqual(['closed-1']);
+      expect(idsOf(readVariants(qc, 'w2').activeWallet)).toEqual(['x']);
+    });
+
+    it.each([
+      { why: 'has another symbol', filter: { symbol: 'ETHUSDT' } },
+      { why: 'searches for another symbol', filter: { search: 'eth' } },
+      { why: 'is a later page', filter: { offset: 25 } },
+    ])('leaves alone a list that $why', ({ filter }) => {
+      const qc = new QueryClient();
+      const key = buildKey(tradeExecKey, { walletId: 'w1', limit: 25, ...filter });
+      qc.setQueryData(key, [known]);
+
+      patchExecutionInAllCaches(qc, 'w1', fullRow());
+
+      expect(idsOf(qc.getQueryData<Execution[]>(key))).toEqual(['e1']);
+    });
+
+    it.each([
+      { why: 'of a cancelled trade', row: fullRow({ status: 'cancelled' }) },
+      { why: 'of another wallet', row: fullRow({ walletId: 'w2' }) },
+      { why: 'with only some columns', row: { id: 'new', walletId: 'w1', symbol: 'BTCUSDT', status: 'open', stopLoss: '90' } },
+    ])('ignores a row $why', ({ row }) => {
+      const qc = new QueryClient();
+      seedAllVariants(qc, 'w1', [known]);
+
+      patchExecutionInAllCaches(qc, 'w1', row);
+
+      expect(idsOf(readVariants(qc, 'w1').activeWallet)).toEqual(['e1']);
+    });
+
+    it('does not make a list that was never read look read', () => {
+      const qc = new QueryClient();
+      const key = buildKey(activeExecKey, { walletId: 'w1' });
+      qc.getQueryCache().build(qc, { queryKey: key });
+
+      patchExecutionInAllCaches(qc, 'w1', fullRow());
+
+      expect(qc.getQueryData(key)).toBeUndefined();
     });
   });
 
