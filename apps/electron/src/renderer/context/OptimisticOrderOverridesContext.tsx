@@ -103,18 +103,15 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
   const clearOptimistic = useCallback<OptimisticOrderOverridesContextValue['clearOptimistic']>(
     (id, expectedPatches, confirmedPatches) => {
       const current = optimisticOverridesRef.current.get(id);
-      if (expectedPatches) {
-        if (current) {
-          const patchKeys = Object.keys(expectedPatches) as (keyof OptimisticOverride['patches'])[];
-          const stillMatches = patchKeys.every((k) => current.patches[k] === expectedPatches[k]);
-          if (!stillMatches) return;
-        }
+      if (!current) return;
+      const settledPatches = expectedPatches ?? current.patches;
+      const left = { ...current.patches };
+      for (const field of Object.keys(settledPatches) as (keyof OptimisticOverride['patches'])[]) {
+        if (current.patches[field] === settledPatches[field]) delete left[field];
       }
-      if (current && confirmedPatches && Object.keys(confirmedPatches).length > 0) {
-        optimisticOverridesRef.current.set(id, { ...current, patches: confirmedPatches });
-      } else {
-        optimisticOverridesRef.current.delete(id);
-      }
+      const patches = { ...confirmedPatches, ...left };
+      if (Object.keys(patches).length > 0) optimisticOverridesRef.current.set(id, { ...current, patches });
+      else optimisticOverridesRef.current.delete(id);
       setOverrideVersion((v) => v + 1);
     },
     [],

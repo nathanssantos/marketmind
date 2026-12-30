@@ -8,6 +8,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 
 const WALLET_ID = 'wallet-1';
 const SYMBOL = 'BTCUSDT';
+const OTHER_SYMBOL = 'ETHUSDT';
 const MARKET_PRICE = 100;
 const ACTIVE_EXECUTIONS = 'autoTrading.getActiveExecutions';
 const TRADE_EXECUTIONS = 'trading.getTradeExecutions';
@@ -15,6 +16,14 @@ const OPEN_ORDERS = 'futuresTrading.getOpenOrders';
 const OPEN_ALGO_ORDERS = 'futuresTrading.getOpenAlgoOrders';
 const OPEN_DB_ORDER_IDS = 'futuresTrading.getOpenDbOrderIds';
 const MOVE_PROTECTION = 'trading.updateTradeExecutionSLTP';
+const MOVE_ENTRY = 'trading.updatePendingEntry';
+const CREATE_ORDER = 'trading.createOrder';
+const CANCEL_ORDER = 'trading.cancelOrder';
+const SYMBOL_FILTERS = 'trading.getSymbolFilters';
+const TICK_SIZE = 0.1;
+const LONGEST_HIDDEN_MS = 30_000;
+const LONGEST_OVERRIDE_MS = 30_000;
+const LONGEST_ENTRY_WITHOUT_ROW_MS = 8_000;
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 
@@ -61,7 +70,7 @@ const createBackend = (executions: Row[]) => ({
     [OPEN_ORDERS]: [],
     [OPEN_ALGO_ORDERS]: [],
     [OPEN_DB_ORDER_IDS]: [],
-  } as Record<string, unknown[]>,
+  } as Record<string, Row[]>,
   reads: [] as string[],
   areReadsHeld: false,
   heldReads: [] as Array<() => void>,
@@ -71,13 +80,14 @@ const createBackend = (executions: Row[]) => ({
 type Backend = ReturnType<typeof createBackend>;
 
 const answerOf = (backend: Backend, type: string, path: string, input: Row): Promise<unknown> => {
+  if (path === SYMBOL_FILTERS) return Promise.resolve({ minNotional: 5, minQty: 0, stepSize: 0, tickSize: TICK_SIZE });
   if (type === 'mutation') {
     return new Promise((accept, refuse) => {
       backend.requests[path] = [...(backend.requests[path] ?? []), { input, accept, refuse }];
     });
   }
   backend.reads.push(path);
-  const asRead = backend.lists[path]?.filter((row) => !input['symbol'] || (row as Row)['symbol'] === input['symbol']) ?? null;
+  const asRead = backend.lists[path]?.filter((row) => !input['symbol'] || row['symbol'] === input['symbol']) ?? null;
   if (!backend.areReadsHeld) return Promise.resolve(asRead);
   return new Promise((resolve) => { backend.heldReads.push(() => resolve(asRead)); });
 };
@@ -106,6 +116,7 @@ const useChart = (symbol: string) => {
     latestKlinesPriceRef: useRef(MARKET_PRICE),
     setOrderToClose: () => undefined,
   });
+  trpc.trading.getTradeExecutions.useQuery({ walletId: WALLET_ID, status: 'open', limit: 500 });
   const { createOrder, cancelOrder } = useBackendTradingMutations();
   const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
   return { ...data, ...actions, createOrder, cancelOrder, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
@@ -148,7 +159,9 @@ const openCharts = async (backend: Backend, symbols: string[] = [SYMBOL]) => {
     await waitFor(() => expect(backend.requests[path]).toHaveLength(count));
     return backend.requests[path]!;
   };
-  return { queryClient, chart, line, requestsTo };
+  const pendingPrices = () =>
+    chart().allExecutions.filter(({ status }) => status === 'pending').map(({ entryPrice }) => Number(entryPrice)).sort((a, b) => b - a);
+  return { queryClient, chart, line, pendingPrices, requestsTo };
 };
 
 beforeEach(() => {
@@ -207,5 +220,43 @@ describe('the lines of a stop or target after it was moved', () => {
     await pass();
 
     expect(line('resting')).toMatchObject({ status: 'pending', stopLoss: '86' });
+  });
+});
+
+describe('the target of a trade moved right after its stop', () => {
+  const moveStopThenTarget = async () => {
+    const row = trade('first');
+    const backend = createBackend([row]);
+    const charts = await openCharts(backend);
+    backend.areReadsHeld = true;
+    act(() => charts.chart().handleUpdateOrder('first', { stopLoss: 97 }));
+    act(() => charts.chart().handleUpdateOrder('first', { takeProfit: 115 }));
+    const [ofStop, ofTarget] = await charts.requestsTo(MOVE_PROTECTION, 2);
+    const isBusy = () => charts.chart().orderLoadingMapRef.current.has('first');
+    return { ...charts, row, ofStop: ofStop!, ofTarget: ofTarget!, isBusy };
+  };
+
+  it('stays where it was dropped, and busy, after the answer of the stop', async () => {
+    const { row, line, ofStop, ofTarget, isBusy } = await moveStopThenTarget();
+
+    ofStop.accept({ walletId: WALLET_ID, stopLoss: '97', openExecutions: [{ ...row, stopLoss: '97' }] });
+    await pass();
+    expect(line('first')).toMatchObject({ stopLoss: '97', takeProfit: '115' });
+    expect(isBusy()).toBe(true);
+
+    ofTarget.accept({ walletId: WALLET_ID, takeProfit: '115', openExecutions: [{ ...row, stopLoss: '97', takeProfit: '115' }] });
+    await pass();
+    expect(line('first')).toMatchObject({ stopLoss: '97', takeProfit: '115' });
+    expect(isBusy()).toBe(false);
+  });
+
+  it('stays where it was dropped when the stop is refused', async () => {
+    const { line, ofStop, isBusy } = await moveStopThenTarget();
+
+    ofStop.refuse(new Error('Order would immediately trigger.'));
+    await pass();
+
+    expect(line('first')).toMatchObject({ stopLoss: '95', takeProfit: '115' });
+    expect(isBusy()).toBe(true);
   });
 });
