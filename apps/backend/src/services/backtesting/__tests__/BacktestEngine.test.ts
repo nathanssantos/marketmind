@@ -15,6 +15,7 @@ vi.mock('pinets', () => ({
 }));
 
 vi.mock('../../binance-historical', () => ({
+  fetchFuturesKlinesFromAPI: vi.fn(),
   fetchHistoricalKlinesFromAPI: vi.fn(),
   smartBackfillKlines: vi.fn().mockResolvedValue({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: false }),
 }));
