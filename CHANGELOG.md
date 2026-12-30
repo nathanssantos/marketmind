@@ -220,6 +220,13 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Signal alert** — a notice appears when one of the two new strategies gives a signal on the 4h candle of BTCUSDT, ETHUSDT or SOLUSDT futures. Settings → Notifications → Detected setups turns it off. These two strategies never send orders.
 - **Detected setup notices appear again** — the app read the message in the wrong shape and never showed it.
 
+### Chart speed
+
+- **The chart no longer freezes when you pause a drag** — indicators on 10,000 candles were computed by a script engine several times a second. The app now uses its own formulas, with the same values.
+- **Smooth zoom** — only the time labels that fit are measured.
+- **The heatmap, the opening range and the liquidity levels are computed once** — before, they were computed again on every frame.
+- **The order ticket redraws only when the bid or the ask changes** — at most four times a second.
+
 ### Screens
 
 - **The symbol list opens ready to search** — the cursor goes to the search field. Before, it went to the Spot button and what you typed was lost.
@@ -243,6 +250,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 ### Removed
 
+- **Unused indicator workers and the script engine on the screen** — the server still uses the engine for strategies.
 - **88 built-in strategies** — they were not profitable in a 5-year backtest. The other 19 stay. New profiles start with 4 turned on: 7-Day Momentum, Breakout Retest, Hull MA Trend and Momentum Breakout 2025. Past trades keep the name of the strategy that opened them.
 - **Margin top-up setting** — it was never connected, so it added no margin.
 - **Fair Value Gap filter switch of the watchers** — it had no effect.

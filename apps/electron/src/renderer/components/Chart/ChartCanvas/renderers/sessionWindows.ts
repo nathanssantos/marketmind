@@ -9,7 +9,9 @@ export interface SessionWindow {
   color: string;
 }
 
-export const buildSessionWindows = (events: MarketEvent[]): SessionWindow[] => {
+const windowsByEvents = new WeakMap<MarketEvent[], SessionWindow[]>();
+
+const sessionWindowsFrom = (events: MarketEvent[]): SessionWindow[] => {
   const opensBySession = new Map<string, MarketEvent[]>();
   const windows: SessionWindow[] = [];
 
@@ -46,5 +48,13 @@ export const buildSessionWindows = (events: MarketEvent[]): SessionWindow[] => {
     }
   }
 
+  return windows;
+};
+
+export const buildSessionWindows = (events: MarketEvent[]): SessionWindow[] => {
+  const known = windowsByEvents.get(events);
+  if (known) return known;
+  const windows = sessionWindowsFrom(events);
+  windowsByEvents.set(events, windows);
   return windows;
 };

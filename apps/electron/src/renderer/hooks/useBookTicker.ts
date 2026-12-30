@@ -1,31 +1,24 @@
-import { useLiveStream } from './useLiveStream';
+import type { ServerToClientEvents } from '@marketmind/types';
 import { useSymbolStreamSubscription } from './socket';
+import { useLiveStream } from './useLiveStream';
 
-// Throttling, coalescing, and pan-aware backpressure are inherited
-// from `LIVE_STREAM_POLICIES['bookTicker:update']` (currently 100ms,
-// pan-multiplier 4× → 400ms while panning, shallow coalesce). Tune
-// from there to globally adjust every BuySellButtons / ticket panel
-// at once.
-export const useBookTicker = (symbol: string | null, enabled = true) => {
-  useSymbolStreamSubscription('bookTicker', enabled && symbol ? symbol : undefined);
+type BookTicker = Parameters<ServerToClientEvents['bookTicker:update']>[0];
 
-  const data = useLiveStream('bookTicker:update', {
-    enabled: enabled && !!symbol,
+const QUOTE_POLICY = { throttleMs: 250 };
+
+const hasSamePrices = (next: BookTicker, published: BookTicker): boolean =>
+  next.symbol === published.symbol && next.bidPrice === published.bidPrice && next.askPrice === published.askPrice;
+
+export const useBookTicker = (symbol: string): { bidPrice: number; askPrice: number } => {
+  useSymbolStreamSubscription('bookTicker', symbol || undefined);
+
+  const ticker = useLiveStream('bookTicker:update', {
+    enabled: !!symbol,
+    policyOverride: QUOTE_POLICY,
+    accepts: (payload) => payload.symbol === symbol,
+    isSamePayload: hasSamePrices,
   });
+  const current = ticker?.symbol === symbol ? ticker : null;
 
-  // Only surface payloads for the requested symbol — the bus is shared,
-  // so a different ticket in another panel watching ETHUSDT could
-  // otherwise leak into a BTCUSDT subscriber.
-  const matches = data && (!symbol || data.symbol === symbol) ? data : null;
-
-  return {
-    bidPrice: matches?.bidPrice ?? 0,
-    bidQty: matches?.bidQty ?? 0,
-    askPrice: matches?.askPrice ?? 0,
-    askQty: matches?.askQty ?? 0,
-    microprice: matches?.microprice ?? 0,
-    spread: matches?.spread ?? 0,
-    spreadPercent: matches?.spreadPercent ?? 0,
-    imbalanceRatio: 0,
-  };
+  return { bidPrice: current?.bidPrice ?? 0, askPrice: current?.askPrice ?? 0 };
 };
