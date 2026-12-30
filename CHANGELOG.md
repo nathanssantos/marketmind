@@ -42,6 +42,9 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **A dragged line keeps following the mouse outside the chart** — it stops at the edge and is sent only when you release the button. Escape cancels.
 - **The app says why it refuses a target** — it went back in silence. A position with several entries is compared by its average entry.
 - **The label of a dragged stop or target shows the same percentage as the still line** — it left out the leverage and used only one entry.
+- **Pending entries stay while the symbol still has a position** — the close of one entry cancelled them all. They are cancelled when the whole position is closed.
+- **A notice when a stop or target is cancelled outside the app** — it says the symbol, which one and its price.
+- **Changes made on Binance show at once** — a moved, resized or removed stop or target, a new or ended entry, and the new side of a reverse.
 - **A click reaches only the order tag you see on top** — with two tags over each other, the X could cancel the hidden order and a drag could move it. Tags outside the price area and hidden order lines no longer take clicks.
 - **Shift and Alt create an order only while the key is held** — if you switched windows with the key down, the next plain click could place an order.
 - **A dragged line is sent only when you release the left button** — another mouse button no longer sends it, and leaving the window gives the drag up. Escape works on every open chart.

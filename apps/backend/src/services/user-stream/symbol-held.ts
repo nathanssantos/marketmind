@@ -33,15 +33,20 @@ const hasOpenTrade = async ({ walletId, symbol }: SymbolOfAWallet): Promise<bool
   return openTrades.length > 0;
 };
 
-export const mayStillBeHeld = async (target: SymbolOfAWallet): Promise<boolean> => {
+export type SymbolHolding = 'OPEN_TRADE' | 'ONLY_ON_THE_EXCHANGE' | 'NOT_READ' | 'FLAT';
+
+export const readHoldingOf = async (target: SymbolOfAWallet): Promise<SymbolHolding> => {
   const { walletId, symbol } = target;
   try {
-    return await hasOpenTrade(target) || (await readPositionsOf(target)).length > 0;
+    if (await hasOpenTrade(target)) return 'OPEN_TRADE';
+    return (await readPositionsOf(target)).length > 0 ? 'ONLY_ON_THE_EXCHANGE' : 'FLAT';
   } catch (error) {
     logger.warn({ walletId, symbol, error: serializeError(error) }, '[SymbolHeld] Position of the symbol not read - taken as still held');
-    return true;
+    return 'NOT_READ';
   }
 };
+
+export const mayStillBeHeld = async (target: SymbolOfAWallet): Promise<boolean> => (await readHoldingOf(target)) !== 'FLAT';
 
 export const isSideHeld = async ({ side, ...target }: SymbolOfAWallet & { side: PositionSide }): Promise<boolean> =>
   (await readPositionsOf(target)).some((position) => sideOfPosition(position) === side);

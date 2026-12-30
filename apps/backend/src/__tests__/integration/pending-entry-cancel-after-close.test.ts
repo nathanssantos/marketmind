@@ -22,6 +22,7 @@ const ENTRY_FEE = '0.0004';
 const EVENT_TIME = 1_782_000_000_000;
 const EXCHANGE_UNREACHABLE = 'Network timeout';
 const PAST_THE_WAIT_FOR_THE_STREAM_MS = 60_000;
+const FIRST_RECHECK_MS = 5_000;
 
 type EntryOwner = { userId: string; walletId: string };
 type EntryOrderKind = 'LIMIT' | 'STOP_MARKET';
@@ -221,6 +222,49 @@ describe('pending entry of the app when another entry of the symbol closes', () 
       positionRead.mockRestore();
 
       await expectTheEntryStillWorking(pendingEntryId, entryOrderId);
+    });
+
+    describe('and the exchange still shows the closed position for a moment', () => {
+      beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+      afterEach(() => { vi.useRealTimers(); });
+
+      const closeWhileTheExchangeStillShowsThePosition = async () => {
+        const { owner, closedEntry } = await liveWalletWithAClosedEntry();
+        const entry = await recordPendingEntry(owner, 'LIMIT');
+        api.leaveOnExchange(QUANTITY);
+        await cancelPendingEntriesAfter(closedEntry);
+        await expectTheEntryStillWorking(entry.pendingEntryId, entry.entryOrderId);
+        return { owner, ...entry };
+      };
+
+      const letTheRecheckRun = async (): Promise<void> => {
+        const cancelRun = vi.spyOn(api.apiClient, 'getPositionsV3');
+        vi.advanceTimersByTime(FIRST_RECHECK_MS);
+        await vi.waitFor(() => expect(cancelRun).toHaveBeenCalled());
+        cancelRun.mockRestore();
+      };
+
+      it('is cancelled by a later check, once the position is gone', async () => {
+        const { pendingEntryId } = await closeWhileTheExchangeStillShowsThePosition();
+        api.leaveOnExchange('0');
+
+        await letTheRecheckRun();
+
+        await vi.waitFor(async () => expect(await statusOf(pendingEntryId)).toBe('cancelled'));
+        expect(await openOrderIdsOnExchange()).toEqual([]);
+      });
+
+      it('leaves alone an entry placed after the close', async () => {
+        const { owner, pendingEntryId } = await closeWhileTheExchangeStillShowsThePosition();
+        const placedLater = await recordPendingEntry(owner, 'LIMIT');
+        api.leaveOnExchange('0');
+
+        await letTheRecheckRun();
+
+        await vi.waitFor(async () => expect(await statusOf(pendingEntryId)).toBe('cancelled'));
+        expect(await statusOf(placedLater.pendingEntryId)).toBe('pending');
+        expect(await openOrderIdsOnExchange()).toEqual([placedLater.entryOrderId]);
+      });
     });
 
     it('is cancelled by the close of the last open entry, not by the close of the one before it', async () => {

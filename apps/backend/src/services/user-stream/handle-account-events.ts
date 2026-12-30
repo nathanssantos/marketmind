@@ -35,7 +35,8 @@ import { endConditionalOrder } from './ended-order';
 import { rememberPositionReports } from './fill-reports';
 import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
-import { mayStillBeHeld } from './symbol-held';
+import { PendingEntryRechecks, type PendingEntryRecheck } from './pending-entry-rechecks';
+import { readHoldingOf } from './symbol-held';
 import { settleCancelledLiveEntry } from '../trading/cancelled-live-entry';
 import {
   announceEntryNotFilled,
@@ -493,14 +494,17 @@ interface PendingEntryCancelContext extends Pick<UserStreamContext, 'getCachedWa
   connections: ReadonlyMap<string, { apiClient: USDMClient }>;
 }
 
+const pendingEntryRechecks = new PendingEntryRechecks();
+
 export async function cancelPendingEntryOrders(
   ctx: PendingEntryCancelContext,
   walletId: string,
   symbol: string,
-  closedExecutionId: string
+  closedExecutionId: string,
+  recheck?: PendingEntryRecheck
 ): Promise<void> {
   try {
-    const pendingEntries = await db
+    const storedPendingEntries = await db
       .select()
       .from(tradeExecutions)
       .where(
@@ -512,14 +516,26 @@ export async function cancelPendingEntryOrders(
         )
       );
 
+    const pendingEntries = recheck ? storedPendingEntries.filter(({ id }) => recheck.entryIds.has(id)) : storedPendingEntries;
     if (pendingEntries.length === 0) {
       logger.trace({ walletId, symbol, closedExecutionId }, '[FuturesUserStream] No pending entries to cancel after close');
       return;
     }
 
     const apiClient = ctx.connections.get(walletId)?.apiClient;
-    if (!apiClient || await mayStillBeHeld({ apiClient, walletId, symbol })) {
-      logger.info({ walletId, symbol, closedExecutionId, pending: pendingEntries.length }, '[FuturesUserStream] The symbol may still be held after a close - pending entries left in place');
+    if (!apiClient) return;
+    const holding = await readHoldingOf({ apiClient, walletId, symbol });
+    if (holding !== 'FLAT') {
+      if (holding !== 'OPEN_TRADE') {
+        pendingEntryRechecks.schedule({
+          walletId,
+          symbol,
+          entryIds: new Set(pendingEntries.map(({ id }) => id)),
+          previous: recheck,
+          run: (next) => cancelPendingEntryOrders(ctx, walletId, symbol, closedExecutionId, next),
+        });
+      }
+      logger.info({ walletId, symbol, closedExecutionId, holding, pending: pendingEntries.length }, '[FuturesUserStream] The symbol may still be held after a close - pending entries left in place');
       return;
     }
 
