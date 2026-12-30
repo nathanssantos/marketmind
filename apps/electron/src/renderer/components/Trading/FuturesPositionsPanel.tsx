@@ -6,6 +6,7 @@ import { wouldLiquidate } from '@marketmind/types';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
+import { useFuturesPositions } from '@renderer/hooks/useFuturesPositions';
 import type { RouterOutputs } from '@renderer/services/trpc';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -265,13 +266,8 @@ const FuturesPositionsPanelComponent = () => {
   const { activeWallet } = useActiveWallet();
   const activeWalletId = activeWallet?.id;
 
-  const {
-    positions,
-    realtimePrices,
-    isLoadingPositions,
-    closePosition,
-    reversePosition,
-  } = useBackendFuturesTrading(activeWalletId ?? '');
+  const { positions, realtimePrices, isLoadingPositions } = useFuturesPositions(activeWalletId ?? '');
+  const { closePosition, reversePosition } = useBackendFuturesTrading(activeWalletId ?? '');
 
   // Per-positionId pending sets — the singleton `isReversingPosition`
   // / `isClosingPosition` from useMutation lights up every card's

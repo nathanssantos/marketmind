@@ -1,10 +1,9 @@
 import type { FuturesOrderType, PositionSide } from '@marketmind/types';
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
 import { QUERY_CONFIG } from '@shared/constants';
 import { trpc } from '../utils/trpc';
-import { usePricesForSymbols } from '../store/priceStore';
 import { replaceOpenExecutionsInAllCaches } from '../services/executionCacheSync';
 import { removeFromOpenOrderLists } from '../services/openOrderLists';
 import { usePollingInterval } from './usePollingInterval';
@@ -53,11 +52,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
   };
   const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL);
 
-  const { data: positions, isLoading: isLoadingPositions } = trpc.futuresTrading.getPositions.useQuery(
-    { walletId },
-    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
-  );
-
   const { data: openOrders, isLoading: isLoadingOrders } = trpc.futuresTrading.getOpenOrders.useQuery(
     { walletId, symbol },
     { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
@@ -75,17 +69,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     { symbol: symbol ?? 'BTCUSDT' },
     { enabled: !!symbol, refetchInterval: fundingRatePolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
   );
-
-  const openPositionSymbols = useMemo(() => {
-    if (!positions || !Array.isArray(positions)) return [];
-    const symbols = positions.map((p) => {
-      if ('symbol' in p && typeof p.symbol === 'string') return p.symbol;
-      return null;
-    }).filter((s): s is string => s !== null);
-    return [...new Set(symbols)];
-  }, [positions]);
-
-  const realtimePrices = usePricesForSymbols(openPositionSymbols);
 
   const setLeverageMutation = trpc.futuresTrading.setLeverage.useMutation({
     onSuccess: () => {
@@ -431,12 +414,9 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
   );
 
   return {
-    positions: positions ?? [],
     openOrders: openOrders ?? [],
     markPrice,
     fundingRate,
-    realtimePrices,
-    isLoadingPositions,
     isLoadingOrders,
     isLoadingMarkPrice,
     isLoadingFundingRate,
