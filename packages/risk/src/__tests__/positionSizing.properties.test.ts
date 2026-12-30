@@ -16,6 +16,8 @@ const executionArbitrary = fc.record({
 
 const executionsArrayArbitrary = fc.array(executionArbitrary, { minLength: 1, maxLength: 20 });
 
+const LARGEST_ROUNDING_STEP = 0.01;
+
 describe('Property-Based Testing: Position Sizing', () => {
   describe('calculateWeightedAvgPrice Properties', () => {
     it('should always be between min and max entry prices', () => {
@@ -269,10 +271,12 @@ describe('Property-Based Testing: Position Sizing', () => {
             const shortStop = entryPrice + stopDistance;
             const longResult = calculateRiskBasedPositionSize(equity, entryPrice, longStop, riskPercent);
             const shortResult = calculateRiskBasedPositionSize(equity, entryPrice, shortStop, riskPercent);
-            return Math.abs(longResult.quantity - shortResult.quantity) < 0.00001;
+            const valuesMatch = Math.abs(longResult.positionValue / shortResult.positionValue - 1) < 1e-6;
+            const quantitiesMatch = Math.abs(longResult.quantity - shortResult.quantity) <= LARGEST_ROUNDING_STEP + 1e-9;
+            return valuesMatch && quantitiesMatch;
           }
         ),
-        { numRuns: 100 }
+        { numRuns: 100, examples: [[1000, 8172.287102929872, 19.99999999999955, 0.7124999999999676]] }
       );
     });
 
