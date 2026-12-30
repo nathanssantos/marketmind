@@ -269,6 +269,7 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
           setupId,
           entryOrderId,
           stopLossRefusal: protectionResult.stopLossRefusal,
+          placedTarget: { algoId: protectionResult.takeProfitAlgoId, orderId: protectionResult.takeProfitOrderId },
         });
         if (compensationResult.shouldReturn) return await endFailedEntry();
       }

@@ -41,6 +41,10 @@ vi.mock('../../auto-trading', () => ({
   },
 }));
 
+vi.mock('../../protection-orders', () => ({
+  cancelProtectionOrder: vi.fn().mockResolvedValue(true),
+}));
+
 vi.mock('../../oco-orders', () => ({
   ocoOrderService: { createExitOCO: vi.fn() },
 }));
@@ -55,6 +59,7 @@ import { ProtectionOrderHandler } from '../execution/protection-order-handler';
 import { withRetrySafe } from '../../../utils/retry';
 import { autoTradingService } from '../../auto-trading';
 import { ocoOrderService } from '../../oco-orders';
+import { cancelProtectionOrder } from '../../protection-orders';
 import { getWebSocketService } from '../../websocket';
 import { db } from '../../../db';
 import type { ActiveWatcher } from '../types';
@@ -62,6 +67,7 @@ import type { ActiveWatcher } from '../types';
 const mockWithRetrySafe = vi.mocked(withRetrySafe);
 const mockAutoTradingService = vi.mocked(autoTradingService);
 const mockOcoOrderService = vi.mocked(ocoOrderService);
+const mockCancelProtectionOrder = vi.mocked(cancelProtectionOrder);
 const mockGetWebSocketService = vi.mocked(getWebSocketService);
 const mockDb = vi.mocked(db);
 
@@ -607,6 +613,20 @@ describe('ProtectionOrderHandler', () => {
       expect(mockAutoTradingService.closePosition).toHaveBeenCalledWith(
         args.wallet, 'BTCUSDT', 0.1, 'SELL', 'FUTURES'
       );
+    });
+
+    it.each([
+      ['cancels the target already placed once the entry is closed', { orderId: '3001', avgPrice: 49950 }, 1],
+      ['keeps the target while the entry is still open', null, 0],
+    ])('%s', async (_label, closed, cancellations) => {
+      const placedTarget = { algoId: 'target-1', orderId: null };
+      mockAutoTradingService.closePosition.mockResolvedValueOnce(closed);
+      mockWithRetrySafe.mockImplementation(async (action) => ({ success: true, result: await action() }));
+
+      await handler.handleFailedProtection({ ...defaultArgs(), placedTarget });
+
+      expect(mockCancelProtectionOrder).toHaveBeenCalledTimes(cancellations);
+      if (cancellations > 0) expect(mockCancelProtectionOrder).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'BTCUSDT', ...placedTarget }));
     });
 
     it('should close position with BUY side for SHORT direction', async () => {
