@@ -16,6 +16,7 @@ export interface ActiveWatcher {
   stopTimer: () => void;
   lastProcessedTime: number;
   lastProcessedCandleOpenTime?: number;
+  exitsCheckedOpenTime?: number;
   isManual: boolean;
   takesNoEntries?: boolean;
 }

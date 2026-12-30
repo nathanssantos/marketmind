@@ -33,20 +33,27 @@ export const fetchCandlesBetween = async (
   return fetchKlinesOf[marketType](symbol, interval as Interval, new Date(from), new Date(to));
 };
 
+const indexesAfterHoles = (candles: Kline[], interval: TimeInterval): number[] =>
+  candles.flatMap(({ openTime }, index) => (index > 0 && openTime > getNextOpenTime(candles[index - 1]!.openTime, interval) ? [index] : []));
+
 export const readClosedCandles = async (
   series: CandleSeriesKey,
   { limit, lastOpenTime }: { limit: number; lastOpenTime: number },
 ): Promise<Kline[]> => {
   const stored = (await readNewestStoredCandles(series, limit + FORMING_CANDLES)).filter(({ openTime }) => openTime <= lastOpenTime);
-  const newest = stored.at(-1);
+  const interval = series.interval as TimeInterval;
+  const afterHoles = indexesAfterHoles(stored, interval);
+  const whole = stored.slice(0, afterHoles[0] ?? stored.length);
+  const newest = whole.at(-1);
   if (!newest || newest.openTime >= lastOpenTime) return stored;
 
-  const from = getNextOpenTime(newest.openTime, series.interval as TimeInterval);
+  const from = getNextOpenTime(newest.openTime, interval);
   try {
-    const missing = await fetchCandlesBetween(series, { from, to: getNextOpenTime(lastOpenTime, series.interval as TimeInterval) });
-    return [...stored, ...missing.filter(({ openTime }) => openTime >= from && openTime <= lastOpenTime)];
+    const fetched = await fetchCandlesBetween(series, { from, to: getNextOpenTime(lastOpenTime, interval) });
+    const missing = new Map([...stored.slice(whole.length), ...fetched].map((candle) => [candle.openTime, candle]));
+    return [...whole, ...[...missing.values()].filter(({ openTime }) => openTime >= from && openTime <= lastOpenTime).sort((a, b) => a.openTime - b.openTime)];
   } catch (error) {
-    logger.warn({ ...series, error: serializeError(error) }, 'Could not fetch the candles missing at the end of the series');
-    return stored;
+    logger.warn({ ...series, error: serializeError(error) }, 'Could not fetch the candles missing in the series, using the ones after the last hole');
+    return stored.slice(afterHoles.at(-1) ?? 0);
   }
 };

@@ -1,5 +1,5 @@
 import type { Kline } from '@marketmind/types';
-import { alignToIntervalStart, getNextOpenTime, getPreviousOpenTime, TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
+import { getNextOpenTime, TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import {
   AUTO_TRADING_BATCH,
@@ -27,6 +27,8 @@ import {
 import { serializeError } from '../../../utils/errors';
 import type { AutoTradingConfig, SignalSuggestion } from '../../../db/schema';
 import { applyProfileOverrides, enabledStrategyIdsOf } from '../../profile-applicator';
+import { binanceNow } from '../../binance-time-sync';
+import { newestClosedOpenTimeOf } from '../../newest-closed-candle';
 import { type ActiveWatcher, createWatcherId, type SignalProcessorDeps } from '../types';
 import { log, yieldToEventLoop } from '../utils';
 import { closeTradesTheirStrategyLeft } from './strategy-exits';
@@ -47,9 +49,14 @@ const VERBOSE_BATCH_LOGS = process.env['VERBOSE_BATCH_LOGS'] === 'true';
 const seriesOf = ({ symbol, interval, marketType }: ActiveWatcher): CandleSeriesKey => ({ symbol, interval, marketType });
 
 const newestClosedOpenTime = (watcher: ActiveWatcher): number => {
-  const interval = watcher.interval as TimeInterval;
-  const byClock = getPreviousOpenTime(alignToIntervalStart(Date.now(), interval), interval);
+  const byClock = newestClosedOpenTimeOf(watcher.interval as TimeInterval);
   return Math.max(byClock, liveStrategyHub.streamedOpenTime(seriesOf(watcher)) ?? byClock);
+};
+
+const isTooLateToEnter = ({ openTime }: Kline, interval: TimeInterval): boolean => {
+  const closedAt = getNextOpenTime(openTime, interval);
+  const { ENTRY_MAX_DELAY_MS, ENTRY_MAX_DELAY_OF_INTERVAL } = AUTO_TRADING_TIMING;
+  return binanceNow() - closedAt > Math.min(ENTRY_MAX_DELAY_MS, (closedAt - openTime) * ENTRY_MAX_DELAY_OF_INTERVAL);
 };
 
 export interface SuggestedTradeRequest {
@@ -256,17 +263,27 @@ export class SignalProcessor {
     const timingResult = this.handleCandleTiming(watcher, watcherId, lastCandle, logBuffer);
     if (timingResult) return timingResult;
 
-    if (watcher.lastProcessedCandleOpenTime === lastCandle.openTime) {
+    const areEntriesDecided = watcher.lastProcessedCandleOpenTime === lastCandle.openTime;
+    const areExitsChecked = watcher.exitsCheckedOpenTime === lastCandle.openTime;
+    if (areEntriesDecided && areExitsChecked) {
       logBuffer.log('~', 'Candle already processed');
       return logBuffer.toResult('skipped', 'Already processed');
     }
 
     const strategies = await this.config.strategies.loadAllCached();
     const evaluateLastCandle = (strategy: PineStrategy): Promise<StrategyPlots> =>
-      liveStrategyHub.evaluateLastCandle(seriesOf(watcher), strategy);
+      liveStrategyHub.evaluateCandle(seriesOf(watcher), strategy, lastCandle.openTime);
 
-    const exits = await closeTradesTheirStrategyLeft({ watcher, lastCandle, strategies, evaluateLastCandle, logBuffer });
-    if (exits.failed > 0 && this.checkAgainShortly(watcherId)) return logBuffer.toResult('pending', 'Closing a trade again shortly');
+    if (!areExitsChecked) {
+      const { failed } = await closeTradesTheirStrategyLeft({ watcher, lastCandle, strategies, evaluateLastCandle, logBuffer });
+      if (failed === 0) watcher.exitsCheckedOpenTime = lastCandle.openTime;
+      else if (this.checkAgainShortly(watcherId)) return logBuffer.toResult('pending', 'Closing a trade again shortly');
+      else setTimeout(() => this.queueWatcherProcessing(watcherId), AUTO_TRADING_TIMING.EXIT_RECHECK_MS);
+    }
+    if (areEntriesDecided) {
+      this.recheckCounts.delete(watcherId);
+      return logBuffer.toResult('skipped', 'Already processed');
+    }
 
     if (this.deps.isWalletPaused(watcher.walletId)) {
       logBuffer.log('~', 'Wallet paused (no free capital)');
@@ -307,8 +324,10 @@ export class SignalProcessor {
     const directionMode = effectiveConfig?.directionMode ?? 'auto';
 
     const enabledIds = enabledStrategyIdsOf({ config: baseConfig, profile: profileRow }) ?? watcher.enabledStrategies;
-    const enabledStrategies = watcher.takesNoEntries ? [] : strategies.filter((s) => enabledIds.includes(s.metadata.id));
+    const isLate = isTooLateToEnter(lastCandle, watcher.interval as TimeInterval);
+    const enabledStrategies = watcher.takesNoEntries || isLate ? [] : strategies.filter((s) => enabledIds.includes(s.metadata.id));
     if (watcher.takesNoEntries) logBuffer.log('~', 'The coin left the ranking: only its open trade is followed');
+    if (isLate) logBuffer.warn('!', 'The candle closed too long ago: no entry is taken from it', { closeTime: new Date(lastCandle.closeTime).toISOString() });
 
     logBuffer.log('>', 'Scanning for setups', {
       strategies: enabledStrategies.length,

@@ -53,6 +53,7 @@ vi.mock('../../../utils/errors', () => ({
 vi.mock('../../database/walletQueries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../database/walletQueries')>()),
   isWalletActive: async () => true,
+  isLiveWalletId: async (walletId: string) => walletId === 'live',
 }));
 
 vi.mock('../../kline-prefetch', () => ({
@@ -896,6 +897,47 @@ describe('WatcherManager', () => {
 
         expect(hub.release).not.toHaveBeenCalled();
       });
+    });
+
+    it('checks the exits once the candles are loaded', async () => {
+      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await vi.waitFor(() => expect(deps.queueWatcherProcessing).toHaveBeenCalledWith('w1-BTCUSDT-1h-FUTURES'));
+      expect(hub.open).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads no candles for a watcher already stopped', async () => {
+      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES')?.stopTimer();
+      manager.getActiveWatchersMap().clear();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(hub.open).not.toHaveBeenCalled();
+      expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['live', 'SPOT', 0],
+      ['live', 'FUTURES', 1],
+      ['paper', 'SPOT', 1],
+    ] as const)('on a %s wallet in %s starts %i watcher', async (walletId, marketType, count) => {
+      await manager.startWatcher(walletId, 'u1', 'BTCUSDT', '1h', undefined, true, marketType);
+
+      expect(manager.getActiveWatchersMap().size).toBe(count);
+    });
+
+    it('starts once when it is asked twice at the same time', async () => {
+      const start = () => manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await Promise.all([start(), start()]);
+
+      expect(stream.subscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets a deleted profile', async () => {
+      insertWatcherDirectly(manager, 'with-it', { profileId: 'p1', profileName: 'Swing' });
+      insertWatcherDirectly(manager, 'with-other', { profileId: 'p2' });
+      manager.forgetProfile('p1');
+
+      expect([...manager.getActiveWatchersMap().values()].map(({ profileId }) => profileId)).toEqual([undefined, 'p2']);
     });
 
     it('uses the profile assigned while it runs', async () => {

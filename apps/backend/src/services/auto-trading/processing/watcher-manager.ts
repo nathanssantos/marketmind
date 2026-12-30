@@ -1,4 +1,4 @@
-import { alignToIntervalStart, getPreviousOpenTime, INTERVAL_MS, type ExchangeId, type MarketType, type TimeInterval } from '@marketmind/types';
+import { getPreviousOpenTime, INTERVAL_MS, type ExchangeId, type MarketType, type TimeInterval } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../../db';
 import {
@@ -6,9 +6,10 @@ import {
   autoTradingConfig,
   tradingProfiles,
 } from '../../../db/schema';
-import { isWalletActive } from '../../database/walletQueries';
+import { isLiveWalletId, isWalletActive } from '../../database/walletQueries';
 import { serializeError } from '../../../utils/errors';
-import type { CandleSeriesKey } from '../../candle-series-key';
+import { candleSeriesId, type CandleSeriesKey } from '../../candle-series-key';
+import { newestClosedOpenTimeOf } from '../../newest-closed-candle';
 import type { KlineCloseHandler } from '../../binance-kline-stream-base';
 import type { KlineStreamSubscriber } from '../../exchange-stream-factory';
 import { prefetchKlines } from '../../kline-prefetch';
@@ -105,6 +106,11 @@ export class WatcherManager {
       return;
     }
 
+    if (marketType === 'SPOT' && (await isLiveWalletId(walletId))) {
+      if (!silent) log('! Orders on live spot wallets are turned off, watcher not started', { watcherId });
+      return;
+    }
+
     const config = await this.deps.getCachedConfig(walletId, userId);
 
     if (!config || !(config as { isEnabled?: boolean }).isEnabled) {
@@ -175,7 +181,7 @@ export class WatcherManager {
     }
 
     const isFromRotation = targetCandleClose !== undefined;
-    const newestClosed = getPreviousOpenTime(alignToIntervalStart(Date.now(), interval), interval);
+    const newestClosed = newestClosedOpenTimeOf(interval);
     const lastProcessedCandleOpenTime = isFromRotation ? getPreviousOpenTime(newestClosed, interval) : newestClosed;
 
     if (isFromRotation && !silent) {
@@ -186,6 +192,7 @@ export class WatcherManager {
       });
     }
 
+    if (this.activeWatchers.has(watcherId)) return;
     const watcher: ActiveWatcher = {
       walletId,
       userId,
@@ -210,15 +217,18 @@ export class WatcherManager {
     this.wakeOnCandleClose(streamService);
 
     await this.deps.ensureBtcKlineStream(walletId, userId, interval, marketType);
-    this.warmUpInTurn({ symbol, interval, marketType });
+    this.warmUpInTurn(watcherId, { symbol, interval, marketType });
   }
 
-  private warmUpInTurn(series: CandleSeriesKey): void {
+  private warmUpInTurn(watcherId: string, series: CandleSeriesKey): void {
     this.warmUps = this.warmUps
       .then(async () => {
+        if (!this.activeWatchers.has(watcherId)) return;
         await prefetchKlines({ ...series, targetCount: LIVE_STRATEGY.SERIES_CANDLES, silent: true });
-        const interval = series.interval as TimeInterval;
-        await liveStrategyHub.open(series, getPreviousOpenTime(alignToIntervalStart(Date.now(), interval), interval));
+        if (!this.activeWatchers.has(watcherId)) return;
+        await liveStrategyHub.open(series, newestClosedOpenTimeOf(series.interval as TimeInterval));
+        if (this.activeWatchers.has(watcherId)) this.deps.queueWatcherProcessing(watcherId);
+        else if (![...this.activeWatchers.values()].some((watcher) => candleSeriesId(watcher) === candleSeriesId(series))) liveStrategyHub.release(series);
       })
       .catch((error: unknown) => log('! Could not load the candles ahead of the first close', { ...series, error: serializeError(error) }));
   }
@@ -287,6 +297,10 @@ export class WatcherManager {
     if (!watcher) return;
     watcher.profileId = profile?.id;
     watcher.profileName = profile?.name;
+  }
+
+  forgetProfile(profileId: string): void {
+    for (const [watcherId, watcher] of this.activeWatchers) if (watcher.profileId === profileId) this.setWatcherProfile({ watcherId, profile: null });
   }
 
   async stopAllWatchersForWallet(walletId: string): Promise<void> {

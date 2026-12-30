@@ -267,6 +267,9 @@ const createKlineRow = (openTimeMs: number, overrides: Record<string, unknown> =
 
 import { liveStrategyHub } from '../../live-strategy';
 
+const JUST_AFTER_A_CLOSE = Date.UTC(2026, 5, 10, 14, 0, 3);
+const WATCHER_ID = 'wallet-1-BTCUSDT-1h-FUTURES';
+
 describe('SignalProcessor', () => {
   let processor: SignalProcessor;
   let deps: SignalProcessorDeps;
@@ -280,7 +283,7 @@ describe('SignalProcessor', () => {
       const lastClosed = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - HOUR_MS;
       return Array.from({ length: 60 }, (_, ago) => createKlineRow(lastClosed - ago * HOUR_MS));
     });
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: JUST_AFTER_A_CLOSE });
     liveStrategyHub.clear();
     closeTradesTheirStrategyLeft.mockReset().mockResolvedValue({ failed: 0 });
     deps = createDeps();
@@ -617,6 +620,48 @@ describe('SignalProcessor', () => {
       await vi.advanceTimersByTimeAsync(1_000);
       expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(2);
       expect(mockDetectSetups).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps trying to close a trade after the candle was decided', async () => {
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([[WATCHER_ID, createWatcher()]]));
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '1000', leverage: 1 }]);
+      closeTradesTheirStrategyLeft.mockResolvedValue({ failed: 1 });
+
+      processor.queueWatcherProcessing(WATCHER_ID);
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(mockDetectSetups).toHaveBeenCalledTimes(1);
+      const attempts = closeTradesTheirStrategyLeft.mock.calls.length;
+
+      closeTradesTheirStrategyLeft.mockResolvedValue({ failed: 0 });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(attempts + 1);
+      expect(mockDetectSetups).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the exits of a candle whose entries were decided before the watcher started', async () => {
+      const watcher = createWatcher();
+      watcher.lastProcessedCandleOpenTime = Date.UTC(2026, 5, 10, 13);
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([[WATCHER_ID, watcher]]));
+
+      for (const _run of ['first', 'second']) await (processor as any).processWatcherWithBuffer(WATCHER_ID);
+
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(1);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['takes entries four minutes after the close', 4, 1],
+      ['takes no entry from a candle seen late, and still checks its exits', 20, 0],
+    ])('%s', async (_, minutes, strategies) => {
+      vi.setSystemTime(Date.UTC(2026, 5, 10, 14, minutes));
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([[WATCHER_ID, createWatcher({ enabledStrategies: ['strategy-1'] })]]));
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '1000', leverage: 1 }]);
+      mockLoadAll.mockResolvedValue([{ metadata: { id: 'strategy-1', name: 'Strategy' }, source: '', filePath: '' }]);
+
+      await (processor as any).processWatcherWithBuffer(WATCHER_ID);
+
+      expect(mockDetectSetups.mock.calls[0]?.[0].strategies).toHaveLength(strategies);
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(1);
     });
 
     it('does not count leverage as capital', async () => {

@@ -92,11 +92,22 @@ describe('LiveStrategyHub', () => {
 
   it('follows each new candle and picks up an edited strategy', async () => {
     await hub.open(SERIES, openTimeOf(599));
-    expect(await hub.evaluateLastCandle(SERIES, strategyFrom(SOURCE))).toMatchObject({ signal: 0, stopLoss: 98 });
+    expect(await hub.evaluateCandle(SERIES, strategyFrom(SOURCE), openTimeOf(599))).toMatchObject({ signal: 0, stopLoss: 98 });
     hub.candleClosed(SERIES, candleAt(600));
-    expect(await hub.evaluateLastCandle(SERIES, strategyFrom(SOURCE))).toMatchObject({ signal: 1 });
+    expect(await hub.evaluateCandle(SERIES, strategyFrom(SOURCE), openTimeOf(600))).toMatchObject({ signal: 1 });
     const edited = strategyFrom(SOURCE.replace('plot(low,', 'plot(high,'));
-    expect(await hub.evaluateLastCandle(SERIES, edited)).toMatchObject({ signal: 1, stopLoss: 102 });
+    expect(await hub.evaluateCandle(SERIES, edited, openTimeOf(600))).toMatchObject({ signal: 1, stopLoss: 102 });
+  });
+
+  it('decides a candle with its own values when the next one already arrived', async () => {
+    const strategy = strategyFrom(SOURCE);
+    const signalAt = async (index: number) => (await hub.evaluateCandle(SERIES, strategy, openTimeOf(index))).signal;
+    await hub.open(SERIES, openTimeOf(598));
+    await signalAt(598);
+    hub.candleClosed(SERIES, candleAt(599));
+    hub.candleClosed(SERIES, candleAt(600));
+
+    expect(await Promise.all([signalAt(599), signalAt(600), signalAt(599)])).toEqual([0, 1, 0]);
   });
 
   it('forgets a released series', async () => {

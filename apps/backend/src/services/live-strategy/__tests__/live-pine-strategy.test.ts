@@ -71,6 +71,26 @@ describe('LivePineStrategy', () => {
     expect(compared).toBeGreaterThan(100);
   });
 
+  it('finds the same on a candle when the next one is already in the series', async () => {
+    const all = candles(SEEDED + STEPS);
+    const strategies = await new PineStrategyLoader([BUILTIN_DIR]).loadAllCached();
+    const strategy = strategies.find(({ metadata }) => metadata.id === 'momentum-25day-crypto')!;
+    const plotsWith = async (candlesAhead: number) => {
+      const series = new LiveCandleSeries();
+      series.seed(all.slice(0, SEEDED));
+      const live = new LivePineStrategy(strategy, series, '15m');
+      const plots = [];
+      for (let i = SEEDED; i < all.length - candlesAhead; i++) {
+        series.append(all[i]!);
+        if (candlesAhead > 0) series.append(all[i + candlesAhead]!);
+        plots.push(await live.evaluateLastCandle(all[i]!.openTime));
+      }
+      return plots;
+    };
+
+    expect(await plotsWith(1)).toEqual((await plotsWith(0)).slice(0, -1));
+  });
+
   it('evaluates a candle once when two wallets ask at the same time', async () => {
     const [strategy] = await new PineStrategyLoader([BUILTIN_DIR]).loadAllCached();
     const series = new LiveCandleSeries();

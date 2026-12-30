@@ -25,6 +25,7 @@ interface Session {
 export class LivePineStrategy {
   private session: Session | null = null;
   private latest: Evaluation | null = null;
+  private lastOpenTime = 0;
 
   constructor(
     private readonly strategy: PineStrategy,
@@ -32,14 +33,13 @@ export class LivePineStrategy {
     private readonly interval: string,
   ) {}
 
-  evaluateLastCandle(): Promise<StrategyPlots> {
-    const openTime = this.series.last?.openTime;
+  evaluateLastCandle(openTime = this.series.last?.openTime): Promise<StrategyPlots> {
     if (openTime === undefined) return Promise.reject(new Error(`No closed candle to evaluate ${this.strategy.metadata.id}`));
     const { seedCount } = this.series;
     if (this.latest?.openTime === openTime && this.latest.seedCount === seedCount) return this.latest.plots;
 
     const previous = this.latest?.plots ?? Promise.resolve();
-    const plots = previous.then(() => this.evaluate(), () => this.evaluate());
+    const plots = previous.then(() => this.evaluate(openTime), () => this.evaluate(openTime));
     const evaluation = { openTime, seedCount, plots };
     this.latest = evaluation;
     plots.catch(() => {
@@ -49,31 +49,33 @@ export class LivePineStrategy {
     return plots;
   }
 
-  private async evaluate(): Promise<StrategyPlots> {
+  private async evaluate(openTime: number): Promise<StrategyPlots> {
     const { session } = this;
+    if (session && session.openTime > openTime) return readLastPlots((await this.startSession(openTime)).context.plots);
+
+    this.lastOpenTime = openTime;
     const canContinue =
       session !== null &&
       session.seedCount === this.series.seedCount &&
       session.updates < LIVE_STRATEGY.CANDLES_BEFORE_RESEED;
 
-    if (canContinue && session.openTime === this.series.last?.openTime) return readLastPlots(session.context.plots);
+    if (canContinue && session.openTime === openTime) return readLastPlots(session.context.plots);
     if (canContinue && (await session.pine.updateTail(session.context))) {
       session.updates++;
-      session.openTime = this.series.last!.openTime;
+      session.openTime = openTime;
       return readLastPlots(session.context.plots);
     }
 
-    this.session = await this.startSession();
+    this.session = await this.startSession(openTime);
     return readLastPlots(this.session.context.plots);
   }
 
-  private async startSession(): Promise<Session> {
+  private async startSession(openTime: number): Promise<Session> {
     const { series } = this;
     const { seedCount } = series;
-    const openTime = series.last!.openTime;
     const source = {
       getMarketData: (_ticker: string, _timeframe: string, _limit?: number, since?: number) =>
-        Promise.resolve((since === undefined ? [...series.closed] : series.since(since)).map((kline: Kline) => mapKlineToPineTS(kline))),
+        Promise.resolve(series.between(since ?? -Infinity, since === undefined ? openTime : this.lastOpenTime).map((kline: Kline) => mapKlineToPineTS(kline))),
       getSymbolInfo: () => Promise.resolve(null),
       getSupportedTimeframes: () => new Set<string>(),
       configure: () => undefined,

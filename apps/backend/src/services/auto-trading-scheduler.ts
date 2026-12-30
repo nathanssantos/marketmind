@@ -164,6 +164,10 @@ export class AutoTradingScheduler {
     );
   }
 
+  forgetProfile(profileId: string): void {
+    this.watcherManager.forgetProfile(profileId);
+  }
+
   setWatcherProfile(assignment: { watcherId: string; profile: { id: string; name: string } | null }): void {
     this.watcherManager.setWatcherProfile(assignment);
   }

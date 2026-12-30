@@ -3,6 +3,7 @@ import type {
   TimeInterval,
   TradingSetup,
 } from '@marketmind/types';
+import { serializeError } from '../../utils/errors';
 import { PineStrategyRunner } from '../pine/PineStrategyRunner';
 import { detectionOf, type StrategyPlots } from '../pine/strategy-plots';
 import type { PineDetectionResult, PineStrategy, PineRunOptions } from '../pine/types';
@@ -78,7 +79,14 @@ export const detectSetups = async (input: {
   };
 
   for (const strategy of strategies) {
-    const detectionResults = await detect(strategy);
+    let detectionResults: PineDetectionResult[];
+    try {
+      detectionResults = await detect(strategy);
+    } catch (error) {
+      if (!evaluateLastCandle) throw error;
+      results.push({ setup: null, confidence: 0, strategyId: strategy.metadata.id, rejection: { reason: 'The strategy failed', details: { error: serializeError(error) } } });
+      continue;
+    }
 
     for (const result of detectionResults) {
       const idx = result.triggerKlineIndex ?? -1;

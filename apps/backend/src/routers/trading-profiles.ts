@@ -212,6 +212,7 @@ export const tradingProfilesRouter = router({
   delete: protectedProcedure.input(z.object({ id: z.string() })).mutation(async ({ ctx, input }) => {
     await tradingProfileQueries.getByIdAndUser(input.id, ctx.user.id);
     await db.delete(tradingProfiles).where(eq(tradingProfiles.id, input.id));
+    autoTradingScheduler.forgetProfile(input.id);
     return { success: true };
   }),
 

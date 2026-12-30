@@ -36,9 +36,11 @@ export class LiveCandleSeries {
     return 'appended';
   }
 
-  since(openTime: number): Kline[] {
-    let from = this.klines.length;
-    while (from > 0 && this.klines[from - 1]!.openTime >= openTime) from--;
-    return this.klines.slice(from);
+  between(first: number, last: number): Kline[] {
+    let to = this.klines.length;
+    while (to > 0 && this.klines[to - 1]!.openTime > last) to--;
+    let from = to;
+    while (from > 0 && this.klines[from - 1]!.openTime >= first) from--;
+    return this.klines.slice(from, to);
   }
 }

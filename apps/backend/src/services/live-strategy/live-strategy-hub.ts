@@ -47,19 +47,19 @@ export class LiveStrategyHub {
     return this.tracked.get(candleSeriesId(key))?.streamedOpenTime ?? null;
   }
 
-  evaluateLastCandle(key: CandleSeriesKey, strategy: PineStrategy): Promise<StrategyPlots> {
+  evaluateCandle(key: CandleSeriesKey, strategy: PineStrategy, openTime: number): Promise<StrategyPlots> {
     const { candles, strategies } = this.seriesOf(key);
     if (strategy.plotsOf) {
-      const plots = strategy.plotsOf(candles.closed).at(-1);
+      const plots = strategy.plotsOf(candles.between(-Infinity, openTime)).at(-1);
       return plots ? Promise.resolve(plots) : Promise.reject(new Error(`No closed candle to evaluate ${strategy.metadata.id}`));
     }
     const { id } = strategy.metadata;
     const known = strategies.get(id);
-    if (known?.strategy.source === strategy.source) return known.live.evaluateLastCandle();
+    if (known?.strategy.source === strategy.source) return known.live.evaluateLastCandle(openTime);
 
     const live = new LivePineStrategy(strategy, candles, key.interval);
     strategies.set(id, { strategy, live });
-    return live.evaluateLastCandle();
+    return live.evaluateLastCandle(openTime);
   }
 
   release(key: CandleSeriesKey): void {

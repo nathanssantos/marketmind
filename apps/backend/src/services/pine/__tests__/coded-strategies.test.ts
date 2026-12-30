@@ -65,7 +65,7 @@ describe.each(CODED_STRATEGIES)('$metadata.id', (strategy) => {
     const hub = new LiveStrategyHub(() => Promise.resolve(history));
     await hub.open(SERIES, history.at(-1)!.openTime);
 
-    const plots = await hub.evaluateLastCandle(SERIES, strategy);
+    const plots = await hub.evaluateCandle(SERIES, strategy, history.at(-1)!.openTime);
     expect(plots.signal).toBe(setup!.direction === 'LONG' ? 1 : -1);
     expect(plots.stopLoss).toBeCloseTo(setup!.stopLoss!, 8);
   });
