@@ -43,6 +43,15 @@ const execution = (overrides: Partial<BackendExecution>): BackendExecution => ({
   ...overrides,
 });
 
+const LOADING_FOR_TOO_LONG_MS = 60_000;
+
+const drawWithMarks = (loading: Map<string, number>, flashes: Map<string, number>): boolean => {
+  const { result } = renderHook(() =>
+    useOrderLinesRenderer(makeManager(), true, { current: null }, [execution({})], undefined, true, { current: loading }, { current: flashes }),
+  );
+  return result.current.renderOrderLines();
+};
+
 const drawOrders = (executions: BackendExecution[], hoveredOrderId: string | null = null) => {
   const { result, rerender } = renderHook(
     (props: { executions: BackendExecution[] }) =>
@@ -105,5 +114,21 @@ describe('clicks on order tags', () => {
     const { result } = drawOrders([lowerOrder]);
     result.current.forgetClickableAreas();
     expect(result.current.getClickedOrderId(X_ON_THE_CLOSE_BUTTON, priceToY(90))).toBeNull();
+  });
+});
+
+describe('asking for another frame', () => {
+  it('animates an order on screen that is loading or flashing', () => {
+    expect(drawWithMarks(new Map([['position', Date.now()]]), new Map())).toBe(true);
+    expect(drawWithMarks(new Map(), new Map([['position', performance.now()]]))).toBe(true);
+  });
+
+  it('rests when the marked order is no longer on screen', () => {
+    const removedStop = 'position-sl';
+    expect(drawWithMarks(new Map([['removed', Date.now()]]), new Map([[removedStop, performance.now()]]))).toBe(false);
+  });
+
+  it('stops the spinner of an order that never got an answer', () => {
+    expect(drawWithMarks(new Map([['position', Date.now() - LOADING_FOR_TOO_LONG_MS]]), new Map())).toBe(false);
   });
 });

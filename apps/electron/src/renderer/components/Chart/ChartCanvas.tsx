@@ -506,7 +506,7 @@ const ChartCanvasInternal = ({
 
   useChartKeyboardShortcuts({ manager, symbol, timeframe, slTpPlacement, tsPlacementActive, tsPlacementDeactivate, orderDragHandler, allExecutions });
 
-  useChartOverlayEffects({ manager, allExecutions, orderLoadingMapRef, orderFlashMapRef, backendExecutions, exchangeOpenOrders, exchangeAlgoOrders });
+  useChartOverlayEffects({ manager, allExecutions, orderLoadingMapRef, backendExecutions, exchangeOpenOrders, exchangeAlgoOrders });
 
   useChartPanelHeights({ manager, showEventRow, advancedConfig, indicatorsEnabled: layerFlags.indicators, panelId });
 

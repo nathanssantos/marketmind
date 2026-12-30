@@ -164,7 +164,10 @@ export const useOrderLinesRenderer = (
       klines,
       currentPrice,
       now,
-      isOrderLoading: (orderId: string) => orderLoadingMapRef?.current?.has(orderId) ?? false,
+      isOrderLoading: (orderId: string) => {
+        const loadingSince = orderLoadingMapRef?.current?.get(orderId);
+        return loadingSince !== undefined && Date.now() - loadingSince < ORDER_LINE_ANIMATION.LOADING_TIMEOUT_MS;
+      },
       getFlashAlpha: (orderId: string) => {
         const localFlashTime = orderFlashMapRef?.current?.get(orderId);
         const storeFlashTime = flashMap.get(orderId);
@@ -255,12 +258,6 @@ export const useOrderLinesRenderer = (
 
     renderLiquidationLines(rc, allPositions);
     renderPriceTags(rc);
-
-    if (orderLoadingMapRef?.current) {
-      for (const loading of orderLoadingMapRef.current.values()) {
-        if (loading) { rc.needsAnimation = true; break; }
-      }
-    }
 
     return rc.needsAnimation;
   };
