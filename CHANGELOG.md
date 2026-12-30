@@ -31,6 +31,12 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **A stop or target stays until the new one is accepted** — on futures the new order goes first and the old one is cancelled after it. If Binance refuses the new order, the old one stays. On spot the old order is cancelled first, because it locks the coins.
 - **A moved stop or target stays where you put it on the chart** — when the app was reading the position list at that moment, the line went back to the old price until the next reload, while the exchange already had the new one.
+- **A stop or target shared by several entries keeps its new price** — each answer replaced every line, so an older one could put a price back.
+- **A limit or conditional order from the ticket shows on the chart as soon as it is accepted** — before, it could wait for another event.
+- **A new order next to another one at almost the same price is drawn at once**, and a cancelled one stays off the chart while the exchange still lists it.
+- **The chart follows the wallet you selected** — live updates and order notices followed the first wallet of the list.
+- **The separate chart window opens again** — it broke on open.
+- **Order and position lists no longer wait for Binance** — they load in a request of their own.
 - **A click reaches only the order tag you see on top** — with two tags over each other, the X could cancel the hidden order and a drag could move it. Tags outside the price area and hidden order lines no longer take clicks.
 - **Shift and Alt create an order only while the key is held** — if you switched windows with the key down, the next plain click could place an order.
 - **A dragged line is sent only when you release the left button** — another mouse button no longer sends it, and leaving the window gives the drag up. Escape works on every open chart.
