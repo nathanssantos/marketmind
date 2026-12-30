@@ -177,10 +177,6 @@ vi.mock('../../websocket', () => ({
   getWebSocketService: mockGetWebSocketService,
 }));
 
-vi.mock('../../../utils/kline-calculator', () => ({
-  calculateRequiredKlines: vi.fn(() => 500),
-}));
-
 vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));

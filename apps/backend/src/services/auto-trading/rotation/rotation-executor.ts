@@ -3,12 +3,12 @@ import { TRADING_DEFAULTS } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import { activeWatchers as activeWatchersTable } from '../../../db/schema';
-import { calculateRequiredKlines } from '../../../utils/kline-calculator';
 import { parseDynamicSymbolExcluded } from '../../../utils/profile-transformers';
 import { serializeError } from '../../../utils/errors';
 import type { RotationConfig, RotationResult } from '../../dynamic-symbol-rotation';
 import { getKlineMaintenance } from '../../kline-maintenance';
 import { prefetchKlines } from '../../kline-prefetch';
+import { LIVE_STRATEGY } from '../../live-strategy/constants';
 import type { ActiveWatcher, RotationManagerDeps, RotationPendingWatcher } from '../types';
 import { log } from '../utils';
 import { loadRotationSettings, type RotationSettings, type SymbolSelectionSettings } from './rotation-settings';
@@ -79,14 +79,13 @@ export const applyRotationWithQueue = async (
   }
 
   const klineMaintenance = getKlineMaintenance();
-  const requiredKlinesForRotation = calculateRequiredKlines();
   const readySymbols = await withoutFailures(symbolsToAdd, async (symbol) => {
-    log('> [DynamicRotation] Starting prefetch', { symbol, interval, marketType, targetCount: requiredKlinesForRotation });
+    log('> [DynamicRotation] Starting prefetch', { symbol, interval, marketType, targetCount: LIVE_STRATEGY.SERIES_CANDLES });
     const prefetchResult = await prefetchKlines({
       symbol,
       interval,
       marketType,
-      targetCount: requiredKlinesForRotation,
+      targetCount: LIVE_STRATEGY.SERIES_CANDLES,
       silent: false,
     });
     log('> [DynamicRotation] Prefetch result', {
@@ -187,10 +186,9 @@ export const applyRotation = async (
     });
   }
 
-  const requiredKlinesForApply = calculateRequiredKlines();
   const readySymbols = await withoutFailures(symbolsToAdd, async (symbol) => {
-    log('> [Rotation] Starting prefetch', { symbol, interval, marketType, targetCount: requiredKlinesForApply });
-    const prefetchResult = await prefetchKlines({ symbol, interval, marketType, targetCount: requiredKlinesForApply, silent: false });
+    log('> [Rotation] Starting prefetch', { symbol, interval, marketType, targetCount: LIVE_STRATEGY.SERIES_CANDLES });
+    const prefetchResult = await prefetchKlines({ symbol, interval, marketType, targetCount: LIVE_STRATEGY.SERIES_CANDLES, silent: false });
     log('> [Rotation] Prefetch result', {
       symbol,
       success: prefetchResult.success,

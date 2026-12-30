@@ -45,10 +45,6 @@ vi.mock('drizzle-orm', () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
 }));
 
-vi.mock('../../../utils/kline-calculator', () => ({
-  calculateRequiredKlines: vi.fn(() => 500),
-}));
-
 vi.mock('../../../utils/profile-transformers', () => ({
   parseDynamicSymbolExcluded: vi.fn((val: string | null) => {
     if (!val) return [];
