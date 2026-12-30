@@ -20,14 +20,14 @@ vi.mock('../../services/min-notional-filter', async (importOriginal) => {
   };
 });
 
-vi.mock('../../services/websocket', async (importOriginal) => {
+vi.mock('../../services/websocket', () => {
   const webSocketService = new Proxy({}, {
     get: (_target, property) => {
       if (property === 'emitOrderCancelled') return mockEmitOrderCancelled;
       return typeof property === 'string' && property.startsWith('emit') ? () => undefined : undefined;
     },
   });
-  return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
+  return { getWebSocketService: () => webSocketService };
 });
 
 const SYMBOL = 'BTCUSDT';
