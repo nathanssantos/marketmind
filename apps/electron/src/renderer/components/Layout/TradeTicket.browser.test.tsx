@@ -5,6 +5,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { ColorModeProvider } from '@renderer/components/ui/color-mode';
 import { DEFAULT_ROW_HEIGHT, GRID_MARGIN, TRADING_RAIL_ROWS } from '@shared/types/layout';
 
+vi.mock('react-i18next', async () => {
+  const { default: texts } = await import('@renderer/locales/en/translation.json');
+  const textOf = (key: string): unknown => key.split('.').reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], texts);
+  return { useTranslation: () => ({ t: (key: string) => textOf(key) ?? key, i18n: { language: 'en' } }) };
+});
 vi.mock('@renderer/hooks/useActiveWallet', () => ({
   useActiveWallet: () => ({ activeWallet: { id: 'w1', currentBalance: '10000', walletType: 'paper', exchange: 'BINANCE', currency: 'USDT', marketType: 'FUTURES' }, exchangeId: 'BINANCE', isIB: false }),
 }));
@@ -73,7 +78,7 @@ const TICKET_PANEL_WIDTH_PX = 432;
 const panelHeightPx = (rows: number): number => rows * DEFAULT_ROW_HEIGHT + (rows - 1) * GRID_MARGIN[1];
 
 describe('TradeTicket panel height', () => {
-  it('keeps the action button inside the default ticket panel height', () => {
+  it('fits the whole ticket in the default panel, with its three actions on one line', () => {
     const { container } = render(
       <ChakraProvider value={system}>
         <ColorModeProvider>
@@ -87,5 +92,9 @@ describe('TradeTicket panel height', () => {
     const panel = container.querySelector('[data-testid="ticket-panel"]') as HTMLDivElement;
     const submit = container.querySelector('[data-testid="trade-ticket-submit"]') as HTMLButtonElement;
     expect(submit.getBoundingClientRect().bottom).toBeLessThanOrEqual(panel.getBoundingClientRect().bottom);
+    expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
+    const actions = [...container.querySelectorAll('[data-testid="trade-ticket-actions"] button')].map((action) => action.getBoundingClientRect());
+    expect(actions).toHaveLength(3);
+    expect(Math.max(...actions.map(({ top }) => top))).toBeLessThan(Math.min(...actions.map(({ bottom }) => bottom)));
   });
 });

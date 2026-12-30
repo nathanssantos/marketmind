@@ -2,7 +2,7 @@ import type { MarketType, PositionSide, ProtectionMode } from '@marketmind/types
 import { calculateLiquidationPrice } from '@marketmind/types';
 import { calculateBreakevenPrice } from '@marketmind/utils';
 import { Badge, Button, ConfirmationDialog, IconButton, Input, Menu, Slider, Switch, TooltipWrapper } from '@renderer/components/ui';
-import { Box, Flex, HStack, Spinner, Text, VStack } from '@chakra-ui/react';
+import { Box, Flex, HStack, Text, VStack } from '@chakra-ui/react';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBookTicker } from '@renderer/hooks/useBookTicker';
 import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
@@ -81,28 +81,16 @@ const percentFromEntry = (entry: number, target: number, side: OrderSide): numbe
 const priceFromPercent = (entry: number, percent: number, side: OrderSide): number =>
   side === 'BUY' ? entry * (1 + percent / 100) : entry * (1 - percent / 100);
 
-const ActionRow = ({ icon, label, onClick, loading, disabled }: {
+const TicketAction = ({ icon, label, onClick, loading }: {
   icon: React.ReactNode;
   label: string;
   onClick?: () => void;
   loading?: boolean;
-  disabled?: boolean;
 }) => (
-  <Flex
-    align="center"
-    gap={2}
-    px={2}
-    py={1}
-    cursor={disabled ? 'default' : 'pointer'}
-    borderRadius="sm"
-    opacity={disabled ? 0.4 : 1}
-    _hover={disabled ? {} : { bg: 'bg.muted' }}
-    onClick={disabled || loading ? undefined : onClick}
-  >
+  <Button size="2xs" variant="ghost" color="fg.muted" fontWeight="normal" gap={1} px={1} fontSize="2xs" css={{ '& svg': { boxSize: 3 } }} onClick={onClick} loading={loading}>
     {icon}
-    <Text fontSize="xs" color="fg.muted">{label}</Text>
-    {loading && <Spinner size="xs" />}
-  </Flex>
+    {label}
+  </Button>
 );
 
 const SummaryRow = ({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) => (
@@ -660,13 +648,13 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
           )}
         </VStack>
 
-        <VStack gap={0.5} align="stretch">
+        <Flex wrap="wrap" align="center" justify="space-between" data-testid="trade-ticket-actions">
           {profile.isFutures && (
-            <ActionRow icon={<PiBroom />} label={t('futures.cancelOrders')} onClick={() => setShowCancelOrdersConfirm(true)} loading={isCancellingAllOrders} />
+            <TicketAction icon={<PiBroom />} label={t('futures.cancelOrders')} onClick={() => setShowCancelOrdersConfirm(true)} loading={isCancellingAllOrders} />
           )}
-          <GridOrderPopover triggerElement={<ActionRow icon={<LuGrid3X3 />} label={t('chart.quickTrade.gridOrders')} />} />
-          <TrailingStopPopover symbol={symbol} triggerElement={<ActionRow icon={<LuShield />} label={t('chart.quickTrade.trailingStop')} />} />
-        </VStack>
+          <GridOrderPopover triggerElement={<TicketAction icon={<LuGrid3X3 />} label={t('chart.quickTrade.gridOrders')} />} />
+          <TrailingStopPopover symbol={symbol} triggerElement={<TicketAction icon={<LuShield />} label={t('chart.quickTrade.trailingStop')} />} />
+        </Flex>
       </VStack>
 
       <ConfirmationDialog

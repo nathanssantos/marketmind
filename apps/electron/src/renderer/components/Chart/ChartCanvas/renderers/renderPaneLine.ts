@@ -5,8 +5,7 @@ import {
   createNormalizedValueToY,
   drawLineOnPanel,
   drawPanelValueTag,
-  drawZoneFill,
-  drawZoneLines,
+  drawOscillatorBand,
   getCachedVisibleRange,
 } from '../../utils/oscillatorRendering';
 import { getOscillatorSetup } from '../../hooks/useOscillatorSetup';
@@ -50,10 +49,7 @@ export const renderPaneLine: GenericRenderer = (ctx, input) => {
 
   const { oversold, overbought } = getEffectiveOscillatorThresholds(input.definition, input.instance.params);
   if (typeof oversold === 'number' && typeof overbought === 'number' && valueRange) {
-    const overboughtY = valueToY(overbought);
-    const oversoldY = valueToY(oversold);
-    drawZoneFill({ ctx: canvasCtx, chartWidth, panelY: panelTop, panelHeight, topY: overboughtY, bottomY: oversoldY });
-    drawZoneLines({ ctx: canvasCtx, chartWidth, levels: [{ y: overboughtY }, { y: oversoldY }] });
+    drawOscillatorBand({ ctx: canvasCtx, chartWidth, valueToY, oversold, overbought });
   }
 
   drawLineOnPanel(canvasCtx, series, visibleStart, visibleEnd, indexToX, valueToY, color, lineWidth);

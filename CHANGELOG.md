@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a narrow panel they take two.
+- **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
+
+### Removed
+
+- **The conditions panel is gone** — it showed the long and short score of the default profile. The exposure panel takes its space, also in the layouts you saved. A ticket at the old default height grows by two rows, so it fits without scrolling. The conditions of a profile and the score filter work as before.
+
 ### Fixed
 
 - **Funding and results go to the trade that held the position** — an entry order that was cancelled could receive them, because it has no closing date. The trade then closed without its funding, and the daily results counted it twice. The app moves what was stored on the wrong order at the next sync.

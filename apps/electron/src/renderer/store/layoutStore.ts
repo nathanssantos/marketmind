@@ -91,7 +91,7 @@ interface LayoutTemplate {
   buildGrid: () => GridPanelConfig[];
 }
 
-/** Standard trading layout — 3 chart timeframes + ticket / confluence / positions / orders / portfolio rail. */
+/** Standard trading layout — 3 chart timeframes + ticket / positions / orders / portfolio rail. */
 const buildTradingGrid = (
   primary: string,
   secondary: string,
@@ -102,7 +102,6 @@ const buildTradingGrid = (
   createDefaultPanel(tertiary, { x: 122, y: 44, w: 37, h: 38 }),
   createNamedPanel('portfolio', { x: 159, y: 0, w: 33, h: TRADING_RAIL_ROWS.portfolio }),
   createNamedPanel('ticket', { x: 159, y: TRADING_RAIL_ROWS.portfolio, w: 33, h: TRADING_RAIL_ROWS.ticket }),
-  createNamedPanel('confluence', { x: 159, y: TRADING_RAIL_ROWS.portfolio + TRADING_RAIL_ROWS.ticket, w: 33, h: TRADING_RAIL_ROWS.confluence }),
   createNamedPanel('positions', { x: 0, y: 82, w: 96, h: 32 }),
   createNamedPanel('orders', { x: 96, y: 82, w: 96, h: 32 }),
 ];
@@ -532,15 +531,45 @@ export const migrateTicketHeight = (presets: LayoutPreset[], fromVersion: number
   return presets.map((preset) => ({ ...preset, grid: growTicketInGrid(preset.grid) }));
 };
 
-// Reconcile persisted layouts with panel kinds that have since been renamed
-// or removed, so the registry lookup never throws "Unknown panel kind":
-//   - 'checklist' → 'confluence' (renamed in v1.22.10)
-//   - 'marketIndicators' (the aggregate dashboard) was removed when its
-//     sections were split into individual `marketX` panels — drop it.
-// The DB migration handles server-side rows; this client-side pass is the
-// safety net for payloads that bypass it (in-memory caches, half-applied
-// migrations, fresh hydration races).
-const REMOVED_PANEL_KINDS = new Set(['marketIndicators', 'autoTradingSetup']);
+const CONDITIONS_PANEL_KINDS = ['confluence', 'checklist'];
+
+const isConditionsPanel = ({ kind }: GridPanelConfig): boolean => CONDITIONS_PANEL_KINDS.includes(kind);
+
+const giveConditionsRowsToPortfolio = (grid: GridPanelConfig[]): GridPanelConfig[] => {
+  const conditions = grid.find(isConditionsPanel);
+  if (!conditions) return grid;
+
+  const { x, w, h: freed } = conditions.gridPosition;
+  const others = grid.filter((panel) => !isConditionsPanel(panel));
+  const column = others.filter(({ gridPosition }) => gridPosition.x === x && gridPosition.w === w);
+  const portfolio = column.find(({ kind }) => kind === 'portfolio');
+  if (!portfolio) return others;
+
+  const top = Math.min(portfolio.gridPosition.y, conditions.gridPosition.y);
+  const bottom = Math.max(portfolio.gridPosition.y + portfolio.gridPosition.h, conditions.gridPosition.y + freed);
+  const between = others.filter(({ gridPosition }) =>
+    overlapsHorizontally(gridPosition, conditions.gridPosition) && gridPosition.y < bottom && gridPosition.y + gridPosition.h > top);
+  if (between.some((panel) => !column.includes(panel))) return others;
+
+  const stacked = [...between].sort((a, b) => a.gridPosition.y - b.gridPosition.y);
+  const shortTicket = stacked.find(({ kind, gridPosition }) => kind === 'ticket' && gridPosition.h < TRADING_RAIL_ROWS.ticket);
+  const ticketRows = shortTicket ? Math.min(freed, TRADING_RAIL_ROWS.ticket - shortTicket.gridPosition.h) : 0;
+  const extraRows = new Map([[portfolio.id, freed - ticketRows], ...(shortTicket ? [[shortTicket.id, ticketRows] as const] : [])]);
+
+  const moved = new Map<string, GridPosition>();
+  let y = top;
+  for (const { id, gridPosition } of stacked) {
+    const h = gridPosition.h + (extraRows.get(id) ?? 0);
+    moved.set(id, { ...gridPosition, y, h });
+    y += h;
+  }
+  return others.map((panel) => ({ ...panel, gridPosition: moved.get(panel.id) ?? panel.gridPosition }));
+};
+
+export const removeConditionsPanel = (presets: LayoutPreset[]): LayoutPreset[] =>
+  presets.map((preset) => ({ ...preset, grid: giveConditionsRowsToPortfolio(preset.grid) }));
+
+const REMOVED_PANEL_KINDS = new Set<string>(['marketIndicators', 'autoTradingSetup']);
 const REMOVED_LAYOUT = { name: 'Auto-Scalping', panelKind: 'autoTradingSetup' };
 
 export const dropRemovedLayouts = (presets: LayoutPreset[]): LayoutPreset[] => {
@@ -549,17 +578,8 @@ export const dropRemovedLayouts = (presets: LayoutPreset[]): LayoutPreset[] => {
   return kept.length > 0 ? kept : presets;
 };
 
-export const migrateRenamedPanelKinds = (presets: LayoutPreset[]): LayoutPreset[] =>
-  presets.map((preset) => ({
-    ...preset,
-    grid: preset.grid
-      .map((panel) =>
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- legacy kind from old persisted payload
-        (panel as any).kind === 'checklist' ? { ...panel, kind: 'confluence' as const } : panel,
-      )
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- legacy kind from old persisted payload
-      .filter((panel) => !REMOVED_PANEL_KINDS.has((panel as any).kind)),
-  }));
+export const dropRemovedPanels = (presets: LayoutPreset[]): LayoutPreset[] =>
+  presets.map((preset) => ({ ...preset, grid: preset.grid.filter(({ kind }) => !REMOVED_PANEL_KINDS.has(kind)) }));
 
 export const hydrateLayoutStore = async (): Promise<void> => {
   try {
@@ -571,7 +591,7 @@ export const hydrateLayoutStore = async (): Promise<void> => {
           ? (saved as { gridVersion: number }).gridVersion
           : 1;
       const migratedPresets = saved.layoutPresets
-        ? migrateTicketHeight(migrateRenamedPanelKinds(migrateGridGranularity(dropRemovedLayouts(saved.layoutPresets), savedVersion)), savedVersion)
+        ? removeConditionsPanel(migrateTicketHeight(dropRemovedPanels(migrateGridGranularity(dropRemovedLayouts(saved.layoutPresets), savedVersion)), savedVersion))
         : undefined;
 
       // v1.5 — `activeLayoutId` lifted from per-tab to top-level. If

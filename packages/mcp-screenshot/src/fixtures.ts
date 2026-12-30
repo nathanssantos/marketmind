@@ -366,7 +366,7 @@ const buildConfluenceConditions = () => {
   ]) {
     for (const tf of TIMEFRAMES) {
       const weight = ind.base + (TF_WEIGHTS[tf] ?? 0);
-      // ~70% of conditions enabled so the confluence panel renders a
+      // ~70% of conditions enabled so the profile editor renders a
       // mix of evaluated rows + a few greyed-out (visual variety).
       const enabled = (order % 4) !== 3;
       conditions.push({
@@ -385,83 +385,6 @@ const buildConfluenceConditions = () => {
 };
 
 const CONFLUENCE_CONDITIONS = buildConfluenceConditions();
-
-// Synthetic evaluation result — each condition gets `evaluated: true` and
-// a mock value/passed state so the panel paints check/X icons + numeric
-// values instead of the empty-state placeholder.
-const buildConfluenceEvaluation = () => {
-  const indicatorLabelByUid: Record<string, string> = {
-    'ui-rsi2': 'RSI 2',
-    'ui-stoch14': 'Stoch 14',
-  };
-  const catalogByUid: Record<string, string> = {
-    'ui-rsi2': 'rsi',
-    'ui-stoch14': 'stoch',
-  };
-  const results = CONFLUENCE_CONDITIONS.map((c, i) => {
-    const uid = c.userIndicatorId as string;
-    const tf = c.timeframe as string;
-    const side = c.side as string;
-    // Synthetic value — RSI/Stoch oscillate 0-100. Bias toward
-    // oversold readings on lower TFs (matching a "buy-the-dip" moment)
-    // so the screenshot tells a story.
-    const tfBias: Record<string, number> = { '1m': 25, '5m': 30, '15m': 38, '1h': 45, '4h': 60, '1d': 70 };
-    const seed = (i * 13 + 7) % 100;
-    const value = Math.max(2, Math.min(98, (tfBias[tf] ?? 50) + (seed - 50) * 0.4));
-    // LONG passes when value < oversold (default 20 for RSI 14/Stoch,
-    // 7 for RSI 2). SHORT passes when value > overbought (80 / 93).
-    const oversold = (c.threshold as number | undefined) ?? 20;
-    const overbought = c.op === 'overbought' ? ((c.threshold as number | undefined) ?? 80) : 80;
-    const passed = c.op === 'oversold' ? value < oversold : value > overbought;
-    return {
-      conditionId: c.id,
-      userIndicatorId: uid,
-      indicatorLabel: indicatorLabelByUid[uid] ?? uid,
-      catalogType: catalogByUid[uid] ?? 'rsi',
-      timeframe: tf,
-      resolvedTimeframe: tf,
-      op: c.op,
-      tier: c.tier,
-      side,
-      weight: c.weight,
-      enabled: c.enabled,
-      evaluated: !!c.enabled,
-      passed: !!c.enabled && passed,
-      value: Number(value.toFixed(2)),
-      countedLong: side === 'LONG' || side === 'BOTH',
-      countedShort: side === 'SHORT' || side === 'BOTH',
-    };
-  });
-
-  const scoreFor = (sideFilter: 'LONG' | 'SHORT') => {
-    const enabled = results.filter((r) => r.enabled && (r.side === sideFilter || r.side === 'BOTH'));
-    const passed = enabled.filter((r) => r.passed);
-    const wTotal = enabled.reduce((s, r) => s + (r.weight as number), 0);
-    const wPassed = passed.reduce((s, r) => s + (r.weight as number), 0);
-    return {
-      requiredTotal: 0,
-      requiredPassed: 0,
-      requiredWeightTotal: 0,
-      requiredWeightPassed: 0,
-      requiredAllPassed: true,
-      preferredTotal: enabled.length,
-      preferredPassed: passed.length,
-      preferredWeightTotal: wTotal,
-      preferredWeightPassed: wPassed,
-      score: wTotal > 0 ? Math.round((wPassed / wTotal) * 100) : 0,
-    };
-  };
-
-  const scoreLong = scoreFor('LONG');
-  const scoreShort = scoreFor('SHORT');
-  return {
-    results,
-    score: scoreLong,
-    scoreLong,
-    scoreShort,
-  };
-};
-const CONFLUENCE_EVALUATION = buildConfluenceEvaluation();
 
 const TRADING_PROFILES = [
   {
@@ -488,24 +411,6 @@ const TRADING_PROFILES = [
     updatedAt: NOW,
   },
 ];
-
-const SCORE_HISTORY_POINTS = 96;
-const SCORE_HISTORY_INTERVAL_MS = 15 * 60 * 1000;
-const SCORE_HISTORY = (() => {
-  const now = NOW_MS;
-  const start = now - SCORE_HISTORY_POINTS * SCORE_HISTORY_INTERVAL_MS;
-  const out: Array<{ t: number; long: number; short: number }> = [];
-  for (let i = 0; i < SCORE_HISTORY_POINTS; i++) {
-    const t = start + i * SCORE_HISTORY_INTERVAL_MS;
-    const phase = (i / SCORE_HISTORY_POINTS) * Math.PI * 2;
-    // Long oscillates 30–80 with a slow upward drift; Short is its
-    // mirror so the two lines weave around the 50 reference band.
-    const long = Math.round(55 + 22 * Math.sin(phase * 1.3) + 8 * Math.sin(phase * 3.7));
-    const short = Math.round(45 - 22 * Math.sin(phase * 1.3) - 8 * Math.sin(phase * 3.7));
-    out.push({ t, long: Math.max(5, Math.min(95, long)), short: Math.max(5, Math.min(95, short)) });
-  }
-  return out;
-})();
 
 const ACTIVE_WATCHERS = [
   {
@@ -673,7 +578,6 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'trading.getOrders', value: [] },
   { path: 'trading.getPositions', value: OPEN_EXECUTIONS },
   { path: 'trading.getTradeExecutions', value: ALL_EXECUTIONS },
-  { path: 'trading.evaluateConfluence', value: CONFLUENCE_EVALUATION },
   { path: 'trading.getTickerPrices', value: Object.fromEntries(DAILY_TICKERS.map((t) => [t.symbol, t.lastPrice])) },
   { path: 'futuresTrading.getSymbolLeverage', value: { leverage: 5 } },
   { path: 'futuresTrading.getLeverageBrackets', value: [{ bracket: 1, initialLeverage: 125, notionalCap: 50000, notionalFloor: 0, maintMarginRatio: 0.004, cum: 0 }] },
@@ -762,15 +666,6 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   // Trading profiles + watchers
   { path: 'tradingProfiles.list', value: TRADING_PROFILES },
   { path: 'tradingProfiles.getDefault', value: TRADING_PROFILES[0] },
-  // Confluence score history — drives the L/S area chart in the
-  // ConfluenceSection. Without this fixture, the renderer's tRPC mock
-  // returns null, the chart's `historyQuery.data` stays empty, and
-  // the chart panel renders with no line. We synthesize ~96 points
-  // (one per 15 min over the last 24h) with long/short oscillating
-  // around the 25 / 50 / 75 reference bands so each capture shows
-  // meaningful data.
-  { path: 'trading.getScoreHistory', value: SCORE_HISTORY },
-  { path: 'trading.backfillScoreHistory', value: { success: true, count: SCORE_HISTORY.length } },
   { path: 'autoTrading.listWatchers', value: ACTIVE_WATCHERS },
   // Market sidebar indicators
   { path: 'autoTrading.getMinActiveWatcherInterval', value: { halfIntervalMs: 30 * 60 * 1000 } },
