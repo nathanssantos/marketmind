@@ -12,6 +12,7 @@ import { calculateElderRay } from './elderRay';
 import { calculateIchimoku } from './ichimoku';
 import { calculateKlinger } from './klinger';
 import { findEnhancedPivotHighs, findEnhancedPivotLows } from './pivotPoints';
+import { PINE_SERIES_IDS, computePineSeries, type PineSeriesId } from './pineSeries';
 import { calculatePPO } from './ppo';
 import { calculateStochRSI } from './stochRsi';
 import { calculateTEMA } from './tema';
@@ -30,6 +31,7 @@ export * from './elderRay';
 export * from './ichimoku';
 export * from './klinger';
 export * from './movingAverages';
+export * from './pineSeries';
 export * from './pivotPoints';
 export * from './ppo';
 export * from './rsi';
@@ -46,16 +48,25 @@ export type NativeEvaluator = (
   params: Record<string, IndicatorParamValue>,
 ) => NativeEvaluatorOutput;
 
-const num = (v: IndicatorParamValue | undefined, fallback: number): number => {
-  if (typeof v === 'number' && Number.isFinite(v)) return v;
-  if (typeof v === 'string' && v !== '') {
-    const parsed = Number(v);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return fallback;
+const numberFrom = (value: IndicatorParamValue | undefined): number | undefined => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value === '')) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+const num = (value: IndicatorParamValue | undefined, fallback: number): number => numberFrom(value) ?? fallback;
+
+const pineEvaluatorOf = (scriptId: PineSeriesId): NativeEvaluator => (klines, params) =>
+  computePineSeries(scriptId, klines, Object.fromEntries(
+    Object.entries(params).flatMap(([name, value]) => {
+      const parsed = numberFrom(value);
+      return parsed === undefined ? [] : [[name, parsed]];
+    }),
+  ));
+
 export const NATIVE_SERIES_EVALUATORS: Record<string, NativeEvaluator> = {
+  ...Object.fromEntries(PINE_SERIES_IDS.map((scriptId) => [scriptId, pineEvaluatorOf(scriptId)])),
+
   dema: (klines, params) => {
     const result = calculateDEMA(klines, num(params['period'], 21));
     return { value: result.values };

@@ -8,32 +8,13 @@ import type { GenericRenderer } from './types';
 const VOLUME_OPACITY = 0.3;
 const HOVER_OPACITY_MULTIPLIER = 2.5;
 
-interface VolumeMACache {
-  klines: Kline[];
-  length: number;
-  lastCloseTime: number;
-  lastVolume: string | number;
-  period: number;
-  result: VolumeMovingAverage;
-}
-
-let volumeMACache: VolumeMACache | null = null;
+const volumeMAByKlines = new WeakMap<Kline[], VolumeMovingAverage>();
 
 const getCachedVolumeMA = (klines: Kline[], period: number): VolumeMovingAverage => {
-  const length = klines.length;
-  if (length === 0) return { values: [], period };
-  const last = klines[length - 1]!;
-  if (
-    volumeMACache?.klines === klines
-    && volumeMACache.length === length
-    && volumeMACache.lastCloseTime === last.closeTime
-    && volumeMACache.lastVolume === last.volume
-    && volumeMACache.period === period
-  ) {
-    return volumeMACache.result;
-  }
+  const known = volumeMAByKlines.get(klines);
+  if (known?.period === period && known.values.length === klines.length) return known;
   const result = calculateVolumeMA(klines, period);
-  volumeMACache = { klines, length, lastCloseTime: last.closeTime, lastVolume: last.volume, period, result };
+  volumeMAByKlines.set(klines, result);
   return result;
 };
 
