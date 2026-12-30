@@ -31,6 +31,7 @@ import type {
 import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelStoredProtectionOrders } from './orders-after-close';
+import { endConditionalOrder } from './ended-order';
 import { rememberPositionReports } from './fill-reports';
 import { rememberStoredSizeBeforeReport } from './exit-order-memory';
 import { cancelPendingEntryOrder } from './pending-entry-order-cancel';
@@ -437,18 +438,7 @@ export async function handleConditionalOrderReject(
   const orderId = String(i);
 
   try {
-    const [cancelledEntry] = await db
-      .update(tradeExecutions)
-      .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })
-      .where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.status, 'pending'),
-          eq(tradeExecutions.entryOrderId, orderId)
-        )
-      )
-      .returning({ side: tradeExecutions.side });
-
+    const cancelledEntry = await endConditionalOrder({ walletId, orderId, status: 'REJECTED', executedQuantity: 0 });
     if (cancelledEntry) {
       logger.warn(
         { walletId, symbol, orderId, reason },

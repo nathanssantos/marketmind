@@ -98,6 +98,7 @@ export async function handleOrderUpdate(
         walletId,
         symbol,
         orderId: String(orderId),
+        status,
         orderQuantity: parseFloat(event.o.q),
         executedQuantity: parseFloat(executedQty),
         averagePrice: parseFloat(avgPrice),

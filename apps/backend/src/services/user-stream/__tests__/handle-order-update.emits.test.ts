@@ -17,6 +17,7 @@ vi.mock('../../../db', () => ({
 }));
 
 vi.mock('../../../db/schema', () => ({
+  orders: {},
   tradeExecutions: {},
 }));
 

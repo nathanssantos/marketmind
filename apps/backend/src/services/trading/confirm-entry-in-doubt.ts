@@ -109,7 +109,7 @@ const openWhatWasExecuted = async (order: Order, found: OrderFound, pendingExecu
   const { orderId, orderQuantity, executedQuantity, averagePrice, status } = found;
   const { binanceFuturesUserStreamService: ctx } = await import('../binance-futures-user-stream');
   const report = { ctx, walletId, symbol, orderId, orderQuantity, executedQuantity, averagePrice, ...FEE_NOT_REPORTED };
-  if (!WORKING_STATUSES.has(status)) return handleEndedEntryOrder(report);
+  if (!WORKING_STATUSES.has(status)) return handleEndedEntryOrder({ ...report, status });
   await handleEntryPart({ ...report, pendingExecutionId, lastFilledPrice: averagePrice, filledAt: Date.now(), mayBeCountedAlready: true });
 };
 

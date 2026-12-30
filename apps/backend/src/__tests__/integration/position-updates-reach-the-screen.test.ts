@@ -1,7 +1,7 @@
 import { USDMClient, type WebsocketClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
+import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { encryptApiKey } from '../../services/encryption';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -39,6 +39,7 @@ vi.mock('../../services/websocket', () => {
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import type { FuturesAlgoOrderUpdate } from '../../services/user-stream/types';
@@ -47,6 +48,8 @@ const SYMBOL = 'BTCUSDT';
 const QUANTITY = 0.01;
 const FIRST_PART = 0.004;
 const LIMIT_PRICE = 49_800;
+const TRIGGER_PRICE = 50_500;
+const NEW_TRIGGER_PRICE = 50_600;
 
 const LEGS = [
   { field: 'stopLoss', idColumn: 'stopLossAlgoId', orderType: 'STOP_MARKET', level: 49_000, newLevel: 48_500 },
@@ -128,6 +131,21 @@ describe('what the screen is told about a live futures trade', () => {
     const [pending] = await rowsWith('pending');
     screen.positionUpdates.length = 0;
     return pending!.id;
+  };
+
+  const restConditionalEntry = async (): Promise<{ id: string; orderId: string }> => {
+    await caller.trading.createOrder({
+      walletId: wallet.id, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', type: 'STOP_MARKET', quantity: String(QUANTITY), stopPrice: String(TRIGGER_PRICE),
+      referencePrice: fakeFuturesAccount.MARK_PRICE,
+    });
+    const [pending] = await rowsWith('pending');
+    screen.positionUpdates.length = 0;
+    return { id: pending!.id, orderId: pending!.entryOrderId! };
+  };
+
+  const storedStatusOfOrder = async (orderId: string): Promise<string | undefined> => {
+    const [order] = await getTestDatabase().select().from(orders).where(eq(orders.orderId, orderId));
+    return order?.status;
   };
 
   const updatesOf = (id: string) => screen.positionUpdates.filter(({ row }) => row['id'] === id);
@@ -252,6 +270,54 @@ describe('what the screen is told about a live futures trade', () => {
 
       expect(parseFloat((await expectTheScreenToHoldTheStoredRow(id)).quantity)).toBe(QUANTITY - FIRST_PART);
       expect(parseFloat((await expectTheScreenToHoldTheStoredRow(positionId)).quantity)).toBe(QUANTITY + FIRST_PART);
+    });
+  });
+
+  describe('when an entry ends on the exchange', () => {
+    it.each(['CANCELED', 'EXPIRED'] as const)('is the cancelled trade, and its limit order is stored as %s', async (status) => {
+      const id = await restProtectedEntry();
+      const orderId = fakeFuturesAccount.lastOrderId();
+
+      await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.end(orderId, status));
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'cancelled' });
+      expect(await storedStatusOfOrder(orderId)).toBe(status);
+    });
+
+    it.each(['CANCELED', 'EXPIRED', 'REJECTED'] as const)('is the cancelled trade, and its conditional order is stored as %s', async (status) => {
+      const { id, orderId } = await restConditionalEntry();
+
+      await handleAlgoOrderUpdate(stream, wallet.id, algoReport(orderId, status));
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'cancelled' });
+      expect(screen.positionUpdates.map(({ row }) => row['id'])).toEqual([id]);
+      expect(await storedStatusOfOrder(orderId)).toBe(status);
+    });
+
+    it('is the cancelled trade when the exchange refuses its conditional order at the trigger price', async () => {
+      const { id, orderId } = await restConditionalEntry();
+
+      await handleConditionalOrderReject(stream, wallet.id, {
+        e: 'CONDITIONAL_ORDER_TRIGGER_REJECT', E: 1, T: 1, or: { s: SYMBOL, i: Number(orderId), r: 'Margin is insufficient.' },
+      });
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'cancelled' });
+      expect(await storedStatusOfOrder(orderId)).toBe('REJECTED');
+    });
+
+    it.each(['during', 'after'] as const)('keeps a conditional entry that was moved when the end of its old order is reported %s the move', async (moment) => {
+      const { id, orderId } = await restConditionalEntry();
+      const endOfTheOldOrder = () => handleAlgoOrderUpdate(stream, wallet.id, algoReport(orderId, 'CANCELED'));
+      let reported: Promise<void> | undefined;
+      if (moment === 'during') fakeFuturesAccount.beforeEachAlgoSubmission(async () => { reported = endOfTheOldOrder(); });
+
+      const { newOrderId } = await caller.trading.updatePendingEntry({ id, newPrice: NEW_TRIGGER_PRICE });
+      await (reported ?? endOfTheOldOrder());
+
+      expect(await readRow(id)).toMatchObject({ status: 'pending', entryOrderId: newOrderId });
+      expect(updatesOf(id).filter(({ row }) => row['status'] !== 'pending')).toEqual([]);
+      expect(await storedStatusOfOrder(orderId)).toBe('CANCELED');
+      expect(await storedStatusOfOrder(newOrderId!)).toBe('NEW');
     });
   });
 });

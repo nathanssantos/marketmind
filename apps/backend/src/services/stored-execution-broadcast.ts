@@ -2,10 +2,16 @@ import type { TradeExecution } from '../db/schema';
 import { logger, serializeError } from './logger';
 import { getWebSocketService } from './websocket';
 
-export const broadcastStoredExecution = (stored: TradeExecution): void => {
+type ScreenSocket = NonNullable<ReturnType<typeof getWebSocketService>>;
+
+export const tellTheScreen = (walletId: string, emit: (socket: ScreenSocket) => void): void => {
   try {
-    getWebSocketService()?.emitPositionUpdate(stored.walletId, stored);
+    const socket = getWebSocketService();
+    if (socket) emit(socket);
   } catch (error) {
-    logger.warn({ executionId: stored.id, error: serializeError(error) }, '[ExecutionBroadcast] Stored trade not sent to the screen');
+    logger.warn({ walletId, error: serializeError(error) }, '[StoredExecutionBroadcast] A stored change was not sent to the screen');
   }
 };
+
+export const broadcastStoredExecution = (stored: TradeExecution): void =>
+  tellTheScreen(stored.walletId, (socket) => socket.emitPositionUpdate(stored.walletId, stored));
