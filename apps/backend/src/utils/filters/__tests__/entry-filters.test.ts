@@ -210,11 +210,8 @@ describe('evaluateEntryFilters', () => {
       expect((await decide({ symbol: 'BTCDOMUSDT' })).checks).toMatchObject([{ id: 'btcCorrelation', status: 'passed' }]);
     });
 
-    it('still says it does not apply when the robot turned it off for a single direction', async () => {
-      const config = {
-        ...buildFilterConfigFromDb({ useBtcCorrelationFilter: true, directionMode: 'long_only' }),
-        useBtcCorrelationFilter: false,
-      };
+    it('says why it does not apply with the settings of a wallet that only buys', async () => {
+      const config = buildFilterConfigFromDb({ useBtcCorrelationFilter: true, directionMode: 'long_only' });
 
       expect((await decide({ config })).checks).toMatchObject([
         { id: 'btcCorrelation', status: 'notApplicable', reason: 'not applied: only longs are allowed' },

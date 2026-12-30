@@ -54,12 +54,8 @@ export const resolveTpConfig = (
   return { tpCalculationMode, effectiveFibLevel, fibonacciSwingRange, fibonacciTargetLevelLong, fibonacciTargetLevelShort };
 };
 
-export const buildFilterConfig = (
-  config: typeof autoTradingConfig.$inferSelect,
-  directionMode: string
-): FilterValidatorConfig => ({
+export const buildFilterConfig = (config: typeof autoTradingConfig.$inferSelect): FilterValidatorConfig => ({
   ...buildFilterConfigFromDb(config),
-  useBtcCorrelationFilter: directionMode === 'auto' && (config.useBtcCorrelationFilter ?? false),
   volumeFilterConfig: {
     longConfig: {
       useObvCheck: config.useObvCheckLong ?? false,
@@ -198,7 +194,7 @@ export const validateSetupFilters = async (
 
   if (!config) return false;
 
-  const filterConfig = buildFilterConfig(config, directionMode);
+  const filterConfig = buildFilterConfig(config);
 
   const filterValidation = await filterValidator.validateFilters(
     watcher, setup, filterConfig, cycleKlines, strategies, logBuffer
@@ -290,7 +286,7 @@ export const validateExecutionChecks = async (
     return null;
   }
 
-  const filterConfig = buildFilterConfig(config, directionMode);
+  const filterConfig = buildFilterConfig(config);
   const filterValidation = await filterValidator.validateFilters(watcher, setup, filterConfig, cycleKlines, strategies, logBuffer);
 
   if (!filterValidation.passed) {

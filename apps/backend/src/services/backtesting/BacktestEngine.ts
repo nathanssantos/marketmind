@@ -422,7 +422,6 @@ export class BacktestEngine {
         tradesCount: trades.length,
       });
       if (!passedEntryFilters) continue;
-      if (!filterManager.checkFvgFilter(historicalKlines, setupIndex, entryPrice, setup.direction, trades.length)) continue;
 
       const { stopLoss, takeProfit } = tradeExecutor.resolveStopLossAndTakeProfit(setup, entryPrice, trades.length);
 

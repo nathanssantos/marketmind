@@ -17,6 +17,7 @@ import { checkBollingerSqueezeCondition } from './bollinger-squeeze-filter';
 import { checkChoppinessCondition } from './choppiness-filter';
 import { checkDirectionFilter } from './direction-filter';
 import { checkFundingRate } from './funding-filter';
+import { checkFvgCondition } from './fvg-filter';
 import { checkMarketRegime } from './market-regime-filter';
 import { checkMomentumTiming } from './momentum-timing-filter';
 import { checkMtfCondition, getHigherTimeframe } from './mtf-filter';
@@ -30,6 +31,7 @@ import { checkVolumeCondition } from './volume-filter';
 import { checkVwapCondition } from './vwap-filter';
 
 const PERCENT = 100;
+const DEFAULT_FVG_PROXIMITY_PERCENT = 0.5;
 const LAST_CANDLE_MS = 1;
 
 export interface FilterParam {
@@ -48,7 +50,6 @@ export interface EntryFilterConfig {
   useTrendFilter?: boolean;
   useMtfFilter?: boolean;
   useBtcCorrelationFilter?: boolean;
-  btcCorrelationTurnedOn?: boolean;
   directionMode?: 'auto' | 'long_only' | 'short_only';
   onlyLong?: boolean;
   useMarketRegimeFilter?: boolean;
@@ -72,6 +73,8 @@ export interface EntryFilterConfig {
   bollingerSqueezePeriod?: number;
   bollingerSqueezeStdDev?: number;
   useVwapFilter?: boolean;
+  useFvgFilter?: boolean;
+  fvgFilterProximityPercent?: number;
   useSuperTrendFilter?: boolean;
   superTrendPeriod?: number;
   superTrendMultiplier?: number;
@@ -109,7 +112,6 @@ export interface FilterDef {
   displayName: string;
   statsKey: string;
   params: FilterParam[];
-  isTurnedOn?: (config: EntryFilterConfig) => boolean;
   notApplicableReason?: (context: EntryFilterContext) => string | null;
   run: (context: EntryFilterContext) => Promise<EntryFilterVerdict>;
 }
@@ -245,6 +247,15 @@ export const FILTER_REGISTRY: FilterDef[] = [
     run: ({ klines, direction }) => checkVwapCondition(klines, direction),
   },
   {
+    id: 'fvg',
+    enableKey: 'useFvgFilter',
+    displayName: 'Fair Value Gap',
+    statsKey: 'skippedFvg',
+    params: [{ key: 'fvgFilterProximityPercent', default: DEFAULT_FVG_PROXIMITY_PERCENT }],
+    run: async ({ klines, direction, config }) =>
+      checkFvgCondition(klines, direction, config.fvgFilterProximityPercent ?? DEFAULT_FVG_PROXIMITY_PERCENT),
+  },
+  {
     id: 'bollingerSqueeze',
     enableKey: 'useBollingerSqueezeFilter',
     displayName: 'Bollinger Squeeze',
@@ -331,7 +342,6 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'BTC Correlation',
     statsKey: 'skippedBtcCorrelation',
     params: [],
-    isTurnedOn: ({ useBtcCorrelationFilter, btcCorrelationTurnedOn }) => Boolean(useBtcCorrelationFilter) || Boolean(btcCorrelationTurnedOn),
     notApplicableReason: (context) =>
       cryptoOnly(context)
       ?? (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null)
@@ -390,7 +400,6 @@ export const buildFilterConfigFromDb = (
 ): Record<string, unknown> => {
   const config: Record<string, unknown> = {
     directionMode: dbConfig['directionMode'],
-    btcCorrelationTurnedOn: dbConfig['useBtcCorrelationFilter'],
   };
   for (const f of FILTER_REGISTRY) {
     config[f.enableKey] = dbConfig[f.enableKey];

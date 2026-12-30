@@ -1883,33 +1883,6 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should disable BTC correlation filter when direction mode is not auto', async () => {
-      setupDbForPaperTrading();
-      vi.mocked(deps.getCachedConfig).mockResolvedValue(
-        createDefaultConfig({
-          useBtcCorrelationFilter: true,
-          directionMode: 'long_only',
-        }),
-      );
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(mockFilterValidator.validateFilters).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        expect.objectContaining({ useBtcCorrelationFilter: false }),
-        expect.anything(),
-        expect.anything(),
-        expect.anything(),
-      );
-    });
-
     it('should validate with the configured maxConcurrentPositions whatever the watcher count', async () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 8 });

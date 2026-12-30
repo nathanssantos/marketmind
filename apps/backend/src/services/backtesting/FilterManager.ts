@@ -1,5 +1,4 @@
 import { calculateMaxDailyLoss, cooldownEndsAt, hasReachedDailyLoss, hasReachedMaxPositions, isCoolingDown } from '@marketmind/risk';
-import { calculateFVG } from '../../lib/indicators';
 import { getNextOpenTime, type Kline, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { isDirectionAllowed } from '../../utils/trading-validation';
@@ -261,52 +260,6 @@ export class FilterManager {
 
   incrementLimitExpired(): void {
     this.stats.skippedLimitExpired++;
-  }
-
-  checkFvgFilter(
-    klines: Kline[],
-    setupIndex: number,
-    entryPrice: number,
-    direction: PositionSide,
-    tradesCount: number
-  ): boolean {
-    if (!this.config.useFvgFilter) return true;
-    if (setupIndex < 3) return true;
-
-    const proximityPercent = this.config.fvgFilterProximityPercent ?? 0.5;
-    const fvgKlines = klines.slice(0, setupIndex + 1);
-    const { gaps } = calculateFVG(fvgKlines);
-
-    const relevantType = direction === 'LONG' ? 'bullish' : 'bearish';
-    const unfilledGaps = gaps.filter(g => g.type === relevantType && !g.filled && g.index < setupIndex);
-
-    if (unfilledGaps.length === 0) {
-      this.stats.skippedFvg++;
-      return false;
-    }
-
-    const proximityFactor = proximityPercent / 100;
-    const prevCandle = klines[setupIndex - 1];
-    const prevHigh = prevCandle ? parseFloat(prevCandle.high) : entryPrice;
-    const prevLow = prevCandle ? parseFloat(prevCandle.low) : entryPrice;
-
-    const nearGap = unfilledGaps.some(gap => {
-      const zoneLow = gap.low * (1 - proximityFactor);
-      const zoneHigh = gap.high * (1 + proximityFactor);
-      const entryNear = entryPrice >= zoneLow && entryPrice <= zoneHigh;
-      const prevCandleTouched = prevHigh >= gap.low && prevLow <= gap.high;
-      return entryNear || prevCandleTouched;
-    });
-
-    if (!nearGap) {
-      this.stats.skippedFvg++;
-      if (tradesCount < 3) {
-        console.log(`[FilterManager] FVG filter blocked ${direction} trade at price ${entryPrice} - not near any unfilled FVG zone`);
-      }
-      return false;
-    }
-
-    return true;
   }
 
   getSkipStats(): FilterStats {
