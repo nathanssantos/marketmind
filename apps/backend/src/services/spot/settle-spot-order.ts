@@ -2,13 +2,16 @@ import type { SpotOrder } from 'binance';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type Wallet } from '../../db/schema';
+import { roundToDecimals } from '../../utils/formatters';
 import { createBinanceClient } from '../binance-client';
+import { isOrderNotFound } from '../binance-errors';
 import { logger, serializeError } from '../logger';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { announceSpotChanges } from './announce-spot-changes';
 import { applyPurchase, applySale, settleWaitingEntry, type SpotTradeChange, type Transaction } from './apply-spot-fills';
 import { quantityOf, readSpotOrder, sumSpotFills } from './spot-order-fills';
+import { quantityLeftOf, storeWaitingSpotEntry } from './spot-trade-row';
 
 export interface SpotOrderLookup {
   wallet: Wallet;
@@ -75,6 +78,18 @@ const countOnce = async (tx: Transaction, { orderId, lastCountedTradeId }: Order
 const readStepSize = async (symbol: string): Promise<number> =>
   (await getMinNotionalFilterService().getSymbolFilters('SPOT')).get(symbol)?.stepSize ?? 0;
 
+const keepTheRestWaiting = async (order: Order): Promise<void> => {
+  const isRestWaiting = order.side === 'BUY' && order.type !== 'MARKET' && Number(order.executedQty) > 0 && quantityLeftOf(order) > 0;
+  if (!isRestWaiting) return;
+  const [waiting] = await db
+    .select({ id: tradeExecutions.id })
+    .from(tradeExecutions)
+    .where(and(eq(tradeExecutions.walletId, order.walletId), eq(tradeExecutions.entryOrderId, order.orderId), eq(tradeExecutions.status, 'pending')))
+    .limit(1);
+  if (waiting) return;
+  await storeWaitingSpotEntry({ ...order, origQty: roundToDecimals(quantityLeftOf(order)).toString(), stopLossIntent: null, takeProfitIntent: null });
+};
+
 export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<SettledSpotOrder | null> => {
   const { wallet, symbol, orderId } = lookup;
   const known = await readStoredOrder(lookup);
@@ -110,7 +125,26 @@ export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<Se
 
   if (!areAllTradesRead) logger.warn({ walletId: wallet.id, symbol, orderId }, '[SpotLedger] Not every trade of the order could be read, the next check counts the rest');
   if (changes.length > 0 || order.status !== stored.status) announceSpotChanges(order, changes);
+  if (!hasEnded) await keepTheRestWaiting(order);
   return { order, hasEnded, changes };
+};
+
+const NEW_ORDER_CAN_STILL_APPEAR_MS = 24 * 60 * 60 * 1000;
+
+export const settleOrEndSpotOrderInTurn = async (wallet: Wallet, stored: Order): Promise<void> => {
+  const { symbol, orderId, time } = stored;
+  try {
+    await settleSpotOrderInTurn({ wallet, symbol, orderId });
+  } catch (error) {
+    const isGoneForGood = isOrderNotFound(error) && Date.now() - (time ?? 0) > NEW_ORDER_CAN_STILL_APPEAR_MS;
+    if (!isGoneForGood) throw error;
+    logger.warn({ walletId: wallet.id, symbol, orderId }, '[SpotLedger] The exchange no longer keeps this order, counted as ended');
+    const { ended, changes } = await db.transaction(async (tx) => {
+      const counted = await countOnce(tx, stored, { status: 'EXPIRED', updateTime: Date.now() });
+      return { ended: counted, changes: counted.side === 'BUY' ? await settleWaitingEntry(tx, counted, true) : [] };
+    });
+    announceSpotChanges(ended, changes);
+  }
 };
 
 export const settleAcceptedSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<void> => {

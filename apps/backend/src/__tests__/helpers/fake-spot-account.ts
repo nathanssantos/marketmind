@@ -18,6 +18,7 @@ interface AccountOrder {
   stopPrice: number;
   origQty: number;
   executedQty: number;
+  updatedAt: number;
 }
 
 interface NewOrder {
@@ -73,7 +74,7 @@ const freshState = () => ({
   requests: [] as string[],
   tradeReadsWithoutTheLast: 0,
   marketPieces: [] as number[],
-  refusals: new Map<string, Refusal[]>(),
+  refusals: new Map<string, Array<Refusal | null>>(),
   lostAnswers: new Map<string, number>(),
   nextListId: FIRST_LIST_ID,
 });
@@ -116,7 +117,7 @@ const rowOf = (order: AccountOrder): SpotOrder => ({
   stopPrice: String(order.stopPrice),
   icebergQty: '0',
   time: TIME,
-  updateTime: TIME,
+  updateTime: order.updatedAt,
   isWorking: true,
   origQuoteOrderQty: '0',
   selfTradePreventionMode: 'NONE',
@@ -142,6 +143,7 @@ const endOrder = (order: AccountOrder, status: SpotOrder['status']): void => {
   if (order.side === 'BUY') release(state.quote, quantityLeft(order) * buyLockPrice(order));
   else if (isTheLastOfItsPair) release(state.base, quantityLeft(order));
   order.status = status;
+  order.updatedAt = Date.now();
 };
 
 const siblingsOf = (order: AccountOrder): AccountOrder[] =>
@@ -167,6 +169,7 @@ const execute = (order: AccountOrder, quantity: number, price: number): void => 
     quoteQty: String(quote), commission: String(commission), commissionAsset: feeAsset, time: TIME, isBuyer: order.side === 'BUY', isMaker: false, isBestMatch: true,
   });
   order.executedQty = round(order.executedQty + quantity);
+  order.updatedAt = Date.now();
   order.status = quantityLeft(order) === 0 ? 'FILLED' : 'PARTIALLY_FILLED';
 };
 
@@ -182,6 +185,7 @@ const addOrder = (request: NewOrder, orderListId = NO_LIST): AccountOrder => {
     stopPrice: Number(request.stopPrice ?? 0),
     origQty: Number(request.quantity),
     executedQty: 0,
+    updatedAt: Date.now(),
   };
   state.orders.push(order);
   return order;
@@ -307,6 +311,12 @@ export const fakeSpotAccount = {
   },
   refuseNext: (request: string, refusal: Refusal): void => {
     state.refusals.set(request, [...state.refusals.get(request) ?? [], refusal]);
+  },
+  letNextPass: (request: string): void => {
+    state.refusals.set(request, [...state.refusals.get(request) ?? [], null]);
+  },
+  setUpdateTime: (orderId: string, updatedAt: number): void => {
+    findOrder(orderId).updatedAt = updatedAt;
   },
   loseNextAnswerOf: (request: string, { failedLookups = 0 } = {}): void => {
     state.lostAnswers.set(request, failedLookups);

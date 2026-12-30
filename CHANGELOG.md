@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A sale is a percent of the coins you hold** — in the ticket and on the chart, and with no free USDT too. It never passes what the app bought.
 - **The wallet shows its total value and its free USDT** — the total adds the open trades at the current price. Coins bought outside the app are left out.
 - **A waiting buy can be moved and cancelled from the chart** — its stop and target stay. "Cancel all orders" keeps the stop and target of the open position.
+- **An unconfirmed stop gives a notice** — when Binance does not answer, the app says so and checks again in about 11 seconds.
+- **A buy filled in part keeps its line for the rest** — you can still move or cancel it on the chart.
 - **Waiting buys leave when the position closes** — the app cancels what is left of them, the same as on futures.
 - **Only pairs quoted in USDT** — the app has the size and price rules of these pairs. It refuses an order when it cannot read the rules.
 - **Fills, cancels and balances arrive from the spot account stream** — the app also checks the account every 60 seconds and after each reconnection, so a lost answer does not lose an order.

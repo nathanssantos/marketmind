@@ -11,7 +11,7 @@ import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
 import { settleAcceptedSpotOrderInTurn } from './settle-spot-order';
 import { readSpotSymbolRules, sendSpotOrder, type SpotOrderRequest, type SpotOrderType, type SpotSide, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
-import { cancelAndSettle, releaseSpotProtectionInTurn, TRADE_CLOSED_MEANWHILE } from './spot-protection';
+import { cancelAndSettle, checkUnconfirmedOrderSoon, releaseSpotProtectionInTurn, TRADE_CLOSED_MEANWHILE } from './spot-protection';
 import {
   listWorkingSpotOrders,
   quantityLeftOf,
@@ -78,6 +78,7 @@ const requestOf = (ticket: SpotTicket, { quantityAsSent, priceAsSent, minNotiona
 const keepInDoubt = async (error: unknown, ticket: SpotTicket, request: SpotOrderRequest, columns: Partial<Order>): Promise<never> => {
   if (error instanceof SubmitOutcomeUnreadError) {
     await storeSentSpotOrder(ticket.wallet, { ...request, orderId: error.clientOrderId, status: 'NEW', time: Date.now() }, { ...columns, status: SPOT_ORDER_IN_DOUBT });
+    checkUnconfirmedOrderSoon(ticket);
   }
   throw error;
 };

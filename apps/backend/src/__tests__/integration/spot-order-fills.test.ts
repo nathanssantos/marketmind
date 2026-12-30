@@ -102,13 +102,15 @@ describe('what a live spot order executed', () => {
 
     fakeSpotAccount.fill(orderId, 0.01, 48_000);
     await settle(orderId);
-    expect(numbersOf(await onlyTrade())).toMatchObject({ status: 'open', quantity: 0.01, entryPrice: 48_000 });
+    expect((await trades('open')).map(numbersOf)).toMatchObject([{ quantity: 0.01, entryPrice: 48_000 }]);
+    expect((await trades('pending')).map(numbersOf)).toMatchObject([{ quantity: 0.02, entryPrice: 48_000 }]);
 
     fakeSpotAccount.fill(orderId, 0.02, 47_400);
     await settle(orderId);
-    const trade = await onlyTrade();
-    expect(numbersOf(trade)).toMatchObject({ status: 'open', quantity: 0.03, entryPrice: 47_600 });
-    expect(trade.stopLoss).toBe('45000.00000000');
+    expect(await trades('pending')).toEqual([]);
+    const [trade] = await trades('open');
+    expect(numbersOf(trade as TradeExecution)).toMatchObject({ status: 'open', quantity: 0.03, entryPrice: 47_600 });
+    expect(trade?.stopLoss).toBe('45000.00000000');
   });
 
   it('keeps two waiting entries of one coin apart until each one fills', async () => {

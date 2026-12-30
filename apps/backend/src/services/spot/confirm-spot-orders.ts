@@ -10,8 +10,8 @@ import type { Transaction } from './apply-spot-fills';
 import { settleSpotOrderInTurn } from './settle-spot-order';
 import { findSpotOrderByClientId } from './spot-order-request';
 import { SPOT_ORDER_IN_DOUBT, storeWaitingSpotEntry, type SpotMarket } from './spot-trade-row';
+import { SENT_ORDER_CAN_STILL_ARRIVE_MS } from './unconfirmed-order-times';
 
-const SENT_ORDER_CAN_STILL_ARRIVE_MS = 10_000;
 const LINKS = ['entryOrderId', 'stopLossOrderId', 'takeProfitOrderId'] as const;
 
 export const LAST_ORDER_NOT_CONFIRMED_YET = 'Binance has not confirmed the last order of this symbol yet. Try again in a few seconds.';

@@ -3105,6 +3105,14 @@
       "title": "Take Profit não ajustado",
       "message": "{{symbol}}: o Take Profit ainda cobre {{covered}} da posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
     },
+    "stopNotConfirmed": {
+      "title": "Stop Loss não confirmado",
+      "message": "{{symbol}}: a Binance ainda não confirmou o Stop Loss. A posição pode estar sem ele. O app confere de novo em alguns segundos."
+    },
+    "targetNotConfirmed": {
+      "title": "Take Profit não confirmado",
+      "message": "{{symbol}}: a Binance ainda não confirmou o Take Profit. A posição pode estar sem ele. O app confere de novo em alguns segundos."
+    },
     "stopResizeFailed": {
       "title": "Stop Loss não ajustado",
       "message": "{{symbol}}: o Stop Loss não pôde ser ajustado para a posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"

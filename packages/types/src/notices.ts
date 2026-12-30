@@ -14,6 +14,8 @@ export const NOTICE_PARAMS = {
   oldTargetNotCancelled: ['symbol', 'orderId', 'price', 'reason'],
   stopNotMoved: ['symbol', 'from', 'to', 'reason'],
   targetNotMoved: ['symbol', 'from', 'to', 'reason'],
+  stopNotConfirmed: ['symbol'],
+  targetNotConfirmed: ['symbol'],
   stopNotResized: ['symbol', 'covered', 'quantity', 'reason'],
   targetNotResized: ['symbol', 'covered', 'quantity', 'reason'],
   stopResizeFailed: ['symbol', 'quantity', 'reason'],

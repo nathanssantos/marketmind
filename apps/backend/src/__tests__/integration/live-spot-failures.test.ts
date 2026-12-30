@@ -4,6 +4,7 @@ import { orders, type TradeExecution } from '../../db/schema';
 import { settleSpotOrder } from '../../services/spot/spot-order-turn';
 import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
+import { CHECK_UNCONFIRMED_ORDER_AFTER_MS } from '../../services/spot/unconfirmed-order-times';
 import { fakeSpotAccount } from '../helpers/fake-spot-account';
 import { createLiveSpotWallet, readOrder, readTrades, spotFilters, type LiveSpotWallet } from '../helpers/live-spot-wallet';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -21,6 +22,7 @@ const NOT_ANSWERED = { code: -1007, message: 'Timeout waiting for response from 
 const LOOKUPS_OF_AN_ORDER = 3;
 const LOOKUPS_OF_A_PAIR = 6;
 const LONG_AGO_MS = 60_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 let live: LiveSpotWallet;
 
@@ -89,6 +91,63 @@ describe('failures while trading on a live spot wallet', () => {
     fakeSpotAccount.fill(entryOrderId ?? '', 0.09995, 49000);
     await settle(entryOrderId);
     expect(sales()).toEqual([{ stopPrice: 48000, origQty: 0.1 }]);
+  });
+
+  it('sends a small stop while an unrelated purchase waits', async () => {
+    await waitToBuy({ price: '40000' });
+
+    await order({ quantity: '0.0001', stopLoss: '47500' });
+
+    expect(sales()).toEqual([{ stopPrice: 47500, origQty: 0.0001 }]);
+  });
+
+  it('warns that the stop of a purchase is not confirmed and places it as soon as it is certain it never arrived', async () => {
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    fakeSpotAccount.letNextPass('submitNewOrder');
+    fakeSpotAccount.refuseNext('submitNewOrder', NOT_ANSWERED);
+    await order({ stopLoss: '48000' });
+    const check = timers.mock.calls.find(([, delay]) => delay === CHECK_UNCONFIRMED_ORDER_AFTER_MS)?.[0];
+    timers.mockRestore();
+    expect(sales()).toEqual([]);
+    expect(noticeKeys()).toEqual(['stopNotConfirmed']);
+
+    await letTimePassForOrdersInDoubt();
+    (check as () => void)();
+
+    await vi.waitFor(() => expect(sales()).toEqual([{ stopPrice: 48000, origQty: 0.1 }]), { timeout: 5_000 });
+  });
+
+  it('shows the rest of a purchase filled in part as a waiting purchase that can be moved and cancelled', async () => {
+    const { entryOrderId } = await waitToBuy({ stopLoss: '47000' });
+    fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+    await settle(entryOrderId);
+    const rest = await onlyTrade('pending');
+    expect(rest).toMatchObject({ entryOrderId, stopLoss: null });
+    expect(Number(rest.quantity)).toBe(0.06);
+
+    await live.caller.trading.updatePendingEntry({ id: rest.id, newPrice: 48500 });
+    const moved = await onlyTrade('pending');
+    expect(purchases()).toEqual([48500]);
+
+    fakeSpotAccount.fill(moved.entryOrderId ?? '', 0.06, 48500);
+    await settle(moved.entryOrderId);
+    expect(await readTrades(live.wallet, 'pending')).toEqual([]);
+    expect(Number((await onlyTrade('open')).quantity)).toBe(0.1);
+    expect(sales()).toEqual([{ stopPrice: 47000, origQty: 0.1 }]);
+  });
+
+  it('ends a waiting purchase the exchange no longer keeps and still looks after the stop', async () => {
+    await buyProtected();
+    const { id, entryOrderId } = await waitToBuy({ price: '40000' });
+    await getTestDatabase().update(orders).set({ time: Date.now() - 100 * DAY_MS }).where(eq(orders.orderId, entryOrderId ?? ''));
+    fakeSpotAccount.end(entryOrderId ?? '', 'CANCELED');
+    fakeSpotAccount.refuseNext('getOrder', { code: -2013, message: 'Order does not exist.' });
+
+    await syncSpotOrders(live.wallet);
+
+    expect((await readTrades(live.wallet, 'cancelled')).map((trade) => trade.id)).toEqual([id]);
+    expect(await readOrder(entryOrderId ?? '')).toMatchObject({ status: 'EXPIRED' });
+    expect(sales()).toHaveLength(2);
   });
 
   describe('when the answer to a moved purchase is lost', () => {
@@ -171,7 +230,7 @@ describe('failures while trading on a live spot wallet', () => {
       await syncSpotOrders(live.wallet);
 
       expect(sales()).toEqual([{ stopPrice: 48000, origQty: 0.06 }, { stopPrice: 55000, origQty: 0.06 }]);
-      expect(noticeKeys()).toEqual([]);
+      expect(noticeKeys()).toEqual(['stopNotConfirmed']);
     });
   });
 
@@ -252,6 +311,19 @@ describe('failures while trading on a live spot wallet', () => {
 
     expect(fakeSpotAccount.workingOrders()).toEqual([]);
     expect(await readOrder(entryOrderId ?? '')).toMatchObject({ status: 'CANCELED' });
+  });
+
+  it('keeps a purchase placed after the stop filled, even when the app hears of the stop later', async () => {
+    const { stopLossOrderId } = await buyProtected();
+    const soldAt = Date.now() - 30_000;
+    fakeSpotAccount.fill(stopLossOrderId ?? '', 0.1, 47990);
+    fakeSpotAccount.setUpdateTime(stopLossOrderId ?? '', soldAt);
+    await order({ type: 'LIMIT', price: '46000' });
+
+    await syncSpotOrders(live.wallet);
+
+    await onlyTrade('closed');
+    expect(purchases()).toEqual([46000]);
   });
 
   it('keeps a purchase placed after the last position closed', async () => {

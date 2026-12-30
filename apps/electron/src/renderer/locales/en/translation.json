@@ -3104,6 +3104,14 @@
       "title": "Take profit not resized",
       "message": "{{symbol}}: the take profit still covers {{covered}} of the {{quantity}} position. The app will try again. Reason: {{reason}}"
     },
+    "stopNotConfirmed": {
+      "title": "Stop loss not confirmed",
+      "message": "{{symbol}}: Binance has not confirmed the stop loss yet. The position may be without it. The app checks again in a few seconds."
+    },
+    "targetNotConfirmed": {
+      "title": "Take profit not confirmed",
+      "message": "{{symbol}}: Binance has not confirmed the take profit yet. The position may be without it. The app checks again in a few seconds."
+    },
     "stopResizeFailed": {
       "title": "Stop loss not resized",
       "message": "{{symbol}}: the stop loss could not be resized to the {{quantity}} position. The app will try again. Reason: {{reason}}"

@@ -7,7 +7,7 @@ import { withinReadLimit } from '../bounded-exchange-call';
 import { logger, serializeError } from '../logger';
 import { withWriteLock } from '../write-op-mutex';
 import { confirmSpotOrdersInTurn } from './confirm-spot-orders';
-import { settleSpotOrderInTurn } from './settle-spot-order';
+import { settleOrEndSpotOrderInTurn } from './settle-spot-order';
 import { followWithProtection } from './spot-order-turn';
 import { listWorkingSpotOrders, SPOT_ORDER_IN_DOUBT, WORKING_ORDER_STATUSES, type SpotMarket } from './spot-trade-row';
 
@@ -29,7 +29,7 @@ const syncSymbolInTurn = async (market: SpotMarket): Promise<void> => {
     const open = await withinReadLimit(guardBinanceCall(() => createBinanceClient(wallet).getOpenOrders({ symbol })));
     const executedOf = new Map(open.map(({ orderId, executedQty }) => [String(orderId), Number(executedQty)]));
     const changed = stored.filter(({ orderId, executedQty }) => executedOf.get(orderId) !== Number(executedQty));
-    for (const { orderId } of changed) await settleSpotOrderInTurn({ wallet, symbol, orderId });
+    for (const order of changed) await settleOrEndSpotOrderInTurn(wallet, order);
     const neverCancelled = stored.filter(({ orderId, cancelRequestedAt }) => cancelRequestedAt !== null && executedOf.has(orderId)).map(({ orderId }) => orderId);
     if (neverCancelled.length > 0) await db.update(orders).set({ cancelRequestedAt: null }).where(and(eq(orders.walletId, wallet.id), inArray(orders.orderId, neverCancelled)));
   }
