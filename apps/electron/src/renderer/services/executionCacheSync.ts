@@ -117,6 +117,25 @@ export const replaceOpenExecutionsInAllCaches = (
   restartReadsInFlight(qc, walletId);
 };
 
+const COLUMNS_THE_LISTS_READ = [
+  'symbol', 'side', 'status', 'entryPrice', 'quantity', 'stopLoss', 'takeProfit', 'marketType', 'openedAt',
+  'entryOrderId', 'stopLossOrderId', 'stopLossAlgoId', 'takeProfitOrderId', 'takeProfitAlgoId', 'trailingStopAlgoId',
+];
+
+const isWholeRow = (patch: Partial<ExecutionLike>): patch is ExecutionLike =>
+  COLUMNS_THE_LISTS_READ.every((column) => column in patch);
+
+const belongsToList = (input: unknown, row: ExecutionLike): boolean => {
+  const { walletId, status, symbol, search, offset } = input as {
+    walletId?: string; status?: string; symbol?: string; search?: string; offset?: number;
+  };
+  if (row.walletId !== walletId || offset) return false;
+  if (row.status !== 'open' && row.status !== 'pending') return false;
+  if (status !== undefined && status !== row.status) return false;
+  if (symbol && symbol !== row['symbol']) return false;
+  return !search || String(row['symbol']).toLowerCase().includes(search.toLowerCase());
+};
+
 /**
  * Apply a partial patch to a single execution row across every cache
  * variant. Used by socket `position:update` (incremental update) and
@@ -130,13 +149,15 @@ export const patchExecutionInAllCaches = (
 ): void => {
   if (!walletId) return;
   for (const queryKey of executionQueryKeys()) {
-    qc.setQueriesData<ExecutionLike[]>(
-      {
-        queryKey,
-        predicate: (query) => matchesWallet(queryKeyInput(query), walletId),
-      },
-      (prev) => mergePositionUpdate(prev, patch),
-    );
+    for (const query of qc.getQueryCache().findAll({ queryKey })) {
+      const input = queryKeyInput(query);
+      if (!matchesWallet(input, walletId)) continue;
+      qc.setQueryData<ExecutionLike[]>(query.queryKey, (rows) => {
+        const isMissing = rows?.every(({ id }) => id !== patch.id);
+        if (rows && isMissing && isWholeRow(patch) && belongsToList(input, patch)) return [patch, ...rows];
+        return rows && mergePositionUpdate(rows, patch);
+      });
+    }
   }
 };
 
