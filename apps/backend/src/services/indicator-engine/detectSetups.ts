@@ -65,7 +65,7 @@ export const detectSetups = async (input: {
   const detect = async (strategy: PineStrategy): Promise<PineDetectionResult[]> => {
     const kline = klines[currentIndex];
     if (!evaluateLastCandle || !kline || (strategy.metadata.requiresTimeframes ?? []).length > 0)
-      return runner.detectSignals(strategy, klines.slice(0, currentIndex + 1), pineOptions);
+      {return runner.detectSignals(strategy, klines.slice(0, currentIndex + 1), pineOptions);}
 
     const detection = detectionOf({
       strategy,
