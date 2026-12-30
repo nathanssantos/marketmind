@@ -117,10 +117,6 @@ Supported indicators (35+):
 | `supertrend` | `ta.supertrend()` | `{ value, direction }` |
 | `dmi` | `ta.dmi()` | `{ plus, minus, adx }` |
 
-### 4. PineIndicatorCache (`services/pine/PineIndicatorCache.ts`)
-
-Caching layer for batch backtesting performance. Precomputes indicators once per kline dataset, shared across multiple strategy evaluations via `FilterManager`.
-
 ---
 
 ## PineScript File Format
@@ -221,8 +217,7 @@ apps/backend/
 │   │       └── ExitCalculator.ts
 │   │
 │   └── pine/
-│       ├── PineIndicatorService.ts   # Single-source indicator computation
-│       └── PineIndicatorCache.ts     # Shared cache for batch backtesting
+│       └── PineIndicatorService.ts   # Single-source indicator computation
 ```
 
 ---
@@ -262,11 +257,6 @@ apps/backend/
 - **No changes needed** — receives `TradingSetup[]` as always
 - Does not know if setup came from PineScript or any other source
 
-### PineIndicatorCache + FilterManager
-- `PineIndicatorCache` precomputes indicators once per kline dataset
-- `FilterManager` uses cached indicators for filter evaluation during batch backtesting
-- Avoids redundant computation when testing multiple parameter combinations
-
 ### SetupType
 - Accepts `string` to support dynamic strategy IDs
 - `type SetupType = BuiltinSetupType | string`
@@ -286,8 +276,7 @@ apps/backend/
 ### Adding a new indicator to PineIndicatorService
 
 1. Add the compute method in `PineIndicatorService`
-2. Register in `PineIndicatorCache.precompute()` (single or multi type)
-3. Available for use in all `.pine` strategies via `ta.*` functions
+2. Available for use in all `.pine` strategies via `ta.*` functions
 
 ---
 
