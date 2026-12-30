@@ -253,6 +253,10 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **EMA 9 is green and EMA 21 is magenta by default** — the two colors traded places. An existing account keeps the colors it already has.
 - **Candle patterns start turned off** — in every new chart and every layout, both the patterns and their layer. Turning on a pattern shows it at once. Patterns already saved on your charts stay as they are.
 
+### Installers
+
+- **The macOS installer is built again** — version 1.29.0 came out only for Windows. The Windows build now stops too when a step fails.
+
 ### Removed
 
 - **Automatic scalping** — its engine, its settings panel, its signals and the "Auto-Scalping" layout. The layout leaves your list when the app starts. The other layouts stay, without the scalping panel. Past trades stay in the history.
