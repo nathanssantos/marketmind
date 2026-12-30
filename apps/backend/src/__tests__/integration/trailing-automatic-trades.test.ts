@@ -90,7 +90,7 @@ const openTrade = async ({
   const { user } = await createAuthenticatedUser();
   const { id: walletId } = await createTestWallet({ userId: user.id, walletType: 'paper', marketType: 'FUTURES' });
   await createTestAutoTradingConfig({ userId: user.id, walletId });
-  await db.update(autoTradingConfig).set({ ...WALLET_WITH_NO_OFFSET, ...wallet }).where(eq(autoTradingConfig.walletId, walletId));
+  await db.update(autoTradingConfig).set({ ...WALLET_WITH_NO_OFFSET, trailingStopIndicatorInterval: TRAILING_INTERVAL, ...wallet }).where(eq(autoTradingConfig.walletId, walletId));
 
   if (profile) {
     const { id: profileId } = await createTestTradingProfile({ userId: user.id });

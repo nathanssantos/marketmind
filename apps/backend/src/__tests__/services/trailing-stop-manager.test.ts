@@ -275,7 +275,6 @@ describe('TrailingStopService - Manager Methods', () => {
       setupSelectChain([makeExecution()]);
 
       const exec = makeExecution({ symbol: 'BTCUSDT', marketType: 'FUTURES' });
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30));
 
       const selectChain = setupSelectChain([exec]);
@@ -313,7 +312,6 @@ describe('TrailingStopService - Manager Methods', () => {
       setupInsertChain();
 
       const exec = makeExecution({ symbol: 'BTCUSDT', marketType: 'SPOT' });
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30));
 
       let callCount = 0;
@@ -559,7 +557,7 @@ describe('TrailingStopService - Manager Methods', () => {
         return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
       });
 
-      mockDbQuery.setupDetections.findFirst.mockRejectedValue(new Error('DB boom'));
+      mockDbQuery.klines.findMany.mockRejectedValue(new Error('DB boom'));
 
       const result = await service.updateTrailingStops();
       expect(result).toEqual([]);
@@ -623,21 +621,8 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(result).toEqual([]);
     });
 
-    it('should skip executions where setup is not found', async () => {
-      const exec = makeExecution({ setupId: 'nonexistent' });
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue(null);
-
-      const result = await processSymbolGroup(service)('BTCUSDT', [exec]);
-      expect(result).toEqual([]);
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.objectContaining({ setupId: 'nonexistent' }),
-        expect.stringContaining('Setup not found')
-      );
-    });
-
     it('should skip interval group when insufficient klines', async () => {
       const exec = makeExecution();
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(10));
 
       const result = await processSymbolGroup(service)('BTCUSDT', [exec]);
@@ -652,7 +637,6 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(Date.now() - 86400000),
       });
 
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
 
       const klineRows = makeKlineRows(30, Date.now() - 86400000 - 3600000);
       mockDbQuery.klines.findMany.mockResolvedValue(klineRows);
@@ -683,7 +667,6 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(Date.now() - 86400000),
       });
 
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30, Date.now() - 86400000 - 3600000));
       mockDbQuery.priceCache.findFirst.mockResolvedValue({
         symbol: 'BTCUSDT_FUTURES',
@@ -701,7 +684,6 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(Date.now() - 86400000),
       });
 
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30, Date.now() - 86400000 - 3600000));
       mockDbQuery.priceCache.findFirst.mockResolvedValue({
         symbol: 'BTCUSDT_FUTURES',
@@ -724,7 +706,6 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(Date.now() - 86400000),
       });
 
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(30, Date.now() - 86400000 - 3600000));
       mockDbQuery.priceCache.findFirst.mockResolvedValue({
         symbol: 'BTCUSDT',
@@ -1300,7 +1281,6 @@ describe('TrailingStopService - Manager Methods', () => {
         return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
       });
 
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 's1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(5));
 
       const result = await service.updateTrailingStops();
@@ -1330,7 +1310,6 @@ describe('TrailingStopService - Manager Methods', () => {
         return { from: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue([]) }) };
       });
 
-      mockDbQuery.setupDetections.findFirst.mockResolvedValue({ id: 'setup-1', interval: '1h' });
       mockDbQuery.klines.findMany.mockResolvedValue(makeKlineRows(5));
 
       const result = await service.updateTrailingStops();

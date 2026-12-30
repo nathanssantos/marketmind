@@ -48,7 +48,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
     updateConfig.mutate({ walletId, directionMode: mode });
   };
 
-  const useTrendFilter = config?.useTrendFilter ?? true;
+  const useTrendFilter = config?.useTrendFilter ?? false;
   const debouncedCount = useDebounce(count, 500);
 
   const {

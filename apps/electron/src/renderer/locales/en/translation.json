@@ -1939,6 +1939,7 @@
       "enabledDescription": "Works independently - continues for open positions even when watchers are paused",
       "indicatorInterval": "Indicator Timeframe",
       "indicatorIntervalDescription": "Timeframe used for trailing stop indicator calculations",
+      "sameAsTrade": "Same as the trade",
       "activationLong": "LONG Activation",
       "activationLongDescription": "TP progress required to activate trailing stop for LONG positions",
       "activationShort": "SHORT Activation",

@@ -36,7 +36,7 @@ export const FILTER_DEFINITIONS: readonly FilterDefinition[] = [
     labelKey: 'backtest.filters.trend.label',
     descriptionKey: 'backtest.filters.trend.description',
     group: 'trend',
-    toggle: { key: 'useTrendFilter', labelKey: 'backtest.filters.trend.enable', kind: 'toggle', default: true },
+    toggle: { key: 'useTrendFilter', labelKey: 'backtest.filters.trend.enable', kind: 'toggle', default: false },
     params: [
       { key: 'trendFilterPeriod', labelKey: 'backtest.filters.trend.period', kind: 'integer', default: 21, min: 5, max: 200, step: 1 },
     ],
@@ -113,7 +113,7 @@ export const FILTER_DEFINITIONS: readonly FilterDefinition[] = [
     id: 'adx',
     labelKey: 'backtest.filters.adx.label',
     group: 'momentum',
-    toggle: { key: 'useAdxFilter', labelKey: 'backtest.filters.adx.enable', kind: 'toggle', default: true },
+    toggle: { key: 'useAdxFilter', labelKey: 'backtest.filters.adx.enable', kind: 'toggle', default: false },
   },
   {
     id: 'volume',
@@ -131,7 +131,7 @@ export const FILTER_DEFINITIONS: readonly FilterDefinition[] = [
     id: 'vwap',
     labelKey: 'backtest.filters.vwap.label',
     group: 'volume',
-    toggle: { key: 'useVwapFilter', labelKey: 'backtest.filters.vwap.enable', kind: 'toggle', default: true },
+    toggle: { key: 'useVwapFilter', labelKey: 'backtest.filters.vwap.enable', kind: 'toggle', default: false },
   },
   {
     id: 'fvg',
@@ -157,7 +157,7 @@ export const FILTER_DEFINITIONS: readonly FilterDefinition[] = [
     id: 'choppiness',
     labelKey: 'backtest.filters.choppiness.label',
     group: 'volatility',
-    toggle: { key: 'useChoppinessFilter', labelKey: 'backtest.filters.choppiness.enable', kind: 'toggle', default: true },
+    toggle: { key: 'useChoppinessFilter', labelKey: 'backtest.filters.choppiness.enable', kind: 'toggle', default: false },
     params: [
       { key: 'choppinessThresholdHigh', labelKey: 'backtest.filters.choppiness.thresholdHigh', kind: 'number', default: 61.8, min: 0, max: 100, step: 0.1 },
       { key: 'choppinessThresholdLow', labelKey: 'backtest.filters.choppiness.thresholdLow', kind: 'number', default: 38.2, min: 0, max: 100, step: 0.1 },
