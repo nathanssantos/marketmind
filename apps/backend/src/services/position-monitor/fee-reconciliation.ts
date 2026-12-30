@@ -15,7 +15,7 @@ export interface FeeReconciliationResult {
   actualPnlPercent: number;
 }
 
-const recalcPnl = (
+export const recalcPnl = (
   entryPrice: number,
   exitPrice: number,
   quantity: number,

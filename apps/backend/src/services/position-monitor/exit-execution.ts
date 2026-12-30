@@ -7,6 +7,7 @@ import { tradeExecutions, wallets } from '../../db/schema';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { calculateNotional, calculateGrossPnl, formatQuantityForBinance, roundToDecimals } from '../../utils/formatters';
 import { serializeError } from '../../utils/errors';
+import { isLiveWallet } from '../../utils/trading-validation';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import { isPaperWallet } from '../binance-client';
 import { createBinanceFuturesClient } from '../binance-futures-client';
@@ -24,7 +25,7 @@ import { autoTradingScheduler } from '../auto-trading-scheduler';
 import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../commission-in-quote-asset';
 import { isFillOfTriggeredAlgoAwaited } from '../user-stream/exit-order-memory';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
-import { fetchActualFeesFromExchange, fetchMissingEntryFee } from './fee-reconciliation';
+import { fetchActualFeesFromExchange, fetchMissingEntryFee, recalcPnl } from './fee-reconciliation';
 
 export type AutomaticExitReason = Extract<ExitReason, 'STOP_LOSS' | 'TAKE_PROFIT' | 'EXIT_SIGNAL' | 'MAX_BARS'>;
 
@@ -51,10 +52,9 @@ const createExitOrder = async (
   wallet: Wallet,
   symbol: string,
   quantity: number,
-  _price: number,
   side: PositionSide,
   marketType: MarketType = 'FUTURES'
-): Promise<string> => {
+): Promise<{ orderId: string; filledPrice: number | null }> => {
   const orderSide = side === 'LONG' ? 'SELL' : 'BUY';
 
   const minNotionalFilter = getMinNotionalFilterService();
@@ -88,7 +88,7 @@ const createExitOrder = async (
 
     await recordExitOrder({ wallet, marketType, order });
 
-    return order.orderId;
+    return { orderId: order.orderId, filledPrice: Number(order.avgPrice) || null };
   }
 
   const client = getSpotClient(wallet);
@@ -109,7 +109,7 @@ const createExitOrder = async (
 
   await recordExitOrder({ wallet, marketType, order });
 
-  return order.orderId;
+  return { orderId: order.orderId, filledPrice: null };
 };
 
 export const executeExit = async (
@@ -143,6 +143,10 @@ export const executeExit = async (
     if (!wallet) throw new Error(`Wallet not found: ${execution.walletId}`);
 
     const shouldExecuteReal = !isPaperWallet(wallet);
+    if (execution.marketType === 'SPOT' && isLiveWallet(wallet)) {
+      logger.trace({ executionId: execution.id, symbol: execution.symbol, reason }, 'Orders on live spot wallets are turned off - no exit sent');
+      return;
+    }
 
     if (shouldExecuteReal) {
       const hasExchangeSLProtection = currentExecution.stopLossAlgoId ?? currentExecution.stopLossOrderId;
@@ -188,6 +192,7 @@ export const executeExit = async (
     const adjustedPnlPercent = execution.side === 'LONG' ? pnlPercent : -pnlPercent;
 
     let exitOrderId: string | null = null;
+    let filledPrice: number | null = null;
     let positionSyncedFromExchange = false;
 
     if (!shouldExecuteReal) {
@@ -199,14 +204,13 @@ export const executeExit = async (
       }, 'Paper mode: simulating exit order');
     } else {
       try {
-        exitOrderId = await createExitOrder(
+        ({ orderId: exitOrderId, filledPrice } = await createExitOrder(
           wallet,
           execution.symbol,
           quantity,
-          exitPrice,
           execution.side,
           marketType
-        );
+        ));
       } catch (orderError) {
         const errorMessage = serializeError(orderError);
         const errorCode = (orderError as Record<string, unknown>)?.['code'];
@@ -230,6 +234,13 @@ export const executeExit = async (
     let actualPnlPercent = adjustedPnlPercent;
     let actualEntryFee = actualEntryFeeFromRecord;
     let actualExitFee = estimatedExitFee;
+
+    if (filledPrice !== null) {
+      actualExitPrice = filledPrice;
+      actualExitFee = calculateTotalFees(0, calculateNotional(filledPrice, quantity), { marketType }).exitFee;
+      actualFees = actualEntryFee + actualExitFee;
+      ({ pnl: actualPnl, pnlPercent: actualPnlPercent } = recalcPnl(entryPrice, filledPrice, quantity, execution.side, actualFees, accumulatedFunding));
+    }
 
     if (positionSyncedFromExchange && marketType === 'FUTURES') {
       const result = await fetchActualFeesFromExchange(
@@ -259,7 +270,7 @@ export const executeExit = async (
     const close = await closeExecutionAndBroadcast(execution, {
       exitPrice: actualExitPrice,
       exitOrderId,
-      pnl: actualPnl,
+      pnl: actualPnl + parseFloat(currentExecution.partialClosePnl ?? '0'),
       pnlPercent: actualPnlPercent,
       fees: actualFees,
       entryFee: actualEntryFee,
@@ -267,7 +278,7 @@ export const executeExit = async (
       exitFee: actualExitFee,
       exitSource,
       exitReason: reason,
-    }, { exchangeReportsBalance });
+    }, { exchangeReportsBalance, balanceChange: actualPnl });
 
     if (!close.closed) {
       // Race-loss — another process (user-stream handler or position-sync)
@@ -319,17 +330,17 @@ export const executeExit = async (
     }
 
     const previousBalance = parseFloat(wallet.currentBalance ?? '0');
-    const expectedNewBalance = roundToDecimals(previousBalance + pnl, 8);
+    const expectedNewBalance = roundToDecimals(previousBalance + actualPnl, 8);
     logger.info({
       executionId: execution.id,
       symbol: execution.symbol,
       exitSource,
       reason,
-      exitPrice,
+      exitPrice: actualExitPrice,
       entryPrice,
       quantity,
-      pnl: pnl.toFixed(2),
-      pnlPercent: adjustedPnlPercent.toFixed(2),
+      pnl: actualPnl.toFixed(2),
+      pnlPercent: actualPnlPercent.toFixed(2),
       expectedNewBalance: expectedNewBalance.toFixed(2),
       isPaperTrading: isPaperWallet(wallet),
       positionSyncedFromExchange,
@@ -339,7 +350,7 @@ export const executeExit = async (
 
     const wsService = getWebSocketService();
     if (wsService) {
-      const isProfit = pnl > 0;
+      const isProfit = actualPnl > 0;
       const side = execution.side;
       const sideLabel = side === 'LONG' ? 'Long' : 'Short';
 
@@ -356,8 +367,8 @@ export const executeExit = async (
         title = '✗ Stop Loss';
       }
 
-      const pnlSign = pnl >= 0 ? '+' : '';
-      const body = `${sideLabel} ${execution.symbol}: ${pnlSign}$${pnl.toFixed(2)} (${pnlSign}${adjustedPnlPercent.toFixed(2)}%)`;
+      const pnlSign = actualPnl >= 0 ? '+' : '';
+      const body = `${sideLabel} ${execution.symbol}: ${pnlSign}$${actualPnl.toFixed(2)} (${pnlSign}${actualPnlPercent.toFixed(2)}%)`;
 
       // Toast lives here (not in the helper) because the copy is
       // exit-source-specific. closeExecutionAndBroadcast already fired
@@ -372,9 +383,9 @@ export const executeExit = async (
           symbol: execution.symbol,
           side,
           entryPrice: entryPrice.toString(),
-          exitPrice: exitPrice.toString(),
-          pnl: pnl.toString(),
-          pnlPercent: adjustedPnlPercent.toString(),
+          exitPrice: actualExitPrice.toString(),
+          pnl: actualPnl.toString(),
+          pnlPercent: actualPnlPercent.toString(),
           exitReason: reason,
         },
       });

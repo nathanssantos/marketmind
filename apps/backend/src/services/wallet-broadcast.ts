@@ -163,6 +163,7 @@ interface CloseExecutionPatch {
 
 interface CloseExecutionOptions {
   exchangeReportsBalance?: boolean;
+  balanceChange?: number;
   onlyIfSizeAndEntryAreAsRead?: boolean;
 }
 
@@ -271,8 +272,9 @@ export const closeExecutionAndBroadcast = async (
   // wallet.list in the same render frame. The helper itself is a no-op
   // when delta is 0, returning null — that's fine for SYNC_INCOMPLETE-
   // style closes that don't move balance.
-  const walletBalance = patch.pnl !== 0 && !options.exchangeReportsBalance
-    ? await incrementWalletBalanceAndBroadcast(execution.walletId, patch.pnl)
+  const balanceChange = options.balanceChange ?? patch.pnl;
+  const walletBalance = balanceChange !== 0 && !options.exchangeReportsBalance
+    ? await incrementWalletBalanceAndBroadcast(execution.walletId, balanceChange)
     : null;
 
   // Close trio: order:update (status=closed) + position:closed. Drives

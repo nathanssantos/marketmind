@@ -1,7 +1,7 @@
 import { TIME_MS, type Kline } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tradeExecutions } from '../../db/schema';
+import { tradeExecutions, wallets } from '../../db/schema';
 import { closeTradesTheirStrategyLeft } from '../../services/auto-trading/processing/strategy-exits';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import type { StrategyPlots } from '../../services/pine/strategy-plots';
@@ -87,6 +87,19 @@ describe('closing the trades their strategy left', () => {
     const trade = await stored(id);
     expect(trade).toMatchObject({ status: 'closed', exitReason: 'EXIT_SIGNAL' });
     expect(Number(trade?.exitPrice)).toBe(110);
+  });
+
+  it('counts the part closed before in the result, and only the rest in the balance', async () => {
+    const balance = async () => Number((await getTestDatabase().select().from(wallets).where(eq(wallets.id, watcher.walletId)))[0]?.currentBalance);
+    const before = await balance();
+    const id = await openTrade({ partialClosePnl: '25' });
+
+    await run();
+
+    const credited = (await balance()) - before;
+    expect(credited).toBeGreaterThan(9);
+    expect(credited).toBeLessThan(10);
+    expect(Number((await stored(id))?.pnl)).toBeCloseTo(credited + 25, 6);
   });
 
   it('keeps the trade while its strategy says nothing', async () => {
