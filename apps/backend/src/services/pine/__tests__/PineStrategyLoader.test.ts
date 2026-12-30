@@ -3,7 +3,6 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { PineStrategyLoader } from '../PineStrategyLoader';
-import { supportsTimeframe } from '../supports-timeframe';
 
 const STRATEGIES_DIR = join(__dirname, '../../../../strategies/builtin');
 
@@ -204,11 +203,11 @@ plot(0, 'signal')
       expect(breakout.metadata.parameters['emaTrendPeriod']!.default).toBe(50);
     });
 
-    it('restricts every builtin strategy to the daily timeframe', async () => {
+    it('says every builtin strategy was tested on the daily timeframe', async () => {
       const loader = new PineStrategyLoader([STRATEGIES_DIR]);
       const strategies = await loader.loadAll();
 
-      for (const strategy of strategies) expect(strategy.metadata.timeframes, strategy.metadata.id).toEqual(['1d']);
+      for (const strategy of strategies) expect(strategy.metadata.testedTimeframes, strategy.metadata.id).toEqual(['1d']);
     });
   });
 
@@ -216,24 +215,19 @@ plot(0, 'signal')
     const loadWithHeader = (header: string) =>
       new PineStrategyLoader([]).loadFromString(`// @id restricted\n${header}\n//@version=5\nindicator('Test')\nplot(close, 'p')\n`);
 
-    it('leaves a strategy without the header unrestricted', () => {
+    it('is empty for a strategy without the header', () => {
       const strategy = loadWithHeader('// @name Any timeframe');
 
-      expect(strategy.metadata.timeframes).toEqual([]);
-      expect(supportsTimeframe(strategy, '15m')).toBe(true);
-      expect(supportsTimeframe(strategy, '1d')).toBe(true);
+      expect(strategy.metadata.testedTimeframes).toEqual([]);
     });
 
-    it('supports only the timeframes in the header', () => {
+    it('reads the timeframes in the header', () => {
       const strategy = loadWithHeader('// @timeframes 4h, 1d');
 
-      expect(strategy.metadata.timeframes).toEqual(['4h', '1d']);
-      expect(supportsTimeframe(strategy, '4h')).toBe(true);
-      expect(supportsTimeframe(strategy, '1d')).toBe(true);
-      expect(supportsTimeframe(strategy, '1h')).toBe(false);
+      expect(strategy.metadata.testedTimeframes).toEqual(['4h', '1d']);
     });
 
-    it('keeps the restriction apart from the higher timeframes the strategy reads', () => {
+    it('keeps the tested timeframe apart from the higher timeframes the strategy reads', () => {
       const strategy = loadWithHeader('// @timeframes 1d');
 
       expect(strategy.metadata.requiresTimeframes).toEqual([]);

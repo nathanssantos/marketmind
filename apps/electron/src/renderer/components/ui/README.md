@@ -86,6 +86,7 @@ See `docs/UI_STYLE_GUIDE.md` for the full import rules and style hierarchy.
 | `ConfirmationDialog` | Confirm/cancel dialog. `ignoreHeldEnter` stops a held Enter key from confirming twice (default: off) |
 | `Popover` | Popover overlay |
 | `TooltipWrapper` | Tooltip on hover |
+| `PointTooltip` | Tooltip for something drawn on a canvas, anchored to a rectangle on the screen |
 
 ### Layout
 

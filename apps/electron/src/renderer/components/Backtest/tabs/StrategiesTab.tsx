@@ -4,6 +4,7 @@ import { DEFAULT_ENABLED_SETUP_IDS, type SimpleBacktestInput } from '@marketmind
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { trpc } from '../../../utils/trpc';
+import { TestedTimeframesBadge } from '../../Trading/TestedTimeframesBadge';
 import type { SetField } from '../BacktestForm';
 
 interface StrategiesTabProps {
@@ -142,6 +143,7 @@ export const StrategiesTab = ({ state, setField }: StrategiesTabProps) => {
                   <HStack justify="space-between">
                     <HStack gap={2} flex={1} minW={0}>
                       <Text fontSize="sm" fontWeight="medium">{s.name}</Text>
+                      <TestedTimeframesBadge timeframes={s.testedTimeframes} />
                       {s.requiresTimeframes && s.requiresTimeframes.length > 0 && (
                         <Badge colorPalette="purple" size="xs" data-testid={`htf-badge-${s.id}`}>
                           {t('backtest.strategies.htfBadge', { tfs: s.requiresTimeframes.join(', ') })}

@@ -1,16 +1,16 @@
 import type { SignalCandle } from '@marketmind/trading-core';
-import { INTERVAL_MS, type Kline, type MarketType } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, INTERVAL_MS, type Kline, type MarketType, type TimeInterval } from '@marketmind/types';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI } from '../binance-historical';
 import { prefetchKlines } from '../kline-prefetch';
-import { historyCandlesOf, type SignalInterval } from './constants';
+import { historyCandlesOf } from './constants';
 
 export interface CandleSeries {
   symbol: string;
-  interval: SignalInterval;
+  interval: TimeInterval;
   marketType: MarketType;
 }
 
@@ -36,9 +36,6 @@ export const toSignalCandle = ({ openTime, open, high, low, close }: Kline): Sig
 
 export const seriesKeyOf = ({ symbol, interval, marketType }: CandleSeries): string =>
   `${marketType}:${symbol}:${interval}`;
-
-export const formingOpenTimeAt = (interval: SignalInterval, now: number): number =>
-  Math.floor(now / INTERVAL_MS[interval]) * INTERVAL_MS[interval];
 
 const readStoredCandles = async ({ symbol, interval, marketType }: CandleSeries): Promise<Kline[]> =>
   mapDbKlinesReversed(
@@ -71,33 +68,33 @@ const readHistory = async ({ symbol, interval, marketType }: CandleSeries): Prom
   return readStoredCandles(series);
 };
 
-const lastUnbrokenRun = (candles: Kline[], candleMs: number): Kline[] => {
+const lastUnbrokenRun = (candles: Kline[], interval: TimeInterval): Kline[] => {
   let start = 0;
   candles.forEach((candle, index) => {
     const previous = candles[index - 1];
-    if (previous && candle.openTime - previous.openTime !== candleMs) start = index;
+    if (previous && candle.openTime !== getNextOpenTime(previous.openTime, interval)) start = index;
   });
   return candles.slice(start);
 };
 
 export const loadSignalCandles = async (series: CandleSeries, now: number): Promise<LoadedCandles> => {
   const { symbol, interval, marketType } = series;
-  const candleMs = INTERVAL_MS[interval];
-  const formingOpenTime = formingOpenTimeAt(interval, now);
+  const formingOpenTime = alignToIntervalStart(now, interval);
   const history = (await readHistory(series)).filter(({ openTime }) => openTime < formingOpenTime);
   const lastStored = history.at(-1);
   if (!lastStored) return { closed: [], forming: undefined };
 
+  const oldestUsefulOpenTime = formingOpenTime - historyCandlesOf(interval) * INTERVAL_MS[interval];
   const recent = await fetchKlinesOf[marketType](
     symbol,
     interval,
-    new Date(lastStored.openTime + candleMs),
+    new Date(Math.max(getNextOpenTime(lastStored.openTime, interval), oldestUsefulOpenTime)),
     new Date(now),
   );
   const recentlyClosed = recent.filter(({ openTime }) => openTime < formingOpenTime);
 
   return {
-    closed: lastUnbrokenRun([...history, ...recentlyClosed], candleMs),
+    closed: lastUnbrokenRun([...history, ...recentlyClosed], interval),
     forming: recent.find(({ openTime }) => openTime === formingOpenTime),
   };
 };

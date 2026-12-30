@@ -682,8 +682,8 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   { path: 'futuresTrading.getOpenAlgoOrders', value: [] },
   { path: 'futuresTrading.getOpenDbOrderIds', value: [] },
   { path: 'strategySignals.catalog', value: [
-      { id: 'strong-candle-breakout', name: null, timeframes: ['4h'], hasArmingPrice: true },
-      { id: 'hull-ma-trend', name: 'Hull MA Trend', timeframes: ['1d'], hasArmingPrice: false },
+      { id: 'strong-candle-breakout', name: null, testedTimeframes: ['4h'], hasArmingPrice: true },
+      { id: 'hull-ma-trend', name: 'Hull MA Trend', testedTimeframes: ['1d'], hasArmingPrice: false },
     ],
   },
   { path: 'strategySignals.list', value: { signals: [], arming: [], formingOpenTime: null } },

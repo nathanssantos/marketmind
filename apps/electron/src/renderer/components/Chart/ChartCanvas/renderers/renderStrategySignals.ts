@@ -3,20 +3,29 @@ import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { formatChartPrice } from '@renderer/utils/formatters';
 
-const ARROW = { HEAD_WIDTH: 10, HEAD_HEIGHT: 7, STEM_WIDTH: 3, STEM_HEIGHT: 6, CANDLE_GAP: 6, STACK_GAP: 3 };
+const ARROW = { HEAD_WIDTH: 14, HEAD_HEIGHT: 9, STEM_WIDTH: 5, STEM_HEIGHT: 7, CANDLE_GAP: 5, STACK_GAP: 3 };
 const ARROW_HEIGHT = ARROW.HEAD_HEIGHT + ARROW.STEM_HEIGHT;
-const TRADE_LINE_WIDTH = 1.5;
+const HIGHLIGHT = { PADDING: 4, RADIUS: 3, LINE_WIDTH: 2, FILL_ALPHA: 0.22, BAND_ALPHA: 0.12 };
+const ENTRY_LINE_WIDTH = 1.5;
 const LEVEL_LINE_WIDTH = 1;
-const LEVEL_ALPHA = 0.55;
+const ARMING_LINE_WIDTH = 2;
 const EXIT_DOT_RADIUS = 3;
 const LEVEL_DASH = [3, 3];
-const ARMING_DASH = [8, 4];
-const LABEL = { FONT: '10px Inter, sans-serif', HEIGHT: 14, LEFT: 8, PADDING: 4, LINE_GAP: 2 };
+const ARMING = { GAP: 6, LENGTH: 28 };
+const LABEL = { FONT: '10px Inter, sans-serif', HEIGHT: 14, PADDING: 4 };
 
 export interface StrategySignalDraw {
   signal: StrategySignal;
   x: number;
   y: number;
+}
+
+export interface StrategyMark {
+  strategyIds: string[];
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
 }
 
 interface RenderContext {
@@ -29,11 +38,21 @@ interface SignalsToRender {
   signals: readonly StrategySignal[];
   indexByOpenTime: ReadonlyMap<number, number>;
   draws: StrategySignalDraw[];
+  marks: StrategyMark[];
+  selectedId: string | null;
 }
 
 interface ArmingToRender {
   arming: readonly ArmingLevel[];
+  marks: StrategyMark[];
   labelOf: (level: ArmingLevel, price: string) => string;
+}
+
+interface Label {
+  text: string;
+  x: number;
+  centerY: number;
+  color: string;
 }
 
 interface Segment {
@@ -65,40 +84,73 @@ const drawArrow = (ctx: CanvasRenderingContext2D, x: number, tipY: number, towar
   ctx.fill();
 };
 
+const labelWidth = (ctx: CanvasRenderingContext2D, text: string): number => ctx.measureText(text).width + LABEL.PADDING * 2;
+
+const drawLabel = ({ ctx, colors }: RenderContext, { text, x, centerY, color }: Label): void => {
+  ctx.fillStyle = colors.background;
+  ctx.fillRect(x, centerY - LABEL.HEIGHT / 2, labelWidth(ctx, text), LABEL.HEIGHT);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x + LABEL.PADDING, centerY);
+};
+
+const highlightCandle = (
+  { ctx, manager }: RenderContext,
+  { index, high, low, color, chartHeight }: { index: number; high: number; low: number; color: string; chartHeight: number },
+): Omit<StrategyMark, 'strategyIds'> => {
+  const width = manager.getViewport().klineWidth + HIGHLIGHT.PADDING;
+  const left = manager.indexToCenterX(index) - width / 2;
+  const top = Math.min(manager.priceToY(high), manager.priceToY(low)) - HIGHLIGHT.PADDING;
+  const bottom = Math.max(manager.priceToY(high), manager.priceToY(low)) + HIGHLIGHT.PADDING;
+  ctx.fillStyle = color;
+  ctx.globalAlpha = HIGHLIGHT.BAND_ALPHA;
+  ctx.fillRect(left, 0, width, chartHeight);
+  ctx.beginPath();
+  ctx.roundRect(left, top, width, bottom - top, HIGHLIGHT.RADIUS);
+  ctx.globalAlpha = HIGHLIGHT.FILL_ALPHA;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = HIGHLIGHT.LINE_WIDTH;
+  ctx.stroke();
+  return { left, right: left + width, top, bottom };
+};
+
 const drawTrade = ({ ctx, manager, colors }: RenderContext, signal: StrategySignal, fromX: number, toX: number): void => {
   const levels = [
-    { price: signal.stopLoss, color: colors.bearish },
-    ...(signal.takeProfit === null ? [] : [{ price: signal.takeProfit, color: colors.bullish }]),
+    { price: signal.entryPrice, color: colors.axisLabel, dash: [], width: ENTRY_LINE_WIDTH },
+    { price: signal.stopLoss, color: colors.bearish, dash: LEVEL_DASH, width: LEVEL_LINE_WIDTH },
+    ...(signal.takeProfit === null
+      ? []
+      : [{ price: signal.takeProfit, color: colors.bullish, dash: LEVEL_DASH, width: LEVEL_LINE_WIDTH }]),
   ];
-  ctx.lineWidth = LEVEL_LINE_WIDTH;
-  ctx.globalAlpha = LEVEL_ALPHA;
-  ctx.setLineDash(LEVEL_DASH);
-  for (const { price, color } of levels) {
+  for (const { price, color, dash, width } of levels) {
     const y = manager.priceToY(price);
+    ctx.setLineDash(dash);
+    ctx.lineWidth = width;
     ctx.strokeStyle = color;
     strokeSegment(ctx, { fromX, fromY: y, toX, toY: y });
   }
-  ctx.globalAlpha = 1;
-
-  const entryY = manager.priceToY(signal.entryPrice);
-  const exitY = signal.exitPrice === null ? entryY : manager.priceToY(signal.exitPrice);
-  const resultColor = (signal.resultR ?? 0) >= 0 ? colors.bullish : colors.bearish;
-  const color = signal.resultR === null ? colors.axisLabel : resultColor;
   ctx.setLineDash([]);
-  ctx.lineWidth = TRADE_LINE_WIDTH;
-  ctx.strokeStyle = color;
-  strokeSegment(ctx, { fromX, fromY: entryY, toX, toY: exitY });
   if (signal.exitPrice === null) return;
 
-  ctx.fillStyle = color;
+  ctx.fillStyle = (signal.resultR ?? 0) >= 0 ? colors.bullish : colors.bearish;
   ctx.beginPath();
-  ctx.arc(toX, exitY, EXIT_DOT_RADIUS, 0, Math.PI * 2);
+  ctx.arc(toX, manager.priceToY(signal.exitPrice), EXIT_DOT_RADIUS, 0, Math.PI * 2);
   ctx.fill();
 };
 
+const prepareText = (ctx: CanvasRenderingContext2D): void => {
+  ctx.font = LABEL.FONT;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+};
+
+const arrowOffset = (position: number): number =>
+  HIGHLIGHT.PADDING + ARROW.CANDLE_GAP + position * (ARROW_HEIGHT + ARROW.STACK_GAP);
+
 export const renderStrategySignals = (
   context: RenderContext,
-  { signals, indexByOpenTime, draws }: SignalsToRender,
+  { signals, indexByOpenTime, draws, marks, selectedId }: SignalsToRender,
 ): void => {
   draws.length = 0;
   const { ctx, manager, colors } = context;
@@ -106,65 +158,94 @@ export const renderStrategySignals = (
   if (!dimensions) return;
 
   const klines = manager.getKlines();
-  const arrowsByCandle = new Map<string, number>();
+  const halfCandle = manager.getViewport().klineWidth / 2;
+  const markByCandle = new Map<string, StrategyMark>();
 
   for (const signal of signals) {
     const signalIndex = indexByOpenTime.get(signal.signalTime);
     const kline = signalIndex === undefined ? undefined : klines[signalIndex];
     if (signalIndex === undefined || !kline) continue;
 
-    const signalX = manager.indexToCenterX(signalIndex);
-    const entryX = manager.indexToCenterX(signalIndex + 1);
-    const exitIndex = signal.exitTime === null ? klines.length - 1 : indexByOpenTime.get(signal.exitTime);
-    const exitX = manager.indexToCenterX(exitIndex ?? klines.length - 1);
-    if (Math.max(exitX, entryX) < 0 || signalX > dimensions.chartWidth) continue;
+    if (signal.id === selectedId) {
+      const exitIndex = signal.exitTime === null ? undefined : indexByOpenTime.get(signal.exitTime);
+      const lastX = manager.indexToCenterX(exitIndex ?? klines.length - 1);
+      drawTrade(context, signal, manager.indexToCenterX(signalIndex + 1) - halfCandle, lastX + halfCandle);
+    }
 
-    drawTrade(context, signal, entryX, exitX);
+    const signalX = manager.indexToCenterX(signalIndex);
+    if (signalX < 0 || signalX > dimensions.chartWidth) continue;
 
     const isLong = signal.direction === 'LONG';
-    const candleKey = `${signalIndex}:${signal.direction}`;
-    const stacked = arrowsByCandle.get(candleKey) ?? 0;
-    arrowsByCandle.set(candleKey, stacked + 1);
+    const color = isLong ? colors.bullish : colors.bearish;
     const towards = isLong === manager.isFlipped() ? -1 : 1;
+    const candleKey = `${signalIndex}:${signal.direction}`;
+    let mark = markByCandle.get(candleKey);
+    if (!mark) {
+      const bounds = highlightCandle(context, {
+        index: signalIndex,
+        high: Number(kline.high),
+        low: Number(kline.low),
+        color,
+        chartHeight: dimensions.chartHeight,
+      });
+      mark = { ...bounds, strategyIds: [] };
+      markByCandle.set(candleKey, mark);
+      marks.push(mark);
+    }
+
     const candleY = manager.priceToY(Number(isLong ? kline.low : kline.high));
-    const tipY = candleY + towards * (ARROW.CANDLE_GAP + stacked * (ARROW_HEIGHT + ARROW.STACK_GAP));
-    ctx.fillStyle = isLong ? colors.bullish : colors.bearish;
+    const tipY = candleY + towards * arrowOffset(mark.strategyIds.length);
+    const tailY = tipY + towards * ARROW_HEIGHT;
+    ctx.fillStyle = color;
     drawArrow(ctx, signalX, tipY, towards);
-    draws.push({ signal, x: signalX, y: tipY + (towards * ARROW_HEIGHT) / 2 });
+    draws.push({ signal, x: signalX, y: (tipY + tailY) / 2 });
+    mark.strategyIds.push(signal.strategyId);
+    mark.top = Math.min(mark.top, tailY);
+    mark.bottom = Math.max(mark.bottom, tailY);
   }
 };
 
 export const renderArmingLevels = (
-  { ctx, manager, colors }: RenderContext,
-  { arming, labelOf }: ArmingToRender,
+  context: RenderContext,
+  { arming, marks, labelOf }: ArmingToRender,
 ): void => {
+  const { ctx, manager, colors } = context;
   const dimensions = manager.getDimensions();
   if (!dimensions) return;
+
+  const afterLastCandle =
+    manager.indexToCenterX(manager.getKlines().length - 1) + manager.getViewport().klineWidth / 2 + ARMING.GAP;
+  if (afterLastCandle > dimensions.chartWidth + manager.getViewport().klineWidth + ARMING.GAP) return;
 
   const visible = arming
     .map((level) => ({ level, y: manager.priceToY(level.closePrice) }))
     .filter(({ y }) => y >= 0 && y <= dimensions.chartHeight)
     .sort((a, b) => b.y - a.y);
 
-  ctx.font = LABEL.FONT;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = LEVEL_LINE_WIDTH;
+  prepareText(ctx);
+  ctx.setLineDash([]);
+  ctx.lineWidth = ARMING_LINE_WIDTH;
   let previousLabelY = Number.POSITIVE_INFINITY;
 
   for (const { level, y } of visible) {
     const color = level.direction === 'LONG' ? colors.bullish : colors.bearish;
-    ctx.strokeStyle = color;
-    ctx.setLineDash(ARMING_DASH);
-    strokeSegment(ctx, { fromX: 0, fromY: y, toX: dimensions.chartWidth, toY: y });
-
     const text = labelOf(level, formatChartPrice(level.closePrice));
-    const labelY = Math.min(y - LABEL.LINE_GAP, previousLabelY) - LABEL.HEIGHT;
-    previousLabelY = labelY;
-    ctx.fillStyle = colors.background;
-    ctx.fillRect(LABEL.LEFT, labelY, ctx.measureText(text).width + LABEL.PADDING * 2, LABEL.HEIGHT);
-    ctx.fillStyle = color;
-    ctx.fillText(text, LABEL.LEFT + LABEL.PADDING, labelY + LABEL.HEIGHT / 2);
+    const strokeX = Math.min(afterLastCandle, dimensions.chartWidth - ARMING.LENGTH - labelWidth(ctx, text));
+    ctx.strokeStyle = color;
+    strokeSegment(ctx, { fromX: strokeX, fromY: y, toX: strokeX + ARMING.LENGTH, toY: y });
+
+    const centerY = Math.min(y, previousLabelY - LABEL.HEIGHT);
+    previousLabelY = centerY;
+    drawLabel(context, { text, x: strokeX + ARMING.LENGTH, centerY, color });
+    marks.push({
+      strategyIds: [level.strategyId],
+      left: strokeX,
+      right: strokeX + ARMING.LENGTH + labelWidth(ctx, text),
+      top: centerY - LABEL.HEIGHT / 2,
+      bottom: Math.max(centerY + LABEL.HEIGHT / 2, y),
+    });
   }
-  ctx.setLineDash([]);
 };
+
+export const findMarkAt = (marks: readonly StrategyMark[], x: number, y: number): StrategyMark | null =>
+  marks.find(({ left, right, top, bottom }) => x >= left && x <= right && y >= top && y <= bottom) ?? null;

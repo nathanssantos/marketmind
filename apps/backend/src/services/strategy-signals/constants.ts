@@ -1,14 +1,15 @@
 import { STRATEGY_SIGNAL_RULES } from '@marketmind/trading-core';
-import { TIME_MS } from '@marketmind/types';
+import { TIME_MS, type TimeInterval } from '@marketmind/types';
 
-export const SIGNAL_INTERVALS = ['4h', '1d'] as const;
-export type SignalInterval = (typeof SIGNAL_INTERVALS)[number];
+const CANDLES_PER_YEAR = { '4h': 2_190, '1d': 365 };
+const DEFAULT_HISTORY_CANDLES = 2_000;
+const HISTORY_CANDLES: Partial<Record<TimeInterval, number>> = {
+  '4h': 2 * CANDLES_PER_YEAR['4h'],
+  '1d': 5 * CANDLES_PER_YEAR['1d'],
+};
 
-const CANDLES_PER_YEAR: Record<SignalInterval, number> = { '4h': 2_190, '1d': 365 };
-const HISTORY_YEARS: Record<SignalInterval, number> = { '4h': 2, '1d': 5 };
-
-export const historyCandlesOf = (interval: SignalInterval): number =>
-  HISTORY_YEARS[interval] * CANDLES_PER_YEAR[interval] + STRATEGY_SIGNAL_RULES.WARMUP_CANDLES;
+export const historyCandlesOf = (interval: TimeInterval): number =>
+  (HISTORY_CANDLES[interval] ?? DEFAULT_HISTORY_CANDLES) + STRATEGY_SIGNAL_RULES.WARMUP_CANDLES;
 
 export const STRATEGY_SIGNALS_CONFIG = {
   CACHE_MS: 30 * TIME_MS.SECOND,
