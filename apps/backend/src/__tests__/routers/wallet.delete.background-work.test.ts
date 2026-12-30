@@ -1,6 +1,5 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TIME_MS } from '../../constants';
 import { activeWatchers, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
@@ -28,7 +27,6 @@ vi.mock('../../services/exchange-stream-factory', () => ({
 
 const WATCHED_SYMBOL = 'BTCUSDT';
 const WATCHED_INTERVAL = '1h';
-const LISTEN_KEY_REFRESH_INTERVAL_MS = 30 * TIME_MS.MINUTE;
 const SHARED_ORDER_ID = '4071999999';
 
 const ONE_WATCHER_RUNNING = { active: true, watchers: 1 };
@@ -64,13 +62,7 @@ const startWatcher = async (wallet: Wallet): Promise<void> => {
 const storedWatchersOf = async (walletId: string) =>
   getTestDatabase().select().from(activeWatchers).where(eq(activeWatchers.walletId, walletId));
 
-const listenKeyRefreshes = (): number =>
-  fakeBinance.state.signedRequests.filter((request) => request.endsWith('/userDataStream/keepalive')).length;
 
-const letListenKeyRefreshIntervalElapse = async (): Promise<void> => {
-  await vi.advanceTimersByTimeAsync(LISTEN_KEY_REFRESH_INTERVAL_MS);
-  await new Promise((resolve) => setImmediate(resolve));
-};
 
 const makeUndeletable = async (wallet: Wallet, otherWallet: Wallet): Promise<void> => {
   await recordExitOrder({
@@ -97,7 +89,6 @@ describe('wallet.delete stops what runs in the background for the wallet', () =>
   });
 
   afterEach(async () => {
-    vi.useRealTimers();
     for (const walletId of walletsWithBackgroundWork.splice(0)) {
       binanceFuturesUserStreamService.unsubscribeWallet(walletId);
       binanceUserStreamService.unsubscribeWallet(walletId);
@@ -118,20 +109,16 @@ describe('wallet.delete stops what runs in the background for the wallet', () =>
     expect(fakeBinance.state.openUserDataStreams).toEqual([]);
   });
 
-  it('closes the user data stream of a deleted live spot wallet and stops refreshing its listen key', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  it('closes the user data stream of a deleted live spot wallet', async () => {
     const { caller } = await signedIn();
     const wallet = await createLiveWallet(caller, 'SPOT', 'key-a');
     await binanceUserStreamService.subscribeWallet(wallet);
-    expect(fakeBinance.state.openUserDataStreams).toEqual(['spot:listen-key-of-key-a']);
-    await letListenKeyRefreshIntervalElapse();
-    expect(listenKeyRefreshes()).toBe(1);
+    expect(fakeBinance.state.openUserDataStreams).toEqual(['spot-live:key-a']);
 
     await caller.wallet.delete({ id: wallet.id });
-    await letListenKeyRefreshIntervalElapse();
 
+    expect(binanceUserStreamService.isWalletSubscribed(wallet.id)).toBe(false);
     expect(fakeBinance.state.openUserDataStreams).toEqual([]);
-    expect(listenKeyRefreshes()).toBe(1);
   });
 
   it('stops the watchers of a deleted live wallet', async () => {

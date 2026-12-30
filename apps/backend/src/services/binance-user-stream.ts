@@ -1,12 +1,12 @@
 
-import { WebsocketClient } from 'binance';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { tradeExecutions, wallets, type Wallet } from '../db/schema';
-import { createBinanceClient, isPaperWallet, silentWsLogger } from './binance-client';
+import { createBinanceClient, isPaperWallet } from './binance-client';
 import { guardBinanceCall } from './binance-api-cache';
 import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from './logger';
+import { isLiveBinanceSpotWallet } from './wallet-snapshot';
 import { getWebSocketService } from './websocket';
 import { binancePriceStreamService } from './binance-price-stream';
 import { TIME_MS } from '../constants';
@@ -21,124 +21,97 @@ import {
   handleOutboundAccountPosition,
   handleSpotBalanceUpdate,
 } from './user-stream/handle-spot-balance';
+import { describeChannelRefusal, openSpotAccountChannel, type SpotAccountChannel } from './spot/spot-account-channel';
 import { openPendingSpotEntry } from './user-stream/open-spot-entry';
 
+const SUBSCRIPTION_SWEEP_MS = TIME_MS.MINUTE;
+
 export class BinanceUserStreamService {
-  private connections: Map<string, { client: WebsocketClient; listenKey: string }> = new Map();
-  private listenKeyRefreshIntervals: Map<string, ReturnType<typeof setInterval>> = new Map();
-  private readonly LISTEN_KEY_REFRESH_INTERVAL = 30 * TIME_MS.MINUTE;
+  private readonly channels = new Map<string, SpotAccountChannel>();
+  private readonly walletsBeingSubscribed = new Set<string>();
+  private sweep: ReturnType<typeof setInterval> | null = null;
 
   async start(): Promise<void> {
-    logger.trace('Starting Binance User Stream service');
-    await this.subscribeAllActiveWallets();
-
-    setInterval(() => {
-      void this.subscribeAllActiveWallets();
-    }, 60000);
+    if (this.sweep) return;
+    this.sweep = setInterval(() => {
+      void this.subscribeAllWallets();
+    }, SUBSCRIPTION_SWEEP_MS);
+    await this.subscribeAllWallets();
   }
 
   stop(): void {
-    for (const [walletId, connection] of this.connections) {
-      connection.client.closeAll(true);
-      this.connections.delete(walletId);
-
-      const interval = this.listenKeyRefreshIntervals.get(walletId);
-      if (interval) {
-        clearInterval(interval);
-        this.listenKeyRefreshIntervals.delete(walletId);
-      }
-    }
-    logger.info('Binance User Stream service stopped');
+    if (this.sweep) clearInterval(this.sweep);
+    this.sweep = null;
+    for (const channel of this.channels.values()) channel.close();
+    this.channels.clear();
+    logger.info('[SpotUserStream] Service stopped');
   }
 
-  private async subscribeAllActiveWallets(): Promise<void> {
+  isWalletSubscribed(walletId: string): boolean {
+    return this.channels.has(walletId);
+  }
+
+  private async subscribeAllWallets(): Promise<void> {
     try {
-      const allWallets = await db.select().from(wallets);
-
-      const spotWallets = allWallets.filter(
-        (w) =>
-          !isPaperWallet(w) &&
-          w.apiKeyEncrypted &&
-          w.apiSecretEncrypted &&
-          w.marketType === 'SPOT'
-      );
-
-      for (const wallet of spotWallets) {
-        if (!this.connections.has(wallet.id)) {
-          await this.subscribeWallet(wallet);
-        }
-      }
+      const spotWallets = await db.select().from(wallets).where(eq(wallets.marketType, 'SPOT'));
+      await Promise.all(spotWallets.filter(isLiveBinanceSpotWallet).map((wallet) => this.subscribeWallet(wallet)));
     } catch (error) {
-      logger.error({
-        error: serializeError(error),
-      }, 'Error subscribing active wallets');
+      logger.error({ error: serializeError(error) }, '[SpotUserStream] Could not read the wallets to subscribe');
     }
   }
 
   async subscribeWallet(wallet: Wallet): Promise<void> {
-    if (isPaperWallet(wallet)) {
-      return;
-    }
+    const { id: walletId } = wallet;
+    if (isPaperWallet(wallet) || this.channels.has(walletId) || this.walletsBeingSubscribed.has(walletId)) return;
 
-    if (this.connections.has(wallet.id)) {
-      return;
-    }
-
+    this.walletsBeingSubscribed.add(walletId);
+    let channel: SpotAccountChannel | undefined;
     try {
-      const client = createBinanceClient(wallet);
-      const response = await guardBinanceCall(() => client.getSpotUserDataListenKey());
-      const listenKey = response.listenKey;
-
-      const wsClient = new WebsocketClient(
-        { beautify: true, reconnectTimeout: 5000 },
-        silentWsLogger
-      );
-
-      wsClient.on('message', (data) => {
-        this.handleUserDataMessage(wallet.id, data);
+      channel = openSpotAccountChannel(wallet, {
+        onEvent: (event) => this.handleUserDataMessage(walletId, event),
+        onReconnected: () => void this.subscribeAgain(walletId),
+        onRefused: (refusal) => logger.warn({ walletId, ...refusal }, '[SpotUserStream] The exchange refused a request of the account channel'),
       });
-
-      wsClient.on('exception', (error) => {
-        logger.error({
-          walletId: wallet.id,
-          error: serializeError(error),
-        }, 'Binance User Stream exception');
-      });
-
-      wsClient.on('reconnected', () => {
-        logger.info({ walletId: wallet.id }, 'Binance User Stream reconnected');
-      });
-
-      const wsKey = wallet.walletType === 'testnet' ? 'mainTestnetUserData' : 'main';
-      void wsClient.subscribeSpotUserDataStreamWithListenKey(wsKey, listenKey);
-
-      this.connections.set(wallet.id, { client: wsClient, listenKey });
-
-      const refreshInterval = setInterval(() => {
-        void this.refreshListenKey(wallet, listenKey);
-      }, this.LISTEN_KEY_REFRESH_INTERVAL);
-
-      this.listenKeyRefreshIntervals.set(wallet.id, refreshInterval);
-
-      logger.info({ walletId: wallet.id }, 'Subscribed to Binance User Stream');
+      await channel.subscribe();
+      if (!(await this.isWalletStored(walletId))) {
+        channel.close();
+        logger.warn({ walletId }, '[SpotUserStream] Wallet deleted while its channel was being subscribed');
+        return;
+      }
+      this.channels.set(walletId, channel);
+      logger.info({ walletId }, '[SpotUserStream] Subscribed');
     } catch (error) {
-      logger.error({
-        walletId: wallet.id,
-        error: serializeError(error),
-      }, 'Failed to subscribe to Binance User Stream');
+      channel?.close();
+      logger.error({ walletId, ...describeChannelRefusal(error) }, '[SpotUserStream] Not subscribed, the next sweep tries again');
+    } finally {
+      this.walletsBeingSubscribed.delete(walletId);
     }
   }
 
-  private async refreshListenKey(wallet: Wallet, listenKey: string): Promise<void> {
+  unsubscribeWallet(walletId: string): void {
+    const channel = this.channels.get(walletId);
+    if (!channel) return;
+    channel.close();
+    this.channels.delete(walletId);
+    logger.info({ walletId }, '[SpotUserStream] Unsubscribed');
+  }
+
+  private async isWalletStored(walletId: string): Promise<boolean> {
+    const [stored] = await db.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, walletId)).limit(1);
+    return stored !== undefined;
+  }
+
+  private async subscribeAgain(walletId: string): Promise<void> {
+    const channel = this.channels.get(walletId);
+    if (!channel) return;
     try {
-      const client = createBinanceClient(wallet);
-      await guardBinanceCall(() => client.keepAliveSpotUserDataListenKey(listenKey));
-      logger.trace({ walletId: wallet.id }, 'Listen key refreshed');
+      await channel.subscribe();
+      logger.info({ walletId }, '[SpotUserStream] Subscribed again');
+      getWebSocketService()?.emitStreamReconnected(walletId, { source: 'user', reason: 'reconnected' });
     } catch (error) {
-      logger.error({
-        walletId: wallet.id,
-        error: serializeError(error),
-      }, 'Failed to refresh listen key');
+      channel.close();
+      if (this.channels.get(walletId) === channel) this.channels.delete(walletId);
+      logger.error({ walletId, ...describeChannelRefusal(error) }, '[SpotUserStream] Not subscribed after a reconnection, the next sweep opens a new channel');
     }
   }
 
@@ -149,13 +122,9 @@ export class BinanceUserStreamService {
       handleOutboundAccountPosition(walletId, event as SpotOutboundAccountPosition),
     balanceUpdate: (walletId, event) =>
       handleSpotBalanceUpdate(walletId, event as SpotBalanceUpdate),
-    listenKeyExpired: (walletId) => {
-      logger.warn({ walletId }, '[SpotUserStream] Listen key expired - will reconnect');
-      return this.resubscribeWallet(walletId);
-    },
     eventStreamTerminated: (walletId) => {
-      logger.warn({ walletId }, '[SpotUserStream] Event stream terminated - will reconnect');
-      return this.resubscribeWallet(walletId);
+      logger.warn({ walletId }, '[SpotUserStream] The exchange ended the account events, subscribing again');
+      return this.subscribeAgain(walletId);
     },
   };
 
@@ -174,24 +143,6 @@ export class BinanceUserStreamService {
         walletId,
         error: serializeError(error),
       }, 'Error handling user data message');
-    }
-  }
-
-  private async resubscribeWallet(walletId: string): Promise<void> {
-    try {
-      this.unsubscribeWallet(walletId);
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
-      if (wallet && !isPaperWallet(wallet) && wallet.marketType === 'SPOT') {
-        await this.subscribeWallet(wallet);
-        logger.info({ walletId }, '[SpotUserStream] Successfully resubscribed');
-      }
-    } catch (error) {
-      logger.error(
-        { walletId, error: serializeError(error) },
-        '[SpotUserStream] Failed to resubscribe wallet',
-      );
     }
   }
 
@@ -381,22 +332,6 @@ export class BinanceUserStreamService {
         walletId,
         error: serializeError(error),
       }, 'Error handling order update');
-    }
-  }
-
-  unsubscribeWallet(walletId: string): void {
-    const connection = this.connections.get(walletId);
-    if (connection) {
-      connection.client.closeAll(true);
-      this.connections.delete(walletId);
-
-      const interval = this.listenKeyRefreshIntervals.get(walletId);
-      if (interval) {
-        clearInterval(interval);
-        this.listenKeyRefreshIntervals.delete(walletId);
-      }
-
-      logger.info({ walletId }, 'Unsubscribed from Binance User Stream');
     }
   }
 }

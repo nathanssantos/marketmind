@@ -240,11 +240,6 @@ export interface SpotListStatus {
   O: Array<{ s: string; i: number; c: string }>;
 }
 
-export interface SpotListenKeyExpired {
-  e: 'listenKeyExpired';
-  E: number;
-}
-
 export interface SpotEventStreamTerminated {
   e: 'eventStreamTerminated';
   E: number;
@@ -255,7 +250,6 @@ export type SpotUserDataEvent =
   | SpotOutboundAccountPosition
   | SpotBalanceUpdate
   | SpotListStatus
-  | SpotListenKeyExpired
   | SpotEventStreamTerminated;
 
 export type ProtectionResize = 'ON_ANY_CHANGE' | 'ON_QUANTITY_CHANGE' | 'NEVER';
