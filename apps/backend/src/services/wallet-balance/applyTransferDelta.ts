@@ -13,6 +13,7 @@ export interface TransferDeltaInput {
   eventTime: number;
   reason: string;
   newBalance?: number;
+  isBalanceReportedApart?: boolean;
 }
 
 export interface TransferDeltaResult {
@@ -23,7 +24,7 @@ export interface TransferDeltaResult {
 }
 
 export const applyTransferDelta = async (input: TransferDeltaInput): Promise<TransferDeltaResult | null> => {
-  const { walletId, userId, asset, deltaAmount, eventTime, reason, newBalance } = input;
+  const { walletId, userId, asset, deltaAmount, eventTime, reason, newBalance, isBalanceReportedApart = false } = input;
 
   if (deltaAmount === 0) {
     logger.trace({ walletId, reason }, '[applyTransferDelta] Zero delta — no-op');
@@ -53,8 +54,7 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
       const [updated] = await tx
         .update(wallets)
         .set({
-          currentBalance: balanceExpr,
-          totalWalletBalance: totalBalanceExpr,
+          ...(isBalanceReportedApart ? {} : { currentBalance: balanceExpr, totalWalletBalance: totalBalanceExpr }),
           totalDeposits: depositsExpr,
           totalWithdrawals: withdrawalsExpr,
           lastTransferSyncAt: eventDate,

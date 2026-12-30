@@ -1281,6 +1281,7 @@
       "initialBalance": "Saldo Inicial",
       "currency": "Moeda",
       "balance": "Saldo",
+      "freeBalance": "{{currency}} livre",
       "netDeposits": "Depósitos Líquidos",
       "totalPnL": "L&P Total",
       "viewPerformance": "Ver Desempenho",
@@ -1692,7 +1693,7 @@
     "spot": {
       "shortNotAllowed": "Carteiras spot não podem abrir posições vendidas.",
       "nothingToSell": "Nada para vender: esta carteira não tem este ativo.",
-      "liveOrdersOff": "Ordens em carteiras spot reais estão desligadas nesta versão. Use a corretora para comprar ou vender."
+      "liveOrdersOff": "Ordens spot reais precisam de uma carteira spot da Binance. Nas outras carteiras, use a corretora."
     }
   },
   "about": {
@@ -3092,6 +3093,10 @@
       "title": "Stop Loss não movido",
       "message": "{{symbol}}: o Stop Loss não foi movido para {{to}} e continua em {{from}}. Motivo: {{reason}}"
     },
+    "targetNotMoved": {
+      "title": "Take Profit não movido",
+      "message": "{{symbol}}: o Take Profit não foi movido para {{to}} e continua em {{from}}. Motivo: {{reason}}"
+    },
     "stopNotResized": {
       "title": "Stop Loss não ajustado",
       "message": "{{symbol}}: o Stop Loss ainda cobre {{covered}} da posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
@@ -3099,6 +3104,14 @@
     "targetNotResized": {
       "title": "Take Profit não ajustado",
       "message": "{{symbol}}: o Take Profit ainda cobre {{covered}} da posição de {{quantity}}. O app vai tentar de novo. Motivo: {{reason}}"
+    },
+    "stopNotConfirmed": {
+      "title": "Stop Loss não confirmado",
+      "message": "{{symbol}}: a Binance ainda não confirmou o Stop Loss. A posição pode estar sem ele. O app confere de novo em alguns segundos."
+    },
+    "targetNotConfirmed": {
+      "title": "Take Profit não confirmado",
+      "message": "{{symbol}}: a Binance ainda não confirmou o Take Profit. A posição pode estar sem ele. O app confere de novo em alguns segundos."
     },
     "stopResizeFailed": {
       "title": "Stop Loss não ajustado",

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { wallets } from '../../db/schema';
 import { logger, serializeError } from '../logger';
-import { getWebSocketService } from '../websocket';
+import { spotWalletBalanceOf, storeSpotWalletBalance } from '../spot/spot-wallet-balance';
 import { applyTransferDelta } from '../wallet-balance';
 import type { SpotBalanceUpdate, SpotOutboundAccountPosition } from './types';
 
@@ -19,33 +19,7 @@ export const handleOutboundAccountPosition = async (
       return;
     }
 
-    const free = parseFloat(usdt.f);
-    const locked = parseFloat(usdt.l);
-    const newBalance = free + locked;
-
-    await db
-      .update(wallets)
-      .set({
-        currentBalance: newBalance.toString(),
-        updatedAt: new Date(),
-      })
-      .where(eq(wallets.id, walletId));
-
-    const wsService = getWebSocketService();
-    if (wsService) {
-      wsService.emitWalletUpdate(walletId, {
-        reason: 'OUTBOUND_ACCOUNT_POSITION',
-        asset: USDT_ASSET,
-        newBalance,
-        currentBalance: newBalance.toString(),
-        eventTime: event.E,
-      });
-    }
-
-    logger.trace(
-      { walletId, newBalance, free, locked },
-      '[SpotUserStream] Wallet balance synced from outboundAccountPosition',
-    );
+    await storeSpotWalletBalance(walletId, spotWalletBalanceOf({ free: usdt.f, locked: usdt.l }));
   } catch (error) {
     logger.error(
       { walletId, error: serializeError(error) },
@@ -88,6 +62,7 @@ export const handleSpotBalanceUpdate = async (
       deltaAmount: delta,
       eventTime: event.E,
       reason: 'BALANCE_UPDATE',
+      isBalanceReportedApart: true,
     });
   } catch (error) {
     logger.error(

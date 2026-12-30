@@ -1296,6 +1296,7 @@
       "initialBalance": "Solde Initial",
       "currency": "Devise",
       "balance": "Solde",
+      "freeBalance": "{{currency}} libre",
       "netDeposits": "Dépôts Nets",
       "totalPnL": "P&L Total",
       "viewPerformance": "Voir les Performances",
@@ -1711,7 +1712,7 @@
     "spot": {
       "shortNotAllowed": "Les portefeuilles spot ne peuvent pas ouvrir de positions short.",
       "nothingToSell": "Rien à vendre : ce portefeuille ne détient pas cet actif.",
-      "liveOrdersOff": "Les ordres sur les portefeuilles spot réels sont désactivés dans cette version. Utilisez la plateforme d'échange pour acheter ou vendre."
+      "liveOrdersOff": "Les ordres spot réels nécessitent un portefeuille spot Binance. Pour les autres portefeuilles, utilisez la plateforme ou le courtier."
     }
   },
   "about": {
@@ -3111,6 +3112,10 @@
       "title": "Stop Loss non déplacé",
       "message": "{{symbol}} : le Stop Loss n'a pas été déplacé à {{to}} et reste à {{from}}. Motif : {{reason}}"
     },
+    "targetNotMoved": {
+      "title": "Take Profit non déplacé",
+      "message": "{{symbol}} : le Take Profit n'a pas été déplacé à {{to}} et reste à {{from}}. Motif : {{reason}}"
+    },
     "stopNotResized": {
       "title": "Stop Loss non ajusté",
       "message": "{{symbol}} : le Stop Loss couvre encore {{covered}} de la position de {{quantity}}. L'app va réessayer. Motif : {{reason}}"
@@ -3118,6 +3123,14 @@
     "targetNotResized": {
       "title": "Take Profit non ajusté",
       "message": "{{symbol}} : le Take Profit couvre encore {{covered}} de la position de {{quantity}}. L'app va réessayer. Motif : {{reason}}"
+    },
+    "stopNotConfirmed": {
+      "title": "Stop Loss non confirmé",
+      "message": "{{symbol}} : Binance n'a pas encore confirmé le Stop Loss. La position en est peut-être dépourvue. L'app vérifie à nouveau dans quelques secondes."
+    },
+    "targetNotConfirmed": {
+      "title": "Take Profit non confirmé",
+      "message": "{{symbol}} : Binance n'a pas encore confirmé le Take Profit. La position en est peut-être dépourvue. L'app vérifie à nouveau dans quelques secondes."
     },
     "stopResizeFailed": {
       "title": "Stop Loss non ajusté",

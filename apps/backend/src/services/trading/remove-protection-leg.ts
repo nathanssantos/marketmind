@@ -4,11 +4,13 @@ import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../..
 import { isPaperWallet } from '../binance-client';
 import { walletQueries } from '../database/walletQueries';
 import type { ProtectionOrderField } from '../execution-manager';
-import { logger } from '../logger';
+import { logger, serializeError } from '../logger';
 import { reasonProtectionOrderStays } from '../protection-orders';
 import { withProtectionTurn } from '../protection-turn';
+import { changeSpotProtection } from '../spot/spot-protection';
 import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
+import { isLiveBinanceSpotWallet } from '../wallet-snapshot';
 import { withWriteLock } from '../write-op-mutex';
 
 const MAX_TRIES = 3;
@@ -157,11 +159,23 @@ const removeFromRestingEntry = async (request: LegRemovalRequest, wallet: Wallet
   return removal;
 };
 
+const removeSpotLeg = async ({ executionId, field }: LegRemovalRequest, wallet: Wallet): Promise<LegRemoval> => {
+  try {
+    await changeSpotProtection({ wallet, executionId, levels: { [field]: null } });
+    return { removed: true, walletId: wallet.id };
+  } catch (error) {
+    const reason = serializeError(error);
+    logger.warn({ executionId, field, reason }, '[SpotProtection] Protection not removed');
+    return { removed: false, walletId: wallet.id, reason };
+  }
+};
+
 export const removeProtectionLeg = async (request: LegRemovalRequest): Promise<LegRemoval> => {
   const execution = await readExecution(request);
   if (!execution) return { removed: false, walletId: null, reason: EXECUTION_NOT_FOUND };
 
   const wallet = await walletQueries.getById(execution.walletId);
+  if (isLiveBinanceSpotWallet(wallet)) return removeSpotLeg(request, wallet);
   const placedByTheFill = execution.status === 'pending' || !hasOrder(legOf(execution, request.field));
   if (!placedByTheFill) return removeFromCurrentRow(request, wallet);
 

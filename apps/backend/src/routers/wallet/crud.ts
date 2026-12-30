@@ -13,6 +13,7 @@ import {
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { binanceUserStreamService } from '../../services/binance-user-stream';
 import { encryptApiKey } from '../../services/encryption';
+import { spotWalletBalanceIn, type SpotWalletBalance } from '../../services/spot/spot-wallet-balance';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
@@ -177,6 +178,7 @@ export const walletCrudRouter = router({
       if (input.exchange === 'INTERACTIVE_BROKERS') return createInteractiveBrokersWallet(ctx, input);
       try {
         let initialBalance = 0;
+        let storedBalance: SpotWalletBalance | undefined;
 
         const credentials = {
           apiKey: input.apiKey,
@@ -202,8 +204,9 @@ export const walletCrudRouter = router({
 
           if (!accountInfo) throw badRequest('Invalid Binance API credentials');
 
-          const usdtBalance = accountInfo.balances?.find((b) => b.asset === 'USDT');
-          initialBalance = usdtBalance?.free ? parseFloat(usdtBalance.free.toString()) : 0;
+          const spotBalance = spotWalletBalanceIn(accountInfo.balances);
+          initialBalance = parseFloat(spotBalance.totalWalletBalance);
+          storedBalance = spotBalance;
         }
 
         const apiKeyEncrypted = encryptApiKey(input.apiKey);
@@ -222,6 +225,7 @@ export const walletCrudRouter = router({
           apiSecretEncrypted,
           initialBalance: initialBalance.toString(),
           currentBalance: initialBalance.toString(),
+          ...storedBalance,
           currency: DEFAULT_CURRENCY,
           isActive: true,
         });
@@ -233,7 +237,7 @@ export const walletCrudRouter = router({
           marketType: input.marketType,
           exchange: input.exchange,
           initialBalance: initialBalance.toString(),
-          currentBalance: initialBalance.toString(),
+          currentBalance: storedBalance?.currentBalance ?? initialBalance.toString(),
           currency: DEFAULT_CURRENCY,
         };
       } catch (error) {

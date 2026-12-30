@@ -1,14 +1,12 @@
 
-import { WebsocketClient } from 'binance';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import { tradeExecutions, wallets, type Wallet } from '../db/schema';
-import { createBinanceClient, isPaperWallet, silentWsLogger } from './binance-client';
-import { guardBinanceCall } from './binance-api-cache';
+import { wallets, type Wallet } from '../db/schema';
+import { isPaperWallet } from './binance-client';
 import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from './logger';
+import { isLiveBinanceSpotWallet } from './wallet-snapshot';
 import { getWebSocketService } from './websocket';
-import { binancePriceStreamService } from './binance-price-stream';
 import { TIME_MS } from '../constants';
 import {
   dispatchUserDataEvent,
@@ -21,124 +19,119 @@ import {
   handleOutboundAccountPosition,
   handleSpotBalanceUpdate,
 } from './user-stream/handle-spot-balance';
-import { openPendingSpotEntry } from './user-stream/open-spot-entry';
+import { settleSpotOrder } from './spot/spot-order-turn';
+import { refreshSpotWalletBalance } from './spot/spot-wallet-balance';
+import { syncSpotOrders } from './spot/sync-spot-orders';
+import { describeChannelRefusal, openSpotAccountChannel, type SpotAccountChannel } from './spot/spot-account-channel';
+
+const ORDER_ACCEPTED = 'NEW';
+const SUBSCRIPTION_SWEEP_MS = TIME_MS.MINUTE;
 
 export class BinanceUserStreamService {
-  private connections: Map<string, { client: WebsocketClient; listenKey: string }> = new Map();
-  private listenKeyRefreshIntervals: Map<string, ReturnType<typeof setInterval>> = new Map();
-  private readonly LISTEN_KEY_REFRESH_INTERVAL = 30 * TIME_MS.MINUTE;
+  private readonly channels = new Map<string, SpotAccountChannel>();
+  private readonly walletsBeingSubscribed = new Set<string>();
+  private readonly walletsBeingChecked = new Set<string>();
+  private sweep: ReturnType<typeof setInterval> | null = null;
 
   async start(): Promise<void> {
-    logger.trace('Starting Binance User Stream service');
-    await this.subscribeAllActiveWallets();
-
-    setInterval(() => {
-      void this.subscribeAllActiveWallets();
-    }, 60000);
+    if (this.sweep) return;
+    this.sweep = setInterval(() => {
+      void this.subscribeAllWallets();
+    }, SUBSCRIPTION_SWEEP_MS);
+    await this.subscribeAllWallets();
   }
 
   stop(): void {
-    for (const [walletId, connection] of this.connections) {
-      connection.client.closeAll(true);
-      this.connections.delete(walletId);
-
-      const interval = this.listenKeyRefreshIntervals.get(walletId);
-      if (interval) {
-        clearInterval(interval);
-        this.listenKeyRefreshIntervals.delete(walletId);
-      }
-    }
-    logger.info('Binance User Stream service stopped');
+    if (this.sweep) clearInterval(this.sweep);
+    this.sweep = null;
+    for (const channel of this.channels.values()) channel.close();
+    this.channels.clear();
+    logger.info('[SpotUserStream] Service stopped');
   }
 
-  private async subscribeAllActiveWallets(): Promise<void> {
+  isWalletSubscribed(walletId: string): boolean {
+    return this.channels.has(walletId);
+  }
+
+  private async subscribeAllWallets(): Promise<void> {
     try {
-      const allWallets = await db.select().from(wallets);
-
-      const spotWallets = allWallets.filter(
-        (w) =>
-          !isPaperWallet(w) &&
-          w.apiKeyEncrypted &&
-          w.apiSecretEncrypted &&
-          w.marketType === 'SPOT'
-      );
-
-      for (const wallet of spotWallets) {
-        if (!this.connections.has(wallet.id)) {
-          await this.subscribeWallet(wallet);
-        }
-      }
+      const spotWallets = await db.select().from(wallets).where(eq(wallets.marketType, 'SPOT'));
+      await Promise.all(spotWallets.filter(isLiveBinanceSpotWallet).map(async (wallet) => {
+        await this.subscribeWallet(wallet);
+        await this.checkOrders(wallet);
+      }));
     } catch (error) {
-      logger.error({
-        error: serializeError(error),
-      }, 'Error subscribing active wallets');
+      logger.error({ error: serializeError(error) }, '[SpotUserStream] Could not read the wallets to subscribe');
     }
   }
 
   async subscribeWallet(wallet: Wallet): Promise<void> {
-    if (isPaperWallet(wallet)) {
-      return;
-    }
+    const { id: walletId } = wallet;
+    if (isPaperWallet(wallet) || this.channels.has(walletId) || this.walletsBeingSubscribed.has(walletId)) return;
 
-    if (this.connections.has(wallet.id)) {
-      return;
-    }
-
+    this.walletsBeingSubscribed.add(walletId);
+    let channel: SpotAccountChannel | undefined;
     try {
-      const client = createBinanceClient(wallet);
-      const response = await guardBinanceCall(() => client.getSpotUserDataListenKey());
-      const listenKey = response.listenKey;
-
-      const wsClient = new WebsocketClient(
-        { beautify: true, reconnectTimeout: 5000 },
-        silentWsLogger
-      );
-
-      wsClient.on('message', (data) => {
-        this.handleUserDataMessage(wallet.id, data);
+      channel = openSpotAccountChannel(wallet, {
+        onEvent: (event) => this.handleUserDataMessage(walletId, event),
+        onReconnected: () => void this.subscribeAgain(walletId),
+        onRefused: (refusal) => logger.warn({ walletId, ...refusal }, '[SpotUserStream] The exchange refused a request of the account channel'),
       });
-
-      wsClient.on('exception', (error) => {
-        logger.error({
-          walletId: wallet.id,
-          error: serializeError(error),
-        }, 'Binance User Stream exception');
-      });
-
-      wsClient.on('reconnected', () => {
-        logger.info({ walletId: wallet.id }, 'Binance User Stream reconnected');
-      });
-
-      const wsKey = wallet.walletType === 'testnet' ? 'mainTestnetUserData' : 'main';
-      void wsClient.subscribeSpotUserDataStreamWithListenKey(wsKey, listenKey);
-
-      this.connections.set(wallet.id, { client: wsClient, listenKey });
-
-      const refreshInterval = setInterval(() => {
-        void this.refreshListenKey(wallet, listenKey);
-      }, this.LISTEN_KEY_REFRESH_INTERVAL);
-
-      this.listenKeyRefreshIntervals.set(wallet.id, refreshInterval);
-
-      logger.info({ walletId: wallet.id }, 'Subscribed to Binance User Stream');
+      await channel.subscribe();
+      if (!(await this.readStoredWallet(walletId))) {
+        channel.close();
+        logger.warn({ walletId }, '[SpotUserStream] Wallet deleted while its channel was being subscribed');
+        return;
+      }
+      this.channels.set(walletId, channel);
+      logger.info({ walletId }, '[SpotUserStream] Subscribed');
     } catch (error) {
-      logger.error({
-        walletId: wallet.id,
-        error: serializeError(error),
-      }, 'Failed to subscribe to Binance User Stream');
+      channel?.close();
+      logger.error({ walletId, ...describeChannelRefusal(error) }, '[SpotUserStream] Not subscribed, the next sweep tries again');
+    } finally {
+      this.walletsBeingSubscribed.delete(walletId);
     }
   }
 
-  private async refreshListenKey(wallet: Wallet, listenKey: string): Promise<void> {
+  unsubscribeWallet(walletId: string): void {
+    const channel = this.channels.get(walletId);
+    if (!channel) return;
+    channel.close();
+    this.channels.delete(walletId);
+    logger.info({ walletId }, '[SpotUserStream] Unsubscribed');
+  }
+
+  private async checkOrders(wallet: Wallet): Promise<void> {
+    if (this.walletsBeingChecked.has(wallet.id)) return;
+    this.walletsBeingChecked.add(wallet.id);
     try {
-      const client = createBinanceClient(wallet);
-      await guardBinanceCall(() => client.keepAliveSpotUserDataListenKey(listenKey));
-      logger.trace({ walletId: wallet.id }, 'Listen key refreshed');
+      await syncSpotOrders(wallet);
+      await refreshSpotWalletBalance(wallet);
     } catch (error) {
-      logger.error({
-        walletId: wallet.id,
-        error: serializeError(error),
-      }, 'Failed to refresh listen key');
+      logger.error({ walletId: wallet.id, error: serializeError(error) }, '[SpotUserStream] Orders not checked, the next sweep tries again');
+    } finally {
+      this.walletsBeingChecked.delete(wallet.id);
+    }
+  }
+
+  private async readStoredWallet(walletId: string): Promise<Wallet | null> {
+    const [stored] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+    return stored ?? null;
+  }
+
+  private async subscribeAgain(walletId: string): Promise<void> {
+    const channel = this.channels.get(walletId);
+    if (!channel) return;
+    try {
+      await channel.subscribe();
+      logger.info({ walletId }, '[SpotUserStream] Subscribed again');
+      const wallet = await this.readStoredWallet(walletId);
+      if (wallet) await this.checkOrders(wallet);
+      getWebSocketService()?.emitStreamReconnected(walletId, { source: 'user', reason: 'reconnected' });
+    } catch (error) {
+      channel.close();
+      if (this.channels.get(walletId) === channel) this.channels.delete(walletId);
+      logger.error({ walletId, ...describeChannelRefusal(error) }, '[SpotUserStream] Not subscribed after a reconnection, the next sweep opens a new channel');
     }
   }
 
@@ -149,13 +142,9 @@ export class BinanceUserStreamService {
       handleOutboundAccountPosition(walletId, event as SpotOutboundAccountPosition),
     balanceUpdate: (walletId, event) =>
       handleSpotBalanceUpdate(walletId, event as SpotBalanceUpdate),
-    listenKeyExpired: (walletId) => {
-      logger.warn({ walletId }, '[SpotUserStream] Listen key expired - will reconnect');
-      return this.resubscribeWallet(walletId);
-    },
     eventStreamTerminated: (walletId) => {
-      logger.warn({ walletId }, '[SpotUserStream] Event stream terminated - will reconnect');
-      return this.resubscribeWallet(walletId);
+      logger.warn({ walletId }, '[SpotUserStream] The exchange ended the account events, subscribing again');
+      return this.subscribeAgain(walletId);
     },
   };
 
@@ -177,226 +166,16 @@ export class BinanceUserStreamService {
     }
   }
 
-  private async resubscribeWallet(walletId: string): Promise<void> {
+  private async handleOrderUpdate(walletId: string, { x: change, X: status, s: symbol, i }: SpotExecutionReport): Promise<void> {
+    if (change === ORDER_ACCEPTED) return;
+    const orderId = String(i);
     try {
-      this.unsubscribeWallet(walletId);
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
-      if (wallet && !isPaperWallet(wallet) && wallet.marketType === 'SPOT') {
-        await this.subscribeWallet(wallet);
-        logger.info({ walletId }, '[SpotUserStream] Successfully resubscribed');
-      }
+      const wallet = await this.readStoredWallet(walletId);
+      if (!wallet) return;
+      logger.info({ walletId, symbol, orderId, change, status }, '[SpotUserStream] Order changed');
+      await settleSpotOrder({ wallet, symbol, orderId });
     } catch (error) {
-      logger.error(
-        { walletId, error: serializeError(error) },
-        '[SpotUserStream] Failed to resubscribe wallet',
-      );
-    }
-  }
-
-  private async handleOrderUpdate(walletId: string, event: SpotExecutionReport): Promise<void> {
-    try {
-      const { s: symbol, X: status, x: execType, i: rawOrderId, L: lastFilledPrice, z: executedQty, o: orderType, n: commissionAmount, N: commissionAsset } = event;
-      const orderId = String(rawOrderId);
-
-      logger.info({
-        walletId,
-        symbol,
-        orderId,
-        status,
-        execType,
-        orderType,
-      }, 'Order update received');
-
-      if (execType === 'TRADE' && status === 'FILLED') {
-        const [pendingExecution] = await db
-          .select()
-          .from(tradeExecutions)
-          .where(
-            and(
-              eq(tradeExecutions.walletId, walletId),
-              eq(tradeExecutions.symbol, symbol),
-              eq(tradeExecutions.status, 'pending'),
-            )
-          )
-          .limit(1);
-
-        if (pendingExecution?.entryOrderId === orderId) {
-          const fillPrice = parseFloat(lastFilledPrice);
-          const entryFee = parseFloat(commissionAmount || '0');
-          logger.info({
-            executionId: pendingExecution.id,
-            symbol,
-            orderId,
-            fillPrice,
-            entryFee,
-            commissionAsset,
-          }, '✓ Pending LIMIT order FILLED via WebSocket - activating position');
-
-          await openPendingSpotEntry({
-            walletId,
-            orderId,
-            price: fillPrice,
-            fee: { amount: entryFee, asset: commissionAsset ?? 'USDT' },
-          });
-
-          return;
-        }
-
-        const [execution] = await db
-          .select()
-          .from(tradeExecutions)
-          .where(
-            and(
-              eq(tradeExecutions.walletId, walletId),
-              eq(tradeExecutions.symbol, symbol),
-              eq(tradeExecutions.status, 'open'),
-            )
-          )
-          .limit(1);
-
-        if (!execution) {
-          logger.warn({ walletId, symbol, orderId }, 'No open execution found for order');
-          return;
-        }
-
-        const isSLOrder = execution.stopLossOrderId && execution.stopLossOrderId === orderId;
-        const isTPOrder = execution.takeProfitOrderId && execution.takeProfitOrderId === orderId;
-
-        if (!isSLOrder && !isTPOrder) {
-          logger.warn({ walletId, symbol, orderId, executionId: execution.id }, 'Order not recognized as SL or TP');
-          return;
-        }
-
-        const [wallet] = await db
-          .select()
-          .from(wallets)
-          .where(eq(wallets.id, walletId))
-          .limit(1);
-
-        if (!wallet) {
-          throw new Error(`Wallet not found: ${walletId}`);
-        }
-
-        const client = createBinanceClient(wallet);
-        const orderToCancel = isSLOrder ? execution.takeProfitOrderId : execution.stopLossOrderId;
-
-        if (orderToCancel) {
-          try {
-            await guardBinanceCall(() => client.cancelOrder({ symbol, orderId: Number(orderToCancel) }));
-            logger.info({
-              executionId: execution.id,
-              cancelledOrderId: orderToCancel,
-              reason: isSLOrder ? 'SL filled, cancelling TP' : 'TP filled, cancelling SL',
-            }, 'Opposite order cancelled');
-          } catch (cancelError) {
-            logger.error({
-              error: serializeError(cancelError),
-              orderToCancel,
-            }, 'Failed to cancel opposite order');
-          }
-        }
-
-        const exitPrice = parseFloat(lastFilledPrice);
-        const quantity = parseFloat(executedQty);
-        const entryPrice = parseFloat(execution.entryPrice);
-
-        let grossPnl = 0;
-        if (execution.side === 'LONG') {
-          grossPnl = (exitPrice - entryPrice) * quantity;
-        } else {
-          grossPnl = (entryPrice - exitPrice) * quantity;
-        }
-
-        const actualExitFee = parseFloat(commissionAmount || '0');
-        const actualEntryFee = parseFloat(execution.entryFee ?? '0');
-        const totalFees = actualEntryFee + actualExitFee;
-        const pnl = grossPnl - totalFees;
-
-        const pnlPercent = (pnl / (entryPrice * quantity)) * 100;
-
-        const closeResult = await db
-          .update(tradeExecutions)
-          .set({
-            status: 'closed',
-            exitPrice: exitPrice.toString(),
-            closedAt: new Date(),
-            pnl: pnl.toString(),
-            pnlPercent: pnlPercent.toString(),
-            fees: totalFees.toString(),
-            entryFee: actualEntryFee.toString(),
-            exitFee: actualExitFee.toString(),
-            stopLossOrderId: null,
-            takeProfitOrderId: null,
-            stopLossAlgoId: null,
-            takeProfitAlgoId: null,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
-          .returning({ id: tradeExecutions.id });
-
-        if (closeResult.length === 0) {
-          logger.info({ executionId: execution.id, symbol }, 'Position already closed by another process - skipping');
-          return;
-        }
-
-        await db
-          .update(wallets)
-          .set({
-            currentBalance: sql`CAST(${wallets.currentBalance} AS DECIMAL(20,8)) + ${pnl}`,
-            updatedAt: new Date(),
-          })
-          .where(eq(wallets.id, walletId));
-
-        logger.info({
-          walletId,
-          walletType: wallet.walletType,
-          pnl,
-        }, '> Wallet balance updated atomically via user stream');
-
-        binancePriceStreamService.invalidateExecutionCache(symbol);
-
-        const wsService = getWebSocketService();
-        if (wsService) {
-          wsService.emitPositionUpdate(walletId, {
-            ...execution,
-            status: 'closed',
-            exitPrice: exitPrice.toString(),
-            pnl: pnl.toString(),
-            pnlPercent: pnlPercent.toString(),
-          });
-        }
-
-        logger.info({
-          executionId: execution.id,
-          symbol,
-          exitPrice,
-          pnl: pnl.toFixed(2),
-          pnlPercent: pnlPercent.toFixed(2),
-        }, 'Position closed via Binance order fill');
-      }
-    } catch (error) {
-      logger.error({
-        walletId,
-        error: serializeError(error),
-      }, 'Error handling order update');
-    }
-  }
-
-  unsubscribeWallet(walletId: string): void {
-    const connection = this.connections.get(walletId);
-    if (connection) {
-      connection.client.closeAll(true);
-      this.connections.delete(walletId);
-
-      const interval = this.listenKeyRefreshIntervals.get(walletId);
-      if (interval) {
-        clearInterval(interval);
-        this.listenKeyRefreshIntervals.delete(walletId);
-      }
-
-      logger.info({ walletId }, 'Unsubscribed from Binance User Stream');
+      logger.error({ walletId, symbol, orderId, error: serializeError(error) }, '[SpotUserStream] The order could not be settled, the next check tries again');
     }
   }
 }

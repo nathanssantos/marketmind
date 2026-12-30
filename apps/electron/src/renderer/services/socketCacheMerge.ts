@@ -193,9 +193,11 @@ export const mergeWalletBalanceUpdate = <T extends WalletLike>(
   const idx = prev.findIndex((w) => w.id === walletId);
   if (idx < 0) return prev;
   const wallet = prev[idx]!;
+  const isReportedByTheStream = [usdt?.wb, usdt?.cw].some(Boolean);
+  const newTotal = isReportedByTheStream || !payload.totalWalletBalance ? newBalance : payload.totalWalletBalance;
   if (
     wallet.currentBalance === newBalance
-    && wallet.totalWalletBalance === newBalance
+    && wallet.totalWalletBalance === newTotal
   ) {
     return prev;
   }
@@ -203,7 +205,7 @@ export const mergeWalletBalanceUpdate = <T extends WalletLike>(
   next[idx] = {
     ...wallet,
     currentBalance: newBalance,
-    totalWalletBalance: newBalance,
+    totalWalletBalance: newTotal,
   };
   return next;
 };

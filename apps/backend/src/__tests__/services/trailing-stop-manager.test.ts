@@ -96,6 +96,8 @@ vi.mock('drizzle-orm', () => ({
 
 vi.mock('../../services/logger', () => ({ logger: mockLogger }));
 
+vi.mock('../../services/spot/spot-protection', () => ({ changeSpotProtection: vi.fn() }));
+
 vi.mock('../../services/protection-orders', () => ({
   updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
 }));

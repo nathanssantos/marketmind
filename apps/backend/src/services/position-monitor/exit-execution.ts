@@ -19,7 +19,7 @@ import { strategyPerformanceService } from '../strategy-performance';
 import { QUANTITY_TOLERANCE } from '../position-sync-open-entries';
 import { recordExitOrder } from '../trading/exit-order-record';
 import { closeExecutionAndBroadcast } from '../wallet-broadcast';
-import { isLiveBinanceFuturesWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallet-snapshot';
+import { isLiveBinanceFuturesWallet, isLiveBinanceSpotWallet, refreshLiveBinanceFuturesWalletBalance } from '../wallet-snapshot';
 import { getWebSocketService } from '../websocket';
 import { autoTradingScheduler } from '../auto-trading-scheduler';
 import { quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset } from '../commission-in-quote-asset';
@@ -143,8 +143,8 @@ export const executeExit = async (
     if (!wallet) throw new Error(`Wallet not found: ${execution.walletId}`);
 
     const shouldExecuteReal = !isPaperWallet(wallet);
-    if (execution.marketType === 'SPOT' && isLiveWallet(wallet)) {
-      logger.trace({ executionId: execution.id, symbol: execution.symbol, reason }, 'Orders on live spot wallets are turned off - no exit sent');
+    if (execution.marketType === 'SPOT' && (isLiveBinanceSpotWallet(wallet) || isLiveWallet(wallet))) {
+      logger.trace({ executionId: execution.id, symbol: execution.symbol, reason }, 'Spot trades on an exchange leave by the orders placed there - no exit sent');
       return;
     }
 

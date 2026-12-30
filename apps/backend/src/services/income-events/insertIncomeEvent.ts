@@ -41,6 +41,8 @@ export const insertIncomeEvent = async (input: InsertIncomeEventInput): Promise<
 
 const INSERT_CHUNK_SIZE = 500;
 
+export type IncomeEventsWriter = Pick<typeof db, 'insert'>;
+
 export interface InsertedIncomeEventKey {
   binanceTranId: number;
   incomeType: IncomeType;
@@ -48,6 +50,7 @@ export interface InsertedIncomeEventKey {
 
 export const insertIncomeEventsReturningKeys = async (
   inputs: InsertIncomeEventInput[],
+  executor: IncomeEventsWriter = db,
 ): Promise<InsertedIncomeEventKey[]> => {
   if (inputs.length === 0) return [];
 
@@ -69,7 +72,7 @@ export const insertIncomeEventsReturningKeys = async (
   const insertedKeys: InsertedIncomeEventKey[] = [];
   for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
     const chunk = rows.slice(i, i + INSERT_CHUNK_SIZE);
-    const inserted = await db
+    const inserted = await executor
       .insert(incomeEvents)
       .values(chunk)
       .onConflictDoNothing({ target: [incomeEvents.walletId, incomeEvents.binanceTranId, incomeEvents.incomeType] })
@@ -80,5 +83,5 @@ export const insertIncomeEventsReturningKeys = async (
   return insertedKeys;
 };
 
-export const insertIncomeEventsBatch = async (inputs: InsertIncomeEventInput[]): Promise<number> =>
-  (await insertIncomeEventsReturningKeys(inputs)).length;
+export const insertIncomeEventsBatch = async (inputs: InsertIncomeEventInput[], executor?: IncomeEventsWriter): Promise<number> =>
+  (await insertIncomeEventsReturningKeys(inputs, executor)).length;

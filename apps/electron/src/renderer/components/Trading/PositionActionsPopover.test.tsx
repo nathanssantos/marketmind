@@ -6,6 +6,8 @@ import { ColorModeProvider } from '@renderer/components/ui/color-mode';
 
 const reversePositionMock = vi.fn();
 const closePositionAndCancelOrdersMock = vi.fn();
+const closeExecutionMock = vi.fn();
+const cancelAllOrdersMock = vi.fn();
 const errorMock = vi.fn();
 const warningMock = vi.fn();
 const useBackendFuturesTradingMock = vi.fn();
@@ -19,6 +21,10 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@renderer/hooks/useBackendFuturesTrading', () => ({
   useBackendFuturesTrading: (walletId: string) => useBackendFuturesTradingMock(walletId),
+}));
+
+vi.mock('@renderer/hooks/useBackendTradingMutations', () => ({
+  useBackendTradingMutations: () => ({ closeExecution: closeExecutionMock, isClosingExecution: false }),
 }));
 
 vi.mock('@renderer/hooks/useToast', () => ({
@@ -51,7 +57,7 @@ beforeEach(() => {
     isReversingPosition: false,
     closePositionAndCancelOrders: closePositionAndCancelOrdersMock,
     isClosingPositionAndCancellingOrders: false,
-    cancelAllOrders: vi.fn(),
+    cancelAllOrders: cancelAllOrdersMock,
     isCancellingAllOrders: false,
   });
   useToastMock.mockReturnValue({ error: errorMock, warning: warningMock });
@@ -182,5 +188,19 @@ describe('PositionActionsPopover', () => {
     await user.click(cancelBtn);
 
     expect(reversePositionMock).not.toHaveBeenCalled();
+  });
+
+  it('on a spot account cancels the waiting orders before it sells the coins, and offers no reverse', async () => {
+    const user = userEvent.setup();
+    renderPopover({ isSpotAccount: true });
+
+    expect((await findMenuItem('futures.reversePosition')).closest('[role="menuitem"]')).toHaveAttribute('aria-disabled', 'true');
+    await user.click(await findMenuItem('futures.closePosition'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'futures.closePosition' }));
+
+    await waitFor(() => expect(closeExecutionMock).toHaveBeenCalledWith('pos-1', expect.any(String)));
+    expect(cancelAllOrdersMock).toHaveBeenCalledWith({ walletId: 'w1', symbol: 'BTCUSDT' });
+    expect(cancelAllOrdersMock.mock.invocationCallOrder[0]).toBeLessThan(closeExecutionMock.mock.invocationCallOrder[0]!);
+    expect(closePositionAndCancelOrdersMock).not.toHaveBeenCalled();
   });
 });

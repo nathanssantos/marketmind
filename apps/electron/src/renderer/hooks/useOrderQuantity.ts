@@ -4,10 +4,11 @@ import { useActiveWallet } from './useActiveWallet';
 import { useIsCustomSymbol } from './useIsCustomSymbol';
 import { useQuickTradeStore } from '../store/quickTradeStore';
 import { trpc } from '../utils/trpc';
-import { computeOrderQuantity } from './orderSizing';
+import { computeOrderQuantity, shareOfHolding } from './orderSizing';
 
 export interface UseOrderQuantityResult {
   getQuantity: (price: number) => string;
+  getShareOfHolding: (held: number) => string;
   leverage: number;
   balance: number;
   sizePercent: number;
@@ -85,8 +86,11 @@ export const useOrderQuantity = (symbol: string | undefined, marketType: MarketT
     return computeOrderQuantity({ balance, leverage, isFutures, sizePercent, price, stepSize, ...(options.takerFee !== undefined ? { takerFee: options.takerFee } : {}) });
   }, [balance, sizePercent, leverage, isFutures, stepSize, isReady, options.takerFee]);
 
+  const getShareOfHolding = useCallback((held: number): string => shareOfHolding({ held, sizePercent, stepSize }), [sizePercent, stepSize]);
+
   return {
     getQuantity,
+    getShareOfHolding,
     leverage,
     balance,
     sizePercent,

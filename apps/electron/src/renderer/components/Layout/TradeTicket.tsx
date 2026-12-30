@@ -15,6 +15,7 @@ import { useToast } from '@renderer/hooks/useToast';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';
 import { useWalletFees } from '@renderer/hooks/useWalletFees';
 import { useQuickTradeStore } from '@renderer/store/quickTradeStore';
+import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { usePricesForSymbols } from '@renderer/store/priceStore';
 import { useTradingPref, useUIPref } from '@renderer/store/preferencesStore';
 import { trpc } from '@renderer/utils/trpc';
@@ -182,7 +183,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const profile = useTicketAssetProfile(marketType);
   const fees = useWalletFees(activeWallet?.id, profile.marketType);
   const isPaperWallet = activeWallet?.walletType === 'paper';
-  const isLiveSpotOff = activeWallet?.walletType === 'live' && profile.marketType === 'SPOT';
+  const isLiveSpotOff = activeWallet?.walletType === 'live' && profile.marketType === 'SPOT' && !isBinanceSpotAccount(activeWallet);
 
   const [side, setSide] = useState<OrderSide>('BUY');
   const [orderType, setOrderType] = useState<OrderTypeChoice>('MARKET');
@@ -209,7 +210,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const referencePrice = orderType === 'LIMIT' ? limitPriceNum : marketPriceForSide;
   const hasReferencePrice = Number.isFinite(referencePrice) && referencePrice > 0;
 
-  const { getQuantity, leverage, isReady, notReadyReason, tickSize, stepSize, minNotional, balance } = useOrderQuantity(symbol, profile.marketType, { exchange: profile.exchange, takerFee: fees.taker });
+  const { getQuantity, getShareOfHolding, leverage, isReady, notReadyReason, tickSize, stepSize, minNotional, balance } = useOrderQuantity(symbol, profile.marketType, { exchange: profile.exchange, takerFee: fees.taker });
   const leverageBrackets = useLeverageBrackets(symbol, profile.isFutures);
   const openPosition = useSymbolOpenPosition(symbol, profile.marketType);
 
@@ -218,11 +219,12 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
 
   const intendedSide = toPositionSide(side);
   const reducesPosition = !!openPosition && openPosition.side !== intendedSide;
-  const sizedQuantity = hasReferencePrice ? getQuantity(referencePrice) : '0';
+  const sellsHolding = reducesPosition && profile.sellOnlyWhatIsHeld;
+  const quantityAtReference = sellsHolding ? getShareOfHolding(openPosition.quantity) : getQuantity(referencePrice);
+  const sizedQuantity = hasReferencePrice ? quantityAtReference : '0';
   const sizedQuantityNum = parseFloat(sizedQuantity);
   const closeTolerance = Math.max(stepSize, (openPosition?.quantity ?? 0) * CLOSE_SNAP_RATIO) + QUANTITY_EPSILON;
-  const spotSellBeyondHolding = reducesPosition && profile.sellOnlyWhatIsHeld && sizedQuantityNum > openPosition.quantity;
-  const flattensPosition = reducesPosition && (spotSellBeyondHolding || Math.abs(sizedQuantityNum - openPosition.quantity) <= closeTolerance);
+  const flattensPosition = reducesPosition && Math.abs(sizedQuantityNum - openPosition.quantity) <= closeTolerance;
   const quantity = flattensPosition ? formatQuantityLike(openPosition.quantity, sizedQuantity) : sizedQuantity;
   const quantityNum = parseFloat(quantity);
   const effect: PositionEffect = !reducesPosition
@@ -232,9 +234,9 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
       : quantityNum < openPosition.quantity
         ? 'REDUCE'
         : 'REVERSE';
-  const limitCrossesMarket = orderType === 'LIMIT' && hasReferencePrice && marketPriceForSide > 0
+  const limitWaitsAsStop = profile.isFutures && orderType === 'LIMIT' && hasReferencePrice && marketPriceForSide > 0
     && (side === 'BUY' ? limitPriceNum > marketPriceForSide : limitPriceNum < marketPriceForSide);
-  const displayedType: DisplayedOrderType = orderType === 'MARKET' ? 'MARKET' : limitCrossesMarket ? 'STOP' : 'LIMIT';
+  const displayedType: DisplayedOrderType = orderType === 'MARKET' ? 'MARKET' : limitWaitsAsStop ? 'STOP' : 'LIMIT';
 
   const slPriceNum = parseFloat(slPrice);
   const tpPriceNum = parseFloat(tpPrice);
@@ -250,7 +252,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const disabledReason = useMemo((): string | null => {
     if (!activeWallet?.id) return t('trading.ticket.noWallet');
     if (isLiveSpotOff) return t('trading.spot.liveOrdersOff');
-    if (!isReady) return notReadyReason ?? t('chart.quickTrade.invalidQuantityError');
+    if (!isReady && !sellsHolding) return notReadyReason ?? t('chart.quickTrade.invalidQuantityError');
     if (!hasReferencePrice) return t('chart.quickTrade.noPriceError');
     if (!(quantityNum > 0) && stepSize > 0) return t('chart.quickTrade.reason.sizeBelowStep', { percent: Math.round(sizePercent * 10) / 10, step: stepSize, asset: baseAsset });
     if (!(quantityNum > 0)) return t('chart.quickTrade.invalidQuantityError');
@@ -261,7 +263,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
     if (slInvalid) return t('chart.quickTrade.slInvalid');
     if (tpInvalid) return t('chart.quickTrade.tpInvalid');
     return null;
-  }, [activeWallet?.id, isLiveSpotOff, isReady, notReadyReason, hasReferencePrice, quantityNum, stepSize, sizePercent, baseAsset, reducesPosition, minNotional, referencePrice, profile.quoteCurrency, sellBlockedBySpotHoldings, sellBlockedByShortability, marketClosedForMarketOrder, slInvalid, tpInvalid, t]);
+  }, [activeWallet?.id, isLiveSpotOff, isReady, sellsHolding, notReadyReason, hasReferencePrice, quantityNum, stepSize, sizePercent, baseAsset, reducesPosition, minNotional, referencePrice, profile.quoteCurrency, sellBlockedBySpotHoldings, sellBlockedByShortability, marketClosedForMarketOrder, slInvalid, tpInvalid, t]);
 
   const totalValue = hasReferencePrice ? quantityNum * referencePrice : 0;
   const marginRequired = profile.isFutures ? totalValue / leverage : totalValue;
@@ -559,7 +561,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
             {orderTypeLabels.MARKET}
           </Button>
           <Button size="2xs" fontSize="xs" h="22px" flex={orderType === 'LIMIT' ? '0 0 auto' : 1} px={orderType === 'LIMIT' ? 3 : undefined} variant={orderType === 'LIMIT' ? 'solid' : 'outline'} colorPalette={orderType === 'LIMIT' ? 'accent' : undefined} onClick={() => handleSelectOrderType('LIMIT')} role="tab" aria-selected={orderType === 'LIMIT'}>
-            {orderType === 'LIMIT' && limitCrossesMarket ? orderTypeLabels.STOP : orderTypeLabels.LIMIT}
+            {orderType === 'LIMIT' && limitWaitsAsStop ? orderTypeLabels.STOP : orderTypeLabels.LIMIT}
           </Button>
           {orderType === 'LIMIT' && (
             <>

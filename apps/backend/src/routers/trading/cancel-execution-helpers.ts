@@ -4,11 +4,12 @@ import { isOrderNotFound } from '../../services/binance-errors';
 import { cancelFuturesAlgoOrder, createBinanceFuturesClient } from '../../services/binance-futures-client';
 import { cancelAllProtectionOrders } from '../../services/protection-orders';
 import { logger } from '../../services/logger';
-import { cancelLiveConditionalEntry, errorOfTheExchange } from '../../services/trading/cancel-live-conditional-entry';
+import { cancelLiveConditionalEntry } from '../../services/trading/cancel-live-conditional-entry';
 import { storedProtectionOrdersOf } from '../../services/user-stream/cancel-exchange-orders';
 import { cancelOrdersAfterClose } from '../../services/user-stream/orders-after-close';
 import { isLiveBinanceFuturesWallet } from '../../services/wallet-snapshot';
 import { serializeError } from '../../utils/errors';
+import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
 
 const isConditionalEntry = ({ entryOrderType }: TradeExecution): boolean =>
   entryOrderType === 'STOP_MARKET' || entryOrderType === 'TAKE_PROFIT_MARKET';

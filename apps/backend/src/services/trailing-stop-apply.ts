@@ -9,6 +9,8 @@ import { BinanceIpBannedError } from './binance-api-cache';
 import { isPaperWallet } from './binance-client';
 import type { ProtectionOrderResult } from './protection-orders';
 import { updateStopLossOrder } from './protection-orders';
+import { changeSpotProtection } from './spot/spot-protection';
+import { isLiveBinanceSpotWallet } from './wallet-snapshot';
 import { withProtectionTurn } from './protection-turn';
 import { hasStopOrder, warnOnceOfAMissingStop } from './trailing-stop-missing-order';
 import { linkedOrderOf, placedLegOf } from './user-stream/placed-protection-leg';
@@ -24,9 +26,9 @@ const warnOnceOfAFailedMove = ({ id, walletId, symbol, stopLoss }: TradeExecutio
   getWebSocketService()?.emitNotification(walletId, buildTrailingStopNotMovedToast({ symbol, stopLoss, reason: serializeError(error) }));
 };
 
-const livesOnTheExchange = async ({ walletId }: TradeExecution): Promise<boolean> => {
-  const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId));
-  return wallet !== undefined && !isPaperWallet(wallet);
+const readWalletOnTheExchange = async ({ walletId }: TradeExecution): Promise<Wallet | null> => {
+  const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+  return wallet && !isPaperWallet(wallet) ? wallet : null;
 };
 
 const COLUMNS_THE_MOVE_WAS_COMPUTED_FROM = ['side', 'entryPrice', 'quantity', 'stopLoss', 'stopLossAlgoId', 'stopLossOrderId'] as const;
@@ -55,24 +57,30 @@ const applyInItsTurn = async (
     return false;
   }
 
-  const execution = await readUnlessItChanged(computedFrom);
+  let execution = await readUnlessItChanged(computedFrom);
   if (!execution) {
     logger.info({ executionId: computedFrom.id, newStopLoss }, '[TrailingStop] Move dropped, the trade closed or changed after it was computed');
     return false;
   }
 
   let replacement: { wallet: Wallet; result: ProtectionOrderResult } | null = null;
+  let stopLossInPlace = newStopLoss.toString();
+  const wallet = await readWalletOnTheExchange(execution);
+  const isLiveSpot = wallet !== null && isLiveBinanceSpotWallet(wallet);
+  const hasItsStopOnTheExchange = wallet !== null && (isLiveSpot || execution.marketType === 'FUTURES');
 
-  if (execution.marketType === 'FUTURES' && !hasStopOrder(execution) && (await livesOnTheExchange(execution))) {
+  if (hasItsStopOnTheExchange && !hasStopOrder(execution)) {
     await warnOnceOfAMissingStop(execution);
     return false;
   }
 
-  if (execution.marketType === 'FUTURES' && hasStopOrder(execution)) {
+  if (hasItsStopOnTheExchange) {
     try {
-      const [wallet] = await db.select().from(wallets).where(eq(wallets.id, execution.walletId)).limit(1);
-
-      if (wallet && !isPaperWallet(wallet)) {
+      if (isLiveSpot) {
+        execution = await changeSpotProtection({ wallet, executionId: execution.id, levels: { stopLoss: newStopLoss } });
+        stopLossInPlace = execution.stopLoss ?? stopLossInPlace;
+        executionsWarnedOfAFailedMove.delete(execution.id);
+      } else {
         const result = await updateStopLossOrder({
           wallet,
           symbol: execution.symbol,
@@ -99,7 +107,7 @@ const applyInItsTurn = async (
 
   const isLong = execution.side === 'LONG';
 
-  const updateData: Partial<TradeExecution> = { stopLoss: newStopLoss.toString() };
+  const updateData: Partial<TradeExecution> = { stopLoss: stopLossInPlace };
 
   if (isFirstActivation) {
     updateData['trailingActivatedAt'] = new Date();

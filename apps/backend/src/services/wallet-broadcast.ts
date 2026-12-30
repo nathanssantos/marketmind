@@ -141,7 +141,7 @@ export const emitPositionClosedEvents = (opts: PositionClosedEventOptions): void
   });
 };
 
-interface CloseExecutionPatch {
+export interface CloseExecutionPatch {
   exitPrice: number | null;
   exitReason: string;
   // Free-form by design — the schema column is varchar(50) and we use
@@ -174,6 +174,31 @@ interface CloseExecutionResult {
   walletBalance: WalletBroadcastResult | null;
 }
 
+export const closingColumnsOf = (patch: CloseExecutionPatch) => ({
+  status: 'closed' as const,
+  exitPrice: patch.exitPrice !== null ? patch.exitPrice.toString() : null,
+  exitReason: patch.exitReason,
+  exitSource: patch.exitSource,
+  pnl: patch.pnl.toString(),
+  pnlPercent: patch.pnlPercent.toString(),
+  ...(patch.quantity !== undefined ? { quantity: patch.quantity.toString() } : {}),
+  ...(patch.entryPrice !== undefined ? { entryPrice: patch.entryPrice.toString() } : {}),
+  ...(patch.fees !== undefined ? { fees: patch.fees.toString() } : {}),
+  ...(patch.entryFee !== undefined ? { entryFee: patch.entryFee.toString() } : {}),
+  ...(patch.commissionAsset !== undefined ? { commissionAsset: patch.commissionAsset } : {}),
+  ...(patch.exitFee !== undefined ? { exitFee: patch.exitFee.toString() } : {}),
+  ...(patch.exitOrderId !== undefined ? { exitOrderId: patch.exitOrderId } : {}),
+  ...(patch.partialClosePnl !== undefined
+    ? { partialClosePnl: patch.partialClosePnl.toString() }
+    : {}),
+  stopLossAlgoId: null,
+  stopLossOrderId: null,
+  takeProfitAlgoId: null,
+  takeProfitOrderId: null,
+  closedAt: new Date(),
+  updatedAt: new Date(),
+});
+
 /**
  * Single canonical "close a tradeExecution" operation.
  *
@@ -205,30 +230,7 @@ export const closeExecutionAndBroadcast = async (
   patch: CloseExecutionPatch,
   options: CloseExecutionOptions = {},
 ): Promise<CloseExecutionResult> => {
-  const closingColumns = {
-    status: 'closed' as const,
-    exitPrice: patch.exitPrice !== null ? patch.exitPrice.toString() : null,
-    exitReason: patch.exitReason,
-    exitSource: patch.exitSource,
-    pnl: patch.pnl.toString(),
-    pnlPercent: patch.pnlPercent.toString(),
-    ...(patch.quantity !== undefined ? { quantity: patch.quantity.toString() } : {}),
-    ...(patch.entryPrice !== undefined ? { entryPrice: patch.entryPrice.toString() } : {}),
-    ...(patch.fees !== undefined ? { fees: patch.fees.toString() } : {}),
-    ...(patch.entryFee !== undefined ? { entryFee: patch.entryFee.toString() } : {}),
-    ...(patch.commissionAsset !== undefined ? { commissionAsset: patch.commissionAsset } : {}),
-    ...(patch.exitFee !== undefined ? { exitFee: patch.exitFee.toString() } : {}),
-    ...(patch.exitOrderId !== undefined ? { exitOrderId: patch.exitOrderId } : {}),
-    ...(patch.partialClosePnl !== undefined
-      ? { partialClosePnl: patch.partialClosePnl.toString() }
-      : {}),
-    stopLossAlgoId: null,
-    stopLossOrderId: null,
-    takeProfitAlgoId: null,
-    takeProfitOrderId: null,
-    closedAt: new Date(),
-    updatedAt: new Date(),
-  };
+  const closingColumns = closingColumnsOf(patch);
   const closedNow = options.onlyIfSizeAndEntryAreAsRead
     ? await closeEntryAsRead(execution, closingColumns)
     : (await db

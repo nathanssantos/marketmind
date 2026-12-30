@@ -52,7 +52,6 @@ import { executeExit } from '../../services/position-monitor/exit-execution';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 const FUTURES_EXIT_ORDER_ID = '4071234567';
-const SPOT_EXIT_ORDER_ID = '9087654321';
 const EXIT_ORDER_TIME = 1766780000000;
 
 const filledFuturesExitOrder = {
@@ -79,22 +78,11 @@ const filledFuturesExitOrder = {
   updateTime: EXIT_ORDER_TIME,
 };
 
-const filledSpotExitOrderWithoutTimestamps = {
-  orderId: SPOT_EXIT_ORDER_ID,
-  symbol: 'BTCUSDT',
-  side: 'SELL' as const,
-  type: 'MARKET',
-  status: 'FILLED',
-  price: '0.00000000',
-  origQty: '0.01',
-  executedQty: '0.01',
-};
-
-const createExchangeWallet = (userId: string, marketType: 'FUTURES' | 'SPOT' = 'FUTURES') =>
+const createExchangeWallet = (userId: string) =>
   createTestWallet({
     userId,
-    walletType: marketType === 'SPOT' ? 'testnet' : 'live',
-    marketType,
+    walletType: 'live',
+    marketType: 'FUTURES',
     apiKey: 'encrypted-api-key',
     apiSecret: 'encrypted-api-secret',
   });
@@ -162,47 +150,6 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
     });
   });
 
-  it('closes a testnet spot execution from the manual close and stores its exit order', async () => {
-    const db = getTestDatabase();
-    const { user, session } = await createAuthenticatedUser();
-    const wallet = await createExchangeWallet(user.id, 'SPOT');
-    const execution = await createTestTradeExecution({
-      userId: user.id,
-      walletId: wallet.id,
-      quantity: '0.01',
-      marketType: 'SPOT',
-    });
-    exchangeClients.spot.submitOrder.mockResolvedValue(filledSpotExitOrderWithoutTimestamps);
-    const closeRequestedAt = Date.now();
-
-    const result = await createAuthenticatedCaller(user, session).trading.closeTradeExecution({
-      id: execution.id,
-      exitPrice: '50500',
-    });
-
-    expect(result.exitOrderId).toBe(SPOT_EXIT_ORDER_ID);
-
-    const [closed] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, execution.id));
-    expect(closed?.status).toBe('closed');
-    expect(closed?.exitOrderId).toBe(SPOT_EXIT_ORDER_ID);
-
-    const exitOrderRows = await db.select().from(orders).where(eq(orders.orderId, SPOT_EXIT_ORDER_ID));
-    expect(exitOrderRows).toHaveLength(1);
-    expect(exitOrderRows[0]).toMatchObject({
-      userId: user.id,
-      walletId: wallet.id,
-      symbol: 'BTCUSDT',
-      side: 'SELL',
-      type: 'MARKET',
-      status: 'FILLED',
-      price: '0.00000000',
-      marketType: 'SPOT',
-      reduceOnly: false,
-    });
-    expect(exitOrderRows[0]?.time).toBeGreaterThanOrEqual(closeRequestedAt);
-    expect(exitOrderRows[0]?.updateTime).toBeGreaterThanOrEqual(closeRequestedAt);
-  });
-
   it('closes a live futures execution from the software stop and stores its exit order', async () => {
     const db = getTestDatabase();
     const { user } = await createAuthenticatedUser();
@@ -236,9 +183,9 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
       reduceOnly: true,
     });
   });
-  it('sends no exit order for a trade on a live spot wallet', async () => {
+  it.each(['live', 'testnet'] as const)('sends no exit order for a trade on a %s spot wallet, whose stop is on the exchange', async (walletType) => {
     const { user } = await createAuthenticatedUser();
-    const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'SPOT', apiKey: 'key', apiSecret: 'secret' });
+    const wallet = await createTestWallet({ userId: user.id, walletType, marketType: 'SPOT', apiKey: 'key', apiSecret: 'secret' });
     const execution = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.01', marketType: 'SPOT' });
 
     await executeExit(execution, 49000, 'STOP_LOSS');

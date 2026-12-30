@@ -489,16 +489,6 @@ describe('Paper order engine', () => {
       const [position] = await executionsWithStatus('open');
       expect(parseFloat(position!.quantity)).toBeCloseTo(0.05, 8);
     });
-
-    it('rejects SL and TP from the ticket on a live spot wallet', async () => {
-      const { user, session } = await createAuthenticatedUser();
-      const liveSpot = await createTestWallet({ userId: user.id, walletType: 'testnet', marketType: 'SPOT', apiKey: 'k', apiSecret: 's' });
-      const liveCaller = createAuthenticatedCaller(user, session);
-
-      await expect(
-        liveCaller.trading.createOrder({ walletId: liveSpot.id, symbol: SYMBOL, marketType: 'SPOT', side: 'BUY', type: 'MARKET', quantity: '0.1', stopLoss: '49000' }),
-      ).rejects.toThrow('not available on live spot wallets yet');
-    });
   });
 
   describe('futures router', () => {

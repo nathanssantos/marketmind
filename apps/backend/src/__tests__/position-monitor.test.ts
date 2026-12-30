@@ -38,6 +38,7 @@ const createMockExecution = (overrides: Partial<TradeExecution> = {}): TradeExec
   firstEntryQuantity: null,
   lastEntryPrice: null,
   usedFibonacciLevels: null,
+  restOfExecutionId: null,
   liquidationPrice: null,
   accumulatedFunding: '0',
   positionSide: 'BOTH',

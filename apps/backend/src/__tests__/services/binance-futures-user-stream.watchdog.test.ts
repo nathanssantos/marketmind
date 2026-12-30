@@ -37,7 +37,8 @@ const { MockWebsocketClient, getMockWsClients } = vi.hoisted(() => {
   };
 });
 
-vi.mock('binance', () => ({
+vi.mock('binance', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('binance')>()),
   WebsocketClient: MockWebsocketClient,
 }));
 

@@ -295,6 +295,7 @@ export const tradeExecutions = pgTable('trade_executions', {
   firstEntryQuantity: numeric('first_entry_quantity', { precision: 20, scale: 8 }),
   lastEntryPrice: numeric('last_entry_price', { precision: 20, scale: 8 }),
   usedFibonacciLevels: text('used_fibonacci_levels'),
+  restOfExecutionId: varchar('rest_of_execution_id', { length: 255 }),
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({

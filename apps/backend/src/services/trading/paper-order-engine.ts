@@ -1,6 +1,6 @@
 import type { EntryOrderType, ExchangeId, MarketType, PositionSide, ProtectionMode } from '@marketmind/types';
 import { calculateLiquidationPrice, getDefaultFee } from '@marketmind/types';
-import { calculateBreakevenPrice, calculatePnl } from '@marketmind/utils';
+import { calculatePnl } from '@marketmind/utils';
 import { and, eq, inArray } from 'drizzle-orm';
 import { PAPER_TRADING } from '../../constants/paper-trading';
 import { db } from '../../db';
@@ -15,6 +15,7 @@ import { priceCache } from '../price-cache';
 import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { withWriteLock } from '../write-op-mutex';
+import { breakevenPriceFor } from './breakeven-price';
 
 type OrderSide = 'BUY' | 'SELL';
 type TriggerKind = 'LIMIT' | 'STOP' | 'TAKE_PROFIT';
@@ -171,9 +172,6 @@ const liquidationPriceFor = (
   if (marketType !== 'FUTURES' || leverage <= 1) return null;
   return calculateLiquidationPrice({ entryPrice, quantity, leverage, side }).toString();
 };
-
-const breakevenPriceFor = (marketType: MarketType, side: PositionSide, entryPrice: number): string =>
-  calculateBreakevenPrice({ entryPrice, side, takerRate: getDefaultFee(marketType, 'TAKER') }).toString();
 
 const assertProtectionSide = (
   side: PositionSide,

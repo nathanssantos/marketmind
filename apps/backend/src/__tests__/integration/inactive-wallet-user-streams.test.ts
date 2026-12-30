@@ -1,5 +1,4 @@
 import { once } from 'node:events';
-import { WebsocketClient } from 'binance';
 import type { MainClient, USDMClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,14 +8,14 @@ import { encryptApiKey } from '../../services/encryption';
 import { orderSyncService } from '../../services/order-sync';
 import { positionSyncService } from '../../services/position-sync';
 import { pendingWorkToRun, startLocalUserStreamEndpoint } from '../helpers/local-user-stream-endpoint';
+import { startLocalSpotAccountEndpoint } from '../helpers/local-spot-account-endpoint';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import type { TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
 
-const { mockReadAccount, mockSpotListenKey, mockEmitStreamReconnected } = vi.hoisted(() => ({
+const { mockReadAccount, mockEmitStreamReconnected } = vi.hoisted(() => ({
   mockReadAccount: vi.fn(),
-  mockSpotListenKey: vi.fn(),
   mockEmitStreamReconnected: vi.fn(),
 }));
 
@@ -25,7 +24,6 @@ const futuresClient = (): Partial<USDMClient> => ({
   getAccountInformationV3: mockReadAccount,
 });
 const spotClient = (): Partial<MainClient> => ({
-  getSpotUserDataListenKey: mockSpotListenKey,
   getAccountInformation: mockReadAccount,
 });
 
@@ -60,7 +58,6 @@ import { binanceFuturesUserStreamService } from '../../services/binance-futures-
 import { binanceUserStreamService } from '../../services/binance-user-stream';
 
 const API_KEY = 'streamwallet';
-const SPOT_RESUBSCRIBE_DELAY_MS = 1_000;
 const KEY_REFUSED = { code: -2015, message: 'Invalid API-key, IP, or permissions for action.' };
 
 const inactiveLiveWallet = async (marketType: 'SPOT' | 'FUTURES'): Promise<{ wallet: Wallet; caller: TestCaller }> => {
@@ -155,57 +152,36 @@ describe('the user streams of an inactive wallet', () => {
   });
 
   describe('on spot', () => {
-    let clients: WebsocketClient[];
+    let endpoint: Awaited<ReturnType<typeof startLocalSpotAccountEndpoint>>;
 
-    beforeEach(() => {
-      clients = [];
-      mockSpotListenKey.mockReset().mockResolvedValue({ listenKey: 'spot-listen-key' });
-      vi.spyOn(WebsocketClient.prototype, 'subscribeSpotUserDataStreamWithListenKey').mockImplementation(async function (this: WebsocketClient) {
-        clients.push(this);
-        return undefined;
-      });
+    beforeEach(async () => {
+      endpoint = await startLocalSpotAccountEndpoint();
     });
 
-    afterEach(() => {
+    afterEach(async () => {
       binanceUserStreamService.stop();
+      await endpoint.stop();
     });
-
-    const expireTheListenKey = async (): Promise<void> => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      clients.at(-1)!.emit('message', { e: 'listenKeyExpired', E: 1 } as never);
-      await vi.advanceTimersByTimeAsync(SPOT_RESUBSCRIBE_DELAY_MS);
-      vi.useRealTimers();
-    };
 
     it('are subscribed after a restart while a position is open', async () => {
-      await inactiveLiveWallet('SPOT');
+      const { wallet } = await inactiveLiveWallet('SPOT');
 
       await binanceUserStreamService.start();
 
-      expect(clients).toHaveLength(1);
+      expect(binanceUserStreamService.isWalletSubscribed(wallet.id)).toBe(true);
     });
 
-    it('come back after a listen key expiry', async () => {
-      await inactiveLiveWallet('SPOT');
-      await binanceUserStreamService.start();
-
-      await expireTheListenKey();
-
-      await vi.waitFor(() => expect(clients).toHaveLength(2));
-    });
-
-    it('do not come back once the wallet is deleted with a refused key, even with an expiry already on its way', async () => {
+    it('do not come back once the wallet is deleted with a refused key', async () => {
       const { wallet, caller } = await inactiveLiveWallet('SPOT');
       await binanceUserStreamService.start();
+
       await deleteWithARefusedKey(caller, wallet);
-      const walletReads = vi.spyOn(getTestDatabase(), 'select');
+      await vi.waitFor(() => expect(endpoint.liveSockets()).toHaveLength(0));
+      binanceUserStreamService.stop();
+      await binanceUserStreamService.start();
 
-      await expireTheListenKey();
-
-      await vi.waitFor(() => expect(walletReads).toHaveBeenCalled());
-      await pendingWorkToRun();
-      expect(clients).toHaveLength(1);
-      expect(mockSpotListenKey).toHaveBeenCalledTimes(1);
+      expect(binanceUserStreamService.isWalletSubscribed(wallet.id)).toBe(false);
+      expect(endpoint.requests).toHaveLength(1);
     });
   });
 });

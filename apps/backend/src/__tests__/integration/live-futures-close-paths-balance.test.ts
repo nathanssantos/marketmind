@@ -293,8 +293,6 @@ describe('wallet balance after a close outside the user stream', () => {
       ['paper futures', 'software stop'],
       ['paper futures', 'stale-trade auto close'],
       ['paper futures', 'auto-trading close'],
-      ['testnet spot', 'manual close'],
-      ['testnet spot', 'software stop'],
       ['Interactive Brokers', 'manual close'],
     ];
 
