@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
@@ -23,7 +23,7 @@ import { MultiWatcherBacktestEngine } from '../../services/backtesting/MultiWatc
 
 const SYMBOL = 'TESTUSDT';
 const INTERVAL = '1h';
-const PINE_DIR = join(tmpdir(), `pine-parity-${Date.now()}`);
+const PINE_DIR = mkdtempSync(join(tmpdir(), 'pine-parity-'));
 const PINE_FILE = join(PINE_DIR, 'parity-test-strategy.pine');
 
 /**
@@ -88,10 +88,6 @@ const seedSyntheticKlines = async (count = 2500): Promise<{ startDate: string; e
 describe('Backtest engine parity (BacktestEngine ↔ MultiWatcherBacktestEngine)', () => {
   beforeAll(async () => {
     await setupTestDatabase();
-    // Stage the inline strategy in a temp Pine directory so both
-    // engines load it via the standard PineStrategyLoader path.
-    const { mkdirSync } = await import('node:fs');
-    mkdirSync(PINE_DIR, { recursive: true });
     writeFileSync(PINE_FILE, STRATEGY_SOURCE);
   });
 
