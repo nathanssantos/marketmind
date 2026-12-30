@@ -251,7 +251,7 @@ export class OrderExecutor {
 
       const checks = await validateExecutionChecks(
         watcher, setup, config, cycleKlines, strategies, this.filterValidator,
-        this.deps.getWatcherStatus, walletBalance, logBuffer
+        this.deps.getWatcherStatus, walletBalance, logBuffer, storedConfig ?? config
       );
 
       if (!checks) return null;

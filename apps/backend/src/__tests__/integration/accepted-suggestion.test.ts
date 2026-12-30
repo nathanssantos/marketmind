@@ -69,6 +69,14 @@ describe('accepting a suggestion of the semi-assisted mode', () => {
     expect(accepted).toMatchObject({ status: 'accepted', tradeExecutionId: trade?.id });
   });
 
+  it('does not raise the exposure cap of the wallet with the size chosen', async () => {
+    await getTestDatabase().update(autoTradingConfig).set({ positionSizePercent: '1', maxPositionSize: '100', maxGlobalExposurePercent: '10' });
+
+    await expect(caller.signalSuggestions.accept({ id: SUGGESTION, positionSizePercent: 50 })).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    expect(await trades()).toEqual([]);
+  });
+
   it('opens one trade when it is accepted twice at the same time', async () => {
     const answers = await Promise.allSettled([caller.signalSuggestions.accept({ id: SUGGESTION }), caller.signalSuggestions.accept({ id: SUGGESTION })]);
 

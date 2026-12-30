@@ -244,7 +244,8 @@ export const validateExecutionChecks = async (
   filterValidator: FilterValidator,
   getWatcherStatus: (walletId: string) => { active: boolean; watchers: number },
   walletBalance: number,
-  logBuffer: WatcherLogBuffer
+  logBuffer: WatcherLogBuffer,
+  limits: EffectiveAutoTradingConfig = config
 ): Promise<ExecutionChecksResult | null> => {
   const effectiveMaxPositionSize = parseFloat(config.maxPositionSize);
 
@@ -365,9 +366,15 @@ export const validateExecutionChecks = async (
 
   let riskValidation: { isValid: boolean; reason?: string };
   try {
-    riskValidation = await riskManagerService.validateNewPosition({
+    const heldNow = await db.select({ id: tradeExecutions.id }).from(tradeExecutions).where(and(
+      eq(tradeExecutions.walletId, watcher.walletId), eq(tradeExecutions.symbol, watcher.symbol), eq(tradeExecutions.status, 'open')
+    ));
+    const heldWhenChecked = new Set(openPositions.filter(({ symbol }) => symbol === watcher.symbol).map(({ id }) => id));
+    const anotherEntryWentFirst = heldNow.some(({ id }) => !heldWhenChecked.has(id));
+
+    riskValidation = anotherEntryWentFirst ? { isValid: false, reason: 'Another entry on the symbol went first' } : await riskManagerService.validateNewPosition({
       walletId: watcher.walletId,
-      config,
+      config: limits,
       entry: {
         side: setup.direction, entryPrice: setup.entryPrice, quantity: dynamicSize.quantity, stopLoss: setup.stopLoss,
         addsToExecutionId: sameDirectionPositions[0]?.id,
