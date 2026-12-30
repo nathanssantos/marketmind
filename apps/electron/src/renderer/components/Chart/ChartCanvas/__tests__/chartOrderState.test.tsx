@@ -275,3 +275,75 @@ describe('a stop being moved with two symbols on screen', () => {
     expect(line('eth', OTHER_SYMBOL)?.stopLoss).toBe('97');
   });
 });
+
+const restingOrder = (orderId: string, price: string, over: Row = {}): Row => ({
+  id: orderId, orderId, symbol: SYMBOL, side: 'BUY', type: 'LIMIT', price, origQty: '1', executedQty: '0', time: 0, reduceOnly: false, ...over,
+});
+
+describe('an order that was cancelled', () => {
+  const LIMIT_ID = '9001';
+  const CONDITIONAL_ID = '9002';
+  const CONDITIONAL_ORDER = { algoId: CONDITIONAL_ID, symbol: SYMBOL, side: 'BUY', type: 'STOP_MARKET', triggerPrice: '130', quantity: '1', reduceOnly: false };
+
+  const openWithBothOrders = async () => {
+    const backend = createBackend([]);
+    backend.lists[OPEN_ORDERS] = [restingOrder(LIMIT_ID, '90')];
+    backend.lists[OPEN_ALGO_ORDERS] = [CONDITIONAL_ORDER];
+    return { backend, ...await openCharts(backend) };
+  };
+
+  it('stays hidden from a read that began before the cancel, until a later one no longer has it', async () => {
+    const { backend, queryClient, chart, line, requestsTo } = await openWithBothOrders();
+    backend.areReadsHeld = true;
+    void queryClient.invalidateQueries();
+    await waitFor(() => expect(backend.heldReads.length).toBeGreaterThan(0));
+
+    act(() => { void chart().cancelOrder({ walletId: WALLET_ID, symbol: SYMBOL, orderId: LIMIT_ID }); });
+    const [cancel] = await requestsTo(CANCEL_ORDER, 1);
+    cancel!.accept({ status: 'CANCELED', walletId: WALLET_ID, openExecutions: [] });
+    await pass();
+    backend.heldReads.forEach((answer) => answer());
+    await pass();
+    expect(chart().hiddenOrderIds()).toEqual([LIMIT_ID]);
+    expect(line(`exchange-order-${LIMIT_ID}`)).toBeUndefined();
+
+    backend.areReadsHeld = false;
+    backend.lists[OPEN_ORDERS] = [];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(chart().hiddenOrderIds()).toEqual([]));
+    expect(line(`exchange-order-${LIMIT_ID}`)).toBeUndefined();
+  });
+
+  it('stays hidden while a read that began after the cancel still has it', async () => {
+    const { backend, queryClient, chart } = await openWithBothOrders();
+
+    act(() => { void chart().cancelOrder({ walletId: WALLET_ID, symbol: SYMBOL, orderId: LIMIT_ID }); });
+    backend.reads.length = 0;
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(backend.reads).toEqual(expect.arrayContaining([OPEN_ORDERS, OPEN_ALGO_ORDERS])));
+    await pass();
+
+    expect(chart().hiddenOrderIds()).toEqual([LIMIT_ID]);
+  });
+
+  it.each([
+    { line: `exchange-order-${LIMIT_ID}`, orderId: LIMIT_ID, left: [CONDITIONAL_ID] },
+    { line: `exchange-algo-${CONDITIONAL_ID}`, orderId: CONDITIONAL_ID, left: [LIMIT_ID] },
+  ])('with the X of $line leaves its list and stays hidden for at most 30 seconds', async ({ line, orderId, left }) => {
+    const { backend, chart } = await openWithBothOrders();
+    backend.areReadsHeld = true;
+
+    act(() => chart().handleOrderCloseRequest(line));
+    await pass();
+
+    const listedIds = [
+      ...(chart().exchangeOpenOrders ?? []).map((order) => order.orderId),
+      ...(chart().exchangeAlgoOrders ?? []).map((order) => String(order.algoId)),
+    ];
+    expect(listedIds).toEqual(left);
+    expect(chart().hiddenOrderIds()).toEqual([orderId]);
+
+    await pass(LONGEST_HIDDEN_MS);
+    expect(chart().hiddenOrderIds()).toEqual([]);
+  });
+});

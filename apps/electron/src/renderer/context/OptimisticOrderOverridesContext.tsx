@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { BackendExecution } from '@renderer/components/Chart/useOrderLinesRenderer';
+import { useHiddenOrderIds } from './useHiddenOrderIds';
 
 /**
  * Shared optimistic overrides for SL/TP/entryPrice/status patches.
@@ -47,15 +48,11 @@ interface OptimisticOrderOverridesContextValue {
    * them. Used during the cancel+create round-trip of a drag-to-move
    * so a concurrent WS-triggered refetch can't re-surface the old
    * order as a phantom line at the origin price.
-   *
-   * Entries are added at mutation onMutate, removed when the mutation
-   * resolves (or after a safety TTL — see useChartTradingData).
    */
   pendingCancelOrderIdsRef: RefObject<Set<string>>;
   pendingCancelVersion: number;
   blockOrderId: (orderId: string) => void;
   unblockOrderId: (orderId: string) => void;
-  bumpPendingCancelVersion: () => void;
 }
 
 const OptimisticOrderOverridesContext = createContext<OptimisticOrderOverridesContextValue | null>(null);
@@ -64,24 +61,12 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
   const optimisticOverridesRef = useRef<Map<string, OptimisticOverride>>(new Map());
   const [overrideVersion, setOverrideVersion] = useState(0);
 
-  const pendingCancelOrderIdsRef = useRef<Set<string>>(new Set());
-  const [pendingCancelVersion, setPendingCancelVersion] = useState(0);
-
-  const blockOrderId = useCallback((orderId: string) => {
-    if (pendingCancelOrderIdsRef.current.has(orderId)) return;
-    pendingCancelOrderIdsRef.current.add(orderId);
-    setPendingCancelVersion((v) => v + 1);
-  }, []);
-
-  const unblockOrderId = useCallback((orderId: string) => {
-    if (!pendingCancelOrderIdsRef.current.has(orderId)) return;
-    pendingCancelOrderIdsRef.current.delete(orderId);
-    setPendingCancelVersion((v) => v + 1);
-  }, []);
-
-  const bumpPendingCancelVersion = useCallback(() => {
-    setPendingCancelVersion((v) => v + 1);
-  }, []);
+  const {
+    hiddenOrderIdsRef: pendingCancelOrderIdsRef,
+    hiddenVersion: pendingCancelVersion,
+    hideOrder: blockOrderId,
+    showOrder: unblockOrderId,
+  } = useHiddenOrderIds();
 
   const bumpOverrideVersion = useCallback(() => {
     setOverrideVersion((v) => v + 1);
@@ -128,9 +113,8 @@ export function OptimisticOrderOverridesProvider({ children }: { children: React
       pendingCancelVersion,
       blockOrderId,
       unblockOrderId,
-      bumpPendingCancelVersion,
     }),
-    [overrideVersion, bumpOverrideVersion, applyOptimistic, clearOptimistic, pendingCancelVersion, blockOrderId, unblockOrderId, bumpPendingCancelVersion],
+    [overrideVersion, bumpOverrideVersion, applyOptimistic, clearOptimistic, pendingCancelVersion, blockOrderId, unblockOrderId],
   );
 
   return (

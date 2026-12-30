@@ -6,6 +6,7 @@ import { QUERY_CONFIG } from '@shared/constants';
 import { trpc } from '../utils/trpc';
 import { usePricesForSymbols } from '../store/priceStore';
 import { replaceOpenExecutionsInAllCaches } from '../services/executionCacheSync';
+import { removeFromOpenOrderLists } from '../services/openOrderLists';
 import { usePollingInterval } from './usePollingInterval';
 import { useOptimisticOrderOverrides } from '../context/OptimisticOrderOverridesContext';
 
@@ -13,29 +14,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
   const utils = trpc.useUtils();
   const queryClient = useQueryClient();
   const { blockOrderId, unblockOrderId } = useOptimisticOrderOverrides();
-
-  // Optimistic-remove helper: drops an orderId from every variant of
-  // futuresTrading.getOpenOrders / getOpenAlgoOrders cache so the
-  // chart's pending-order line vanishes the instant the user clicks
-  // Cancel — without waiting for the 200–500ms refetch round-trip
-  // after the cancel ACKs on Binance. Without this the cancelled
-  // order's price line lingers visibly on the chart.
-  const dropOrderFromCaches = (orderIdToRemove: string) => {
-    const removeFn = (data: unknown): unknown => {
-      if (!Array.isArray(data)) return data;
-      return (data as Array<{ orderId?: string | number; id?: string }>).filter(
-        (o) => String(o.orderId ?? o.id) !== orderIdToRemove,
-      );
-    };
-    queryClient.setQueriesData(
-      { queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders) },
-      removeFn,
-    );
-    queryClient.setQueriesData(
-      { queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders) },
-      removeFn,
-    );
-  };
 
   // Apply a server-returned wallet snapshot directly to wallet.list
   // cache. Used by every position mutation that returns a fresh
@@ -147,14 +125,10 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
   const cancelOrderMutation = trpc.futuresTrading.cancelOrder.useMutation({
     onMutate: ({ orderId }) => {
       if (orderId) {
-        dropOrderFromCaches(String(orderId));
+        removeFromOpenOrderLists(queryClient, String(orderId));
         // Block-list the orderId so refetches during the cancel ack
         // window can't re-surface the order via useOrphanOrders.
-        // Auto-cleanup effect in useChartTradingData unblocks when
-        // Binance stops listing the order; 30s safety TTL backstops
-        // a hung cancel.
         blockOrderId(String(orderId));
-        setTimeout(() => unblockOrderId(String(orderId)), 30_000);
       }
     },
     onError: (_error, { orderId }) => {
@@ -226,7 +200,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
       }
       for (const oid of idsToBlock) {
         blockOrderId(oid);
-        setTimeout(() => unblockOrderId(oid), 30_000);
       }
       const emptyArray = (data: unknown): unknown => (Array.isArray(data) ? [] : data);
       queryClient.setQueriesData(
@@ -391,7 +364,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
       }
       for (const oid of idsToBlock) {
         blockOrderId(oid);
-        setTimeout(() => unblockOrderId(oid), 30_000);
       }
       const emptyArray = (data: unknown): unknown => (Array.isArray(data) ? [] : data);
       queryClient.setQueriesData(
