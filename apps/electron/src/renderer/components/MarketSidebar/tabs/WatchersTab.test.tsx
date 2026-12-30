@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ColorModeContext } from '@renderer/components/ui/color-mode-context';
 
-const { backend } = vi.hoisted(() => ({
+const { backend, saveConfig } = vi.hoisted(() => ({
+  saveConfig: vi.fn(),
   backend: { current: {} as Record<string, unknown> },
 }));
 
@@ -20,11 +21,8 @@ vi.mock('@renderer/hooks/useTradingProfiles', () => ({
   useTradingProfiles: () => ({ profiles: [], assignToWatcher: vi.fn() }),
 }));
 vi.mock('@renderer/components/Trading/StartWatchersDialog', () => ({ StartWatchersDialog: () => null }));
-vi.mock('@renderer/utils/trpc', () => ({
-  trpc: {
-    useUtils: () => ({}),
-    autoTrading: { updateConfig: { useMutation: () => ({ mutate: vi.fn() }) } },
-  },
+vi.mock('@renderer/hooks/useSaveAutoTradingConfig', () => ({
+  useSaveAutoTradingConfig: () => ({ mutate: saveConfig, isPending: false }),
 }));
 
 import { WatchersTab } from './WatchersTab';
