@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
@@ -39,7 +39,7 @@ vi.mock('../../services/backtesting/kline-fetcher', async (importOriginal) => {
 const SYMBOL = 'TESTUSDT';
 const LTF_INTERVAL = '15m';
 const HTF_INTERVAL = '4h';
-const PINE_DIR = join(tmpdir(), `pine-live-htf-${Date.now()}`);
+const PINE_DIR = mkdtempSync(join(tmpdir(), 'pine-live-htf-'));
 const PINE_FILE = join(PINE_DIR, 'live-htf-test.pine');
 
 const STRATEGY_SOURCE = `
@@ -99,7 +99,6 @@ const seedKlines = async (interval: string, intervalMs: number, count: number, e
 describe('Live auto-trader multi-TF wiring (signal-helpers.runSetupDetection)', () => {
   beforeAll(async () => {
     await setupTestDatabase();
-    mkdirSync(PINE_DIR, { recursive: true });
     writeFileSync(PINE_FILE, STRATEGY_SOURCE);
   });
 
