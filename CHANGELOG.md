@@ -21,6 +21,8 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Orders on live spot wallets are turned off** — the app refuses to buy, sell, close or change a stop or target on a live spot wallet, and automatic trading does not start there. Use the exchange for these. This includes Interactive Brokers stock wallets. You can still cancel an order that waits and remove a stop or target. Paper and testnet spot wallets work as before.
 - **A live or testnet spot wallet never acts on the futures account of its key** — Close on the chart could close a futures position of the same account, and scalping could open one.
 - **MCP servers run from a build** — `mcp-backend` and `mcp-trading` start from their `dist` folder. If you use them, run `pnpm mcp:build` and restart your MCP client. Until then they keep the old behaviour.
+- **Automatic futures entries on live wallets are larger** — the position size is now a percent of the balance, as on paper wallets. Before, a live entry was divided by the leverage. At 10x, a 10% setting now opens 10% of the balance instead of 1%. Leverage changes only the margin. Check your position size before you start the robot.
+- **Your limits now stop entries that used to pass** — see "Limits of the robot" below.
 
 ### API keys
 
@@ -131,11 +133,26 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **Tighten Stop** moves the real stop on futures wallets.
 - **Trailing starts at the price you click on the chart**, for every entry of that side, and goes back to automatic when the position closes. Each wallet follows its own symbol settings. One notice says when the stop could not be moved.
 - **Trailing and entry filters** keep the candles they read up to date. The trailing indicator interval is saved.
-- **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and divides it by the leverage only once. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
+- **Pyramiding** uses the wallet's settings, sizes each add from the first entry, and sends the same quantity on live and paper wallets. It counts the adds, and starts its Fibonacci levels again for each position. A setup with high confidence no longer makes the add 20% larger.
 - **AI agent tools stay on the wallet they name** — the close and the stop/target tools send the wallet with the position, and the backend refuses a position of another wallet. `trpc.call` answers queries only: the backend refuses a mutation.
 - **Built-in strategies trade only on the daily timeframe** — that is where they were profitable. On another timeframe a watcher skips them and the log says so. Your own scripts run on any timeframe, unless they carry the new `// @timeframes` header. Backtests still accept any timeframe.
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
+
+### Limits of the robot
+
+- **Maximum open positions** — the number you set always applies. The number of watchers no longer raises it. An add to an open position does not count as a new position.
+- **Profile settings** — the position size and the cooldown of a trading profile now apply to its entries.
+- **Adds** — the size limit and the risk per stop are checked on the whole position after the add. With the default settings no add fits the 15% maximum, so raise the maximum position size if you want adds.
+- **Maximum drawdown** — it is measured from the highest point of the balance. Deposits and withdrawals do not count.
+- **Daily loss** — it counts the whole UTC day: closed trades, partial closes, the open loss of automatic trades, entries closed because their stop was refused, and the risk of the new trade.
+- **A limit that cannot be read refuses the entry.**
+- **Cooldown** — it starts when the trade closes and lasts whole candles of the trade's interval. An entry that fails also starts it, so the robot does not try again on the next candle.
+- **Price check before a live entry** — the robot reads the price again just before it sends the order. It sends nothing when the stop is already passed or the reward is too small.
+- **An entry that reached Binance but was not saved** is recognised as the robot's trade, and gets its stop and target. Before, it was adopted as a manual position without a stop. A position you open by hand is adopted as before.
+- **Margin type** — an automatic entry uses the margin type of the wallet settings. Before, it always used cross margin.
+- **`autoTrading.executeSetup`** is refused on live and testnet wallets, because it stored a trade without an order.
+- **Backtests** use the same limits, the same cooldown and the same reward check, so their results can change.
 
 ### Strategies on the chart
 
