@@ -444,10 +444,9 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
       const newCoins = Array.from({ length: ROTATION_FILTERS.HYSTERESIS_THRESHOLD + 2 }, (_, index) => ({ ...createMockScores()[0]!, symbol: `NEW${index}USDT`, compositeScore: 99 }));
       mockSelectQuery(['ETHUSDT']);
       mockGetSymbolScores.mockResolvedValue([...newCoins, ...createMockScores()]);
-      listSymbolsInAutomaticTrades.mockResolvedValue(['ETHUSDT']);
+      listSymbolsInAutomaticTrades.mockResolvedValueOnce(['ETHUSDT']).mockResolvedValueOnce(['ETHUSDT']);
 
       for (const _run of ['first', 'second']) expect((await service.executeRotation('wallet-1', 'user-1', config)).keptForTheirTrade).toEqual(['ETHUSDT']);
-      listSymbolsInAutomaticTrades.mockResolvedValue([]);
     });
 
     it('keeps an excluded coin while its trade is open', async () => {

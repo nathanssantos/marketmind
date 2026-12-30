@@ -70,7 +70,7 @@ describe('accepting a suggestion of the semi-assisted mode', () => {
   });
 
   it('does not raise the exposure cap of the wallet with the size chosen', async () => {
-    await getTestDatabase().update(autoTradingConfig).set({ positionSizePercent: '1', maxPositionSize: '100', maxGlobalExposurePercent: '10' });
+    await getTestDatabase().update(autoTradingConfig).set({ positionSizePercent: '1', maxPositionSize: '100', maxGlobalExposurePercent: '100' });
 
     await expect(caller.signalSuggestions.accept({ id: SUGGESTION, positionSizePercent: 50 })).rejects.toMatchObject({ code: 'CONFLICT' });
 
