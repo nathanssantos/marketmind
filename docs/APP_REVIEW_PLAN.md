@@ -46,7 +46,7 @@ Known starting points from the inventory:
 
 - **Duplicate auto-trading router:** `routers/auto-trading.ts` and `routers/auto-trading/` export the same 37 procedures. Confirm which is live and delete the other.
 - **Backend with no UI:** fees router, order sync and orphan orders, multi-watcher backtest, server-side API key store, `wallet.testConnection`, `wallet.getPortfolio`.
-- **Dead components (no importer):** `ChartContextMenu`, `ChartControls`, `ControlPanelGroup`, `SetupTogglePopover`, `SettingsSection`, `FuturesPositionInfo`, `MarginTypeToggle`, `MarketStatusBar`, `ShortabilityBadge`, `AutoTradeConsole`, `OrphanOrders`, `SetupStatsTable`, `StockPresetsSection`. Wire up or remove.
+- **Dead components (no importer):** `ChartContextMenu`, `ChartControls`, `ControlPanelGroup`, `SetupTogglePopover`, `SettingsSection`, `FuturesPositionInfo`, `MarginTypeToggle`, `MarketStatusBar`, `ShortabilityBadge`, `AutoTradeConsole`, `OrphanOrders`, `StockPresetsSection`. Wire up or remove.
 - **Half-finished:** Notifications tab (sound toggle plus "coming soon"); drawing properties dialog (horizontal line only).
 - **Dev-only:** Settings → Data.
 - **Routers with no dedicated test:** order-flow, screener, custom-symbol, drawing, heatmap, economic-calendar, order-sync, signal-suggestions, ticker, user-patterns. No MCP package has tests.

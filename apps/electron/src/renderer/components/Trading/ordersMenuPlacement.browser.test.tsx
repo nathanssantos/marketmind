@@ -20,7 +20,7 @@ const { cancelOrder, closeExecution, orders, trades, wallet, uiState } = vi.hois
     orders: [restingOrder('9001', 4000), restingOrder('9002', 3000)],
     trades: [openTrade('trade-1', 2000), openTrade('trade-2', 1000)],
     uiState: {
-      isOrdersDialogOpen: true, setOrdersDialogOpen: vi.fn(), ordersTableSortKey: 'filledAt', ordersTableSortDirection: 'desc',
+      isOrdersDialogOpen: true, setOrdersDialogOpen: vi.fn(), ordersTableSortKey: 'createdAt', ordersTableSortDirection: 'desc',
       ordersFilterStatus: 'all', ordersSortBy: 'newest', ordersViewMode: 'table',
     },
   };
