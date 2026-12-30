@@ -1,9 +1,9 @@
-import type { USDMClient } from 'binance';
+import type { MainClient, USDMClient } from 'binance';
 import type { TradeExecution } from '../db/schema';
 import { guardBinanceCall } from './binance-api-cache';
 import { logger, serializeError } from './logger';
 
-export type PriceClient = Pick<USDMClient, 'getKlines'>;
+export type PriceClient = Pick<USDMClient | MainClient, 'getKlines'>;
 
 export interface Fee {
   amount: number;

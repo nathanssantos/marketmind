@@ -1,14 +1,12 @@
 
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import { tradeExecutions, wallets, type Wallet } from '../db/schema';
-import { createBinanceClient, isPaperWallet } from './binance-client';
-import { guardBinanceCall } from './binance-api-cache';
+import { wallets, type Wallet } from '../db/schema';
+import { isPaperWallet } from './binance-client';
 import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from './logger';
 import { isLiveBinanceSpotWallet } from './wallet-snapshot';
 import { getWebSocketService } from './websocket';
-import { binancePriceStreamService } from './binance-price-stream';
 import { TIME_MS } from '../constants';
 import {
   dispatchUserDataEvent,
@@ -21,9 +19,10 @@ import {
   handleOutboundAccountPosition,
   handleSpotBalanceUpdate,
 } from './user-stream/handle-spot-balance';
+import { settleSpotOrder } from './spot/settle-spot-order';
 import { describeChannelRefusal, openSpotAccountChannel, type SpotAccountChannel } from './spot/spot-account-channel';
-import { openPendingSpotEntry } from './user-stream/open-spot-entry';
 
+const ORDER_ACCEPTED = 'NEW';
 const SUBSCRIPTION_SWEEP_MS = TIME_MS.MINUTE;
 
 export class BinanceUserStreamService {
@@ -146,192 +145,16 @@ export class BinanceUserStreamService {
     }
   }
 
-  private async handleOrderUpdate(walletId: string, event: SpotExecutionReport): Promise<void> {
+  private async handleOrderUpdate(walletId: string, { x: change, X: status, s: symbol, i }: SpotExecutionReport): Promise<void> {
+    if (change === ORDER_ACCEPTED) return;
+    const orderId = String(i);
     try {
-      const { s: symbol, X: status, x: execType, i: rawOrderId, L: lastFilledPrice, z: executedQty, o: orderType, n: commissionAmount, N: commissionAsset } = event;
-      const orderId = String(rawOrderId);
-
-      logger.info({
-        walletId,
-        symbol,
-        orderId,
-        status,
-        execType,
-        orderType,
-      }, 'Order update received');
-
-      if (execType === 'TRADE' && status === 'FILLED') {
-        const [pendingExecution] = await db
-          .select()
-          .from(tradeExecutions)
-          .where(
-            and(
-              eq(tradeExecutions.walletId, walletId),
-              eq(tradeExecutions.symbol, symbol),
-              eq(tradeExecutions.status, 'pending'),
-            )
-          )
-          .limit(1);
-
-        if (pendingExecution?.entryOrderId === orderId) {
-          const fillPrice = parseFloat(lastFilledPrice);
-          const entryFee = parseFloat(commissionAmount || '0');
-          logger.info({
-            executionId: pendingExecution.id,
-            symbol,
-            orderId,
-            fillPrice,
-            entryFee,
-            commissionAsset,
-          }, '✓ Pending LIMIT order FILLED via WebSocket - activating position');
-
-          await openPendingSpotEntry({
-            walletId,
-            orderId,
-            price: fillPrice,
-            fee: { amount: entryFee, asset: commissionAsset ?? 'USDT' },
-          });
-
-          return;
-        }
-
-        const [execution] = await db
-          .select()
-          .from(tradeExecutions)
-          .where(
-            and(
-              eq(tradeExecutions.walletId, walletId),
-              eq(tradeExecutions.symbol, symbol),
-              eq(tradeExecutions.status, 'open'),
-            )
-          )
-          .limit(1);
-
-        if (!execution) {
-          logger.warn({ walletId, symbol, orderId }, 'No open execution found for order');
-          return;
-        }
-
-        const isSLOrder = execution.stopLossOrderId && execution.stopLossOrderId === orderId;
-        const isTPOrder = execution.takeProfitOrderId && execution.takeProfitOrderId === orderId;
-
-        if (!isSLOrder && !isTPOrder) {
-          logger.warn({ walletId, symbol, orderId, executionId: execution.id }, 'Order not recognized as SL or TP');
-          return;
-        }
-
-        const [wallet] = await db
-          .select()
-          .from(wallets)
-          .where(eq(wallets.id, walletId))
-          .limit(1);
-
-        if (!wallet) {
-          throw new Error(`Wallet not found: ${walletId}`);
-        }
-
-        const client = createBinanceClient(wallet);
-        const orderToCancel = isSLOrder ? execution.takeProfitOrderId : execution.stopLossOrderId;
-
-        if (orderToCancel) {
-          try {
-            await guardBinanceCall(() => client.cancelOrder({ symbol, orderId: Number(orderToCancel) }));
-            logger.info({
-              executionId: execution.id,
-              cancelledOrderId: orderToCancel,
-              reason: isSLOrder ? 'SL filled, cancelling TP' : 'TP filled, cancelling SL',
-            }, 'Opposite order cancelled');
-          } catch (cancelError) {
-            logger.error({
-              error: serializeError(cancelError),
-              orderToCancel,
-            }, 'Failed to cancel opposite order');
-          }
-        }
-
-        const exitPrice = parseFloat(lastFilledPrice);
-        const quantity = parseFloat(executedQty);
-        const entryPrice = parseFloat(execution.entryPrice);
-
-        let grossPnl = 0;
-        if (execution.side === 'LONG') {
-          grossPnl = (exitPrice - entryPrice) * quantity;
-        } else {
-          grossPnl = (entryPrice - exitPrice) * quantity;
-        }
-
-        const actualExitFee = parseFloat(commissionAmount || '0');
-        const actualEntryFee = parseFloat(execution.entryFee ?? '0');
-        const totalFees = actualEntryFee + actualExitFee;
-        const pnl = grossPnl - totalFees;
-
-        const pnlPercent = (pnl / (entryPrice * quantity)) * 100;
-
-        const closeResult = await db
-          .update(tradeExecutions)
-          .set({
-            status: 'closed',
-            exitPrice: exitPrice.toString(),
-            closedAt: new Date(),
-            pnl: pnl.toString(),
-            pnlPercent: pnlPercent.toString(),
-            fees: totalFees.toString(),
-            entryFee: actualEntryFee.toString(),
-            exitFee: actualExitFee.toString(),
-            stopLossOrderId: null,
-            takeProfitOrderId: null,
-            stopLossAlgoId: null,
-            takeProfitAlgoId: null,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(tradeExecutions.id, execution.id), eq(tradeExecutions.status, 'open')))
-          .returning({ id: tradeExecutions.id });
-
-        if (closeResult.length === 0) {
-          logger.info({ executionId: execution.id, symbol }, 'Position already closed by another process - skipping');
-          return;
-        }
-
-        await db
-          .update(wallets)
-          .set({
-            currentBalance: sql`CAST(${wallets.currentBalance} AS DECIMAL(20,8)) + ${pnl}`,
-            updatedAt: new Date(),
-          })
-          .where(eq(wallets.id, walletId));
-
-        logger.info({
-          walletId,
-          walletType: wallet.walletType,
-          pnl,
-        }, '> Wallet balance updated atomically via user stream');
-
-        binancePriceStreamService.invalidateExecutionCache(symbol);
-
-        const wsService = getWebSocketService();
-        if (wsService) {
-          wsService.emitPositionUpdate(walletId, {
-            ...execution,
-            status: 'closed',
-            exitPrice: exitPrice.toString(),
-            pnl: pnl.toString(),
-            pnlPercent: pnlPercent.toString(),
-          });
-        }
-
-        logger.info({
-          executionId: execution.id,
-          symbol,
-          exitPrice,
-          pnl: pnl.toFixed(2),
-          pnlPercent: pnlPercent.toFixed(2),
-        }, 'Position closed via Binance order fill');
-      }
+      const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+      if (!wallet) return;
+      logger.info({ walletId, symbol, orderId, change, status }, '[SpotUserStream] Order changed');
+      await settleSpotOrder({ wallet, symbol, orderId });
     } catch (error) {
-      logger.error({
-        walletId,
-        error: serializeError(error),
-      }, 'Error handling order update');
+      logger.error({ walletId, symbol, orderId, error: serializeError(error) }, '[SpotUserStream] The order could not be settled, the next check tries again');
     }
   }
 }

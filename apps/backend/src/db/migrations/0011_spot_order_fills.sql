@@ -1,0 +1,1 @@
+ALTER TABLE "orders" ADD COLUMN "last_counted_trade_id" bigint;
