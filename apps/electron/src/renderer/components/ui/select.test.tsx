@@ -1303,11 +1303,22 @@ describe('Select', () => {
       await user.click(trigger);
       expect(screen.getByRole('listbox')).toBeInTheDocument();
 
+      const scrolledAway = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -40, 200, 40));
       fireEvent.scroll(screen.getByTestId('scrolling-section'));
+      scrolledAway.mockRestore();
 
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
       expect(onClose).not.toHaveBeenCalled();
       expect(dialog).toBeInTheDocument();
+    });
+
+    it('keeps the list open when the scroll event is of a scroll that ended before the list opened', async () => {
+      const { user, trigger } = await renderInScrollingDialog();
+
+      await user.click(trigger);
+      fireEvent.scroll(screen.getByTestId('scrolling-section'));
+
+      expect(screen.getByRole('listbox')).toBeInTheDocument();
     });
 
     it('keeps the list open when the list itself or an unrelated area scrolls', async () => {

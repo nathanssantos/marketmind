@@ -170,9 +170,15 @@ export const Select = ({
   }, [isOpen, rendersInDialogLayer]);
 
   useEffect(() => {
-    if (!isOpen || !rendersInDialogLayer) return;
+    if (!isOpen || !rendersInDialogLayer || !triggerSnapshot) return;
+
+    const triggerStayedInPlace = () => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      return rect?.top === triggerSnapshot.top && rect.left === triggerSnapshot.left;
+    };
 
     const closeWhenTriggerMoves = (event: Event) => {
+      if (event.type === 'scroll' && triggerStayedInPlace()) return;
       if (event.target instanceof Node && !event.target.contains(containerRef.current)) return;
       setIsOpen(false);
     };
@@ -184,7 +190,7 @@ export const Select = ({
       window.removeEventListener('scroll', closeWhenTriggerMoves, true);
       window.removeEventListener('resize', closeWhenTriggerMoves);
     };
-  }, [isOpen, rendersInDialogLayer]);
+  }, [isOpen, rendersInDialogLayer, triggerSnapshot]);
 
   const handleSearchChange = (query: string) => {
     setSearchQuery(query);

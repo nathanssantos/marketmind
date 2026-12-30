@@ -42,6 +42,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **A dragged line keeps following the mouse outside the chart** — it stops at the edge and is sent only when you release the button. Escape cancels.
 - **The app says why it refuses a target** — it went back in silence. A position with several entries is compared by its average entry.
 - **The label of a dragged stop or target shows the same percentage as the still line** — it left out the leverage and used only one entry.
+- **A list opened right after scrolling a dialog stays open** — it closed by itself and needed a second click.
 - **Pending entries stay while the symbol still has a position** — the close of one entry cancelled them all. They are cancelled when the whole position is closed.
 - **A notice when a stop or target is cancelled outside the app** — it says the symbol, which one and its price.
 - **Changes made on Binance show at once** — a moved, resized or removed stop or target, a new or ended entry, and the new side of a reverse.
