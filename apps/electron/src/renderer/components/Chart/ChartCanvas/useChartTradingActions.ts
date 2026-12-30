@@ -180,7 +180,6 @@ export const useChartTradingActions = ({
         backendWalletId, symbol, side: 'BUY', price, marketPrice,
         quantity: getOrderQuantity(price), reduceOnly: hasOpenShort, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
-      void utils.autoTrading.getActiveExecutions.invalidate();
       orderFlashMapRef.current.set(optimisticId, performance.now());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -190,7 +189,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, utils, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleShortEntry = useCallback(async (price: number) => {
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
@@ -221,7 +220,6 @@ export const useChartTradingActions = ({
         backendWalletId, symbol, side: 'SELL', price, marketPrice,
         quantity: getOrderQuantity(price), reduceOnly: hasOpenLong, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
-      void utils.autoTrading.getActiveExecutions.invalidate();
       orderFlashMapRef.current.set(optimisticId, performance.now());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -231,7 +229,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, utils, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleOrderCloseRequest = useCallback((orderId: string | null): void => {
     const target = parseCloseTarget(orderId);
@@ -569,9 +567,7 @@ export const useChartTradingActions = ({
       }
     }
     manager?.markDirty('overlays');
-
-    void utils.autoTrading.getActiveExecutions.invalidate();
-  }, [backendWalletId, symbol, marketType, getOrderQuantity, addBackendOrder, utils, manager, toastError, t, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [backendWalletId, symbol, marketType, getOrderQuantity, addBackendOrder, manager, toastError, t, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const draggableOrders = useMemo((): Order[] =>
     allExecutions

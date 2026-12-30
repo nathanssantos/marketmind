@@ -419,3 +419,36 @@ describe('a new entry whose order the lists never show', () => {
     expect(pendingPrices()).toEqual([]);
   });
 });
+
+describe('an order accepted by the exchange', () => {
+  it('sent by the ticket is on the chart after the answer, with every list that holds it read again', async () => {
+    const backend = createBackend([]);
+    const { chart, line, requestsTo } = await openCharts(backend);
+
+    act(() => {
+      void chart().createOrder({ walletId: WALLET_ID, symbol: SYMBOL, side: 'BUY', type: 'STOP_MARKET', stopPrice: '105', quantity: '1', marketType: 'FUTURES' });
+    });
+    const [create] = await requestsTo(CREATE_ORDER, 1);
+    const entry = trade('new-entry', { status: 'pending', entryPrice: '105', entryOrderId: '7009' });
+    backend.lists[ACTIVE_EXECUTIONS] = [entry];
+    backend.reads.length = 0;
+    create!.accept({ orderId: '7009', status: 'NEW', walletId: WALLET_ID, openExecutions: [] });
+
+    await waitFor(() => expect(line('new-entry')).toMatchObject({ status: 'pending', entryPrice: '105' }));
+    expect(backend.reads.sort()).toEqual([ACTIVE_EXECUTIONS, OPEN_ALGO_ORDERS, OPEN_DB_ORDER_IDS, OPEN_ORDERS, TRADE_EXECUTIONS].sort());
+  });
+
+  it('that only reduces a position is on the chart, although it has no trade', async () => {
+    const backend = createBackend([trade('short', { side: 'SHORT' })]);
+    const { chart, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(90); });
+    const [create] = await requestsTo(CREATE_ORDER, 1);
+    expect(create!.input).toMatchObject({ reduceOnly: true });
+    backend.lists[OPEN_ORDERS] = [restingOrder('9100', '90', { reduceOnly: true })];
+    backend.lists[OPEN_DB_ORDER_IDS] = [];
+    create!.accept({ orderId: '9100', status: 'NEW', walletId: WALLET_ID, openExecutions: [backend.lists[ACTIVE_EXECUTIONS]![0]] });
+
+    await waitFor(() => expect(chart().allExecutions.map(({ id }) => id)).toEqual(['short', 'exchange-order-9100']));
+  });
+});
