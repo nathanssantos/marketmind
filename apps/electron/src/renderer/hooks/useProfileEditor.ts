@@ -7,6 +7,7 @@ import { useStrategyList } from './useSetupDetection';
 export interface AvailableSetup {
   id: string;
   group: string;
+  testedTimeframes: string[] | undefined;
 }
 
 export interface SetupGroup {
@@ -35,7 +36,7 @@ export const useAvailableSetups = () => {
   const setups = useMemo<AvailableSetup[]>(() => {
     return (strategies ?? [])
       .filter((s: StrategyDefinition) => s.enabled)
-      .map((s: StrategyDefinition) => ({ id: s.id, group: s.group ?? 'other' }));
+      .map((s: StrategyDefinition) => ({ id: s.id, group: s.group ?? 'other', testedTimeframes: s.testedTimeframes }));
   }, [strategies]);
 
   const groups = useMemo<SetupGroup[]>(() => {

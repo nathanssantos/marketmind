@@ -876,17 +876,13 @@
       "title": "Stratégies",
       "configure": "Choisir les stratégies affichées sur le graphique",
       "empty": "Aucune stratégie disponible.",
-      "timeframes": {
-        "4h": "Affichées sur le graphique 4h",
-        "1d": "Affichées sur le graphique journalier"
-      },
       "names": {
         "strong-candle-breakout": "Bougie forte + cassure",
         "three-candle-momentum": "Trois bougies de suite"
       },
       "arming": {
-        "LONG": "L'achat s'arme au-dessus de {{price}} · {{strategy}}",
-        "SHORT": "La vente s'arme en dessous de {{price}} · {{strategy}}"
+        "LONG": "L'achat s'arme au-dessus de {{price}}",
+        "SHORT": "La vente s'arme en dessous de {{price}}"
       },
       "signal": {
         "long": "Achat",

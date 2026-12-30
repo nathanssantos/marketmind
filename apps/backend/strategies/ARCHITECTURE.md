@@ -192,7 +192,7 @@ plot(0, 'exitSignal', display=display.none)
 | `@tags` | No | Comma-separated tags |
 | `@strategyType` | No | TREND_FOLLOWING, MEAN_REVERSION, BREAKOUT, etc. |
 | `@momentumType` | No | BREAKOUT, REVERSAL, CONTINUATION |
-| `@timeframes` | No | Comma-separated timeframes where the strategy runs live, e.g. `1d`. Without it, any timeframe. Backtests ignore it |
+| `@timeframes` | No | Comma-separated timeframes where the strategy was tested, e.g. `1d`. Shown as a hint beside its name. It runs on any timeframe |
 | `@param` | No | Parameter name + description |
 
 ---

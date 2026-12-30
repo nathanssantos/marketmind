@@ -1,11 +1,11 @@
-import { INTERVAL_MS, type Kline } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, INTERVAL_MS, type Kline, type TimeInterval } from '@marketmind/types';
 import { candleSeriesId, type CandleSeriesKey } from '../candle-series-key';
 import { fetchCandlesBetween, readNewestStoredCandles } from '../candle-source';
 import { prefetchKlines } from '../kline-prefetch';
-import { historyCandlesOf, type SignalInterval } from './constants';
+import { historyCandlesOf } from './constants';
 
 export interface CandleSeries extends CandleSeriesKey {
-  interval: SignalInterval;
+  interval: TimeInterval;
 }
 
 export interface LoadedCandles {
@@ -14,9 +14,6 @@ export interface LoadedCandles {
 }
 
 const historyRequested = new Set<string>();
-
-export const formingOpenTimeAt = (interval: SignalInterval, now: number): number =>
-  Math.floor(now / INTERVAL_MS[interval]) * INTERVAL_MS[interval];
 
 const readHistory = async ({ symbol, interval, marketType }: CandleSeries): Promise<Kline[]> => {
   const targetCount = historyCandlesOf(interval);
@@ -36,28 +33,31 @@ const readHistory = async ({ symbol, interval, marketType }: CandleSeries): Prom
   return readNewestStoredCandles(series, targetCount);
 };
 
-const lastUnbrokenRun = (candles: Kline[], candleMs: number): Kline[] => {
+const lastUnbrokenRun = (candles: Kline[], interval: TimeInterval): Kline[] => {
   let start = 0;
   candles.forEach((candle, index) => {
     const previous = candles[index - 1];
-    if (previous && candle.openTime - previous.openTime !== candleMs) start = index;
+    if (previous && candle.openTime !== getNextOpenTime(previous.openTime, interval)) start = index;
   });
   return candles.slice(start);
 };
 
 export const loadSignalCandles = async (series: CandleSeries, now: number): Promise<LoadedCandles> => {
   const { interval } = series;
-  const candleMs = INTERVAL_MS[interval];
-  const formingOpenTime = formingOpenTimeAt(interval, now);
+  const formingOpenTime = alignToIntervalStart(now, interval);
   const history = (await readHistory(series)).filter(({ openTime }) => openTime < formingOpenTime);
   const lastStored = history.at(-1);
   if (!lastStored) return { closed: [], forming: undefined };
 
-  const recent = await fetchCandlesBetween(series, { from: lastStored.openTime + candleMs, to: now });
+  const oldestUsefulOpenTime = formingOpenTime - historyCandlesOf(interval) * INTERVAL_MS[interval];
+  const recent = await fetchCandlesBetween(series, {
+    from: Math.max(getNextOpenTime(lastStored.openTime, interval), oldestUsefulOpenTime),
+    to: now,
+  });
   const recentlyClosed = recent.filter(({ openTime }) => openTime < formingOpenTime);
 
   return {
-    closed: lastUnbrokenRun([...history, ...recentlyClosed], candleMs),
+    closed: lastUnbrokenRun([...history, ...recentlyClosed], interval),
     forming: recent.find(({ openTime }) => openTime === formingOpenTime),
   };
 };

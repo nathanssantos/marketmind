@@ -18,7 +18,6 @@ import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
 import type { PineStrategyLoader } from '../../pine/PineStrategyLoader';
 import type { StrategyPlots } from '../../pine/strategy-plots';
 import type { PineStrategy } from '../../pine/types';
-import { supportsTimeframe } from '../../pine/supports-timeframe';
 import {
   createBatchResult,
   outputBatchResults,
@@ -280,24 +279,15 @@ export class SignalProcessor {
 
     const enabledIds = enabledStrategyIdsOf({ config: baseConfig, profile: profileRow }) ?? watcher.enabledStrategies;
     const enabledStrategies = strategies.filter((s) => enabledIds.includes(s.metadata.id));
-    const filteredStrategies = enabledStrategies.filter((s) => supportsTimeframe(s, watcher.interval));
-    const strategiesOfOtherTimeframes = enabledStrategies.filter((s) => !supportsTimeframe(s, watcher.interval));
-
-    if (strategiesOfOtherTimeframes.length > 0) {
-      logBuffer.log('~', 'Strategies skipped, not made for this timeframe', {
-        interval: watcher.interval,
-        strategies: strategiesOfOtherTimeframes.map((s) => s.metadata.id),
-      });
-    }
 
     logBuffer.log('>', 'Scanning for setups', {
-      strategies: filteredStrategies.length,
+      strategies: enabledStrategies.length,
       directionMode,
       klines: closedKlines.length,
     });
 
     const detectedSetups = await runSetupDetection(
-      closedKlines, filteredStrategies, effectiveConfig, directionMode, watcher, logBuffer,
+      closedKlines, enabledStrategies, effectiveConfig, directionMode, watcher, logBuffer,
       evaluateLastCandle
     );
 
@@ -321,14 +311,14 @@ export class SignalProcessor {
     if (effectiveTradingMode === 'semi_assisted') {
       await handleSemiAssistedSetups(
         detectedSetups, watcher, watcherId, effectiveConfig,
-        filteredStrategies, closedKlines, lastCandle, this.deps, logBuffer
+        enabledStrategies, closedKlines, lastCandle, this.deps, logBuffer
       );
       watcher.lastProcessedTime = Date.now();
       return logBuffer.toResult('success', undefined, closedKlines.length);
     }
 
     for (const setup of detectedSetups) {
-      const executed = await this.deps.executeSetupSafe(watcher, setup, filteredStrategies, closedKlines, logBuffer);
+      const executed = await this.deps.executeSetupSafe(watcher, setup, enabledStrategies, closedKlines, logBuffer);
       if (executed) {
         logBuffer.incrementTrades();
       }

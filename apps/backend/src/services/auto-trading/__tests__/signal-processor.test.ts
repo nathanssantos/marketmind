@@ -1067,45 +1067,20 @@ describe('SignalProcessor', () => {
       }));
     });
 
-    describe('strategies made for another timeframe', () => {
-      const HOURLY_STRATEGY = { metadata: { id: 'hourly', name: 'Hourly', timeframes: ['1h'] }, source: '', filePath: '' };
-      const DAILY_STRATEGY = { metadata: { id: 'daily', name: 'Daily', timeframes: ['1d'] }, source: '', filePath: '' };
-      const UNRESTRICTED_STRATEGY = { metadata: { id: 'any', name: 'Any', timeframes: [] }, source: '', filePath: '' };
+    it('runs a strategy on a timeframe other than the one it was tested on', async () => {
+      const { watcher } = setupForDetection();
+      const dailyStrategy = { metadata: { id: 'daily', name: 'Daily', testedTimeframes: ['1d'] }, source: '', filePath: '' };
+      watcher.enabledStrategies = ['daily'];
+      mockLoadAll.mockResolvedValueOnce([dailyStrategy]);
+      mockDetectSetups.mockResolvedValueOnce([]);
 
-      const scanOnHourlyWatcher = async (strategies: Array<{ metadata: { id: string } }>) => {
-        const { watcher } = setupForDetection();
-        watcher.enabledStrategies = strategies.map((s) => s.metadata.id);
-        mockLoadAll.mockResolvedValueOnce(strategies);
-        mockDetectSetups.mockResolvedValueOnce([]);
-        const logBuffer = new WatcherLogBuffer('watcher-1', watcher.symbol, watcher.interval, watcher.marketType);
+      await (processor as any).processWatcherCore(
+        watcher,
+        new WatcherLogBuffer('watcher-1', watcher.symbol, watcher.interval, watcher.marketType),
+      );
 
-        await (processor as any).processWatcherCore(watcher, logBuffer);
-
-        const skipLines = vi.mocked(logBuffer.log).mock.calls.filter(([, message]) => message.startsWith('Strategies skipped'));
-        return { skipLines, logBuffer };
-      };
-
-      it('are skipped with one log line while the others run', async () => {
-        const { skipLines, logBuffer } = await scanOnHourlyWatcher([HOURLY_STRATEGY, DAILY_STRATEGY, UNRESTRICTED_STRATEGY]);
-
-        expect(mockDetectSetups).toHaveBeenCalledWith(expect.objectContaining({ strategies: [HOURLY_STRATEGY, UNRESTRICTED_STRATEGY] }));
-        expect(skipLines).toEqual([['~', expect.any(String), { interval: '1h', strategies: ['daily'] }]]);
-        expect(logBuffer.warn).not.toHaveBeenCalled();
-        expect(logBuffer.error).not.toHaveBeenCalled();
-      });
-
-      it('do not stop the bar count of the open trades when none is left to run', async () => {
-        await scanOnHourlyWatcher([DAILY_STRATEGY]);
-
-        expect(mockDetectSetups).toHaveBeenCalledWith(expect.objectContaining({ strategies: [] }));
-        expect(deps.incrementBarsForOpenTrades).toHaveBeenCalledTimes(1);
-      });
-
-      it('log nothing when every strategy supports the timeframe', async () => {
-        const { skipLines } = await scanOnHourlyWatcher([HOURLY_STRATEGY, UNRESTRICTED_STRATEGY]);
-
-        expect(skipLines).toEqual([]);
-      });
+      expect(watcher.interval).toBe('1h');
+      expect(mockDetectSetups).toHaveBeenCalledWith(expect.objectContaining({ strategies: [dailyStrategy] }));
     });
 
     it('should detect and execute setups with sufficient confidence', async () => {

@@ -829,17 +829,13 @@
       "title": "Strategies",
       "configure": "Choose the strategies shown on the chart",
       "empty": "No strategies available.",
-      "timeframes": {
-        "4h": "Shown on the 4h chart",
-        "1d": "Shown on the daily chart"
-      },
       "names": {
         "strong-candle-breakout": "Strong candle + breakout",
         "three-candle-momentum": "Three candles in a row"
       },
       "arming": {
-        "LONG": "Buy arms above {{price}} · {{strategy}}",
-        "SHORT": "Sell arms below {{price}} · {{strategy}}"
+        "LONG": "Buy arms above {{price}}",
+        "SHORT": "Sell arms below {{price}}"
       },
       "signal": {
         "long": "Buy",

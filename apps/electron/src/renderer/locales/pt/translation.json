@@ -857,17 +857,13 @@
       "title": "Estratégias",
       "configure": "Escolher as estratégias mostradas no gráfico",
       "empty": "Nenhuma estratégia disponível.",
-      "timeframes": {
-        "4h": "Aparecem no gráfico de 4h",
-        "1d": "Aparecem no gráfico diário"
-      },
       "names": {
         "strong-candle-breakout": "Candle forte + rompimento",
         "three-candle-momentum": "Três candles seguidos"
       },
       "arming": {
-        "LONG": "Compra arma acima de {{price}} · {{strategy}}",
-        "SHORT": "Venda arma abaixo de {{price}} · {{strategy}}"
+        "LONG": "Compra arma acima de {{price}}",
+        "SHORT": "Venda arma abaixo de {{price}}"
       },
       "signal": {
         "long": "Compra",

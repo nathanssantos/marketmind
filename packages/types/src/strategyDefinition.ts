@@ -262,6 +262,7 @@ export interface StrategyDefinition {
   group?: string;
   backtestSummary?: StrategyBacktestSummary;
   recommendedTimeframes?: RecommendedTimeframes;
+  testedTimeframes?: string[];
 
   parameters: Record<string, StrategyParameter>;
   indicators: Record<string, IndicatorDefinition>;

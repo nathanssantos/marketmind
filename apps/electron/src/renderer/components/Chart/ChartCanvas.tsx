@@ -3,6 +3,7 @@ import type { PatternHit } from '@marketmind/trading-core';
 import type { Kline, MarketType, TimeInterval, TradingSetup, Viewport } from '@marketmind/types';
 import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
 import { useChartColors } from '@renderer/hooks/useChartColors';
+import { PointTooltip } from '@renderer/components/ui';
 import { useEventRefreshScheduler } from '@renderer/hooks/useEventRefreshScheduler';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';
 import { useLiquidityHeatmap } from '@renderer/hooks/useLiquidityHeatmap';
@@ -565,7 +566,8 @@ const ChartCanvasInternal = ({
       const canvas = canvasRef.current;
       if (!canvas) return;
       const { clientX, clientY } = e;
-      if (patternDrawsRef.current.length === 0 && !strategyLayer.hasSignals()) {
+      if (patternDrawsRef.current.length === 0 && !strategyLayer.hasMarks()) {
+        strategyLayer.hoverAt(null);
         if (canvas.dataset['patternCursor'] === 'pointer') {
           canvas.style.cursor = 'crosshair';
           delete canvas.dataset['patternCursor'];
@@ -575,6 +577,7 @@ const ChartCanvasInternal = ({
       const rect = canvas.getBoundingClientRect();
       const x = clientX - rect.left;
       const y = clientY - rect.top;
+      strategyLayer.hoverAt(e.buttons === 0 ? { x, y } : null, { x: rect.left, y: rect.top });
       const draw = findPatternHitAtPosition(patternDrawsRef.current, x, y) ?? strategyLayer.signalAt(x, y);
       if (draw && canvas.dataset['patternCursor'] !== 'pointer') {
         canvas.style.cursor = 'pointer';
@@ -702,9 +705,9 @@ const ChartCanvasInternal = ({
           onMouseDown={handleCanvasMouseDownWrapped}
           onMouseMove={(e) => { handlePatternHover(e); handleCanvasMouseMoveWrapped(e); }}
           onMouseUp={handleCanvasMouseUp}
-          onMouseLeave={handleCanvasMouseLeave}
+          onMouseLeave={() => { strategyLayer.hoverAt(null); handleCanvasMouseLeave(); }}
           onClick={handlePatternClick}
-          onWheel={handleWheel}
+          onWheel={() => { strategyLayer.hoverAt(null); handleWheel(); }}
           style={{ width: '100%', height: '100%', cursor: 'crosshair', display: 'block' }}
         />
         <DrawingToolbar manager={manager} symbol={symbol ?? ''} interval={timeframe} />
@@ -731,6 +734,7 @@ const ChartCanvasInternal = ({
           onClose={() => setPatternPopover(null)}
         />
       ) : null}
+      {strategyLayer.hovered ? <PointTooltip {...strategyLayer.hovered} /> : null}
       {strategyLayer.selected ? (
         <StrategySignalPopover
           anchor={strategyLayer.selected.anchor}

@@ -31,7 +31,7 @@ export const CODED_STRATEGIES: readonly PineStrategy[] = STRATEGY_SIGNAL_DEFINIT
     parameters: {},
     filters: { strategyType: 'TREND_FOLLOWING', momentumType: 'BREAKOUT', volumeType: 'BREAKOUT' },
     requiresTimeframes: [],
-    timeframes: [STRATEGY_SIGNAL_INTERVAL],
+    testedTimeframes: [STRATEGY_SIGNAL_INTERVAL],
   },
   source: '',
   filePath: '',

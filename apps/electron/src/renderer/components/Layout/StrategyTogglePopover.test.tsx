@@ -13,8 +13,8 @@ vi.mock('@renderer/services/trpc', () => ({
 }));
 const { CATALOG, useStrategyCatalog } = vi.hoisted(() => {
   const strategies = [
-    { id: 'strong-candle-breakout', name: null, timeframes: ['4h'], hasArmingPrice: true },
-    { id: 'hull-ma-trend', name: 'Hull MA Trend', timeframes: ['1d'], hasArmingPrice: false },
+    { id: 'strong-candle-breakout', name: null, testedTimeframes: ['4h'], hasArmingPrice: true },
+    { id: 'hull-ma-trend', name: 'Hull MA Trend', testedTimeframes: ['1d'], hasArmingPrice: false },
   ];
   return { CATALOG: strategies, useStrategyCatalog: vi.fn() };
 });
@@ -52,12 +52,12 @@ beforeEach(() => {
 });
 
 describe('StrategyTogglePopover', () => {
-  it('starts with every strategy off, grouped by the chart where it appears', async () => {
+  it('starts with every strategy off, with the timeframe it was tested on beside the name', async () => {
     open('strategies');
     expect(await findSwitch('strong-candle-breakout')).not.toBeChecked();
     expect(await findSwitch('hull-ma-trend')).not.toBeChecked();
-    expect(screen.getByText('chart.strategies.timeframes.4h')).toBeInTheDocument();
-    expect(screen.getByText('chart.strategies.timeframes.1d')).toBeInTheDocument();
+    expect(screen.getByText('4h')).toBeInTheDocument();
+    expect(screen.getByText('1d')).toBeInTheDocument();
     expect(screen.getByText('0/2')).toBeInTheDocument();
   });
 

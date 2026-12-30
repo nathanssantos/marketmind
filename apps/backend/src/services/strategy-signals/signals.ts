@@ -1,12 +1,10 @@
 import {
   evaluateStrategySignals,
-  STRATEGY_SIGNAL_INTERVAL,
   type StrategySignal,
   type StrategySignalsResult,
 } from '@marketmind/trading-core';
-import { INTERVAL_MS } from '@marketmind/types';
+import { alignToIntervalStart, getNextOpenTime, type TimeInterval } from '@marketmind/types';
 import {
-  formingOpenTimeAt,
   loadSignalCandles,
   type CandleSeries,
   type LoadedCandles,
@@ -14,7 +12,7 @@ import {
 import { toSignalCandle } from '../pine/pine-klines';
 import { candleSeriesId } from '../candle-series-key';
 import { isNativeStrategy, listPineSignalStrategies } from './catalog';
-import { STRATEGY_SIGNALS_CONFIG, type SignalInterval } from './constants';
+import { STRATEGY_SIGNALS_CONFIG } from './constants';
 import { evaluatePineStrategy } from './pine-signals';
 
 export interface ChartSignals extends StrategySignalsResult {
@@ -34,8 +32,8 @@ interface SymbolCache {
 
 const cache = new Map<string, SymbolCache>();
 
-const expiryAt = (interval: SignalInterval, now: number): number =>
-  Math.min(now + STRATEGY_SIGNALS_CONFIG.CACHE_MS, formingOpenTimeAt(interval, now) + INTERVAL_MS[interval]);
+const expiryAt = (interval: TimeInterval, now: number): number =>
+  Math.min(now + STRATEGY_SIGNALS_CONFIG.CACHE_MS, getNextOpenTime(alignToIntervalStart(now, interval), interval));
 
 const symbolCacheOf = (series: CandleSeries, now: number): SymbolCache => {
   const key = candleSeriesId(series);
@@ -76,9 +74,7 @@ const pineSignalsOf = async (
   series: CandleSeries,
   strategyIds: string[],
 ): Promise<StrategySignal[]> => {
-  const strategies = (await listPineSignalStrategies()).filter(
-    ({ metadata }) => strategyIds.includes(metadata.id) && metadata.timeframes.includes(series.interval),
-  );
+  const strategies = (await listPineSignalStrategies()).filter(({ metadata }) => strategyIds.includes(metadata.id));
   const candles = await entry.candles;
   const evaluated = await Promise.all(
     strategies.map((strategy) => {
@@ -96,7 +92,7 @@ export const getStrategySignals = async (
   { strategyIds, ...series }: StrategySignalsRequest,
   now = Date.now(),
 ): Promise<ChartSignals> => {
-  const nativeIds = series.interval === STRATEGY_SIGNAL_INTERVAL ? strategyIds.filter(isNativeStrategy) : [];
+  const nativeIds = strategyIds.filter(isNativeStrategy);
   const pineIds = strategyIds.filter((id) => !isNativeStrategy(id));
   if (nativeIds.length + pineIds.length === 0) return { signals: [], arming: [], formingOpenTime: null };
 

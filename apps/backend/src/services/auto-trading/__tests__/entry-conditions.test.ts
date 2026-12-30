@@ -26,7 +26,7 @@ const condition = (overrides: Partial<ConfluenceCondition>): ConfluenceCondition
 
 const watcher = (profileId: string | undefined): ActiveWatcher => ({
   walletId: 'w1', userId: 'u1', symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES', exchange: 'BINANCE', profileId,
-  enabledStrategies: [], lastProcessedTime: 0, intervalId: 0 as unknown as ActiveWatcher['intervalId'], isManual: false,
+  enabledStrategies: [], lastProcessedTime: 0, stopTimer: () => {}, isManual: false,
 });
 
 interface Attempt {
