@@ -260,3 +260,18 @@ describe('the target of a trade moved right after its stop', () => {
     expect(isBusy()).toBe(true);
   });
 });
+
+describe('a stop being moved with two symbols on screen', () => {
+  it('stays where it was dropped when the lists are read again before the answer', async () => {
+    const [ofThisSymbol, ofTheOther] = [trade('btc'), trade('eth', { symbol: OTHER_SYMBOL })];
+    const backend = createBackend([ofThisSymbol, ofTheOther]);
+    const { queryClient, chart, line } = await openCharts(backend, [SYMBOL, OTHER_SYMBOL]);
+
+    act(() => chart(OTHER_SYMBOL).handleUpdateOrder('eth', { stopLoss: 97 }));
+    backend.lists[ACTIVE_EXECUTIONS] = [{ ...ofThisSymbol, quantity: '2' }, ofTheOther];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(line('btc')?.quantity).toBe('2'));
+
+    expect(line('eth', OTHER_SYMBOL)?.stopLoss).toBe('97');
+  });
+});

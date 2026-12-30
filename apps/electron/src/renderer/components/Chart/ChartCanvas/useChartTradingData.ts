@@ -11,6 +11,7 @@ import { QUERY_CONFIG } from '@shared/constants/queryConfig';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendExecution, TrailingStopLine } from '../useOrderLinesRenderer';
 import { resolveTrailingStopLines } from '../trailingStopLines';
+import { parseCloseTarget } from './closeOrderTargetParser';
 import {
   useOptimisticOrderOverrides,
   type OptimisticOverride,
@@ -222,10 +223,10 @@ export const useChartTradingData = ({
 
   useEffect(() => {
     const overrides = optimisticOverridesRef.current;
-    if (overrides.size === 0) return;
+    if (overrides.size === 0 || !backendExecutions) return;
     const now = Date.now();
     let changed = false;
-    const allReal = [...filteredBackendExecutions, ...orphanOrderExecutions, ...trackedOrderExecutions];
+    const rowsOfEverySymbol = [...backendExecutions, ...orphanOrderExecutions, ...trackedOrderExecutions];
     for (const [id, ov] of overrides) {
       // 1. Hard safety cap — give up after 30s regardless of state.
       if (now - ov.timestamp > OPTIMISTIC_OVERRIDE_HARD_CAP_MS) {
@@ -233,7 +234,8 @@ export const useChartTradingData = ({
         changed = true;
         continue;
       }
-      const serverExec = allReal.find(e => e.id === id);
+      const serverExec = rowsOfEverySymbol.find(e => e.id === id);
+      if (!serverExec && parseCloseTarget(id).kind === 'exchange') continue;
       // 2. Server no longer lists the entry — for status='cancelled' /
       //    'closed' patches this means the cancel/close completed; the
       //    override is now moot and would just take memory. Delete.
@@ -262,7 +264,7 @@ export const useChartTradingData = ({
       //    until the server catches up (or the hard cap fires).
     }
     if (changed) bumpOverrideVersion();
-  }, [filteredBackendExecutions, orphanOrderExecutions, trackedOrderExecutions, bumpOverrideVersion, optimisticOverridesRef]);
+  }, [backendExecutions, orphanOrderExecutions, trackedOrderExecutions, bumpOverrideVersion, optimisticOverridesRef]);
 
   // Auto-cleanup for the pending-cancel block-list: once Binance stops
   // listing a blocked orderId in `getOpenOrders` / `getOpenAlgoOrders`,
