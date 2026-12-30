@@ -74,13 +74,18 @@ const updateTrade = async (tx: Transaction, id: string, columns: Partial<TradeEx
 };
 
 const levelsOfTheFirstPart = async (tx: Transaction, { stopLoss, takeProfit, restOfExecutionId }: TradeExecution): Promise<Partial<TradeExecution>> => {
-  if (!restOfExecutionId || stopLoss !== null || takeProfit !== null) return {};
+  if (!restOfExecutionId) return {};
   const [firstPart] = await tx
-    .select({ stopLoss: tradeExecutions.stopLoss, takeProfit: tradeExecutions.takeProfit, originalStopLoss: tradeExecutions.stopLoss })
+    .select({ stopLoss: tradeExecutions.stopLoss, takeProfit: tradeExecutions.takeProfit })
     .from(tradeExecutions)
     .where(eq(tradeExecutions.id, restOfExecutionId))
     .limit(1);
-  return firstPart ?? {};
+  if (!firstPart) return {};
+  return {
+    stopLoss: stopLoss ?? firstPart.stopLoss,
+    takeProfit: takeProfit ?? firstPart.takeProfit,
+    originalStopLoss: stopLoss ?? firstPart.stopLoss,
+  };
 };
 
 const openTrade = async ({ tx, order, fresh }: FillsToApply, waiting: TradeExecution | undefined): Promise<TradeExecution> => {

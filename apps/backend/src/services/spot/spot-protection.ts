@@ -323,7 +323,7 @@ const sellAtThePassedLevel = async (wallet: Wallet, trade: TradeExecution, inFor
   const request = { symbol, side: 'SELL', type: 'MARKET', quantity } as const;
   try {
     const sale = await sendSpotOrder(wallet, request);
-    await storeSentSpotOrder(wallet, sale);
+    await storeSentSpotOrder(wallet, sale, { price: inForce[passed] });
     await updateOpenSpotTrade(id, { [ORDER_ID_COLUMN[passed]]: sale.orderId });
     await settleAcceptedSpotOrderInTurn({ wallet, symbol, orderId: sale.orderId });
   } catch (error) {
@@ -456,6 +456,14 @@ export const keepSpotProtectionInStepInTurn = async (market: SpotMarket): Promis
     stopLoss: rows.find(({ orderId }) => orderId === trade.stopLossOrderId)?.price ?? null,
     takeProfit: rows.find(({ orderId }) => orderId === trade.takeProfitOrderId)?.price ?? null,
   };
+  if (Number(quantity) === 0 && rows.some(hasSold)) {
+    logger.info({ walletId: wallet.id, executionId: trade.id, symbol }, '[SpotProtection] The stop or target ran and other sell orders hold the rest');
+    const ran = rows.find(hasSold);
+    const field = trade.takeProfitOrderId === ran?.orderId ? 'takeProfit' : 'stopLoss';
+    notifyProtectionGoneOnce({ position: trade, field, orderId: ran?.orderId ?? '' });
+    await updateOpenSpotTrade(trade.id, { ...NO_ORDERS_IN_PLACE, stopLoss: null, takeProfit: null });
+    return;
+  }
   if (Number(quantity) === 0 || (!hasLevels(inForce) && (await isStillReceivingCoins(market, trade, quantity, rules.minNotional)))) {
     logger.info({ walletId: wallet.id, executionId: trade.id, symbol, quantity }, '[SpotProtection] Not enough free coins for a stop or a target yet');
     return;

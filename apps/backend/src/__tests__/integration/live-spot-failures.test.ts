@@ -168,6 +168,19 @@ describe('failures while trading on a live spot wallet', () => {
       expect(sales()).toEqual([{ stopPrice: 47000, origQty: 0.02 }]);
     });
 
+    it('gives them the stop of the first part next to a target of their own', async () => {
+      const { entryOrderId } = await waitToBuy({ stopLoss: '48000', takeProfit: '55000' });
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+      await settle(entryOrderId);
+      const { id } = await onlyTrade('open');
+      await live.caller.trading.updateTradeExecutionSLTP({ id: (await onlyTrade('pending')).id, takeProfit: 56000 });
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.02, 49000);
+
+      await live.caller.trading.closeTradeExecution({ id });
+
+      expect(levelsOf(await onlyTrade('open'))).toEqual([48000, 56000]);
+    });
+
     it.each(['stop first', 'both at once'])('keeps the stop on what is left when the stop filled for the first part, %s', async (heard) => {
       const { entryOrderId } = await waitToBuy({ stopLoss: '48000' });
       fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
@@ -193,6 +206,44 @@ describe('failures while trading on a live spot wallet', () => {
     fakeSpotAccount.fill(entryOrderId ?? '', 0.06, 49000);
     fakeSpotAccount.fill(stopLossOrderId ?? '', 0.04, 47990);
     fakeSpotAccount.moveMarketTo(47900);
+
+    await syncSpotOrders(live.wallet);
+
+    expect(await readTrades(live.wallet, 'open')).toEqual([]);
+    expect(fakeSpotAccount.baseBalance()).toEqual({ free: 0, locked: 0 });
+  });
+
+  it('forgets a stop that ran while a limit sale holds the rest, and sells nothing when that sale is cancelled', async () => {
+    await order({});
+    await order({ side: 'SELL', type: 'LIMIT', price: '55000', quantity: '0.05' });
+    const saleOrderId = fakeSpotAccount.lastOrderId();
+    const { id } = await onlyTrade('open');
+    await moveStop(id, 48000);
+    const { stopLossOrderId } = await onlyTrade('open');
+    fakeSpotAccount.fill(stopLossOrderId ?? '', 0.05, 47990);
+    fakeSpotAccount.moveMarketTo(40000);
+    await settle(stopLossOrderId);
+    expect(levelsOf(await onlyTrade('open'))).toEqual([null, null]);
+
+    await live.caller.trading.cancelOrder({ walletId: live.wallet.id, symbol: SYMBOL, orderId: saleOrderId, marketType: 'SPOT' });
+    await syncSpotOrders(live.wallet);
+
+    expect(Number((await onlyTrade('open')).quantity)).toBe(0.05);
+    expect(fakeSpotAccount.workingOrders()).toEqual([]);
+  });
+
+  it('sells again at the same level when the sale at a passed level ended in part', async () => {
+    await order({ stopLoss: '48000' });
+    const { id } = await onlyTrade('open');
+    const { submitNewOrder } = fakeSpotAccount.Client.prototype;
+    const exchange = vi.spyOn(fakeSpotAccount.Client.prototype, 'submitNewOrder').mockImplementation(function sendWhileThePriceFalls(this: InstanceType<typeof fakeSpotAccount.Client>, request) {
+      fakeSpotAccount.moveMarketTo(47000);
+      if (request.type === 'MARKET') fakeSpotAccount.splitNextMarketOrderInto(0.06);
+      return submitNewOrder.call(this, request);
+    });
+    await expect(moveStop(id, 48500)).rejects.toThrow();
+    exchange.mockRestore();
+    fakeSpotAccount.end(fakeSpotAccount.lastOrderId(), 'EXPIRED');
 
     await syncSpotOrders(live.wallet);
 
