@@ -9,6 +9,7 @@ export type ShortcutGroupId = 'chart' | 'drawing' | 'trading' | 'global';
 
 export interface ShortcutDefinition {
   id: string;
+  owner?: string;
   keys: string;
   scope: ShortcutScope;
   group: ShortcutGroupId;
@@ -31,24 +32,27 @@ interface KeyboardShortcutState {
   shortcuts: Record<string, ShortcutDefinition>;
   helpOpen: boolean;
   register: (def: ShortcutDefinition) => () => void;
-  unregister: (id: string) => void;
+  unregister: (key: string) => void;
   setHelpOpen: (open: boolean) => void;
 }
+
+const registryKey = ({ id, owner }: ShortcutDefinition): string => (owner ? `${id}@${owner}` : id);
 
 export const useKeyboardShortcutStore = create<KeyboardShortcutState>((set, get) => ({
   shortcuts: {},
   helpOpen: false,
   register: (def) => {
-    const existing = get().shortcuts[def.id];
+    const key = registryKey(def);
+    const existing = get().shortcuts[key];
     if (existing && existing.keys !== def.keys) {
       console.warn(`[shortcuts] id "${def.id}" re-registered with different keys (${existing.keys} → ${def.keys})`);
     }
-    set((s) => ({ shortcuts: { ...s.shortcuts, [def.id]: def } }));
-    return () => get().unregister(def.id);
+    set((s) => ({ shortcuts: { ...s.shortcuts, [key]: def } }));
+    return () => get().unregister(key);
   },
-  unregister: (id) => set((s) => {
+  unregister: (key) => set((s) => {
     const next = { ...s.shortcuts };
-    delete next[id];
+    delete next[key];
     return { shortcuts: next };
   }),
   setHelpOpen: (open) => set({ helpOpen: open }),

@@ -1,6 +1,6 @@
 import type { OrderStatus } from '@marketmind/types';
+import { useActiveWallet } from './useActiveWallet';
 import { useBackendTrading } from './useBackendTrading';
-import { useBackendWallet } from './useBackendWallet';
 import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIPref } from '../store/preferencesStore';
@@ -13,9 +13,8 @@ export const useOrderNotifications = () => {
   const { showNotification, isSupported } = useNotification();
   const [orderToastsEnabled] = useUIPref<boolean>('orderToastsEnabled', true);
 
-  const { wallets } = useBackendWallet();
-  const activeWalletId = wallets[0]?.id;
-  const { orders } = useBackendTrading(activeWalletId ?? '', undefined, 'FUTURES', { skipPrices: true });
+  const { activeWallet } = useActiveWallet();
+  const { orders } = useBackendTrading(activeWallet?.id ?? '', undefined, 'FUTURES', { skipPrices: true });
 
   const orderStatusMap = useMemo(
     () => new Map(orders.map(o => [o.orderId.toString(), { status: o.status as OrderStatus, order: o }])),

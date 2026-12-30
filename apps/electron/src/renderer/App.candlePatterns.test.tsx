@@ -36,15 +36,13 @@ vi.mock('./components/PreferencesHydrator', () => ({ PreferencesHydrator: passTh
 vi.mock('./components/ErrorBoundary', () => ({ ErrorBoundary: passThrough }));
 vi.mock('./components/Chart/PinnedControlsContext', () => ({ PinnedControlsProvider: passThrough }));
 vi.mock('./context/ChartContext', () => ({ ChartProvider: passThrough }));
-vi.mock('./context/RealtimeTradingSyncContext', () => ({ RealtimeTradingSyncProvider: passThrough }));
-vi.mock('./context/OptimisticOrderOverridesContext', () => ({ OptimisticOrderOverridesProvider: passThrough }));
+vi.mock('./context/TradingSyncProviders', () => ({ TradingSyncProviders: passThrough }));
 vi.mock('./components/KeyboardShortcutDispatcher', () => ({ KeyboardShortcutDispatcher: () => null }));
 vi.mock('./components/Help/KeyboardShortcutHelpDialog', () => ({ KeyboardShortcutHelpDialog: () => null }));
 vi.mock('./components/Toast/ToastShelf', () => ({ ToastShelf: () => null }));
 vi.mock('./components/Update/UpdateNotification', () => ({ UpdateNotification: () => null }));
 vi.mock('./components/Layout/MainLayout', () => ({ MainLayout: () => <div data-testid="main-layout" /> }));
 vi.mock('./hooks/useGlobalKeyboardShortcuts', () => ({ useGlobalKeyboardShortcuts: vi.fn() }));
-vi.mock('./hooks/useBackendWallet', () => ({ useBackendWallet: () => ({ wallets: [] }) }));
 vi.mock('./hooks/useKlinePagination', () => ({ useKlinePagination: () => ({ allKlines: [], refetch: vi.fn() }) }));
 vi.mock('./hooks/useKlineLiveStream', () => ({ useKlineLiveStream: () => ({ displayKlines: [] }) }));
 vi.mock('./hooks/useChartData', () => ({ useChartData: vi.fn() }));

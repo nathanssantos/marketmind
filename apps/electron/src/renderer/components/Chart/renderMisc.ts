@@ -13,7 +13,7 @@ import {
 } from './orderLineDrawing';
 import type { GroupedPosition, TrailingStopLine } from './orderLineTypes';
 import { PRICE_TAG_WIDTH } from './orderLineTypes';
-import type { RenderContext } from './renderContext';
+import { recordTag, type RenderContext } from './renderContext';
 import { layOutTrailingStopTags } from './trailingStopTags';
 import { PRICE_TAG_HEIGHT, resolvePriceTagCollisions } from './utils/priceTagCollision';
 import { drainPriceTagBuffer } from './utils/priceTagBuffer';
@@ -135,7 +135,7 @@ export const renderTrailingStops = (
     lines: trailingStopLines,
     priceToY: (price) => manager.priceToY(price),
     chartHeight,
-    drawnTags: [...rc.orderHitboxes, ...rc.sltpHitboxes],
+    drawnTags: rc.tagsInDrawOrder,
   });
 
   for (const { line, levelY, isLevelVisible, tagY } of tags) {
@@ -146,8 +146,8 @@ export const renderTrailingStops = (
 
     setStandardFont(ctx);
     const tsCloseBtn = { x: 0, y: 0, size: 14 };
-    drawInfoTag(ctx, trailingStopLabel(line), tagY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, tsCloseBtn, 'shield', false, 0, null, tsDirection);
-    rc.tsCloseButtons.push(tsCloseBtn);
+    const tagSize = drawInfoTag(ctx, trailingStopLabel(line), tagY, ORDER_LINE_COLORS.TRAILING_STOP_FILL, rc.infoTagBg, rc.infoTagText, true, tsCloseBtn, 'shield', false, 0, null, tsDirection);
+    rc.tsCloseButtons.push({ ...tsCloseBtn, tag: recordTag(rc, tagY, tagSize) });
     ctx.restore();
   }
 };

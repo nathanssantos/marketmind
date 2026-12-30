@@ -1,9 +1,11 @@
+import type { AppRouter } from '@marketmind/backend';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { httpBatchLink } from '@trpc/client';
+import { httpBatchLink, splitLink } from '@trpc/client';
 import { useState, useEffect, useRef } from 'react';
 import { BACKEND_TRPC_URL } from '@shared/constants/api';
 import { IS_E2E_BYPASS_AUTH } from '@shared/constants';
 import { useApiBanStore } from '../store/apiBanStore';
+import { isExchangeRead } from '../services/exchangeReads';
 import { trpc } from '../utils/trpc';
 import { QUERY_CONFIGS } from '../services/queryConfig';
 
@@ -20,6 +22,11 @@ const parseBanDuration = (message: string): number => {
     if (match?.[1]) return parseInt(match[1], 10) * 1000;
     return DEFAULT_BAN_DURATION_MS;
 };
+
+const createBatchLink = () => httpBatchLink<AppRouter>({
+    url: BACKEND_TRPC_URL,
+    fetch: (url: RequestInfo | URL, options?: RequestInit) => fetch(url, { ...options, credentials: 'include' }),
+});
 
 const clearStaleCache = (client: QueryClient) => {
     void client.invalidateQueries({ queryKey: ['kline'] });
@@ -89,17 +96,7 @@ export const TrpcProvider = ({ children }: { children: React.ReactNode }) => {
 
     const [trpcClient] = useState(() =>
         trpc.createClient({
-            links: [
-                httpBatchLink({
-                    url: BACKEND_TRPC_URL,
-                    fetch(url, options) {
-                        return fetch(url, {
-                            ...options,
-                            credentials: 'include',
-                        });
-                    },
-                }),
-            ],
+            links: [splitLink({ condition: isExchangeRead, true: createBatchLink(), false: createBatchLink() })],
         })
     );
 

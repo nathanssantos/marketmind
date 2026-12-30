@@ -85,6 +85,7 @@ interface FakeBackend {
   row: StoredExecution;
   timesAnswered: Map<string, number>;
   holdTheLists: boolean;
+  slowReads: Array<() => void> | null;
   answerSlTpUpdate: ReturnType<typeof vi.fn<(request: SlTpUpdateRequest) => Promise<unknown>>>;
 }
 
@@ -105,6 +106,7 @@ const createFakeBackend = (): FakeBackend => ({
   },
   timesAnswered: new Map(),
   holdTheLists: false,
+  slowReads: null,
   answerSlTpUpdate: vi.fn<(request: SlTpUpdateRequest) => Promise<unknown>>(),
 });
 
@@ -112,7 +114,12 @@ const answerOf = async (backend: FakeBackend, path: string, input: unknown): Pro
   if (path === SL_TP_UPDATE) return backend.answerSlTpUpdate(input as SlTpUpdateRequest);
   if (path === TRAILING_UPDATE) throw new Error(PRICE_REFUSAL);
   if (backend.holdTheLists) return new Promise(() => undefined);
-  if (path === ACTIVE_EXECUTIONS || path === TRADE_EXECUTIONS) return [{ ...backend.row }];
+  if (path === ACTIVE_EXECUTIONS || path === TRADE_EXECUTIONS) {
+    const rowAsRead = { ...backend.row };
+    const { slowReads } = backend;
+    if (slowReads) await new Promise<void>((resolve) => { slowReads.push(resolve); });
+    return [rowAsRead];
+  }
   if (PATHS_ANSWERED_WITH_A_LIST.has(path)) return [];
   return null;
 };
@@ -221,7 +228,9 @@ const renderChartSlTpLines = (backend: FakeBackend) => {
 
   const readTheListsAgain = (): Promise<void> => act(() => queryClient.invalidateQueries());
 
-  return { drawnPrices, dragTo, placeTrailingAt, readTheListsAgain };
+  const startReadingTheLists = (): void => void queryClient.invalidateQueries();
+
+  return { drawnPrices, dragTo, placeTrailingAt, readTheListsAgain, startReadingTheLists };
 };
 
 const priceOf = (price: number): string => formatChartPrice(price);
@@ -369,6 +378,33 @@ describe('chart SL and TP lines after a rejected update', () => {
 
     await waitFor(() => expect(chart.drawnPrices()).toContain(priceOf(97.5)));
     expect(chart.drawnPrices()).not.toContain(priceOf(97.46));
+  });
+
+  it('keeps the moved take profit when a list read before the move answers after it', async () => {
+    const backend = createFakeBackend();
+    const chart = await chartShowingTheStoredLines(backend);
+    await waitFor(() => expect(backend.timesAnswered.get(TRADE_EXECUTIONS)).toBe(1));
+    const slowReads: Array<() => void> = [];
+    backend.slowReads = slowReads;
+    chart.startReadingTheLists();
+    await waitFor(() => expect(slowReads).toHaveLength(2));
+    backend.slowReads = null;
+    backend.answerSlTpUpdate.mockImplementation(async () => {
+      backend.row = { ...backend.row, takeProfit: String(DRAGGED_TAKE_PROFIT) };
+      return { success: true, takeProfit: String(DRAGGED_TAKE_PROFIT), walletId: WALLET_ID, openExecutions: [{ ...backend.row }] };
+    });
+
+    chart.dragTo({ takeProfit: DRAGGED_TAKE_PROFIT });
+    await waitFor(() => expect(backend.timesAnswered.get(SL_TP_UPDATE)).toBe(1));
+    await act(async () => {
+      slowReads.forEach((answer) => answer());
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(backend.timesAnswered.get(ACTIVE_EXECUTIONS)).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(backend.timesAnswered.get(TRADE_EXECUTIONS)).toBeGreaterThanOrEqual(2));
+    expect(chart.drawnPrices()).toContain(priceOf(DRAGGED_TAKE_PROFIT));
+    expect(chart.drawnPrices()).not.toContain(priceOf(TAKE_PROFIT));
   });
 
   it('draws the line at the dragged price while the call is in flight', async () => {

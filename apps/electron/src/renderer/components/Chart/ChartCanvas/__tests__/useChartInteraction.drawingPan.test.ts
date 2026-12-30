@@ -120,7 +120,7 @@ describe('useChartInteraction — drawing / pan regression', () => {
 
     const { result } = renderHook(() => useChartInteraction(props));
 
-    result.current.handleCanvasMouseUp();
+    result.current.handleCanvasMouseUp(makeMouseEvent());
 
     expect(props.drawingInteraction!.handleMouseUp).toHaveBeenCalledTimes(1);
     expect(props.handleMouseUp).toHaveBeenCalledTimes(1);
@@ -131,7 +131,7 @@ describe('useChartInteraction — drawing / pan regression', () => {
 
     const { result } = renderHook(() => useChartInteraction(props));
 
-    result.current.handleCanvasMouseUp();
+    result.current.handleCanvasMouseUp(makeMouseEvent());
 
     expect(props.drawingInteraction!.handleMouseUp).not.toHaveBeenCalled();
     expect(props.handleMouseUp).toHaveBeenCalledTimes(1);
