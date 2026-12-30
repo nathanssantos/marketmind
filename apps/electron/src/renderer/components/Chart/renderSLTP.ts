@@ -14,7 +14,7 @@ import {
   setStandardFont,
 } from './orderLineDrawing';
 import type { GroupedPosition } from './orderLineTypes';
-import type { RenderContext } from './renderContext';
+import { recordTag, type RenderContext } from './renderContext';
 
 const renderConsolidatedSLTP = (
   rc: RenderContext,
@@ -55,8 +55,10 @@ const renderConsolidatedSLTP = (
     const closeButtonRef = { x: 0, y: 0, size: 14 };
     const slTagSize = drawInfoTag(ctx, infoText, y, slTagColor, rc.infoTagBg, rc.infoTagText, true, closeButtonRef, null, slConsLoading, rc.now);
     drawInfoTagFlash(ctx, slTagSize, y, slFlash);
+    const tag = recordTag(rc, y, slTagSize);
 
     rc.orderHitboxes.push({
+      tag,
       orderId: firstOrderId,
       x: 0,
       y: y - slTagSize.height / 2,
@@ -72,6 +74,7 @@ const renderConsolidatedSLTP = (
 
     position.orders.forEach((order) => {
       rc.sltpHitboxes.push({
+        tag,
         orderId: getOrderId(order),
         x: 0,
         y: y - slTagSize.height / 2,
@@ -83,6 +86,7 @@ const renderConsolidatedSLTP = (
     });
 
     rc.sltpCloseButtons.push({
+      tag,
       orderIds: position.orderIds,
       x: closeButtonRef.x,
       y: closeButtonRef.y,
@@ -118,8 +122,10 @@ const renderConsolidatedSLTP = (
     const closeButtonRef = { x: 0, y: 0, size: 14 };
     const tpTagSize = drawInfoTag(ctx, infoText, y, tpFillColor, rc.infoTagBg, rc.infoTagText, true, closeButtonRef, null, tpConsLoading, rc.now);
     drawInfoTagFlash(ctx, tpTagSize, y, tpFlash);
+    const tag = recordTag(rc, y, tpTagSize);
 
     rc.orderHitboxes.push({
+      tag,
       orderId: firstOrderId,
       x: 0,
       y: y - tpTagSize.height / 2,
@@ -135,6 +141,7 @@ const renderConsolidatedSLTP = (
 
     position.orders.forEach((order) => {
       rc.sltpHitboxes.push({
+        tag,
         orderId: getOrderId(order),
         x: 0,
         y: y - tpTagSize.height / 2,
@@ -146,6 +153,7 @@ const renderConsolidatedSLTP = (
     });
 
     rc.sltpCloseButtons.push({
+      tag,
       orderIds: position.orderIds,
       x: closeButtonRef.x,
       y: closeButtonRef.y,

@@ -423,7 +423,7 @@ const ChartCanvasInternal = ({
 
   const draggedOrderIdRef = useRef<string | null>(null);
 
-  const { renderOrderLines: rawRenderOrderLines, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLines, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
+  const { renderOrderLines: rawRenderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition } = useOrderLinesRenderer(manager, hasTradingEnabled, hoveredOrderIdRef, allExecutions, detectedSetupsVisibleRef, showProfitLossAreas, orderLoadingMapRef, orderFlashMapRef, trailingStopLines, draggedOrderIdRef, colors, true, stackPriceTags, showBreakevenLines);
 
   const auxiliarySetup = useChartAuxiliarySetup({
     manager, klines, symbol: symbol ?? '', timeframe, colors, hasTradingEnabled,
@@ -439,10 +439,13 @@ const ChartCanvasInternal = ({
   // are session-only, per (symbol, interval).
   const renderOrderLines = useCallback<typeof rawRenderOrderLines>(
     (...args) => {
-      if (!layerFlags.orderLines) return false;
+      if (!layerFlags.orderLines) {
+        forgetClickableAreas();
+        return false;
+      }
       return rawRenderOrderLines(...args);
     },
-    [rawRenderOrderLines, layerFlags.orderLines],
+    [rawRenderOrderLines, forgetClickableAreas, layerFlags.orderLines],
   );
   const renderDrawings = useCallback<typeof rawRenderDrawings>(
     (...args) => {

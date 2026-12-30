@@ -11,10 +11,13 @@ import type {
   BackendExecution,
   OrderCloseButton,
   OrderHitbox,
+  PartOfTag,
   PositionActionsButton,
+  ScreenBox,
   SLTPHitbox,
   SLTPCloseButton,
   SlTpButtonHitbox,
+  TrailingStopCloseButton,
   TrailingStopLine,
   GroupedPosition,
 } from './orderLineTypes';
@@ -25,6 +28,7 @@ import {
   getHoveredOrder as hitTestGetHoveredOrder,
   getSLTPAtPosition as hitTestGetSLTPAtPosition,
   getSlTpButtonAtPosition as hitTestGetSlTpButtonAtPosition,
+  partsOfTopTagAt,
 } from './orderLineHitTest';
 import type { RenderContext } from './orderLineRenderSections';
 import {
@@ -104,15 +108,28 @@ export const useOrderLinesRenderer = (
       });
   }, [backendExecutions]);
 
-  const closeButtonsRef = useRef<OrderCloseButton[]>([]);
-  const actionsButtonsRef = useRef<PositionActionsButton[]>([]);
-  const orderHitboxesRef = useRef<OrderHitbox[]>([]);
-  const sltpHitboxesRef = useRef<SLTPHitbox[]>([]);
-  const sltpCloseButtonsRef = useRef<SLTPCloseButton[]>([]);
-  const slTpButtonHitboxesRef = useRef<SlTpButtonHitbox[]>([]);
-  const tsCloseButtonsRef = useRef<Array<{ x: number; y: number; size: number }>>([]);
+  const closeButtonsRef = useRef<PartOfTag<OrderCloseButton>[]>([]);
+  const actionsButtonsRef = useRef<PartOfTag<PositionActionsButton>[]>([]);
+  const orderHitboxesRef = useRef<PartOfTag<OrderHitbox>[]>([]);
+  const sltpHitboxesRef = useRef<PartOfTag<SLTPHitbox>[]>([]);
+  const sltpCloseButtonsRef = useRef<PartOfTag<SLTPCloseButton>[]>([]);
+  const slTpButtonHitboxesRef = useRef<PartOfTag<SlTpButtonHitbox>[]>([]);
+  const tsCloseButtonsRef = useRef<PartOfTag<TrailingStopCloseButton>[]>([]);
+  const tagsInDrawOrderRef = useRef<ScreenBox[]>([]);
+
+  const forgetClickableAreas = (): void => {
+    closeButtonsRef.current = [];
+    actionsButtonsRef.current = [];
+    orderHitboxesRef.current = [];
+    sltpHitboxesRef.current = [];
+    sltpCloseButtonsRef.current = [];
+    slTpButtonHitboxesRef.current = [];
+    tsCloseButtonsRef.current = [];
+    tagsInDrawOrderRef.current = [];
+  };
 
   const renderOrderLines = (): boolean => {
+    forgetClickableAreas();
     const pendingSetups = pendingSetupsRef?.current ?? [];
     const hasOrders = activeOrders.length > 0;
     const hasPendingSetups = pendingSetups.filter(s => s.visible).length > 0;
@@ -135,14 +152,6 @@ export const useOrderLinesRenderer = (
     const currentPriceTagInBounds = currentPriceY >= 0 && currentPriceY <= chartHeight;
     const currentPriceTagHeight = showCurrentPriceTimer ? 18 + 16 : 18;
     const now = performance.now();
-
-    closeButtonsRef.current = [];
-    actionsButtonsRef.current = [];
-    orderHitboxesRef.current = [];
-    sltpHitboxesRef.current = [];
-    sltpCloseButtonsRef.current = [];
-    slTpButtonHitboxesRef.current = [];
-    tsCloseButtonsRef.current = [];
 
     const flashStoreState = useOrderFlashStore.getState();
     const flashMap = flashStoreState.flashes;
@@ -171,6 +180,7 @@ export const useOrderLinesRenderer = (
         return (1 - elapsed / ORDER_LINE_ANIMATION.FLASH_DURATION_MS) * 0.6;
       },
       priceTags: [],
+      tagsInDrawOrder: tagsInDrawOrderRef.current,
       closeButtons: closeButtonsRef.current,
       actionsButtons: actionsButtonsRef.current,
       orderHitboxes: orderHitboxesRef.current,
@@ -255,23 +265,26 @@ export const useOrderLinesRenderer = (
     return rc.needsAnimation;
   };
 
+  const onTopAt = <T,>(x: number, y: number, partsRef: RefObject<PartOfTag<T>[]>): PartOfTag<T>[] =>
+    partsOfTopTagAt(x, y, tagsInDrawOrderRef.current, partsRef.current);
+
   const getClickedOrderId = (x: number, y: number): string | null =>
-    hitTestGetClickedOrderId(x, y, tsCloseButtonsRef.current, sltpCloseButtonsRef.current, closeButtonsRef.current);
+    hitTestGetClickedOrderId(x, y, onTopAt(x, y, tsCloseButtonsRef), onTopAt(x, y, sltpCloseButtonsRef), onTopAt(x, y, closeButtonsRef));
 
   const getClickedPositionActions = (x: number, y: number) =>
-    hitTestGetClickedPositionActions(x, y, actionsButtonsRef.current);
+    hitTestGetClickedPositionActions(x, y, onTopAt(x, y, actionsButtonsRef));
 
   const getOrderAtPosition = (x: number, y: number): Order | null =>
-    hitTestGetOrderAtPosition(x, y, manager, hasTradingEnabled, orderHitboxesRef.current);
+    hitTestGetOrderAtPosition(x, y, manager, hasTradingEnabled, onTopAt(x, y, orderHitboxesRef));
 
   const getHoveredOrder = (x: number, y: number): Order | null =>
-    hitTestGetHoveredOrder(x, y, orderHitboxesRef.current);
+    hitTestGetHoveredOrder(x, y, onTopAt(x, y, orderHitboxesRef));
 
   const getSLTPAtPosition = (x: number, y: number): { orderId: string; type: 'stopLoss' | 'takeProfit'; price: number } | null =>
-    hitTestGetSLTPAtPosition(x, y, sltpHitboxesRef.current);
+    hitTestGetSLTPAtPosition(x, y, onTopAt(x, y, sltpHitboxesRef));
 
   const getSlTpButtonAtPosition = (x: number, y: number): { executionId: string; type: 'stopLoss' | 'takeProfit' } | null =>
-    hitTestGetSlTpButtonAtPosition(x, y, slTpButtonHitboxesRef.current);
+    hitTestGetSlTpButtonAtPosition(x, y, onTopAt(x, y, slTpButtonHitboxesRef));
 
-  return { renderOrderLines, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition };
+  return { renderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition };
 };
