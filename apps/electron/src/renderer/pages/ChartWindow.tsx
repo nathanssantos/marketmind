@@ -15,6 +15,7 @@ import { SymbolTabBar } from '../components/Layout/SymbolTabBar';
 import { Toolbar } from '../components/Layout/Toolbar';
 import { PreferencesHydrator } from '../components/PreferencesHydrator';
 import { ChartProvider } from '../context/ChartContext';
+import { TradingSyncProviders } from '../context/TradingSyncProviders';
 import { useLayoutSync } from '../hooks/useLayoutSync';
 import { useCurrencyAutoRefresh } from '../store/currencyStore';
 import { system } from '@marketmind/tokens';
@@ -147,7 +148,9 @@ export function ChartWindow(): ReactElement {
       <PreferencesHydrator>
         <ChartProvider>
           <PinnedControlsProvider>
-            <ChartWindowContent />
+            <TradingSyncProviders showsNotices={false}>
+              <ChartWindowContent />
+            </TradingSyncProviders>
           </PinnedControlsProvider>
         </ChartProvider>
       </PreferencesHydrator>

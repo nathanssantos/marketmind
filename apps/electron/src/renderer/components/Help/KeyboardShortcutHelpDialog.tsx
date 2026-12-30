@@ -37,7 +37,8 @@ export const KeyboardShortcutHelpDialog = () => {
   const shortcuts = useKeyboardShortcutStore((s) => s.shortcuts);
 
   const grouped = useMemo(() => {
-    const visible = Object.values(shortcuts).filter((s) => !s.hidden);
+    const oncePerId = new Map(Object.values(shortcuts).map((s) => [s.id, s]));
+    const visible = [...oncePerId.values()].filter((s) => !s.hidden);
     const groups = new Map<ShortcutGroupId, ShortcutDefinition[]>();
     for (const sc of visible) {
       const list = groups.get(sc.group) ?? [];

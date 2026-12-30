@@ -5,7 +5,9 @@ import { CHART_CONFIG } from '@shared/constants';
 import { useCallback, useEffect, useRef } from 'react';
 import { processKlineHoverHitTest } from './klineHoverHitTest';
 
+const LEFT_MOUSE_BUTTON = 0;
 const RIGHT_MOUSE_BUTTON = 2;
+const LEFT_BUTTON_HELD = 1;
 
 export interface UseChartInteractionProps {
   manager: CanvasManager | null;
@@ -69,7 +71,7 @@ export interface UseChartInteractionProps {
 export interface UseChartInteractionResult {
   handleCanvasMouseMove: (event: React.MouseEvent<HTMLCanvasElement>) => void;
   handleCanvasMouseDown: (event: React.MouseEvent<HTMLCanvasElement>) => void;
-  handleCanvasMouseUp: () => void;
+  handleCanvasMouseUp: (event: React.MouseEvent<HTMLCanvasElement>) => void;
   handleCanvasMouseLeave: () => void;
   handleWheel: () => void;
 }
@@ -146,6 +148,12 @@ export const useChartInteraction = ({
     });
   }, [manager, klines, advancedConfig, showVolume, setHoveredKline, hoveredMAIndexRef]);
 
+  const entrySideOf = useCallback((event: React.MouseEvent<HTMLCanvasElement>): 'long' | 'short' | null => {
+    if (shiftPressed && event.shiftKey) return 'long';
+    if (altPressed && event.altKey) return 'short';
+    return null;
+  }, [shiftPressed, altPressed]);
+
   const handleCanvasMouseMove = useCallback((event: React.MouseEvent<HTMLCanvasElement>): void => {
     if (!canvasRef.current) return;
 
@@ -160,7 +168,8 @@ export const useChartInteraction = ({
     }
 
     if (orderDragHandler.isDragging) {
-      orderDragHandler.handleMouseMove(mouseY);
+      if (event.buttons & LEFT_BUTTON_HELD) orderDragHandler.handleMouseMove(mouseY);
+      else orderDragHandler.cancelDrag();
       return;
     }
 
@@ -243,9 +252,10 @@ export const useChartInteraction = ({
     }
 
     const timeScaleY = dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;
-    if ((shiftPressed || altPressed) && mouseY < timeScaleY) {
+    const entrySide = entrySideOf(event);
+    if (entrySide && mouseY < timeScaleY) {
       const price = manager.yToPrice(mouseY);
-      orderPreviewRef.current = { price, type: shiftPressed ? 'long' : 'short' };
+      orderPreviewRef.current = { price, type: entrySide };
       manager.markDirty('overlays');
     } else if (orderPreviewRef.current !== null) {
       orderPreviewRef.current = null;
@@ -262,7 +272,7 @@ export const useChartInteraction = ({
     });
   }, [
     canvasRef, manager, klines, advancedConfig, isPanning,
-    shiftPressed, altPressed,
+    entrySideOf,
     mousePositionRef, orderPreviewRef, hoveredOrderIdRef, lastHoveredOrderRef,
     getHoveredOrder, getClickedOrderId, getClickedTicketButton, getSLTPAtPosition,
     orderDragHandler, gridInteraction, drawingInteraction, cursorManager,
@@ -287,9 +297,7 @@ export const useChartInteraction = ({
   const handleCanvasMouseDown = useCallback((event: React.MouseEvent<HTMLCanvasElement>): void => {
     if (!manager || !canvasRef.current) return;
 
-    if (event.button === RIGHT_MOUSE_BUTTON) {
-      return;
-    }
+    if (event.button === RIGHT_MOUSE_BUTTON || orderDragHandler.isDragging) return;
 
     const rect = canvasRef.current.getBoundingClientRect();
     const mouseX = event.clientX - rect.left;
@@ -331,14 +339,15 @@ export const useChartInteraction = ({
       }
     }
 
-    if (shiftPressed || altPressed) {
+    const entrySide = entrySideOf(event);
+    if (entrySide) {
       const dimensions = manager.getDimensions();
       if (dimensions) {
         const timeScaleTop = dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;
         const priceScaleLeft = dimensions.width - (advancedConfig?.paddingRight ?? CHART_CONFIG.CANVAS_PADDING_RIGHT);
         if (mouseX < priceScaleLeft && mouseY < timeScaleTop) {
           const price = manager.yToPrice(mouseY);
-          if (shiftPressed) onLongEntry?.(price);
+          if (entrySide === 'long') onLongEntry?.(price);
           else onShortEntry?.(price);
           manager.markDirty('overlays');
           event.preventDefault();
@@ -347,7 +356,7 @@ export const useChartInteraction = ({
       }
     }
 
-    if (!shiftPressed && !altPressed && orderDragHandler.handleMouseDown(mouseX, mouseY)) {
+    if (!entrySide && orderDragHandler.handleMouseDown(mouseX, mouseY)) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -367,11 +376,11 @@ export const useChartInteraction = ({
 
     handleMouseDown(event);
     startInteraction();
-  }, [manager, canvasRef, advancedConfig, shiftPressed, altPressed, getSLTPAtPosition, getClickedOrderId, getClickedPositionActions, onPositionActions, getClickedTicketButton, onUseInTicket, setOrderToClose, orderDragHandler, gridInteraction, drawingInteraction, handleMouseDown, startInteraction, onLongEntry, onShortEntry]);
+  }, [manager, canvasRef, advancedConfig, entrySideOf, getSLTPAtPosition, getClickedOrderId, getClickedPositionActions, onPositionActions, getClickedTicketButton, onUseInTicket, setOrderToClose, orderDragHandler, gridInteraction, drawingInteraction, handleMouseDown, startInteraction, onLongEntry, onShortEntry]);
 
-  const handleCanvasMouseUp = useCallback((): void => {
+  const handleCanvasMouseUp = useCallback((event: React.MouseEvent<HTMLCanvasElement>): void => {
     if (orderDragHandler.isDragging) {
-      orderDragHandler.handleMouseUp();
+      if (event.button === LEFT_MOUSE_BUTTON) orderDragHandler.handleMouseUp();
       return;
     }
 
@@ -412,6 +421,13 @@ export const useChartInteraction = ({
       }
     };
   }, []);
+
+  const { isDragging, cancelDrag } = orderDragHandler;
+  useEffect(() => {
+    if (!isDragging) return;
+    window.addEventListener('blur', cancelDrag);
+    return () => window.removeEventListener('blur', cancelDrag);
+  }, [isDragging, cancelDrag]);
 
   const drawingInteractionRef = useRef(drawingInteraction);
   useEffect(() => {

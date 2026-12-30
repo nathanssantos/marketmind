@@ -1,7 +1,6 @@
 import type { Order } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { OrderCloseButton, OrderHitbox, PositionActionsButton, SLTPHitbox, SLTPCloseButton, SlTpButtonHitbox } from './orderLineTypes';
-import type { RefObject } from 'react';
+import type { OrderCloseButton, OrderHitbox, PartOfTag, PositionActionsButton, ScreenBox, SLTPHitbox, SLTPCloseButton, SlTpButtonHitbox } from './orderLineTypes';
 
 export const getClickedOrderId = (
   x: number,
@@ -146,12 +145,16 @@ export const getSlTpButtonAtPosition = (
   return null;
 };
 
-export interface HitTestRefs {
-  closeButtonsRef: RefObject<OrderCloseButton[]>;
-  actionsButtonsRef: RefObject<PositionActionsButton[]>;
-  orderHitboxesRef: RefObject<OrderHitbox[]>;
-  sltpHitboxesRef: RefObject<SLTPHitbox[]>;
-  sltpCloseButtonsRef: RefObject<SLTPCloseButton[]>;
-  slTpButtonHitboxesRef: RefObject<SlTpButtonHitbox[]>;
-  tsCloseButtonsRef: RefObject<Array<{ x: number; y: number; size: number }>>;
-}
+const contains = (box: ScreenBox, x: number, y: number): boolean =>
+  x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
+
+export const partsOfTopTagAt = <T>(
+  x: number,
+  y: number,
+  tagsInDrawOrder: ScreenBox[],
+  parts: PartOfTag<T>[],
+): PartOfTag<T>[] => {
+  const topTag = tagsInDrawOrder.filter((tag) => contains(tag, x, y)).at(-1);
+  if (!topTag) return [];
+  return parts.filter((part) => part.tag === topTag);
+};

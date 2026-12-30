@@ -25,57 +25,48 @@ export interface BackendExecution {
   breakevenPrice?: string | null;
 }
 
-export interface OrderCloseButton {
-  orderId: string;
+export interface ScreenBox {
   x: number;
   y: number;
   width: number;
   height: number;
 }
 
-export interface PositionActionsButton {
+export type PartOfTag<T> = T & { tag: ScreenBox | null };
+
+export interface TrailingStopCloseButton {
+  x: number;
+  y: number;
+  size: number;
+}
+
+export interface OrderCloseButton extends ScreenBox {
+  orderId: string;
+}
+
+export interface PositionActionsButton extends ScreenBox {
   positionId: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
-export interface OrderHitbox {
+export interface OrderHitbox extends ScreenBox {
   orderId: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
   order: Order;
 }
 
-export interface SLTPHitbox {
+export interface SLTPHitbox extends ScreenBox {
   orderId: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
   type: 'stopLoss' | 'takeProfit';
   price: number;
 }
 
-export interface SLTPCloseButton {
+export interface SLTPCloseButton extends ScreenBox {
   orderIds: string[];
-  x: number;
-  y: number;
-  width: number;
-  height: number;
   type: 'stopLoss' | 'takeProfit';
 }
 
-export interface SlTpButtonHitbox {
+export interface SlTpButtonHitbox extends ScreenBox {
   executionId: string;
   type: 'stopLoss' | 'takeProfit';
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 export interface PendingSetup {

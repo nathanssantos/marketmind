@@ -3,10 +3,13 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type {
   OrderCloseButton,
   OrderHitbox,
+  PartOfTag,
   PositionActionsButton,
+  ScreenBox,
   SLTPCloseButton,
   SLTPHitbox,
   SlTpButtonHitbox,
+  TrailingStopCloseButton,
 } from './orderLineTypes';
 
 export interface PriceTagEntry {
@@ -27,13 +30,14 @@ export interface RenderContext {
   isOrderLoading: (orderId: string) => boolean;
   getFlashAlpha: (orderId: string) => number;
   priceTags: PriceTagEntry[];
-  closeButtons: OrderCloseButton[];
-  actionsButtons: PositionActionsButton[];
-  orderHitboxes: OrderHitbox[];
-  sltpHitboxes: SLTPHitbox[];
-  sltpCloseButtons: SLTPCloseButton[];
-  slTpButtonHitboxes: SlTpButtonHitbox[];
-  tsCloseButtons: Array<{ x: number; y: number; size: number }>;
+  tagsInDrawOrder: ScreenBox[];
+  closeButtons: PartOfTag<OrderCloseButton>[];
+  actionsButtons: PartOfTag<PositionActionsButton>[];
+  orderHitboxes: PartOfTag<OrderHitbox>[];
+  sltpHitboxes: PartOfTag<SLTPHitbox>[];
+  sltpCloseButtons: PartOfTag<SLTPCloseButton>[];
+  slTpButtonHitboxes: PartOfTag<SlTpButtonHitbox>[];
+  tsCloseButtons: PartOfTag<TrailingStopCloseButton>[];
   needsAnimation: boolean;
   showProfitLossAreas: boolean;
   showBreakevenLines: boolean;
@@ -45,3 +49,16 @@ export interface RenderContext {
   currentPriceTag: { y: number; height: number } | null;
   stackPriceTags: boolean;
 }
+
+export const recordTag = (
+  rc: Pick<RenderContext, 'tagsInDrawOrder' | 'chartHeight'>,
+  y: number,
+  { width, height }: { width: number; height: number },
+): ScreenBox | null => {
+  const top = Math.max(0, y - height / 2);
+  const bottom = Math.min(rc.chartHeight, y + height / 2);
+  if (bottom <= top) return null;
+  const tag = { x: 0, y: top, width, height: bottom - top };
+  rc.tagsInDrawOrder.push(tag);
+  return tag;
+};

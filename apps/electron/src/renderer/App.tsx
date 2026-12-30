@@ -14,12 +14,10 @@ import { MainLayout } from './components/Layout/MainLayout';
 import { UpdateNotification } from './components/Update/UpdateNotification';
 import { DEFAULT_TIMEFRAME } from './constants/defaults';
 import { ChartProvider } from './context/ChartContext';
-import { RealtimeTradingSyncProvider } from './context/RealtimeTradingSyncContext';
-import { OptimisticOrderOverridesProvider } from './context/OptimisticOrderOverridesContext';
+import { TradingSyncProviders } from './context/TradingSyncProviders';
 import { trpc } from './utils/trpc';
 import { useKlinePagination } from './hooks/useKlinePagination';
 import { useKlineLiveStream } from './hooks/useKlineLiveStream';
-import { useBackendWallet } from './hooks/useBackendWallet';
 import { useChartData } from './hooks/useChartData';
 import { useCustomSymbolsOnSpot } from './hooks/useCustomSymbolsOnSpot';
 import { useLayoutSync } from './hooks/useLayoutSync';
@@ -34,23 +32,6 @@ import { useCurrencyAutoRefresh } from './store/currencyStore';
 import { setToasterNavigateToSymbol } from './utils/toaster';
 import { ToastShelf } from './components/Toast/ToastShelf';
 
-function RealtimeSyncWrapper({ children }: { children: React.ReactNode }) {
-  const { wallets } = useBackendWallet();
-  const activeWalletId = wallets[0]?.id;
-  // Pass every wallet id so the provider can subscribe to each wallet's
-  // socket room — closing a trade on a non-focused wallet still patches
-  // its balance row in wallet.list without a manual sync.
-  const allWalletIds = useMemo(() => wallets.map((w) => w.id), [wallets]);
-
-  return (
-    <RealtimeTradingSyncProvider walletId={activeWalletId} allWalletIds={allWalletIds}>
-      <OptimisticOrderOverridesProvider>
-        {children}
-      </OptimisticOrderOverridesProvider>
-    </RealtimeTradingSyncProvider>
-  );
-}
-
 function App(): ReactElement {
   return (
     <ErrorBoundary>
@@ -61,9 +42,9 @@ function App(): ReactElement {
         <GlobalShortcuts />
         <ChartProvider>
           <PinnedControlsProvider>
-            <RealtimeSyncWrapper>
+            <TradingSyncProviders>
               <AppContent />
-            </RealtimeSyncWrapper>
+            </TradingSyncProviders>
           </PinnedControlsProvider>
         </ChartProvider>
       </PreferencesHydrator>
