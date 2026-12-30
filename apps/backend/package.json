@@ -1,6 +1,6 @@
 {
   "name": "@marketmind/backend",
-  "version": "1.30.0",
+  "version": "1.31.0",
   "description": "MarketMind Backend API Server",
   "keywords": [
     "trading",
