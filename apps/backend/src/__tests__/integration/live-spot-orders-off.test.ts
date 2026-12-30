@@ -122,7 +122,7 @@ describe('what stays turned off on live wallets that are not futures', () => {
     await expect(caller.futuresTrading.closePositionAndCancelOrders(target)).rejects.toThrow(closeRefused);
     await expect(caller.trading.closePosition({ id: 'futures-position', exitPrice: '50000' })).rejects.toThrow(closeRefused);
     await expect(caller.futuresTrading.cancelOrder({ ...target, orderId: '1', isAlgo: true })).rejects.toThrow(FUTURES_REFUSED);
-    await expect(caller.futuresTrading.cancelAllOrders(target)).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.futuresTrading.cancelAllOrders(target)).resolves.toMatchObject({ cancelled: 0 });
     await expect(caller.futuresTrading.setLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.futuresTrading.setMarginType({ ...target, marginType: 'CROSSED' })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.trading.setFuturesLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);

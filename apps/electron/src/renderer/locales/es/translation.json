@@ -1307,6 +1307,7 @@
       "initialBalance": "Saldo Inicial",
       "currency": "Moneda",
       "balance": "Saldo",
+      "freeBalance": "{{currency}} libre",
       "netDeposits": "Depósitos Netos",
       "totalPnL": "P&L Total",
       "viewPerformance": "Ver Rendimiento",
@@ -1722,7 +1723,7 @@
     "spot": {
       "shortNotAllowed": "Las carteras spot no pueden abrir posiciones cortas.",
       "nothingToSell": "Nada que vender: esta cartera no tiene este activo.",
-      "liveOrdersOff": "Las órdenes en carteras spot reales están desactivadas en esta versión. Usa el exchange para comprar o vender."
+      "liveOrdersOff": "Las órdenes spot reales necesitan una cartera spot de Binance. En las demás carteras, usa el exchange o el bróker."
     }
   },
   "about": {

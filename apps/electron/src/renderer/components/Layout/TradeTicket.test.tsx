@@ -130,7 +130,7 @@ const setDefaults = (overrides: Defaults = {}) => {
   useBookTickerMock.mockReturnValue({ bidPrice: bid, askPrice: ask });
   useBackendFuturesTradingMock.mockReturnValue({ cancelAllOrders: cancelAllOrdersMock, isCancellingAllOrders: false });
   useBackendTradingMutationsMock.mockReturnValue({ createOrder: createOrderMock, isCreatingOrder: false });
-  useOrderQuantityMock.mockReturnValue({ getQuantity: () => quantity, leverage: 5, balance: parseFloat(wallet?.currentBalance ?? '0'), isReady, notReadyReason, tickSize: 0.1, stepSize: 0.001, minNotional, sizePercent });
+  useOrderQuantityMock.mockReturnValue({ getQuantity: () => quantity, getShareOfHolding: (held: number) => ((held * sizePercent) / 100).toFixed(4), leverage: 5, balance: parseFloat(wallet?.currentBalance ?? '0'), isReady, notReadyReason, tickSize: 0.1, stepSize: 0.001, minNotional, sizePercent });
   useSymbolOpenPositionMock.mockReturnValue(openPosition);
   useWalletFeesMock.mockReturnValue({ maker: 0.0002, taker: 0.0005, vipLevel: 0, hasBnbDiscount: false, isLoaded: true });
   useToastMock.mockReturnValue({ warning: warningMock, error: errorMock });
@@ -463,8 +463,8 @@ describe('TradeTicket — asset type matrix', () => {
     expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.nothingToSell');
   });
 
-  it('live spot: blocks both sides and says that orders are turned off', () => {
-    setDefaults({ wallet: LIVE_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.1 } });
+  it('live stocks: blocks both sides and says that orders are turned off', () => {
+    setDefaults({ wallet: { ...LIVE_SPOT_WALLET, exchange: 'INTERACTIVE_BROKERS' }, openPosition: { side: 'LONG', quantity: 0.1 } });
     renderTicket({ marketType: 'SPOT' });
 
     for (const side of ['buy', 'sell'] as const) {
@@ -474,8 +474,39 @@ describe('TradeTicket — asset type matrix', () => {
     }
   });
 
-  it('spot: Sell closes the held position', () => {
-    setDefaults({ wallet: PAPER_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.1 } });
+  it('live futures wallet on a spot chart: stays blocked', () => {
+    setDefaults({ wallet: { ...LIVE_SPOT_WALLET, marketType: 'FUTURES' } });
+    renderTicket({ marketType: 'SPOT' });
+
+    expect(submit()).toBeDisabled();
+    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.liveOrdersOff');
+  });
+
+  it('live spot: buys and sells', () => {
+    setDefaults({ wallet: LIVE_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.1 } });
+    renderTicket({ marketType: 'SPOT' });
+
+    for (const side of ['buy', 'sell'] as const) {
+      fireEvent.click(sideButton(side));
+      expect(submit()).toBeEnabled();
+    }
+  });
+
+  it('spot: sells a percent of the coins held even with no free balance', async () => {
+    setDefaults({ wallet: LIVE_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.2 }, sizePercent: 50, isReady: false, notReadyReason: 'Wallet balance is zero' });
+    const user = userEvent.setup();
+    renderTicket({ marketType: 'SPOT' });
+
+    fireEvent.click(sideButton('sell'));
+    expect(submit()).toHaveTextContent('chart.quickTrade.action.reduce');
+    await user.click(submit());
+    await user.click(within(await confirmDialog()).getByRole('button', { name: /confirmSell/ }));
+
+    expect(createOrderMock).toHaveBeenCalledWith(expect.objectContaining({ side: 'SELL', quantity: '0.1000' }));
+  });
+
+  it('spot: a Sell of everything closes the held position', () => {
+    setDefaults({ wallet: PAPER_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.1 }, sizePercent: 100 });
     renderTicket({ marketType: 'SPOT' });
 
     fireEvent.click(sideButton('sell'));
@@ -484,8 +515,8 @@ describe('TradeTicket — asset type matrix', () => {
     expect(submit()).toHaveTextContent('chart.quickTrade.action.close');
   });
 
-  it('spot: a Sell larger than the holding is capped to it and closes the position', async () => {
-    setDefaults({ wallet: PAPER_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.05 }, quantity: '0.100' });
+  it('spot: a Sell of everything never passes the holding, whatever the free balance could buy', async () => {
+    setDefaults({ wallet: PAPER_SPOT_WALLET, openPosition: { side: 'LONG', quantity: 0.05 }, quantity: '0.100', sizePercent: 100 });
     const user = userEvent.setup();
     renderTicket({ marketType: 'SPOT' });
 
@@ -494,7 +525,18 @@ describe('TradeTicket — asset type matrix', () => {
     await user.click(submit());
     await user.click(within(await confirmDialog()).getByRole('button', { name: /confirmSell/ }));
 
-    expect(createOrderMock).toHaveBeenCalledWith(expect.objectContaining({ side: 'SELL', quantity: '0.050', marketType: 'SPOT' }));
+    expect(createOrderMock).toHaveBeenCalledWith(expect.objectContaining({ side: 'SELL', quantity: '0.0500', marketType: 'SPOT' }));
+  });
+
+  it('spot: a limit above the market stays a limit, because it fills at once', async () => {
+    setDefaults({ wallet: LIVE_SPOT_WALLET });
+    const user = userEvent.setup();
+    renderTicket({ marketType: 'SPOT' });
+
+    await user.click(screen.getByRole('tab', { name: 'chart.quickTrade.orderTypeLimit' }));
+    fireEvent.change(screen.getByLabelText('chart.quickTrade.limitPrice'), { target: { value: '51000' } });
+
+    expect(screen.queryByRole('tab', { name: 'chart.quickTrade.orderTypeStop' })).not.toBeInTheDocument();
   });
 
   it('futures: shows leverage, margin and liquidation and labels sides Long and Short', () => {

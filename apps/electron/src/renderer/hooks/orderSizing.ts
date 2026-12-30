@@ -33,3 +33,6 @@ export const computeOrderQuantity = (params: OrderQuantityParams): string => {
 
   return roundTradingQty(qty, stepSize > 0 ? stepSize : undefined);
 };
+
+export const shareOfHolding = ({ held, sizePercent, stepSize }: { held: number; sizePercent: number; stepSize: number }): string =>
+  roundTradingQty(held * (sizePercent / 100), stepSize > 0 ? stepSize : undefined);

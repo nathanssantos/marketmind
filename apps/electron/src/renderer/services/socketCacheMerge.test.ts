@@ -217,6 +217,12 @@ describe('mergeWalletBalanceUpdate', () => {
     expect(next![0]!.currentBalance).toBe('4250.00');
   });
 
+  it('keeps the free and the total balance apart when both arrive', () => {
+    const next = mergeWalletBalanceUpdate(base, 'w1', { currentBalance: '4000.00', totalWalletBalance: '4500.00' });
+    expect(next![0]).toMatchObject({ currentBalance: '4000.00', totalWalletBalance: '4500.00' });
+    expect(mergeWalletBalanceUpdate(next, 'w1', { currentBalance: '4000.00', totalWalletBalance: '4500.00' })).toBe(next);
+  });
+
   it('returns same reference when balance unchanged', () => {
     const next = mergeWalletBalanceUpdate(base, 'w1', { balances: [{ a: 'USDT', wb: '5000.00' }] });
     expect(next).toBe(base);

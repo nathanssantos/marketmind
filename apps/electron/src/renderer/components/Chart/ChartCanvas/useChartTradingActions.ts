@@ -1,4 +1,5 @@
 import type { MarketType, Order } from '@marketmind/types';
+import { totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
 import { useToast } from '@renderer/hooks/useToast';
@@ -154,7 +155,7 @@ export const useChartTradingActions = ({
     updatePendingEntry,
   } = useBackendTradingMutations();
 
-  const { getQuantity: getOrderQuantity, isReady: isOrderSizingReady, notReadyReason: orderSizingReason } = useOrderQuantity(symbol, marketType);
+  const { getQuantity: getOrderQuantity, getShareOfHolding, isReady: isOrderSizingReady, notReadyReason: orderSizingReason } = useOrderQuantity(symbol, marketType);
 
   const handleLongEntry = useCallback(async (price: number) => {
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
@@ -199,30 +200,34 @@ export const useChartTradingActions = ({
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
     if (!symbol) return;
 
-    if (!isOrderSizingReady) {
+    const openLongs = (backendExecutions ?? []).filter(
+      (e) => e.symbol === symbol && e.side === 'LONG' && e.status === 'open'
+    );
+    const hasOpenLong = openLongs.length > 0;
+    const isSpot = marketType === 'SPOT';
+
+    if (isSpot && !hasOpenLong) {
+      toastError(t('trading.spot.shortNotAllowed'));
+      return;
+    }
+
+    if (!isSpot && !isOrderSizingReady) {
       toastError(orderSizingReason ?? t('chart.quickTrade.invalidQuantityError'));
       return;
     }
 
     const marketPrice = latestKlinesPriceRef.current;
-    const hasOpenLong = (backendExecutions ?? []).some(
-      (e) => e.symbol === symbol && e.side === 'LONG' && e.status === 'open'
-    );
-
-    if (marketType === 'SPOT' && !hasOpenLong) {
-      toastError(t('trading.spot.shortNotAllowed'));
-      return;
-    }
+    const quantity = isSpot ? getShareOfHolding(parseFloat(totalQuantityOf(openLongs))) : getOrderQuantity(price);
 
     const optimisticId = createOptimisticEntry({
       symbol, side: 'SHORT', price, marketType: marketType ?? 'FUTURES',
-      getOrderQuantity, rowIdsBefore: new Set(allExecutions.map(({ id }) => id)), setOptimisticExecutions, orderLoadingMapRef, manager,
+      getOrderQuantity: () => quantity, rowIdsBefore: new Set(allExecutions.map(({ id }) => id)), setOptimisticExecutions, orderLoadingMapRef, manager,
     });
 
     try {
       const answer = await submitEntryOrder({
         backendWalletId, symbol, side: 'SELL', price, marketPrice,
-        quantity: getOrderQuantity(price), reduceOnly: hasOpenLong, marketType: marketType ?? 'FUTURES', addBackendOrder,
+        quantity, reduceOnly: hasOpenLong, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
       setOptimisticExecutions(prev => afterAnswer(prev, optimisticId, answer));
       orderFlashMapRef.current.set(optimisticId, performance.now());
@@ -234,7 +239,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, allExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, getShareOfHolding, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, allExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleOrderCloseRequest = useCallback((orderId: string | null): void => {
     const target = parseCloseTarget(orderId);

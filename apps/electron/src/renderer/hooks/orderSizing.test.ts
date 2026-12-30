@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeOrderQuantity } from './orderSizing';
+import { computeOrderQuantity, shareOfHolding } from './orderSizing';
 
 describe('computeOrderQuantity', () => {
   // Fine stepSize so lot flooring loss is negligible for the math assertions.
@@ -43,5 +43,15 @@ describe('computeOrderQuantity', () => {
 
   it('returns zero for an empty balance', () => {
     expect(parseFloat(computeOrderQuantity({ ...base, balance: 0, sizePercent: 100 }))).toBe(0);
+  });
+});
+
+describe('shareOfHolding', () => {
+  it.each([
+    [100, '0.12345'],
+    [50, '0.06172'],
+    [1, '0.00123'],
+  ])('sells %s%% of the coins held, rounded down to the lot step', (sizePercent, expected) => {
+    expect(parseFloat(shareOfHolding({ held: 0.12345, sizePercent, stepSize: 0.00001 }))).toBe(parseFloat(expected));
   });
 });

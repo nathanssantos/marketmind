@@ -1296,6 +1296,7 @@
       "initialBalance": "Solde Initial",
       "currency": "Devise",
       "balance": "Solde",
+      "freeBalance": "{{currency}} libre",
       "netDeposits": "Dépôts Nets",
       "totalPnL": "P&L Total",
       "viewPerformance": "Voir les Performances",
@@ -1711,7 +1712,7 @@
     "spot": {
       "shortNotAllowed": "Les portefeuilles spot ne peuvent pas ouvrir de positions short.",
       "nothingToSell": "Rien à vendre : ce portefeuille ne détient pas cet actif.",
-      "liveOrdersOff": "Les ordres sur les portefeuilles spot réels sont désactivés dans cette version. Utilisez la plateforme d'échange pour acheter ou vendre."
+      "liveOrdersOff": "Les ordres spot réels nécessitent un portefeuille spot Binance. Pour les autres portefeuilles, utilisez la plateforme ou le courtier."
     }
   },
   "about": {

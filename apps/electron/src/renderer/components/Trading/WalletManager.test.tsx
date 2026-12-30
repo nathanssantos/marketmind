@@ -27,6 +27,10 @@ vi.mock('@renderer/hooks/useBackendAnalytics', () => ({
   useBackendAnalytics: useBackendAnalyticsMock,
 }));
 
+vi.mock('@renderer/hooks/useSpotHoldingsValue', () => ({
+  useSpotHoldingsValue: () => 500,
+}));
+
 vi.mock('../../store/uiStore', () => ({
   useUIStore: useUIStoreMock,
 }));
@@ -496,5 +500,27 @@ describe('WalletManager', () => {
       expect(shownToasts()).toHaveLength(1);
       expect(screen.queryByText('trading.wallets.auditFailed')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('WalletManager balance', () => {
+  const renderWallet = (wallet: Record<string, unknown>) => {
+    useBackendWalletMock.mockReturnValue(walletHook({ wallets: [{ ...LIVE_WALLET, ...wallet }] }));
+    return render(<ChakraProvider value={defaultSystem}><WalletManager /></ChakraProvider>);
+  };
+
+  it('shows the total value and the free USDT of a live spot wallet', () => {
+    renderWallet({ marketType: 'SPOT', exchange: 'BINANCE', currentBalance: '1500', totalWalletBalance: '1600' });
+
+    expect(screen.getByText('USDT 2,100.00')).toBeInTheDocument();
+    expect(screen.getByText(/trading\.wallets\.freeBalance/)).toBeInTheDocument();
+    expect(screen.getByText('USDT 1,500.00')).toBeInTheDocument();
+  });
+
+  it('shows one balance for a futures wallet', () => {
+    renderWallet({ marketType: 'FUTURES', exchange: 'BINANCE', totalWalletBalance: '1600' });
+
+    expect(screen.getByText('USDT 1,500.00')).toBeInTheDocument();
+    expect(screen.queryByText(/trading\.wallets\.freeBalance/)).not.toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@ import { TRPCClientError } from '@trpc/client';
 import { observable } from '@trpc/server/observable';
 import type { ReactElement, ReactNode } from 'react';
 import { useRef } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 
 const WALLET_ID = 'wallet-1';
@@ -20,11 +20,11 @@ const ROWLESS_CONDITIONAL_ID = '9002';
 const LIMIT_LINE = `exchange-order-${ROWLESS_LIMIT_ID}`;
 const CONDITIONAL_LINE = `exchange-algo-${ROWLESS_CONDITIONAL_ID}`;
 
-const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+const { toastError, account } = vi.hoisted(() => ({ toastError: vi.fn(), account: { walletType: 'live', marketType: 'FUTURES' as 'FUTURES' | 'SPOT', exchange: 'BINANCE' } }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@renderer/utils/trpc', async (importOriginal) => importOriginal<typeof import('@renderer/utils/trpc')>());
-vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID } }) }));
+vi.mock('@renderer/hooks/useActiveWallet', () => ({ useActiveWallet: () => ({ activeWallet: { id: WALLET_ID, ...account } }) }));
 vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({ useBackendAutoTrading: () => ({ watcherStatus: undefined }) }));
 vi.mock('@renderer/hooks/usePollingInterval', () => ({ usePollingInterval: () => false }));
 vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
@@ -32,7 +32,7 @@ vi.mock('@renderer/hooks/useIndicatorVisibility', () => ({
 }));
 vi.mock('@renderer/hooks/socket', () => ({ useSocketEvent: () => undefined, useSymbolStreamSubscription: () => undefined }));
 vi.mock('@renderer/hooks/useOrderQuantity', () => ({
-  useOrderQuantity: () => ({ getQuantity: () => '0', isReady: true, notReadyReason: undefined }),
+  useOrderQuantity: () => ({ getQuantity: () => '0', getShareOfHolding: (held: number) => String(held / 2), isReady: account.marketType === 'FUTURES', notReadyReason: undefined }),
 }));
 vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn(), error: toastError }) }));
 
@@ -102,12 +102,12 @@ const linkTo = (backend: Backend): BackendLink => () => ({ op }) =>
 
 const manager = { markDirty: vi.fn(), getKlines: () => [] } as unknown as CanvasManager;
 
-const useChart = () => {
-  const data = useChartTradingData({ symbol: SYMBOL, marketType: 'FUTURES' });
+const useChart = (marketType: 'FUTURES' | 'SPOT' = 'FUTURES') => {
+  const data = useChartTradingData({ symbol: SYMBOL, marketType });
   const actions = useChartTradingActions({
     ...data,
     symbol: SYMBOL,
-    marketType: 'FUTURES',
+    marketType,
     manager,
     backendExecutions: data.backendExecutions as unknown as BackendExecution[] | undefined,
     latestKlinesPriceRef: useRef(100),
@@ -119,7 +119,9 @@ const useChart = () => {
   return { ...data, ...actions, cancelOrder, cancelAllOrders, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
 };
 
-const openChart = async (backend: Backend) => {
+const EVERY_LINE = [OPEN_TRADE_ID, SECOND_OPEN_TRADE_ID, RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID, LIMIT_LINE, CONDITIONAL_LINE];
+
+const openChart = async (backend: Backend, { marketType = 'FUTURES', lines = EVERY_LINE }: { marketType?: 'FUTURES' | 'SPOT'; lines?: string[] } = {}) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const client = trpc.createClient({ links: [linkTo(backend)] });
   const wrapper = ({ children }: { children: ReactNode }): ReactElement => (
@@ -129,12 +131,10 @@ const openChart = async (backend: Backend) => {
       </QueryClientProvider>
     </trpc.Provider>
   );
-  const { result } = renderHook(() => useChart(), { wrapper });
+  const { result } = renderHook(() => useChart(marketType), { wrapper });
   const lineOf = (id: string) => result.current.allExecutions.find((execution) => execution.id === id);
   const lineIds = () => result.current.allExecutions.map(({ id }) => id).sort();
-  await waitFor(() => expect(lineIds()).toEqual(
-    [OPEN_TRADE_ID, SECOND_OPEN_TRADE_ID, RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID, LIMIT_LINE, CONDITIONAL_LINE].sort(),
-  ));
+  await waitFor(() => expect(lineIds()).toEqual([...lines].sort()));
   backend.areListsHeld = true;
   return { chart: result, lineOf, lineIds };
 };
@@ -334,5 +334,42 @@ describe('the stop of a position whose cancel is answered per trade', () => {
 
     expect(toastError).not.toHaveBeenCalled();
     expect(lineOf(SECOND_OPEN_TRADE_ID)?.stopLoss).toBeNull();
+  });
+});
+
+describe('the chart of a live spot wallet', () => {
+  const HELD = trade(OPEN_TRADE_ID, 'open', { marketType: 'SPOT', quantity: '0.4', stopLossOrderId: '8101', takeProfitOrderId: '8102' });
+  let backend: Backend;
+
+  beforeEach(() => {
+    toastError.mockClear();
+    account.marketType = 'SPOT';
+    backend = createBackend();
+    backend.lists['autoTrading.getActiveExecutions'] = [HELD];
+    backend.lists['futuresTrading.getOpenOrders'] = [restingLimit('8101', '95'), restingLimit('8102', '110'), restingLimit(ROWLESS_LIMIT_ID, '120')];
+    backend.lists['futuresTrading.getOpenAlgoOrders'] = [];
+  });
+
+  afterEach(() => {
+    account.marketType = 'FUTURES';
+  });
+
+  it('draws a resting sale once and never the stop and target as entries', async () => {
+    const { lineOf } = await openChart(backend, { marketType: 'SPOT', lines: [OPEN_TRADE_ID, LIMIT_LINE] });
+
+    expect(lineOf(LIMIT_LINE)).toMatchObject({ marketType: 'SPOT', side: 'SHORT', entryPrice: '120' });
+  });
+
+  it('draws no order of the spot account on a futures chart', async () => {
+    await openChart(backend, { marketType: 'FUTURES', lines: [] });
+  });
+
+  it('sells a share of the coins held, even with no free balance', async () => {
+    const { chart } = await openChart(backend, { marketType: 'SPOT', lines: [OPEN_TRADE_ID, LIMIT_LINE] });
+    backend.answers['trading.createOrder'] = async () => ({ orderId: '1', walletId: WALLET_ID, openExecutions: [HELD] });
+
+    await act(() => chart.current.handleShortEntry(130));
+
+    expect(backend.sent).toMatchObject([{ path: 'trading.createOrder', input: { side: 'SELL', type: 'LIMIT', price: '130.000', quantity: '0.2', marketType: 'SPOT' } }]);
   });
 });

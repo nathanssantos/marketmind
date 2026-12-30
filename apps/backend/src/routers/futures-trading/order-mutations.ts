@@ -25,7 +25,8 @@ import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/for
 import { generateEntityId } from '../../utils/id';
 import { cancelLiveConditionalEntry, isEntryOrder } from '../../services/trading/cancel-live-conditional-entry';
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
-import { cancelAllLiveOrders } from '../../services/trading/cancel-all-live-orders';
+import { cancelAllLiveOrders, cancelsNotConfirmed } from '../../services/trading/cancel-all-live-orders';
+import { cancelLiveOrder } from '../../services/trading/end-of-cancelled-order';
 import { settleCancelledOrder } from '../../services/trading/settle-cancelled-order';
 import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
@@ -255,7 +256,8 @@ export const orderMutationsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
-      if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
+      const isSpotOrder = isLiveBinanceSpotWallet(wallet) && !input.isAlgo;
+      if (!isPaperWallet(wallet) && !isSpotOrder) assertFuturesWallet(wallet);
 
       try {
         if (isPaperWallet(wallet)) {
@@ -271,6 +273,18 @@ export const orderMutationsRouter = router({
             ));
 
           return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions: paperOpenExecutions };
+        }
+
+        if (isSpotOrder) {
+          const { answer } = await cancelLiveOrder({ wallet, symbol: input.symbol, orderId: input.orderId }, 'SPOT');
+          if (answer === 'NOT_CONFIRMED') throw cancelsNotConfirmed(1);
+          const spotTrades = await ctx.db.select().from(tradeExecutions)
+            .where(and(
+              eq(tradeExecutions.walletId, input.walletId),
+              eq(tradeExecutions.userId, ctx.user.id),
+              eq(tradeExecutions.status, 'open'),
+            ));
+          return { orderId: input.orderId, symbol: input.symbol, status: answer, walletId: input.walletId, openExecutions: spotTrades };
         }
 
         const [dbOrder] = await ctx.db.select().from(orders).where(and(eq(orders.walletId, input.walletId), eq(orders.orderId, input.orderId))).limit(1);

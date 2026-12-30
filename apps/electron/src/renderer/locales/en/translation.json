@@ -1201,6 +1201,7 @@
       "initialBalance": "Initial Balance",
       "currency": "Currency",
       "balance": "Balance",
+      "freeBalance": "Free {{currency}}",
       "netDeposits": "Net Deposits",
       "totalPnL": "Total P&L",
       "viewPerformance": "View Performance",
@@ -1611,7 +1612,7 @@
     "spot": {
       "shortNotAllowed": "Spot wallets cannot open short positions.",
       "nothingToSell": "Nothing to sell: this wallet holds none of this asset.",
-      "liveOrdersOff": "Orders on live spot wallets are turned off in this version. Use the exchange to buy or sell."
+      "liveOrdersOff": "Live spot orders need a Binance spot wallet. For other wallets, use the exchange or the broker."
     }
   },
   "about": {
