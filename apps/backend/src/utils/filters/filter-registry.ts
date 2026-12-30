@@ -112,6 +112,7 @@ export interface FilterDef {
   displayName: string;
   statsKey: string;
   params: FilterParam[];
+  isProfileOnly?: true;
   notApplicableReason?: (context: EntryFilterContext) => string | null;
   run: (context: EntryFilterContext) => Promise<EntryFilterVerdict>;
 }
@@ -252,6 +253,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'Fair Value Gap',
     statsKey: 'skippedFvg',
     params: [{ key: 'fvgFilterProximityPercent', default: DEFAULT_FVG_PROXIMITY_PERCENT }],
+    isProfileOnly: true,
     run: async ({ klines, direction, config }) =>
       checkFvgCondition(klines, direction, config.fvgFilterProximityPercent ?? DEFAULT_FVG_PROXIMITY_PERCENT),
   },
@@ -430,7 +432,7 @@ export const applyFilterInputToUpdate = (
   input: Record<string, unknown>,
   updateData: Record<string, unknown>,
 ): void => {
-  for (const f of FILTER_REGISTRY) {
+  for (const f of FILTER_REGISTRY.filter(({ isProfileOnly }) => !isProfileOnly)) {
     if (input[f.enableKey] !== undefined) updateData[f.enableKey] = input[f.enableKey];
     for (const p of f.params) {
       if (input[p.key] !== undefined) updateData[p.key] = input[p.key];
