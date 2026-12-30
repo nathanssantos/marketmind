@@ -14,5 +14,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "electron-builder.config.js", "../../packages/utils/src/backendDiscovery.ts"]
+  "include": ["vite.config.ts", "electron-builder.config.js"]
 }

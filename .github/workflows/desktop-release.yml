@@ -42,7 +42,7 @@ jobs:
         working-directory: apps/electron
         shell: bash
         run: |
-          pnpm exec tsc -p tsconfig.node.json --noEmit
+          pnpm exec tsc -p tsconfig.node.json --composite false --noEmit
           pnpm exec vite build
 
       - name: Bundle embedded backend
