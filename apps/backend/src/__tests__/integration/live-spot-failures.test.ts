@@ -136,12 +136,114 @@ describe('failures while trading on a live spot wallet', () => {
     expect(sales()).toEqual([{ stopPrice: 47000, origQty: 0.1 }]);
   });
 
-  it('ends a waiting purchase the exchange no longer keeps and still looks after the stop', async () => {
+  describe('when the rest of a purchase fills after the first part was sold', () => {
+    it('gives the coins the stop of the first part after a close by hand', async () => {
+      const { entryOrderId } = await waitToBuy({ stopLoss: '48000' });
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+      await settle(entryOrderId);
+      const { id } = await onlyTrade('open');
+      await moveStop(id, 48200);
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.02, 49000);
+
+      await live.caller.trading.closeTradeExecution({ id });
+
+      const left = await onlyTrade('open');
+      expect(Number(left.quantity)).toBe(0.02);
+      expect(levelsOf(left)).toEqual([48200, null]);
+      expect(sales()).toEqual([{ stopPrice: 48200, origQty: 0.02 }]);
+    });
+
+    it('gives them the same stop when the rest was moved before', async () => {
+      const { entryOrderId } = await waitToBuy({ stopLoss: '47000' });
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+      await settle(entryOrderId);
+      const { id } = await onlyTrade('open');
+      await live.caller.trading.updatePendingEntry({ id: (await onlyTrade('pending')).id, newPrice: 48500 });
+      const { entryOrderId: movedOrderId } = await onlyTrade('pending');
+      fakeSpotAccount.fill(movedOrderId ?? '', 0.02, 48500);
+
+      await live.caller.trading.closeTradeExecution({ id });
+
+      expect(levelsOf(await onlyTrade('open'))).toEqual([47000, null]);
+      expect(sales()).toEqual([{ stopPrice: 47000, origQty: 0.02 }]);
+    });
+
+    it.each(['stop first', 'both at once'])('keeps the stop on what is left when the stop filled for the first part, %s', async (heard) => {
+      const { entryOrderId } = await waitToBuy({ stopLoss: '48000' });
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+      await settle(entryOrderId);
+      const { stopLossOrderId } = await onlyTrade('open');
+      fakeSpotAccount.fill(entryOrderId ?? '', 0.06, 49000);
+      fakeSpotAccount.fill(stopLossOrderId ?? '', 0.04, 47990);
+      fakeSpotAccount.moveMarketTo(48500);
+
+      if (heard === 'stop first') await settle(stopLossOrderId);
+      await syncSpotOrders(live.wallet);
+
+      expect(Number((await onlyTrade('open')).quantity)).toBe(0.06);
+      expect(sales()).toEqual([{ stopPrice: 48000, origQty: 0.06 }]);
+    });
+  });
+
+  it('sells what is left when the stop filled for less than the position and the price stayed below it', async () => {
+    const { entryOrderId } = await waitToBuy({ stopLoss: '48000', takeProfit: '55000' });
+    fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+    await settle(entryOrderId);
+    const { stopLossOrderId } = await onlyTrade('open');
+    fakeSpotAccount.fill(entryOrderId ?? '', 0.06, 49000);
+    fakeSpotAccount.fill(stopLossOrderId ?? '', 0.04, 47990);
+    fakeSpotAccount.moveMarketTo(47900);
+
+    await syncSpotOrders(live.wallet);
+
+    expect(await readTrades(live.wallet, 'open')).toEqual([]);
+    expect(fakeSpotAccount.baseBalance()).toEqual({ free: 0, locked: 0 });
+  });
+
+  it('warns when the sale at a level the price passed is not confirmed', async () => {
+    await order({ stopLoss: '48000' });
+    const { id } = await onlyTrade('open');
+    const { submitNewOrder } = fakeSpotAccount.Client.prototype;
+    const exchange = vi.spyOn(fakeSpotAccount.Client.prototype, 'submitNewOrder').mockImplementation(function sendWhileThePriceFalls(this: InstanceType<typeof fakeSpotAccount.Client>, request) {
+      if (request.type === 'MARKET') throw NOT_ANSWERED;
+      fakeSpotAccount.moveMarketTo(47000);
+      return submitNewOrder.call(this, request);
+    });
+
+    await expect(moveStop(id, 48500)).rejects.toThrow();
+    exchange.mockRestore();
+
+    expect(noticeKeys()).toEqual(['stopNotConfirmed']);
+  });
+
+  it('refuses to move a rest too small for a new order and leaves it waiting', async () => {
+    const { entryOrderId } = await waitToBuy({ stopLoss: '48000' });
+    fakeSpotAccount.fill(entryOrderId ?? '', 0.0999, 49000);
+    await settle(entryOrderId);
+    const { id } = await onlyTrade('pending');
+
+    await expect(live.caller.trading.updatePendingEntry({ id, newPrice: 48500 })).rejects.toThrow('below the minimum');
+
+    expect(purchases()).toEqual([49000]);
+    expect(await onlyTrade('pending')).toMatchObject({ id, entryOrderId });
+  });
+
+  it('leaves no cancelled row behind a purchase that filled whole in parts', async () => {
+    const { entryOrderId } = await waitToBuy({});
+    fakeSpotAccount.fill(entryOrderId ?? '', 0.04, 49000);
+    await settle(entryOrderId);
+    fakeSpotAccount.fill(entryOrderId ?? '', 0.06, 49000);
+    await settle(entryOrderId);
+
+    expect((await readTrades(live.wallet)).map(({ status }) => status)).toEqual(['open']);
+  });
+
+  it.each([-2013, -2026])('ends a waiting purchase the exchange no longer keeps (%s) and still looks after the stop', async (code) => {
     await buyProtected();
     const { id, entryOrderId } = await waitToBuy({ price: '40000' });
     await getTestDatabase().update(orders).set({ time: Date.now() - 100 * DAY_MS }).where(eq(orders.orderId, entryOrderId ?? ''));
     fakeSpotAccount.end(entryOrderId ?? '', 'CANCELED');
-    fakeSpotAccount.refuseNext('getOrder', { code: -2013, message: 'Order does not exist.' });
+    fakeSpotAccount.refuseNext('getOrder', { code, message: 'The order is not kept.' });
 
     await syncSpotOrders(live.wallet);
 

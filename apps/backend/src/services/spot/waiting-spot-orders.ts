@@ -6,7 +6,7 @@ import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { SubmitOutcomeUnreadError } from '../trading/submit-outcome-recovery';
 import { findOpenSpotTrade } from './apply-spot-fills';
 import { confirmSpotOrdersInTurn, inSpotTurn } from './confirm-spot-orders';
-import { placeWaitingSpotOrder, readSpotOrderRow } from './place-spot-order';
+import { placeWaitingSpotOrder, readSpotOrderRow, refuseBelowTheMinimum } from './place-spot-order';
 import { readSpotSymbolRules, type SpotSymbolRules } from './spot-order-request';
 import { followWithProtection } from './spot-order-turn';
 import { cancelAndSettle, readSpotPrice } from './spot-protection';
@@ -53,7 +53,7 @@ const keepWaitingAs = async ({ id }: TradeExecution, order: Order): Promise<void
     .where(and(eq(tradeExecutions.id, id), eq(tradeExecutions.status, 'cancelled')))
     .returning();
   if (waiting) broadcastStoredExecution(waiting);
-  else await storeWaitingSpotEntry(order);
+  else await storeWaitingSpotEntry({ ...order, stopLossIntent: null, takeProfitIntent: null }, id);
 };
 
 const moveInTurn = async (move: SpotEntryMove, rules: SpotSymbolRules): Promise<MovedSpotEntry> => {
@@ -64,6 +64,7 @@ const moveInTurn = async (move: SpotEntryMove, rules: SpotSymbolRules): Promise<
   const oldPrice = resting?.price;
   if (!resting || !oldPrice) throw conflict(ENTRY_NO_LONGER_WAITING);
   await refuseTriggerAlreadyPassed(move, resting);
+  refuseBelowTheMinimum({ symbol, quantity: quantityLeftOf(resting), price: move.newPrice }, rules);
 
   await cancelAndSettle({ wallet, symbol }, oldOrderId);
   const [ended] = await readSpotOrderRows(wallet, [oldOrderId]);

@@ -332,6 +332,7 @@ const sellAtThePassedLevel = async (wallet: Wallet, trade: TradeExecution, inFor
     await storeSentSpotOrder(wallet, { ...request, orderId, status: SPOT_ORDER_IN_DOUBT, time: Date.now() }, { status: SPOT_ORDER_IN_DOUBT, price: inForce[passed] });
     await updateOpenSpotTrade(id, { [ORDER_ID_COLUMN[passed]]: orderId });
     checkUnconfirmedOrderSoon({ wallet, symbol });
+    announceProtectionNotConfirmed(trade, passed);
   }
   return true;
 };
@@ -378,11 +379,13 @@ const placeOrWarn = async (wallet: Wallet, trade: TradeExecution, levels: Protec
 
 const wasCancelledByTheApp = ({ status, cancelRequestedAt }: Order): boolean => cancelRequestedAt !== null && status !== 'FILLED';
 
+const hasSold = ({ executedQty }: Order): boolean => Number(executedQty) > 0;
+
 const noticeOrdersRemovedElsewhere = async (market: SpotMarket, trade: TradeExecution): Promise<TradeExecution | null> => {
   const { wallet, symbol } = market;
   const isGone = (row: Order): boolean => ENDED_ORDER_STATUSES.has(row.status) && !wasCancelledByTheApp(row);
   const rows = await readSpotOrderRows(wallet, linkedOrderIdsOf(trade));
-  if (!rows.some(isGone)) return trade;
+  if (rows.some(hasSold) || !rows.some(isGone)) return trade;
 
   for (const { orderId, status } of rows) {
     if (!ENDED_ORDER_STATUSES.has(status)) await settleSpotOrderInTurn({ wallet, symbol, orderId });
@@ -390,12 +393,11 @@ const noticeOrdersRemovedElsewhere = async (market: SpotMarket, trade: TradeExec
   const current = await readOpenSpotTrade(trade.id);
   if (!current) return null;
 
-  const goneStatusOf = new Map((await readSpotOrderRows(wallet, linkedOrderIdsOf(current))).filter(isGone).map(({ orderId, status }) => [orderId, status]));
-  const gone = FIELDS.filter((field) => goneStatusOf.has(current[ORDER_ID_COLUMN[field]] ?? ''));
-  for (const field of gone) {
-    const orderId = current[ORDER_ID_COLUMN[field]] ?? '';
-    if (goneStatusOf.get(orderId) !== 'FILLED') notifyProtectionGoneOnce({ position: current, field, orderId });
-  }
+  const currentRows = await readSpotOrderRows(wallet, linkedOrderIdsOf(current));
+  if (currentRows.some(hasSold)) return current;
+  const goneIds = new Set(currentRows.filter(isGone).map(({ orderId }) => orderId));
+  const gone = FIELDS.filter((field) => goneIds.has(current[ORDER_ID_COLUMN[field]] ?? ''));
+  for (const field of gone) notifyProtectionGoneOnce({ position: current, field, orderId: current[ORDER_ID_COLUMN[field]] ?? '' });
   return updateOpenSpotTrade(current.id, gone.reduce<Partial<TradeExecution>>((columns, field) => ({ ...columns, ...NO_LEG[field] }), {}));
 };
 
@@ -440,6 +442,8 @@ export const keepSpotProtectionInStepInTurn = async (market: SpotMarket): Promis
   if (!trade) return;
 
   const rows = await readSpotOrderRows(wallet, linkedOrderIdsOf(trade));
+  const isSelling = rows.some((row) => hasSold(row) && !ENDED_ORDER_STATUSES.has(row.status));
+  if (isSelling) return;
   const rules = await readSpotSymbolRules(symbol);
   const quantity = await quantityToProtect(market, trade, rules);
   const isInStep = isLegInStep(trade.stopLoss, trade.stopLossOrderId, rows, quantity) && isLegInStep(trade.takeProfit, trade.takeProfitOrderId, rows, quantity);

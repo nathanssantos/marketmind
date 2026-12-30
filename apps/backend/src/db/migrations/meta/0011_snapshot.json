@@ -1,5 +1,5 @@
 {
-  "id": "53f4f98e-d055-47ad-98de-fb06cef7e158",
+  "id": "46d4327e-b1a7-4ce0-ae7a-e193af394c25",
   "prevId": "32547afc-c82a-4457-bb64-cd959195b8f1",
   "version": "7",
   "dialect": "postgresql",
@@ -3501,6 +3501,12 @@
         "used_fibonacci_levels": {
           "name": "used_fibonacci_levels",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rest_of_execution_id": {
+          "name": "rest_of_execution_id",
+          "type": "varchar(255)",
           "primaryKey": false,
           "notNull": false
         },

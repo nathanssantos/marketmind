@@ -73,6 +73,16 @@ const updateTrade = async (tx: Transaction, id: string, columns: Partial<TradeEx
   return updated;
 };
 
+const levelsOfTheFirstPart = async (tx: Transaction, { stopLoss, takeProfit, restOfExecutionId }: TradeExecution): Promise<Partial<TradeExecution>> => {
+  if (!restOfExecutionId || stopLoss !== null || takeProfit !== null) return {};
+  const [firstPart] = await tx
+    .select({ stopLoss: tradeExecutions.stopLoss, takeProfit: tradeExecutions.takeProfit, originalStopLoss: tradeExecutions.stopLoss })
+    .from(tradeExecutions)
+    .where(eq(tradeExecutions.id, restOfExecutionId))
+    .limit(1);
+  return firstPart ?? {};
+};
+
 const openTrade = async ({ tx, order, fresh }: FillsToApply, waiting: TradeExecution | undefined): Promise<TradeExecution> => {
   const entryPrice = fresh.averagePrice.toString();
   const openedAt = new Date();
@@ -86,7 +96,7 @@ const openTrade = async ({ tx, order, fresh }: FillsToApply, waiting: TradeExecu
     lowestPriceSinceEntry: entryPrice,
     openedAt,
   };
-  if (waiting) return updateTrade(tx, waiting.id, columns);
+  if (waiting) return updateTrade(tx, waiting.id, { ...columns, ...(await levelsOfTheFirstPart(tx, waiting)) });
 
   const [opened] = await tx
     .insert(tradeExecutions)
@@ -148,6 +158,10 @@ export const applyPurchase = async (purchase: FillsToApply): Promise<SpotTradeCh
 export const settleWaitingEntry = async (tx: Transaction, order: Order, hasEnded: boolean): Promise<SpotTradeChange[]> => {
   const waiting = await findWaitingEntry(tx, order);
   if (!waiting) return [];
+  if (order.status === 'FILLED') {
+    await tx.delete(tradeExecutions).where(eq(tradeExecutions.id, waiting.id));
+    return [{ kind: 'ENTRY_ENDED', trade: { ...waiting, status: 'cancelled', closedAt: new Date() } }];
+  }
   if (hasEnded) return [{ kind: 'ENTRY_ENDED', trade: await updateTrade(tx, waiting.id, { status: 'cancelled', closedAt: new Date() }) }];
 
   const quantityLeft = roundToDecimals(Number(order.origQty) - Number(order.executedQty));

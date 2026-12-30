@@ -44,6 +44,13 @@ export const binanceErrorText = (error: unknown): string => {
   return text.toLowerCase();
 };
 
+const ORDER_NO_LONGER_KEPT_CODES = new Set([-2013, -2026]);
+
+export const isOrderNoLongerKept = (error: unknown): boolean => {
+  const code = binanceErrorCode(error);
+  return code !== undefined && ORDER_NO_LONGER_KEPT_CODES.has(code);
+};
+
 const API_KEY_REFUSAL_CODES = new Set([-2014, -2015]);
 
 export const isApiKeyRefused = (error: unknown): boolean => {

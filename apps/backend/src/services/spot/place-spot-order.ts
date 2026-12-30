@@ -54,7 +54,14 @@ const TYPE_SENT: Record<string, SpotOrderType> = {
 export const NOTHING_TO_SELL = 'There is no open position of this symbol to sell. Coins bought outside the app are not sold here.';
 export const COINS_HELD_BY_PROTECTION = 'The stop and the target hold these coins on Binance. Move the target to the price you want, or remove both before you place this order.';
 
-const requestOf = (ticket: SpotTicket, { quantityAsSent, priceAsSent, minNotional }: SpotSymbolRules): SpotOrderRequest => {
+export const refuseBelowTheMinimum = ({ symbol, quantity, price }: { symbol: string; quantity: number; price: number }, { minNotional }: SpotSymbolRules): void => {
+  const notional = quantity * price;
+  if (notional >= minNotional) return;
+  throw badRequest(`Order notional ($${notional.toFixed(2)}) is below the minimum of $${minNotional} for ${symbol}. Increase your position size % or deposit more funds.`);
+};
+
+const requestOf = (ticket: SpotTicket, rules: SpotSymbolRules): SpotOrderRequest => {
+  const { quantityAsSent, priceAsSent } = rules;
   const { symbol, side } = ticket;
   const type = TYPE_SENT[ticket.type];
   if (!type) throw badRequest(`Order type ${ticket.type} is not available on spot`);
@@ -68,10 +75,7 @@ const requestOf = (ticket: SpotTicket, { quantityAsSent, priceAsSent, minNotiona
   const price = needsPrice ? priceAsSent(Number(ticket.price)) : undefined;
   const stopPrice = needsTrigger ? priceAsSent(Number(trigger)) : undefined;
   if (Number(quantity) <= 0) throw badRequest(`The quantity is below the minimum size of ${symbol}`);
-  const notional = Number(quantity) * Number(price ?? stopPrice ?? 0);
-  if (type !== 'MARKET' && notional < minNotional) {
-    throw badRequest(`Order notional ($${notional.toFixed(2)}) is below the minimum of $${minNotional} for ${symbol}. Increase your position size % or deposit more funds.`);
-  }
+  if (type !== 'MARKET') refuseBelowTheMinimum({ symbol, quantity: Number(quantity), price: Number(price ?? stopPrice ?? 0) }, rules);
   return { symbol, side, type, quantity, price, stopPrice };
 };
 

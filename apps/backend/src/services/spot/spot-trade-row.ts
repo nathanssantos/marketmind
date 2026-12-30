@@ -69,7 +69,7 @@ export const readSpotOrderRows = async (wallet: Wallet, orderIds: string[]): Pro
 
 export const quantityLeftOf = ({ origQty, executedQty }: Order): number => Number(origQty) - Number(executedQty);
 
-export const storeWaitingSpotEntry = async (order: Order): Promise<void> => {
+export const storeWaitingSpotEntry = async (order: Order, restOfExecutionId: string | null = null): Promise<void> => {
   const [waiting] = await db
     .insert(tradeExecutions)
     .values({
@@ -91,6 +91,7 @@ export const storeWaitingSpotEntry = async (order: Order): Promise<void> => {
       originalStopLoss: order.stopLossIntent,
       setupId: order.setupId,
       setupType: order.setupType,
+      restOfExecutionId,
       openedAt: new Date(),
     })
     .returning();

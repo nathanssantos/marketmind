@@ -4,12 +4,12 @@ import { db } from '../../db';
 import { orders, tradeExecutions, type Order, type Wallet } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
 import { createBinanceClient } from '../binance-client';
-import { isOrderNotFound } from '../binance-errors';
+import { isOrderNoLongerKept } from '../binance-errors';
 import { logger, serializeError } from '../logger';
 import { getMinNotionalFilterService } from '../min-notional-filter';
 import { ENDED_ORDER_STATUSES } from '../trading/ended-order-statuses';
 import { announceSpotChanges } from './announce-spot-changes';
-import { applyPurchase, applySale, settleWaitingEntry, type SpotTradeChange, type Transaction } from './apply-spot-fills';
+import { applyPurchase, applySale, findOpenSpotTrade, settleWaitingEntry, type SpotTradeChange, type Transaction } from './apply-spot-fills';
 import { quantityOf, readSpotOrder, sumSpotFills } from './spot-order-fills';
 import { quantityLeftOf, storeWaitingSpotEntry } from './spot-trade-row';
 
@@ -87,7 +87,8 @@ const keepTheRestWaiting = async (order: Order): Promise<void> => {
     .where(and(eq(tradeExecutions.walletId, order.walletId), eq(tradeExecutions.entryOrderId, order.orderId), eq(tradeExecutions.status, 'pending')))
     .limit(1);
   if (waiting) return;
-  await storeWaitingSpotEntry({ ...order, origQty: roundToDecimals(quantityLeftOf(order)).toString(), stopLossIntent: null, takeProfitIntent: null });
+  const firstPart = await findOpenSpotTrade(db, order);
+  await storeWaitingSpotEntry({ ...order, origQty: roundToDecimals(quantityLeftOf(order)).toString(), stopLossIntent: null, takeProfitIntent: null }, firstPart?.id);
 };
 
 export const settleSpotOrderInTurn = async (lookup: SpotOrderLookup): Promise<SettledSpotOrder | null> => {
@@ -136,7 +137,7 @@ export const settleOrEndSpotOrderInTurn = async (wallet: Wallet, stored: Order):
   try {
     await settleSpotOrderInTurn({ wallet, symbol, orderId });
   } catch (error) {
-    const isGoneForGood = isOrderNotFound(error) && Date.now() - (time ?? 0) > NEW_ORDER_CAN_STILL_APPEAR_MS;
+    const isGoneForGood = isOrderNoLongerKept(error) && Date.now() - (time ?? 0) > NEW_ORDER_CAN_STILL_APPEAR_MS;
     if (!isGoneForGood) throw error;
     logger.warn({ walletId: wallet.id, symbol, orderId }, '[SpotLedger] The exchange no longer keeps this order, counted as ended');
     const { ended, changes } = await db.transaction(async (tx) => {
