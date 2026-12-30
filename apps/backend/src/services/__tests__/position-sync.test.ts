@@ -12,7 +12,7 @@ const mockDbUpdate = vi.fn(() => ({
 }));
 
 const mockDbInsert = vi.fn(() => ({
-  values: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([]) })),
+  values: vi.fn((entry: Record<string, unknown>) => ({ returning: vi.fn().mockResolvedValue([entry]) })),
 }));
 
 vi.mock('../position-sync-pending-entries', () => ({
@@ -24,13 +24,15 @@ vi.mock('../position-sync-pending-entries', () => ({
   },
 }));
 
-vi.mock('../../db', () => ({
-  db: {
+vi.mock('../../db', () => {
+  const statements = {
     select: () => mockDbSelect(),
     update: () => mockDbUpdate(),
     insert: () => mockDbInsert(),
-  },
-}));
+    execute: async () => undefined,
+  };
+  return { db: { ...statements, transaction: (work: (transaction: typeof statements) => unknown) => work(statements) } };
+});
 
 const mockGetPositions = vi.fn().mockResolvedValue([]);
 const mockCreateBinanceFuturesClient = vi.fn().mockReturnValue({});

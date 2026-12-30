@@ -398,4 +398,71 @@ describe('what the screen is told about a live futures trade', () => {
       await expectTheScreenToHoldTheStoredRow(adopted!.id);
     });
   });
+
+  describe('when a position is reversed', () => {
+    const CLOSED_BY_THE_STREAM = { status: 'closed', closedAt: new Date() };
+    const reverse = () => caller.futuresTrading.reversePosition({ walletId: wallet.id, symbol: SYMBOL });
+    const letTheStreamCloseTheOldSide = (id: string): void => fakeFuturesAccount.planMarketOrders({
+      beforeTheAnswer: async () => { await getTestDatabase().update(tradeExecutions).set(CLOSED_BY_THE_STREAM).where(eq(tradeExecutions.id, id)); },
+    });
+
+    const reverseHeldPosition = async () => {
+      letTheStreamCloseTheOldSide(await holdPosition());
+      const answer = await reverse();
+      const [newSide, ...others] = await rowsWith('open');
+      expect(others).toEqual([]);
+      return { answer, newSide: newSide! };
+    };
+
+    it('is the stored row of the new side, and the answer already carries it', async () => {
+      const { answer, newSide } = await reverseHeldPosition();
+
+      expect(await expectTheScreenToHoldTheStoredRow(newSide.id)).toMatchObject({ side: 'SHORT', leverage: 10 });
+      expect(parseFloat(newSide.quantity)).toBe(QUANTITY);
+      expect(answer.openExecutions).toEqual([newSide]);
+    });
+
+    it('counts the new side once when its fill is reported after it was adopted', async () => {
+      const { newSide } = await reverseHeldPosition();
+
+      await handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.reportOfTheLastOrder());
+
+      const row = await expectTheScreenToHoldTheStoredRow(newSide.id);
+      expect(parseFloat(row.quantity)).toBe(QUANTITY);
+      expect(await rowsWith('open')).toHaveLength(1);
+    });
+
+    it('adopts the new side once when position sync runs at the same time', async () => {
+      fakeFuturesAccount.hold(-QUANTITY, fakeFuturesAccount.MARK_PRICE);
+
+      await Promise.all([
+        positionSyncService.syncWallet(wallet),
+        positionSyncService.adoptPositionOf({ wallet, symbol: SYMBOL }),
+        positionSyncService.syncWallet(wallet),
+        positionSyncService.adoptPositionOf({ wallet, symbol: SYMBOL }),
+      ]);
+
+      expect(await rowsWith('open')).toHaveLength(1);
+    });
+
+    it('leaves the new side to position sync while the old side is still stored as open', async () => {
+      const id = await holdPosition();
+
+      await expect(reverse()).resolves.toMatchObject({ success: true, newSide: 'SHORT' });
+
+      expect((await rowsWith('open')).map((row) => row.id)).toEqual([id]);
+    });
+
+    it('still answers when the position cannot be read after it', async () => {
+      const id = await holdPosition();
+      letTheStreamCloseTheOldSide(id);
+      vi.spyOn(positionSyncService, 'adoptPositionOf').mockImplementation(async (request) => {
+        vi.mocked(positionSyncService.adoptPositionOf).mockRestore();
+        fakeFuturesAccount.planPositionReads({ refusal: new Error('Position not readable') });
+        return positionSyncService.adoptPositionOf(request);
+      });
+
+      await expect(reverse()).resolves.toMatchObject({ success: true, newSide: 'SHORT', openExecutions: [] });
+    });
+  });
 });
