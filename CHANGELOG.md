@@ -12,7 +12,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### On update
 
 - **A live or testnet wallet always trades on its exchange account** — the `ENABLE_LIVE_TRADING` setting is gone. The wallet type alone decides. Before, a live wallet with the setting off could open a position, while closing it and moving its stop changed only the app. Paper wallets still simulate everything.
-- **Database migrations 0002 to 0007** — the desktop app applies them when it starts.
+- **Database migrations 0002 to 0009** — the desktop app applies them when it starts.
 - **From source, run these steps in order before you start the backend** — `pnpm install`, then `pnpm --filter "./packages/*" build`, then `pnpm --filter @marketmind/backend db:migrate`. Starting the backend does not build the packages, and it needs the new ones.
 - **88 built-in strategies are gone** — the 19 that stay were profitable on the daily timeframe. A wallet or profile that used only removed strategies ends with none turned on, and its watchers stop. Pick new ones and start it again.
 - **Short trailing starts at 90% of the way to the target** — the default was 127.2%, so a short never trailed before its target filled. A wallet still on the old default moves to 90%. A value you chose, a trading profile and the settings of one symbol do not change.
