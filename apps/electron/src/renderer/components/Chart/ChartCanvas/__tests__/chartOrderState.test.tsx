@@ -452,3 +452,69 @@ describe('an order accepted by the exchange', () => {
     await waitFor(() => expect(chart().allExecutions.map(({ id }) => id)).toEqual(['short', 'exchange-order-9100']));
   });
 });
+
+describe('a new entry before the lists have it', () => {
+  it('is drawn beside an open trade of the same side at almost the same price', async () => {
+    const backend = createBackend([trade('open')]);
+    const { chart, pendingPrices, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(99.5); });
+    await requestsTo(CREATE_ORDER, 1);
+    await pass();
+
+    expect(pendingPrices()).toEqual([99.5]);
+  });
+
+  it('is drawn beside a resting entry that was already at the same price', async () => {
+    const backend = createBackend([trade('resting', { status: 'pending', entryPrice: '99.5' })]);
+    const { chart, pendingPrices, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(99.5); });
+    await requestsTo(CREATE_ORDER, 1);
+    await pass();
+
+    expect(pendingPrices()).toEqual([99.5, 99.5]);
+  });
+
+  it('is drawn for every line of a grid while the first ones are being accepted', async () => {
+    const backend = createBackend([]);
+    const { chart, pendingPrices, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleGridConfirm([99.5, 99, 98.5], 'BUY'); });
+    const [first] = await requestsTo(CREATE_ORDER, 1);
+    backend.lists[ACTIVE_EXECUTIONS] = [trade('grid-1', { status: 'pending', entryPrice: '99.5', entryOrderId: '1' })];
+    first!.accept({ orderId: '1', status: 'NEW', walletId: WALLET_ID, openExecutions: [] });
+    await requestsTo(CREATE_ORDER, 2);
+    await waitFor(() => expect(chart().allExecutions.map(({ id }) => id)).toContain('grid-1'));
+    await pass();
+
+    expect(pendingPrices()).toEqual([99.5, 99, 98.5]);
+  });
+
+  it('gives its place to the row at the price the exchange rounded to, before the answer', async () => {
+    const backend = createBackend([]);
+    const { queryClient, chart, line, pendingPrices, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(99.547); });
+    await requestsTo(CREATE_ORDER, 1);
+    backend.lists[ACTIVE_EXECUTIONS] = [trade('new-entry', { status: 'pending', entryPrice: '99.50000000' })];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(line('new-entry')).toBeDefined());
+
+    expect(pendingPrices()).toEqual([99.5]);
+  });
+
+  it('leaves when the order filled at once', async () => {
+    const backend = createBackend([]);
+    const { chart, requestsTo } = await openCharts(backend);
+
+    act(() => { void chart().handleLongEntry(99); });
+    const [create] = await requestsTo(CREATE_ORDER, 1);
+    const position = trade('position', { entryPrice: '98.7', entryOrderId: '7009' });
+    backend.lists[ACTIVE_EXECUTIONS] = [position];
+    create!.accept({ orderId: '7009', status: 'FILLED', walletId: WALLET_ID, openExecutions: [position] });
+    await pass();
+
+    expect(chart().allExecutions.map(({ id }) => id)).toEqual(['position']);
+  });
+});

@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BackendExecution, TrailingStopLine } from '../useOrderLinesRenderer';
 import { resolveTrailingStopLines } from '../trailingStopLines';
 import { parseCloseTarget } from './closeOrderTargetParser';
+import { withoutConfirmed, type LiveRow, type UnconfirmedEntry } from './unconfirmedEntries';
 import {
   useOptimisticOrderOverrides,
   type OptimisticOverride,
@@ -40,7 +41,7 @@ export const useChartTradingData = ({
   const backendWalletId = activeWallet?.id;
   const hasTradingEnabled = !!backendWalletId;
 
-  const [optimisticExecutions, setOptimisticExecutions] = useState<BackendExecution[]>([]);
+  const [optimisticExecutions, setOptimisticExecutions] = useState<UnconfirmedEntry[]>([]);
   const orderLoadingMapRef = useRef<Map<string, number>>(new Map());
   const orderFlashMapRef = useRef<Map<string, number>>(new Map());
   const closingSnapshotsRef = useRef<Map<string, BackendExecution>>(new Map());
@@ -97,6 +98,11 @@ export const useChartTradingData = ({
   const { data: walletAutoTradingConfig } = trpc.autoTrading.getConfig.useQuery(
     { walletId: backendWalletId ?? '' },
     { enabled: !!backendWalletId, refetchInterval: configPolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
+  );
+
+  const { data: symbolFiltersData } = trpc.trading.getSymbolFilters.useQuery(
+    { symbol: symbol!, marketType: marketType ?? 'FUTURES' },
+    { enabled: !!symbol, staleTime: 60 * 60 * 1000 }
   );
 
   const filteredBackendExecutions = useMemo((): BackendExecution[] => {
@@ -172,17 +178,16 @@ export const useChartTradingData = ({
     [trackedOrdersRaw, blockedOrderIds, pendingCancelVersion]
   );
 
+  const tickSize = symbolFiltersData?.tickSize ?? 0;
+  const liveRows = useMemo((): LiveRow[] => {
+    const entryOrderIds = new Map(backendExecutions?.map(({ id, entryOrderId }) => [id, entryOrderId]));
+    const executions = filteredBackendExecutions.map((row) => ({ ...row, entryOrderId: entryOrderIds.get(row.id) }));
+    return [...executions, ...orphanOrderExecutions, ...trackedOrderExecutions];
+  }, [backendExecutions, filteredBackendExecutions, orphanOrderExecutions, trackedOrderExecutions]);
+
   const allExecutions = useMemo((): BackendExecution[] => {
     const realIds = new Set(filteredBackendExecutions.map(e => e.id));
-    const uniqueOptimistic = optimisticExecutions.filter(o => {
-      if (o.symbol !== symbol || realIds.has(o.id)) return false;
-      const optPrice = parseFloat(o.entryPrice);
-      const matchesOrphan = orphanOrderExecutions.some(
-        orph => orph.symbol === o.symbol && orph.side === o.side &&
-          Math.abs(parseFloat(orph.entryPrice) - optPrice) / optPrice < 0.01
-      );
-      return !matchesOrphan;
-    });
+    const uniqueOptimistic = withoutConfirmed(optimisticExecutions, liveRows, tickSize).filter((entry) => entry.symbol === symbol);
     const merged = [...filteredBackendExecutions, ...uniqueOptimistic, ...orphanOrderExecutions, ...trackedOrderExecutions];
     closingSnapshotsRef.current.forEach((snapshot, id) => {
       if (!realIds.has(id)) merged.push(snapshot);
@@ -202,7 +207,7 @@ export const useChartTradingData = ({
         const { entryPrice, ...patches } = ov.patches;
         return { ...e, ...patches, ...(entryPrice && e.status === 'pending' ? { entryPrice } : {}) };
       });
-  }, [filteredBackendExecutions, optimisticExecutions, symbol, orphanOrderExecutions, trackedOrderExecutions, overrideVersion, closingVersion]);
+  }, [filteredBackendExecutions, optimisticExecutions, symbol, orphanOrderExecutions, trackedOrderExecutions, liveRows, tickSize, overrideVersion, closingVersion]);
 
   const trailingStopLines = useMemo(
     (): TrailingStopLine[] => resolveTrailingStopLines({
@@ -305,9 +310,8 @@ export const useChartTradingData = ({
 
   useEffect(() => {
     if (optimisticExecutions.length === 0) return;
-    const allReal = [...filteredBackendExecutions, ...orphanOrderExecutions, ...trackedOrderExecutions];
     const now = Date.now();
-    const remaining = optimisticExecutions.filter(opt => {
+    const remaining = withoutConfirmed(optimisticExecutions, liveRows, tickSize).filter(opt => {
       const openedMs = opt.openedAt instanceof Date ? opt.openedAt.getTime() : opt.openedAt ? new Date(opt.openedAt).getTime() : now;
       const isLoading = orderLoadingMapRef.current.has(opt.id);
       // Keep the optimistic alive as long as either:
@@ -317,15 +321,7 @@ export const useChartTradingData = ({
       // mutation completed (loading cleared) but the cache refetch
       // hadn't yet returned the new exchange order — the prior rule
       // dropped the optimistic, leaving a flicker of nothing.
-      if (!isLoading && now - openedMs > OPTIMISTIC_ENTRY_TTL_MS) return false;
-      const optPrice = parseFloat(opt.entryPrice);
-      const matchingReal = allReal.find(real =>
-        real.symbol === opt.symbol &&
-        real.side === opt.side &&
-        Math.abs(parseFloat(real.entryPrice) - optPrice) / optPrice < 0.01
-      );
-      if (matchingReal) return false;
-      return true;
+      return isLoading || now - openedMs <= OPTIMISTIC_ENTRY_TTL_MS;
     });
     if (remaining.length !== optimisticExecutions.length) {
       setOptimisticExecutions(remaining);
@@ -335,12 +331,7 @@ export const useChartTradingData = ({
       (orderLoadingMapRef.current.has(opt.id) ? now : new Date(opt.openedAt ?? now).getTime()) + OPTIMISTIC_ENTRY_TTL_MS));
     const timer = setTimeout(() => setExpiryCheck((check) => check + 1), nextExpiryMs - now + 1);
     return () => clearTimeout(timer);
-  }, [filteredBackendExecutions, orphanOrderExecutions, trackedOrderExecutions, optimisticExecutions, expiryCheck]);
-
-  const { data: symbolFiltersData } = trpc.trading.getSymbolFilters.useQuery(
-    { symbol: symbol!, marketType: marketType ?? 'FUTURES' },
-    { enabled: !!symbol, staleTime: 60 * 60 * 1000 }
-  );
+  }, [liveRows, tickSize, optimisticExecutions, expiryCheck]);
 
   const { needsScalpingMetrics, needsVolumeProfile } = useIndicatorVisibility();
 

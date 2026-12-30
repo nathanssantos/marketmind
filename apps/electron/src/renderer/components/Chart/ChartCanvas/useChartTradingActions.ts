@@ -23,6 +23,7 @@ import {
   mapExecutionToOrder,
 } from './chartOrderHelpers';
 import { parseCloseTarget } from './closeOrderTargetParser';
+import { afterAnswer, type UnconfirmedEntry } from './unconfirmedEntries';
 
 export interface UseChartTradingActionsProps {
   symbol?: string;
@@ -31,7 +32,7 @@ export interface UseChartTradingActionsProps {
   backendWalletId: string | undefined;
   backendExecutions: BackendExecution[] | undefined;
   allExecutions: BackendExecution[];
-  setOptimisticExecutions: React.Dispatch<React.SetStateAction<BackendExecution[]>>;
+  setOptimisticExecutions: React.Dispatch<React.SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: MutableRefObject<Map<string, number>>;
   orderFlashMapRef: MutableRefObject<Map<string, number>>;
   closingSnapshotsRef: MutableRefObject<Map<string, BackendExecution>>;
@@ -172,14 +173,15 @@ export const useChartTradingActions = ({
 
     const optimisticId = createOptimisticEntry({
       symbol, side: 'LONG', price, marketType: marketType ?? 'FUTURES',
-      getOrderQuantity, setOptimisticExecutions, orderLoadingMapRef, manager,
+      getOrderQuantity, rowIdsBefore: new Set(allExecutions.map(({ id }) => id)), setOptimisticExecutions, orderLoadingMapRef, manager,
     });
 
     try {
-      await submitEntryOrder({
+      const answer = await submitEntryOrder({
         backendWalletId, symbol, side: 'BUY', price, marketPrice,
         quantity: getOrderQuantity(price), reduceOnly: hasOpenShort, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
+      setOptimisticExecutions(prev => afterAnswer(prev, optimisticId, answer));
       orderFlashMapRef.current.set(optimisticId, performance.now());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -189,7 +191,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, allExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleShortEntry = useCallback(async (price: number) => {
     if (!backendWalletId) { warning(t('trading.ticket.noWallet')); return; }
@@ -212,14 +214,15 @@ export const useChartTradingActions = ({
 
     const optimisticId = createOptimisticEntry({
       symbol, side: 'SHORT', price, marketType: marketType ?? 'FUTURES',
-      getOrderQuantity, setOptimisticExecutions, orderLoadingMapRef, manager,
+      getOrderQuantity, rowIdsBefore: new Set(allExecutions.map(({ id }) => id)), setOptimisticExecutions, orderLoadingMapRef, manager,
     });
 
     try {
-      await submitEntryOrder({
+      const answer = await submitEntryOrder({
         backendWalletId, symbol, side: 'SELL', price, marketPrice,
         quantity: getOrderQuantity(price), reduceOnly: hasOpenLong, marketType: marketType ?? 'FUTURES', addBackendOrder,
       });
+      setOptimisticExecutions(prev => afterAnswer(prev, optimisticId, answer));
       orderFlashMapRef.current.set(optimisticId, performance.now());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -229,7 +232,7 @@ export const useChartTradingActions = ({
       orderLoadingMapRef.current.delete(optimisticId);
       manager?.markDirty('overlays');
     }
-  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [addBackendOrder, symbol, marketType, getOrderQuantity, isOrderSizingReady, orderSizingReason, warning, toastError, t, backendWalletId, backendExecutions, allExecutions, manager, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const handleOrderCloseRequest = useCallback((orderId: string | null): void => {
     const target = parseCloseTarget(orderId);
@@ -515,6 +518,7 @@ export const useChartTradingActions = ({
     const marketPrice = latestKlinesPriceRef.current;
     const gridSide = side === 'BUY' ? 'LONG' as const : 'SHORT' as const;
     const optimisticIds: string[] = [];
+    const rowIdsBefore = new Set(allExecutions.map(({ id }) => id));
 
     for (let i = 0; i < prices.length; i++) {
       const price = prices[i]!;
@@ -537,6 +541,7 @@ export const useChartTradingActions = ({
         openedAt: new Date(),
         triggerKlineOpenTime: null,
         fibonacciProjection: null,
+        rowIdsBefore,
       }]);
       orderLoadingMapRef.current.set(optId, Date.now());
     }
@@ -551,10 +556,11 @@ export const useChartTradingActions = ({
       idx++;
 
       try {
-        await submitEntryOrder({
+        const answer = await submitEntryOrder({
           backendWalletId, symbol, side, price, marketPrice,
           quantity, reduceOnly: false, marketType: marketType ?? 'FUTURES', addBackendOrder,
         });
+        setOptimisticExecutions(prev => afterAnswer(prev, optId, answer));
         orderFlashMapRef.current.set(optId, performance.now());
         orderLoadingMapRef.current.delete(optId);
       } catch (err) {
@@ -567,7 +573,7 @@ export const useChartTradingActions = ({
       }
     }
     manager?.markDirty('overlays');
-  }, [backendWalletId, symbol, marketType, getOrderQuantity, addBackendOrder, manager, toastError, t, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
+  }, [backendWalletId, symbol, marketType, allExecutions, getOrderQuantity, addBackendOrder, manager, toastError, t, orderLoadingMapRef, orderFlashMapRef, setOptimisticExecutions, latestKlinesPriceRef]);
 
   const draggableOrders = useMemo((): Order[] =>
     allExecutions
