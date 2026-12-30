@@ -27,9 +27,9 @@ describe('TradingSyncProviders', () => {
   it('follows the wallet the charts show, also after a switch, and the balances of every wallet', () => {
     const allWalletIds = ['first-wallet', 'second-wallet'];
     render(<TradingSyncProviders>{null}</TradingSyncProviders>);
-    expect(providerProps).toHaveBeenLastCalledWith({ walletId: 'second-wallet', allWalletIds });
+    expect(providerProps).toHaveBeenLastCalledWith({ walletId: 'second-wallet', allWalletIds, showsNotices: true });
 
     act(() => useUIStore.setState({ activeWalletId: 'first-wallet' }));
-    expect(providerProps).toHaveBeenLastCalledWith({ walletId: 'first-wallet', allWalletIds });
+    expect(providerProps).toHaveBeenLastCalledWith({ walletId: 'first-wallet', allWalletIds, showsNotices: true });
   });
 });

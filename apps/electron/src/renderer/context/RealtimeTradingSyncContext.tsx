@@ -70,6 +70,7 @@ interface RealtimeTradingSyncProviderProps {
    * the others go stale until manual refresh.
    */
   allWalletIds?: readonly string[];
+  showsNotices?: boolean;
   children: ReactNode;
 }
 
@@ -87,7 +88,7 @@ const marginCallPosition = ({ symbol, data }: RiskAlertPayload): string | undefi
   return `${symbol}:${positionSide === 'BOTH' ? sideOfAmount : positionSide}`;
 };
 
-export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }: RealtimeTradingSyncProviderProps) => {
+export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotices = true, children }: RealtimeTradingSyncProviderProps) => {
   const recentAlertsRef = useRef<Map<string, number>>(new Map());
   const { t } = useTranslation();
   const utils = trpc.useUtils();
@@ -409,6 +410,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
   // while offline; force-refresh everything.
   useSocketEvent('stream:reconnected', (data: StreamReconnectedPayload) => {
     scheduleRef.current('positions', 'orders', 'wallet', 'setupStats', 'equityCurve');
+    if (!showsNotices) return;
     const downMs = downWhileAwakeMs(data.down, sleepRecorder);
     if (downMs > LONGEST_DROP_WITHOUT_NOTICE_MS || data.reason === 'listenkey_expired') {
       toaster.create({
@@ -476,7 +478,7 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
       title: alert.symbol ? `${alert.type.replace(/_/g, ' ')} — ${alert.symbol}` : alert.type.replace(/_/g, ' '),
       description: alert.message,
     });
-  }, !!walletId);
+  }, !!walletId && showsNotices);
 
   useSocketEvent('trade:notification', (notification: TradeNotificationPayload) => {
     void (async () => {
@@ -524,12 +526,12 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, children }
     // appropriate invalidate. Scheduling here too just doubled the
     // safety-net work without adding freshness.
     })();
-  }, !!walletId);
+  }, !!walletId && showsNotices);
 
   useSocketEvent('notification', (notification: AppNotificationPayload) => {
     const { title, message } = noticeText(t, notification.translation, notification);
     toaster.create({ type: notification.type, title, description: message });
-  }, !!walletId);
+  }, !!walletId && showsNotices);
 
   // Reconnect-aware refetch: on socket reconnect, force a full trading-query refresh.
   useEffect(() => {

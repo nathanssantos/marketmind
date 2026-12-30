@@ -3,12 +3,17 @@ import { useActiveWallet } from '../hooks/useActiveWallet';
 import { OptimisticOrderOverridesProvider } from './OptimisticOrderOverridesContext';
 import { RealtimeTradingSyncProvider } from './RealtimeTradingSyncContext';
 
-export const TradingSyncProviders = ({ children }: { children: ReactNode }): ReactElement => {
+interface TradingSyncProvidersProps {
+  showsNotices?: boolean;
+  children: ReactNode;
+}
+
+export const TradingSyncProviders = ({ showsNotices = true, children }: TradingSyncProvidersProps): ReactElement => {
   const { activeWallet, wallets } = useActiveWallet();
   const allWalletIds = useMemo(() => wallets.map((w) => w.id), [wallets]);
 
   return (
-    <RealtimeTradingSyncProvider walletId={activeWallet?.id} allWalletIds={allWalletIds}>
+    <RealtimeTradingSyncProvider walletId={activeWallet?.id} allWalletIds={allWalletIds} showsNotices={showsNotices}>
       <OptimisticOrderOverridesProvider>
         {children}
       </OptimisticOrderOverridesProvider>
