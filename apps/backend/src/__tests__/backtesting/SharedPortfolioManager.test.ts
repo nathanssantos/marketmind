@@ -168,17 +168,18 @@ describe('SharedPortfolioManager', () => {
     });
 
     it('cools down from the close of a trade, not from its entry', () => {
-      const candle = 4 * 60 * 60 * 1000;
+      const candle = 5 * 60 * 1000;
       const entryTime = Date.UTC(2026, 4, 6);
       const exitTime = entryTime + 2 * candle;
-      const passes = (time: number) => portfolio.checkCooldown('larry-williams-9-1', 'BTCUSDT', '4h', time).passed;
+      const passes = (time: number) => portfolio.checkCooldown('larry-williams-9-1', 'BTCUSDT', '5m', time).passed;
 
-      const position = portfolio.openPosition(createSetup({ type: 'larry-williams-9-1' }), 'BTCUSDT', '4h', 1, entryTime);
+      const position = portfolio.openPosition(createSetup({ type: 'larry-williams-9-1' }), 'BTCUSDT', '5m', 1, entryTime);
       expect(passes(entryTime)).toBe(true);
 
       portfolio.closePosition(position.id, 100, exitTime, 'STOP_LOSS', 0);
       expect(passes(exitTime)).toBe(false);
-      expect(passes(exitTime + candle)).toBe(true);
+      expect(passes(exitTime + 2 * candle)).toBe(false);
+      expect(passes(exitTime + 3 * candle)).toBe(true);
     });
 
     it('should fail daily loss limit check when exceeded', () => {

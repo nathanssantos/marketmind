@@ -175,7 +175,7 @@ describe('BacktestEngine', () => {
       }) as unknown as TradingSetup);
       vi.spyOn(SetupDetectionService.prototype, 'detectSetupsWithExitSignals').mockResolvedValueOnce({ setups, exitSignalsMap: new Map() });
 
-      const { trades } = await engine.run(createMockBacktestConfig({ useCooldown: true, stopLossPercent: undefined, takeProfitPercent: undefined, minConfidence: 0 }), klines);
+      const { trades } = await engine.run(createMockBacktestConfig({ useCooldown: true, cooldownMinutes: 60, stopLossPercent: undefined, takeProfitPercent: undefined, minConfidence: 0 }), klines);
 
       expect(trades.map(({ setupId }) => setupId)).toEqual(['setup-50', 'setup-53']);
     });

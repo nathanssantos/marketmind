@@ -203,8 +203,15 @@ describe('FilterManager', () => {
     const HOUR = 60 * 60 * 1000;
     const CANDLE = new Date('2024-01-15T10:00:00Z').getTime();
 
-    it('skips the candle a trade closed in and lets the next one through', () => {
+    it('skips nothing when a candle is longer than the setting', () => {
       const customManager = new FilterManager({ useCooldown: true });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
+
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE)).toBe(true);
+    });
+
+    it('skips the candle a trade closed in and lets the next one through', () => {
+      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 60 });
       customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
       expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE - HOUR)).toBe(true);
@@ -214,7 +221,7 @@ describe('FilterManager', () => {
     });
 
     it('counts the setting in candles of the interval', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 90 });
+      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 120 });
       customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
       expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + HOUR)).toBe(false);
@@ -222,7 +229,7 @@ describe('FilterManager', () => {
     });
 
     it('should track cooldown per setup/symbol/interval combination', () => {
-      const customManager = new FilterManager({ useCooldown: true });
+      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 60 });
       customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
       expect(customManager.checkCooldown('setup2', 'BTCUSDT', '1h', CANDLE)).toBe(true);

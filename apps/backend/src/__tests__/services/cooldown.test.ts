@@ -370,8 +370,9 @@ describe('CooldownService', () => {
     };
 
     it.each([
-      ['2026-05-06T11:30:00Z', undefined, new Date('2026-05-06T13:00:00Z')],
-      ['2026-05-06T10:59:00Z', undefined, undefined],
+      ['2026-05-06T11:30:00Z', undefined, undefined],
+      ['2026-05-06T11:30:00Z', 60, new Date('2026-05-06T13:00:00Z')],
+      ['2026-05-06T10:59:00Z', 60, undefined],
       ['2026-05-06T10:59:00Z', 120, new Date('2026-05-06T13:00:00Z')],
     ])('counts candles from the close at %s with a setting of %s minutes', async (closedAt, cooldownMinutes, cooldownUntil) => {
       const walletId = await tradeOf({ closedAt: new Date(closedAt) });
@@ -385,7 +386,7 @@ describe('CooldownService', () => {
       ['the trade is still open', { status: 'open' as const }, {}],
       ['the trade is of another timeframe', { entryInterval: '4h', closedAt: NOW }, {}],
       ['the trade is of another strategy', { setupType: 'strategy-2', closedAt: NOW }, {}],
-      ['the profile turns the cooldown off', { closedAt: new Date('2026-05-06T11:59:00Z') }, { useCooldown: false }],
+      ['the profile turns the cooldown off', { closedAt: new Date('2026-05-06T11:59:00Z') }, { useCooldown: false, cooldownMinutes: 60 }],
     ])('is not active when %s', async (_label, trade, settings) => {
       const walletId = await tradeOf(trade);
 

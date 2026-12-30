@@ -1,4 +1,4 @@
-import { cooldownEndsAt, isCoolingDown } from '@marketmind/risk';
+import { cooldownEndsAt, entryRetryCooldownEndsAt, isCoolingDown } from '@marketmind/risk';
 import { TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
 import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
 import { db } from '../db';
@@ -129,7 +129,7 @@ export class CooldownService {
     reason,
   }: NewCooldown): Promise<TradeCooldown> {
     const now = new Date();
-    const cooldownUntil = new Date(cooldownEndsAt({ startedAt: now.getTime(), interval: interval as TimeInterval, cooldownMinutes }));
+    const cooldownUntil = new Date(entryRetryCooldownEndsAt({ startedAt: now.getTime(), interval: interval as TimeInterval, cooldownMinutes }));
 
     const existing = await db.query.tradeCooldowns.findFirst({
       where: and(
