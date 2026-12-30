@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 
 export type PanelKindLite =
   | 'ticket'
-  | 'confluence'
   | 'orders'
   | 'portfolio'
   | 'positions'
@@ -71,7 +70,6 @@ export const waitForPanelsMounted = async (
 ): Promise<void> => {
   const PANEL_SELECTORS: Record<PanelKindLite, string> = {
     ticket: '[data-panel-kind="ticket"]',
-    confluence: '[data-panel-kind="confluence"]',
     orders: '[data-panel-kind="orders"]',
     portfolio: '[data-panel-kind="portfolio"]',
     positions: '[data-panel-kind="positions"]',

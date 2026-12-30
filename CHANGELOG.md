@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a narrow panel they take two.
+- **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
+
+### Removed
+
+- **The conditions panel is gone** — it showed the long and short score of the default profile. The exposure panel takes its space, also in the layouts you saved. A ticket at the old default height grows by two rows, so it fits without scrolling. The conditions of a profile and the score filter work as before.
+
 ## [1.31.0] - 2026-12-30
 
 Live spot release. A Binance spot wallet trades from the app again, with its stop and target resting on the exchange. **This was tested on a simulated account, not on the real exchange: start with a small order.**

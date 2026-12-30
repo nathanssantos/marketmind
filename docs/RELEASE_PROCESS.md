@@ -138,7 +138,7 @@ node scripts/visual/marketing-screenshots.mjs
 
 Then **visually inspect each PNG** before staging. Common breakage:
 - A layout preset got renamed (`switchLayout(...)` throws) — fix the script
-- A panel kind got renamed (e.g. `'checklist'` → `'confluence'` in v1.22.10) —
+- A panel kind got renamed or removed —
   fixtures may be stale, rebuild mcp-screenshot AND update `layoutFixture.json`
 - A modal id changed (e.g. `setTradingProfilesDialogOpen` → ...) — update setup
 

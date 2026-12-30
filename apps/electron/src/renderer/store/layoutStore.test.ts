@@ -24,8 +24,11 @@ import {
   scalePosition,
   useLayoutStore,
   migrateTicketHeight,
+  removeConditionsPanel,
 } from './layoutStore';
-import type { ChartPanelConfig, LayoutPreset, NamedPanelConfig } from '@shared/types/layout';
+import { DEFAULT_LAYOUT_SEED } from './seed/defaultLayoutSeed';
+import { PANEL_REGISTRY } from '@renderer/grid/panel-registry';
+import type { ChartPanelConfig, GridPanelConfig, LayoutPreset, NamedPanelConfig } from '@shared/types/layout';
 import { GRID_VERSION, TRADING_RAIL_ROWS } from '@shared/types/layout';
 
 const baseSnapshot = useLayoutStore.getState();
@@ -53,7 +56,7 @@ describe('layoutStore — addLayout', () => {
     expect(created.grid[0]?.kind).toBe('chart');
   });
 
-  it('creates a layout from a trading variant template (3 charts + ticket / confluence / orders / portfolio / positions)', () => {
+  it('creates a layout from a trading variant template (3 charts + ticket / orders / portfolio / positions)', () => {
     const { result } = renderHook(() => useLayoutStore());
     act(() => {
       result.current.addLayout('Trading 2', 'tradingSwing');
@@ -61,7 +64,7 @@ describe('layoutStore — addLayout', () => {
     const created = result.current.layoutPresets.at(-1)!;
     expect(created.name).toBe('Trading 2');
     const kinds = created.grid.map((p) => p.kind).sort();
-    expect(kinds).toEqual(['chart', 'chart', 'chart', 'confluence', 'orders', 'portfolio', 'positions', 'ticket']);
+    expect(kinds).toEqual(['chart', 'chart', 'chart', 'orders', 'portfolio', 'positions', 'ticket']);
     const charts = created.grid.filter((p) => p.kind === 'chart') as ChartPanelConfig[];
     expect(charts.map((c) => c.timeframe).sort()).toEqual(['15m', '1h', '4h']);
   });
@@ -261,7 +264,7 @@ describe('layoutStore — migrateTicketHeight', () => {
     grid: [
       { id: 'portfolio', kind: 'portfolio', gridPosition: { x: 159, y: 0, w: 33, h: 35 }, windowState: 'normal' } satisfies NamedPanelConfig,
       { id: 'ticket', kind: 'ticket', gridPosition: { x: 159, y: 35, w: 33, h: ticketH }, windowState: 'normal' } satisfies NamedPanelConfig,
-      { id: 'confluence', kind: 'confluence', gridPosition: { x: 159, y: 35 + ticketH, w: 33, h: belowH }, windowState: 'normal' } satisfies NamedPanelConfig,
+      { id: 'below', kind: 'orders', gridPosition: { x: 159, y: 35 + ticketH, w: 33, h: belowH }, windowState: 'normal' } satisfies NamedPanelConfig,
     ],
   }];
   const positionOf = (presets: LayoutPreset[], id: string) => presets[0]!.grid.find((p) => p.id === id)!.gridPosition;
@@ -270,20 +273,20 @@ describe('layoutStore — migrateTicketHeight', () => {
     const out = migrateTicketHeight(rail(19, 28), 2);
 
     expect(positionOf(out, 'ticket')).toEqual({ x: 159, y: 35, w: 33, h: TRADING_RAIL_ROWS.ticket });
-    expect(positionOf(out, 'confluence')).toEqual({ x: 159, y: 35 + TRADING_RAIL_ROWS.ticket, w: 33, h: 28 - (TRADING_RAIL_ROWS.ticket - 19) });
+    expect(positionOf(out, 'below')).toEqual({ x: 159, y: 35 + TRADING_RAIL_ROWS.ticket, w: 33, h: 28 - (TRADING_RAIL_ROWS.ticket - 19) });
     expect(positionOf(out, 'portfolio')).toEqual({ x: 159, y: 0, w: 33, h: 35 });
   });
 
   it('keeps a minimum height for the panel below and grows the ticket only by what is left', () => {
     const out = migrateTicketHeight(rail(19, 10), 2);
 
-    expect(positionOf(out, 'confluence').h).toBe(8);
+    expect(positionOf(out, 'below').h).toBe(8);
     expect(positionOf(out, 'ticket').h).toBe(19 + 2);
-    expect(positionOf(out, 'confluence').y).toBe(35 + 21);
+    expect(positionOf(out, 'below').y).toBe(35 + 21);
   });
 
   it('grows the ticket when nothing sits below it', () => {
-    const presets: LayoutPreset[] = [{ ...rail(19, 28)[0]!, grid: rail(19, 28)[0]!.grid.filter((p) => p.id !== 'confluence') }];
+    const presets: LayoutPreset[] = [{ ...rail(19, 28)[0]!, grid: rail(19, 28)[0]!.grid.filter((p) => p.id !== 'below') }];
 
     const out = migrateTicketHeight(presets, 2);
 
@@ -296,6 +299,44 @@ describe('layoutStore — migrateTicketHeight', () => {
 
     const short = rail(19, 28);
     expect(migrateTicketHeight(short, GRID_VERSION)).toBe(short);
+  });
+});
+
+describe('layoutStore — the conditions panel, gone from the app', () => {
+  const panel = (kind: string, y: number, h: number, column = { x: 159, w: 33 }) =>
+    ({ id: kind, kind, gridPosition: { ...column, y, h }, windowState: 'normal' }) as GridPanelConfig;
+  const rowsAfterRemoval = (grid: GridPanelConfig[]) =>
+    Object.fromEntries(removeConditionsPanel([{ id: 'l1', name: 'L1', order: 0, grid }])[0]!.grid.map(({ id, gridPosition: { y, h } }) => [id, [y, h]]));
+
+  it.each(['confluence', 'checklist'])('gives its rows to the portfolio and to a ticket that is too short (%s)', (kind) => {
+    expect(rowsAfterRemoval([panel('portfolio', 0, 35), panel('ticket', 35, 25), panel(kind, 60, 22), panel('orders', 82, 32, { x: 96, w: 96 })]))
+      .toEqual({ portfolio: [0, 55], ticket: [55, TRADING_RAIL_ROWS.ticket], orders: [82, 32] });
+  });
+
+  it('keeps the size of a ticket the user made taller', () => {
+    expect(rowsAfterRemoval([panel('portfolio', 0, 35), panel('ticket', 35, 40), panel('confluence', 75, 22)]))
+      .toEqual({ portfolio: [0, 57], ticket: [57, 40] });
+  });
+
+  it('gives its rows to a portfolio that sits below it', () => {
+    expect(rowsAfterRemoval([panel('confluence', 0, 22), panel('ticket', 22, 40), panel('portfolio', 62, 35)]))
+      .toEqual({ ticket: [0, 40], portfolio: [40, 57] });
+  });
+
+  it('only takes it out when the portfolio is in another column or a wider panel sits between them', () => {
+    expect(rowsAfterRemoval([panel('portfolio', 0, 35, { x: 0, w: 96 }), panel('ticket', 35, 25), panel('confluence', 60, 22)]))
+      .toEqual({ portfolio: [0, 35], ticket: [35, 25] });
+    expect(rowsAfterRemoval([panel('portfolio', 0, 35), panel('orders', 35, 25, { x: 96, w: 96 }), panel('confluence', 60, 22)]))
+      .toEqual({ portfolio: [0, 35], orders: [35, 25] });
+  });
+
+  it('leaves a layout without it as it was', () => {
+    expect(rowsAfterRemoval([panel('portfolio', 0, 50), panel('ticket', 50, 20)])).toEqual({ portfolio: [0, 50], ticket: [50, 20] });
+  });
+
+  it('is in no template and in no layout a new account starts with', () => {
+    const kinds = [...LAYOUT_TEMPLATES.flatMap(({ buildGrid }) => buildGrid()), ...DEFAULT_LAYOUT_SEED.layoutPresets.flatMap(({ grid }) => grid)].map(({ kind }) => kind);
+    expect(kinds.filter((kind) => !(kind in PANEL_REGISTRY))).toEqual([]);
   });
 });
 
@@ -321,6 +362,13 @@ describe('layoutStore — a saved layout of a removed feature', () => {
 
   it('keeps the other layouts of the user, without the removed panel', async () => {
     expect(await hydrateWith([TRADING, MINE], 'mine')).toEqual({ activeLayoutId: 'mine', layouts: [['trading', ['orders']], ['mine', ['orders']]] });
+  });
+
+  it('opens without the conditions panel, with its rows in the portfolio', async () => {
+    const rail = (kind: string, y: number, h: number) => ({ ...panel(kind), gridPosition: { x: 159, y, w: 33, h } });
+    await hydrateWith([{ ...TRADING, grid: [rail('portfolio', 0, 35), rail('ticket', 35, 27), rail('confluence', 62, 20)] }], 'trading');
+
+    expect(useLayoutStore.getState().layoutPresets[0]!.grid.map(({ kind, gridPosition: { y, h } }) => [kind, y, h])).toEqual([['portfolio', 0, 55], ['ticket', 55, 27]]);
   });
 
   it('stays without the removed panel when it is the only layout', async () => {

@@ -6,7 +6,6 @@ import {
   LuBookOpen,
   LuChartCandlestick,
   LuClipboardList,
-  LuListChecks,
   LuListOrdered,
   LuPackage,
   LuRadar,
@@ -84,19 +83,6 @@ export const PANEL_REGISTRY: Record<PanelKind, PanelDef> = {
     load: () =>
       import('@renderer/components/Trading/panels/TicketPanel').then((m) => ({
         default: m.TicketPanel,
-      })),
-  },
-  confluence: {
-    kind: 'confluence',
-    group: 'trading',
-    titleKey: 'panels.confluence.title',
-    icon: LuListChecks,
-    cardinality: 'single',
-    shellMode: 'bare',
-    defaultLayout: TRADING_DEFAULT,
-    load: () =>
-      import('@renderer/components/Trading/panels/ConfluencePanel').then((m) => ({
-        default: m.ConfluencePanel,
       })),
   },
   orders: {

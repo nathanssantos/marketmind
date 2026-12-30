@@ -14,7 +14,7 @@ export interface GridPosition {
 /**
  * v1.10 Track 1 — every grid panel is now a discriminated union by `kind`.
  * Charts (the only multi-instance kind) live alongside named single-instance
- * panels (Ticket, Confluence, Orders, Portfolio, Positions, Exposure,
+ * panels (Ticket, Orders, Portfolio, Positions, Exposure,
  * Watchers, Indicators, etc.) — the migration from sidebars to grid panels.
  *
  * For backwards compat, persisted layouts saved before v1.10 lack the `kind`
@@ -24,7 +24,6 @@ export type PanelKind =
   | 'chart'
   // Trading group
   | 'ticket'
-  | 'confluence'
   | 'orders'
   | 'portfolio'
   | 'positions'
@@ -106,7 +105,7 @@ export const DEFAULT_GRID_COLS = 192;
 export const DEFAULT_ROW_HEIGHT = 8;
 export const GRID_MARGIN: [number, number] = [4, 4];
 
-export const TRADING_RAIL_ROWS = { portfolio: 35, ticket: 25, confluence: 22 } as const;
+export const TRADING_RAIL_ROWS = { portfolio: 55, ticket: 27 } as const;
 export const GRID_CONTAINER_PADDING: [number, number] = [0, 0];
 
 /**
