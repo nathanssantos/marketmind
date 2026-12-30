@@ -232,6 +232,20 @@ describe('failures while trading on a live spot wallet', () => {
     expect(fakeSpotAccount.workingOrders()).toEqual([]);
   });
 
+  it('tells that both levels are gone when the target ran while a limit sale holds the rest', async () => {
+    await order({});
+    await order({ side: 'SELL', type: 'LIMIT', price: '60000', quantity: '0.05' });
+    const { id } = await onlyTrade('open');
+    await live.caller.trading.updateTradeExecutionSLTP({ id, stopLoss: 48000, takeProfit: 55000 });
+    const { takeProfitOrderId } = await onlyTrade('open');
+    fakeSpotAccount.fill(takeProfitOrderId ?? '', 0.05, 55000);
+
+    await settle(takeProfitOrderId);
+
+    expect(levelsOf(await onlyTrade('open'))).toEqual([null, null]);
+    expect(JSON.stringify(screen.emitNotification.mock.calls)).toMatch(/stopNoLongerOnExchange.*targetNoLongerOnExchange/);
+  });
+
   it('sells again at the same level when the sale at a passed level ended in part', async () => {
     await order({ stopLoss: '48000' });
     const { id } = await onlyTrade('open');

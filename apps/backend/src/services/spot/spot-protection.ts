@@ -458,9 +458,10 @@ export const keepSpotProtectionInStepInTurn = async (market: SpotMarket): Promis
   };
   if (Number(quantity) === 0 && rows.some(hasSold)) {
     logger.info({ walletId: wallet.id, executionId: trade.id, symbol }, '[SpotProtection] The stop or target ran and other sell orders hold the rest');
-    const ran = rows.find(hasSold);
-    const field = trade.takeProfitOrderId === ran?.orderId ? 'takeProfit' : 'stopLoss';
-    notifyProtectionGoneOnce({ position: trade, field, orderId: ran?.orderId ?? '' });
+    for (const field of FIELDS) {
+      const orderId = trade[ORDER_ID_COLUMN[field]];
+      if (trade[field] !== null && orderId !== null) notifyProtectionGoneOnce({ position: trade, field, orderId });
+    }
     await updateOpenSpotTrade(trade.id, { ...NO_ORDERS_IN_PLACE, stopLoss: null, takeProfit: null });
     return;
   }
