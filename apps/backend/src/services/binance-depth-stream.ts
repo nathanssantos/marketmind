@@ -6,14 +6,47 @@ import { logger } from './logger';
 import { getWebSocketService } from './websocket';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
 
+const SNAPSHOT_RETRY_MS = 2_000;
+const SNAPSHOT_LEVELS = 1_000;
+
 type DepthObserver = (update: DepthUpdate) => void;
+type PriceLevels = Array<[string | number, string | number]>;
+
+interface BookChange {
+  previousUpdateId: number;
+  updateId: number;
+  bids: PriceLevels;
+  asks: PriceLevels;
+}
 
 interface LocalBook {
   bids: Map<number, number>;
   asks: Map<number, number>;
   lastUpdateId: number;
   lastSnapshotTime: number;
+  nextSnapshotAt: number;
+  isLoadingSnapshot: boolean;
+  changesSinceRequest: BookChange[];
 }
+
+const emptyBook = (): LocalBook => ({
+  bids: new Map(), asks: new Map(), lastUpdateId: 0, lastSnapshotTime: 0, nextSnapshotAt: 0, isLoadingSnapshot: false, changesSinceRequest: [],
+});
+
+const setLevels = (side: Map<number, number>, levels: PriceLevels): void => {
+  for (const [rawPrice, rawQuantity] of levels) {
+    const price = Number(rawPrice);
+    const quantity = Number(rawQuantity);
+    if (quantity === 0) side.delete(price);
+    else side.set(price, quantity);
+  }
+};
+
+const applyChange = (book: LocalBook, change: BookChange): void => {
+  setLevels(book.bids, change.bids);
+  setLevels(book.asks, change.asks);
+  book.lastUpdateId = change.updateId;
+};
 
 export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'Depth';
@@ -58,8 +91,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
     try {
       void this.client.subscribeDiffBookDepth(s, 100, 'usdm');
       this.subscribedSymbols.add(s);
-      this.books.set(s, { bids: new Map(), asks: new Map(), lastUpdateId: 0, lastSnapshotTime: 0 });
-      void this.fetchSnapshot(s);
+      this.books.set(s, emptyBook());
       logger.trace({ symbol: s }, 'Subscribed to depth');
     } catch (error) {
       logger.error({ error: serializeError(error), symbol: s }, 'Failed to subscribe depth');
@@ -110,30 +142,21 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
       const book = this.books.get(symbol);
       if (!book) return;
 
-      const lastUpdateId = Number(msg['finalUpdateId'] ?? msg['u'] ?? 0);
-      if (lastUpdateId <= book.lastUpdateId) return;
-      book.lastUpdateId = lastUpdateId;
+      const change: BookChange = {
+        previousUpdateId: Number(msg['pu'] ?? 0),
+        updateId: Number(msg['finalUpdateId'] ?? msg['u'] ?? 0),
+        bids: (msg['bidDepthDelta'] ?? msg['bids'] ?? msg['b'] ?? []) as PriceLevels,
+        asks: (msg['askDepthDelta'] ?? msg['asks'] ?? msg['a'] ?? []) as PriceLevels,
+      };
+      const isSeeded = book.lastSnapshotTime > 0;
+      if (isSeeded && change.updateId <= book.lastUpdateId) return;
 
-      const bids = (msg['bidDepthDelta'] ?? msg['bids'] ?? msg['b']) as Array<[string, string]> | undefined;
-      const asks = (msg['askDepthDelta'] ?? msg['asks'] ?? msg['a']) as Array<[string, string]> | undefined;
+      const hasMissedChanges = change.previousUpdateId > book.lastUpdateId;
+      if (!isSeeded || hasMissedChanges) this.requestSnapshot(symbol, book);
+      if (book.isLoadingSnapshot) book.changesSinceRequest.push(change);
+      if (!isSeeded) return;
 
-      if (Array.isArray(bids)) {
-        for (const [priceStr, qtyStr] of bids) {
-          const price = parseFloat(priceStr);
-          const qty = parseFloat(qtyStr);
-          if (qty === 0) book.bids.delete(price);
-          else book.bids.set(price, qty);
-        }
-      }
-
-      if (Array.isArray(asks)) {
-        for (const [priceStr, qtyStr] of asks) {
-          const price = parseFloat(priceStr);
-          const qty = parseFloat(qtyStr);
-          if (qty === 0) book.asks.delete(price);
-          else book.asks.set(price, qty);
-        }
-      }
+      applyChange(book, change);
 
       const topBids = this.getTopLevels(book.bids, ORDER_FLOW_DEFAULTS.DEPTH_LEVELS, true);
       const topAsks = this.getTopLevels(book.asks, ORDER_FLOW_DEFAULTS.DEPTH_LEVELS, false);
@@ -142,7 +165,7 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
         symbol: symbol.toUpperCase(),
         bids: topBids,
         asks: topAsks,
-        lastUpdateId,
+        lastUpdateId: change.updateId,
         timestamp: Date.now(),
       };
 
@@ -169,26 +192,33 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
     return entries.slice(0, count).map(([price, quantity]) => ({ price, quantity }));
   }
 
-  private async fetchSnapshot(symbol: string): Promise<void> {
+  private requestSnapshot(symbol: string, book: LocalBook): void {
+    if (book.isLoadingSnapshot || Date.now() < book.nextSnapshotAt) return;
+    void this.fetchSnapshot(symbol, book);
+  }
+
+  private async fetchSnapshot(symbol: string, book: LocalBook): Promise<void> {
     if (!this.restClient) return;
 
+    book.isLoadingSnapshot = true;
+    book.nextSnapshotAt = Date.now() + SNAPSHOT_RETRY_MS;
+    book.changesSinceRequest = [];
+
     try {
-      const data = await this.restClient.getOrderBook({ symbol: symbol.toUpperCase(), limit: 1000 });
-      const book = this.books.get(symbol);
-      if (!book) return;
+      const snapshot = await this.restClient.getOrderBook({ symbol: symbol.toUpperCase(), limit: SNAPSHOT_LEVELS });
+      if (this.books.get(symbol) !== book) return;
 
       book.bids.clear();
       book.asks.clear();
-
-      for (const [priceStr, qtyStr] of data.bids) {
-        book.bids.set(parseFloat(String(priceStr)), parseFloat(String(qtyStr)));
-      }
-      for (const [priceStr, qtyStr] of data.asks) {
-        book.asks.set(parseFloat(String(priceStr)), parseFloat(String(qtyStr)));
-      }
-
-      book.lastUpdateId = data.lastUpdateId;
+      setLevels(book.bids, snapshot.bids);
+      setLevels(book.asks, snapshot.asks);
+      book.lastUpdateId = snapshot.lastUpdateId;
       book.lastSnapshotTime = Date.now();
+
+      const newerChanges = book.changesSinceRequest.filter(({ updateId }) => updateId > snapshot.lastUpdateId);
+      const missesChanges = (newerChanges[0]?.previousUpdateId ?? 0) > snapshot.lastUpdateId;
+      if (missesChanges) book.lastSnapshotTime = 0;
+      for (const change of newerChanges) applyChange(book, change);
       logger.trace({ symbol, bids: book.bids.size, asks: book.asks.size }, 'Depth snapshot loaded');
     } catch (error) {
       const errStr = JSON.stringify(error);
@@ -198,7 +228,11 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
         this.books.delete(symbol);
         return;
       }
+      book.nextSnapshotAt = Date.now() + ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS;
       logger.error({ error: serializeError(error), symbol }, 'Failed to fetch depth snapshot');
+    } finally {
+      book.isLoadingSnapshot = false;
+      book.changesSinceRequest = [];
     }
   }
 
@@ -206,8 +240,8 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
     const now = Date.now();
     for (const symbol of this.subscribedSymbols) {
       const book = this.books.get(symbol);
-      if (!book || now - book.lastSnapshotTime < ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS) continue;
-      await this.fetchSnapshot(symbol);
+      if (!book || book.isLoadingSnapshot || now - book.lastSnapshotTime < ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS) continue;
+      await this.fetchSnapshot(symbol, book);
     }
   }
 

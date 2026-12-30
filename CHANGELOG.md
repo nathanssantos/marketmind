@@ -223,7 +223,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 ### Order flow
 
 - **The order flow panel, the CVD, the book imbalance and the volume profile work whenever they are open** — before, they received data only while automatic scalping ran. They count from the moment you open them.
-- **The futures order book starts from the futures book** — it started from the spot book, whose prices are different, so the spread and the imbalance could be wrong. The order book panel and the liquidity heatmap use the same data.
+- **The order book is true to Binance futures** — it started from the spot book, whose prices are different, and lost the changes that came while it was read. The best bid could stay above the best ask, so the spread and the imbalance were wrong. The order book panel and the liquidity heatmap use the same data.
 
 ### Chart speed
 
