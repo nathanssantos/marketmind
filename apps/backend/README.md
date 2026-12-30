@@ -200,8 +200,8 @@ trpc.trading.createOrder.useMutation({
   quantity: '0.001', // or percent with referencePrice
   price: '45000',
   marketType: 'FUTURES', // default; must match the wallet
-  stopLoss: '44000', // optional; refused on live spot wallets
-  takeProfit: '50000', // optional; refused on live spot wallets
+  stopLoss: '44000', // optional; on a live spot wallet both rest on the exchange as an OCO
+  takeProfit: '50000', // optional; on a live spot wallet both rest on the exchange as an OCO
   protectionMode: 'OCO' // 'OCO' | 'INDEPENDENT', default 'OCO'
 })
 

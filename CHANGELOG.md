@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### On update
+
+- **Orders on live Binance spot wallets are on again** — buy, sell, close and stop and target changes go to the exchange. Live stock wallets and automatic trading on live spot wallets stay turned off.
+- **Database migration 0011** — it stores each fill of a spot order once. The desktop app applies it when it starts. From source, run `pnpm --filter @marketmind/backend db:migrate`.
+
+### Live spot
+
+- **The stop sells at market when the price touches it** — before, it was a limit order at the trigger price, and a fast fall could pass it without a sale.
+- **Stop and target rest on the exchange together** — they are one Binance pair (OCO). When one runs, the exchange cancels the other, even with the app closed. To move one, the app replaces the pair. If Binance refuses the new pair, the earlier one goes back.
+- **Several buys of one coin are one position** — the quantities add up and the entry is the average price. A sale reduces it.
+- **A sale is a percent of the coins you hold** — in the ticket and on the chart, and with no free USDT too. It never passes what the app bought.
+- **The wallet shows its total value and its free USDT** — the total adds the open trades at the current price. Coins bought outside the app are left out.
+- **A waiting buy can be moved and cancelled from the chart** — its stop and target stay. "Cancel all orders" keeps the stop and target of the open position.
+- **Fills, cancels and balances arrive from the spot account stream** — the app also checks the account every 60 seconds and after each reconnection, so a lost answer does not lose an order.
+- **Close on the chart sells on the spot market** — Reverse is off there, because spot has no short.
+- **A limit that crosses the market is called Limit in the ticket** — on spot it fills at once. Before, the ticket called it Stop.
+- **Fees in the open position figures use the spot rate** — they used the futures rate.
+
 ## [1.30.0] - 2026-12-30
 
 Live futures release. What the app shows on a Binance futures wallet now follows what the exchange holds: stops and targets are placed, moved and cancelled there, a close reads the real size and result, and the app says so when the exchange refuses something. **Read "On update" before you open the app with a live wallet.**
