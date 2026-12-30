@@ -10,6 +10,7 @@ import { getWebSocketService } from '../websocket';
 import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
 import { cancelExchangeOrder } from './cancel-exchange-orders';
+import { followCancelledProtection } from './cancelled-protection';
 import { endConditionalOrder } from './ended-order';
 import { waitForEntryMove } from './entry-move';
 import { ALGO_FILL_CHECK_DELAY_MS, rememberExecutionOfTriggeredAlgo } from './exit-order-memory';
@@ -132,6 +133,7 @@ export async function handleAlgoOrderUpdate(
         '[FuturesUserStream] Failed to store the end of a cancelled algo order',
       );
     }
+    await followCancelledProtection({ ctx, walletId, symbol, orderId: String(algoId) });
   }
 
   if (status === 'FINISHED') {

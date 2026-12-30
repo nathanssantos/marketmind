@@ -9,6 +9,7 @@ import { automaticEntryOfOrderStored } from '../trading/automatic-entry-claims';
 import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import { isEntryClosedAfterRefusedStop } from '../trading/automatic-entry-record';
 import type { UserStreamContext, FuturesOrderUpdate } from './types';
+import { followCancelledProtection } from './cancelled-protection';
 import { waitForEntryMove } from './entry-move';
 import { handleEndedEntryOrder } from './handle-ended-entry-order';
 import { handleEntryPart } from './handle-entry-part';
@@ -106,6 +107,7 @@ export async function handleOrderUpdate(
         commission: '0',
         commissionAsset: '',
       });
+      if (status === 'CANCELED') await followCancelledProtection({ ctx, walletId, symbol, orderId: String(orderId) });
       return;
     }
 
