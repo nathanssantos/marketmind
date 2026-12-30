@@ -20,6 +20,7 @@ import {
   handleSpotBalanceUpdate,
 } from './user-stream/handle-spot-balance';
 import { settleSpotOrder } from './spot/spot-order-turn';
+import { refreshSpotWalletBalance } from './spot/spot-wallet-balance';
 import { syncSpotOrders } from './spot/sync-spot-orders';
 import { describeChannelRefusal, openSpotAccountChannel, type SpotAccountChannel } from './spot/spot-account-channel';
 
@@ -105,6 +106,7 @@ export class BinanceUserStreamService {
     this.walletsBeingChecked.add(wallet.id);
     try {
       await syncSpotOrders(wallet);
+      await refreshSpotWalletBalance(wallet);
     } catch (error) {
       logger.error({ walletId: wallet.id, error: serializeError(error) }, '[SpotUserStream] Orders not checked, the next sweep tries again');
     } finally {

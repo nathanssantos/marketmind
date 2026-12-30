@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { STABLECOINS } from '../../constants';
 import { wallets } from '../../db/schema';
 import { createBinanceClient, createBinanceFuturesClient, getWalletType, isPaperWallet } from '../../services/binance-client';
+import { spotWalletBalanceIn, type SpotWalletBalance } from '../../services/spot/spot-wallet-balance';
 import { getFuturesClient } from '../../exchange';
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
@@ -111,6 +112,7 @@ export const walletConnectionRouter = router({
       try {
         let totalValueUSDT = 0;
         let realizedBalanceUSDT = 0;
+        let storedBalance: Partial<SpotWalletBalance> = {};
         let assets: Array<{ asset: string; free: string; locked: string; valueUSDT: string }> = [];
 
         if (wallet.marketType === 'FUTURES') {
@@ -130,6 +132,7 @@ export const walletConnectionRouter = router({
             if (asset.asset === 'USDT') {
               totalValueUSDT += marginBalance;
               realizedBalanceUSDT += assetWalletBalance;
+              storedBalance = { currentBalance: assetWalletBalance.toFixed(2) };
             }
 
             assets.push({
@@ -196,6 +199,7 @@ export const walletConnectionRouter = router({
 
           assets = assetsWithValue;
           realizedBalanceUSDT = totalValueUSDT;
+          storedBalance = spotWalletBalanceIn(accountInfo.balances);
         }
 
         const sortedAssets = assets.sort(
@@ -205,7 +209,7 @@ export const walletConnectionRouter = router({
         await ctx.db
           .update(wallets)
           .set({
-            currentBalance: realizedBalanceUSDT.toFixed(2),
+            ...storedBalance,
             updatedAt: new Date(),
           })
           .where(eq(wallets.id, input.id));

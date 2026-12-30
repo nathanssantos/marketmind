@@ -5,6 +5,7 @@ import type { db as database } from '../../db';
 import { tradeExecutions, type Order, type TradeExecution } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
+import { recordTradeResult } from '../income-events/synthesizePaperClose';
 import { logger } from '../logger';
 import { breakevenPriceFor } from '../trading/breakeven-price';
 import { closingColumnsOf, type CloseExecutionPatch } from '../wallet-broadcast';
@@ -179,8 +180,12 @@ export const applySale = async ({ tx, order, fresh, whole, stepSize }: SaleToApp
   const quantityLeft = roundToDecimals(heldQuantity - soldQuantity);
   const cannotBeSold = quantityLeft < stepSize || quantityLeft === 0;
   const entryFee = cannotBeSold ? heldEntryFee : heldEntryFee * (soldQuantity / heldQuantity);
-  const { netPnl } = pnlOf(entryPrice, { quantity: soldQuantity, exitPrice: fresh.averagePrice, entryFee, exitFee });
+  const { grossPnl, netPnl } = pnlOf(entryPrice, { quantity: soldQuantity, exitPrice: fresh.averagePrice, entryFee, exitFee });
   const partialClosePnl = parseFloat(trade.partialClosePnl ?? '0');
+  await recordTradeResult(
+    { walletId: trade.walletId, userId: trade.userId, executionId: trade.id, symbol: trade.symbol, grossPnl, totalFees: entryFee + exitFee },
+    { source: 'binance', executor: tx },
+  );
 
   if (!cannotBeSold) {
     const reduced = await updateTrade(tx, trade.id, {

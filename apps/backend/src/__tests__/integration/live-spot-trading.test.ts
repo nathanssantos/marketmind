@@ -301,6 +301,85 @@ describe('trading on a live spot wallet', () => {
     });
   });
 
+  describe('changing orders that still wait', () => {
+    const waitFor = async (ticket: Ticket): Promise<TradeExecution> => {
+      await order(ticket);
+      const [waiting] = await readTrades(live.wallet, 'pending');
+      return waiting as TradeExecution;
+    };
+    const moveTo = ({ id }: TradeExecution, newPrice: number) => live.caller.trading.updatePendingEntry({ id, newPrice });
+
+    it('moves a waiting purchase and keeps its row, its stop and its target', async () => {
+      const waiting = await waitFor({ type: 'LIMIT', price: '49000', stopLoss: '47000', takeProfit: '55000' });
+
+      const moved = await moveTo(waiting, 48500);
+
+      expect(moved).toMatchObject({ oldOrderId: waiting.entryOrderId, newPrice: '48500' });
+      expect(fakeSpotAccount.workingOrders()).toMatchObject([{ type: 'LIMIT', side: 'BUY', price: 48500, origQty: 0.1 }]);
+      expect(await tradesNow()).toMatchObject([{ id: waiting.id, status: 'pending', entryOrderId: moved.newOrderId, entryPrice: 48500, stopLoss: 47000, takeProfit: 55000 }]);
+
+      fakeSpotAccount.fill(moved.newOrderId ?? '', 0.1, 48500);
+      await settle(moved.newOrderId);
+      expect(workingLegs().map(({ stopPrice }) => stopPrice)).toEqual([47000, 55000]);
+    });
+
+    it('moves only the part that was not filled', async () => {
+      const waiting = await waitFor({ type: 'LIMIT', price: '49000', stopLoss: '47000' });
+      fakeSpotAccount.fill(waiting.entryOrderId ?? '', 0.04, 49000);
+
+      await moveTo(waiting, 48500);
+
+      expect(await tradesNow('pending')).toMatchObject([{ quantity: 0.06, entryPrice: 48500 }]);
+      expect(withNumbers(await openTrade())).toMatchObject({ quantity: 0.04 });
+      expect(workingLegs()).toContainEqual({ type: 'STOP_LOSS', stopPrice: 47000, origQty: 0.04 });
+    });
+
+    it('puts the order back at its price when the exchange refuses the new one', async () => {
+      const waiting = await waitFor({ type: 'LIMIT', price: '49000' });
+      fakeSpotAccount.refuseNext('submitNewOrder', REFUSED);
+
+      await expect(moveTo(waiting, 48500)).rejects.toThrow(REFUSED.message);
+
+      expect(fakeSpotAccount.workingOrders()).toMatchObject([{ type: 'LIMIT', price: 49000, origQty: 0.1 }]);
+      expect(await tradesNow('pending')).toMatchObject([{ id: waiting.id, entryPrice: 49000 }]);
+    });
+
+    it('refuses a stop entry below the price without touching the order in place', async () => {
+      const waiting = await waitFor({ type: 'STOP_MARKET', stopPrice: '51000' });
+
+      await expect(moveTo(waiting, 49500)).rejects.toThrow('Place it above the current price');
+
+      expect(fakeSpotAccount.workingOrders()).toMatchObject([{ orderId: Number(waiting.entryOrderId), stopPrice: 51000 }]);
+    });
+
+    it('says the order is no longer waiting when it filled before the move', async () => {
+      const waiting = await waitFor({ type: 'LIMIT', price: '49000' });
+      fakeSpotAccount.fill(waiting.entryOrderId ?? '', 0.1, 49000);
+
+      await expect(moveTo(waiting, 48500)).rejects.toThrow('no longer waiting');
+
+      expect(withNumbers(await openTrade())).toMatchObject({ quantity: 0.1 });
+      expect(fakeSpotAccount.workingOrders()).toHaveLength(0);
+    });
+
+    it('cancels every waiting order of the symbol and keeps the stop and the target', async () => {
+      await buyProtected();
+      await waitFor({ type: 'LIMIT', price: '49000' });
+
+      await expect(live.caller.futuresTrading.cancelAllOrders({ walletId: live.wallet.id, symbol: SYMBOL })).resolves.toMatchObject({ success: true, cancelled: 1 });
+
+      expect(workingLegs().map(({ type }) => type)).toEqual(['STOP_LOSS', 'TAKE_PROFIT']);
+      expect(await readTrades(live.wallet, 'pending')).toHaveLength(0);
+    });
+
+    it('lists the resting orders of the wallet without asking the futures account', async () => {
+      const { orderId } = await order({ type: 'LIMIT', price: '49000' });
+
+      await expect(live.caller.futuresTrading.getOpenOrders({ walletId: live.wallet.id, symbol: SYMBOL })).resolves.toMatchObject([{ orderId }]);
+      await expect(live.caller.futuresTrading.getOpenAlgoOrders({ walletId: live.wallet.id, symbol: SYMBOL })).resolves.toEqual([]);
+    });
+  });
+
   describe('checking the exchange', () => {
     it('closes the trade whose stop filled while the app was not listening', async () => {
       const { stopLossOrderId } = await buyProtected();

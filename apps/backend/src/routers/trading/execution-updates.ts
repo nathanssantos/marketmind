@@ -7,6 +7,7 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
 import { formatPriceForBinance } from '../../utils/formatters';
+import { moveWaitingSpotEntry } from '../../services/spot/waiting-spot-orders';
 import { withProtectionTurn } from '../../services/protection-turn';
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
 import { moveLegByHand, readChangeableExecution, type MovedLeg } from '../../services/trading/move-protection-by-hand';
@@ -156,12 +157,15 @@ export const executionUpdatesRouter = router({
 
       if (!execution) throw notFound('Pending trade execution');
 
-      if (execution.marketType !== 'FUTURES') {
-        throw badRequest('Only FUTURES pending orders can be moved');
-      }
-
       const wallet = await walletQueries.getById(execution.walletId);
-      const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
+      const marketType = execution.marketType ?? 'FUTURES';
+      if (isLiveBinanceSpotWallet(wallet)) {
+        const { oldOrderId, newOrderId, newPrice, quantity } = await moveWaitingSpotEntry({ wallet, executionId: execution.id, symbol: execution.symbol, newPrice: input.newPrice });
+        return { success: true, oldOrderId, newOrderId, symbol: execution.symbol, newPrice, newQty: quantity };
+      }
+      assertNotLiveSpot(wallet, marketType);
+
+      const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters(marketType);
       const filters = symbolFiltersMap.get(execution.symbol);
       const tickSize = filters?.tickSize?.toString();
       const formattedPrice = formatPriceForBinance(input.newPrice, tickSize);

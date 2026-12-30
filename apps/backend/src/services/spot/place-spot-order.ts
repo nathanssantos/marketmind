@@ -136,6 +136,22 @@ const buyInTurn = async (ticket: SpotTicket, rules: SpotSymbolRules): Promise<Or
   return readOrder(orderId);
 };
 
+export interface WaitingSpotOrder {
+  wallet: Wallet;
+  resting: Order;
+  price: string;
+  quantity: number;
+  stopLoss: string | null;
+  takeProfit: string | null;
+}
+
+export const placeWaitingSpotOrder = async ({ wallet, resting, price, quantity, stopLoss, takeProfit }: WaitingSpotOrder, rules: SpotSymbolRules): Promise<Order> => {
+  const { symbol, type, setupId, setupType, protectionMode } = resting;
+  const ticket: SpotTicket = { wallet, symbol, side: 'BUY', type, quantity: quantity.toString(), price, stopPrice: price, setupId: setupId ?? undefined, setupType: setupType ?? undefined };
+  const { orderId } = await send(ticket, requestOf(ticket, rules), { stopLossIntent: stopLoss, takeProfitIntent: takeProfit, protectionMode });
+  return readOrder(orderId);
+};
+
 const quantityPromised = async (market: SpotMarket, trade: TradeExecution): Promise<number> =>
   (await listWorkingSpotOrders(market))
     .filter(({ side, orderId }) => side === 'SELL' && orderId !== trade.stopLossOrderId && orderId !== trade.takeProfitOrderId)

@@ -17,7 +17,8 @@ import {
 import { walletQueries } from '../../services/database/walletQueries';
 import { logger } from '../../services/logger';
 import { getMinNotionalFilterService } from '../../services/min-notional-filter';
-import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
+import { cancelWaitingSpotOrders } from '../../services/spot/waiting-spot-orders';
+import { isLiveBinanceSpotWallet, syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
@@ -317,6 +318,10 @@ export const orderMutationsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (isLiveBinanceSpotWallet(wallet)) {
+        const cancelledOrderIds = await cancelWaitingSpotOrders({ wallet, symbol: input.symbol });
+        return { success: true, cancelled: cancelledOrderIds.length, cancelledOrderIds };
+      }
       if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 
       if (isPaperWallet(wallet)) {

@@ -1,6 +1,7 @@
+import type { MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { orders } from '../../db/schema';
+import { orders, type Wallet } from '../../db/schema';
 import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
 import {
   createBinanceFuturesClient,
@@ -9,10 +10,13 @@ import {
 } from '../../services/binance-futures-client';
 import { getCustomSymbolService } from '../../services/custom-symbol-service';
 import { walletQueries } from '../../services/database/walletQueries';
+import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 
 const isCustomSymbol = (symbol: string | undefined): boolean =>
   symbol ? (getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false) : false;
+
+const marketOfOpenOrders = (wallet: Wallet): MarketType => (isLiveBinanceSpotWallet(wallet) ? 'SPOT' : 'FUTURES');
 
 export const orderQueriesRouter = router({
   // Phase 5 of the binance-connection audit: this query now reads from
@@ -43,10 +47,11 @@ export const orderQueriesRouter = router({
     .query(async ({ input, ctx }) => {
       if (isCustomSymbol(input.symbol)) return [];
 
+      let wallet: Wallet;
       try {
         // Confirms ownership + throws NOT_FOUND if the wallet was
         // deleted between cache lookup and query. Cheap.
-        await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+        wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       } catch (error) {
         throw mapBinanceErrorToTRPC(error);
       }
@@ -54,7 +59,7 @@ export const orderQueriesRouter = router({
       const whereConditions = [
         eq(orders.userId, ctx.user.id),
         eq(orders.walletId, input.walletId),
-        eq(orders.marketType, 'FUTURES'),
+        eq(orders.marketType, marketOfOpenOrders(wallet)),
         eq(orders.status, 'NEW'),
       ];
 
@@ -77,7 +82,7 @@ export const orderQueriesRouter = router({
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
 
-      if (isPaperWallet(wallet)) {
+      if (isPaperWallet(wallet) || isLiveBinanceSpotWallet(wallet)) {
         return [];
       }
 
@@ -92,6 +97,7 @@ export const orderQueriesRouter = router({
   getOpenDbOrderIds: protectedProcedure
     .input(z.object({ walletId: z.string() }))
     .query(async ({ input, ctx }) => {
+      const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       const result = await ctx.db
         .select({ orderId: orders.orderId })
         .from(orders)
@@ -100,7 +106,7 @@ export const orderQueriesRouter = router({
             eq(orders.userId, ctx.user.id),
             eq(orders.walletId, input.walletId),
             eq(orders.status, 'NEW'),
-            eq(orders.marketType, 'FUTURES')
+            eq(orders.marketType, marketOfOpenOrders(wallet))
           )
         );
       return result.map((r) => r.orderId);

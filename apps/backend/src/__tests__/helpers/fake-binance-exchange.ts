@@ -210,9 +210,9 @@ class FakeMainClient {
     return answerSignedRequest('spot-live/sapi/v1/account/apiRestrictions', state.keyPermissions);
   }
 
-  async getAccountInformation(): Promise<{ balances: Array<{ asset: string; free: string }> }> {
+  async getAccountInformation(): Promise<{ balances: Array<{ asset: string; free: string; locked: string }> }> {
     return answerSignedRequest(`${this.host()}/api/v3/account`, {
-      balances: [{ asset: 'USDT', free: state.spotUsdtFree }],
+      balances: [{ asset: 'USDT', free: state.spotUsdtFree, locked: '0' }],
     });
   }
 

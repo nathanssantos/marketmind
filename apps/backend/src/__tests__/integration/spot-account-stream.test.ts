@@ -8,6 +8,13 @@ import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 import { BinanceUserStreamService } from '../../services/binance-user-stream';
 
+const accountReads = vi.hoisted(() => ({ refreshSpotWalletBalance: vi.fn() }));
+
+vi.mock('../../services/spot/spot-wallet-balance', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/spot/spot-wallet-balance')>()),
+  ...accountReads,
+}));
+
 const API_KEY = 'spotwallet';
 const SUBSCRIBE = 'userDataStream.subscribe.signature';
 
@@ -18,7 +25,7 @@ const createSpotWallet = async (apiSecret = 'test-api-secret'): Promise<Wallet> 
 
 const readBalance = async (walletId: string): Promise<number> => {
   const [stored] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, walletId));
-  return parseFloat(stored!.currentBalance!);
+  return parseFloat(stored!.totalWalletBalance ?? stored!.currentBalance!);
 };
 
 const usdtBalance = (free: string, locked = '0') => ({ e: 'outboundAccountPosition', E: 1, u: 1, B: [{ a: 'USDT', f: free, l: locked }] });
@@ -78,6 +85,7 @@ describe('the account events of a live spot wallet', () => {
 
     endpoint.dropLiveSockets();
     await vi.waitFor(() => expect(endpoint.requests).toHaveLength(2), { timeout: 5_000 });
+    await vi.waitFor(() => expect(accountReads.refreshSpotWalletBalance).toHaveBeenCalledWith(expect.objectContaining({ id: wallet.id })));
     await vi.waitFor(async () => {
       endpoint.send(usdtBalance('75'));
       expect(await readBalance(wallet.id)).toBe(75);
@@ -123,15 +131,18 @@ describe('the account events of a live spot wallet', () => {
   it('book a deposit and a withdrawal of USDT and leave other coins alone', async () => {
     const wallet = await createSpotWallet();
     await service.start();
-    const before = await readBalance(wallet.id);
+    const booked = async () => {
+      const [row] = await getTestDatabase().select().from(wallets).where(eq(wallets.id, wallet.id));
+      return { deposits: Number(row?.totalDeposits), withdrawals: Number(row?.totalWithdrawals) };
+    };
 
     endpoint.send({ e: 'balanceUpdate', E: 1, a: 'BTC', d: '5', T: 1 });
     endpoint.send({ e: 'balanceUpdate', E: 2, a: 'USDT', d: '0', T: 2 });
     endpoint.send({ e: 'balanceUpdate', E: 3, a: 'USDT', d: '25', T: 3 });
-    await vi.waitFor(async () => expect(await readBalance(wallet.id)).toBe(before + 25));
+    await vi.waitFor(async () => expect(await booked()).toEqual({ deposits: 25, withdrawals: 0 }));
 
     endpoint.send({ e: 'balanceUpdate', E: 4, a: 'USDT', d: '-10', T: 4 });
-    await vi.waitFor(async () => expect(await readBalance(wallet.id)).toBe(before + 15));
+    await vi.waitFor(async () => expect(await booked()).toEqual({ deposits: 25, withdrawals: 10 }));
   });
 
   it('stop when the wallet leaves the app', async () => {
