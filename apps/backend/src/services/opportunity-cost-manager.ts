@@ -391,15 +391,8 @@ export class OpportunityCostManagerService {
     const movedStop = await this.moveExchangeStop(execution, wallet, { from: currentStop, to: tightenedStop });
     if (!movedStop) return;
 
-    const movedStopOnRow = {
-      stopLoss: tightenedStop.toString(),
-      stopLossAlgoId: movedStop.algoId ?? null,
-      stopLossOrderId: movedStop.orderId ?? null,
-      stopLossIsAlgo: movedStop.isAlgoOrder,
-    };
-
     const originalStopLoss = (parseNumeric(execution.originalStopLoss) || currentStop).toString();
-    const leg = placedLegOf({ wallet, execution, field: 'stopLoss', result: movedStop, update: { stopLoss: movedStopOnRow.stopLoss, originalStopLoss } });
+    const leg = placedLegOf({ wallet, execution, field: 'stopLoss', result: movedStop, update: { stopLoss: tightenedStop.toString(), originalStopLoss } });
     const { missed } = await linkPlacedLegs({ executionId: execution.id, symbol: execution.symbol, legs: [leg] });
     if (missed.length > 0) return;
 
@@ -410,8 +403,6 @@ export class OpportunityCostManagerService {
       newStopLoss: tightenedStop,
       reason: check.reason,
     }, 'Moved the exchange stop to the tightened price');
-
-    getWebSocketService()?.emitPositionUpdate(execution.walletId, { ...execution, ...movedStopOnRow });
   }
 
   private async roundToExchangeTick(symbol: string, price: number): Promise<number> {

@@ -4,6 +4,7 @@ import { type TradeExecution, tradeExecutions } from '../../db/schema';
 import type { ProtectionOrderField } from '../execution-manager';
 import { logger, serializeError } from '../logger';
 import { type PendingProtectionRetry, scheduleProtectionRetry } from '../protection-retry';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import type { LinkedOrder } from './protection-orders-in-place';
 
 export interface PlacedLeg {
@@ -54,12 +55,14 @@ const namesOrder = ({ executionId, status }: ProtectionLinkWrite, field: Protect
 };
 
 const writeLeg = async (write: ProtectionLinkWrite, { field, replaced, update }: PlacedLeg): Promise<boolean> => {
-  const written = await db
+  const [stored] = await db
     .update(tradeExecutions)
     .set({ ...update, updatedAt: new Date() })
     .where(namesOrder(write, field, replaced))
-    .returning({ id: tradeExecutions.id });
-  return written.length > 0;
+    .returning();
+  if (!stored) return false;
+  broadcastStoredExecution(stored);
+  return true;
 };
 
 const isAlreadyLinked = async (write: ProtectionLinkWrite, field: ProtectionOrderField, placed: LinkedOrder): Promise<boolean> => {

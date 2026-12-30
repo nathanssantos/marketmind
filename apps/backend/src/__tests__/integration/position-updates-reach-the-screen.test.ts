@@ -1,0 +1,189 @@
+import { USDMClient, type WebsocketClient } from 'binance';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
+import { encryptApiKey } from '../../services/encryption';
+import { generateEntityId } from '../../utils/id';
+import { fakeFuturesAccount } from '../helpers/fake-futures-account';
+import { createAuthenticatedCaller } from '../helpers/test-caller';
+import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
+import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
+
+const screen = vi.hoisted(() => ({
+  positionUpdates: [] as Array<{ walletId: string; row: Record<string, unknown> }>,
+  socket: 'WORKING' as 'WORKING' | 'ABSENT' | 'BROKEN',
+}));
+
+vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
+
+vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+  const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
+  return {
+    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
+  };
+});
+
+vi.mock('../../services/websocket', () => {
+  const emitPositionUpdate = (walletId: string, row: Record<string, unknown>): void => {
+    if (screen.socket === 'BROKEN') throw new Error('socket closed');
+    screen.positionUpdates.push({ walletId, row });
+  };
+  const webSocketService = new Proxy({}, {
+    get: (_target, property) => {
+      if (property === 'emitPositionUpdate') return emitPositionUpdate;
+      return typeof property === 'string' && property.startsWith('emit') ? () => undefined : undefined;
+    },
+  });
+  return { getWebSocketService: () => (screen.socket === 'ABSENT' ? null : webSocketService) };
+});
+
+import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+
+const SYMBOL = 'BTCUSDT';
+const QUANTITY = 0.01;
+const LIMIT_PRICE = 49_800;
+
+const LEGS = [
+  { field: 'stopLoss', idColumn: 'stopLossAlgoId', orderType: 'STOP_MARKET', level: 49_000, newLevel: 48_500 },
+  { field: 'takeProfit', idColumn: 'takeProfitAlgoId', orderType: 'TAKE_PROFIT_MARKET', level: 52_000, newLevel: 53_000 },
+] as const;
+
+const [STOP, TARGET] = LEGS;
+
+type Leg = (typeof LEGS)[number];
+
+describe('what the screen is told about a live futures trade', () => {
+  let wallet: Wallet;
+  let caller: ReturnType<typeof createAuthenticatedCaller>;
+
+  beforeAll(async () => {
+    await setupTestDatabase();
+  });
+
+  afterAll(async () => {
+    await teardownTestDatabase();
+  });
+
+  beforeEach(async () => {
+    await cleanupTables();
+    fakeFuturesAccount.reset();
+    screen.socket = 'WORKING';
+    const { user, session } = await createAuthenticatedUser();
+    wallet = await createTestWallet({
+      userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: encryptApiKey('live-api-key'), apiSecret: encryptApiKey('live-api-secret'),
+    });
+    caller = createAuthenticatedCaller(user, session);
+    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
+    screen.positionUpdates.length = 0;
+  });
+
+  afterEach(() => {
+    stream.stop();
+    vi.restoreAllMocks();
+  });
+
+  const placeLeg = async ({ orderType, level }: Leg): Promise<string> => {
+    const order = await new fakeFuturesAccount.Client().submitNewAlgoOrder({
+      symbol: SYMBOL, side: 'SELL', type: orderType, quantity: String(QUANTITY), triggerPrice: String(level), reduceOnly: 'true',
+    });
+    return String(order.algoId);
+  };
+
+  const holdPosition = async (columns: Partial<TradeExecution> = {}): Promise<string> => {
+    fakeFuturesAccount.hold(QUANTITY, fakeFuturesAccount.MARK_PRICE);
+    const id = generateEntityId();
+    await getTestDatabase().insert(tradeExecutions).values({
+      id, userId: wallet.userId, walletId: wallet.id, symbol: SYMBOL, side: 'LONG', entryPrice: String(fakeFuturesAccount.MARK_PRICE),
+      quantity: String(QUANTITY), openedAt: new Date(), status: 'open', entryOrderType: 'MARKET', marketType: 'FUTURES', leverage: 10, ...columns,
+    });
+    return id;
+  };
+
+  const holdProtectedPosition = async (): Promise<string> => holdPosition({
+    stopLoss: String(STOP.level), stopLossAlgoId: await placeLeg(STOP), stopLossIsAlgo: true,
+    takeProfit: String(TARGET.level), takeProfitAlgoId: await placeLeg(TARGET), takeProfitIsAlgo: true,
+  });
+
+  const rowsWith = (status: string): Promise<TradeExecution[]> =>
+    getTestDatabase().select().from(tradeExecutions).where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.status, status)));
+
+  const readRow = async (id: string): Promise<TradeExecution> => {
+    const [row] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, id));
+    if (!row) throw new Error(`Execution ${id} not found`);
+    return row;
+  };
+
+  const restProtectedEntry = async (): Promise<string> => {
+    await caller.trading.createOrder({
+      walletId: wallet.id, symbol: SYMBOL, marketType: 'FUTURES', side: 'BUY', type: 'LIMIT', quantity: String(QUANTITY), price: String(LIMIT_PRICE),
+      referencePrice: fakeFuturesAccount.MARK_PRICE, stopLoss: String(STOP.level), takeProfit: String(TARGET.level),
+    });
+    const [pending] = await rowsWith('pending');
+    screen.positionUpdates.length = 0;
+    return pending!.id;
+  };
+
+  const updatesOf = (id: string) => screen.positionUpdates.filter(({ row }) => row['id'] === id);
+
+  const expectTheScreenToHoldTheStoredRow = async (id: string): Promise<TradeExecution> => {
+    const row = await readRow(id);
+    expect(updatesOf(id).at(-1)).toEqual({ walletId: wallet.id, row });
+    return row;
+  };
+
+  describe.each(LEGS)('when its $field changes by hand', (leg) => {
+    const move = (id: string) => caller.trading.updateTradeExecutionSLTP({ id, [leg.field]: leg.newLevel });
+    const remove = (id: string) => caller.trading.cancelIndividualProtectionOrder({ executionIds: [id], type: leg.field });
+
+    it('is the stored row with the new price and order after a move', async () => {
+      const id = await holdProtectedPosition();
+
+      await move(id);
+
+      const row = await expectTheScreenToHoldTheStoredRow(id);
+      expect(parseFloat(row[leg.field] ?? '0')).toBe(leg.newLevel);
+      expect(fakeFuturesAccount.workingAlgoIds()).toContain(row[leg.idColumn]);
+      expect(updatesOf(id)).toHaveLength(1);
+    });
+
+    it('is the stored row with the new price after a move on a resting entry', async () => {
+      const id = await restProtectedEntry();
+
+      await move(id);
+
+      const row = await expectTheScreenToHoldTheStoredRow(id);
+      expect(row.status).toBe('pending');
+      expect(parseFloat(row[leg.field] ?? '0')).toBe(leg.newLevel);
+    });
+
+    it('is the stored row without it after a removal', async () => {
+      const id = await holdProtectedPosition();
+
+      await remove(id);
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'open', [leg.field]: null, [leg.idColumn]: null });
+      expect(updatesOf(id)).toHaveLength(1);
+    });
+
+    it('is the stored row without it after a removal on a resting entry', async () => {
+      const id = await restProtectedEntry();
+
+      await remove(id);
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ status: 'pending', [leg.field]: null });
+    });
+
+    it.each(['ABSENT', 'BROKEN'] as const)('does not decide whether the change is saved: socket %s', async (socket) => {
+      const id = await holdProtectedPosition();
+      screen.socket = socket;
+
+      await expect(move(id)).resolves.toMatchObject({ success: true });
+      expect(parseFloat((await readRow(id))[leg.field] ?? '0')).toBe(leg.newLevel);
+
+      expect((await remove(id)).results).toEqual([{ executionId: id, success: true }]);
+      expect((await readRow(id))[leg.field]).toBeNull();
+    });
+  });
+});
