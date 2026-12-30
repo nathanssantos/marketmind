@@ -3,7 +3,7 @@ import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 import { logger } from '../logger';
-import { getWebSocketService } from '../websocket';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { bookFilledOrderFee, readFeeToBook, storedFeeOf, type CountedFee } from './entry-fill-fee';
 import { quantityNotOpenedYet, readOpenFuturesExecution, readPendingEntry, roundQuantity } from './entry-order-rows';
@@ -30,15 +30,18 @@ const updatePendingEntry = async (
   database: Pick<typeof db, 'update'>,
   executionId: string,
   changes: Partial<TradeExecution>
-): Promise<void> => {
-  await database
+): Promise<TradeExecution | undefined> => {
+  const [stored] = await database
     .update(tradeExecutions)
     .set({ ...changes, updatedAt: new Date() })
-    .where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'pending')));
+    .where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'pending')))
+    .returning();
+  return stored;
 };
 
-const emitStillResting = (walletId: string, pending: TradeExecution, stillResting: string): void => {
-  getWebSocketService()?.emitPositionUpdate(walletId, { ...pending, quantity: stillResting });
+const storeAndShowPendingEntry = async (executionId: string, changes: Partial<TradeExecution>): Promise<void> => {
+  const stored = await updatePendingEntry(db, executionId, changes);
+  if (stored) broadcastStoredExecution(stored);
 };
 
 const openExecutionOfPart = async (
@@ -47,9 +50,9 @@ const openExecutionOfPart = async (
   { quantity, price, stillResting }: PartToOpen
 ): Promise<string> => {
   const now = new Date();
-  const opened = await db.transaction(async (transaction) => {
-    await updatePendingEntry(transaction, pending.id, { quantity: stillResting });
-    const [inserted] = await transaction
+  const { resting, opened } = await db.transaction(async (transaction) => {
+    const resting = await updatePendingEntry(transaction, pending.id, { quantity: stillResting });
+    const [opened] = await transaction
       .insert(tradeExecutions)
       .values({
         ...pending,
@@ -64,9 +67,9 @@ const openExecutionOfPart = async (
         updatedAt: now,
       })
       .returning();
-    return inserted;
+    return { resting, opened };
   });
-  emitStillResting(part.walletId, pending, stillResting);
+  if (resting) broadcastStoredExecution(resting);
   await completeOpenedEntry({ ...part, execution: opened! });
   return opened!.id;
 };
@@ -78,8 +81,7 @@ const growExecutionByPart = async (
   { quantity, price, stillResting }: PartToOpen
 ): Promise<string> => {
   const { ctx, walletId, symbol, orderId } = part;
-  await updatePendingEntry(db, pending.id, { quantity: stillResting });
-  emitStillResting(walletId, pending, stillResting);
+  await storeAndShowPendingEntry(pending.id, { quantity: stillResting });
   const merged = await ctx.mergeIntoExistingPosition(
     walletId,
     symbol,
@@ -123,8 +125,7 @@ const openPart = (part: EntryPart): Promise<{ executionId: string; pending: Trad
     };
     const existingOpen = await readOpenFuturesExecution(walletId, symbol);
     if (existingOpen && existingOpen.side !== pending.side) {
-      await updatePendingEntry(db, pending.id, { quantity: partToOpen.stillResting });
-      emitStillResting(walletId, pending, partToOpen.stillResting);
+      await storeAndShowPendingEntry(pending.id, { quantity: partToOpen.stillResting });
       return null;
     }
 
@@ -161,8 +162,8 @@ const countFeeOfPart = async (part: EntryPart, executionId: string, pendingAsOpe
       await warnWhenCancelledBeforeItsFee(part, feeToBook.fee);
       return;
     }
-    const { amount, asset } = await bookFilledOrderFee({ walletId, executionId, counted: storedFeeOf(pending), ...feeToBook });
-    await updatePendingEntry(db, pending.id, { entryFee: amount.toString(), commissionAsset: asset });
+    const { amount, asset } = await bookFilledOrderFee({ executionId, counted: storedFeeOf(pending), ...feeToBook });
+    await storeAndShowPendingEntry(pending.id, { entryFee: amount.toString(), commissionAsset: asset });
   });
 };
 

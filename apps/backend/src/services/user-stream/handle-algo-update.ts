@@ -5,6 +5,7 @@ import { getOrderEntryFee, getPosition } from '../binance-futures-client';
 import { logHandlerAction } from '../binance-event-logger';
 import { logger, serializeError } from '../logger';
 import { binancePriceStreamService } from '../binance-price-stream';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import { getWebSocketService } from '../websocket';
 import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';
@@ -63,7 +64,7 @@ const storeEntryFillDetailsFromExchange = async (
     .where(eq(tradeExecutions.id, entryExecution.id))
     .returning();
 
-  if (updatedExecution) getWebSocketService()?.emitPositionUpdate(walletId, updatedExecution);
+  if (updatedExecution) broadcastStoredExecution(updatedExecution);
 };
 
 export async function handleAlgoOrderUpdate(
@@ -265,28 +266,24 @@ export async function handleAlgoOrderUpdate(
       ? or(eq(tradeExecutions.stopLossAlgoId, algoIdStr), eq(tradeExecutions.stopLossOrderId, algoIdStr))
       : or(eq(tradeExecutions.takeProfitAlgoId, algoIdStr), eq(tradeExecutions.takeProfitOrderId, algoIdStr));
 
-    await db
+    const [withExitReason] = await db
       .update(tradeExecutions)
       .set({
         exitReason,
         updatedAt: new Date(),
       })
-      .where(eq(tradeExecutions.id, execution.id));
-    await db
+      .where(eq(tradeExecutions.id, execution.id))
+      .returning();
+    const [withoutTheTriggeredOrder] = await db
       .update(tradeExecutions)
       .set({ ...clearFields, updatedAt: new Date() })
-      .where(and(eq(tradeExecutions.id, execution.id), stillNamesTheTriggeredOrder));
+      .where(and(eq(tradeExecutions.id, execution.id), stillNamesTheTriggeredOrder))
+      .returning();
 
     binancePriceStreamService.invalidateExecutionCache(symbol);
 
-    const wsService = getWebSocketService();
-    if (wsService) {
-      wsService.emitPositionUpdate(walletId, {
-        ...execution,
-        exitReason,
-        ...clearFields,
-      });
-    }
+    const stored = withoutTheTriggeredOrder ?? withExitReason;
+    if (stored) broadcastStoredExecution(stored);
 
     logger.info(
       {

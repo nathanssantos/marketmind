@@ -4,7 +4,7 @@ import { tradeExecutions, type TradeExecution } from '../../db/schema';
 import { getOrderEntryFee } from '../binance-futures-client';
 import { answerWithin, PRICE_READ_TIMEOUT_MS, quoteAssetOfFuturesSymbol, sumCommissionsInQuoteAsset } from '../commission-in-quote-asset';
 import { logger } from '../logger';
-import { getWebSocketService } from '../websocket';
+import { broadcastStoredExecution } from '../stored-execution-broadcast';
 import type { UserStreamContext } from './types';
 
 const ORDER_FEE_READ_TIMEOUT_MS = 2 * PRICE_READ_TIMEOUT_MS;
@@ -37,7 +37,6 @@ interface FeeToBook {
 }
 
 interface FeeBooking extends FeeToBook {
-  walletId: string;
   executionId: string;
   counted: CountedFee;
 }
@@ -96,7 +95,7 @@ export const readFeeToBook = async (lookup: FilledOrderFeeLookup, executionId: s
   return { fee, feeAssetPerStoredUnit: await readFeeAssetPerStoredUnit(lookup, { fee, executionId, counted }) };
 };
 
-export const bookFilledOrderFee = async ({ walletId, executionId, fee, feeAssetPerStoredUnit, counted }: FeeBooking): Promise<CountedFee> => {
+export const bookFilledOrderFee = async ({ executionId, fee, feeAssetPerStoredUnit, counted }: FeeBooking): Promise<CountedFee> => {
   const inFeeAsset = ({ amount, asset }: CountedFee): number | null => {
     if (amount === 0 || asset === fee.asset) return amount;
     return feeAssetPerStoredUnit === null ? null : amount * feeAssetPerStoredUnit;
@@ -136,20 +135,16 @@ export const bookFilledOrderFee = async ({ walletId, executionId, fee, feeAssetP
       .update(tradeExecutions)
       .set({ entryFee: (stored + addition).toString(), commissionAsset: fee.asset, updatedAt: new Date() })
       .where(eq(tradeExecutions.id, executionId))
-      .returning({
-        id: tradeExecutions.id,
-        entryFee: tradeExecutions.entryFee,
-        commissionAsset: tradeExecutions.commissionAsset,
-      });
+      .returning();
     return { updatedExecution: updated ?? null, countedNow: { amount: alreadyCounted + addition, asset: fee.asset } };
   });
 
-  if (updatedExecution) getWebSocketService()?.emitPositionUpdate(walletId, updatedExecution);
+  if (updatedExecution) broadcastStoredExecution(updatedExecution);
   return countedNow;
 };
 
 export const addFeeOfFilledOrder = async (lookup: FilledOrderFeeLookup, executionId: string, counted: CountedFee): Promise<void> => {
   const { ctx, walletId, symbol } = lookup;
   const feeToBook = await readFeeToBook(lookup, executionId, counted);
-  await ctx.withPyramidLock(walletId, symbol, () => bookFilledOrderFee({ walletId, executionId, counted, ...feeToBook }));
+  await ctx.withPyramidLock(walletId, symbol, () => bookFilledOrderFee({ executionId, counted, ...feeToBook }));
 };

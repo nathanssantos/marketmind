@@ -39,9 +39,13 @@ vi.mock('../../services/websocket', () => {
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
+import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
+import type { FuturesAlgoOrderUpdate } from '../../services/user-stream/types';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = 0.01;
+const FIRST_PART = 0.004;
 const LIMIT_PRICE = 49_800;
 
 const LEGS = [
@@ -81,6 +85,7 @@ describe('what the screen is told about a live futures trade', () => {
 
   afterEach(() => {
     stream.stop();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -184,6 +189,69 @@ describe('what the screen is told about a live futures trade', () => {
 
       expect((await remove(id)).results).toEqual([{ executionId: id, success: true }]);
       expect((await readRow(id))[leg.field]).toBeNull();
+    });
+  });
+
+  const algoReport = (algoId: string, status: FuturesAlgoOrderUpdate['o']['X']): FuturesAlgoOrderUpdate => ({
+    e: 'ALGO_UPDATE', E: 1, T: 1,
+    o: {
+      aid: Number(algoId), caid: 'client-id', at: 'CONDITIONAL', s: SYMBOL, S: 'SELL', o: 'STOP_MARKET', ps: 'BOTH', f: 'GTC', q: String(QUANTITY), X: status,
+      ai: '', ap: '0', aq: '0', tp: String(STOP.level), p: '0', wt: 'MARK_PRICE', R: true, cp: false, pP: true,
+    },
+  });
+
+  describe('when the row changes while an exchange report is being handled', () => {
+    const changeRow = (id: string, changes: Partial<TradeExecution>) =>
+      getTestDatabase().update(tradeExecutions).set(changes).where(eq(tradeExecutions.id, id));
+
+    it('is the stored row after an add is merged into the position', async () => {
+      const id = await holdProtectedPosition();
+      fakeFuturesAccount.planPositionReads({ beforeTheAnswer: async () => { await changeRow(id, { stopLoss: String(STOP.newLevel) }); } });
+
+      await stream.mergeIntoExistingPosition(wallet.id, SYMBOL, id, QUANTITY, fakeFuturesAccount.MARK_PRICE);
+
+      const row = await expectTheScreenToHoldTheStoredRow(id);
+      expect(parseFloat(row.stopLoss ?? '0')).toBe(STOP.newLevel);
+    });
+
+    it('is the stored row after a stop triggers', async () => {
+      const id = await holdProtectedPosition();
+      const { stopLossAlgoId } = await readRow(id);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const cancel = fakeFuturesAccount.Client.prototype.cancelAlgoOrder;
+      vi.spyOn(fakeFuturesAccount.Client.prototype, 'cancelAlgoOrder').mockImplementation(async (request) => {
+        await changeRow(id, { takeProfit: null, takeProfitAlgoId: null });
+        return cancel(request);
+      });
+
+      await handleAlgoOrderUpdate(stream, wallet.id, algoReport(stopLossAlgoId!, 'TRIGGERED'));
+
+      expect(await expectTheScreenToHoldTheStoredRow(id)).toMatchObject({ exitReason: 'STOP_LOSS', stopLossAlgoId: null, takeProfitAlgoId: null });
+    });
+  });
+
+  describe('when an entry fills in parts', () => {
+    const fillFirstPart = async (): Promise<void> =>
+      handleOrderUpdate(stream, wallet.id, fakeFuturesAccount.fill(fakeFuturesAccount.lastOrderId(), FIRST_PART, LIMIT_PRICE));
+
+    it('is the stored row with what still rests when the part opens a position', async () => {
+      const id = await restProtectedEntry();
+
+      await fillFirstPart();
+
+      expect(parseFloat((await expectTheScreenToHoldTheStoredRow(id)).quantity)).toBe(QUANTITY - FIRST_PART);
+      const [opened] = await rowsWith('open');
+      await expectTheScreenToHoldTheStoredRow(opened!.id);
+    });
+
+    it('is the stored row with what still rests when the part joins the open position', async () => {
+      const positionId = await holdPosition();
+      const id = await restProtectedEntry();
+
+      await fillFirstPart();
+
+      expect(parseFloat((await expectTheScreenToHoldTheStoredRow(id)).quantity)).toBe(QUANTITY - FIRST_PART);
+      expect(parseFloat((await expectTheScreenToHoldTheStoredRow(positionId)).quantity)).toBe(QUANTITY + FIRST_PART);
     });
   });
 });

@@ -75,6 +75,16 @@ const makeEvent = (overrides: Partial<FuturesAlgoOrderUpdate['o']> = {}): Future
   } as never,
 } as never);
 
+const keepWhatIsWrittenTo = (row: object): void => {
+  const stored = { ...row };
+  mockDbUpdate.mockReturnValue({
+    set: (changes: object) => {
+      Object.assign(stored, changes);
+      return { where: () => ({ returning: async () => [{ ...stored }] }) };
+    },
+  });
+};
+
 describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitReason', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -109,11 +119,7 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
       };
     });
 
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    keepWhatIsWrittenTo(openExec);
 
     await handleAlgoOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({ aid: 555 }));
 
@@ -154,11 +160,7 @@ describe('handleAlgoOrderUpdate — TRIGGERED emits position:update with exitRea
       };
     });
 
-    mockDbUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({
-        where: vi.fn().mockResolvedValue(undefined),
-      }),
-    });
+    keepWhatIsWrittenTo(openExec);
 
     await handleAlgoOrderUpdate(createMockCtx(), 'wallet-1', makeEvent({ aid: 777 }));
 
