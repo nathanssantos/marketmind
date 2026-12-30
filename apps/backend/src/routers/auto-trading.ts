@@ -1558,9 +1558,12 @@ export const autoTradingRouter = router({
         }
 
         const executionsToClose = isPaperWallet(wallet) ? openExecutions : [];
-        for (const execution of executionsToClose) {
+        const closesAtCurrentPrice = await Promise.all(executionsToClose.map(async (execution) => {
           const marketType = execution.marketType ?? 'FUTURES';
           const exitPrice = await positionMonitorService.getCurrentPrice(execution.symbol, marketType).catch(() => null);
+          return { execution, marketType, exitPrice };
+        }));
+        for (const { execution, marketType, exitPrice } of closesAtCurrentPrice) {
           const result = exitPrice === null ? null : calculatePnl({
             entryPrice: parseFloat(execution.entryPrice),
             exitPrice,
