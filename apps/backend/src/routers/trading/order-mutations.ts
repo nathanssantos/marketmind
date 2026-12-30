@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { ALGO_ORDER_DEFAULTS, DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
 import type { DatabaseType } from '../../db/client';
-import { orders, tradeExecutions, type NewTradeExecution } from '../../db/schema';
+import { orders, tradeExecutions, type NewTradeExecution, type Wallet } from '../../db/schema';
 import { isPaperWallet } from '../../services/binance-client';
 import { getFuturesClient } from '../../exchange';
 import { createMarketClient } from '../../services/market-client-factory';
@@ -46,6 +46,32 @@ const hasProtectionOrders = (execution: ProtectionOrderIds): boolean =>
 const storeNewEntry = async (db: DatabaseType, entry: NewTradeExecution): Promise<void> => {
   const [stored] = await db.insert(tradeExecutions).values(entry).returning();
   if (stored) broadcastStoredExecution(stored);
+};
+
+const UNREAD_LEVERAGE = 1;
+
+interface FuturesOrderSetup {
+  leverage: number;
+  markPrice: number | null;
+}
+
+const ORDER_WITHOUT_FUTURES_SETUP: FuturesOrderSetup = { leverage: UNREAD_LEVERAGE, markPrice: null };
+
+const prepareFuturesOrder = async ({ wallet, symbol, needsMarkPrice }: { wallet: Wallet; symbol: string; needsMarkPrice: boolean }): Promise<FuturesOrderSetup> => {
+  const { createBinanceFuturesClient, getConfiguredLeverage, setMarginType } = await import('../../services/binance-futures-client');
+  const client = createBinanceFuturesClient(wallet);
+  const [, leverage, markPrice] = await Promise.allSettled([
+    setMarginType(client, symbol, 'CROSSED').catch(() => {
+      logger.warn({ symbol }, 'Could not apply margin type — proceeding with current settings');
+    }),
+    getConfiguredLeverage(client, symbol).catch(() => {
+      logger.warn({ symbol }, 'Could not read leverage from exchange');
+      return UNREAD_LEVERAGE;
+    }),
+    needsMarkPrice ? client.getMarkPrice({ symbol }).then((ticker) => parseFloat(String(ticker.markPrice))) : null,
+  ]);
+  if (markPrice.status === 'rejected') throw markPrice.reason;
+  return { leverage: leverage.status === 'fulfilled' ? leverage.value : UNREAD_LEVERAGE, markPrice: markPrice.value };
 };
 
 const answerOfTheCancel = (status: CancelAnswer): { status: CancelAnswer; reason?: string } =>
@@ -172,32 +198,11 @@ export const orderMutationsRouter = router({
         const attachedStopLoss = input.protectionMode === 'OCO' ? sentStopLoss : undefined;
         const attachedTakeProfit = input.protectionMode === 'OCO' ? sentTakeProfit : undefined;
 
-        let futuresLeverage = 1;
-        if (input.marketType === 'FUTURES') {
-          const { createBinanceFuturesClient, getConfiguredLeverage, setMarginType } = await import('../../services/binance-futures-client');
-          const futuresClient = createBinanceFuturesClient(wallet);
-          try {
-            await setMarginType(futuresClient, input.symbol, 'CROSSED');
-          } catch {
-            logger.warn({ symbol: input.symbol }, 'Could not apply margin type — proceeding with current settings');
-          }
-          try {
-            // Read configured leverage from accountInfoV3 — works whether
-            // or not a position is currently open (V3 positionRisk dropped
-            // leverage, so the previous getPosition() route returned null
-            // for un-opened symbols and silently fell back to 1x).
-            futuresLeverage = await getConfiguredLeverage(futuresClient, input.symbol);
-          } catch {
-            logger.warn({ symbol: input.symbol }, 'Could not read leverage from exchange');
-          }
-        }
-
         let orderInput = { ...input };
-        if (orderInput.marketType === 'FUTURES' && orderInput.type === 'LIMIT' && orderInput.price) {
-          const { createBinanceFuturesClient } = await import('../../services/binance-futures-client');
-          const markClient = createBinanceFuturesClient(wallet);
-          const ticker = await markClient.getMarkPrice({ symbol: orderInput.symbol });
-          const markPrice = parseFloat(String(ticker.markPrice));
+        const { leverage: futuresLeverage, markPrice } = input.marketType === 'FUTURES'
+          ? await prepareFuturesOrder({ wallet, symbol: input.symbol, needsMarkPrice: input.type === 'LIMIT' && !!input.price })
+          : ORDER_WITHOUT_FUTURES_SETUP;
+        if (markPrice !== null && orderInput.price) {
           const orderPrice = parseFloat(orderInput.price);
 
           if (markPrice > 0) {
