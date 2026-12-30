@@ -498,8 +498,6 @@
       "enableShiftAltOrderEntryHelper": "Hold Shift to preview long orders or Alt/Option to preview short orders when clicking on the chart",
       "liquidityIntensity": "Intensity-based liquidity heatmap",
       "liquidityIntensityHelper": "Use a single warm color ramp for both bid and ask — brighter cells mean higher liquidity; side is inferred from position relative to price",
-      "confluenceScoreChart": "Confluence score chart",
-      "confluenceScoreChartHelper": "Per-side conviction thresholds rendered on the net-score chart. The band between them is shaded as a no-trade zone so middling setups are obvious to skip.",
       "skipMarketConfirm": "Send market orders without confirmation",
       "skipMarketConfirmHelper": "The ticket sends market orders on one click. Limit and stop orders still ask."
     },
@@ -920,10 +918,6 @@
       "showBreakevenLinesHelper": "Draw a dashed line at the price where the open position would close net-flat after round-trip fees (taker × 2). Assumes Binance Futures VIP 0.",
       "riskWarningThresholdPct": "Risk warning threshold (% of balance)",
       "riskWarningThresholdPctHelper": "On the long/short position drawing tool, show a ⚠ next to the projected Risk % when the SL would lose more than this fraction of the wallet balance (including round-trip taker fees). 2% is a common ceiling.",
-      "confluenceLongThreshold": "Long entry threshold",
-      "confluenceLongThresholdHelper": "Absolute net-score needed to mark the long-bias entry line on the confluence chart. The band between the two thresholds is shaded as a no-trade zone so middling setups are obvious to skip.",
-      "confluenceShortThreshold": "Short entry threshold",
-      "confluenceShortThresholdHelper": "Absolute net-score needed to mark the short-bias entry line (rendered on the negative side of the chart). Same dead-zone semantics as the long threshold.",
       "profitLossAreas": "Profit/Loss Areas",
       "fibonacciProjection": "Fibonacci Projection",
       "measurementRuler": "Measurement Ruler",
@@ -2863,22 +2857,6 @@
     }
   },
   "confluence": {
-    "section": {
-      "long": "Long",
-      "short": "Short",
-      "both": "Both",
-      "requiredAllPassed": "All required conditions passed ({{p}}/{{t}})",
-      "requiredFailed": "Required conditions failing ({{p}}/{{t}})",
-      "error": "Confluence error",
-      "dedupExcluded": "Not counted — same as another condition for this timeframe",
-      "title": "Confluence",
-      "empty": "No conditions evaluated.",
-      "options": "Confluence options",
-      "showChart": "Show score chart",
-      "hideChart": "Hide score chart",
-      "editProfile": "Edit profile (confluence)",
-      "collectingHistory": "Collecting history…"
-    },
     "editor": {
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -2979,9 +2957,6 @@
     },
     "ticket": {
       "title": "Ticket"
-    },
-    "confluence": {
-      "title": "Confluence"
     },
     "orders": {
       "title": "Orders"

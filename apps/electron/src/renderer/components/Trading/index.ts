@@ -17,4 +17,3 @@ export { WatcherManager } from './WatcherManager';
 export { AddWatcherDialog } from './AddWatcherDialog';
 export { StrategyInfoPopover } from './StrategyInfoPopover';
 export { ConfluenceEditor } from './ConfluenceEditor';
-export { ConfluenceSection } from './ConfluenceSection';

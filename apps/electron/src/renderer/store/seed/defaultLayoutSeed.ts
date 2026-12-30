@@ -96,20 +96,9 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
           "kind": "ticket",
           "gridPosition": {
             "x": 159,
-            "y": 35,
+            "y": 55,
             "w": 33,
-            "h": 25
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777750823737-nuzi1m",
-          "kind": "confluence",
-          "gridPosition": {
-            "x": 159,
-            "y": 60,
-            "w": 33,
-            "h": 22
+            "h": 27
           },
           "windowState": "normal"
         },
@@ -142,7 +131,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
             "x": 159,
             "y": 0,
             "w": 33,
-            "h": 35
+            "h": 55
           },
           "windowState": "normal"
         },
@@ -203,20 +192,9 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
           "kind": "ticket",
           "gridPosition": {
             "x": 159,
-            "y": 35,
+            "y": 55,
             "w": 33,
-            "h": 25
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760165454-vav2ol",
-          "kind": "confluence",
-          "gridPosition": {
-            "x": 159,
-            "y": 60,
-            "w": 33,
-            "h": 22
+            "h": 27
           },
           "windowState": "normal"
         },
@@ -249,7 +227,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
             "x": 159,
             "y": 0,
             "w": 33,
-            "h": 35
+            "h": 55
           },
           "windowState": "normal"
         },
@@ -310,20 +288,9 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
           "kind": "ticket",
           "gridPosition": {
             "x": 159,
-            "y": 35,
+            "y": 55,
             "w": 33,
-            "h": 25
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760167701-hb0qfv",
-          "kind": "confluence",
-          "gridPosition": {
-            "x": 159,
-            "y": 60,
-            "w": 33,
-            "h": 22
+            "h": 27
           },
           "windowState": "normal"
         },
@@ -356,7 +323,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
             "x": 159,
             "y": 0,
             "w": 33,
-            "h": 35
+            "h": 55
           },
           "windowState": "normal"
         },
@@ -411,20 +378,9 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
           "kind": "ticket",
           "gridPosition": {
             "x": 159,
-            "y": 35,
+            "y": 55,
             "w": 33,
-            "h": 25
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760221340-bgq39n",
-          "kind": "confluence",
-          "gridPosition": {
-            "x": 159,
-            "y": 60,
-            "w": 33,
-            "h": 22
+            "h": 27
           },
           "windowState": "normal"
         },
@@ -457,7 +413,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
             "x": 159,
             "y": 0,
             "w": 33,
-            "h": 35
+            "h": 55
           },
           "windowState": "normal"
         },
@@ -512,20 +468,9 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
           "kind": "ticket",
           "gridPosition": {
             "x": 159,
-            "y": 35,
+            "y": 55,
             "w": 33,
-            "h": 25
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760238827-g5tv6l",
-          "kind": "confluence",
-          "gridPosition": {
-            "x": 159,
-            "y": 60,
-            "w": 33,
-            "h": 22
+            "h": 27
           },
           "windowState": "normal"
         },
@@ -558,7 +503,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
             "x": 159,
             "y": 0,
             "w": 33,
-            "h": 35
+            "h": 55
           },
           "windowState": "normal"
         },
@@ -619,20 +564,9 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
           "kind": "ticket",
           "gridPosition": {
             "x": 159,
-            "y": 35,
+            "y": 55,
             "w": 33,
-            "h": 25
-          },
-          "windowState": "normal"
-        },
-        {
-          "id": "1777760258591-fvl79s",
-          "kind": "confluence",
-          "gridPosition": {
-            "x": 159,
-            "y": 60,
-            "w": 33,
-            "h": 22
+            "h": 27
           },
           "windowState": "normal"
         },
@@ -665,7 +599,7 @@ export const DEFAULT_LAYOUT_SEED: DefaultLayoutSeed = {
             "x": 159,
             "y": 0,
             "w": 33,
-            "h": 35
+            "h": 55
           },
           "windowState": "normal"
         },

@@ -59,7 +59,7 @@ const SCENARIOS: ScenarioLayout[] = [
     name: 'kitchen sink: 2 charts + every panel kind',
     charts: 1,
     panels: [
-      'ticket', 'confluence', 'orders', 'portfolio', 'positions',
+      'ticket', 'orders', 'portfolio', 'positions',
       'orderBook', 'orderFlowMetrics',
       'watchers', 'autoTradingActivity',
       'marketFearGreed', 'marketBtcDominance', 'marketMvrv',
