@@ -140,12 +140,13 @@ describe('renderStrategySignals', () => {
 });
 
 describe('renderArmingLevels', () => {
-  const drawArming = (arming: ArmingLevel[]) => {
+  const nameAndPrice = ({ strategyId }: ArmingLevel, price: string): string => `${strategyId} ${price}`;
+  const drawArming = (arming: ArmingLevel[], labelOf = nameAndPrice) => {
     const recorded = recordingContext();
     const marks: StrategyMark[] = [];
     renderArmingLevels(
       { ctx: recorded.ctx, manager: managerWith(), colors },
-      { arming, marks, labelOf: ({ strategyId }, price) => `${strategyId} ${price}` },
+      { arming, marks, labelOf },
     );
     return { ...recorded, marks };
   };
@@ -168,6 +169,19 @@ describe('renderArmingLevels', () => {
   it('marks the text with the strategy to show on hover', () => {
     const { marks, texts } = drawArming([{ strategyId: 'a', direction: 'LONG', closePrice: 150 }]);
     expect(findMarkAt(marks, texts[0]?.x ?? 0, texts[0]?.y ?? 0)?.strategyIds).toEqual(['a']);
+  });
+
+  it('writes one text for the strategies that arm at the same price and names them all on hover', () => {
+    const { texts, strokes, marks } = drawArming(
+      [
+        { strategyId: 'a', direction: 'LONG', closePrice: 150 },
+        { strategyId: 'b', direction: 'LONG', closePrice: 150 },
+      ],
+      (_level, price) => `Buy arms above ${price}`,
+    );
+    expect(texts).toHaveLength(1);
+    expect(strokes).toHaveLength(1);
+    expect(marks.map(({ strategyIds }) => strategyIds)).toEqual([['a', 'b']]);
   });
 
   it('separates the texts of close prices', () => {

@@ -197,7 +197,7 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 
 - **Strategies menu in the toolbar** — choose which strategies each chart shows. All start off. The choice is saved per chart, and the new Strategies layer hides or shows them.
 - **Past signals** — the signal candle is highlighted, with an arrow. Hover it to see the name of the strategy. Click the arrow to see the entry, the stop, the target, the exit and the result. The result does not include fees or funding.
-- **Two new strategies** — Strong candle + breakout, and Three candles in a row. The chart also shows, beside the current candle, the closing price that arms the next signal. The 19 built-in strategies appear without the arming price.
+- **Two new strategies** — Strong candle + breakout, and Three candles in a row. The chart also shows, beside the current candle, the closing price that arms the next signal. When both arm at the same price, the chart shows one text and the hover names both. The 19 built-in strategies appear without the arming price.
 - **Signal alert** — a notice appears when one of the two new strategies gives a signal on the 4h candle of BTCUSDT, ETHUSDT or SOLUSDT futures. Settings → Notifications → Detected setups turns it off. These two strategies never send orders.
 - **Detected setup notices appear again** — the app read the message in the wrong shape and never showed it.
 
