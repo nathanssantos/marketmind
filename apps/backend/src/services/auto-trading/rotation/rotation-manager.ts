@@ -160,16 +160,15 @@ export class RotationManager {
     const { interval, marketType } = state.config;
     const result = await getDynamicSymbolRotationService().executeRotation(walletId, state.userId, state.config);
     if (this.rotationStates.get(stateKey) !== state) return [];
-    if (result.added.length === 0 && result.removed.length === 0) return [];
-
     const isWatcherCandleClose = getLastCloseUntil(interval, hour) === hour;
-    log('> [DynamicRotation] Applying rotation', {
+    const changesTheList = result.added.length > 0 || result.removed.length > 0;
+    if (changesTheList) {log('> [DynamicRotation] Applying rotation', {
       walletId,
       rotationInterval: state.rotationInterval,
       added: result.added.length,
       removed: result.removed.length,
       hour: new Date(hour).toISOString(),
-    });
+    });}
 
     return this.applyRotationWithQueue(
       walletId, state.userId, result, interval,

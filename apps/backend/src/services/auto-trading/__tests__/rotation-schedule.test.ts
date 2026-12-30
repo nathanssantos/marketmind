@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RotationResult } from '../../dynamic-symbol-rotation';
 import { RotationManager } from '../rotation/rotation-manager';
 import type { RotationSettings, RotationTarget } from '../rotation/rotation-settings';
-import type { RotationManagerDeps } from '../types';
+import type { ActiveWatcher, RotationManagerDeps } from '../types';
 
 const { executeRotation, loadRotationSettings, prefetchKlines } = vi.hoisted(() => ({
   executeRotation: vi.fn(), loadRotationSettings: vi.fn(), prefetchKlines: vi.fn(),
@@ -94,6 +94,19 @@ describe('when the coins rotate', () => {
     await checkAt('09:20:00');
 
     expect(executeRotation).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the entries of a coin that left the ranking, and frees them when it returns, with no other change', async () => {
+    const coin = { walletId: WALLET, symbol: 'ETHUSDT', interval: '1h', marketType: 'FUTURES', isManual: false } as ActiveWatcher;
+    deps.getActiveWatchers = () => new Map([['coin', coin]]);
+    await start();
+
+    executeRotation.mockResolvedValueOnce({ ...resultOf(), keptForTheirTrade: ['ETHUSDT'] });
+    await checkAt('08:00:05');
+    expect(coin.takesNoEntries).toBe(true);
+
+    await checkAt('12:00:05');
+    expect(coin.takesNoEntries).toBe(false);
   });
 
   it('uses the settings stored at the time of the run', async () => {

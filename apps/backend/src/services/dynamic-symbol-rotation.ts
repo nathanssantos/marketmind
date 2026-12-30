@@ -321,9 +321,12 @@ export class DynamicSymbolRotationService {
       const keptForTheirTrade: string[] = [];
       const skippedInsufficientKlines: string[] = [];
 
+      const previousRankOf = (symbol: string): number | undefined =>
+        walletPreviousRankings.get(symbol) ?? (symbolsInTrade.has(symbol) ? config.limit : undefined);
+
       const leavesTheRanking = (symbol: string): boolean => {
         const currentRank = currentRankings.get(symbol);
-        const previousRank = walletPreviousRankings.get(symbol);
+        const previousRank = previousRankOf(symbol);
 
         if (config.excludedSymbols.includes(symbol)) return true;
         if ((currentRank && currentRank <= config.limit) || !previousRank) return false;
@@ -377,7 +380,7 @@ export class DynamicSymbolRotationService {
         if (!currentRankings.has(symbol)) {
           currentRankings.set(symbol, unrankedRank);
         }
-        const previousRank = walletPreviousRankings.get(symbol);
+        const previousRank = previousRankOf(symbol);
         const rank = currentRankings.get(symbol)!;
         if (symbolsInTrade.has(symbol) && previousRank && rank > config.limit) {
           currentRankings.set(symbol, Math.min(previousRank, rank));
