@@ -17,7 +17,6 @@ vi.mock('../../utils/formatters', () => ({
   formatTimestamp: vi.fn((openTime: number) => new Date(openTime).toLocaleTimeString()),
   getTimeLabelPriority: vi.fn(() => 'hour' as const),
   formatTimeLabel: vi.fn((timestamp: number) => new Date(timestamp).toLocaleTimeString()),
-  getPriorityWeight: vi.fn(() => 2),
 }));
 
 describe('useGridRenderer', () => {

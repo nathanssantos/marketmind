@@ -176,7 +176,7 @@ test.describe('Trading desk cadence', () => {
         `long frames=${probe.longAnimationFrames.count} max=${probe.longAnimationFrames.maxMs.toFixed(0)}`,
         `heap=${probe.heapDeltaMB?.toFixed(0)}MB`,
         `sections=${snapshot.sections.slice(0, 4).map((section) => `${section.name}:${section.avgMs.toFixed(1)}`).join(',')}`,
-        `renders=${snapshot.componentRenders.slice(0, 4).map((component) => `${component.name}:${component.ratePerSec.toFixed(0)}`).join(',')}`,
+        `renders=${snapshot.componentRenders.slice(0, 4).map((component) => `${component.name}:${component.total}`).join(',')}`,
       ].join(' | '));
       if (functions.length > 0) console.log(functions.join('\n'));
       expect(probe.durationMs).toBeGreaterThan(0);
