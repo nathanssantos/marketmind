@@ -200,9 +200,10 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   const [showCancelOrdersConfirm, setShowCancelOrdersConfirm] = useState(false);
 
   const { bidPrice, askPrice } = useBookTicker(symbol);
-  const priceSymbols = useMemo(() => [symbol], [symbol]);
+  const hasBothQuotes = bidPrice > 0 && askPrice > 0;
+  const priceSymbols = useMemo(() => (hasBothQuotes ? [] : [symbol]), [hasBothQuotes, symbol]);
   const currentPrice = usePricesForSymbols(priceSymbols)[symbol] ?? 0;
-  const midPrice = bidPrice > 0 && askPrice > 0 ? (bidPrice + askPrice) / 2 : currentPrice;
+  const midPrice = hasBothQuotes ? (bidPrice + askPrice) / 2 : currentPrice;
   const marketPriceForSide = side === 'BUY' ? (askPrice > 0 ? askPrice : currentPrice) : (bidPrice > 0 ? bidPrice : currentPrice);
   const limitPriceNum = parseFloat(limitPrice);
   const referencePrice = orderType === 'LIMIT' ? limitPriceNum : marketPriceForSide;

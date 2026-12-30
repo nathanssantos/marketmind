@@ -122,6 +122,7 @@ const SCENARIOS: Array<{ name: string; grid: GridPanelConfig[]; gesture: Gesture
   { name: 'one-chart-paused-pan-live', grid: MAXIMIZED, gesture: 'pan-with-pauses', live: true },
   { name: 'one-chart-wheel-live', grid: MAXIMIZED, gesture: 'wheel', live: true },
   { name: 'one-chart-wheel', grid: MAXIMIZED, gesture: 'wheel', live: false },
+  { name: 'three-charts-still-live', grid: THREE_CHARTS, gesture: 'still', live: true },
   { name: 'three-charts-hover-live', grid: THREE_CHARTS, gesture: 'hover', live: true },
   { name: 'three-charts-pan-live', grid: THREE_CHARTS, gesture: 'pan', live: true },
 ];
