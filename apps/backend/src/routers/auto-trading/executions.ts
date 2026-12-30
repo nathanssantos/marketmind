@@ -5,6 +5,7 @@ import { TRADING_CONFIG } from '../../constants';
 import { autoTradingConfig, setupDetections, tradeExecutions } from '../../db/schema';
 import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { isPaperWallet } from '../../services/binance-client';
 import { walletQueries } from '../../services/database/walletQueries';
 import { riskManagerService } from '../../services/risk-manager';
 import { protectedProcedure, router } from '../../trpc';
@@ -13,6 +14,7 @@ import { badRequest, notFound } from '../../utils/trpc-errors';
 import { calculatePnl } from '@marketmind/utils';
 import { parseEnabledSetupTypes } from '../../utils/profile-transformers';
 import { closeExecutionAndBroadcast } from '../../services/wallet-broadcast';
+import { SETUP_EXECUTION_IS_PAPER_ONLY } from '../../utils/trading-validation';
 import { log } from './utils';
 
 export const executionsRouter = router({
@@ -26,6 +28,9 @@ export const executionsRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       log('> executeSetup called', { setupId: input.setupId, walletId: input.walletId });
+
+      const walletOfSetup = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
+      if (!isPaperWallet(walletOfSetup)) throw badRequest(SETUP_EXECUTION_IS_PAPER_ONLY);
 
       const [setup] = await ctx.db
         .select()

@@ -4,7 +4,7 @@ import type { EmergencyStopProblem, ExchangeId, MarketType, TimeInterval } from 
 import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
-import { assertNotLiveSpot, assertSideAllowedOnMarket } from '../utils/trading-validation';
+import { assertNotLiveSpot, assertSideAllowedOnMarket, SETUP_EXECUTION_IS_PAPER_ONLY } from '../utils/trading-validation';
 import { z } from 'zod';
 import { db } from '../db';
 import { DEFAULT_ENABLED_SETUPS, PROTECTION_CONFIG, TRADING_CONFIG } from '../constants';
@@ -324,6 +324,7 @@ export const autoTradingRouter = router({
       const walletOfSetup = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       assertWalletIsActive(walletOfSetup);
       assertNotLiveSpot(walletOfSetup, input.marketType);
+      if (!isPaperWallet(walletOfSetup)) throw badRequest(SETUP_EXECUTION_IS_PAPER_ONLY);
 
       const [setup] = await ctx.db
         .select()
