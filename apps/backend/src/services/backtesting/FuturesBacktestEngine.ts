@@ -1,4 +1,5 @@
 import type { BacktestConfig, BacktestResult, BacktestTrade, Kline, PositionSide } from '@marketmind/types';
+import { calculateDrawdownPercent } from '@marketmind/risk';
 import {
   calculateLiquidationPrice,
   calculateLeveragedPnl,
@@ -261,7 +262,7 @@ export class FuturesBacktestEngine {
         peakEquity = equity;
       }
       const currentDrawdown = peakEquity - equity;
-      const currentDrawdownPercent = (currentDrawdown / peakEquity) * 100;
+      const currentDrawdownPercent = calculateDrawdownPercent(peakEquity, equity);
 
       if (currentDrawdown > maxDrawdown) {
         maxDrawdown = currentDrawdown;

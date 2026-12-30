@@ -2,7 +2,7 @@ import { UI_INTERVALS } from '@marketmind/types';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { autoTradingConfig, symbolTrailingStopOverrides } from '../../db/schema';
+import { autoTradingConfig, symbolTrailingStopOverrides, tradeExecutions } from '../../db/schema';
 import { priceCache as livePrices } from '../../services/price-cache';
 import { trailingStopService } from '../../services/trailing-stop';
 import { appRouter } from '../../trpc/router';
@@ -26,7 +26,8 @@ const QUANTITY = '0.1';
 const ENTRY_PRICE = 50_000;
 const INITIAL_STOP = 49_000;
 const TAKE_PROFIT = 60_000;
-const DEFAULT_INTERVAL = '30m';
+const INTERVAL_OF_TRADES_OPENED_BY_HAND = '30m';
+const ROBOT_INTERVAL = '15m';
 const WALLET_INTERVAL = '1h';
 const SYMBOL_INTERVAL = '4h';
 const INTERVAL_THAT_DOES_NOT_EXIST = 'banana';
@@ -119,7 +120,7 @@ describe('trailing indicator interval', () => {
       });
 
       await expect(refusedUpdate).rejects.toMatchObject(VALIDATION_REFUSAL);
-      expect(before.trailingStopIndicatorInterval).toBe(DEFAULT_INTERVAL);
+      expect(before.trailingStopIndicatorInterval).toBeNull();
       expect(await storedWalletConfig(walletId)).toEqual(before);
     });
 
@@ -132,6 +133,38 @@ describe('trailing indicator interval', () => {
       expect(await trailingStopService.klineStreamsRead()).toEqual([
         { exchange: 'BINANCE', marketType: 'FUTURES', symbol: SYMBOL, interval: WALLET_INTERVAL },
       ]);
+    });
+  });
+
+  describe('not chosen', () => {
+    const streamsOfOpenPosition = async (interval: string) => {
+      expect(await trailingStopService.klineStreamsRead()).toEqual([
+        { exchange: 'BINANCE', marketType: 'FUTURES', symbol: SYMBOL, interval },
+      ]);
+    };
+
+    it('follows the interval of a trade opened by the robot', async () => {
+      const account = await openAccount();
+      await openTrailingPosition(account);
+      await getTestDatabase().update(tradeExecutions).set({ entryInterval: ROBOT_INTERVAL }).where(eq(tradeExecutions.walletId, account.walletId));
+
+      await streamsOfOpenPosition(ROBOT_INTERVAL);
+    });
+
+    it('reads 30 minutes for a trade opened by hand', async () => {
+      const account = await openAccount();
+      await openTrailingPosition(account);
+
+      await streamsOfOpenPosition(INTERVAL_OF_TRADES_OPENED_BY_HAND);
+    });
+
+    it('is restored with null after an interval was chosen', async () => {
+      const { caller, walletId } = await openAccount();
+      await caller.autoTrading.updateConfig({ walletId, trailingStopIndicatorInterval: WALLET_INTERVAL });
+
+      await caller.autoTrading.updateConfig({ walletId, trailingStopIndicatorInterval: null });
+
+      expect((await storedWalletConfig(walletId)).trailingStopIndicatorInterval).toBeNull();
     });
   });
 

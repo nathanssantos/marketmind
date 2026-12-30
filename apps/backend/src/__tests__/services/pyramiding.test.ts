@@ -308,35 +308,6 @@ describe('PyramidingService', () => {
       expect(result.reason).toContain('Too close to last entry');
     });
 
-    it('should reject when no trading config found', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id });
-      const db = getTestDatabase();
-
-      await db.insert(tradeExecutions).values({
-        id: 'exec-1',
-        userId: user.id,
-        walletId: wallet.id,
-        symbol: 'BTCUSDT',
-        side: 'LONG',
-        entryPrice: '50000',
-        quantity: '0.1',
-        status: 'open',
-        openedAt: new Date(),
-      });
-
-      const result = await pyramidingService.evaluatePyramid(
-        user.id,
-        wallet.id,
-        'BTCUSDT',
-        'LONG',
-        51000
-      );
-
-      expect(result.canPyramid).toBe(false);
-      expect(result.reason).toContain('No trading configuration found');
-    });
-
     it('should approve pyramid when conditions are met', async () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });

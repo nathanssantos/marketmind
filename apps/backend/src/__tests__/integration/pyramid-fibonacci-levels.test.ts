@@ -31,7 +31,10 @@ describe('the Fibonacci levels a position has used', () => {
     getTestDatabase().update(tradeExecutions).set({ usedFibonacciLevels }).where(eq(tradeExecutions.id, id));
 
   const levelUsedAt = async (price: number, wallet = walletId) => {
-    const evaluation = await pyramidingService.evaluatePyramidByMode(userId, wallet, 'ETHUSDT', 'LONG', price, [], STOP_LOSS);
+    const [config] = await getTestDatabase().select().from(autoTradingConfig).where(eq(autoTradingConfig.walletId, wallet));
+    const evaluation = await pyramidingService.evaluatePyramidByMode({
+      userId, walletId: wallet, symbol: 'ETHUSDT', direction: 'LONG', config: config!, currentPrice: price, klines: [], stopLoss: STOP_LOSS,
+    });
     return evaluation.canPyramid ? evaluation.fiboTriggerLevel : null;
   };
 

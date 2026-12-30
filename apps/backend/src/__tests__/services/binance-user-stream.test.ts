@@ -38,7 +38,8 @@ vi.mock('../../db/schema', () => ({
   wallets: { id: 'id' },
 }));
 
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   and: vi.fn((...args) => ({ type: 'and', args })),
   eq: vi.fn((a, b) => ({ type: 'eq', a, b })),
   sql: Object.assign((...args: unknown[]) => ({ type: 'sql', args }), {

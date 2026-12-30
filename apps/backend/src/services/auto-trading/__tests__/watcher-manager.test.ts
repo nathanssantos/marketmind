@@ -46,15 +46,6 @@ vi.mock('drizzle-orm', () => ({
   inArray: vi.fn(),
 }));
 
-vi.mock('../../../constants', () => ({
-  INTERVAL_MS: { '1m': 60000, '1h': 3600000, '4h': 14400000 },
-  TIME_MS: { MINUTE: 60000, HOUR: 3600000 },
-}));
-
-vi.mock('../../../utils/kline-calculator', () => ({
-  calculateRequiredKlines: vi.fn(() => 500),
-}));
-
 vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
@@ -62,6 +53,7 @@ vi.mock('../../../utils/errors', () => ({
 vi.mock('../../database/walletQueries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../database/walletQueries')>()),
   isWalletActive: async () => true,
+  isLiveWalletId: async (walletId: string) => walletId === 'live',
 }));
 
 vi.mock('../../kline-prefetch', () => ({
@@ -86,15 +78,27 @@ vi.mock('../../watcher-batch-logger', () => ({
 
 vi.mock('../utils', () => ({
   log: vi.fn(),
-  getPollingIntervalForTimeframe: vi.fn(() => 3600000),
 }));
 
-vi.mock('../../exchange-stream-factory', () => ({
-  getKlineStreamService: vi.fn().mockResolvedValue({
-    subscribe: vi.fn(),
-    unsubscribe: vi.fn(),
-  }),
-}));
+const { closeHandlers, stream, hub } = vi.hoisted(() => {
+  const handlers: Array<(candle: object) => void> = [];
+  return {
+    closeHandlers: handlers,
+    stream: {
+      subscribe: vi.fn(),
+      unsubscribe: vi.fn(),
+      hasSubscription: vi.fn(),
+      onKlineClose: vi.fn((handler: (candle: object) => void) => {
+        handlers.push(handler);
+        return () => undefined;
+      }),
+    },
+    hub: { open: vi.fn().mockResolvedValue([]), candleClosed: vi.fn(), release: vi.fn() },
+  };
+});
+
+vi.mock('../../exchange-stream-factory', () => ({ getKlineStreamService: vi.fn().mockResolvedValue(stream) }));
+vi.mock('../../live-strategy', () => ({ LIVE_STRATEGY: { SERIES_CANDLES: 2_000 }, liveStrategyHub: hub }));
 
 import { WatcherManager } from '../processing/watcher-manager';
 import type { ActiveWatcher, WatcherManagerDeps } from '../types';
@@ -126,7 +130,7 @@ const insertWatcherDirectly = (
     marketType: 'FUTURES' as MarketType,
     exchange: 'BINANCE',
     enabledStrategies: ['larry_williams_9_1'],
-    intervalId: setTimeout(() => {}, 0) as unknown as ReturnType<typeof setInterval>,
+    stopTimer: () => {},
     lastProcessedTime: Date.now(),
     isManual: true,
     ...overrides,
@@ -140,14 +144,14 @@ describe('WatcherManager', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    closeHandlers.length = 0;
     deps = createDeps();
     manager = new WatcherManager(deps);
   });
 
   afterEach(() => {
     for (const watcher of manager.getActiveWatchersMap().values()) {
-      clearInterval(watcher.intervalId);
-      clearTimeout(watcher.intervalId);
+      watcher.stopTimer();
     }
     vi.useRealTimers();
   });
@@ -784,11 +788,10 @@ describe('WatcherManager', () => {
       expect(db.update).not.toHaveBeenCalled();
     });
 
-    it('should use TIME_MS.HOUR fallback for unknown interval', async () => {
+    it('does not watch an interval it does not know', async () => {
       await manager.startWatcher('w1', 'u1', 'BTCUSDT', '2w', undefined, true);
 
-      const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-2w-FUTURES');
-      expect(watcher).toBeDefined();
+      expect(manager.getActiveWatchersMap().size).toBe(0);
     });
 
     it('should set lastProcessedCandleOpenTime 2 candles back when targetCandleClose is set', async () => {
@@ -820,37 +823,128 @@ describe('WatcherManager', () => {
       expect(mockLog).not.toHaveBeenCalledWith('> [Rotation] Watcher initialized for rotation', expect.anything());
     });
 
-    it('should set intervalId on watcher inside setTimeout callback', async () => {
-      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+    describe('waking up when a candle closes', () => {
+      const HOUR_MS = 3_600_000;
+      const NOON = Date.UTC(2026, 0, 5, 12);
+      const STARTED_AT = NOON + 600_000;
+      const WATCHER_ID = 'w1-BTCUSDT-1h-FUTURES';
+      const closedCandle = (overrides: object = {}): object => ({ symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES', openTime: NOON, ...overrides });
 
-      vi.advanceTimersByTime(3600000);
+      beforeEach(() => vi.setSystemTime(STARTED_AT));
 
-      const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
-      expect(watcher).toBeDefined();
-      expect(watcher!.intervalId).toBeDefined();
+      it('queues the watcher at once when its candle closes on the stream', async () => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        closeHandlers[0]!(closedCandle());
+
+        expect(hub.candleClosed).toHaveBeenCalledWith({ symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' }, closedCandle());
+        expect(deps.queueWatcherProcessing).toHaveBeenCalledExactlyOnceWith(WATCHER_ID);
+      });
+
+      it.each([{ symbol: 'ETHUSDT' }, { interval: '4h' }, { marketType: 'SPOT' }])('ignores the candle of another series (%o)', async (other) => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        closeHandlers[0]!(closedCandle(other));
+
+        expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
+      });
+
+      it('listens to each stream once, however many watchers use it', async () => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher('w1', 'u1', 'ETHUSDT', '1h', undefined, true);
+
+        expect(stream.onKlineClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('checks two seconds after every close in case the stream missed it', async () => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+
+        vi.advanceTimersByTime(NOON + HOUR_MS - STARTED_AT + 1_999);
+        expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(deps.queueWatcherProcessing).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(2 * HOUR_MS);
+        expect(deps.queueWatcherProcessing).toHaveBeenCalledTimes(3);
+      });
+
+      it.each([
+        { interval: '1w', nextClose: Date.UTC(2026, 0, 12) },
+        { interval: '1M', nextClose: Date.UTC(2026, 1, 1) },
+      ])('follows the calendar of the $interval candle', async ({ interval, nextClose }) => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', interval, undefined, true);
+
+        vi.advanceTimersByTime(nextClose - STARTED_AT + 1_999);
+        expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(deps.queueWatcherProcessing).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        { how: 'one watcher is stopped', stop: () => manager.stopWatcher('w1', 'BTCUSDT', '1h') },
+        { how: 'every watcher of the wallet is stopped', stop: () => manager.stopAllWatchersForWallet('w1') },
+      ])('lets go of the timer, the stream and the candles when $how', async ({ stop }) => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await stop();
+        vi.advanceTimersByTime(2 * HOUR_MS);
+
+        expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
+        expect(stream.unsubscribe).toHaveBeenCalledExactlyOnceWith('BTCUSDT', '1h');
+        expect(hub.release).toHaveBeenCalledExactlyOnceWith({ symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' });
+      });
+
+      it('keeps the candles while another wallet watches the same series', async () => {
+        await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.startWatcher('w2', 'u1', 'BTCUSDT', '1h', undefined, true);
+        await manager.stopWatcher('w1', 'BTCUSDT', '1h');
+
+        expect(hub.release).not.toHaveBeenCalled();
+      });
     });
 
-    it('should repeatedly queue processing via setInterval after initial setTimeout', async () => {
+    it('checks the exits once the candles are loaded', async () => {
       await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
-
-      vi.advanceTimersByTime(3600000);
-      expect(deps.queueWatcherProcessing).toHaveBeenCalledTimes(1);
-
-      vi.advanceTimersByTime(3600000);
-      expect(deps.queueWatcherProcessing).toHaveBeenCalledTimes(2);
-
-      vi.advanceTimersByTime(3600000);
-      expect(deps.queueWatcherProcessing).toHaveBeenCalledTimes(3);
+      await vi.waitFor(() => expect(deps.queueWatcherProcessing).toHaveBeenCalledWith('w1-BTCUSDT-1h-FUTURES'));
+      expect(hub.open).toHaveBeenCalledTimes(1);
     });
 
-    it('should handle setTimeout callback when watcher was removed before firing', async () => {
+    it('loads no candles for a watcher already stopped', async () => {
       await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES')?.stopTimer();
+      manager.getActiveWatchersMap().clear();
+      await vi.advanceTimersByTimeAsync(1);
 
-      manager.getActiveWatchersMap().delete('w1-BTCUSDT-1h-FUTURES');
+      expect(hub.open).not.toHaveBeenCalled();
+      expect(deps.queueWatcherProcessing).not.toHaveBeenCalled();
+    });
 
-      vi.advanceTimersByTime(3600000);
+    it.each([
+      ['live', 'SPOT', 0],
+      ['live', 'FUTURES', 1],
+      ['paper', 'SPOT', 1],
+    ] as const)('on a %s wallet in %s starts %i watcher', async (walletId, marketType, count) => {
+      await manager.startWatcher(walletId, 'u1', 'BTCUSDT', '1h', undefined, true, marketType);
 
-      expect(deps.queueWatcherProcessing).toHaveBeenCalledWith('w1-BTCUSDT-1h-FUTURES');
+      expect(manager.getActiveWatchersMap().size).toBe(count);
+    });
+
+    it('starts once when it is asked twice at the same time', async () => {
+      const start = () => manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      await Promise.all([start(), start()]);
+
+      expect(stream.subscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('forgets a deleted profile', async () => {
+      insertWatcherDirectly(manager, 'with-it', { profileId: 'p1', profileName: 'Swing' });
+      insertWatcherDirectly(manager, 'with-other', { profileId: 'p2' });
+      manager.forgetProfile('p1');
+
+      expect([...manager.getActiveWatchersMap().values()].map(({ profileId }) => profileId)).toEqual([undefined, 'p2']);
+    });
+
+    it('uses the profile assigned while it runs', async () => {
+      await manager.startWatcher('w1', 'u1', 'BTCUSDT', '1h', undefined, true);
+      manager.setWatcherProfile({ watcherId: 'w1-BTCUSDT-1h-FUTURES', profile: { id: 'p2', name: 'Swing' } });
+
+      expect(manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES')).toMatchObject({ profileId: 'p2', profileName: 'Swing' });
     });
   });
 
@@ -1026,32 +1120,14 @@ describe('WatcherManager', () => {
       expect(manager.getActiveWatchersMap().size).toBe(1);
     });
 
-    it('should handle prefetch failure and continue with other watchers', async () => {
-      const persistedWatchers = [
-        { ...defaultPw, symbol: 'FAILSYMBOL' },
-        { ...defaultPw, symbol: 'BTCUSDT', isManual: false },
-      ];
-      mockDbSelectForRestore(persistedWatchers, [defaultConfig]);
-
+    it('starts every watcher even when the candles cannot be downloaded yet', async () => {
+      mockDbSelectForRestore([{ ...defaultPw, symbol: 'ETHUSDT' }, { ...defaultPw, symbol: 'BTCUSDT' }], [defaultConfig]);
       const { prefetchKlines } = await import('../../kline-prefetch');
-      vi.mocked(prefetchKlines)
-        .mockResolvedValueOnce({ success: false, error: 'Network error' } as never)
-        .mockResolvedValueOnce({ success: true, totalInDb: 500 } as never);
+      vi.mocked(prefetchKlines).mockRejectedValue(new Error('Network error'));
 
       await manager.restoreWatchersFromDb();
 
-      expect(manager.getActiveWatchersMap().size).toBe(1);
-    });
-
-    it('should handle prefetch failure with no error message (fallback to "Prefetch failed")', async () => {
-      mockDbSelectForRestore([{ ...defaultPw, profileId: 'p1' }], [defaultConfig]);
-
-      const { prefetchKlines } = await import('../../kline-prefetch');
-      vi.mocked(prefetchKlines).mockResolvedValueOnce({ success: false } as never);
-
-      await manager.restoreWatchersFromDb();
-
-      expect(manager.getActiveWatchersMap().size).toBe(0);
+      expect(manager.getActiveWatchersMap().size).toBe(2);
     });
 
     it('should handle startWatcher throwing during restore', async () => {

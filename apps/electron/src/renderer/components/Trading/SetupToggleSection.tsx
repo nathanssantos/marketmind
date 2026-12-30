@@ -4,6 +4,7 @@ import type { StrategyDefinition } from '@marketmind/types';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
+import { useSaveAutoTradingConfig } from '../../hooks/useSaveAutoTradingConfig';
 import { useStrategyList } from '../../hooks/useSetupDetection';
 import { trpc } from '../../utils/trpc';
 import { TestedTimeframesBadge } from './TestedTimeframesBadge';
@@ -18,18 +19,13 @@ export const SetupToggleSection = memo(() => {
   const { t } = useTranslation();
   const { activeWallet } = useActiveWallet();
   const walletId = activeWallet?.id;
-  const utils = trpc.useUtils();
 
   const { data: config, isLoading: isLoadingConfig } = trpc.autoTrading.getConfig.useQuery(
     { walletId: walletId ?? '' },
     { enabled: !!walletId }
   );
 
-  const updateConfigMutation = trpc.autoTrading.updateConfig.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getConfig.invalidate();
-    },
-  });
+  const updateConfigMutation = useSaveAutoTradingConfig();
 
   const { data: strategies, isLoading: isLoadingStrategies } = useStrategyList({
     excludeStatuses: ['unprofitable', 'deprecated'],

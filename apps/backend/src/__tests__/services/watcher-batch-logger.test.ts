@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('fs', () => ({
-  default: {
-    existsSync: vi.fn(() => true),
-    mkdirSync: vi.fn(),
-    appendFileSync: vi.fn(),
-  },
-}));
+vi.mock('../../services/logging/trading-engine-log', () => ({ appendToTradingEngineLog: vi.fn() }));
 
 vi.mock('../../services/price-cache', () => ({
   priceCache: {
@@ -24,7 +18,6 @@ vi.mock('../../services/price-cache', () => ({
   },
 }));
 
-import fs from 'fs';
 import type {
   BatchResult,
   CorruptionFixEntry,
@@ -61,6 +54,7 @@ import {
   outputRotationResults,
   outputStartupResults,
 } from '../../services/watcher-batch-logger';
+import { appendToTradingEngineLog } from '../../services/logging/trading-engine-log';
 import { priceCache } from '../../services/price-cache';
 
 const makeLogEntry = (overrides: Partial<LogEntry> = {}): LogEntry => ({
@@ -1093,7 +1087,7 @@ describe('watcher-batch-logger', () => {
       outputBatchResults(batch);
 
       expect(console.log).toHaveBeenCalled();
-      expect(fs.appendFileSync).toHaveBeenCalled();
+      expect(appendToTradingEngineLog).toHaveBeenCalled();
     });
 
     it('should include detailed logs when verbose is true', () => {
@@ -1122,7 +1116,7 @@ describe('watcher-batch-logger', () => {
       outputBatchResults(makeBatchResult({ totalSetupsDetected: 0, totalTradesExecuted: 0, errorCount: 0 }));
 
       expect(console.log).not.toHaveBeenCalled();
-      expect(fs.appendFileSync).toHaveBeenCalled();
+      expect(appendToTradingEngineLog).toHaveBeenCalled();
     });
 
     it('should write price cache stats to the file only when there is activity', () => {
@@ -1134,7 +1128,7 @@ describe('watcher-batch-logger', () => {
       const batch = makeBatchResult();
       outputBatchResults(batch);
 
-      const allLogs = vi.mocked(fs.appendFileSync).mock.calls.flat().join('\n');
+      const allLogs = vi.mocked(appendToTradingEngineLog).mock.calls.flat().join('\n');
       expect(stripAnsi(allLogs)).toContain('price-cache');
       expect(stripAnsi(allLogs)).toContain('50 entries');
       expect(vi.mocked(console.log).mock.calls.flat().join('')).not.toContain('price-cache');
@@ -1156,7 +1150,7 @@ describe('watcher-batch-logger', () => {
       const batch = makeBatchResult();
       outputBatchResults(batch, false, configCacheStats);
 
-      const allLogs = vi.mocked(fs.appendFileSync).mock.calls.flat().join('\n');
+      const allLogs = vi.mocked(appendToTradingEngineLog).mock.calls.flat().join('\n');
       expect(stripAnsi(allLogs)).toContain('config-cache');
       expect(stripAnsi(allLogs)).toContain('10 entries');
       expect(stripAnsi(allLogs)).toContain('8 preloaded');
@@ -1174,14 +1168,6 @@ describe('watcher-batch-logger', () => {
 
       expect(vi.mocked(console.log).mock.calls.length).toBe(1);
     });
-
-    it('should create log directory if it does not exist', () => {
-      vi.mocked(fs.existsSync).mockReturnValue(false);
-      const batch = makeBatchResult();
-      outputBatchResults(batch);
-
-      expect(fs.mkdirSync).toHaveBeenCalledWith(expect.any(String), { recursive: true });
-    });
   });
 
   describe('outputStartupResults', () => {
@@ -1189,7 +1175,7 @@ describe('watcher-batch-logger', () => {
       outputStartupResults([], 0, 100);
 
       expect(console.log).toHaveBeenCalled();
-      expect(fs.appendFileSync).toHaveBeenCalled();
+      expect(appendToTradingEngineLog).toHaveBeenCalled();
     });
 
     it('should pass all parameters to formatStartupResults', () => {
@@ -1252,7 +1238,7 @@ describe('watcher-batch-logger', () => {
       const result = makeRotationResult({ hasChanges: false, kept: 20 });
       outputRotationResults(result);
 
-      const logOutput = stripAnsi(vi.mocked(fs.appendFileSync).mock.calls[0]?.[1] as string);
+      const logOutput = stripAnsi(vi.mocked(appendToTradingEngineLog).mock.calls[0]?.[0] as string);
       expect(logOutput).toContain('no changes');
       expect(console.log).not.toHaveBeenCalled();
     });
@@ -1269,7 +1255,7 @@ describe('watcher-batch-logger', () => {
       const result = makeRotationResult();
       outputRotationResults(result);
 
-      expect(fs.appendFileSync).toHaveBeenCalled();
+      expect(appendToTradingEngineLog).toHaveBeenCalled();
     });
   });
 
@@ -1651,12 +1637,12 @@ describe('watcher-batch-logger', () => {
       const batch = makeBatchResult();
       outputBatchResults(batch);
 
-      const writtenContent = vi.mocked(fs.appendFileSync).mock.calls[0]?.[1] as string;
+      const writtenContent = vi.mocked(appendToTradingEngineLog).mock.calls[0]?.[0] as string;
       expect(writtenContent).not.toContain('\x1b[');
     });
 
     it('should silently fail when file write throws', () => {
-      vi.mocked(fs.appendFileSync).mockImplementation(() => {
+      vi.mocked(appendToTradingEngineLog).mockImplementation(() => {
         throw new Error('Disk full');
       });
 

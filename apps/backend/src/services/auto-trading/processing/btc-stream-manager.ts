@@ -1,7 +1,7 @@
 import type { Interval, MarketType } from '@marketmind/types';
-import { calculateRequiredKlines } from '../../../utils/kline-calculator';
 import { getKlineMaintenance } from '../../kline-maintenance';
 import { prefetchKlines } from '../../kline-prefetch';
+import { LIVE_STRATEGY } from '../../live-strategy/constants';
 import { serializeError } from '../../../utils/errors';
 import type { ActiveWatcher, BtcStreamManagerDeps } from '../types';
 import { log } from '../utils';
@@ -30,13 +30,11 @@ export class BtcStreamManager {
 
     if (hasBtcWatcher) return;
 
-    const requiredKlines = calculateRequiredKlines();
-
     await prefetchKlines({
       symbol: 'BTCUSDT',
       interval,
       marketType,
-      targetCount: requiredKlines,
+      targetCount: LIVE_STRATEGY.SERIES_CANDLES,
       silent: true,
     });
 

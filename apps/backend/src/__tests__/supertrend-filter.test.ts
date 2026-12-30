@@ -38,13 +38,13 @@ describe('checkSupertrendCondition', () => {
   });
 
   describe('insufficient klines', () => {
-    it('should return soft pass when klines < period', async () => {
+    it('should block when klines < period', async () => {
       const result = await checkSupertrendCondition(createKlines(5), 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.trend).toBeNull();
       expect(result.value).toBeNull();
-      expect(result.reason).toContain('Insufficient');
+      expect(result.reason).toContain('insufficient');
     });
 
     it('should not call computeMulti for insufficient klines', async () => {
@@ -55,20 +55,20 @@ describe('checkSupertrendCondition', () => {
     it('should use custom period for kline check', async () => {
       const result = await checkSupertrendCondition(createKlines(15), 'LONG', 20);
 
-      expect(result.isAllowed).toBe(true);
-      expect(result.reason).toContain('Insufficient');
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('insufficient');
     });
   });
 
   describe('null trend', () => {
-    it('should return soft pass when trend is null', async () => {
+    it('should block when trend is null', async () => {
       mockComputeMulti.mockResolvedValue({
         direction: [null],
         value: [98.5],
       });
       const result = await checkSupertrendCondition(createKlines(15), 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.trend).toBeNull();
       expect(result.value).toBe(98.5);
       expect(result.reason).toContain('not yet determined');

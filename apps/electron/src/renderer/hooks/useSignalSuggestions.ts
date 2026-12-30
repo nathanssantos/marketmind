@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { QUERY_CONFIG } from '@shared/constants';
 import { trpc } from '../utils/trpc';
+import { useMutationWithToast } from './useMutationWithToast';
 import { useSocketEvent, useUserChannelSubscription } from './socket';
 import { usePollingInterval } from './usePollingInterval';
 
@@ -39,18 +40,17 @@ export const useSignalSuggestions = (walletId: string, userId?: string) => {
     },
   });
 
+  const { run: runAccept } = useMutationWithToast(acceptMutation, { failureKey: 'trading.suggestions.acceptFailed' });
+  const { run: runReject } = useMutationWithToast(rejectMutation, { failureKey: 'trading.suggestions.rejectFailed' });
+
   const accept = useCallback(
-    async (id: string, positionSizePercent?: number) => {
-      return acceptMutation.mutateAsync({ id, positionSizePercent });
-    },
-    [acceptMutation],
+    (id: string, positionSizePercent?: number) => runAccept({ id, positionSizePercent }),
+    [runAccept],
   );
 
   const reject = useCallback(
-    async (id: string) => {
-      return rejectMutation.mutateAsync({ id });
-    },
-    [rejectMutation],
+    (id: string) => runReject({ id }),
+    [runReject],
   );
 
   return {

@@ -1,6 +1,4 @@
-import type { Interval, Kline, PositionSide, StochasticFilterResult } from '@marketmind/types';
-import { checkStochasticCondition } from './stochastic-filter';
-import { checkStochasticRecoveryCondition } from './stochastic-recovery-filter';
+import type { Interval } from '@marketmind/types';
 
 export const STOCHASTIC_HTF_MAPPING: Record<string, Interval> = {
   '1m': '3m',
@@ -21,64 +19,3 @@ export const STOCHASTIC_HTF_MAPPING: Record<string, Interval> = {
 
 export const getOneStepAboveTimeframe = (interval: string): Interval | null =>
   STOCHASTIC_HTF_MAPPING[interval] ?? null;
-
-export const findHtfKlineIndex = (htfKlines: Kline[], timestamp: number): number => {
-  let bestIndex = -1;
-  for (let i = 0; i < htfKlines.length; i++) {
-    if (htfKlines[i]!.openTime <= timestamp) bestIndex = i;
-    else break;
-  }
-  return bestIndex;
-};
-
-export const checkStochasticHtfCondition = async (
-  htfKlines: Kline[],
-  setupTimestamp: number,
-  direction: PositionSide
-): Promise<StochasticFilterResult> => {
-  const htfIndex = findHtfKlineIndex(htfKlines, setupTimestamp);
-  if (htfIndex < 0) {
-    return {
-      isAllowed: true,
-      currentK: null,
-      currentD: null,
-      isOversold: false,
-      isOverbought: false,
-      reason: 'HTF kline not found for timestamp - soft pass',
-    };
-  }
-
-  const slicedKlines = htfKlines.slice(0, htfIndex + 1);
-  const result = await checkStochasticCondition(slicedKlines, direction);
-
-  return {
-    ...result,
-    reason: result.reason.replace(/^(LONG|SHORT) (allowed|blocked):/, '$1 $2 (HTF):'),
-  };
-};
-
-export const checkStochasticRecoveryHtfCondition = async (
-  htfKlines: Kline[],
-  setupTimestamp: number,
-  direction: PositionSide
-): Promise<StochasticFilterResult> => {
-  const htfIndex = findHtfKlineIndex(htfKlines, setupTimestamp);
-  if (htfIndex < 0) {
-    return {
-      isAllowed: true,
-      currentK: null,
-      currentD: null,
-      isOversold: false,
-      isOverbought: false,
-      reason: 'HTF kline not found for timestamp - soft pass',
-    };
-  }
-
-  const slicedKlines = htfKlines.slice(0, htfIndex + 1);
-  const result = await checkStochasticRecoveryCondition(slicedKlines, direction);
-
-  return {
-    ...result,
-    reason: result.reason.replace(/^(LONG|SHORT) (allowed|blocked):/, '$1 $2 (HTF):'),
-  };
-};

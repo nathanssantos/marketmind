@@ -97,13 +97,13 @@ describe('MTF Filter', () => {
     });
 
     describe('edge cases', () => {
-      it('should soft pass when insufficient klines for EMA200', async () => {
+      it('should block when insufficient klines for EMA200', async () => {
         const klines = createBullishKlines(100);
         const result = await checkMtfCondition(klines, 'LONG', '4h');
 
-        expect(result.isAllowed).toBe(true);
+        expect(result.isAllowed).toBe(false);
         expect(result.htfTrend).toBe('NEUTRAL');
-        expect(result.reason).toContain('soft pass');
+        expect(result.reason).toContain('No data');
       });
 
       it('should return all required fields', async () => {
@@ -127,7 +127,7 @@ describe('MTF Filter', () => {
     it('should have correct default values', () => {
       expect(MTF_FILTER.EMA_SHORT_PERIOD).toBe(50);
       expect(MTF_FILTER.EMA_LONG_PERIOD).toBe(200);
-      expect(MTF_FILTER.MIN_KLINES_FOR_EMA200).toBe(250);
+      expect(MTF_FILTER.MIN_KLINES_FOR_EMA200).toBe(200);
     });
   });
 });

@@ -21,7 +21,7 @@ import {
   type ResizedEntry,
 } from './position-sync-open-entries';
 import { PendingEntryWaits } from './position-sync-pending-entries';
-import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
+import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition, takeIntendedEntry } from './position-sync-helpers';
 import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
 import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
 import { settleSizeToConfirm } from './user-stream/size-to-confirm';
@@ -425,6 +425,7 @@ export class PositionSyncService {
         logger.info({ walletId, symbol, storedEntry: storedEntries[0]?.id }, '[PositionSync] Position not adopted right away — left to the next pass');
         return;
       }
+      if (await takeIntendedEntry({ wallet, client, position })) return;
       await this.adoptUnknownPosition({ wallet, client, position });
     } catch (error) {
       logger.warn({ walletId, symbol, error: serializeError(error) }, '[PositionSync] Position not adopted right away — left to the next pass');
@@ -723,6 +724,8 @@ export class PositionSyncService {
         if (sidesWithOpenEntries.has(sideKey(symbol, side))) continue;
         if (isAutomaticEntryInProgress({ walletId: wallet.id, symbol })) continue;
         if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
+
+        if (await takeIntendedEntry({ wallet, client, position })) continue;
 
         result.changes.unknownPositions.push(symbol);
         result.detailedUnknown?.push({

@@ -1,4 +1,5 @@
 import type { TradingSetup } from '@marketmind/types';
+import { calculatePnl } from '@marketmind/utils';
 import {
   EXIT_REASON,
   PROTECTION_ORDER_RETRY,
@@ -12,6 +13,7 @@ import { withRetrySafe } from '../../../utils/retry';
 import { autoTradingService } from '../../auto-trading';
 import { logger } from '../../logger';
 import { ocoOrderService } from '../../oco-orders';
+import { cancelProtectionOrder } from '../../protection-orders';
 import { getWebSocketService } from '../../websocket';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
@@ -47,6 +49,7 @@ export interface FailedProtection {
   setupId: string;
   entryOrderId: string;
   stopLossRefusal: string | null;
+  placedTarget?: { algoId: string | null; orderId: string | null };
 }
 
 export class ProtectionOrderHandler {
@@ -364,6 +367,7 @@ export class ProtectionOrderHandler {
     setupId,
     entryOrderId,
     stopLossRefusal,
+    placedTarget,
   }: FailedProtection): Promise<{ shouldReturn: boolean }> {
     log('! CRITICAL: SL creation failed - attempting to close entry position', {
       executionId,
@@ -392,6 +396,7 @@ export class ProtectionOrderHandler {
           avgPrice: closeResult.avgPrice,
           entryPrice: actualEntryPrice,
         });
+        await this.cancelTargetOfClosedEntry({ wallet, watcher, placedTarget });
 
         const wsServiceCompensation = getWebSocketService();
         wsServiceCompensation?.emitRiskAlert(watcher.walletId, {
@@ -411,6 +416,10 @@ export class ProtectionOrderHandler {
           timestamp: Date.now(),
         });
 
+        const result = closeResult.avgPrice > 0
+          ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice: closeResult.avgPrice, quantity: actualQuantity, side: setup.direction, marketType: watcher.marketType ?? 'FUTURES' })
+          : null;
+
         try {
           await db.insert(tradeExecutions).values({
             id: executionId,
@@ -429,6 +438,8 @@ export class ProtectionOrderHandler {
             status: 'cancelled',
             exitReason: EXIT_REASON.SL_CREATION_FAILED,
             exitPrice: closeResult.avgPrice.toString(),
+            pnl: result?.netPnl.toFixed(8),
+            fees: result?.totalFees.toFixed(8),
             marketType: watcher.marketType,
             entryInterval: watcher.interval,
             entryOrderId,
@@ -468,6 +479,18 @@ export class ProtectionOrderHandler {
     });
 
     return { shouldReturn: false };
+  }
+
+  private async cancelTargetOfClosedEntry({ wallet, watcher, placedTarget }: Pick<FailedProtection, 'wallet' | 'watcher' | 'placedTarget'>): Promise<void> {
+    if (!placedTarget?.algoId && !placedTarget?.orderId) return;
+    const target = { wallet, symbol: watcher.symbol, marketType: watcher.marketType, ...placedTarget };
+    const { success } = await withRetrySafe(
+      async () => {
+        if (!(await cancelProtectionOrder(target))) throw new Error('The take profit was not cancelled');
+      },
+      { maxRetries: PROTECTION_ORDER_RETRY.MAX_ATTEMPTS, initialDelayMs: PROTECTION_ORDER_RETRY.INITIAL_DELAY_MS }
+    );
+    if (!success) logger.error({ symbol: watcher.symbol, ...placedTarget }, '[ProtectionOrderHandler] Take profit of an entry already closed is still on the exchange');
   }
 
   private emitTargetNotPlacedAlert({ walletId, symbol }: ActiveWatcher, side: TradingSetup['direction'], reason: string): void {

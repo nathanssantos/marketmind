@@ -2,7 +2,7 @@ import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import type { SymbolTrailingConfig, WalletTrailingConfig } from '@marketmind/utils';
 import { describe, expect, it } from 'vitest';
 import type { BackendExecution } from './orderLineTypes';
-import { resolveTrailingStopLines } from './trailingStopLines';
+import { resolveTrailingStopLines, type ProfileTrailingConfig } from './trailingStopLines';
 
 const walletConfig: WalletTrailingConfig = {
   trailingStopEnabled: true,
@@ -54,6 +54,26 @@ describe('resolveTrailingStopLines', () => {
 
     it('draws no line while the configs are still loading', () => {
       expect(resolveTrailingStopLines({ executions: [longOpenedByHand], symbolConfig: undefined, walletConfig: undefined })).toEqual([]);
+    });
+  });
+
+  describe('for a position opened with a trading profile', () => {
+    const profile = { id: 'profile-1' };
+    const openedWithProfile: BackendExecution = { ...longOpenedByAutoTrading, profileId: profile.id };
+
+    it('draws no line when the profile turns trailing off', () => {
+      const profiles = [{ ...profile, trailingStopEnabled: false }];
+
+      expect(resolveTrailingStopLines({ executions: [openedWithProfile], symbolConfig: null, walletConfig, profiles })).toEqual([]);
+      expect(resolveTrailingStopLines({ executions: [longOpenedByAutoTrading], symbolConfig: null, walletConfig, profiles })).toHaveLength(1);
+    });
+
+    it('draws the line at the level of the profile, and at the level of the wallet when the profile has none', () => {
+      const priceWith = (profiles: ProfileTrailingConfig[]) =>
+        resolveTrailingStopLines({ executions: [openedWithProfile], symbolConfig: null, walletConfig, profiles })[0]?.activationPrice;
+
+      expect(priceWith([{ ...profile, trailingActivationPercentLong: 0.5 }])).toBeCloseTo(110);
+      expect(priceWith([profile])).toBeCloseTo(118);
     });
   });
 

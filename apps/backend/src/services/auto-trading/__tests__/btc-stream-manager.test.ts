@@ -1,10 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { MarketType } from '@marketmind/types';
 
-vi.mock('../../../utils/kline-calculator', () => ({
-  calculateRequiredKlines: vi.fn(() => 500),
-}));
-
 vi.mock('../../kline-maintenance', () => ({
   getKlineMaintenance: vi.fn(() => ({
     forceCheckSymbol: vi.fn(),
@@ -58,7 +54,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   exchange: 'BINANCE',
   enabledStrategies: [],
   lastProcessedTime: Date.now(),
-  intervalId: setInterval(() => {}, 999999),
+  stopTimer: () => {},
   isManual: false,
   ...overrides,
 });

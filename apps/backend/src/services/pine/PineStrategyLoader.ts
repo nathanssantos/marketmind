@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PineStrategy, PineStrategyMetadata } from './types';
 
-const PINE_EXTENSION = '.pine';
+export const PINE_EXTENSION = '.pine';
 // Allow hyphens in metadata keys (`@requires-tf`, etc.). Previously
 // `\w+` matched only word chars, so hyphenated tags silently failed to parse.
 const METADATA_REGEX = /^\/\/\s*@([\w-]+)\s+(.+)$/;
@@ -88,7 +88,7 @@ const extractInputDefaults = (source: string): Record<string, number> => {
   return defaults;
 };
 
-const parseMetadata = (
+export const parseMetadata = (
   source: string,
   filePath: string
 ): PineStrategyMetadata => {
@@ -184,12 +184,12 @@ export class PineStrategyLoader {
   private cache: Map<string, PineStrategy> = new Map();
   private dirMtimeCache: Map<string, number> = new Map();
 
-  constructor(directories: string[]) {
+  constructor(directories: string[], private readonly codedStrategies: readonly PineStrategy[] = []) {
     this.directories = directories;
   }
 
   async loadAll(): Promise<PineStrategy[]> {
-    const strategies: PineStrategy[] = [];
+    const strategies: PineStrategy[] = [...this.codedStrategies];
 
     for (const dir of this.directories) {
       const files = await this.findPineFiles(dir);

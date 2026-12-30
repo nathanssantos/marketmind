@@ -107,7 +107,8 @@ vi.mock('../../../db/schema', () => ({
   tradeExecutions: { id: 'id', walletId: 'walletId', symbol: 'symbol', status: 'status', setupType: 'setupType' },
 }));
 
-vi.mock('drizzle-orm', () => ({
+vi.mock('drizzle-orm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('drizzle-orm')>()),
   eq: vi.fn((_col: unknown, val: unknown) => ({ type: 'eq', val })),
   and: vi.fn((...args: unknown[]) => ({ type: 'and', args })),
   inArray: vi.fn((_col: unknown, vals: unknown) => ({ type: 'inArray', vals })),

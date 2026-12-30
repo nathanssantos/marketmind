@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { calculateChartKlines, calculateRequiredKlines } from '../utils/kline-calculator';
+import { calculateChartKlines } from '../utils/kline-calculator';
 import { BACKFILL_TARGET_KLINES, CHART_INITIAL_KLINES } from '../constants';
 
 describe('kline-calculator', () => {
-  describe('calculateRequiredKlines', () => {
-    it('should return BACKFILL_TARGET_KLINES constant for auto-trading backfill', () => {
-      const result = calculateRequiredKlines();
-      expect(result).toBe(BACKFILL_TARGET_KLINES);
-    });
-
-    it('should return 20000 for auto-trading backfill', () => {
-      const result = calculateRequiredKlines();
-      expect(result).toBe(20_000);
-    });
-  });
-
   describe('calculateChartKlines', () => {
     it('should return CHART_INITIAL_KLINES constant for chart display', () => {
       const result = calculateChartKlines();

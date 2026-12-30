@@ -1,17 +1,11 @@
-import type { SignalCandle } from '@marketmind/trading-core';
-import { alignToIntervalStart, getNextOpenTime, INTERVAL_MS, type Kline, type MarketType, type TimeInterval } from '@marketmind/types';
-import { and, desc, eq } from 'drizzle-orm';
-import { db } from '../../db';
-import { klines } from '../../db/schema';
-import { mapDbKlinesReversed } from '../../utils/kline-mapper';
-import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI } from '../binance-historical';
+import { alignToIntervalStart, getNextOpenTime, INTERVAL_MS, type Kline, type TimeInterval } from '@marketmind/types';
+import { candleSeriesId, type CandleSeriesKey } from '../candle-series-key';
+import { fetchCandlesBetween, readNewestStoredCandles } from '../candle-source';
 import { prefetchKlines } from '../kline-prefetch';
 import { historyCandlesOf } from './constants';
 
-export interface CandleSeries {
-  symbol: string;
+export interface CandleSeries extends CandleSeriesKey {
   interval: TimeInterval;
-  marketType: MarketType;
 }
 
 export interface LoadedCandles {
@@ -19,42 +13,13 @@ export interface LoadedCandles {
   forming: Kline | undefined;
 }
 
-const fetchKlinesOf: Record<MarketType, typeof fetchFuturesKlinesFromAPI> = {
-  FUTURES: fetchFuturesKlinesFromAPI,
-  SPOT: fetchHistoricalKlinesFromAPI,
-};
-
 const historyRequested = new Set<string>();
-
-export const toSignalCandle = ({ openTime, open, high, low, close }: Kline): SignalCandle => ({
-  openTime,
-  open: Number(open),
-  high: Number(high),
-  low: Number(low),
-  close: Number(close),
-});
-
-export const seriesKeyOf = ({ symbol, interval, marketType }: CandleSeries): string =>
-  `${marketType}:${symbol}:${interval}`;
-
-const readStoredCandles = async ({ symbol, interval, marketType }: CandleSeries): Promise<Kline[]> =>
-  mapDbKlinesReversed(
-    await db.query.klines.findMany({
-      where: and(
-        eq(klines.symbol, symbol),
-        eq(klines.interval, interval),
-        eq(klines.marketType, marketType),
-      ),
-      orderBy: [desc(klines.openTime)],
-      limit: historyCandlesOf(interval),
-    }),
-  );
 
 const readHistory = async ({ symbol, interval, marketType }: CandleSeries): Promise<Kline[]> => {
   const targetCount = historyCandlesOf(interval);
   const series = { symbol, interval, marketType };
-  const stored = await readStoredCandles(series);
-  const key = seriesKeyOf(series);
+  const stored = await readNewestStoredCandles(series, targetCount);
+  const key = candleSeriesId(series);
   if (stored.length >= targetCount || historyRequested.has(key)) return stored;
 
   const { success } = await prefetchKlines({
@@ -65,7 +30,7 @@ const readHistory = async ({ symbol, interval, marketType }: CandleSeries): Prom
     silent: true,
   });
   if (success) historyRequested.add(key);
-  return readStoredCandles(series);
+  return readNewestStoredCandles(series, targetCount);
 };
 
 const lastUnbrokenRun = (candles: Kline[], interval: TimeInterval): Kline[] => {
@@ -78,19 +43,17 @@ const lastUnbrokenRun = (candles: Kline[], interval: TimeInterval): Kline[] => {
 };
 
 export const loadSignalCandles = async (series: CandleSeries, now: number): Promise<LoadedCandles> => {
-  const { symbol, interval, marketType } = series;
+  const { interval } = series;
   const formingOpenTime = alignToIntervalStart(now, interval);
   const history = (await readHistory(series)).filter(({ openTime }) => openTime < formingOpenTime);
   const lastStored = history.at(-1);
   if (!lastStored) return { closed: [], forming: undefined };
 
   const oldestUsefulOpenTime = formingOpenTime - historyCandlesOf(interval) * INTERVAL_MS[interval];
-  const recent = await fetchKlinesOf[marketType](
-    symbol,
-    interval,
-    new Date(Math.max(getNextOpenTime(lastStored.openTime, interval), oldestUsefulOpenTime)),
-    new Date(now),
-  );
+  const recent = await fetchCandlesBetween(series, {
+    from: Math.max(getNextOpenTime(lastStored.openTime, interval), oldestUsefulOpenTime),
+    to: now,
+  });
   const recentlyClosed = recent.filter(({ openTime }) => openTime < formingOpenTime);
 
   return {

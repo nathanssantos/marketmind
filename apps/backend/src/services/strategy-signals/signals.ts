@@ -6,11 +6,11 @@ import {
 import { alignToIntervalStart, getNextOpenTime, type TimeInterval } from '@marketmind/types';
 import {
   loadSignalCandles,
-  seriesKeyOf,
-  toSignalCandle,
   type CandleSeries,
   type LoadedCandles,
 } from './candles';
+import { toSignalCandle } from '../pine/pine-klines';
+import { candleSeriesId } from '../candle-series-key';
 import { isNativeStrategy, listPineSignalStrategies } from './catalog';
 import { STRATEGY_SIGNALS_CONFIG } from './constants';
 import { evaluatePineStrategy } from './pine-signals';
@@ -36,7 +36,7 @@ const expiryAt = (interval: TimeInterval, now: number): number =>
   Math.min(now + STRATEGY_SIGNALS_CONFIG.CACHE_MS, getNextOpenTime(alignToIntervalStart(now, interval), interval));
 
 const symbolCacheOf = (series: CandleSeries, now: number): SymbolCache => {
-  const key = seriesKeyOf(series);
+  const key = candleSeriesId(series);
   const cached = cache.get(key);
   if (cached && cached.expiresAt > now) return cached;
 

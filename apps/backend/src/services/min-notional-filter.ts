@@ -1,13 +1,5 @@
-import {
-    calculateAvailableCapital,
-    calculateDynamicExposure,
-    calculateMaxAffordableWatchers,
-    calculateMaxCapitalPerPosition,
-    calculateMinRequiredForSymbol,
-    getDefaultMinNotional,
-} from '@marketmind/risk';
+import { calculateMaxPositionValue, calculateMinRequiredForSymbol, getDefaultMinNotional } from '@marketmind/risk';
 import type { MarketType } from '@marketmind/types';
-import { CAPITAL_RULES, TRADING_DEFAULTS } from '@marketmind/types';
 import { TIME_MS } from '../constants';
 import { withRetryFetch } from '../utils/retry';
 import { logger } from './logger';
@@ -27,19 +19,20 @@ interface CacheEntry<T> {
   timestamp: number;
 }
 
-export interface CapitalFilterResult {
-  eligible: string[];
-  filtered: string[];
-  filterReasons: Map<string, string>;
-  capitalPerWatcher: number;
-  maxAffordableWatchers: number;
+export interface OrderBudget {
+  walletBalance: number;
+  positionSizePercent: number;
 }
 
-export interface CapitalRequirement {
-  walletBalance: number;
-  leverage: number;
-  targetWatchersCount: number;
-  positionSizePercent: number;
+export interface AffordableSymbolsQuery extends OrderBudget {
+  symbols: string[];
+  marketType: MarketType;
+}
+
+export interface AffordableSymbols {
+  eligibleSymbols: string[];
+  excludedSymbols: string[];
+  orderValue: number;
 }
 
 interface PriceCache {
@@ -192,135 +185,6 @@ export class MinNotionalFilterService {
     }
   }
 
-  getAvailableCapital(walletBalance: number, leverage: number): number {
-    return calculateAvailableCapital(walletBalance, leverage);
-  }
-
-  getMaxAffordableWatchers(
-    availableCapital: number,
-    positionSizePercent: number,
-    minRequiredPerPosition: number
-  ): number {
-    return calculateMaxAffordableWatchers(availableCapital, positionSizePercent, minRequiredPerPosition);
-  }
-
-  getMinRequiredCapitalForSymbol(
-    symbolFilter: SymbolFilters,
-    price: number,
-    safetyMargin: number = CAPITAL_RULES.SAFETY_MARGIN
-  ): { minRequired: number; source: 'minNotional' | 'minQty' } {
-    return calculateMinRequiredForSymbol(
-      { minNotional: symbolFilter.minNotional, minQty: symbolFilter.minQty, price },
-      safetyMargin
-    );
-  }
-
-  getCapitalPerWatcher(
-    availableCapital: number,
-    watchersCount: number,
-    positionSizePercent: number
-  ): number {
-    const { maxPositionValue } = calculateDynamicExposure(
-      availableCapital,
-      watchersCount,
-      {
-        positionSizePercent,
-        maxPositionSizePercent: TRADING_DEFAULTS.MAX_POSITION_SIZE_PERCENT,
-        maxConcurrentPositions: 1,
-      }
-    );
-    return maxPositionValue;
-  }
-
-  async filterSymbolsByCapital(
-    symbols: string[],
-    capitalReq: CapitalRequirement,
-    marketType: MarketType
-  ): Promise<CapitalFilterResult> {
-    const { walletBalance, leverage, targetWatchersCount, positionSizePercent } = capitalReq;
-    const filters = await this.getSymbolFilters(marketType);
-    const prices = await this.getSymbolPrices(marketType);
-    const availableCapital = calculateAvailableCapital(walletBalance, leverage);
-
-    const maxCapitalPerPosition = calculateMaxCapitalPerPosition(availableCapital, positionSizePercent);
-    const defaultMinNotional = getDefaultMinNotional(marketType);
-
-    const capitalPerWatcher = this.getCapitalPerWatcher(
-      availableCapital,
-      targetWatchersCount,
-      positionSizePercent
-    );
-
-    const eligible: string[] = [];
-    const filtered: string[] = [];
-    const filterReasons = new Map<string, string>();
-
-    for (const symbol of symbols) {
-      if (eligible.length >= targetWatchersCount) {
-        filtered.push(symbol);
-        filterReasons.set(symbol, `Reached target count (${targetWatchersCount})`);
-        continue;
-      }
-
-      const symbolFilter = filters.get(symbol);
-      const price = prices.get(symbol);
-
-      if (!symbolFilter) {
-        eligible.push(symbol);
-        continue;
-      }
-
-      const { minRequired, source } = this.getMinRequiredCapitalForSymbol(
-        symbolFilter,
-        price ?? 0
-      );
-
-      if (minRequired > maxCapitalPerPosition) {
-        filtered.push(symbol);
-        filterReasons.set(
-          symbol,
-          `Min required ($${minRequired.toFixed(2)}) exceeds 1/${CAPITAL_RULES.MAX_POSITION_CAPITAL_RATIO} of capital ($${maxCapitalPerPosition.toFixed(2)}) [source: ${source}]`
-        );
-        continue;
-      }
-
-      if (capitalPerWatcher >= minRequired) {
-        eligible.push(symbol);
-      } else {
-        filtered.push(symbol);
-        const minQtyValue = symbolFilter.minQty * (price ?? 0);
-        filterReasons.set(
-          symbol,
-          `Capital per watcher ($${capitalPerWatcher.toFixed(2)}) < required ($${minRequired.toFixed(2)}) [source: ${source}, minNotional: $${symbolFilter.minNotional}, minQty: ${symbolFilter.minQty} @ $${price?.toFixed(2) ?? '?'} = $${minQtyValue.toFixed(2)}]`
-        );
-      }
-    }
-
-    const maxAffordableWatchers = calculateMaxAffordableWatchers(
-      availableCapital,
-      positionSizePercent,
-      Math.max(defaultMinNotional, maxCapitalPerPosition / CAPITAL_RULES.SAFETY_MARGIN)
-    );
-
-    logger.info(
-      {
-        marketType,
-        walletBalance,
-        leverage,
-        availableCapital: availableCapital.toFixed(2),
-        targetWatchersCount,
-        maxAffordableWatchers,
-        capitalPerWatcher: capitalPerWatcher.toFixed(2),
-        maxCapitalPerPosition: maxCapitalPerPosition.toFixed(2),
-        eligibleCount: eligible.length,
-        filteredCount: filtered.length,
-      },
-      `[MinNotionalFilter] Capital filter applied (1/${CAPITAL_RULES.MAX_POSITION_CAPITAL_RATIO} rule)`
-    );
-
-    return { eligible, filtered, filterReasons, capitalPerWatcher, maxAffordableWatchers };
-  }
-
   getMinNotionalForSymbol(symbol: string, marketType: MarketType): number {
     const cache = marketType === 'FUTURES' ? this.futuresFiltersCache : this.spotFiltersCache;
     return cache?.data.get(symbol)?.minNotional ?? getDefaultMinNotional(marketType);
@@ -389,72 +253,23 @@ export class MinNotionalFilterService {
     this.spotPriceCache = null;
   }
 
-  async calculateMaxWatchersFromSymbols(
-    symbols: string[],
-    walletBalance: number,
-    leverage: number,
-    positionSizePercent: number,
-    marketType: MarketType
-  ): Promise<{ maxWatchers: number; capitalPerWatcher: number; eligibleSymbols: string[]; excludedSymbols: Map<string, string> }> {
+  async affordableSymbols({ symbols, walletBalance, positionSizePercent, marketType }: AffordableSymbolsQuery): Promise<AffordableSymbols> {
     const filters = await this.getSymbolFilters(marketType);
     const prices = await this.getSymbolPrices(marketType);
-    const availableCapital = walletBalance * leverage * positionSizePercent;
-    const maxCapitalPerPosition = availableCapital / CAPITAL_RULES.MAX_POSITION_CAPITAL_RATIO;
+    const orderValue = calculateMaxPositionValue(walletBalance, positionSizePercent);
 
     const eligibleSymbols: string[] = [];
-    const excludedSymbols = new Map<string, string>();
-    const eligibleMinNotionals: number[] = [];
+    const excludedSymbols: string[] = [];
 
     for (const symbol of symbols) {
-      const symbolFilter = filters.get(symbol);
-      const price = prices.get(symbol) ?? 0;
-
-      let minRequired: number;
-      if (!symbolFilter) {
-        minRequired = getDefaultMinNotional(marketType) * CAPITAL_RULES.SAFETY_MARGIN;
-      } else {
-        const result = this.getMinRequiredCapitalForSymbol(symbolFilter, price);
-        minRequired = result.minRequired;
-      }
-
-      if (minRequired > maxCapitalPerPosition) {
-        excludedSymbols.set(symbol, `Min required $${minRequired.toFixed(2)} > 1/${CAPITAL_RULES.MAX_POSITION_CAPITAL_RATIO} of capital $${maxCapitalPerPosition.toFixed(2)}`);
-        continue;
-      }
-
-      eligibleSymbols.push(symbol);
-      eligibleMinNotionals.push(minRequired);
+      const { minNotional, minQty } = filters.get(symbol) ?? { minNotional: getDefaultMinNotional(marketType), minQty: 0 };
+      const minRequired = calculateMinRequiredForSymbol({ minNotional, minQty, price: prices.get(symbol) ?? 0 });
+      (minRequired > orderValue ? excludedSymbols : eligibleSymbols).push(symbol);
     }
 
-    eligibleMinNotionals.sort((a, b) => a - b);
+    logger.trace({ walletBalance, orderValue, symbols: symbols.length, eligible: eligibleSymbols.length }, '[MinNotionalFilter] Capital filter calculated');
 
-    let maxWatchers = 0;
-    let totalRequired = 0;
-
-    for (const minRequired of eligibleMinNotionals) {
-      totalRequired += minRequired;
-      if (totalRequired <= availableCapital) {
-        maxWatchers++;
-      } else {
-        break;
-      }
-    }
-
-    maxWatchers = Math.min(maxWatchers, eligibleSymbols.length);
-    const capitalPerWatcher = maxWatchers > 0 ? availableCapital / maxWatchers : availableCapital;
-
-    logger.trace({
-      walletBalance,
-      availableCapital,
-      symbolsCount: symbols.length,
-      eligibleCount: eligibleSymbols.length,
-      excludedCount: excludedSymbols.size,
-      maxWatchers,
-      capitalPerWatcher,
-      firstExcluded: excludedSymbols.size > 0 ? Array.from(excludedSymbols.entries()).slice(0, 3) : [],
-    }, '[MinNotionalFilter] Capital filter calculated');
-
-    return { maxWatchers, capitalPerWatcher, eligibleSymbols, excludedSymbols };
+    return { eligibleSymbols, excludedSymbols, orderValue };
   }
 }
 

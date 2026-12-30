@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type Interval, type TradingSetup } from '@marketmind/types';
+import { INTERVAL_MS, type Interval, type Kline, type TradingSetup } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
@@ -74,10 +74,15 @@ interface WatchedOn {
 
 const watcherOn = ({ symbol = 'ETHUSDT', exchange = 'BINANCE' }: WatchedOn): ActiveWatcher => ({
   walletId: 'wallet', userId: 'user', symbol, interval: WATCHED_INTERVAL, marketType: 'FUTURES', exchange,
-  enabledStrategies: [], intervalId: setTimeout(() => {}, 0), lastProcessedTime: NOW, isManual: true,
+  enabledStrategies: [], stopTimer: () => {}, lastProcessedTime: NOW, isManual: true,
 });
 
 const LONG_ENTRY = { type: 'test-setup', direction: 'LONG', openTime: NOW, entryPrice: RISING_FROM } as TradingSetup;
+
+const SIGNAL_CANDLE = {
+  openTime: lastClosedOpenTime(WATCHED_INTERVAL),
+  closeTime: lastClosedOpenTime(WATCHED_INTERVAL) + INTERVAL_MS[WATCHED_INTERVAL] - 1,
+} as Kline;
 
 const FILTERS: Array<[string, Partial<FilterValidatorConfig>, string, Interval]> = [
   ['higher timeframe trend', { useMtfFilter: true }, 'ETHUSDT', '4h'],
@@ -101,7 +106,7 @@ describe('the candles an entry filter decides with', () => {
       getCachedFundingRate: async () => null,
     });
     const logBuffer = new WatcherLogBuffer('watcher', 'ETHUSDT', WATCHED_INTERVAL, 'FUTURES');
-    const result = await validator.validateFilters(watcherOn(on), LONG_ENTRY, filter as FilterValidatorConfig, [], [], logBuffer);
+    const result = await validator.validateFilters(watcherOn(on), LONG_ENTRY, filter as FilterValidatorConfig, [SIGNAL_CANDLE], [], logBuffer);
     return result.passed;
   };
 
@@ -131,7 +136,7 @@ describe('the candles an entry filter decides with', () => {
     expect(await allowsLong(filter)).toBe(true);
   });
 
-  it.each(FILTERS)('are the stored ones for the %s filter when the exchange refuses, and the log says so', async (_, filter, symbol, interval) => {
+  it.each(FILTERS)('are not used by the %s filter when they are old and the exchange refuses, and the log says so', async (_, filter, symbol, interval) => {
     await storeFallingCandles(symbol, interval);
     exchange.mockImplementation(async () => new Response('{}', { status: 400 }));
 
@@ -143,8 +148,28 @@ describe('the candles an entry filter decides with', () => {
         interval,
         newestStoredCloseTime: new Date(newestStoredOpenTime(interval) + INTERVAL_MS[interval] - 1).toISOString(),
       }),
-      expect.stringContaining('stored'),
+      expect.stringContaining('Could not fill'),
     );
+  });
+
+  it.each(FILTERS.flatMap(([name, filter, symbol, interval]) => [
+    { name, filter, symbol, interval, behind: 1, decides: true },
+    { name, filter, symbol, interval, behind: 2, decides: false },
+  ]))('decide the $name filter $behind candle(s) behind when the exchange refuses: $decides', async ({ filter, symbol, interval, behind, decides }) => {
+    await getTestDatabase().insert(klines).values(
+      Array.from({ length: STORED_CANDLES }, (_, ago) => {
+        const openTime = lastClosedOpenTime(interval) - (behind + ago) * INTERVAL_MS[interval];
+        const price = RISING_FROM - ago * RISE_PER_CANDLE;
+        return {
+          symbol, interval, marketType: 'FUTURES' as const,
+          openTime: new Date(openTime), closeTime: new Date(openTime + INTERVAL_MS[interval] - 1),
+          open: String(price), high: String(price + 1), low: String(price - 1), close: String(price), volume: '7',
+        };
+      }),
+    );
+    exchange.mockImplementation(async () => new Response('{}', { status: 400 }));
+
+    expect(await allowsLong(filter)).toBe(decides);
   });
 
   it('are never asked of Binance for an Interactive Brokers watcher', async () => {

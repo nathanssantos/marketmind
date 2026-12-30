@@ -19,9 +19,8 @@ import {
     type WatcherResult,
 } from '@marketmind/logger';
 import type { PendingOrdersCheckResult, PositionSyncResult, ReconnectionValidationResult } from '@marketmind/logger';
-import fs from 'fs';
-import path from 'path';
-import { TRADING_ENGINE_LOG_FILE as LOG_FILE } from './logging/log-config';
+import { logger, serializeError } from './logger';
+import { appendToTradingEngineLog } from './logging/trading-engine-log';
 import { priceCache } from './price-cache';
 import {
     formatBatchResults,
@@ -59,19 +58,11 @@ const STATUS = {
   FAILED: 'failed',
 } as const;
 
-const ensureLogDir = (): void => {
-  const logDir = path.dirname(LOG_FILE);
-  if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
-  }
-};
-
 const writeToFile = (content: string): void => {
   try {
-    ensureLogDir();
-    fs.appendFileSync(LOG_FILE, stripAnsi(content));
-  } catch {
-    // Silent fail for file logging
+    appendToTradingEngineLog(stripAnsi(content));
+  } catch (error) {
+    logger.warn({ error: serializeError(error) }, 'Could not write to the trading engine log');
   }
 };
 

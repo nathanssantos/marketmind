@@ -1,8 +1,6 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, SetupStrategyType } from '@marketmind/types';
 import { getStrategyStrategyType } from './strategy-filter-types';
-
-const pineService = new PineIndicatorService();
 
 const ADX_PERIOD = 14;
 const ATR_PERIOD = 14;
@@ -65,7 +63,7 @@ export const checkMarketRegime = async (
 
   if (klines.length < MIN_KLINES_REQUIRED) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       regime: 'RANGING',
       adx: null,
       plusDI: null,
@@ -74,13 +72,13 @@ export const checkMarketRegime = async (
       atrPercentile: null,
       volatilityLevel: 'NORMAL',
       recommendedStrategy: 'ANY',
-      reason: `Insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
     };
   }
 
   const [dmiResult, atrValues] = await Promise.all([
-    pineService.computeMulti('dmi', klines, { period: ADX_PERIOD }),
-    pineService.compute('atr', klines, { period: ATR_PERIOD }),
+    latestIndicators.computeMulti('dmi', klines, { period: ADX_PERIOD }),
+    latestIndicators.compute('atr', klines, { period: ATR_PERIOD }, { latest: ATR_LOOKBACK }),
   ]);
 
   const adxArr = dmiResult['adx'] ?? [];
@@ -95,7 +93,7 @@ export const checkMarketRegime = async (
 
   if (adx === null || isNaN(adx)) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       regime: 'RANGING',
       adx: null,
       plusDI: plusDI ?? null,
@@ -104,7 +102,7 @@ export const checkMarketRegime = async (
       atrPercentile: null,
       volatilityLevel: 'NORMAL',
       recommendedStrategy: 'ANY',
-      reason: 'ADX calculation incomplete - allowing trade (soft pass)',
+      reason: 'No data: ADX calculation incomplete',
     };
   }
 

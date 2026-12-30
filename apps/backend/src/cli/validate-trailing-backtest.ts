@@ -293,7 +293,7 @@ Example:
         trailingStopEnabled: true,
         long: trailingConfig.long,
         short: trailingConfig.short,
-        useAdaptiveTrailing: true,
+        useAdaptiveTrailing: false,
         marketType: config.marketType,
         useBnbDiscount: false,
         vipLevel: 0,

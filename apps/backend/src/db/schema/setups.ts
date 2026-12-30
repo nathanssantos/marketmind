@@ -107,3 +107,5 @@ export type NewSetupDetection = typeof setupDetections.$inferInsert;
 
 export type SignalSuggestionRow = typeof signalSuggestions.$inferSelect;
 export type NewSignalSuggestionRow = typeof signalSuggestions.$inferInsert;
+
+export type SignalSuggestion = typeof signalSuggestions.$inferSelect;

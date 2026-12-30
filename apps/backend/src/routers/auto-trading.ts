@@ -1,10 +1,10 @@
 import { FIBONACCI_PYRAMID_LEVELS, FIBONACCI_TARGET_LEVELS } from '@marketmind/fibonacci';
-import { calculateCapitalLimits } from '@marketmind/risk';
-import type { EmergencyStopProblem, ExchangeId, MarketType, TimeInterval } from '@marketmind/types';
-import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
+import { calculateMaxPositionValue, checkEntryLevels, hasReachedMaxPositions } from '@marketmind/risk';
+import type { EmergencyStopProblem, ExchangeId, TimeInterval } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
-import { assertNotLiveSpot, assertSideAllowedOnMarket } from '../utils/trading-validation';
+import { assertNotLiveSpot, assertSideAllowedOnMarket, SETUP_EXECUTION_IS_PAPER_ONLY } from '../utils/trading-validation';
 import { z } from 'zod';
 import { db } from '../db';
 import { DEFAULT_ENABLED_SETUPS, PROTECTION_CONFIG, TRADING_CONFIG } from '../constants';
@@ -16,6 +16,7 @@ import {
     setupDetections,
     tradeExecutions,
 } from '../db/schema';
+import { isNotAnEntryBeingSent } from '../services/trading/intended-entry';
 import { autoTradingService } from '../services/auto-trading';
 import { withProtectionTurn } from '../services/protection-turn';
 import { TRADE_KEEPS_CHANGING } from '../services/trading/move-protection-by-hand';
@@ -25,6 +26,8 @@ import { closeExecutionAndBroadcast } from '../services/wallet-broadcast';
 import { positionMonitorService } from '../services/position-monitor';
 import { autoTradingLogBuffer } from '../services/auto-trading-log-buffer';
 import { autoTradingScheduler } from '../services/auto-trading-scheduler';
+import { loadRotationSettings } from '../services/auto-trading/rotation/rotation-settings';
+import { createWatcherId } from '../services/auto-trading/types';
 import { getTopSymbolsByVolume } from '../services/binance-exchange-info';
 import { createBinanceFuturesClient, isPaperWallet } from '../services/binance-futures-client';
 import { getBinanceFuturesDataService } from '../services/binance-futures-data';
@@ -32,6 +35,7 @@ import { getAltcoinSeasonIndexService } from '../services/altcoin-season-index';
 import { getBTCDominanceDataService } from '../services/btc-dominance-data';
 import { getFearGreedDataService } from '../services/fear-greed-data';
 import { getOnChainDataService } from '../services/on-chain-data';
+import { tradingProfileQueries } from '../services/database/tradingProfileQueries';
 import { assertWalletIsActive, walletQueries } from '../services/database/walletQueries';
 import { getCurrentIndicatorValues } from '../services/dynamic-pyramid-evaluator';
 import { getDynamicSymbolRotationService } from '../services/dynamic-symbol-rotation';
@@ -42,6 +46,7 @@ import { getMinNotionalFilterService } from '../services/min-notional-filter';
 import { getOpportunityScoringService } from '../services/opportunity-scoring';
 import { getOrderBookAnalyzerService } from '../services/order-book-analyzer';
 import { getIndicatorHistoryService } from '../services/indicator-history';
+import { applyProfileOverrides } from '../services/profile-applicator';
 import { riskManagerService } from '../services/risk-manager';
 import { getScalpingScheduler } from '../services/scalping/scalping-scheduler';
 import { stopLiveFuturesAccount } from '../services/trading/emergency-stop';
@@ -197,7 +202,7 @@ export const autoTradingRouter = router({
         trailingStopOffsetPercent: z.string().optional(),
         trailingActivationModeLong: z.enum(['auto', 'manual']).optional(),
         trailingActivationModeShort: z.enum(['auto', 'manual']).optional(),
-        trailingStopIndicatorInterval: intervalSchema.optional(),
+        trailingStopIndicatorInterval: intervalSchema.nullable().optional(),
         leverage: z.number().min(AUTO_TRADING_CONFIG.LEVERAGE.MIN).max(AUTO_TRADING_CONFIG.LEVERAGE.MAX).optional(),
         marginType: z.enum(['ISOLATED', 'CROSSED']).optional(),
         opportunityCostEnabled: z.boolean().optional(),
@@ -323,6 +328,7 @@ export const autoTradingRouter = router({
       const walletOfSetup = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       assertWalletIsActive(walletOfSetup);
       assertNotLiveSpot(walletOfSetup, input.marketType);
+      if (!isPaperWallet(walletOfSetup)) throw badRequest(SETUP_EXECUTION_IS_PAPER_ONLY);
 
       const [setup] = await ctx.db
         .select()
@@ -388,18 +394,17 @@ export const autoTradingRouter = router({
         );
 
       const watcherStatus = autoTradingScheduler.getWatcherStatus(input.walletId);
-      const effectiveMaxPositions = watcherStatus.watchers > 0 ? watcherStatus.watchers : config.maxConcurrentPositions;
+      const { maxConcurrentPositions } = config;
 
       log('> Current open positions', {
         count: openPositions.length,
-        max: effectiveMaxPositions,
+        max: maxConcurrentPositions,
         activeWatchers: watcherStatus.watchers,
-        configMax: config.maxConcurrentPositions,
       });
 
-      if (openPositions.length >= effectiveMaxPositions) {
-        log('! Max concurrent positions reached', { current: openPositions.length, max: effectiveMaxPositions });
-        throw badRequest(`Maximum concurrent positions (${effectiveMaxPositions}) reached`);
+      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions })) {
+        log('! Max concurrent positions reached', { current: openPositions.length, max: maxConcurrentPositions });
+        throw badRequest(`Maximum concurrent positions (${maxConcurrentPositions}) reached`);
       }
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
@@ -427,15 +432,17 @@ export const autoTradingRouter = router({
         positionValue: positionValue.toFixed(2),
       });
 
-      const riskValidation = await riskManagerService.validateNewPositionLocked(
-        input.walletId,
+      const setupEntryPrice = parseFloat(setup.entryPrice);
+      const riskValidation = await riskManagerService.validateNewPositionLocked({
+        walletId: input.walletId,
         config,
-        positionValue,
-        watcherStatus.watchers > 0 ? watcherStatus.watchers : undefined,
-        setup.stopLoss && setup.entryPrice
-          ? { entryPrice: parseFloat(setup.entryPrice), stopLoss: parseFloat(setup.stopLoss) }
-          : undefined
-      );
+        entry: {
+          side: setup.direction,
+          entryPrice: setupEntryPrice,
+          quantity: positionValue / setupEntryPrice,
+          stopLoss: setup.stopLoss ? parseFloat(setup.stopLoss) : undefined,
+        },
+      });
 
       if (!riskValidation.isValid) {
         log('! Risk validation failed', { reason: riskValidation.reason });
@@ -449,18 +456,11 @@ export const autoTradingRouter = router({
         const stopLoss = parseFloat(setup.stopLoss);
         const takeProfit = parseFloat(setup.takeProfit);
 
-        let risk: number;
-        let reward: number;
+        const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({
+          side: setup.direction, entryPrice, stopLoss, takeProfit, minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
+        });
 
-        if (setup.direction === 'LONG') {
-          risk = entryPrice - stopLoss;
-          reward = takeProfit - entryPrice;
-        } else {
-          risk = stopLoss - entryPrice;
-          reward = entryPrice - takeProfit;
-        }
-
-        if (risk <= 0) {
+        if (riskRewardRatio === null) {
           log('✗ Invalid stop loss - no risk', {
             setupType: setup.setupType,
             direction: setup.direction,
@@ -470,9 +470,7 @@ export const autoTradingRouter = router({
           throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
         }
 
-        const riskRewardRatio = reward / risk;
-
-        if (riskRewardRatio < TRADING_CONFIG.MIN_RISK_REWARD_RATIO) {
+        if (refusal) {
           log('✗ Setup rejected - insufficient risk/reward ratio', {
             setupType: setup.setupType,
             direction: setup.direction,
@@ -637,6 +635,7 @@ export const autoTradingRouter = router({
       const whereConditions = [
         eq(tradeExecutions.walletId, input.walletId),
         eq(tradeExecutions.userId, ctx.user.id),
+        isNotAnEntryBeingSent,
       ];
 
       if (input.status) {
@@ -877,7 +876,7 @@ export const autoTradingRouter = router({
         watchers: memoryStatus.watchers,
         activeWatchers: memoryStatus.active
           ? activeWatchers
-          : dbStatus.watcherDetails.map(w => ({ watcherId: `${input.walletId}-${w.symbol}-${w.interval}`, ...w })),
+          : dbStatus.watcherDetails.map(w => ({ watcherId: createWatcherId({ walletId: input.walletId, ...w }), ...w })),
         persistedWatchers: dbStatus.watchers,
       };
     }),
@@ -929,17 +928,8 @@ export const autoTradingRouter = router({
       }
       assertNotLiveSpot(wallet, input.marketType);
 
-      const [config] = await ctx.db
-        .select({
-          useDynamicSymbolSelection: autoTradingConfig.useDynamicSymbolSelection,
-          dynamicSymbolExcluded: autoTradingConfig.dynamicSymbolExcluded,
-          dynamicSymbolRotationInterval: autoTradingConfig.dynamicSymbolRotationInterval,
-          enableAutoRotation: autoTradingConfig.enableAutoRotation,
-          leverage: autoTradingConfig.leverage,
-          positionSizePercent: autoTradingConfig.positionSizePercent,
-          useBtcCorrelationFilter: autoTradingConfig.useBtcCorrelationFilter,
-          directionMode: autoTradingConfig.directionMode,
-        })
+      const [walletConfig] = await ctx.db
+        .select()
         .from(autoTradingConfig)
         .where(
           and(
@@ -948,6 +938,8 @@ export const autoTradingRouter = router({
           )
         )
         .limit(1);
+      const profile = input.profileId ? await tradingProfileQueries.findByIdAndUser(input.profileId, ctx.user.id) : null;
+      const config = walletConfig ? applyProfileOverrides(walletConfig, profile) : undefined;
 
       const useDynamicSelection = config?.useDynamicSymbolSelection ?? false;
       const maxWatcherLimit = AUTO_TRADING_CONFIG.TARGET_COUNT.MAX;
@@ -995,29 +987,20 @@ export const autoTradingRouter = router({
       }
 
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-      const leverage = config?.leverage ?? 1;
       const positionSizePercent = parseFloat(config?.positionSizePercent ?? String(TRADING_DEFAULTS.POSITION_SIZE_PERCENT));
 
       const minNotionalFilter = getMinNotionalFilterService();
-      const { maxWatchers, capitalPerWatcher, eligibleSymbols, excludedSymbols } =
-        await minNotionalFilter.calculateMaxWatchersFromSymbols(
-          input.symbols,
-          walletBalance,
-          leverage,
-          positionSizePercent,
-          input.marketType
-        );
+      const { orderValue, eligibleSymbols, excludedSymbols: skippedCapitalSymbols } =
+        await minNotionalFilter.affordableSymbols({ symbols: input.symbols, walletBalance, positionSizePercent, marketType: input.marketType });
 
-      const skippedCapitalSymbols = Array.from(excludedSymbols.keys());
       const symbolsToTry = eligibleSymbols;
       const capitalLimitedTarget = effectiveTargetCount;
 
       if (skippedCapitalSymbols.length > 0) {
         log('> Capital filter applied to initial symbols', {
           skippedSymbols: skippedCapitalSymbols.length,
-          capitalPerWatcher: capitalPerWatcher.toFixed(2),
+          orderValue: orderValue.toFixed(2),
           walletBalance,
-          leverage,
           eligibleFromInput: eligibleSymbols.length,
           targetCount: capitalLimitedTarget,
         });
@@ -1087,7 +1070,7 @@ export const autoTradingRouter = router({
         results.push({
           symbol,
           success: false,
-          error: `Capital per watcher ($${capitalPerWatcher.toFixed(2)} USDT) below minNotional`,
+          error: `Order value ($${orderValue.toFixed(2)} USDT) below the minimum order`,
           skippedReason: 'insufficient_capital',
           fromRanking: false,
         });
@@ -1109,20 +1092,14 @@ export const autoTradingRouter = router({
         const scores = await scoringService.getSymbolScores(input.marketType, capitalLimitedTarget * 4);
 
         const rankingSymbols = scores.map(s => s.symbol).filter(s => !attemptedSymbols.has(s));
-        const { eligibleSymbols: rankingEligible, excludedSymbols: rankingExcluded, capitalPerWatcher: rankingCapitalPerWatcher } =
-          await minNotionalFilter.calculateMaxWatchersFromSymbols(
-            rankingSymbols,
-            walletBalance,
-            leverage,
-            positionSizePercent,
-            input.marketType
-          );
+        const { eligibleSymbols: rankingEligible, excludedSymbols: rankingExcluded } =
+          await minNotionalFilter.affordableSymbols({ symbols: rankingSymbols, walletBalance, positionSizePercent, marketType: input.marketType });
 
-        for (const symbol of rankingExcluded.keys()) {
+        for (const symbol of rankingExcluded) {
           results.push({
             symbol,
             success: false,
-            error: `Capital per watcher ($${rankingCapitalPerWatcher.toFixed(2)} USDT) below minNotional`,
+            error: `Order value ($${orderValue.toFixed(2)} USDT) below the minimum order`,
             skippedReason: 'insufficient_capital',
             fromRanking: true,
           });
@@ -1145,7 +1122,7 @@ export const autoTradingRouter = router({
         total: results.length,
         success: successCount,
         capitalLimitedTarget,
-        maxAffordableWatchers: maxWatchers,
+        maxAffordableWatchers: eligibleSymbols.length,
         existingCount,
         maxWatcherLimit,
         targetMet,
@@ -1158,20 +1135,13 @@ export const autoTradingRouter = router({
         await autoTradingScheduler.startDynamicRotation(
           input.walletId,
           ctx.user.id,
-          {
-            useDynamicSymbolSelection: true,
-            targetWatcherCount: capitalLimitedTarget,
-            dynamicSymbolExcluded: config?.dynamicSymbolExcluded ?? null,
-            marketType: input.marketType,
+          await loadRotationSettings({
+            walletId: input.walletId,
             interval: input.interval,
+            marketType: input.marketType,
+            targetWatcherCount: capitalLimitedTarget,
             profileId: input.profileId,
-            enableAutoRotation: config?.enableAutoRotation ?? true,
-            leverage: config?.leverage ?? 1,
-            positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
-            walletBalance: parseFloat(wallet.currentBalance ?? '0'),
-            useBtcCorrelationFilter: config?.useBtcCorrelationFilter ?? true,
-            directionMode: config?.directionMode,
-          }
+          })
         );
       }
 
@@ -1248,7 +1218,6 @@ export const autoTradingRouter = router({
         .limit(1);
 
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-      const leverage = config?.leverage ?? 1;
       const positionSizePercent = parseFloat(config?.positionSizePercent ?? String(TRADING_DEFAULTS.POSITION_SIZE_PERCENT));
 
       const scoringService = getOpportunityScoringService();
@@ -1265,14 +1234,8 @@ export const autoTradingRouter = router({
         logger.info({ count: allSymbols.length }, '[getFilteredSymbolsForQuickStart] Using top symbols by volume as fallback');
       }
 
-      const { maxWatchers, capitalPerWatcher, eligibleSymbols: capitalEligible, excludedSymbols } =
-        await minNotionalFilter.calculateMaxWatchersFromSymbols(
-          allSymbols,
-          walletBalance,
-          leverage,
-          positionSizePercent,
-          input.marketType
-        );
+      const { orderValue, eligibleSymbols: capitalEligible, excludedSymbols: skippedInsufficientCapital } =
+        await minNotionalFilter.affordableSymbols({ symbols: allSymbols, walletBalance, positionSizePercent, marketType: input.marketType });
 
       const filteredSymbolSet = new Set(capitalEligible);
       const filteredScores = scores.length > 0
@@ -1303,7 +1266,6 @@ export const autoTradingRouter = router({
 
       const eligibleSymbols: string[] = [];
       const skippedInsufficientKlines: string[] = [];
-      const skippedInsufficientCapital = Array.from(excludedSymbols.keys());
       const skippedTrend: { symbol: string; reason: string }[] = [];
 
       for (const score of filteredScores) {
@@ -1331,13 +1293,12 @@ export const autoTradingRouter = router({
         ['Interval', input.interval],
         ['Target Count', input.limit],
         ['Wallet Balance', `$${walletBalance.toFixed(2)}`],
-        ['Leverage', `${leverage}x`],
         ['Total Scored', scores.length],
         ['Eligible (Capital)', capitalEligible.length],
         ['Skipped (Capital)', skippedInsufficientCapital.length],
         ['Skipped (Klines)', skippedInsufficientKlines.length],
         ['Final Symbols', eligibleSymbols.length],
-        ['Max Affordable', maxWatchers],
+        ['Max Affordable', capitalEligible.length],
         ['BTC Trend', btcTrendInfo ? `${btcTrendEmoji} ${btcTrendInfo.direction}` : 'N/A'],
       ]);
 
@@ -1346,8 +1307,8 @@ export const autoTradingRouter = router({
         skippedInsufficientCapital,
         skippedInsufficientKlines,
         skippedTrend,
-        capitalPerWatcher,
-        maxAffordableWatchers: maxWatchers,
+        orderValue,
+        maxAffordableWatchers: capitalEligible.length,
         btcTrend: btcTrendInfo ? {
           direction: btcTrendInfo.direction,
           isClearTrend: true,
@@ -1380,43 +1341,9 @@ export const autoTradingRouter = router({
         .limit(1);
 
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-      const leverage = config?.leverage ?? 1;
       const positionSizePercent = parseFloat(config?.positionSizePercent ?? String(TRADING_DEFAULTS.POSITION_SIZE_PERCENT));
 
-      const limits = calculateCapitalLimits({
-        walletBalance,
-        leverage,
-        positionSizePercent,
-        marketType: input.marketType,
-      });
-
-      const minNotionalFilter = getMinNotionalFilterService();
-      const capitalPerWatcher = minNotionalFilter.getCapitalPerWatcher(
-        limits.availableCapital,
-        limits.maxAffordableWatchers,
-        positionSizePercent
-      );
-
-      logApiTable('getCapitalLimits', [
-        ['Wallet Balance', `$${walletBalance.toFixed(2)}`],
-        ['Leverage', `${leverage}x`],
-        ['Position Size', `${positionSizePercent}%`],
-        ['Available Capital', `$${limits.availableCapital.toFixed(2)}`],
-        [`Max Capital/Position (1/${CAPITAL_RULES.MAX_POSITION_CAPITAL_RATIO})`, `$${limits.maxCapitalPerPosition.toFixed(2)}`],
-        ['Effective Min Required', `$${limits.effectiveMinRequired.toFixed(2)}`],
-        ['Capital Per Watcher', `$${capitalPerWatcher.toFixed(2)}`],
-        ['Max Affordable Watchers', limits.maxAffordableWatchers],
-      ]);
-
-      return {
-        walletBalance,
-        leverage,
-        positionSizePercent,
-        availableCapital: limits.availableCapital,
-        maxAffordableWatchers: limits.maxAffordableWatchers,
-        capitalPerWatcher,
-        maxCapitalPerPosition: limits.maxCapitalPerPosition,
-      };
+      return { walletBalance, positionSizePercent, orderValue: calculateMaxPositionValue(walletBalance, positionSizePercent) };
     }),
 
   triggerSymbolRotation: protectedProcedure
@@ -1459,18 +1386,13 @@ export const autoTradingRouter = router({
       const result = await autoTradingScheduler.triggerManualRotation(
         input.walletId,
         ctx.user.id,
-        {
-          targetWatcherCount: targetCount,
-          dynamicSymbolExcluded: config.dynamicSymbolExcluded,
-          marketType: (wallet.marketType as MarketType) || 'FUTURES',
+        await loadRotationSettings({
+          walletId: input.walletId,
           interval: rotationConfig.interval,
-          profileId: undefined,
-          leverage: config.leverage ?? 1,
-          positionSizePercent: TRADING_DEFAULTS.POSITION_SIZE_PERCENT,
-          walletBalance: parseFloat(wallet.currentBalance ?? '0'),
-          useBtcCorrelationFilter: config.useBtcCorrelationFilter ?? true,
-          directionMode: config.directionMode,
-        }
+          marketType: rotationConfig.marketType,
+          targetWatcherCount: targetCount,
+          profileId: autoTradingScheduler.getRotationProfileId(input.walletId),
+        })
       );
 
       log('✓ Symbol rotation completed', {

@@ -1,0 +1,2 @@
+ALTER TABLE "trade_executions" ADD COLUMN "profile_id" varchar(255);--> statement-breakpoint
+ALTER TABLE "trade_executions" ADD CONSTRAINT "trade_executions_profile_id_trading_profiles_id_fk" FOREIGN KEY ("profile_id") REFERENCES "public"."trading_profiles"("id") ON DELETE set null ON UPDATE no action;

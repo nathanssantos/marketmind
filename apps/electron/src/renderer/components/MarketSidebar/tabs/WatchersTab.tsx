@@ -7,11 +7,12 @@ import { useBackendAuth } from '@renderer/hooks/useBackendAuth';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useDisclosure } from '@renderer/hooks';
+import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { useSignalSuggestions } from '@renderer/hooks/useSignalSuggestions';
 import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
-import { trpc } from '@renderer/utils/trpc';
 import { TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn } from '@renderer/components/Trading/TradingTable';
 import { useUIStore } from '@renderer/store/uiStore';
+import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCheck, LuOctagonX, LuPlay, LuSlidersHorizontal, LuX } from 'react-icons/lu';
@@ -38,29 +39,27 @@ const WatchersTabComponent = () => {
   const { activeWallet } = useActiveWallet();
   const activeWalletId = activeWallet?.id;
 
-  const { watcherStatus, isLoadingWatcherStatus, stopAllWatchers, isStoppingAllWatchers, config, updateConfig, isUpdatingConfig } = useBackendAutoTrading(activeWalletId ?? '');
-  const utils = trpc.useUtils();
-  const updateConfigFull = trpc.autoTrading.updateConfig.useMutation({
-    onSuccess: () => { void utils.autoTrading.getConfig.invalidate(); },
-  });
+  const { watcherStatus, isLoadingWatcherStatus, stopAllWatchers, isStoppingAllWatchers, config } = useBackendAutoTrading(activeWalletId ?? '');
+  const saveConfig = useSaveAutoTradingConfig();
 
   const activeWatchers = watcherStatus?.activeWatchers ?? [];
   const directionMode: DirectionMode = (config?.directionMode as DirectionMode) ?? 'auto';
 
+  const autoTradeSizeLimit = getAutoTradeSizeLimit(config?.maxPositionSize);
   const [autoTradePercent, setAutoTradePercent] = useState(10);
 
   useEffect(() => {
-    setAutoTradePercent(Number(config?.positionSizePercent ?? 10));
-  }, [config?.positionSizePercent]);
+    setAutoTradePercent(Math.min(Number(config?.positionSizePercent ?? 10), autoTradeSizeLimit));
+  }, [config?.positionSizePercent, autoTradeSizeLimit]);
 
   const handleDirectionModeChange = (mode: DirectionMode) => {
     if (!activeWalletId) return;
-    void updateConfig({ walletId: activeWalletId, directionMode: mode });
+    saveConfig.mutate({ walletId: activeWalletId, directionMode: mode });
   };
 
   const handleAutoTradePercentSave = (value: number) => {
     if (!activeWalletId) return;
-    updateConfigFull.mutate({ walletId: activeWalletId, positionSizePercent: value.toString() });
+    saveConfig.mutate({ walletId: activeWalletId, positionSizePercent: value.toString() });
   };
 
   return (
@@ -71,7 +70,7 @@ const WatchersTabComponent = () => {
             {t('marketSidebar.watchers.title')}
           </Text>
           <Badge colorPalette="blue" size="xs">
-            {activeWatchers.length}
+            {watcherStatus?.watchers ?? 0}
           </Badge>
         </Flex>
         <Flex gap={1}>
@@ -102,7 +101,7 @@ const WatchersTabComponent = () => {
       </Flex>
 
       {activeWalletId && (
-        <DirectionModeSelector value={directionMode} onChange={handleDirectionModeChange} disabled={isUpdatingConfig} size="2xs" />
+        <DirectionModeSelector value={directionMode} onChange={handleDirectionModeChange} disabled={saveConfig.isPending} size="2xs" />
       )}
 
       {activeWalletId && (
@@ -113,10 +112,10 @@ const WatchersTabComponent = () => {
           </Flex>
           <Slider
             value={[autoTradePercent]}
-            onValueChange={(values) => setAutoTradePercent(values[0] ?? 10)}
-            onValueChangeEnd={(values) => handleAutoTradePercentSave(values[0] ?? 10)}
+            onValueChange={(values) => setAutoTradePercent(values[0] ?? autoTradePercent)}
+            onValueChangeEnd={(values) => handleAutoTradePercentSave(values[0] ?? autoTradePercent)}
             min={0.3}
-            max={100}
+            max={autoTradeSizeLimit}
             step={0.1}
           />
         </Box>

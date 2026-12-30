@@ -48,6 +48,12 @@ interface ArmingToRender {
   labelOf: (level: ArmingLevel, price: string) => string;
 }
 
+interface ArmingLabel extends Pick<ArmingLevel, 'direction'> {
+  text: string;
+  y: number;
+  strategyIds: string[];
+}
+
 interface Label {
   text: string;
   x: number;
@@ -205,9 +211,20 @@ export const renderStrategySignals = (
   }
 };
 
+const labelsOf = (manager: CanvasManager, { arming, labelOf }: ArmingToRender): ArmingLabel[] => {
+  const byText = new Map<string, ArmingLabel>();
+  for (const level of arming) {
+    const text = labelOf(level, formatChartPrice(level.closePrice));
+    const same = byText.get(text);
+    if (same) same.strategyIds.push(level.strategyId);
+    else byText.set(text, { text, direction: level.direction, y: manager.priceToY(level.closePrice), strategyIds: [level.strategyId] });
+  }
+  return [...byText.values()];
+};
+
 export const renderArmingLevels = (
   context: RenderContext,
-  { arming, marks, labelOf }: ArmingToRender,
+  toRender: ArmingToRender,
 ): void => {
   const { ctx, manager, colors } = context;
   const dimensions = manager.getDimensions();
@@ -217,8 +234,7 @@ export const renderArmingLevels = (
     manager.indexToCenterX(manager.getKlines().length - 1) + manager.getViewport().klineWidth / 2 + ARMING.GAP;
   if (afterLastCandle > dimensions.chartWidth + manager.getViewport().klineWidth + ARMING.GAP) return;
 
-  const visible = arming
-    .map((level) => ({ level, y: manager.priceToY(level.closePrice) }))
+  const visible = labelsOf(manager, toRender)
     .filter(({ y }) => y >= 0 && y <= dimensions.chartHeight)
     .sort((a, b) => b.y - a.y);
 
@@ -227,9 +243,8 @@ export const renderArmingLevels = (
   ctx.lineWidth = ARMING_LINE_WIDTH;
   let previousLabelY = Number.POSITIVE_INFINITY;
 
-  for (const { level, y } of visible) {
-    const color = level.direction === 'LONG' ? colors.bullish : colors.bearish;
-    const text = labelOf(level, formatChartPrice(level.closePrice));
+  for (const { text, direction, y, strategyIds } of visible) {
+    const color = direction === 'LONG' ? colors.bullish : colors.bearish;
     const strokeX = Math.min(afterLastCandle, dimensions.chartWidth - ARMING.LENGTH - labelWidth(ctx, text));
     ctx.strokeStyle = color;
     strokeSegment(ctx, { fromX: strokeX, fromY: y, toX: strokeX + ARMING.LENGTH, toY: y });
@@ -237,8 +252,8 @@ export const renderArmingLevels = (
     const centerY = Math.min(y, previousLabelY - LABEL.HEIGHT);
     previousLabelY = centerY;
     drawLabel(context, { text, x: strokeX + ARMING.LENGTH, centerY, color });
-    marks.push({
-      strategyIds: [level.strategyId],
+    toRender.marks.push({
+      strategyIds,
       left: strokeX,
       right: strokeX + ARMING.LENGTH + labelWidth(ctx, text),
       top: centerY - LABEL.HEIGHT / 2,

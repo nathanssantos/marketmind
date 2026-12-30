@@ -1,12 +1,12 @@
 export const FILTER_DEFAULTS = {
-  useTrendFilter: true,
+  useTrendFilter: false,
   trendFilterPeriod: 21,
   useStochasticFilter: false,
   useStochasticRecoveryFilter: false,
   useStochasticHtfFilter: false,
   useStochasticRecoveryHtfFilter: false,
   useMomentumTimingFilter: false,
-  useAdxFilter: true,
+  useAdxFilter: false,
 
   useMtfFilter: false,
   useBtcCorrelationFilter: false,
@@ -37,7 +37,7 @@ export const FILTER_DEFAULTS = {
   enableLongInBearMarket: false,
   enableShortInBullMarket: false,
 
-  useChoppinessFilter: true,
+  useChoppinessFilter: false,
   choppinessThresholdHigh: 61.8,
   choppinessThresholdLow: 38.2,
   choppinessPeriod: 14,
@@ -51,7 +51,7 @@ export const FILTER_DEFAULTS = {
   bollingerSqueezePeriod: 20,
   bollingerSqueezeStdDev: 2.0,
 
-  useVwapFilter: true,
+  useVwapFilter: false,
 
   useSuperTrendFilter: false,
   superTrendPeriod: 10,

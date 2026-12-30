@@ -1,4 +1,5 @@
 import { trpc } from '@renderer/utils/trpc';
+import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { useToast } from '@renderer/hooks/useToast';
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,11 +17,14 @@ export const useWatcherConfig = (walletId: string) => {
 
   const lastSentBatchRef = useRef<Record<string, unknown>>({});
 
-  const updateConfig = trpc.autoTrading.updateConfig.useMutation({
-    onSuccess: () => {
-      if (Object.keys(pendingUpdates.current).length === 0) {
-        void utils.autoTrading.getConfig.invalidate({ walletId });
-      }
+  const reloadConfigWhenIdle = (): void => {
+    if (Object.keys(pendingUpdates.current).length > 0) return;
+    void utils.autoTrading.getConfig.invalidate({ walletId });
+  };
+
+  const updateConfig = useSaveAutoTradingConfig({
+    reload: reloadConfigWhenIdle,
+    onSaved: () => {
       const sent = lastSentBatchRef.current;
       if ('trailingStopEnabled' in sent) {
         const enabled = sent['trailingStopEnabled'];

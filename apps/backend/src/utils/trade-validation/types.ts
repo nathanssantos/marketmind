@@ -6,20 +6,6 @@ export interface TradeValidationResult {
   reason?: string;
 }
 
-export interface RiskRewardInput {
-  entryPrice: number;
-  stopLoss: number | undefined;
-  takeProfit: number | undefined;
-  direction: PositionSide;
-  minRiskRewardRatio?: number;
-}
-
-export interface RiskRewardResult extends TradeValidationResult {
-  riskRewardRatio: number | null;
-  risk: number | null;
-  reward: number | null;
-}
-
 export interface MinNotionalInput {
   positionValue: number;
   minTradeValueUsd?: number;

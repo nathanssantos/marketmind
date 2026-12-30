@@ -13,6 +13,7 @@ export interface FuturesOrderParams {
   reduceOnly?: boolean;
   closePosition?: boolean;
   newClientOrderId?: string;
+  clientOrderIdToRecover?: string;
   newOrderRespType?: 'ACK' | 'RESULT';
 }
 

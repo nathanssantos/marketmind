@@ -1,8 +1,8 @@
 import type { ExchangeId, MarketType, TradingSetup } from '@marketmind/types';
 import type { PineStrategy } from './pine/types';
-import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
-import { tradeExecutions } from '../db/schema';
+import type { SuggestedTradeOutcome, SuggestedTradeRequest } from './auto-trading/processing/signal-processor';
+import type { RotationSettings, SymbolSelectionSettings } from './auto-trading/rotation/rotation-settings';
 import type { RotationConfig, RotationResult } from './dynamic-symbol-rotation';
 import { opportunityCostManagerService } from './opportunity-cost-manager';
 import type { WatcherLogBuffer } from './watcher-batch-logger';
@@ -14,7 +14,7 @@ import {
   WatcherManager,
   RotationManager,
 } from './auto-trading/index';
-import { STRATEGY_DIRS } from '../utils/runtime-dirs';
+import { createStrategyLibrary } from './pine/strategy-library';
 
 
 export type { WalletPauseInfo } from './auto-trading/processing/watcher-manager';
@@ -63,13 +63,14 @@ export class AutoTradingScheduler {
     this.signalProcessor = new SignalProcessor(
       {
         getActiveWatchers: () => this.watcherManager.getActiveWatchersMap(),
-        executeSetupSafe: (watcher, setup, strategies, cycleKlines, logBuffer) =>
+        executeSetupSafe: (watcher, setup, strategies, cycleKlines, logBuffer, choices) =>
           this.orderExecutor.executeSetupSafe(
             watcher,
             setup as TradingSetup,
             strategies as PineStrategy[],
             cycleKlines,
-            logBuffer as WatcherLogBuffer
+            logBuffer as WatcherLogBuffer,
+            choices
           ),
         validateSetupFilters: (watcher, setup, strategies, cycleKlines, logBuffer) =>
           this.orderExecutor.validateSetupFilters(
@@ -90,8 +91,12 @@ export class AutoTradingScheduler {
         pauseWatchersForWallet: (walletId, reason) => this.watcherManager.pauseWatchersForWallet(walletId, reason),
         resumeWatchersForWallet: (walletId) => this.watcherManager.resumeWatchersForWallet(walletId),
       },
-      { strategyDirs: STRATEGY_DIRS }
+      { strategies: createStrategyLibrary() }
     );
+  }
+
+  openSuggestedTrade(request: SuggestedTradeRequest): Promise<SuggestedTradeOutcome> {
+    return this.signalProcessor.openSuggestedTrade(request);
   }
 
   pauseWatchersForWallet(walletId: string, reason: string): void {
@@ -126,33 +131,16 @@ export class AutoTradingScheduler {
     this.cacheManager.invalidateConfig(walletId);
   }
 
-  private async getCachedFundingRate(symbol: string): Promise<number | null> {
-    const cached = this.cacheManager.getCachedFundingRate(symbol);
-    if (cached !== null) return cached;
-
-    const { getBinanceFuturesDataService } = await import('./binance-futures-data');
-    const markPrice = await getBinanceFuturesDataService().getMarkPrice(symbol);
-    const rate = markPrice?.lastFundingRate ?? null;
-
-    if (rate !== null) {
-      this.cacheManager.setFundingRateCache(symbol, rate);
-    }
-    return rate;
+  private getCachedFundingRate(symbol: string): Promise<number | null> {
+    return this.cacheManager.getFundingRate(symbol, async () => {
+      const { getBinanceFuturesDataService } = await import('./binance-futures-data');
+      const markPrice = await getBinanceFuturesDataService().getMarkPrice(symbol);
+      return markPrice?.lastFundingRate ?? null;
+    });
   }
 
   private async incrementBarsForOpenTrades(symbol: string, interval: string, currentPrice: number): Promise<void> {
-    const openTrades = await db
-      .select()
-      .from(tradeExecutions)
-      .where(and(
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.entryInterval, interval),
-        eq(tradeExecutions.status, 'open')
-      ));
-
-    for (const trade of openTrades) {
-      await opportunityCostManagerService.incrementBarsInTrade(trade.id, currentPrice);
-    }
+    await opportunityCostManagerService.countClosedCandle({ symbol, interval, currentPrice });
   }
 
   async startWatcher(
@@ -174,6 +162,14 @@ export class AutoTradingScheduler {
       skipDbPersist, marketType, isManual, runImmediateCheck,
       silent, targetCandleClose, exchange
     );
+  }
+
+  forgetProfile(profileId: string): void {
+    this.watcherManager.forgetProfile(profileId);
+  }
+
+  setWatcherProfile(assignment: { watcherId: string; profile: { id: string; name: string } | null }): void {
+    this.watcherManager.setWatcherProfile(assignment);
   }
 
   async stopWatcher(walletId: string, symbol: string, interval: string, marketType: MarketType = 'FUTURES'): Promise<void> {
@@ -214,48 +210,16 @@ export class AutoTradingScheduler {
     return persistedWatchers;
   }
 
-  async startDynamicRotation(
-    walletId: string,
-    userId: string,
-    config: {
-      useDynamicSymbolSelection: boolean;
-      targetWatcherCount: number;
-      dynamicSymbolExcluded: string | null;
-      marketType: MarketType;
-      interval: string;
-      profileId?: string;
-      enableAutoRotation?: boolean;
-      leverage?: number;
-      positionSizePercent?: number;
-      walletBalance?: number;
-      useBtcCorrelationFilter?: boolean;
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }
-  ): Promise<void> {
-    await this.rotationManager.startDynamicRotation(walletId, userId, config);
+  async startDynamicRotation(walletId: string, userId: string, settings: RotationSettings): Promise<void> {
+    await this.rotationManager.startDynamicRotation(walletId, userId, settings);
   }
 
   async stopDynamicRotation(walletId: string, stopDynamicWatchers: boolean = true): Promise<void> {
     await this.rotationManager.stopDynamicRotation(walletId, stopDynamicWatchers);
   }
 
-  async triggerManualRotation(
-    walletId: string,
-    userId: string,
-    config: {
-      targetWatcherCount: number;
-      dynamicSymbolExcluded: string | null;
-      marketType: MarketType;
-      interval: string;
-      profileId?: string;
-      leverage?: number;
-      positionSizePercent?: number;
-      walletBalance?: number;
-      useBtcCorrelationFilter?: boolean;
-      directionMode?: 'auto' | 'long_only' | 'short_only';
-    }
-  ): Promise<RotationResult> {
-    return this.rotationManager.triggerManualRotation(walletId, userId, config);
+  async triggerManualRotation(walletId: string, userId: string, settings: SymbolSelectionSettings): Promise<RotationResult> {
+    return this.rotationManager.triggerManualRotation(walletId, userId, settings);
   }
 
   getDynamicWatcherCount(walletId: string): number {
@@ -276,6 +240,10 @@ export class AutoTradingScheduler {
 
   getRotationConfig(walletId: string): RotationConfig | null {
     return this.rotationManager.getRotationConfig(walletId);
+  }
+
+  getRotationProfileId(walletId: string): string | undefined {
+    return this.rotationManager.getRotationProfileId(walletId);
   }
 
   getRotationCycles(walletId: string) {

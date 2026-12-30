@@ -221,6 +221,7 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
     expect(closed?.status).toBe('closed');
     expect(closed?.exitReason).toBe('STOP_LOSS');
     expect(closed?.exitOrderId).toBe(FUTURES_EXIT_ORDER_ID);
+    expect(Number(closed?.exitPrice)).toBe(Number(filledFuturesExitOrder.avgPrice));
 
     const exitOrderRows = await db.select().from(orders).where(eq(orders.orderId, FUTURES_EXIT_ORDER_ID));
     expect(exitOrderRows).toHaveLength(1);
@@ -235,6 +236,18 @@ describe('exit order row behind trade_executions.exit_order_id', () => {
       reduceOnly: true,
     });
   });
+  it('sends no exit order for a trade on a live spot wallet', async () => {
+    const { user } = await createAuthenticatedUser();
+    const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'SPOT', apiKey: 'key', apiSecret: 'secret' });
+    const execution = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, quantity: '0.01', marketType: 'SPOT' });
+
+    await executeExit(execution, 49000, 'STOP_LOSS');
+
+    expect(exchangeClients.spot.submitOrder).not.toHaveBeenCalled();
+    const [stored] = await getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.id, execution.id));
+    expect(stored?.status).toBe('open');
+  });
+
   it('closes the execution when the exit order row was already stored by an order sync', async () => {
     const db = getTestDatabase();
     const { user, session } = await createAuthenticatedUser();

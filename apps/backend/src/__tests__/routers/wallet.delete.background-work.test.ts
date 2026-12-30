@@ -15,6 +15,13 @@ import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeEx
 
 vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
+vi.mock('../../services/binance-historical', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-historical')>()),
+  smartBackfillKlines: async () => ({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: true }),
+  fetchFuturesKlinesFromAPI: async () => [],
+  fetchHistoricalKlinesFromAPI: async () => [],
+}));
+
 vi.mock('../../services/exchange-stream-factory', () => ({
   getKlineStreamService: async () => ({ subscribe: async () => undefined, unsubscribe: () => undefined }),
 }));

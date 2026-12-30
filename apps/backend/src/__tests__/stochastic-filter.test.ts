@@ -134,7 +134,7 @@ describe('checkStochasticCondition (Slow Stochastic)', () => {
   });
 
   describe('edge cases', () => {
-    it('should return isAllowed=true (soft pass) when insufficient klines', async () => {
+    it('should block when insufficient klines', async () => {
       const klines: Kline[] = [];
       for (let i = 0; i < 10; i += 1) {
         klines.push(createKline(100, 105, 95, 100, i));
@@ -142,10 +142,10 @@ describe('checkStochasticCondition (Slow Stochastic)', () => {
 
       const result = await checkStochasticCondition(klines, 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.currentK).toBeNull();
-      expect(result.reason).toContain('Insufficient');
-      expect(result.reason).toContain('soft pass');
+      expect(result.reason).toContain('insufficient');
+      expect(result.reason).toContain('No data');
     });
 
     it('should return currentK and currentD values when calculation succeeds', async () => {

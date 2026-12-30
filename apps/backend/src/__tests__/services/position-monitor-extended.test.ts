@@ -1144,9 +1144,9 @@ describe('PositionMonitorService - Extended Coverage', () => {
       expect(updated!.status).toBe('closed');
     });
 
-    it('should create real exit order for live SPOT wallet', async () => {
+    it('should create real exit order for testnet SPOT wallet', async () => {
       const { user } = await createAuthenticatedUser();
-      const wallet = await createTestWallet({ userId: user.id, walletType: 'live', initialBalance: '10000' });
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'testnet', initialBalance: '10000' });
 
       const order = await createTestOrder({ userId: user.id, walletId: wallet.id, orderId: '67890' });
 

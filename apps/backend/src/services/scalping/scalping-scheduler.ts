@@ -18,7 +18,7 @@ import { isWalletActive, walletQueries } from '../database/walletQueries';
 import { isPaperWallet } from '../binance-client';
 import { getFuturesClient } from '../../exchange';
 import { serializeError } from '../../utils/errors';
-import { assertFuturesWallet } from '../../utils/trading-validation';
+import { assertFuturesWallet, isLiveWallet } from '../../utils/trading-validation';
 import { SCALPING_ENGINE } from '../../constants/scalping';
 import { BinanceIpBannedError } from '../binance-api-cache';
 import { getAvailableSymbols } from '../binance-exchange-info';
@@ -44,6 +44,9 @@ const assertScalpsItsOwnAccount = async (walletId: string): Promise<void> => {
   const wallet = await walletQueries.getById(walletId);
   if (!isPaperWallet(wallet)) assertFuturesWallet(wallet);
 };
+
+const canOpenScalps = async (walletId: string): Promise<boolean> =>
+  (await isWalletActive(walletId)) && !isLiveWallet(await walletQueries.getById(walletId));
 
 export class ScalpingScheduler {
   private sessions = new Map<string, ActiveSession>();
@@ -330,7 +333,7 @@ export class ScalpingScheduler {
     for (const config of configs) {
       const symbols: string[] = JSON.parse(config.symbols);
       try {
-        await this.startScalping(config.walletId, { isExitOnly: !(await isWalletActive(config.walletId)) });
+        await this.startScalping(config.walletId, { isExitOnly: !(await canOpenScalps(config.walletId)) });
         logger.info({ walletId: config.walletId, symbols }, 'Scalping restored from DB');
       } catch (error) {
         logger.error({ walletId: config.walletId, symbols, error }, 'Failed to restore scalping session');

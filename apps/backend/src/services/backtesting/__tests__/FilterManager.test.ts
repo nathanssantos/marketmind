@@ -1,24 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Kline } from '@marketmind/types';
 
-vi.mock('../../../lib/indicators', () => ({
-  calculateEMA: vi.fn(() => [50000, 50100, 50200, 50300, 50400]),
-  calculateFVG: vi.fn(() => []),
-}));
-
-vi.mock('../../../utils/confluence-scoring', () => ({
-  calculateConfluenceScore: vi.fn(() => ({
-    isAllowed: true,
-    totalScore: 75,
-    maxPossibleScore: 110,
-    scorePercent: 68,
-    contributions: [],
-    alignmentBonus: 10,
-    recommendation: 'MODERATE_ENTRY',
-    reason: 'Confluence score 75/110 (68%) - MODERATE_ENTRY',
-  })),
-}));
-
 const { mockPineCompute } = vi.hoisted(() => ({
   mockPineCompute: vi.fn(async (): Promise<(number | null)[]> => [50000, 50100, 50200, 50300, 50400]),
 }));
@@ -30,59 +12,7 @@ vi.mock('../../pine/PineIndicatorService', () => {
   return { PineIndicatorService: MockPineIndicatorService };
 });
 
-vi.mock('../../../utils/filters', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../../utils/filters')>();
-  return {
-    ...original,
-    ADX_FILTER: { MIN_KLINES_REQUIRED: 30 },
-    checkAdxCondition: vi.fn(async () => ({ isAllowed: true, reason: 'ADX passed' })),
-    STOCHASTIC_FILTER: { K_PERIOD: 14, K_SMOOTHING: 3, D_PERIOD: 3 },
-    checkStochasticCondition: vi.fn(async () => ({ isAllowed: true, reason: 'Stochastic passed' })),
-    checkStochasticRecoveryCondition: vi.fn(async () => ({ isAllowed: true, reason: 'Stochastic Recovery passed' })),
-    checkStochasticHtfCondition: vi.fn(async () => ({ isAllowed: true, reason: 'LONG allowed (HTF): oversold', currentK: 15, currentD: 18, isOversold: true, isOverbought: false })),
-    checkStochasticRecoveryHtfCondition: vi.fn(async () => ({ isAllowed: true, reason: 'LONG allowed (HTF): recovering from oversold', currentK: 30, currentD: 28, isOversold: false, isOverbought: false })),
-    checkTrendCondition: vi.fn(async () => ({ isAllowed: true, ema21: 50000, price: 51000, isBullish: true, isBearish: false, reason: 'Trend passed' })),
-    checkMomentumTiming: vi.fn(async () => ({ isAllowed: true, rsiValue: 55, rsiPrevValue: 53, rsiMomentum: 'RISING', mfiValue: 60, mfiConfirmation: true, reason: 'Momentum passed' })),
-    MOMENTUM_TIMING_FILTER: { MIN_KLINES_REQUIRED: 20, RSI_PERIOD: 14, MFI_PERIOD: 14, RSI_LONG_MIN: 40, RSI_SHORT_MAX: 60, RSI_PULLBACK_LONG_MIN: 30, RSI_PULLBACK_SHORT_MAX: 70, MFI_LONG_MIN: 30, MFI_SHORT_MAX: 70 },
-    MTF_FILTER: { EMA_SHORT_PERIOD: 50, EMA_LONG_PERIOD: 200, MIN_KLINES_FOR_EMA200: 250 },
-    checkMtfCondition: vi.fn(async () => ({ isAllowed: true, htfTrend: 'BULLISH', htfInterval: '4h', ema50: 50000, ema200: 49000, price: 51000, goldenCross: true, deathCross: false, priceAboveEma50: true, priceAboveEma200: true, reason: 'MTF passed' })),
-    checkBtcCorrelation: vi.fn(async () => ({ isAllowed: true, btcTrend: 'BULLISH', btcStrength: 'STRONG', btcEma21: 50000, btcPrice: 51000, btcMacdHistogram: 100, btcRsi: 55, btcRsiMomentum: 'RISING', isAltcoin: true, correlationScore: 80, reason: 'BTC correlation passed' })),
-    checkMarketRegime: vi.fn(async () => ({ isAllowed: true, regime: 'TRENDING', adx: 30, plusDI: 25, minusDI: 15, atr: 500, atrPercentile: 50, volatilityLevel: 'NORMAL', recommendedStrategy: 'TREND_FOLLOWING', reason: 'Market regime passed' })),
-    checkVolumeCondition: vi.fn(async () => ({ isAllowed: true, currentVolume: 1500, averageVolume: 1000, volumeRatio: 1.5, isVolumeSpike: false, obvTrend: 'RISING', reason: 'Volume passed' })),
-    checkFundingRate: vi.fn(() => ({ isAllowed: true, currentRate: 0.0001, fundingLevel: 'NORMAL', signal: 'NEUTRAL', nextFundingTime: null, reason: 'Funding rate normal' })),
-    checkChoppinessCondition: vi.fn(async () => ({ isAllowed: true, choppinessValue: 45, isChoppy: false, isTrending: false, reason: 'Choppiness passed' })),
-    checkSessionCondition: vi.fn(() => ({ isAllowed: true, currentHourUtc: 14, isInSession: true, reason: 'Session passed' })),
-    checkBollingerSqueezeCondition: vi.fn(async () => ({ isAllowed: true, bbWidth: 0.15, isSqueezing: false, reason: 'BB squeeze passed' })),
-    checkVwapCondition: vi.fn(async () => ({ isAllowed: true, vwap: 50000, currentPrice: 50500, priceVsVwap: 'ABOVE', reason: 'VWAP passed' })),
-    checkSupertrendCondition: vi.fn(async () => ({ isAllowed: true, trend: 'up', value: 49500, reason: 'Supertrend passed' })),
-    getHigherTimeframe: vi.fn((interval: string) => {
-      const mapping: Record<string, string> = { '1m': '15m', '5m': '1h', '15m': '4h', '1h': '4h', '4h': '1d', '1d': '1w' };
-      return mapping[interval] ?? null;
-    }),
-  };
-});
-
 import { FilterManager, type FilterConfig } from '../FilterManager';
-import { calculateEMA } from '../../../lib/indicators';
-import {
-  checkAdxCondition,
-  checkBollingerSqueezeCondition,
-  checkBtcCorrelation,
-  checkChoppinessCondition,
-  checkFundingRate,
-  checkMarketRegime,
-  checkMomentumTiming,
-  checkMtfCondition,
-  checkSessionCondition,
-  checkStochasticCondition,
-  checkStochasticHtfCondition,
-  checkStochasticRecoveryHtfCondition,
-  checkSupertrendCondition,
-  checkTrendCondition,
-  checkVolumeCondition,
-  checkVwapCondition,
-} from '../../../utils/filters';
-import { calculateConfluenceScore } from '../../../utils/confluence-scoring';
 
 const createMockKlines = (count: number): Kline[] => {
   return Array(count).fill(null).map((_, i) => ({
@@ -105,22 +35,6 @@ describe('FilterManager', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(calculateEMA).mockReturnValue([50000, 50100, 50200, 50300, 50400]);
-    vi.mocked(checkAdxCondition).mockResolvedValue({ isAllowed: true, adx: 25, plusDI: 30, minusDI: 15, isBullish: true, isBearish: false, isStrongTrend: true, reason: 'ADX passed' });
-    vi.mocked(checkStochasticCondition).mockResolvedValue({ isAllowed: true, currentK: 50, currentD: 48, isOversold: false, isOverbought: false, reason: 'Stochastic passed' });
-    vi.mocked(checkTrendCondition).mockResolvedValue({ isAllowed: true, ema21: 50000, price: 51000, isBullish: true, isBearish: false, reason: 'Trend passed' });
-    vi.mocked(checkMomentumTiming).mockResolvedValue({ isAllowed: true, rsiValue: 55, rsiPrevValue: 53, rsiMomentum: 'RISING', mfiValue: 60, mfiConfirmation: true, reason: 'Momentum passed' });
-    vi.mocked(checkMtfCondition).mockResolvedValue({ isAllowed: true, htfTrend: 'BULLISH', htfInterval: '4h', ema50: 50000, ema200: 49000, price: 51000, goldenCross: true, deathCross: false, priceAboveEma50: true, priceAboveEma200: true, reason: 'MTF passed' });
-    vi.mocked(checkBtcCorrelation).mockResolvedValue({ isAllowed: true, btcTrend: 'BULLISH', btcStrength: 'STRONG', btcEma21: 50000, btcPrice: 51000, btcMacdHistogram: 100, btcRsi: 55, btcRsiMomentum: 'RISING', isAltcoin: true, correlationScore: 80, reason: 'BTC correlation passed' });
-    vi.mocked(checkMarketRegime).mockResolvedValue({ isAllowed: true, regime: 'TRENDING', adx: 30, plusDI: 25, minusDI: 15, atr: 500, atrPercentile: 50, volatilityLevel: 'NORMAL', recommendedStrategy: 'TREND_FOLLOWING', reason: 'Market regime passed' });
-    vi.mocked(checkVolumeCondition).mockResolvedValue({ isAllowed: true, currentVolume: 1500, averageVolume: 1000, volumeRatio: 1.5, isVolumeSpike: false, obvTrend: 'RISING', reason: 'Volume passed' });
-    vi.mocked(checkFundingRate).mockReturnValue({ isAllowed: true, currentRate: 0.0001, fundingLevel: 'NORMAL', signal: 'NEUTRAL', nextFundingTime: null, reason: 'Funding rate normal' });
-    vi.mocked(checkChoppinessCondition).mockResolvedValue({ isAllowed: true, choppinessValue: 45, isChoppy: false, isTrending: false, reason: 'Choppiness passed' });
-    vi.mocked(checkSessionCondition).mockReturnValue({ isAllowed: true, currentHourUtc: 14, isInSession: true, reason: 'Session passed' });
-    vi.mocked(checkBollingerSqueezeCondition).mockResolvedValue({ isAllowed: true, bbWidth: 0.15, isSqueezing: false, reason: 'BB squeeze passed' });
-    vi.mocked(checkVwapCondition).mockResolvedValue({ isAllowed: true, vwap: 50000, currentPrice: 50500, priceVsVwap: 'ABOVE', reason: 'VWAP passed' });
-    vi.mocked(checkSupertrendCondition).mockResolvedValue({ isAllowed: true, trend: 'up', value: 49500, reason: 'Supertrend passed' });
-    vi.mocked(calculateConfluenceScore).mockReturnValue({ isAllowed: true, totalScore: 75, maxPossibleScore: 110, scorePercent: 68, contributions: [], alignmentBonus: 10, recommendation: 'MODERATE_ENTRY', reason: 'Confluence score 75/110 (68%) - MODERATE_ENTRY' });
     manager = new FilterManager({});
   });
 
@@ -243,6 +157,19 @@ describe('FilterManager', () => {
     });
   });
 
+  describe('checkDailyLossLimit with the risk of the new trade', () => {
+    it('skips the trade whose stop would pass the limit', () => {
+      const customManager = new FilterManager({ dailyLossLimit: 5 });
+      const setupTime = new Date('2024-01-15T10:00:00Z').getTime();
+      customManager.checkDailyLossLimit(setupTime);
+      customManager.updateDailyPnl(-400, 10000);
+
+      expect(customManager.checkDailyLossLimit(setupTime, { risk: 100, initialCapital: 10000 })).toBe(true);
+      expect(customManager.checkDailyLossLimit(setupTime, { risk: 101, initialCapital: 10000 })).toBe(false);
+      expect(customManager.stats.skippedDailyLossLimit).toBe(1);
+    });
+  });
+
   describe('updateDailyPnl', () => {
     it('should track cumulative PnL', () => {
       const customManager = new FilterManager({ dailyLossLimit: 10 });
@@ -273,38 +200,34 @@ describe('FilterManager', () => {
       expect(result).toBe(true);
     });
 
-    it('should block trade during cooldown', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      const now = Date.now();
+    const HOUR = 60 * 60 * 1000;
+    const CANDLE = new Date('2024-01-15T10:00:00Z').getTime();
 
-      customManager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
+    it('skips the candle a trade closed in and lets the next one through', () => {
+      const customManager = new FilterManager({ useCooldown: true });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
-      const result = customManager.checkCooldown('setup1', 'BTCUSDT', '1h', now + 5 * 60 * 1000);
-
-      expect(result).toBe(false);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE - HOUR)).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE)).toBe(false);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + HOUR)).toBe(true);
       expect(customManager.stats.skippedCooldown).toBe(1);
     });
 
-    it('should allow trade after cooldown expires', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      const now = Date.now();
+    it('counts the setting in candles of the interval', () => {
+      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 90 });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
-      customManager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
-
-      const result = customManager.checkCooldown('setup1', 'BTCUSDT', '1h', now + 20 * 60 * 1000);
-
-      expect(result).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + HOUR)).toBe(false);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + 2 * HOUR)).toBe(true);
     });
 
     it('should track cooldown per setup/symbol/interval combination', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      const now = Date.now();
+      const customManager = new FilterManager({ useCooldown: true });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
-      customManager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
-
-      expect(customManager.checkCooldown('setup2', 'BTCUSDT', '1h', now + 60000)).toBe(true);
-      expect(customManager.checkCooldown('setup1', 'ETHUSDT', '1h', now + 60000)).toBe(true);
-      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '4h', now + 60000)).toBe(true);
+      expect(customManager.checkCooldown('setup2', 'BTCUSDT', '1h', CANDLE)).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'ETHUSDT', '1h', CANDLE)).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '4h', CANDLE)).toBe(true);
     });
   });
 
@@ -350,137 +273,32 @@ describe('FilterManager', () => {
     });
   });
 
-  describe('checkStochasticHtfFilter', () => {
-    it('should allow when HTF stochastic filter disabled', async () => {
-      const htfKlines = createMockKlines(50);
-      const result = await manager.checkStochasticHtfFilter(htfKlines, Date.now(), 'LONG', 0);
-      expect(result).toBe(true);
-      expect(checkStochasticHtfCondition).not.toHaveBeenCalled();
+  describe('checkEntryFilters', () => {
+    const sessionClosed: FilterConfig = { useSessionFilter: true, sessionStartUtc: 5, sessionEndUtc: 5 };
+    const candles = createMockKlines(5);
+    const entry = {
+      klines: candles, setupIndex: 4, direction: 'LONG' as const, setupType: 'test-setup', symbol: 'ETHUSDT',
+      interval: '1h', marketType: 'FUTURES' as const, tradesCount: 0,
+      sources: { getBtcKlines: async () => candles, getHigherKlines: async () => candles },
+    };
+
+    it('should count the filter that blocked', async () => {
+      const blocking = new FilterManager(sessionClosed);
+
+      expect(await blocking.checkEntryFilters(entry)).toBe(false);
+      expect(blocking.stats.skippedSession).toBe(1);
+      expect(blocking.getTotalSkipped()).toBe(1);
     });
 
-    it('should call checkStochasticHtfCondition when enabled', async () => {
-      const customManager = new FilterManager({ useStochasticHtfFilter: true });
-      const htfKlines = createMockKlines(50);
+    it('should say once that a filter does not apply', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const funding = new FilterManager({ useFundingFilter: true });
 
-      const result = await customManager.checkStochasticHtfFilter(htfKlines, Date.now(), 'LONG', 0);
+      expect(await funding.checkEntryFilters(entry)).toBe(true);
+      expect(await funding.checkEntryFilters(entry)).toBe(true);
 
-      expect(result).toBe(true);
-      expect(checkStochasticHtfCondition).toHaveBeenCalled();
-    });
-
-    it('should block when HTF stochastic condition fails', async () => {
-      vi.mocked(checkStochasticHtfCondition).mockResolvedValue({ isAllowed: false, currentK: 55, currentD: 52, isOversold: false, isOverbought: false, reason: 'LONG blocked (HTF): not oversold' });
-      const customManager = new FilterManager({ useStochasticHtfFilter: true });
-      const htfKlines = createMockKlines(50);
-
-      const result = await customManager.checkStochasticHtfFilter(htfKlines, Date.now(), 'LONG', 0);
-
-      expect(result).toBe(false);
-      expect(customManager.stats.skippedStochasticHtf).toBe(1);
-    });
-
-    it('should allow when htfKlines is empty', async () => {
-      const customManager = new FilterManager({ useStochasticHtfFilter: true });
-
-      const result = await customManager.checkStochasticHtfFilter([], Date.now(), 'LONG', 0);
-
-      expect(result).toBe(true);
-    });
-  });
-
-  describe('checkStochasticRecoveryHtfFilter', () => {
-    it('should allow when HTF stochastic recovery filter disabled', async () => {
-      const htfKlines = createMockKlines(50);
-      const result = await manager.checkStochasticRecoveryHtfFilter(htfKlines, Date.now(), 'LONG', 0);
-      expect(result).toBe(true);
-      expect(checkStochasticRecoveryHtfCondition).not.toHaveBeenCalled();
-    });
-
-    it('should call checkStochasticRecoveryHtfCondition when enabled', async () => {
-      const customManager = new FilterManager({ useStochasticRecoveryHtfFilter: true });
-      const htfKlines = createMockKlines(50);
-
-      const result = await customManager.checkStochasticRecoveryHtfFilter(htfKlines, Date.now(), 'LONG', 0);
-
-      expect(result).toBe(true);
-      expect(checkStochasticRecoveryHtfCondition).toHaveBeenCalled();
-    });
-
-    it('should block when HTF stochastic recovery condition fails', async () => {
-      vi.mocked(checkStochasticRecoveryHtfCondition).mockResolvedValue({ isAllowed: false, currentK: 55, currentD: 52, isOversold: false, isOverbought: false, reason: 'LONG blocked (HTF): already crossed midpoint' });
-      const customManager = new FilterManager({ useStochasticRecoveryHtfFilter: true });
-      const htfKlines = createMockKlines(50);
-
-      const result = await customManager.checkStochasticRecoveryHtfFilter(htfKlines, Date.now(), 'LONG', 0);
-
-      expect(result).toBe(false);
-      expect(customManager.stats.skippedStochasticRecoveryHtf).toBe(1);
-    });
-
-    it('should allow when htfKlines is empty', async () => {
-      const customManager = new FilterManager({ useStochasticRecoveryHtfFilter: true });
-
-      const result = await customManager.checkStochasticRecoveryHtfFilter([], Date.now(), 'LONG', 0);
-
-      expect(result).toBe(true);
-    });
-  });
-
-  describe('checkTrendFilter', () => {
-    it('should allow when trend filter disabled', async () => {
-      const klines = createMockKlines(250);
-
-      const result = await manager.checkTrendFilter(klines, 2, 'LONG', false, 0);
-
-      expect(result).toBe(true);
-      expect(checkTrendCondition).not.toHaveBeenCalled();
-    });
-
-    it('should allow LONG when price above EMA', async () => {
-      vi.mocked(checkTrendCondition).mockResolvedValue({ isAllowed: true, ema21: 50000, price: 51000, isBullish: true, isBearish: false, reason: 'LONG allowed: price above EMA21' });
-      const klines = createMockKlines(250);
-
-      const result = await manager.checkTrendFilter(klines, 2, 'LONG', true, 0);
-
-      expect(result).toBe(true);
-      expect(checkTrendCondition).toHaveBeenCalledWith(expect.any(Array), 'LONG');
-    });
-
-    it('should block LONG when price below EMA', async () => {
-      vi.mocked(checkTrendCondition).mockResolvedValue({ isAllowed: false, ema21: 50000, price: 49000, isBullish: false, isBearish: true, reason: 'LONG blocked: price below EMA21' });
-      const klines = createMockKlines(250);
-
-      const result = await manager.checkTrendFilter(klines, 2, 'LONG', true, 0);
-
-      expect(result).toBe(false);
-      expect(manager.stats.skippedTrend).toBe(1);
-    });
-
-    it('should allow SHORT when price below EMA', async () => {
-      vi.mocked(checkTrendCondition).mockResolvedValue({ isAllowed: true, ema21: 50000, price: 49000, isBullish: false, isBearish: true, reason: 'SHORT allowed: price below EMA21' });
-      const klines = createMockKlines(250);
-
-      const result = await manager.checkTrendFilter(klines, 2, 'SHORT', true, 0);
-
-      expect(result).toBe(true);
-    });
-
-    it('should block SHORT when price above EMA', async () => {
-      vi.mocked(checkTrendCondition).mockResolvedValue({ isAllowed: false, ema21: 50000, price: 51000, isBullish: true, isBearish: false, reason: 'SHORT blocked: price above EMA21' });
-      const klines = createMockKlines(250);
-
-      const result = await manager.checkTrendFilter(klines, 2, 'SHORT', true, 0);
-
-      expect(result).toBe(false);
-      expect(manager.stats.skippedTrend).toBe(1);
-    });
-
-    it('should pass when klines too short', async () => {
-      const klines = createMockKlines(1);
-
-      const result = await manager.checkTrendFilter(klines, 0, 'LONG', true, 0);
-
-      expect(result).toBe(true);
+      expect(log.mock.calls.filter(([line]) => String(line).includes('Funding Rate filter not applied'))).toHaveLength(1);
+      log.mockRestore();
     });
   });
 
@@ -562,276 +380,6 @@ describe('FilterManager', () => {
 
     it('should return 0 when no skips', () => {
       expect(manager.getTotalSkipped()).toBe(0);
-    });
-  });
-
-  describe('checkMtfFilter', () => {
-    it('should pass when MTF filter disabled', async () => {
-      const klines = createMockKlines(300);
-      const result = await manager.checkMtfFilter(klines, 'LONG', '4h', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-      expect(checkMtfCondition).not.toHaveBeenCalled();
-    });
-
-    it('should pass when htfInterval is null', async () => {
-      const customManager = new FilterManager({ useMtfFilter: true });
-      const klines = createMockKlines(300);
-      const result = await customManager.checkMtfFilter(klines, 'LONG', null, 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-    });
-
-    it('should pass when insufficient htf klines', async () => {
-      const customManager = new FilterManager({ useMtfFilter: true });
-      const klines = createMockKlines(100);
-      const result = await customManager.checkMtfFilter(klines, 'LONG', '4h', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-    });
-
-    it('should call checkMtfCondition with enough klines', async () => {
-      const customManager = new FilterManager({ useMtfFilter: true });
-      const klines = createMockKlines(300);
-
-      const result = await customManager.checkMtfFilter(klines, 'LONG', '4h', 0);
-
-      expect(result.passed).toBe(true);
-      expect(result.result).toBeDefined();
-      expect(checkMtfCondition).toHaveBeenCalledWith(klines, 'LONG', '4h');
-    });
-
-    it('should block when MTF condition fails', async () => {
-      vi.mocked(checkMtfCondition).mockResolvedValue({ isAllowed: false, htfTrend: 'BEARISH', htfInterval: '4h', ema50: 50000, ema200: 51000, price: 49000, goldenCross: false, deathCross: true, priceAboveEma50: false, priceAboveEma200: false, reason: 'HTF bearish' });
-      const customManager = new FilterManager({ useMtfFilter: true });
-      const klines = createMockKlines(300);
-
-      const result = await customManager.checkMtfFilter(klines, 'LONG', '4h', 0);
-
-      expect(result.passed).toBe(false);
-      expect(customManager.stats.skippedMtf).toBe(1);
-    });
-  });
-
-  describe('checkBtcCorrelationFilter', () => {
-    it('should pass when BTC correlation filter disabled', async () => {
-      const klines = createMockKlines(50);
-      const result = await manager.checkBtcCorrelationFilter(klines, 'LONG', 'ETHUSDT', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-      expect(checkBtcCorrelation).not.toHaveBeenCalled();
-    });
-
-    it('should pass when insufficient btc klines', async () => {
-      const customManager = new FilterManager({ useBtcCorrelationFilter: true });
-      const klines = createMockKlines(20);
-
-      const result = await customManager.checkBtcCorrelationFilter(klines, 'LONG', 'ETHUSDT', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-    });
-
-    it('should call checkBtcCorrelation with enough klines', async () => {
-      const customManager = new FilterManager({ useBtcCorrelationFilter: true });
-      const klines = createMockKlines(50);
-
-      const result = await customManager.checkBtcCorrelationFilter(klines, 'LONG', 'ETHUSDT', 0);
-
-      expect(result.passed).toBe(true);
-      expect(result.result).toBeDefined();
-      expect(checkBtcCorrelation).toHaveBeenCalledWith(klines, 'LONG', 'ETHUSDT');
-    });
-
-    it('should block when BTC correlation fails', async () => {
-      vi.mocked(checkBtcCorrelation).mockResolvedValue({ isAllowed: false, btcTrend: 'BEARISH', btcStrength: 'STRONG', btcEma21: 50000, btcPrice: 48000, btcMacdHistogram: -200, btcRsi: 35, btcRsiMomentum: 'FALLING', isAltcoin: true, correlationScore: 25, reason: 'BTC bearish blocks LONG' });
-      const customManager = new FilterManager({ useBtcCorrelationFilter: true });
-      const klines = createMockKlines(50);
-
-      const result = await customManager.checkBtcCorrelationFilter(klines, 'LONG', 'ETHUSDT', 0);
-
-      expect(result.passed).toBe(false);
-      expect(customManager.stats.skippedBtcCorrelation).toBe(1);
-    });
-  });
-
-  describe('checkMarketRegimeFilter', () => {
-    it('should pass when market regime filter disabled', async () => {
-      const klines = createMockKlines(60);
-      const result = await manager.checkMarketRegimeFilter(klines, 40, 'SETUP_9_1', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-      expect(checkMarketRegime).not.toHaveBeenCalled();
-    });
-
-    it('should pass when setupIndex < 30', async () => {
-      const customManager = new FilterManager({ useMarketRegimeFilter: true });
-      const klines = createMockKlines(60);
-
-      const result = await customManager.checkMarketRegimeFilter(klines, 25, 'SETUP_9_1', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-    });
-
-    it('should call checkMarketRegime with enough klines', async () => {
-      const customManager = new FilterManager({ useMarketRegimeFilter: true });
-      const klines = createMockKlines(100);
-
-      const result = await customManager.checkMarketRegimeFilter(klines, 40, 'SETUP_9_1', 0);
-
-      expect(result.passed).toBe(true);
-      expect(result.result).toBeDefined();
-      expect(checkMarketRegime).toHaveBeenCalled();
-    });
-
-    it('should block when market regime condition fails', async () => {
-      vi.mocked(checkMarketRegime).mockResolvedValue({ isAllowed: false, regime: 'RANGING', adx: 15, plusDI: 18, minusDI: 20, atr: 300, atrPercentile: 30, volatilityLevel: 'LOW', recommendedStrategy: 'MEAN_REVERSION', reason: 'Ranging market blocks trend strategy' });
-      const customManager = new FilterManager({ useMarketRegimeFilter: true });
-      const klines = createMockKlines(100);
-
-      const result = await customManager.checkMarketRegimeFilter(klines, 40, 'SETUP_9_1', 0);
-
-      expect(result.passed).toBe(false);
-      expect(customManager.stats.skippedMarketRegime).toBe(1);
-    });
-  });
-
-  describe('checkVolumeFilter', () => {
-    it('should pass when volume filter disabled', async () => {
-      const klines = createMockKlines(50);
-      const result = await manager.checkVolumeFilter(klines, 30, 'LONG', 'SETUP_9_1', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-      expect(checkVolumeCondition).not.toHaveBeenCalled();
-    });
-
-    it('should pass when setupIndex < 21', async () => {
-      const customManager = new FilterManager({ useVolumeFilter: true });
-      const klines = createMockKlines(30);
-
-      const result = await customManager.checkVolumeFilter(klines, 15, 'LONG', 'SETUP_9_1', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-    });
-
-    it('should call checkVolumeCondition with enough klines', async () => {
-      const customManager = new FilterManager({ useVolumeFilter: true });
-      const klines = createMockKlines(60);
-
-      const result = await customManager.checkVolumeFilter(klines, 30, 'LONG', 'SETUP_9_1', 0);
-
-      expect(result.passed).toBe(true);
-      expect(result.result).toBeDefined();
-      expect(checkVolumeCondition).toHaveBeenCalled();
-    });
-
-    it('should block when volume condition fails', async () => {
-      vi.mocked(checkVolumeCondition).mockResolvedValue({ isAllowed: false, currentVolume: 200, averageVolume: 1000, volumeRatio: 0.2, isVolumeSpike: false, obvTrend: 'FALLING', reason: 'Volume too low' });
-      const customManager = new FilterManager({ useVolumeFilter: true });
-      const klines = createMockKlines(60);
-
-      const result = await customManager.checkVolumeFilter(klines, 30, 'LONG', 'SETUP_9_1', 0);
-
-      expect(result.passed).toBe(false);
-      expect(customManager.stats.skippedVolume).toBe(1);
-    });
-
-    it('should pass volumeFilterConfig to checkVolumeCondition', async () => {
-      const volumeFilterConfig = { breakoutMultiplier: 2.0, pullbackMultiplier: 0.8, useObv: true };
-      const customManager = new FilterManager({ useVolumeFilter: true, volumeFilterConfig });
-      const klines = createMockKlines(60);
-
-      await customManager.checkVolumeFilter(klines, 30, 'LONG', 'SETUP_9_1', 0);
-
-      expect(checkVolumeCondition).toHaveBeenCalledWith(expect.any(Array), 'LONG', 'SETUP_9_1', volumeFilterConfig);
-    });
-  });
-
-  describe('checkFundingFilter', () => {
-    it('should pass when funding filter disabled', () => {
-      const result = manager.checkFundingFilter(0.0001, 'LONG', 0);
-
-      expect(result).toEqual({ passed: true, result: null });
-      expect(checkFundingRate).not.toHaveBeenCalled();
-    });
-
-    it('should call checkFundingRate when enabled', () => {
-      const customManager = new FilterManager({ useFundingFilter: true });
-
-      const result = customManager.checkFundingFilter(0.0001, 'LONG', 0);
-
-      expect(result.passed).toBe(true);
-      expect(result.result).toBeDefined();
-      expect(checkFundingRate).toHaveBeenCalledWith(0.0001, 'LONG');
-    });
-
-    it('should block when funding rate condition fails', () => {
-      vi.mocked(checkFundingRate).mockReturnValue({ isAllowed: false, currentRate: 0.002, fundingLevel: 'EXTREME', signal: 'SHORT_CONTRARIAN', nextFundingTime: null, reason: 'LONG blocked: extreme positive funding' });
-      const customManager = new FilterManager({ useFundingFilter: true });
-
-      const result = customManager.checkFundingFilter(0.002, 'LONG', 0);
-
-      expect(result.passed).toBe(false);
-      expect(customManager.stats.skippedFunding).toBe(1);
-    });
-
-    it('should handle null funding rate', () => {
-      const customManager = new FilterManager({ useFundingFilter: true });
-
-      customManager.checkFundingFilter(null, 'LONG', 0);
-
-      expect(checkFundingRate).toHaveBeenCalledWith(null, 'LONG');
-    });
-  });
-
-  describe('checkConfluenceScoring', () => {
-    it('should pass when confluence scoring disabled', () => {
-      const filterResults = {} as Parameters<typeof calculateConfluenceScore>[0];
-      const result = manager.checkConfluenceScoring(filterResults, 0);
-
-      expect(result).toBe(true);
-      expect(calculateConfluenceScore).not.toHaveBeenCalled();
-    });
-
-    it('should call calculateConfluenceScore when enabled', () => {
-      const customManager = new FilterManager({ useConfluenceScoring: true });
-      const filterResults = {} as Parameters<typeof calculateConfluenceScore>[0];
-
-      const result = customManager.checkConfluenceScoring(filterResults, 0);
-
-      expect(result).toBe(true);
-      expect(calculateConfluenceScore).toHaveBeenCalled();
-    });
-
-    it('should block when confluence score is too low', () => {
-      vi.mocked(calculateConfluenceScore).mockReturnValue({ isAllowed: false, totalScore: 30, maxPossibleScore: 110, scorePercent: 27, contributions: [], alignmentBonus: 0, recommendation: 'NO_ENTRY', reason: 'Confluence score 30 below minimum 60' });
-      const customManager = new FilterManager({ useConfluenceScoring: true });
-      const filterResults = {} as Parameters<typeof calculateConfluenceScore>[0];
-
-      const result = customManager.checkConfluenceScoring(filterResults, 0);
-
-      expect(result).toBe(false);
-      expect(customManager.stats.skippedConfluence).toBe(1);
-    });
-
-    it('should use custom confluenceMinScore', () => {
-      const customManager = new FilterManager({ useConfluenceScoring: true, confluenceMinScore: 80 });
-      const filterResults = {} as Parameters<typeof calculateConfluenceScore>[0];
-
-      customManager.checkConfluenceScoring(filterResults, 0);
-
-      expect(calculateConfluenceScore).toHaveBeenCalledWith(filterResults, 80);
-    });
-  });
-
-  describe('getHigherTimeframe', () => {
-    it('should return higher timeframe for known intervals', () => {
-      expect(manager.getHigherTimeframe('1h')).toBe('4h');
-      expect(manager.getHigherTimeframe('4h')).toBe('1d');
-      expect(manager.getHigherTimeframe('1d')).toBe('1w');
-    });
-
-    it('should return null for unknown intervals', () => {
-      expect(manager.getHigherTimeframe('2w')).toBeNull();
     });
   });
 
@@ -959,16 +507,6 @@ describe('FilterManager', () => {
     it('should do nothing when dailyLossLimit is not set', () => {
       manager.updateDailyPnl(-5000, 10000);
       expect(manager.checkDailyLossLimit(Date.now())).toBe(true);
-    });
-  });
-
-  describe('updateCooldown - cooldown disabled', () => {
-    it('should not store cooldown when cooldown is disabled', () => {
-      const now = Date.now();
-      manager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
-
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', now + 60000)).toBe(true);
     });
   });
 

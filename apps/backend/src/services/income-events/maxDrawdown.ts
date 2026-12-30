@@ -1,7 +1,6 @@
+import { calculateDrawdownPercent } from '@marketmind/risk';
 import type { IncomeType } from '../../constants/income-types';
 import type { EquityCurvePoint } from './dailyAggregate';
-
-const PERCENT_MULTIPLIER = 100;
 
 export const EQUITY_CURVE_TYPES: readonly IncomeType[] = [
   'REALIZED_PNL',
@@ -10,8 +9,15 @@ export const EQUITY_CURVE_TYPES: readonly IncomeType[] = [
   'TRANSFER',
 ];
 
+export type EquityStep = Pick<EquityCurvePoint, 'time' | 'delta' | 'incomeType'>;
+
+export interface Drawdown {
+  current: number;
+  max: number;
+}
+
 /**
- * Max drawdown (%) measured on the deposit-neutralized equity curve.
+ * Current and max drawdown (%) measured on the deposit-neutralized equity curve.
  *
  * The curve is rebuilt chronologically from income events seeded at
  * `initialBalance`. PnL / fee / funding events move the running balance and
@@ -24,11 +30,11 @@ export const EQUITY_CURVE_TYPES: readonly IncomeType[] = [
  * so the result is the worst peak-to-trough within the selected period. Omit
  * it (period 'all') to measure across the entire history.
  */
-export const computeMaxDrawdown = (
-  points: EquityCurvePoint[],
+export const computeDrawdown = (
+  points: EquityStep[],
   initialBalance: number,
   measureFrom?: number,
-): number => {
+): Drawdown => {
   let runningBalance = initialBalance;
   let peak = initialBalance;
   let maxDrawdown = 0;
@@ -49,11 +55,16 @@ export const computeMaxDrawdown = (
 
     if (runningBalance > peak) {
       peak = runningBalance;
-    } else if (started && peak > 0) {
-      const drawdown = ((peak - runningBalance) / peak) * PERCENT_MULTIPLIER;
-      if (drawdown > maxDrawdown) maxDrawdown = drawdown;
+    } else if (started) {
+      maxDrawdown = Math.max(maxDrawdown, calculateDrawdownPercent(peak, runningBalance));
     }
   }
 
-  return maxDrawdown;
+  return { current: calculateDrawdownPercent(peak, runningBalance), max: maxDrawdown };
 };
+
+export const computeMaxDrawdown = (
+  points: EquityStep[],
+  initialBalance: number,
+  measureFrom?: number,
+): number => computeDrawdown(points, initialBalance, measureFrom).max;

@@ -1,17 +1,8 @@
 import type { Interval } from '@marketmind/types';
-import fs from 'fs';
-import path from 'path';
 import { AUTO_TRADING_ROTATION, INTERVAL_MS, TIME_MS } from '../../constants';
 import { getIntervalMs } from '../dynamic-symbol-rotation';
 import { logger, serializeError } from '../logger';
-import { TRADING_ENGINE_LOG_FILE as LOG_FILE } from '../logging/log-config';
-
-const ensureLogDir = (): void => {
-  const logDir = path.dirname(LOG_FILE);
-  if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
-  }
-};
+import { appendToTradingEngineLog } from '../logging/trading-engine-log';
 
 export const log = (message: string, data?: Record<string, unknown>): void => {
   const timestamp = new Date().toISOString();
@@ -22,8 +13,7 @@ export const log = (message: string, data?: Record<string, unknown>): void => {
   logger.info(data ?? {}, `[Auto-Trading] ${message}`);
 
   try {
-    ensureLogDir();
-    fs.appendFileSync(LOG_FILE, `${logLine}\n`);
+    appendToTradingEngineLog(`${logLine}\n`);
   } catch (error) {
     logger.error({ error: serializeError(error) }, '[Auto-Trading] Failed to write to log file');
   }
@@ -54,8 +44,4 @@ export const getCandleCloseTime = (interval: string, timestamp: number = Date.no
   const intervalMs = getIntervalMs(interval);
   const candleOpenTime = Math.floor(timestamp / intervalMs) * intervalMs;
   return candleOpenTime + intervalMs;
-};
-
-export const getNextCandleCloseTime = (interval: string, timestamp: number = Date.now()): number => {
-  return getCandleCloseTime(interval, timestamp) + getIntervalMs(interval);
 };
