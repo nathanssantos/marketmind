@@ -2039,6 +2039,7 @@
       "enabledDescription": "Fonctionne indépendamment - continue pour les positions ouvertes même lorsque les watchers sont en pause",
       "indicatorInterval": "Timeframe des Indicateurs",
       "indicatorIntervalDescription": "Timeframe utilisé pour les calculs des indicateurs du trailing stop",
+      "sameAsTrade": "Celui de l’opération",
       "activationLong": "Activation LONG",
       "activationLongDescription": "Progression du TP requise pour activer le trailing stop sur les positions LONG",
       "activationShort": "Activation SHORT",

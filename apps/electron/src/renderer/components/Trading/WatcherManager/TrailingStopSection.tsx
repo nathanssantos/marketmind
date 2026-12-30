@@ -7,8 +7,9 @@ import { useTranslation } from 'react-i18next';
 export interface TrailingStopSectionProps {
   trailingStopEnabled: boolean;
   onTrailingStopEnabledChange: (enabled: boolean) => void;
-  indicatorInterval?: TimeInterval;
+  indicatorInterval?: TimeInterval | null;
   onIndicatorIntervalChange?: (interval: TimeInterval) => void;
+  onFollowTradeInterval?: () => void;
   trailingActivationPercentLong: number;
   onTrailingActivationPercentLongChange: (value: number) => void;
   trailingActivationPercentShort: number;
@@ -52,6 +53,7 @@ export const TrailingStopSection = ({
   compact = false,
   indicatorInterval = '30m',
   onIndicatorIntervalChange,
+  onFollowTradeInterval,
   activationModeLong = 'auto',
   onActivationModeLongChange,
   activationModeShort = 'auto',
@@ -111,6 +113,9 @@ export const TrailingStopSection = ({
                 <TimeframeSelector
                   selectedTimeframe={indicatorInterval}
                   onTimeframeChange={onIndicatorIntervalChange}
+                  unsetOption={onFollowTradeInterval
+                    ? { label: t('watcherManager.trailingStop.sameAsTrade'), onSelect: onFollowTradeInterval }
+                    : undefined}
                 />
               </Flex>
             </Box>

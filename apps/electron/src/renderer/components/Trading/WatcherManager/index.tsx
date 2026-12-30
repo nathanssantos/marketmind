@@ -299,8 +299,9 @@ export const WatcherManager = () => {
         trailingStopOffsetPercent={Number(config?.trailingStopOffsetPercent ?? 0)}
         onTrailingStopOffsetPercentChange={(value) => handleConfigUpdate({ trailingStopOffsetPercent: value.toString() })}
         isPending={updateConfig.isPending}
-        indicatorInterval={(config?.trailingStopIndicatorInterval ?? '30m') as TimeInterval}
+        indicatorInterval={(config?.trailingStopIndicatorInterval ?? null) as TimeInterval | null}
         onIndicatorIntervalChange={(interval) => handleConfigUpdate({ trailingStopIndicatorInterval: interval })}
+        onFollowTradeInterval={() => handleConfigUpdate({ trailingStopIndicatorInterval: null })}
         activationModeLong={config?.trailingActivationModeLong ?? 'auto'}
         onActivationModeLongChange={(mode) => handleConfigUpdate({ trailingActivationModeLong: mode })}
         activationModeShort={config?.trailingActivationModeShort ?? 'auto'}

@@ -13,7 +13,7 @@ import { PineIndicatorService } from './pine/PineIndicatorService';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '../db';
 import type { TradeExecution } from '../db/schema';
-import { klines, setupDetections, symbolTrailingStopOverrides, tradeExecutions, wallets } from '../db/schema';
+import { klines, symbolTrailingStopOverrides, tradeExecutions, wallets } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { formatPrice } from '../utils/formatters';
 import { logger } from './logger';
@@ -39,6 +39,7 @@ import { calculateATRPercent } from './volatility-profile';
 import { getWebSocketService } from './websocket';
 
 const MIN_KLINES_TO_TRAIL = 20;
+const INTERVAL_OF_TRADES_OPENED_BY_HAND = '30m';
 
 interface ComputedMove {
   update: TrailingStopUpdate;
@@ -89,8 +90,7 @@ export class TrailingStopService {
 
     const streams: TrailingKlineStream[] = [];
     for (const execution of executions) {
-      const interval = await this.resolveIndicatorInterval(execution, settings);
-      if (!interval) continue;
+      const interval = this.resolveIndicatorInterval(execution, settings);
       streams.push({
         exchange: interactiveBrokersWallets.has(execution.walletId) ? 'INTERACTIVE_BROKERS' : 'BINANCE',
         marketType: execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT',
@@ -146,26 +146,13 @@ export class TrailingStopService {
     return groups;
   }
 
-  private async resolveIndicatorInterval(execution: TradeExecution, settings: TrailingSettings): Promise<string | null> {
+  private resolveIndicatorInterval(execution: TradeExecution, settings: TrailingSettings): string {
     const override = settings.symbolOverrideOf(execution);
-
-    const configuredInterval = override?.useIndividualConfig && override.indicatorInterval
-      ? override.indicatorInterval
-      : settings.configOf(execution)?.trailingStopIndicatorInterval ?? null;
-
-    if (configuredInterval) return configuredInterval;
-    if (!execution.setupId) return '30m';
-
-    const setup = await db.query.setupDetections.findFirst({
-      where: eq(setupDetections.id, execution.setupId),
-    });
-
-    if (!setup) {
-      logger.warn({ executionId: execution.id, setupId: execution.setupId }, 'Setup not found for execution');
-      return null;
-    }
-
-    return setup.interval;
+    const symbolInterval = override?.useIndividualConfig ? override.indicatorInterval : null;
+    return symbolInterval
+      ?? settings.configOf(execution)?.trailingStopIndicatorInterval
+      ?? execution.entryInterval
+      ?? INTERVAL_OF_TRADES_OPENED_BY_HAND;
   }
 
   private warnOnceAboutMissingKlines(executions: TradeExecution[], stored: { symbol: string; interval: string; marketType: string; storedKlines: number }): void {
@@ -186,8 +173,7 @@ export class TrailingStopService {
     const executionsByCandles = new Map<string, { interval: string; marketType: MarketType; executions: TradeExecution[] }>();
 
     for (const execution of executions) {
-      const interval = await this.resolveIndicatorInterval(execution, settings);
-      if (!interval) continue;
+      const interval = this.resolveIndicatorInterval(execution, settings);
 
       const marketType = execution.marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
       const candlesKey = `${marketType}:${interval}`;
