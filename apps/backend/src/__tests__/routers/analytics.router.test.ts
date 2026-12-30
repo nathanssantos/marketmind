@@ -1273,6 +1273,7 @@ describe('Analytics Router', () => {
         userId: user.id,
         walletType: 'paper',
         initialBalance: '10000',
+        createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       });
       const caller = createAuthenticatedCaller(user, session);
 
@@ -1306,6 +1307,7 @@ describe('Analytics Router', () => {
         userId: user.id,
         walletType: 'paper',
         initialBalance: '10000',
+        createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
       });
       const caller = createAuthenticatedCaller(user, session);
 
@@ -1325,6 +1327,23 @@ describe('Analytics Router', () => {
       expect(result.dayWinRate).toBeGreaterThan(20);
       expect(result.dayWinRate).toBeLessThan(35);
       expect(result.winningDays).toBe(2);
+    });
+
+    it('counts calendar days from the start of the wallet, today included', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const FOUR_DAYS_AND_ONE_HOUR_MS = (4 * 24 + 1) * 60 * 60 * 1000;
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper', createdAt: new Date(Date.now() - FOUR_DAYS_AND_ONE_HOUR_MS) });
+      await insertDailyIncome(wallet.id, user.id, new Date(Date.now() - 60 * 1000), '50');
+      const firstDay = Date.UTC(wallet.createdAt.getUTCFullYear(), wallet.createdAt.getUTCMonth(), wallet.createdAt.getUTCDate());
+      const now = new Date();
+      const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const calendarDays = (today - firstDay) / (24 * 60 * 60 * 1000) + 1;
+
+      for (const period of ['month', 'all'] as const) {
+        const result = await createAuthenticatedCaller(user, session).analytics.getPerformance({ walletId: wallet.id, period, tz: 'UTC' });
+        expect(result.winningDays + result.losingDays + result.breakevenDays).toBe(calendarDays);
+        expect(result.dayWinRate).toBeCloseTo(100 / calendarDays, 1);
+      }
     });
 
     it('computes avgProfitPerDay as totalProfit / winningDays', async () => {

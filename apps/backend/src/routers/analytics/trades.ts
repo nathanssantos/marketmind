@@ -1,35 +1,20 @@
-import { and, desc, eq, gte, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNotNull, lte, min, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { incomeEvents, tradeExecutions } from '../../db/schema';
 import { walletQueries } from '../../services/database/walletQueries';
 import {
   getDailyIncomeSum,
-  getEquityCurvePoints,
   computeMaxDrawdown,
-  EQUITY_CURVE_TYPES,
+  listUnrecordedResults,
+  readEquitySteps,
+  totalOf,
 } from '../../services/income-events';
 import { protectedProcedure } from '../../trpc';
-import { startOfDayAgoInTz } from '../../utils/tz-bucket';
+import { countCalendarDays, dayKeyInTz, startOfPeriodInTz } from '../../utils/tz-bucket';
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-// Period → first day of the rolling window in user's TZ.
-//   'day'   = today (midnight tz to now)
-//   'week'  = today + 6 prior days = 7 calendar days
-//   'month' = today + 29 prior days = 30 calendar days (matches
-//             Binance's "30D" terminology, not strict calendar month)
-//   'all'   = no filter (returned as undefined by caller)
-const periodStart = (period: 'day' | 'week' | 'month', tz: string, now = new Date()): Date => {
-  switch (period) {
-    case 'day':
-      return startOfDayAgoInTz(0, tz, now);
-    case 'week':
-      return startOfDayAgoInTz(6, tz, now);
-    case 'month':
-      return startOfDayAgoInTz(29, tz, now);
-  }
-};
+const EPOCH = new Date(0);
+const DEFAULT_ASSET = 'USDT';
 
 // Ground-truth source for realized PnL, fees and funding: Binance's
 // income events stream. `tradeExecutions.fees` and `.accumulated_funding`
@@ -52,6 +37,7 @@ export const sumIncomeBreakdown = async (
   const conditions = [
     eq(incomeEvents.walletId, walletId),
     eq(incomeEvents.userId, userId),
+    eq(incomeEvents.asset, DEFAULT_ASSET),
     sql`${incomeEvents.incomeType} IN ('REALIZED_PNL', 'COMMISSION', 'FUNDING_FEE')`,
   ];
   if (from) conditions.push(gte(incomeEvents.incomeTime, from));
@@ -76,6 +62,11 @@ export const sumIncomeBreakdown = async (
     else if (row.incomeType === 'FUNDING_FEE') funding = amount;
   }
   return { realizedPnL, fees, funding };
+};
+
+const readFirstIncomeTime = async (walletId: string): Promise<Date | null> => {
+  const [first] = await db.select({ time: min(incomeEvents.incomeTime) }).from(incomeEvents).where(eq(incomeEvents.walletId, walletId));
+  return first?.time ?? null;
 };
 
 export const tradeProcedures = {
@@ -150,9 +141,8 @@ export const tradeProcedures = {
         isNotNull(tradeExecutions.exitPrice),
       ];
 
-      if (input.period !== 'all') {
-        whereConditions.push(gte(tradeExecutions.closedAt, periodStart(input.period, input.tz)));
-      }
+      const periodFrom = input.period === 'all' ? undefined : startOfPeriodInTz(input.period, input.tz);
+      if (periodFrom) whereConditions.push(gte(tradeExecutions.closedAt, periodFrom));
 
       const trades = await ctx.db
         .select()
@@ -169,51 +159,17 @@ export const tradeProcedures = {
         return pnl < 0;
       });
 
-      // Per-trade summed PnL — used as the count-consistent base for
-      // avgWin / avgLoss / profitFactor / largestWin/Loss / streaks below.
-      // For the headline cards (netPnL, totalFees, totalFunding, grossPnL)
-      // we prefer Binance income-event aggregates (see ground-truth
-      // section below) because per-trade fees can drift from Binance's
-      // real reporting (partial-fill double counting, etc).
-      const tradePnLSum = trades.reduce((sum, t) => {
-        const pnl = t.pnl ? parseFloat(t.pnl) : 0;
-        return sum + pnl;
-      }, 0);
+      const wallet = await walletQueries.findByIdAndUser(input.walletId, ctx.user.id, { throwIfNotFound: false });
 
-      // Headline aggregates — pulled from `incomeEvents` so they match
-      // what Binance actually charged/credited the wallet. Same TZ-aware
-      // period boundary as the trade query so the two cards stay
-      // aligned. Falls back to per-trade sums if the income table is
-      // empty (e.g. paper wallets that never sync from Binance).
-      const incomePeriodFrom =
-        input.period !== 'all' ? periodStart(input.period, input.tz) : undefined;
+      const [recorded, allUnrecorded] = await Promise.all([
+        sumIncomeBreakdown(input.walletId, ctx.user.id, periodFrom),
+        wallet ? listUnrecordedResults(wallet) : [],
+      ]);
+      const unrecorded = periodFrom ? allUnrecorded.filter(({ closedAt }) => closedAt >= periodFrom) : allUnrecorded;
 
-      const incomeBreakdown = await sumIncomeBreakdown(
-        input.walletId,
-        ctx.user.id,
-        incomePeriodFrom,
-      );
-      const hasIncomeEvents =
-        incomeBreakdown.realizedPnL !== 0
-        || incomeBreakdown.fees !== 0
-        || incomeBreakdown.funding !== 0;
-
-      // grossPnL = realized PnL before fees/funding (what Binance reports
-      //            in REALIZED_PNL income events).
-      // totalFees = COMMISSION events (always negative).
-      // totalFunding = FUNDING_FEE events (can be either sign).
-      // netPnL = grossPnL + fees + funding (what survived after costs).
-      // When we don't have income events (paper wallet), reconstruct
-      // approximations from per-trade fields.
-      const grossPnL = hasIncomeEvents
-        ? incomeBreakdown.realizedPnL
-        : tradePnLSum + trades.reduce((sum, t) => sum + (t.fees ? parseFloat(t.fees) : 0), 0);
-      const totalFees = hasIncomeEvents
-        ? incomeBreakdown.fees
-        : -trades.reduce((sum, t) => sum + (t.fees ? parseFloat(t.fees) : 0), 0);
-      const totalFunding = hasIncomeEvents
-        ? incomeBreakdown.funding
-        : trades.reduce((sum, t) => sum + (t.accumulatedFunding ? parseFloat(t.accumulatedFunding) : 0), 0);
+      const grossPnL = unrecorded.reduce((sum, { realizedPnl }) => sum + realizedPnl, recorded.realizedPnL);
+      const totalFees = unrecorded.reduce((sum, { fees }) => sum + fees, recorded.fees);
+      const totalFunding = unrecorded.reduce((sum, { funding }) => sum + funding, recorded.funding);
       const totalPnL = grossPnL + totalFees + totalFunding;
 
       const winRate = totalTrades > 0 ? (winningTrades.length / totalTrades) * 100 : 0;
@@ -230,10 +186,10 @@ export const tradeProcedures = {
             losingTrades.length
           : 0;
 
-      const profitFactor =
-        avgLoss !== 0 ? Math.abs(avgWin * winningTrades.length) / Math.abs(avgLoss * losingTrades.length) : 0;
-
-      const wallet = await walletQueries.findByIdAndUser(input.walletId, ctx.user.id, { throwIfNotFound: false });
+      const wonAmount = avgWin * winningTrades.length;
+      const lostAmount = Math.abs(avgLoss * losingTrades.length);
+      const profitFactorWithoutLosses = wonAmount > 0 ? null : 0;
+      const profitFactor = lostAmount > 0 ? wonAmount / lostAmount : profitFactorWithoutLosses;
 
       const initialBalance = wallet ? parseFloat(wallet.initialBalance ?? '0') : 0;
       const walletTotalDeposits = wallet ? parseFloat(wallet.totalDeposits ?? '0') : 0;
@@ -261,30 +217,9 @@ export const tradeProcedures = {
         ? Math.min(...losingTrades.map((t) => parseFloat(t.pnl ?? '0')))
         : 0;
 
-      // Max drawdown is measured on the deposit-neutralized equity curve
-      // (income events seeded at initialBalance) so deposits/withdrawals
-      // never register as gains or drawdowns, and the trough is always
-      // measured against the prior peak. Falls back to the per-trade curve
-      // when the wallet has no income events (paper wallets without sync).
-      let maxDrawdown: number;
-      if (wallet && hasIncomeEvents) {
-        const equityPoints = await getEquityCurvePoints({
-          walletId: input.walletId,
-          userId: ctx.user.id,
-          from: wallet.createdAt,
-          to: new Date(),
-          tz: input.tz,
-          types: EQUITY_CURVE_TYPES,
-        });
-        const measureFrom =
-          input.period !== 'all' ? periodStart(input.period, input.tz).getTime() : undefined;
-        maxDrawdown = computeMaxDrawdown(equityPoints, initialBalance, measureFrom);
-      } else {
-        const results = trades
-          .map(({ closedAt, pnl }) => ({ time: new Date(closedAt!).getTime(), delta: parseFloat(pnl ?? '0'), incomeType: 'REALIZED_PNL' as const }))
-          .sort((a, b) => a.time - b.time);
-        maxDrawdown = computeMaxDrawdown(results, effectiveCapital);
-      }
+      const maxDrawdown = wallet
+        ? computeMaxDrawdown(await readEquitySteps(wallet), initialBalance, periodFrom?.getTime())
+        : 0;
 
       const netPnL = totalPnL;
 
@@ -388,9 +323,6 @@ export const tradeProcedures = {
       };
       const tradeRowToCard = (t: typeof trades[number]): BestWorstTrade => {
         const pnl = t.pnl ? parseFloat(t.pnl) : 0;
-        const entryPrice = t.entryPrice ? parseFloat(t.entryPrice) : 0;
-        const quantity = t.quantity ? parseFloat(t.quantity) : 0;
-        const notional = entryPrice * quantity;
         const ms = t.openedAt && t.closedAt
           ? new Date(t.closedAt).getTime() - new Date(t.openedAt).getTime()
           : 0;
@@ -399,7 +331,7 @@ export const tradeProcedures = {
           symbol: t.symbol,
           side: t.side,
           pnl: parseFloat(pnl.toFixed(2)),
-          pnlPercent: notional > 0 ? parseFloat(((pnl / notional) * 100).toFixed(2)) : 0,
+          pnlPercent: parseFloat(parseFloat(t.pnlPercent ?? '0').toFixed(2)),
           openedAt: t.openedAt ? new Date(t.openedAt).toISOString() : null,
           closedAt: t.closedAt ? new Date(t.closedAt).toISOString() : null,
           durationHours: ms > 0 ? parseFloat((ms / (60 * 60 * 1000)).toFixed(2)) : 0,
@@ -436,17 +368,23 @@ export const tradeProcedures = {
       // Days with no income events are counted as breakeven, matching
       // Binance's "Breakeven Days" semantics (winning + losing +
       // breakeven = total days in range).
-      const dayRangeFrom = input.period === 'all'
-        ? (wallet?.createdAt ?? new Date(Date.now() - MS_PER_DAY))
-        : periodStart(input.period, input.tz);
-      const dayRangeTo = new Date();
+      const now = new Date();
+      const firstIncomeTime = await readFirstIncomeTime(input.walletId);
+      const historyStart = [firstIncomeTime, wallet?.createdAt, now]
+        .filter((date): date is Date => !!date)
+        .reduce((earliest, date) => (date < earliest ? date : earliest));
+      const dayRangeFrom = periodFrom && periodFrom > historyStart ? periodFrom : historyStart;
       const dailyBuckets = await getDailyIncomeSum({
         walletId: input.walletId,
         userId: ctx.user.id,
-        from: dayRangeFrom,
-        to: dayRangeTo,
+        from: periodFrom ?? EPOCH,
+        to: now,
         tz: input.tz,
       });
+      for (const result of unrecorded) {
+        const day = dayKeyInTz(result.closedAt, input.tz);
+        dailyBuckets.set(day, (dailyBuckets.get(day) ?? 0) + totalOf(result));
+      }
       let winningDays = 0;
       let losingDays = 0;
       let totalProfitDays = 0;
@@ -460,12 +398,9 @@ export const tradeProcedures = {
           totalLossDays += Math.abs(dayTotal);
         }
       }
-      const totalDaysInRange = Math.max(
-        1,
-        Math.ceil((dayRangeTo.getTime() - dayRangeFrom.getTime()) / MS_PER_DAY),
-      );
+      const totalDaysInRange = countCalendarDays(dayRangeFrom, now, input.tz);
       const breakevenDays = Math.max(0, totalDaysInRange - winningDays - losingDays);
-      const dayWinRate = totalDaysInRange > 0 ? (winningDays / totalDaysInRange) * 100 : 0;
+      const dayWinRate = (winningDays / totalDaysInRange) * 100;
       const avgProfitPerDay = winningDays > 0 ? totalProfitDays / winningDays : 0;
       const avgLossPerDay = losingDays > 0 ? totalLossDays / losingDays : 0;
 
@@ -480,7 +415,7 @@ export const tradeProcedures = {
         netPnL: parseFloat(netPnL.toFixed(2)),
         avgWin: parseFloat(avgWin.toFixed(2)),
         avgLoss: parseFloat(avgLoss.toFixed(2)),
-        profitFactor: parseFloat(profitFactor.toFixed(2)),
+        profitFactor: profitFactor === null ? null : parseFloat(profitFactor.toFixed(2)),
         totalReturn: parseFloat(totalReturn.toFixed(2)),
         largestWin: parseFloat(largestWin.toFixed(2)),
         largestLoss: parseFloat(largestLoss.toFixed(2)),

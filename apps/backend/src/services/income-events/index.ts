@@ -6,7 +6,6 @@ export {
 
 export {
   linkIncomeToExecution,
-  linkUnmatchedEventsForWallet,
   type LinkIncomeToExecutionInput,
 } from './matcher';
 
@@ -44,4 +43,6 @@ export {
 
 export { computeDrawdown, computeMaxDrawdown, EQUITY_CURVE_TYPES } from './maxDrawdown';
 
-export { getWalletDrawdownPercent } from './walletDrawdown';
+export { listUnrecordedResults, toEquityPoints, totalOf, type UnrecordedResult } from './unrecordedResults';
+
+export { getWalletDrawdownPercent, readEquitySteps } from './walletDrawdown';

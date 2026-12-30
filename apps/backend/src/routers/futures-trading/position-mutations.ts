@@ -268,7 +268,7 @@ export const positionMutationsRouter = router({
               exitPrice,
               exitReason: 'MANUAL_CLOSE',
               exitSource: 'MANUAL',
-              pnl: netPnl,
+              pnl: netPnl + parseFloat(paperExec.partialClosePnl ?? '0'),
               pnlPercent,
               fees: totalFees,
             });

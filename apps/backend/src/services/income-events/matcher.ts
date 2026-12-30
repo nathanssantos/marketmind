@@ -1,9 +1,11 @@
-import { and, asc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { incomeEvents, tradeExecutions } from '../../db/schema';
-import type { IncomeType } from '../../constants/income-types';
+import { PNL_CONTRIBUTING_TYPES, type IncomeType } from '../../constants/income-types';
 
 const STATUSES_OF_HELD_TRADES = ['open', 'closed'];
+export const CLOCK_DIFFERENCE_MS = 5_000;
+const RELINK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface LinkIncomeToExecutionInput {
   walletId: string;
@@ -91,7 +93,15 @@ export const recomputeExecutionAccumulatedFunding = async (executionId: string):
     .where(eq(tradeExecutions.id, executionId));
 };
 
-const findTradeHeldAt = async ({ walletId, symbol, time }: { walletId: string; symbol: string; time: Date }): Promise<string | null> => {
+interface MomentOfTrade {
+  walletId: string;
+  symbol: string;
+  time: Date;
+}
+
+const findTradeHeldBetween = async ({ walletId, symbol, time }: MomentOfTrade, toleranceMs: number): Promise<string | null> => {
+  const latestOpening = new Date(time.getTime() + toleranceMs);
+  const earliestClose = new Date(time.getTime() - toleranceMs);
   const [match] = await db
     .select({ id: tradeExecutions.id })
     .from(tradeExecutions)
@@ -100,8 +110,8 @@ const findTradeHeldAt = async ({ walletId, symbol, time }: { walletId: string; s
         eq(tradeExecutions.walletId, walletId),
         eq(tradeExecutions.symbol, symbol),
         inArray(tradeExecutions.status, STATUSES_OF_HELD_TRADES),
-        lte(tradeExecutions.openedAt, time),
-        sql`(${tradeExecutions.closedAt} IS NULL OR ${tradeExecutions.closedAt} >= ${time})`,
+        lte(tradeExecutions.openedAt, latestOpening),
+        or(isNull(tradeExecutions.closedAt), gte(tradeExecutions.closedAt, earliestClose)),
       ),
     )
     .orderBy(asc(tradeExecutions.openedAt))
@@ -109,6 +119,9 @@ const findTradeHeldAt = async ({ walletId, symbol, time }: { walletId: string; s
 
   return match?.id ?? null;
 };
+
+const findTradeHeldAt = async (moment: MomentOfTrade): Promise<string | null> =>
+  (await findTradeHeldBetween(moment, 0)) ?? findTradeHeldBetween(moment, CLOCK_DIFFERENCE_MS);
 
 export const linkIncomeToExecution = async (input: LinkIncomeToExecutionInput): Promise<string | null> => {
   const executionId = await findTradeHeldAt({ walletId: input.walletId, symbol: input.symbol, time: input.incomeTime });
@@ -130,17 +143,25 @@ export const linkIncomeToExecution = async (input: LinkIncomeToExecutionInput): 
   return executionId;
 };
 
-export const moveEventsOutOfCancelledTrades = async (walletId: string): Promise<number> => {
+export const linkEventsToTheTradesThatHeldThem = async (walletId: string): Promise<number> => {
   const misplaced = await db
-    .select({ id: incomeEvents.id, symbol: tradeExecutions.symbol, incomeType: incomeEvents.incomeType, incomeTime: incomeEvents.incomeTime })
+    .select({ id: incomeEvents.id, symbol: incomeEvents.symbol, incomeType: incomeEvents.incomeType, incomeTime: incomeEvents.incomeTime })
     .from(incomeEvents)
-    .innerJoin(tradeExecutions, eq(tradeExecutions.id, incomeEvents.executionId))
-    .where(and(eq(incomeEvents.walletId, walletId), eq(tradeExecutions.status, 'cancelled')));
+    .leftJoin(tradeExecutions, eq(tradeExecutions.id, incomeEvents.executionId))
+    .where(and(
+      eq(incomeEvents.walletId, walletId),
+      isNotNull(incomeEvents.symbol),
+      inArray(incomeEvents.incomeType, [...PNL_CONTRIBUTING_TYPES]),
+      or(
+        eq(tradeExecutions.status, 'cancelled'),
+        and(isNull(tradeExecutions.id), gte(incomeEvents.incomeTime, new Date(Date.now() - RELINK_WINDOW_MS))),
+      ),
+    ));
 
   const tradesWithMovedFunding = new Set<string>();
   let moved = 0;
   for (const { id, symbol, incomeType, incomeTime } of misplaced) {
-    const executionId = await findTradeHeldAt({ walletId, symbol, time: incomeTime });
+    const executionId = symbol && await findTradeHeldAt({ walletId, symbol, time: incomeTime });
     if (!executionId) continue;
     await db.update(incomeEvents).set({ executionId }).where(eq(incomeEvents.id, id));
     if (incomeType === 'FUNDING_FEE') tradesWithMovedFunding.add(executionId);
@@ -149,33 +170,4 @@ export const moveEventsOutOfCancelledTrades = async (walletId: string): Promise<
 
   for (const executionId of tradesWithMovedFunding) await recomputeExecutionAccumulatedFunding(executionId);
   return moved;
-};
-
-export const linkUnmatchedEventsForWallet = async (walletId: string, sinceMs: number): Promise<number> => {
-  const since = new Date(sinceMs);
-
-  const unmatched = await db
-    .select()
-    .from(incomeEvents)
-    .where(
-      and(
-        eq(incomeEvents.walletId, walletId),
-        isNull(incomeEvents.executionId),
-        gte(incomeEvents.incomeTime, since),
-      ),
-    );
-
-  let linked = 0;
-  for (const row of unmatched) {
-    if (!row.symbol) continue;
-    const id = await linkIncomeToExecution({
-      walletId,
-      symbol: row.symbol,
-      incomeType: row.incomeType,
-      incomeTime: row.incomeTime,
-      binanceTranId: row.binanceTranId,
-    });
-    if (id) linked++;
-  }
-  return linked;
 };

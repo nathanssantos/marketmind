@@ -688,6 +688,21 @@ describe('Trading Router', () => {
       expect(closedExecution!.status).toBe('closed');
     });
 
+    it('takes the funding and the entry fee already paid off the result', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id, walletType: 'paper' });
+      const db = getTestDatabase();
+      const execution = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, side: 'LONG', entryPrice: '48000', quantity: '0.1', status: 'open' });
+      await db.update(tradeExecutions).set({ accumulatedFunding: '-3', entryFee: '1' }).where(eq(tradeExecutions.id, execution.id));
+
+      await createAuthenticatedCaller(user, session).trading.closeTradeExecution({ id: execution.id, exitPrice: '50000' });
+
+      const [closed] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, execution.id));
+      const exitFee = 5000 * 0.0005;
+      expect(parseFloat(closed!.fees!)).toBeCloseTo(1 + exitFee, 6);
+      expect(parseFloat(closed!.pnl!)).toBeCloseTo(200 - 3 - 1 - exitFee, 6);
+    });
+
     it('should reject if execution not found', async () => {
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);

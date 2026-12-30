@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { incomeEvents, tradeExecutions, wallets } from '../../../db/schema';
-import { linkIncomeToExecution, moveEventsOutOfCancelledTrades } from '../../../services/income-events/matcher';
+import { linkEventsToTheTradesThatHeldThem, linkIncomeToExecution } from '../../../services/income-events/matcher';
 import { createAuthenticatedCaller } from '../../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../../helpers/test-fixtures';
@@ -68,10 +68,10 @@ describe('income of a trade', () => {
       const days = await createAuthenticatedCaller(user, session).analytics.getDailyPerformance({ walletId: wallet.id, year: 2026, month: 12, tz: 'UTC' });
       return days.find(({ date }) => date === '2026-12-30')?.pnl;
     };
-    expect(await readDay()).toBeGreaterThan(26);
+    expect(await readDay()).toBeCloseTo(13.8895);
 
-    expect(await moveEventsOutOfCancelledTrades(wallet.id)).toBe(2);
-    expect(await moveEventsOutOfCancelledTrades(wallet.id)).toBe(0);
+    expect(await linkEventsToTheTradesThatHeldThem(wallet.id)).toBe(2);
+    expect(await linkEventsToTheTradesThatHeldThem(wallet.id)).toBe(0);
 
     expect(await readDay()).toBeCloseTo(13.8895);
     expect(Number((await readTrade(HELD_TRADE)).pnl)).toBeCloseTo(11.77179, 4);

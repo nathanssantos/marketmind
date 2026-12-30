@@ -13,7 +13,7 @@ import { logger } from '../logger';
 import { serializeError } from '../../utils/errors';
 import { INCOME_TYPES, type IncomeType } from '../../constants/income-types';
 import { insertIncomeEventsReturningKeys, type InsertIncomeEventInput } from './insertIncomeEvent';
-import { linkIncomeToExecution, moveEventsOutOfCancelledTrades } from './matcher';
+import { linkEventsToTheTradesThatHeldThem, linkIncomeToExecution } from './matcher';
 
 const SYNTHETIC_WINDOW_MS = 60_000;
 
@@ -282,7 +282,7 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
       });
       if (id) result.linked++;
     }
-    result.linked += await moveEventsOutOfCancelledTrades(wallet.id);
+    result.linked += await linkEventsToTheTradesThatHeldThem(wallet.id);
 
     return result;
   } catch (error) {

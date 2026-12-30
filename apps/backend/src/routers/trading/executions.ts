@@ -1,4 +1,4 @@
-import type { MarketType } from '@marketmind/types';
+import { calculateTotalFees, type MarketType } from '@marketmind/types';
 import { calculatePnl } from '@marketmind/utils';
 import { and, asc, desc, eq, ilike, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import { isReduceOnlyRejected } from '../../services/binance-errors';
 import { createBinanceFuturesClient } from '../../services/binance-futures-client';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import { walletQueries } from '../../services/database/walletQueries';
+import { storedEntryFeeInQuoteAsset } from '../../services/commission-in-quote-asset';
 import { emitPositionClose } from '../../services/income-events';
 import { logger } from '../../services/logger';
 import { closeTradesOfGonePosition, type TradesClosedFromExchangeExit } from '../../services/position-already-closed';
@@ -512,6 +513,7 @@ export const executionsRouter = router({
         symbol: string;
         grossPnl: number;
         totalFees: number;
+        accumulatedFunding: number;
       }> = [];
 
       const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
@@ -521,6 +523,9 @@ export const executionsRouter = router({
         const { entryPrice: execEntryPrice, quantity: execQty } = bookedEntries[index] ?? stored;
         const execLeverage = exec.leverage ?? 1;
 
+        const accumulatedFunding = parseFloat(exec.accumulatedFunding ?? '0');
+        const paidEntryFee = storedEntryFeeInQuoteAsset(exec);
+        const { exitFee } = calculateTotalFees(0, exitPrice * execQty, { marketType });
         const { grossPnl, totalFees, netPnl, pnlPercent } = calculatePnl({
           entryPrice: execEntryPrice,
           exitPrice,
@@ -528,6 +533,8 @@ export const executionsRouter = router({
           side: exec.side,
           marketType,
           leverage: execLeverage,
+          accumulatedFunding,
+          ...(paidEntryFee > 0 ? { entryFee: paidEntryFee, exitFee } : {}),
         });
 
         totalMargin += (execEntryPrice * execQty) / leverage;
@@ -556,6 +563,7 @@ export const executionsRouter = router({
           symbol: exec.symbol,
           grossPnl,
           totalFees,
+          accumulatedFunding,
         });
       }
 
@@ -570,6 +578,7 @@ export const executionsRouter = router({
           execution: { id: emit.executionId, userId: emit.userId, symbol: emit.symbol },
           grossPnl: emit.grossPnl,
           totalFees: emit.totalFees,
+          accumulatedFunding: emit.accumulatedFunding,
         });
       }
 

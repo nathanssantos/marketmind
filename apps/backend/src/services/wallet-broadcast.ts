@@ -274,7 +274,7 @@ export const closeExecutionAndBroadcast = async (
   // wallet.list in the same render frame. The helper itself is a no-op
   // when delta is 0, returning null — that's fine for SYNC_INCOMPLETE-
   // style closes that don't move balance.
-  const balanceChange = options.balanceChange ?? patch.pnl;
+  const balanceChange = options.balanceChange ?? patch.pnl - parseFloat(execution.partialClosePnl ?? '0');
   const walletBalance = balanceChange !== 0 && !options.exchangeReportsBalance
     ? await incrementWalletBalanceAndBroadcast(execution.walletId, balanceChange)
     : null;

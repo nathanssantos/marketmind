@@ -719,13 +719,14 @@ export const autoTradingRouter = router({
         side: execution.side,
         marketType,
         leverage,
+        accumulatedFunding: parseFloat(execution.accumulatedFunding ?? '0'),
       });
 
       await closeExecutionAndBroadcast(execution, {
         exitPrice,
         exitReason: 'MANUAL',
         exitSource: 'MANUAL',
-        pnl: netPnl,
+        pnl: netPnl + parseFloat(execution.partialClosePnl ?? '0'),
         pnlPercent,
         fees: totalFees,
         exitOrderId: input.exitOrderId,
@@ -1558,12 +1559,24 @@ export const autoTradingRouter = router({
 
         const executionsToClose = isPaperWallet(wallet) ? openExecutions : [];
         for (const execution of executionsToClose) {
+          const marketType = execution.marketType ?? 'FUTURES';
+          const exitPrice = await positionMonitorService.getCurrentPrice(execution.symbol, marketType).catch(() => null);
+          const result = exitPrice === null ? null : calculatePnl({
+            entryPrice: parseFloat(execution.entryPrice),
+            exitPrice,
+            quantity: parseFloat(execution.quantity),
+            side: execution.side,
+            marketType,
+            leverage: execution.leverage ?? 1,
+            accumulatedFunding: parseFloat(execution.accumulatedFunding ?? '0'),
+          });
           await closeExecutionAndBroadcast(execution, {
-            exitPrice: null,
+            exitPrice,
             exitReason: 'EMERGENCY_STOP',
             exitSource: 'MANUAL',
-            pnl: 0,
-            pnlPercent: 0,
+            pnl: (result?.netPnl ?? 0) + parseFloat(execution.partialClosePnl ?? '0'),
+            pnlPercent: result?.pnlPercent ?? 0,
+            ...(result ? { fees: result.totalFees } : {}),
           });
         }
 

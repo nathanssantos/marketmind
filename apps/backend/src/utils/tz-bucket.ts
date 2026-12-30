@@ -69,6 +69,19 @@ export const startOfDayAgoInTz = (daysAgo: number, tz: string, now = new Date())
   return new Date(todayStart.getTime() - daysAgo * MS_PER_DAY);
 };
 
+const DAYS_BEFORE_TODAY = { day: 0, week: 6, month: 29 } as const;
+
+export type AnalyticsPeriod = keyof typeof DAYS_BEFORE_TODAY;
+
+export const startOfPeriodInTz = (period: AnalyticsPeriod, tz: string, now = new Date()): Date =>
+  startOfDayAgoInTz(DAYS_BEFORE_TODAY[period], tz, now);
+
+export const countCalendarDays = (from: Date, to: Date, tz: string): number =>
+  Math.round((startOfDayInTz(to, tz).getTime() - startOfDayInTz(from, tz).getTime()) / MS_PER_DAY) + 1;
+
+export const dayKeyInTz = (instant: Date, tz: string): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
+
 /**
  * Returns the UTC `Date` for the start of the calendar month that
  * `instant` falls in, expressed in `tz`.
