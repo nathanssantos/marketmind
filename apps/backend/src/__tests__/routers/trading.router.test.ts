@@ -594,6 +594,22 @@ describe('Trading Router', () => {
       expect(executions.length).toBe(2);
     });
 
+    it('leaves out an automatic entry that is still being sent', async () => {
+      const { user, session } = await createAuthenticatedUser();
+      const wallet = await createTestWallet({ userId: user.id });
+      const caller = createAuthenticatedCaller(user, session);
+      const open = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'open' });
+      const sent = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, status: 'open' });
+      await getTestDatabase().update(tradeExecutions).set({ status: 'submitting' }).where(eq(tradeExecutions.id, sent.id));
+
+      const listed = [
+        await caller.trading.getTradeExecutions({ walletId: wallet.id }),
+        await caller.autoTrading.getExecutionHistory({ walletId: wallet.id }),
+      ];
+
+      expect(listed.map((rows) => rows.map(({ id }) => id))).toEqual([[open.id], [open.id]]);
+    });
+
     it('should filter by status', async () => {
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({ userId: user.id });

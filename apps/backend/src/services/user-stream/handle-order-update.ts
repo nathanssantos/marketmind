@@ -12,6 +12,7 @@ import { waitForEntryMove } from './entry-move';
 import { handleEndedEntryOrder } from './handle-ended-entry-order';
 import { handleEntryPart } from './handle-entry-part';
 import { handlePendingFill } from './handle-pending-fill';
+import { handleIntendedEntryFill } from './handle-intended-entry';
 import { handleUntrackedReduceFill, handleManualOrderFill } from './handle-untracked-fill';
 import { handleExitFill } from './handle-exit-fill';
 import { trackFill } from './fill-reports';
@@ -236,6 +237,8 @@ export async function handleOrderUpdate(
         if (handled) return;
 
         if (await isEntryClosedAfterRefusedStop({ walletId, orderId: orderIdStr, executedQuantity: parseFloat(executedQty) })) return;
+
+        if (await handleIntendedEntryFill({ ctx, walletId, symbol, clientOrderId: event.o.c })) return;
 
         await handleManualOrderFill(ctx, walletId, symbol, orderSide, orderId, avgPrice, lastFilledPrice, executedQty, openExecutions.length);
         return;

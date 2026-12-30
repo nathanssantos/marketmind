@@ -3,6 +3,7 @@ import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
 import { autoTradingConfig, setupDetections, tradeExecutions } from '../../db/schema';
+import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { walletQueries } from '../../services/database/walletQueries';
 import { riskManagerService } from '../../services/risk-manager';
@@ -324,6 +325,7 @@ export const executionsRouter = router({
       const whereConditions = [
         eq(tradeExecutions.walletId, input.walletId),
         eq(tradeExecutions.userId, ctx.user.id),
+        isNotAnEntryBeingSent,
       ];
 
       if (input.status) {

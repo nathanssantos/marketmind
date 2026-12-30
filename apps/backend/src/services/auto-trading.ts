@@ -44,6 +44,7 @@ export interface OrderParams {
   stopPrice?: number;
   timeInForce?: 'GTC' | 'IOC' | 'FOK';
   reduceOnly?: boolean;
+  clientOrderId?: string;
 }
 
 export interface RiskValidationResult {

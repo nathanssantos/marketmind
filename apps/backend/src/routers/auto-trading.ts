@@ -16,6 +16,7 @@ import {
     setupDetections,
     tradeExecutions,
 } from '../db/schema';
+import { isNotAnEntryBeingSent } from '../services/trading/intended-entry';
 import { autoTradingService } from '../services/auto-trading';
 import { withProtectionTurn } from '../services/protection-turn';
 import { TRADE_KEEPS_CHANGING } from '../services/trading/move-protection-by-hand';
@@ -629,6 +630,7 @@ export const autoTradingRouter = router({
       const whereConditions = [
         eq(tradeExecutions.walletId, input.walletId),
         eq(tradeExecutions.userId, ctx.user.id),
+        isNotAnEntryBeingSent,
       ];
 
       if (input.status) {

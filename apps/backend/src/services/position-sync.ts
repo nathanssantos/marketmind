@@ -20,7 +20,7 @@ import {
   type ResizedEntry,
 } from './position-sync-open-entries';
 import { PendingEntryWaits } from './position-sync-pending-entries';
-import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition } from './position-sync-helpers';
+import { type SyncResult, createEmptySyncResult, createFailedSyncResult, processIntentOrderForAdoptedPosition, takeIntendedEntry } from './position-sync-helpers';
 import { isAutomaticEntryInProgress } from './trading/automatic-entry-claims';
 import { cancelStoredProtectionOrders } from './user-stream/orders-after-close';
 import { settleSizeToConfirm } from './user-stream/size-to-confirm';
@@ -608,9 +608,11 @@ export class PositionSyncService {
         if (isAutomaticEntryInProgress({ walletId: wallet.id, symbol })) continue;
         if (await this.pendingEntryWaits.explains({ walletId: wallet.id, cycle, client, symbol, side })) continue;
 
+        const entryPrice = parseFloat(String(position.entryPrice));
+        if (await takeIntendedEntry({ wallet, client, position })) continue;
+
         result.changes.unknownPositions.push(symbol);
 
-        const entryPrice = parseFloat(String(position.entryPrice));
         const notionalValue = Math.abs(positionAmt * entryPrice);
 
         result.detailedUnknown?.push({

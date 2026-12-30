@@ -81,6 +81,9 @@ export const executeBinanceOrder = async (
       if (orderParams.reduceOnly) {
         futuresParams.reduceOnly = true;
       }
+      if (orderParams.clientOrderId) {
+        futuresParams.clientOrderIdToRecover = orderParams.clientOrderId;
+      }
 
       logger.trace({
         symbol: orderParams.symbol,

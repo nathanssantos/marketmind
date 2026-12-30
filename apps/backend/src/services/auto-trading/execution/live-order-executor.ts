@@ -8,10 +8,13 @@ import { isAutoTradingEnabled, isWalletActive } from '../../database/walletQueri
 import { positionMonitorService } from '../../position-monitor';
 import type { ResolvedTradingConfig } from '../../profile-applicator';
 import { openTradesAddUpToPosition, sendAutomaticEntry } from '../../trading/automatic-entry-record';
+import { forgetIntendedEntry, storeIntendedEntry } from '../../trading/intended-entry';
+import { generateFuturesClientOrderId, isSubmitOutcomeUnknown } from '../../trading/submit-outcome-recovery';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import { takeTurn } from '../../write-op-mutex';
 import { coolDownFailedEntry } from './failed-entry-cooldown';
 import { protectionOrderHandler } from './protection-order-handler';
+import { tradeRowOf } from './trade-row';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 import { areLevelsValidAt } from '../validation/entry-levels';
@@ -28,6 +31,7 @@ export interface LiveOrderResult {
   stopLossIsAlgo: boolean;
   takeProfitIsAlgo: boolean;
   orderListId: string | null;
+  intendedEntryId?: string | null;
 }
 
 interface EntryFill {
@@ -82,6 +86,7 @@ const isStillWorthEntering = async ({ watcher, setup, effectiveTakeProfit, confi
 
 export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResult | null> => {
   const { watcher, setup, effectiveTakeProfit, wallet, config, dynamicSize, executionId, setupId, orderType, useLimit } = entry;
+  let isAccepted = false;
   const turn = takeTurn();
   let entryOrderId: string;
   let actualEntryPrice: number;
@@ -94,6 +99,12 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
   let stopLossIsAlgo = false;
   let takeProfitIsAlgo = false;
   let orderListId: string | null = null;
+  const intendedEntryId = watcher.marketType === 'FUTURES' ? generateFuturesClientOrderId() : null;
+  const endFailedEntry = async (): Promise<null> => {
+    if (intendedEntryId) await forgetIntendedEntry(intendedEntryId);
+    await coolDownFailedEntry({ watcher, setup, executionId, config });
+    return null;
+  };
 
   if (watcher.marketType === 'FUTURES') {
     try {
@@ -167,6 +178,13 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
       return null;
     }
 
+    if (intendedEntryId) {
+      await storeIntendedEntry({
+        ...tradeRowOf({ watcher, setup, takeProfit: effectiveTakeProfit, setupId, config, entryPrice: setup.entryPrice, quantity: dynamicSize.quantity }),
+        clientOrderId: intendedEntryId,
+      });
+    }
+
     const side = setup.direction === 'LONG' ? 'BUY' : 'SELL';
     const orderResult = await sendAutomaticEntry({
       wallet,
@@ -183,11 +201,13 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
           quantity: dynamicSize.quantity,
           price: useLimit ? setup.limitEntryPrice : undefined,
           timeInForce: useLimit ? 'GTC' : undefined,
+          clientOrderId: intendedEntryId ?? undefined,
         },
         watcher.marketType
       ),
     });
 
+    isAccepted = true;
     entryOrderId = orderResult.orderId;
     actualEntryPrice = parseFloat(orderResult.price) || setup.entryPrice;
     actualQuantity = parseFloat(orderResult.executedQty) || dynamicSize.quantity;
@@ -209,8 +229,7 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
         orderType,
         executedQty: orderResult.executedQty,
       });
-      await coolDownFailedEntry({ watcher, setup, executionId, config });
-      return null;
+      return await endFailedEntry();
     }
 
     const entryFillReading = orderFilled && entryOrderId && watcher.marketType === 'FUTURES'
@@ -249,10 +268,7 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
           entryOrderId,
           stopLossRefusal: protectionResult.stopLossRefusal,
         });
-        if (compensationResult.shouldReturn) {
-          await coolDownFailedEntry({ watcher, setup, executionId, config });
-          return null;
-        }
+        if (compensationResult.shouldReturn) return await endFailedEntry();
       }
     } else if (orderFilled && setup.stopLoss) {
       const slResult = await protectionOrderHandler.placeSingleStopLoss(
@@ -281,10 +297,7 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
           entryOrderId,
           stopLossRefusal: slResult.stopLossRefusal,
         });
-        if (compensationResult.shouldReturn) {
-          await coolDownFailedEntry({ watcher, setup, executionId, config });
-          return null;
-        }
+        if (compensationResult.shouldReturn) return await endFailedEntry();
       }
     }
 
@@ -295,6 +308,7 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
     log('✗ Failed to execute Binance order', {
       error: serializeError(orderError),
     });
+    if (!isAccepted && !isSubmitOutcomeUnknown(orderError)) return endFailedEntry();
     await coolDownFailedEntry({ watcher, setup, executionId, config });
     return null;
   }
@@ -311,5 +325,6 @@ export const executeLiveOrder = async (entry: LiveEntry): Promise<LiveOrderResul
     stopLossIsAlgo,
     takeProfitIsAlgo,
     orderListId,
+    intendedEntryId,
   };
 };

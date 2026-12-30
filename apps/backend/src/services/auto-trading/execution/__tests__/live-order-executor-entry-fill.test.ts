@@ -24,6 +24,8 @@ vi.mock('../../../trading/automatic-entry-record', () => ({
   sendAutomaticEntry: ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
+vi.mock('../../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
+
 vi.mock('../protection-order-handler', () => ({
   protectionOrderHandler: {
     placeProtectionOrders: mocks.placeProtectionOrders,

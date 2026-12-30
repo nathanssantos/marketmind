@@ -238,6 +238,8 @@ vi.mock('../../trading/automatic-entry-record', () => ({
   sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
+vi.mock('../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
+
 vi.mock('../../binance-futures-client', () => ({
   createBinanceFuturesClient: (...args: unknown[]) => mockCreateBinanceFuturesClient(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),

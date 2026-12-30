@@ -1,5 +1,5 @@
 import type { MarketType, TradingSetup } from '@marketmind/types';
-import { getDefaultFee, calculateLiquidationPrice } from '@marketmind/types';
+import { getDefaultFee } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../../db';
 import {
@@ -20,12 +20,14 @@ import { linkPlacedLegs } from '../../user-stream/protection-link-write';
 import { createBinanceFuturesClient, getPosition } from '../../binance-futures-client';
 import { logger } from '../../logger';
 import { reportUnsavedEntry } from '../../trading/automatic-entry-record';
+import { forgetIntendedEntry } from '../../trading/intended-entry';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';
 import { areLevelsValidAt } from '../validation/entry-levels';
 import type { WatcherLogBuffer } from '../../watcher-batch-logger';
 import type { LiveOrderResult } from './live-order-executor';
 import type { PaperOrderResult } from './paper-order-executor';
+import { tradeRowOf } from './trade-row';
 
 export const createAndExecuteTrade = async (
   watcher: ActiveWatcher,
@@ -94,6 +96,7 @@ export const createAndExecuteTrade = async (
   let stopLossIsAlgo = false;
   let takeProfitIsAlgo = false;
   let orderListId: string | null = null;
+  let intendedEntryId: string | null | undefined;
 
   if (isLiveExecution) {
     log('> Live execution - will use actual fill price from Binance', {
@@ -128,6 +131,7 @@ export const createAndExecuteTrade = async (
     stopLossIsAlgo = liveResult.stopLossIsAlgo;
     takeProfitIsAlgo = liveResult.takeProfitIsAlgo;
     orderListId = liveResult.orderListId;
+    intendedEntryId = liveResult.intendedEntryId;
   } else {
     const paperResult = await executePaperOrderFn(executionId, setupId);
     if (!paperResult) return;
@@ -139,28 +143,10 @@ export const createAndExecuteTrade = async (
   if (!isLiveExecution && !areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice: actualEntryPrice, config, logBuffer })) return;
 
   try {
-    const triggerCandle = setup.triggerCandleData?.find(c => c.offset === 0);
-    const openedAtDate = new Date();
-    const leverage = config.leverage ?? 1;
-    const isFutures = watcher.marketType === 'FUTURES';
-    const liqPrice = isFutures && leverage > 1
-      ? calculateLiquidationPrice({
-          entryPrice: actualEntryPrice,
-          quantity: actualQuantity,
-          leverage,
-          side: setup.direction,
-        }).toString()
-      : undefined;
-
     await db.insert(tradeExecutions).values({
+      ...tradeRowOf({ watcher, setup, takeProfit: effectiveTakeProfit, setupId, config, entryPrice: actualEntryPrice, quantity: actualQuantity }),
       id: executionId,
-      userId: watcher.userId,
-      walletId: watcher.walletId,
-      setupId,
-      setupType: setup.type,
-      symbol: watcher.symbol,
-      side: setup.direction,
-      entryPrice: actualEntryPrice.toString(),
+      status: 'open',
       entryOrderId,
       entryFee: actualEntryFee?.toString(),
       stopLossOrderId,
@@ -170,28 +156,9 @@ export const createAndExecuteTrade = async (
       stopLossIsAlgo,
       takeProfitIsAlgo,
       orderListId,
-      quantity: actualQuantity.toFixed(8),
-      stopLoss: setup.stopLoss?.toString(),
-      takeProfit: effectiveTakeProfit?.toString(),
-      openedAt: openedAtDate,
-      status: 'open',
       entryOrderType: useLimit ? 'LIMIT' : 'MARKET',
-      marketType: watcher.marketType,
-      leverage,
-      entryInterval: watcher.interval,
-      originalStopLoss: setup.stopLoss?.toString(),
-      highestPriceSinceEntry: actualEntryPrice.toString(),
-      lowestPriceSinceEntry: actualEntryPrice.toString(),
-      triggerKlineIndex: setup.triggerKlineIndex,
-      triggerKlineOpenTime: triggerCandle?.openTime,
-      triggerCandleData: setup.triggerCandleData ? JSON.stringify(setup.triggerCandleData) : null,
-      triggerIndicatorValues: setup.triggerIndicatorValues ? JSON.stringify(setup.triggerIndicatorValues) : null,
-      fibonacciProjection: setup.fibonacciProjection ? JSON.stringify(setup.fibonacciProjection) : null,
-      liquidationPrice: liqPrice,
-      entryCount: 1,
-      firstEntryQuantity: actualQuantity.toFixed(8),
-      lastEntryPrice: actualEntryPrice.toString(),
     });
+    if (intendedEntryId) await forgetIntendedEntry(intendedEntryId);
 
     const isPyramid = sameDirectionPositions.length > 0;
     const primaryExecution = isPyramid ? sameDirectionPositions[0]! : null;

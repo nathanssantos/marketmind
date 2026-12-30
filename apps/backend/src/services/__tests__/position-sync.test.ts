@@ -47,6 +47,8 @@ vi.mock('../binance-futures-client', () => ({
   getAllTradeFeesForPosition: (...args: unknown[]) => mockGetAllTradeFeesForPosition(...args),
 }));
 
+vi.mock('../trading/intended-entry', () => ({ findIntentOfPosition: async () => ({ state: 'NONE' }), openIntendedEntry: vi.fn() }));
+
 vi.mock('../entry-on-the-exchange', () => ({
   isSideStillFlat: vi.fn().mockResolvedValue(true),
   closeEntryAsRead: vi.fn(async (entryAsRead: unknown) => {
