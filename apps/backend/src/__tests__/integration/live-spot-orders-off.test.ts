@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { positions, tradeExecutions } from '../../db/schema';
 import { autoTradingService } from '../../services/auto-trading';
 import { encryptApiKey } from '../../services/encryption';
-import { LIVE_SPOT_ORDERS_OFF } from '../../utils/trading-validation';
+import { LIVE_SCALPING_OFF, LIVE_SPOT_ORDERS_OFF } from '../../utils/trading-validation';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestOrder, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -128,7 +128,7 @@ describe('orders on a live spot wallet are turned off', () => {
     await expect(caller.trading.setFuturesLeverage({ ...target, leverage: 5 })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.trading.setFuturesMarginType({ ...target, marginType: 'CROSSED' })).rejects.toThrow(FUTURES_REFUSED);
     await expect(caller.trading.setFuturesPositionMode({ walletId: wallet.id, dualSidePosition: true })).rejects.toThrow(FUTURES_REFUSED);
-    await expect(caller.scalping.start({ walletId: wallet.id })).rejects.toThrow(FUTURES_REFUSED);
+    await expect(caller.scalping.start({ walletId: wallet.id })).rejects.toThrow(walletType === 'live' ? LIVE_SCALPING_OFF : FUTURES_REFUSED);
     expect(exchangeCalls).toEqual([]);
   });
 

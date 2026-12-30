@@ -57,7 +57,7 @@ export const FiltersSection = ({
               <FilterToggle
                 label={t('settings.algorithmicAutoTrading.filters.trend.title')}
                 description={t('settings.algorithmicAutoTrading.filters.trend.description')}
-                checked={config?.useTrendFilter ?? true}
+                checked={config?.useTrendFilter ?? false}
                 onChange={(value) => onFilterToggle('useTrendFilter', value)}
                 disabled={isPending}
               />
@@ -134,7 +134,7 @@ export const FiltersSection = ({
               <FilterToggle
                 label={t('settings.algorithmicAutoTrading.filters.adx.title')}
                 description={t('settings.algorithmicAutoTrading.filters.adx.description')}
-                checked={config?.useAdxFilter ?? true}
+                checked={config?.useAdxFilter ?? false}
                 onChange={(value) => onFilterToggle('useAdxFilter', value)}
                 disabled={isPending}
               />
@@ -184,7 +184,7 @@ export const FiltersSection = ({
                       onValueChange={(values) => onConfluenceMinScoreChange(values[0] ?? 60)}
                       min={0}
                       max={100}
-                      step={0.1}
+                      step={1}
                       width="full"
                     />
                     <Text fontSize="sm" fontWeight="medium" minW="40px" textAlign="right">

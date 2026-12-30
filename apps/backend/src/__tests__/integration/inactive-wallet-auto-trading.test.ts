@@ -6,14 +6,17 @@ import type { Wallet } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
+import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
 import { encryptApiKey } from '../../services/encryption';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
+import { positionMonitorService } from '../../services/position-monitor';
 import { KlineIndicatorManager } from '../../services/scalping/kline-indicator-manager';
 import { getPositionEventBus } from '../../services/scalping/position-event-bus';
 import { getScalpingScheduler, ScalpingScheduler } from '../../services/scalping/scalping-scheduler';
 import { SignalEngine } from '../../services/scalping/signal-engine';
 import { generateEntityId } from '../../utils/id';
+import { LIVE_SCALPING_OFF } from '../../utils/trading-validation';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import type { TestCaller } from '../helpers/test-caller';
@@ -145,7 +148,7 @@ const watcherOf = (wallet: Wallet): ActiveWatcher =>
 const enterFromWatcher = async (walletAsCached: Wallet) => {
   const [config] = await getTestDatabase().query.autoTradingConfig.findMany();
   if (!config) throw new Error('Config was not stored');
-  return executeLiveOrder(watcherOf(walletAsCached), LONG_SETUP, undefined, walletAsCached, config, { quantity: 0.01, sizePercent: 1 }, 'exec-1', 'setup-1', 'MARKET', false);
+  return executeLiveOrder({ watcher: watcherOf(walletAsCached), setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet: walletAsCached, config, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', orderType: 'MARKET', useLimit: false, logBuffer: new WatcherLogBuffer('watcher', SYMBOL, INTERVAL, 'FUTURES') });
 };
 
 describe('auto-trading of an inactive wallet', () => {
@@ -170,6 +173,7 @@ describe('auto-trading of an inactive wallet', () => {
     await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
     fakeBinance.reset();
+    vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(LONG_SETUP.entryPrice);
     vi.spyOn(getKlineMaintenance(), 'forceCheckSymbol').mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 });
     vi.spyOn(KlineIndicatorManager.prototype, 'initialize').mockResolvedValue(undefined);
     vi.spyOn(SignalEngine.prototype, 'onSignal').mockImplementation((handler) => {
@@ -245,7 +249,7 @@ describe('auto-trading of an inactive wallet', () => {
     it('added by a rotation do not start on an inactive wallet', async () => {
       const { wallet } = await newLiveWallet();
       vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({
-        added: [SYMBOL], removed: [], kept: [], targetLimit: 1,
+        added: [SYMBOL], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 1,
       } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
       const rotate = () => autoTradingScheduler.triggerManualRotation(wallet.id, wallet.userId, {
         targetWatcherCount: 1, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: INTERVAL,
@@ -375,6 +379,30 @@ describe('auto-trading of an inactive wallet', () => {
       await afterRestart.stopScalping(wallet.id);
     });
 
+    it('is refused on an active live wallet, before anything reaches the exchange', async () => {
+      const { caller, wallet } = await newLiveWallet();
+      await storeScalpingConfig(wallet);
+
+      await expect(caller.scalping.start({ walletId: wallet.id })).rejects.toThrow(LIVE_SCALPING_OFF);
+
+      expect(getScalpingScheduler().isRunning(wallet.id)).toBe(false);
+      expect(fakeBinance.state.signedRequests).toEqual([]);
+    });
+
+    it('comes back at boot on an active live wallet only to follow its open position', async () => {
+      const { wallet } = await newLiveWallet();
+      await openScalpingTrade(wallet);
+      await storeScalpingConfig(wallet);
+      const afterRestart = new ScalpingScheduler();
+
+      await afterRestart.restoreFromDb();
+      emitSignalHandlers.forEach((handler) => handler({ ...LONG_SIGNAL, symbol: 'ETHUSDT' }));
+
+      expect(afterRestart.isRunning(wallet.id)).toBe(true);
+      expect(fakeBinance.state.signedRequests).toEqual([]);
+      await afterRestart.stopScalping(wallet.id);
+    });
+
     it('does not come back at boot for an inactive wallet with no position', async () => {
       const { wallet } = await newLiveWallet();
       await storeScalpingConfig(wallet);
@@ -410,7 +438,7 @@ describe('auto-trading of an inactive wallet', () => {
 
       await getTestDatabase().update(scalpingConfig).set({ isEnabled: true }).where(eq(scalpingConfig.walletId, wallet.id));
       emitSignalHandlers.length = 0;
-      await caller.scalping.start({ walletId: wallet.id });
+      await getScalpingScheduler().startScalping(wallet.id);
       await getTestDatabase().delete(tradeExecutions).where(eq(tradeExecutions.walletId, wallet.id));
       getPositionEventBus().emitPositionClosed({ walletId: wallet.id, symbol: SYMBOL, side: 'LONG', pnl: 1, executionId: 'closed' });
       emitSignal();

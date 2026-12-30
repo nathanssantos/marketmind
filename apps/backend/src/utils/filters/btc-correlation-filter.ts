@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const EMA_PERIOD = 21;
 const RSI_PERIOD = 14;
@@ -42,9 +40,8 @@ export interface BtcCorrelationResult {
   reason: string;
 }
 
-export const isBtcPair = (symbol: string): boolean => {
-  return (BTC_CORRELATION_FILTER.BTC_PAIRS as readonly string[]).includes(symbol);
-};
+export const isBtcPair = (symbol: string): boolean =>
+  BTC_CORRELATION_FILTER.BTC_PAIRS.some((pair) => symbol === pair || symbol.startsWith(`${pair}_`));
 
 const calculateCorrelationScore = (
   priceAboveEma: boolean,
@@ -119,6 +116,11 @@ const createNeutralResult = (
   ...partialData,
 });
 
+const createNoDataResult = (missing: string, partialData?: Partial<BtcCorrelationResult>): BtcCorrelationResult => ({
+  ...createNeutralResult(true, `No data: ${missing}`, partialData),
+  isAllowed: false,
+});
+
 export interface BtcTrendInfo {
   trend: BtcTrend;
   strength: BtcStrength;
@@ -131,9 +133,9 @@ export interface BtcTrendInfo {
 
 const computeIndicators = async (btcKlines: Kline[]) => {
   const [ema21Values, macdResult, rsiValues] = await Promise.all([
-    pineService.compute('ema', btcKlines, { period: EMA_PERIOD }),
-    pineService.computeMulti('macd', btcKlines),
-    pineService.compute('rsi', btcKlines, { period: RSI_PERIOD }),
+    latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD }),
+    latestIndicators.computeMulti('macd', btcKlines),
+    latestIndicators.compute('rsi', btcKlines, { period: RSI_PERIOD }),
   ]);
   return { ema21Values, macdResult, rsiValues };
 };
@@ -217,7 +219,7 @@ export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResu
     return { direction: 'NEUTRAL', price: null, ema21: null };
   }
 
-  const ema21Values = await pineService.compute('ema', klines, { period: EMA_PERIOD });
+  const ema21Values = await latestIndicators.compute('ema', klines, { period: EMA_PERIOD });
   const lastIndex = klines.length - 1;
   const ema21 = ema21Values[lastIndex] ?? null;
   const lastKline = klines[lastIndex];
@@ -279,7 +281,7 @@ export const getBtcTrendEmaInfoWithHistory = async (btcKlines: Kline[]): Promise
     return { ...baseInfo, history: [] };
   }
 
-  const ema21Values = await pineService.compute('ema', btcKlines, { period: EMA_PERIOD });
+  const ema21Values = await latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD });
   const history: BtcTrendHistoryPoint[] = [];
 
   for (let i = Math.max(0, btcKlines.length - 31); i < btcKlines.length; i++) {
@@ -310,7 +312,7 @@ export const getBtcTrendEmaInfo = async (btcKlines: Kline[]): Promise<BtcTrendIn
     };
   }
 
-  const ema21Values = await pineService.compute('ema', btcKlines, { period: EMA_PERIOD });
+  const ema21Values = await latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD });
   const lastIndex = btcKlines.length - 1;
   const btcEma21 = ema21Values[lastIndex] ?? null;
   const lastKline = btcKlines[lastIndex];
@@ -358,10 +360,7 @@ export const checkBtcCorrelation = async (
   }
 
   if (btcKlines.length < MIN_KLINES_REQUIRED) {
-    return createNeutralResult(
-      true,
-      `Insufficient BTC klines (${btcKlines.length} < ${MIN_KLINES_REQUIRED}) - allowing trade (soft pass)`
-    );
+    return createNoDataResult(`insufficient BTC klines (${btcKlines.length} < ${MIN_KLINES_REQUIRED})`);
   }
 
   const { ema21Values, macdResult, rsiValues } = await computeIndicators(btcKlines);
@@ -374,7 +373,7 @@ export const checkBtcCorrelation = async (
   const { momentum: btcRsiMomentum, currentRsi: btcRsi } = getRsiMomentum(rsiValues, lastIndex);
 
   if (!lastKline || btcEma21 === null) {
-    return createNeutralResult(true, 'BTC EMA calculation incomplete - allowing trade (soft pass)', {
+    return createNoDataResult('BTC EMA calculation incomplete', {
       btcEma21,
       btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
       btcMacdHistogram: btcMacdHistogram !== null && !isNaN(btcMacdHistogram) ? btcMacdHistogram : null,

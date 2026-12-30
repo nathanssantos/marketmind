@@ -739,15 +739,15 @@
         },
         "session": {
           "title": "Filtre de Session",
-          "description": "N'opère que pendant les heures de fort volume (13:00-16:00 UTC, chevauchement EU-US)."
+          "description": "N'opère que pendant les heures de fort volume (13:00-16:00 UTC, chevauchement EU-US). Non appliqué à partir de 4h."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Attend une contraction de volatilité (bandes serrées) avant d'entrer pour capturer les cassures."
+          "description": "Bloque les entrées tant que le marché est contracté : Bandes de Bollinger parmi les plus étroites de leur largeur récente."
         },
         "vwap": {
           "title": "Filtre VWAP",
-          "description": "LONG uniquement au-dessus du VWAP, SHORT uniquement en dessous. Aligné avec le flux institutionnel."
+          "description": "LONG uniquement au-dessus du VWAP, SHORT uniquement en dessous. Aligné avec le flux institutionnel. Non appliqué à partir de 1d."
         },
         "supertrend": {
           "title": "Filtre SuperTrend",
@@ -1696,6 +1696,8 @@
       "title": "Suggestions",
       "accept": "Accepter",
       "reject": "Rejeter",
+      "acceptFailed": "Impossible d’ouvrir la position",
+      "rejectFailed": "Impossible de rejeter la suggestion",
       "expired": "Expirée",
       "positionSize": "Taille de Position",
       "noSuggestions": "Aucune suggestion en attente"
@@ -2021,13 +2023,14 @@
     }
   },
   "watcherManager": {
+    "saveFailed": "Échec de l'enregistrement des paramètres d'auto-trade",
     "positionSize": {
       "title": "Exposition & Taille de Position",
       "description": "Configurez la limite d'exposition globale et le dimensionnement par position",
       "globalExposure": "Limite d'Exposition Globale (%)",
       "globalExposureDescription": "Exposition totale maximale du portefeuille en pourcentage du solde",
       "sizePercent": "Taille par Entrée (Auto-Trade) (%)",
-      "sizePercentDescription": "Pourcentage du capital utilisé par position pour les entrées en auto-trade",
+      "sizePercentDescription": "Pourcentage du capital utilisé par position pour les entrées en auto-trade. Ce portefeuille permet jusqu'à {{max}}% par position.",
       "manualSizePercent": "Taille par Entrée (Manuelle) (%)",
       "manualSizePercentDescription": "Pourcentage du capital utilisé par position pour les ordres manuels placés sur le graphique"
     },
@@ -2038,6 +2041,7 @@
       "enabledDescription": "Fonctionne indépendamment - continue pour les positions ouvertes même lorsque les watchers sont en pause",
       "indicatorInterval": "Timeframe des Indicateurs",
       "indicatorIntervalDescription": "Timeframe utilisé pour les calculs des indicateurs du trailing stop",
+      "sameAsTrade": "Celui de l’opération",
       "activationLong": "Activation LONG",
       "activationLongDescription": "Progression du TP requise pour activer le trailing stop sur les positions LONG",
       "activationShort": "Activation SHORT",
@@ -2539,7 +2543,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Activer BB squeeze",
-        "threshold": "Seuil",
+        "threshold": "Part la plus étroite (0–1)",
         "period": "Période",
         "stdDev": "Écart-type"
       },
@@ -2748,6 +2752,8 @@
     }
   },
   "scalping": {
+    "startFailed": "Le scalping n'a pas démarré",
+    "liveOff": "Le scalping automatique sur les portefeuilles réels est désactivé dans cette version. Utilisez un portefeuille simulé ou de test.",
     "config": {
       "title": "Configuration Scalping",
       "strategies": "Stratégies",

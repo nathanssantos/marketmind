@@ -4,6 +4,7 @@ import { and, asc, desc, eq, ilike, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db';
 import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
+import { isNotAnEntryBeingSent } from '../../services/trading/intended-entry';
 import { isPaperWallet } from '../../services/binance-client';
 import { isReduceOnlyRejected } from '../../services/binance-errors';
 import { createBinanceFuturesClient } from '../../services/binance-futures-client';
@@ -154,6 +155,7 @@ export const executionsRouter = router({
       const whereConditions = [
         eq(tradeExecutions.userId, ctx.user.id),
         eq(tradeExecutions.walletId, input.walletId),
+        isNotAnEntryBeingSent,
       ];
 
       if (input.symbol) whereConditions.push(eq(tradeExecutions.symbol, input.symbol));

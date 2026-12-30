@@ -38,18 +38,11 @@ vi.mock('../../../db', () => ({
 
 vi.mock('../../../db/schema', () => ({
   activeWatchers: { walletId: 'walletId', symbol: 'symbol', isManual: 'isManual' },
-  autoTradingConfig: { walletId: 'walletId' },
-  wallets: { id: 'id', currentBalance: 'currentBalance' },
 }));
 
 vi.mock('drizzle-orm', () => ({
   and: vi.fn((...args: unknown[]) => args),
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
-  inArray: vi.fn((col: unknown, vals: unknown[]) => ({ col, vals })),
-}));
-
-vi.mock('../../../utils/kline-calculator', () => ({
-  calculateRequiredKlines: vi.fn(() => 500),
 }));
 
 vi.mock('../../../utils/profile-transformers', () => ({
@@ -73,6 +66,14 @@ vi.mock('../../dynamic-symbol-rotation', () => ({
     const map: Record<string, number> = { '1h': 3_600_000, '4h': 14_400_000, '15m': 900_000 };
     return map[interval] ?? 3_600_000;
   }),
+}));
+
+const storedSettings = {
+  useDynamicSymbolSelection: true, enableAutoRotation: true, dynamicSymbolRotationInterval: '1h', dynamicSymbolExcluded: null,
+};
+const mockLoadRotationSettings = vi.fn(async (target: object): Promise<object> => ({ ...storedSettings, ...target }));
+vi.mock('../rotation/rotation-settings', () => ({
+  loadRotationSettings: (target: object) => mockLoadRotationSettings(target),
 }));
 
 const mockForceCheckSymbol = vi.fn().mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 });
@@ -102,23 +103,18 @@ vi.mock('../utils', () => ({
     const ms = map[interval] ?? 3_600_000;
     return Math.ceil(now / ms) * ms;
   }),
-  getNextCandleCloseTime: vi.fn((interval: string, ts?: number) => {
-    const now = ts ?? Date.now();
-    const map: Record<string, number> = { '1h': 3_600_000, '4h': 14_400_000, '15m': 900_000 };
-    const ms = map[interval] ?? 3_600_000;
-    return Math.ceil(now / ms) * ms + ms;
-  }),
   getRotationAnticipationMs: vi.fn(() => 30_000),
 }));
 
 import { RotationManager } from '../rotation/rotation-manager';
-import type { RotationManagerDeps } from '../types';
+import type { ActiveWatcher, RotationManagerDeps } from '../types';
 import type { RotationResult } from '../../dynamic-symbol-rotation';
 
 const createRotationResult = (overrides: Partial<RotationResult> = {}): RotationResult => ({
   added: [],
   removed: [],
   kept: [],
+  keptForTheirTrade: [],
   targetLimit: 5,
   skippedInsufficientKlines: [],
   skippedInsufficientCapital: [],
@@ -243,8 +239,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       expect(manager.isRotationActive('wallet-1')).toBe(true);
     });
@@ -253,8 +250,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       expect(manager.isRotationActive('wallet-2')).toBe(false);
     });
@@ -269,8 +267,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       const result = manager.getNextRotationTime('wallet-1');
       expect(result).toBeInstanceOf(Date);
@@ -280,14 +279,16 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:4h', {
         config: { enabled: true, limit: 5, interval: '4h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '4h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       const result = manager.getNextRotationTime('wallet-1');
       expect(result).toBeInstanceOf(Date);
@@ -304,8 +305,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config,
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       expect(manager.getRotationConfig('wallet-1')).toEqual(config);
     });
@@ -323,14 +325,16 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:4h', {
         config: config4h,
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '4h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: config1h,
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '4h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
 
       const cycles = manager.getRotationCycles('wallet-1');
@@ -342,133 +346,27 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-2:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-2',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       expect(manager.getRotationCycles('wallet-1')).toEqual([]);
     });
   });
 
-  describe('checkAnticipatedRotations', () => {
-    it('should return early when no rotation states', async () => {
-      await manager.checkAnticipatedRotations();
-      expect(deps.startWatcher).not.toHaveBeenCalled();
-    });
-
-    it('should skip states that are already being checked', async () => {
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
-        userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
-      });
-      (manager as any).isCheckingRotation.add('wallet-1:1h');
-      await manager.checkAnticipatedRotations();
-      expect(mockExecuteRotation).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('checkAllRotationsOnce', () => {
-    it('should return empty array when no rotation states exist', async () => {
-      const result = await manager.checkAllRotationsOnce();
-      expect(result).toEqual([]);
-    });
-
-    it('should return empty array when states are being checked', async () => {
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
-        userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
-      });
-      (manager as any).isCheckingRotation.add('wallet-1:1h');
-      const result = await manager.checkAllRotationsOnce();
-      expect(result).toEqual([]);
-    });
-
-    it('should execute rotation when new candle is detected', async () => {
-      const intervalMs = 3_600_000;
-      const currentCandleClose = Math.ceil(Date.now() / intervalMs) * intervalMs;
-      const previousCandleClose = currentCandleClose - intervalMs;
-
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
-        userId: 'user-1',
-        lastCandleCloseTime: previousCandleClose - intervalMs,
-        lastRotationCandleClose: previousCandleClose - intervalMs,
-      });
-
-      mockExecuteRotation.mockResolvedValue(createRotationResult({ added: ['ETHUSDT'] }));
-
-      const result = await manager.checkAllRotationsOnce();
-      expect(mockExecuteRotation).toHaveBeenCalled();
-      expect(result.length).toBeGreaterThanOrEqual(0);
-    });
-
-    it('should not execute when candle close has not changed', async () => {
-      const intervalMs = 3_600_000;
-      const currentCandleClose = Math.ceil(Date.now() / intervalMs) * intervalMs;
-      const previousCandleClose = currentCandleClose - intervalMs;
-
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
-        userId: 'user-1',
-        lastCandleCloseTime: currentCandleClose,
-        lastRotationCandleClose: previousCandleClose,
-      });
-
-      const result = await manager.checkAllRotationsOnce();
-      expect(mockExecuteRotation).not.toHaveBeenCalled();
-      expect(result).toEqual([]);
-    });
-
-    it('should handle rotation execution errors gracefully', async () => {
-      const intervalMs = 3_600_000;
-      const currentCandleClose = Math.ceil(Date.now() / intervalMs) * intervalMs;
-      const previousCandleClose = currentCandleClose - intervalMs;
-
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
-        userId: 'user-1',
-        lastCandleCloseTime: previousCandleClose - intervalMs,
-        lastRotationCandleClose: previousCandleClose - intervalMs,
-      });
-
-      mockExecuteRotation.mockRejectedValue(new Error('Rotation service failed'));
-
-      const result = await manager.checkAllRotationsOnce();
-      expect(result).toEqual([]);
-      expect((manager as any).isCheckingRotation.has('wallet-1:1h')).toBe(false);
-    });
-
-    it('should fetch wallet balance when capitalRequirement is set', async () => {
-      const intervalMs = 3_600_000;
-      const currentCandleClose = Math.ceil(Date.now() / intervalMs) * intervalMs;
-      const previousCandleClose = currentCandleClose - intervalMs;
-
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: {
-          enabled: true,
-          limit: 5,
-          interval: '1h',
-          excludedSymbols: [],
-          marketType: 'FUTURES',
-          capitalRequirement: { walletBalance: 0, leverage: 5, targetWatchersCount: 5, positionSizePercent: 5 },
-        },
-        userId: 'user-1',
-        lastCandleCloseTime: previousCandleClose - intervalMs,
-        lastRotationCandleClose: previousCandleClose - intervalMs,
-      });
-
-      setupChainedDbSelect([{ currentBalance: '10000' }]);
-      mockExecuteRotation.mockResolvedValue(createRotationResult());
-
-      await manager.checkAllRotationsOnce();
-      expect(mockDbSelect).toHaveBeenCalled();
-    });
-  });
-
   describe('applyRotationWithQueue', () => {
+    it('stops the entries of a coin kept for its trade, and takes them again when it is back in the ranking', async () => {
+      const watcherOf = (symbol: string, changes = {}) => ({ walletId: 'wallet-1', symbol, interval: '1h', marketType: 'FUTURES', isManual: false, ...changes }) as unknown as ActiveWatcher;
+      const [kept, other, byHand] = [watcherOf('ETHUSDT'), watcherOf('BTCUSDT'), watcherOf('ETHUSDT', { isManual: true })] as const;
+      (deps.getActiveWatchers as ReturnType<typeof vi.fn>).mockReturnValue(new Map([['a', kept], ['b', other], ['c', byHand]]));
+
+      await manager.applyRotationWithQueue('wallet-1', 'user-1', createRotationResult({ keptForTheirTrade: ['ETHUSDT'] }), '1h', 'profile-1', 'FUTURES');
+      expect([kept, other, byHand].map(({ takesNoEntries }) => takesNoEntries ?? false)).toEqual([true, false, false]);
+
+      await manager.applyRotationWithQueue('wallet-1', 'user-1', createRotationResult(), '1h', 'profile-1', 'FUTURES');
+      expect(kept.takesNoEntries).toBe(false);
+    });
+
     it('should stop watchers for removed symbols', async () => {
       const result = createRotationResult({ removed: ['BTCUSDT', 'ETHUSDT'] });
       await manager.applyRotationWithQueue('wallet-1', 'user-1', result, '1h', 'profile-1', 'FUTURES');
@@ -632,6 +530,8 @@ describe('RotationManager', () => {
     it('should return early when dynamic symbol selection is disabled', async () => {
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: false,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: true,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
@@ -652,6 +552,8 @@ describe('RotationManager', () => {
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: true,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: true,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
@@ -667,62 +569,63 @@ describe('RotationManager', () => {
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: true,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: true,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
         interval: '1h',
-        enableAutoRotation: true,
       });
 
       expect((manager as any).anticipationCheckIntervalId).not.toBeNull();
     });
 
-    it('should not start anticipation timer when auto rotation is disabled', async () => {
+    it('keeps the rotation registered when auto rotation is disabled, so it can be switched on later', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: true,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: false,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
         interval: '1h',
-        enableAutoRotation: false,
       });
 
-      expect((manager as any).anticipationCheckIntervalId).toBeNull();
-      expect(manager.isRotationActive('wallet-1')).toBe(false);
+      expect(manager.isRotationActive('wallet-1')).toBe(true);
     });
 
-    it('should pass capital requirement when wallet balance is provided', async () => {
+    it('passes the value of the orders on to the rotation', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: true,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: true,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
         interval: '1h',
-        walletBalance: 10000,
-        leverage: 5,
+        orderBudget: { walletBalance: 10000, positionSizePercent: 20 },
       });
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
         'user-1',
         expect.objectContaining({
-          capitalRequirement: expect.objectContaining({
-            walletBalance: 10000,
-            leverage: 5,
-          }),
+          orderBudget: { walletBalance: 10000, positionSizePercent: 20 },
         })
       );
     });
 
-    it('should not include capitalRequirement when walletBalance is undefined', async () => {
+    it('does not filter by order value when the wallet balance is unknown', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: true,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: true,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
@@ -733,7 +636,7 @@ describe('RotationManager', () => {
         'wallet-1',
         'user-1',
         expect.objectContaining({
-          capitalRequirement: undefined,
+          orderBudget: undefined,
         })
       );
     });
@@ -749,6 +652,8 @@ describe('RotationManager', () => {
 
       await manager.startDynamicRotation('wallet-1', 'user-1', {
         useDynamicSymbolSelection: true,
+        dynamicSymbolRotationInterval: '1h',
+        enableAutoRotation: true,
         targetWatcherCount: 5,
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
@@ -769,8 +674,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
 
       setupChainedDbSelect([]);
@@ -784,8 +690,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
 
       setupChainedDbSelect([]);
@@ -799,14 +706,16 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
       (manager as any).rotationStates.set('wallet-2:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-2',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
 
       setupChainedDbSelect([]);
@@ -819,8 +728,9 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
 
       const dynamicWatchers = [
@@ -840,27 +750,13 @@ describe('RotationManager', () => {
       (manager as any).rotationStates.set('wallet-1:1h', {
         config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
         userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
+        rotationInterval: '1h',
+        lastCheckedHour: 0,
+        lastRotationAt: 0,
       });
 
       await manager.stopDynamicRotation('wallet-1', false);
       expect(deps.stopWatcher).not.toHaveBeenCalled();
-    });
-
-    it('should clean up isCheckingRotation set for wallet', async () => {
-      (manager as any).rotationStates.set('wallet-1:1h', {
-        config: { enabled: true, limit: 5, interval: '1h', excludedSymbols: [], marketType: 'FUTURES' },
-        userId: 'user-1',
-        lastCandleCloseTime: 0,
-        lastRotationCandleClose: 0,
-      });
-      (manager as any).isCheckingRotation.add('wallet-1:1h');
-
-      setupChainedDbSelect([]);
-
-      await manager.stopDynamicRotation('wallet-1');
-      expect((manager as any).isCheckingRotation.has('wallet-1:1h')).toBe(false);
     });
   });
 
@@ -906,7 +802,7 @@ describe('RotationManager', () => {
       expect(deps.addToProcessingQueue).toHaveBeenCalled();
     });
 
-    it('should include capital requirement when wallet balance is provided', async () => {
+    it('passes the value of the orders on to a rotation started by hand', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
       await manager.triggerManualRotation('wallet-1', 'user-1', {
@@ -914,18 +810,14 @@ describe('RotationManager', () => {
         dynamicSymbolExcluded: null,
         marketType: 'FUTURES',
         interval: '1h',
-        walletBalance: 5000,
-        leverage: 10,
+        orderBudget: { walletBalance: 5000, positionSizePercent: 20 },
       });
 
       expect(mockExecuteRotation).toHaveBeenCalledWith(
         'wallet-1',
         'user-1',
         expect.objectContaining({
-          capitalRequirement: expect.objectContaining({
-            walletBalance: 5000,
-            leverage: 10,
-          }),
+          orderBudget: { walletBalance: 5000, positionSizePercent: 20 },
         })
       );
     });
@@ -952,200 +844,50 @@ describe('RotationManager', () => {
   });
 
   describe('restoreRotationStates', () => {
-    it('should return early when no dynamic watchers exist', async () => {
-      await manager.restoreRotationStates([], () => 0);
-      expect(mockDbSelect).not.toHaveBeenCalled();
-    });
+    const DYNAMIC_WATCHER = { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: 'p1' };
 
     it('should skip manual watchers', async () => {
-      const watchers = [
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: true, profileId: null },
-      ];
-      await manager.restoreRotationStates(watchers, () => 0);
-      expect(mockDbSelect).not.toHaveBeenCalled();
-    });
+      await manager.restoreRotationStates([{ ...DYNAMIC_WATCHER, isManual: true }], () => 0);
 
-    it('should restore rotation for dynamic watchers with valid config', async () => {
-      const watchers = [
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: 'p1' },
-      ];
-
-      const configs = [{
-        walletId: 'w1',
-        useDynamicSymbolSelection: true,
-        dynamicSymbolExcluded: null,
-        enableAutoRotation: true,
-        leverage: 5,
-        useBtcCorrelationFilter: true,
-      }];
-      const walletsData = [{ id: 'w1', currentBalance: '10000' }];
-
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        if (selectCallCount <= 2) {
-          const whereMock = vi.fn().mockResolvedValue(selectCallCount === 1 ? configs : walletsData);
-          const fromMock = vi.fn(() => ({ where: whereMock }));
-          return { from: fromMock };
-        }
-        const limitMock = vi.fn().mockResolvedValue([]);
-        const whereMock = vi.fn(() => ({ limit: limitMock }));
-        const fromMock = vi.fn(() => ({ where: whereMock }));
-        return { from: fromMock };
-      });
-
-      mockExecuteRotation.mockResolvedValue(createRotationResult());
-
-      await manager.restoreRotationStates(watchers, () => 5);
-
-      expect(mockExecuteRotation).toHaveBeenCalled();
-    });
-
-    it('should skip wallets without dynamic symbol selection enabled', async () => {
-      const watchers = [
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: null },
-      ];
-
-      const configs = [{ walletId: 'w1', useDynamicSymbolSelection: false }];
-      const walletsData = [{ id: 'w1', currentBalance: '10000' }];
-
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        const results = selectCallCount === 1 ? configs : walletsData;
-        const whereMock = vi.fn().mockResolvedValue(results);
-        const fromMock = vi.fn(() => ({ where: whereMock }));
-        return { from: fromMock };
-      });
-
-      await manager.restoreRotationStates(watchers, () => 0);
+      expect(mockLoadRotationSettings).not.toHaveBeenCalled();
       expect(mockExecuteRotation).not.toHaveBeenCalled();
     });
 
-    it('should use per-interval persisted watcher count as target', async () => {
-      const watchers = [
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: null },
-      ];
-
-      const configs = [{
-        walletId: 'w1',
-        useDynamicSymbolSelection: true,
-        dynamicSymbolExcluded: null,
-        enableAutoRotation: true,
-        leverage: 1,
-        useBtcCorrelationFilter: false,
-      }];
-      const walletsData = [{ id: 'w1', currentBalance: '5000' }];
-
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        if (selectCallCount <= 2) {
-          const results = selectCallCount === 1 ? configs : walletsData;
-          const whereMock = vi.fn().mockResolvedValue(results);
-          const fromMock = vi.fn(() => ({ where: whereMock }));
-          return { from: fromMock };
-        }
-        const limitMock = vi.fn().mockResolvedValue([]);
-        const whereMock = vi.fn(() => ({ limit: limitMock }));
-        const fromMock = vi.fn(() => ({ where: whereMock }));
-        return { from: fromMock };
-      });
-
+    it('should restore one rotation per wallet and interval, with its profile and its number of coins', async () => {
       mockExecuteRotation.mockResolvedValue(createRotationResult());
 
-      await manager.restoreRotationStates(watchers, () => 0);
+      await manager.restoreRotationStates([DYNAMIC_WATCHER, DYNAMIC_WATCHER], () => 0);
 
-      expect(mockExecuteRotation).toHaveBeenCalledWith(
-        'w1',
-        'u1',
-        expect.objectContaining({
-          limit: 1,
-        })
-      );
-    });
-
-    it('should handle errors during restoration gracefully', async () => {
-      const watchers = [
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: null },
-      ];
-
-      const configs = [{
-        walletId: 'w1',
-        useDynamicSymbolSelection: true,
-        dynamicSymbolExcluded: null,
-        enableAutoRotation: true,
-        leverage: 1,
-        useBtcCorrelationFilter: false,
-      }];
-      const walletsData = [{ id: 'w1', currentBalance: '5000' }];
-
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        if (selectCallCount <= 2) {
-          const results = selectCallCount === 1 ? configs : walletsData;
-          const whereMock = vi.fn().mockResolvedValue(results);
-          const fromMock = vi.fn(() => ({ where: whereMock }));
-          return { from: fromMock };
-        }
-        const limitMock = vi.fn().mockResolvedValue([]);
-        const whereMock = vi.fn(() => ({ limit: limitMock }));
-        const fromMock = vi.fn(() => ({ where: whereMock }));
-        return { from: fromMock };
+      expect(mockLoadRotationSettings).toHaveBeenCalledWith({
+        walletId: 'w1', interval: '1h', marketType: 'FUTURES', profileId: 'p1', targetWatcherCount: 2,
       });
-
-      mockExecuteRotation.mockRejectedValue(new Error('Service unavailable'));
-
-      await expect(manager.restoreRotationStates(watchers, () => 3)).resolves.not.toThrow();
-    });
-
-    it('should deduplicate watchers by wallet-interval key', async () => {
-      const watchers = [
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: null },
-        { walletId: 'w1', userId: 'u1', interval: '1h', marketType: 'FUTURES', isManual: false, profileId: null },
-      ];
-
-      const configs = [{
-        walletId: 'w1',
-        useDynamicSymbolSelection: true,
-        dynamicSymbolExcluded: null,
-        enableAutoRotation: false,
-        leverage: 1,
-        useBtcCorrelationFilter: false,
-      }];
-      const walletsData = [{ id: 'w1', currentBalance: '5000' }];
-
-      let selectCallCount = 0;
-      mockDbSelect.mockImplementation(() => {
-        selectCallCount++;
-        if (selectCallCount <= 2) {
-          const results = selectCallCount === 1 ? configs : walletsData;
-          const whereMock = vi.fn().mockResolvedValue(results);
-          const fromMock = vi.fn(() => ({ where: whereMock }));
-          return { from: fromMock };
-        }
-        const limitMock = vi.fn().mockResolvedValue([]);
-        const whereMock = vi.fn(() => ({ limit: limitMock }));
-        const fromMock = vi.fn(() => ({ where: whereMock }));
-        return { from: fromMock };
-      });
-
-      mockExecuteRotation.mockResolvedValue(createRotationResult());
-
-      await manager.restoreRotationStates(watchers, () => 5);
-
       expect(mockExecuteRotation).toHaveBeenCalledTimes(1);
+      expect(mockExecuteRotation).toHaveBeenCalledWith('w1', 'u1', expect.objectContaining({ limit: 2 }));
+      expect(manager.getRotationProfileId('w1')).toBe('p1');
+    });
+
+    it('should skip wallets without dynamic symbol selection enabled', async () => {
+      mockLoadRotationSettings.mockImplementationOnce(async (target: object) => ({ ...storedSettings, ...target, useDynamicSymbolSelection: false }));
+
+      await manager.restoreRotationStates([DYNAMIC_WATCHER], () => 0);
+
+      expect(mockExecuteRotation).not.toHaveBeenCalled();
+    });
+
+    it('should go on with the other wallets when one fails', async () => {
+      mockLoadRotationSettings.mockRejectedValueOnce(new Error('No auto-trading config found'));
+      mockExecuteRotation.mockResolvedValue(createRotationResult());
+
+      await manager.restoreRotationStates([DYNAMIC_WATCHER, { ...DYNAMIC_WATCHER, walletId: 'w2' }], () => 0);
+
+      expect(manager.isRotationActive('w1')).toBe(false);
+      expect(manager.isRotationActive('w2')).toBe(true);
     });
   });
 
   describe('rotation state management', () => {
     it('should initialize with empty rotation states', () => {
       expect((manager as any).rotationStates.size).toBe(0);
-    });
-
-    it('should initialize with empty checking set', () => {
-      expect((manager as any).isCheckingRotation.size).toBe(0);
     });
 
     it('should initialize with empty pending watchers', () => {

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 export interface PositionSizeSectionProps {
   positionSizePercent: number;
   onPositionSizeChange: (value: number) => void;
+  maxPositionSizePercent: number;
   manualPositionSizePercent: number;
   onManualPositionSizeChange: (value: number) => void;
   maxGlobalExposurePercent: number;
@@ -15,6 +16,7 @@ export interface PositionSizeSectionProps {
 export const PositionSizeSection = ({
   positionSizePercent,
   onPositionSizeChange,
+  maxPositionSizePercent,
   manualPositionSizePercent,
   onManualPositionSizeChange,
   maxGlobalExposurePercent,
@@ -22,6 +24,7 @@ export const PositionSizeSection = ({
   isPending: _isPending,
 }: PositionSizeSectionProps) => {
   const { t } = useTranslation();
+  const autoTradeSizePercent = Math.min(positionSizePercent, maxPositionSizePercent);
 
   return (
     <FormSection
@@ -60,24 +63,24 @@ export const PositionSizeSection = ({
             {t('watcherManager.positionSize.sizePercent')}
           </Text>
           <Text fontSize="xs" color="fg.muted" mb={4}>
-            {t('watcherManager.positionSize.sizePercentDescription')}
+            {t('watcherManager.positionSize.sizePercentDescription', { max: maxPositionSizePercent })}
           </Text>
           <HStack gap={4}>
             <Slider
-              value={[positionSizePercent]}
-              onValueChange={(values) => onPositionSizeChange(values[0] ?? 10)}
+              value={[autoTradeSizePercent]}
+              onValueChange={(values) => onPositionSizeChange(values[0] ?? autoTradeSizePercent)}
               min={0.3}
-              max={100}
+              max={maxPositionSizePercent}
               step={0.1}
               width="full"
             />
             <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-              {positionSizePercent}%
+              {autoTradeSizePercent}%
             </Text>
           </HStack>
           <HStack justify="space-between" mt={2}>
             <Text fontSize="xs" color="fg.muted">0.3%</Text>
-            <Text fontSize="xs" color="fg.muted">100%</Text>
+            <Text fontSize="xs" color="fg.muted">{maxPositionSizePercent}%</Text>
           </HStack>
         </Box>
 

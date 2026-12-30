@@ -8,6 +8,7 @@ import type { DirectionMode } from '@renderer/components/Trading/WatcherManager/
 import { useBackendAutoTrading, useCapitalLimits, useFilteredSymbolsForQuickStart } from '@renderer/hooks/useBackendAutoTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useDebounce } from '@renderer/hooks/useDebounce';
+import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { trpc } from '@renderer/utils/trpc';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,16 +31,12 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
 
   const { startWatchersBulk, isStartingWatchersBulk } = useBackendAutoTrading(walletId);
 
-  const utils = trpc.useUtils();
-
   const { data: config } = trpc.autoTrading.getConfig.useQuery(
     { walletId },
     { enabled: !!walletId }
   );
 
-  const updateConfig = trpc.autoTrading.updateConfig.useMutation({
-    onSuccess: () => void utils.autoTrading.getConfig.invalidate(),
-  });
+  const updateConfig = useSaveAutoTradingConfig();
 
   const directionMode: DirectionMode = (config?.directionMode as DirectionMode) ?? 'auto';
 
@@ -48,7 +45,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
     updateConfig.mutate({ walletId, directionMode: mode });
   };
 
-  const useTrendFilter = config?.useTrendFilter ?? true;
+  const useTrendFilter = config?.useTrendFilter ?? false;
   const debouncedCount = useDebounce(count, 500);
 
   const {

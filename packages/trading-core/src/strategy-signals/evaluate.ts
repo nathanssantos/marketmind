@@ -3,7 +3,7 @@ import { STRATEGY_SIGNAL_RULES as RULES } from './constants';
 import { STRATEGY_SIGNAL_DEFINITIONS, type SignalSeries, type StrategySignalDefinition } from './definitions';
 import { closeEma, mirrorCandles, trueRangeAverage } from './series';
 import { signedPriceFor, simulateSignals } from './simulate';
-import type { ArmingLevel, SignalCandle, StrategySignal, StrategySignalsResult } from './types';
+import type { ArmingLevel, DirectedSignalLevels, SignalCandle, StrategySignal, StrategySignalsResult } from './types';
 
 interface EvaluateOptions {
   candles: SignalCandle[];
@@ -21,12 +21,13 @@ const toSeries = (candles: SignalCandle[]): SignalSeries => ({
   ema: closeEma(candles, RULES.TREND_EMA_PERIOD),
 });
 
-const signalsOf = (
-  definition: StrategySignalDefinition,
-  { direction, series }: DirectionalSeries,
-  closedCount: number,
-): StrategySignal[] => {
-  const candidates = series.candles.slice(0, closedCount).flatMap((candle, index) => {
+const bothDirections = (candles: SignalCandle[]): DirectionalSeries[] => [
+  { direction: 'LONG', series: toSeries(candles) },
+  { direction: 'SHORT', series: toSeries(mirrorCandles(candles)) },
+];
+
+const candidatesOf = (definition: StrategySignalDefinition, series: SignalSeries, closedCount: number) =>
+  series.candles.slice(0, closedCount).flatMap((candle, index) => {
     const signalAtr = series.atr[index];
     if (index < RULES.WARMUP_CANDLES || signalAtr === undefined) return [];
     const threshold = definition.minimumClose(series, index);
@@ -39,14 +40,27 @@ const signalsOf = (
     return [{ index, levelsAt }];
   });
 
-  return simulateSignals({
+const signalsOf = (
+  definition: StrategySignalDefinition,
+  { direction, series }: DirectionalSeries,
+  closedCount: number,
+): StrategySignal[] =>
+  simulateSignals({
     strategyId: definition.id,
     direction,
     candles: series.candles,
-    candidates,
+    candidates: candidatesOf(definition, series, closedCount),
     maxHoldCandles: RULES.MAX_HOLD_CANDLES,
   });
-};
+
+export const signalLevelsAtClose = (definition: StrategySignalDefinition, candles: SignalCandle[]): DirectedSignalLevels[] =>
+  bothDirections(candles).flatMap(({ direction, series }) =>
+    candidatesOf(definition, series, candles.length).map(({ index, levelsAt }) => {
+      const { stop, target } = levelsAt(series.candles[index]!.close);
+      const priceOf = signedPriceFor(direction);
+      return { index, direction, stopLoss: priceOf(stop), takeProfit: target === null ? null : priceOf(target) };
+    }),
+  );
 
 const armingLevelsOf = (
   definition: StrategySignalDefinition,
@@ -62,10 +76,7 @@ export const evaluateStrategySignals = ({ candles, formingCandle }: EvaluateOpti
   if (candles.length <= RULES.WARMUP_CANDLES) return { signals: [], arming: [] };
 
   const allCandles = formingCandle ? [...candles, formingCandle] : candles;
-  const directions: DirectionalSeries[] = [
-    { direction: 'LONG', series: toSeries(allCandles) },
-    { direction: 'SHORT', series: toSeries(mirrorCandles(allCandles)) },
-  ];
+  const directions = bothDirections(allCandles);
   const signals = STRATEGY_SIGNAL_DEFINITIONS.flatMap((definition) =>
     directions.flatMap((directional) => signalsOf(definition, directional, candles.length)),
   );

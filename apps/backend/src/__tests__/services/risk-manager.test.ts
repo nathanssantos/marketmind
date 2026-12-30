@@ -1,6 +1,5 @@
-import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { autoTradingConfig, tradeExecutions, wallets } from '../../db/schema';
+import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import type { AutoTradingConfig } from '../../db/schema';
 import {
     calculateDrawdownPercent,
@@ -207,11 +206,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        'nonexistent',
-        config,
-        1000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: 'nonexistent', config: config, entry: { side: 'LONG', entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toBe('Wallet not found');
@@ -321,11 +316,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        1000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config, entry: { side: 'LONG', entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Maximum concurrent positions reached');
@@ -398,11 +389,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        2000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config, entry: { side: 'LONG', entryPrice: 1, quantity: 2000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Position size exceeds maximum');
@@ -475,16 +462,12 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        1000
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config, entry: { side: 'LONG', entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(true);
     });
 
-    it('should adjust max positions based on active watchers count', async () => {
+    it('should apply the configured maximum of concurrent positions', async () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
       const db = getTestDatabase();
@@ -519,7 +502,7 @@ describe('RiskManagerService', () => {
         userId: user.id,
         walletId: wallet.id,
         isEnabled: true,
-        maxConcurrentPositions: 5,
+        maxConcurrentPositions: 2,
         maxPositionSize: '15',
         dailyLossLimit: '5',
         enabledSetupTypes: '[]',
@@ -577,12 +560,7 @@ describe('RiskManagerService', () => {
         updatedAt: new Date(),
       } as unknown as AutoTradingConfig;
 
-      const result = await riskManagerService.validateNewPosition(
-        wallet.id,
-        config,
-        1000,
-        2
-      );
+      const result = await riskManagerService.validateNewPosition({ walletId: wallet.id, config, entry: { side: 'LONG', entryPrice: 1, quantity: 1000 } });
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Maximum concurrent positions reached (2)');
@@ -703,7 +681,7 @@ describe('RiskManagerService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
 
-      const result = await riskManagerService.checkDrawdown(wallet.id, 15);
+      const result = await riskManagerService.checkDrawdown(wallet, 15);
 
       expect(result.currentDrawdown).toBe(0);
       expect(result.maxDrawdown).toBe(15);
@@ -715,24 +693,16 @@ describe('RiskManagerService', () => {
       const db = getTestDatabase();
       const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
 
-      await db
-        .update(wallets)
-        .set({ currentBalance: '8000' })
-        .where(eq(wallets.id, wallet.id));
+      await db.insert(tradeExecutions).values({
+        id: 'loss', userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', side: 'LONG', entryPrice: '50000', quantity: '0.1',
+        status: 'closed', pnl: '-2000', openedAt: new Date(), closedAt: new Date(),
+      });
 
-      const result = await riskManagerService.checkDrawdown(wallet.id, 15);
+      const result = await riskManagerService.checkDrawdown(wallet, 15);
 
       expect(result.currentDrawdown).toBe(20);
       expect(result.maxDrawdown).toBe(15);
       expect(result.isExceeded).toBe(true);
-    });
-
-    it('should return safe defaults for nonexistent wallet', async () => {
-      const result = await riskManagerService.checkDrawdown('nonexistent', 15);
-
-      expect(result.currentDrawdown).toBe(0);
-      expect(result.maxDrawdown).toBe(0);
-      expect(result.isExceeded).toBe(false);
     });
   });
 
@@ -741,7 +711,7 @@ describe('RiskManagerService', () => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
 
-      const result = await riskManagerService.validateDrawdownForNewPosition(wallet.id, 15);
+      const result = await riskManagerService.validateDrawdownForNewPosition(wallet, 15);
 
       expect(result.isValid).toBe(true);
     });
@@ -751,12 +721,12 @@ describe('RiskManagerService', () => {
       const db = getTestDatabase();
       const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
 
-      await db
-        .update(wallets)
-        .set({ currentBalance: '8000' })
-        .where(eq(wallets.id, wallet.id));
+      await db.insert(tradeExecutions).values({
+        id: 'loss', userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', side: 'LONG', entryPrice: '50000', quantity: '0.1',
+        status: 'closed', pnl: '-2000', openedAt: new Date(), closedAt: new Date(),
+      });
 
-      const result = await riskManagerService.validateDrawdownForNewPosition(wallet.id, 15);
+      const result = await riskManagerService.validateDrawdownForNewPosition(wallet, 15);
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Maximum drawdown limit exceeded');

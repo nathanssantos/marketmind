@@ -35,6 +35,8 @@ vi.mock('../../../auto-trading', () => ({
   },
 }));
 
+vi.mock('../../../position-monitor', () => ({ positionMonitorService: { getCurrentPrice: async () => 50_000 } }));
+
 vi.mock('../../../../exchange', () => ({
   getFuturesClient: vi.fn(() => ({ getPosition: async () => null })),
 }));
@@ -44,6 +46,8 @@ vi.mock('../../../trading/automatic-entry-record', () => ({
   reportUnsavedEntry: vi.fn(),
   sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
+
+vi.mock('../../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
 
 vi.mock('../protection-order-handler', () => ({
   protectionOrderHandler: vi.fn().mockResolvedValue({
@@ -62,6 +66,8 @@ vi.mock('../utils', () => ({
 }));
 
 import { executeLiveOrder } from '../live-order-executor';
+
+const logBuffer = { addRejection: vi.fn(), warn: vi.fn() } as never;
 
 const baseWatcher = {
   id: 'w-1',
@@ -90,7 +96,7 @@ const baseWallet = {
   marketType: 'FUTURES' as const,
 };
 
-const makeConfig = (overrides: Partial<{ leverage: number | null }> = {}) => ({
+const makeConfig = (overrides: Partial<{ leverage: number | null; marginType: 'ISOLATED' | 'CROSSED' | null }> = {}) => ({
   walletId: 'wallet-1',
   leverage: null,
   ...overrides,
@@ -102,18 +108,19 @@ describe('live-order-executor — leverage respect', () => {
   });
 
   it('does NOT call setFuturesLeverage when config.leverage is null', async () => {
-    await executeLiveOrder(
-      baseWatcher as never,
-      baseSetup as never,
-      undefined,
-      baseWallet as never,
-      makeConfig({ leverage: null }),
-      { quantity: 0.1, sizePercent: 100 },
-      'exec-1',
-      'setup-1',
-      'MARKET',
-      false,
-    );
+    await executeLiveOrder({
+      watcher: baseWatcher as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: baseWallet as never,
+      config: makeConfig({ leverage: null }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
 
     expect(setFuturesLeverageMock).not.toHaveBeenCalled();
     // Margin type still gets set — that's a separate concern from
@@ -121,36 +128,61 @@ describe('live-order-executor — leverage respect', () => {
     expect(setFuturesMarginTypeMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', 'CROSSED');
   });
 
+  it.each([
+    ['ISOLATED', 'ISOLATED'],
+    ['CROSSED', 'CROSSED'],
+    [null, 'CROSSED'],
+    [undefined, 'CROSSED'],
+  ] as const)('with the margin type set to %s asks the exchange for %s', async (marginType, asked) => {
+    await executeLiveOrder({
+      watcher: baseWatcher as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: baseWallet as never,
+      config: makeConfig({ marginType }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
+
+    expect(setFuturesMarginTypeMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', asked);
+  });
+
   it('does NOT call setFuturesLeverage when config.leverage is undefined', async () => {
-    await executeLiveOrder(
-      baseWatcher as never,
-      baseSetup as never,
-      undefined,
-      baseWallet as never,
-      makeConfig({ leverage: undefined as never }),
-      { quantity: 0.1, sizePercent: 100 },
-      'exec-1',
-      'setup-1',
-      'MARKET',
-      false,
-    );
+    await executeLiveOrder({
+      watcher: baseWatcher as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: baseWallet as never,
+      config: makeConfig({ leverage: undefined as never }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
 
     expect(setFuturesLeverageMock).not.toHaveBeenCalled();
   });
 
   it('DOES call setFuturesLeverage when config.leverage is explicitly set', async () => {
-    await executeLiveOrder(
-      baseWatcher as never,
-      baseSetup as never,
-      undefined,
-      baseWallet as never,
-      makeConfig({ leverage: 10 }),
-      { quantity: 0.1, sizePercent: 100 },
-      'exec-1',
-      'setup-1',
-      'MARKET',
-      false,
-    );
+    await executeLiveOrder({
+      watcher: baseWatcher as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: baseWallet as never,
+      config: makeConfig({ leverage: 10 }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
 
     expect(setFuturesLeverageMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', 10);
   });
@@ -159,35 +191,37 @@ describe('live-order-executor — leverage respect', () => {
     // Edge case: user explicitly wanted leverage=1 on this auto-trader.
     // We respect the literal value — only null/undefined is "fall back
     // to user's symbol leverage".
-    await executeLiveOrder(
-      baseWatcher as never,
-      baseSetup as never,
-      undefined,
-      baseWallet as never,
-      makeConfig({ leverage: 1 }),
-      { quantity: 0.1, sizePercent: 100 },
-      'exec-1',
-      'setup-1',
-      'MARKET',
-      false,
-    );
+    await executeLiveOrder({
+      watcher: baseWatcher as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: baseWallet as never,
+      config: makeConfig({ leverage: 1 }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
 
     expect(setFuturesLeverageMock).toHaveBeenCalledWith(baseWallet as never, 'BTCUSDT', 1);
   });
 
   it('does not call setFuturesLeverage for SPOT watchers regardless of config', async () => {
-    await executeLiveOrder(
-      { ...baseWatcher, marketType: 'SPOT' } as never,
-      baseSetup as never,
-      undefined,
-      { ...baseWallet, marketType: 'SPOT' } as never,
-      makeConfig({ leverage: 10 }),
-      { quantity: 0.1, sizePercent: 100 },
-      'exec-1',
-      'setup-1',
-      'MARKET',
-      false,
-    );
+    await executeLiveOrder({
+      watcher: { ...baseWatcher, marketType: 'SPOT' } as never,
+      setup: baseSetup as never,
+      effectiveTakeProfit: undefined,
+      wallet: { ...baseWallet, marketType: 'SPOT' } as never,
+      config: makeConfig({ leverage: 10 }),
+      dynamicSize: { quantity: 0.1, sizePercent: 100 },
+      executionId: 'exec-1',
+      setupId: 'setup-1',
+      orderType: 'MARKET',
+      useLimit: false,
+      logBuffer,
+    });
 
     expect(setFuturesLeverageMock).not.toHaveBeenCalled();
     expect(setFuturesMarginTypeMock).not.toHaveBeenCalled();

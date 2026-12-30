@@ -23,12 +23,12 @@ export const checkFundingRate = (
 ): FundingFilterResult => {
   if (fundingRate === null || fundingRate === undefined) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       currentRate: null,
       fundingLevel: 'NORMAL',
       signal: 'NEUTRAL',
       nextFundingTime: nextFundingTime ?? null,
-      reason: 'Funding rate not available - allowing trade (soft pass)',
+      reason: 'No data: Funding rate not available',
     };
   }
 

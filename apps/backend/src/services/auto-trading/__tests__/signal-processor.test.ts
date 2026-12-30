@@ -81,25 +81,23 @@ vi.mock('@marketmind/types', async (importOriginal) => {
   };
 });
 
-vi.mock('../../../constants', () => ({
-  ABSOLUTE_MINIMUM_KLINES: 50,
-  AUTO_TRADING_BATCH: { WATCHER_BATCH_SIZE: 5 },
-  AUTO_TRADING_TIMING: { CANDLE_CLOSE_SAFETY_BUFFER_MS: 3000 },
-  TIME_MS: { MINUTE: 60_000, HOUR: 3_600_000, SECOND: 1000 },
-  UNIT_MS: { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 },
-  AUTO_TRADING_RETRY: { MAX_RETRIES: 3, INITIAL_DELAY_MS: 1000, MAX_DELAY_MS: 10000, BACKOFF_MULTIPLIER: 2 },
-  PROTECTION_ORDER_RETRY: { MAX_RETRIES: 3, INITIAL_DELAY_MS: 500, MAX_DELAY_MS: 5000, BACKOFF_MULTIPLIER: 2 },
-  // Used by `signal-helpers.ts` for the HTF kline warmup window in
-  // the new multi-TF live wiring. Value matches the production
-  // constant so the mock doesn't change behavior.
-  BACKTEST_ENGINE: { EMA200_WARMUP_BARS: 200 },
-  // Pulled in transitively via `kline-fetcher → binance-historical` once
-  // the live multi-TF path started using `fetchKlinesFromDbWithBackfill`.
-  // Mock with safe defaults — the multi-TF tests in this file don't
-  // exercise the backfill code path, but the imports resolve at module
-  // load time so they must exist.
-  AUTO_TRADING_API: { MAX_LIMIT: 1000 },
+vi.mock('../../../constants', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../constants')>();
+  return { ...actual, AUTO_TRADING_BATCH: { ...actual.AUTO_TRADING_BATCH, WATCHER_BATCH_SIZE: 5 } };
+});
+
+vi.mock('../../binance-historical', () => ({
+  fetchFuturesKlinesFromAPI: vi.fn().mockResolvedValue([]),
+  fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
 }));
+
+const { closeTradesTheirStrategyLeft } = vi.hoisted(() => ({ closeTradesTheirStrategyLeft: vi.fn() }));
+vi.mock('../processing/strategy-exits', () => ({ closeTradesTheirStrategyLeft }));
+
+vi.mock('../../live-strategy/constants', async (importOriginal) => {
+  const { LIVE_STRATEGY } = await importOriginal<typeof import('../../live-strategy/constants')>();
+  return { LIVE_STRATEGY: { ...LIVE_STRATEGY, MIN_CANDLES: 50 } };
+});
 
 vi.mock('../../../db', () => ({
   db: {
@@ -130,16 +128,6 @@ vi.mock('../../kline-prefetch', () => ({
   prefetchKlinesAsync: mockPrefetchKlinesAsync,
   meetsKlineRequirementWithTolerance: mockMeetsKlineRequirement,
 }));
-
-vi.mock('../../pine/PineStrategyLoader', () => {
-  class MockPineStrategyLoader {
-    loadAll = mockLoadAll;
-    loadAllCached = mockLoadAll;
-  }
-  return {
-    PineStrategyLoader: MockPineStrategyLoader,
-  };
-});
 
 vi.mock('../../indicator-engine', () => ({
   detectSetups: mockDetectSetups,
@@ -189,10 +177,6 @@ vi.mock('../../websocket', () => ({
   getWebSocketService: mockGetWebSocketService,
 }));
 
-vi.mock('../../../utils/kline-calculator', () => ({
-  calculateRequiredKlines: vi.fn(() => 500),
-}));
-
 vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
@@ -206,7 +190,8 @@ vi.mock('../../../utils/trading-validation', () => ({
   isDirectionAllowed: vi.fn(() => true),
 }));
 
-vi.mock('../../profile-applicator', () => ({
+vi.mock('../../profile-applicator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../profile-applicator')>()),
   applyProfileOverrides: vi.fn(
     (config: Record<string, unknown>) => config
   ),
@@ -237,7 +222,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
   exchange: 'BINANCE',
   enabledStrategies: ['strategy-1'],
   profileName: 'Test Profile',
-  intervalId: setInterval(() => {}, 999999),
+  stopTimer: () => {},
   lastProcessedTime: 0,
   isManual: false,
   ...overrides,
@@ -245,7 +230,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
 
 const createDeps = (): SignalProcessorDeps => ({
   getActiveWatchers: vi.fn(() => new Map<string, ActiveWatcher>()),
-  executeSetupSafe: vi.fn().mockResolvedValue(true),
+  executeSetupSafe: vi.fn().mockResolvedValue('exec-1'),
   validateSetupFilters: vi.fn().mockResolvedValue(true),
   isWatcherRecentlyRotated: vi.fn().mockReturnValue(false),
   getRotationPendingWatcher: vi.fn().mockReturnValue(undefined),
@@ -259,7 +244,7 @@ const createDeps = (): SignalProcessorDeps => ({
 });
 
 const createConfig = (): SignalProcessorConfig => ({
-  strategyDirs: ['/tmp/strategies'],
+  strategies: { loadAllCached: mockLoadAll },
 });
 
 const createKlineRow = (openTimeMs: number, overrides: Record<string, unknown> = {}) => ({
@@ -280,13 +265,27 @@ const createKlineRow = (openTimeMs: number, overrides: Record<string, unknown> =
   ...overrides,
 });
 
+import { liveStrategyHub } from '../../live-strategy';
+
+const JUST_AFTER_A_CLOSE = Date.UTC(2026, 5, 10, 14, 0, 3);
+const WATCHER_ID = 'wallet-1-BTCUSDT-1h-FUTURES';
+
 describe('SignalProcessor', () => {
   let processor: SignalProcessor;
   let deps: SignalProcessorDeps;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mockLoadAll.mockReset().mockResolvedValue([]);
+    mockDetectSetups.mockReset().mockResolvedValue([]);
+    mockDbSelectLimit.mockReset().mockResolvedValue([]);
+    mockDbFindMany.mockReset().mockImplementation(async () => {
+      const lastClosed = Math.floor(Date.now() / HOUR_MS) * HOUR_MS - HOUR_MS;
+      return Array.from({ length: 60 }, (_, ago) => createKlineRow(lastClosed - ago * HOUR_MS));
+    });
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: JUST_AFTER_A_CLOSE });
+    liveStrategyHub.clear();
+    closeTradesTheirStrategyLeft.mockReset().mockResolvedValue({ failed: 0 });
     deps = createDeps();
     processor = new SignalProcessor(deps, createConfig());
   });
@@ -295,41 +294,101 @@ describe('SignalProcessor', () => {
     vi.useRealTimers();
   });
 
-  describe('queueWatcherProcessing', () => {
-    it('should add watcher to processing queue', () => {
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      expect((processor as any).processingQueue).toContain('w1-ETHUSDT-1h-FUTURES');
+  describe('running the queued watchers', () => {
+    const IDS = ['w1-A-1h-FUTURES', 'w1-B-1h-FUTURES'] as const;
+    const okResult = (watcherId: string) => ({ watcherId, status: 'success', logs: [] });
+    const gate = () => {
+      let open = (): void => undefined;
+      const opened = new Promise<void>((resolve) => {
+        open = resolve;
+      });
+      return { open, opened };
+    };
+    const flush = (): Promise<unknown> => vi.advanceTimersByTimeAsync(1);
+
+    it('never runs the same watcher twice at the same time', async () => {
+      const first = gate();
+      const run = vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => {
+        await first.opened;
+        return okResult(id as string);
+      });
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      processor.queueWatcherProcessing(IDS[0]);
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      expect(run).toHaveBeenCalledTimes(1);
+
+      first.open();
+      await flush();
+      expect(run).toHaveBeenCalledTimes(2);
     });
 
-    it('should not add duplicate watcher to queue', () => {
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      expect((processor as any).processingQueue.filter(
-        (id: string) => id === 'w1-ETHUSDT-1h-FUTURES',
-      ).length).toBe(1);
+    it('does not make a watcher wait for a slow one', async () => {
+      const slow = gate();
+      const finished: string[] = [];
+      vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => {
+        if (id === IDS[0]) await slow.opened;
+        finished.push(id as string);
+        return okResult(id as string);
+      });
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      processor.queueWatcherProcessing(IDS[1]);
+      await flush();
+      expect(finished).toEqual([IDS[1]]);
+
+      slow.open();
+      await flush();
+      expect(finished).toEqual([IDS[1], IDS[0]]);
     });
 
-    it('should allow re-queueing a watcher already processed this cycle', () => {
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      (processor as any).processingQueue = [];
-      processor.queueWatcherProcessing('w1-ETHUSDT-1h-FUTURES');
-      expect((processor as any).processingQueue).toContain('w1-ETHUSDT-1h-FUTURES');
-    });
-  });
+    it('runs a few watchers at a time and gets to all of them', async () => {
+      const ids = Array.from({ length: 12 }, (_, index) => `w1-S${index}-1h-FUTURES`);
+      const gates = new Map(ids.map((id) => [id, gate()]));
+      const started: string[] = [];
+      vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => {
+        started.push(id as string);
+        await gates.get(id as string)!.opened;
+        return okResult(id as string);
+      });
 
-  describe('addToProcessingQueue', () => {
-    it('should add multiple watchers to queue', () => {
-      processor.addToProcessingQueue(['w1-A-1h-FUTURES', 'w1-B-1h-FUTURES']);
-      expect((processor as any).processingQueue).toContain('w1-A-1h-FUTURES');
-      expect((processor as any).processingQueue).toContain('w1-B-1h-FUTURES');
+      processor.addToProcessingQueue(ids);
+      await flush();
+      expect(started).toEqual(ids.slice(0, 5));
+
+      gates.get(ids[0]!)!.open();
+      await flush();
+      expect(started).toEqual(ids.slice(0, 6));
+
+      for (const { open } of gates.values()) open();
+      await flush();
+      expect(started).toEqual(ids);
     });
 
-    it('should not add duplicates', () => {
-      processor.addToProcessingQueue(['w1-A-1h-FUTURES']);
-      processor.addToProcessingQueue(['w1-A-1h-FUTURES', 'w1-B-1h-FUTURES']);
-      expect(
-        (processor as any).processingQueue.filter((id: string) => id === 'w1-A-1h-FUTURES').length,
-      ).toBe(1);
+    it('does not make the signals wait for the symbol rotation', async () => {
+      vi.mocked(deps.checkAllRotationsOnce).mockReturnValue(new Promise(() => undefined));
+      const run = vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => okResult(id as string));
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      { what: 'the rotation fails', fail: () => vi.mocked(deps.checkAllRotationsOnce).mockRejectedValueOnce(new Error('rotation')) },
+      { what: 'the report fails', fail: () => vi.mocked(deps.getConfigCacheStats).mockImplementationOnce(() => { throw new Error('report'); }) },
+    ])('keeps running after $what', async ({ fail }) => {
+      fail();
+      const run = vi.spyOn(processor as any, 'processWatcherWithBuffer').mockImplementation(async (id) => okResult(id as string));
+
+      processor.queueWatcherProcessing(IDS[0]);
+      await flush();
+      processor.queueWatcherProcessing(IDS[1]);
+      await flush();
+      expect(run.mock.calls.map(([id]) => id)).toEqual([...IDS]);
     });
   });
 
@@ -534,35 +593,86 @@ describe('SignalProcessor', () => {
       expect(deps.checkAllRotationsOnce).toHaveBeenCalled();
     });
 
-    it('should handle zero balance with leverage', async () => {
+    it.each([
+      { when: 'the wallet is paused', arrange: () => vi.mocked(deps.isWalletPaused).mockReturnValue(true) },
+      { when: 'there is no capital left', arrange: () => mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0', leverage: 1 }]) },
+    ])('still closes the trades their strategy left when $when', async ({ arrange }) => {
       const watcher = createWatcher();
-      const watcherMap = new Map<string, ActiveWatcher>();
-      watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
-      vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', watcher]]));
+      arrange();
+
+      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(1);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
+    });
+
+    it('tries a failed close again before it looks for entries on that candle', async () => {
+      const watcher = createWatcher();
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', watcher]]));
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '1000', leverage: 1 }]);
+      closeTradesTheirStrategyLeft.mockResolvedValueOnce({ failed: 1 });
+
+      processor.queueWatcherProcessing('wallet-1-BTCUSDT-1h-FUTURES');
+      await vi.advanceTimersByTimeAsync(500);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(2);
+      expect(mockDetectSetups).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps trying to close a trade after the candle was decided', async () => {
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([[WATCHER_ID, createWatcher()]]));
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '1000', leverage: 1 }]);
+      closeTradesTheirStrategyLeft.mockResolvedValue({ failed: 1 });
+
+      processor.queueWatcherProcessing(WATCHER_ID);
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(mockDetectSetups).toHaveBeenCalledTimes(1);
+      const attempts = closeTradesTheirStrategyLeft.mock.calls.length;
+
+      closeTradesTheirStrategyLeft.mockResolvedValue({ failed: 0 });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(attempts + 1);
+      expect(mockDetectSetups).toHaveBeenCalledTimes(1);
+    });
+
+    it('checks the exits of a candle whose entries were decided before the watcher started', async () => {
+      const watcher = createWatcher();
+      watcher.lastProcessedCandleOpenTime = Date.UTC(2026, 5, 10, 13);
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([[WATCHER_ID, watcher]]));
+
+      for (const _run of ['first', 'second']) await (processor as any).processWatcherWithBuffer(WATCHER_ID);
+
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(1);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['takes entries four minutes after the close', 4, 1],
+      ['takes no entry from a candle seen late, and still checks its exits', 20, 0],
+    ])('%s', async (_, minutes, strategies) => {
+      vi.setSystemTime(Date.UTC(2026, 5, 10, 14, minutes));
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([[WATCHER_ID, createWatcher({ enabledStrategies: ['strategy-1'] })]]));
+      mockDbSelectLimit.mockResolvedValue([{ currentBalance: '1000', leverage: 1 }]);
+      mockLoadAll.mockResolvedValue([{ metadata: { id: 'strategy-1', name: 'Strategy' }, source: '', filePath: '' }]);
+
+      await (processor as any).processWatcherWithBuffer(WATCHER_ID);
+
+      expect(mockDetectSetups.mock.calls[0]?.[0].strategies).toHaveLength(strategies);
+      expect(closeTradesTheirStrategyLeft).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not count leverage as capital', async () => {
+      vi.mocked(deps.getActiveWatchers).mockReturnValue(new Map([['wallet-1-BTCUSDT-1h-FUTURES', createWatcher()]]));
       vi.mocked(deps.isWalletPaused).mockReturnValue(false);
+      mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0.5' }]).mockResolvedValueOnce([{ leverage: 10 }]);
 
-      mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0', leverage: 10 }]);
+      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
 
-      mockToResult.mockReturnValueOnce({
-        watcherId: '',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        status: 'skipped',
-        reason: 'Economy mode - waiting for capital',
-        setupsDetected: [],
-        filterChecks: [],
-        rejections: [],
-        tradeExecutions: [],
-        setupValidations: [],
-        tradesExecuted: 0,
-        durationMs: 0,
-        logs: [],
-      });
-
-      const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
-
-      expect(result.status).toBe('skipped');
+      expect((processor as any).walletEconomyMode.get('wallet-1')).toBe(true);
+      expect(mockDetectSetups).not.toHaveBeenCalled();
     });
 
     it('should handle null wallet config result', async () => {
@@ -636,7 +746,7 @@ describe('SignalProcessor', () => {
         symbol: 'BTCUSDT',
         interval: '1h',
         marketType: 'FUTURES',
-        targetCount: 500,
+        targetCount: 2_000,
         silent: true,
       });
       expect(result.status).toBe('pending');
@@ -978,6 +1088,21 @@ describe('SignalProcessor', () => {
       }));
     });
 
+    it('looks for no entry on a coin that stays only for its open trade', async () => {
+      const { watcher } = setupForDetection();
+      watcher.enabledStrategies = ['strategy-1'];
+      watcher.takesNoEntries = true;
+      mockLoadAll.mockResolvedValueOnce([
+        { metadata: { id: 'strategy-1', name: 'Enabled Strategy', enabled: true }, source: '', filePath: '' },
+      ]);
+      mockDetectSetups.mockResolvedValueOnce([]);
+
+      await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
+
+      expect(mockDetectSetups).not.toHaveBeenCalledWith(expect.objectContaining({ strategies: [expect.anything()] }));
+      expect(deps.incrementBarsForOpenTrades).toHaveBeenCalled();
+    });
+
     it('runs a strategy on a timeframe other than the one it was tested on', async () => {
       const { watcher } = setupForDetection();
       const dailyStrategy = { metadata: { id: 'daily', name: 'Daily', testedTimeframes: ['1d'] }, source: '', filePath: '' };
@@ -1284,7 +1409,7 @@ describe('SignalProcessor', () => {
         },
       ]);
 
-      vi.mocked(deps.executeSetupSafe).mockResolvedValue(true);
+      vi.mocked(deps.executeSetupSafe).mockResolvedValue('exec-1');
 
       mockToResult.mockReturnValueOnce({
         watcherId: '',
@@ -1307,7 +1432,7 @@ describe('SignalProcessor', () => {
       expect(deps.executeSetupSafe).toHaveBeenCalledTimes(2);
     });
 
-    it('should not increment trades when executeSetupSafe returns false', async () => {
+    it('should not increment trades when no trade was opened', async () => {
       setupForDetection();
 
       mockLoadAll.mockResolvedValueOnce([{ metadata: { id: 'strategy-1', name: 'Test Strategy', enabled: true }, source: '', filePath: '' }]);
@@ -1327,7 +1452,7 @@ describe('SignalProcessor', () => {
         triggerIndicatorValues: {},
       }]);
 
-      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce(false);
+      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce(null);
 
       mockToResult.mockReturnValueOnce({
         watcherId: '',
@@ -1370,7 +1495,7 @@ describe('SignalProcessor', () => {
         triggerIndicatorValues: {},
       }]);
 
-      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce(true);
+      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce('exec-1');
 
       mockToResult.mockReturnValueOnce({
         watcherId: '',
@@ -2069,57 +2194,6 @@ describe('SignalProcessor', () => {
     });
   });
 
-  describe('constructor', () => {
-    it('should initialize PineStrategyLoader with the provided strategy directories', () => {
-      const config = { strategyDirs: ['/custom/strategies/dir'] };
-      const newProcessor = new SignalProcessor(deps, config);
-      expect((newProcessor as any).strategyLoader).toBeDefined();
-    });
-  });
-
-  describe('processWatcherCore - leverage applied to capital', () => {
-    it('should use leveraged capital for economy mode check', async () => {
-      const watcher = createWatcher();
-      const watcherMap = new Map<string, ActiveWatcher>();
-      watcherMap.set('wallet-1-BTCUSDT-1h-FUTURES', watcher);
-      vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(false);
-
-      mockDbSelectLimit.mockResolvedValueOnce([{ currentBalance: '0.3' }]);
-      mockDbSelectLimit.mockResolvedValueOnce([{ leverage: 5 }]);
-
-      const now = Date.now();
-      const intervalMs = HOUR_MS;
-      const lastCandleOpen = Math.floor(now / intervalMs) * intervalMs - intervalMs;
-      const klineRows = Array.from({ length: 60 }, (_, i) =>
-        createKlineRow(lastCandleOpen - i * intervalMs)
-      );
-      mockDbFindMany.mockResolvedValueOnce(klineRows);
-      mockLoadAll.mockResolvedValueOnce([]);
-
-      mockToResult.mockReturnValueOnce({
-        watcherId: '',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        status: 'success',
-        setupsDetected: [],
-        filterChecks: [],
-        rejections: [],
-        tradeExecutions: [],
-        setupValidations: [],
-        tradesExecuted: 0,
-        durationMs: 0,
-        logs: [],
-      });
-
-      const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
-
-      expect(result.status).toBe('success');
-      expect((processor as any).walletEconomyMode.get('wallet-1')).toBeUndefined();
-    });
-  });
-
   describe('processWatcherCore - incrementBarsForOpenTrades error handling', () => {
     it('should continue processing even if incrementBarsForOpenTrades fails', async () => {
       const watcher = createWatcher();
@@ -2159,43 +2233,6 @@ describe('SignalProcessor', () => {
       const result = await (processor as any).processWatcherWithBuffer('wallet-1-BTCUSDT-1h-FUTURES');
 
       expect(result.status).toBe('success');
-    });
-  });
-
-  describe('processWatcherQueue - batch processing', () => {
-    it('should process multiple watchers in batches', async () => {
-      (processor as any).processingQueue = [
-        'watcher-1', 'watcher-2', 'watcher-3',
-        'watcher-4', 'watcher-5', 'watcher-6',
-      ];
-
-      const watcherMap = new Map<string, ActiveWatcher>();
-      for (let i = 1; i <= 6; i++) {
-        watcherMap.set(`watcher-${i}`, createWatcher({ symbol: `SYM${i}USDT` }));
-      }
-      vi.mocked(deps.getActiveWatchers).mockReturnValue(watcherMap);
-      vi.mocked(deps.isWalletPaused).mockReturnValue(true);
-
-      mockToResult.mockReturnValue({
-        watcherId: 'watcher-1',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        marketType: 'FUTURES',
-        status: 'skipped',
-        reason: 'Wallet paused',
-        setupsDetected: [],
-        filterChecks: [],
-        rejections: [],
-        tradeExecutions: [],
-        setupValidations: [],
-        tradesExecuted: 0,
-        durationMs: 0,
-        logs: [],
-      });
-
-      await (processor as any).processWatcherQueue();
-
-      expect((processor as any).batchCounter).toBeGreaterThanOrEqual(2);
     });
   });
 });

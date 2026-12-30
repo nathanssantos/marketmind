@@ -13,6 +13,7 @@ import {
 import { and, desc, eq, lte } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines as klinesTable, userIndicators } from '../../db/schema';
+import { klinesClosedBy } from '../../utils/filters/external-klines';
 import { mapDbKlinesToApi } from '../../utils/kline-mapper';
 import { parseIndicatorParams } from '../../utils/profile-transformers';
 import { prefetchKlines } from '../kline-prefetch';
@@ -36,6 +37,7 @@ export interface EvaluateConfluenceInput {
    * backfill to reconstruct historical scores.
    */
   referenceTime?: number;
+  getKlines?: (interval: string) => Promise<Kline[]>;
 }
 
 export interface EvaluateConfluenceConditionResult {
@@ -208,7 +210,7 @@ const conditionAppliesToSide = (
 export const evaluateConfluence = async (
   input: EvaluateConfluenceInput,
 ): Promise<EvaluateConfluenceResult> => {
-  const { userId, symbol, interval, marketType, conditions, side, referenceTime } = input;
+  const { userId, symbol, interval, marketType, conditions, side, referenceTime, getKlines } = input;
 
   const enabledConditions = conditions.filter((c) => c.enabled);
 
@@ -256,7 +258,9 @@ export const evaluateConfluence = async (
   const klinesByTimeframe = new Map<string, Kline[]>();
   await Promise.all(
     Array.from(timeframes).map(async (tf) => {
-      const klines = await fetchKlinesForTimeframe(symbol, tf, marketType, referenceTime);
+      const klines = getKlines
+        ? klinesClosedBy(await getKlines(tf), { closeTime: referenceTime ?? Date.now(), limit: CONFLUENCE_KLINE_LOOKBACK })
+        : await fetchKlinesForTimeframe(symbol, tf, marketType, referenceTime);
       klinesByTimeframe.set(tf, klines);
     }),
   );

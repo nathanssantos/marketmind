@@ -39,6 +39,10 @@ export interface SignalLevels {
   takeProfit: number | null;
 }
 
+export interface DirectedSignalLevels extends SignalLevels {
+  direction: PositionSide;
+}
+
 export interface StrategySignalsResult {
   signals: StrategySignal[];
   arming: ArmingLevel[];

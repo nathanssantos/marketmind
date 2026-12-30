@@ -10,6 +10,8 @@ import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-
 import type { LegNotResized } from './emit-position-toast';
 import type { UserStreamContext } from './types';
 
+type WalletReader = Pick<UserStreamContext, 'getCachedWallet'>;
+
 interface LegWithoutOrder {
   leg: ProtectionLeg;
   storedPrice: string;
@@ -54,7 +56,7 @@ const readOrderIdsAlreadyUsed = async (walletId: string, symbol: string): Promis
   return new Set([...collectProtectionAlgoOrderIds(openRows), ...storedOrders.map(({ orderId }) => orderId)]);
 };
 
-const linkOrdersFoundOnTheExchange = async (ctx: UserStreamContext, execution: TradeExecution, legs: LegWithoutOrder[]): Promise<void> => {
+const linkOrdersFoundOnTheExchange = async (ctx: WalletReader, execution: TradeExecution, legs: LegWithoutOrder[]): Promise<void> => {
   const { id: executionId, walletId, symbol, side } = execution;
   const wallet = await ctx.getCachedWallet(walletId);
   if (!wallet) return;
@@ -80,7 +82,7 @@ const linkOrdersFoundOnTheExchange = async (ctx: UserStreamContext, execution: T
   }
 };
 
-export const linkProtectionLeftUnlinked = async (ctx: UserStreamContext, executionId: string): Promise<LegNotResized[]> => {
+export const linkProtectionLeftUnlinked = async (ctx: WalletReader, executionId: string): Promise<LegNotResized[]> => {
   const [execution] = await db
     .select()
     .from(tradeExecutions)

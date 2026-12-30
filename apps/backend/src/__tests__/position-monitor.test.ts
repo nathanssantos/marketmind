@@ -7,6 +7,7 @@ const createMockExecution = (overrides: Partial<TradeExecution> = {}): TradeExec
   walletId: 'wallet-1',
   setupId: 'test-setup',
   setupType: 'bear-trap',
+  profileId: null,
   symbol: 'BTCUSDT',
   side: 'LONG',
   entryOrderId: null,

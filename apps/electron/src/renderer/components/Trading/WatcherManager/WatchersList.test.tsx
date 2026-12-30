@@ -9,6 +9,7 @@ vi.mock('react-i18next', () => ({
 
 const baseProps: Parameters<typeof WatchersList>[0] = {
   activeWatchers: [],
+  isRunning: false,
   persistedWatchers: 0,
   isLoading: false,
   isExpanded: true,
@@ -52,5 +53,22 @@ describe('WatchersList', () => {
       </ChakraProvider>,
     );
     expect(screen.queryByText('tradingProfiles.watchers.empty')).toBeNull();
+  });
+
+  it.each([true, false])('shows a watcher as running only when it runs (%s)', (isRunning) => {
+    const { container } = render(
+      <ChakraProvider value={defaultSystem}>
+        <WatchersList
+          {...baseProps}
+          isRunning={isRunning}
+          persistedWatchers={1}
+          activeWatchers={[{ watcherId: 'watcher-1', symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' }]}
+        />
+      </ChakraProvider>,
+    );
+
+    expect(screen.getByText('BTC')).toBeInTheDocument();
+    expect(screen.queryAllByText('1')).toHaveLength(isRunning ? 1 : 0);
+    expect(container.querySelector(`[data-running="${isRunning}"]`)).not.toBeNull();
   });
 });

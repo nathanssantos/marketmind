@@ -266,7 +266,7 @@ export const tradeProcedures = {
       // never register as gains or drawdowns, and the trough is always
       // measured against the prior peak. Falls back to the per-trade curve
       // when the wallet has no income events (paper wallets without sync).
-      let maxDrawdown = 0;
+      let maxDrawdown: number;
       if (wallet && hasIncomeEvents) {
         const equityPoints = await getEquityCurvePoints({
           walletId: input.walletId,
@@ -280,16 +280,10 @@ export const tradeProcedures = {
           input.period !== 'all' ? periodStart(input.period, input.tz).getTime() : undefined;
         maxDrawdown = computeMaxDrawdown(equityPoints, initialBalance, measureFrom);
       } else {
-        let peak = effectiveCapital;
-        let runningBalance = effectiveCapital;
-        for (const trade of trades.sort(
-          (a, b) => new Date(a.closedAt!).getTime() - new Date(b.closedAt!).getTime()
-        )) {
-          runningBalance += trade.pnl ? parseFloat(trade.pnl) : 0;
-          if (runningBalance > peak) peak = runningBalance;
-          const drawdown = peak > 0 ? ((peak - runningBalance) / peak) * 100 : 0;
-          if (drawdown > maxDrawdown) maxDrawdown = drawdown;
-        }
+        const results = trades
+          .map(({ closedAt, pnl }) => ({ time: new Date(closedAt!).getTime(), delta: parseFloat(pnl ?? '0'), incomeType: 'REALIZED_PNL' as const }))
+          .sort((a, b) => a.time - b.time);
+        maxDrawdown = computeMaxDrawdown(results, effectiveCapital);
       }
 
       const netPnL = totalPnL;

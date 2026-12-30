@@ -46,6 +46,8 @@ const getTimeClient = (): USDMClient => {
  */
 export const getBinanceTimeOffset = (): number => currentOffset;
 
+export const binanceNow = (): number => Date.now() + currentOffset;
+
 interface OffsetAwareClient {
   setTimeOffset: (v: number) => void;
   getTimeOffset: () => number;

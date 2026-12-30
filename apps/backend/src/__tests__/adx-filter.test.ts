@@ -103,7 +103,7 @@ describe('checkAdxCondition', () => {
   });
 
   describe('edge cases', () => {
-    it('should return isAllowed=true when insufficient klines', async () => {
+    it('should block when insufficient klines', async () => {
       const klines: Kline[] = [];
       for (let i = 0; i < 10; i += 1) {
         klines.push(createKline(105, 95, 100, i));
@@ -111,9 +111,9 @@ describe('checkAdxCondition', () => {
 
       const result = await checkAdxCondition(klines, 'LONG');
 
-      expect(result.isAllowed).toBe(true);
+      expect(result.isAllowed).toBe(false);
       expect(result.adx).toBeNull();
-      expect(result.reason).toContain('Insufficient');
+      expect(result.reason).toContain('insufficient');
     });
 
     it('should return all required fields in result', async () => {

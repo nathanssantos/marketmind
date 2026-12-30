@@ -1,3 +1,4 @@
+import type { EntryChoices } from './execution/order-executor';
 import type { ExchangeId, Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
 import type { RotationConfig } from '../dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
@@ -12,10 +13,12 @@ export interface ActiveWatcher {
   enabledStrategies: string[];
   profileId?: string;
   profileName?: string;
-  intervalId: ReturnType<typeof setInterval>;
+  stopTimer: () => void;
   lastProcessedTime: number;
   lastProcessedCandleOpenTime?: number;
+  exitsCheckedOpenTime?: number;
   isManual: boolean;
+  takesNoEntries?: boolean;
 }
 
 export interface CacheEntry<T> {
@@ -27,8 +30,9 @@ export interface WalletRotationState {
   config: RotationConfig;
   userId: string;
   profileId?: string;
-  lastCandleCloseTime: number;
-  lastRotationCandleClose: number;
+  rotationInterval: string;
+  lastCheckedHour: number;
+  lastRotationAt: number;
 }
 
 export interface RotationPendingWatcher {
@@ -87,8 +91,9 @@ export interface SignalProcessorDeps {
     setup: unknown,
     strategies: unknown[],
     cycleKlines: Kline[],
-    logBuffer: unknown
-  ) => Promise<boolean>;
+    logBuffer: unknown,
+    choices?: EntryChoices
+  ) => Promise<string | null>;
   validateSetupFilters: (
     watcher: ActiveWatcher,
     setup: unknown,

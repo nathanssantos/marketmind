@@ -13,6 +13,7 @@ export const createFakeAutoTradingExchange = () => {
   let filledEntries: number[] = [];
   let entryRequests = 0;
   let entryRefusal: Error | null = null;
+  let beforeFill: () => Promise<void> = async () => {};
 
   const holdPosition = (symbol: string, quantity: number, entryPrice: number): void => {
     fakeBinance.state.futuresPositions = [{ symbol, positionAmt: String(quantity), entryPrice: String(entryPrice) }];
@@ -37,6 +38,7 @@ export const createFakeAutoTradingExchange = () => {
     submitOrder: async ({ symbol, side, type, quantity }: FuturesOrderParams) => {
       entryRequests += 1;
       if (entryRefusal) throw entryRefusal;
+      await beforeFill();
       filledEntries = [...filledEntries, parseFloat(quantity ?? '0')];
       fill(symbol, parseFloat(quantity ?? '0'));
       return {
@@ -56,6 +58,9 @@ export const createFakeAutoTradingExchange = () => {
       marketPrice = price;
     },
     holdPosition,
+    whileTheEntryIsSent: (event: () => Promise<void>) => {
+      beforeFill = event;
+    },
     refuseEntries: (error: Error) => {
       entryRefusal = error;
     },
@@ -69,6 +74,7 @@ export const createFakeAutoTradingExchange = () => {
       filledEntries = [];
       entryRequests = 0;
       entryRefusal = null;
+      beforeFill = async () => {};
     },
   };
 };

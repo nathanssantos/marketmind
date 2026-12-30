@@ -4,20 +4,16 @@ import { calculatePositionSize } from '@marketmind/risk';
 import { FILTER_DEFAULTS } from '@marketmind/types';
 import { BACKTEST_DEFAULTS } from '../../constants';
 import { applyFilterDefaults } from '../../utils/filters/filter-registry';
-import {
-  FILTER_REGISTRY,
-  getHigherTimeframe,
-  getOneStepAboveTimeframe,
-} from '../../utils/filters';
-import type { FilterResults } from '../../utils/confluence-scoring';
+import { FILTER_REGISTRY } from '../../utils/filters';
 import type { PineStrategy } from '../pine/types';
 import type { BacktestProgressReporter } from './BacktestProgressReporter';
+import { EntryFilterCandles } from './entry-filter-candles';
 import { FilterManager } from './FilterManager';
 import { BACKTEST_ENGINE } from '../../constants';
 import { generateEntityId } from '../../utils/id';
 import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
 import { PineStrategyLoader } from '../pine/PineStrategyLoader';
-import { STRATEGY_DIRS } from '../../utils/runtime-dirs';
+import { createStrategyLibrary } from '../pine/strategy-library';
 import { getIntervalMs, fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 import { calculateBacktestMetrics } from './metrics-calculator';
 import { SharedPortfolioManager, type TradeResult as PortfolioTradeResult, type PortfolioConfig } from './SharedPortfolioManager';
@@ -50,9 +46,7 @@ export class MultiWatcherBacktestEngine {
     resolvedBy: {},
     conflictsPerWatcher: {},
   };
-  private btcKlinesCache: Map<string, Kline[]> = new Map();
-  private htfKlinesCache: Map<string, Kline[]> = new Map();
-  private stochasticHtfKlinesCache: Map<string, Kline[]> = new Map();
+  private readonly entryFilterCandles: EntryFilterCandles;
   // Shared HTF cache for `@requires-tf` strategies — keyed by
   // `${symbol}_${tf}`. Reused across watchers in the same backtest
   // so e.g. 3 watchers on BTC/ETH/SOL all sharing a 4h HTF
@@ -73,6 +67,7 @@ export class MultiWatcherBacktestEngine {
       rawConfig as unknown as Record<string, unknown>,
       FILTER_DEFAULTS,
     ) as unknown as MultiWatcherBacktestConfig;
+    this.entryFilterCandles = new EntryFilterCandles(this.config);
   }
   private config: MultiWatcherBacktestConfig;
 
@@ -90,9 +85,9 @@ export class MultiWatcherBacktestEngine {
       initialCapital: this.config.initialCapital,
       positionSizePercent: this.config.positionSizePercent ?? BACKTEST_DEFAULTS.POSITION_SIZE_PERCENT,
       maxPositionSizePercent: 10,
-      maxConcurrentPositions: this.config.watchers.length,
+      maxConcurrentPositions: this.config.maxConcurrentPositions ?? this.config.watchers.length,
       dailyLossLimitPercent: 5,
-      cooldownMinutes: this.config.cooldownMinutes ?? 15,
+      cooldownMinutes: this.config.cooldownMinutes,
       useStochasticFilter: this.config.useStochasticFilter ?? false,
       useStochasticRecoveryFilter: this.config.useStochasticRecoveryFilter ?? false,
       useMomentumTimingFilter: this.config.useMomentumTimingFilter ?? false,
@@ -108,7 +103,7 @@ export class MultiWatcherBacktestEngine {
       confluenceMinScore: this.config.confluenceMinScore ?? 60,
     };
 
-    this.portfolio = new SharedPortfolioManager(portfolioConfig, this.config.watchers.length);
+    this.portfolio = new SharedPortfolioManager(portfolioConfig);
 
     await this.initializeWatchers();
     reporter?.tick(1);
@@ -195,47 +190,8 @@ export class MultiWatcherBacktestEngine {
   }
 
   private async initializeWatchers(): Promise<void> {
-    const strategyDirs = this.config.pineStrategiesDir ? [this.config.pineStrategiesDir] : STRATEGY_DIRS;
-    const pineLoader = new PineStrategyLoader(strategyDirs);
+    const pineLoader = this.config.pineStrategiesDir ? new PineStrategyLoader([this.config.pineStrategiesDir]) : createStrategyLibrary();
     const allPineStrategies = await pineLoader.loadAll();
-
-    const intervalsNeeded = new Set(this.config.watchers.map((w) => w.interval));
-    const marketType = this.config.marketType ?? 'FUTURES';
-
-    if (this.config.useBtcCorrelationFilter) {
-      console.log('[MultiWatcherBacktest] Fetching BTCUSDT klines for BTC Correlation filter...');
-      for (const interval of intervalsNeeded) {
-        const btcKlines = await fetchKlinesFromDbWithBackfill(
-          'BTCUSDT',
-          interval as Interval,
-          marketType,
-          new Date(this.config.startDate),
-          new Date(this.config.endDate),
-          this.config.exchange
-        );
-        this.btcKlinesCache.set(interval, btcKlines);
-        console.log(`[MultiWatcherBacktest] Cached ${btcKlines.length} BTCUSDT klines for ${interval}`);
-      }
-    }
-
-    if (this.config.useMtfFilter) {
-      console.log('[MultiWatcherBacktest] Fetching HTF klines for MTF filter...');
-      for (const interval of intervalsNeeded) {
-        const htfInterval = getHigherTimeframe(interval);
-        if (htfInterval && !this.htfKlinesCache.has(`${interval}-htf`)) {
-          const htfKlines = await fetchKlinesFromDbWithBackfill(
-            'BTCUSDT',
-            htfInterval,
-            marketType,
-            new Date(this.config.startDate),
-            new Date(this.config.endDate),
-            this.config.exchange
-          );
-          this.htfKlinesCache.set(`${interval}-htf`, htfKlines);
-          console.log(`[MultiWatcherBacktest] Cached ${htfKlines.length} HTF klines (${htfInterval}) for ${interval}`);
-        }
-      }
-    }
 
     for (const watcherConfig of this.config.watchers) {
       const watcherId = `${watcherConfig.symbol}-${watcherConfig.interval}`;
@@ -243,38 +199,6 @@ export class MultiWatcherBacktestEngine {
 
       const klines = await this.fetchKlines(watcherConfig);
       console.log(`[MultiWatcherBacktest] Fetched ${klines.length} klines for ${watcherId}`);
-
-      if (this.config.useMtfFilter) {
-        const htfInterval = getHigherTimeframe(watcherConfig.interval);
-        if (htfInterval && !this.htfKlinesCache.has(`${watcherId}-htf`)) {
-          const htfKlines = await fetchKlinesFromDbWithBackfill(
-            watcherConfig.symbol,
-            htfInterval,
-            watcherConfig.marketType ?? 'FUTURES',
-            new Date(this.config.startDate),
-            new Date(this.config.endDate),
-            this.config.exchange
-          );
-          this.htfKlinesCache.set(`${watcherId}-htf`, htfKlines);
-          console.log(`[MultiWatcherBacktest] Cached ${htfKlines.length} HTF klines (${htfInterval}) for ${watcherId}`);
-        }
-      }
-
-      if (this.config.useStochasticHtfFilter || this.config.useStochasticRecoveryHtfFilter) {
-        const stochHtfInterval = getOneStepAboveTimeframe(watcherConfig.interval);
-        if (stochHtfInterval && !this.stochasticHtfKlinesCache.has(`${watcherId}-stoch-htf`)) {
-          const stochHtfKlines = await fetchKlinesFromDbWithBackfill(
-            watcherConfig.symbol,
-            stochHtfInterval,
-            watcherConfig.marketType ?? 'FUTURES',
-            new Date(this.config.startDate),
-            new Date(this.config.endDate),
-            this.config.exchange
-          );
-          this.stochasticHtfKlinesCache.set(`${watcherId}-stoch-htf`, stochHtfKlines);
-          console.log(`[MultiWatcherBacktest] Cached ${stochHtfKlines.length} stochastic HTF klines (${stochHtfInterval}) for ${watcherId}`);
-        }
-      }
 
       const setupTypes = watcherConfig.setupTypes ?? this.config.setupTypes ?? [];
       const watcherPineStrategies = allPineStrategies.filter((s) => setupTypes.includes(s.metadata.id));
@@ -405,60 +329,6 @@ export class MultiWatcherBacktestEngine {
     return events;
   }
 
-  private async applyIndicatorFilters(
-    klines: Kline[],
-    direction: PositionSide,
-    _strategy: unknown,
-    filterManager: FilterManager,
-    tradesCount: number,
-    context?: {
-      symbol: string;
-      interval: string;
-      setupType: string;
-      setupTimestamp: number;
-      btcKlines?: Kline[];
-      htfKlines?: Kline[];
-      htfInterval?: string | null;
-      stochasticHtfKlines?: Kline[];
-    }
-  ): Promise<{ passed: boolean }> {
-    const filterResults: FilterResults = {};
-    const setupIndex = klines.length - 1;
-    const setupType = context?.setupType ?? '';
-
-    const btcResult = await filterManager.checkBtcCorrelationFilter(context?.btcKlines ?? [], direction, context?.symbol ?? '', tradesCount);
-    if (!btcResult.passed) return { passed: false };
-    if (btcResult.result) filterResults.btcCorrelation = btcResult.result;
-
-    const mtfResult = await filterManager.checkMtfFilter(context?.htfKlines ?? [], direction, context?.htfInterval ?? null, tradesCount);
-    if (!mtfResult.passed) return { passed: false };
-    if (mtfResult.result) filterResults.mtf = mtfResult.result;
-
-    const regimeResult = await filterManager.checkMarketRegimeFilter(klines, setupIndex, setupType, tradesCount);
-    if (!regimeResult.passed) return { passed: false };
-    if (regimeResult.result) {
-      filterResults.marketRegime = regimeResult.result;
-      filterResults.adxValue = regimeResult.result.adx ?? undefined;
-    }
-
-    const volumeResult = await filterManager.checkVolumeFilter(klines, setupIndex, direction, setupType, tradesCount);
-    if (!volumeResult.passed) return { passed: false };
-    if (volumeResult.result) filterResults.volume = volumeResult.result;
-
-    if (!(await filterManager.runValidatorFilters(klines, setupIndex, direction, setupType))) return { passed: false };
-
-    if (!(await filterManager.checkStochasticHtfFilter(context?.stochasticHtfKlines ?? [], context?.setupTimestamp ?? 0, direction, tradesCount))) return { passed: false };
-    if (!(await filterManager.checkStochasticRecoveryHtfFilter(context?.stochasticHtfKlines ?? [], context?.setupTimestamp ?? 0, direction, tradesCount))) return { passed: false };
-
-    const shouldApplyTrend = this.config.useTrendFilter === true;
-    if (!(await filterManager.checkTrendFilter(klines, setupIndex, direction, shouldApplyTrend, tradesCount))) return { passed: false };
-    if (shouldApplyTrend) filterResults.trendAllowed = true;
-
-    if (!filterManager.checkConfluenceScoring(filterResults, tradesCount)) return { passed: false };
-
-    return { passed: true };
-  }
-
   private async processSetupEvent(event: SetupEvent): Promise<void> {
     const watcherId = `${event.watcherSymbol}-${event.watcherInterval}`;
     const watcher = this.watchers.get(watcherId);
@@ -481,33 +351,21 @@ export class MultiWatcherBacktestEngine {
 
     this.checkAndClosePositions(event.timestamp, watcher.klines, event.klineIndex);
 
-    const klinesUpToSetup = watcher.klines.slice(0, event.klineIndex + 1);
-    const setupStrategy = watcher.strategies.find((s) => s.metadata.id === event.setup.type);
-
-    const btcKlines = this.btcKlinesCache.get(event.watcherInterval);
-    const htfKlinesKey = `${watcherId}-htf`;
-    const htfKlines = this.htfKlinesCache.get(htfKlinesKey);
-    const htfInterval = getHigherTimeframe(event.watcherInterval);
-    const stochasticHtfKlines = this.stochasticHtfKlinesCache.get(`${watcherId}-stoch-htf`);
-
-    const filterResult = await this.applyIndicatorFilters(
-      klinesUpToSetup,
-      event.setup.direction,
-      setupStrategy,
-      watcher.filterManager,
-      watcher.stats.tradesExecuted,
-      {
-        symbol: event.watcherSymbol,
-        interval: event.watcherInterval,
-        setupType: event.setup.type,
-        setupTimestamp: event.timestamp,
-        btcKlines: btcKlines?.slice(0, event.klineIndex + 1),
-        htfKlines,
-        htfInterval,
-        stochasticHtfKlines,
-      }
-    );
-    if (!filterResult.passed) {
+    const { config: watched, klines, filterManager, stats } = watcher;
+    const marketType = watched.marketType ?? 'FUTURES';
+    const passedEntryFilters = await filterManager.checkEntryFilters({
+      klines,
+      setupIndex: event.klineIndex,
+      direction: event.setup.direction,
+      setupType: event.setup.type,
+      symbol: watched.symbol,
+      interval: watched.interval,
+      marketType,
+      exchange: this.config.exchange,
+      sources: this.entryFilterCandles.sourcesFor({ symbol: watched.symbol, interval: watched.interval, marketType }),
+      tradesCount: stats.tradesExecuted,
+    });
+    if (!passedEntryFilters) {
       watcher.stats.tradesSkipped++;
       watcher.stats.skippedReasons['indicatorFilter'] = (watcher.stats.skippedReasons['indicatorFilter'] ?? 0) + 1;
       return;
@@ -595,7 +453,7 @@ export class MultiWatcherBacktestEngine {
         const kline = positionKlines[i];
         if (!kline || kline.openTime > currentTime) break;
 
-        this.portfolio.incrementBarsInTrade(position.id);
+        this.portfolio.countClosedCandle(position.id, kline);
 
         const high = parseFloat(String(kline.high));
         const low = parseFloat(String(kline.low));

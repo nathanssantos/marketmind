@@ -79,7 +79,7 @@ const readOldestRecentTradeId = async ({ client, symbol }: HeldPosition): Promis
   return trades.length > 0 ? Math.min(...trades.map(({ id }) => id)) : null;
 };
 
-const findOpeningTrade = async ({ client, symbol, positionAmt, positionSide }: HeldPosition): Promise<FuturesPositionTrade | null> => {
+export const findOpeningTrade = async ({ client, symbol, positionAmt, positionSide }: HeldPosition): Promise<FuturesPositionTrade | null> => {
   const tolerance = await readStepTolerance(symbol);
   const ofPosition = (trades: FuturesPositionTrade[]): FuturesPositionTrade[] =>
     trades.filter((trade) => String(trade.positionSide) === positionSide);

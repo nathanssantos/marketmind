@@ -4,6 +4,8 @@ import { FILTER_DEFAULTS } from '@marketmind/types';
 import { BACKTEST_DEFAULTS } from '../../constants';
 import { db } from '../../db';
 import { autoTradingConfig, activeWatchers, tradingProfiles } from '../../db/schema';
+import { parseEnabledSetupTypes } from '../../utils/profile-transformers';
+import { applyProfileOverrides } from '../profile-applicator';
 
 interface DateRangeOptions {
   startDate: string;
@@ -59,25 +61,15 @@ export const loadMultiWatcherConfigFromAutoTrading = async (
 
   const watchers: WatcherConfig[] = await Promise.all(
     watcherRows.map(async (w) => {
-      let setupTypes: string[] | undefined;
-
-      if (w.profileId) {
-        const [profile] = await db
-          .select()
-          .from(tradingProfiles)
-          .where(eq(tradingProfiles.id, w.profileId))
-          .limit(1);
-
-        if (profile) {
-          setupTypes = JSON.parse(profile.enabledSetupTypes);
-        }
-      }
+      const [profile] = w.profileId
+        ? await db.select().from(tradingProfiles).where(eq(tradingProfiles.id, w.profileId)).limit(1)
+        : [];
 
       return {
         symbol: w.symbol,
         interval: w.interval,
         marketType: w.marketType,
-        setupTypes: setupTypes ?? JSON.parse(config.enabledSetupTypes),
+        setupTypes: parseEnabledSetupTypes(applyProfileOverrides(config, profile).enabledSetupTypes),
         profileId: w.profileId ?? undefined,
       };
     })
@@ -90,6 +82,7 @@ export const loadMultiWatcherConfigFromAutoTrading = async (
     initialCapital: options.initialCapital ?? 10000,
 
     positionSizePercent: parseFloat(config.positionSizePercent),
+    maxConcurrentPositions: config.maxConcurrentPositions,
 
     useStochasticFilter: overrides?.useStochasticFilter ?? config.useStochasticFilter,
     useStochasticRecoveryFilter: overrides?.useStochasticRecoveryFilter ?? config.useStochasticRecoveryFilter ?? false,

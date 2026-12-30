@@ -8,8 +8,9 @@ import { getEma21Direction } from '../utils/filters/btc-correlation-filter';
 import { mapDbKlinesReversed } from '../utils/kline-mapper';
 import { getAltcoinSeasonIndexService, type SeasonType } from './altcoin-season-index';
 import { getBTCDominanceDataService } from './btc-dominance-data';
+import { tradeExecutionQueries } from './database/tradeExecutionQueries';
 import { logger } from './logger';
-import { getMinNotionalFilterService, type CapitalRequirement } from './min-notional-filter';
+import { getMinNotionalFilterService, type OrderBudget } from './min-notional-filter';
 import { getOpportunityScoringService, type SymbolScore } from './opportunity-scoring';
 import { getOrderBookAnalyzerService, type OrderBookAnalysis } from './order-book-analyzer';
 import { outputRotationResults, RotationLogBuffer } from './watcher-batch-logger';
@@ -36,7 +37,7 @@ export interface RotationConfig {
   interval: string;
   excludedSymbols: string[];
   marketType: MarketType;
-  capitalRequirement?: CapitalRequirement;
+  orderBudget?: OrderBudget;
   useBtcCorrelationFilter?: boolean;
   useBtcDominanceCheck?: boolean;
   btcDominanceThreshold?: number;
@@ -54,6 +55,7 @@ export interface RotationResult {
   added: string[];
   removed: string[];
   kept: string[];
+  keptForTheirTrade: string[];
   targetLimit: number;
   skippedInsufficientKlines: string[];
   skippedInsufficientCapital: string[];
@@ -84,17 +86,16 @@ export class DynamicSymbolRotationService {
       const scoringService = getOpportunityScoringService();
       const minNotionalFilter = getMinNotionalFilterService();
 
-      const fetchMultiplier = config.capitalRequirement ? 4 : 2;
+      const fetchMultiplier = config.orderBudget ? 4 : 2;
       const scores = await scoringService.getSymbolScores(config.marketType, config.limit * fetchMultiplier);
 
       logger.info({
         walletId,
         targetLimit: config.limit,
         fetchedSymbols: scores.length,
-        hasCapitalRequirement: !!config.capitalRequirement,
+        hasOrderBudget: !!config.orderBudget,
         useBtcCorrelationFilter: config.useBtcCorrelationFilter,
-        walletBalance: config.capitalRequirement?.walletBalance,
-        leverage: config.capitalRequirement?.leverage,
+        walletBalance: config.orderBudget?.walletBalance,
       }, '[DynamicRotation] Starting rotation');
 
       let filteredScores = scores
@@ -103,25 +104,19 @@ export class DynamicSymbolRotationService {
 
       const skippedInsufficientCapital: string[] = [];
 
-      if (config.capitalRequirement) {
+      if (config.orderBudget) {
         const allSymbols = filteredScores.map(s => s.symbol);
         const { eligibleSymbols, excludedSymbols } =
-          await minNotionalFilter.calculateMaxWatchersFromSymbols(
-            allSymbols,
-            config.capitalRequirement.walletBalance,
-            config.capitalRequirement.leverage,
-            config.capitalRequirement.positionSizePercent,
-            config.marketType
-          );
+          await minNotionalFilter.affordableSymbols({ symbols: allSymbols, ...config.orderBudget, marketType: config.marketType });
 
-        skippedInsufficientCapital.push(...excludedSymbols.keys());
+        skippedInsufficientCapital.push(...excludedSymbols);
 
         const eligibleSet = new Set(eligibleSymbols);
         filteredScores = filteredScores.filter(s => eligibleSet.has(s.symbol));
 
         logger.info({
           eligibleSymbolsCount: eligibleSymbols.length,
-          excludedByCapital: excludedSymbols.size,
+          excludedByCapital: excludedSymbols.length,
           remainingScores: filteredScores.length,
         }, '[DynamicRotation] Capital filter applied');
       }
@@ -311,6 +306,9 @@ export class DynamicSymbolRotationService {
         );
 
       const currentSymbols = new Set(currentWatchers.map((w) => w.symbol));
+      const symbolsInTrade = new Set(
+        currentSymbols.size > 0 ? await tradeExecutionQueries.listSymbolsInAutomaticTrades(walletId, config.marketType) : []
+      );
 
       const walletPreviousRankings = this.previousRankings.get(walletId) ?? new Map();
       const currentRankings = new Map(
@@ -320,43 +318,36 @@ export class DynamicSymbolRotationService {
       const toRemove: string[] = [];
       const toAdd: string[] = [];
       const kept: string[] = [];
+      const keptForTheirTrade: string[] = [];
       const skippedInsufficientKlines: string[] = [];
 
-      for (const symbol of currentSymbols) {
-        const currentRank = currentRankings.get(symbol);
-        const previousRank = walletPreviousRankings.get(symbol);
+      const previousRankOf = (symbol: string): number | undefined =>
+        walletPreviousRankings.get(symbol) ?? (symbolsInTrade.has(symbol) ? config.limit : undefined);
 
-        if (!currentRank || currentRank > config.limit) {
-          if (previousRank && currentRank) {
-            const rankDrop = currentRank - previousRank;
-            if (rankDrop >= ROTATION_FILTERS.HYSTERESIS_THRESHOLD) {
-              toRemove.push(symbol);
-            } else {
-              kept.push(symbol);
-            }
-          } else if (previousRank && !currentRank) {
-            if (filteredScores.length === 0) {
-              kept.push(symbol);
-            } else {
-              toRemove.push(symbol);
-            }
-          } else {
-            kept.push(symbol);
-          }
-        } else {
-          kept.push(symbol);
+      const leavesTheRanking = (symbol: string): boolean => {
+        const currentRank = currentRankings.get(symbol);
+        const previousRank = previousRankOf(symbol);
+
+        if (config.excludedSymbols.includes(symbol)) return true;
+        if ((currentRank && currentRank <= config.limit) || !previousRank) return false;
+        if (!currentRank) return filteredScores.length > 0;
+        return currentRank - previousRank >= ROTATION_FILTERS.HYSTERESIS_THRESHOLD;
+      };
+
+      for (const symbol of currentSymbols) {
+        const leaves = leavesTheRanking(symbol);
+        if (leaves && !symbolsInTrade.has(symbol)) {
+          toRemove.push(symbol);
+          continue;
         }
+        kept.push(symbol);
+        if (leaves) keptForTheirTrade.push(symbol);
       }
 
       if (kept.length > config.limit) {
-        const rankedKept = kept.map(s => ({ symbol: s, rank: currentRankings.get(s) ?? Infinity }));
-        rankedKept.sort((a, b) => a.rank - b.rank);
-        const excess = rankedKept.slice(config.limit);
-        for (const { symbol } of excess) {
-          toRemove.push(symbol);
-        }
-        kept.length = 0;
-        kept.push(...rankedKept.slice(0, config.limit).map(r => r.symbol));
+        const rankOf = (symbol: string): number => (symbolsInTrade.has(symbol) ? 0 : currentRankings.get(symbol) ?? Infinity);
+        const excess = kept.sort((a, b) => rankOf(a) - rankOf(b)).splice(config.limit);
+        for (const symbol of excess) (symbolsInTrade.has(symbol) ? kept : toRemove).push(symbol);
       }
 
       if (filteredScores.length === 0 && currentSymbols.size > 0) {
@@ -389,6 +380,11 @@ export class DynamicSymbolRotationService {
         if (!currentRankings.has(symbol)) {
           currentRankings.set(symbol, unrankedRank);
         }
+        const previousRank = previousRankOf(symbol);
+        const rank = currentRankings.get(symbol)!;
+        if (symbolsInTrade.has(symbol) && previousRank && rank > config.limit) {
+          currentRankings.set(symbol, Math.min(previousRank, rank));
+        }
       }
       this.previousRankings.set(walletId, currentRankings);
 
@@ -396,6 +392,7 @@ export class DynamicSymbolRotationService {
         added: toAdd,
         removed: toRemove,
         kept,
+        keptForTheirTrade,
         targetLimit: config.limit,
         skippedInsufficientKlines,
         skippedInsufficientCapital,
@@ -438,6 +435,7 @@ export class DynamicSymbolRotationService {
         added: [],
         removed: [],
         kept: [],
+        keptForTheirTrade: [],
         targetLimit: config.limit,
         skippedInsufficientKlines: [],
         skippedInsufficientCapital: [],

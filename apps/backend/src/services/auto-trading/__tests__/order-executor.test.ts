@@ -132,6 +132,7 @@ vi.mock('../../../db', () => ({
     insert: (...args: unknown[]) => mockDbInsert(...args),
     update: (...args: unknown[]) => mockDbUpdate(...args),
     delete: (...args: unknown[]) => mockDbDelete(...args),
+    transaction: (run: (tx: unknown) => Promise<unknown>) => run({ update: mockDbUpdate, delete: mockDbDelete }),
   },
 }));
 
@@ -237,6 +238,8 @@ vi.mock('../../trading/automatic-entry-record', () => ({
   reportUnsavedEntry: vi.fn(),
   sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
+
+vi.mock('../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
 
 vi.mock('../../binance-futures-client', () => ({
   createBinanceFuturesClient: (...args: unknown[]) => mockCreateBinanceFuturesClient(...args),
@@ -374,19 +377,9 @@ const setupDbForPaperTrading = (
     ...walletOverrides,
   };
 
-  let selectCallCount = 0;
-  mockDbSelect.mockImplementation(() => {
-    selectCallCount++;
-    const callNum = selectCallCount;
-    return {
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockImplementation(() => {
-          if (callNum % 2 === 1) return createThenable([walletData]);
-          return createThenable(positions);
-        }),
-      }),
-    };
-  });
+  mockDbSelect.mockImplementation(() => ({
+    from: vi.fn((table: unknown) => ({ where: vi.fn(() => createThenable(table === tradeExecutions ? positions : [walletData])) })),
+  }));
 
   mockDbInsert.mockReturnValue({
     values: vi.fn().mockResolvedValue(undefined),
@@ -406,19 +399,9 @@ const setupDbForLiveTrading = (
     ...walletOverrides,
   };
 
-  let selectCallCount = 0;
-  mockDbSelect.mockImplementation(() => {
-    selectCallCount++;
-    const callNum = selectCallCount;
-    return {
-      from: vi.fn().mockReturnValue({
-        where: vi.fn().mockImplementation(() => {
-          if (callNum % 2 === 1) return createThenable([walletData]);
-          return createThenable(positions);
-        }),
-      }),
-    };
-  });
+  mockDbSelect.mockImplementation(() => ({
+    from: vi.fn((table: unknown) => ({ where: vi.fn(() => createThenable(table === tradeExecutions ? positions : [walletData])) })),
+  }));
 
   mockDbInsert.mockReturnValue({
     values: vi.fn().mockResolvedValue(undefined),
@@ -674,7 +657,7 @@ describe('OrderExecutor', () => {
   });
 
   describe('executeSetupSafe', () => {
-    it('should return true on successful execution', async () => {
+    it('should return the id of the trade it opened', async () => {
       setupDbForPaperTrading();
 
       const result = await executor.executeSetupSafe(
@@ -685,7 +668,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(typeof result).toBe('boolean');
+      expect(result).toMatch(/^exec-/);
     });
 
     it('should return false when execution throws', async () => {
@@ -699,7 +682,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(result).toBe(false);
+      expect(result).toBeNull();
       expect(logBuffer.error).toHaveBeenCalled();
     });
 
@@ -713,8 +696,8 @@ describe('OrderExecutor', () => {
 
       const [r1, r2] = await Promise.all([p1, p2]);
 
-      expect(r1).toBe(true);
-      expect(r2).toBe(true);
+      expect(r1).toBeNull();
+      expect(r2).toBeNull();
     });
   });
 
@@ -1347,28 +1330,6 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should set cooldown after trade execution', async () => {
-      setupDbForPaperTrading();
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(mockCooldownService.setCooldown).toHaveBeenCalledWith(
-        'larry_williams_9_1',
-        'ETHUSDT',
-        '1h',
-        'w1',
-        expect.any(String),
-        15,
-        'Trade executed',
-      );
-    });
-
     it('should invalidate the price of the watcher market after trade execution', async () => {
       setupDbForPaperTrading();
 
@@ -1381,21 +1342,6 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'FUTURES' });
-    });
-
-    it('should handle cooldown setCooldown failure silently', async () => {
-      setupDbForPaperTrading();
-      mockCooldownService.setCooldown.mockRejectedValue(new Error('cooldown error'));
-
-      const result = await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(result).toBe(true);
     });
 
     it('should handle db insert failure during trade creation', async () => {
@@ -1449,19 +1395,14 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      const rejectionCalls = vi.mocked(logBuffer.addRejection).mock.calls;
-      const hasSlippageRejection = rejectionCalls.some(
-        call => typeof call[0] === 'object' && 'reason' in call[0] &&
-          (call[0].reason === 'R:R too low after slippage' || call[0].reason === 'Invalid SL after slippage'),
-      );
-
-      expect(hasSlippageRejection || logBuffer.completeSetupValidation).toBeTruthy();
+      expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'R:R too low after slippage' }));
+      expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
     });
 
-    it('should reject paper trade when stop loss becomes invalid after slippage (LONG entry above SL)', async () => {
+    it('should reject paper trade when stop loss becomes invalid after slippage (LONG price below SL)', async () => {
       setupDbForPaperTrading();
 
-      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(96);
+      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(95);
 
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ minRiskRewardRatioLong: '1.5' }),
@@ -1482,7 +1423,8 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(typeof logBuffer.addTradeExecution === 'function').toBe(true);
+      expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'Invalid SL after slippage' }));
+      expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
     });
   });
 
@@ -1506,7 +1448,7 @@ describe('OrderExecutor', () => {
       expect(mockAutoTradingService.setFuturesMarginType).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'w1' }),
         'ETHUSDT',
-        'CROSSED',
+        'ISOLATED',
       );
     });
 
@@ -1602,7 +1544,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(result).toBe(true);
+      expect(result).toMatch(/^exec-/);
     });
 
     it('should place protection orders after successful entry with SL and TP', async () => {
@@ -1741,7 +1683,7 @@ describe('OrderExecutor', () => {
       expect(mockProtectionOrderHandler.placeProtectionOrders).not.toHaveBeenCalled();
     });
 
-    it('should adjust quantity by leverage for FUTURES', async () => {
+    it('sends the sized quantity whatever the leverage, which only changes the margin', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -1765,12 +1707,12 @@ describe('OrderExecutor', () => {
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ quantity: 0.1 }),
+        expect.objectContaining({ quantity: 1 }),
         'FUTURES',
       );
     });
 
-    it('should not adjust quantity for SPOT market', async () => {
+    it('sends the sized quantity on SPOT', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -1834,13 +1776,13 @@ describe('OrderExecutor', () => {
 
       const result = await executor.executeSetupSafe(
         createWatcher(),
-        createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 115 }),
+        createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 120 }),
         [],
         createKlines(50),
         logBuffer,
       );
 
-      expect(result).toBe(true);
+      expect(result).toMatch(/^exec-/);
     });
   });
 
@@ -1922,34 +1864,7 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should disable BTC correlation filter when direction mode is not auto', async () => {
-      setupDbForPaperTrading();
-      vi.mocked(deps.getCachedConfig).mockResolvedValue(
-        createDefaultConfig({
-          useBtcCorrelationFilter: true,
-          directionMode: 'long_only',
-        }),
-      );
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup({ direction: 'LONG' }),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(mockFilterValidator.validateFilters).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.anything(),
-        expect.objectContaining({ useBtcCorrelationFilter: false }),
-        expect.anything(),
-        expect.anything(),
-        expect.anything(),
-      );
-    });
-
-    it('should use watcher count for maxConcurrentPositions when watchers exist', async () => {
+    it('should validate with the configured maxConcurrentPositions whatever the watcher count', async () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 8 });
 
@@ -1962,11 +1877,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockRiskManagerService.validateNewPosition).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({ maxConcurrentPositions: 8 }),
-        expect.any(Number),
-        8,
-        expect.anything(),
+        expect.objectContaining({ walletId: 'w1', config: expect.objectContaining({ maxConcurrentPositions: 5 }) }),
       );
     });
 
@@ -1983,8 +1894,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
-        'u1', 'w1', 'ETHUSDT', 'LONG', expect.any(Number),
-        expect.any(Number), undefined, undefined, 'FUTURES',
+        expect.objectContaining({ walletId: 'w1', symbol: 'ETHUSDT', direction: 'LONG', activeWatchersCount: undefined, marketType: 'FUTURES' }),
       );
     });
 
@@ -2001,8 +1911,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
-        'u1', 'w1', 'ETHUSDT', 'LONG', expect.any(Number),
-        expect.any(Number), undefined, 3, 'FUTURES',
+        expect.objectContaining({ activeWatchersCount: 3 }),
       );
     });
 
@@ -2097,7 +2006,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(result).toBe(true);
+      expect(result).toMatch(/^exec-/);
     });
   });
 
@@ -2177,7 +2086,7 @@ describe('OrderExecutor', () => {
   });
 
   describe('execution lock key', () => {
-    it('should allow execution of different setups for same symbol', async () => {
+    it('does not take different setups of the same symbol for duplicates', async () => {
       setupDbForPaperTrading();
 
       const setup1 = createSetup({ type: 'larry_williams_9_1' } as any);
@@ -2186,13 +2095,14 @@ describe('OrderExecutor', () => {
       const logBuffer1 = createLogBuffer();
       const logBuffer2 = createLogBuffer();
 
-      const [r1, r2] = await Promise.all([
+      const duplicate = expect.stringContaining('already in progress');
+      await Promise.all([
         executor.executeSetupSafe(createWatcher(), setup1, [], createKlines(50), logBuffer1),
         executor.executeSetupSafe(createWatcher(), setup2, [], createKlines(50), logBuffer2),
       ]);
 
-      expect(r1).toBe(true);
-      expect(r2).toBe(true);
+      expect(logBuffer1.log).not.toHaveBeenCalledWith('~', duplicate, expect.anything());
+      expect(logBuffer2.log).not.toHaveBeenCalledWith('~', duplicate, expect.anything());
     });
 
     it('should allow execution after previous setup completes', async () => {
@@ -2206,8 +2116,8 @@ describe('OrderExecutor', () => {
         createWatcher(), createSetup(), [], createKlines(50), createLogBuffer(),
       );
 
-      expect(result1).toBe(true);
-      expect(result2).toBe(true);
+      expect(result1).toMatch(/^exec-/);
+      expect(result2).toMatch(/^exec-/);
     });
   });
 

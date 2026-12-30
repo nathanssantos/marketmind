@@ -11,6 +11,7 @@ export type { DirectionMode } from '@renderer/components/ui';
 
 export interface WatchersListProps {
   activeWatchers: ActiveWatcher[];
+  isRunning: boolean;
   persistedWatchers: number;
   isLoading: boolean;
   onAddWatcher: () => void;
@@ -26,6 +27,7 @@ export interface WatchersListProps {
 
 export const WatchersList = ({
   activeWatchers,
+  isRunning,
   persistedWatchers,
   isLoading,
   onAddWatcher,
@@ -45,7 +47,7 @@ export const WatchersList = ({
       title={
         <HStack gap={2}>
           <span>{t('tradingProfiles.watchers.title')}</span>
-          {activeWatchers.length > 0 && (
+          {isRunning && (
             <Badge colorPalette="green" size="xs">
               {activeWatchers.length}
             </Badge>
@@ -103,6 +105,7 @@ export const WatchersList = ({
                   interval={watcher.interval}
                   profileName={profile?.name ?? watcher.profileName}
                   marketType={watcher.marketType}
+                  isRunning={isRunning}
                   onStop={() => onStopWatcher(watcher.symbol, watcher.interval, watcher.marketType)}
                   isStopping={isStoppingWatcher}
                 />

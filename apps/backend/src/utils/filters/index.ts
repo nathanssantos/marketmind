@@ -17,3 +17,5 @@ export * from './vwap-filter';
 export * from './supertrend-filter';
 export * from './strategy-filter-types';
 export * from './filter-registry';
+export * from './entry-filters';
+export * from './external-klines';

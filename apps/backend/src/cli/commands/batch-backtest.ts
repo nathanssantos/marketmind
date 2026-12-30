@@ -4,8 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { dirname } from 'path';
 import { BATCH_BACKTEST_TIMEFRAMES, TRADING_DEFAULTS } from '@marketmind/types';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
-import { PineStrategyLoader } from '../../services/pine/PineStrategyLoader';
-import { STRATEGY_DIRS } from '../../utils/runtime-dirs';
+import { createStrategyLibrary } from '../../services/pine/strategy-library';
 
 
 const TIMEFRAMES = BATCH_BACKTEST_TIMEFRAMES;
@@ -264,7 +263,7 @@ export const batchBacktestCommand = async (options: BatchOptions): Promise<void>
   const capital = parseFloat(options.capital);
   const parallelWorkers = parseInt(options.parallel, 10);
 
-  const strategyLoader = new PineStrategyLoader(STRATEGY_DIRS);
+  const strategyLoader = createStrategyLibrary();
   const allStrategies = await strategyLoader.loadAll();
   const strategyIds = options.includeDisabled
     ? allStrategies.map((s) => s.metadata.id)

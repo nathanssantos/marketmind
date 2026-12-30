@@ -1,3 +1,4 @@
+import { calculateDrawdownPercent, calculateRiskToStop } from '@marketmind/risk';
 import type {
   BacktestConfig,
   BacktestMetrics,
@@ -13,11 +14,11 @@ import { TRPCError } from '@trpc/server';
 import { BACKTEST_DEFAULTS, BACKTEST_ENGINE } from '../../constants';
 import { generateEntityId } from '../../utils/id';
 import { PineStrategyLoader } from '../pine/PineStrategyLoader';
-import { STRATEGY_DIRS } from '../../utils/runtime-dirs';
+import { createStrategyLibrary } from '../pine/strategy-library';
 import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
-import { getHigherTimeframe, getOneStepAboveTimeframe } from '../../utils/filters';
 import { applyFilterDefaults } from '../../utils/filters/filter-registry';
 import type { BacktestProgressReporter } from './BacktestProgressReporter';
+import { EntryFilterCandles } from './entry-filter-candles';
 import { ExitManager } from './ExitManager';
 import { FilterManager } from './FilterManager';
 import { getIntervalMs, fetchKlinesFromDbWithBackfill } from './kline-fetcher';
@@ -59,49 +60,6 @@ export class BacktestEngine {
         config.endDate,
         config.symbol
       );
-
-      let stochasticHtfKlines: Kline[] = [];
-      if (effectiveConfig.useStochasticHtfFilter || effectiveConfig.useStochasticRecoveryHtfFilter) {
-        const htfInterval = getOneStepAboveTimeframe(config.interval);
-        if (htfInterval) {
-          const marketType = config.marketType ?? 'FUTURES';
-          const intervalMs = getIntervalMs(config.interval);
-          const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * intervalMs;
-          const startTime = new Date(new Date(config.startDate).getTime() - warmupMs);
-          const endTime = new Date(config.endDate);
-          stochasticHtfKlines = await fetchKlinesFromDbWithBackfill(
-            config.symbol,
-            htfInterval,
-            marketType,
-            startTime,
-            endTime,
-            config.exchange
-          );
-          console.log(`[Backtest] Fetched ${stochasticHtfKlines.length} HTF stochastic klines (${htfInterval}) for ${config.symbol}`);
-        }
-      }
-
-      let mtfHtfKlines: Kline[] = [];
-      let mtfHtfInterval: string | null = null;
-      if (effectiveConfig.useMtfFilter) {
-        mtfHtfInterval = getHigherTimeframe(config.interval);
-        if (mtfHtfInterval) {
-          const marketType = config.marketType ?? 'FUTURES';
-          const intervalMs = getIntervalMs(config.interval);
-          const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * intervalMs;
-          const startTime = new Date(new Date(config.startDate).getTime() - warmupMs);
-          const endTime = new Date(config.endDate);
-          mtfHtfKlines = await fetchKlinesFromDbWithBackfill(
-            config.symbol,
-            mtfHtfInterval as Interval,
-            marketType,
-            startTime,
-            endTime,
-            config.exchange
-          );
-          console.log(`[Backtest] Fetched ${mtfHtfKlines.length} MTF HTF klines (${mtfHtfInterval}) for ${config.symbol}`);
-        }
-      }
 
       const tradeExecutor = new TradeExecutor({
         commission: effectiveConfig.commission,
@@ -152,9 +110,7 @@ export class BacktestEngine {
         tradeExecutor,
         exitManager,
         exitSignalsMap,
-        stochasticHtfKlines,
-        mtfHtfKlines,
-        mtfHtfInterval,
+        new EntryFilterCandles(config),
         reporter
       );
 
@@ -243,8 +199,7 @@ export class BacktestEngine {
     const strategyMap = new Map<string, PineStrategy>();
 
     if (setupsToEnable.length > 0) {
-      const strategyDirs = config.pineStrategiesDir ? [config.pineStrategiesDir] : STRATEGY_DIRS;
-      const pineLoader = new PineStrategyLoader(strategyDirs);
+      const pineLoader = config.pineStrategiesDir ? new PineStrategyLoader([config.pineStrategiesDir]) : createStrategyLibrary();
       const allPineStrategies = await pineLoader.loadAll();
 
       for (const pineStrategy of allPineStrategies) {
@@ -401,9 +356,7 @@ export class BacktestEngine {
     tradeExecutor: TradeExecutor,
     exitManager: ExitManager,
     exitSignalsMap: Map<string, (number | null)[]>,
-    stochasticHtfKlines: Kline[] = [],
-    mtfHtfKlines: Kline[] = [],
-    mtfHtfInterval: string | null = null,
+    entryFilterCandles: EntryFilterCandles,
     reporter?: BacktestProgressReporter
   ): Promise<{ trades: TradeResult[]; equity: number; maxDrawdown: number; equityCurve: BacktestResult["equityCurve"] }> {
     const trades: TradeResult[] = [];
@@ -422,6 +375,8 @@ export class BacktestEngine {
     const klineIndexMap = new Map(historicalKlines.map((k: Kline, i: number) => [k.openTime, i]));
     const sortedSetups = tradableSetups.sort((a: TradingSetup, b: TradingSetup) => a.openTime - b.openTime);
     const openPositions: Array<{ exitTime: number; positionValue: number }> = [];
+    const marketType = config.marketType ?? 'FUTURES';
+    const entryFilterSources = entryFilterCandles.sourcesFor({ symbol: config.symbol, interval: config.interval, marketType });
 
     let processedSetups = 0;
     for (const setup of sortedSetups) {
@@ -439,11 +394,6 @@ export class BacktestEngine {
 
       const setupIndex = klineIndexMap.get(setup.openTime) ?? -1;
 
-      if (!(await filterManager.runRegisteredFilters(historicalKlines, setupIndex, setup.direction, setup.type))) continue;
-      if (!(await filterManager.checkStochasticHtfFilter(stochasticHtfKlines, setup.openTime, setup.direction, trades.length))) continue;
-      if (!(await filterManager.checkStochasticRecoveryHtfFilter(stochasticHtfKlines, setup.openTime, setup.direction, trades.length))) continue;
-      if (!(await filterManager.checkMtfFilter(mtfHtfKlines, setup.direction, mtfHtfInterval, trades.length)).passed) continue;
-
       const entryKline = klineMap.get(setup.openTime);
       if (!entryKline) {
         console.warn('[Backtest] Entry kline not found for setup', setup.id, 'at', setup.openTime);
@@ -459,10 +409,19 @@ export class BacktestEngine {
 
       const { entryPrice, actualEntryKlineIndex } = entryResult;
 
-      const shouldUseTrendFilter = effectiveConfig.useTrendFilter === true;
-
-      if (!(await filterManager.checkTrendFilter(historicalKlines, setupIndex, setup.direction, shouldUseTrendFilter, trades.length))) continue;
-      if (!filterManager.checkFvgFilter(historicalKlines, setupIndex, entryPrice, setup.direction, trades.length)) continue;
+      const passedEntryFilters = await filterManager.checkEntryFilters({
+        klines: historicalKlines,
+        setupIndex,
+        direction: setup.direction,
+        setupType: setup.type,
+        symbol: config.symbol,
+        interval: config.interval,
+        marketType,
+        exchange: config.exchange,
+        sources: entryFilterSources,
+        tradesCount: trades.length,
+      });
+      if (!passedEntryFilters) continue;
 
       const { stopLoss, takeProfit } = tradeExecutor.resolveStopLossAndTakeProfit(setup, entryPrice, trades.length);
 
@@ -486,6 +445,9 @@ export class BacktestEngine {
 
       const currentExposure = openPositions.reduce((sum, p) => sum + p.positionValue, 0);
       if (!filterManager.checkMaxExposure(currentExposure, positionValue, equity)) continue;
+
+      const risk = stopLoss ? calculateRiskToStop({ side: setup.direction, positions: [{ entryPrice, quantity: positionSize, stopLoss }] }) : 0;
+      if (!filterManager.checkDailyLossLimit(setup.openTime, { risk, initialCapital: config.initialCapital })) continue;
 
       if (!tradeExecutor.checkMinNotional(positionValue)) {
         filterManager.incrementMinNotional();
@@ -536,11 +498,11 @@ export class BacktestEngine {
       if (equity > peakEquity) peakEquity = equity;
 
       const currentDrawdown = peakEquity - equity;
-      const currentDrawdownPercent = (currentDrawdown / peakEquity) * 100;
+      const currentDrawdownPercent = calculateDrawdownPercent(peakEquity, equity);
 
       if (currentDrawdown > maxDrawdown) maxDrawdown = currentDrawdown;
 
-      filterManager.updateCooldown(setup.type, config.symbol, config.interval, setup.openTime);
+      filterManager.startCooldown(setup.type, config.symbol, config.interval, new Date(exitResult.exitTime).getTime());
       filterManager.updateDailyPnl(trade.netPnl, config.initialCapital);
 
       openPositions.push({
@@ -614,49 +576,7 @@ export class BacktestEngine {
     const pineService = new PineIndicatorService();
     const emaTrend = (await pineService.compute('ema', klines, { period: emaTrendPeriod })).map(v => v ?? 0);
 
-    const anyHtfStochastic = configs.some(c => c.useStochasticHtfFilter ?? c.useStochasticRecoveryHtfFilter);
-    let batchStochasticHtfKlines: Kline[] = [];
-    if (anyHtfStochastic) {
-      const htfInterval = getOneStepAboveTimeframe(baseConfig.interval);
-      if (htfInterval) {
-        const marketType = baseConfig.marketType ?? 'FUTURES';
-        const intervalMs = getIntervalMs(baseConfig.interval);
-        const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * intervalMs;
-        const startTime = new Date(new Date(baseConfig.startDate).getTime() - warmupMs);
-        const endTime = new Date(baseConfig.endDate);
-        batchStochasticHtfKlines = await fetchKlinesFromDbWithBackfill(
-          baseConfig.symbol,
-          htfInterval,
-          marketType,
-          startTime,
-          endTime,
-          baseConfig.exchange
-        );
-      }
-    }
-
-    const anyMtf = configs.some(c => c.useMtfFilter);
-    let batchMtfHtfKlines: Kline[] = [];
-    let batchMtfHtfInterval: string | null = null;
-    if (anyMtf) {
-      batchMtfHtfInterval = getHigherTimeframe(baseConfig.interval);
-      if (batchMtfHtfInterval) {
-        const marketType = baseConfig.marketType ?? 'FUTURES';
-        const intervalMs = getIntervalMs(baseConfig.interval);
-        const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * intervalMs;
-        const startTime = new Date(new Date(baseConfig.startDate).getTime() - warmupMs);
-        const endTime = new Date(baseConfig.endDate);
-        batchMtfHtfKlines = await fetchKlinesFromDbWithBackfill(
-          baseConfig.symbol,
-          batchMtfHtfInterval as Interval,
-          marketType,
-          startTime,
-          endTime,
-          baseConfig.exchange
-        );
-      }
-    }
-
+    const entryFilterCandles = new EntryFilterCandles(baseConfig);
     const results: Array<{ config: BacktestConfig; result: BacktestResult }> = [];
 
     for (const config of configs) {
@@ -706,9 +626,7 @@ export class BacktestEngine {
           tradeExecutor,
           exitManager,
           exitSignalsMap,
-          batchStochasticHtfKlines,
-          batchMtfHtfKlines,
-          batchMtfHtfInterval
+          entryFilterCandles
         );
 
         const metrics = calculateBacktestMetrics(trades, config.initialCapital, maxDrawdown);

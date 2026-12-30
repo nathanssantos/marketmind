@@ -6,6 +6,7 @@ import '../../services/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { encryptApiKey } from '../../services/encryption';
 import { positionMonitorService } from '../../services/position-monitor';
 import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 import { createFakeAutoTradingExchange } from '../helpers/fake-auto-trading-exchange';
@@ -51,7 +52,7 @@ describe('the entries of an automatic position', () => {
 
   const openWallet = async (walletType: 'live' | 'paper', overrides: ConfigOverrides = {}): Promise<void> => {
     const { user } = await createTestUser();
-    wallet = await createTestWallet({ userId: user.id, walletType, initialBalance: BALANCE, apiKey: 'key', apiSecret: 'secret' });
+    wallet = await createTestWallet({ userId: user.id, walletType, initialBalance: BALANCE, apiKey: encryptApiKey('key'), apiSecret: encryptApiKey('secret') });
     await getTestDatabase().insert(autoTradingConfig).values({
       id: 'config', userId: user.id, walletId: wallet.id, isEnabled: true, enabledSetupTypes: '[]',
       maxPositionSize: '100', positionSizePercent: '10', leverage: 1, tpCalculationMode: 'default',
@@ -149,31 +150,66 @@ describe('the entries of an automatic position', () => {
   });
 
   it.each([
-    ['static', 1, 100, 80],
-    ['static', 5, 20, 16],
-    ['static', 10, 10, 8],
-    ['static', 20, 5, 4],
-    ['fibonacci', 1, 100, 80],
-    ['fibonacci', 10, 10, 2.529],
-  ] as const)('in %s mode are divided by the leverage once at %sx', async (pyramidingMode, leverage, first, add) => {
-    await openWallet('live', { pyramidingMode, leverage, leverageAwarePyramid: true });
+    ['is already stored as closed', { status: 'closed', closedAt: new Date() }, 1],
+    ['closed on the exchange and is still stored as open', {}, 2],
+  ] as const)('keep an add as its own trade, with its stop, when the first one %s', async (_, change, openTrades) => {
+    await openWallet('live');
+    await buyAtEach(100);
+    const first = await openPosition();
+    exchange.whileTheEntryIsSent(async () => {
+      exchange.holdPosition(SYMBOL, 0, 0);
+      if ('status' in change) await updatePosition(change);
+    });
 
-    await buyAt({ price: 100, stopLoss: 95 });
-    await buyAt({ price: 105, stopLoss: 95 });
+    await buyAtEach(102);
 
-    expect(exchange.filledEntries()).toEqual([first, add]);
-    expect(parseFloat((await openPosition()).quantity)).toBeCloseTo(first + add);
+    const open = await getTestDatabase().select().from(tradeExecutions)
+      .where(and(eq(tradeExecutions.walletId, wallet.id), eq(tradeExecutions.status, 'open')));
+    expect(open).toHaveLength(openTrades);
+    const add = open.find(({ id }) => id !== first.id);
+    expect(add).toMatchObject({ quantity: '80.00000000', entryPrice: '102.00000000' });
+    expect(add?.stopLossAlgoId ?? add?.stopLossOrderId).toBeTruthy();
+  });
+
+  it('are opened once when two signals of the symbol are decided at the same time', async () => {
+    await openWallet('paper', { pyramidingEnabled: false });
+
+    await Promise.all([buyAt({ price: 100 }), buyAt({ price: 100 })]);
+
+    expect((await openPosition()).quantity).toBe('100.00000000');
   });
 
   it.each([
-    ['the exposure cap', {}, 485, [10, 4.901]],
-    ['the entry limit', { maxPyramidEntries: 2 }, 0, [10, 8]],
-    ['the wallet balance', { maxGlobalExposurePercent: '10.5' }, 90, [10]],
+    ['static', 1, 100, 80],
+    ['static', 5, 100, 80],
+    ['static', 10, 100, 80],
+    ['static', 20, 100, 80],
+    ['fibonacci', 1, 100, 80],
+    ['fibonacci', 10, 100, 25.29],
+  ] as const)('in %s mode send the same quantity on a live wallet as on paper at %sx', async (pyramidingMode, leverage, first, add) => {
+    for (const walletType of ['live', 'paper'] as const) {
+      await cleanupTables();
+      entries = [];
+      await openWallet(walletType, { pyramidingMode, leverage, leverageAwarePyramid: true });
+
+      await buyAt({ price: 100, stopLoss: 95 });
+      await buyAt({ price: 105, stopLoss: 95 });
+
+      expect(entries).toEqual([first, add]);
+    }
+
+    expect(exchange.filledEntries()).toEqual([first, add]);
+  });
+
+  it.each([
+    ['the exposure cap', {}, 395, [100, 4.901]],
+    ['the entry limit', { maxPyramidEntries: 2 }, 0, [100, 80]],
+    ['the wallet balance', { maxGlobalExposurePercent: '10.5' }, 0, [100]],
   ] as const)('stop at %s at 10x', async (_, overrides, addedByHand, sent) => {
     await openWallet('live', { leverage: 10, ...overrides });
     await buyAtEach(100);
     if (addedByHand > 0) {
-      exchange.holdPosition(SYMBOL, 10 + addedByHand, 100);
+      exchange.holdPosition(SYMBOL, FIRST_QUANTITY + addedByHand, 100);
       await addByHand(addedByHand, 100);
     }
 

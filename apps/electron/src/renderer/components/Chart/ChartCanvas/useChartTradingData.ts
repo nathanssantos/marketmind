@@ -100,6 +100,12 @@ export const useChartTradingData = ({
     { enabled: !!backendWalletId, refetchInterval: configPolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM }
   );
 
+  const { data: tradingProfiles } = trpc.tradingProfiles.list.useQuery(undefined, {
+    enabled: backendExecutions?.some(({ profileId }) => profileId) ?? false,
+    refetchInterval: configPolling,
+    staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM,
+  });
+
   const { data: symbolFiltersData } = trpc.trading.getSymbolFilters.useQuery(
     { symbol: symbol!, marketType: marketType ?? 'FUTURES' },
     { enabled: !!symbol, staleTime: 60 * 60 * 1000 }
@@ -120,6 +126,7 @@ export const useChartTradingData = ({
         takeProfit: exec.takeProfit,
         status: exec.status,
         setupType: exec.setupType,
+        profileId: exec.profileId,
         marketType: exec.marketType,
         openedAt: exec.openedAt,
         triggerKlineOpenTime: exec.triggerKlineOpenTime,
@@ -214,8 +221,9 @@ export const useChartTradingData = ({
       executions: allExecutions,
       symbolConfig: symbolTrailingConfig,
       walletConfig: walletAutoTradingConfig,
+      profiles: tradingProfiles,
     }),
-    [allExecutions, symbolTrailingConfig, walletAutoTradingConfig],
+    [allExecutions, symbolTrailingConfig, walletAutoTradingConfig, tradingProfiles],
   );
 
   useEffect(() => {

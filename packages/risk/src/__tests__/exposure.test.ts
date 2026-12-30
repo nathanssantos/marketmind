@@ -19,24 +19,7 @@ describe('calculateDynamicExposure', () => {
   };
 
   it('should calculate exposure based on position size percent', () => {
-    const result = calculateDynamicExposure(10000, 4, defaultConfig);
-
-    expect(result.exposurePerWatcher).toBe(10);
-    expect(result.maxPositionValue).toBe(1000);
-    expect(result.maxTotalExposure).toBe(5000);
-  });
-
-  it('should ignore watchers count in calculation', () => {
-    const result1 = calculateDynamicExposure(10000, 1, defaultConfig);
-    const result10 = calculateDynamicExposure(10000, 10, defaultConfig);
-
-    expect(result1.exposurePerWatcher).toBe(result10.exposurePerWatcher);
-    expect(result1.maxPositionValue).toBe(result10.maxPositionValue);
-    expect(result1.maxTotalExposure).toBe(result10.maxTotalExposure);
-  });
-
-  it('should handle zero watchers the same as any other count', () => {
-    const result = calculateDynamicExposure(10000, 0, defaultConfig);
+    const result = calculateDynamicExposure(10000, defaultConfig);
 
     expect(result.exposurePerWatcher).toBe(10);
     expect(result.maxPositionValue).toBe(1000);
@@ -44,7 +27,7 @@ describe('calculateDynamicExposure', () => {
   });
 
   it('should scale with wallet balance', () => {
-    const result = calculateDynamicExposure(20000, 4, defaultConfig);
+    const result = calculateDynamicExposure(20000, defaultConfig);
 
     expect(result.exposurePerWatcher).toBe(10);
     expect(result.maxPositionValue).toBe(2000);
@@ -53,7 +36,7 @@ describe('calculateDynamicExposure', () => {
 
   it('should handle higher position size percent', () => {
     const highPercentConfig = { ...defaultConfig, positionSizePercent: 15 };
-    const result = calculateDynamicExposure(10000, 4, highPercentConfig);
+    const result = calculateDynamicExposure(10000, highPercentConfig);
 
     expect(result.exposurePerWatcher).toBe(15);
     expect(result.maxPositionValue).toBe(1500);
@@ -62,7 +45,7 @@ describe('calculateDynamicExposure', () => {
 
   it('should calculate max total exposure based on max concurrent positions', () => {
     const morePositionsConfig = { ...defaultConfig, maxConcurrentPositions: 10 };
-    const result = calculateDynamicExposure(10000, 4, morePositionsConfig);
+    const result = calculateDynamicExposure(10000, morePositionsConfig);
 
     expect(result.exposurePerWatcher).toBe(10);
     expect(result.maxPositionValue).toBe(1000);

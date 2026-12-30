@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IncomeType } from '../../../constants/income-types';
 import type { EquityCurvePoint } from '../dailyAggregate';
-import { computeMaxDrawdown } from '../maxDrawdown';
+import { computeDrawdown, computeMaxDrawdown } from '../maxDrawdown';
 
 let clock = 0;
 const point = (incomeType: IncomeType, delta: number): EquityCurvePoint => {
@@ -81,5 +81,19 @@ describe('computeMaxDrawdown', () => {
 
   it('returns 0 for an empty curve', () => {
     expect(computeMaxDrawdown([], 1000)).toBe(0);
+  });
+});
+
+describe('computeDrawdown', () => {
+  it('reports the drop from the last peak, not the worst one', () => {
+    const points = [point('REALIZED_PNL', -400), point('REALIZED_PNL', 600), point('REALIZED_PNL', -120)];
+
+    expect(computeDrawdown(points, 1000)).toEqual({ current: 10, max: 40 });
+  });
+
+  it('keeps the drop when a deposit arrives after the loss', () => {
+    const points = [point('REALIZED_PNL', -200), point('TRANSFER', 1000)];
+
+    expect(computeDrawdown(points, 1000).current).toBe(10);
   });
 });

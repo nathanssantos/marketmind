@@ -53,7 +53,7 @@ export async function submitFuturesOrder(
   params: FuturesOrderParams
 ): Promise<FuturesOrder> {
   try {
-    const clientOrderId = params.newClientOrderId ?? generateFuturesClientOrderId();
+    const clientOrderId = params.newClientOrderId ?? params.clientOrderIdToRecover ?? generateFuturesClientOrderId();
     const orderParams: Parameters<typeof client.submitNewOrder>[0] = {
       symbol: params.symbol,
       side: params.side,

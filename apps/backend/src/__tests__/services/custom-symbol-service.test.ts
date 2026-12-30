@@ -9,7 +9,8 @@ import {
 import { customSymbolComponents, customSymbols, klines as klinesTable } from '../../db/schema';
 import { smartBackfillKlines } from '../../services/binance-historical';
 
-vi.mock('../../services/binance-historical', () => ({
+vi.mock('../../services/binance-historical', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance-historical')>()),
   smartBackfillKlines: vi.fn().mockResolvedValue({
     totalInDb: 0,
     downloaded: 0,

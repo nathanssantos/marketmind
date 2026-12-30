@@ -117,7 +117,7 @@ apps/backend/src/
 ```json
 {
   "trailingStopEnabled": true,
-  "useAdaptiveTrailing": true,
+  "useAdaptiveTrailing": false,
   "long": {
     "activationPercent": 80,
     "distancePercent": 40,

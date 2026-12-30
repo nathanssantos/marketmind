@@ -1,7 +1,5 @@
-import { PineIndicatorService } from '../../services/pine/PineIndicatorService';
+import { latestIndicators } from '../../services/pine/latest-indicators';
 import type { Kline, PositionSide, SupertrendFilterResult, SupertrendTrend } from '@marketmind/types';
-
-const pineService = new PineIndicatorService();
 
 const DEFAULT_PERIOD = 10;
 const DEFAULT_MULTIPLIER = 3;
@@ -21,14 +19,14 @@ export const checkSupertrendCondition = async (
 ): Promise<SupertrendFilterResult> => {
   if (klines.length < period) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       trend: null,
       value: null,
-      reason: `Insufficient klines (${klines.length} < ${period}) - allowing trade (soft pass)`,
+      reason: `No data: insufficient klines (${klines.length} < ${period})`,
     };
   }
 
-  const result = await pineService.computeMulti('supertrend', klines, { period, multiplier });
+  const result = await latestIndicators.computeMulti('supertrend', klines, { period, multiplier });
   const trendValues = result['direction'] ?? [];
   const valueValues = result['value'] ?? [];
 
@@ -42,10 +40,10 @@ export const checkSupertrendCondition = async (
 
   if (trend === null) {
     return {
-      isAllowed: true,
+      isAllowed: false,
       trend: null,
       value,
-      reason: 'SuperTrend trend not yet determined - allowing trade (soft pass)',
+      reason: 'No data: SuperTrend trend not yet determined',
     };
   }
 

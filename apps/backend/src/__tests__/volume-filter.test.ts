@@ -111,13 +111,25 @@ describe('Volume Filter', () => {
       });
     });
 
+    describe('settings left out', () => {
+      const OBV_AGAINST = { LONG: buildRisingObvArray(30).reverse(), SHORT: buildRisingObvArray(30) };
+
+      it.each([['LONG', true], ['SHORT', false]] as const)('check the OBV of a %s as the robot does: allowed against it is %s', async (direction, isAllowed) => {
+        mockCompute.mockResolvedValue(OBV_AGAINST[direction]);
+
+        const result = await checkVolumeCondition(createHighVolumeLastKline(30, 2.0), direction, 'breakout-long');
+
+        expect(result.isAllowed).toBe(isAllowed);
+      });
+    });
+
     describe('edge cases', () => {
-      it('should soft pass when insufficient klines', async () => {
+      it('should block when insufficient klines', async () => {
         const klines = createNormalVolumeKlines(10);
         const result = await checkVolumeCondition(klines, 'LONG', 'breakout-long');
 
-        expect(result.isAllowed).toBe(true);
-        expect(result.reason).toContain('soft pass');
+        expect(result.isAllowed).toBe(false);
+        expect(result.reason).toContain('No data');
       });
 
       it('should return all required fields', async () => {

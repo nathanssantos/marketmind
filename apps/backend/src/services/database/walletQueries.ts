@@ -101,6 +101,15 @@ export const isWalletActive = async (walletId: string): Promise<boolean> => {
   return wallet?.isActive === true;
 };
 
+export const isLiveWalletId = async (walletId: string): Promise<boolean> => {
+  const [wallet] = await db
+    .select({ walletType: wallets.walletType })
+    .from(wallets)
+    .where(eq(wallets.id, walletId))
+    .limit(1);
+  return wallet?.walletType === 'live';
+};
+
 export const isAutoTradingEnabled = async (walletId: string): Promise<boolean> => {
   const [config] = await db
     .select({ isEnabled: autoTradingConfig.isEnabled })

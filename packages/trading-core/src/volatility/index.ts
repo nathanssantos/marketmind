@@ -7,3 +7,4 @@ export {
   getVolatilityReductionFactor,
   type VolatilityProfileOptions,
 } from './profile';
+export { resolveTrailingDistances, type TrailingDistances, type TrailingDistancesParams } from './trailing-distances';

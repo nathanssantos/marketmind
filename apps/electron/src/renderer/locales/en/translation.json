@@ -711,15 +711,15 @@
         },
         "session": {
           "title": "Session Filter",
-          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap)."
+          "description": "Trade only during high-volume hours (13:00-16:00 UTC, EU-US overlap). Not applied from 4h up."
         },
         "bollingerSqueeze": {
           "title": "Bollinger Squeeze",
-          "description": "Wait for volatility contraction (tight bands) before entry to catch breakouts."
+          "description": "Blocks entries while the market is contracted: Bollinger Bands among the narrowest of their recent width."
         },
         "vwap": {
           "title": "VWAP Filter",
-          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow."
+          "description": "LONG only above VWAP, SHORT only below VWAP. Aligns with institutional order flow. Not applied from 1d up."
         },
         "supertrend": {
           "title": "SuperTrend Filter",
@@ -1598,6 +1598,8 @@
       "title": "Suggestions",
       "accept": "Accept",
       "reject": "Reject",
+      "acceptFailed": "Could not open the trade",
+      "rejectFailed": "Could not reject the suggestion",
       "expired": "Expired",
       "positionSize": "Position Size",
       "noSuggestions": "No pending suggestions"
@@ -1921,13 +1923,14 @@
     }
   },
   "watcherManager": {
+    "saveFailed": "Failed to save auto-trading settings",
     "positionSize": {
       "title": "Exposure & Position Size",
       "description": "Configure global exposure limit and per-position sizing",
       "globalExposure": "Global Exposure Limit (%)",
       "globalExposureDescription": "Maximum total portfolio exposure as percentage of balance",
       "sizePercent": "Auto-Trade Position Size (%)",
-      "sizePercentDescription": "Percentage of capital used per position for auto-trading entries",
+      "sizePercentDescription": "Percentage of capital used per position for auto-trading entries. This wallet allows up to {{max}}% per position.",
       "manualSizePercent": "Manual Position Size (%)",
       "manualSizePercentDescription": "Percentage of capital used per position for manual orders placed on the chart"
     },
@@ -1938,6 +1941,7 @@
       "enabledDescription": "Works independently - continues for open positions even when watchers are paused",
       "indicatorInterval": "Indicator Timeframe",
       "indicatorIntervalDescription": "Timeframe used for trailing stop indicator calculations",
+      "sameAsTrade": "Same as the trade",
       "activationLong": "LONG Activation",
       "activationLongDescription": "TP progress required to activate trailing stop for LONG positions",
       "activationShort": "SHORT Activation",
@@ -2439,7 +2443,7 @@
       "bollingerSqueeze": {
         "label": "Bollinger squeeze",
         "enable": "Enable BB squeeze filter",
-        "threshold": "Threshold",
+        "threshold": "Narrowest share (0–1)",
         "period": "Period",
         "stdDev": "Std dev"
       },
@@ -2648,6 +2652,8 @@
     }
   },
   "scalping": {
+    "startFailed": "Scalping did not start",
+    "liveOff": "Automatic scalping on live wallets is turned off in this version. Use a paper or testnet wallet.",
     "config": {
       "title": "Scalping Configuration",
       "strategies": "Strategies",

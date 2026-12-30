@@ -243,9 +243,9 @@ describe('auto-trading during an emergency stop', () => {
 
   it('stops the watchers and the rotation in memory while the database holds the writes', async () => {
     const { wallet, stopEverything } = await setUp();
-    vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({ added: [], removed: [], kept: [], targetLimit: 1 } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
+    vi.spyOn(getDynamicSymbolRotationService(), 'executeRotation').mockResolvedValue({ added: [], removed: [], kept: [], keptForTheirTrade: [], targetLimit: 1 } as unknown as Awaited<ReturnType<ReturnType<typeof getDynamicSymbolRotationService>['executeRotation']>>);
     await autoTradingScheduler.startDynamicRotation(wallet.id, wallet.userId, {
-      useDynamicSymbolSelection: true, targetWatcherCount: 1, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: '1h',
+      useDynamicSymbolSelection: true, enableAutoRotation: true, dynamicSymbolRotationInterval: '1h', targetWatcherCount: 1, dynamicSymbolExcluded: null, marketType: 'FUTURES', interval: '1h',
     });
     expect(autoTradingScheduler.isRotationActive(wallet.id)).toBe(true);
     exchange.hold(OTHER_SYMBOL, '0.02');
@@ -273,7 +273,7 @@ describe('auto-trading during an emergency stop', () => {
     const watcher = { walletId: wallet.id, userId: wallet.userId, symbol: SYMBOL, interval: '1h', marketType: 'FUTURES' } as ActiveWatcher;
     await stopEverything();
 
-    const entry = await executeLiveOrder(watcher, LONG_SETUP, undefined, wallet, configReadBefore!, { quantity: 0.01, sizePercent: 1 }, 'exec-1', 'setup-1', 'MARKET', false);
+    const entry = await executeLiveOrder({ watcher, setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet, config: configReadBefore!, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', orderType: 'MARKET', useLimit: false, logBuffer: new WatcherLogBuffer('watcher', SYMBOL, '1h', 'FUTURES') });
 
     expect(entry).toBeNull();
     expect(exchange.entryRequests()).toBe(0);
