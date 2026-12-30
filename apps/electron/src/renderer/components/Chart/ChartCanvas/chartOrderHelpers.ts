@@ -130,5 +130,6 @@ export const mapExecutionToOrder = (exec: BackendExecution, backendWalletId: str
   walletId: backendWalletId,
   setupType: exec.setupType ?? undefined,
   isPendingLimitOrder: exec.status === 'pending',
+  leverage: exec.leverage ?? 1,
 } as Order);
 

@@ -71,6 +71,20 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     return clampStopToTighten(price, linePrice, isOrderLong(draggedOrder) ? 'LONG' : 'SHORT');
   };
 
+  const entriesOfPosition = (order: Order): Order[] => {
+    const relatableOf = (candidate: Order) => ({
+      id: getOrderId(candidate),
+      symbol: candidate.symbol,
+      isLong: isOrderLong(candidate),
+      isActive: isOrderActive(candidate),
+    });
+    const relatedIds = new Set(findRelatedOrdersForSlTp(config.orders.map(relatableOf), relatableOf(order)).map(({ id }) => id));
+    return config.orders.filter((candidate) => relatedIds.has(getOrderId(candidate)));
+  };
+
+  const positionEntryPriceOf = (order: Order): number =>
+    averagePriceOf(entriesOfPosition(order).map((entry) => ({ price: getOrderPrice(entry), quantity: getOrderQuantity(entry) }))) ?? getOrderPrice(order);
+
   const handleSLTPMouseDown = useCallback(
     (
       _x: number,
@@ -143,35 +157,15 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
       return;
     }
 
-    const draggedRelatable = {
-      id: getOrderId(draggedOrder),
-      symbol: draggedOrder.symbol,
-      isLong: isOrderLong(draggedOrder),
-      isActive: isOrderActive(draggedOrder),
-    };
-    const orderRelatables = config.orders.map((order) => ({
-      id: getOrderId(order),
-      symbol: order.symbol,
-      isLong: isOrderLong(order),
-      isActive: isOrderActive(order),
-    }));
-    const relatedIds = new Set(
-      findRelatedOrdersForSlTp(orderRelatables, draggedRelatable).map((o) => o.id),
-    );
-
     const side = isOrderLong(draggedOrder) ? 'LONG' : 'SHORT';
-    const entryPrice = averagePriceOf(
-      config.orders
-        .filter((order) => relatedIds.has(getOrderId(order)))
-        .map((order) => ({ price: getOrderPrice(order), quantity: getOrderQuantity(order) })),
-    ) ?? getOrderPrice(draggedOrder);
+    const entryPrice = positionEntryPriceOf(draggedOrder);
     if (dragType === 'takeProfit' && !isValidTakeProfit(newPrice, entryPrice, side)) {
       config.onTargetRefused?.({ entryPrice, side });
       return;
     }
 
-    relatedIds.forEach((relatedId) => {
-      config.updateOrder(relatedId, { [dragType]: newPrice });
+    entriesOfPosition(draggedOrder).forEach((entry) => {
+      config.updateOrder(getOrderId(entry), { [dragType]: newPrice });
     });
   }, [draggedOrder, dragType, config]);
 
@@ -196,5 +190,6 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     dragType,
     previewPrice: previewPriceRef.current,
     getPreviewPrice: () => previewPriceRef.current,
+    getPositionEntryPrice: () => (draggedOrder ? positionEntryPriceOf(draggedOrder) : null),
   };
 };
