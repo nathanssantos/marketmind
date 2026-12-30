@@ -1,4 +1,5 @@
 import type { TradingSetup } from '@marketmind/types';
+import { calculatePnl } from '@marketmind/utils';
 import {
   EXIT_REASON,
   PROTECTION_ORDER_RETRY,
@@ -411,6 +412,10 @@ export class ProtectionOrderHandler {
           timestamp: Date.now(),
         });
 
+        const result = closeResult.avgPrice > 0
+          ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice: closeResult.avgPrice, quantity: actualQuantity, side: setup.direction, marketType: watcher.marketType ?? 'FUTURES' })
+          : null;
+
         try {
           await db.insert(tradeExecutions).values({
             id: executionId,
@@ -429,6 +434,8 @@ export class ProtectionOrderHandler {
             status: 'cancelled',
             exitReason: EXIT_REASON.SL_CREATION_FAILED,
             exitPrice: closeResult.avgPrice.toString(),
+            pnl: result?.netPnl.toFixed(8),
+            fees: result?.totalFees.toFixed(8),
             marketType: watcher.marketType,
             entryInterval: watcher.interval,
             entryOrderId,

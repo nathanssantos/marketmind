@@ -238,6 +238,8 @@ vi.mock('../../trading/automatic-entry-record', () => ({
   sendAutomaticEntry: async ({ send }: { send: () => Promise<unknown> }) => send(),
 }));
 
+vi.mock('../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
+
 vi.mock('../../binance-futures-client', () => ({
   createBinanceFuturesClient: (...args: unknown[]) => mockCreateBinanceFuturesClient(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
@@ -1347,28 +1349,6 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should set cooldown after trade execution', async () => {
-      setupDbForPaperTrading();
-
-      await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(mockCooldownService.setCooldown).toHaveBeenCalledWith(
-        'larry_williams_9_1',
-        'ETHUSDT',
-        '1h',
-        'w1',
-        expect.any(String),
-        15,
-        'Trade executed',
-      );
-    });
-
     it('should invalidate the price of the watcher market after trade execution', async () => {
       setupDbForPaperTrading();
 
@@ -1381,21 +1361,6 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPositionMonitorService.invalidatePriceCache).toHaveBeenCalledWith({ symbol: 'ETHUSDT', marketType: 'FUTURES' });
-    });
-
-    it('should handle cooldown setCooldown failure silently', async () => {
-      setupDbForPaperTrading();
-      mockCooldownService.setCooldown.mockRejectedValue(new Error('cooldown error'));
-
-      const result = await executor.executeSetupSafe(
-        createWatcher(),
-        createSetup(),
-        [],
-        createKlines(50),
-        logBuffer,
-      );
-
-      expect(result).toBe(true);
     });
 
     it('should handle db insert failure during trade creation', async () => {
@@ -1449,19 +1414,14 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      const rejectionCalls = vi.mocked(logBuffer.addRejection).mock.calls;
-      const hasSlippageRejection = rejectionCalls.some(
-        call => typeof call[0] === 'object' && 'reason' in call[0] &&
-          (call[0].reason === 'R:R too low after slippage' || call[0].reason === 'Invalid SL after slippage'),
-      );
-
-      expect(hasSlippageRejection || logBuffer.completeSetupValidation).toBeTruthy();
+      expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'R:R too low after slippage' }));
+      expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
     });
 
-    it('should reject paper trade when stop loss becomes invalid after slippage (LONG entry above SL)', async () => {
+    it('should reject paper trade when stop loss becomes invalid after slippage (LONG price below SL)', async () => {
       setupDbForPaperTrading();
 
-      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(96);
+      mockPositionMonitorService.getCurrentPrice.mockResolvedValue(95);
 
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ minRiskRewardRatioLong: '1.5' }),
@@ -1482,7 +1442,8 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(typeof logBuffer.addTradeExecution === 'function').toBe(true);
+      expect(logBuffer.addRejection).toHaveBeenCalledWith(expect.objectContaining({ reason: 'Invalid SL after slippage' }));
+      expect(logBuffer.addTradeExecution).not.toHaveBeenCalled();
     });
   });
 
@@ -1506,7 +1467,7 @@ describe('OrderExecutor', () => {
       expect(mockAutoTradingService.setFuturesMarginType).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'w1' }),
         'ETHUSDT',
-        'CROSSED',
+        'ISOLATED',
       );
     });
 
@@ -1741,7 +1702,7 @@ describe('OrderExecutor', () => {
       expect(mockProtectionOrderHandler.placeProtectionOrders).not.toHaveBeenCalled();
     });
 
-    it('should adjust quantity by leverage for FUTURES', async () => {
+    it('sends the sized quantity whatever the leverage, which only changes the margin', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -1765,12 +1726,12 @@ describe('OrderExecutor', () => {
 
       expect(mockAutoTradingService.executeBinanceOrder).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ quantity: 0.1 }),
+        expect.objectContaining({ quantity: 1 }),
         'FUTURES',
       );
     });
 
-    it('should not adjust quantity for SPOT market', async () => {
+    it('sends the sized quantity on SPOT', async () => {
       vi.mocked(deps.getCachedConfig).mockResolvedValue(
         createDefaultConfig({ leverage: 10 }),
       );
@@ -1949,7 +1910,7 @@ describe('OrderExecutor', () => {
       );
     });
 
-    it('should use watcher count for maxConcurrentPositions when watchers exist', async () => {
+    it('should validate with the configured maxConcurrentPositions whatever the watcher count', async () => {
       setupDbForPaperTrading();
       vi.mocked(deps.getWatcherStatus).mockReturnValue({ active: true, watchers: 8 });
 
@@ -1962,11 +1923,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockRiskManagerService.validateNewPosition).toHaveBeenCalledWith(
-        'w1',
-        expect.objectContaining({ maxConcurrentPositions: 8 }),
-        expect.any(Number),
-        8,
-        expect.anything(),
+        expect.objectContaining({ walletId: 'w1', config: expect.objectContaining({ maxConcurrentPositions: 5 }) }),
       );
     });
 
@@ -1983,8 +1940,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
-        'u1', 'w1', 'ETHUSDT', 'LONG', expect.any(Number),
-        expect.any(Number), undefined, undefined, 'FUTURES',
+        expect.objectContaining({ walletId: 'w1', symbol: 'ETHUSDT', direction: 'LONG', activeWatchersCount: undefined, marketType: 'FUTURES' }),
       );
     });
 
@@ -2001,8 +1957,7 @@ describe('OrderExecutor', () => {
       );
 
       expect(mockPyramidingService.calculateDynamicPositionSize).toHaveBeenCalledWith(
-        'u1', 'w1', 'ETHUSDT', 'LONG', expect.any(Number),
-        expect.any(Number), undefined, 3, 'FUTURES',
+        expect.objectContaining({ activeWatchersCount: 3 }),
       );
     });
 

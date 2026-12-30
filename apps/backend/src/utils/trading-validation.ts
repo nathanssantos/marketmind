@@ -23,6 +23,8 @@ export const assertFuturesWallet = (wallet: { marketType: MarketType | null }): 
 
 export const LIVE_SPOT_ORDERS_OFF = 'Orders on live spot wallets are turned off in this version. Use the exchange to buy, sell or change protection.';
 
+export const SETUP_EXECUTION_IS_PAPER_ONLY = 'A setup can only be opened this way on a paper wallet. On a live wallet the robot opens it with an order on the exchange.';
+
 export const assertNotLiveSpot = (wallet: { walletType: string | null }, marketType: string | null | undefined): void => {
   if (wallet.walletType === 'live' && marketType === 'SPOT') throw badRequest(LIVE_SPOT_ORDERS_OFF);
 };

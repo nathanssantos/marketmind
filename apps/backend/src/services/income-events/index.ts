@@ -42,4 +42,6 @@ export {
   type EmitPositionCloseInput,
 } from './emitPositionClose';
 
-export { computeMaxDrawdown, EQUITY_CURVE_TYPES } from './maxDrawdown';
+export { computeDrawdown, computeMaxDrawdown, EQUITY_CURVE_TYPES } from './maxDrawdown';
+
+export { getWalletDrawdownPercent } from './walletDrawdown';

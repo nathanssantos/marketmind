@@ -1,5 +1,6 @@
+import { calculateMaxDailyLoss, cooldownEndsAt, hasReachedDailyLoss, hasReachedMaxPositions, isCoolingDown } from '@marketmind/risk';
 import { calculateFVG } from '../../lib/indicators';
-import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
+import { getNextOpenTime, type Kline, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { isDirectionAllowed } from '../../utils/trading-validation';
 import { MAX_INDICATOR_KLINES } from '../pine/latest-indicators';
@@ -79,7 +80,7 @@ export interface FilterContext {
 
 export class FilterManager {
   private config: FilterConfig;
-  private cooldownMap: Map<string, number> = new Map();
+  private closeTimes: Map<string, number[]> = new Map();
   private dailyPnl = 0;
   private currentDay = '';
   private dailyLossLimitReached = false;
@@ -153,14 +154,14 @@ export class FilterManager {
   checkMaxPositions(openPositions: Array<{ exitTime: number }>, setupTime: number): boolean {
     const MAX_CONCURRENT = this.config.maxConcurrentPositions ?? 10;
     const activePositions = openPositions.filter(p => p.exitTime > setupTime);
-    if (activePositions.length >= MAX_CONCURRENT) {
+    if (hasReachedMaxPositions({ openPositions: activePositions.length, maxConcurrentPositions: MAX_CONCURRENT })) {
       this.stats.skippedMaxPositions++;
       return false;
     }
     return true;
   }
 
-  checkDailyLossLimit(setupTime: number): boolean {
+  checkDailyLossLimit(setupTime: number, newTrade: { risk: number; initialCapital: number } | null = null): boolean {
     if (!this.config.dailyLossLimit) return true;
 
     const setupDate = new Date(setupTime);
@@ -172,7 +173,13 @@ export class FilterManager {
       this.dailyLossLimitReached = false;
     }
 
-    if (this.dailyLossLimitReached) {
+    const wouldPassLimit = newTrade !== null && hasReachedDailyLoss({
+      dailyPnl: this.dailyPnl,
+      maxDailyLoss: calculateMaxDailyLoss(newTrade.initialCapital, this.config.dailyLossLimit),
+      newTradeRisk: newTrade.risk,
+    });
+
+    if (this.dailyLossLimitReached || wouldPassLimit) {
       this.stats.skippedDailyLossLimit++;
       return false;
     }
@@ -184,33 +191,34 @@ export class FilterManager {
     if (!this.config.dailyLossLimit) return;
 
     this.dailyPnl += pnl;
-    const dailyLossLimitAmount = (initialCapital * this.config.dailyLossLimit) / 100;
+    const maxDailyLoss = calculateMaxDailyLoss(initialCapital, this.config.dailyLossLimit);
 
-    if (this.dailyPnl < -dailyLossLimitAmount) {
+    if (hasReachedDailyLoss({ dailyPnl: this.dailyPnl, maxDailyLoss })) {
       this.dailyLossLimitReached = true;
-      console.log(`[FilterManager] Daily loss limit reached on ${this.currentDay}: ${this.dailyPnl.toFixed(2)} < -${dailyLossLimitAmount.toFixed(2)}`);
+      console.log(`[FilterManager] Daily loss limit reached on ${this.currentDay}: ${this.dailyPnl.toFixed(2)} <= -${maxDailyLoss.toFixed(2)}`);
     }
   }
 
   checkCooldown(setupType: string, symbol: string, interval: string, setupTime: number): boolean {
     if (!this.config.useCooldown) return true;
 
+    const candle = interval as TimeInterval;
+    const { cooldownMinutes } = this.config;
     const cooldownKey = `${setupType}-${symbol}-${interval}`;
-    const lastTradeTime = this.cooldownMap.get(cooldownKey);
-    const cooldownMs = (this.config.cooldownMinutes ?? 15) * 60 * 1000;
+    const now = getNextOpenTime(setupTime, candle);
+    const closeTimes = (this.closeTimes.get(cooldownKey) ?? [])
+      .filter((startedAt) => cooldownEndsAt({ startedAt, interval: candle, cooldownMinutes }) > now);
+    this.closeTimes.set(cooldownKey, closeTimes);
+    if (!closeTimes.some((startedAt) => isCoolingDown({ startedAt, now, interval: candle, cooldownMinutes }))) return true;
 
-    if (lastTradeTime && setupTime - lastTradeTime < cooldownMs) {
-      this.stats.skippedCooldown++;
-      return false;
-    }
-
-    return true;
+    this.stats.skippedCooldown++;
+    return false;
   }
 
-  updateCooldown(setupType: string, symbol: string, interval: string, setupTime: number): void {
+  startCooldown(setupType: string, symbol: string, interval: string, closedAt: number): void {
     if (!this.config.useCooldown) return;
     const cooldownKey = `${setupType}-${symbol}-${interval}`;
-    this.cooldownMap.set(cooldownKey, setupTime);
+    this.closeTimes.set(cooldownKey, [...(this.closeTimes.get(cooldownKey) ?? []), closedAt]);
   }
 
   checkDirection(setupDirection: string): boolean {

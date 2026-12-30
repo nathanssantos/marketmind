@@ -141,7 +141,7 @@ describe('an automatic entry on a live wallet', () => {
       getWatcherStatus: () => ({ active: true, watchers: 0 }),
     } as unknown as ConstructorParameters<typeof OrderExecutor>[0]);
 
-  const enterFromWatcher = async ({ executor = newExecutor(), takeProfit = TAKE_PROFIT as number | undefined } = {}): Promise<void> => {
+  const enterFromWatcher = async ({ executor = newExecutor(), takeProfit = TAKE_PROFIT as number | null, type = '' } = {}): Promise<void> => {
     setups += 1;
     const marketType = wallet.marketType ?? 'FUTURES';
     const watcher = {
@@ -149,7 +149,7 @@ describe('an automatic entry on a live wallet', () => {
       enabledStrategies: [], isManual: false, lastProcessedTime: 0,
     } as unknown as ActiveWatcher;
     const setup = {
-      type: `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit, confidence: 80, riskRewardRatio: 5,
+      type: type || `setup-${setups}`, direction: 'LONG', entryPrice: PRICE, stopLoss: STOP_LOSS, takeProfit: takeProfit ?? undefined, confidence: 80, riskRewardRatio: 5,
     } as TradingSetup;
     await executor.executeSetupSafe(watcher, setup, [], [], new WatcherLogBuffer('watcher', SYMBOL, '1h', marketType));
   };
@@ -484,6 +484,194 @@ describe('an automatic entry on a live wallet', () => {
     });
   });
 
+  describe('that was sent and not stored', () => {
+    const NO_ENTRY_BEING_SENT = "ALTER TABLE trade_executions ADD CONSTRAINT refused_trade CHECK (status <> 'submitting') NOT VALID";
+
+    const entriesBeingSent = () => getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.status, 'submitting'));
+
+    const loseTheAnswerOfAnEntry = async (): Promise<void> => {
+      fakeFuturesAccount.planMarketOrders({ lostAnswer: Object.assign(new Error(TIMED_OUT_ON_BINANCE.message), TIMED_OUT_ON_BINANCE) });
+      const lookup = vi.spyOn(Client.prototype, 'getOrder').mockRejectedValue(TIMED_OUT_ON_BINANCE);
+      await enterFromWatcher({ type: 'lost' });
+      lookup.mockRestore();
+      expect(fakeFuturesAccount.positionQuantity()).toBeGreaterThan(0);
+      expect(await tradesWith('open')).toEqual([]);
+    };
+
+    const expectTheTradeOfTheRobot = async (): Promise<void> => {
+      const trade = await expectOneProtectedTrade();
+      expect(trade).toMatchObject({
+        setupType: 'lost', entryInterval: '1h', exitSource: null, entryOrderId: fakeFuturesAccount.lastOrderId(),
+        stopLoss: STOP_LOSS.toFixed(8), originalStopLoss: STOP_LOSS.toFixed(8), takeProfit: TAKE_PROFIT.toFixed(8),
+      });
+      expect(alertsOfType('UNKNOWN_POSITION')).toEqual([]);
+      expect(await entriesBeingSent()).toEqual([]);
+    };
+
+    it('is recognised and protected by the position sync', async () => {
+      await loseTheAnswerOfAnEntry();
+
+      await positionSyncService.syncWallet(wallet);
+
+      await expectTheTradeOfTheRobot();
+    });
+
+    it('is recognised and protected when its fill is reported', async () => {
+      await loseTheAnswerOfAnEntry();
+
+      await report(await reportOfLastOrder());
+
+      await expectTheTradeOfTheRobot();
+    });
+
+    it('keeps the protection it already has', async () => {
+      await refuseWrites(NO_OPEN_TRADE);
+      await enterFromWatcher({ type: 'lost' });
+      await acceptWrites();
+      const placed = fakeFuturesAccount.workingAlgoIds();
+      expect(placed).toHaveLength(2);
+
+      await positionSyncService.syncWallet(wallet);
+
+      await expectTheTradeOfTheRobot();
+      expect(fakeFuturesAccount.workingAlgoIds()).toEqual(placed);
+    });
+
+    it('waits for the next sync while the order that opened the position cannot be read', async () => {
+      await loseTheAnswerOfAnEntry();
+      vi.spyOn(Client.prototype, 'getAccountTrades').mockRejectedValueOnce(TIMED_OUT_ON_BINANCE);
+
+      await positionSyncService.syncWallet(wallet);
+      expect(await tradesWith('open')).toEqual([]);
+
+      await positionSyncService.syncWallet(wallet);
+      await expectTheTradeOfTheRobot();
+    });
+
+    it('keeps its stop for the monitor and tells the owner when the price is already past it', async () => {
+      await loseTheAnswerOfAnEntry();
+      const passedStop = PRICE + 100;
+      await getTestDatabase().update(tradeExecutions).set({ stopLoss: String(passedStop) }).where(eq(tradeExecutions.status, 'submitting'));
+
+      await positionSyncService.syncWallet(wallet);
+
+      expect(await tradesWith('open')).toEqual([expect.objectContaining({ stopLoss: passedStop.toFixed(8), stopLossAlgoId: null })]);
+      expect(alertsOfType('ENTRY_PROTECTION_FAILED')).toHaveLength(1);
+    });
+
+    it('does not lend its stop to a position opened by hand', async () => {
+      vi.spyOn(Client.prototype, 'submitNewOrder').mockRejectedValueOnce(TIMED_OUT_ON_BINANCE);
+      await enterFromWatcher({ type: 'lost' });
+      const [intended] = await entriesBeingSent();
+      await new Client().submitNewOrder({ symbol: SYMBOL, side: 'BUY', type: 'MARKET', quantity: Number(intended!.quantity), newClientOrderId: 'by-hand' });
+
+      await positionSyncService.syncWallet(wallet);
+
+      expect(await tradesWith('open')).toEqual([expect.objectContaining({ setupType: null, stopLoss: null, takeProfit: null, exitSource: 'MANUAL' })]);
+      expect(fakeFuturesAccount.workingProtection()).toEqual([]);
+      expect(alertsOfType('UNKNOWN_POSITION')).toHaveLength(1);
+    });
+
+    it('is not sent when its stop and target cannot be stored first', async () => {
+      await refuseWrites(NO_ENTRY_BEING_SENT);
+      countEntries();
+
+      await enterFromWatcher();
+
+      expect(sentEntries()).toBe(0);
+    });
+
+    it.each([
+      ['is stored', () => undefined],
+      ['is refused by Binance', () => void vi.spyOn(Client.prototype, 'submitNewOrder').mockRejectedValueOnce(REFUSED_BY_BINANCE)],
+      ['fills nothing', () => fakeFuturesAccount.planMarketOrders({ fills: 0, leaves: 'EXPIRED' })],
+      ['is closed because its stop is refused', () => refuseProtection(isStop)],
+    ])('leaves nothing to recognise once an entry %s', async (_end, prepare) => {
+      prepare();
+
+      await enterFromWatcher();
+
+      expect(await entriesBeingSent()).toEqual([]);
+    });
+  });
+
+  describe('whose price moved since the signal', () => {
+    const PRICE_WITH_REWARD_OF_LESS_THAN_THE_RISK = 52_500;
+
+    it.each([
+      ['the stop is already passed', STOP_LOSS - 1, TAKE_PROFIT],
+      ['the stop is already passed, without a target', STOP_LOSS - 1, null],
+      ['the reward no longer pays the risk', PRICE_WITH_REWARD_OF_LESS_THAN_THE_RISK, TAKE_PROFIT],
+      ['the target is already passed', TAKE_PROFIT + 1, TAKE_PROFIT],
+    ])('is not sent when %s', async (_name, price, takeProfit) => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(price);
+      countEntries();
+
+      await enterFromWatcher({ takeProfit });
+
+      expect(sentEntries()).toBe(0);
+      expect(await tradesWith('open')).toEqual([]);
+    });
+
+    it('is not sent when the current price cannot be read', async () => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockRejectedValue(TIMED_OUT_ON_BINANCE);
+      countEntries();
+
+      await enterFromWatcher();
+
+      expect(sentEntries()).toBe(0);
+    });
+
+    it('is sent by the same strategy as soon as the price allows it', async () => {
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValueOnce(STOP_LOSS - 1);
+
+      await enterFromWatcher({ type: 'patient' });
+      await enterFromWatcher({ type: 'patient' });
+
+      await expectOneProtectedTrade();
+    });
+  });
+
+  describe('that failed', () => {
+    const CANDLE_MS = 60 * 60 * 1000;
+    const refuse = <M extends 'submitNewOrder' | 'setMarginType'>(method: M) =>
+      vi.spyOn(Client.prototype, method).mockRejectedValueOnce(REFUSED_BY_BINANCE);
+    const FAILURES: Array<[string, () => void]> = [
+      ['because its stop was refused', () => refuseProtection(isStop)],
+      ['because its stop was refused, without a target', () => refuseProtection(isStop)],
+      ['because the order was refused', () => void refuse('submitNewOrder')],
+      ['because the margin type was refused', () => void refuse('setMarginType')],
+      ['because nothing filled', () => fakeFuturesAccount.planMarketOrders({ fills: 0, leaves: 'EXPIRED' })],
+    ];
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true, advanceTimeDelta: 500, now: new Date('2026-05-06T10:00:01Z') });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each(FAILURES)('%s is not repeated by the same strategy on the next candle', async (name, fail) => {
+      const type = 'repeated';
+      const takeProfit = name.includes('without') ? null : TAKE_PROFIT;
+      fail();
+      await enterFromWatcher({ type, takeProfit });
+      expect(await tradesWith('open')).toEqual([]);
+      fakeFuturesAccount.beforeEachAlgoSubmission(async () => undefined);
+      vi.restoreAllMocks();
+      vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(PRICE);
+
+      vi.setSystemTime(Date.now() + CANDLE_MS);
+      await enterFromWatcher({ type });
+      expect(await tradesWith('open')).toEqual([]);
+
+      vi.setSystemTime(Date.now() + CANDLE_MS);
+      await enterFromWatcher({ type });
+      expect(await tradesWith('open')).toHaveLength(1);
+    });
+  });
+
   describe('two at the same time', () => {
     it('from two setups of one symbol send one order', async () => {
       countEntries();
@@ -579,7 +767,7 @@ describe('an automatic entry on a live wallet', () => {
     it('is closed with the same notice when it had no target', async () => {
       refuseProtection(isStop);
 
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
 
       expect(fakeFuturesAccount.positionQuantity()).toBe(0);
       expect(alertsOfType('ORDER_REJECTED')).toEqual([closedNotice()]);
@@ -697,7 +885,7 @@ describe('an automatic entry on a live wallet', () => {
     });
 
     it('stores the order and the trade', async () => {
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
 
       const [trade, ...others] = await tradesWith('open');
       expect(others).toEqual([]);
@@ -706,16 +894,16 @@ describe('an automatic entry on a live wallet', () => {
 
     it('closes the symbol until a restart when the trade cannot be stored', async () => {
       await refuseWrites(NO_OPEN_TRADE);
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
       await acceptWrites();
       expect(alertsOfType('ENTRY_PROTECTION_FAILED')).toHaveLength(1);
       countEntries();
 
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
       expect(sentEntries()).toBe(0);
 
       forgetAutomaticEntries();
-      await enterFromWatcher({ takeProfit: undefined });
+      await enterFromWatcher({ takeProfit: null });
       expect(sentEntries()).toBeGreaterThan(0);
     });
   });

@@ -1,3 +1,4 @@
+import { checkEntryLevels } from '@marketmind/risk';
 import { calculatePnl } from '@marketmind/utils';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -65,24 +66,15 @@ export const positionsRouter = router({
         const stopLoss = parseFloat(input.stopLoss);
         const takeProfit = parseFloat(input.takeProfit);
 
-        let risk: number;
-        let reward: number;
+        const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({
+          side: input.side, entryPrice, stopLoss, takeProfit, minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
+        });
 
-        if (input.side === 'LONG') {
-          risk = entryPrice - stopLoss;
-          reward = takeProfit - entryPrice;
-        } else {
-          risk = stopLoss - entryPrice;
-          reward = entryPrice - takeProfit;
-        }
-
-        if (risk <= 0) {
+        if (riskRewardRatio === null) {
           throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
         }
 
-        const riskRewardRatio = reward / risk;
-
-        if (riskRewardRatio < TRADING_CONFIG.MIN_RISK_REWARD_RATIO) {
+        if (refusal) {
           throw badRequest(
             `Risk/reward ratio (${riskRewardRatio.toFixed(2)}:1) is below minimum required (${TRADING_CONFIG.MIN_RISK_REWARD_RATIO}:1)`,
           );

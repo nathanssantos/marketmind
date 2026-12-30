@@ -661,6 +661,17 @@ describe('ProtectionOrderHandler', () => {
       expect(mockDb.insert).toHaveBeenCalled();
     });
 
+    it.each([
+      ['the result after fees', 49900, '-14.99500000'],
+      ['no result when the exchange gives no price', 0, undefined],
+    ])('stores %s of the closed entry', async (_label, avgPrice, pnl) => {
+      mockAutoTradingService.closePosition.mockResolvedValueOnce({ orderId: '3004', avgPrice });
+
+      await handler.handleFailedProtection(defaultArgs());
+
+      expect(mockDb.insert.mock.results.at(-1)?.value.values).toHaveBeenCalledWith(expect.objectContaining({ pnl }));
+    });
+
     it('should return shouldReturn false when closePosition returns null', async () => {
       const args = defaultArgs();
       mockAutoTradingService.closePosition.mockResolvedValueOnce(null);

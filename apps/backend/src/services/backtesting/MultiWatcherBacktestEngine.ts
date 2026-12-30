@@ -85,9 +85,9 @@ export class MultiWatcherBacktestEngine {
       initialCapital: this.config.initialCapital,
       positionSizePercent: this.config.positionSizePercent ?? BACKTEST_DEFAULTS.POSITION_SIZE_PERCENT,
       maxPositionSizePercent: 10,
-      maxConcurrentPositions: this.config.watchers.length,
+      maxConcurrentPositions: this.config.maxConcurrentPositions ?? this.config.watchers.length,
       dailyLossLimitPercent: 5,
-      cooldownMinutes: this.config.cooldownMinutes ?? 15,
+      cooldownMinutes: this.config.cooldownMinutes,
       useStochasticFilter: this.config.useStochasticFilter ?? false,
       useStochasticRecoveryFilter: this.config.useStochasticRecoveryFilter ?? false,
       useMomentumTimingFilter: this.config.useMomentumTimingFilter ?? false,
@@ -103,7 +103,7 @@ export class MultiWatcherBacktestEngine {
       confluenceMinScore: this.config.confluenceMinScore ?? 60,
     };
 
-    this.portfolio = new SharedPortfolioManager(portfolioConfig, this.config.watchers.length);
+    this.portfolio = new SharedPortfolioManager(portfolioConfig);
 
     await this.initializeWatchers();
     reporter?.tick(1);

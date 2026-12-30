@@ -1,10 +1,10 @@
 import { FIBONACCI_PYRAMID_LEVELS, FIBONACCI_TARGET_LEVELS } from '@marketmind/fibonacci';
-import { calculateCapitalLimits } from '@marketmind/risk';
+import { calculateCapitalLimits, checkEntryLevels, hasReachedMaxPositions } from '@marketmind/risk';
 import type { EmergencyStopProblem, ExchangeId, TimeInterval } from '@marketmind/types';
 import { AUTO_TRADING_CONFIG, CAPITAL_RULES, INTERVAL_MS, TRADING_DEFAULTS } from '@marketmind/types';
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
-import { assertNotLiveSpot, assertSideAllowedOnMarket } from '../utils/trading-validation';
+import { assertNotLiveSpot, assertSideAllowedOnMarket, SETUP_EXECUTION_IS_PAPER_ONLY } from '../utils/trading-validation';
 import { z } from 'zod';
 import { db } from '../db';
 import { DEFAULT_ENABLED_SETUPS, PROTECTION_CONFIG, TRADING_CONFIG } from '../constants';
@@ -16,6 +16,7 @@ import {
     setupDetections,
     tradeExecutions,
 } from '../db/schema';
+import { isNotAnEntryBeingSent } from '../services/trading/intended-entry';
 import { autoTradingService } from '../services/auto-trading';
 import { withProtectionTurn } from '../services/protection-turn';
 import { TRADE_KEEPS_CHANGING } from '../services/trading/move-protection-by-hand';
@@ -326,6 +327,7 @@ export const autoTradingRouter = router({
       const walletOfSetup = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       assertWalletIsActive(walletOfSetup);
       assertNotLiveSpot(walletOfSetup, input.marketType);
+      if (!isPaperWallet(walletOfSetup)) throw badRequest(SETUP_EXECUTION_IS_PAPER_ONLY);
 
       const [setup] = await ctx.db
         .select()
@@ -391,18 +393,17 @@ export const autoTradingRouter = router({
         );
 
       const watcherStatus = autoTradingScheduler.getWatcherStatus(input.walletId);
-      const effectiveMaxPositions = watcherStatus.watchers > 0 ? watcherStatus.watchers : config.maxConcurrentPositions;
+      const { maxConcurrentPositions } = config;
 
       log('> Current open positions', {
         count: openPositions.length,
-        max: effectiveMaxPositions,
+        max: maxConcurrentPositions,
         activeWatchers: watcherStatus.watchers,
-        configMax: config.maxConcurrentPositions,
       });
 
-      if (openPositions.length >= effectiveMaxPositions) {
-        log('! Max concurrent positions reached', { current: openPositions.length, max: effectiveMaxPositions });
-        throw badRequest(`Maximum concurrent positions (${effectiveMaxPositions}) reached`);
+      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions })) {
+        log('! Max concurrent positions reached', { current: openPositions.length, max: maxConcurrentPositions });
+        throw badRequest(`Maximum concurrent positions (${maxConcurrentPositions}) reached`);
       }
 
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
@@ -430,15 +431,17 @@ export const autoTradingRouter = router({
         positionValue: positionValue.toFixed(2),
       });
 
-      const riskValidation = await riskManagerService.validateNewPositionLocked(
-        input.walletId,
+      const setupEntryPrice = parseFloat(setup.entryPrice);
+      const riskValidation = await riskManagerService.validateNewPositionLocked({
+        walletId: input.walletId,
         config,
-        positionValue,
-        watcherStatus.watchers > 0 ? watcherStatus.watchers : undefined,
-        setup.stopLoss && setup.entryPrice
-          ? { entryPrice: parseFloat(setup.entryPrice), stopLoss: parseFloat(setup.stopLoss) }
-          : undefined
-      );
+        entry: {
+          side: setup.direction,
+          entryPrice: setupEntryPrice,
+          quantity: positionValue / setupEntryPrice,
+          stopLoss: setup.stopLoss ? parseFloat(setup.stopLoss) : undefined,
+        },
+      });
 
       if (!riskValidation.isValid) {
         log('! Risk validation failed', { reason: riskValidation.reason });
@@ -452,18 +455,11 @@ export const autoTradingRouter = router({
         const stopLoss = parseFloat(setup.stopLoss);
         const takeProfit = parseFloat(setup.takeProfit);
 
-        let risk: number;
-        let reward: number;
+        const { rewardToRisk: riskRewardRatio, refusal } = checkEntryLevels({
+          side: setup.direction, entryPrice, stopLoss, takeProfit, minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
+        });
 
-        if (setup.direction === 'LONG') {
-          risk = entryPrice - stopLoss;
-          reward = takeProfit - entryPrice;
-        } else {
-          risk = stopLoss - entryPrice;
-          reward = entryPrice - takeProfit;
-        }
-
-        if (risk <= 0) {
+        if (riskRewardRatio === null) {
           log('✗ Invalid stop loss - no risk', {
             setupType: setup.setupType,
             direction: setup.direction,
@@ -473,9 +469,7 @@ export const autoTradingRouter = router({
           throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
         }
 
-        const riskRewardRatio = reward / risk;
-
-        if (riskRewardRatio < TRADING_CONFIG.MIN_RISK_REWARD_RATIO) {
+        if (refusal) {
           log('✗ Setup rejected - insufficient risk/reward ratio', {
             setupType: setup.setupType,
             direction: setup.direction,
@@ -640,6 +634,7 @@ export const autoTradingRouter = router({
       const whereConditions = [
         eq(tradeExecutions.walletId, input.walletId),
         eq(tradeExecutions.userId, ctx.user.id),
+        isNotAnEntryBeingSent,
       ];
 
       if (input.status) {

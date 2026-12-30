@@ -157,6 +157,19 @@ describe('FilterManager', () => {
     });
   });
 
+  describe('checkDailyLossLimit with the risk of the new trade', () => {
+    it('skips the trade whose stop would pass the limit', () => {
+      const customManager = new FilterManager({ dailyLossLimit: 5 });
+      const setupTime = new Date('2024-01-15T10:00:00Z').getTime();
+      customManager.checkDailyLossLimit(setupTime);
+      customManager.updateDailyPnl(-400, 10000);
+
+      expect(customManager.checkDailyLossLimit(setupTime, { risk: 100, initialCapital: 10000 })).toBe(true);
+      expect(customManager.checkDailyLossLimit(setupTime, { risk: 101, initialCapital: 10000 })).toBe(false);
+      expect(customManager.stats.skippedDailyLossLimit).toBe(1);
+    });
+  });
+
   describe('updateDailyPnl', () => {
     it('should track cumulative PnL', () => {
       const customManager = new FilterManager({ dailyLossLimit: 10 });
@@ -187,38 +200,34 @@ describe('FilterManager', () => {
       expect(result).toBe(true);
     });
 
-    it('should block trade during cooldown', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      const now = Date.now();
+    const HOUR = 60 * 60 * 1000;
+    const CANDLE = new Date('2024-01-15T10:00:00Z').getTime();
 
-      customManager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
+    it('skips the candle a trade closed in and lets the next one through', () => {
+      const customManager = new FilterManager({ useCooldown: true });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
-      const result = customManager.checkCooldown('setup1', 'BTCUSDT', '1h', now + 5 * 60 * 1000);
-
-      expect(result).toBe(false);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE - HOUR)).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE)).toBe(false);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + HOUR)).toBe(true);
       expect(customManager.stats.skippedCooldown).toBe(1);
     });
 
-    it('should allow trade after cooldown expires', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      const now = Date.now();
+    it('counts the setting in candles of the interval', () => {
+      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 90 });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
-      customManager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
-
-      const result = customManager.checkCooldown('setup1', 'BTCUSDT', '1h', now + 20 * 60 * 1000);
-
-      expect(result).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + HOUR)).toBe(false);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', CANDLE + 2 * HOUR)).toBe(true);
     });
 
     it('should track cooldown per setup/symbol/interval combination', () => {
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      const now = Date.now();
+      const customManager = new FilterManager({ useCooldown: true });
+      customManager.startCooldown('setup1', 'BTCUSDT', '1h', CANDLE);
 
-      customManager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
-
-      expect(customManager.checkCooldown('setup2', 'BTCUSDT', '1h', now + 60000)).toBe(true);
-      expect(customManager.checkCooldown('setup1', 'ETHUSDT', '1h', now + 60000)).toBe(true);
-      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '4h', now + 60000)).toBe(true);
+      expect(customManager.checkCooldown('setup2', 'BTCUSDT', '1h', CANDLE)).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'ETHUSDT', '1h', CANDLE)).toBe(true);
+      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '4h', CANDLE)).toBe(true);
     });
   });
 
@@ -498,16 +507,6 @@ describe('FilterManager', () => {
     it('should do nothing when dailyLossLimit is not set', () => {
       manager.updateDailyPnl(-5000, 10000);
       expect(manager.checkDailyLossLimit(Date.now())).toBe(true);
-    });
-  });
-
-  describe('updateCooldown - cooldown disabled', () => {
-    it('should not store cooldown when cooldown is disabled', () => {
-      const now = Date.now();
-      manager.updateCooldown('setup1', 'BTCUSDT', '1h', now);
-
-      const customManager = new FilterManager({ useCooldown: true, cooldownMinutes: 15 });
-      expect(customManager.checkCooldown('setup1', 'BTCUSDT', '1h', now + 60000)).toBe(true);
     });
   });
 

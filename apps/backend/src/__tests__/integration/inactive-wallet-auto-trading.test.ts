@@ -6,9 +6,11 @@ import type { Wallet } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
+import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
 import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
 import { encryptApiKey } from '../../services/encryption';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
+import { positionMonitorService } from '../../services/position-monitor';
 import { KlineIndicatorManager } from '../../services/scalping/kline-indicator-manager';
 import { getPositionEventBus } from '../../services/scalping/position-event-bus';
 import { getScalpingScheduler, ScalpingScheduler } from '../../services/scalping/scalping-scheduler';
@@ -145,7 +147,7 @@ const watcherOf = (wallet: Wallet): ActiveWatcher =>
 const enterFromWatcher = async (walletAsCached: Wallet) => {
   const [config] = await getTestDatabase().query.autoTradingConfig.findMany();
   if (!config) throw new Error('Config was not stored');
-  return executeLiveOrder(watcherOf(walletAsCached), LONG_SETUP, undefined, walletAsCached, config, { quantity: 0.01, sizePercent: 1 }, 'exec-1', 'setup-1', 'MARKET', false);
+  return executeLiveOrder({ watcher: watcherOf(walletAsCached), setup: LONG_SETUP, effectiveTakeProfit: undefined, wallet: walletAsCached, config, dynamicSize: { quantity: 0.01, sizePercent: 1 }, executionId: 'exec-1', setupId: 'setup-1', orderType: 'MARKET', useLimit: false, logBuffer: new WatcherLogBuffer('watcher', SYMBOL, INTERVAL, 'FUTURES') });
 };
 
 describe('auto-trading of an inactive wallet', () => {
@@ -170,6 +172,7 @@ describe('auto-trading of an inactive wallet', () => {
     await getTestDatabase().delete(scalpingConfig);
     await cleanupTables();
     fakeBinance.reset();
+    vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(LONG_SETUP.entryPrice);
     vi.spyOn(getKlineMaintenance(), 'forceCheckSymbol').mockResolvedValue({ gapsFilled: 0, corruptedFixed: 0 });
     vi.spyOn(KlineIndicatorManager.prototype, 'initialize').mockResolvedValue(undefined);
     vi.spyOn(SignalEngine.prototype, 'onSignal').mockImplementation((handler) => {

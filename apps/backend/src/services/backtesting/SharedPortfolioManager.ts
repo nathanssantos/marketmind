@@ -1,10 +1,17 @@
 import {
+  calculateDrawdownPercent,
   calculateDynamicExposure,
+  calculateMaxDailyLoss,
   calculatePositionExposure,
+  calculateRiskToStop,
   canOpenNewPosition,
+  checkEntryLevels,
+  hasReachedDailyLoss,
+  hasReachedMaxPositions,
+  isCoolingDown,
   type ExposureConfig,
 } from '@marketmind/risk';
-import type { PositionSide, TradingSetup } from '@marketmind/types';
+import { getNextOpenTime, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
 import { countCandlesHeld, type CandleTimes } from '@marketmind/utils';
 import { generateEntityId } from '../../utils/id';
 
@@ -14,7 +21,7 @@ export interface PortfolioConfig {
   maxPositionSizePercent: number;
   maxConcurrentPositions: number;
   dailyLossLimitPercent: number;
-  cooldownMinutes: number;
+  cooldownMinutes?: number;
   useStochasticFilter: boolean;
   useStochasticRecoveryFilter: boolean;
   useStochasticHtfFilter?: boolean;
@@ -77,23 +84,18 @@ export class SharedPortfolioManager {
   private openPositions: SharedPosition[] = [];
   private closedTrades: TradeResult[] = [];
   private dailyPnl: Map<string, number> = new Map();
-  private cooldowns: Map<string, number> = new Map();
-  private activeWatchersCount: number;
+  private lastCloseTimes: Map<string, number> = new Map();
 
-  constructor(
-    private config: PortfolioConfig,
-    activeWatchersCount: number
-  ) {
+  constructor(private config: PortfolioConfig) {
     this.equity = config.initialCapital;
     this.peakEquity = config.initialCapital;
-    this.activeWatchersCount = activeWatchersCount;
   }
 
   getExposureConfig(): ExposureConfig {
     return {
       positionSizePercent: this.config.positionSizePercent,
       maxPositionSizePercent: this.config.maxPositionSizePercent,
-      maxConcurrentPositions: this.activeWatchersCount,
+      maxConcurrentPositions: this.config.maxConcurrentPositions,
     };
   }
 
@@ -102,11 +104,7 @@ export class SharedPortfolioManager {
     maxPositionValue: number;
     maxTotalExposure: number;
   } {
-    return calculateDynamicExposure(
-      this.equity,
-      this.activeWatchersCount,
-      this.getExposureConfig()
-    );
+    return calculateDynamicExposure(this.equity, this.getExposureConfig());
   }
 
   getCurrentExposure(): number {
@@ -131,55 +129,38 @@ export class SharedPortfolioManager {
   }
 
   checkMaxPositions(): FilterCheckResult {
-    if (this.openPositions.length >= this.activeWatchersCount) {
+    const { maxConcurrentPositions } = this.config;
+    if (hasReachedMaxPositions({ openPositions: this.openPositions.length, maxConcurrentPositions })) {
       return {
         passed: false,
-        reason: `Max concurrent positions reached (${this.activeWatchersCount})`,
+        reason: `Max concurrent positions reached (${maxConcurrentPositions})`,
       };
     }
     return { passed: true };
   }
 
-  checkCooldown(
-    setupType: string,
-    symbol: string,
-    interval: string,
-    currentTime: number
-  ): FilterCheckResult {
-    const key = `${setupType}-${symbol}-${interval}`;
-    const lastTradeTime = this.cooldowns.get(key);
+  checkCooldown(setupType: string, symbol: string, interval: string, setupTime: number): FilterCheckResult {
+    const closedAt = this.lastCloseTimes.get(`${setupType}-${symbol}-${interval}`);
+    if (closedAt === undefined) return { passed: true };
 
-    if (!lastTradeTime) {
-      return { passed: true };
-    }
-
-    const cooldownMs = this.config.cooldownMinutes * 60 * 1000;
-    const elapsed = currentTime - lastTradeTime;
-
-    if (elapsed < cooldownMs) {
-      const remainingMinutes = Math.ceil((cooldownMs - elapsed) / 60000);
-      return {
-        passed: false,
-        reason: `Cooldown active (${remainingMinutes} min remaining)`,
-      };
-    }
-
-    return { passed: true };
+    const candle = interval as TimeInterval;
+    const isActive = isCoolingDown({
+      startedAt: closedAt,
+      now: getNextOpenTime(setupTime, candle),
+      interval: candle,
+      cooldownMinutes: this.config.cooldownMinutes,
+    });
+    return isActive ? { passed: false, reason: 'Cooldown active' } : { passed: true };
   }
 
-  setCooldown(setupType: string, symbol: string, interval: string, time: number): void {
-    const key = `${setupType}-${symbol}-${interval}`;
-    this.cooldowns.set(key, time);
-  }
-
-  checkDailyLossLimit(currentDate: string): FilterCheckResult {
+  checkDailyLossLimit(currentDate: string, newTradeRisk = 0): FilterCheckResult {
     const dailyPnl = this.dailyPnl.get(currentDate) ?? 0;
-    const limit = -1 * this.config.initialCapital * (this.config.dailyLossLimitPercent / 100);
+    const maxDailyLoss = calculateMaxDailyLoss(this.config.initialCapital, this.config.dailyLossLimitPercent);
 
-    if (dailyPnl <= limit) {
+    if (hasReachedDailyLoss({ dailyPnl, maxDailyLoss, newTradeRisk })) {
       return {
         passed: false,
-        reason: `Daily loss limit reached (${dailyPnl.toFixed(2)} <= ${limit.toFixed(2)})`,
+        reason: `Daily loss limit reached (${dailyPnl.toFixed(2)} with ${newTradeRisk.toFixed(2)} at risk, limit -${maxDailyLoss.toFixed(2)})`,
       };
     }
 
@@ -201,43 +182,14 @@ export class SharedPortfolioManager {
     return { passed: true };
   }
 
-  checkRiskReward(setup: TradingSetup): FilterCheckResult {
-    if (!setup.stopLoss || !setup.takeProfit) {
-      if (!setup.stopLoss) {
-        return { passed: false, reason: 'Missing stop loss' };
-      }
-      return { passed: true };
-    }
+  checkRiskReward({ stopLoss, takeProfit, entryPrice, direction }: TradingSetup): FilterCheckResult {
+    if (!stopLoss) return { passed: false, reason: 'Missing stop loss' };
 
-    const entryPrice = setup.entryPrice;
-    const stopLoss = setup.stopLoss;
-    const takeProfit = setup.takeProfit;
-
-    let risk: number;
-    let reward: number;
-
-    if (setup.direction === 'LONG') {
-      risk = entryPrice - stopLoss;
-      reward = takeProfit - entryPrice;
-    } else {
-      risk = stopLoss - entryPrice;
-      reward = entryPrice - takeProfit;
-    }
-
-    if (risk <= 0) {
-      return { passed: false, reason: 'Invalid stop loss - no risk' };
-    }
-
-    const riskRewardRatio = reward / risk;
-
-    if (riskRewardRatio < this.config.minRiskRewardRatio) {
-      return {
-        passed: false,
-        reason: `Insufficient R:R (${riskRewardRatio.toFixed(2)} < ${this.config.minRiskRewardRatio})`,
-      };
-    }
-
-    return { passed: true };
+    const { minRiskRewardRatio: minRewardToRisk } = this.config;
+    const { rewardToRisk, refusal } = checkEntryLevels({ side: direction, entryPrice, stopLoss, takeProfit: takeProfit === 0 ? null : takeProfit, minRewardToRisk });
+    if (!refusal) return { passed: true };
+    if (refusal === 'STOP_ALREADY_PASSED') return { passed: false, reason: 'Invalid stop loss - no risk' };
+    return { passed: false, reason: `Insufficient R:R (${rewardToRisk?.toFixed(2)} < ${minRewardToRisk})` };
   }
 
   checkWatcherPositionLimit(symbol: string, interval: string): FilterCheckResult {
@@ -263,12 +215,15 @@ export class SharedPortfolioManager {
     positionValue: number
   ): FilterCheckResult {
     const currentDate = formatDate(currentTime);
+    const newTradeRisk = setup.stopLoss
+      ? calculateRiskToStop({ side: setup.direction, positions: [{ entryPrice: setup.entryPrice, quantity: positionValue / setup.entryPrice, stopLoss: setup.stopLoss }] })
+      : 0;
 
     const checks = [
       { name: 'riskReward', result: this.checkRiskReward(setup) },
       { name: 'maxPositions', result: this.checkMaxPositions() },
       { name: 'cooldown', result: this.checkCooldown(setup.type, symbol, interval, currentTime) },
-      { name: 'dailyLoss', result: this.checkDailyLossLimit(currentDate) },
+      { name: 'dailyLoss', result: this.checkDailyLossLimit(currentDate, newTradeRisk) },
       { name: 'oppositeDirection', result: this.checkOppositeDirection(symbol, setup.direction) },
       { name: 'watcherLimit', result: this.checkWatcherPositionLimit(symbol, interval) },
       { name: 'exposure', result: this.canOpenPosition(positionValue) },
@@ -315,7 +270,6 @@ export class SharedPortfolioManager {
     };
 
     this.openPositions.push(position);
-    this.setCooldown(setup.type, symbol, interval, entryTime);
 
     return position;
   }
@@ -393,6 +347,7 @@ export class SharedPortfolioManager {
 
     this.closedTrades.push(tradeResult);
     this.updateEquity(netPnl, formatDate(exitTime));
+    this.lastCloseTimes.set(`${position.setupType}-${position.watcherSymbol}-${position.watcherInterval}`, exitTime);
 
     return tradeResult;
   }
@@ -421,8 +376,7 @@ export class SharedPortfolioManager {
   }
 
   getMaxDrawdownPercent(): number {
-    if (this.peakEquity <= 0) return 0;
-    return ((this.peakEquity - this.equity) / this.peakEquity) * 100;
+    return calculateDrawdownPercent(this.peakEquity, this.equity);
   }
 
   getOpenPositions(): SharedPosition[] {

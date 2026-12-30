@@ -2,7 +2,9 @@ import { PROFILE_CONFIG_KEYS } from '@marketmind/types';
 import type { TradingProfileRow, AutoTradingConfig } from '../db/schema';
 import { parseEnabledSetupTypes } from '../utils/profile-transformers';
 
-type ProfileOnlySettings = Partial<Pick<TradingProfileRow, 'useFvgFilter' | 'useCooldown' | 'cooldownMinutes'>>;
+export type CooldownSettings = Partial<Pick<TradingProfileRow, 'useCooldown' | 'cooldownMinutes'>>;
+
+type ProfileOnlySettings = CooldownSettings & Partial<Pick<TradingProfileRow, 'useFvgFilter'>>;
 
 export type EffectiveAutoTradingConfig = AutoTradingConfig & ProfileOnlySettings;
 

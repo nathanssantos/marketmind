@@ -1,15 +1,20 @@
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
 import type { OrphanedPositionEntry, UnknownPositionEntry, UpdatedPositionEntry } from '@marketmind/logger';
+import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
 import { orders, tradeExecutions } from '../db/schema';
-import type { Wallet } from '../db/schema';
+import type { TradeExecution, Wallet } from '../db/schema';
 import { autoTradingService } from './auto-trading';
 import { getPositions } from './binance-futures-client';
 import { logger, serializeError } from './logger';
 import { findAppOrderThatOpened, type AdoptedPosition } from './position-opening-order';
+import { sideOfPosition } from './position-sync-open-entries';
 import { legFailure } from './trading/entry-protection';
+import { findIntentOfPosition, openIntendedEntry } from './trading/intended-entry';
 import { emitEntryProtectionFailures } from './user-stream/entry-protection-alert';
+import { linkProtectionLeftUnlinked } from './user-stream/unlinked-protection';
+import { getWebSocketService } from './websocket';
 
 export interface SyncResult {
   walletId: string;
@@ -158,4 +163,68 @@ export const processIntentOrderForAdoptedPosition = async (position: PositionToP
   } catch (intentError) {
     logger.error({ executionId, symbol, error: serializeError(intentError) }, '[PositionSync] Failed to process intent order for adopted position');
   }
+};
+
+const hasOrderFor = (execution: TradeExecution, leg: ProtectionLeg): boolean =>
+  leg === 'STOP_LOSS'
+    ? !!(execution.stopLossAlgoId ?? execution.stopLossOrderId)
+    : !!(execution.takeProfitAlgoId ?? execution.takeProfitOrderId);
+
+const protectRecognisedEntry = async (position: PositionToProtect): Promise<void> => {
+  const { wallet, symbol, executionId } = position;
+  try {
+    await linkProtectionLeftUnlinked({ getCachedWallet: async () => wallet }, executionId);
+    const [execution] = await db.select().from(tradeExecutions).where(and(eq(tradeExecutions.id, executionId), eq(tradeExecutions.status, 'open'))).limit(1);
+    const currentPosition = await readUnchangedPosition(position);
+    if (!execution || !currentPosition) {
+      logger.warn({ walletId: wallet.id, executionId, symbol }, '[PositionSync] Recognised position changed before its protection was placed');
+      return;
+    }
+
+    const price = parseFloat(currentPosition.markPrice);
+    const place = (leg: ProtectionLeg, level: string | null): Promise<LegOutcome> =>
+      hasOrderFor(execution, leg) ? Promise.resolve(NO_LEVEL) : placeLeg({ leg, level, price, position });
+    const stopLoss = await place('STOP_LOSS', execution.stopLoss);
+    const takeProfit = await place('TAKE_PROFIT', execution.takeProfit);
+
+    await db.update(tradeExecutions).set({
+      ...(stopLoss.placed ? { stopLossAlgoId: stopLoss.placed.algoId, stopLossOrderId: stopLoss.placed.orderId, stopLossIsAlgo: stopLoss.placed.isAlgo } : {}),
+      ...(takeProfit.placed ? { takeProfitAlgoId: takeProfit.placed.algoId, takeProfitOrderId: takeProfit.placed.orderId, takeProfitIsAlgo: takeProfit.placed.isAlgo } : {}),
+      updatedAt: new Date(),
+    }).where(eq(tradeExecutions.id, executionId));
+
+    emitEntryProtectionFailures({
+      walletId: wallet.id,
+      positionId: executionId,
+      symbol,
+      failures: [stopLoss.failure, takeProfit.failure].filter((failure): failure is string => failure !== null),
+    });
+  } catch (error) {
+    logger.error({ executionId, symbol, error: serializeError(error) }, '[PositionSync] Failed to protect a recognised position');
+  }
+};
+
+export const takeIntendedEntry = async ({ wallet, client, position }: { wallet: Wallet; client: USDMClient; position: FuturesPosition }): Promise<boolean> => {
+  const { symbol } = position;
+  const held = {
+    wallet, walletId: wallet.id, client, symbol, side: sideOfPosition(position),
+    positionAmt: parseFloat(String(position.positionAmt)), positionSide: String(position.positionSide),
+  };
+  const intent = await findIntentOfPosition(held);
+  if (intent.state !== 'FOUND') return intent.state === 'NOT_READ';
+
+  const opened = await openIntendedEntry({
+    clientOrderId: intent.clientOrderId,
+    entryOrderId: intent.entryOrderId,
+    entryPrice: parseFloat(String(position.entryPrice)),
+    quantity: Math.abs(held.positionAmt),
+    leverage: Number(position.leverage) || 1,
+    liquidationPrice: position.liquidationPrice?.toString(),
+  });
+  if (!opened) return true;
+
+  logger.warn({ walletId: wallet.id, symbol, executionId: opened.id, setupType: opened.setupType }, '[PositionSync] Position recognised as an automatic entry that was sent and not stored');
+  await protectRecognisedEntry({ ...held, executionId: opened.id });
+  getWebSocketService()?.emitPositionUpdate(wallet.id, opened);
+  return true;
 };

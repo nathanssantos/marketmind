@@ -261,10 +261,10 @@ export class OrderExecutor {
         await createAndExecuteTrade(
           watcher, setup, effectiveTakeProfit, wallet, config, checks.dynamicSize,
           isLiveExecution, logBuffer, checks.sameDirectionPositions,
-          (executionId, setupId) => executeLiveOrder(
-            watcher, setup, effectiveTakeProfit, wallet, config, checks.dynamicSize,
-            executionId, setupId, orderType, useLimit
-          ),
+          (executionId, setupId) => executeLiveOrder({
+            watcher, setup, effectiveTakeProfit, wallet, config, dynamicSize: checks.dynamicSize,
+            executionId, setupId, orderType, useLimit, logBuffer,
+          }),
           async (executionId, setupId) => {
             if (!(await isWalletActive(watcher.walletId))) return null;
             return executePaperOrder(

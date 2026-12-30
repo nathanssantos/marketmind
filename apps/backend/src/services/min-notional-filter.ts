@@ -217,12 +217,11 @@ export class MinNotionalFilterService {
 
   getCapitalPerWatcher(
     availableCapital: number,
-    watchersCount: number,
+    _watchersCount: number,
     positionSizePercent: number
   ): number {
     const { maxPositionValue } = calculateDynamicExposure(
       availableCapital,
-      watchersCount,
       {
         positionSizePercent,
         maxPositionSizePercent: TRADING_DEFAULTS.MAX_POSITION_SIZE_PERCENT,

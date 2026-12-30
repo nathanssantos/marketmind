@@ -1,3 +1,4 @@
+import { calculateDrawdownPercent, calculateRiskToStop } from '@marketmind/risk';
 import type {
   BacktestConfig,
   BacktestMetrics,
@@ -446,6 +447,9 @@ export class BacktestEngine {
       const currentExposure = openPositions.reduce((sum, p) => sum + p.positionValue, 0);
       if (!filterManager.checkMaxExposure(currentExposure, positionValue, equity)) continue;
 
+      const risk = stopLoss ? calculateRiskToStop({ side: setup.direction, positions: [{ entryPrice, quantity: positionSize, stopLoss }] }) : 0;
+      if (!filterManager.checkDailyLossLimit(setup.openTime, { risk, initialCapital: config.initialCapital })) continue;
+
       if (!tradeExecutor.checkMinNotional(positionValue)) {
         filterManager.incrementMinNotional();
         continue;
@@ -495,11 +499,11 @@ export class BacktestEngine {
       if (equity > peakEquity) peakEquity = equity;
 
       const currentDrawdown = peakEquity - equity;
-      const currentDrawdownPercent = (currentDrawdown / peakEquity) * 100;
+      const currentDrawdownPercent = calculateDrawdownPercent(peakEquity, equity);
 
       if (currentDrawdown > maxDrawdown) maxDrawdown = currentDrawdown;
 
-      filterManager.updateCooldown(setup.type, config.symbol, config.interval, setup.openTime);
+      filterManager.startCooldown(setup.type, config.symbol, config.interval, new Date(exitResult.exitTime).getTime());
       filterManager.updateDailyPnl(trade.netPnl, config.initialCapital);
 
       openPositions.push({
