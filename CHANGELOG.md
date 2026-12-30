@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Funding and results go to the trade that held the position** — an entry order that was cancelled could receive them, because it has no closing date. The trade then closed without its funding, and the daily results counted it twice. The app moves what was stored on the wrong order at the next sync.
+- **Funding that arrives after a close enters the result of the trade** — before, only the weekly check added it.
+
 ## [1.31.0] - 2026-12-30
 
 Live spot release. A Binance spot wallet trades from the app again, with its stop and target resting on the exchange. **This was tested on a simulated account, not on the real exchange: start with a small order.**
