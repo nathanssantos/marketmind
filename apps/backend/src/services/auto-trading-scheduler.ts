@@ -1,6 +1,7 @@
 import type { ExchangeId, MarketType, TradingSetup } from '@marketmind/types';
 import type { PineStrategy } from './pine/types';
 import { db } from '../db';
+import type { SuggestedTradeOutcome, SuggestedTradeRequest } from './auto-trading/processing/signal-processor';
 import type { RotationSettings, SymbolSelectionSettings } from './auto-trading/rotation/rotation-settings';
 import type { RotationConfig, RotationResult } from './dynamic-symbol-rotation';
 import { opportunityCostManagerService } from './opportunity-cost-manager';
@@ -62,13 +63,14 @@ export class AutoTradingScheduler {
     this.signalProcessor = new SignalProcessor(
       {
         getActiveWatchers: () => this.watcherManager.getActiveWatchersMap(),
-        executeSetupSafe: (watcher, setup, strategies, cycleKlines, logBuffer) =>
+        executeSetupSafe: (watcher, setup, strategies, cycleKlines, logBuffer, choices) =>
           this.orderExecutor.executeSetupSafe(
             watcher,
             setup as TradingSetup,
             strategies as PineStrategy[],
             cycleKlines,
-            logBuffer as WatcherLogBuffer
+            logBuffer as WatcherLogBuffer,
+            choices
           ),
         validateSetupFilters: (watcher, setup, strategies, cycleKlines, logBuffer) =>
           this.orderExecutor.validateSetupFilters(
@@ -91,6 +93,10 @@ export class AutoTradingScheduler {
       },
       { strategies: createStrategyLibrary() }
     );
+  }
+
+  openSuggestedTrade(request: SuggestedTradeRequest): Promise<SuggestedTradeOutcome> {
+    return this.signalProcessor.openSuggestedTrade(request);
   }
 
   pauseWatchersForWallet(walletId: string, reason: string): void {

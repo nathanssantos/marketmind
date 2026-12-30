@@ -36,6 +36,8 @@ export interface OrderExecutorDeps extends FilterValidatorDeps {
   getWatcherStatus: (walletId: string) => { active: boolean; watchers: number };
 }
 
+export type EntryChoices = Partial<Pick<typeof autoTradingConfig.$inferSelect, 'positionSizePercent'>>;
+
 export class OrderExecutor {
   private executingSetups: Set<string> = new Set();
   private filterValidator: FilterValidator;
@@ -61,17 +63,17 @@ export class OrderExecutor {
     setup: TradingSetup,
     strategies: PineStrategy[],
     cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer
-  ): Promise<boolean> {
+    logBuffer: WatcherLogBuffer,
+    choices: EntryChoices = {}
+  ): Promise<string | null> {
     try {
-      await this.executeSetup(watcher, setup, strategies, cycleKlines, logBuffer);
-      return true;
+      return await this.executeSetup(watcher, setup, strategies, cycleKlines, logBuffer, choices);
     } catch (error) {
       logBuffer.error('✗', 'Setup execution failed', {
         setup: setup.type,
         error: serializeError(error),
       });
-      return false;
+      return null;
     }
   }
 
@@ -109,8 +111,9 @@ export class OrderExecutor {
     setup: TradingSetup,
     strategies: PineStrategy[],
     cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer
-  ): Promise<void> {
+    logBuffer: WatcherLogBuffer,
+    choices: EntryChoices
+  ): Promise<string | null> {
     const executionLockKey = `${watcher.walletId}-${watcher.symbol}-${setup.type}`;
 
     if (this.executingSetups.has(executionLockKey)) {
@@ -119,7 +122,7 @@ export class OrderExecutor {
         symbol: watcher.symbol,
         lockKey: executionLockKey,
       });
-      return;
+      return null;
     }
 
     this.executingSetups.add(executionLockKey);
@@ -128,9 +131,9 @@ export class OrderExecutor {
       const { getScalpingScheduler } = await import('../../scalping/scalping-scheduler');
       if (getScalpingScheduler().isSymbolBeingScalped(watcher.walletId, watcher.symbol)) {
         logBuffer.log('~', 'Skipping: symbol is being scalped', { symbol: watcher.symbol });
-        return;
+        return null;
       }
-      await this.executeSetupInternal(watcher, setup, strategies, cycleKlines, logBuffer);
+      return await this.executeSetupInternal(watcher, setup, strategies, cycleKlines, logBuffer, choices);
     } finally {
       this.executingSetups.delete(executionLockKey);
     }
@@ -141,8 +144,9 @@ export class OrderExecutor {
     setup: TradingSetup,
     strategies: PineStrategy[],
     cycleKlines: Kline[],
-    logBuffer: WatcherLogBuffer
-  ): Promise<void> {
+    logBuffer: WatcherLogBuffer,
+    choices: EntryChoices
+  ): Promise<string | null> {
     logBuffer.log('>', 'Attempting to execute setup', {
       type: setup.type,
       direction: setup.direction,
@@ -159,7 +163,8 @@ export class OrderExecutor {
       riskReward: setup.riskRewardRatio ?? undefined,
     });
 
-    const config = await resolveConfig(this.deps, watcher);
+    const storedConfig = await resolveConfig(this.deps, watcher);
+    const config = storedConfig && { ...storedConfig, ...choices };
 
     const { tpCalculationMode, effectiveFibLevel, fibonacciSwingRange, fibonacciTargetLevelLong, fibonacciTargetLevelShort } = resolveTpConfig(config, setup.direction);
 
@@ -196,25 +201,25 @@ export class OrderExecutor {
           logBuffer.addValidationCheck({ name: 'Fibonacci Target', passed: false, value: fibTarget.toFixed(2), expected: setup.direction === 'LONG' ? '> entry' : '< entry', reason: 'Target invalid for direction' });
           logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'Fibonacci target invalid for direction', details: { fibTarget: fibTarget.toFixed(6), entryPrice: setup.entryPrice.toFixed(6) } });
           logBuffer.completeSetupValidation('blocked', 'Fibonacci target invalid');
-          return;
+          return null;
         }
       } else {
         logBuffer.addValidationCheck({ name: 'Trend Structure', passed: false, reason: 'No clear trend (ranging market)' });
         logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: 'No clear trend structure (ranging market)', details: { klinesCount: cycleKlines.length, interval: watcher.interval, fibLevel: effectiveFibLevel } });
         logBuffer.completeSetupValidation('blocked', 'Ranging market');
-        return;
+        return null;
       }
     }
 
     const rrValidation = validateRiskReward(setup, effectiveTakeProfit, tpCalculationMode, config, logBuffer);
-    if (!rrValidation.valid) return;
+    if (!rrValidation.valid) return null;
 
     let releaseEntry: (() => void) | null = null;
 
     try {
       if (!config?.isEnabled) {
         logBuffer.warn('!', 'Auto-trading disabled during execution');
-        return;
+        return null;
       }
 
       const [wallet] = await db
@@ -225,12 +230,12 @@ export class OrderExecutor {
 
       if (!wallet) {
         logBuffer.error('✗', 'Wallet not found', { walletId: watcher.walletId });
-        return;
+        return null;
       }
 
       if (!wallet.isActive) {
         logBuffer.warn('!', 'Wallet is inactive, entry skipped');
-        return;
+        return null;
       }
 
       const isLiveExecution = wallet.walletType === 'live' || wallet.walletType === 'testnet';
@@ -239,7 +244,7 @@ export class OrderExecutor {
         if (!releaseEntry) {
           logBuffer.addRejection({ setupType: setup.type, direction: setup.direction, reason: SYMBOL_CLOSED_TO_ENTRIES });
           logBuffer.completeSetupValidation('blocked', SYMBOL_CLOSED_TO_ENTRIES);
-          return;
+          return null;
         }
       }
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
@@ -249,7 +254,7 @@ export class OrderExecutor {
         this.deps.getWatcherStatus, walletBalance, logBuffer
       );
 
-      if (!checks) return;
+      if (!checks) return null;
 
       try {
         const SLIPPAGE_PERCENT = 0.1;
@@ -258,7 +263,7 @@ export class OrderExecutor {
         const useLimit = false;
         const orderType = 'MARKET' as const;
 
-        await createAndExecuteTrade(
+        const executionId = await createAndExecuteTrade(
           watcher, setup, effectiveTakeProfit, wallet, config, checks.dynamicSize,
           isLiveExecution, logBuffer, checks.sameDirectionPositions,
           (executionId, setupId) => executeLiveOrder({
@@ -274,11 +279,16 @@ export class OrderExecutor {
           },
           checks.reachedFiboLevels
         );
+        if (!executionId) {
+          logBuffer.completeSetupValidation('blocked', 'No order was filled');
+          return null;
+        }
 
         logBuffer.completeSetupValidation('executed', undefined, {
           quantity: checks.dynamicSize.quantity.toFixed(4),
           orderType: 'MARKET',
         });
+        return executionId;
       } finally {
         checks.release();
       }
@@ -288,6 +298,7 @@ export class OrderExecutor {
         error: serializeError(error),
       });
       logBuffer.completeSetupValidation('failed', 'Execution error');
+      return null;
     } finally {
       releaseEntry?.();
     }

@@ -42,7 +42,7 @@ export const createAndExecuteTrade = async (
   executeLiveOrderFn: (executionId: string, setupId: string) => Promise<LiveOrderResult | null>,
   executePaperOrderFn: (executionId: string, setupId: string) => Promise<PaperOrderResult | null>,
   reachedFiboLevels: FiboLevel[] = []
-): Promise<void> => {
+): Promise<string | null> => {
   const setupId = `setup-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
   const expiresAt = new Date();
@@ -118,7 +118,7 @@ export const createAndExecuteTrade = async (
 
   if (isLiveExecution) {
     const liveResult = await executeLiveOrderFn(executionId, setupId);
-    if (!liveResult) return;
+    if (!liveResult) return null;
 
     entryOrderId = liveResult.entryOrderId;
     actualEntryPrice = liveResult.actualEntryPrice;
@@ -134,14 +134,15 @@ export const createAndExecuteTrade = async (
     intendedEntryId = liveResult.intendedEntryId;
   } else {
     const paperResult = await executePaperOrderFn(executionId, setupId);
-    if (!paperResult) return;
+    if (!paperResult) return null;
 
     actualEntryPrice = paperResult.actualEntryPrice;
     actualQuantity = paperResult.actualQuantity;
   }
 
-  if (!isLiveExecution && !areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice: actualEntryPrice, config, logBuffer })) return;
+  if (!isLiveExecution && !areLevelsValidAt({ setup, takeProfit: effectiveTakeProfit, entryPrice: actualEntryPrice, config, logBuffer })) return null;
 
+  let openedId = executionId;
   try {
     await db.insert(tradeExecutions).values({
       ...tradeRowOf({ watcher, setup, takeProfit: effectiveTakeProfit, setupId, config, entryPrice: actualEntryPrice, quantity: actualQuantity }),
@@ -164,6 +165,7 @@ export const createAndExecuteTrade = async (
     const primaryExecution = isPyramid ? sameDirectionPositions[0]! : null;
 
     if (isPyramid && primaryExecution && !useLimit) {
+      openedId = primaryExecution.id;
       await handlePyramidMerge({
         watcher, setup, wallet, executionId, actualEntryPrice, actualQuantity, primaryExecution, reachedFiboLevels, logBuffer,
         entryProtection: { stopLossAlgoId, stopLossOrderId, stopLossIsAlgo, takeProfitAlgoId, takeProfitOrderId, takeProfitIsAlgo },
@@ -184,6 +186,7 @@ export const createAndExecuteTrade = async (
   }
 
   await positionMonitorService.invalidatePriceCache({ symbol: watcher.symbol, marketType: watcher.marketType });
+  return openedId;
 };
 
 type LinkedProtectionOrders = Pick<

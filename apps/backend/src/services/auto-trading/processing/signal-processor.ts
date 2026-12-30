@@ -25,11 +25,12 @@ import {
   type WatcherResult,
 } from '../../watcher-batch-logger';
 import { serializeError } from '../../../utils/errors';
-import type { AutoTradingConfig } from '../../../db/schema';
+import type { AutoTradingConfig, SignalSuggestion } from '../../../db/schema';
 import { applyProfileOverrides, enabledStrategyIdsOf } from '../../profile-applicator';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import { log, yieldToEventLoop } from '../utils';
 import { closeTradesTheirStrategyLeft } from './strategy-exits';
+import { setupOfSuggestion } from './suggested-setup';
 import {
   runSetupDetection,
   handleSemiAssistedSetups,
@@ -50,6 +51,19 @@ const newestClosedOpenTime = (watcher: ActiveWatcher): number => {
   const byClock = getPreviousOpenTime(alignToIntervalStart(Date.now(), interval), interval);
   return Math.max(byClock, liveStrategyHub.streamedOpenTime(seriesOf(watcher)) ?? byClock);
 };
+
+export interface SuggestedTradeRequest {
+  suggestion: SignalSuggestion;
+  positionSizePercent?: string;
+}
+
+export interface SuggestedTradeOutcome {
+  executionId: string | null;
+  refusal: string | null;
+}
+
+const WATCHER_STOPPED = 'The watcher of this suggestion is stopped. Start it to open the trade.';
+const ENTRY_NOT_OPENED = 'The trade was not opened. See the auto-trading log.';
 
 export interface SignalProcessorConfig {
   strategies: Pick<PineStrategyLoader, 'loadAllCached'>;
@@ -82,6 +96,26 @@ export class SignalProcessor {
     }
     if (this.isProcessingQueue) this.startQueuedWatchers();
     else void this.processWatcherQueue();
+  }
+
+  async openSuggestedTrade({ suggestion, positionSizePercent }: SuggestedTradeRequest): Promise<SuggestedTradeOutcome> {
+    const activeWatchers = this.deps.getActiveWatchers();
+    const watcher = activeWatchers.get(suggestion.watcherId ?? '');
+    if (!watcher) return { executionId: null, refusal: WATCHER_STOPPED };
+
+    const [strategies, closedKlines] = await Promise.all([
+      this.config.strategies.loadAllCached(),
+      liveStrategyHub.open(seriesOf(watcher), newestClosedOpenTime(watcher)),
+    ]);
+    const suggested = strategies.filter(({ metadata }) => metadata.id === suggestion.strategyId);
+    const logBuffer = new WatcherLogBuffer(suggestion.watcherId ?? '', watcher.symbol, watcher.interval, watcher.marketType, watcher.profileName);
+    const executionId = await this.deps.executeSetupSafe(
+      watcher, setupOfSuggestion(suggestion), suggested, closedKlines, logBuffer, positionSizePercent ? { positionSizePercent } : {}
+    );
+
+    const result = logBuffer.toResult('success', undefined, closedKlines.length);
+    emitLogsToWebSocket([result], activeWatchers);
+    return { executionId, refusal: executionId ? null : result.rejections.at(-1)?.reason ?? ENTRY_NOT_OPENED };
   }
 
   private async processWatcherQueue(): Promise<void> {

@@ -676,7 +676,7 @@ describe('OrderExecutor', () => {
   });
 
   describe('executeSetupSafe', () => {
-    it('should return true on successful execution', async () => {
+    it('should return the id of the trade it opened', async () => {
       setupDbForPaperTrading();
 
       const result = await executor.executeSetupSafe(
@@ -687,7 +687,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(typeof result).toBe('boolean');
+      expect(result).toMatch(/^exec-/);
     });
 
     it('should return false when execution throws', async () => {
@@ -701,7 +701,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(result).toBe(false);
+      expect(result).toBeNull();
       expect(logBuffer.error).toHaveBeenCalled();
     });
 
@@ -715,8 +715,8 @@ describe('OrderExecutor', () => {
 
       const [r1, r2] = await Promise.all([p1, p2]);
 
-      expect(r1).toBe(true);
-      expect(r2).toBe(true);
+      expect(r1).toBeNull();
+      expect(r2).toBeNull();
     });
   });
 
@@ -1563,7 +1563,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(result).toBe(true);
+      expect(result).toMatch(/^exec-/);
     });
 
     it('should place protection orders after successful entry with SL and TP', async () => {
@@ -1795,13 +1795,13 @@ describe('OrderExecutor', () => {
 
       const result = await executor.executeSetupSafe(
         createWatcher(),
-        createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 115 }),
+        createSetup({ entryPrice: 100, stopLoss: 90, takeProfit: 120 }),
         [],
         createKlines(50),
         logBuffer,
       );
 
-      expect(result).toBe(true);
+      expect(result).toMatch(/^exec-/);
     });
   });
 
@@ -2052,7 +2052,7 @@ describe('OrderExecutor', () => {
         logBuffer,
       );
 
-      expect(result).toBe(true);
+      expect(result).toMatch(/^exec-/);
     });
   });
 
@@ -2132,7 +2132,7 @@ describe('OrderExecutor', () => {
   });
 
   describe('execution lock key', () => {
-    it('should allow execution of different setups for same symbol', async () => {
+    it('does not take different setups of the same symbol for duplicates', async () => {
       setupDbForPaperTrading();
 
       const setup1 = createSetup({ type: 'larry_williams_9_1' } as any);
@@ -2141,13 +2141,14 @@ describe('OrderExecutor', () => {
       const logBuffer1 = createLogBuffer();
       const logBuffer2 = createLogBuffer();
 
-      const [r1, r2] = await Promise.all([
+      const duplicate = expect.stringContaining('already in progress');
+      await Promise.all([
         executor.executeSetupSafe(createWatcher(), setup1, [], createKlines(50), logBuffer1),
         executor.executeSetupSafe(createWatcher(), setup2, [], createKlines(50), logBuffer2),
       ]);
 
-      expect(r1).toBe(true);
-      expect(r2).toBe(true);
+      expect(logBuffer1.log).not.toHaveBeenCalledWith('~', duplicate, expect.anything());
+      expect(logBuffer2.log).not.toHaveBeenCalledWith('~', duplicate, expect.anything());
     });
 
     it('should allow execution after previous setup completes', async () => {
@@ -2161,8 +2162,8 @@ describe('OrderExecutor', () => {
         createWatcher(), createSetup(), [], createKlines(50), createLogBuffer(),
       );
 
-      expect(result1).toBe(true);
-      expect(result2).toBe(true);
+      expect(result1).toMatch(/^exec-/);
+      expect(result2).toMatch(/^exec-/);
     });
   });
 

@@ -2,8 +2,13 @@ import { and, desc, eq, lt } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { signalSuggestions } from '../db/schema';
+import { autoTradingScheduler } from '../services/auto-trading-scheduler';
 import { protectedProcedure, router } from '../trpc';
-import { badRequest, notFound } from '../utils/trpc-errors';
+import { badRequest, conflict, notFound } from '../utils/trpc-errors';
+
+const makePendingAgain = async (id: string): Promise<void> => {
+  await db.update(signalSuggestions).set({ status: 'pending', updatedAt: new Date() }).where(eq(signalSuggestions.id, id));
+};
 
 export const signalSuggestionsRouter = router({
   list: protectedProcedure
@@ -63,22 +68,32 @@ export const signalSuggestionsRouter = router({
         throw badRequest('Suggestion has expired');
       }
 
-      await db
+      const { id } = suggestion;
+      const positionSizePercent = input.positionSizePercent?.toString() ?? suggestion.positionSizePercent;
+      const [claimed] = await db
         .update(signalSuggestions)
-        .set({
-          status: 'accepted',
-          positionSizePercent: input.positionSizePercent?.toString() ?? suggestion.positionSizePercent,
-          updatedAt: new Date(),
-        })
-        .where(eq(signalSuggestions.id, input.id));
+        .set({ status: 'accepted', positionSizePercent, updatedAt: new Date() })
+        .where(and(eq(signalSuggestions.id, id), eq(signalSuggestions.status, 'pending')))
+        .returning();
+      if (!claimed) throw badRequest('Suggestion is already accepted');
 
-      const [updated] = await db
-        .select()
-        .from(signalSuggestions)
-        .where(eq(signalSuggestions.id, input.id))
-        .limit(1);
+      const { executionId, refusal } = await autoTradingScheduler
+        .openSuggestedTrade({ suggestion: claimed, positionSizePercent: positionSizePercent ?? undefined })
+        .catch(async (error: unknown) => {
+          await makePendingAgain(id);
+          throw error;
+        });
+      if (!executionId) {
+        await makePendingAgain(id);
+        throw conflict(refusal ?? 'The trade was not opened');
+      }
 
-      return updated!;
+      const [opened] = await db
+        .update(signalSuggestions)
+        .set({ tradeExecutionId: executionId, updatedAt: new Date() })
+        .where(eq(signalSuggestions.id, id))
+        .returning();
+      return opened ?? claimed;
     }),
 
   reject: protectedProcedure

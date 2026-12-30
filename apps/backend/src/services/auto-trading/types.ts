@@ -1,3 +1,4 @@
+import type { EntryChoices } from './execution/order-executor';
 import type { ExchangeId, Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
 import type { RotationConfig } from '../dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
@@ -88,8 +89,9 @@ export interface SignalProcessorDeps {
     setup: unknown,
     strategies: unknown[],
     cycleKlines: Kline[],
-    logBuffer: unknown
-  ) => Promise<boolean>;
+    logBuffer: unknown,
+    choices?: EntryChoices
+  ) => Promise<string | null>;
   validateSetupFilters: (
     watcher: ActiveWatcher,
     setup: unknown,

@@ -230,7 +230,7 @@ const createWatcher = (overrides: Partial<ActiveWatcher> = {}): ActiveWatcher =>
 
 const createDeps = (): SignalProcessorDeps => ({
   getActiveWatchers: vi.fn(() => new Map<string, ActiveWatcher>()),
-  executeSetupSafe: vi.fn().mockResolvedValue(true),
+  executeSetupSafe: vi.fn().mockResolvedValue('exec-1'),
   validateSetupFilters: vi.fn().mockResolvedValue(true),
   isWatcherRecentlyRotated: vi.fn().mockReturnValue(false),
   getRotationPendingWatcher: vi.fn().mockReturnValue(undefined),
@@ -1369,7 +1369,7 @@ describe('SignalProcessor', () => {
         },
       ]);
 
-      vi.mocked(deps.executeSetupSafe).mockResolvedValue(true);
+      vi.mocked(deps.executeSetupSafe).mockResolvedValue('exec-1');
 
       mockToResult.mockReturnValueOnce({
         watcherId: '',
@@ -1392,7 +1392,7 @@ describe('SignalProcessor', () => {
       expect(deps.executeSetupSafe).toHaveBeenCalledTimes(2);
     });
 
-    it('should not increment trades when executeSetupSafe returns false', async () => {
+    it('should not increment trades when no trade was opened', async () => {
       setupForDetection();
 
       mockLoadAll.mockResolvedValueOnce([{ metadata: { id: 'strategy-1', name: 'Test Strategy', enabled: true }, source: '', filePath: '' }]);
@@ -1412,7 +1412,7 @@ describe('SignalProcessor', () => {
         triggerIndicatorValues: {},
       }]);
 
-      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce(false);
+      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce(null);
 
       mockToResult.mockReturnValueOnce({
         watcherId: '',
@@ -1455,7 +1455,7 @@ describe('SignalProcessor', () => {
         triggerIndicatorValues: {},
       }]);
 
-      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce(true);
+      vi.mocked(deps.executeSetupSafe).mockResolvedValueOnce('exec-1');
 
       mockToResult.mockReturnValueOnce({
         watcherId: '',

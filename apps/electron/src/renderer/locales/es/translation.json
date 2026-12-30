@@ -1707,6 +1707,8 @@
       "title": "Sugerencias",
       "accept": "Aceptar",
       "reject": "Rechazar",
+      "acceptFailed": "No se pudo abrir la operación",
+      "rejectFailed": "No se pudo rechazar la sugerencia",
       "expired": "Expirada",
       "positionSize": "Tamaño de Posición",
       "noSuggestions": "Sin sugerencias pendientes"

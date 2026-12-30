@@ -146,6 +146,11 @@ Live futures release. What the app shows on a Binance futures wallet now follows
 - **The tested timeframe is a hint beside each strategy** — 4h for the two chart strategies and 1d for the built-ins. Every strategy runs on any timeframe, but the profit was measured only on the one shown.
 - **7-Day Momentum and Momentum Breakout 2025 find setups again** — both had lost their EMA periods, so they never fired.
 - **`autoTrading.closeExecution` and `autoTrading.cancelExecution`** are refused on live and testnet wallets, because they change only the app.
+- **Accept on a suggestion opens the trade** — in semi-assisted mode, Accept only marked the suggestion before. It now sends the entry with the same limits as the robot, on live wallets too. When the entry is refused, the suggestion stays and the notice says why.
+- **New settings start with the strategy's own target and no filters** — before, they started with a Fibonacci target and four filters on. Settings already saved keep their values.
+- **Trailing stop on the interval of the trade** — "Same as the trade" is the first option and the default. Settings on 30m move to it. Trades you open by hand stay on 30m.
+- **The coin list leaves out what the robot cannot buy** — a coin enters only when one order of the robot reaches its minimum. Before, the check used ten times the size and the leverage, so the robot watched coins whose orders were always refused.
+- **A setting that fails to save says why everywhere** — the direction, the size and the strategies too.
 
 ### Entry filters
 
