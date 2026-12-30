@@ -176,8 +176,10 @@ test.describe('Backtest modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
     await dialog.getByRole('tab', { name: 'Filters' }).click();
-    // Open Volatility group (has choppiness)
     await dialog.getByRole('button', { name: /^Volatility\b/ }).click();
+    await expect(dialog.getByText('High threshold', { exact: true })).toBeHidden();
+    const choppinessRow = dialog.locator('div').filter({ hasText: /^Choppiness$/ }).filter({ has: page.locator('label') }).last();
+    await choppinessRow.locator('label').click();
     await expect(dialog.getByText('High threshold', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Low threshold', { exact: true })).toBeVisible();
   });
