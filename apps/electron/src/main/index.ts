@@ -139,17 +139,12 @@ const createWindow = (): void => {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
-    updateManager?.stopAutoCheckInterval();
+    updateManager?.dispose();
     updateManager = null;
   });
 
-  debugLog('Initializing UpdateManager...');
   try {
     updateManager = new UpdateManager(mainWindow);
-    debugLog('UpdateManager initialized successfully');
-    debugLog('Setting up update IPC handlers...');
-    setupUpdateIpcHandlers(() => updateManager);
-    debugLog('Update setup complete');
   } catch (error) {
     console.error('Error initializing UpdateManager:', error);
   }
@@ -237,6 +232,7 @@ const initializeApp = async (): Promise<void> => {
     setupWindowHandlers(createChartWindow, getChartWindowIds);
     setupNotificationHandlers();
     setupAppHandlers(() => embeddedStack);
+    setupUpdateIpcHandlers(() => updateManager);
     if (!(await connectRenderer())) return;
     debugLog('IPC handlers set up, creating window...');
     createWindow();

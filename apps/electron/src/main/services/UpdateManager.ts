@@ -3,6 +3,7 @@ import type { BrowserWindow as BrowserWindowType } from 'electron';
 import * as electron from 'electron';
 import log from 'electron-log';
 import type { UpdateInfo } from 'electron-updater';
+import type { AppUpdaterEvents } from 'electron-updater/out/AppUpdater';
 import * as electronUpdater from 'electron-updater';
 
 const { app } = electron;
@@ -13,6 +14,7 @@ const DEFAULT_CHECK_INTERVAL_HOURS = 24;
 export class UpdateManager {
   private readonly window: BrowserWindowType;
   private updateCheckInterval: NodeJS.Timeout | null = null;
+  private readonly stopListeners: (() => void)[] = [];
   private readonly isDevelopment: boolean;
 
   constructor(window: BrowserWindowType) {
@@ -34,13 +36,18 @@ export class UpdateManager {
     autoUpdater.autoInstallOnAppQuit = true;
   }
 
+  private listen<EventName extends keyof AppUpdaterEvents>(eventName: EventName, listener: AppUpdaterEvents[EventName]): void {
+    autoUpdater.on(eventName, listener);
+    this.stopListeners.push(() => autoUpdater.off(eventName, listener));
+  }
+
   private setupEventHandlers(): void {
-    autoUpdater.on('checking-for-update', () => {
+    this.listen('checking-for-update', () => {
       log.info('Checking for updates...');
       this.window.webContents.send('update:checking');
     });
 
-    autoUpdater.on('update-available', (info: UpdateInfo) => {
+    this.listen('update-available', (info: UpdateInfo) => {
       log.info('Update available:', info.version);
       this.window.webContents.send('update:available', {
         version: info.version,
@@ -49,14 +56,14 @@ export class UpdateManager {
       });
     });
 
-    autoUpdater.on('update-not-available', (info: UpdateInfo) => {
+    this.listen('update-not-available', (info: UpdateInfo) => {
       log.info('Update not available. Current version is latest:', info.version);
       this.window.webContents.send('update:not-available', {
         version: info.version,
       });
     });
 
-    autoUpdater.on('download-progress', (progressObj) => {
+    this.listen('download-progress', (progressObj) => {
       const logMessage = `Download speed: ${progressObj.bytesPerSecond} - Downloaded ${progressObj.percent}% (${progressObj.transferred}/${progressObj.total})`;
       log.info(logMessage);
 
@@ -68,7 +75,7 @@ export class UpdateManager {
       });
     });
 
-    autoUpdater.on('update-downloaded', (info: UpdateInfo) => {
+    this.listen('update-downloaded', (info: UpdateInfo) => {
       log.info('Update downloaded:', info.version);
       this.window.webContents.send('update:downloaded', {
         version: info.version,
@@ -76,7 +83,7 @@ export class UpdateManager {
       });
     });
 
-    autoUpdater.on('error', (error) => {
+    this.listen('error', (error) => {
       log.error('Update error:', error);
       this.window.webContents.send('update:error', {
         message: error.message,
@@ -157,6 +164,11 @@ export class UpdateManager {
       clearInterval(this.updateCheckInterval);
       this.updateCheckInterval = null;
     }
+  }
+
+  dispose(): void {
+    this.stopAutoCheckInterval();
+    for (const stopListening of this.stopListeners.splice(0)) stopListening();
   }
 
   getUpdateInfo(): { currentVersion: string; platform: string } {
