@@ -1,7 +1,5 @@
 import { TRADING_DEFAULTS } from '@marketmind/types';
 import chalk from 'chalk';
-import * as fs from 'fs';
-import { BUILTIN_STRATEGIES_DIR } from '../../utils/runtime-dirs';
 
 export class ValidationError extends Error {
   constructor(message: string) {
@@ -75,39 +73,6 @@ export function validateDateRange(startDate: string, endDate: string): { startDa
   }
 
   return { startDate, endDate };
-}
-
-function getDynamicStrategies(): string[] {
-  const strategiesDir = BUILTIN_STRATEGIES_DIR;
-
-  try {
-    const files = fs.readdirSync(strategiesDir);
-    return files
-      .filter(f => f.endsWith('.json'))
-      .map(f => f.replace('.json', ''));
-  } catch {
-    return [];
-  }
-}
-
-export function validateStrategy(strategy: string): void {
-  const legacyStrategies = [
-    'bearTrap',
-    'meanReversion',
-  ];
-
-  const dynamicStrategies = getDynamicStrategies();
-
-  const validStrategies = [...legacyStrategies, ...dynamicStrategies];
-
-  if (!validStrategies.includes(strategy)) {
-    const asList = (names: string[]): string => names.map((name) => `    - ${name}`).join('\n');
-    throw new ValidationError(
-      `Invalid strategy "${strategy}". Valid strategies:\n` +
-      `  Legacy:\n${asList(legacyStrategies)}\n` +
-      `  Dynamic:\n${asList(dynamicStrategies)}`
-    );
-  }
 }
 
 export function validateNumeric(

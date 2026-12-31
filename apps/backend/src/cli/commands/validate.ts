@@ -1,259 +1,146 @@
-import type { BacktestConfig } from '@marketmind/types';
+import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
 import chalk from 'chalk';
-import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { ResultManager } from '../../services/backtesting/ResultManager';
+import { readBacktestConfig, saveWithSpinner, type BacktestOptions } from '../utils/backtest-options';
+import { exitWithFailure } from '../utils/failure';
 import { BacktestLogger, LogLevel } from '../utils/logger';
-import {
-    validateCapital,
-    validateDateRange,
-    validateInterval,
-    validatePercentage,
-    validateRiskReward,
-    validateStrategy,
-    validateSymbol,
-    ValidationError,
-} from '../utils/validators';
+import { firstMet, printTitle } from '../utils/report';
+import { startSpinner } from '../utils/spinner';
+import { validateStrategy } from '../utils/strategies';
+import { validateNumeric } from '../utils/validators';
 
-interface ValidateOptions {
-  strategy: string;
-  symbol: string;
-  interval: string;
-  start: string;
-  end: string;
-  capital: string;
-  stopLoss: string;
-  takeProfit: string;
-  minConfidence: string;
-  maxPosition: string;
-  maxConcurrent: string;
-  maxExposure: string;
-  positionMethod: string;
-  riskPerTrade: string;
-  kellyFraction: string;
-  commission: string;
-  useAlgorithmicLevels: boolean;
-  withTrend: boolean;
-  trailingStop: boolean;
+export interface ValidateOptions extends BacktestOptions {
   useAdxFilter: boolean;
-  optimized: boolean;
-  verbose: boolean;
   useCooldown: boolean;
   cooldownMinutes: string;
-  dailyLossLimit: string;
   onlyLong: boolean;
-  trendPeriod: string;
+  trendPeriod?: string;
   exchange: 'BINANCE' | 'INTERACTIVE_BROKERS';
   assetClass: 'CRYPTO' | 'STOCKS';
 }
 
-export async function validateCommand(options: ValidateOptions) {
-  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+interface Remark {
+  isPositive: boolean;
+  text: string;
+}
 
+const LONGEST_COOLDOWN_MINUTES = 10_080;
+const LONGEST_TREND_PERIOD = 1000;
+const TRADES_SHOWN = 5;
+
+const good = (text: string): Remark => ({ isPositive: true, text });
+const weak = (text: string): Remark => ({ isPositive: false, text });
+
+const readConfig = (options: ValidateOptions): BacktestConfig => ({
+  ...readBacktestConfig(options),
+  exchange: options.exchange,
+  assetClass: options.assetClass,
+  useAdxFilter: options.useAdxFilter,
+  useCooldown: options.useCooldown,
+  cooldownMinutes: validateNumeric(options.cooldownMinutes, 'Cooldown minutes', 0, LONGEST_COOLDOWN_MINUTES),
+  onlyLong: options.onlyLong,
+  trendFilterPeriod: options.trendPeriod === undefined ? undefined : validateNumeric(options.trendPeriod, 'Trend period', 1, LONGEST_TREND_PERIOD),
+});
+
+const remarksOn = ({ winRate, profitFactor, sharpeRatio = 0, maxDrawdownPercent, totalTrades }: BacktestMetrics): Remark[] => {
+  const [rate, factor, sharpe, drawdown] = [winRate.toFixed(1), profitFactor.toFixed(2), sharpeRatio.toFixed(2), maxDrawdownPercent.toFixed(2)];
+  const remarks = [
+    firstMet([
+      [winRate >= 60, good(`Excellent win rate (${rate}%)`)],
+      [winRate >= 50, good(`Good win rate (${rate}%)`)],
+      [winRate >= 40, weak(`Low win rate (${rate}%) - consider tighter entry filters`)],
+    ], weak(`Very low win rate (${rate}%) - strategy may need revision`)),
+    firstMet([
+      [profitFactor >= 2, good(`Excellent profit factor (${factor})`)],
+      [profitFactor >= 1.5, good(`Good profit factor (${factor})`)],
+      [profitFactor >= 1, weak(`Marginal profit factor (${factor}) - needs optimization`)],
+    ], weak(`Negative profit factor (${factor}) - strategy loses money`)),
+    firstMet([
+      [sharpeRatio >= 2, good(`Excellent Sharpe ratio (${sharpe})`)],
+      [sharpeRatio >= 1, good(`Acceptable Sharpe ratio (${sharpe})`)],
+    ], weak(`Low Sharpe ratio (${sharpe}) - high volatility vs returns`)),
+    firstMet([
+      [maxDrawdownPercent < 10, good(`Low max drawdown (${drawdown}%)`)],
+      [maxDrawdownPercent < 20, good(`Acceptable max drawdown (${drawdown}%)`)],
+      [maxDrawdownPercent < 30, weak(`High max drawdown (${drawdown}%) - risky for live trading`)],
+    ], weak(`Very high max drawdown (${drawdown}%) - not recommended for live`)),
+  ];
+  if (totalTrades < 30) remarks.push(weak(`Low sample size (${totalTrades} trades) - results may not be statistically significant`));
+  else if (totalTrades >= 50) remarks.push(good(`Good sample size (${totalTrades} trades)`));
+  return remarks;
+};
+
+const printRemarks = (title: string, remarks: Remark[], color: 'green' | 'yellow'): void => {
+  if (remarks.length === 0) return;
+  console.log(chalk[color].bold(title));
+  for (const { text } of remarks) console.log(chalk[color](`  • ${text}`));
+  console.log('');
+};
+
+const printInterpretation = (metrics: BacktestMetrics): void => {
+  const remarks = remarksOn(metrics);
+  printTitle('INTERPRETATION:');
+  printRemarks('✓ Positives:', remarks.filter(({ isPositive }) => isPositive), 'green');
+  printRemarks('! Areas for Improvement:', remarks.filter(({ isPositive }) => !isPositive), 'yellow');
+
+  const { winRate, profitFactor, maxDrawdownPercent, totalPnlPercent } = metrics;
+  const isPromising = winRate >= 50 && profitFactor >= 1.5 && maxDrawdownPercent < 25 && totalPnlPercent > 0;
+  console.log(isPromising
+    ? chalk.green.bold('✓ RECOMMENDATION: ') + chalk.white('Strategy shows promise! Consider parameter optimization.')
+    : chalk.yellow.bold('! RECOMMENDATION: ') + chalk.white('Strategy needs optimization before live trading.'));
+  console.log('');
+};
+
+const printOutcome = ({ duration, metrics: { totalPnl, totalPnlPercent } }: BacktestResult, initialCapital: number): void => {
+  const finalEquity = initialCapital + totalPnl;
+  const colorOfEquity = finalEquity > initialCapital ? chalk.green : chalk.red;
+  console.log(chalk.gray(`✓ Backtest completed in ${(duration / 1000).toFixed(2)}s`));
+  console.log(
+    chalk.gray('✓ Final equity: ')
+    + colorOfEquity(`$${finalEquity.toFixed(2)}`)
+    + chalk.gray(` (${totalPnlPercent >= 0 ? '+' : ''}${totalPnlPercent.toFixed(2)}%)`),
+  );
+  console.log('');
+};
+
+const runWithSpinner = async (config: BacktestConfig): Promise<BacktestResult> => {
+  const spinner = startSpinner('Fetching historical data...');
   try {
-    validateStrategy(options.strategy);
-    validateSymbol(options.symbol);
-    validateInterval(options.interval);
-    validateDateRange(options.start, options.end);
+    return await new BacktestEngine().run(config);
+  } finally {
+    spinner.stop();
+  }
+};
 
-    const capital = validateCapital(options.capital);
-    const stopLoss = options.stopLoss
-      ? validatePercentage(options.stopLoss, 'Stop loss', 0.1, 50)
-      : undefined;
-    const takeProfit = options.takeProfit
-      ? validatePercentage(options.takeProfit, 'Take profit', 0.1, 100)
-      : undefined;
-    const minConfidence = options.minConfidence
-      ? validatePercentage(options.minConfidence, 'Min confidence', 0, 100)
-      : undefined;
-    const commission = options.commission
-      ? validatePercentage(options.commission, 'Commission', 0, 10)
-      : undefined;
+const validate = async (options: ValidateOptions, logger: BacktestLogger): Promise<void> => {
+  const { strategy } = options;
+  await validateStrategy(strategy);
+  const config = readConfig(options);
+  const { symbol, interval, initialCapital } = config;
+  logger.header(`BACKTEST VALIDATION - ${strategy.toUpperCase()}`, {
+    'Symbol': symbol,
+    'Interval': interval,
+    'Period': `${config.startDate} → ${config.endDate}`,
+    'Capital': `$${initialCapital.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+    'Exchange': options.exchange === 'INTERACTIVE_BROKERS' ? 'IB' : 'Binance',
+    'Asset Class': options.assetClass,
+  });
 
-    if (!options.useAlgorithmicLevels) {
-      validateRiskReward(stopLoss, takeProfit);
-    }
+  const result = await runWithSpinner(config);
+  if (options.verbose && result.trades.length > 0) logger.trades(result.trades, TRADES_SHOWN);
+  logger.metrics(result.metrics);
+  printOutcome(result, initialCapital);
+  printInterpretation(result.metrics);
+  console.log('');
+  await saveWithSpinner('result', () => new ResultManager().saveValidation(strategy, symbol, interval, config, result));
+};
 
-    const modeLabel = options.optimized ? ' [OPTIMIZED]' : '';
-    const exchangeLabel = options.exchange === 'INTERACTIVE_BROKERS' ? 'IB' : 'Binance';
-    logger.header(`BACKTEST VALIDATION - ${options.strategy.toUpperCase()}${modeLabel}`, {
-      'Symbol': options.symbol,
-      'Interval': options.interval,
-      'Period': `${options.start} → ${options.end}`,
-      'Capital': `$${capital.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-      'Exchange': exchangeLabel,
-      'Asset Class': options.assetClass ?? 'CRYPTO',
-      ...(options.optimized ? { 'Mode': 'Using strategy optimizedParams' } : {}),
-    });
-
-    const config: BacktestConfig = {
-      symbol: options.symbol,
-      interval: options.interval,
-      startDate: options.start,
-      endDate: options.end,
-      initialCapital: capital,
-      exchange: options.exchange ?? 'BINANCE',
-      assetClass: options.assetClass ?? 'CRYPTO',
-      setupTypes: [options.strategy],
-      minConfidence: minConfidence,
-      stopLossPercent: stopLoss,
-      takeProfitPercent: takeProfit,
-      commission: commission !== undefined ? commission / 100 : undefined,
-      useAlgorithmicLevels: options.useAlgorithmicLevels,
-      useTrendFilter: options.withTrend ?? false,
-      useAdxFilter: options.useAdxFilter ?? true,
-      useCooldown: options.useCooldown ?? false,
-      cooldownMinutes: options.cooldownMinutes ? parseInt(options.cooldownMinutes, 10) : undefined,
-      onlyLong: options.onlyLong ?? false,
-      trendFilterPeriod: options.trendPeriod ? parseInt(options.trendPeriod, 10) : undefined,
-    };
-
-    const engine = new BacktestEngine();
-
-    const spinner = ora({
-      text: chalk.cyan('Fetching historical data...'),
-      color: 'cyan',
-    }).start();
-
-    try {
-      const result = await engine.run(config);
-
-      spinner.stop();
-
-      if (options.verbose && result.trades.length > 0) {
-        logger.trades(result.trades, 5);
-      }
-
-      logger.metrics(result.metrics);
-
-      const finalEquity = config.initialCapital + result.metrics.totalPnl;
-      const returnPercent = result.metrics.totalPnlPercent;
-      const duration = (result.duration / 1000).toFixed(2);
-
-      console.log(chalk.gray(`✓ Backtest completed in ${duration}s`));
-      console.log(
-        chalk.gray(`✓ Final equity: `) +
-          (finalEquity > config.initialCapital ? chalk.green : chalk.red)(`$${finalEquity.toFixed(2)}`) +
-          chalk.gray(` (${returnPercent >= 0 ? '+' : ''}${returnPercent.toFixed(2)}%)`)
-      );
-
-      console.log('');
-      interpretResults(result.metrics, logger);
-
-      console.log('');
-      const saveSpinner = ora({
-        text: chalk.cyan('Saving result...'),
-        color: 'cyan',
-      }).start();
-
-      const resultManager = new ResultManager();
-      const savedPath = await resultManager.saveValidation(
-        options.strategy,
-        options.symbol,
-        options.interval,
-        config,
-        result
-      );
-
-      saveSpinner.succeed(chalk.green(`Result saved to: ${savedPath}`));
-      console.log('');
-
-    } catch (error) {
-      spinner.stop();
-      throw error;
-    }
-
+export const validateCommand = async (options: ValidateOptions): Promise<void> => {
+  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+  try {
+    await validate(options, logger);
   } catch (error) {
-    if (error instanceof ValidationError) {
-      logger.error(`Validation failed: ${error.message}`);
-      process.exit(1);
-    } else if (error instanceof Error) {
-      logger.error(`Backtest failed: ${error.message}`);
-      if (options.verbose) {
-        console.error(error.stack);
-      }
-      process.exit(1);
-    }
+    exitWithFailure(error, { action: 'Backtest', logger, verbose: options.verbose });
   }
-}
-
-function interpretResults(metrics: any, _logger: BacktestLogger) {
-  const warnings: string[] = [];
-  const successes: string[] = [];
-
-  if (metrics.winRate >= 60) {
-    successes.push(`Excellent win rate (${metrics.winRate.toFixed(1)}%)`);
-  } else if (metrics.winRate >= 50) {
-    successes.push(`Good win rate (${metrics.winRate.toFixed(1)}%)`);
-  } else if (metrics.winRate >= 40) {
-    warnings.push(`Low win rate (${metrics.winRate.toFixed(1)}%) - consider tighter entry filters`);
-  } else {
-    warnings.push(`Very low win rate (${metrics.winRate.toFixed(1)}%) - strategy may need revision`);
-  }
-
-  if (metrics.profitFactor >= 2.0) {
-    successes.push(`Excellent profit factor (${metrics.profitFactor.toFixed(2)})`);
-  } else if (metrics.profitFactor >= 1.5) {
-    successes.push(`Good profit factor (${metrics.profitFactor.toFixed(2)})`);
-  } else if (metrics.profitFactor >= 1.0) {
-    warnings.push(`Marginal profit factor (${metrics.profitFactor.toFixed(2)}) - needs optimization`);
-  } else {
-    warnings.push(`Negative profit factor (${metrics.profitFactor.toFixed(2)}) - strategy loses money`);
-  }
-
-  if (metrics.sharpeRatio >= 2.0) {
-    successes.push(`Excellent Sharpe ratio (${metrics.sharpeRatio.toFixed(2)})`);
-  } else if (metrics.sharpeRatio >= 1.0) {
-    successes.push(`Acceptable Sharpe ratio (${metrics.sharpeRatio.toFixed(2)})`);
-  } else {
-    warnings.push(`Low Sharpe ratio (${metrics.sharpeRatio.toFixed(2)}) - high volatility vs returns`);
-  }
-
-  if (metrics.maxDrawdownPercent < 10) {
-    successes.push(`Low max drawdown (${metrics.maxDrawdownPercent.toFixed(2)}%)`);
-  } else if (metrics.maxDrawdownPercent < 20) {
-    successes.push(`Acceptable max drawdown (${metrics.maxDrawdownPercent.toFixed(2)}%)`);
-  } else if (metrics.maxDrawdownPercent < 30) {
-    warnings.push(`High max drawdown (${metrics.maxDrawdownPercent.toFixed(2)}%) - risky for live trading`);
-  } else {
-    warnings.push(`Very high max drawdown (${metrics.maxDrawdownPercent.toFixed(2)}%) - not recommended for live`);
-  }
-
-  if (metrics.totalTrades < 30) {
-    warnings.push(`Low sample size (${metrics.totalTrades} trades) - results may not be statistically significant`);
-  } else if (metrics.totalTrades >= 50) {
-    successes.push(`Good sample size (${metrics.totalTrades} trades)`);
-  }
-
-  console.log(chalk.cyan.bold('INTERPRETATION:'));
-  console.log('');
-
-  if (successes.length > 0) {
-    console.log(chalk.green.bold('✓ Positives:'));
-    for (const success of successes) {
-      console.log(chalk.green(`  • ${success}`));
-    }
-    console.log('');
-  }
-
-  if (warnings.length > 0) {
-    console.log(chalk.yellow.bold('! Areas for Improvement:'));
-    for (const warning of warnings) {
-      console.log(chalk.yellow(`  • ${warning}`));
-    }
-    console.log('');
-  }
-
-  const isGood =
-    metrics.winRate >= 50 &&
-    metrics.profitFactor >= 1.5 &&
-    metrics.maxDrawdownPercent < 25 &&
-    metrics.totalPnlPercent > 0;
-
-  if (isGood) {
-    console.log(chalk.green.bold('✓ RECOMMENDATION: ') + chalk.white('Strategy shows promise! Consider parameter optimization.'));
-  } else {
-    console.log(chalk.yellow.bold('! RECOMMENDATION: ') + chalk.white('Strategy needs optimization before live trading.'));
-  }
-  console.log('');
-}
+};
