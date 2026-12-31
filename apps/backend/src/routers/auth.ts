@@ -85,18 +85,22 @@ const clearSessionCookie = (res: FastifyReply): void => {
   (res as unknown as CookieReply).clearCookie('session', { path: '/' });
 };
 
+const TWO_FACTOR_CODE_LENGTH = 6;
+const USER_NAME_LENGTH_MAX = 255;
+const BYTES_PER_KB = 1024;
+
 export const authRouter = router({
   register: publicProcedure
     .input(
       z.object({
-        email: z.string().email(),
+        email: z.email(),
         password: passwordPolicySchema,
       })
     )
     .mutation(async ({ input, ctx }) => {
       const req = ctx.req;
-      const ip = req.ip ?? 'unknown';
       const metadata = extractRequestMetadata(req);
+      const { ip } = metadata;
 
       checkRegisterRateLimit(ip, metadata);
 
@@ -150,15 +154,15 @@ export const authRouter = router({
   login: publicProcedure
     .input(
       z.object({
-        email: z.string().email(),
+        email: z.email(),
         password: z.string(),
         rememberMe: z.boolean().default(false),
       })
     )
     .mutation(async ({ input, ctx }) => {
       const req = ctx.req;
-      const ip = req.ip ?? 'unknown';
       const metadata = extractRequestMetadata(req);
+      const { ip } = metadata;
 
       checkLoginRateLimit(ip, input.email, metadata);
 
@@ -232,7 +236,7 @@ export const authRouter = router({
     .input(
       z.object({
         userId: z.string(),
-        code: z.string().length(6),
+        code: z.string().length(TWO_FACTOR_CODE_LENGTH),
         rememberMe: z.boolean().default(false),
       })
     )
@@ -328,7 +332,7 @@ export const authRouter = router({
 
   updateProfile: protectedProcedure
     .input(z.object({
-      name: z.string().max(255).optional(),
+      name: z.string().max(USER_NAME_LENGTH_MAX).optional(),
       avatarColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
@@ -391,7 +395,7 @@ export const authRouter = router({
       }
       if (input.data.length > AVATAR_LIMITS.MAX_DATA_BYTES) {
         throw payloadTooLarge(
-          `Avatar exceeds maximum size of ${Math.round(AVATAR_LIMITS.MAX_DATA_BYTES / 1024)}KB`,
+          `Avatar exceeds maximum size of ${Math.round(AVATAR_LIMITS.MAX_DATA_BYTES / BYTES_PER_KB)}KB`,
         );
       }
 
@@ -442,7 +446,7 @@ export const authRouter = router({
   }),
 
   requestPasswordReset: publicProcedure
-    .input(z.object({ email: z.string().email() }))
+    .input(z.object({ email: z.email() }))
     .mutation(async ({ input, ctx }) => {
       const req = ctx.req;
       const metadata = extractRequestMetadata(req);

@@ -86,10 +86,12 @@ export const logSecurityEvent = (
   }
 };
 
+type RequestMetadata = Pick<SecurityEventMetadata, 'userAgent'> & { ip: string };
+
 export const extractRequestMetadata = (req: {
   ip?: string;
   headers?: Record<string, string | string[] | undefined>;
-}): Pick<SecurityEventMetadata, 'ip' | 'userAgent'> => {
+}): RequestMetadata => {
   const userAgentHeader = req.headers?.['user-agent'];
   return {
     ip: req.ip ?? 'unknown',

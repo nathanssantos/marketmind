@@ -32,8 +32,8 @@ export const AUTH_EXPIRY = {
   TWO_FACTOR_CODE: 10 * TIME_MS.MINUTE,
 } as const;
 
-type Session = typeof sessions.$inferSelect;
-type User = typeof users.$inferSelect;
+export type Session = typeof sessions.$inferSelect;
+export type User = typeof users.$inferSelect;
 
 interface TokenOwner {
   userId: string;

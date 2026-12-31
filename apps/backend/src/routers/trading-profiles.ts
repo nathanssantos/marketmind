@@ -19,12 +19,21 @@ import { confluenceConditionSchema } from '@marketmind/trading-core';
 import { FIB_LEVELS } from '@marketmind/types';
 import { DEFAULT_ENABLED_SETUPS } from '../constants';
 
+const SMALLEST_PERCENT = 0.1;
+const RISK_PER_STOP_PERCENT_MAX = 50;
+const MINUTES_PER_DAY = 1440;
+const FIBONACCI_ENTRY_PROGRESS_PERCENT_MAX = 200;
+const OBV_LOOKBACK_BARS_MAX = 50;
+const DESCRIPTION_LENGTH_MAX = 500;
+const CHOPPINESS_HIGH = { MIN: 30, MAX: 80 } as const;
+const CHOPPINESS_LOW = { MIN: 20, MAX: 60 } as const;
+
 const fibLevelSchema = z.enum(FIB_LEVELS);
 
 const profileConfigFields = {
   tradingMode: z.enum(['auto', 'semi_assisted']).optional().nullable(),
   directionMode: z.enum(['auto', 'long_only', 'short_only']).optional().nullable(),
-  positionSizePercent: z.number().min(0.1).max(100).optional().nullable(),
+  positionSizePercent: z.number().min(SMALLEST_PERCENT).max(100).optional().nullable(),
   useTrendFilter: z.boolean().optional().nullable(),
   useAdxFilter: z.boolean().optional().nullable(),
   useChoppinessFilter: z.boolean().optional().nullable(),
@@ -46,12 +55,12 @@ const profileConfigFields = {
   useConfluenceScoring: z.boolean().optional().nullable(),
   confluenceMinScore: z.number().min(0).max(100).optional().nullable(),
   useCooldown: z.boolean().optional().nullable(),
-  cooldownMinutes: z.number().min(1).max(1440).optional().nullable(),
+  cooldownMinutes: z.number().min(1).max(MINUTES_PER_DAY).optional().nullable(),
   fibonacciTargetLevelLong: fibLevelSchema.optional().nullable(),
   fibonacciTargetLevelShort: fibLevelSchema.optional().nullable(),
   fibonacciSwingRange: z.enum(['nearest', 'extended']).optional().nullable(),
-  maxFibonacciEntryProgressPercentLong: z.number().min(0).max(200).optional().nullable(),
-  maxFibonacciEntryProgressPercentShort: z.number().min(0).max(200).optional().nullable(),
+  maxFibonacciEntryProgressPercentLong: z.number().min(0).max(FIBONACCI_ENTRY_PROGRESS_PERCENT_MAX).optional().nullable(),
+  maxFibonacciEntryProgressPercentShort: z.number().min(0).max(FIBONACCI_ENTRY_PROGRESS_PERCENT_MAX).optional().nullable(),
   initialStopMode: z.enum(['fibo_target', 'nearest_swing']).optional().nullable(),
   tpCalculationMode: z.enum(['default', 'fibonacci']).optional().nullable(),
   minRiskRewardRatioLong: z.number().min(0).max(10).optional().nullable(),
@@ -69,20 +78,20 @@ const profileConfigFields = {
   useAdaptiveTrailing: z.boolean().optional().nullable(),
   maxDrawdownEnabled: z.boolean().optional().nullable(),
   maxDrawdownPercent: z.number().min(1).max(100).optional().nullable(),
-  dailyLossLimit: z.number().min(0.1).max(100).optional().nullable(),
+  dailyLossLimit: z.number().min(SMALLEST_PERCENT).max(100).optional().nullable(),
   maxRiskPerStopEnabled: z.boolean().optional().nullable(),
-  maxRiskPerStopPercent: z.number().min(0.1).max(50).optional().nullable(),
-  choppinessThresholdHigh: z.number().min(30).max(80).optional().nullable(),
-  choppinessThresholdLow: z.number().min(20).max(60).optional().nullable(),
-  volumeFilterObvLookbackLong: z.number().min(1).max(50).optional().nullable(),
-  volumeFilterObvLookbackShort: z.number().min(1).max(50).optional().nullable(),
+  maxRiskPerStopPercent: z.number().min(SMALLEST_PERCENT).max(RISK_PER_STOP_PERCENT_MAX).optional().nullable(),
+  choppinessThresholdHigh: z.number().min(CHOPPINESS_HIGH.MIN).max(CHOPPINESS_HIGH.MAX).optional().nullable(),
+  choppinessThresholdLow: z.number().min(CHOPPINESS_LOW.MIN).max(CHOPPINESS_LOW.MAX).optional().nullable(),
+  volumeFilterObvLookbackLong: z.number().min(1).max(OBV_LOOKBACK_BARS_MAX).optional().nullable(),
+  volumeFilterObvLookbackShort: z.number().min(1).max(OBV_LOOKBACK_BARS_MAX).optional().nullable(),
   useObvCheckLong: z.boolean().optional().nullable(),
   useObvCheckShort: z.boolean().optional().nullable(),
 };
 
 const createProfileSchema = z.object({
   name: z.string().min(1).max(100).optional(),
-  description: z.string().max(500).optional(),
+  description: z.string().max(DESCRIPTION_LENGTH_MAX).optional(),
   enabledSetupTypes: z.array(z.string()).optional(),
   maxPositionSize: z.number().min(1).max(100).optional(),
   maxConcurrentPositions: z.number().min(1).max(10).optional(),
@@ -93,7 +102,7 @@ const createProfileSchema = z.object({
 const updateProfileSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(100).optional(),
-  description: z.string().max(500).nullable().optional(),
+  description: z.string().max(DESCRIPTION_LENGTH_MAX).nullable().optional(),
   enabledSetupTypes: z.array(z.string()).min(1).optional(),
   maxPositionSize: z.number().min(1).max(100).nullable().optional(),
   maxConcurrentPositions: z.number().min(1).max(10).nullable().optional(),
@@ -103,7 +112,7 @@ const updateProfileSchema = z.object({
 
 const importFromBacktestSchema = z.object({
   name: z.string().min(1).max(100),
-  description: z.string().max(500).optional(),
+  description: z.string().max(DESCRIPTION_LENGTH_MAX).optional(),
   enabledSetupTypes: z.array(z.string()).min(1),
   ...profileConfigFields,
 });

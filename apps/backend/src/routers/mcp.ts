@@ -1,24 +1,30 @@
+import { TIME_MS } from '@marketmind/types';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { LISTED_ROWS } from '../constants/listed-rows';
 import { mcpTradingAudit, wallets } from '../db/schema';
 import { protectedProcedure, router } from '../trpc';
+import { firstRowOf } from '../utils/first-row';
 import { forbidden, notFound, tooManyRequests } from '../utils/trpc-errors';
 
 const auditStatusSchema = z.enum(['success', 'failure', 'denied', 'rate_limited']);
 
 export const MCP_WRITES_PER_HOUR = 30;
-const ONE_HOUR_MS = 60 * 60 * 1000;
+const TOOL_NAME_LENGTH_MAX = 64;
+const IDEMPOTENCY_KEY_LENGTH_MAX = 255;
+
+const toolName = z.string().min(1).max(TOOL_NAME_LENGTH_MAX);
 
 export const mcpRouter = router({
   recordAudit: protectedProcedure
     .input(z.object({
       walletId: z.string().nullable().optional(),
-      tool: z.string().min(1).max(64),
+      tool: toolName,
       status: auditStatusSchema,
       inputJson: z.string().nullable().optional(),
       resultJson: z.string().nullable().optional(),
       errorMessage: z.string().nullable().optional(),
-      idempotencyKey: z.string().max(255).nullable().optional(),
+      idempotencyKey: z.string().max(IDEMPOTENCY_KEY_LENGTH_MAX).nullable().optional(),
       durationMs: z.number().int().nonnegative().nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -46,7 +52,7 @@ export const mcpRouter = router({
         }
       }
 
-      const [row] = await ctx.db.insert(mcpTradingAudit).values({
+      const rows = await ctx.db.insert(mcpTradingAudit).values({
         userId: ctx.user.id,
         walletId: input.walletId ?? null,
         tool: input.tool,
@@ -58,13 +64,13 @@ export const mcpRouter = router({
         durationMs: input.durationMs ?? null,
       }).returning({ id: mcpTradingAudit.id });
 
-      return { id: row!.id, deduped: false as const };
+      return { id: firstRowOf(rows).id, deduped: false as const };
     }),
 
   assertWriteAllowed: protectedProcedure
     .input(z.object({
       walletId: z.string(),
-      tool: z.string().min(1).max(64),
+      tool: toolName,
     }))
     .mutation(async ({ ctx, input }) => {
       const wallet = await ctx.db.query.wallets.findFirst({
@@ -84,7 +90,7 @@ export const mcpRouter = router({
         throw forbidden('agent trading is disabled for this wallet');
       }
 
-      const since = new Date(Date.now() - ONE_HOUR_MS);
+      const since = new Date(Date.now() - TIME_MS.HOUR);
       const counts = await ctx.db
         .select({ count: sql<number>`count(*)::int` })
         .from(mcpTradingAudit)
@@ -113,7 +119,7 @@ export const mcpRouter = router({
 
   listAudit: protectedProcedure
     .input(z.object({
-      limit: z.number().int().min(1).max(500).default(100),
+      limit: z.number().int().min(1).max(LISTED_ROWS.MAX).default(100),
       walletId: z.string().nullable().optional(),
     }).default({ limit: 100 }))
     .query(async ({ ctx, input }) => {
