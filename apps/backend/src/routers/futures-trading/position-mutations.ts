@@ -13,6 +13,7 @@ import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { assertFuturesWallet, assertNotLiveSpot } from '../../utils/trading-validation';
 import { badRequest } from '../../utils/trpc-errors';
+import { openPositionInput } from '../trading/open-position-input';
 import { closeLivePosition, closeLivePositionAndCancelOrders } from './close-live-position';
 import { closePaperPosition, closePaperPositionAndCancelOrders } from './close-paper-position';
 import { reverseLivePosition } from './reverse-live-position';
@@ -33,15 +34,7 @@ const assertClosableByTheButton = (wallet: Wallet): void => {
 export const positionMutationsRouter = router({
   createPosition: protectedProcedure
     .input(
-      z.object({
-        walletId: z.string(),
-        symbol: z.string(),
-        side: z.enum(['LONG', 'SHORT']),
-        entryPrice: z.string(),
-        entryQty: z.string(),
-        stopLoss: z.string().optional(),
-        takeProfit: z.string().optional(),
-        setupId: z.string().optional(),
+      openPositionInput.extend({
         leverage: z.number().min(LEVERAGE_LIMITS.MIN).max(LEVERAGE_LIMITS.MAX).optional(),
         marginType: z.enum(['ISOLATED', 'CROSSED']).optional(),
       })

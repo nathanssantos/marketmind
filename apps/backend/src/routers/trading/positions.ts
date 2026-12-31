@@ -12,6 +12,7 @@ import { badRequest, notFound } from '../../utils/trpc-errors';
 import { assertFuturesWallet, assertNotLiveSpot, assertSideAllowedOnMarket } from '../../utils/trading-validation';
 import { generateEntityId } from '../../utils/id';
 import { rewardToRiskOrRefuse } from '../../services/trading/entry-levels-by-hand';
+import { openPositionInput } from './open-position-input';
 import { sendExitOrder, simulateExit } from './position-exit';
 
 export const positionsRouter = router({
@@ -44,18 +45,7 @@ export const positionsRouter = router({
     }),
 
   createPosition: protectedProcedure
-    .input(
-      z.object({
-        walletId: z.string(),
-        symbol: z.string(),
-        side: z.enum(['LONG', 'SHORT']),
-        entryPrice: z.string(),
-        entryQty: z.string(),
-        stopLoss: z.string().optional(),
-        takeProfit: z.string().optional(),
-        setupId: z.string().optional(),
-      })
-    )
+    .input(openPositionInput)
     .mutation(async ({ input, ctx }) => {
       const wallet = await walletQueries.getByIdAndUser(input.walletId, ctx.user.id);
       assertSideAllowedOnMarket(wallet.marketType, input.side);
