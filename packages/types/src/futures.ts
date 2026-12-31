@@ -5,8 +5,6 @@ export type MarketType = 'SPOT' | 'FUTURES';
 
 export type MarginType = 'ISOLATED' | 'CROSSED';
 
-export type FuturesContractType = 'PERPETUAL' | 'CURRENT_MONTH' | 'NEXT_MONTH' | 'CURRENT_QUARTER' | 'NEXT_QUARTER';
-
 export type FuturesOrderType =
   | 'MARKET'
   | 'LIMIT'
@@ -23,26 +21,6 @@ export type EntryOrderType =
 
 export const PROTECTION_MODES = ['OCO', 'INDEPENDENT'] as const;
 export type ProtectionMode = (typeof PROTECTION_MODES)[number];
-
-export interface FuturesSymbolInfo {
-  symbol: string;
-  pair: string;
-  baseAsset: string;
-  quoteAsset: string;
-  contractType: FuturesContractType;
-  deliveryDate: number;
-  onboardDate: number;
-  status: string;
-  pricePrecision: number;
-  quantityPrecision: number;
-  baseAssetPrecision: number;
-  quotePrecision: number;
-  maxLeverage: number;
-  maintMarginPercent: string;
-  requiredMarginPercent: string;
-  underlyingType: string;
-  underlyingSubType: string[];
-}
 
 export interface FuturesPosition {
   symbol: string;
@@ -130,12 +108,7 @@ export interface FuturesLeverage {
 }
 
 export const FUTURES_DEFAULTS = {
-  LEVERAGE: 1,
-  MARGIN_TYPE: 'ISOLATED' as MarginType,
   TAKER_FEE: BINANCE_FEES.FUTURES.VIP_0.taker,
-  MAKER_FEE: BINANCE_FEES.FUTURES.VIP_0.maker,
-  LIQUIDATION_FEE: 0.015,
-  MAINTENANCE_MARGIN_RATE: 0.004,
 } as const;
 
 export interface MaintenanceMarginBracket {

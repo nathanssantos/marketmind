@@ -14,7 +14,6 @@ export * from './intervals';
 export * from './kline';
 export * from './klineUtils';
 export * from './market';
-export * from './strategyDefinition';
 export * from './strategyVisualization';
 export * from './trading';
 export * from './trading-config';

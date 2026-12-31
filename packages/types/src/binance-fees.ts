@@ -9,7 +9,6 @@ export const BINANCE_FEES = {
     VIP_0: { maker: 0.0002, taker: 0.0005 },
   },
   BNB_DISCOUNT: 0.25,
-  MIN_NOTIONAL_VALUE: 10,
 } as const;
 
 export const getDefaultFee = (

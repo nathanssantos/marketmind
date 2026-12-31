@@ -194,7 +194,7 @@ export interface BacktestMetrics {
   avgLossDuration: number;
 }
 
-export interface BacktestEquityPoint {
+interface BacktestEquityPoint {
   time: string;
   equity: number;
   drawdown: number;
@@ -355,7 +355,7 @@ export interface TimelineEvent {
   details: Record<string, unknown>;
 }
 
-export interface ConflictStats {
+interface ConflictStats {
   totalConflicts: number;
   resolvedBy: Record<string, number>;
   conflictsPerWatcher: Record<string, number>;
