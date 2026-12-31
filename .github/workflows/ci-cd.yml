@@ -43,6 +43,15 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+      - name: Unused code
+        run: pnpm run lint:unused
+
+      - name: Import cycles
+        run: pnpm run lint:cycles
+
+      - name: Repeated code
+        run: pnpm run lint:duplicates
+
       - name: Audit forbidden shade literals
         run: pnpm run lint:shades
 
@@ -54,6 +63,9 @@ jobs:
 
       - name: Audit i18n keys (every used key has a text, every locale has the same keys)
         run: pnpm run lint:i18n:coverage
+
+      - name: Audit dialog i18n keys (only the keys of the convention)
+        run: pnpm run lint:i18n:dialogs
 
       - name: Type check (Frontend)
         run: pnpm --filter @marketmind/electron type-check
@@ -101,6 +113,9 @@ jobs:
 
       - name: Build shared packages
         run: pnpm --filter "./packages/*" build
+
+      - name: Run shared package tests
+        run: pnpm --filter "./packages/*" test
 
       - name: Run backend unit tests
         run: pnpm --filter @marketmind/backend test:unit -- --coverage
@@ -243,6 +258,5 @@ jobs:
           name: backend-dist
           path: |
             apps/backend/dist
-            packages/types/dist
-            packages/indicators/dist
+            packages/*/dist
           retention-days: 7
