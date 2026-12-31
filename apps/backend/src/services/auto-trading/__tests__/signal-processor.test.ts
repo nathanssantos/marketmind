@@ -206,7 +206,6 @@ vi.mock('../../../env', () => ({
 }));
 
 import { SignalProcessor, type SignalProcessorConfig } from '../processing/signal-processor';
-import { getIntervalMs } from '../interval-ms';
 import { emitLogsToWebSocket } from '../processing/signal-helpers';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import { WatcherLogBuffer } from '../watcher-batch-logger';
@@ -387,25 +386,6 @@ describe('SignalProcessor', () => {
       processor.queueWatcherProcessing(IDS[1]);
       await flush();
       expect(run.mock.calls.map(([id]) => id)).toEqual([...IDS]);
-    });
-  });
-
-  describe('getIntervalMs', () => {
-    it.each([
-      ['minute', '15m', 15 * 60_000],
-      ['hour', '4h', 4 * 3_600_000],
-      ['day', '1d', 86_400_000],
-      ['week', '1w', 604_800_000],
-    ])('should parse %s intervals', (_unit, interval, ms) => {
-      expect(getIntervalMs(interval)).toBe(ms);
-    });
-
-    it.each([
-      ['an invalid format', 'invalid'],
-      ['an empty string', ''],
-      ['an unknown unit', '5x'],
-    ])('should return default 4h for %s', (_case, interval) => {
-      expect(getIntervalMs(interval)).toBe(4 * 3_600_000);
     });
   });
 

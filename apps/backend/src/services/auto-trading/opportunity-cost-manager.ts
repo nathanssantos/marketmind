@@ -7,6 +7,7 @@ import { autoTradingConfig, klines, tradeExecutions, wallets } from '../../db/sc
 import { calculatePnl, countCandlesHeld, type CandleTimes } from '@marketmind/utils';
 import { serializeError } from '../../utils/errors';
 import { formatPriceForBinance } from '../../utils/formatters';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { BinanceIpBannedError } from '../binance/binance-api-cache';
 import { isPaperWallet } from '../binance/binance-client';
 import { emitPositionClose } from '../income-events';
@@ -18,7 +19,6 @@ import { updateStopLossOrder } from '../protection/protection-orders';
 import { withProtectionTurn } from '../protection/protection-turn';
 import { placedLegOf } from '../user-stream/placed-protection-leg';
 import { linkPlacedLegs } from '../user-stream/protection-link-write';
-import { getIntervalMs } from '../backtesting/kline-fetcher';
 import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { checkStaleTrade } from './stale-trade-check';

@@ -1,5 +1,5 @@
-import { AUTO_TRADING_ROTATION, INTERVAL_MS, TIME_MS } from '../../constants';
-import { getIntervalMs } from './dynamic-symbol-rotation';
+import { AUTO_TRADING_ROTATION } from '../../constants';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { logger, serializeError } from '../../logging/logger';
 import { appendToTradingEngineLog } from '../../logging/trading-engine-log';
 
@@ -26,8 +26,7 @@ const MIN_ROTATION_ANTICIPATION_MS = AUTO_TRADING_ROTATION.MIN_ANTICIPATION_MS;
 const MAX_ROTATION_ANTICIPATION_MS = AUTO_TRADING_ROTATION.MAX_ANTICIPATION_MS;
 
 export const getRotationAnticipationMs = (interval: string): number => {
-  const intervalMs = (INTERVAL_MS as Partial<Record<string, number>>)[interval] ?? TIME_MS.HOUR;
-  const anticipation = Math.floor(intervalMs * ANTICIPATION_OF_INTERVAL);
+  const anticipation = Math.floor(getIntervalMs(interval) * ANTICIPATION_OF_INTERVAL);
   return Math.max(MIN_ROTATION_ANTICIPATION_MS, Math.min(anticipation, MAX_ROTATION_ANTICIPATION_MS));
 };
 

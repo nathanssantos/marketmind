@@ -36,7 +36,6 @@ vi.mock('../../indicator-engine', () => ({
   detectSetups: vi.fn(() => Promise.resolve([])),
 }));
 
-import { getIntervalMs } from '../interval-ms';
 import { emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
 import { getWebSocketService } from '../../websocket';
 import { detectSetups } from '../../indicator-engine';
@@ -44,39 +43,6 @@ import type { ActiveWatcher } from '../types';
 import type { WatcherResult, WatcherLogBuffer } from '../watcher-batch-logger';
 
 const mockedDetectSetups = vi.mocked(detectSetups);
-
-describe('getIntervalMs', () => {
-  it('parses minute intervals', () => {
-    expect(getIntervalMs('1m')).toBe(60_000);
-    expect(getIntervalMs('5m')).toBe(300_000);
-    expect(getIntervalMs('15m')).toBe(900_000);
-    expect(getIntervalMs('30m')).toBe(1_800_000);
-  });
-
-  it('parses hour intervals', () => {
-    expect(getIntervalMs('1h')).toBe(3_600_000);
-    expect(getIntervalMs('4h')).toBe(14_400_000);
-  });
-
-  it('parses day intervals', () => {
-    expect(getIntervalMs('1d')).toBe(86_400_000);
-  });
-
-  it('parses week intervals', () => {
-    expect(getIntervalMs('1w')).toBe(604_800_000);
-  });
-
-  it('returns default 4h for invalid format', () => {
-    expect(getIntervalMs('abc')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('1x')).toBe(4 * 3_600_000);
-  });
-
-  it('returns default 4h for missing number', () => {
-    expect(getIntervalMs('m')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('h')).toBe(4 * 3_600_000);
-  });
-});
 
 describe('emitLogsToWebSocket', () => {
   it('does nothing when websocket service is null', () => {

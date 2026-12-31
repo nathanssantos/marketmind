@@ -1,7 +1,8 @@
 import type { BacktestConfig, Interval, Kline, MarketType } from '@marketmind/types';
 import { BACKTEST_ENGINE } from '../../constants';
 import type { PineStrategy } from '../pine/types';
-import { fetchKlinesFromDbWithBackfill, getIntervalMs } from './kline-fetcher';
+import { getIntervalMs } from '../../utils/interval-ms';
+import { fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 
 export interface BacktestSeries {
   symbol: string;

@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
-import { INTERVAL_MS, TIME_MS, ROTATION_FILTERS } from '../../constants';
+import { ROTATION_FILTERS } from '../../constants';
 import { db } from '../../db';
 import { activeWatchers } from '../../db/schema';
 import { tradeExecutionQueries } from '../database/tradeExecutionQueries';
@@ -9,14 +9,6 @@ import { getMinNotionalFilterService, type OrderBudget } from './min-notional-fi
 import { getOpportunityScoringService, type SymbolScore } from './opportunity-scoring';
 import { adjustScoresToTheDirection, adjustScoresToTheMarket, type RotationMarket } from './rotation/score-adjustments';
 import { outputRotationResults, RotationLogBuffer } from './watcher-batch-logger';
-
-export const getIntervalMs = (interval: string): number => {
-  const ms = (INTERVAL_MS as Partial<Record<string, number>>)[interval];
-  if (!ms) {
-    logger.warn({ interval }, '[DynamicRotation] Invalid interval, using 1h fallback');
-  }
-  return ms ?? TIME_MS.HOUR;
-};
 
 export interface RotationConfig {
   enabled: boolean;

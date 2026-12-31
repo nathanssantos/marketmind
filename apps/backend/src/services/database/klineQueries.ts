@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, lte, sql, type SQL } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import type { Interval, MarketType } from '@marketmind/types';
-import { INTERVAL_MS, TIME_MS } from '@marketmind/types';
+import { INTERVAL_MS } from '@marketmind/types';
 
 export type KlineRecord = typeof klines.$inferSelect;
 
@@ -206,10 +206,6 @@ export const klineQueries = {
       );
 
     return result?.count ?? 0;
-  },
-
-  getIntervalMs(interval: Interval): number {
-    return (INTERVAL_MS as Partial<Record<Interval, number>>)[interval] ?? TIME_MS.MINUTE;
   },
 };
 
