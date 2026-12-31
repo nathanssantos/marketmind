@@ -1,6 +1,6 @@
 import type { VerticalLineDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS } from '@marketmind/chart-studies';
-import { applyDrawingStyle, resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
+import { DRAWING_COLORS, resolveDrawingIndex } from '@marketmind/chart-studies';
+import { applyDrawingStyle } from '@renderer/utils/canvas/canvasHelpers';
 import { LINE_DASHES } from '@shared/constants';
 
 export const renderVerticalLine = (

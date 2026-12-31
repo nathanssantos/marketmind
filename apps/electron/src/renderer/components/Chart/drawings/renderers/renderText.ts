@@ -1,6 +1,5 @@
 import type { TextDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS, TEXT_LINE_HEIGHT } from '@marketmind/chart-studies';
-import { resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
+import { DRAWING_COLORS, TEXT_LINE_HEIGHT, resolveDrawingIndex } from '@marketmind/chart-studies';
 
 const UNDERLINE_OFFSET = 2;
 

@@ -1,6 +1,7 @@
 import type { ChannelDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
-import { applyDrawingStyle, extendLineToEdges, hexToRgba, mapTwoPointCoords, resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
+import { DRAWING_COLORS, showsPart, resolveDrawingIndex } from '@marketmind/chart-studies';
+import { applyDrawingStyle, extendLineToEdges, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { hexToRgba } from '@renderer/utils/canvas/cssColor';
 import { FILL_OPACITY, LINE_DASHES } from '@shared/constants';
 
 const MIDDLE_LINE_WIDTH_RATIO = 0.6;

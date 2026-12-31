@@ -50,8 +50,8 @@ interface UseDrawingInteractionResult {
   cancelInteraction: (options?: CancelInteractionOptions) => boolean;
   isDrawing: () => boolean;
   getCursor: () => string | null;
-  pendingDrawingRef: React.MutableRefObject<Drawing | null>;
-  lastSnapRef: React.MutableRefObject<OHLCSnapIndicator | null>;
+  pendingDrawingRef: React.RefObject<Drawing | null>;
+  lastSnapRef: React.RefObject<OHLCSnapIndicator | null>;
   snapToOHLC: (x: number, y: number) => { x: number; y: number; snapped: boolean };
 }
 

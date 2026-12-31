@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuBold, LuLock, LuLockOpen, LuMinus, LuPaintBucket, LuSettings, LuSquare, LuTrash2, LuUnderline } from 'react-icons/lu';
 import type { IconType } from 'react-icons';
+import { TEXT_FONT_SIZES } from './constants';
 import { DrawingPropertiesDialog } from './DrawingPropertiesDialog';
 
 const PROPERTIES_DIALOG_TYPES = new Set<Drawing['type']>(['horizontalLine']);
@@ -19,7 +20,7 @@ const SHAPE_PARTS: readonly { part: ShapePart; Icon: IconType }[] = [
   { part: 'border', Icon: LuSquare },
   { part: 'fill', Icon: LuPaintBucket },
 ];
-const FONT_SIZES = [12, 14, 16, 18, 20, 24] as const;
+const LOCKED_OPACITY = 0.4;
 
 interface DrawingToolbarProps {
   manager: CanvasManager | null;
@@ -55,7 +56,7 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
 
   const isLocked = selectedDrawing.locked;
   const isText = selectedDrawing.type === 'text';
-  const textDrawing = isText ? (selectedDrawing) : null;
+  const textDrawing = isText ? selectedDrawing : null;
   const currentLineWidth = selectedDrawing.lineWidth ?? DEFAULT_LINE_WIDTH;
   const filledShape = isFilledShape(selectedDrawing) ? selectedDrawing : null;
   const isLineWidthDisabled = isLocked || (filledShape !== null && !showsPart(filledShape, 'border'));
@@ -91,7 +92,7 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
               cursor="pointer"
               flexShrink={0}
               onClick={() => !isLocked && updateDrawing({ color })}
-              opacity={isLocked ? 0.4 : 1}
+              opacity={isLocked ? LOCKED_OPACITY : 1}
             />
           </TooltipWrapper>
         ))}
@@ -102,7 +103,7 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
           aria-label={t('chart.drawingToolbar.color')}
           onChange={(e) => updateDrawing({ color: e.target.value }, `color-${selectedDrawing.id}`)}
           disabled={isLocked}
-          style={{ width: '20px', height: '20px', padding: 0, border: 'none', cursor: isLocked ? 'not-allowed' : 'pointer', background: 'transparent', opacity: isLocked ? 0.4 : 1 }}
+          style={{ width: '20px', height: '20px', padding: 0, border: 'none', cursor: isLocked ? 'not-allowed' : 'pointer', background: 'transparent', opacity: isLocked ? LOCKED_OPACITY : 1 }}
         />
 
         <Box w="1px" h="18px" bg="border" mx={0.5} />
@@ -166,10 +167,10 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
                 fontSize: '11px',
                 cursor: isLocked ? 'not-allowed' : 'pointer',
                 width: '42px',
-                opacity: isLocked ? 0.4 : 1,
+                opacity: isLocked ? LOCKED_OPACITY : 1,
               }}
             >
-              {FONT_SIZES.map(fs => (
+              {TEXT_FONT_SIZES.map(fs => (
                 <option key={fs} value={fs}>{fs}</option>
               ))}
             </select>

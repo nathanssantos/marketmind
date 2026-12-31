@@ -1,6 +1,6 @@
 import type { PitchforkDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS } from '@marketmind/chart-studies';
-import { applyDrawingStyle, extendLineToEdges, mapTwoPointCoords, resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
+import { DRAWING_COLORS, resolveDrawingIndex } from '@marketmind/chart-studies';
+import { applyDrawingStyle, extendLineToEdges, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 
 export const renderPitchfork = (
   ctx: CanvasRenderingContext2D,

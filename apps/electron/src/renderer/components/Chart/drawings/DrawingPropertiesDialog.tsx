@@ -13,18 +13,6 @@ interface DrawingPropertiesDialogProps extends DialogControlProps {
   manager: CanvasManager | null;
 }
 
-/**
- * Generic properties dialog for drawings. Today only the horizontal-line
- * panel is wired (price level + bidirectional binding to the canvas
- * line position); other drawing kinds will get their own panels here as
- * they need richer config beyond the floating toolbar's color/width.
- *
- * The drag → input → drag round-trip is bidirectional via the Zustand
- * store: the input reflects `drawing.price` directly (via re-render
- * whenever the store updates), and committing the input writes back to
- * `updateDrawing` which re-runs the renderer. No local copy lives long
- * enough to drift.
- */
 export const DrawingPropertiesDialog = ({
   isOpen,
   onClose,
@@ -66,21 +54,10 @@ interface HorizontalLinePropertiesProps {
   onClose: () => void;
 }
 
-/**
- * The price input is the source of truth while the dialog is open —
- * `value` reflects whatever the user is typing. Commit on blur or
- * Enter writes to the store; the canvas re-renders from the new
- * store value. Cancel just closes (no destructive backout needed
- * since we only commit on explicit action).
- */
 const HorizontalLineProperties = ({ drawing, manager, onClose }: HorizontalLinePropertiesProps) => {
   const { t } = useTranslation();
   const [priceInput, setPriceInput] = useState(String(drawing.price));
 
-  // Sync the input with the store whenever the underlying price moves
-  // (e.g. user dragged the line while the dialog was open). Without
-  // this the input would freeze at its initial value even though the
-  // line moved underneath.
   useEffect(() => {
     setPriceInput(String(drawing.price));
   }, [drawing.price]);
