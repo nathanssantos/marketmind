@@ -65,6 +65,16 @@ Full-pipeline parameter optimization for trading strategies.
 | `run-optimization.ts` | Production-parity 3-stage optimization (sensitivity sweep, cross-product, trailing stop) |
 | `rank-strategies.ts` | Rank every built-in strategy on BTC/ETH/SOL |
 | `rank-strategies-with-filters.ts` | Test each strategy against 6 filter presets |
+| `compare-fvg-filter.ts` | Compare the enabled strategies with and without the FVG filter |
+| `validate-pipeline.ts` | Run one strategy through both engines and compare the outcomes |
+
+| Folder | What the scripts take from it |
+|--------|-------------|
+| `shared/` | Environment, output, kline loading, resumable progress, production config, statistics and report helpers |
+| `ranking/` | Task loop, filter presets and reports of the two ranking scripts |
+| `optimization/` | Plan, stages and reports of `run-optimization.ts` |
+
+Every script imports `shared/environment.js` first: it loads `.env` and silences the logs before the backend modules read them.
 
 The results go to `apps/backend/output/` (or to `OUTPUT_DIR`). `pnpm type-check` covers these scripts through `tsconfig.scripts.json`.
 
