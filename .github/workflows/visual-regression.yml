@@ -9,7 +9,6 @@ on:
       - 'apps/electron/screenshots/baseline/**'
 
 env:
-  NODE_VERSION: '26'
   VITE_E2E_BYPASS_AUTH: 'true'
   MM_MCP_BASE_URL: 'http://localhost:5174'
   # Lock viewport / DPR for visual regression so the baseline PNGs stay
@@ -28,20 +27,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Install Playwright Chromium
         run: pnpm --filter @marketmind/agent-kit exec playwright install --with-deps chromium

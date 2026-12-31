@@ -6,9 +6,6 @@ on:
   pull_request:
     branches: [main, develop]
 
-env:
-  NODE_VERSION: '26'
-
 jobs:
   # Job 1: Lint and Type Check
   lint:
@@ -20,25 +17,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        # --ignore-scripts: lint + type-check never execute native modules,
-        # so skip node-gyp rebuilds of cpu-features/ssh2 (transitive via
-        # @stoqey/ib) that intermittently hang this job on the runner.
-        # No workspace package has a postinstall/prepare, so nothing else
-        # depends on lifecycle scripts here.
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+          install-flags: --ignore-scripts
 
       - name: Lint
         run: pnpm run lint
@@ -99,20 +81,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Run shared package tests
         run: pnpm --filter "./packages/*" test
@@ -142,6 +112,26 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: lint
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+
+      - name: Run backend integration tests
+        run: pnpm --filter @marketmind/backend test:integration
+        env:
+          NODE_ENV: test
+          ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+          SESSION_SECRET: "test_session_secret_please_ignore_0000000000"
+
   # Job 3: Browser Tests (Playwright-backed vitest)
   browser-tests:
     name: Browser Tests
@@ -153,20 +143,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Install Playwright browsers
         run: pnpm --filter @marketmind/electron exec playwright install --with-deps chromium
@@ -186,23 +164,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Install Playwright browsers
         run: pnpm --filter @marketmind/electron exec playwright install --with-deps chromium
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
 
       - name: Run E2E tests (parallel)
         run: pnpm --filter @marketmind/electron exec playwright test --project=chromium
@@ -234,20 +200,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build shared packages
-        run: pnpm --filter "./packages/*" build
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
 
       - name: Build backend
         run: pnpm --filter @marketmind/backend build

@@ -8,9 +8,6 @@ on:
   schedule:
     - cron: '0 6 * * *'
 
-env:
-  NODE_VERSION: '26'
-
 jobs:
   dependency-audit:
     name: Dependency Audit
@@ -20,17 +17,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
+          install-flags: --ignore-scripts
+          build-packages: 'false'
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
