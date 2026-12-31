@@ -14,6 +14,12 @@ export interface DrawingBase {
   lineWidth?: number;
 }
 
+export type ShapePart = 'border' | 'fill';
+
+interface FilledShapeFields {
+  onlyPart?: ShapePart;
+}
+
 interface TwoPointFields {
   startIndex: number;
   startPrice: number;
@@ -25,12 +31,12 @@ interface TwoPointFields {
 
 export interface LineDrawing extends DrawingBase, TwoPointFields { type: 'line'; }
 export interface RulerDrawing extends DrawingBase, TwoPointFields { type: 'ruler'; }
-export interface RectangleDrawing extends DrawingBase, TwoPointFields { type: 'rectangle'; }
-export interface AreaDrawing extends DrawingBase, TwoPointFields { type: 'area'; }
+export interface RectangleDrawing extends DrawingBase, TwoPointFields, FilledShapeFields { type: 'rectangle'; }
+export interface AreaDrawing extends DrawingBase, TwoPointFields, FilledShapeFields { type: 'area'; }
 export interface ArrowDrawing extends DrawingBase, TwoPointFields { type: 'arrow'; }
 export interface RayDrawing extends DrawingBase, TwoPointFields { type: 'ray'; }
 
-export interface ChannelDrawing extends DrawingBase, TwoPointFields {
+export interface ChannelDrawing extends DrawingBase, TwoPointFields, FilledShapeFields {
   type: 'channel';
   widthIndex: number;
   widthPrice: number;
@@ -50,7 +56,7 @@ export interface PencilDrawing extends DrawingBase {
 }
 
 export interface TrendLineDrawing extends DrawingBase, TwoPointFields { type: 'trendLine'; }
-export interface PriceRangeDrawing extends DrawingBase, TwoPointFields { type: 'priceRange'; }
+export interface PriceRangeDrawing extends DrawingBase, TwoPointFields, FilledShapeFields { type: 'priceRange'; }
 export interface VerticalLineDrawing extends DrawingBase {
   type: 'verticalLine';
   index: number;
@@ -61,7 +67,7 @@ export interface HighlighterDrawing extends DrawingBase {
   type: 'highlighter';
   points: Array<{ index: number; price: number; time?: number }>;
 }
-export interface EllipseDrawing extends DrawingBase, TwoPointFields { type: 'ellipse'; }
+export interface EllipseDrawing extends DrawingBase, TwoPointFields, FilledShapeFields { type: 'ellipse'; }
 export interface PitchforkDrawing extends DrawingBase, TwoPointFields {
   type: 'pitchfork';
   widthIndex: number;
@@ -139,7 +145,7 @@ export type Drawing =
   | LongPositionDrawing
   | ShortPositionDrawing;
 
-export type TwoPointDrawingType = 'line' | 'ruler' | 'rectangle' | 'area' | 'fibonacci' | 'arrow' | 'ray' | 'trendLine' | 'priceRange' | 'ellipse' | 'gannFan';
+export type FilledShapeDrawing = RectangleDrawing | EllipseDrawing | AreaDrawing | PriceRangeDrawing | ChannelDrawing;
 
 export interface DrawingHandle {
   drawingId: string;

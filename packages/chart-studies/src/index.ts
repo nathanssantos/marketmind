@@ -23,7 +23,8 @@ export type {
   LongPositionDrawing,
   ShortPositionDrawing,
   Drawing,
-  TwoPointDrawingType,
+  FilledShapeDrawing,
+  ShapePart,
   DrawingHandle,
   CoordinateMapper,
 } from './types';
@@ -34,9 +35,9 @@ export {
   HANDLE_HIT_RADIUS,
   PENCIL_HIT_THRESHOLD,
   DRAWING_COLORS,
-  FIBONACCI_DEFAULT_LEVELS,
   DEFAULT_LINE_WIDTH,
   DEFAULT_FONT_SIZE,
+  TEXT_LINE_HEIGHT,
   GANN_ANGLES,
 } from './constants';
 
@@ -55,7 +56,25 @@ export {
   serializeDrawingData,
   deserializeDrawingData,
 } from './serialization';
-export type { KlineTimeLookup, TimeToIndexLookup } from './serialization';
 
-export { resolveDrawingIndices } from './resolveIndices';
+export { isFilledShape, showsPart, togglePart } from './shapeParts';
+export {
+  createDrawingResolver,
+  getDrawingAnchors,
+  moveDrawingAnchor,
+  resolveAnchor,
+  resolveDrawingIndices,
+  translateDrawing,
+} from './anchors';
+export type { AnchorHandle, AnchorPoint, DrawingAnchor, DrawingResolver } from './anchors';
+export {
+  GOLDEN_ZONE_END,
+  GOLDEN_ZONE_START,
+  fibonacciLegOf,
+  fibonacciLinesOf,
+  fibonacciPriceAt,
+} from './fibonacciLines';
+export type { FibonacciLine } from './fibonacciLines';
+export { klineIndexAt, klineTimeAt } from './klineTimeline';
+export type { KlineWithTime } from './klineTimeline';
 export { resolveDrawingIndex } from './resolveIndex';

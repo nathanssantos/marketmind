@@ -1,12 +1,9 @@
 import type { RulerDrawing, CoordinateMapper } from '@marketmind/chart-studies';
 import { applyDrawingStyle, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import { formatChartPrice } from '@renderer/utils/formatters';
 import { LINE_DASHES } from '@shared/constants';
+import { MEASUREMENT_BACKGROUND, MEASUREMENT_FONT, MEASUREMENT_PADDING, measurementLabelOf } from './measurement';
 
-const LABEL_FONT = '11px monospace';
-const LABEL_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
-const LABEL_PADDING = 4;
 const LABEL_HEIGHT = 16;
 
 export const renderRuler = (
@@ -16,6 +13,7 @@ export const renderRuler = (
   isSelected: boolean,
   colors: { bullish: string; bearish: string },
   themeColors?: ChartThemeColors,
+  barsLabel = 'bars',
 ): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
 
@@ -30,25 +28,20 @@ export const renderRuler = (
   ctx.lineTo(x2, y2);
   ctx.stroke();
 
-  const priceChange = drawing.endPrice - drawing.startPrice;
-  const percentChange = drawing.startPrice === 0 ? 0 : (priceChange / drawing.startPrice) * 100;
-  const klineCount = Math.abs(drawing.endIndex - drawing.startIndex);
-
   ctx.setLineDash([]);
-  ctx.font = LABEL_FONT;
+  ctx.font = MEASUREMENT_FONT;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
 
   const midX = (x1 + x2) / 2;
   const midY = (y1 + y2) / 2;
-  const sign = priceChange >= 0 ? '+' : '';
-  const label = `${klineCount} bars  ${sign}${formatChartPrice(priceChange)} (${sign}${percentChange.toFixed(2)}%)`;
+  const label = measurementLabelOf(drawing, barsLabel);
 
   const textWidth = ctx.measureText(label).width;
-  ctx.fillStyle = themeColors?.drawing?.labelBg ?? LABEL_BG_COLOR;
-  ctx.fillRect(midX - LABEL_PADDING, midY - LABEL_HEIGHT - LABEL_PADDING, textWidth + LABEL_PADDING * 2, LABEL_HEIGHT + LABEL_PADDING);
+  ctx.fillStyle = themeColors?.drawing?.labelBg ?? MEASUREMENT_BACKGROUND;
+  ctx.fillRect(midX - MEASUREMENT_PADDING, midY - LABEL_HEIGHT - MEASUREMENT_PADDING, textWidth + MEASUREMENT_PADDING * 2, LABEL_HEIGHT + MEASUREMENT_PADDING);
   ctx.fillStyle = isPositive ? colors.bullish : colors.bearish;
-  ctx.fillText(label, midX, midY - LABEL_PADDING);
+  ctx.fillText(label, midX, midY - MEASUREMENT_PADDING);
 
   ctx.restore();
 };

@@ -147,7 +147,7 @@ const ChartCanvasInternal = ({
   const drawingKey = compositeKey(symbol ?? '', timeframe);
   const hasDrawings = useDrawingStore((s) => (s.drawingsByKey[drawingKey]?.length ?? 0) > 0);
 
-  useDrawingHistoryShortcuts({ symbol: symbol ?? '', interval: timeframe, enabled: !!symbol });
+  useDrawingHistoryShortcuts({ symbol: symbol ?? '', interval: timeframe, panelId, enabled: !!symbol });
 
   const highlightedCandlesRef = useRef(useStrategyVisualizationStore.getState().highlightedCandles);
   useEffect(() => {
@@ -505,7 +505,7 @@ const ChartCanvasInternal = ({
     handleCanvasMouseMove, handleCanvasMouseDown,
   });
 
-  useChartKeyboardShortcuts({ manager, symbol, timeframe, slTpPlacement, tsPlacementActive, tsPlacementDeactivate, orderDragHandler, allExecutions });
+  useChartKeyboardShortcuts({ manager, symbol, panelId, timeframe, slTpPlacement, tsPlacementActive, tsPlacementDeactivate, orderDragHandler, allExecutions });
 
   useChartOverlayEffects({ manager, allExecutions, orderLoadingMapRef, backendExecutions, exchangeOpenOrders, exchangeAlgoOrders });
 

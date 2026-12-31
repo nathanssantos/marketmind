@@ -1,11 +1,10 @@
-import type { FibonacciDrawing, FibonacciLevel, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS } from '@marketmind/chart-studies';
+import type { FibonacciDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import { DRAWING_COLORS, GOLDEN_ZONE_END, GOLDEN_ZONE_START, fibonacciLinesOf } from '@marketmind/chart-studies';
 import { getLevelColor as getFibLevelColor, FIBONACCI_DEFAULT_COLOR } from '@marketmind/fibonacci';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { resolveDrawingIndex } from '@renderer/utils/canvas/canvasHelpers';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { CANVAS_FONTS, INDICATOR_COLORS, LINE_DASHES } from '@shared/constants';
-import { fibonacciPriceAt } from '../fibonacciPriceAt';
 
 const SWING_LINE_WIDTH = 2;
 const SWING_POINT_RADIUS = 4;
@@ -13,20 +12,8 @@ const FULL_CIRCLE = Math.PI * 2;
 const LINE_WIDTH = 1;
 const LABEL_OFFSET_X = 4;
 const LABEL_OFFSET_Y = 10;
-const HIDDEN_LEVELS = new Set([0.886, 1.382]);
-const GOLDEN_ZONE_START = 0.382;
-const GOLDEN_ZONE_END = 0.35;
 const GOLDEN_LEVELS = new Set([GOLDEN_ZONE_END, GOLDEN_ZONE_START, 1.618]);
 const KEY_LEVELS = new Set([0, 1]);
-
-const goldenZoneEndOf = ({ swingLowPrice, swingHighPrice, direction }: FibonacciDrawing): Pick<FibonacciLevel, 'level' | 'price'> => ({
-  level: GOLDEN_ZONE_END,
-  price: fibonacciPriceAt({
-    lowPrice: Math.min(swingLowPrice, swingHighPrice),
-    highPrice: Math.max(swingLowPrice, swingHighPrice),
-    direction,
-  }, GOLDEN_ZONE_END),
-});
 
 export const renderFibonacci = (
   ctx: CanvasRenderingContext2D,
@@ -66,12 +53,7 @@ export const renderFibonacci = (
   ctx.arc(highX, highY, SWING_POINT_RADIUS, 0, FULL_CIRCLE);
   ctx.fill();
 
-  const lines: Array<Pick<FibonacciLevel, 'level' | 'price'> & { label?: string }> = drawing.levels.length > 0
-    ? [...drawing.levels, goldenZoneEndOf(drawing)]
-    : [];
-
-  for (const level of lines) {
-    if (HIDDEN_LEVELS.has(level.level)) continue;
+  for (const level of fibonacciLinesOf(drawing)) {
     const y = mapper.priceToY(level.price);
     if (y < 0 || y > chartHeight) continue;
 

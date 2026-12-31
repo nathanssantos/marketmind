@@ -1164,7 +1164,14 @@
       "bold": "Gras",
       "underline": "Souligné",
       "delete": "Supprimer",
-      "properties": "Propriétés"
+      "properties": "Propriétés",
+      "lock": "Verrouiller",
+      "unlock": "Déverrouiller",
+      "border": "Bordure",
+      "fill": "Fond",
+      "borderRequired": "Activez le fond avant de retirer la bordure",
+      "fillRequired": "Activez la bordure avant de retirer le fond",
+      "bars": "barres"
     },
     "navigation": {
       "resetView": "Retour à la vue initiale",

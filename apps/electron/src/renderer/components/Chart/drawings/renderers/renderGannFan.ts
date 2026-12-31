@@ -1,7 +1,7 @@
 import type { GannFanDrawing, CoordinateMapper } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, DEFAULT_LINE_WIDTH, GANN_ANGLES } from '@marketmind/chart-studies';
-import { mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
-import { CANVAS_EDGE_PADDING, CANVAS_FONTS } from '@shared/constants';
+import { extendRayToEdge, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { CANVAS_FONTS } from '@shared/constants';
 
 const GANN_LABEL_OFFSET = 4;
 
@@ -25,27 +25,9 @@ export const renderGannFan = (
   ctx.save();
 
   for (const angle of GANN_ANGLES) {
-    const targetX = ox + refDx;
-    const targetY = oy + refDy * angle.slope;
-
-    const dx = targetX - ox;
-    const dy = targetY - oy;
-
-    let endX: number;
-    let endY: number;
-    if (dx === 0) {
-      endX = ox;
-      endY = dy > 0 ? chartHeight + CANVAS_EDGE_PADDING : -CANVAS_EDGE_PADDING;
-    } else {
-      const slope = dy / dx;
-      if (dx > 0) {
-        endX = chartWidth + CANVAS_EDGE_PADDING;
-        endY = oy + slope * (endX - ox);
-      } else {
-        endX = -CANVAS_EDGE_PADDING;
-        endY = oy + slope * (endX - ox);
-      }
-    }
+    const dx = refDx;
+    const dy = refDy * angle.slope;
+    const [endX, endY] = extendRayToEdge(ox, oy, ox + dx, oy + dy, chartWidth, chartHeight);
 
     const is1x1 = angle.slope === 1;
     ctx.strokeStyle = color;

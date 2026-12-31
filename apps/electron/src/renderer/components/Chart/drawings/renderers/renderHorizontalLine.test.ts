@@ -7,7 +7,6 @@ vi.mock('@renderer/utils/canvas/priceTagUtils', () => ({
 
 vi.mock('@renderer/utils/canvas/canvasHelpers', () => ({
   applyDrawingStyle: vi.fn(),
-  resolveDrawingIndex: (storedIndex: number) => storedIndex,
 }));
 
 import { renderHorizontalLine, renderHorizontalLineTag } from './renderHorizontalLine';
@@ -80,16 +79,10 @@ describe('renderHorizontalLine', () => {
     expect(drawPriceTag).not.toHaveBeenCalled();
   });
 
-  it('renders the grip handle only when selected', () => {
+  it('leaves the grip handle to the shared handles', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, false, 800);
+    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, true, 800);
     expect(ctx.arc).not.toHaveBeenCalled();
-
-    const ctx2 = makeMockCtx();
-    renderHorizontalLine(ctx2 as unknown as CanvasRenderingContext2D, baseDrawing, mapper, true, 800);
-    expect(ctx2.arc).toHaveBeenCalledTimes(1);
-    // Grip is at indexToCenterX(5) = 50
-    expect(ctx2.arc).toHaveBeenCalledWith(50, 750, 5, 0, Math.PI * 2);
   });
 });
 
