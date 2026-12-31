@@ -18,6 +18,12 @@ export const useBackendWallet = () => {
     },
   });
 
+  const createWithKeyOfMutation = trpc.wallet.createWithKeyOf.useMutation({
+    onSuccess: () => {
+      void utils.wallet.list.invalidate();
+    },
+  });
+
   const createPaperMutation = trpc.wallet.createPaper.useMutation({
     onSuccess: () => {
       void utils.wallet.list.invalidate();
@@ -87,6 +93,13 @@ export const useBackendWallet = () => {
     [createMutation]
   );
 
+  const createWalletWithKeyOf = useCallback(
+    async (data: { sourceWalletId: string; name: string; marketType: MarketType }) => {
+      return createWithKeyOfMutation.mutateAsync(data);
+    },
+    [createWithKeyOfMutation]
+  );
+
   const createPaperWallet = useCallback(
     async (data: { name: string; initialBalance?: string; currency?: string; marketType?: MarketType; exchange?: ExchangeId }) => {
       return createPaperMutation.mutateAsync(data);
@@ -142,6 +155,7 @@ export const useBackendWallet = () => {
     wallets: stableWallets,
     isLoading,
     createWallet,
+    createWalletWithKeyOf,
     createPaperWallet,
     updateWallet,
     deleteWallet,
@@ -149,7 +163,7 @@ export const useBackendWallet = () => {
     syncTransfers,
     fullResyncIncome,
     runFullAudit,
-    isCreating: createMutation.isPending,
+    isCreating: createMutation.isPending || createWithKeyOfMutation.isPending,
     isCreatingPaper: createPaperMutation.isPending,
     isUpdating: updateMutation.isPending,
     isDeleting: deleteMutation.isPending,

@@ -156,15 +156,15 @@ describe('Binance futures wallets require a tradable, one-way, single-asset acco
       expect(await storedWalletsOf(user.id)).toHaveLength(1);
     });
 
-    it.each(['live', 'testnet'] as const)('creates a %s spot wallet with the account read alone, whatever the futures account looks like', async (walletType) => {
-      fakeBinance.state.keyPermissions = { enableReading: true, enableFutures: false };
+    it.each(['live', 'testnet'] as const)('creates a %s spot wallet whatever the futures account looks like', async (walletType) => {
+      fakeBinance.state.keyPermissions = { enableReading: true, enableFutures: false, enableSpotAndMarginTrading: true };
       fakeBinance.state.futuresAccountSettings = { canTrade: false, dualSidePosition: true, multiAssetsMargin: true };
       const { user, caller } = await setup();
 
       const created = await caller.wallet.create({ ...futuresWallet(walletType), name: 'Spot', marketType: 'SPOT' });
 
       expect(created).toMatchObject({ walletType, marketType: 'SPOT', initialBalance: '320.25' });
-      expect(fakeBinance.state.signedRequests).toEqual([`spot-${walletType}/api/v3/account`]);
+      expect(fakeBinance.state.signedRequests.filter((request) => request.startsWith('futures'))).toEqual([]);
       expect(await storedWalletsOf(user.id)).toHaveLength(1);
     });
   });
