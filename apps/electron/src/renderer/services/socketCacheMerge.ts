@@ -2,17 +2,15 @@ interface ExecutionLike {
   id: string;
   status?: string | null;
   entryOrderId?: string | number | null;
-  [key: string]: unknown;
 }
 
 interface OrderLike {
   id?: string;
   orderId?: string;
   status?: string;
-  [key: string]: unknown;
 }
 
-const hasChange = <T extends Record<string, unknown>>(
+const hasChange = <T extends object>(
   existing: T,
   patch: Partial<T>,
 ): boolean => {
@@ -34,7 +32,7 @@ const patchRow = <T>(
   return patched === row ? rows : rows.map((candidate, i) => (i === index ? patched : candidate));
 };
 
-const applyChanges = <T extends Record<string, unknown>>(existing: T, patch: Partial<T>): T =>
+const applyChanges = <T extends object>(existing: T, patch: Partial<T>): T =>
   hasChange(existing, patch) ? { ...existing, ...patch } : existing;
 
 export const mergePositionUpdate = <T extends ExecutionLike>(
@@ -100,7 +98,6 @@ interface WalletLike {
   id: string;
   currentBalance?: string | null;
   totalWalletBalance?: string | null;
-  [key: string]: unknown;
 }
 
 interface WalletUpdatePayload {

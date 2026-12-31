@@ -1,7 +1,7 @@
 import type { PositionClosedPayload } from '@marketmind/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSocketEvent } from '../../hooks/socket';
-import { markExecutionClosedInAllCaches, patchExecutionInAllCaches } from '../../services/executionCacheSync';
+import { markExecutionClosedInAllCaches, patchExecutionInAllCaches, type CachedExecution } from '../../services/executionCacheSync';
 import {
   mergeOrderCancelled,
   mergeOrderCreated,
@@ -12,32 +12,19 @@ import { removeNoticesOfPosition } from '../../utils/positionNotice';
 import { trpc } from '../../utils/trpc';
 import type { RefreshSubject } from './useScheduledRefresh';
 
-type Amount = string | number;
-
-interface PositionRow {
-  id?: string;
-  status?: string;
-  pnl?: Amount;
-  pnlPercent?: Amount;
-  exitReason?: string;
-  exitPrice?: Amount;
-  [column: string]: unknown;
-}
-
 type OrderRow = Record<string, unknown> & { orderId?: string; id?: string };
 
 const LISTED_ORDERS = 100;
 
-const toNumber = (value: Amount | undefined): number | undefined =>
-  (typeof value === 'string' ? parseFloat(value) : value);
+const toNumber = (amount: string | null | undefined): number | undefined => (amount ? parseFloat(amount) : undefined);
 
-const closingOf = (id: string, { pnl, pnlPercent, exitReason, exitPrice: exitAmount }: PositionRow): Parameters<typeof markExecutionClosedInAllCaches>[2] => {
+const closingOf = ({ id, pnl, pnlPercent, exitReason, exitPrice: exitAmount }: CachedExecution): Parameters<typeof markExecutionClosedInAllCaches>[2] => {
   const exitPrice = toNumber(exitAmount);
   return {
     positionId: id,
     pnl: toNumber(pnl) ?? 0,
     pnlPercent: toNumber(pnlPercent) ?? 0,
-    ...(exitReason !== undefined ? { exitReason } : {}),
+    ...(exitReason ? { exitReason } : {}),
     ...(exitPrice !== undefined ? { exitPrice } : {}),
   };
 };
@@ -57,12 +44,12 @@ export const useTradingCacheSync = (
   };
 
   useSocketEvent('position:update', (raw) => {
-    const row = raw as PositionRow | undefined;
-    if (row?.id && row.status === 'closed') {
-      closePosition(closingOf(row.id, row));
+    const row = raw as CachedExecution | undefined;
+    if (row?.status === 'closed') {
+      closePosition(closingOf(row));
       return;
     }
-    if (row?.id && walletId) patchExecutionInAllCaches(queryClient, walletId, { ...row, id: row.id });
+    if (row && walletId) patchExecutionInAllCaches(queryClient, walletId, row);
     scheduleRefresh('positions');
   }, hasWallet);
 

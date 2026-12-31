@@ -31,7 +31,7 @@ import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import { NO_PROTECTION_PLACED, type LiveOrderResult } from './live-order-executor';
 import type { PaperOrderResult } from './paper-order-executor';
 import { priceWithSlippage, SLIPPAGE_PERCENT } from './slippage';
-import { tradeRowOf } from './trade-row';
+import { storedAsJson, tradeRowOf } from './trade-row';
 
 const SETUP_LIFETIME_HOURS = 24;
 
@@ -391,7 +391,7 @@ const emitNewPosition = ({ watcher, setup, effectiveTakeProfit, executionId, act
     stopLoss: stopLoss?.toString(),
     takeProfit: effectiveTakeProfit?.toString(),
     setupType,
-    fibonacciProjection,
+    fibonacciProjection: storedAsJson(fibonacciProjection),
   });
 
   const sideLabel = sideLabelOf(setup);

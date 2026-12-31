@@ -4,18 +4,13 @@ import {
   markExecutionClosedInAllCaches,
   patchExecutionInAllCaches,
   replaceOpenExecutionsInAllCaches,
+  type CachedExecution,
 } from './executionCacheSync';
 
 const tradeExecKey = [['trading', 'getTradeExecutions']];
 const activeExecKey = [['autoTrading', 'getActiveExecutions']];
 
-interface Execution {
-  id: string;
-  walletId: string;
-  status?: string | null;
-  stopLoss?: string | null;
-  pnl?: string | null;
-}
+type Execution = CachedExecution;
 
 const buildKey = (procedureKey: readonly unknown[], input: object) => [
   ...procedureKey,
@@ -183,7 +178,7 @@ describe('executionCacheSync', () => {
   });
 
   describe('patchExecutionInAllCaches with a row the lists do not have', () => {
-    const fullRow = (over: Partial<Execution> & Record<string, unknown> = {}) => ({
+    const fullRow = (over: Partial<Execution> = {}): Execution => ({
       id: 'new', walletId: 'w1', symbol: 'BTCUSDT', side: 'LONG', status: 'pending', entryPrice: '100', quantity: '1', stopLoss: null, takeProfit: null,
       marketType: 'FUTURES', openedAt: '2026-01-01T00:00:00.000Z', entryOrderId: '1', stopLossOrderId: null, stopLossAlgoId: null,
       takeProfitOrderId: null, takeProfitAlgoId: null, trailingStopAlgoId: null, ...over,

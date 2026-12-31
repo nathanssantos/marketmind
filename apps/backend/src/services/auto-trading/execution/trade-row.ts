@@ -14,7 +14,7 @@ interface AutomaticTrade {
   quantity: number;
 }
 
-const storedAsJson = (value: unknown): string | null => (value ? JSON.stringify(value) : null);
+export const storedAsJson = (value: unknown): string | null => (value ? JSON.stringify(value) : null);
 
 export const tradeRowOf = ({ watcher, setup, takeProfit, setupId, config, entryPrice, quantity }: AutomaticTrade): Omit<NewTradeExecution, 'id' | 'status'> => {
   const leverage = config.leverage ?? 1;

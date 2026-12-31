@@ -1,3 +1,4 @@
+import type { TradeExecution } from '../db/schema';
 import type { IncomingMessage, Server as HTTPServer } from 'http';
 import { inArray } from 'drizzle-orm';
 import { Server as SocketIOServer, type Socket as IOSocket } from 'socket.io';
@@ -287,7 +288,7 @@ export class WebSocketService {
     this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderCancelled, { orderId });
   }
 
-  public emitPositionUpdate(walletId: string, position: unknown): void {
+  public emitPositionUpdate(walletId: string, position: Partial<TradeExecution> & { id: string }): void {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionUpdate, position);
   }
 

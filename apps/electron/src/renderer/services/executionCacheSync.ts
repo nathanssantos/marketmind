@@ -1,15 +1,11 @@
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+import type { RouterOutputs } from './trpc';
 import {
   mergePositionClosed,
   mergePositionUpdate,
 } from './socketCacheMerge';
 
-interface ExecutionLike {
-  id: string;
-  walletId?: string;
-  status?: string | null;
-  [k: string]: unknown;
-}
+export type CachedExecution = Partial<RouterOutputs['trading']['getTradeExecutions'][number]> & { id: string };
 
 const queryKeyInput = (query: Query): unknown => {
   const wrapper = query.queryKey[1] as { input?: unknown } | undefined;
@@ -44,19 +40,19 @@ const restartReadsInFlight = (qc: QueryClient, predicate: (query: Query) => bool
 export const replaceOpenExecutionsInAllCaches = (
   qc: QueryClient,
   walletId: string,
-  openExecutions: ExecutionLike[],
-  { isCancelledEntry = () => false }: { isCancelledEntry?: (row: ExecutionLike) => boolean } = {},
+  openExecutions: CachedExecution[],
+  { isCancelledEntry = () => false }: { isCancelledEntry?: (row: CachedExecution) => boolean } = {},
 ): void => {
   if (!walletId) return;
   const openIds = new Set(openExecutions.map(({ id }) => id));
-  const stillRests = (row: ExecutionLike): boolean =>
+  const stillRests = (row: CachedExecution): boolean =>
     row.status === 'pending' && !openIds.has(row.id) && !isCancelledEntry(row);
 
   for (const queryKey of executionQueryKeys()) {
     for (const query of qc.getQueryCache().findAll({ queryKey })) {
       const input = queryKeyInput(query);
       if (!matchesWallet(input, walletId) || !variantWantsOpenRows(input)) continue;
-      qc.setQueryData<ExecutionLike[]>(query.queryKey, (rows) => {
+      qc.setQueryData<CachedExecution[]>(query.queryKey, (rows) => {
         if (!variantWantsPendingRows(input)) return openExecutions;
         return rows && [...openExecutions, ...rows.filter(stillRests)];
       });
@@ -70,31 +66,31 @@ const COLUMNS_THE_LISTS_READ = [
   'entryOrderId', 'stopLossOrderId', 'stopLossAlgoId', 'takeProfitOrderId', 'takeProfitAlgoId', 'trailingStopAlgoId',
 ];
 
-const isWholeRow = (patch: Partial<ExecutionLike>): patch is ExecutionLike =>
+const isWholeRow = (patch: Partial<CachedExecution>): patch is CachedExecution =>
   COLUMNS_THE_LISTS_READ.every((column) => column in patch);
 
-const belongsToList = (input: unknown, row: ExecutionLike): boolean => {
+const belongsToList = (input: unknown, row: CachedExecution): boolean => {
   const { walletId, status, symbol, search, offset } = input as {
     walletId?: string; status?: string; symbol?: string; search?: string; offset?: number;
   };
   if (row.walletId !== walletId || offset) return false;
   if (row.status !== 'open' && row.status !== 'pending') return false;
   if (status !== undefined && status !== row.status) return false;
-  if (symbol && symbol !== row['symbol']) return false;
-  return !search || String(row['symbol']).toLowerCase().includes(search.toLowerCase());
+  if (symbol && symbol !== row.symbol) return false;
+  return !search || String(row.symbol).toLowerCase().includes(search.toLowerCase());
 };
 
 export const patchExecutionInAllCaches = (
   qc: QueryClient,
   walletId: string,
-  patch: Partial<ExecutionLike> & { id: string },
+  patch: CachedExecution,
 ): void => {
   if (!walletId) return;
   for (const queryKey of executionQueryKeys()) {
     for (const query of qc.getQueryCache().findAll({ queryKey })) {
       const input = queryKeyInput(query);
       if (!matchesWallet(input, walletId)) continue;
-      qc.setQueryData<ExecutionLike[]>(query.queryKey, (rows) => {
+      qc.setQueryData<CachedExecution[]>(query.queryKey, (rows) => {
         const isMissing = rows?.every(({ id }) => id !== patch.id);
         if (rows && isMissing && isWholeRow(patch) && belongsToList(input, patch)) return [patch, ...rows];
         return rows && mergePositionUpdate(rows, patch);
@@ -103,17 +99,17 @@ export const patchExecutionInAllCaches = (
   }
 };
 
-const rowsOf = (query: Query): ExecutionLike[] | undefined => query.state.data as ExecutionLike[] | undefined;
+const rowsOf = (query: Query): CachedExecution[] | undefined => query.state.data as CachedExecution[] | undefined;
 
 export const patchExecutionFromAnswer = (
   qc: QueryClient,
-  patch: Partial<ExecutionLike> & { id: string },
-  { isStillTrueOf = () => true }: { isStillTrueOf?: (row: ExecutionLike) => boolean } = {},
+  patch: CachedExecution,
+  { isStillTrueOf = () => true }: { isStillTrueOf?: (row: CachedExecution) => boolean } = {},
 ): void => {
   const mayHoldTheRow = (query: Query): boolean => rowsOf(query)?.some(({ id }) => id === patch.id) ?? true;
 
   for (const queryKey of executionQueryKeys()) {
-    qc.setQueriesData<ExecutionLike[]>(
+    qc.setQueriesData<CachedExecution[]>(
       { queryKey, predicate: mayHoldTheRow },
       (rows) => (rows?.some((row) => row.id === patch.id && isStillTrueOf(row)) ? mergePositionUpdate(rows, patch) : rows),
     );
@@ -128,7 +124,7 @@ export const markExecutionClosedInAllCaches = (
 ): void => {
   if (!walletId) return;
   for (const queryKey of executionQueryKeys()) {
-    qc.setQueriesData<ExecutionLike[]>(
+    qc.setQueriesData<CachedExecution[]>(
       {
         queryKey,
         predicate: (query) => matchesWallet(queryKeyInput(query), walletId),
@@ -140,13 +136,13 @@ export const markExecutionClosedInAllCaches = (
 
 interface OpenExecutionsAnswer {
   walletId?: string | null;
-  openExecutions?: ExecutionLike[];
+  openExecutions?: CachedExecution[];
 }
 
 export const applyOpenExecutionsAnswer = (
   qc: QueryClient,
   { walletId, openExecutions }: OpenExecutionsAnswer,
-  options?: { isCancelledEntry?: (row: ExecutionLike) => boolean },
+  options?: { isCancelledEntry?: (row: CachedExecution) => boolean },
 ): void => {
   if (!openExecutions) return;
   const ownerId = walletId ?? openExecutions[0]?.walletId;
