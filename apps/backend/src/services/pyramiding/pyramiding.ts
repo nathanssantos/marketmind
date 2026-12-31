@@ -245,10 +245,9 @@ export class PyramidingService {
     const remainingBalance = Math.max(0, walletBalance - totalWalletExposure);
 
     if (openExecutions.length === 0) {
-      return calculateInitialPositionSize(
-        symbol, walletBalance, entryPrice, maxPositionSizePercent,
-        remainingBalance, totalWalletExposure, activeWatchersCount, marketType
-      );
+      return calculateInitialPositionSize({
+        symbol, marketType, walletBalance, entryPrice, maxPositionSizePercent, remainingBalance, totalWalletExposure, activeWatchersCount,
+      });
     }
 
     const currentExposure = calculateTotalExposure(openExecutions);

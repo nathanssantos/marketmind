@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TRAILING_STOP } from '../../constants';
 import type { TrailingStopOptimizationConfig } from '@marketmind/types';
 
 vi.mock('@marketmind/trading-core', async (importOriginal) => ({
@@ -6,20 +7,6 @@ vi.mock('@marketmind/trading-core', async (importOriginal) => ({
   calculateATR: vi.fn(() => []),
   calculateSwingPoints: vi.fn(() => ({ swingPoints: [] })),
 }));
-
-vi.mock('../../constants', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    TRAILING_STOP: {
-      PEAK_PROFIT_FLOOR: 0.3,
-      PEAK_PROFIT_FLOOR_LONG: 0.25,
-      PEAK_PROFIT_FLOOR_SHORT: 0.35,
-      TP_PROGRESS_THRESHOLD_LONG: 0.886,
-      TP_PROGRESS_THRESHOLD_SHORT: 0.786,
-    },
-  };
-});
 
 vi.mock('../../db', () => ({
   db: {
@@ -533,7 +520,7 @@ describe('trailing-stop-service', () => {
 
   describe('DEFAULT_TRAILING_STOP_CONFIG', () => {
     it('should use TRAILING_STOP PEAK_PROFIT_FLOOR for trailingDistancePercent', () => {
-      expect(DEFAULT_TRAILING_STOP_CONFIG.trailingDistancePercent).toBe(0.3);
+      expect(DEFAULT_TRAILING_STOP_CONFIG.trailingDistancePercent).toBe(TRAILING_STOP.PEAK_PROFIT_FLOOR);
     });
 
     it('should have minTrailingDistancePercent of 0.002', () => {

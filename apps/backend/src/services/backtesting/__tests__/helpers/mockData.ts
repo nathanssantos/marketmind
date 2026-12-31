@@ -1,99 +1,24 @@
 import type { Kline } from '@marketmind/types';
 
-function createKline(
-  currentTime: number,
-  intervalMs: number,
-  open: number,
-  high: number,
-  low: number,
-  close: number,
-  volume: number
-): Kline {
-  return {
-    openTime: currentTime,
-    closeTime: currentTime + intervalMs - 1,
-    open: open.toString(),
-    high: high.toString(),
-    low: low.toString(),
-    close: close.toString(),
-    volume: volume.toString(),
-    quoteVolume: (volume * close).toString(),
-    trades: Math.floor(Math.random() * 1000),
-    takerBuyBaseVolume: (volume * 0.5).toString(),
-    takerBuyQuoteVolume: (volume * close * 0.5).toString(),
-  };
-}
+export const FLAT_PRICE = 100;
 
-export function generateMockKlines(
-  count: number,
-  basePrice: number = 50000,
-  interval: string = '1h'
-): Kline[] {
-  const klines: Kline[] = [];
-  const intervalMs = getIntervalMs(interval);
-  let currentTime = new Date('2024-01-01T00:00:00Z').getTime();
+const FLAT_RANGE = 0.5;
 
-  for (let i = 0; i < count; i++) {
-    const change = (Math.random() - 0.48) * basePrice * 0.02;
-    const open = basePrice;
-    const close = basePrice + change;
-    const high = Math.max(open, close) * (1 + Math.random() * 0.01);
-    const low = Math.min(open, close) * (1 - Math.random() * 0.01);
-    const volume = 100 + Math.random() * 1000;
-
-    klines.push(createKline(currentTime, intervalMs, open, high, low, close, volume));
-
-    basePrice = close;
-    currentTime += intervalMs;
-  }
-
-  return klines;
-}
-
-export function generateTrendingKlines(
-  count: number,
-  basePrice: number = 50000,
-  trendDirection: 'up' | 'down' = 'up',
-  trendStrength: number = 0.001,
-  interval: string = '1h'
-): Kline[] {
-  const klines: Kline[] = [];
-  const intervalMs = getIntervalMs(interval);
-  let currentTime = new Date('2024-01-01T00:00:00Z').getTime();
-
-  for (let i = 0; i < count; i++) {
-    const trend = trendDirection === 'up' ? trendStrength : -trendStrength;
-    const noise = (Math.random() - 0.5) * basePrice * 0.01;
-    const change = basePrice * trend + noise;
-
-    const open = basePrice;
-    const close = basePrice + change;
-    const high = Math.max(open, close) * (1 + Math.random() * 0.005);
-    const low = Math.min(open, close) * (1 - Math.random() * 0.005);
-    const volume = 100 + Math.random() * 1000;
-
-    klines.push(createKline(currentTime, intervalMs, open, high, low, close, volume));
-
-    basePrice = close;
-    currentTime += intervalMs;
-  }
-
-  return klines;
-}
-
-function getIntervalMs(interval: string): number {
-  const value = parseInt(interval);
-  const unit = interval.replace(/\d/g, '');
-
-  const multipliers: Record<string, number> = {
-    'm': 60 * 1000,
-    'h': 60 * 60 * 1000,
-    'd': 24 * 60 * 60 * 1000,
-    'w': 7 * 24 * 60 * 60 * 1000,
-  };
-
-  return value * (multipliers[unit] ?? multipliers['h'] ?? 3600000);
-}
+export const flatKlines = (count: number, movedAt: Record<number, Partial<Pick<Kline, 'high' | 'low'>>> = {}): Kline[] =>
+  Array.from({ length: count }, (_, index) => ({
+    openTime: Date.UTC(2024, 0, 1, index),
+    closeTime: Date.UTC(2024, 0, 1, index + 1) - 1,
+    open: String(FLAT_PRICE),
+    high: String(FLAT_PRICE + FLAT_RANGE),
+    low: String(FLAT_PRICE - FLAT_RANGE),
+    close: String(FLAT_PRICE),
+    volume: '1000',
+    quoteVolume: '100000',
+    trades: 10,
+    takerBuyBaseVolume: '500',
+    takerBuyQuoteVolume: '50000',
+    ...movedAt[index],
+  }));
 
 export function createMockBacktestConfig(overrides?: Record<string, unknown>) {
   return {

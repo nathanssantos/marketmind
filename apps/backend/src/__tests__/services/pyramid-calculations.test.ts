@@ -150,19 +150,19 @@ describe('calculateInitialPositionSize', () => {
   });
 
   it('should calculate position size from wallet balance and max percent', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 50000, 5, 10000, 0);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 50000, maxPositionSizePercent: 5, remainingBalance: 10000, totalWalletExposure: 0 });
     expect(result.quantity).toBeGreaterThan(0);
     expect(result.sizePercent).toBeCloseTo(5, 0);
   });
 
   it('should return zero when remaining balance is zero or negative', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 50000, 5, 0, 10000);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 50000, maxPositionSizePercent: 5, remainingBalance: 0, totalWalletExposure: 10000 });
     expect(result.quantity).toBe(0);
     expect(result.sizePercent).toBe(0);
   });
 
   it('should cap position value to remaining balance', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 100, 50, 100, 9900);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 100, maxPositionSizePercent: 50, remainingBalance: 100, totalWalletExposure: 9900 });
     expect(result.quantity * 100).toBeLessThanOrEqual(100);
   });
 
@@ -177,27 +177,27 @@ describe('calculateInitialPositionSize', () => {
     };
     vi.mocked(getMinNotionalFilterService).mockReturnValue(mockService as never);
 
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 50000, 5, 10000, 0);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 50000, maxPositionSizePercent: 5, remainingBalance: 10000, totalWalletExposure: 0 });
     expect(result.quantity).toBe(0);
   });
 
   it('should handle adjusted quantity when actual value exceeds remaining', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 10, 10, 50, 9950);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 10, maxPositionSizePercent: 10, remainingBalance: 50, totalWalletExposure: 9950 });
     expect(result.quantity * 10).toBeLessThanOrEqual(50);
   });
 
   it('should include watcher count in reason when provided', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 50000, 5, 10000, 0, 3);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 50000, maxPositionSizePercent: 5, remainingBalance: 10000, totalWalletExposure: 0, activeWatchersCount: 3 });
     expect(result.reason).toContain('3 watchers');
   });
 
   it('should mention config limit when no watcher count', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 10000, 50000, 5, 10000, 0);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 10000, entryPrice: 50000, maxPositionSizePercent: 5, remainingBalance: 10000, totalWalletExposure: 0 });
     expect(result.reason).toContain('config limit');
   });
 
   it('should return zero when position value is zero', async () => {
-    const result = await calculateInitialPositionSize('BTCUSDT', 0, 50000, 5, 0, 0);
+    const result = await calculateInitialPositionSize({ symbol: 'BTCUSDT', walletBalance: 0, entryPrice: 50000, maxPositionSizePercent: 5, remainingBalance: 0, totalWalletExposure: 0 });
     expect(result.quantity).toBe(0);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { assert, describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import { TRPCError } from '@trpc/server';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestCaller, createAuthenticatedCaller } from '../helpers/test-caller';
@@ -92,9 +92,8 @@ describe('Auth Router Integration', () => {
       expect(result.userId).toBe(user.id);
       expect(result.sessionId).toBeDefined();
       expect(result.expiresAt).toBeDefined();
-      if (!('requiresTwoFactor' in result) || result.requiresTwoFactor === false) {
-        expect(result.passwordPolicyViolated).toBe(false);
-      }
+      assert(!('requiresTwoFactor' in result) || result.requiresTwoFactor === false);
+      expect(result.passwordPolicyViolated).toBe(false);
 
       expect(ctx.res.setCookie).toHaveBeenCalledWith(
         'session',
@@ -120,9 +119,8 @@ describe('Auth Router Integration', () => {
         password: 'oldweakpw',
       });
 
-      if (!('requiresTwoFactor' in result) || result.requiresTwoFactor === false) {
-        expect(result.passwordPolicyViolated).toBe(true);
-      }
+      assert(!('requiresTwoFactor' in result) || result.requiresTwoFactor === false);
+      expect(result.passwordPolicyViolated).toBe(true);
     });
 
     it('should reject login with wrong password', async () => {
@@ -495,12 +493,10 @@ describe('Auth Router Integration', () => {
       return calls.map((c) => c[0]);
     };
 
-    const assertEmailMaskedAndOriginalNotPresent = (rawEmail: string) => {
+    const loggedTextWithAnEmail = (): string => {
       const payloads = allLoggedPayloads();
-      const withEmail = payloads.filter((p) => 'email' in p);
-      expect(withEmail.length).toBeGreaterThan(0);
-      const serialized = JSON.stringify(payloads);
-      expect(serialized).not.toContain(rawEmail);
+      expect(payloads.some((payload) => 'email' in payload)).toBe(true);
+      return JSON.stringify(payloads);
     };
 
     it('register success — email masked in audit log', async () => {
@@ -508,7 +504,7 @@ describe('Auth Router Integration', () => {
       const caller = createTestCaller(ctx);
       const email = 'masktest1@example.com';
       await caller.auth.register({ email, password: 'Test123!@#' });
-      assertEmailMaskedAndOriginalNotPresent(email);
+      expect(loggedTextWithAnEmail()).not.toContain(email);
     });
 
     it('register failure (duplicate) — email masked', async () => {
@@ -519,7 +515,7 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.register({ email, password: 'AnotherPass123!@#' })
       ).rejects.toThrow(TRPCError);
-      assertEmailMaskedAndOriginalNotPresent(email);
+      expect(loggedTextWithAnEmail()).not.toContain(email);
     });
 
     it('login success — email masked', async () => {
@@ -527,7 +523,7 @@ describe('Auth Router Integration', () => {
       const ctx = createTestContext();
       const caller = createTestCaller(ctx);
       await caller.auth.login({ email: 'masktest3@example.com', password });
-      assertEmailMaskedAndOriginalNotPresent('masktest3@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('masktest3@example.com');
     });
 
     it('login failure (wrong password) — email masked', async () => {
@@ -537,7 +533,7 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.login({ email: 'masktest4@example.com', password: 'wrong' })
       ).rejects.toThrow(TRPCError);
-      assertEmailMaskedAndOriginalNotPresent('masktest4@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('masktest4@example.com');
     });
 
     it('login failure (user not found) — email masked', async () => {
@@ -546,7 +542,7 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.login({ email: 'nonexistent-mask@example.com', password: 'Test123!@#' })
       ).rejects.toThrow(TRPCError);
-      assertEmailMaskedAndOriginalNotPresent('nonexistent-mask@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('nonexistent-mask@example.com');
     });
 
     it('changePassword failure (wrong current) — email-related metadata masked', async () => {
@@ -566,7 +562,7 @@ describe('Auth Router Integration', () => {
       const ctx = createTestContext();
       const caller = createTestCaller(ctx);
       await caller.auth.requestPasswordReset({ email: 'reset-mask@example.com' });
-      assertEmailMaskedAndOriginalNotPresent('reset-mask@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('reset-mask@example.com');
     });
 
     it('resendVerificationEmail — email masked', async () => {
@@ -574,7 +570,7 @@ describe('Auth Router Integration', () => {
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
       await caller.auth.resendVerificationEmail();
-      assertEmailMaskedAndOriginalNotPresent('resend-mask@example.com');
+      expect(loggedTextWithAnEmail()).not.toContain('resend-mask@example.com');
     });
 
     it('mask preserves first char + domain (a****@example.com pattern)', async () => {

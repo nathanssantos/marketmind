@@ -1,13 +1,8 @@
 import type { FibonacciProjectionData, PositionSide } from '@marketmind/types';
-import {
-  calculateFibonacciPriceAtLevel,
-  interpolateActivationPrice,
-  resolveAutomaticTrailingActivation,
-  shouldUpdateStopLoss,
-} from '@marketmind/utils';
+import { resolveAutomaticTrailingActivation, shouldUpdateStopLoss } from '@marketmind/utils';
 import { TRAILING_STOP } from '../../constants';
 
-export { calculateFibonacciPriceAtLevel, interpolateActivationPrice, shouldUpdateStopLoss };
+export { shouldUpdateStopLoss };
 
 export interface TrailingStopCoreConfig {
   minTrailingDistancePercent?: number;
@@ -108,54 +103,6 @@ export const findBestSwingStop = (
   return isLong ? swingPrice - buffer : swingPrice + buffer;
 };
 
-const TP_PROGRESS_THRESHOLD_LONG = TRAILING_STOP.TP_PROGRESS_THRESHOLD_LONG;
-const TP_PROGRESS_THRESHOLD_SHORT = TRAILING_STOP.TP_PROGRESS_THRESHOLD_SHORT;
-
-export const calculateTPProgress = (
-  entryPrice: number,
-  currentPrice: number,
-  takeProfit: number,
-  isLong: boolean
-): number => {
-  const totalDistance = Math.abs(takeProfit - entryPrice);
-  if (totalDistance === 0) return 0;
-  const currentDistance = isLong
-    ? currentPrice - entryPrice
-    : entryPrice - currentPrice;
-  return Math.max(0, currentDistance / totalDistance);
-};
-
-export const hasReachedTPProgressThreshold = (
-  entryPrice: number,
-  currentPrice: number,
-  takeProfit: number | null | undefined,
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  isLong: boolean,
-  activationPercentLong?: number,
-  activationPercentShort?: number
-): boolean => {
-  const activationLevel = isLong
-    ? (activationPercentLong ?? TP_PROGRESS_THRESHOLD_LONG)
-    : (activationPercentShort ?? TP_PROGRESS_THRESHOLD_SHORT);
-
-  const primaryPrice = calculateFibonacciPriceAtLevel(fibonacciProjection, activationLevel, isLong);
-  if (primaryPrice !== null) {
-    return isLong ? currentPrice >= primaryPrice : currentPrice <= primaryPrice;
-  }
-
-  const interpolatedPrice = interpolateActivationPrice(fibonacciProjection, activationLevel);
-  if (interpolatedPrice !== null) {
-    return isLong ? currentPrice >= interpolatedPrice : currentPrice <= interpolatedPrice;
-  }
-
-  if (takeProfit) {
-    const progress = calculateTPProgress(entryPrice, currentPrice, takeProfit, isLong);
-    return progress >= activationLevel;
-  }
-
-  return false;
-};
-
 interface StopCandidate {
   price: number;
   reason: TrailingStopReason;
@@ -171,22 +118,26 @@ const selectBestCandidate = (candidates: StopCandidate[], isLong: boolean): Stop
 export const hasFibonacciLevels = (projection: Partial<FibonacciProjectionData> | null | undefined): boolean =>
   (projection?.levels?.length ?? 0) > 0;
 
+type TrailingActivationReading = Pick<TrailingStopCoreInput, 'side' | 'entryPrice' | 'currentPrice' | 'takeProfit' | 'fibonacciProjection'>;
+
+export const reachesTrailingActivation = (
+  { side, entryPrice, currentPrice, takeProfit, fibonacciProjection = null }: TrailingActivationReading,
+  activationLevel: number | undefined,
+): boolean => {
+  const activation = resolveAutomaticTrailingActivation({ side, entryPrice, takeProfit, fibonacciProjection, activationLevel });
+  if (activation.kind === 'never') return false;
+  if (activation.kind !== 'atPrice') return true;
+  return side === 'LONG' ? currentPrice >= activation.price : currentPrice <= activation.price;
+};
+
 const hasActivated = (input: TrailingStopCoreInput, config: TrailingStopCoreConfig): boolean => {
   if (config.forceActivated) return true;
 
   const { side, entryPrice, currentPrice, takeProfit, fibonacciProjection } = input;
-  const isLong = side === 'LONG';
-  const canUseFibonacci = config.useFibonacciThresholds === true && hasFibonacciLevels(fibonacciProjection);
-  const activation = resolveAutomaticTrailingActivation({
-    side,
-    entryPrice,
-    takeProfit,
-    fibonacciProjection: canUseFibonacci ? fibonacciProjection : null,
-    activationLevel: isLong ? config.activationPercentLong : config.activationPercentShort,
-  });
-  if (activation.kind === 'never') return false;
-  if (activation.kind !== 'atPrice') return true;
-  return isLong ? currentPrice >= activation.price : currentPrice <= activation.price;
+  return reachesTrailingActivation(
+    { side, entryPrice, currentPrice, takeProfit, fibonacciProjection: config.useFibonacciThresholds === true ? fibonacciProjection : null },
+    side === 'LONG' ? config.activationPercentLong : config.activationPercentShort,
+  );
 };
 
 const trailingDistanceOf = (config: TrailingStopCoreConfig, isLong: boolean): number => {

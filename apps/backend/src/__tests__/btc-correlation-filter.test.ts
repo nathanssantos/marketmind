@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { checkBtcCorrelation, isBtcPair, BTC_CORRELATION_FILTER } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
@@ -170,10 +170,9 @@ describe('BTC Correlation Filter', () => {
       const result = await checkBtcCorrelation(btcKlines, 'LONG', 'ETHUSDT');
 
       expect(result).toHaveProperty('btcRsi');
-      if (result.btcRsi !== null) {
-        expect(result.btcRsi).toBeGreaterThanOrEqual(0);
-        expect(result.btcRsi).toBeLessThanOrEqual(100);
-      }
+      assert(result.btcRsi !== null);
+      expect(result.btcRsi).toBeGreaterThanOrEqual(0);
+      expect(result.btcRsi).toBeLessThanOrEqual(100);
     });
 
     it('should include btcRsiMomentum in result', async () => {
@@ -227,38 +226,34 @@ describe('BTC Correlation Filter', () => {
       const btcKlines = createBearishBtcKlines(50);
       const result = await checkBtcCorrelation(btcKlines, 'LONG', 'ETHUSDT');
 
-      if (result.correlationScore < BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE) {
-        expect(result.isAllowed).toBe(false);
-        expect(result.reason).toContain('LONG blocked');
-      }
+      assert(result.correlationScore < BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE);
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('LONG blocked');
     });
 
     it('should block SHORT when score is above SHORT_BLOCK_SCORE threshold', async () => {
       const btcKlines = createBullishBtcKlines(50);
       const result = await checkBtcCorrelation(btcKlines, 'SHORT', 'ETHUSDT');
 
-      if (result.correlationScore > BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE) {
-        expect(result.isAllowed).toBe(false);
-        expect(result.reason).toContain('SHORT blocked');
-      }
+      assert(result.correlationScore > BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE);
+      expect(result.isAllowed).toBe(false);
+      expect(result.reason).toContain('SHORT blocked');
     });
 
     it('should allow LONG even with neutral score above LONG_BLOCK_SCORE', async () => {
       const btcKlines = createBullishBtcKlines(50);
       const result = await checkBtcCorrelation(btcKlines, 'LONG', 'ETHUSDT');
 
-      if (result.correlationScore >= BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE) {
-        expect(result.isAllowed).toBe(true);
-      }
+      assert(result.correlationScore >= BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE);
+      expect(result.isAllowed).toBe(true);
     });
 
     it('should allow SHORT even with neutral score below SHORT_BLOCK_SCORE', async () => {
       const btcKlines = createBearishBtcKlines(50);
       const result = await checkBtcCorrelation(btcKlines, 'SHORT', 'ETHUSDT');
 
-      if (result.correlationScore <= BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE) {
-        expect(result.isAllowed).toBe(true);
-      }
+      assert(result.correlationScore <= BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE);
+      expect(result.isAllowed).toBe(true);
     });
   });
 
@@ -270,12 +265,10 @@ describe('BTC Correlation Filter', () => {
       const bullishResult = await checkBtcCorrelation(strongBullish, 'LONG', 'ETHUSDT');
       const bearishResult = await checkBtcCorrelation(strongBearish, 'LONG', 'ETHUSDT');
 
-      if (bullishResult.correlationScore >= 70) {
-        expect(bullishResult.btcStrength).toBe('STRONG');
-      }
-      if (bearishResult.correlationScore <= 30) {
-        expect(bearishResult.btcStrength).toBe('STRONG');
-      }
+      assert(bullishResult.correlationScore >= 70);
+      expect(bullishResult.btcStrength).toBe('STRONG');
+      assert(bearishResult.correlationScore <= 30);
+      expect(bearishResult.btcStrength).toBe('STRONG');
     });
 
     it('should determine strength based on correlation score', async () => {
@@ -312,9 +305,8 @@ describe('BTC Correlation Filter', () => {
       const btcKlines = createBearishBtcKlines(50);
       const result = await checkBtcCorrelation(btcKlines, 'LONG', 'ETHUSDT');
 
-      if (!result.isAllowed) {
-        expect(result.reason).toMatch(/RSI (rising|falling|neutral)/i);
-      }
+      assert(!result.isAllowed);
+      expect(result.reason).toMatch(/RSI (rising|falling|neutral)/i);
     });
   });
 });

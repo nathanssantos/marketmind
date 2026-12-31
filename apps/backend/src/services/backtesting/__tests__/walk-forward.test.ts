@@ -1,5 +1,5 @@
 import type { BacktestConfig, Kline } from '@marketmind/types';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { assert, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createMockBacktestConfig } from './helpers/mockData';
 import { createMockBacktestResult } from './helpers/mockResult';
 
@@ -141,14 +141,12 @@ describe('walk-forward', () => {
         minWindowCount: 2,
       });
 
-      if (windows.length >= 2) {
-        const firstWindow = windows[0]!;
-        const secondWindow = windows[1]!;
-        const stepMs = stepMonths * 30 * 24 * 60 * 60 * 1000;
-
-        const timeDiff = secondWindow.trainingStart - firstWindow.trainingStart;
-        expect(timeDiff).toBeCloseTo(stepMs, -5);
-      }
+      assert(windows.length >= 2);
+      const firstWindow = windows[0]!;
+      const secondWindow = windows[1]!;
+      const stepMs = stepMonths * 30 * 24 * 60 * 60 * 1000;
+      const timeDiff = secondWindow.trainingStart - firstWindow.trainingStart;
+      expect(timeDiff).toBeCloseTo(stepMs, -5);
     });
   });
 

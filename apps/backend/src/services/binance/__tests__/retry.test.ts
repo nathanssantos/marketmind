@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { assert, describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   withRetry,
   withRetrySafe,
@@ -250,9 +250,8 @@ describe('retry', () => {
       });
 
       expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.lastError.message).toBe('Insufficient balance');
-      }
+      assert(!result.success);
+      expect(result.lastError.message).toBe('Insufficient balance');
     });
 
     it('should return failure result after max retries', async () => {
@@ -264,9 +263,8 @@ describe('retry', () => {
       });
 
       expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.lastError.message).toBe('ETIMEDOUT');
-      }
+      assert(!result.success);
+      expect(result.lastError.message).toBe('ETIMEDOUT');
     });
 
     it('should wrap non-Error thrown values', async () => {
@@ -278,9 +276,8 @@ describe('retry', () => {
       });
 
       expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.lastError).toBeInstanceOf(Error);
-      }
+      assert(!result.success);
+      expect(result.lastError).toBeInstanceOf(Error);
     });
   });
 

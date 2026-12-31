@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PyramidingService,
 } from '../../services/pyramiding/pyramiding';
@@ -594,9 +594,8 @@ describe('PyramidingService Extended', () => {
 
       expect(result.canPyramid).toBe(true);
       expect(result.adjustedScaleFactor).toBeDefined();
-      if (result.adjustedScaleFactor) {
-        expect(result.adjustedScaleFactor).toBeLessThan(0.8);
-      }
+      assert(result.adjustedScaleFactor);
+      expect(result.adjustedScaleFactor).toBeLessThan(0.8);
     });
 
     it('should calculate profitPercent for SHORT fibonacci evaluation', async () => {
@@ -997,44 +996,24 @@ describe('PyramidingService Extended', () => {
       expect(result.reason).toContain('Initial entry');
     });
 
-    it('should reject adjusted initial entry when below minimum', async () => {
+    it.each([
+      ['cuts the first entry to the balance that is left', '0.19', { quantity: 0.01, sizePercent: 5 }],
+      ['refuses the first entry when no balance is left', '0.2', { quantity: 0, sizePercent: 0, reason: 'No remaining balance available (100% exposure reached)' }],
+    ])('%s', async (_case, heldQuantity, expected) => {
       const { user } = await createTestUser();
       const wallet = await createTestWallet({ userId: user.id });
       const db = getTestDatabase();
-
-      await insertAutoTradingConfig(db, user.id, wallet.id, {
-        maxPositionSize: '100',
-        maxConcurrentPositions: 1,
-      });
-
-      await insertTradeExecution(db, user.id, wallet.id, {
-        entryPrice: '50000',
-        quantity: '0.19',
-        symbol: 'ETHUSDT',
-      });
-
-      const callCount = { n: 0 };
-      const mockFilterService = {
-        validateQuantityAgainstMinQty: vi.fn().mockImplementation(() => {
-          callCount.n++;
-          if (callCount.n === 1) {
-            return Promise.resolve({ isValid: true, minQty: 0.001, minValue: 5, reason: null });
-          }
-          return Promise.resolve({
-            isValid: false, minQty: 0.01, minValue: 500,
-            reason: 'Adjusted quantity below minimum notional',
-          });
-        }),
-      };
-      vi.mocked(getMinNotionalFilterService).mockReturnValue(mockFilterService as never);
+      await insertAutoTradingConfig(db, user.id, wallet.id, { maxPositionSize: '100', maxConcurrentPositions: 1 });
+      await insertTradeExecution(db, user.id, wallet.id, { entryPrice: '50000', quantity: heldQuantity, symbol: 'ETHUSDT' });
+      vi.mocked(getMinNotionalFilterService).mockReturnValue({
+        validateQuantityAgainstMinQty: vi.fn().mockResolvedValue({ isValid: true, minQty: 0.001, minValue: 5, reason: null }),
+      } as never);
 
       const result = await service.calculateDynamicPositionSize({
         userId: user.id, walletId: wallet.id, symbol: 'BTCUSDT', direction: 'LONG', walletBalance: 10000, entryPrice: 50000, activeWatchersCount: 1, config: await storedConfig(wallet.id),
       });
 
-      if (result.quantity === 0 && result.reason.includes('below minimum')) {
-        expect(result.quantity).toBe(0);
-      }
+      expect(result).toMatchObject(expected);
     });
   });
 

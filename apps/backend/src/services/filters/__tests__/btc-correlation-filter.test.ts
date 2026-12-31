@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import type { Kline } from '@marketmind/types';
 import {
   getBtcTrendEmaInfo,
@@ -77,12 +77,11 @@ describe('btc-correlation-filter extended', () => {
       const klines = createBullishKlines(50);
       const result = await getBtcTrendEmaInfo(klines);
 
-      if (result.btcPrice && result.btcEma21) {
-        const diff = Math.abs(result.btcPrice - result.btcEma21) / result.btcEma21 * 100;
-        if (diff >= 3) expect(result.strength).toBe('STRONG');
-        else if (diff >= 1) expect(result.strength).toBe('MODERATE');
-        else expect(result.strength).toBe('WEAK');
-      }
+      assert(result.btcPrice && result.btcEma21);
+      const diff = Math.abs(result.btcPrice - result.btcEma21) / result.btcEma21 * 100;
+      if (diff >= 3) expect(result.strength).toBe('STRONG');
+      else if (diff >= 1) expect(result.strength).toBe('MODERATE');
+      else expect(result.strength).toBe('WEAK');
     });
 
     it('should round score', async () => {

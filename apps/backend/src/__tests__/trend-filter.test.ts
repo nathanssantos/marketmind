@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { assert, describe, it, expect, vi } from 'vitest';
 import type { Kline } from '@marketmind/types';
 
 const { mockCompute, mockComputeMulti } = vi.hoisted(() => ({
@@ -173,9 +173,8 @@ describe('checkTrendCondition', () => {
 
       expect(result.isAllowed).toBe(true);
       expect(result.isBullish).toBe(true);
-      if (result.ema21 && result.price) {
-        expect(result.price).toBeGreaterThan(result.ema21);
-      }
+      assert(result.ema21 && result.price);
+      expect(result.price).toBeGreaterThan(result.ema21);
     });
 
     it('should correctly identify downtrend when price is below EMA21', async () => {
@@ -193,9 +192,8 @@ describe('checkTrendCondition', () => {
 
       expect(result.isAllowed).toBe(true);
       expect(result.isBearish).toBe(true);
-      if (result.ema21 && result.price) {
-        expect(result.price).toBeLessThan(result.ema21);
-      }
+      assert(result.ema21 && result.price);
+      expect(result.price).toBeLessThan(result.ema21);
     });
 
     it('should use the signal candle for price comparison', async () => {

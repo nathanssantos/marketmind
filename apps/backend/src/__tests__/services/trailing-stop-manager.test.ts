@@ -58,16 +58,6 @@ vi.mock('@marketmind/types', async (importOriginal) => {
   };
 });
 
-vi.mock('../../constants', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    TRAILING_STOP: {
-      PEAK_PROFIT_FLOOR: 0.3,
-    },
-  };
-});
-
 vi.mock('../../db', () => ({
   db: {
     select: (...args: unknown[]) => mockDbSelect(...args),
@@ -124,6 +114,9 @@ import type { TrailingStopUpdate } from '../../services/trailing-stop/trailing-s
 import { fetchPriceFromApi, getLastKlinePrice, getCurrentPrice } from '../../services/trailing-stop/trailing-stop-price';
 import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
 import { computeTrailingCandidate } from '../../services/trailing-stop/trailing-stop-candidate';
+
+const NOW = Date.UTC(2025, 0, 15, 12);
+const HOUR_MS = 3_600_000;
 
 const makeExecution = (overrides: Partial<TradeExecution> = {}): TradeExecution => ({
   id: 'exec-1',
@@ -260,7 +253,7 @@ describe('TrailingStopService - Manager Methods', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2025-01-15T12:00:00Z'));
+    vi.setSystemTime(NOW);
     service = new TrailingStopService();
     setupSelectChain([]);
     setupInsertChain();
@@ -727,20 +720,10 @@ describe('TrailingStopService - Manager Methods', () => {
 
   describe('computeTrailingCandidate', () => {
 
-    const baseKlines = makeKlineRows(30, Date.now() - 86400000 - 3600000).map((k, i) => ({
-      symbol: k.symbol,
-      interval: '1h',
-      openTime: new Date(Date.now() - (30 - i) * 3600000).getTime(),
-      closeTime: new Date(Date.now() - (29 - i) * 3600000).getTime(),
-      open: k.open,
-      high: k.high,
-      low: k.low,
-      close: k.close,
-      volume: k.volume,
-      quoteVolume: k.quoteVolume ?? '0',
-      trades: k.trades ?? 0,
-      takerBuyBaseVolume: k.takerBuyBaseVolume ?? '0',
-      takerBuyQuoteVolume: k.takerBuyQuoteVolume ?? '0',
+    const baseKlines = makeKlineRows(30, NOW - 29.5 * HOUR_MS).map((row) => ({
+      ...row, interval: '1h' as const, openTime: row.openTime.getTime(), closeTime: row.closeTime.getTime(),
+      quoteVolume: row.quoteVolume ?? '0', trades: row.trades ?? 0,
+      takerBuyBaseVolume: row.takerBuyBaseVolume ?? '0', takerBuyQuoteVolume: row.takerBuyQuoteVolume ?? '0',
     }));
 
     const config: TrailingStopOptimizationConfig = {
@@ -749,6 +732,8 @@ describe('TrailingStopService - Manager Methods', () => {
       useATRMultiplier: false,
       atrMultiplier: 2.0,
       trailingDistancePercent: 0.3,
+      activationPercentLong: 0.5,
+      activationPercentShort: 0.5,
       useVolatilityBasedThresholds: false,
       marketType: 'FUTURES',
       useBnbDiscount: false,
@@ -759,7 +744,7 @@ describe('TrailingStopService - Manager Methods', () => {
 
     it('should return null when no klines exist after entry', () => {
       const exec = makeExecution({
-        openedAt: new Date(Date.now() + 3600000),
+        openedAt: new Date(NOW + HOUR_MS),
       });
 
       const result = candidateAt(exec, 110);
@@ -775,131 +760,41 @@ describe('TrailingStopService - Manager Methods', () => {
       expect(result).toBeNull();
     });
 
-    it('should use stored extreme prices when trailing is already activated for LONG', () => {
-      const exec = makeExecution({
-        side: 'LONG',
-        entryPrice: '100',
-        stopLoss: '99',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-        trailingActivatedAt: new Date(Date.now() - 1800000),
-        highestPriceSinceTrailingActivation: '115',
-        lowestPriceSinceTrailingActivation: '98',
+    const pastTheTarget = { openedAt: new Date(baseKlines[0]!.openTime - HOUR_MS), entryPrice: '100', takeProfit: '110', stopLoss: '95' };
+    const alreadyTrailing = { ...pastTheTarget, trailingActivatedAt: new Date(NOW - HOUR_MS / 2) };
+    const shortPastTheTarget = { ...alreadyTrailing, side: 'SHORT', takeProfit: '90', stopLoss: '105' } as const;
+
+    it('marks the first activation and trails at the configured share of the best gain', () => {
+      expect(candidateAt(makeExecution(pastTheTarget), 115)).toMatchObject({
+        isFirstActivation: true, oldStopLoss: 95, newStopLoss: expect.closeTo(110.5), currentExtremePrice: 115, reason: 'progressive_trail',
       });
-
-      const result = candidateAt(exec, 120);
-
-      if (result) {
-        expect(result.isFirstActivation).toBe(false);
-      }
     });
 
-    it('should mark first activation when trailing is not yet activated', () => {
-      const exec = makeExecution({
-        side: 'LONG',
-        entryPrice: '100',
-        stopLoss: '95',
-        takeProfit: '120',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-        trailingActivatedAt: null,
-      });
-
-      const result = candidateAt(exec, 115);
-
-      if (result) {
-        expect(result.isFirstActivation).toBe(true);
-      }
+    it('does not mark a first activation when the trailing was already on', () => {
+      expect(candidateAt(makeExecution(alreadyTrailing), 115)?.isFirstActivation).toBe(false);
     });
 
-    it('should update highest price for LONG when current price exceeds stored extreme', () => {
-      const exec = makeExecution({
-        side: 'LONG',
-        entryPrice: '100',
-        stopLoss: '95',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-        trailingActivatedAt: new Date(Date.now() - 1800000),
-        highestPriceSinceTrailingActivation: '110',
-      });
+    it.each([
+      ['LONG', 'the stored high', alreadyTrailing, 112, 115],
+      ['LONG', 'the current price above the stored high', alreadyTrailing, 118, 118],
+      ['SHORT', 'the stored low', shortPastTheTarget, 89, 85],
+      ['SHORT', 'the current price below the stored low', shortPastTheTarget, 82, 82],
+    ])('trails a %s from %s', (_side, _extreme, execution, currentPrice, extreme) => {
+      const stored = { highestPriceSinceTrailingActivation: '115', lowestPriceSinceTrailingActivation: '85' };
 
-      expect(() => candidateAt(exec, 115)).not.toThrow();
+      expect(candidateAt(makeExecution({ ...execution, ...stored }), currentPrice)?.currentExtremePrice).toBe(extreme);
     });
 
-    it('should update lowest price for SHORT when current price is below stored extreme', () => {
-      const exec = makeExecution({
-        side: 'SHORT',
-        entryPrice: '100',
-        stopLoss: '105',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-        trailingActivatedAt: new Date(Date.now() - 1800000),
-        lowestPriceSinceTrailingActivation: '95',
-      });
-
-      expect(() => candidateAt(exec, 90)).not.toThrow();
+    it('gives no stop while the price is short of the activation', () => {
+      expect(candidateAt(makeExecution(pastTheTarget), 101)).toBeNull();
     });
 
-    it('should pass take profit from execution to trailing stop computation', () => {
-      const exec = makeExecution({
-        entryPrice: '100',
-        takeProfit: '120',
-        stopLoss: '95',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-      });
-
-      expect(() => candidateAt(exec, 115)).not.toThrow();
+    it('gives a first stop to a trade that has none', () => {
+      expect(candidateAt(makeExecution({ ...pastTheTarget, stopLoss: null }), 115)).toMatchObject({ oldStopLoss: null, newStopLoss: expect.closeTo(110.5) });
     });
 
-    it('should handle execution without take profit', () => {
-      const exec = makeExecution({
-        entryPrice: '100',
-        takeProfit: null,
-        stopLoss: '95',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-      });
-
-      expect(() => candidateAt(exec, 115)).not.toThrow();
-    });
-
-    it('should handle execution without current stop loss', () => {
-      const exec = makeExecution({
-        entryPrice: '100',
-        stopLoss: null,
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-      });
-
-      expect(() => candidateAt(exec, 115)).not.toThrow();
-    });
-
-    it('should include currentExtremePrice in result for LONG', () => {
-      const exec = makeExecution({
-        side: 'LONG',
-        entryPrice: '100',
-        stopLoss: '95',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-        trailingActivatedAt: new Date(Date.now() - 1800000),
-        highestPriceSinceTrailingActivation: '115',
-      });
-
-      const result = candidateAt(exec, 112);
-
-      if (result) {
-        expect(result.currentExtremePrice).toBe(115);
-      }
-    });
-
-    it('should include currentExtremePrice in result for SHORT', () => {
-      const exec = makeExecution({
-        side: 'SHORT',
-        entryPrice: '100',
-        stopLoss: '105',
-        openedAt: new Date(baseKlines[0]!.openTime - 3600000),
-        trailingActivatedAt: new Date(Date.now() - 1800000),
-        lowestPriceSinceTrailingActivation: '88',
-      });
-
-      const result = candidateAt(exec, 90);
-
-      if (result) {
-        expect(result.currentExtremePrice).toBe(88);
-      }
+    it('never loosens the stop that is already there', () => {
+      expect(candidateAt(makeExecution({ ...pastTheTarget, stopLoss: '112' }), 115)).toBeNull();
     });
   });
 

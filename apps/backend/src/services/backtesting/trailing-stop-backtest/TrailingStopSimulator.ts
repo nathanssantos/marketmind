@@ -4,7 +4,7 @@ import { placeTrailingStop, resolveTrailingOffset } from '@marketmind/utils';
 import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop/trailing-stop';
 import {
   computeTrailingStopCore,
-  hasReachedTPProgressThreshold,
+  reachesTrailingActivation,
   type TrailingStopCoreInput,
   type TrailingStopCoreConfig,
 } from '../../trailing-stop/trailing-stop-core';
@@ -179,17 +179,7 @@ export class TrailingStopSimulator {
     { side, entryPrice, takeProfit, fibonacciProjection }: BacktestTradeSetup,
     { activationPercent }: DirectionalTrailingConfig,
   ): boolean {
-    const isLong = side === 'LONG';
-    const activationLevel = activationPercent / 100;
-    return hasReachedTPProgressThreshold(
-      entryPrice,
-      currentPrice,
-      takeProfit,
-      fibonacciProjection,
-      isLong,
-      isLong ? activationLevel : undefined,
-      isLong ? undefined : activationLevel,
-    );
+    return reachesTrailingActivation({ side, entryPrice, currentPrice, takeProfit, fibonacciProjection }, activationPercent / 100);
   }
 
   private createResult(trade: BacktestTradeSetup, state: TrailingSimulationState, exit: Exit, path: PathSummary): TrailingSimulationResult {

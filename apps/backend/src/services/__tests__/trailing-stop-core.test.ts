@@ -1,25 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import type { FibonacciProjectionData } from '@marketmind/types';
-
-vi.mock('../../constants', () => ({
-  TRAILING_STOP: {
-    PEAK_PROFIT_FLOOR: 0.3,
-    PEAK_PROFIT_FLOOR_LONG: 0.25,
-    PEAK_PROFIT_FLOOR_SHORT: 0.35,
-    TP_PROGRESS_THRESHOLD_LONG: 0.886,
-    TP_PROGRESS_THRESHOLD_SHORT: 0.786,
-  },
-}));
+import { TRAILING_STOP } from '../../constants';
 
 import {
   calculateProfitPercent,
   calculateProgressiveFloor,
   calculateATRTrailingStop,
   findBestSwingStop,
-  calculateFibonacciPriceAtLevel,
-  calculateTPProgress,
-  interpolateActivationPrice,
-  hasReachedTPProgressThreshold,
+  reachesTrailingActivation,
   shouldUpdateStopLoss,
   computeTrailingStopCore,
   type TrailingStopCoreInput,
@@ -104,9 +92,7 @@ describe('trailing-stop-core', () => {
     it('should use default trailing distance when not provided', () => {
       const result = calculateProgressiveFloor(100, 110, undefined, true);
       expect(result).not.toBeNull();
-      const peakProfit = (110 - 100) / 100;
-      const floorProfit = peakProfit * (1 - 0.3);
-      expect(result).toBeCloseTo(100 * (1 + floorProfit), 6);
+      expect(result).toBeCloseTo(100 + 10 * (1 - TRAILING_STOP.PEAK_PROFIT_FLOOR), 6);
     });
   });
 
@@ -201,172 +187,24 @@ describe('trailing-stop-core', () => {
     });
   });
 
-  describe('calculateFibonacciPriceAtLevel', () => {
-    const fibProjection = makeFibProjection(100, 120);
+  describe('reachesTrailingActivation', () => {
+    const LONG = { side: 'LONG', entryPrice: 100, takeProfit: 120 } as const;
+    const SHORT = { side: 'SHORT', entryPrice: 100, takeProfit: 80 } as const;
+    const LEVELS = [{ level: 0.786, price: 115.72, label: '78.6%' }, { level: 1, price: 120, label: '100%' }];
 
-    it('should calculate price for LONG at level <= 1', () => {
-      const result = calculateFibonacciPriceAtLevel(fibProjection, 0.5, true);
-      expect(result).toBeCloseTo(110, 6);
+    it.each([
+      ['a LONG at the share of the way to the target', LONG, 0.75, 115, 114.9],
+      ['a SHORT at the share of the way to the target', SHORT, 0.75, 85, 85.1],
+      ['a LONG at the default share', LONG, undefined, 118.1, 117.9],
+      ['a SHORT at the default share', SHORT, undefined, 81.9, 82.1],
+      ['a LONG at the Fibonacci price', { ...LONG, takeProfit: 200, fibonacciProjection: makeFibProjection(100, 120, LEVELS) }, 0.75, 115.1, 114.9],
+    ])('activates %s', (_case, trade, level, reached, short) => {
+      expect(reachesTrailingActivation({ ...trade, currentPrice: reached }, level)).toBe(true);
+      expect(reachesTrailingActivation({ ...trade, currentPrice: short }, level)).toBe(false);
     });
 
-    it('should calculate price for LONG at level > 1 (extension)', () => {
-      const result = calculateFibonacciPriceAtLevel(fibProjection, 1.5, true);
-      expect(result).toBeCloseTo(130, 6);
-    });
-
-    it('should calculate price for SHORT at level <= 1', () => {
-      const result = calculateFibonacciPriceAtLevel(fibProjection, 0.5, false);
-      expect(result).toBeCloseTo(110, 6);
-    });
-
-    it('should calculate price for SHORT at level > 1 (extension)', () => {
-      const result = calculateFibonacciPriceAtLevel(fibProjection, 1.5, false);
-      expect(result).toBeCloseTo(90, 6);
-    });
-
-    it('should return null for null projection', () => {
-      expect(calculateFibonacciPriceAtLevel(null, 1.0, true)).toBeNull();
-    });
-
-    it('should return null when swingLow is missing', () => {
-      const partial = { ...fibProjection, swingLow: undefined } as unknown as FibonacciProjectionData;
-      expect(calculateFibonacciPriceAtLevel(partial, 1.0, true)).toBeNull();
-    });
-
-    it('should return null when range is 0', () => {
-      const zeroRange = makeFibProjection(100, 100);
-      expect(calculateFibonacciPriceAtLevel(zeroRange, 0.5, true)).toBeNull();
-    });
-  });
-
-  describe('calculateTPProgress', () => {
-    it('should return 0.5 at midpoint for LONG', () => {
-      expect(calculateTPProgress(100, 110, 120, true)).toBeCloseTo(0.5, 6);
-    });
-
-    it('should return 0.5 at midpoint for SHORT', () => {
-      expect(calculateTPProgress(100, 90, 80, false)).toBeCloseTo(0.5, 6);
-    });
-
-    it('should return 1.0 when at take profit', () => {
-      expect(calculateTPProgress(100, 120, 120, true)).toBeCloseTo(1.0, 6);
-      expect(calculateTPProgress(100, 80, 80, false)).toBeCloseTo(1.0, 6);
-    });
-
-    it('should return 0 when at entry', () => {
-      expect(calculateTPProgress(100, 100, 120, true)).toBeCloseTo(0, 6);
-      expect(calculateTPProgress(100, 100, 80, false)).toBeCloseTo(0, 6);
-    });
-
-    it('should return 0 when totalDistance is 0', () => {
-      expect(calculateTPProgress(100, 105, 100, true)).toBe(0);
-    });
-
-    it('should clamp to 0 when behind entry (no negative)', () => {
-      expect(calculateTPProgress(100, 90, 120, true)).toBe(0);
-      expect(calculateTPProgress(100, 110, 80, false)).toBe(0);
-    });
-
-    it('should return values above 1.0 when beyond take profit', () => {
-      expect(calculateTPProgress(100, 130, 120, true)).toBeCloseTo(1.5, 6);
-    });
-  });
-
-  describe('interpolateActivationPrice', () => {
-    it('should return exact price when level matches', () => {
-      const fib = makeFibProjection(100, 120, [
-        { level: 0.886, price: 117.72, label: '88.6%' },
-      ]);
-      expect(interpolateActivationPrice(fib, 0.886)).toBe(117.72);
-    });
-
-    it('should interpolate between two levels', () => {
-      const fib = makeFibProjection(100, 120, [
-        { level: 0.786, price: 115.72, label: '78.6%' },
-        { level: 1.0, price: 120, label: '100%' },
-      ]);
-      const result = interpolateActivationPrice(fib, 0.886);
-      expect(result).not.toBeNull();
-      const t = (0.886 - 0.786) / (1.0 - 0.786);
-      const expected = 115.72 + t * (120 - 115.72);
-      expect(result).toBeCloseTo(expected, 4);
-    });
-
-    it('should return lower bound price when activation level is below all levels', () => {
-      const fib = makeFibProjection(100, 120, [
-        { level: 0.786, price: 115.72, label: '78.6%' },
-        { level: 1.0, price: 120, label: '100%' },
-      ]);
-      const result = interpolateActivationPrice(fib, 0.5);
-      expect(result).toBe(115.72);
-    });
-
-    it('should return upper bound price when activation level is above all levels', () => {
-      const fib = makeFibProjection(100, 120, [
-        { level: 0.786, price: 115.72, label: '78.6%' },
-        { level: 1.0, price: 120, label: '100%' },
-      ]);
-      const result = interpolateActivationPrice(fib, 1.5);
-      expect(result).toBe(120);
-    });
-
-    it('should return null for null projection', () => {
-      expect(interpolateActivationPrice(null, 0.886)).toBeNull();
-    });
-
-    it('should return null for projection with empty levels', () => {
-      const fib = makeFibProjection(100, 120, []);
-      expect(interpolateActivationPrice(fib, 0.886)).toBeNull();
-    });
-
-    it('should handle single level', () => {
-      const fib = makeFibProjection(100, 120, [
-        { level: 0.786, price: 115.72, label: '78.6%' },
-      ]);
-      expect(interpolateActivationPrice(fib, 0.786)).toBe(115.72);
-    });
-  });
-
-  describe('hasReachedTPProgressThreshold', () => {
-    it('should use fibonacci price at activation level as primary check', () => {
-      const fib = makeFibProjection(100, 120, []);
-      expect(hasReachedTPProgressThreshold(100, 118, 120, fib, true)).toBe(true);
-      expect(hasReachedTPProgressThreshold(100, 117, 120, fib, true)).toBe(false);
-    });
-
-    it('should use interpolated price as secondary check', () => {
-      const fib = makeFibProjection(100, 120, [
-        { level: 0.786, price: 115.72, label: '78.6%' },
-        { level: 1.0, price: 120, label: '100%' },
-      ]);
-      const t = (0.886 - 0.786) / (1.0 - 0.786);
-      const interpolatedPrice = 115.72 + t * (120 - 115.72);
-      expect(hasReachedTPProgressThreshold(100, interpolatedPrice + 0.1, 120, fib, true)).toBe(true);
-      expect(hasReachedTPProgressThreshold(100, interpolatedPrice - 0.5, 120, fib, true)).toBe(false);
-    });
-
-    it('should fall back to TP progress when no fibonacci data', () => {
-      expect(hasReachedTPProgressThreshold(100, 119, 120, null, true)).toBe(true);
-      expect(hasReachedTPProgressThreshold(100, 101, 120, null, true)).toBe(false);
-    });
-
-    it('should return false when no fibonacci and no takeProfit', () => {
-      expect(hasReachedTPProgressThreshold(100, 119, null, null, true)).toBe(false);
-    });
-
-    it('should use custom activationPercentLong', () => {
-      expect(hasReachedTPProgressThreshold(100, 116, 120, null, true, 0.786)).toBe(true);
-      expect(hasReachedTPProgressThreshold(100, 115, 120, null, true, 0.786)).toBe(false);
-    });
-
-    it('should use custom activationPercentShort', () => {
-      expect(hasReachedTPProgressThreshold(100, 84, 80, null, false, undefined, 0.786)).toBe(true);
-      expect(hasReachedTPProgressThreshold(100, 86, 80, null, false, undefined, 0.786)).toBe(false);
-    });
-
-    it('should use TP_PROGRESS_THRESHOLD_SHORT default for SHORT', () => {
-      expect(hasReachedTPProgressThreshold(100, 84, 80, null, false)).toBe(true);
-      expect(hasReachedTPProgressThreshold(100, 86, 80, null, false)).toBe(false);
+    it('never activates without a target or a projection', () => {
+      expect(reachesTrailingActivation({ ...LONG, takeProfit: null, currentPrice: 119 }, 0.5)).toBe(false);
     });
   });
 
@@ -712,9 +550,8 @@ describe('trailing-stop-core', () => {
         };
         const result = computeTrailingStopCore(input, baseConfig);
         expect(result).not.toBeNull();
-        if (result!.reason === 'atr_trail') {
-          expect(result!.newStopLoss).toBeCloseTo(119 - 2 * 2, 4);
-        }
+        assert(result!.reason === 'atr_trail');
+        expect(result!.newStopLoss).toBeCloseTo(119 - 2 * 2, 4);
       });
 
       it('should use trailingDistancePercentLong for LONG', () => {

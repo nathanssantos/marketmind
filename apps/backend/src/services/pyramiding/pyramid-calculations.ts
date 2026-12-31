@@ -65,7 +65,6 @@ export const DEFAULT_PYRAMIDING_CONFIG: PyramidConfig = {
   leverageAware: true,
 };
 
-const QUANTITY_STEPS_PER_UNIT = 100_000;
 
 export const calculateWeightedAvgPrice = (executions: ExecutionLike[]): number => {
   let totalValue = 0;
@@ -119,43 +118,50 @@ export const logPyramidDecision = (
   logger.info(`[Pyramid] ${action.toLowerCase()} · ${symbol} ${direction} · ${fields}`);
 };
 
-export const calculateInitialPositionSize = async (
-  symbol: string,
-  walletBalance: number,
-  entryPrice: number,
-  maxPositionSizePercent: number,
-  remainingBalance: number,
-  totalWalletExposure: number,
-  activeWatchersCount?: number,
-  marketType: MarketType = 'FUTURES'
-): Promise<{ quantity: number; sizePercent: number; reason: string }> => {
-  let positionValue = (walletBalance * maxPositionSizePercent) / 100;
+interface InitialPositionRequest {
+  symbol: string;
+  marketType?: MarketType;
+  walletBalance: number;
+  entryPrice: number;
+  maxPositionSizePercent: number;
+  remainingBalance: number;
+  totalWalletExposure: number;
+  activeWatchersCount?: number;
+}
 
-  if (positionValue > remainingBalance && remainingBalance > 0) {
-    logger.info({
-      originalValue: positionValue.toFixed(2),
-      adjustedValue: remainingBalance.toFixed(2),
-      remainingBalance: remainingBalance.toFixed(2),
-      totalExposure: totalWalletExposure.toFixed(2),
-    }, 'Adjusted position value to use remaining balance');
-    positionValue = remainingBalance;
-  }
-
+export const calculateInitialPositionSize = async ({
+  symbol,
+  marketType = 'FUTURES',
+  walletBalance,
+  entryPrice,
+  maxPositionSizePercent,
+  remainingBalance,
+  totalWalletExposure,
+  activeWatchersCount,
+}: InitialPositionRequest): Promise<{ quantity: number; sizePercent: number; reason: string }> => {
+  const wantedValue = (walletBalance * maxPositionSizePercent) / 100;
+  const positionValue = Math.min(wantedValue, remainingBalance);
   if (positionValue <= 0) {
     return { quantity: 0, sizePercent: 0, reason: 'No remaining balance available (100% exposure reached)' };
   }
+  if (positionValue < wantedValue) {
+    logger.info({
+      originalValue: wantedValue.toFixed(2),
+      adjustedValue: remainingBalance.toFixed(2),
+      totalExposure: totalWalletExposure.toFixed(2),
+    }, 'Adjusted position value to use remaining balance');
+  }
 
-  const quantity = positionValue / entryPrice;
-  const roundedQuantity = roundQuantity(quantity);
+  const quantity = roundQuantity(positionValue / entryPrice);
 
   const minNotionalFilter = getMinNotionalFilterService();
   const minQtyValidation = await minNotionalFilter.validateQuantityAgainstMinQty(
-    symbol, roundedQuantity, entryPrice, marketType
+    symbol, quantity, entryPrice, marketType
   );
 
   if (!minQtyValidation.isValid) {
     logger.warn({
-      symbol, quantity: roundedQuantity, entryPrice,
+      symbol, quantity, entryPrice,
       minQty: minQtyValidation.minQty,
       minValue: minQtyValidation.minValue,
       positionValue, activeWatchersCount,
@@ -163,34 +169,11 @@ export const calculateInitialPositionSize = async (
     return { quantity: 0, sizePercent: 0, reason: minQtyValidation.reason ?? 'Quantity below minimum' };
   }
 
-  const actualPositionValue = roundedQuantity * entryPrice;
-
-  if (actualPositionValue > remainingBalance) {
-    const adjustedQuantity = Math.floor((remainingBalance / entryPrice) * QUANTITY_STEPS_PER_UNIT) / QUANTITY_STEPS_PER_UNIT;
-
-    const adjustedValidation = await minNotionalFilter.validateQuantityAgainstMinQty(
-      symbol, adjustedQuantity, entryPrice, marketType
-    );
-
-    if (!adjustedValidation.isValid) {
-      return { quantity: 0, sizePercent: 0, reason: adjustedValidation.reason ?? 'Adjusted quantity below minimum' };
-    }
-
-    const adjustedValue = adjustedQuantity * entryPrice;
-    const sizePercent = (adjustedValue / walletBalance) * 100;
-
-    return {
-      quantity: adjustedQuantity,
-      sizePercent,
-      reason: `Initial entry: ${sizePercent.toFixed(1)}% position (adjusted to fit remaining balance)`,
-    };
-  }
-
-  const sizePercent = (actualPositionValue / walletBalance) * 100;
+  const sizePercent = ((quantity * entryPrice) / walletBalance) * 100;
   const limitedBy = activeWatchersCount ? `${activeWatchersCount} watchers` : 'config limit';
 
   return {
-    quantity: roundedQuantity,
+    quantity,
     sizePercent,
     reason: `Initial entry: ${sizePercent.toFixed(1)}% position (${limitedBy})`,
   };

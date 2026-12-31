@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderBookAnalyzerService, getOrderBookAnalyzerService } from '../../services/market-data/order-book-analyzer';
 
 vi.mock('../../logging/logger', () => ({
@@ -22,6 +22,10 @@ vi.mock('binance', () => ({
 
       if (symbol === 'EMPTY') {
         return { bids: [], asks: [] };
+      }
+
+      if (symbol === 'MOSTLY_BIDS') {
+        return { bids: [[50000, 3]], asks: [[50010, 1]] };
       }
 
       return {
@@ -115,12 +119,11 @@ describe('OrderBookAnalyzerService', () => {
       expect(Array.isArray(result.bidWalls)).toBe(true);
       expect(Array.isArray(result.askWalls)).toBe(true);
 
-      if (result.bidWalls.length > 0) {
-        expect(result.bidWalls[0]).toHaveProperty('price');
-        expect(result.bidWalls[0]).toHaveProperty('quantity');
-        expect(result.bidWalls[0]).toHaveProperty('totalValue');
-        expect(result.bidWalls[0]).toHaveProperty('percentFromPrice');
-      }
+      assert(result.bidWalls.length > 0);
+      expect(result.bidWalls[0]).toHaveProperty('price');
+      expect(result.bidWalls[0]).toHaveProperty('quantity');
+      expect(result.bidWalls[0]).toHaveProperty('totalValue');
+      expect(result.bidWalls[0]).toHaveProperty('percentFromPrice');
     });
 
     it('should handle empty order book', async () => {
@@ -151,19 +154,17 @@ describe('OrderBookAnalyzerService', () => {
 
   describe('pressure detection', () => {
     it('should detect buying pressure when bid volume significantly higher', async () => {
-      const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
+      const result = await service.getOrderBookAnalysis('MOSTLY_BIDS', 'FUTURES');
 
-      if (result.imbalanceRatio > 1.2) {
-        expect(result.pressure).toBe('BUYING');
-      }
+      expect(result.imbalanceRatio).toBeCloseTo(3);
+      expect(result.pressure).toBe('BUYING');
     });
 
     it('should detect selling pressure when ask volume significantly higher', async () => {
       const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
 
-      if (result.imbalanceRatio < 0.8) {
-        expect(result.pressure).toBe('SELLING');
-      }
+      expect(result.imbalanceRatio).toBeLessThan(0.8);
+      expect(result.pressure).toBe('SELLING');
     });
   });
 

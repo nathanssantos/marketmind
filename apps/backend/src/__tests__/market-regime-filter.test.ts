@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { checkMarketRegime, getStrategyStrategyType } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
@@ -15,6 +15,13 @@ const createKline = (close: number, high: number, low: number, index: number): K
   takerBuyBaseVolume: '500',
   takerBuyQuoteVolume: '5000',
 });
+
+const VOLATILITY_WAVE_CANDLES = 12;
+const createWavyTrendingKlines = (count: number): Kline[] =>
+  Array.from({ length: count }, (_, i) => {
+    const base = 100 + i * 0.5;
+    return createKline(base, base + 1 + Math.sin(i / VOLATILITY_WAVE_CANDLES) * 0.3, base - 0.5, i);
+  });
 
 const createTrendingKlines = (count: number): Kline[] => {
   const klines: Kline[] = [];
@@ -54,25 +61,18 @@ describe('Market Regime Filter', () => {
   describe('checkMarketRegime', () => {
     describe('trending market', () => {
       it('should identify trending market with high ADX', async () => {
-        const klines = createTrendingKlines(100);
-        const result = await checkMarketRegime(klines, 'larry-williams-9-3');
+        const result = await checkMarketRegime(createWavyTrendingKlines(100), 'larry-williams-9-3');
 
-        expect(result.adx).not.toBeNull();
-        expect(result).toHaveProperty('regime');
-        expect(result).toHaveProperty('recommendedStrategy');
-        if (result.adx && result.adx >= 25 && result.volatilityLevel !== 'EXTREME') {
-          expect(result.regime).toBe('TRENDING');
-          expect(result.recommendedStrategy).toBe('TREND_FOLLOWING');
-        }
+        expect(result.adx).toBeGreaterThanOrEqual(25);
+        expect(result.volatilityLevel).not.toBe('EXTREME');
+        expect(result).toMatchObject({ regime: 'TRENDING', recommendedStrategy: 'TREND_FOLLOWING' });
       });
 
-      it('should allow trend-following setups in trending market', async () => {
-        const klines = createTrendingKlines(100);
-        const result = await checkMarketRegime(klines, 'larry-williams-9-3');
+      it('allows a trend setup and blocks a reversal one', async () => {
+        const klines = createWavyTrendingKlines(100);
 
-        if (result.regime === 'TRENDING') {
-          expect(result.isAllowed).toBe(true);
-        }
+        expect((await checkMarketRegime(klines, 'larry-williams-9-3')).isAllowed).toBe(true);
+        expect((await checkMarketRegime(klines, 'oversold-bounce')).isAllowed).toBe(false);
       });
     });
 
@@ -82,10 +82,9 @@ describe('Market Regime Filter', () => {
         const result = await checkMarketRegime(klines, 'larry-williams-9-3');
 
         expect(result.adx).not.toBeNull();
-        if (result.adx && result.adx < 20) {
-          expect(result.regime).toBe('RANGING');
-          expect(result.recommendedStrategy).toBe('MEAN_REVERSION');
-        }
+        assert(result.adx && result.adx < 20);
+        expect(result.regime).toBe('RANGING');
+        expect(result.recommendedStrategy).toBe('MEAN_REVERSION');
       });
     });
 

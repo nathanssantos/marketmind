@@ -12,12 +12,10 @@ describe('INDICATOR_CATALOG', () => {
   });
 
   it('every entry has matching outputKey when evaluator.outputKey is set', () => {
-    for (const def of Object.values(INDICATOR_CATALOG)) {
-      if (def.evaluator.outputKey) {
-        const keys = def.outputs.map((o) => o.key);
-        expect(keys).toContain(def.evaluator.outputKey);
-      }
-    }
+    const definitions = Object.values(INDICATOR_CATALOG).filter(({ evaluator }) => evaluator.outputKey);
+
+    expect(definitions.length).toBeGreaterThan(0);
+    for (const { evaluator, outputs } of definitions) expect(outputs.map(({ key }) => key)).toContain(evaluator.outputKey);
   });
 
   it('getDefaultParamsForType returns all param defaults for a known type', () => {

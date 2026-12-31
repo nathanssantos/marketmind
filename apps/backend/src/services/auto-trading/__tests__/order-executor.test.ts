@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { assert, describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Kline, MarketType, PositionSide, TradingSetup } from '@marketmind/types';
 
 const {
@@ -2252,14 +2252,13 @@ describe('OrderExecutor', () => {
       expect(mockDbUpdate).toHaveBeenCalled();
       const updateSetCalls = mockDbUpdate.mock.results;
       const firstUpdateSet = updateSetCalls[0]?.value?.set;
-      if (firstUpdateSet) {
-        expect(firstUpdateSet).toHaveBeenCalledWith(
-          expect.objectContaining({
-            entryPrice: expectedAvgPrice.toString(),
-            quantity: expectedTotalQty.toString(),
-          }),
-        );
-      }
+      assert(firstUpdateSet);
+      expect(firstUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entryPrice: expectedAvgPrice.toString(),
+          quantity: expectedTotalQty.toString(),
+        }),
+      );
     });
 
     it('should delete duplicate execution row after merge', async () => {
@@ -2344,14 +2343,13 @@ describe('OrderExecutor', () => {
       expect(mockDbUpdate).toHaveBeenCalled();
       const updateSetCalls = mockDbUpdate.mock.results;
       const firstUpdateSet = updateSetCalls[0]?.value?.set;
-      if (firstUpdateSet) {
-        expect(firstUpdateSet).toHaveBeenCalledWith(
-          expect.objectContaining({
-            entryPrice: exchangePrice.toString(),
-            quantity: exchangeQty.toString(),
-          }),
-        );
-      }
+      assert(firstUpdateSet);
+      expect(firstUpdateSet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entryPrice: exchangePrice.toString(),
+          quantity: exchangeQty.toString(),
+        }),
+      );
 
       expect(mockUpdateStopLossOrder).toHaveBeenCalledWith(
         expect.objectContaining({ quantity: exchangeQty }),

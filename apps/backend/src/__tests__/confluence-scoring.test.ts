@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { assert, describe, it, expect } from 'vitest';
 import { calculateConfluenceScore, CONFLUENCE_WEIGHTS, CONFLUENCE_CONFIG } from '../utils/confluence-scoring';
 import type {
   BtcCorrelationResult,
@@ -170,9 +170,8 @@ describe('Confluence Scoring', () => {
           fundingRate: createPassingFundingResult(),
         }, LONG);
 
-        if (result.scorePercent >= 80) {
-          expect(result.recommendation).toBe('STRONG_ENTRY');
-        }
+        assert(result.scorePercent >= 80);
+        expect(result.recommendation).toBe('STRONG_ENTRY');
       });
 
       it('should return NO_ENTRY for score < 50%', () => {
@@ -180,9 +179,8 @@ describe('Confluence Scoring', () => {
           mtf: createFailingMtfResult(),
         }, LONG);
 
-        if (result.scorePercent < 50) {
-          expect(result.recommendation).toBe('NO_ENTRY');
-        }
+        assert(result.scorePercent < 50);
+        expect(result.recommendation).toBe('NO_ENTRY');
       });
     });
 

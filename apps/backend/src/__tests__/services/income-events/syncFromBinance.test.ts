@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { incomeEvents, wallets } from '../../../db/schema';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../../helpers/test-fixtures';
@@ -363,9 +363,8 @@ describe('syncWalletIncome', () => {
 
       const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
       for (const [, params] of calls) {
-        if (params?.startTime != null && params?.endTime != null) {
-          expect(params.endTime - params.startTime).toBeLessThanOrEqual(SEVEN_DAYS_MS);
-        }
+        assert(params?.startTime != null && params?.endTime != null);
+        expect(params.endTime - params.startTime).toBeLessThanOrEqual(SEVEN_DAYS_MS);
       }
     });
 

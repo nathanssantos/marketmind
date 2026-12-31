@@ -18,6 +18,7 @@ const INTEGRATION_SERVICE_TESTS = [
 ];
 
 const NETWORK_GUARD = './src/__tests__/network-guard.ts';
+const REPEATABLE_RANDOM = './src/__tests__/repeatable-random.ts';
 
 export default defineConfig({
   resolve: {
@@ -91,7 +92,7 @@ export default defineConfig({
           name: 'unit',
           globals: true,
           environment: 'node',
-          setupFiles: NETWORK_GUARD,
+          setupFiles: [NETWORK_GUARD, REPEATABLE_RANDOM],
           include: ['src/**/*.test.ts'],
           exclude: [
             '**/node_modules/**',

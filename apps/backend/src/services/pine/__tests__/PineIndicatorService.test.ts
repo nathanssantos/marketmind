@@ -71,14 +71,10 @@ describe('PineIndicatorService', () => {
       const validMiddle = result['middle']!.filter((v) => v !== null);
       expect(validMiddle.length).toBeGreaterThan(0);
 
-      for (let i = 0; i < klines.length; i++) {
-        const m = result['middle']![i];
-        const u = result['upper']![i];
-        const l = result['lower']![i];
-        if (m != null && u != null && l != null) {
-          expect(u).toBeGreaterThan(m);
-          expect(l).toBeLessThan(m);
-        }
+      for (const [index, middle] of result['middle']!.entries()) {
+        if (middle === null) continue;
+        expect(result['upper']![index]).toBeGreaterThan(middle);
+        expect(result['lower']![index]).toBeLessThan(middle);
       }
     });
 

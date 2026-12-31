@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assert, afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
@@ -313,14 +313,12 @@ describe('Trading Profiles Router', () => {
       const status = await caller.autoTrading.getWatcherStatus({ walletId: wallet.id });
       const watcherId = status.activeWatchers[0]?.watcherId;
 
-      if (watcherId) {
-        const result = await caller.tradingProfiles.assignToWatcher({
-          watcherId,
-          profileId: profile.id,
-        });
-
-        expect(result.success).toBe(true);
-      }
+      assert(watcherId);
+      const result = await caller.tradingProfiles.assignToWatcher({
+        watcherId,
+        profileId: profile.id,
+      });
+      expect(result.success).toBe(true);
     });
 
     it('should unassign profile from watcher (set to null)', async () => {
@@ -344,19 +342,16 @@ describe('Trading Profiles Router', () => {
       const status = await caller.autoTrading.getWatcherStatus({ walletId: wallet.id });
       const watcherId = status.activeWatchers[0]?.watcherId;
 
-      if (watcherId) {
-        await caller.tradingProfiles.assignToWatcher({
-          watcherId,
-          profileId: profile.id,
-        });
-
-        const result = await caller.tradingProfiles.assignToWatcher({
-          watcherId,
-          profileId: null,
-        });
-
-        expect(result.success).toBe(true);
-      }
+      assert(watcherId);
+      await caller.tradingProfiles.assignToWatcher({
+        watcherId,
+        profileId: profile.id,
+      });
+      const result = await caller.tradingProfiles.assignToWatcher({
+        watcherId,
+        profileId: null,
+      });
+      expect(result.success).toBe(true);
     });
   });
 });
