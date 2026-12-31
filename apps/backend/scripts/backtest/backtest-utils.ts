@@ -1,3 +1,4 @@
+import type { BacktestMetrics } from '@marketmind/types';
 import { existsSync, readFileSync, writeFileSync, writeSync } from 'fs';
 
 export const log = (...args: unknown[]): void => {
@@ -215,7 +216,7 @@ export const buildResultRow = (
   config: Record<string, unknown>,
   symbol: string,
   tf: string,
-  metrics: Record<string, number>,
+  metrics: BacktestMetrics,
   trades: { side: string; pnlPercent?: number }[],
   baseConfig: Record<string, unknown>
 ): BacktestResultRow => {
@@ -234,7 +235,7 @@ export const buildResultRow = (
     winRate: metrics.winRate,
     totalPnlPercent: metrics.totalPnlPercent,
     profitFactor: metrics.profitFactor,
-    maxDrawdownPercent: metrics.maxDrawdownPercent ?? 0,
+    maxDrawdownPercent: metrics.maxDrawdownPercent,
     sharpeRatio: metrics.sharpeRatio ?? 0,
     long: dirs.long,
     short: dirs.short,
@@ -244,6 +245,3 @@ export const buildResultRow = (
 export type ScoringFunction = (row: { avgWinRate: number; avgProfitFactor: number; avgSharpe: number; avgPnl: number }) => number;
 
 export const pnlSharpeScore: ScoringFunction = (r) => r.avgPnl * 0.6 + r.avgSharpe * 10 * 0.4;
-
-export const precisionScore: ScoringFunction = (r) =>
-  r.avgWinRate * 0.50 + r.avgProfitFactor * 10 * 0.30 + r.avgSharpe * 5 * 0.20;

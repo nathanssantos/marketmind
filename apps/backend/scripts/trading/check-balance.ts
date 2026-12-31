@@ -4,7 +4,7 @@ import { createBinanceFuturesClient, getAccountInfo, getPositions } from '../../
 
 async function main() {
   const allWallets = await db.select().from(wallets);
-  console.log('Wallets found:', allWallets.map(w => `${w.name} (${w.exchange}, type: ${w.type})`).join(', '));
+  console.log('Wallets found:', allWallets.map(w => `${w.name} (${w.exchange}, type: ${w.walletType ?? 'unknown'})`).join(', '));
   const wallet = allWallets[0];
   if (!wallet) {
     console.log('No Binance wallet found');
@@ -40,7 +40,7 @@ async function main() {
   if (positions.length > 0) {
     console.log('\n=== OPEN POSITIONS ===');
     for (const p of positions) {
-      console.log(`${p.symbol}: ${p.positionAmt} @ entry ${p.entryPrice} | PnL: ${p.unrealizedPnl} | Margin: ${p.initialMargin} | Leverage: ${p.leverage}x`);
+      console.log(`${p.symbol}: ${p.positionAmt} @ entry ${p.entryPrice} | PnL: ${p.unrealizedPnl} | Margin: ${p.marginType} | Leverage: ${p.leverage}x`);
     }
   } else {
     console.log('\nNo open positions');
