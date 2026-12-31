@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
@@ -120,7 +121,7 @@ const placeLeg = async (plan: LegPlan, position: PositionToProtect): Promise<Leg
   } catch (error) {
     if (!isOrderNotFound(error)) return refuse(error, '— the order already in place, if any, was kept');
   }
-  await new Promise((resolve) => setTimeout(resolve, WAIT_BEFORE_THE_SECOND_TRY_MS));
+  await sleep(WAIT_BEFORE_THE_SECOND_TRY_MS);
   try {
     return await place();
   } catch (error) {

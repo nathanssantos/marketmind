@@ -1,6 +1,7 @@
 import type { CreateFastifyContextOptions } from '@trpc/server/adapters/fastify';
 import { db, type DatabaseType } from '../db/client';
-import { validateSession, type Session, type User } from '../services/account/auth';
+import type { User } from '../db/schema';
+import { validateSession, type Session } from '../services/account/auth';
 import type { WebSocketService } from '../services/websocket';
 
 interface RequestWithCookies {

@@ -58,7 +58,3 @@ export interface AuditContext {
 export function generateExecutionId(): string {
   return `exec-audit-${Date.now()}-${generateIdSuffix()}`;
 }
-
-export async function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}

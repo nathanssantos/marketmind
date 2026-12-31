@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import type { USDMClient } from 'binance';
 import { roundToDecimals } from '../../utils/formatters';
 import { getPosition } from '../binance/binance-futures-client';
@@ -90,7 +91,7 @@ const resolvePosition = async (fill: FillToResolve): Promise<PositionAfterFill |
       attemptsAllowed = reading.isFillUnseen ? READ_ATTEMPTS_WHILE_THE_FILL_IS_NOT_SEEN : READ_ATTEMPTS;
     }
 
-    if (attempt < attemptsAllowed) await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    if (attempt < attemptsAllowed) await sleep(RETRY_DELAY_MS);
   }
   const reportedMeanwhile = reportOfTheFill(fill);
   if (reportedMeanwhile) return reportedMeanwhile;

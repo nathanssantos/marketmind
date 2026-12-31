@@ -419,7 +419,7 @@ describe('WatcherManager', () => {
     it('should call ensureBtcKlineStream', async () => {
       await manager.startWatcher({ walletId: 'w1', userId: 'u1', symbol: 'BTCUSDT', interval: '1h' });
 
-      expect(deps.ensureBtcKlineStream).toHaveBeenCalledWith('w1', 'u1', '1h', 'FUTURES');
+      expect(deps.ensureBtcKlineStream).toHaveBeenCalledWith('w1', '1h', 'FUTURES');
     });
 
     it('should subscribe to kline stream', async () => {

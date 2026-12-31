@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import type { FuturesOrder } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { guardBinanceCall } from '../binance/binance-api-cache';
@@ -19,7 +20,7 @@ export const EXCHANGE_SETTLEMENT = {
 
 const FINAL_ORDER_STATUSES: ReadonlySet<string> = new Set(['FILLED', 'CANCELED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED']);
 
-const waitForNextRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, EXCHANGE_SETTLEMENT.READ_INTERVAL_MS));
+const waitForNextRead = (): Promise<void> => sleep(EXCHANGE_SETTLEMENT.READ_INTERVAL_MS);
 
 type SentOrder = Pick<FuturesOrder, 'orderId' | 'status' | 'executedQty'>;
 

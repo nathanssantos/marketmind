@@ -9,6 +9,7 @@ import {
   sessions,
   twoFactorCodes,
   users,
+  type User,
 } from '../../db/schema';
 import { generateEntityId, generateId, generateSessionId } from '../../utils/id';
 
@@ -33,7 +34,6 @@ export const AUTH_EXPIRY = {
 } as const;
 
 export type Session = typeof sessions.$inferSelect;
-export type User = typeof users.$inferSelect;
 
 interface TokenOwner {
   userId: string;

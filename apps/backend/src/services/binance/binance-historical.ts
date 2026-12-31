@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import type { TimeInterval, MarketType } from '@marketmind/types';
 import { alignToIntervalStart, getNextOpenTime, getPreviousOpenTime } from '@marketmind/types';
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
@@ -74,8 +75,6 @@ const KLINES_URL: Record<MarketType, string> = {
   SPOT: 'https://api.binance.com/api/v3/klines',
   FUTURES: 'https://fapi.binance.com/fapi/v1/klines',
 };
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const toParsedKline = (candle: BinanceKlineTuple): ParsedKline => ({
   openTime: candle[0],

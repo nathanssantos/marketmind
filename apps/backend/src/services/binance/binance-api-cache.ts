@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { TIME_MS } from '../../constants';
 import type { SymbolConfigLite } from './binance-futures-client';
 import { isTimestampError } from './binance-errors';
@@ -62,7 +63,7 @@ class BinanceRateLimiter {
       RATE_LIMIT.MIN_INTERVAL_MS * Math.ceil((this.timestamps.length - RATE_LIMIT.SAFE_THRESHOLD) / 100),
       RATE_LIMIT.MAX_DELAY_MS
     );
-    await new Promise(resolve => setTimeout(resolve, delay));
+    await sleep(delay);
     this.recordRequest();
   }
 

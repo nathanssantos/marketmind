@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import { serializeError } from '../../utils/errors';
 import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../binance/binance-api-cache';
@@ -43,8 +44,6 @@ export const isSubmitOutcomeUnknown = (error: unknown): boolean => {
   return OUTCOME_UNKNOWN_TEXTS.some((fragment) => text.includes(fragment));
 };
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const ORDER_MAY_HAVE_BEEN_PLACED = 'Binance did not confirm this order. It may have been placed. Check your orders and positions on Binance before you send it again.';
 
 export class SubmitOutcomeUnreadError extends Error {
@@ -67,7 +66,7 @@ const lookUpSubmitted = async <T>({ clientOrderId, findSubmitted }: RecoverableS
       state = { state: 'NOT_READ' };
       logger.warn({ clientOrderId, attempt, error: serializeError(lookupError) }, '[SubmitRecovery] Lookup by client order id failed');
     }
-    if (attempt < SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS) await wait(SUBMIT_OUTCOME_LOOKUP.RETRY_DELAY_MS);
+    if (attempt < SUBMIT_OUTCOME_LOOKUP.MAX_ATTEMPTS) await sleep(SUBMIT_OUTCOME_LOOKUP.RETRY_DELAY_MS);
   }
   return state;
 };
@@ -113,7 +112,7 @@ export const outageEndsInTime = async (): Promise<boolean> => {
   const waitUntil = Date.now() + OUTAGE_WAIT_LIMIT_MS;
   while (binanceApiCache.isOutage()) {
     if (Date.now() >= waitUntil) return false;
-    await wait(OUTAGE_CHECK_INTERVAL_MS);
+    await sleep(OUTAGE_CHECK_INTERVAL_MS);
   }
   return true;
 };
@@ -127,7 +126,7 @@ const findUnlessAbsentTwice = async <T>(submission: RepeatableSubmit<T>, submitE
 
   const found = takeWhenFound(await lookUpSubmitted(submission));
   if (found) return found;
-  await wait(PAUSE_BEFORE_THE_SECOND_LOOK_MS);
+  await sleep(PAUSE_BEFORE_THE_SECOND_LOOK_MS);
   if (!(await outageEndsInTime())) throw submitError;
   return takeWhenFound(await lookUpSubmitted(submission));
 };

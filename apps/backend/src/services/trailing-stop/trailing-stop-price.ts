@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import type { MarketType } from '@marketmind/types';
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '../../db';
@@ -104,7 +105,7 @@ export const getCurrentPrice = async (symbol: string, marketType: MarketType = '
       );
 
       if (attempt < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, retryDelayMs * attempt));
+        await sleep(retryDelayMs * attempt);
       }
     }
   }

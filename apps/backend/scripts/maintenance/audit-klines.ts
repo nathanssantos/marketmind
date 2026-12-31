@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { Command } from 'commander';
 import { db } from '../../src/db/index.js';
 import { klines } from '../../src/db/schema.js';
@@ -149,7 +150,7 @@ const main = async () => {
       }
     }
 
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await sleep(200);
   }
 
   console.log(`\n=== Summary ===`);

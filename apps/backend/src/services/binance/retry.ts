@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { AUTO_TRADING_RETRY } from '../../constants';
 import { binanceApiCache, binanceRateLimiter, BinanceIpBannedError } from './binance-api-cache';
 import { binanceErrorCode, binanceErrorText } from './binance-errors';
@@ -21,7 +22,7 @@ const DEFAULT_OPTIONS: Required<Omit<RetryOptions, 'onRetry' | 'retryableErrors'
   backoffMultiplier: AUTO_TRADING_RETRY.BACKOFF_MULTIPLIER,
 };
 
-const BINANCE_RETRYABLE_ERRORS = [
+export const BINANCE_RETRYABLE_ERRORS = [
   '-1001',
   '-1015',
   '-1021',
@@ -37,7 +38,7 @@ const BINANCE_RETRYABLE_ERRORS = [
   'Bad Gateway',
 ];
 
-const BINANCE_NON_RETRYABLE_ERRORS = [
+export const BINANCE_NON_RETRYABLE_ERRORS = [
   '-1003',
   '-2010',
   '-2011',
@@ -58,8 +59,6 @@ const BINANCE_NON_RETRYABLE_ERRORS = [
   'Invalid quantity',
   'Invalid price',
 ];
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const isRetryableError = (
   error: Error,
@@ -204,6 +203,4 @@ export const withRetryFetch = async (
     }
   }, retryOptions);
 };
-
-export { BINANCE_NON_RETRYABLE_ERRORS, BINANCE_RETRYABLE_ERRORS };
 

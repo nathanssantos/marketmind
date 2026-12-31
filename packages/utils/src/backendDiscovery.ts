@@ -1,3 +1,5 @@
+import { sleep } from './sleep';
+
 export const BACKEND_HEALTH_SERVICE = 'marketmind-backend';
 export const BACKEND_DEFAULT_PORT = 3001;
 const BACKEND_PORT_RANGE_SIZE = 21;
@@ -34,14 +36,12 @@ export interface WaitForLocalBackendOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-export const waitForLocalBackendUrl = async ({ timeoutMs, fetchImpl = fetch, now = Date.now, sleep = defaultSleep }: WaitForLocalBackendOptions): Promise<string | null> => {
+export const waitForLocalBackendUrl = async ({ timeoutMs, fetchImpl = fetch, now = Date.now, sleep: pause = sleep }: WaitForLocalBackendOptions): Promise<string | null> => {
   const deadline = now() + timeoutMs;
   for (;;) {
     const port = await findLocalBackendPort(fetchImpl);
     if (port !== null) return localBackendUrl(port);
     if (now() >= deadline) return null;
-    await sleep(BACKEND_DISCOVERY_POLL_INTERVAL_MS);
+    await pause(BACKEND_DISCOVERY_POLL_INTERVAL_MS);
   }
 };

@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import type { MarketType, PositionSide } from '@marketmind/types';
 import type { Wallet } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
@@ -190,7 +191,7 @@ async function createWithMarginRetry(params: ProtectionOrderParams, leg: Replace
     const msg = serializeError(error);
     if (msg.includes('margin') || msg.includes('Margin') || msg.includes('insufficient')) {
       logger.warn({ symbol: params.symbol, error: msg }, `[ProtectionOrders] ${leg.label} creation failed (margin) — retrying after delay`);
-      await new Promise(r => setTimeout(r, PROTECTION_MARGIN_RETRY_DELAY_MS));
+      await sleep(PROTECTION_MARGIN_RETRY_DELAY_MS);
       try {
         return await leg.create(params);
       } catch (_retryErr) {
@@ -260,7 +261,7 @@ async function replaceProtectionOrder(params: UpdateProtectionOrderParams, leg: 
 
   if (params.marketType !== 'FUTURES') {
     await cancelWithRetry(currentOrder, leg.label);
-    if (currentAlgoId || currentOrderId) await new Promise(r => setTimeout(r, MARGIN_RELEASE_DELAY_MS));
+    if (currentAlgoId || currentOrderId) await sleep(MARGIN_RELEASE_DELAY_MS);
     return createWithMarginRetry(createParams, leg);
   }
 

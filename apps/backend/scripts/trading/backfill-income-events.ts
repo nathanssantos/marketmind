@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../../src/db';
@@ -68,7 +69,7 @@ async function main() {
         throw e;
       }
       cursor = windowEnd;
-      await new Promise((r) => setTimeout(r, 400));
+      await sleep(400);
     }
 
     console.log(`[backfill] ${wallet.name} done: ${windowsProcessed} windows, ${totalInserted} inserted`);

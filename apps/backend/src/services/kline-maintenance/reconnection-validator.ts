@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import type { OHLCMismatchEntry } from '@marketmind/logger';
 import { logger } from '../../logging/logger';
 import { outputReconnectionValidationResults } from '../auto-trading/watcher-batch-logger';
@@ -24,7 +25,7 @@ const replaceDifferentKlines = async (pair: ActivePair): Promise<PairValidation>
   if (recentKlines.length === 0) return validation;
 
   const exchangeKlines = await fetchKlinesCovering(pair, recentKlines);
-  await new Promise((resolve) => setTimeout(resolve, API_DELAY_MS));
+  await sleep(API_DELAY_MS);
 
   const { symbol, interval, marketType } = pair;
   for (const kline of recentKlines) {

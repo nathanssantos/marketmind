@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { backendPortCandidates } from '@marketmind/utils';
+import { backendPortCandidates, sleep } from '@marketmind/utils';
 
 const PREVIOUS_PORT_RETRIES = 5;
 const PREVIOUS_PORT_RETRY_DELAY_MS = 200;
@@ -12,8 +12,6 @@ export interface ListenOptions {
 }
 
 const isAddressInUse = (error: unknown): boolean => (error as NodeJS.ErrnoException | null)?.code === 'EADDRINUSE';
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const fallbackPortCandidates = ({ port, previousPort }: Pick<ListenOptions, 'port' | 'previousPort'>): number[] => {
   const range = backendPortCandidates(port).filter((candidate) => candidate !== port);

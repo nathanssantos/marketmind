@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type Wallet } from '../../db/schema';
@@ -25,7 +26,7 @@ const readExchangeEntryFill = async ({ wallet, symbol, orderId }: ExchangeEntryF
   for (let attempt = 1; attempt <= ENTRY_FILL_LOOKUP.MAX_ATTEMPTS; attempt += 1) {
     const fill = await client.getOrderEntryFee(symbol, orderId);
     if (fill) return fill;
-    if (attempt < ENTRY_FILL_LOOKUP.MAX_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, ENTRY_FILL_LOOKUP.RETRY_DELAY_MS));
+    if (attempt < ENTRY_FILL_LOOKUP.MAX_ATTEMPTS) await sleep(ENTRY_FILL_LOOKUP.RETRY_DELAY_MS);
   }
   return null;
 };

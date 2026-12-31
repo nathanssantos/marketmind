@@ -1,3 +1,4 @@
+import { sleep } from '@marketmind/utils';
 import { utilityProcess, type UtilityProcess } from 'electron';
 import { createWriteStream, mkdirSync, renameSync, statSync, type WriteStream } from 'node:fs';
 import path from 'node:path';
@@ -10,8 +11,6 @@ const SHUTDOWN_GRACE_MS = 8_000;
 const LOG_ROTATE_BYTES = 10 * BYTES_PER_MB;
 const MAX_RESTARTS = 3;
 const FIRST_RESTART_BACKOFF_MS = 1_000;
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface BackendProcessOptions {
   entry: string;

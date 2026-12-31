@@ -8,3 +8,4 @@ export * from './trailingStop';
 export * from './formatters';
 export * from './passwordPolicy';
 export * from './backendDiscovery';
+export * from './sleep';
