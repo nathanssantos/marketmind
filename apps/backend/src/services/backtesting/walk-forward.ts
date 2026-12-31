@@ -146,7 +146,7 @@ export const testWindow = (
   optimizedParams: Record<string, number>,
 ): Promise<BacktestResult> => {
   const period = { startDate: new Date(window.testingStart).toISOString(), endDate: new Date(window.testingEnd).toISOString() };
-  return new BacktestEngine().run({ ...baseConfig, ...optimizedParams, ...period }, window.testingKlines);
+  return new BacktestEngine().run({ ...baseConfig, ...optimizedParams, ...period }, [...window.trainingKlines, ...window.testingKlines]);
 };
 
 const averageSharpe = (ratios: (number | undefined)[]): number =>

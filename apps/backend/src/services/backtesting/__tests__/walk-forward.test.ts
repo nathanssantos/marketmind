@@ -228,6 +228,17 @@ describe('walk-forward', () => {
       expect(best.maxDrawdown).toBe(0.15);
     });
 
+    it('warms the test up with the training candles and trades from the start of the test', async () => {
+      const window = windowOf();
+      run.mockResolvedValue(createMockBacktestResult({}));
+
+      await testWindow(window, createMockBacktestConfig(), { rsiPeriod: 7 });
+
+      const [config, klines] = run.mock.calls[0] as [BacktestConfig, Kline[]];
+      expect(config).toMatchObject({ startDate: new Date(window.testingStart).toISOString() });
+      expect(klines).toEqual([...window.trainingKlines, ...window.testingKlines]);
+    });
+
     it('reports the deepest drawdown of the tests as a share of the equity', () => {
       const window = windowOf();
       const testResults = [12, 30].map((maxDrawdownPercent) => ({ ...window, testResult: createMockBacktestResult({ maxDrawdown: 3000, maxDrawdownPercent }) }));
