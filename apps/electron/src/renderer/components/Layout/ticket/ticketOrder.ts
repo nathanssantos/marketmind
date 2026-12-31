@@ -104,3 +104,23 @@ export const checkProtection = ({ stopLoss, takeProfit, referencePrice, side, re
     isTakeProfitInvalid: targetPrice !== null && !reducesPosition && isTargetOnTheWrongSide(targetPrice, referencePrice, side),
   };
 };
+
+interface ProtectionToSend {
+  stopLoss: DraftLeg;
+  takeProfit: DraftLeg;
+  isOco: boolean;
+}
+
+export const protectionToSend = ({ stopLoss, takeProfit, isOco }: ProtectionToSend): Pick<PendingOrder, 'stopLoss' | 'takeProfit' | 'protectionMode'> => {
+  if (!stopLoss.isEnabled && !takeProfit.isEnabled) return {};
+  return {
+    ...(stopLoss.isEnabled ? { stopLoss: parseFloat(stopLoss.price).toString() } : {}),
+    ...(takeProfit.isEnabled ? { takeProfit: parseFloat(takeProfit.price).toString() } : {}),
+    protectionMode: isOco ? 'OCO' : 'INDEPENDENT',
+  };
+};
+
+export const priceAfterStep = (price: string, step: number, fallback: number): number | null => {
+  const base = parseFloat(price) || fallback;
+  return isPositive(base) ? base + step : null;
+};
