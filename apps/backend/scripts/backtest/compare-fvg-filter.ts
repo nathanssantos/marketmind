@@ -1,275 +1,188 @@
-import { FILTER_DEFAULTS, TRADING_DEFAULTS, type TimeInterval, type Kline } from '@marketmind/types';
-import { config as dotenvConfig } from 'dotenv';
-import { writeSync } from 'fs';
-import { dirname, resolve } from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-dotenvConfig({ path: resolve(__dirname, '../../.env') });
-
-const log = (...args: unknown[]): void => {
-  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
-  writeSync(1, msg);
-};
-
-process.env['LOG_LEVEL'] = 'silent';
-process.env['NODE_ENV'] = 'production';
-console.log = () => {};
-console.info = () => {};
-console.warn = () => {};
-console.error = () => {};
-console.debug = () => {};
-
-const { BacktestEngine } = await import('../../src/services/backtesting/BacktestEngine.js');
-const { klineQueries } = await import('../../src/services/database/klineQueries.js');
-const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
-const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
-const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
+import './shared/environment.js';
+import type { TimeInterval } from '@marketmind/types';
+import { DEFAULT_ENABLED_SETUPS } from '../../src/constants/index.js';
+import { BacktestEngine } from '../../src/services/backtesting/BacktestEngine.js';
+import { createKlineLoader } from './shared/kline-loader.js';
+import { fmt, log, messageOf, pct, signed } from './shared/output.js';
+import { averageOf, performanceOf, type Performance } from './shared/performance.js';
+import { PRODUCTION_FILTERS, PRODUCTION_TRADING } from './shared/production-config.js';
+import { countCell, numberCell, pctCell } from './shared/report.js';
 
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT'];
+const STRATEGIES = [...DEFAULT_ENABLED_SETUPS];
 const TIMEFRAME: TimeInterval = '1h';
-const INTERVAL_MS = 3600000;
 const START_DATE = '2024-01-01';
 const END_DATE = '2026-02-01';
+const FVG_PROXIMITY_PERCENT = 0.5;
+
 const BASE_CONFIG = {
+  ...PRODUCTION_TRADING,
+  ...PRODUCTION_FILTERS,
   startDate: START_DATE,
   endDate: END_DATE,
-  initialCapital: TRADING_DEFAULTS.INITIAL_CAPITAL,
-  marketType: 'FUTURES' as const,
-  leverage: 1,
-  marginType: 'CROSSED' as const,
-  minConfidence: 50,
-  useAlgorithmicLevels: true,
-  tpCalculationMode: 'fibonacci' as const,
-  fibonacciSwingRange: 'nearest' as const,
-  fibonacciTargetLevelLong: FILTER_DEFAULTS.fibonacciTargetLevelLong,
-  fibonacciTargetLevelShort: FILTER_DEFAULTS.fibonacciTargetLevelShort,
-  maxFibonacciEntryProgressPercentLong: FILTER_DEFAULTS.maxFibonacciEntryProgressPercentLong,
-  maxFibonacciEntryProgressPercentShort: FILTER_DEFAULTS.maxFibonacciEntryProgressPercentShort,
-  minRiskRewardRatioLong: FILTER_DEFAULTS.minRiskRewardRatioLong,
-  minRiskRewardRatioShort: FILTER_DEFAULTS.minRiskRewardRatioShort,
-  useMomentumTimingFilter: FILTER_DEFAULTS.useMomentumTimingFilter,
   useBtcCorrelationFilter: false,
-  useVolumeFilter: FILTER_DEFAULTS.useVolumeFilter,
-  useTrendFilter: FILTER_DEFAULTS.useTrendFilter,
-  useStochasticFilter: FILTER_DEFAULTS.useStochasticFilter,
-  useStochasticRecoveryFilter: FILTER_DEFAULTS.useStochasticRecoveryFilter,
-  useStochasticHtfFilter: FILTER_DEFAULTS.useStochasticHtfFilter,
-  useStochasticRecoveryHtfFilter: FILTER_DEFAULTS.useStochasticRecoveryHtfFilter,
-  useAdxFilter: FILTER_DEFAULTS.useAdxFilter,
-  useMtfFilter: FILTER_DEFAULTS.useMtfFilter,
-  useMarketRegimeFilter: FILTER_DEFAULTS.useMarketRegimeFilter,
-  useDirectionFilter: FILTER_DEFAULTS.useDirectionFilter,
   useFundingFilter: false,
-  useConfluenceScoring: FILTER_DEFAULTS.useConfluenceScoring,
-  confluenceMinScore: FILTER_DEFAULTS.confluenceMinScore,
-  useFvgFilter: false,
-  fvgFilterProximityPercent: 0.5,
-  positionSizePercent: FILTER_DEFAULTS.positionSizePercent,
-  useCooldown: FILTER_DEFAULTS.useCooldown,
-  cooldownMinutes: FILTER_DEFAULTS.cooldownMinutes,
+  fvgFilterProximityPercent: FVG_PROXIMITY_PERCENT,
   simulateFundingRates: false,
   simulateLiquidation: false,
-  silent: true,
 };
 
-const fmt = (n: number, d = 2) => n.toFixed(d);
-const pct = (n: number) => `${n >= 0 ? '+' : ''}${fmt(n)}%`;
-const fmtCount = (n: number) => n.toString().padStart(4);
-
-const strategies = [...DEFAULT_ENABLED_SETUPS];
-
-log('');
-log('═══════════════════════════════════════════════════════════════════════════════');
-log('  FVG FILTER IMPACT ANALYSIS — DEFAULT_ENABLED_SETUPS');
-log(`  Strategies: ${strategies.length} | Symbols: ${SYMBOLS.join(', ')} | TF: ${TIMEFRAME}`);
-log(`  Period: ${START_DATE} → ${END_DATE} | FVG proximity: 0.5%`);
-log('═══════════════════════════════════════════════════════════════════════════════');
-log('');
-
-interface Result {
-  trades: number;
-  winRate: number;
-  pnl: number;
-  sharpe: number;
-  pf: number;
-  maxDD: number;
-}
+const DOUBLE_RULE = '═'.repeat(79);
+const RULE = '─'.repeat(109);
+const STRATEGY_COLUMN_WIDTH = 31;
+const SYMBOL_COLUMN_WIDTH = 8;
+const RELEVANT_SHARPE_CHANGE = 0.05;
+const LISTED_COMPARISONS = 5;
 
 interface Comparison {
   strategy: string;
   symbol: string;
-  baseline: Result;
-  withFvg: Result;
+  baseline: Performance;
+  withFvg: Performance;
   tradeReduction: number;
   winRateChange: number;
   pnlChange: number;
   sharpeChange: number;
 }
 
-const comparisons: Comparison[] = [];
+const loadKlines = createKlineLoader({
+  startDate: START_DATE,
+  endDate: END_DATE,
+  loadLog: {
+    onBackfill: (symbol) => log(`  [backfill] ${symbol} — fetching from Binance...`),
+    onLoaded: ({ symbol, loadedCount }) => log(`  [cache] ${symbol}: ${loadedCount} klines loaded`),
+  },
+});
 
-const klineCache = new Map<string, Kline[]>();
-
-const fetchKlines = async (symbol: string): Promise<Kline[]> => {
-  const cached = klineCache.get(symbol);
-  if (cached) return cached;
-
-  const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * INTERVAL_MS;
-  const startTime = new Date(new Date(START_DATE).getTime() - warmupMs);
-  const endTime = new Date(END_DATE);
-
-  let dbKlines = await klineQueries.findMany({
-    symbol,
-    interval: TIMEFRAME,
-    marketType: 'FUTURES',
-    startTime,
-    endTime,
-  });
-
-  if (dbKlines.length < ABSOLUTE_MINIMUM_KLINES) {
-    log(`  [backfill] ${symbol} — fetching from Binance...`);
-    const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / INTERVAL_MS);
-    await smartBackfillKlines(symbol, TIMEFRAME, expectedKlines, 'FUTURES');
-    dbKlines = await klineQueries.findMany({
-      symbol,
-      interval: TIMEFRAME,
-      marketType: 'FUTURES',
-      startTime,
-      endTime,
-    });
-  }
-
-  const mapped = mapDbKlinesToApi(dbKlines);
-  klineCache.set(symbol, mapped);
-  log(`  [cache] ${symbol}: ${mapped.length} klines loaded`);
-  return mapped;
-};
-
-const runBacktest = async (strategyId: string, symbol: string, useFvg: boolean): Promise<Result | null> => {
-  const klines = await fetchKlines(symbol);
-
-  const engine = new BacktestEngine();
-  const config = {
-    ...BASE_CONFIG,
-    setupTypes: [strategyId],
-    symbol,
-    interval: TIMEFRAME,
-    useFvgFilter: useFvg,
-  };
-
+const runBacktest = async (strategyId: string, symbol: string, useFvgFilter: boolean): Promise<Performance | null> => {
+  const klines = await loadKlines(symbol, TIMEFRAME);
   try {
-    const result = await engine.run(config, klines);
-    return {
-      trades: result.metrics.totalTrades,
-      winRate: result.metrics.winRate,
-      pnl: result.metrics.totalPnlPercent,
-      sharpe: result.metrics.sharpeRatio ?? 0,
-      pf: result.metrics.profitFactor,
-      maxDD: result.metrics.maxDrawdownPercent ?? 0,
-    };
+    const { metrics } = await new BacktestEngine().run({ ...BASE_CONFIG, setupTypes: [strategyId], symbol, interval: TIMEFRAME, useFvgFilter }, klines);
+    return performanceOf(metrics);
   } catch (error) {
-    log(`  [Error] ${strategyId}/${symbol}: ${error instanceof Error ? error.message : error}`);
+    log(`  [Error] ${strategyId}/${symbol}: ${messageOf(error)}`);
     return null;
   }
 };
 
-let done = 0;
-const total = strategies.length * SYMBOLS.length;
+const compare = async (strategy: string, symbol: string): Promise<Comparison[]> => {
+  const baseline = await runBacktest(strategy, symbol, false);
+  const withFvg = await runBacktest(strategy, symbol, true);
+  if (!baseline || !withFvg) return [];
 
-for (const symbol of SYMBOLS) {
-  for (const strategyId of strategies) {
-    done++;
-    process.stdout.write(`\r  [${done}/${total}] ${strategyId} / ${symbol}              `);
+  return [{
+    strategy,
+    symbol,
+    baseline,
+    withFvg,
+    tradeReduction: baseline.totalTrades > 0 ? ((baseline.totalTrades - withFvg.totalTrades) / baseline.totalTrades) * 100 : 0,
+    winRateChange: withFvg.winRate - baseline.winRate,
+    pnlChange: withFvg.totalPnlPercent - baseline.totalPnlPercent,
+    sharpeChange: withFvg.sharpeRatio - baseline.sharpeRatio,
+  }];
+};
 
-    const baseline = await runBacktest(strategyId, symbol, false);
-    const withFvg = await runBacktest(strategyId, symbol, true);
+const compareAll = async (): Promise<Comparison[]> => {
+  const comparisons: Comparison[] = [];
+  const total = STRATEGIES.length * SYMBOLS.length;
+  let started = 0;
 
-    if (!baseline || !withFvg) continue;
-
-    comparisons.push({
-      strategy: strategyId,
-      symbol,
-      baseline,
-      withFvg,
-      tradeReduction: baseline.trades > 0 ? ((baseline.trades - withFvg.trades) / baseline.trades) * 100 : 0,
-      winRateChange: withFvg.winRate - baseline.winRate,
-      pnlChange: withFvg.pnl - baseline.pnl,
-      sharpeChange: withFvg.sharpe - baseline.sharpe,
-    });
+  for (const symbol of SYMBOLS) {
+    for (const strategy of STRATEGIES) {
+      started++;
+      process.stdout.write(`\r  [${started}/${total}] ${strategy} / ${symbol}              `);
+      comparisons.push(...await compare(strategy, symbol));
+    }
   }
-}
+  return comparisons;
+};
 
-log('\n');
-log('─────────────────────────────────────────────────────────────────────────────────────────────────────────────');
-log('  Strategy                       Symbol   | Baseline                            | FVG Filter                          | Δ WR     Δ PnL     Δ Sharpe');
-log('                                          | Trades  WR%    PnL%    Sharpe  PF   | Trades  WR%    PnL%    Sharpe  PF   |');
-log('─────────────────────────────────────────────────────────────────────────────────────────────────────────────');
+const logHeader = (): void => {
+  log('');
+  log(DOUBLE_RULE);
+  log('  FVG FILTER IMPACT ANALYSIS — DEFAULT_ENABLED_SETUPS');
+  log(`  Strategies: ${STRATEGIES.length} | Symbols: ${SYMBOLS.join(', ')} | TF: ${TIMEFRAME}`);
+  log(`  Period: ${START_DATE} → ${END_DATE} | FVG proximity: ${FVG_PROXIMITY_PERCENT}%`);
+  log(DOUBLE_RULE);
+  log('');
+};
 
-for (const c of comparisons) {
-  const name = c.strategy.padEnd(31);
-  const sym = c.symbol.padEnd(8);
-  const b = c.baseline;
-  const f = c.withFvg;
+const nameCells = ({ strategy, symbol }: Comparison): string => `${strategy.padEnd(STRATEGY_COLUMN_WIDTH)} ${symbol.padEnd(SYMBOL_COLUMN_WIDTH)}`;
 
-  const deltaWR = c.winRateChange >= 0 ? `+${fmt(c.winRateChange)}` : fmt(c.winRateChange);
-  const deltaPnL = c.pnlChange >= 0 ? `+${fmt(c.pnlChange)}` : fmt(c.pnlChange);
-  const deltaSharpe = c.sharpeChange >= 0 ? `+${fmt(c.sharpeChange)}` : fmt(c.sharpeChange);
-  const filterPct = `(-${fmt(c.tradeReduction)}%)`;
+const performanceCells = ({ winRate, totalPnlPercent, sharpeRatio, profitFactor }: Performance): string =>
+  `${fmt(winRate)}%  ${pctCell(totalPnlPercent, 8)}  ${numberCell(sharpeRatio)}  ${fmt(profitFactor)}`;
 
-  log(
-    `  ${name} ${sym} | ${fmtCount(b.trades)}  ${fmt(b.winRate)}%  ${pct(b.pnl).padStart(8)}  ${fmt(b.sharpe).padStart(6)}  ${fmt(b.pf)} | ${fmtCount(f.trades)}${filterPct.padStart(8)}  ${fmt(f.winRate)}%  ${pct(f.pnl).padStart(8)}  ${fmt(f.sharpe).padStart(6)}  ${fmt(f.pf)} | ${deltaWR.padStart(7)}%  ${deltaPnL.padStart(7)}%  ${deltaSharpe.padStart(7)}`
-  );
-}
+const comparisonLine = (comparison: Comparison): string => {
+  const { baseline, withFvg, tradeReduction, winRateChange, pnlChange, sharpeChange } = comparison;
+  const baselineCells = `${countCell(baseline.totalTrades, 4)}  ${performanceCells(baseline)}`;
+  const reductionCell = `(-${fmt(tradeReduction)}%)`.padStart(8);
+  const fvgCells = `${countCell(withFvg.totalTrades, 4)}${reductionCell}  ${performanceCells(withFvg)}`;
+  const changeCells = `${signed(winRateChange).padStart(7)}%  ${signed(pnlChange).padStart(7)}%  ${signed(sharpeChange).padStart(7)}`;
+  return `  ${nameCells(comparison)} | ${baselineCells} | ${fvgCells} | ${changeCells}`;
+};
 
-log('─────────────────────────────────────────────────────────────────────────────────────────────────────────────');
-log('');
+const logComparisons = (comparisons: Comparison[]): void => {
+  log('\n');
+  log(RULE);
+  log('  Strategy                       Symbol   | Baseline                            | FVG Filter                          | Δ WR     Δ PnL     Δ Sharpe');
+  log('                                          | Trades  WR%    PnL%    Sharpe  PF   | Trades  WR%    PnL%    Sharpe  PF   |');
+  log(RULE);
+  for (const comparison of comparisons) log(comparisonLine(comparison));
+  log(RULE);
+  log('');
+};
 
-const improved = comparisons.filter(c => c.sharpeChange > 0.05);
-const degraded = comparisons.filter(c => c.sharpeChange < -0.05);
-const neutral = comparisons.filter(c => Math.abs(c.sharpeChange) <= 0.05);
-const avgTradeReduction = comparisons.reduce((sum, c) => sum + c.tradeReduction, 0) / comparisons.length;
-const avgWinRateChange = comparisons.reduce((sum, c) => sum + c.winRateChange, 0) / comparisons.length;
-const avgPnlChange = comparisons.reduce((sum, c) => sum + c.pnlChange, 0) / comparisons.length;
-const avgSharpeChange = comparisons.reduce((sum, c) => sum + c.sharpeChange, 0) / comparisons.length;
+const logSummary = (comparisons: Comparison[], { improved, degraded }: Record<'improved' | 'degraded', Comparison[]>): void => {
+  const neutral = comparisons.filter(({ sharpeChange }) => Math.abs(sharpeChange) <= RELEVANT_SHARPE_CHANGE);
 
-log('  SUMMARY');
-log(`  Total comparisons : ${comparisons.length}`);
-log(`  Avg trade reduction: ${fmt(avgTradeReduction)}% fewer trades with FVG filter`);
-log(`  Avg win rate change: ${avgWinRateChange >= 0 ? '+' : ''}${fmt(avgWinRateChange)}%`);
-log(`  Avg PnL change     : ${avgPnlChange >= 0 ? '+' : ''}${fmt(avgPnlChange)}%`);
-log(`  Avg Sharpe change  : ${avgSharpeChange >= 0 ? '+' : ''}${fmt(avgSharpeChange)}`);
-log('');
-log(`  Improved (Sharpe > +0.05): ${improved.length} combos`);
-log(`  Neutral  (|Sharpe| ≤ 0.05): ${neutral.length} combos`);
-log(`  Degraded (Sharpe < -0.05): ${degraded.length} combos`);
-log('');
+  log('  SUMMARY');
+  log(`  Total comparisons : ${comparisons.length}`);
+  log(`  Avg trade reduction: ${fmt(averageOf(comparisons, ({ tradeReduction }) => tradeReduction))}% fewer trades with FVG filter`);
+  log(`  Avg win rate change: ${pct(averageOf(comparisons, ({ winRateChange }) => winRateChange))}`);
+  log(`  Avg PnL change     : ${pct(averageOf(comparisons, ({ pnlChange }) => pnlChange))}`);
+  log(`  Avg Sharpe change  : ${signed(averageOf(comparisons, ({ sharpeChange }) => sharpeChange))}`);
+  log('');
+  log(`  Improved (Sharpe > +0.05): ${improved.length} combos`);
+  log(`  Neutral  (|Sharpe| ≤ 0.05): ${neutral.length} combos`);
+  log(`  Degraded (Sharpe < -0.05): ${degraded.length} combos`);
+  log('');
+};
 
-if (improved.length > 0) {
+const sharpeStepOf = ({ baseline, withFvg, sharpeChange }: Comparison): string =>
+  `Sharpe ${fmt(baseline.sharpeRatio)} → ${fmt(withFvg.sharpeRatio)} (${signed(sharpeChange)})`;
+
+const tradeStepOf = ({ baseline, withFvg }: Comparison): string => `Trades: ${baseline.totalTrades} → ${withFvg.totalTrades}`;
+
+const logTopGainers = (improved: Comparison[]): void => {
+  if (improved.length === 0) return;
   log('  TOP GAINERS (by Sharpe improvement):');
-  improved
-    .sort((a, b) => b.sharpeChange - a.sharpeChange)
-    .slice(0, 5)
-    .forEach(c => {
-      log(`    ${c.strategy.padEnd(31)} ${c.symbol.padEnd(8)} Sharpe ${c.baseline.sharpe.toFixed(2)} → ${c.withFvg.sharpe.toFixed(2)} (+${c.sharpeChange.toFixed(2)})  WR ${c.baseline.winRate.toFixed(1)}% → ${c.withFvg.winRate.toFixed(1)}%  Trades: ${c.baseline.trades} → ${c.withFvg.trades}`);
-    });
+  for (const comparison of improved.toSorted((a, b) => b.sharpeChange - a.sharpeChange).slice(0, LISTED_COMPARISONS)) {
+    const winRateStep = `WR ${fmt(comparison.baseline.winRate, 1)}% → ${fmt(comparison.withFvg.winRate, 1)}%`;
+    log(`    ${nameCells(comparison)} ${sharpeStepOf(comparison)}  ${winRateStep}  ${tradeStepOf(comparison)}`);
+  }
   log('');
-}
+};
 
-if (degraded.length > 0) {
+const logDegraded = (degraded: Comparison[]): void => {
+  if (degraded.length === 0) return;
   log('  DEGRADED (FVG filter hurts these strategies):');
-  degraded
-    .sort((a, b) => a.sharpeChange - b.sharpeChange)
-    .slice(0, 5)
-    .forEach(c => {
-      log(`    ${c.strategy.padEnd(31)} ${c.symbol.padEnd(8)} Sharpe ${c.baseline.sharpe.toFixed(2)} → ${c.withFvg.sharpe.toFixed(2)} (${c.sharpeChange.toFixed(2)})  Trades: ${c.baseline.trades} → ${c.withFvg.trades}`);
-    });
+  for (const comparison of degraded.toSorted((a, b) => a.sharpeChange - b.sharpeChange).slice(0, LISTED_COMPARISONS)) {
+    log(`    ${nameCells(comparison)} ${sharpeStepOf(comparison)}  ${tradeStepOf(comparison)}`);
+  }
   log('');
-}
+};
 
-log('═══════════════════════════════════════════════════════════════════════════════');
+logHeader();
+const comparisons = await compareAll();
+const improved = comparisons.filter(({ sharpeChange }) => sharpeChange > RELEVANT_SHARPE_CHANGE);
+const degraded = comparisons.filter(({ sharpeChange }) => sharpeChange < -RELEVANT_SHARPE_CHANGE);
+
+logComparisons(comparisons);
+logSummary(comparisons, { improved, degraded });
+logTopGainers(improved);
+logDegraded(degraded);
+
+log(DOUBLE_RULE);
 log('  Done.');
 log('');
 
