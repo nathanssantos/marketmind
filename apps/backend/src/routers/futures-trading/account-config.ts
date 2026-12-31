@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LEVERAGE_LIMITS } from '../../constants/leverage';
 import { preconditionFailed } from '../../utils/trpc-errors';
 import { binanceApiCache, guardBinanceCall } from '../../services/binance/binance-api-cache';
 import { mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
@@ -22,7 +23,7 @@ export const accountConfigRouter = router({
       z.object({
         walletId: z.string(),
         symbol: z.string(),
-        leverage: z.number().min(1).max(125),
+        leverage: z.number().min(LEVERAGE_LIMITS.MIN).max(LEVERAGE_LIMITS.MAX),
       })
     )
     .mutation(async ({ input, ctx }) => {
