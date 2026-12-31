@@ -134,6 +134,11 @@ export const startTradingServices = async (log: FastifyBaseLogger): Promise<void
   await startMarketStreams();
 };
 
+export const stopTradingServices = async (): Promise<void> => {
+  const { liquidityHeatmapAggregator } = await import('../services/market-data/liquidity-heatmap-aggregator');
+  await liquidityHeatmapAggregator.stop();
+};
+
 export const logDemoServerReady = (port: number): void => {
   logger.info(`> Backend server running on http://localhost:${port} [DEMO MODE]`);
   logger.trace(`> tRPC endpoint: http://localhost:${port}/trpc`);
