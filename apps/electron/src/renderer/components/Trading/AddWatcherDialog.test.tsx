@@ -22,7 +22,7 @@ vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({
   }),
 }));
 
-vi.mock('../SymbolSelector', () => ({
+vi.mock('../SymbolSelector/SymbolSelector', () => ({
   SymbolSelector: ({ value, onChange }: { value: string; onChange: (s: string) => void }) => (
     <input
       data-testid="symbol-input"
@@ -80,9 +80,13 @@ describe('AddWatcherDialog', () => {
     expect(screen.queryByText('tradingProfiles.watchers.addTitle')).toBeNull();
   });
 
-  it('renders the add-watcher title', () => {
+  it.each([
+    ['the add-watcher title', 'tradingProfiles.watchers.addTitle'],
+    ['the FUTURES warning by default', 'tradingProfiles.watchers.futuresWarning'],
+    ['the informational footer', 'tradingProfiles.watchers.info'],
+  ])('renders %s', (_part, text) => {
     renderDialog();
-    expect(screen.getByText('tradingProfiles.watchers.addTitle')).toBeDefined();
+    expect(screen.getByText(text)).toBeDefined();
   });
 
   it('starts in single mode showing the single-symbol selector', () => {
@@ -108,16 +112,6 @@ describe('AddWatcherDialog', () => {
   it('starts with "use wallet default" checked → no profile selector visible', () => {
     renderDialog();
     expect(screen.queryByText('tradingProfiles.watchers.profile')).toBeNull();
-  });
-
-  it('renders FUTURES warning Callout by default', () => {
-    renderDialog();
-    expect(screen.getByText('tradingProfiles.watchers.futuresWarning')).toBeDefined();
-  });
-
-  it('renders informational Callout footer', () => {
-    renderDialog();
-    expect(screen.getByText('tradingProfiles.watchers.info')).toBeDefined();
   });
 
   it('disables submit when symbol is empty', () => {

@@ -1,11 +1,38 @@
 import { trpc } from '@renderer/utils/trpc';
 import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { useToast } from '@renderer/hooks/useToast';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { DirectionMode } from '../WatchersList';
+import { MAX_LEVERAGE, SAVE_DEBOUNCE_MS } from '../constants';
+import type { RouterOutputs } from '@renderer/services/trpc';
+import type { DirectionMode } from '@renderer/components/ui';
 
-export const useWatcherConfig = (walletId: string) => {
+interface ChosenValue {
+  value: string;
+}
+
+export interface WatcherConfigEditor {
+  config: RouterOutputs['autoTrading']['getConfig'] | undefined;
+  isSaving: boolean;
+  handleConfigUpdate: (updates: Record<string, unknown>) => void;
+  handleTpModeChange: (details: ChosenValue) => void;
+  handleFibonacciLevelLongChange: (details: ChosenValue) => void;
+  handleFibonacciLevelShortChange: (details: ChosenValue) => void;
+  handleFibonacciSwingRangeChange: (details: ChosenValue) => void;
+  handleInitialStopModeChange: (details: ChosenValue) => void;
+  handleFilterToggle: (filterKey: string, value: boolean) => void;
+  handleDirectionModeChange: (mode: DirectionMode) => void;
+  handleAutoRotationToggle: (value: boolean) => void;
+  handleLeverageChange: (e: ChangeEvent<HTMLInputElement>) => void;
+  handleMaxDrawdownEnabledChange: (enabled: boolean) => void;
+  handleMaxDrawdownChange: (value: number) => void;
+  handleMaxRiskPerStopEnabledChange: (enabled: boolean) => void;
+  handleMaxRiskPerStopChange: (value: number) => void;
+  handleConfluenceMinScoreChange: (value: number) => void;
+  handleTradingModeChange: (mode: 'auto' | 'semi_assisted') => void;
+}
+
+export const useWatcherConfig = (walletId: string): WatcherConfigEditor => {
   const { t } = useTranslation();
   const { success, info } = useToast();
   const utils = trpc.useUtils();
@@ -36,7 +63,9 @@ export const useWatcherConfig = (walletId: string) => {
   });
 
   const mutateRef = useRef(updateConfig.mutate);
-  mutateRef.current = updateConfig.mutate;
+  useEffect(() => {
+    mutateRef.current = updateConfig.mutate;
+  });
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
   const pendingUpdates = useRef<Record<string, unknown>>({});
 
@@ -53,26 +82,26 @@ export const useWatcherConfig = (walletId: string) => {
       pendingUpdates.current = {};
       lastSentBatchRef.current = { ...batch };
       mutateRef.current({ walletId, ...batch });
-    }, 300);
+    }, SAVE_DEBOUNCE_MS);
   }, [walletId, utils]);
 
-  const handleTpModeChange = (details: { value: string }): void => {
+  const handleTpModeChange = (details: ChosenValue): void => {
     handleConfigUpdate({ tpCalculationMode: details.value });
   };
 
-  const handleFibonacciLevelLongChange = (details: { value: string }): void => {
+  const handleFibonacciLevelLongChange = (details: ChosenValue): void => {
     handleConfigUpdate({ fibonacciTargetLevelLong: details.value });
   };
 
-  const handleFibonacciLevelShortChange = (details: { value: string }): void => {
+  const handleFibonacciLevelShortChange = (details: ChosenValue): void => {
     handleConfigUpdate({ fibonacciTargetLevelShort: details.value });
   };
 
-  const handleFibonacciSwingRangeChange = (details: { value: string }): void => {
+  const handleFibonacciSwingRangeChange = (details: ChosenValue): void => {
     handleConfigUpdate({ fibonacciSwingRange: details.value });
   };
 
-  const handleInitialStopModeChange = (details: { value: string }): void => {
+  const handleInitialStopModeChange = (details: ChosenValue): void => {
     handleConfigUpdate({ initialStopMode: details.value });
   };
 
@@ -88,9 +117,9 @@ export const useWatcherConfig = (walletId: string) => {
     handleConfigUpdate({ enableAutoRotation: value });
   };
 
-  const handleLeverageChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
+  const handleLeverageChange = (e: ChangeEvent<HTMLInputElement>): void => {
     const leverage = parseInt(e.target.value, 10);
-    if (isNaN(leverage) || leverage < 1 || leverage > 125) return;
+    if (isNaN(leverage) || leverage < 1 || leverage > MAX_LEVERAGE) return;
     handleConfigUpdate({ leverage });
   };
 
@@ -120,7 +149,7 @@ export const useWatcherConfig = (walletId: string) => {
 
   return {
     config,
-    updateConfig,
+    isSaving: updateConfig.isPending,
     handleConfigUpdate,
     handleTpModeChange,
     handleFibonacciLevelLongChange,

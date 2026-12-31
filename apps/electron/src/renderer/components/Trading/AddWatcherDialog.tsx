@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
 import { type Timeframe, TimeframeSelector } from '../Chart/TimeframeSelector';
-import { SymbolSelector } from '../SymbolSelector';
+import { SymbolSelector } from '../SymbolSelector/SymbolSelector';
 import { BulkSymbolSelector } from './BulkSymbolSelector';
 
 interface AddWatcherDialogProps extends DialogControlProps {

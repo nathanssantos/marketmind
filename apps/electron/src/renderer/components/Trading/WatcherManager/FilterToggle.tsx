@@ -1,5 +1,7 @@
 import { Box, Flex, Text } from '@chakra-ui/react';
 import { Badge, Switch } from '@renderer/components/ui';
+import type { ReactElement } from 'react';
+import { DISABLED_OPACITY, UNAVAILABLE_OPACITY } from './constants';
 
 export interface FilterToggleProps {
   label: string;
@@ -21,8 +23,9 @@ export const FilterToggle = ({
   tag,
   tagColorPalette = 'gray',
   forceDisabled = false,
-}: FilterToggleProps) => {
+}: FilterToggleProps): ReactElement => {
   const isDisabled = disabled || forceDisabled;
+  const disabledOpacity = forceDisabled ? UNAVAILABLE_OPACITY : DISABLED_OPACITY;
 
   return (
     <Box
@@ -31,7 +34,7 @@ export const FilterToggle = ({
       borderRadius="md"
       borderWidth="1px"
       borderColor={!forceDisabled && checked ? 'trading.profit' : 'border'}
-      opacity={forceDisabled ? 0.45 : isDisabled ? 0.6 : 1}
+      opacity={isDisabled ? disabledOpacity : 1}
     >
       <Flex justify="space-between" align="flex-start" gap={3}>
         <Box flex={1}>

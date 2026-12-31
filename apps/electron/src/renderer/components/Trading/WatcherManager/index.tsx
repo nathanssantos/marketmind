@@ -1,38 +1,23 @@
 import { Stack } from '@chakra-ui/react';
-import { AUTO_TRADING_CONFIG, TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
-import type { MarketType, TimeInterval } from '@marketmind/types';
 import { EmptyState, Field, FormSection, Select } from '@renderer/components/ui';
-import { useBackendAutoTrading, useCapitalLimits, useFilteredSymbolsForQuickStart, useRotationStatus, useTriggerRotation } from '@renderer/hooks/useBackendAutoTrading';
+import { useBackendAutoTrading, useCapitalLimits, useRotationStatus, useTriggerRotation } from '@renderer/hooks/useBackendAutoTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
-import { trpc } from '@renderer/utils/trpc';
-import { useTradingPref } from '@renderer/store/preferencesStore';
-import { useMemo } from 'react';
-import { useDebounce } from '@renderer/hooks/useDebounce';
-import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
+import type { ReactElement } from 'react';
 import { emergencyStopQuestion } from '@renderer/utils/emergencyStopNotice';
 import { useTranslation } from 'react-i18next';
 import { AddWatcherDialog } from '../AddWatcherDialog';
 import { DynamicSymbolRankings } from '../DynamicSymbolRankings';
+import { useQuickStartSymbols } from '../useQuickStartSymbols';
 import { DynamicSelectionSection } from './DynamicSelectionSection';
 import { EmergencyStopSection } from './EmergencyStopSection';
-import { EntrySettingsSection } from './EntrySettingsSection';
-import { FiltersSection } from './FiltersSection';
 import { useEmergencyStop } from './hooks/useEmergencyStop';
 import { useWatcherConfig } from './hooks/useWatcherConfig';
 import { useWatcherState } from './hooks/useWatcherState';
-import { LeverageSettingsSection } from './LeverageSettingsSection';
-import { OpportunityCostSection } from './OpportunityCostSection';
-import { PositionSizeSection } from './PositionSizeSection';
-import { PyramidingSection } from './PyramidingSection';
-import { RiskManagementSection } from './RiskManagementSection';
-import { TrailingStopSection } from './TrailingStopSection';
-import { TpModeSection } from './TpModeSection';
-import { StopModeSection } from './StopModeSection';
+import { TradingConfigSections } from './TradingConfigSections';
 import { WatchersList } from './WatchersList';
-import { SetupToggleSection } from '../SetupToggleSection';
 
-export const WatcherManager = () => {
+export const WatcherManager = (): ReactElement => {
   const { t } = useTranslation();
   const { activeWallet, isIB } = useActiveWallet();
   const walletId = activeWallet?.id ?? '';
@@ -52,26 +37,8 @@ export const WatcherManager = () => {
 
   const { profiles, getProfileById } = useTradingProfiles();
 
-  const {
-    config,
-    updateConfig,
-    handleConfigUpdate,
-    handleTpModeChange,
-    handleFibonacciLevelLongChange,
-    handleFibonacciLevelShortChange,
-    handleFibonacciSwingRangeChange,
-    handleInitialStopModeChange,
-    handleFilterToggle,
-    handleDirectionModeChange,
-    handleAutoRotationToggle,
-    handleLeverageChange,
-    handleMaxDrawdownEnabledChange,
-    handleMaxDrawdownChange,
-    handleMaxRiskPerStopEnabledChange,
-    handleMaxRiskPerStopChange,
-    handleConfluenceMinScoreChange,
-    handleTradingModeChange,
-  } = useWatcherConfig(walletId);
+  const editor = useWatcherConfig(walletId);
+  const { config, isSaving, handleDirectionModeChange, handleAutoRotationToggle, handleTradingModeChange } = editor;
 
   const {
     quickStartCount,
@@ -92,78 +59,25 @@ export const WatcherManager = () => {
   const { triggerRotation, isTriggeringRotation } = useTriggerRotation(walletId);
   const { formatCapitalTooltip } = useCapitalLimits(walletId, quickStartMarketType);
 
-  const useBtcCorrelationFilter = config?.useBtcCorrelationFilter ?? false;
-  const debouncedQuickStartCount = useDebounce(quickStartCount, 500);
+  const followsBtcTrend = config?.useBtcCorrelationFilter ?? false;
+  const quickStart = useQuickStartSymbols({
+    walletId,
+    marketType: quickStartMarketType,
+    timeframe: quickStartTimeframe,
+    count: quickStartCount,
+    config,
+    followsBtcTrend,
+  });
 
-  const {
-    filteredSymbols: quickStartSymbols,
-    maxAffordableWatchers: filteredMaxAffordable,
-    isLoadingFiltered,
-    btcTrend,
-    skippedTrend,
-  } = useFilteredSymbolsForQuickStart(walletId, quickStartMarketType, quickStartTimeframe, debouncedQuickStartCount, useBtcCorrelationFilter);
-
-  const maxAffordableWatchers = filteredMaxAffordable ?? AUTO_TRADING_CONFIG.TARGET_COUNT.MAX;
-  const effectiveMax = Math.min(maxAffordableWatchers, AUTO_TRADING_CONFIG.TARGET_COUNT.MAX);
-  const isLoadingMax = isLoadingFiltered;
-
-  const { data: btcTrendStatus } = trpc.autoTrading.getBtcTrendStatus.useQuery(
-    { interval: quickStartTimeframe },
-    {
-      enabled: config?.useBtcCorrelationFilter === true,
-      staleTime: 60000,
-    }
-  );
-
-  const { data: fundingRates } = trpc.autoTrading.getBatchFundingRates.useQuery(
-    { symbols: quickStartSymbols },
-    {
-      enabled: quickStartMarketType === 'FUTURES' && config?.useFundingFilter === true && quickStartSymbols.length > 0,
-      staleTime: 60000,
-    }
-  );
-
-  const filteredSymbols = useMemo(() => {
-    const extremeSymbols = new Set(
-      quickStartMarketType === 'FUTURES' && config?.useFundingFilter && fundingRates
-        ? fundingRates.filter((f) => f.isExtreme).map((f) => f.symbol)
-        : []
-    );
-    return quickStartSymbols.filter(symbol => !extremeSymbols.has(symbol));
-  }, [quickStartSymbols, fundingRates, config?.useFundingFilter, quickStartMarketType]);
-
-  const tpCalculationMode = config?.tpCalculationMode ?? 'default';
-  const fibonacciTargetLevelLong = config?.fibonacciTargetLevelLong ?? config?.fibonacciTargetLevel ?? '3.618';
-  const fibonacciTargetLevelShort = config?.fibonacciTargetLevelShort ?? config?.fibonacciTargetLevel ?? '1.272';
-  const fibonacciSwingRange = config?.fibonacciSwingRange ?? 'nearest';
-  const initialStopMode = config?.initialStopMode ?? 'fibo_target';
-
-  const [dragSlEnabled, setDragSlEnabled] = useTradingPref<boolean>('dragSlEnabled', true);
-  const [dragTpEnabled, setDragTpEnabled] = useTradingPref<boolean>('dragTpEnabled', true);
-  const [slTightenOnly, setSlTightenOnly] = useTradingPref<boolean>('slTightenOnly', false);
-
-  const handleTriggerRotation = async (): Promise<void> => {
-    if (!walletId) return;
-    await triggerRotation();
-  };
-
-  const handleQuickStartFromRankings = async (): Promise<void> => {
-    if (!walletId || filteredSymbols.length === 0) return;
-    await startWatchersBulk(filteredSymbols, quickStartTimeframe, undefined, quickStartMarketType, quickStartCount);
+  const handleQuickStart = async (): Promise<void> => {
+    if (!walletId || quickStart.symbols.length === 0) return;
+    await startWatchersBulk(quickStart.symbols, quickStartTimeframe, undefined, quickStartMarketType, quickStartCount);
   };
 
   const activeWatchers = watcherStatus?.activeWatchers ?? [];
   const persistedWatchers = watcherStatus?.persistedWatchers ?? 0;
   const directionMode = config?.directionMode ?? 'auto';
   const tradingMode = config?.tradingMode ?? 'auto';
-
-  const handleStopWatcher = async (symbol: string, interval: string, marketType?: MarketType) => {
-    await stopWatcher(symbol, interval, marketType);
-  };
-
-  const handleStopAll = async () => {
-    await stopAllWatchers();
-  };
 
   const handleEmergencyStop = useEmergencyStop({ walletId, emergencyStop, onFinished: () => setShowEmergencyConfirm(false) });
 
@@ -206,170 +120,47 @@ export const WatcherManager = () => {
         persistedWatchers={persistedWatchers}
         isLoading={isLoadingWatcherStatus}
         onAddWatcher={() => setShowAddDialog(true)}
-        onStopWatcher={(symbol, interval, marketType) => { void handleStopWatcher(symbol, interval, marketType); }}
-        onStopAll={() => { void handleStopAll(); }}
+        onStopWatcher={(symbol, interval, marketType) => { void stopWatcher(symbol, interval, marketType); }}
+        onStopAll={() => { void stopAllWatchers(); }}
         isStoppingWatcher={isStoppingWatcher}
         isStoppingAll={isStoppingAllWatchers}
         getProfileById={getProfileById}
         directionMode={directionMode}
         onDirectionModeChange={handleDirectionModeChange}
-        isPendingConfig={updateConfig.isPending}
+        isPendingConfig={isSaving}
       />
 
       <DynamicSelectionSection
-        isIB={isIB}
-        directionMode={directionMode}
+        quickStart={{
+          isIB,
+          directionMode,
+          marketType: quickStartMarketType,
+          timeframe: quickStartTimeframe,
+          count: quickStartCount,
+          effectiveMax: quickStart.effectiveMax,
+          filteredSymbolsCount: quickStart.symbols.length,
+          isLoadingFiltered: quickStart.isLoading,
+          isStarting: isStartingWatchersBulk,
+          btcTrendStatus: quickStart.btcTrendStatus,
+          skippedTrendCount: quickStart.skippedTrendCount,
+          showBtcTrend: followsBtcTrend,
+          capitalTooltip: formatCapitalTooltip(),
+          onMarketTypeChange: setQuickStartMarketType,
+          onTimeframeChange: setQuickStartTimeframe,
+          onCountChange: setQuickStartCount,
+          onQuickStart: () => { void handleQuickStart(); },
+        }}
         isAutoRotationEnabled={config?.enableAutoRotation ?? true}
         onAutoRotationToggle={handleAutoRotationToggle}
         rotationStatus={rotationStatus}
         isLoadingRotationStatus={isLoadingRotationStatus}
-        onTriggerRotation={() => { void handleTriggerRotation(); }}
+        onTriggerRotation={() => { void triggerRotation(); }}
         isTriggeringRotation={isTriggeringRotation}
-        quickStartMarketType={quickStartMarketType}
-        quickStartTimeframe={quickStartTimeframe}
-        quickStartCount={quickStartCount}
-        effectiveMax={effectiveMax}
-        isLoadingMax={isLoadingMax}
-        filteredSymbolsCount={filteredSymbols.length}
-        isLoadingFiltered={isLoadingFiltered}
-        isStartingWatchersBulk={isStartingWatchersBulk}
-        btcTrendStatus={btcTrendStatus}
-        btcTrendInfo={btcTrend}
-        skippedTrendCount={skippedTrend.length}
-        showBtcTrend={useBtcCorrelationFilter}
-        formatCapitalTooltip={formatCapitalTooltip}
-        onMarketTypeChange={setQuickStartMarketType}
-        onTimeframeChange={setQuickStartTimeframe}
-        onCountChange={setQuickStartCount}
-        onQuickStart={() => { void handleQuickStartFromRankings(); }}
         onViewRankings={() => setShowRankingsDialog(true)}
-        isPending={updateConfig.isPending}
+        isPending={isSaving}
       />
 
-      <SetupToggleSection />
-
-      {!isIB && (
-        <LeverageSettingsSection
-          leverage={config?.leverage ?? 1}
-          onLeverageChange={handleLeverageChange}
-          isPending={updateConfig.isPending}
-        />
-      )}
-
-      <PositionSizeSection
-        positionSizePercent={Number(config?.positionSizePercent ?? 10)}
-        onPositionSizeChange={(value) => handleConfigUpdate({ positionSizePercent: value.toString() })}
-        maxPositionSizePercent={getAutoTradeSizeLimit(config?.maxPositionSize)}
-        manualPositionSizePercent={Number(config?.manualPositionSizePercent ?? 2.5)}
-        onManualPositionSizeChange={(value) => handleConfigUpdate({ manualPositionSizePercent: value.toString() })}
-        maxGlobalExposurePercent={Number(config?.maxGlobalExposurePercent ?? 100)}
-        onMaxGlobalExposureChange={(value) => handleConfigUpdate({ maxGlobalExposurePercent: value.toString() })}
-        isPending={updateConfig.isPending}
-      />
-
-      <RiskManagementSection
-        maxDrawdownEnabled={config?.maxDrawdownEnabled ?? false}
-        onMaxDrawdownEnabledChange={handleMaxDrawdownEnabledChange}
-        maxDrawdownPercent={Number(config?.maxDrawdownPercent ?? 15)}
-        onMaxDrawdownChange={handleMaxDrawdownChange}
-        maxRiskPerStopEnabled={config?.maxRiskPerStopEnabled ?? false}
-        onMaxRiskPerStopEnabledChange={handleMaxRiskPerStopEnabledChange}
-        maxRiskPerStopPercent={Number(config?.maxRiskPerStopPercent ?? 2)}
-        onMaxRiskPerStopChange={handleMaxRiskPerStopChange}
-        autoCancelOrphans={config?.autoCancelOrphans ?? false}
-        onAutoCancelOrphansChange={(enabled) => handleConfigUpdate({ autoCancelOrphans: enabled })}
-        isPending={updateConfig.isPending}
-      />
-
-      <TrailingStopSection
-        trailingStopEnabled={config?.trailingStopEnabled ?? true}
-        onTrailingStopEnabledChange={(enabled) => handleConfigUpdate({ trailingStopEnabled: enabled })}
-        trailingActivationPercentLong={Number(config?.trailingActivationPercentLong ?? 0.9)}
-        onTrailingActivationPercentLongChange={(value) => handleConfigUpdate({ trailingActivationPercentLong: value.toString() })}
-        trailingActivationPercentShort={Number(config?.trailingActivationPercentShort ?? TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort)}
-        onTrailingActivationPercentShortChange={(value) => handleConfigUpdate({ trailingActivationPercentShort: value.toString() })}
-        trailingDistancePercentLong={Number(config?.trailingDistancePercentLong ?? 0.4)}
-        onTrailingDistancePercentLongChange={(value) => handleConfigUpdate({ trailingDistancePercentLong: value.toString() })}
-        trailingDistancePercentShort={Number(config?.trailingDistancePercentShort ?? 0.3)}
-        onTrailingDistancePercentShortChange={(value) => handleConfigUpdate({ trailingDistancePercentShort: value.toString() })}
-        useAdaptiveTrailing={config?.useAdaptiveTrailing ?? true}
-        onUseAdaptiveTrailingChange={(enabled) => handleConfigUpdate({ useAdaptiveTrailing: enabled })}
-        trailingDistanceMode={config?.trailingDistanceMode ?? 'fixed'}
-        onTrailingDistanceModeChange={(mode) => handleConfigUpdate({ trailingDistanceMode: mode })}
-        trailingStopOffsetPercent={Number(config?.trailingStopOffsetPercent ?? 0)}
-        onTrailingStopOffsetPercentChange={(value) => handleConfigUpdate({ trailingStopOffsetPercent: value.toString() })}
-        isPending={updateConfig.isPending}
-        indicatorInterval={(config?.trailingStopIndicatorInterval ?? null) as TimeInterval | null}
-        onIndicatorIntervalChange={(interval) => handleConfigUpdate({ trailingStopIndicatorInterval: interval })}
-        onFollowTradeInterval={() => handleConfigUpdate({ trailingStopIndicatorInterval: null })}
-        activationModeLong={config?.trailingActivationModeLong ?? 'auto'}
-        onActivationModeLongChange={(mode) => handleConfigUpdate({ trailingActivationModeLong: mode })}
-        activationModeShort={config?.trailingActivationModeShort ?? 'auto'}
-        onActivationModeShortChange={(mode) => handleConfigUpdate({ trailingActivationModeShort: mode })}
-      />
-
-      <TpModeSection
-        tpCalculationMode={tpCalculationMode}
-        fibonacciTargetLevelLong={fibonacciTargetLevelLong}
-        fibonacciTargetLevelShort={fibonacciTargetLevelShort}
-        fibonacciSwingRange={fibonacciSwingRange}
-        onTpModeChange={handleTpModeChange}
-        onFibonacciLevelLongChange={handleFibonacciLevelLongChange}
-        onFibonacciLevelShortChange={handleFibonacciLevelShortChange}
-        onFibonacciSwingRangeChange={handleFibonacciSwingRangeChange}
-        isPending={updateConfig.isPending}
-      />
-
-      <StopModeSection
-        initialStopMode={initialStopMode}
-        onInitialStopModeChange={handleInitialStopModeChange}
-        isPending={updateConfig.isPending}
-      />
-
-      <EntrySettingsSection
-        maxFibonacciEntryProgressPercentLong={Number(config?.maxFibonacciEntryProgressPercentLong ?? 127.2)}
-        onEntryProgressLongChange={(value) => handleConfigUpdate({ maxFibonacciEntryProgressPercentLong: value })}
-        maxFibonacciEntryProgressPercentShort={Number(config?.maxFibonacciEntryProgressPercentShort ?? 127.2)}
-        onEntryProgressShortChange={(value) => handleConfigUpdate({ maxFibonacciEntryProgressPercentShort: value })}
-        minRiskRewardRatioLong={Number(config?.minRiskRewardRatioLong ?? 1)}
-        onMinRiskRewardLongChange={(value) => handleConfigUpdate({ minRiskRewardRatioLong: value.toString() })}
-        minRiskRewardRatioShort={Number(config?.minRiskRewardRatioShort ?? 1)}
-        onMinRiskRewardShortChange={(value) => handleConfigUpdate({ minRiskRewardRatioShort: value.toString() })}
-        isPending={updateConfig.isPending}
-        dragSlEnabled={dragSlEnabled}
-        onDragSlEnabledChange={setDragSlEnabled}
-        dragTpEnabled={dragTpEnabled}
-        onDragTpEnabledChange={setDragTpEnabled}
-        slTightenOnly={slTightenOnly}
-        onSlTightenOnlyChange={setSlTightenOnly}
-      />
-
-      <FiltersSection
-        config={config}
-        onFilterToggle={handleFilterToggle}
-        isPending={updateConfig.isPending}
-        isIB={isIB}
-        confluenceMinScore={config?.confluenceMinScore ?? 60}
-        onConfluenceMinScoreChange={handleConfluenceMinScoreChange}
-      />
-
-      <OpportunityCostSection
-        config={config}
-        walletId={walletId}
-        walletType={activeWallet?.walletType}
-        onConfigUpdate={handleConfigUpdate}
-        onFilterToggle={handleFilterToggle}
-        isPending={updateConfig.isPending}
-      />
-
-      <PyramidingSection
-        config={config}
-        walletId={walletId}
-        onConfigUpdate={handleConfigUpdate}
-        onFilterToggle={handleFilterToggle}
-        isPending={updateConfig.isPending}
-        isIB={isIB}
-      />
+      <TradingConfigSections editor={editor} walletId={walletId} walletType={activeWallet?.walletType} isIB={isIB} />
 
       <AddWatcherDialog
         isOpen={showAddDialog}
@@ -385,4 +176,3 @@ export const WatcherManager = () => {
     </Stack>
   );
 };
-

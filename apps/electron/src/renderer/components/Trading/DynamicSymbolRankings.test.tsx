@@ -101,7 +101,7 @@ describe('DynamicSymbolRankings', () => {
     activeWatchersMock = [{ symbol: 'BTCUSDT' }];
     renderRankings();
     const activeBadges = screen.getAllByText('common.active');
-    expect(activeBadges.length).toBe(1);
+    expect(activeBadges).toHaveLength(1);
   });
 
   it('switches to History tab when its button is clicked', () => {

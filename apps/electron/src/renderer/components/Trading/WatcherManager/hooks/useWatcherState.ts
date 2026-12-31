@@ -1,6 +1,7 @@
 import type { MarketType, TimeInterval } from '@marketmind/types';
 import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
 import { useState } from 'react';
+import { QUICK_START_COUNT } from '../constants';
 
 export interface UseWatcherStateReturn {
   quickStartCount: number;
@@ -18,7 +19,7 @@ export interface UseWatcherStateReturn {
 }
 
 export const useWatcherState = (): UseWatcherStateReturn => {
-  const [quickStartCount, setQuickStartCount] = useState(20);
+  const [quickStartCount, setQuickStartCount] = useState(QUICK_START_COUNT);
   const [quickStartTimeframe, setQuickStartTimeframe] = useState<TimeInterval>(DEFAULT_TIMEFRAME);
   const [quickStartMarketType, setQuickStartMarketType] = useState<MarketType>('FUTURES');
   const [showAddDialog, setShowAddDialog] = useState(false);

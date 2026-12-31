@@ -1,7 +1,9 @@
 import { Flex } from '@chakra-ui/react';
-import { Badge } from '@renderer/components/ui';
-import type { DirectionMode } from '@renderer/components/Trading/WatcherManager/WatchersList';
-import type { BtcTrendStatus } from '@renderer/components/Trading/WatcherManager/QuickStartSection';
+import { Badge, type DirectionMode } from '@renderer/components/ui';
+import type { RouterOutputs } from '@renderer/services/trpc';
+import type { ReactElement } from 'react';
+
+export type BtcTrendStatus = Pick<RouterOutputs['autoTrading']['getBtcTrendStatus'], 'trend' | 'canLong' | 'canShort'>;
 
 interface DirectionBadgeProps {
   directionMode: DirectionMode;
@@ -11,13 +13,15 @@ interface DirectionBadgeProps {
   isIB?: boolean;
 }
 
+const TREND_PALETTES: Partial<Record<string, string>> = { BULLISH: 'green', BEARISH: 'red' };
+
 export const DirectionBadge = ({
   directionMode,
   btcTrendStatus,
   showBtcTrend,
   skippedTrendCount = 0,
   isIB,
-}: DirectionBadgeProps) => {
+}: DirectionBadgeProps): ReactElement | null => {
   if (directionMode === 'long_only') {
     return (
       <Badge colorPalette="green" size="sm">
@@ -36,14 +40,9 @@ export const DirectionBadge = ({
 
   if (isIB || !showBtcTrend || !btcTrendStatus) return null;
 
-  const trendPalette =
-    btcTrendStatus.trend === 'BULLISH' ? 'green'
-      : btcTrendStatus.trend === 'BEARISH' ? 'red'
-      : 'gray';
-
   return (
     <Flex gap={2} align="center">
-      <Badge colorPalette={trendPalette} size="sm">
+      <Badge colorPalette={TREND_PALETTES[btcTrendStatus.trend] ?? 'gray'} size="sm">
         BTC: {btcTrendStatus.trend}
         {!btcTrendStatus.canLong && ' (LONG blocked)'}
         {!btcTrendStatus.canShort && ' (SHORT blocked)'}

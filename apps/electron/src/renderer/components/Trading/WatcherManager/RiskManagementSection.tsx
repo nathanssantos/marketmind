@@ -1,6 +1,7 @@
-import { FormSection, FormRow, Slider, Switch } from '@renderer/components/ui';
+import { FormSection, FormRow, Switch } from '@renderer/components/ui';
 import { HStack, Stack, Text } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
+import { SliderWithValue } from './SliderWithValue';
 
 export interface RiskManagementSectionProps {
   maxDrawdownEnabled: boolean;
@@ -13,7 +14,6 @@ export interface RiskManagementSectionProps {
   onMaxRiskPerStopChange: (value: number) => void;
   autoCancelOrphans: boolean;
   onAutoCancelOrphansChange: (enabled: boolean) => void;
-  isPending: boolean;
 }
 
 export const RiskManagementSection = ({
@@ -27,7 +27,6 @@ export const RiskManagementSection = ({
   onMaxRiskPerStopChange,
   autoCancelOrphans,
   onAutoCancelOrphansChange,
-  isPending: _isPending,
 }: RiskManagementSectionProps) => {
   const { t } = useTranslation();
 
@@ -49,19 +48,13 @@ export const RiskManagementSection = ({
 
         {maxDrawdownEnabled && (
           <Stack gap={4} pl={4}>
-            <HStack gap={4}>
-              <Slider
-                value={[maxDrawdownPercent]}
-                onValueChange={(values) => onMaxDrawdownChange(values[0] ?? 15)}
-                min={5}
-                max={50}
-                step={0.1}
-                width="full"
-              />
-              <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-                {maxDrawdownPercent}%
-              </Text>
-            </HStack>
+            <SliderWithValue
+              value={maxDrawdownPercent}
+              onChange={onMaxDrawdownChange}
+              min={5}
+              max={50}
+              shownValue={`${maxDrawdownPercent}%`}
+            />
             <HStack justify="space-between">
               <Text fontSize="xs" color="fg.muted">5%</Text>
               <Text fontSize="xs" color="fg.muted">50%</Text>
@@ -81,19 +74,13 @@ export const RiskManagementSection = ({
 
         {maxRiskPerStopEnabled && (
           <Stack gap={4} pl={4}>
-            <HStack gap={4}>
-              <Slider
-                value={[maxRiskPerStopPercent]}
-                onValueChange={(values) => onMaxRiskPerStopChange(values[0] ?? 2)}
-                min={0.5}
-                max={10}
-                step={0.1}
-                width="full"
-              />
-              <Text fontSize="sm" fontWeight="medium" minW="50px" textAlign="right">
-                {maxRiskPerStopPercent}%
-              </Text>
-            </HStack>
+            <SliderWithValue
+              value={maxRiskPerStopPercent}
+              onChange={onMaxRiskPerStopChange}
+              min={0.5}
+              max={10}
+              shownValue={`${maxRiskPerStopPercent}%`}
+            />
             <HStack justify="space-between">
               <Text fontSize="xs" color="fg.muted">0.5%</Text>
               <Text fontSize="xs" color="fg.muted">10%</Text>
