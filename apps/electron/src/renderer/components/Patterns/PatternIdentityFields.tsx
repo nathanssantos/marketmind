@@ -1,5 +1,5 @@
 import { HStack, Stack, Text } from '@chakra-ui/react';
-import type { PatternDefinition } from '@marketmind/trading-core';
+import type { PatternDefinition, PatternSentiment } from '@marketmind/trading-core';
 import { Field, Input, Select, Textarea, type SelectOption } from '@renderer/components/ui';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -50,7 +50,7 @@ export const PatternIdentityFields = ({ form, onChange }: PatternFormSectionProp
         <Field label={t('chart.patterns.dialog.sentiment')}>
           <Select
             value={form.sentiment}
-            onChange={(sentiment) => onChange({ sentiment: sentiment as PatternDefinition['sentiment'] })}
+            onChange={(sentiment) => onChange({ sentiment: sentiment as PatternSentiment })}
             options={SENTIMENTS}
           />
         </Field>
