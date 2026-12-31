@@ -1,6 +1,8 @@
 import type { FibonacciProjectionData, PositionSide } from '@marketmind/types';
 import { TRAILING_STOP_CONFIG } from '@marketmind/types';
 
+type StoredFibonacciProjection = Partial<Pick<FibonacciProjectionData, 'levels' | 'swingLow' | 'swingHigh'>>;
+
 export type TrailingActivationMode = 'auto' | 'manual';
 
 export interface TrailingExecutionOrigin {
@@ -11,7 +13,7 @@ export interface TrailingExecution extends TrailingExecutionOrigin {
   side: PositionSide;
   entryPrice: number;
   takeProfit: number | null;
-  fibonacciProjection: FibonacciProjectionData | null;
+  fibonacciProjection: StoredFibonacciProjection | null;
 }
 
 interface SymbolTrailingSwitch {
@@ -62,7 +64,7 @@ export interface AutomaticTrailingActivationParams {
   side: PositionSide;
   entryPrice: number;
   takeProfit: number | null | undefined;
-  fibonacciProjection: FibonacciProjectionData | null | undefined;
+  fibonacciProjection: StoredFibonacciProjection | null | undefined;
   activationLevel: number | undefined;
 }
 
@@ -92,11 +94,11 @@ export const executionTrails = ({ execution, symbolConfig, walletConfig }: Execu
 };
 
 export const calculateFibonacciPriceAtLevel = (
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
+  fibonacciProjection: StoredFibonacciProjection | null | undefined,
   level: number,
   isLong: boolean
 ): number | null => {
-  if (!fibonacciProjection?.swingLow || !fibonacciProjection?.swingHigh) return null;
+  if (!fibonacciProjection?.swingLow || !fibonacciProjection.swingHigh) return null;
 
   const swingLow = fibonacciProjection.swingLow.price;
   const swingHigh = fibonacciProjection.swingHigh.price;
@@ -115,39 +117,24 @@ export const calculateFibonacciPriceAtLevel = (
 };
 
 export const interpolateActivationPrice = (
-  fibonacciProjection: FibonacciProjectionData | null | undefined,
-  activationLevel: number,
-  isLong: boolean
+  fibonacciProjection: StoredFibonacciProjection | null | undefined,
+  activationLevel: number
 ): number | null => {
   if (!fibonacciProjection?.levels?.length) return null;
 
-  const sorted = [...fibonacciProjection.levels].sort((a, b) => a.level - b.level);
+  const sorted = fibonacciProjection.levels.toSorted((first, second) => first.level - second.level);
 
-  const exactMatch = sorted.find(l => Math.abs(l.level - activationLevel) < FIBONACCI_LEVEL_TOLERANCE);
+  const exactMatch = sorted.find(({ level }) => Math.abs(level - activationLevel) < FIBONACCI_LEVEL_TOLERANCE);
   if (exactMatch) return exactMatch.price;
 
-  let lower = sorted[0]!;
-  let upper = sorted[sorted.length - 1]!;
+  const aboveIndex = sorted.findIndex(({ level }) => level >= activationLevel);
+  const above = sorted[aboveIndex];
+  const below = sorted[aboveIndex - 1];
+  if (!above) return sorted.at(-1)?.price ?? null;
+  if (!below) return above.price;
 
-  if (activationLevel <= lower.level) return lower.price;
-  if (activationLevel >= upper.level) return upper.price;
-
-  for (let i = 0; i < sorted.length - 1; i++) {
-    if (sorted[i]!.level <= activationLevel && sorted[i + 1]!.level >= activationLevel) {
-      lower = sorted[i]!;
-      upper = sorted[i + 1]!;
-      break;
-    }
-  }
-
-  const levelRange = upper.level - lower.level;
-  if (levelRange === 0) return lower.price;
-
-  const t = (activationLevel - lower.level) / levelRange;
-  const interpolatedPrice = lower.price + t * (upper.price - lower.price);
-
-  if (isLong) return interpolatedPrice;
-  return interpolatedPrice;
+  const progress = (activationLevel - below.level) / (above.level - below.level);
+  return below.price + progress * (above.price - below.price);
 };
 
 export const resolveTrailingActivationMode = ({ side, symbolConfig, walletConfig }: TrailingSideConfigParams): TrailingActivationMode => {
@@ -178,12 +165,12 @@ export const resolveAutomaticTrailingActivation = ({
     ?? (isLong ? TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_LONG : TRAILING_STOP_CONFIG.TP_PROGRESS_THRESHOLD_SHORT);
 
   const fibonacciPrice = fibonacciProjection?.levels?.length
-    ? calculateFibonacciPriceAtLevel(fibonacciProjection, level, isLong) ?? interpolateActivationPrice(fibonacciProjection, level, isLong)
+    ? calculateFibonacciPriceAtLevel(fibonacciProjection, level, isLong) ?? interpolateActivationPrice(fibonacciProjection, level)
     : null;
   if (fibonacciPrice !== null) return { kind: 'atPrice', price: fibonacciPrice };
 
   if (!takeProfit) return NEVER_ACTIVATES;
-  if (!(level > 0)) return ALWAYS_ACTIVE;
+  if (Number.isNaN(level) || level <= 0) return ALWAYS_ACTIVE;
 
   const distanceToTakeProfit = Math.abs(takeProfit - entryPrice);
   if (distanceToTakeProfit === 0) return NEVER_ACTIVATES;

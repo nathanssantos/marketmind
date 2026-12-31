@@ -1,16 +1,15 @@
 import * as fc from 'fast-check';
-import { describe, it } from 'vitest';
-import { parsePrice } from '../priceUtils';
+import { describe, expect, it } from 'vitest';
+import { parseDecimal } from '../priceUtils';
 
 const positiveDoubleArb = fc.double({ min: 0.01, max: 1000000, noNaN: true });
-const priceStringArb = positiveDoubleArb.map((n) => n.toFixed(8));
 
 describe('Property-Based Testing: Price Utils', () => {
-  describe('parsePrice Properties', () => {
+  describe('parseDecimal Properties', () => {
     it('should be identity for number input', () => {
       fc.assert(
         fc.property(positiveDoubleArb, (price) => {
-          return parsePrice(price) === price;
+          expect(parseDecimal(price)).toBe(price);
         }),
         { numRuns: 100 }
       );
@@ -20,8 +19,8 @@ describe('Property-Based Testing: Price Utils', () => {
       fc.assert(
         fc.property(positiveDoubleArb, (price) => {
           const str = price.toFixed(8);
-          const parsed = parsePrice(str);
-          return Math.abs(parsed - price) < 0.00000001;
+          const parsed = parseDecimal(str);
+          expect(Math.abs(parsed - price)).toBeLessThan(0.00000001);
         }),
         { numRuns: 100 }
       );

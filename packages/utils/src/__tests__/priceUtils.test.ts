@@ -1,47 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { parsePrice, parseQty, roundTradingQty } from '../priceUtils';
+import { parseDecimal, roundTradingQty } from '../priceUtils';
 
 describe('priceUtils', () => {
-  describe('parsePrice', () => {
+  describe('parseDecimal', () => {
     it('should parse string price to number', () => {
-      expect(parsePrice('100.50')).toBe(100.5);
+      expect(parseDecimal('100.50')).toBe(100.5);
     });
 
     it('should return number as is', () => {
-      expect(parsePrice(100.5)).toBe(100.5);
+      expect(parseDecimal(100.5)).toBe(100.5);
     });
 
     it('should handle small decimals', () => {
-      expect(parsePrice('0.00001234')).toBe(0.00001234);
-    });
-  });
-
-  describe('parseQty', () => {
-    it('should parse string qty to number', () => {
-      expect(parseQty('1.5')).toBe(1.5);
-    });
-
-    it('should return number as is', () => {
-      expect(parseQty(1.5)).toBe(1.5);
+      expect(parseDecimal('0.00001234')).toBe(0.00001234);
     });
   });
 
   describe('roundTradingQty', () => {
     describe('without stepSize (digit-bucket fallback)', () => {
       it('floors qty >= 100 to 0 decimals (truncate, never round up)', () => {
-        // 123.99 → "123" (NOT "124" — that would over-allocate above 100%).
         expect(roundTradingQty(123.99)).toBe('123');
         expect(roundTradingQty(100.5)).toBe('100');
       });
 
       it('floors qty in [1, 100) to 2 decimals', () => {
-        // 1.999999 → "1.99" (toFixed(2) would have given "2.00", overshooting).
         expect(roundTradingQty(1.999999)).toBe('1.99');
         expect(roundTradingQty(50.555)).toBe('50.55');
       });
 
       it('floors qty in [0.001, 1) to 4 decimals', () => {
-        // 0.46599999 → "0.4659" (NOT "0.4660" — that would over-allocate vs 100%).
         expect(roundTradingQty(0.46599999)).toBe('0.4659');
         expect(roundTradingQty(0.0015)).toBe('0.0015');
       });
@@ -88,10 +75,6 @@ describe('priceUtils', () => {
       });
 
       it('regression: 100% sizing never overshoots after step snap', () => {
-        // User wants 100% of $5000 at 10x leverage, market price $80,500:
-        //   qty = (5000 * 10) / 80500 = 0.62111801...
-        // With stepSize=0.001, must FLOOR to 0.621 (not round to 0.622),
-        // so the submitted qty consumes <= the requested margin × leverage.
         const balance = 5000;
         const leverage = 10;
         const price = 80500;

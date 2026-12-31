@@ -1,14 +1,14 @@
 import type { Order } from '@marketmind/types';
-import { parsePrice, parseQty } from './priceUtils';
+import { parseDecimal } from './priceUtils';
 
 export const getOrderId = (order: Order): string =>
   order.id ?? order.clientOrderId;
 
 export const getOrderPrice = (order: Order): number =>
-  order.entryPrice ?? parsePrice(order.price);
+  order.entryPrice ?? parseDecimal(order.price);
 
 export const getOrderQuantity = (order: Order): number =>
-  order.quantity ?? parseQty(order.origQty);
+  order.quantity ?? parseDecimal(order.origQty);
 
 export const isOrderLong = (order: Order): boolean =>
   order.orderDirection === 'long' || order.side === 'BUY';

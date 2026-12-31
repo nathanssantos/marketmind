@@ -1,10 +1,5 @@
-const PASSWORD_POLICY = {
-  MIN_LENGTH: 10,
-  REQUIRE_UPPERCASE: true,
-  REQUIRE_LOWERCASE: true,
-  REQUIRE_DIGIT: true,
-  REQUIRE_SYMBOL: true,
-} as const;
+const MIN_LENGTH = 10;
+const STRONGEST_LENGTH = 14;
 
 export type PasswordIssue =
   | 'tooShort'
@@ -52,18 +47,21 @@ const COMMON_PASSWORDS = new Set([
   'changeme',
 ]);
 
-const SYMBOL_RE = /[^a-zA-Z0-9]/;
-const UPPER_RE = /[A-Z]/;
-const LOWER_RE = /[a-z]/;
-const DIGIT_RE = /\d/;
+interface Requirement {
+  issue: PasswordIssue;
+  isMet: (input: string) => boolean;
+}
+
+const REQUIREMENTS: Requirement[] = [
+  { issue: 'tooShort', isMet: (input) => input.length >= MIN_LENGTH },
+  { issue: 'noUppercase', isMet: (input) => /[A-Z]/.test(input) },
+  { issue: 'noLowercase', isMet: (input) => /[a-z]/.test(input) },
+  { issue: 'noDigit', isMet: (input) => /\d/.test(input) },
+  { issue: 'noSymbol', isMet: (input) => /[^a-zA-Z0-9]/.test(input) },
+];
 
 export const validatePassword = (input: string): PasswordValidationResult => {
-  const issues: PasswordIssue[] = [];
-  if (input.length < PASSWORD_POLICY.MIN_LENGTH) issues.push('tooShort');
-  if (PASSWORD_POLICY.REQUIRE_UPPERCASE && !UPPER_RE.test(input)) issues.push('noUppercase');
-  if (PASSWORD_POLICY.REQUIRE_LOWERCASE && !LOWER_RE.test(input)) issues.push('noLowercase');
-  if (PASSWORD_POLICY.REQUIRE_DIGIT && !DIGIT_RE.test(input)) issues.push('noDigit');
-  if (PASSWORD_POLICY.REQUIRE_SYMBOL && !SYMBOL_RE.test(input)) issues.push('noSymbol');
+  const issues = REQUIREMENTS.filter(({ isMet }) => !isMet(input)).map(({ issue }) => issue);
   if (COMMON_PASSWORDS.has(input.toLowerCase())) issues.push('common');
   return { valid: issues.length === 0, issues };
 };
@@ -74,20 +72,14 @@ export interface PasswordStrength {
   total: number;
 }
 
+const scoreOf = (missing: number, length: number): PasswordStrength['score'] => {
+  if (missing === 0) return length >= STRONGEST_LENGTH ? 4 : 3;
+  if (missing === 1) return 2;
+  return missing === 2 ? 1 : 0;
+};
+
 export const passwordStrength = (input: string): PasswordStrength => {
-  const checks: boolean[] = [
-    input.length >= PASSWORD_POLICY.MIN_LENGTH,
-    UPPER_RE.test(input),
-    LOWER_RE.test(input),
-    DIGIT_RE.test(input),
-    SYMBOL_RE.test(input),
-  ];
-  const satisfied = checks.filter(Boolean).length;
-  const total = checks.length;
-  let score: 0 | 1 | 2 | 3 | 4 = 0;
-  if (satisfied >= 5 && input.length >= 14) score = 4;
-  else if (satisfied >= 5) score = 3;
-  else if (satisfied >= 4) score = 2;
-  else if (satisfied >= 3) score = 1;
-  return { score, satisfied, total };
+  const total = REQUIREMENTS.length;
+  const satisfied = REQUIREMENTS.filter(({ isMet }) => isMet(input)).length;
+  return { score: scoreOf(total - satisfied, input.length), satisfied, total };
 };
