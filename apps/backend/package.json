@@ -37,7 +37,6 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "bash scripts/ensure-docker.sh && vitest run --project integration",
-    "test:contract": "vitest run --project contracts",
     "test:load": "artillery run load-tests/config.yml",
     "test:load:health": "artillery run load-tests/health-check.yml",
     "test:load:wallet": "artillery run load-tests/wallet-api.yml",
@@ -97,7 +96,6 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@pact-foundation/pact": "^17.1.4",
     "@testcontainers/postgresql": "^12.1.0",
     "@types/node": "^24.13.6",
     "@types/pg": "^8.23.1",

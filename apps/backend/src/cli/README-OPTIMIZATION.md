@@ -106,12 +106,6 @@ apps/backend/src/
 | 6 months | 82,944 | ~40 min |
 | 3 years | 82,944 | ~80 min |
 
-### Future Optimizations
-- [ ] Parallelization with worker threads
-- [ ] Cache for computed indicators
-- [ ] Early exit for poor combinations
-- [ ] Kline streaming (reduce memory)
-
 ## Example Result
 
 ```json
@@ -181,13 +175,3 @@ pnpm backtest:optimize -- --strategy momentum-breakout-2025 --symbol BTCUSDT \
 | Pullback | larry-williams-9-3 |
 | Mean reversion | connors-rsi2-original |
 | Smart money | order-block-fvg |
-
----
-
-## Next Steps
-
-1. ✅ Trailing stop optimization (running)
-2. [ ] Test the 19 strategies with optimal config
-3. [ ] Select the top strategies
-4. [ ] Individually optimize selected strategies
-5. [ ] Apply best config as system default

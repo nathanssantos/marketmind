@@ -83,7 +83,7 @@ All components must be **theme-agnostic** to support future multi-theme/palette 
 
 ### Semantic Tokens
 
-All colors use semantic tokens defined in `theme/index.ts`. This enables future multi-theme support.
+All colors use semantic tokens defined in `packages/tokens/src/semanticTokens.ts`. This enables future multi-theme support.
 
 ```tsx
 // GOOD - semantic token
@@ -398,27 +398,7 @@ import { PointTooltip } from '@renderer/components/ui';
 
 ## Theme Recipes
 
-Recipes are defined in `theme/index.ts` and provide consistent styling for common patterns.
-
-### badge (recipe)
-
-Variants: `interval`, `futures`, `spot`, `count`, `active`, `autoRotation`
-
-```tsx
-import { useRecipe } from '@chakra-ui/react';
-import { badgeRecipe } from '@renderer/theme';
-
-const badge = useRecipe({ recipe: badgeRecipe });
-<Box css={badge({ variant: 'interval' })}>{interval}</Box>
-```
-
-### collapsibleSection (slot recipe)
-
-Consumed internally by `CollapsibleSection`. Slots: `root`, `trigger`, `title`, `description`, `content`.
-
-### filterToggle (slot recipe)
-
-Consumed internally by `FilterToggle`. Slots: `root`, `label`, `description`.
+Recipes are defined in `packages/tokens/src/recipes.ts` and provide consistent styling for common patterns.
 
 ### When to Create a New Recipe
 
@@ -453,7 +433,7 @@ After creating:
 
 ## Compact-style tokens (`MM`)
 
-> Source: `apps/electron/src/renderer/theme/tokens.ts` — added in v1.1 Phase 2.1.
+> Source: `packages/tokens/src/tokens.ts` — added in v1.1 Phase 2.1.
 
 The MarketMind compact style is captured as TS constants under the `MM` namespace. Primitives (`Callout`, `FormSection`, `FormRow`, `typography`) consume tokens directly — no hardcoded literals.
 
@@ -534,7 +514,7 @@ What it provides:
 ### Usage
 
 ```tsx
-import { MM } from '@renderer/theme/tokens';
+import { MM } from '@marketmind/tokens';
 import { Stack } from '@chakra-ui/react';
 import { FormSection, FormRow, Switch } from '@renderer/components/ui';
 
@@ -662,7 +642,7 @@ As of v1.2, `apps/electron/src/renderer/components/` contains **0** hardcoded sh
 | `trading.profit` | PnL gain — prefer over generic `green.fg` for trade values |
 | `trading.loss` | PnL loss — prefer over generic `red.fg` for trade values |
 
-Adding a new shade literal in `renderer/components/` is caught by `pnpm lint:shades` (`scripts/audit/shade-literals.mjs`) and gated in CI. Always prefer a semantic token; if the design needs a new tone, add it to `theme/semanticTokens.ts` first.
+Adding a new shade literal in `renderer/components/` is caught by `pnpm lint:shades` (`scripts/audit/shade-literals.mjs`) and gated in CI. Always prefer a semantic token; if the design needs a new tone, add it to `packages/tokens/src/semanticTokens.ts` first.
 
 ### WCAG AA contrast (v1.3 F.1)
 
@@ -682,11 +662,11 @@ Borders (`border` token) intentionally fall below 3:1 against `bg.panel` — the
 
 ## File References
 
-- Theme definition: `apps/electron/src/renderer/theme/index.ts`
-- **Design tokens: `apps/electron/src/renderer/theme/tokens.ts`** ← v1.1
+- Theme definition: `packages/tokens/src/index.ts`
+- **Design tokens: `packages/tokens/src/tokens.ts`** ← v1.1
 - Component library: `apps/electron/src/renderer/components/ui/`
 - Component library barrel: `apps/electron/src/renderer/components/ui/index.ts`
 - Component library docs: `apps/electron/src/renderer/components/ui/README.md`
-- Compact-style design language: `docs/V1_POST_RELEASE_PLAN.md` § Design language
-- Standardization plan (legacy, superseded): `docs/UI_COMPONENTS_STANDARDIZATION_PLAN.md`
+- Compact-style design language: `docs/archive/V1_POST_RELEASE_PLAN.md` § Design language
+- Standardization plan (legacy, superseded): `docs/archive/UI_COMPONENTS_STANDARDIZATION_PLAN.md`
 - CLAUDE.md: AI assistant context with UI standards section

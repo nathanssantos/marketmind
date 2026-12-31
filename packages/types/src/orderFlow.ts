@@ -56,17 +56,3 @@ export interface OrderFlowSnapshot {
   exhaustionScore: number;
   timestamp: number;
 }
-
-export interface VolumeProfileLevel {
-  price: number;
-  volume: number;
-  buyVolume: number;
-  sellVolume: number;
-}
-
-export interface VolumeProfile {
-  levels: VolumeProfileLevel[];
-  poc: number;
-  valueAreaHigh: number;
-  valueAreaLow: number;
-}

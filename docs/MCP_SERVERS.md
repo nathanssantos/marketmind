@@ -130,4 +130,4 @@ Each server is a separate Node process; they don't talk to each other. They shar
 
 - [`docs/MCP_AGENT_GUIDE.md`](MCP_AGENT_GUIDE.md) — common-flow recipes
 - [`docs/MCP_SECURITY.md`](MCP_SECURITY.md) — threat model, env gates, data flow
-- [`docs/V1_POST_RELEASE_PLAN.md`](archive/V1_POST_RELEASE_PLAN.md) — Phase 5 spec this implements
+- [`docs/archive/V1_POST_RELEASE_PLAN.md`](archive/V1_POST_RELEASE_PLAN.md) — Phase 5 spec this implements

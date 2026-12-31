@@ -88,7 +88,7 @@ Wait for: `🚀 Backend server running on http://localhost:3001`
 ### Start Frontend (Terminal 2)
 
 ```bash
-pnpm dev:electron
+pnpm dev:frontend
 ```
 
 Wait for Electron window to open.
@@ -167,7 +167,7 @@ pnpm --version
 ```bash
 # Development
 pnpm dev:backend        # Start backend server
-pnpm dev:electron       # Start Electron app
+pnpm dev:frontend       # Start Electron app
 
 # Testing
 pnpm test              # Run all tests
@@ -175,7 +175,7 @@ pnpm test:coverage     # Run with coverage
 
 # Building
 pnpm build:backend     # Build backend
-pnpm build:electron    # Build Electron app
+pnpm --filter @marketmind/electron build   # Build Electron app
 
 # Database
 cd apps/backend

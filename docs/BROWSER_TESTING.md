@@ -332,7 +332,7 @@ Both honor the same `TrpcMockOptions` (klines, overrides). Functions in the reso
 
 - **`@playwright/test` version mismatch** — align `@playwright/test` and `playwright` in `apps/electron/package.json`. A mixed pair ("two versions of @playwright/test") breaks `test.describe()` at load.
 - **`testIgnore` drops all tests** — use `testMatch: '*.spec.ts'` with explicit `testDir`. Glob-based ignores against a shared `./e2e` root have empty intersections in this repo.
-- **Auth bypass does nothing** — the webServer in `playwright.config.ts` sets `VITE_E2E_BYPASS_AUTH=true`. If you run the dev server manually, export it yourself: `VITE_E2E_BYPASS_AUTH=true pnpm dev:renderer`.
+- **Auth bypass does nothing** — the webServer in `playwright.config.ts` sets `VITE_E2E_BYPASS_AUTH=true`. If you run the dev server manually, export it yourself: `VITE_E2E_BYPASS_AUTH=true pnpm dev:web`.
 - **Klines don't show** — `trpcMock.ts` has to be installed *before* `page.goto('/')`. Install it in `beforeEach` and always await the install promise.
 - **`window.__indicatorStore` is undefined** — the bridge only installs when the bypass flag is on. Check `localStorage` isn't interfering and that `installE2EBridge()` is called from `index.tsx`.
 - **`window.__queryClient` is undefined** — the queryClient bridge runs inside a `useEffect` in `TrpcProvider`, so it needs one paint to be available. `waitForChartReady` already covers this. Same root cause as the indicator-store miss: reusing a dev server that wasn't started with the bypass flag.

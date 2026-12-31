@@ -149,9 +149,6 @@ pnpm --filter @marketmind/backend test
 
 # With coverage
 pnpm test:coverage
-
-# Watch mode (NOT for commits)
-pnpm test:watch
 ```
 
 ### Writing Tests

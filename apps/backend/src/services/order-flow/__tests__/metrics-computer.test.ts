@@ -60,7 +60,6 @@ describe('MetricsComputer', () => {
       computer.startForSymbol('BTCUSDT');
 
       expect(computer.getMetrics('BTCUSDT').cvd).toBe(0);
-      expect(computer.getVolumeProfile('BTCUSDT')).toBeNull();
     });
   });
 
@@ -181,60 +180,6 @@ describe('MetricsComputer', () => {
     });
   });
 
-  describe('getVolumeProfile', () => {
-    it('should return null when no trades processed', () => {
-      computer.startForSymbol('BTCUSDT');
-      expect(computer.getVolumeProfile('BTCUSDT')).toBeNull();
-    });
-
-    it('should return null for unknown symbol', () => {
-      expect(computer.getVolumeProfile('UNKNOWN')).toBeNull();
-    });
-
-    it('should compute volume profile with POC', () => {
-      computer.startForSymbol('BTCUSDT');
-
-      for (let i = 0; i < 10; i++) {
-        computer.processAggTrade(makeTrade({ price: 50000, quantity: 5 }));
-      }
-      for (let i = 0; i < 3; i++) {
-        computer.processAggTrade(makeTrade({ price: 50001, quantity: 2 }));
-      }
-
-      const profile = computer.getVolumeProfile('BTCUSDT');
-      expect(profile).not.toBeNull();
-      expect(profile!.poc).toBe(50000);
-      expect(profile!.levels.length).toBeGreaterThan(0);
-    });
-
-    it('should compute value area high and low', () => {
-      computer.startForSymbol('BTCUSDT');
-
-      for (let i = 0; i < 5; i++) {
-        computer.processAggTrade(makeTrade({ price: 50000 + i * 0.01, quantity: 10 - i }));
-      }
-
-      const profile = computer.getVolumeProfile('BTCUSDT');
-      expect(profile).not.toBeNull();
-      expect(profile!.valueAreaHigh).toBeGreaterThanOrEqual(profile!.valueAreaLow);
-    });
-
-    it('should limit volume profile levels', () => {
-      computer.startForSymbol('BTCUSDT');
-
-      for (let i = 0; i < ORDER_FLOW.VOLUME_PROFILE_MAX_LEVELS + 100; i++) {
-        computer.processAggTrade(makeTrade({
-          price: 50000 + i * 0.01,
-          quantity: 1,
-        }));
-      }
-
-      const profile = computer.getVolumeProfile('BTCUSDT');
-      expect(profile).not.toBeNull();
-      expect(profile!.levels.length).toBeLessThanOrEqual(ORDER_FLOW.VOLUME_PROFILE_MAX_LEVELS);
-    });
-  });
-
   describe('computeExhaustion', () => {
     it('should return 0 with insufficient history', () => {
       computer.startForSymbol('BTCUSDT');
@@ -270,22 +215,6 @@ describe('MetricsComputer', () => {
 
       expect(computer.isRunning('BTCUSDT')).toBe(false);
       expect(computer.isRunning('ETHUSDT')).toBe(false);
-    });
-  });
-
-  describe('volume profile - buy/sell classification', () => {
-    it('should classify buyer-maker as sell and taker-buy as buy', () => {
-      computer.startForSymbol('BTCUSDT');
-
-      computer.processAggTrade(makeTrade({ price: 50000, quantity: 10, isBuyerMaker: false }));
-      computer.processAggTrade(makeTrade({ price: 50000, quantity: 5, isBuyerMaker: true }));
-
-      const profile = computer.getVolumeProfile('BTCUSDT');
-      expect(profile).not.toBeNull();
-      const level = profile!.levels.find((l) => l.price === 50000);
-      expect(level).toBeDefined();
-      expect(level!.buyVolume).toBe(10);
-      expect(level!.sellVolume).toBe(5);
     });
   });
 });

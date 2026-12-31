@@ -1,8 +1,7 @@
-import type { AggTrade, DepthUpdate, OrderFlowSnapshot, VolumeProfile } from '@marketmind/types';
+import type { AggTrade, DepthUpdate, OrderFlowSnapshot } from '@marketmind/types';
 import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
 import { ORDER_FLOW } from '../../constants/order-flow';
 import { OrderBookManager } from './order-book-manager';
-import { addToVolumeProfile, summarizeVolumeProfile, type VolumeByPrice } from './volume-profile';
 
 type MetricsListener = (symbol: string, metrics: OrderFlowSnapshot) => void;
 
@@ -10,7 +9,6 @@ interface SymbolFlow {
   emitTimer: ReturnType<typeof setInterval>;
   cumulativeDelta: number;
   cumulativeDeltaHistory: number[];
-  volumeByPrice: VolumeByPrice;
   largeBuyVolume: number;
   largeSellVolume: number;
   averagedTrades: { quantity: number; count: number };
@@ -73,7 +71,6 @@ export class MetricsComputer {
       ),
       cumulativeDelta: 0,
       cumulativeDeltaHistory: [],
-      volumeByPrice: new Map(),
       largeBuyVolume: 0,
       largeSellVolume: 0,
       averagedTrades: { quantity: 0, count: 0 },
@@ -90,7 +87,6 @@ export class MetricsComputer {
     if (!flow) return;
     recordDelta(flow, trade);
     recordLargeTrade(flow, trade);
-    addToVolumeProfile(flow.volumeByPrice, trade);
   }
 
   processDepthUpdate(update: DepthUpdate): void {
@@ -110,11 +106,6 @@ export class MetricsComputer {
       exhaustionScore: exhaustionOf(flow?.cumulativeDeltaHistory ?? []),
       timestamp: Date.now(),
     };
-  }
-
-  getVolumeProfile(symbol: string): VolumeProfile | null {
-    const flow = this.flows.get(symbol);
-    return flow ? summarizeVolumeProfile(flow.volumeByPrice) : null;
   }
 
   stopAll(): void {
