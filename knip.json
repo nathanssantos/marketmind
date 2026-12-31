@@ -12,7 +12,6 @@
     "apps/backend": {
       "entry": [
         "scripts/**/*.{ts,mjs}",
-        "!scripts/backtest/backtest-utils.ts",
         "!scripts/backtest/*/**",
         "!scripts/utils/binance-script-guard.ts",
         "src/cli/*.ts",
