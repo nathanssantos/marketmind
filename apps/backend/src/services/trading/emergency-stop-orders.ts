@@ -45,7 +45,7 @@ export const readOpenOrders = async (client: USDMClient): Promise<OpenOrdersRead
         symbol, orderId, side, isConditional: false, onlyCloses: reduceOnly || closePosition,
       })),
       ...(conditional.status === 'fulfilled' ? conditional.value : []).map(({ symbol, algoId, side, reduceOnly, closePosition }) => ({
-        symbol, orderId: algoId, side, isConditional: true, onlyCloses: !!reduceOnly || !!closePosition,
+        symbol, orderId: algoId, side, isConditional: true, onlyCloses: reduceOnly || closePosition,
       })),
     ],
     failure: failed ? { code: 'ordersNotReadable', params: { reason: serializeError(failed.reason) } } : null,

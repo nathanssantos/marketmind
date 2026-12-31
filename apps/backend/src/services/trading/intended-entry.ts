@@ -3,6 +3,7 @@ import { and, desc, eq, ne } from 'drizzle-orm';
 import { TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { tradeExecutions, type NewTradeExecution, type TradeExecution, type Wallet } from '../../db/schema';
+import { toStoredAmount } from '../../utils/stored-decimals';
 import { guardBinanceCall } from '../binance/binance-api-cache';
 import { toFuturesOrder } from '../binance/binance-futures-orders';
 import { logger, serializeError } from '../../logging/logger';
@@ -45,7 +46,7 @@ export const openIntendedEntry = async ({ clientOrderId, entryPrice, quantity, .
   const [opened] = await db
     .update(tradeExecutions)
     .set({
-      ...rest, status: 'open', entryPrice: price, quantity: quantity.toFixed(8), firstEntryQuantity: quantity.toFixed(8), lastEntryPrice: price,
+      ...rest, status: 'open', entryPrice: price, quantity: toStoredAmount(quantity), firstEntryQuantity: toStoredAmount(quantity), lastEntryPrice: price,
       highestPriceSinceEntry: price, lowestPriceSinceEntry: price, updatedAt: new Date(),
     })
     .where(and(eq(tradeExecutions.id, clientOrderId), eq(tradeExecutions.status, ENTRY_BEING_SENT)))
@@ -99,7 +100,7 @@ export const findIntentOfPosition = async ({ wallet, ...position }: PositionToEx
   try {
     const openingTrade = await findOpeningTrade(position);
     if (!openingTrade) return { state: 'NONE' };
-    const openingOrder = toFuturesOrder(await guardBinanceCall(() => client.getOrder({ symbol, orderId: Number(openingTrade.orderId) })));
+    const openingOrder = toFuturesOrder(await guardBinanceCall(() => client.getOrder({ symbol, orderId: openingTrade.orderId })));
     const intended = intendedEntries.find(({ id }) => id === openingOrder.clientOrderId);
     if (!intended) return { state: 'NONE' };
     await recordOrder({ wallet, marketType: 'FUTURES', order: openingOrder });
