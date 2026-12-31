@@ -48,9 +48,7 @@ export const SERVER_TO_CLIENT_EVENTS = {
   streamReconnected: 'stream:reconnected',
   setupDetected: 'setup-detected',
   signalSuggestion: 'signal-suggestion',
-  sessionScanResult: 'session-scan-result',
   riskAlert: 'risk:alert',
-  riskDailyLossLimit: 'risk:daily-loss-limit',
   riskLiquidationWarning: 'risk:liquidation-warning',
   tradeNotification: 'trade:notification',
   notification: 'notification',
@@ -63,7 +61,6 @@ export const SERVER_TO_CLIENT_EVENTS = {
   liquidityHeatmapSnapshot: 'liquidityHeatmap:snapshot',
   liquidityHeatmapBucket: 'liquidityHeatmap:bucket',
   symbolsActiveUpdated: 'symbols:active:updated',
-  backfillProgress: 'backfill:progress',
   backtestProgress: 'backtest:progress',
   backtestComplete: 'backtest:complete',
   backtestFailed: 'backtest:failed',
@@ -194,12 +191,6 @@ export interface PositionClosedPayload {
   exitPrice?: number;
 }
 
-export interface DailyLossLimitPayload {
-  currentLoss: number;
-  limit: number;
-  percentUsed: number;
-}
-
 export interface LiquidationWarningPayload {
   symbol: string;
   side: PositionSide;
@@ -214,14 +205,6 @@ export interface AppNotificationPayload {
   title: string;
   message: string;
   translation?: NoticeTranslation;
-}
-
-export interface BackfillProgressPayload {
-  completed: number;
-  total: number;
-  currentSymbol: string;
-  status: 'in_progress' | 'completed' | 'error';
-  error?: string;
 }
 
 export type BacktestProgressPhase =
@@ -248,12 +231,6 @@ export interface BacktestCompletePayload {
 export interface BacktestFailedPayload {
   backtestId: string;
   error: string;
-}
-
-interface SessionScanResultPayload {
-  sessionId: string;
-  presetId: string;
-  results: unknown;
 }
 
 interface LiquidityHeatmapBucketEvent {
@@ -312,9 +289,7 @@ export interface ServerToClientEvents {
   [SERVER_TO_CLIENT_EVENTS.streamReconnected]: (data: StreamReconnectedPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.setupDetected]: (data: SetupDetectedPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.signalSuggestion]: (data: SignalSuggestionPayload) => void;
-  [SERVER_TO_CLIENT_EVENTS.sessionScanResult]: (data: SessionScanResultPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.riskAlert]: (data: RiskAlertPayload) => void;
-  [SERVER_TO_CLIENT_EVENTS.riskDailyLossLimit]: (data: DailyLossLimitPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.riskLiquidationWarning]: (data: LiquidationWarningPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.tradeNotification]: (data: TradeNotificationPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.notification]: (data: AppNotificationPayload) => void;
@@ -327,7 +302,6 @@ export interface ServerToClientEvents {
   [SERVER_TO_CLIENT_EVENTS.liquidityHeatmapSnapshot]: (data: LiquidityHeatmapSnapshot) => void;
   [SERVER_TO_CLIENT_EVENTS.liquidityHeatmapBucket]: (data: LiquidityHeatmapBucketEvent) => void;
   [SERVER_TO_CLIENT_EVENTS.symbolsActiveUpdated]: (symbols: string[]) => void;
-  [SERVER_TO_CLIENT_EVENTS.backfillProgress]: (data: BackfillProgressPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestProgress]: (data: BacktestProgressPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestComplete]: (data: BacktestCompletePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestFailed]: (data: BacktestFailedPayload) => void;

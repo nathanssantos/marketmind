@@ -53,13 +53,6 @@ interface BinanceLongShortResponse {
   timestamp: number;
 }
 
-interface BinanceTakerVolumeResponse {
-  buySellRatio: string;
-  buyVol: string;
-  sellVol: string;
-  timestamp: number;
-}
-
 const readFundingRates = (body: unknown): FundingRateData[] =>
   (body as BinanceFundingRateResponse[]).map((item) => ({
     timestamp: item.fundingTime,
@@ -231,51 +224,5 @@ export const getTopTraderLongShortRatio = (
     path: `/futures/data/topLongShortAccountRatio?symbol=${symbol}&period=${period}&limit=100`,
     read: readLongShortRatios,
     subject: 'top trader long/short ratio',
-    context: { symbol },
-  });
-
-export interface TakerBuySellEntry {
-  buySellRatio: number;
-  buyVol: number;
-  sellVol: number;
-  timestamp: number;
-}
-
-export const getTakerBuySellVolume = (
-  cache: DataCache,
-  fetchWithRetry: FetchFutures,
-  symbol: string,
-  period: LongShortPeriod = '1h'
-): Promise<TakerBuySellEntry[]> =>
-  readCachedList({
-    cache,
-    fetchWithRetry,
-    cacheKey: `tbsv:${symbol}:${period}`,
-    path: `/futures/data/takerlongshortRatio?symbol=${symbol}&period=${period}&limit=100`,
-    read: (body) => (body as BinanceTakerVolumeResponse[]).map((item) => ({
-      buySellRatio: parseFloat(item.buySellRatio),
-      buyVol: parseFloat(item.buyVol),
-      sellVol: parseFloat(item.sellVol),
-      timestamp: item.timestamp,
-    })),
-    subject: 'taker buy/sell volume',
-    context: { symbol },
-  });
-
-export const getHistoricalFundingRates = (
-  cache: DataCache,
-  fetchWithRetry: FetchFutures,
-  symbol: string,
-  startTime?: number,
-  endTime?: number,
-  limit = 1000
-): Promise<FundingRateData[]> =>
-  readCachedList({
-    cache,
-    fetchWithRetry,
-    cacheKey: `historicalFunding:${symbol}:${startTime}:${endTime}:${limit}`,
-    path: withTimeRange(`/fapi/v1/fundingRate?symbol=${symbol}&limit=${limit}`, startTime, endTime),
-    read: readFundingRates,
-    subject: 'historical funding rates',
     context: { symbol },
   });

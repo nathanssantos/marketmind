@@ -1,3 +1,4 @@
+import { StreamObservers } from './stream-observers';
 import type { MarketType } from '@marketmind/types';
 import { serializeError } from '../../utils/errors';
 import { WebsocketClient, getWsKeyForProductGroup, type WsKey } from 'binance';
@@ -9,7 +10,6 @@ import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
 import { silentWsLogger } from './binance-client';
 import { asStreamMessage, listenToUntypedEvent, textIn } from './stream-message';
-import { StreamObservers } from './stream-observers';
 import { isPositive } from '../../utils/is-positive';
 import { logger } from '../../logging/logger';
 import { customSymbolComponents, isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
@@ -80,16 +80,6 @@ const priceTopicOf = ({ symbol }: PriceSubscription): string => `${symbol.toLowe
 const marketTypeOfExecution = ({ marketType }: TradeExecution): MarketType =>
   marketType === 'FUTURES' ? 'FUTURES' : 'SPOT';
 
-interface TradeTick {
-  symbol: string;
-  price: number;
-  quantity: number;
-  timestamp: number;
-  marketType: MarketType;
-}
-
-export type TradeTickHandler = (tick: TradeTick) => void;
-
 const POSITION_CHECK_THROTTLE_MS = AUTO_TRADING_TIMING.POSITION_CHECK_THROTTLE_MS;
 const SUBSCRIPTION_RECONCILE_INTERVAL_MS = AUTO_TRADING_TIMING.CHECK_INTERVAL_MS;
 const LONGEST_PAUSE_BETWEEN_REQUESTS_MS = 300_000;
@@ -119,9 +109,8 @@ export class BinancePriceStreamService {
   private subscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private lastPositionCheck = new Map<string, number>();
   private readonly reportedUntradedStreamMarkets = new Set<string>();
-  private openExecutionsCache = new Map<string, { executions: TradeExecution[]; timestamp: number }>();
   private readonly priceObservers = new StreamObservers<PriceUpdate>('Price observer error');
-  private readonly tradeTickObservers = new StreamObservers<TradeTick>('tradeTick observer error');
+  private openExecutionsCache = new Map<string, { executions: TradeExecution[]; timestamp: number }>();
 
   watchPositionsWith(positionMonitor: PositionPriceMonitor): void {
     this.positionMonitor = positionMonitor;
@@ -224,10 +213,6 @@ export class BinancePriceStreamService {
       if (!symbol || !isPositive(price)) return;
 
       const timestamp = Number(textIn(message, 'tradeTime', 'T') ?? Date.now());
-      const quantity = parseFloat(textIn(message, 'quantity', 'q') ?? '0');
-
-      if (!isNaN(quantity)) this.tradeTickObservers.notify({ symbol, price, quantity, timestamp, marketType: 'FUTURES' });
-
       void this.processPriceUpdate({ symbol, price, timestamp, marketType: this.marketTypeOfStreamMessage(message) });
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling Binance message');
@@ -236,10 +221,6 @@ export class BinancePriceStreamService {
 
   public onPriceUpdate(handler: (update: PriceUpdate) => void): () => void {
     return this.priceObservers.add(handler);
-  }
-
-  public onTradeTick(handler: TradeTickHandler): () => void {
-    return this.tradeTickObservers.add(handler);
   }
 
   private async processPriceUpdate(update: PriceUpdate): Promise<void> {
@@ -510,10 +491,6 @@ export class BinancePriceStreamService {
 
   public subscribeSymbol(symbol: string, marketType: MarketType = 'FUTURES'): void {
     this.subscribe([{ symbol, marketType }]);
-  }
-
-  public unsubscribeSymbol(symbol: string, marketType: MarketType = 'FUTURES'): void {
-    this.unsubscribe([{ symbol, marketType }]);
   }
 
   public getSubscribedSymbols(): string[] {

@@ -259,8 +259,4 @@ export class IBStockClient implements IExchangeSpotClient {
 
     return Promise.resolve([{ symbol: 'DEFAULT', makerCommission: rate, takerCommission: rate }]);
   }
-
-  async disconnect(): Promise<void> {
-    await this.connectionManager.disconnect();
-  }
 }

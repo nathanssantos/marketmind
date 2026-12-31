@@ -1,6 +1,7 @@
 import type { FuturesOrder } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import type { FuturesAlgoOrder } from '../../exchange/futures-client';
+import { filledOr } from './filled-or';
 
 type SomeMissing<Row, Field extends keyof Row> = Omit<Row, Field> & Partial<Pick<Row, Field>>;
 
@@ -18,17 +19,17 @@ const toOrder = (o: OrderOnTheExchange | SubmittedOrder, time: number): FuturesO
   avgPrice: String(o.avgPrice),
   origQty: String(o.origQty),
   executedQty: String(o.executedQty),
-  cumQuote: String(o.cumQuote ?? '0'),
+  cumQuote: String(filledOr(o.cumQuote, '0')),
   timeInForce: o.timeInForce,
   type: o.type,
   reduceOnly: o.reduceOnly,
   closePosition: o.closePosition,
   side: o.side,
-  positionSide: o.positionSide ?? 'BOTH',
-  stopPrice: String(o.stopPrice ?? '0'),
-  workingType: o.workingType ?? 'CONTRACT_PRICE',
+  positionSide: filledOr(o.positionSide, 'BOTH'),
+  stopPrice: String(filledOr(o.stopPrice, '0')),
+  workingType: filledOr(o.workingType, 'CONTRACT_PRICE'),
   priceProtect: o.priceProtect ?? false,
-  origType: o.origType ?? o.type,
+  origType: filledOr(o.origType, o.type),
   time,
   updateTime: o.updateTime,
 });
@@ -44,7 +45,7 @@ export const toFuturesAlgoOrder = (o: AlgoOrderOnTheExchange): FuturesAlgoOrder 
   clientAlgoId: o.clientAlgoId,
   symbol: o.symbol,
   side: o.side,
-  positionSide: o.positionSide ?? 'BOTH',
+  positionSide: filledOr(o.positionSide, 'BOTH'),
   type: o.orderType,
   quantity: String(o.quantity),
   triggerPrice: textUnlessZero(o.triggerPrice),

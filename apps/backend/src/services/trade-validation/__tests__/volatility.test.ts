@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Kline } from '@marketmind/types';
-import { calculateVolatilityAdjustment, VOLATILITY_DEFAULTS } from '../volatility';
+import { calculateVolatilityAdjustment } from '../volatility';
+
+const HIGH_VOLATILITY_PERCENT = 3;
+const REDUCED_SIZE = 0.7;
 
 const createKline = (high: number, low: number, close: number, openTime: number): Kline => ({
   openTime,
@@ -56,7 +59,7 @@ describe('calculateVolatilityAdjustment', () => {
     expect(result.factor).toBe(1.0);
     expect(result.isHighVolatility).toBe(false);
     expect(result.atrPercent).toBeDefined();
-    expect(result.atrPercent).toBeLessThan(VOLATILITY_DEFAULTS.HIGH_VOLATILITY_THRESHOLD);
+    expect(result.atrPercent).toBeLessThan(HIGH_VOLATILITY_PERCENT);
   });
 
   it('should return reduced factor for high volatility', async () => {
@@ -67,9 +70,9 @@ describe('calculateVolatilityAdjustment', () => {
       entryPrice: 100,
     });
 
-    expect(result.factor).toBe(VOLATILITY_DEFAULTS.REDUCTION_FACTOR);
+    expect(result.factor).toBe(REDUCED_SIZE);
     expect(result.isHighVolatility).toBe(true);
-    expect(result.atrPercent).toBeGreaterThan(VOLATILITY_DEFAULTS.HIGH_VOLATILITY_THRESHOLD);
+    expect(result.atrPercent).toBeGreaterThan(HIGH_VOLATILITY_PERCENT);
     expect(result.rationale).toContain('High volatility');
   });
 
@@ -109,7 +112,7 @@ describe('calculateVolatilityAdjustment', () => {
     });
 
     expect(result.isHighVolatility).toBe(true);
-    expect(result.factor).toBe(VOLATILITY_DEFAULTS.REDUCTION_FACTOR);
+    expect(result.factor).toBe(REDUCED_SIZE);
   });
 
   it('should respect custom reduction factor', async () => {

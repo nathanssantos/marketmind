@@ -57,19 +57,6 @@ const STOP_LIMIT_BELOW = 0.995;
 const STOP_LIMIT_ABOVE = 1.005;
 
 export class OCOOrderService {
-  private enabled = false;
-
-  constructor() {
-    const testnetEnabled = process.env['BINANCE_TESTNET_ENABLED'] === 'true';
-    const hasTestnetKey = !!process.env['BINANCE_TESTNET_API_KEY'];
-
-    this.enabled = testnetEnabled && hasTestnetKey;
-  }
-
-  isEnabled(): boolean {
-    return this.enabled;
-  }
-
   async createExitOCO(
     wallet: Wallet,
     symbol: string,
@@ -131,99 +118,6 @@ export class OCOOrderService {
       }, '[OCO] Failed to place exit orders');
       return null;
     }
-  }
-
-  async cancelOCO(
-    wallet: Wallet,
-    symbol: string,
-    orderListId: string
-  ): Promise<boolean> {
-    if (isPaperWallet(wallet)) {
-      return false;
-    }
-
-    try {
-      const client = createBinanceClient(wallet);
-
-      await guardBinanceCall(() => client.cancelOCO({
-        symbol,
-        orderListId: Number(orderListId),
-      }));
-
-      logger.info({
-        symbol,
-        orderListId,
-      }, '[OCO] Order cancelled');
-
-      return true;
-    } catch (error) {
-      logger.error({
-        error: serializeError(error),
-        symbol,
-        orderListId,
-      }, '[OCO] Failed to cancel order');
-      return false;
-    }
-  }
-
-  async placeOCO(
-    wallet: Wallet,
-    params: OCOOrderParams
-  ): Promise<OCOOrderResult | null> {
-    if (isPaperWallet(wallet)) {
-      logger.warn({
-        symbol: params.symbol,
-        reason: 'Paper wallet cannot place real OCO orders',
-      }, 'Skipped OCO order placement');
-      return null;
-    }
-
-    try {
-      const ocoResult = await submitOCO(wallet, params);
-
-      logger.info({
-        symbol: params.symbol,
-        orderListId: ocoResult.orderListId,
-        orders: ocoResult.orders?.length ?? 0,
-      }, '[OCO] Order placed successfully');
-
-      return ocoResult;
-    } catch (error) {
-      logger.error({
-        error: serializeError(error),
-        symbol: params.symbol,
-      }, '[OCO] Failed to place order');
-      return null;
-    }
-  }
-
-  calculateOCOPrices(params: {
-    entryPrice: number;
-    stopLoss: number;
-    takeProfit: number;
-    side: PositionSide;
-  }): OCOOrderParams | null {
-    const { stopLoss, takeProfit, side } = params;
-
-    if (side === 'LONG') {
-      return {
-        symbol: '',
-        side: 'SELL',
-        quantity: 0,
-        price: takeProfit,
-        stopPrice: stopLoss,
-        stopLimitPrice: stopLoss * STOP_LIMIT_BELOW,
-      };
-    }
-
-    return {
-      symbol: '',
-      side: 'BUY',
-      quantity: 0,
-      price: takeProfit,
-      stopPrice: stopLoss,
-      stopLimitPrice: stopLoss * STOP_LIMIT_ABOVE,
-    };
   }
 }
 

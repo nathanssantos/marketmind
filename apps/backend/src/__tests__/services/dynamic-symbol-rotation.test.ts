@@ -245,19 +245,6 @@ describe('DynamicSymbolRotationService', () => {
 
   });
 
-  describe('cleanupWallet', () => {
-    it('should clear rotation history and previous rankings for wallet', async () => {
-      mockSelectQuery(['BTCUSDT', 'ETHUSDT']);
-
-      await rotationService.executeRotation('test-wallet', 'test-user', baseConfig);
-      expect(rotationService.getRotationHistory('test-wallet')).toHaveLength(1);
-
-      rotationService.cleanupWallet('test-wallet');
-
-      expect(rotationService.getRotationHistory('test-wallet')).toHaveLength(0);
-    });
-  });
-
   describe('getIntervalMs', () => {
     it('should return correct milliseconds for valid intervals', () => {
       expect(getIntervalMs('1h')).toBe(60 * 60 * 1000);

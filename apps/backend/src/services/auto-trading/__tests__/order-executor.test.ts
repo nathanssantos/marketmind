@@ -258,6 +258,9 @@ vi.mock('../validation/filter-validator', () => {
 });
 
 import { OrderExecutor, type OrderExecutorDeps } from '../execution/order-executor';
+import { validateRiskReward } from '../validation/execution-validator';
+import { calculateFibonacciTakeProfit, getAdxBasedFibonacciLevel } from '../validation/fibonacci-calculator';
+
 import { calculateFibonacciProjection } from '@marketmind/trading-core';
 import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
@@ -448,32 +451,11 @@ describe('OrderExecutor', () => {
     logBuffer = createLogBuffer();
   });
 
-  describe('getIntervalMs (private, tested via public interface)', () => {
-    it('should parse interval strings correctly', () => {
-      const getIntervalMs = (executor as any).getIntervalMs.bind(executor);
-
-      expect(getIntervalMs('1m')).toBe(60_000);
-      expect(getIntervalMs('5m')).toBe(300_000);
-      expect(getIntervalMs('1h')).toBe(3_600_000);
-      expect(getIntervalMs('4h')).toBe(14_400_000);
-      expect(getIntervalMs('1d')).toBe(86_400_000);
-      expect(getIntervalMs('1w')).toBe(604_800_000);
-    });
-
-    it('should return default for invalid intervals', () => {
-      const getIntervalMs = (executor as any).getIntervalMs.bind(executor);
-
-      expect(getIntervalMs('invalid')).toBe(4 * 3_600_000);
-      expect(getIntervalMs('')).toBe(4 * 3_600_000);
-      expect(getIntervalMs('1x')).toBe(4 * 3_600_000);
-    });
-  });
-
   describe('calculateFibonacciTakeProfit', () => {
     it('should return null when projection fails', async () => {
       vi.mocked(calculateFibonacciProjection).mockReturnValue(null);
 
-      const result = await executor.calculateFibonacciTakeProfit(
+      const result = await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', '2', '1h',
       );
 
@@ -483,7 +465,7 @@ describe('OrderExecutor', () => {
     it('should return null when projection has no levels', async () => {
       vi.mocked(calculateFibonacciProjection).mockReturnValue({ levels: [] } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
+      const result = await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', '2', '1h',
       );
 
@@ -499,7 +481,7 @@ describe('OrderExecutor', () => {
         ],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
+      const result = await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', '2', '1h',
       );
 
@@ -514,7 +496,7 @@ describe('OrderExecutor', () => {
         ],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
+      const result = await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', '2.618', '1h',
       );
 
@@ -526,7 +508,7 @@ describe('OrderExecutor', () => {
         levels: [{ level: 1.0, price: 105 }],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
+      const result = await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', '2.618', '1h',
       );
 
@@ -542,7 +524,7 @@ describe('OrderExecutor', () => {
         ],
       } as never);
 
-      const result = await executor.calculateFibonacciTakeProfit(
+      const result = await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', 'auto', '1h',
       );
 
@@ -554,7 +536,7 @@ describe('OrderExecutor', () => {
         levels: [{ level: 2.0, price: 120 }],
       } as never);
 
-      await executor.calculateFibonacciTakeProfit(
+      await calculateFibonacciTakeProfit(
         createKlines(50), 100, 'LONG', '2', '1h', 'extended',
       );
 
@@ -564,9 +546,9 @@ describe('OrderExecutor', () => {
     });
   });
 
-  describe('getAdxBasedFibonacciLevel (private)', () => {
+  describe('getAdxBasedFibonacciLevel', () => {
     const getLevel = (klines: Kline[], dir: PositionSide): Promise<number> =>
-      (executor as any).getAdxBasedFibonacciLevel(klines, dir);
+      getAdxBasedFibonacciLevel(klines, dir);
 
     it('should return default 1.272 when insufficient klines', async () => {
       expect(await getLevel(createKlines(20), 'LONG')).toBe(1.272);
@@ -598,13 +580,13 @@ describe('OrderExecutor', () => {
     });
   });
 
-  describe('validateRiskReward (private)', () => {
+  describe('validateRiskReward', () => {
     const validate = (
       setup: TradingSetup,
       tp: number | undefined,
       mode = 'default',
       config: Record<string, unknown> | null = null,
-    ) => (executor as any).validateRiskReward(setup, tp, mode, config, logBuffer);
+    ) => validateRiskReward(setup, tp, mode, config as never, logBuffer);
 
     it('should fail when stopLoss is missing', () => {
       const setup = createSetup({ stopLoss: undefined });
@@ -2033,7 +2015,7 @@ describe('OrderExecutor', () => {
       tp: number | undefined,
       mode = 'default',
       config: Record<string, unknown> | null = null,
-    ) => (executor as any).validateRiskReward(setup, tp, mode, config, logBuffer);
+    ) => validateRiskReward(setup, tp, mode, config as never, logBuffer);
 
     it('should use BACKTEST_DEFAULTS when config has no R:R ratios', () => {
       const setup = createSetup({ direction: 'LONG', entryPrice: 100, stopLoss: 95 });

@@ -33,14 +33,6 @@ class AutoTradingLogBuffer {
     const buffer = this.buffers.get(walletId) ?? [];
     return buffer.slice(-limit);
   }
-
-  clear(walletId: string): void {
-    this.buffers.delete(walletId);
-  }
-
-  clearAll(): void {
-    this.buffers.clear();
-  }
 }
 
 export const autoTradingLogBuffer = new AutoTradingLogBuffer();

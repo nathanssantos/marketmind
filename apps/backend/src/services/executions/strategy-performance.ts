@@ -215,45 +215,6 @@ export class StrategyPerformanceService {
       current: currentConsecutive,
     };
   }
-
-  async getPerformance(
-    strategyId: string,
-    symbol: string,
-    interval: string
-  ): Promise<StrategyPerformance | null> {
-    try {
-      const perf = await db.query.strategyPerformance.findFirst({
-        where: and(
-          eq(strategyPerformance.strategyId, strategyId),
-          eq(strategyPerformance.symbol, symbol),
-          eq(strategyPerformance.interval, interval)
-        ),
-      });
-
-      return perf ?? null;
-    } catch (error) {
-      logger.error({
-        error: serializeError(error),
-        strategyId,
-        symbol,
-        interval,
-      }, 'Failed to get strategy performance');
-      return null;
-    }
-  }
-
-  async getAllPerformance(): Promise<StrategyPerformance[]> {
-    try {
-      return await db.query.strategyPerformance.findMany({
-        orderBy: sql`${strategyPerformance.winRate} DESC`,
-      });
-    } catch (error) {
-      logger.error({
-        error: serializeError(error),
-      }, 'Failed to get all strategy performance');
-      return [];
-    }
-  }
 }
 
 export const strategyPerformanceService = new StrategyPerformanceService();

@@ -3,11 +3,10 @@ import type {
   OpenInterestData,
   LiquidationData,
 } from '@marketmind/trading-core';
-import type { FuturesSymbolInfo, FuturesContractType } from '@marketmind/types';
 import { WEBSOCKET_CONFIG } from '../../constants';
 import { withRetryFetch } from './retry';
 import { DataCache } from './binance-futures-data-cache';
-import { readCachedList, readList, readOne, withTimeRange } from './binance-futures-read';
+import { readCachedList, readOne } from './binance-futures-read';
 import {
   getFundingRate,
   getCurrentFundingRate,
@@ -16,84 +15,14 @@ import {
   getLiquidations,
   getLongShortRatio,
   getTopTraderLongShortRatio,
-  getTakerBuySellVolume,
-  getHistoricalFundingRates,
   type CurrentFundingRate,
   type CurrentOpenInterest,
   type LongShortPeriod,
   type LongShortRatioEntry,
-  type TakerBuySellEntry,
 } from './binance-futures-sentiment';
-
-const RATE_LIMIT_DELAY = 100;
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 const fetchWithRetry = async (url: string): Promise<Response> =>
   withRetryFetch(url, {}, { timeoutMs: WEBSOCKET_CONFIG.FETCH_TIMEOUT_MS });
-
-interface RawFuturesSymbol extends Omit<FuturesSymbolInfo, 'contractType' | 'maxLeverage' | 'underlyingSubType'> {
-  contractType: string;
-  underlyingSubType?: string[];
-}
-
-const LEVERAGE_BEFORE_THE_BRACKET_IS_READ = 125;
-
-const readPerpetualSymbols = (body: unknown): FuturesSymbolInfo[] =>
-  (body as { symbols: RawFuturesSymbol[] }).symbols
-    .filter((s) => s.contractType === 'PERPETUAL' && s.status === 'TRADING')
-    .map((s) => ({
-      symbol: s.symbol,
-      pair: s.pair,
-      baseAsset: s.baseAsset,
-      quoteAsset: s.quoteAsset,
-      contractType: s.contractType as FuturesContractType,
-      deliveryDate: s.deliveryDate,
-      onboardDate: s.onboardDate,
-      status: s.status,
-      pricePrecision: s.pricePrecision,
-      quantityPrecision: s.quantityPrecision,
-      baseAssetPrecision: s.baseAssetPrecision,
-      quotePrecision: s.quotePrecision,
-      maxLeverage: LEVERAGE_BEFORE_THE_BRACKET_IS_READ,
-      maintMarginPercent: s.maintMarginPercent,
-      requiredMarginPercent: s.requiredMarginPercent,
-      underlyingType: s.underlyingType,
-      underlyingSubType: s.underlyingSubType ?? [],
-    }));
-
-interface FuturesKline {
-  openTime: number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-  closeTime: number;
-  quoteVolume: number;
-  trades: number;
-  takerBuyBaseVolume: number;
-  takerBuyQuoteVolume: number;
-}
-
-type RawKline = [
-  openTime: number, open: string, high: string, low: string, close: string, volume: string,
-  closeTime: number, quoteVolume: string, trades: number, takerBuyBaseVolume: string, takerBuyQuoteVolume: string,
-];
-
-const readKline = ([openTime, open, high, low, close, volume, closeTime, quoteVolume, trades, takerBuyBase, takerBuyQuote]: RawKline): FuturesKline => ({
-  openTime,
-  open: parseFloat(open),
-  high: parseFloat(high),
-  low: parseFloat(low),
-  close: parseFloat(close),
-  volume: parseFloat(volume),
-  closeTime,
-  quoteVolume: parseFloat(quoteVolume),
-  trades,
-  takerBuyBaseVolume: parseFloat(takerBuyBase),
-  takerBuyQuoteVolume: parseFloat(takerBuyQuote),
-});
 
 interface MarkPrice {
   symbol: string;
@@ -155,76 +84,8 @@ export class BinanceFuturesDataService {
     return getTopTraderLongShortRatio(this.dataCache, fetchWithRetry, symbol, period);
   }
 
-  async getTakerBuySellVolume(symbol: string, period: LongShortPeriod = '1h'): Promise<TakerBuySellEntry[]> {
-    return getTakerBuySellVolume(this.dataCache, fetchWithRetry, symbol, period);
-  }
-
-  async getAllCryptoData(symbol: string): Promise<{
-    fundingRate: FundingRateData[];
-    openInterest: OpenInterestData[];
-    liquidations: LiquidationData[];
-    longShortRatio: LongShortRatioEntry[];
-  }> {
-    const [fundingRate, openInterest, liquidations, longShortRatio] = await Promise.all([
-      this.getFundingRate(symbol),
-      this.getOpenInterest(symbol),
-      this.getLiquidations(symbol),
-      this.getLongShortRatio(symbol),
-    ]);
-
-    await sleep(RATE_LIMIT_DELAY);
-
-    return {
-      fundingRate,
-      openInterest,
-      liquidations,
-      longShortRatio,
-    };
-  }
-
   clearCache(): void {
     this.dataCache.clearCache();
-  }
-
-  setCacheTTL(ttl: number): void {
-    this.dataCache.setCacheTTL(ttl);
-  }
-
-  getExchangeInfo(): Promise<FuturesSymbolInfo[]> {
-    return readCachedList({
-      cache: this.dataCache,
-      fetchWithRetry,
-      cacheKey: 'exchangeInfo',
-      path: '/fapi/v1/exchangeInfo',
-      read: readPerpetualSymbols,
-      subject: 'futures exchange info',
-    });
-  }
-
-  async getHistoricalFundingRates(
-    symbol: string,
-    startTime?: number,
-    endTime?: number,
-    limit = 1000
-  ): Promise<FundingRateData[]> {
-    return getHistoricalFundingRates(this.dataCache, fetchWithRetry, symbol, startTime, endTime, limit);
-  }
-
-  async getFuturesKlines(
-    symbol: string,
-    interval: string,
-    startTime?: number,
-    endTime?: number,
-    limit = 1000
-  ): Promise<FuturesKline[]> {
-    const klines = await readList({
-      fetchWithRetry,
-      path: withTimeRange(`/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`, startTime, endTime),
-      read: (body) => (body as RawKline[]).map(readKline),
-      subject: 'futures klines',
-      context: { symbol, interval },
-    });
-    return klines ?? [];
   }
 
   async getMarkPrice(symbol: string): Promise<(MarkPrice & { estimatedSettlePrice: number; interestRate: number }) | null> {

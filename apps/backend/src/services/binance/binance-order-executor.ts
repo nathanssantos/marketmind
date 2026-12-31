@@ -5,6 +5,7 @@ import { serializeError } from '../../utils/errors';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { getFuturesClient, getSpotClient } from '../../exchange';
 import type { FuturesOrderParams, SpotOrderParams } from '../../exchange';
+import { filledOr } from './filled-or';
 import { isPaperWallet } from './binance-client';
 import { isBenignMarginTypeError } from './binance-errors';
 import { logger } from '../../logging/logger';
@@ -68,10 +69,10 @@ const toSpotParams = (orderParams: OrderParams, quantity: number, filters: Symbo
 
 const effectivePriceOf = ({ price, avgPrice }: ExchangeOrder): string => {
   const isPriced = price !== undefined && parseFloat(price) > 0;
-  return isPriced ? price : avgPrice ?? '0';
+  return isPriced ? price : filledOr(avgPrice, '0');
 };
 
-const logExecuted = (wallet: Wallet, order: ExchangeOrder, message: string): void =>
+const logExecuted = (wallet: Wallet, order: ExchangeOrder, marketType: MarketType): void =>
   logger.info({
     orderId: order.orderId,
     symbol: order.symbol,
@@ -79,19 +80,19 @@ const logExecuted = (wallet: Wallet, order: ExchangeOrder, message: string): voi
     quantity: order.origQty,
     price: order.price,
     walletType: wallet.walletType,
-    marketType: 'FUTURES',
-  }, message);
+    marketType,
+  }, 'Order executed');
 
 const sendFuturesOrder = async (wallet: Wallet, params: FuturesOrderParams): Promise<AcceptedBinanceOrder> => {
   const order: ExchangeOrder = await getFuturesClient(wallet).submitOrder(params);
-  logExecuted(wallet, order, 'Futures order executed');
-  return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: effectivePriceOf(order), order };
+  logExecuted(wallet, order, 'FUTURES');
+  return { orderId: order.orderId, executedQty: filledOr(order.executedQty, '0'), price: effectivePriceOf(order), order };
 };
 
 const sendSpotOrder = async (wallet: Wallet, params: SpotOrderParams): Promise<AcceptedBinanceOrder> => {
   const order = await getSpotClient(wallet).submitOrder(params);
-  logExecuted(wallet, order, 'Spot order executed');
-  return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: order.price ?? '0', order };
+  logExecuted(wallet, order, 'SPOT');
+  return { orderId: order.orderId, executedQty: filledOr(order.executedQty, '0'), price: filledOr(order.price, '0'), order };
 };
 
 export const executeBinanceOrder = async (

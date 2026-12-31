@@ -24,7 +24,6 @@ import {
   calculateTotalExposure,
   calculateBaseSize,
   logPyramidDecision,
-  getExposureSummary,
   calculateInitialPositionSize,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
@@ -138,49 +137,6 @@ describe('logPyramidDecision', () => {
       undefinedField: undefined,
       numberField: 42,
     })).not.toThrow();
-  });
-});
-
-describe('getExposureSummary', () => {
-  it('should return zeros for empty executions', () => {
-    const result = getExposureSummary([], 100, 1000);
-    expect(result.totalQuantity).toBe(0);
-    expect(result.avgEntryPrice).toBe(0);
-    expect(result.totalExposure).toBe(0);
-    expect(result.exposurePercent).toBe(0);
-    expect(result.unrealizedPnL).toBe(0);
-    expect(result.unrealizedPnLPercent).toBe(0);
-  });
-
-  it('should calculate LONG exposure summary correctly', () => {
-    const executions = [
-      { entryPrice: '100', quantity: '2', side: 'LONG', openedAt: new Date() },
-    ] as never;
-    const result = getExposureSummary(executions, 110, 1000);
-    expect(result.totalQuantity).toBe(2);
-    expect(result.avgEntryPrice).toBe(100);
-    expect(result.totalExposure).toBe(200);
-    expect(result.exposurePercent).toBe(20);
-    expect(result.unrealizedPnL).toBe(20);
-    expect(result.unrealizedPnLPercent).toBe(10);
-  });
-
-  it('should calculate SHORT exposure summary correctly', () => {
-    const executions = [
-      { entryPrice: '100', quantity: '2', side: 'SHORT', openedAt: new Date() },
-    ] as never;
-    const result = getExposureSummary(executions, 90, 1000);
-    expect(result.totalQuantity).toBe(2);
-    expect(result.avgEntryPrice).toBe(100);
-    expect(result.unrealizedPnL).toBe(20);
-  });
-
-  it('should calculate negative PnL for LONG losing position', () => {
-    const executions = [
-      { entryPrice: '100', quantity: '2', side: 'LONG', openedAt: new Date() },
-    ] as never;
-    const result = getExposureSummary(executions, 90, 1000);
-    expect(result.unrealizedPnL).toBe(-20);
   });
 });
 

@@ -39,6 +39,7 @@ export class AutoTradingScheduler {
         this.btcStreamManager.ensureBtcKlineStream(walletId, userId, interval, marketType),
       cleanupBtcKlineStreamIfNeeded: (interval, marketType) =>
         this.btcStreamManager.cleanupBtcKlineStreamIfNeeded(interval, marketType),
+      preloadConfigs: (configs) => this.cacheManager.preloadConfigs(configs),
       clearCaches: () => this.cacheManager.clearAll(),
     });
 
@@ -83,7 +84,7 @@ export class AutoTradingScheduler {
         incrementBarsForOpenTrades: (symbol, interval, currentPrice) =>
           this.incrementBarsForOpenTrades(symbol, interval, currentPrice),
         checkAllRotationsOnce: () => this.rotationManager.checkAllRotationsOnce(),
-        getConfigCacheStats: () => this.watcherManager.getConfigCacheStats(),
+        getConfigCacheStats: () => this.cacheManager.getConfigCacheStats(),
       },
       { strategies: createStrategyLibrary() }
     );
@@ -91,14 +92,6 @@ export class AutoTradingScheduler {
 
   openSuggestedTrade(request: SuggestedTradeRequest): Promise<SuggestedTradeOutcome> {
     return this.signalProcessor.openSuggestedTrade(request);
-  }
-
-  getConfigCacheStats(): ReturnType<WatcherManager['getConfigCacheStats']> {
-    return this.watcherManager.getConfigCacheStats();
-  }
-
-  resetCacheMetrics(): void {
-    this.watcherManager.resetCacheMetrics();
   }
 
   invalidateConfigCache(walletId: string): void {
@@ -188,20 +181,12 @@ export class AutoTradingScheduler {
     await this.rotationManager.startDynamicRotation(walletId, userId, settings);
   }
 
-  async stopDynamicRotation(walletId: string, stopDynamicWatchers = true): Promise<void> {
-    await this.rotationManager.stopDynamicRotation(walletId, stopDynamicWatchers);
-  }
-
   async triggerManualRotation(walletId: string, userId: string, settings: SymbolSelectionSettings): Promise<RotationResult> {
     return this.rotationManager.triggerManualRotation(walletId, userId, settings);
   }
 
   getDynamicWatcherCount(walletId: string): number {
     return this.watcherManager.getDynamicWatcherCount(walletId);
-  }
-
-  getManualWatcherCount(walletId: string): number {
-    return this.watcherManager.getManualWatcherCount(walletId);
   }
 
   isRotationActive(walletId: string): boolean {
@@ -218,10 +203,6 @@ export class AutoTradingScheduler {
 
   getRotationProfileId(walletId: string): string | undefined {
     return this.rotationManager.getRotationProfileId(walletId);
-  }
-
-  getRotationCycles(walletId: string): ReturnType<RotationManager['getRotationCycles']> {
-    return this.rotationManager.getRotationCycles(walletId);
   }
 }
 

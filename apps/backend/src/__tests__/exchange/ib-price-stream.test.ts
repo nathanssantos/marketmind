@@ -18,25 +18,14 @@ describe('IB Price Stream', () => {
     });
 
     it('should start and stop without subscriptions', () => {
-      stream.start();
-      stream.stop();
+      expect(() => {
+        stream.start();
+        stream.stop();
+      }).not.toThrow();
     });
 
     it('should check subscription status', () => {
       expect(stream.isSubscribed('AAPL')).toBe(false);
-    });
-
-    it('should return undefined for price of unsubscribed symbol', () => {
-      expect(stream.getPrice('AAPL')).toBeUndefined();
-    });
-
-    it('should return undefined for price data of unsubscribed symbol', () => {
-      expect(stream.getPriceData('AAPL')).toBeUndefined();
-    });
-
-    it('should return empty map for all prices when no subscriptions', () => {
-      const prices = stream.getAllPrices();
-      expect(prices.size).toBe(0);
     });
   });
 
@@ -51,5 +40,4 @@ describe('IB Price Stream', () => {
       expect(() => stream.onPriceUpdate(vi.fn())).not.toThrow();
     });
   });
-
 });

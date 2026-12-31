@@ -37,7 +37,7 @@ import type {
   WatcherResult,
 } from '@marketmind/logger';
 import { stripAnsi } from '@marketmind/logger';
-import type { ConfigCacheStats } from '../../services/auto-trading/watcher-batch-logger';
+import type { ConfigCacheStats } from '../../services/auto-trading/types';
 import {
   createBatchResult,
   formatBatchResults,

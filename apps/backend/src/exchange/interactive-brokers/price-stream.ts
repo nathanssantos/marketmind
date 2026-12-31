@@ -166,22 +166,4 @@ export class IBPriceStream implements IExchangePriceStream {
       }
     }
   }
-
-  getPrice(symbol: string): number | undefined {
-    return this.priceData.get(symbol.toUpperCase())?.last;
-  }
-
-  getPriceData(symbol: string): IBPriceData | undefined {
-    return this.priceData.get(symbol.toUpperCase());
-  }
-
-  getAllPrices(): Map<string, number> {
-    const prices = new Map<string, number>();
-    for (const [symbol, data] of this.priceData) {
-      if (data.last > 0) {
-        prices.set(symbol, data.last);
-      }
-    }
-    return prices;
-  }
 }

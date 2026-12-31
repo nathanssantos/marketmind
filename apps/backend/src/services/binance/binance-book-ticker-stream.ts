@@ -4,14 +4,10 @@ import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
 import { asStreamMessage, textIn } from './stream-message';
-import { StreamObservers } from './stream-observers';
-
-type BookTickerObserver = (update: BookTickerUpdate) => void;
 
 export class BinanceBookTickerStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'BookTicker';
   private subscribedSymbols = new Set<string>();
-  private readonly observers = new StreamObservers<BookTickerUpdate>('BookTicker observer error');
 
   protected override onStop(): void {
     this.subscribedSymbols.clear();
@@ -32,15 +28,6 @@ export class BinanceBookTickerStreamService extends BinanceWebSocketStreamBase {
     } catch (error) {
       logger.error({ error: serializeError(error), symbol: s }, 'Failed to subscribe bookTicker');
     }
-  }
-
-  unsubscribe(symbol: string): void {
-    const s = symbol.toLowerCase();
-    this.subscribedSymbols.delete(s);
-  }
-
-  onBookTickerUpdate(handler: BookTickerObserver): () => void {
-    return this.observers.add(handler);
   }
 
   protected handleMessage(data: unknown): void {
@@ -74,12 +61,7 @@ export class BinanceBookTickerStreamService extends BinanceWebSocketStreamBase {
         timestamp: Date.now(),
       };
 
-      const wsService = getWebSocketService();
-      if (wsService) {
-        wsService.emitBookTickerUpdate(symbol, update);
-      }
-
-      this.observers.notify(update);
+      getWebSocketService()?.emitBookTickerUpdate(symbol, update);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling bookTicker message');
     }

@@ -8,13 +8,10 @@ import {
   canOpenNewPosition,
   hasReachedDailyLoss,
   hasReachedMaxPositions,
-  type ExposureInfo,
   type RiskValidationResult,
-  type DailyPnLInfo,
 } from '@marketmind/risk';
 import type { PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
-import { RISK_MANAGER } from '../../constants';
 import { db } from '../../db';
 import type { AutoTradingConfig, TradeExecution, Wallet } from '../../db/schema';
 import { tradeExecutions, wallets } from '../../db/schema';
@@ -56,8 +53,6 @@ interface StopRiskValidation {
   remainingStop: string | number | null | undefined;
   maxRiskPercent: number;
 }
-
-const DAILY_LIMIT_OF_BALANCE = 0.05;
 
 interface EntryOfWallet {
   wallet: Wallet;
@@ -225,87 +220,6 @@ export class RiskManagerService {
     };
   }
 
-  async getCurrentExposure(walletId: string): Promise<ExposureInfo> {
-    try {
-      const [wallet] = await db
-        .select()
-        .from(wallets)
-        .where(eq(wallets.id, walletId))
-        .limit(1);
-
-      if (!wallet) {
-        return {
-          totalValue: 0,
-          maxAllowed: 0,
-          utilizationPercent: 0,
-          openPositionsCount: 0,
-        };
-      }
-
-      const openPositions = await this.getOpenPositions(walletId);
-      const totalValue = calculatePositionExposure(mapDbPositionsToNumeric(openPositions));
-      const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-
-      const maxAllowed = walletBalance * (RISK_MANAGER.MAX_EXPOSURE_PERCENT / 100);
-
-      return {
-        totalValue,
-        maxAllowed,
-        utilizationPercent: maxAllowed > 0 ? (totalValue / maxAllowed) * 100 : 0,
-        openPositionsCount: openPositions.length,
-      };
-    } catch (error) {
-      logger.error({
-        walletId,
-        error: serializeError(error),
-      }, 'Error getting current exposure');
-      return {
-        totalValue: 0,
-        maxAllowed: 0,
-        utilizationPercent: 0,
-        openPositionsCount: 0,
-      };
-    }
-  }
-
-  async getDailyPnL(walletId: string): Promise<DailyPnLInfo> {
-    try {
-      const [wallet] = await db
-        .select()
-        .from(wallets)
-        .where(eq(wallets.id, walletId))
-        .limit(1);
-
-      if (!wallet) {
-        return {
-          pnl: 0,
-          limit: 0,
-          percentUsed: 0,
-        };
-      }
-
-      const dailyPnL = await readDailyResult({ walletId, openPositions: await this.getOpenPositions(walletId) });
-      const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-      const limit = walletBalance * DAILY_LIMIT_OF_BALANCE;
-
-      return {
-        pnl: dailyPnL,
-        limit: -limit,
-        percentUsed: limit > 0 ? Math.abs(dailyPnL / limit) * 100 : 0,
-      };
-    } catch (error) {
-      logger.error({
-        walletId,
-        error: serializeError(error),
-      }, 'Error getting daily PnL');
-      return {
-        pnl: 0,
-        limit: 0,
-        percentUsed: 0,
-      };
-    }
-  }
-
   private async getOpenPositions(walletId: string) {
     return db
       .select()
@@ -393,26 +307,6 @@ export class RiskManagerService {
     return { isValid: true };
   }
 
-  validateOrderSize(
-    walletBalance: number,
-    orderValue: number,
-    maxPositionSizePercent: number
-  ): Promise<RiskValidationResult> {
-    return Promise.resolve(this.compareOrderSize(walletBalance, orderValue, maxPositionSizePercent));
-  }
-
-  private compareOrderSize(walletBalance: number, orderValue: number, maxPositionSizePercent: number): RiskValidationResult {
-    const maxAllowed = (walletBalance * maxPositionSizePercent) / 100;
-
-    if (orderValue > maxAllowed) {
-      return {
-        isValid: false,
-        reason: `Order size ${orderValue.toFixed(2)} exceeds maximum ${maxAllowed.toFixed(2)}`,
-      };
-    }
-
-    return { isValid: true };
-  }
 }
 
 export const riskManagerService = new RiskManagerService();

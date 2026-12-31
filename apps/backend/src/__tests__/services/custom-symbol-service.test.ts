@@ -23,13 +23,6 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => null,
 }));
 
-vi.mock('../../services/binance-spot-stream', () => ({
-  binancePriceStream: {
-    subscribeToPrice: vi.fn(),
-    unsubscribeFromPrice: vi.fn(),
-  },
-}));
-
 vi.mock('../../services/custom-symbols/custom-symbol-helpers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/custom-symbols/custom-symbol-helpers')>();
   return {

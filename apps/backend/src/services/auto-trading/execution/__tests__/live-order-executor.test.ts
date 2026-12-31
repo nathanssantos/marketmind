@@ -47,10 +47,6 @@ vi.mock('../protection-order-handler', () => ({
   }),
 }));
 
-vi.mock('../utils', () => ({
-  log: vi.fn(),
-}));
-
 import { executeLiveOrder } from '../live-order-executor';
 
 const logBuffer = { addRejection: vi.fn(), warn: vi.fn() } as never;

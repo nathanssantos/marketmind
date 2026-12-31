@@ -65,14 +65,6 @@ vi.mock('../../services/protection/protection-orders', () => ({
   updateStopLossOrder: vi.fn().mockResolvedValue({ algoId: null }),
 }));
 
-vi.mock('../../services/volatility-profile', () => ({
-  calculateATRPercent: vi.fn(() => 0.02),
-  getVolatilityProfile: vi.fn(() => ({
-    atrMultiplier: 2.0,
-    minTrailingDistance: 0.002,
-  })),
-}));
-
 vi.mock('../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => e),
 }));

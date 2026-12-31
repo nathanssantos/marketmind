@@ -7,8 +7,8 @@ import { isPositive } from '../../../utils/is-positive';
 import { badRequest } from '../../../utils/trpc-errors';
 import type { OrderWithQuantity, RequestedOrder } from './create-order-input';
 
-const referencePriceOf = ({ referencePrice, price }: RequestedOrder): number =>
-  referencePrice ?? (price ? parseFloat(price) : 0);
+const referencePriceOf = ({ referencePrice, price, stopPrice }: RequestedOrder): number =>
+  referencePrice ?? parseFloat(price || stopPrice || '0');
 
 const quantityFromPercent = async (wallet: Wallet, request: RequestedOrder, percent: number): Promise<string> => {
   const { symbol, side, marketType } = request;

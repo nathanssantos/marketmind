@@ -202,24 +202,6 @@ describe('DynamicSymbolRotationService - extended coverage', () => {
     });
   });
 
-  describe('getRecommendedSymbols', () => {
-    it('should return scored symbols up to limit', async () => {
-      const result = await service.getRecommendedSymbols('FUTURES', 5);
-      expect(result).toHaveLength(5);
-      expect(result[0]!.symbol).toBe('BTCUSDT');
-    });
-
-    it('should exclude specified symbols', async () => {
-      const result = await service.getRecommendedSymbols('FUTURES', 5, ['BTCUSDT']);
-      expect(result.find(s => s.symbol === 'BTCUSDT')).toBeUndefined();
-    });
-
-    it('should use default limit of 20', async () => {
-      const result = await service.getRecommendedSymbols('FUTURES');
-      expect(result.length).toBeLessThanOrEqual(20);
-    });
-  });
-
   describe('getDynamicSymbolRotationService singleton', () => {
     it('should return same instance on multiple calls', () => {
       const a = getDynamicSymbolRotationService();

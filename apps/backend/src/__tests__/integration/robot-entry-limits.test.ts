@@ -231,7 +231,7 @@ describe('the limits of an automatic entry', () => {
 
     it('reads the closed trades of a wallet without income events', async () => {
       const config = await configure({ maxDrawdownEnabled: true, maxDrawdownPercent: '15' });
-      await openTrade({ symbol: 'ETHUSDT', status: 'closed', pnl: '-200', closedAt: daysAgo(2) });
+      await openTrade({ symbol: 'ETHUSDT', status: 'closed', exitPrice: '80', pnl: '-200', closedAt: daysAgo(2) });
 
       expect((await checkEntry({ config })).reason).toBe('Maximum drawdown limit exceeded (20.00% > 15%)');
     });

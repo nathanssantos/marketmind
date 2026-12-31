@@ -1,5 +1,5 @@
 import { IBApiNext, ConnectionState } from '@stoqey/ib';
-import type { Observable, Subscription } from 'rxjs';
+import type { Subscription } from 'rxjs';
 import { BehaviorSubject, firstValueFrom, filter, timeout, take } from 'rxjs';
 import {
   IB_DEFAULT_HOST,
@@ -37,10 +37,6 @@ export class IBConnectionManager {
 
   get state(): IBConnectionState {
     return this.stateSubject.getValue();
-  }
-
-  get stateObservable(): Observable<IBConnectionState> {
-    return this.stateSubject.asObservable();
   }
 
   get isConnected(): boolean {
@@ -108,12 +104,6 @@ export class IBConnectionManager {
       serverVersion: undefined,
     });
     return Promise.resolve();
-  }
-
-  async reconnect(): Promise<void> {
-    this.updateState({ reconnecting: true });
-    await this.disconnect();
-    await this.connect();
   }
 
   private setupEventHandlers(): void {
@@ -188,21 +178,6 @@ export class IBConnectionManager {
     });
   }
 
-  async getManagedAccounts(): Promise<string[]> {
-    this.ensureConnected();
-    return this.client.getManagedAccounts();
-  }
-
-  async getCurrentTime(): Promise<number> {
-    this.ensureConnected();
-    return this.client.getCurrentTime();
-  }
-
-  private ensureConnected(): void {
-    if (!this.isConnected) {
-      throw new Error('Not connected to IB Gateway');
-    }
-  }
 }
 
 export const getDefaultConnectionManager = (): IBConnectionManager => {

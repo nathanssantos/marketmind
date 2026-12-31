@@ -447,115 +447,6 @@ describe('RiskManagerService', () => {
     });
   });
 
-  describe('getCurrentExposure', () => {
-    it('should return zero exposure when no positions', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
-
-      const exposure = await riskManagerService.getCurrentExposure(wallet.id);
-
-      expect(exposure.totalValue).toBe(0);
-      expect(exposure.openPositionsCount).toBe(0);
-      expect(exposure.utilizationPercent).toBe(0);
-    });
-
-    it('should calculate exposure correctly', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
-      const db = getTestDatabase();
-
-      await db.insert(tradeExecutions).values([
-        {
-          id: 'exec-1',
-          userId: user.id,
-          walletId: wallet.id,
-          symbol: 'BTCUSDT',
-          side: 'LONG',
-          entryPrice: '50000',
-          quantity: '0.1',
-          status: 'open',
-          openedAt: new Date(),
-        },
-      ]);
-
-      const exposure = await riskManagerService.getCurrentExposure(wallet.id);
-
-      expect(exposure.totalValue).toBe(5000);
-      expect(exposure.openPositionsCount).toBe(1);
-      expect(exposure.maxAllowed).toBe(10000);
-      expect(exposure.utilizationPercent).toBe(50);
-    });
-
-    it('should return zeros for nonexistent wallet', async () => {
-      const exposure = await riskManagerService.getCurrentExposure('nonexistent');
-
-      expect(exposure.totalValue).toBe(0);
-      expect(exposure.maxAllowed).toBe(0);
-      expect(exposure.utilizationPercent).toBe(0);
-      expect(exposure.openPositionsCount).toBe(0);
-    });
-  });
-
-  describe('getDailyPnL', () => {
-    it('should return zero when no trades today', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
-
-      const pnl = await riskManagerService.getDailyPnL(wallet.id);
-
-      expect(pnl.pnl).toBe(0);
-    });
-
-    it('should calculate daily PnL from closed trades', async () => {
-      const { user } = await createTestUser();
-      const wallet = await createTestWallet({ userId: user.id, initialBalance: '10000' });
-      const db = getTestDatabase();
-
-      await db.insert(tradeExecutions).values([
-        {
-          id: 'exec-1',
-          userId: user.id,
-          walletId: wallet.id,
-          symbol: 'BTCUSDT',
-          side: 'LONG',
-          entryPrice: '50000',
-          exitPrice: '51000',
-          quantity: '0.1',
-          pnl: '100',
-          status: 'closed',
-          openedAt: new Date(),
-          closedAt: new Date(),
-        },
-        {
-          id: 'exec-2',
-          userId: user.id,
-          walletId: wallet.id,
-          symbol: 'ETHUSDT',
-          side: 'LONG',
-          entryPrice: '3000',
-          exitPrice: '2900',
-          quantity: '1',
-          pnl: '-100',
-          status: 'closed',
-          openedAt: new Date(),
-          closedAt: new Date(),
-        },
-      ]);
-
-      const pnl = await riskManagerService.getDailyPnL(wallet.id);
-
-      expect(pnl.pnl).toBe(0);
-    });
-
-    it('should return zeros for nonexistent wallet', async () => {
-      const pnl = await riskManagerService.getDailyPnL('nonexistent');
-
-      expect(pnl.pnl).toBe(0);
-      expect(pnl.limit).toBe(0);
-      expect(pnl.percentUsed).toBe(0);
-    });
-  });
-
   describe('checkDrawdown', () => {
     it('should detect no drawdown', async () => {
       const { user } = await createTestUser();
@@ -610,21 +501,6 @@ describe('RiskManagerService', () => {
 
       expect(result.isValid).toBe(false);
       expect(result.reason!).toContain('Maximum drawdown limit exceeded');
-    });
-  });
-
-  describe('validateOrderSize', () => {
-    it('should validate order within limits', async () => {
-      const result = await riskManagerService.validateOrderSize(10000, 1000, 15);
-
-      expect(result.isValid).toBe(true);
-    });
-
-    it('should reject order exceeding limits', async () => {
-      const result = await riskManagerService.validateOrderSize(10000, 2000, 15);
-
-      expect(result.isValid).toBe(false);
-      expect(result.reason!).toContain('exceeds maximum');
     });
   });
 });

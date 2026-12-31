@@ -112,6 +112,7 @@ const createDeps = (overrides: Partial<WatcherManagerDeps> = {}): WatcherManager
   queueWatcherProcessing: vi.fn(),
   ensureBtcKlineStream: vi.fn().mockResolvedValue(undefined),
   cleanupBtcKlineStreamIfNeeded: vi.fn().mockResolvedValue(undefined),
+  preloadConfigs: vi.fn(),
   clearCaches: vi.fn(),
   ...overrides,
 });
@@ -259,28 +260,6 @@ describe('WatcherManager', () => {
       insertWatcherDirectly(manager, 'w2-BTCUSDT-1h-FUTURES', { walletId: 'w2', isManual: false });
 
       expect(manager.getDynamicWatcherCount('w1')).toBe(1);
-    });
-  });
-
-  describe('getManualWatcherCount', () => {
-    it('should return 0 when no watchers exist', () => {
-      expect(manager.getManualWatcherCount('w1')).toBe(0);
-    });
-
-    it('should count only manual watchers for the wallet', () => {
-      insertWatcherDirectly(manager, 'w1-BTCUSDT-1h-FUTURES', { walletId: 'w1', isManual: true });
-      insertWatcherDirectly(manager, 'w1-ETHUSDT-1h-FUTURES', {
-        walletId: 'w1',
-        symbol: 'ETHUSDT',
-        isManual: false,
-      });
-      insertWatcherDirectly(manager, 'w1-SOLUSDT-1h-FUTURES', {
-        walletId: 'w1',
-        symbol: 'SOLUSDT',
-        isManual: true,
-      });
-
-      expect(manager.getManualWatcherCount('w1')).toBe(2);
     });
   });
 
@@ -480,34 +459,6 @@ describe('WatcherManager', () => {
 
       const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
       expect(watcher!.exchange).toBe('INTERACTIVE_BROKERS');
-    });
-  });
-
-  describe('getConfigCacheStats', () => {
-    it('should return initial zeroed metrics', () => {
-      const stats = manager.getConfigCacheStats();
-      expect(stats).toEqual({
-        size: 0,
-        hits: 0,
-        misses: 0,
-        preloads: 0,
-        hitRate: 0,
-      });
-    });
-
-    it('should return hitRate as 0 when no accesses', () => {
-      expect(manager.getConfigCacheStats().hitRate).toBe(0);
-    });
-  });
-
-  describe('resetCacheMetrics', () => {
-    it('should reset all cache metrics to zero', () => {
-      manager.resetCacheMetrics();
-
-      const stats = manager.getConfigCacheStats();
-      expect(stats.hits).toBe(0);
-      expect(stats.misses).toBe(0);
-      expect(stats.preloads).toBe(0);
     });
   });
 
@@ -1062,7 +1013,7 @@ describe('WatcherManager', () => {
       }));
     });
 
-    it('should preload configs into cache for all unique wallet IDs', async () => {
+    it('should hand over the configs it read of every wallet', async () => {
       const persistedWatchers = [
         { ...defaultPw, symbol: 'BTCUSDT' },
         { ...defaultPw, symbol: 'ETHUSDT' },
@@ -1079,8 +1030,7 @@ describe('WatcherManager', () => {
 
       await manager.restoreWatchersFromDb();
 
-      const stats = manager.getConfigCacheStats();
-      expect(stats.preloads).toBe(2);
+      expect(deps.preloadConfigs).toHaveBeenCalledWith(configs);
     });
 
     it('should call outputStartupResults with buffer results', async () => {
@@ -1140,16 +1090,4 @@ describe('WatcherManager', () => {
     });
   });
 
-  describe('getConfigCacheStats - additional branch coverage', () => {
-    it('should calculate hitRate when total accesses > 0', () => {
-      const managerAny = manager as unknown as { configCacheMetrics: { hits: number; misses: number; preloads: number } };
-      managerAny.configCacheMetrics.hits = 7;
-      managerAny.configCacheMetrics.misses = 3;
-
-      const stats = manager.getConfigCacheStats();
-      expect(stats.hitRate).toBe(0.7);
-      expect(stats.hits).toBe(7);
-      expect(stats.misses).toBe(3);
-    });
-  });
 });

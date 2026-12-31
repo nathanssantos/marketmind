@@ -20,10 +20,6 @@ class WalletLockService {
       release();
     };
   }
-
-  isLocked(walletId: string): boolean {
-    return this.locks.has(walletId);
-  }
 }
 
 export const walletLockService = new WalletLockService();

@@ -4,9 +4,6 @@ import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { BinanceWebSocketStreamBase } from './binance-ws-stream-base';
 import { asStreamMessage, textIn } from './stream-message';
-import { StreamObservers } from './stream-observers';
-
-type MarkPriceObserver = (update: MarkPriceUpdate) => void;
 
 interface CachedMarkPrice extends MarkPriceUpdate {
   receivedAt: number;
@@ -15,7 +12,6 @@ interface CachedMarkPrice extends MarkPriceUpdate {
 export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'MarkPrice';
   private subscribedSymbols = new Set<string>();
-  private readonly observers = new StreamObservers<MarkPriceUpdate>('MarkPrice observer error');
   private cache = new Map<string, CachedMarkPrice>();
 
   protected override onStop(): void {
@@ -38,16 +34,6 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
     } catch (error) {
       logger.error({ error: serializeError(error), symbol: s }, 'Failed to subscribe markPrice');
     }
-  }
-
-  unsubscribe(symbol: string): void {
-    const s = symbol.toLowerCase();
-    this.subscribedSymbols.delete(s);
-    this.cache.delete(s.toUpperCase());
-  }
-
-  onMarkPriceUpdate(handler: MarkPriceObserver): () => void {
-    return this.observers.add(handler);
   }
 
   getCached(symbol: string, maxAgeMs = 10_000): MarkPriceUpdate | null {
@@ -86,12 +72,7 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
 
       this.cache.set(symbol, { ...update, receivedAt: Date.now() });
 
-      const wsService = getWebSocketService();
-      if (wsService) {
-        wsService.emitMarkPriceUpdate(symbol, update);
-      }
-
-      this.observers.notify(update);
+      getWebSocketService()?.emitMarkPriceUpdate(symbol, update);
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error handling markPrice message');
     }

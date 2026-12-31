@@ -1,6 +1,5 @@
 import { roundQuantity } from '@marketmind/risk';
 import type { MarketType } from '@marketmind/types';
-import type { TradeExecution } from '../../db/schema';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
 import { logger } from '../../logging/logger';
 import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
@@ -118,50 +117,6 @@ export const logPyramidDecision = (
     .join(' · ');
 
   logger.info(`[Pyramid] ${action.toLowerCase()} · ${symbol} ${direction} · ${fields}`);
-};
-
-export const getExposureSummary = (
-  executions: TradeExecution[],
-  currentPrice: number,
-  walletBalance: number
-): {
-  totalQuantity: number;
-  avgEntryPrice: number;
-  totalExposure: number;
-  exposurePercent: number;
-  unrealizedPnL: number;
-  unrealizedPnLPercent: number;
-} => {
-  if (executions.length === 0) {
-    return {
-      totalQuantity: 0,
-      avgEntryPrice: 0,
-      totalExposure: 0,
-      exposurePercent: 0,
-      unrealizedPnL: 0,
-      unrealizedPnLPercent: 0,
-    };
-  }
-
-  const totalQuantity = executions.reduce((sum, e) => sum + parseFloat(e.quantity), 0);
-  const avgEntryPrice = calculateWeightedAvgPrice(executions);
-  const totalExposure = calculateTotalExposure(executions);
-  const direction = executions[0]?.side;
-
-  const unrealizedPnL = direction === 'LONG'
-    ? (currentPrice - avgEntryPrice) * totalQuantity
-    : (avgEntryPrice - currentPrice) * totalQuantity;
-
-  const unrealizedPnLPercent = (unrealizedPnL / totalExposure) * 100;
-
-  return {
-    totalQuantity,
-    avgEntryPrice,
-    totalExposure,
-    exposurePercent: (totalExposure / walletBalance) * 100,
-    unrealizedPnL,
-    unrealizedPnLPercent,
-  };
 };
 
 export const calculateInitialPositionSize = async (

@@ -4,7 +4,6 @@ import { getDefaultConnectionManager } from './connection-manager';
 import type { ShortabilityInfo, ShortDifficulty } from './types';
 import { createStockContract } from './stock-contract';
 import { getTickValue } from './tick-value';
-import { logger, serializeError } from '../../logging/logger';
 
 const SHORTABLE_GENERIC_TICK = '236';
 
@@ -101,46 +100,6 @@ class ShortableChecker {
         },
       });
     });
-  }
-
-  async checkMultipleShortability(symbols: string[]): Promise<Map<string, ShortabilityInfo>> {
-    const results = new Map<string, ShortabilityInfo>();
-
-    const promises = symbols.map(async (symbol) => {
-      try {
-        const info = await this.checkShortability(symbol);
-        results.set(symbol.toUpperCase(), info);
-      } catch (error) {
-        logger.error({ error: serializeError(error) }, `[ShortableChecker] Error checking ${symbol}`);
-        results.set(symbol.toUpperCase(), {
-          symbol: symbol.toUpperCase(),
-          available: false,
-          difficulty: 'unavailable',
-          sharesAvailable: 0,
-        });
-      }
-    });
-
-    await Promise.all(promises);
-    return results;
-  }
-
-  isShortable(symbol: string): boolean {
-    const cached = this.cache.get(symbol.toUpperCase());
-    return cached?.info.available ?? false;
-  }
-
-  getShortDifficulty(symbol: string): ShortDifficulty | undefined {
-    const cached = this.cache.get(symbol.toUpperCase());
-    return cached?.info.difficulty;
-  }
-
-  clearCache(): void {
-    this.cache.clear();
-  }
-
-  clearSymbolCache(symbol: string): void {
-    this.cache.delete(symbol.toUpperCase());
   }
 }
 

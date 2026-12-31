@@ -82,8 +82,3 @@ export const calculateVolatilityAdjustment = async (input: VolatilityAdjustmentI
   };
 };
 
-export const VOLATILITY_DEFAULTS = {
-  ATR_PERIOD: DEFAULT_ATR_PERIOD,
-  HIGH_VOLATILITY_THRESHOLD: DEFAULT_HIGH_VOLATILITY_THRESHOLD,
-  REDUCTION_FACTOR: DEFAULT_REDUCTION_FACTOR,
-} as const;
