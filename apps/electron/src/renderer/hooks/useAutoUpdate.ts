@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { OperationResult, UpdateError, UpdateInfo, UpdateProgress } from '@shared/types/platformBridge';
 import { usePlatform } from '../context/PlatformContext';
 
-export type UpdateStatus =
+type UpdateStatus =
   | 'idle'
   | 'checking'
   | 'available'

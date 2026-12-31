@@ -4,7 +4,7 @@ import { useUIPref } from '../store/preferencesStore';
 import { playNotificationSound } from '../utils/notificationSound';
 import { toaster } from '../utils/toaster';
 
-export interface ToastMeta {
+interface ToastMeta {
   symbol?: string;
   marketType?: MarketType;
 }

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 const EVEN_WIN_RATE = 50;
 
-export interface StoredBacktestResult {
+interface StoredBacktestResult {
   config?: Partial<BacktestConfig>;
   metrics?: Partial<BacktestMetrics>;
 }

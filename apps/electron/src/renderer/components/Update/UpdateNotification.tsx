@@ -3,7 +3,7 @@ import { Box, HStack, Text, Stack } from '@chakra-ui/react';
 import { Button, ProgressRoot, ProgressBar } from '@renderer/components/ui';
 import { useTranslation } from 'react-i18next';
 import { useAutoUpdate } from '@renderer/hooks/useAutoUpdate';
-import { BYTES_PER_MB } from '@renderer/utils/byteSize';
+import { BYTES_PER_MB } from '@shared/constants/units';
 
 const toMegabytes = (bytes: number): string => (bytes / BYTES_PER_MB).toFixed(2);
 const formatBytes = (bytes: number): string => `${toMegabytes(bytes)} MB`;

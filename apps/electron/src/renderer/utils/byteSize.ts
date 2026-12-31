@@ -1,6 +1,6 @@
-export const BYTES_PER_KB = 1024;
-export const BYTES_PER_MB = 1_048_576;
-export const BYTES_PER_GB = 1_073_741_824;
+import { BYTES_PER_KB, BYTES_PER_MB } from '@shared/constants/units';
+
+const BYTES_PER_GB = 1_073_741_824;
 
 export const formatByteSize = (bytes: number): string => {
   if (bytes < BYTES_PER_KB) return `${bytes} B`;

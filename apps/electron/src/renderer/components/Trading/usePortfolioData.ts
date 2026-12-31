@@ -35,7 +35,7 @@ export interface PortfolioWallet extends WalletAmounts {
   walletType: 'paper' | 'testnet' | 'live';
 }
 
-export interface PortfolioTotals {
+interface PortfolioTotals {
   stopProtectedPnl: StopProtectedPnl;
   tpProjectedProfit: TpProjectedProfit;
   totalExposure: number;

@@ -3,7 +3,7 @@ import { Badge, Button, Field, FormSection, Input, MetaText } from '@renderer/co
 import { useBackendAuth } from '@renderer/hooks/useBackendAuth';
 import { useReportedAction } from '@renderer/hooks/useReportedAction';
 import { useToast } from '@renderer/hooks/useToast';
-import { BYTES_PER_KB } from '@renderer/utils/byteSize';
+import { BYTES_PER_KB } from '@shared/constants/units';
 import { trpc } from '@renderer/utils/trpc';
 import { useEffect, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
