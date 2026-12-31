@@ -27,10 +27,10 @@ let sessionsList: Array<{
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, opts?: { count?: number; date?: string; defaultValue?: string }) =>
-      opts?.count !== undefined ? `${key}:${opts.count}`
-        : opts?.date !== undefined ? `${key}:${opts.date}`
-        : opts?.defaultValue ?? key,
+    t: (key: string, opts?: { count?: number; date?: string; defaultValue?: string }) => {
+      const value = opts?.count ?? opts?.date;
+      return value === undefined ? opts?.defaultValue ?? key : `${key}:${value}`;
+    },
     i18n: { language: 'en', changeLanguage: vi.fn() },
   }),
 }));
@@ -99,29 +99,15 @@ describe('SecurityTab', () => {
     expect(btn.disabled).toBe(true);
   });
 
-  it('disables submit when new password is too short', () => {
+  it.each([
+    ['new password is too short', 'short', 'short'],
+    ['passwords do not match', 'NewPass123!', 'mismatch'],
+    ['new password violates policy (no symbol)', 'NewPass1234', 'NewPass1234'],
+  ])('disables submit when %s', (_reason, newPassword, confirmation) => {
     renderTab();
     fireEvent.change(screen.getByTestId('security-current-password'), { target: { value: 'oldpass1' } });
-    fireEvent.change(screen.getByTestId('security-new-password'), { target: { value: 'short' } });
-    fireEvent.change(screen.getByTestId('security-confirm-password'), { target: { value: 'short' } });
-    const btn = screen.getByTestId('security-change-password-submit') as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-  });
-
-  it('disables submit when passwords do not match', () => {
-    renderTab();
-    fireEvent.change(screen.getByTestId('security-current-password'), { target: { value: 'oldpass1' } });
-    fireEvent.change(screen.getByTestId('security-new-password'), { target: { value: 'NewPass123!' } });
-    fireEvent.change(screen.getByTestId('security-confirm-password'), { target: { value: 'mismatch' } });
-    const btn = screen.getByTestId('security-change-password-submit') as HTMLButtonElement;
-    expect(btn.disabled).toBe(true);
-  });
-
-  it('disables submit when new password violates policy (no symbol)', () => {
-    renderTab();
-    fireEvent.change(screen.getByTestId('security-current-password'), { target: { value: 'oldpass1' } });
-    fireEvent.change(screen.getByTestId('security-new-password'), { target: { value: 'NewPass1234' } });
-    fireEvent.change(screen.getByTestId('security-confirm-password'), { target: { value: 'NewPass1234' } });
+    fireEvent.change(screen.getByTestId('security-new-password'), { target: { value: newPassword } });
+    fireEvent.change(screen.getByTestId('security-confirm-password'), { target: { value: confirmation } });
     const btn = screen.getByTestId('security-change-password-submit') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
   });

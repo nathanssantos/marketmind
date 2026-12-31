@@ -1,21 +1,24 @@
 import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
 import { Badge, Button, Field, FormSection, Input, MetaText } from '@renderer/components/ui';
 import { useBackendAuth } from '@renderer/hooks/useBackendAuth';
+import { useReportedAction } from '@renderer/hooks/useReportedAction';
 import { useToast } from '@renderer/hooks/useToast';
+import { BYTES_PER_KB } from '@renderer/utils/byteSize';
 import { trpc } from '@renderer/utils/trpc';
-import { type ChangeEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCheck, LuTrash2, LuUpload } from 'react-icons/lu';
 import { AVATAR_COLOR_PALETTE } from './constants';
 
 const AVATAR_MAX_BYTES = 500_000;
+const AVATAR_MAX_KB = Math.round(AVATAR_MAX_BYTES / BYTES_PER_KB);
 const ALLOWED_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const FEEDBACK_MS = 2000;
 
 const fileToBase64 = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
+    reader.onerror = () => reject(reader.error ?? new Error('The file could not be read'));
     reader.onload = () => {
       const result = reader.result;
       if (typeof result !== 'string') {
@@ -28,7 +31,7 @@ const fileToBase64 = (file: File): Promise<string> =>
     reader.readAsDataURL(file);
   });
 
-export const AccountTab = () => {
+export const AccountTab = (): ReactElement => {
   const { t, i18n } = useTranslation();
   const {
     currentUser,
@@ -42,6 +45,7 @@ export const AccountTab = () => {
     isResendingVerification,
   } = useBackendAuth();
   const { success: toastSuccess, error: toastError, info: toastInfo } = useToast();
+  const report = useReportedAction();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(currentUser?.name ?? '');
@@ -59,26 +63,22 @@ export const AccountTab = () => {
     setAvatarColor(currentUser?.avatarColor ?? null);
   }, [currentUser?.avatarColor]);
 
-  const handleSaveName = async () => {
-    try {
+  const handleSaveName = async (): Promise<void> => {
+    await report(async () => {
       await updateProfile({ name: name.trim() });
       setSavedName(true);
       setTimeout(() => setSavedName(false), FEEDBACK_MS);
-    } catch (err) {
-      toastError(t('settings.account.errors.saveFailed'), err instanceof Error ? err.message : undefined);
-    }
+    }, t('settings.account.errors.saveFailed'));
   };
 
-  const handleColorPick = async (color: string | null) => {
+  const handleColorPick = async (color: string | null): Promise<void> => {
     setAvatarColor(color);
-    try {
+    await report(async () => {
       await updateProfile({ avatarColor: color });
-    } catch (err) {
-      toastError(t('settings.account.errors.saveFailed'), err instanceof Error ? err.message : undefined);
-    }
+    }, t('settings.account.errors.saveFailed'));
   };
 
-  const handleFileSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -87,36 +87,30 @@ export const AccountTab = () => {
       return;
     }
     if (file.size > AVATAR_MAX_BYTES) {
-      toastError(t('settings.account.errors.fileTooLarge', { maxKb: Math.round(AVATAR_MAX_BYTES / 1024) }));
+      toastError(t('settings.account.errors.fileTooLarge', { maxKb: AVATAR_MAX_KB }));
       return;
     }
-    try {
+    await report(async () => {
       const base64 = await fileToBase64(file);
       await uploadAvatar(base64, file.type);
       await avatarQuery.refetch();
       toastSuccess(t('settings.account.avatar.uploadSuccess'));
-    } catch (err) {
-      toastError(t('settings.account.errors.uploadFailed'), err instanceof Error ? err.message : undefined);
-    }
+    }, t('settings.account.errors.uploadFailed'));
   };
 
-  const handleDeleteAvatar = async () => {
-    try {
+  const handleDeleteAvatar = async (): Promise<void> => {
+    await report(async () => {
       await deleteAvatar();
       await avatarQuery.refetch();
       toastSuccess(t('settings.account.avatar.deleteSuccess'));
-    } catch (err) {
-      toastError(t('settings.account.errors.deleteFailed'), err instanceof Error ? err.message : undefined);
-    }
+    }, t('settings.account.errors.deleteFailed'));
   };
 
-  const handleResendVerification = async () => {
-    try {
+  const handleResendVerification = async (): Promise<void> => {
+    await report(async () => {
       await resendVerificationEmail();
       toastInfo(t('settings.account.email.verificationSent'));
-    } catch (err) {
-      toastError(t('settings.account.errors.resendFailed'), err instanceof Error ? err.message : undefined);
-    }
+    }, t('settings.account.errors.resendFailed'));
   };
 
   const memberSince = currentUser?.createdAt
@@ -186,7 +180,7 @@ export const AccountTab = () => {
               )}
             </HStack>
             <Text fontSize="2xs" color="fg.muted">
-              {t('settings.account.avatar.helper', { maxKb: Math.round(AVATAR_MAX_BYTES / 1024) })}
+              {t('settings.account.avatar.helper', { maxKb: AVATAR_MAX_KB })}
             </Text>
             <input
               ref={fileInputRef}

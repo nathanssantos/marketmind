@@ -19,13 +19,10 @@ export const LanguageSelector = () => {
   const isHydratedRef = useRef(false);
 
   useEffect(() => {
-    if (preferences && !isHydratedRef.current) {
-      const savedLanguage = preferences[LANGUAGE_KEY] as string | undefined;
-      if (savedLanguage && ['en', 'pt', 'es', 'fr'].includes(savedLanguage)) {
-        void changeLanguageLazy(savedLanguage);
-      }
-      isHydratedRef.current = true;
-    }
+    if (isHydratedRef.current) return;
+    isHydratedRef.current = true;
+    const savedLanguage = preferences[LANGUAGE_KEY];
+    if (LANGUAGES.some(({ value }) => value === savedLanguage)) void changeLanguageLazy(savedLanguage as string);
   }, [preferences]);
 
   const handleLanguageChange = async (newLanguage: string) => {
