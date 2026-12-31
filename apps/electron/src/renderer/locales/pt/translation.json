@@ -1149,7 +1149,13 @@
       "bold": "Negrito",
       "underline": "Sublinhado",
       "delete": "Excluir",
-      "properties": "Propriedades"
+      "properties": "Propriedades",
+      "lock": "Bloquear",
+      "unlock": "Desbloquear",
+      "border": "Borda",
+      "fill": "Fundo",
+      "borderRequired": "Ligue o fundo antes de remover a borda",
+      "fillRequired": "Ligue a borda antes de remover o fundo"
     },
     "navigation": {
       "resetView": "Voltar à visualização inicial",

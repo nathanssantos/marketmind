@@ -1,18 +1,24 @@
 import { Box, HStack } from '@chakra-ui/react';
 import { IconButton, TooltipWrapper } from '@renderer/components/ui';
-import type { Drawing } from '@marketmind/chart-studies';
-import { DEFAULT_LINE_WIDTH } from '@marketmind/chart-studies';
+import type { Drawing, ShapePart } from '@marketmind/chart-studies';
+import { DEFAULT_LINE_WIDTH, isFilledShape, showsPart, togglePart } from '@marketmind/chart-studies';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuBold, LuLock, LuLockOpen, LuMinus, LuSettings, LuTrash2, LuUnderline } from 'react-icons/lu';
+import { LuBold, LuLock, LuLockOpen, LuMinus, LuPaintBucket, LuSettings, LuSquare, LuTrash2, LuUnderline } from 'react-icons/lu';
+import type { IconType } from 'react-icons';
 import { DrawingPropertiesDialog } from './DrawingPropertiesDialog';
 
 const PROPERTIES_DIALOG_TYPES = new Set<Drawing['type']>(['horizontalLine']);
 
 const COLOR_PRESETS = ['#ffffff', '#ef4444', '#22c55e', '#2196F3', '#eab308', '#f97316', '#a855f7', '#06b6d4'] as const;
 const LINE_WIDTHS = [1, 2, 3] as const;
+const LINE_WIDTH_LABELS: Record<(typeof LINE_WIDTHS)[number], string> = { 1: 'thin', 2: 'medium', 3: 'thick' };
+const SHAPE_PARTS: ReadonlyArray<{ part: ShapePart; Icon: IconType }> = [
+  { part: 'border', Icon: LuSquare },
+  { part: 'fill', Icon: LuPaintBucket },
+];
 const FONT_SIZES = [12, 14, 16, 18, 20, 24] as const;
 
 interface DrawingToolbarProps {
@@ -51,6 +57,8 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
   const isText = selectedDrawing.type === 'text';
   const textDrawing = isText ? (selectedDrawing) : null;
   const currentLineWidth = selectedDrawing.lineWidth ?? DEFAULT_LINE_WIDTH;
+  const filledShape = isFilledShape(selectedDrawing) ? selectedDrawing : null;
+  const isLineWidthDisabled = isLocked || (filledShape !== null && !showsPart(filledShape, 'border'));
   const hasProperties = PROPERTIES_DIALOG_TYPES.has(selectedDrawing.type);
 
   return (
@@ -99,25 +107,46 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
         <Box w="1px" h="18px" bg="border" mx={0.5} />
 
         {LINE_WIDTHS.map(lw => (
-          <TooltipWrapper key={lw} label={t(`chart.drawingToolbar.${lw === 1 ? 'thin' : lw === 2 ? 'medium' : 'thick'}`, lw === 1 ? 'Thin' : lw === 2 ? 'Medium' : 'Thick')} showArrow placement="top">
-            <Box
-              as="button"
-              display="flex"
-              alignItems="center"
-              justifyContent="center"
-              w="22px"
-              h="22px"
-              borderRadius="sm"
-              cursor="pointer"
-              bg={currentLineWidth === lw ? 'blue.500/20' : 'transparent'}
-              _hover={{ bg: isLocked ? undefined : 'blue.500/10' }}
-              opacity={isLocked ? 0.4 : 1}
-              onClick={() => !isLocked && updateDrawing({ lineWidth: lw })}
+          <TooltipWrapper key={lw} label={t(`chart.drawingToolbar.${LINE_WIDTH_LABELS[lw]}`)} showArrow placement="top">
+            <IconButton
+              size="2xs"
+              variant={currentLineWidth === lw ? 'solid' : 'ghost'}
+              aria-label={t(`chart.drawingToolbar.${LINE_WIDTH_LABELS[lw]}`)}
+              aria-pressed={currentLineWidth === lw}
+              onClick={() => updateDrawing({ lineWidth: lw })}
+              disabled={isLineWidthDisabled}
             >
-              <LuMinus style={{ strokeWidth: lw + 1 }} size={14} />
-            </Box>
+              <LuMinus style={{ strokeWidth: lw + 1 }} />
+            </IconButton>
           </TooltipWrapper>
         ))}
+
+        {filledShape && (
+          <>
+            <Box w="1px" h="18px" bg="border" mx={0.5} />
+            {SHAPE_PARTS.map(({ part, Icon }) => {
+              const isShown = showsPart(filledShape, part);
+              const isLastShown = filledShape.onlyPart === part;
+              const label = t(`chart.drawingToolbar.${part}`);
+              return (
+                <TooltipWrapper key={part} label={isLastShown ? t(`chart.drawingToolbar.${part}Required`) : label} showArrow placement="top">
+                  <Box as="span" display="inline-flex">
+                    <IconButton
+                      size="2xs"
+                      variant={isShown ? 'solid' : 'ghost'}
+                      aria-label={label}
+                      aria-pressed={isShown}
+                      onClick={() => updateDrawing({ onlyPart: togglePart(filledShape, part) })}
+                      disabled={isLocked || isLastShown}
+                    >
+                      <Icon />
+                    </IconButton>
+                  </Box>
+                </TooltipWrapper>
+              );
+            })}
+          </>
+        )}
 
         {isText && textDrawing && (
           <>
@@ -186,11 +215,11 @@ export const DrawingToolbar = ({ manager, symbol, interval }: DrawingToolbarProp
           </TooltipWrapper>
         )}
 
-        <TooltipWrapper label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock', isLocked ? 'Unlock' : 'Lock')} showArrow placement="top">
+        <TooltipWrapper label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock')} showArrow placement="top">
           <IconButton
             size="2xs"
             variant={isLocked ? 'solid' : 'ghost'}
-            aria-label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock', isLocked ? 'Unlock' : 'Lock')}
+            aria-label={t(isLocked ? 'chart.drawingToolbar.unlock' : 'chart.drawingToolbar.lock')}
             onClick={handleToggleLock}
           >
             {isLocked ? <LuLock /> : <LuLockOpen />}

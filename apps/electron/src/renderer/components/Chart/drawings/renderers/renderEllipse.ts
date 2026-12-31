@@ -1,5 +1,5 @@
 import type { EllipseDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS } from '@marketmind/chart-studies';
+import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
 import { applyDrawingStyle, hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { FILL_OPACITY } from '@shared/constants';
 
@@ -25,7 +25,7 @@ export const renderEllipse = (
 
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  if (showsPart(drawing, 'fill')) ctx.fill();
+  if (showsPart(drawing, 'border')) ctx.stroke();
   ctx.restore();
 };

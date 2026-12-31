@@ -23,6 +23,8 @@ export type {
   LongPositionDrawing,
   ShortPositionDrawing,
   Drawing,
+  FilledShapeDrawing,
+  ShapePart,
   TwoPointDrawingType,
   DrawingHandle,
   CoordinateMapper,
@@ -57,5 +59,6 @@ export {
 } from './serialization';
 export type { KlineTimeLookup, TimeToIndexLookup } from './serialization';
 
+export { isFilledShape, showsPart, togglePart } from './shapeParts';
 export { resolveDrawingIndices } from './resolveIndices';
 export { resolveDrawingIndex } from './resolveIndex';

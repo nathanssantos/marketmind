@@ -1,4 +1,5 @@
-import type { Drawing, DrawingType } from './types';
+import { isFilledShape, isShapePart } from './shapeParts';
+import type { Drawing, DrawingType, ShapePart } from './types';
 
 export interface SerializedDrawingData {
   startIndex?: number;
@@ -21,6 +22,7 @@ export interface SerializedDrawingData {
   levels?: Array<{ level: number; label: string; price: number }>;
   color?: string;
   lineWidth?: number;
+  onlyPart?: ShapePart;
   index?: number;
   price?: number;
   time?: number;
@@ -44,6 +46,7 @@ export const serializeDrawingData = (drawing: Drawing, getOpenTime?: KlineTimeLo
 
   if (drawing.color) data.color = drawing.color;
   if (drawing.lineWidth) data.lineWidth = drawing.lineWidth;
+  if (isFilledShape(drawing) && drawing.onlyPart) data.onlyPart = drawing.onlyPart;
 
   switch (drawing.type) {
     case 'line':
@@ -139,7 +142,7 @@ export const deserializeDrawingData = (
 ): Drawing | null => {
   try {
     const data = JSON.parse(dataStr) as SerializedDrawingData;
-    const common = { ...base, type, ...(data.color && { color: data.color }), ...(data.lineWidth && { lineWidth: data.lineWidth }) };
+    const common = { ...base, type, ...(data.color && { color: data.color }), ...(data.lineWidth && { lineWidth: data.lineWidth }), ...(isShapePart(data.onlyPart) && { onlyPart: data.onlyPart }) };
     const ri = (idx: number, time?: number) => resolveIndex(idx, time, timeToIndex);
 
     const twoPointFields = {

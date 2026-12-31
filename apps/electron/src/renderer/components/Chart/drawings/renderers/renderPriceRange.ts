@@ -1,6 +1,7 @@
 import type { PriceRangeDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { applyDrawingStyle, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
-import { TRADING_COLORS } from '@shared/constants';
+import { showsPart } from '@marketmind/chart-studies';
+import { applyDrawingStyle, hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { FILL_OPACITY, TRADING_COLORS } from '@shared/constants';
 
 const LABEL_FONT = '11px sans-serif';
 
@@ -27,21 +28,26 @@ export const renderPriceRange = (
 
   ctx.save();
 
-  ctx.fillStyle = isLong ? TRADING_COLORS.PROFIT_FILL : TRADING_COLORS.LOSS_FILL;
-  ctx.fillRect(left, top, width, height);
+  if (showsPart(drawing, 'fill')) {
+    const directionFill = isLong ? TRADING_COLORS.PROFIT_FILL : TRADING_COLORS.LOSS_FILL;
+    ctx.fillStyle = drawing.color ? hexToRgba(drawing.color, FILL_OPACITY.PRICE_RANGE) : directionFill;
+    ctx.fillRect(left, top, width, height);
+  }
 
-  const defaultColor = isLong ? TRADING_COLORS.PROFIT : TRADING_COLORS.LOSS;
-  applyDrawingStyle(ctx, drawing, isSelected, defaultColor);
-  ctx.strokeRect(left, top, width, height);
+  if (showsPart(drawing, 'border')) {
+    const defaultColor = isLong ? TRADING_COLORS.PROFIT : TRADING_COLORS.LOSS;
+    applyDrawingStyle(ctx, drawing, isSelected, defaultColor);
+    ctx.strokeRect(left, top, width, height);
 
-  ctx.setLineDash([4, 3]);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(left, y1);
-  ctx.lineTo(right, y1);
-  ctx.stroke();
-  ctx.setLineDash([]);
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(left, y1);
+    ctx.lineTo(right, y1);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   ctx.font = LABEL_FONT;
   ctx.textAlign = 'left';

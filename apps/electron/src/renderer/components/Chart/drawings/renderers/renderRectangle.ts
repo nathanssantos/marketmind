@@ -1,5 +1,5 @@
 import type { RectangleDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS, DEFAULT_LINE_WIDTH } from '@marketmind/chart-studies';
+import { DRAWING_COLORS, DEFAULT_LINE_WIDTH, showsPart } from '@marketmind/chart-studies';
 import { hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { FILL_OPACITY } from '@shared/constants';
 
@@ -19,10 +19,14 @@ export const renderRectangle = (
   const strokeColor = drawing.color ?? DRAWING_COLORS.rectangle;
   const baseWidth = drawing.lineWidth ?? DEFAULT_LINE_WIDTH;
   ctx.save();
-  ctx.fillStyle = hexToRgba(strokeColor, FILL_OPACITY.RECTANGLE);
-  ctx.fillRect(left, top, w, h);
-  ctx.strokeStyle = isSelected ? DRAWING_COLORS.selected : strokeColor;
-  ctx.lineWidth = isSelected ? baseWidth + 0.5 : baseWidth - 0.5;
-  ctx.strokeRect(left, top, w, h);
+  if (showsPart(drawing, 'fill')) {
+    ctx.fillStyle = hexToRgba(strokeColor, FILL_OPACITY.RECTANGLE);
+    ctx.fillRect(left, top, w, h);
+  }
+  if (showsPart(drawing, 'border')) {
+    ctx.strokeStyle = isSelected ? DRAWING_COLORS.selected : strokeColor;
+    ctx.lineWidth = isSelected ? baseWidth + 0.5 : baseWidth - 0.5;
+    ctx.strokeRect(left, top, w, h);
+  }
   ctx.restore();
 };

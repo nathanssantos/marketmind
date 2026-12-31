@@ -1,8 +1,9 @@
 import type { AreaDrawing, CoordinateMapper } from '@marketmind/chart-studies';
-import { DRAWING_COLORS } from '@marketmind/chart-studies';
-import { mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
+import { hexToRgba, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { formatChartPrice } from '@renderer/utils/formatters';
+import { FILL_OPACITY } from '@shared/constants';
 
 const LABEL_FONT = '11px monospace';
 const LABEL_BG_COLOR = 'rgba(0, 0, 0, 0.7)';
@@ -31,12 +32,18 @@ export const renderArea = (
 
   ctx.save();
 
-  ctx.fillStyle = themeColors?.drawing?.areaFill ?? AREA_FILL_COLOR;
-  ctx.fillRect(left, top, w, h);
-  ctx.strokeStyle = isSelected ? DRAWING_COLORS.selected : (drawing.color ?? colors.crosshair);
-  ctx.lineWidth = drawing.lineWidth ?? BORDER_WIDTH;
-  ctx.setLineDash([...BORDER_DASH]);
-  ctx.strokeRect(left, top, w, h);
+  if (showsPart(drawing, 'fill')) {
+    ctx.fillStyle = drawing.color
+      ? hexToRgba(drawing.color, FILL_OPACITY.AREA)
+      : themeColors?.drawing?.areaFill ?? AREA_FILL_COLOR;
+    ctx.fillRect(left, top, w, h);
+  }
+  if (showsPart(drawing, 'border')) {
+    ctx.strokeStyle = isSelected ? DRAWING_COLORS.selected : (drawing.color ?? colors.crosshair);
+    ctx.lineWidth = drawing.lineWidth ?? BORDER_WIDTH;
+    ctx.setLineDash([...BORDER_DASH]);
+    ctx.strokeRect(left, top, w, h);
+  }
 
   const priceChange = drawing.endPrice - drawing.startPrice;
   const percentChange = drawing.startPrice === 0 ? 0 : (priceChange / drawing.startPrice) * 100;

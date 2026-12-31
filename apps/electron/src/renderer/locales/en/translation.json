@@ -1080,7 +1080,13 @@
       "bold": "Bold",
       "underline": "Underline",
       "delete": "Delete",
-      "properties": "Properties"
+      "properties": "Properties",
+      "lock": "Lock",
+      "unlock": "Unlock",
+      "border": "Border",
+      "fill": "Background",
+      "borderRequired": "Turn the background on before removing the border",
+      "fillRequired": "Turn the border on before removing the background"
     },
     "drawingProperties": {
       "notImplemented": "No advanced properties for this drawing yet.",
