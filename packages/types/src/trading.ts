@@ -1,5 +1,4 @@
 import type { PositionSide } from './direction';
-import type { ExchangeId } from './market';
 import type { MarketType } from './futures';
 
 export type OrderSide = 'BUY' | 'SELL';
@@ -101,55 +100,3 @@ export interface Order {
    *  authoritative value instead of computing from a flat round-trip rate. */
   breakevenPrice?: number;
 }
-
-
-interface Balance {
-  asset: string;
-  free: string;
-  locked: string;
-}
-
-interface Account {
-  makerCommission: number;
-  takerCommission: number;
-  buyerCommission: number;
-  sellerCommission: number;
-  commissionRates: {
-    maker: string;
-    taker: string;
-    buyer: string;
-    seller: string;
-  };
-  canTrade: boolean;
-  canWithdraw: boolean;
-  canDeposit: boolean;
-  brokered: boolean;
-  requireSelfTradePrevention: boolean;
-  preventSor: boolean;
-  updateTime: number;
-  accountType: 'SPOT' | 'MARGIN' | 'FUTURES';
-  balances: Balance[];
-  permissions: string[];
-  uid?: number;
-}
-
-export interface Wallet extends Account {
-  id: string;
-  name: string;
-  balance: number;
-  initialBalance: number;
-  totalDeposits: number;
-  totalWithdrawals: number;
-  currency: WalletCurrency;
-  exchange?: ExchangeId;
-  createdAt: number | Date;
-  performance: WalletPerformancePoint[];
-}
-
-interface WalletPerformancePoint {
-  openTime: number | Date;
-  balance: number;
-  pnl: number;
-  pnlPercent: number;
-}
-
