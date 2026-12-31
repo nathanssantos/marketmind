@@ -1,5 +1,5 @@
 import { and, desc, eq, lt } from 'drizzle-orm';
-import type { BacktestResult, MultiWatcherBacktestResult } from '@marketmind/types';
+import type { BacktestResult } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
 import { db } from '../../db/client';
 import { backtestRuns, type BacktestRunRow } from '../../db/schema';
@@ -7,14 +7,12 @@ import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 
 export type CachedBacktestResult = Partial<BacktestResult> & { id: string; status: BacktestResult['status'] };
-export type CachedMultiWatcherResult = Partial<MultiWatcherBacktestResult> & { id: string; status: BacktestResult['status'] };
 
 const MAX_CACHE_SIZE = 100;
 const HISTORY_RETENTION_DAYS = 90;
 const HISTORY_RETENTION_MS = HISTORY_RETENTION_DAYS * TIME_MS.DAY;
 
 export const backtestResults = new Map<string, { createdAt: number; data: CachedBacktestResult }>();
-export const multiWatcherResults = new Map<string, { createdAt: number; data: CachedMultiWatcherResult }>();
 
 export const inFlightRuns = new Map<string, Promise<void>>();
 
