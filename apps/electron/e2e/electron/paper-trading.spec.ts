@@ -151,7 +151,7 @@ test.describe.serial('paper trading on the embedded stack', () => {
     await sendMarketOrder(page, 'Sell');
     await expect(page.getByText('No open positions.').first()).toBeVisible({ timeout: UI_TIMEOUT_MS });
 
-    const cancelOrders = page.getByText('Cancel Orders').first();
+    const cancelOrders = page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true });
     await cancelOrders.evaluate((element) => element.scrollIntoView({ block: 'center' }));
     await cancelOrders.click();
     await page.getByRole('dialog').last().getByRole('button', { name: 'Cancel Orders' }).click();

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a very narrow panel they take two.
 - **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
+- **The ticket says why the order button is off in a tooltip** — pass the mouse over the button. Before, a line below it moved the ticket.
+- **Shorter names in the ticket** — Cancel Orders is now Cancel, and Grid Orders is now Grid.
 
 ### Removed
 

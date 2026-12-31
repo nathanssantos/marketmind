@@ -627,30 +627,31 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
           </Flex>
         )}
 
-        <VStack gap={0.5} align="stretch">
-          <Button
-            size="sm" h="36px" colorPalette={sideColor} variant="solid"
-            onClick={handlePlaceOrder}
-            loading={isCreatingOrder}
-            disabled={!!disabledReason}
-            position="relative"
-            data-testid="trade-ticket-submit"
-          >
-            <Text fontSize="xs" fontWeight="bold">{actionLabelByEffect[effect]}</Text>
-            {activeWallet && (
-              <Badge position="absolute" top="2px" right="4px" size="xs" variant="subtle" colorPalette={isPaperWallet ? 'blue' : 'orange'}>
-                {isPaperWallet ? t('chart.quickTrade.paper') : t('chart.quickTrade.live')}
-              </Badge>
-            )}
-          </Button>
-          {disabledReason && (
-            <Text fontSize="2xs" color="fg.muted" textAlign="center" data-testid="trade-ticket-disabled-reason">{disabledReason}</Text>
-          )}
-        </VStack>
+        <TooltipWrapper label={disabledReason ?? ''} isDisabled={!disabledReason} showArrow>
+          <Box cursor={disabledReason ? 'not-allowed' : undefined} data-testid="trade-ticket-submit-area">
+            <Button
+              size="sm" h="36px" w="100%" colorPalette={sideColor} variant="solid"
+              onClick={handlePlaceOrder}
+              loading={isCreatingOrder}
+              disabled={!!disabledReason}
+              pointerEvents={disabledReason ? 'none' : undefined}
+              aria-description={disabledReason ?? undefined}
+              position="relative"
+              data-testid="trade-ticket-submit"
+            >
+              <Text fontSize="xs" fontWeight="bold">{actionLabelByEffect[effect]}</Text>
+              {activeWallet && (
+                <Badge position="absolute" top="2px" right="4px" size="xs" variant="subtle" colorPalette={isPaperWallet ? 'blue' : 'orange'}>
+                  {isPaperWallet ? t('chart.quickTrade.paper') : t('chart.quickTrade.live')}
+                </Badge>
+              )}
+            </Button>
+          </Box>
+        </TooltipWrapper>
 
         <Flex wrap="wrap" align="center" justify="space-between" data-testid="trade-ticket-actions">
           {profile.isFutures && (
-            <TicketAction icon={<PiBroom />} label={t('futures.cancelOrders')} onClick={() => setShowCancelOrdersConfirm(true)} loading={isCancellingAllOrders} />
+            <TicketAction icon={<PiBroom />} label={t('chart.quickTrade.cancelOrders')} onClick={() => setShowCancelOrdersConfirm(true)} loading={isCancellingAllOrders} />
           )}
           <GridOrderPopover triggerElement={<TicketAction icon={<LuGrid3X3 />} label={t('chart.quickTrade.gridOrders')} />} />
           <TrailingStopPopover symbol={symbol} triggerElement={<TicketAction icon={<LuShield />} label={t('chart.quickTrade.trailingStop')} />} />

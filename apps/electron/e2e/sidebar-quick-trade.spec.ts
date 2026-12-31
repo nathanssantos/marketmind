@@ -114,10 +114,10 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
     test('Cancel Orders confirm → futuresTrading.cancelAllOrders is hit', async ({ page }) => {
       const before = await getTrpcHitCount(page, 'futuresTrading.cancelAllOrders');
 
-      // Cancel Orders is rendered as an ActionRow directly in the ticket
+      // Cancel is rendered as an ActionRow directly in the ticket
       // body now — no "Toggle advanced" button is required since the
       // boleta's action section is always expanded.
-      await page.getByText('Cancel Orders', { exact: true }).first().click();
+      await page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true }).click();
 
       const dialog = page.getByRole('dialog').filter({ hasText: /Cancel All Orders/i });
       await expect(dialog).toBeVisible();
@@ -128,12 +128,12 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
         .toBe(true);
     });
 
-    test('Grid Orders + Trailing Stop rows render in the boleta action section', async ({ page }) => {
+    test('Grid + Trailing Stop rows render in the boleta action section', async ({ page }) => {
       // Action rows are always rendered now — the advanced-toggle gate was
       // removed when the ticket was simplified.
-      await expect(page.getByText('Cancel Orders', { exact: true }).first()).toBeVisible();
+      await expect(page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
 
-      // Grid Orders / Trailing Stop labels render once each (the popover
+      // Grid / Trailing Stop labels render once each (the popover
       // content is not in DOM until opened). Their <p> ancestor flex has
       // measurable width but zero height in the compact action-row layout —
       // assert presence + non-zero width instead of toBeVisible.
@@ -154,7 +154,7 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
           return false;
         }, text);
 
-      await expect.poll(() => presentNonZeroWidth('Grid Orders'), { timeout: 5_000 }).toBe(true);
+      await expect.poll(() => presentNonZeroWidth('Grid'), { timeout: 5_000 }).toBe(true);
       await expect.poll(() => presentNonZeroWidth('Trailing Stop'), { timeout: 5_000 }).toBe(true);
     });
 
