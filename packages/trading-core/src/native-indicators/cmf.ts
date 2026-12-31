@@ -1,5 +1,6 @@
 import type { Kline } from '@marketmind/types';
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineVolume } from '@marketmind/types';
+import { readCandleColumns } from './candleColumns';
+import { combineSeries, mapSeries, valueAt, windowSumSeries, withNulls } from './series';
 
 const DEFAULT_CMF_PERIOD = 20;
 
@@ -8,45 +9,17 @@ export interface CMFResult {
 }
 
 export const calculateCMF = (klines: Kline[], period: number = DEFAULT_CMF_PERIOD): CMFResult => {
-  if (klines.length === 0 || period <= 0) {
-    return { values: [] };
-  }
+  if (period <= 0) return { values: [] };
 
-  const values: (number | null)[] = [];
-  const mfv: number[] = [];
+  const { high, low, close, volume } = readCandleColumns(klines);
+  const moneyFlow = mapSeries(close, (value, index) => {
+    const top = valueAt(high, index);
+    const bottom = valueAt(low, index);
+    return top === bottom ? 0 : ((value - bottom - (top - value)) / (top - bottom)) * valueAt(volume, index);
+  });
 
-  for (let i = 0; i < klines.length; i++) {
-    const kline = klines[i]!;
-    const high = getKlineHigh(kline);
-    const low = getKlineLow(kline);
-    const close = getKlineClose(kline);
-    const volume = getKlineVolume(kline);
-
-    const range = high - low;
-    const mfMultiplier = range === 0 ? 0 : ((close - low) - (high - close)) / range;
-    mfv.push(mfMultiplier * volume);
-  }
-
-  for (let i = 0; i < klines.length; i++) {
-    if (i < period - 1) {
-      values.push(null);
-      continue;
-    }
-
-    let sumMFV = 0;
-    let sumVolume = 0;
-
-    for (let j = i - period + 1; j <= i; j++) {
-      sumMFV += mfv[j]!;
-      sumVolume += getKlineVolume(klines[j]!);
-    }
-
-    if (sumVolume === 0) {
-      values.push(null);
-    } else {
-      values.push(sumMFV / sumVolume);
-    }
-  }
-
-  return { values };
+  return {
+    values: withNulls(combineSeries(windowSumSeries(moneyFlow, period), windowSumSeries(volume, period), (flow, traded) =>
+      traded === 0 ? NaN : flow / traded)),
+  };
 };

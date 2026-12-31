@@ -1,108 +1,28 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineClose, getKlineHigh, getKlineLow } from '@marketmind/types';
 
-interface Gap {
+const DEFAULT_MIN_GAP_PERCENT = 0.5;
+
+export interface PriceGap {
   index: number;
   type: 'up' | 'down';
-  gapHigh: number;
-  gapLow: number;
-  size: number;
   percentSize: number;
-  filled: boolean;
-  timestamp: number;
 }
 
 export interface GapDetectionResult {
-  gaps: Gap[];
-  gapUp: (Gap | null)[];
-  gapDown: (Gap | null)[];
+  gaps: PriceGap[];
 }
 
-export const calculateGaps = (
-  klines: Kline[],
-  minGapPercent = 0.5,
-): GapDetectionResult => {
-  if (klines.length < 2) {
-    return { gaps: [], gapUp: [], gapDown: [] };
-  }
+export const calculateGaps = (klines: Kline[], minGapPercent = DEFAULT_MIN_GAP_PERCENT): GapDetectionResult => ({
+  gaps: klines.flatMap((kline, index): PriceGap[] => {
+    const previous = klines[index - 1];
+    if (!previous) return [];
 
-  const gaps: Gap[] = [];
-  const gapUp: (Gap | null)[] = [null];
-  const gapDown: (Gap | null)[] = [null];
-
-  for (let i = 1; i < klines.length; i++) {
-    const prevHigh = getKlineHigh(klines[i - 1]!);
-    const prevLow = getKlineLow(klines[i - 1]!);
-    const prevClose = getKlineClose(klines[i - 1]!);
-    const currHigh = getKlineHigh(klines[i]!);
-    const currLow = getKlineLow(klines[i]!);
-
-    if (currLow > prevHigh) {
-      const gapSize = currLow - prevHigh;
-      const percentSize = (gapSize / prevClose) * 100;
-
-      if (percentSize >= minGapPercent) {
-        const gap: Gap = {
-          index: i,
-          type: 'up',
-          gapHigh: currLow,
-          gapLow: prevHigh,
-          size: gapSize,
-          percentSize,
-          filled: false,
-          timestamp: klines[i]!.openTime,
-        };
-        gaps.push(gap);
-        gapUp.push(gap);
-        gapDown.push(null);
-      } else {
-        gapUp.push(null);
-        gapDown.push(null);
-      }
-    } else if (currHigh < prevLow) {
-      const gapSize = prevLow - currHigh;
-      const percentSize = (gapSize / prevClose) * 100;
-
-      if (percentSize >= minGapPercent) {
-        const gap: Gap = {
-          index: i,
-          type: 'down',
-          gapHigh: prevLow,
-          gapLow: currHigh,
-          size: gapSize,
-          percentSize,
-          filled: false,
-          timestamp: klines[i]!.openTime,
-        };
-        gaps.push(gap);
-        gapDown.push(gap);
-        gapUp.push(null);
-      } else {
-        gapUp.push(null);
-        gapDown.push(null);
-      }
-    } else {
-      gapUp.push(null);
-      gapDown.push(null);
-    }
-  }
-
-  for (const gap of gaps) {
-    for (let i = gap.index + 1; i < klines.length; i++) {
-      const high = getKlineHigh(klines[i]!);
-      const low = getKlineLow(klines[i]!);
-
-      if (gap.type === 'up' && low <= gap.gapLow) {
-        gap.filled = true;
-        break;
-      }
-
-      if (gap.type === 'down' && high >= gap.gapHigh) {
-        gap.filled = true;
-        break;
-      }
-    }
-  }
-
-  return { gaps, gapUp, gapDown };
-};
+    const percentOfPreviousClose = (size: number): number => (size / getKlineClose(previous)) * 100;
+    const above = percentOfPreviousClose(getKlineLow(kline) - getKlineHigh(previous));
+    const below = percentOfPreviousClose(getKlineLow(previous) - getKlineHigh(kline));
+    if (above > 0 && above >= minGapPercent) return [{ index, type: 'up', percentSize: above }];
+    if (below > 0 && below >= minGapPercent) return [{ index, type: 'down', percentSize: below }];
+    return [];
+  }),
+});

@@ -1,117 +1,61 @@
 import type { Kline, PositionSide, TimeInterval } from '@marketmind/types';
-import { getKlineHigh, getKlineLow } from '@marketmind/types';
 import { INTERVAL_MS, TIME_MS } from '@marketmind/types';
-import {
-  calculateProjectionLevels,
-  type SwingPointWithIndex,
-  type FibonacciProjectionResult,
-} from '@marketmind/fibonacci';
-import {
-  findSignificantSwingHigh,
-  findSignificantSwingLow,
-  findNearestSwingHigh,
-  findNearestSwingLow,
-  validateSwingWithStructure,
-  findAdaptiveFractalHigh,
-  findAdaptiveFractalLow,
-  findNearestFractalHigh,
-  findNearestFractalLow,
-} from './swingPoints';
+import { calculateProjectionLevels, type FibonacciProjectionResult, type SwingPointWithIndex } from '@marketmind/fibonacci';
+import { isBeyond, type ExtremeSide } from './localExtremes';
+import { findProjectionSwing, type SwingRange } from './projectionSwings';
+import { swingPointAt, type SwingPoint } from './swingPoints';
 
-const DEFAULT_LOOKBACK_PERIOD_MS = 14 * TIME_MS.DAY;
+const LOOKBACK_DAYS = 14;
 const MIN_LOOKBACK_CANDLES = 50;
 const MAX_LOOKBACK_CANDLES = 400;
+const MIN_CANDLES_FOR_A_PROJECTION = 20;
 
-export const calculateTimeframeLookback = (interval: TimeInterval): number => {
-  const intervalMs = INTERVAL_MS[interval];
-  if (!intervalMs) return 100;
+export const calculateTimeframeLookback = (interval: TimeInterval): number =>
+  Math.max(MIN_LOOKBACK_CANDLES, Math.min(MAX_LOOKBACK_CANDLES, Math.floor((LOOKBACK_DAYS * TIME_MS.DAY) / INTERVAL_MS[interval])));
 
-  const calculatedLookback = Math.floor(DEFAULT_LOOKBACK_PERIOD_MS / intervalMs);
-  return Math.max(MIN_LOOKBACK_CANDLES, Math.min(MAX_LOOKBACK_CANDLES, calculatedLookback));
+const extendUntil = (klines: Kline[], swing: SwingPoint, range: { from: number; to: number }): SwingPoint => {
+  const side: ExtremeSide = swing.type;
+  let furthest = swing;
+  for (let index = range.from; index <= range.to; index += 1) {
+    const candidate = swingPointAt(klines, index, side);
+    if (candidate && isBeyond(side, candidate.price, furthest.price)) furthest = candidate;
+  }
+  return furthest;
 };
+
+const withoutType = ({ price, index, timestamp }: SwingPoint): SwingPointWithIndex => ({ price, index, timestamp });
 
 export const calculateFibonacciProjection = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number | TimeInterval = 100,
+  lookback: number | TimeInterval,
   direction: PositionSide,
-  swingRange: 'extended' | 'nearest' = 'nearest',
+  swingRange: SwingRange = 'nearest',
 ): FibonacciProjectionResult | null => {
-  const effectiveLookback = typeof lookback === 'string'
-    ? calculateTimeframeLookback(lookback)
-    : lookback;
+  const candles = typeof lookback === 'string' ? calculateTimeframeLookback(lookback) : lookback;
+  if (Math.min(currentIndex, candles) < MIN_CANDLES_FOR_A_PROJECTION) return null;
 
-  const startIndex = Math.max(0, currentIndex - effectiveLookback);
-  const endIndex = currentIndex;
-
-  if (endIndex - startIndex < 20) return null;
-
-  const atrMultiplier = 2.0;
-  const percentThreshold = 3.0;
-  const useATR = true;
-
-  const swingHighFn = swingRange === 'nearest' ? findNearestSwingHigh : findSignificantSwingHigh;
-  const fractalHighFn = swingRange === 'nearest' ? findNearestFractalHigh : findAdaptiveFractalHigh;
-  const swingLowFn = swingRange === 'nearest' ? findNearestSwingLow : findSignificantSwingLow;
-  const fractalLowFn = swingRange === 'nearest' ? findNearestFractalLow : findAdaptiveFractalLow;
-
-  let highResult = swingHighFn(klines, endIndex, effectiveLookback, atrMultiplier, percentThreshold, useATR);
-  if (highResult) {
-    const validation = validateSwingWithStructure(klines, highResult, effectiveLookback);
-    if (!validation.valid) highResult = fractalHighFn(klines, endIndex, effectiveLookback);
-  } else {
-    highResult = fractalHighFn(klines, endIndex, effectiveLookback);
-  }
-  if (!highResult) return null;
-
-  let lowResult = swingLowFn(klines, endIndex, effectiveLookback, atrMultiplier, percentThreshold, useATR);
-  if (lowResult) {
-    const validation = validateSwingWithStructure(klines, lowResult, effectiveLookback);
-    if (!validation.valid) lowResult = fractalLowFn(klines, endIndex, effectiveLookback);
-  } else {
-    lowResult = fractalLowFn(klines, endIndex, effectiveLookback);
-  }
-  if (!lowResult) return null;
+  const search = { klines, endIndex: currentIndex, lookback: candles, range: swingRange };
+  let high = findProjectionSwing(search, 'high');
+  let low = findProjectionSwing(search, 'low');
+  if (!high || !low) return null;
 
   if (swingRange === 'nearest') {
-    const scanStart = Math.min(highResult.index, lowResult.index);
-    for (let i = scanStart; i <= endIndex; i++) {
-      const k = klines[i]!;
-      const h = getKlineHigh(k);
-      const l = getKlineLow(k);
-      if (h > highResult.price) highResult = { type: 'high', price: h, index: i, timestamp: Number(k.openTime) };
-      if (l < lowResult.price) lowResult = { type: 'low', price: l, index: i, timestamp: Number(k.openTime) };
-    }
+    const sinceTheFirstSwing = { from: Math.min(high.index, low.index), to: currentIndex };
+    high = extendUntil(klines, high, sinceTheFirstSwing);
+    low = extendUntil(klines, low, sinceTheFirstSwing);
   }
 
-  const swingHighResult = { price: highResult.price, index: highResult.index, timestamp: highResult.timestamp };
-  const swingLowResult = { price: lowResult.price, index: lowResult.index, timestamp: lowResult.timestamp };
-
-  const swingLow: SwingPointWithIndex = {
-    price: swingLowResult.price,
-    index: swingLowResult.index,
-    timestamp: swingLowResult.timestamp,
-  };
-
-  const swingHigh: SwingPointWithIndex = {
-    price: swingHighResult.price,
-    index: swingHighResult.index,
-    timestamp: swingHighResult.timestamp,
-  };
-
-  const range = swingHigh.price - swingLow.price;
-
+  const range = high.price - low.price;
   if (range <= 0) return null;
 
-  const levels = calculateProjectionLevels(swingLow, swingHigh, direction);
-  const fibDirection = swingHigh.index > swingLow.index ? 'up' : 'down';
-
+  const swingLow = withoutType(low);
+  const swingHigh = withoutType(high);
   return {
-    levels,
+    levels: calculateProjectionLevels(swingLow, swingHigh, direction),
     swingLow,
     swingHigh,
-    direction: fibDirection,
+    direction: high.index > low.index ? 'up' : 'down',
     range,
   };
 };
-

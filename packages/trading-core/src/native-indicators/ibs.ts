@@ -1,28 +1,16 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineClose, getKlineHigh, getKlineLow } from '@marketmind/types';
 
+const MIDDLE_OF_THE_BAR = 0.5;
+
 export interface IBSResult {
   values: (number | null)[];
 }
 
-export const calculateIBS = (klines: Kline[]): IBSResult => {
-  const values: (number | null)[] = [];
-
-  for (const kline of klines) {
-    const high = getKlineHigh(kline);
+export const calculateIBS = (klines: Kline[]): IBSResult => ({
+  values: klines.map((kline) => {
     const low = getKlineLow(kline);
-    const close = getKlineClose(kline);
-
-    const range = high - low;
-
-    if (range === 0) {
-      values.push(0.5);
-      continue;
-    }
-
-    const ibs = (close - low) / range;
-    values.push(ibs);
-  }
-
-  return { values };
-};
+    const range = getKlineHigh(kline) - low;
+    return range === 0 ? MIDDLE_OF_THE_BAR : (getKlineClose(kline) - low) / range;
+  }),
+});

@@ -1,79 +1,33 @@
 import type { Kline } from '@marketmind/types';
+import { getKlineClose } from '@marketmind/types';
+
+const DEFAULT_PERIOD = 20;
+const DEFAULT_DEVIATIONS = 2;
 
 export interface BollingerBands {
-    upper: number;
-    middle: number;
-    lower: number;
+  upper: number;
+  middle: number;
+  lower: number;
 }
 
-export const calculateBollingerBands = (
-    klines: Kline[],
-    period = 20,
-    stdDev = 2
-): BollingerBands | null => {
-    const length = klines.length;
-    if (length < period) {
-        return null;
-    }
-
-    const startIdx = length - period;
-    let sum = 0;
-
-    for (let i = startIdx; i < length; i++) {
-        sum += parseFloat(klines[i]!.close);
-    }
-    const middle = sum / period;
-
-    let squaredDiffSum = 0;
-    for (let i = startIdx; i < length; i++) {
-        const close = parseFloat(klines[i]!.close);
-        squaredDiffSum += Math.pow(close - middle, 2);
-    }
-    const variance = squaredDiffSum / period;
-    const standardDeviation = Math.sqrt(variance);
-
-    return {
-        upper: middle + stdDev * standardDeviation,
-        middle,
-        lower: middle - stdDev * standardDeviation,
-    };
+const bandsOf = (closes: number[], deviations: number): BollingerBands => {
+  const middle = closes.reduce((sum, close) => sum + close, 0) / closes.length;
+  const variance = closes.reduce((sum, close) => sum + (close - middle) ** 2, 0) / closes.length;
+  const width = deviations * Math.sqrt(variance);
+  return { upper: middle + width, middle, lower: middle - width };
 };
 
+export const calculateBollingerBands = (
+  klines: Kline[],
+  period = DEFAULT_PERIOD,
+  deviations = DEFAULT_DEVIATIONS,
+): BollingerBands | null => (klines.length < period ? null : bandsOf(klines.slice(-period).map(getKlineClose), deviations));
+
 export const calculateBollingerBandsArray = (
-    klines: Kline[],
-    period = 20,
-    stdDev = 2
+  klines: Kline[],
+  period = DEFAULT_PERIOD,
+  deviations = DEFAULT_DEVIATIONS,
 ): (BollingerBands | null)[] => {
-    const length = klines.length;
-    const result: (BollingerBands | null)[] = new Array(length);
-
-    for (let i = 0; i < period - 1; i++) {
-        result[i] = null;
-    }
-
-    for (let i = period - 1; i < length; i++) {
-        let sum = 0;
-        const startIdx = i - period + 1;
-
-        for (let j = startIdx; j <= i; j++) {
-            sum += parseFloat(klines[j]!.close);
-        }
-        const middle = sum / period;
-
-        let squaredDiffSum = 0;
-        for (let j = startIdx; j <= i; j++) {
-            const close = parseFloat(klines[j]!.close);
-            squaredDiffSum += Math.pow(close - middle, 2);
-        }
-        const variance = squaredDiffSum / period;
-        const standardDeviation = Math.sqrt(variance);
-
-        result[i] = {
-            upper: middle + stdDev * standardDeviation,
-            middle,
-            lower: middle - stdDev * standardDeviation,
-        };
-    }
-
-    return result;
+  const closes = klines.map(getKlineClose);
+  return closes.map((_, index) => (index < period - 1 ? null : bandsOf(closes.slice(index - period + 1, index + 1), deviations)));
 };

@@ -9,31 +9,14 @@ export interface DeltaVolumeResult {
 }
 
 export const calculateDeltaVolume = (klines: Kline[]): DeltaVolumeResult => {
-  if (klines.length === 0) {
-    return { delta: [], cumulativeDelta: [], buyVolume: [], sellVolume: [] };
-  }
-
-  const delta: number[] = [];
-  const cumulativeDelta: number[] = [];
-  const buyVolume: number[] = [];
-  const sellVolume: number[] = [];
-
-  let cumulativeSum = 0;
-
-  for (let i = 0; i < klines.length; i++) {
-    const volume = getKlineVolume(klines[i]!);
-    const takerBuyVol = getKlineTakerBuyBaseVolume(klines[i]!);
-    const takerSellVol = volume - takerBuyVol;
-
-    buyVolume.push(takerBuyVol);
-    sellVolume.push(takerSellVol);
-
-    const deltaValue = takerBuyVol - takerSellVol;
-    delta.push(deltaValue);
-
-    cumulativeSum += deltaValue;
-    cumulativeDelta.push(cumulativeSum);
-  }
+  const buyVolume = klines.map(getKlineTakerBuyBaseVolume);
+  const sellVolume = klines.map((kline) => getKlineVolume(kline) - getKlineTakerBuyBaseVolume(kline));
+  const delta = klines.map((kline) => {
+    const bought = getKlineTakerBuyBaseVolume(kline);
+    return bought - (getKlineVolume(kline) - bought);
+  });
+  let total = 0;
+  const cumulativeDelta = delta.map((value) => (total += value));
 
   return { delta, cumulativeDelta, buyVolume, sellVolume };
 };

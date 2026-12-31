@@ -27,53 +27,31 @@ const DEFAULT_CONFIG: LiquidationConfig = {
   imbalanceThreshold: 0.7,
 };
 
-export const calculateLiquidations = (
-  data: LiquidationData[],
-  config: Partial<LiquidationConfig> = {}
-): LiquidationResult => {
-  const cfg = { ...DEFAULT_CONFIG, ...config };
+const STRENGTH_AT_THE_THRESHOLD = 50;
+const MAX_STRENGTH = 100;
 
-  if (data.length === 0) {
-    return {
-      longLiquidations: 0,
-      shortLiquidations: 0,
-      totalLiquidations: 0,
-      dominantSide: 'balanced',
-      isCascade: false,
-      cascadeStrength: 0,
-    };
-  }
+const dominantSideOf = (longs: number, total: number, imbalanceThreshold: number): LiquidationResult['dominantSide'] => {
+  if (total <= 0) return 'balanced';
+  const longShare = longs / total;
+  if (longShare > imbalanceThreshold) return 'long';
+  return longShare < 1 - imbalanceThreshold ? 'short' : 'balanced';
+};
 
-  const sorted = [...data].sort((a, b) => b.timestamp - a.timestamp);
-  const recent = sorted.slice(0, cfg.lookbackPeriods);
+export const calculateLiquidations = (data: LiquidationData[], config: Partial<LiquidationConfig> = {}): LiquidationResult => {
+  const { cascadeThreshold, imbalanceThreshold, lookbackPeriods } = { ...DEFAULT_CONFIG, ...config };
+  const recent = [...data].sort((first, second) => second.timestamp - first.timestamp).slice(0, lookbackPeriods);
 
-  const longLiquidations = recent.reduce((sum, d) => sum + d.longLiquidations, 0);
-  const shortLiquidations = recent.reduce((sum, d) => sum + d.shortLiquidations, 0);
+  const longLiquidations = recent.reduce((sum, period) => sum + period.longLiquidations, 0);
+  const shortLiquidations = recent.reduce((sum, period) => sum + period.shortLiquidations, 0);
   const totalLiquidations = longLiquidations + shortLiquidations;
-
-  let dominantSide: 'long' | 'short' | 'balanced' = 'balanced';
-  if (totalLiquidations > 0) {
-    const longRatio = longLiquidations / totalLiquidations;
-    if (longRatio > cfg.imbalanceThreshold) {
-      dominantSide = 'long';
-    } else if (longRatio < 1 - cfg.imbalanceThreshold) {
-      dominantSide = 'short';
-    }
-  }
-
-  const isCascade = totalLiquidations >= cfg.cascadeThreshold;
-
-  let cascadeStrength = 0;
-  if (isCascade) {
-    cascadeStrength = Math.min(100, (totalLiquidations / cfg.cascadeThreshold) * 50);
-  }
+  const isCascade = data.length > 0 && totalLiquidations >= cascadeThreshold;
 
   return {
     longLiquidations,
     shortLiquidations,
     totalLiquidations,
-    dominantSide,
+    dominantSide: dominantSideOf(longLiquidations, totalLiquidations, imbalanceThreshold),
     isCascade,
-    cascadeStrength,
+    cascadeStrength: isCascade ? Math.min(MAX_STRENGTH, (totalLiquidations / cascadeThreshold) * STRENGTH_AT_THE_THRESHOLD) : 0,
   };
 };

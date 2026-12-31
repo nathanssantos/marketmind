@@ -1,60 +1,34 @@
-import type { Kline } from '@marketmind/types';
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineVolume } from '@marketmind/types';
+import { TIME_MS } from '@marketmind/types';
+import { typicalPriceSeries, type CandleColumns } from './candleColumns';
+import { mapSeries, valueAt, type NumberSeries } from './series';
 
-const TYPICAL_PRICE_DIVISOR = 3;
-const MS_PER_DAY = 86_400_000;
+const WEEKDAY_OF_THE_UNIX_EPOCH = 4;
+const DAYS_IN_A_WEEK = 7;
 
-const getUTCDayKey = (ts: number): number => {
-  const d = new Date(ts);
-  return d.getUTCFullYear() * 10000 + d.getUTCMonth() * 100 + d.getUTCDate();
-};
+const dayOf = (openTime: number): number => Math.floor(openTime / TIME_MS.DAY);
+const weekStartingOnSundayOf = (openTime: number): number =>
+  Math.floor((dayOf(openTime) + WEEKDAY_OF_THE_UNIX_EPOCH) / DAYS_IN_A_WEEK);
 
-const getUTCWeekKey = (ts: number): number => {
-  const d = new Date(ts);
-  const utcMs = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  const day = new Date(utcMs).getUTCDay();
-  return Math.floor((utcMs - day * MS_PER_DAY) / (7 * MS_PER_DAY));
-};
-
-const accumulateVWAP = (
-  kline: Kline,
-  state: { tpv: number; vol: number },
-): number => {
-  const typicalPrice =
-    (getKlineHigh(kline) + getKlineLow(kline) + getKlineClose(kline)) / TYPICAL_PRICE_DIVISOR;
-  state.tpv += typicalPrice * getKlineVolume(kline);
-  state.vol += getKlineVolume(kline);
-  return state.vol === 0 ? getKlineClose(kline) : state.tpv / state.vol;
-};
-
-const calculatePeriodicVWAP = (
-  klines: Kline[],
-  getPeriodKey: (ts: number) => number,
-): number[] => {
-  if (klines.length === 0) return [];
-  const firstKline = klines[0];
-  if (!firstKline) return [];
-
-  const vwap: number[] = [];
-  const state = { tpv: 0, vol: 0 };
-  let currentPeriod = getPeriodKey(firstKline.openTime);
-
-  for (const kline of klines) {
-    const period = getPeriodKey(kline.openTime);
-    if (period !== currentPeriod) {
-      state.tpv = 0;
-      state.vol = 0;
-      currentPeriod = period;
+const vwapSeries = (columns: CandleColumns, sessionOf: (openTime: number) => number): NumberSeries => {
+  let session = NaN;
+  let traded = 0;
+  let volume = 0;
+  return mapSeries(typicalPriceSeries(columns), (price, index) => {
+    const currentSession = sessionOf(valueAt(columns.openTime, index));
+    if (currentSession !== session) {
+      session = currentSession;
+      traded = 0;
+      volume = 0;
     }
-    vwap.push(accumulateVWAP(kline, state));
-  }
-
-  return vwap;
+    traded += price * valueAt(columns.volume, index);
+    volume += valueAt(columns.volume, index);
+    return traded / volume;
+  });
 };
 
-export const calculateIntradayVWAP = (klines: Kline[]): number[] =>
-  calculatePeriodicVWAP(klines, getUTCDayKey);
+export const dailyVwapSeries = (columns: CandleColumns): NumberSeries => vwapSeries(columns, dayOf);
 
-export const calculateWeeklyVWAP = (klines: Kline[]): number[] =>
-  calculatePeriodicVWAP(klines, getUTCWeekKey);
+export const weeklyVwapSeries = (columns: CandleColumns): NumberSeries => vwapSeries(columns, weekStartingOnSundayOf);
 
+export const orCloseWithoutVolume = (vwap: NumberSeries, { close }: CandleColumns): NumberSeries =>
+  mapSeries(vwap, (value, index) => (Number.isNaN(value) ? valueAt(close, index) : value));

@@ -16,72 +16,39 @@ const DEFAULT_CONFIG: RelativeStrengthConfig = {
   outperformThreshold: 1.0,
 };
 
+const STRONG_RATIO = 1.5;
+const MODERATE_RATIO = 1.2;
+
+const strengthOf = (ratio: number): RelativeStrengthResult['strength'] => {
+  if (ratio > STRONG_RATIO) return 'strong';
+  if (ratio > MODERATE_RATIO) return 'moderate';
+  return ratio >= 1 ? 'weak' : 'underperforming';
+};
+
+const ratioAt = (assetCloses: number[], baseCloses: number[], index: number): number | null => {
+  const asset = assetCloses[index];
+  const base = baseCloses[index];
+  return asset === undefined || !base ? null : asset / base;
+};
+
 export const calculateRelativeStrength = (
   assetCloses: number[],
   baseCloses: number[],
-  config: Partial<RelativeStrengthConfig> = {}
+  config: Partial<RelativeStrengthConfig> = {},
 ): RelativeStrengthResult => {
-  const cfg = { ...DEFAULT_CONFIG, ...config };
+  const { outperformThreshold, period } = { ...DEFAULT_CONFIG, ...config };
+  const lastIndex = Math.min(assetCloses.length, baseCloses.length) - 1;
+  const ratio = ratioAt(assetCloses, baseCloses, lastIndex);
+  if (ratio === null) return { ratio: null, change: null, changePercent: null, outperforming: false, strength: 'weak' };
 
-  if (assetCloses.length === 0 || baseCloses.length === 0) {
-    return {
-      ratio: null,
-      change: null,
-      changePercent: null,
-      outperforming: false,
-      strength: 'weak',
-    };
-  }
-
-  const len = Math.min(assetCloses.length, baseCloses.length);
-
-  const currentAsset = assetCloses[len - 1]!;
-  const currentBase = baseCloses[len - 1]!;
-
-  if (currentBase === 0) {
-    return {
-      ratio: null,
-      change: null,
-      changePercent: null,
-      outperforming: false,
-      strength: 'weak',
-    };
-  }
-
-  const ratio = currentAsset / currentBase;
-
-  let change: number | null = null;
-  let changePercent: number | null = null;
-
-  if (len > cfg.period) {
-    const previousAsset = assetCloses[len - 1 - cfg.period]!;
-    const previousBase = baseCloses[len - 1 - cfg.period]!;
-
-    if (previousBase !== 0 && previousAsset !== 0) {
-      const previousRatio = previousAsset / previousBase;
-      change = ratio - previousRatio;
-      changePercent = ((ratio - previousRatio) / previousRatio) * 100;
-    }
-  }
-
-  const outperforming = ratio > cfg.outperformThreshold;
-
-  let strength: 'strong' | 'moderate' | 'weak' | 'underperforming';
-  if (ratio > 1.5) {
-    strength = 'strong';
-  } else if (ratio > 1.2) {
-    strength = 'moderate';
-  } else if (ratio >= 1.0) {
-    strength = 'weak';
-  } else {
-    strength = 'underperforming';
-  }
+  const previousRatio = ratioAt(assetCloses, baseCloses, lastIndex - period);
+  const change = previousRatio ? ratio - previousRatio : null;
 
   return {
     ratio,
     change,
-    changePercent,
-    outperforming,
-    strength,
+    changePercent: previousRatio && change !== null ? (change / previousRatio) * 100 : null,
+    outperforming: ratio > outperformThreshold,
+    strength: strengthOf(ratio),
   };
 };

@@ -1,3 +1,5 @@
+import { localExtremeIndices, priceLineOfNumbers, type ExtremeSide } from './localExtremes';
+
 export interface LiquidityLevel {
   price: number;
   type: 'support' | 'resistance';
@@ -21,164 +23,45 @@ const DEFAULT_CONFIG: LiquidityLevelsConfig = {
   strengthDecay: 0.95,
 };
 
-const isNearLevel = (price: number, level: number, tolerance: number): boolean => {
-  const diff = Math.abs(price - level) / level;
-  return diff <= tolerance;
-};
+const SWING_NEIGHBOURS = { left: 2, right: 2 };
+const STRENGTH_PER_TOUCH = 25;
+const MAX_STRENGTH = 100;
 
-const findSwingHighs = (
-  highs: number[],
-  left = 2,
-  right = 2
-): { price: number; index: number }[] => {
-  const swings: { price: number; index: number }[] = [];
+const levelsOnSide = (prices: number[], side: ExtremeSide, config: LiquidityLevelsConfig): LiquidityLevel[] =>
+  localExtremeIndices(priceLineOfNumbers(prices), side, SWING_NEIGHBOURS).flatMap((swingIndex) => {
+    const level = prices[swingIndex] ?? NaN;
+    const laterTouches = prices.flatMap((price, index) =>
+      index > swingIndex && Math.abs(price - level) / level <= config.tolerance ? [index] : []);
+    const touches = laterTouches.length + 1;
+    if (touches < config.minTouches) return [];
 
-  for (let i = left; i < highs.length - right; i++) {
-    const current = highs[i];
-    if (current === undefined) continue;
-
-    let isSwing = true;
-
-    for (let j = i - left; j < i; j++) {
-      const h = highs[j];
-      if (h !== undefined && h >= current) {
-        isSwing = false;
-        break;
-      }
-    }
-
-    if (!isSwing) continue;
-
-    for (let j = i + 1; j <= i + right; j++) {
-      const h = highs[j];
-      if (h !== undefined && h >= current) {
-        isSwing = false;
-        break;
-      }
-    }
-
-    if (isSwing) {
-      swings.push({ price: current, index: i });
-    }
-  }
-
-  return swings;
-};
-
-const findSwingLows = (
-  lows: number[],
-  left = 2,
-  right = 2
-): { price: number; index: number }[] => {
-  const swings: { price: number; index: number }[] = [];
-
-  for (let i = left; i < lows.length - right; i++) {
-    const current = lows[i];
-    if (current === undefined) continue;
-
-    let isSwing = true;
-
-    for (let j = i - left; j < i; j++) {
-      const l = lows[j];
-      if (l !== undefined && l <= current) {
-        isSwing = false;
-        break;
-      }
-    }
-
-    if (!isSwing) continue;
-
-    for (let j = i + 1; j <= i + right; j++) {
-      const l = lows[j];
-      if (l !== undefined && l <= current) {
-        isSwing = false;
-        break;
-      }
-    }
-
-    if (isSwing) {
-      swings.push({ price: current, index: i });
-    }
-  }
-
-  return swings;
-};
+    const lastIndex = laterTouches.at(-1) ?? swingIndex;
+    const age = prices.length - 1 - lastIndex;
+    return [{
+      price: level,
+      type: side === 'high' ? 'resistance' as const : 'support' as const,
+      strength: Math.min(MAX_STRENGTH, Math.round(touches * STRENGTH_PER_TOUCH * Math.pow(config.strengthDecay, age))),
+      touches,
+      firstIndex: swingIndex,
+      lastIndex,
+    }];
+  });
 
 export const calculateLiquidityLevels = (
   highs: number[],
   lows: number[],
   closes: number[],
-  config: Partial<LiquidityLevelsConfig> = {}
+  config: Partial<LiquidityLevelsConfig> = {},
 ): LiquidityLevel[] => {
-  const cfg = { ...DEFAULT_CONFIG, ...config };
-  const len = Math.min(highs.length, lows.length, closes.length);
+  const settings = { ...DEFAULT_CONFIG, ...config };
+  const length = Math.min(highs.length, lows.length, closes.length);
+  if (length < settings.lookback) return [];
 
-  if (len < cfg.lookback) {
-    return [];
-  }
-
-  const startIdx = Math.max(0, len - cfg.lookback);
-  const recentHighs = highs.slice(startIdx, len);
-  const recentLows = lows.slice(startIdx, len);
-
-  const swingHighs = findSwingHighs(recentHighs);
-  const swingLows = findSwingLows(recentLows);
-
-  const levels: LiquidityLevel[] = [];
-
-  for (const swing of swingHighs) {
-    let touches = 1;
-    let lastTouch = swing.index;
-
-    for (let i = swing.index + 1; i < recentHighs.length; i++) {
-      const high = recentHighs[i];
-      if (high !== undefined && isNearLevel(high, swing.price, cfg.tolerance)) {
-        touches++;
-        lastTouch = i;
-      }
-    }
-
-    if (touches >= cfg.minTouches) {
-      const age = recentHighs.length - 1 - lastTouch;
-      const strength = Math.round(touches * 25 * Math.pow(cfg.strengthDecay, age));
-
-      levels.push({
-        price: swing.price,
-        type: 'resistance',
-        strength: Math.min(100, strength),
-        touches,
-        firstIndex: startIdx + swing.index,
-        lastIndex: startIdx + lastTouch,
-      });
-    }
-  }
-
-  for (const swing of swingLows) {
-    let touches = 1;
-    let lastTouch = swing.index;
-
-    for (let i = swing.index + 1; i < recentLows.length; i++) {
-      const low = recentLows[i];
-      if (low !== undefined && isNearLevel(low, swing.price, cfg.tolerance)) {
-        touches++;
-        lastTouch = i;
-      }
-    }
-
-    if (touches >= cfg.minTouches) {
-      const age = recentLows.length - 1 - lastTouch;
-      const strength = Math.round(touches * 25 * Math.pow(cfg.strengthDecay, age));
-
-      levels.push({
-        price: swing.price,
-        type: 'support',
-        strength: Math.min(100, strength),
-        touches,
-        firstIndex: startIdx + swing.index,
-        lastIndex: startIdx + lastTouch,
-      });
-    }
-  }
-
-  return levels.sort((a, b) => b.strength - a.strength);
+  const start = Math.max(0, length - settings.lookback);
+  return [
+    ...levelsOnSide(highs.slice(start, length), 'high', settings),
+    ...levelsOnSide(lows.slice(start, length), 'low', settings),
+  ]
+    .map((level) => ({ ...level, firstIndex: start + level.firstIndex, lastIndex: start + level.lastIndex }))
+    .sort((first, second) => second.strength - first.strength);
 };

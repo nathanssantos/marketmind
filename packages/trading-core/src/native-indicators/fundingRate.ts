@@ -17,77 +17,51 @@ export interface FundingRateConfig {
   averagePeriod: number;
 }
 
+export interface FundingRateSignal {
+  signal: 'long' | 'short' | 'none';
+  strength: number;
+}
+
 const DEFAULT_CONFIG: FundingRateConfig = {
   extremeThreshold: 0.1,
   averagePeriod: 7,
 };
 
-export const calculateFundingRate = (
-  data: FundingRateData[],
-  config: Partial<FundingRateConfig> = {}
-): FundingRateResult => {
-  const cfg = { ...DEFAULT_CONFIG, ...config };
+const FUNDINGS_PER_DAY = 3;
+const NEUTRAL_RATE = 0.01;
+const STRENGTH_AT_THE_THRESHOLD = 50;
+const MAX_STRENGTH = 100;
 
-  if (data.length === 0) {
-    return {
-      current: null,
-      average: null,
-      cumulative: null,
-      isExtreme: false,
-      direction: 'neutral',
-    };
-  }
+const directionOf = (rate: number): FundingRateResult['direction'] => {
+  if (rate > NEUTRAL_RATE) return 'positive';
+  return rate < -NEUTRAL_RATE ? 'negative' : 'neutral';
+};
 
-  const sorted = [...data].sort((a, b) => b.timestamp - a.timestamp);
-  const current = sorted[0]!.rate;
+export const calculateFundingRate = (data: FundingRateData[], config: Partial<FundingRateConfig> = {}): FundingRateResult => {
+  const { averagePeriod, extremeThreshold } = { ...DEFAULT_CONFIG, ...config };
+  const newestFirst = [...data].sort((first, second) => second.timestamp - first.timestamp);
+  const [newest] = newestFirst;
+  if (!newest) return { current: null, average: null, cumulative: null, isExtreme: false, direction: 'neutral' };
 
-  const recentData = sorted.slice(0, cfg.averagePeriod * 3);
-  const average =
-    recentData.length > 0
-      ? recentData.reduce((sum, d) => sum + d.rate, 0) / recentData.length
-      : current;
-
-  const cumulative = recentData.reduce((sum, d) => sum + d.rate, 0);
-
-  const isExtreme = Math.abs(current) >= cfg.extremeThreshold;
-
-  let direction: 'positive' | 'negative' | 'neutral' = 'neutral';
-  if (current > 0.01) {
-    direction = 'positive';
-  } else if (current < -0.01) {
-    direction = 'negative';
-  }
+  const recent = newestFirst.slice(0, averagePeriod * FUNDINGS_PER_DAY);
+  const cumulative = recent.reduce((sum, { rate }) => sum + rate, 0);
 
   return {
-    current,
-    average,
+    current: newest.rate,
+    average: recent.length > 0 ? cumulative / recent.length : newest.rate,
     cumulative,
-    isExtreme,
-    direction,
+    isExtreme: Math.abs(newest.rate) >= extremeThreshold,
+    direction: directionOf(newest.rate),
   };
 };
 
-export const detectFundingRateSignal = (
-  data: FundingRateData[],
-  config: Partial<FundingRateConfig> = {}
-): { signal: 'long' | 'short' | 'none'; strength: number } => {
-  const result = calculateFundingRate(data, config);
+export const detectFundingRateSignal = (data: FundingRateData[], config: Partial<FundingRateConfig> = {}): FundingRateSignal => {
+  const { extremeThreshold } = { ...DEFAULT_CONFIG, ...config };
+  const { current, isExtreme } = calculateFundingRate(data, config);
+  if (current === null || !isExtreme) return { signal: 'none', strength: 0 };
 
-  if (result.current === null) {
-    return { signal: 'none', strength: 0 };
-  }
-
-  const cfg = { ...DEFAULT_CONFIG, ...config };
-
-  if (result.current <= -cfg.extremeThreshold) {
-    const strength = Math.min(100, Math.abs(result.current / cfg.extremeThreshold) * 50);
-    return { signal: 'long', strength };
-  }
-
-  if (result.current >= cfg.extremeThreshold) {
-    const strength = Math.min(100, Math.abs(result.current / cfg.extremeThreshold) * 50);
-    return { signal: 'short', strength };
-  }
-
-  return { signal: 'none', strength: 0 };
+  return {
+    signal: current < 0 ? 'long' : 'short',
+    strength: Math.min(MAX_STRENGTH, Math.abs(current / extremeThreshold) * STRENGTH_AT_THE_THRESHOLD),
+  };
 };

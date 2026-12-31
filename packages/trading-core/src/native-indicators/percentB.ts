@@ -1,44 +1,22 @@
 import type { Kline } from '@marketmind/types';
+import { getKlineClose } from '@marketmind/types';
 import { calculateBollingerBandsArray } from './bollingerBands';
+
+const MIDDLE_OF_THE_BAND = 0.5;
 
 export interface PercentBResult {
   values: (number | null)[];
 }
 
-export const calculatePercentBSeries = (
-  klines: Kline[],
-  period = 20,
-  stdDev = 2
-): PercentBResult => {
-  const bbArray = calculateBollingerBandsArray(klines, period, stdDev);
-  const values: (number | null)[] = [];
+export const calculatePercentBSeries = (klines: Kline[], period = 20, deviations = 2): PercentBResult => {
+  const bands = calculateBollingerBandsArray(klines, period, deviations);
 
-  for (let i = 0; i < klines.length; i++) {
-    const kline = klines[i];
-    const bb = bbArray[i];
-
-    if (!kline || bb === null || bb === undefined) {
-      values.push(null);
-      continue;
-    }
-
-    const close = parseFloat(kline.close);
-    const bandwidth = bb.upper - bb.lower;
-
-    if (bandwidth === 0 || isNaN(bandwidth)) {
-      values.push(0.5);
-      continue;
-    }
-
-    const percentB = (close - bb.lower) / bandwidth;
-
-    if (isNaN(percentB)) {
-      values.push(null);
-      continue;
-    }
-
-    values.push(percentB);
-  }
-
-  return { values };
+  return {
+    values: klines.map((kline, index) => {
+      const band = bands[index];
+      if (!band) return null;
+      const width = band.upper - band.lower;
+      return width === 0 ? MIDDLE_OF_THE_BAND : (getKlineClose(kline) - band.lower) / width;
+    }),
+  };
 };

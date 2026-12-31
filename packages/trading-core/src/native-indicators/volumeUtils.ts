@@ -1,35 +1,13 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineVolume } from '@marketmind/types';
 
-const calculateAverageVolume = (
-  klines: Kline[],
-  currentIndex: number,
-  period: number
-): number => {
-  if (klines.length === 0 || period <= 0) return 0;
+const DEFAULT_AVERAGE_PERIOD = 20;
 
-  const start = Math.max(0, currentIndex - period + 1);
-  const slice = klines.slice(start, currentIndex + 1);
-
-  if (slice.length === 0) return 0;
-
-  const sum = slice.reduce((acc, k) => acc + getKlineVolume(k), 0);
-  return sum / slice.length;
-};
-
-export const calculateVolumeRatio = (
-  klines: Kline[],
-  currentIndex: number,
-  period = 20
-): number => {
-  if (currentIndex < 0 || currentIndex >= klines.length) return 0;
-
+export const calculateVolumeRatio = (klines: Kline[], currentIndex: number, period = DEFAULT_AVERAGE_PERIOD): number => {
   const current = klines[currentIndex];
-  if (!current) return 0;
+  const previous = klines.slice(Math.max(0, currentIndex - period), Math.max(0, currentIndex));
+  if (!current || previous.length === 0) return 0;
 
-  const currentVolume = getKlineVolume(current);
-  const avgVolume = calculateAverageVolume(klines, currentIndex - 1, period);
-
-  if (avgVolume === 0) return 0;
-  return currentVolume / avgVolume;
+  const average = previous.reduce((sum, kline) => sum + getKlineVolume(kline), 0) / previous.length;
+  return average === 0 ? 0 : getKlineVolume(current) / average;
 };

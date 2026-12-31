@@ -24,67 +24,44 @@ const DEFAULT_CONFIG: OpenInterestConfig = {
   trendPeriod: 5,
 };
 
+const percentChange = (from: number, to: number): number => (from === 0 ? 0 : ((to - from) / from) * 100);
+
+const trendOf = (current: number, trendStart: number | undefined, changeThreshold: number): OpenInterestResult['trend'] => {
+  if (trendStart === undefined) return 'stable';
+  const change = ((current - trendStart) / trendStart) * 100;
+  if (change > changeThreshold / 2) return 'increasing';
+  return change < -changeThreshold / 2 ? 'decreasing' : 'stable';
+};
+
+const divergenceOf = (
+  changePercent: number | null,
+  priceChange: number | undefined,
+  changeThreshold: number,
+): OpenInterestResult['divergence'] => {
+  if (changePercent === null || priceChange === undefined) return 'none';
+  if (changePercent > changeThreshold && priceChange < 0) return 'bullish';
+  return changePercent < -changeThreshold && priceChange > 0 ? 'bearish' : 'none';
+};
+
 export const calculateOpenInterest = (
   data: OpenInterestData[],
-  priceChanges?: number[],
-  config: Partial<OpenInterestConfig> = {}
+  priceChanges: number[] = [],
+  config: Partial<OpenInterestConfig> = {},
 ): OpenInterestResult => {
-  const cfg = { ...DEFAULT_CONFIG, ...config };
+  const { changeThreshold, lookback, trendPeriod } = { ...DEFAULT_CONFIG, ...config };
+  const newestFirst = [...data].sort((first, second) => second.timestamp - first.timestamp).map(({ value }) => value);
+  const [current] = newestFirst;
+  if (current === undefined) return { current: null, change: null, changePercent: null, trend: 'stable', divergence: 'none' };
 
-  if (data.length === 0) {
-    return {
-      current: null,
-      change: null,
-      changePercent: null,
-      trend: 'stable',
-      divergence: 'none',
-    };
-  }
-
-  const sorted = [...data].sort((a, b) => b.timestamp - a.timestamp);
-  const current = sorted[0]!.value;
-
-  let change: number | null = null;
-  let changePercent: number | null = null;
-
-  if (sorted.length > cfg.lookback) {
-    const previous = sorted[cfg.lookback]!.value;
-    change = current - previous;
-    changePercent = previous !== 0 ? (change / previous) * 100 : 0;
-  }
-
-  let trend: 'increasing' | 'decreasing' | 'stable' = 'stable';
-  if (sorted.length >= cfg.trendPeriod) {
-    const recentValues = sorted.slice(0, cfg.trendPeriod).map((d) => d.value);
-    const oldestRecent = recentValues[recentValues.length - 1]!;
-    const newestRecent = recentValues[0]!;
-    const trendChange = ((newestRecent - oldestRecent) / oldestRecent) * 100;
-
-    if (trendChange > cfg.changeThreshold / 2) {
-      trend = 'increasing';
-    } else if (trendChange < -cfg.changeThreshold / 2) {
-      trend = 'decreasing';
-    }
-  }
-
-  let divergence: 'bullish' | 'bearish' | 'none' = 'none';
-  if (priceChanges && priceChanges.length > 0 && changePercent !== null) {
-    const recentPriceChange = priceChanges[priceChanges.length - 1];
-
-    if (recentPriceChange !== undefined) {
-      if (changePercent > cfg.changeThreshold && recentPriceChange < 0) {
-        divergence = 'bullish';
-      } else if (changePercent < -cfg.changeThreshold && recentPriceChange > 0) {
-        divergence = 'bearish';
-      }
-    }
-  }
+  const previous = newestFirst[lookback];
+  const change = previous === undefined ? null : current - previous;
+  const changePercent = previous === undefined ? null : percentChange(previous, current);
 
   return {
     current,
     change,
     changePercent,
-    trend,
-    divergence,
+    trend: trendOf(current, newestFirst[trendPeriod - 1], changeThreshold),
+    divergence: divergenceOf(changePercent, priceChanges.at(-1), changeThreshold),
   };
 };

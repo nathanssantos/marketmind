@@ -1,63 +1,35 @@
 import type { Kline } from '@marketmind/types';
+import { TIME_MS } from '@marketmind/types';
+
+export type HalvingPhase = 'accumulation' | 'markup' | 'distribution' | 'markdown';
 
 export interface HalvingCycleResult {
-  phase: (string | null)[];
+  phase: (HalvingPhase | null)[];
   daysFromHalving: (number | null)[];
   cycleProgress: (number | null)[];
 }
 
-const BITCOIN_HALVING_DATES = [
-  new Date('2012-11-28').getTime(),
-  new Date('2016-07-09').getTime(),
-  new Date('2020-05-11').getTime(),
-  new Date('2024-04-20').getTime(),
-  new Date('2028-04-20').getTime(),
-];
+const BITCOIN_HALVINGS_NEWEST_FIRST = ['2028-04-20', '2024-04-20', '2020-05-11', '2016-07-09', '2012-11-28'].map((date) => Date.parse(date));
 
-const DAYS_MS = 24 * 60 * 60 * 1000;
-const HALVING_CYCLE_DAYS = 1460;
+const CYCLE_DAYS = 1460;
+const PHASES_IN_ORDER = ['accumulation', 'markup', 'distribution', 'markdown'] as const;
 
-const getHalvingPhase = (daysFromHalving: number): string => {
-  const cycleProgress = (daysFromHalving % HALVING_CYCLE_DAYS) / HALVING_CYCLE_DAYS;
-
-  if (cycleProgress < 0.25) return 'accumulation';
-  if (cycleProgress < 0.5) return 'markup';
-  if (cycleProgress < 0.75) return 'distribution';
-  return 'markdown';
+const daysSinceLastHalving = (timestamp: number): number | null => {
+  const lastHalving = BITCOIN_HALVINGS_NEWEST_FIRST.find((halving) => timestamp >= halving);
+  return lastHalving === undefined ? null : Math.floor((timestamp - lastHalving) / TIME_MS.DAY);
 };
 
-const findPreviousHalving = (timestamp: number): number | null => {
-  for (let i = BITCOIN_HALVING_DATES.length - 1; i >= 0; i--) {
-    if (timestamp >= BITCOIN_HALVING_DATES[i]!) {
-      return BITCOIN_HALVING_DATES[i]!;
-    }
-  }
-  return null;
-};
+const progressOf = (days: number): number => (days % CYCLE_DAYS) / CYCLE_DAYS;
+
+const phaseOf = (progress: number): HalvingPhase => PHASES_IN_ORDER[Math.floor(progress * PHASES_IN_ORDER.length)] ?? 'markdown';
 
 export const calculateHalvingCycle = (klines: Kline[]): HalvingCycleResult => {
-  const phase: (string | null)[] = [];
-  const daysFromHalving: (number | null)[] = [];
-  const cycleProgress: (number | null)[] = [];
+  const daysFromHalving = klines.map((kline) => daysSinceLastHalving(kline.openTime));
+  const cycleProgress = daysFromHalving.map((days) => (days === null ? null : progressOf(days)));
 
-  for (const kline of klines) {
-    const timestamp = kline.openTime;
-    const previousHalving = findPreviousHalving(timestamp);
-
-    if (previousHalving === null) {
-      phase.push(null);
-      daysFromHalving.push(null);
-      cycleProgress.push(null);
-    } else {
-      const daysSinceHalving = Math.floor((timestamp - previousHalving) / DAYS_MS);
-      const progress = (daysSinceHalving % HALVING_CYCLE_DAYS) / HALVING_CYCLE_DAYS;
-      const currentPhase = getHalvingPhase(daysSinceHalving);
-
-      phase.push(currentPhase);
-      daysFromHalving.push(daysSinceHalving);
-      cycleProgress.push(progress);
-    }
-  }
-
-  return { phase, daysFromHalving, cycleProgress };
+  return {
+    phase: cycleProgress.map((progress) => (progress === null ? null : phaseOf(progress))),
+    daysFromHalving,
+    cycleProgress,
+  };
 };

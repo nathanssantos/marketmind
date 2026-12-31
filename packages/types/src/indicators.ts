@@ -51,7 +51,5 @@ export interface FairValueGap {
 
 export interface FVGResult {
   gaps: FairValueGap[];
-  bullishFVG: (FairValueGap | null)[];
-  bearishFVG: (FairValueGap | null)[];
 }
 
