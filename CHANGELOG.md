@@ -9,11 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a very narrow panel they take two.
+- **Cancel Orders, Grid Orders and Trailing Stop share one line in the ticket** — on a very narrow panel they take two, aligned to the left.
 - **The Fibonacci drawing marks the golden zone** — 38.2% is now gold, like 161.8%, and a second gold line without a label closes the zone at 35%. Drawings already saved show it too.
 - **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
 - **The ticket says why the order button is off in a tooltip** — pass the mouse over the button. Before, a line below it moved the ticket.
-- **Shorter names in the ticket** — Cancel Orders is now Cancel, and Grid Orders is now Grid.
+- **Shorter names in the ticket** — Cancel Orders is now Cancel, Grid Orders is now Grid, and on futures the sides are now Long and Short.
+- **The strategies layer starts off on every chart** — it turns on when you choose a strategy for that chart, like the candle patterns layer.
 - **A drawing can lose its border or its background** — select a rectangle, ellipse, area, price range or channel and use the two new buttons in its toolbar. One of the two always stays. A drawing without background lets the click through and is selected by its border.
 - **The background of the area and the price range follows the colour you choose** — before, only the border did.
 - **A spot wallet can use the key of the futures wallet** — in Create New Wallet, choose Live Trading and Spot, then the wallet that has the key. It works the other way too. One key opens one wallet for each market.
