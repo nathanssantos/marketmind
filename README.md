@@ -197,6 +197,8 @@ pnpm --filter @marketmind/electron test:perf:diagnose  # + top-5 bottleneck dump
 pnpm --filter @marketmind/electron test:e2e:electron
 ```
 
+Read [`docs/ENGINEERING_NOTES.md`](docs/ENGINEERING_NOTES.md) before changing exchange, order or chart code: it holds the behaviour the code alone does not show.
+
 See [`docs/BROWSER_TESTING.md`](docs/BROWSER_TESTING.md) for the full layered-testing picture (Playwright MCP, chart perf harness, Electron smoke) and [`apps/electron/e2e/perf/README.md`](apps/electron/e2e/perf/README.md) for the perf-specific workflow.
 
 **Test Stats:**
