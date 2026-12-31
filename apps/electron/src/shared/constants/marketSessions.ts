@@ -188,14 +188,6 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
 ];
 
-// Crypto markets are 24/7 — every session above carries
-// `tradingDays: [0..6]` so session-driven indicators (ORB,
-// session boundaries) render every day, including weekends. The
-// session's named ORB (e.g. NYSE, TSE, B3) still anchors to its
-// declared open/close time in its local timezone; weekends just
-// no longer get filtered out, so the user sees the same opening-
-// range zones daily.
-
 export const getEnabledSessions = (): MarketSession[] =>
   MARKET_SESSIONS.filter((session) => session.enabled);
 

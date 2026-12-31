@@ -1,6 +1,4 @@
-export const IS_E2E_BYPASS_AUTH =
-  typeof import.meta !== 'undefined' &&
-  import.meta.env?.['VITE_E2E_BYPASS_AUTH'] === 'true';
+export const IS_E2E_BYPASS_AUTH = import.meta.env['VITE_E2E_BYPASS_AUTH'] === 'true';
 
 export const SYNTHETIC_E2E_USER = {
   id: 'e2e-user',

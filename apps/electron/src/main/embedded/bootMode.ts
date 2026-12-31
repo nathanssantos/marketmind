@@ -1,3 +1,5 @@
+import { withoutTrailingSlashes } from '../urls';
+
 export type BootMode =
   | { kind: 'dev-server'; rendererUrl: string }
   | { kind: 'external-backend'; backendUrl: string }
@@ -10,6 +12,6 @@ export const resolveBootMode = (env: NodeJS.ProcessEnv, argv: readonly string[])
   if (devServerUrl) return { kind: 'dev-server', rendererUrl: devServerUrl };
   const flag = argv.find((argument) => argument.startsWith(BACKEND_URL_FLAG))?.slice(BACKEND_URL_FLAG.length);
   const backendUrl = flag ?? env['MM_BACKEND_URL'];
-  if (backendUrl) return { kind: 'external-backend', backendUrl: backendUrl.replace(/\/+$/, '') };
+  if (backendUrl) return { kind: 'external-backend', backendUrl: withoutTrailingSlashes(backendUrl) };
   return { kind: 'embedded' };
 };

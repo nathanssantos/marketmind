@@ -1,14 +1,15 @@
 import { utilityProcess, type UtilityProcess } from 'electron';
 import { createWriteStream, mkdirSync, renameSync, statSync, type WriteStream } from 'node:fs';
 import path from 'node:path';
+import { BYTES_PER_MB } from '../../shared/constants/units';
 import { LOOPBACK_HOST } from './ports';
 
 const HEALTH_POLL_INTERVAL_MS = 250;
 const HEALTH_TIMEOUT_MS = 60_000;
 const SHUTDOWN_GRACE_MS = 8_000;
-const LOG_ROTATE_BYTES = 10 * 1024 * 1024; // 10 MB
+const LOG_ROTATE_BYTES = 10 * BYTES_PER_MB;
 const MAX_RESTARTS = 3;
-const RESTART_BACKOFF_MS = [1_000, 2_000, 4_000];
+const FIRST_RESTART_BACKOFF_MS = 1_000;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -88,7 +89,7 @@ export class BackendProcess {
     this.options.log(`backend: exited unexpectedly with code ${String(code)}${canRestart ? ', restarting' : ', giving up'}`);
     this.options.onUnexpectedExit?.(code, canRestart);
     if (!canRestart) return;
-    await sleep(RESTART_BACKOFF_MS[this.restarts] ?? RESTART_BACKOFF_MS[RESTART_BACKOFF_MS.length - 1] ?? 0);
+    await sleep(FIRST_RESTART_BACKOFF_MS * 2 ** this.restarts);
     this.restarts += 1;
     if (this.stopping) return;
     this.spawn();
@@ -97,27 +98,33 @@ export class BackendProcess {
   private openLog(): void {
     const { logFile } = this.options;
     mkdirSync(path.dirname(logFile), { recursive: true });
+    this.rotateLog(logFile);
+    this.logStream = createWriteStream(logFile, { flags: 'a' });
+  }
+
+  private rotateLog(logFile: string): void {
     try {
       if (statSync(logFile).size > LOG_ROTATE_BYTES) renameSync(logFile, `${logFile}.1`);
     } catch {
-      return void (this.logStream = createWriteStream(logFile, { flags: 'a' }));
+      return;
     }
-    this.logStream = createWriteStream(logFile, { flags: 'a' });
   }
 
   private async waitUntilHealthy(): Promise<void> {
     const deadline = Date.now() + HEALTH_TIMEOUT_MS;
     while (Date.now() < deadline) {
       if (!this.child) throw new Error('The backend exited before it became healthy. See the backend log.');
-      try {
-        const response = await fetch(`${this.url}/health`);
-        if (response.ok) return;
-      } catch {
-        await sleep(HEALTH_POLL_INTERVAL_MS);
-        continue;
-      }
+      if (await this.answersHealthCheck()) return;
       await sleep(HEALTH_POLL_INTERVAL_MS);
     }
     throw new Error(`The backend did not answer on ${this.url}/health within ${HEALTH_TIMEOUT_MS / 1000}s.`);
+  }
+
+  private async answersHealthCheck(): Promise<boolean> {
+    try {
+      return (await fetch(`${this.url}/health`)).ok;
+    } catch {
+      return false;
+    }
   }
 }
