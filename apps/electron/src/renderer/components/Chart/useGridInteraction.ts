@@ -1,7 +1,7 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useGridOrderStore } from '@renderer/store/gridOrderStore';
 import { useCallback, useRef } from 'react';
-import { CHART_CONFIG } from '@shared/constants';
+import { priceScaleLeftOf, timeScaleTopOf } from './chartScaleEdges';
 
 interface UseGridInteractionProps {
   manager: CanvasManager | null;
@@ -22,7 +22,7 @@ const drawnGridPrices = (count: number): number[] => {
   return evenlySpacedPrices(Math.max(startPrice, endPrice), Math.min(startPrice, endPrice), count);
 };
 
-interface UseGridInteractionResult {
+export interface UseGridInteractionResult {
   isDrawing: boolean;
   handleMouseDown: (x: number, y: number) => boolean;
   handleMouseMove: (y: number) => void;
@@ -46,8 +46,7 @@ export const useGridInteraction = ({ manager, enabled, getSnappedPrice, onGridCo
 
     const dimensions = manager.getDimensions();
     if (!dimensions) return false;
-    if (y >= dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM) return false;
-    if (x >= dimensions.width - CHART_CONFIG.CANVAS_PADDING_RIGHT) return false;
+    if (y >= timeScaleTopOf(dimensions) || x >= priceScaleLeftOf(dimensions)) return false;
 
     const { price } = getSnappedPrice(y);
     isDrawingRef.current = true;

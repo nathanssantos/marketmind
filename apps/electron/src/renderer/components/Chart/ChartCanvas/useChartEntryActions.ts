@@ -1,12 +1,11 @@
 import type { MarketType, PositionSide } from '@marketmind/types';
 import { roundTradingPrice } from '@marketmind/utils';
-import { totalQuantityOf } from '@renderer/components/Trading/entriesClosedTogether';
+import { totalQuantityOf, type ClosableEntry } from '@renderer/components/Trading/entriesClosedTogether';
 import type { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useOrderQuantity } from '@renderer/hooks/useOrderQuantity';
 import { useToast } from '@renderer/hooks/useToast';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BackendExecution } from '../orderLineTypes';
 import { createOptimisticEntry, submitEntryOrder } from './chartOrderHelpers';
 import { afterAnswer } from './unconfirmedEntries';
 import type { OrderActivity } from './useOrderActivity';
@@ -52,7 +51,7 @@ export interface ChartEntryActions {
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const openPositionsOf = (executions: BackendExecution[] | undefined, symbol: string, side: PositionSide): BackendExecution[] =>
+const openPositionsOf = (executions: ClosableEntry[] | undefined, symbol: string, side: PositionSide): ClosableEntry[] =>
   (executions ?? []).filter((execution) => execution.symbol === symbol && execution.side === side && execution.status === 'open');
 
 export const useChartEntryActions = ({

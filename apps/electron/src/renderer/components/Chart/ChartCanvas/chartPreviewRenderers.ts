@@ -79,9 +79,10 @@ export const renderDragPreview = (
   const price = orderDragHandler.getPreviewPrice();
   if (!isDragging || !draggedOrder || price === null) return;
 
+  const exitType = dragType === 'stopLoss' ? 'stopLoss' : 'takeProfit';
   const preview = dragType === 'entry' && isOrderPending(draggedOrder)
     ? entryPreview(manager, isOrderLong(draggedOrder), price)
-    : exitPreview(dragType === 'stopLoss' ? 'stopLoss' : 'takeProfit', price, orderDragHandler.getPositionEntries());
+    : exitPreview(exitType, price, orderDragHandler.getPositionEntries());
   drawPricePreview(manager, tagColors, { ...preview, staysInsideChart: true });
 };
 

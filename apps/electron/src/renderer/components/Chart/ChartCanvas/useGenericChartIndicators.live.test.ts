@@ -28,7 +28,9 @@ const renderIndicators = () => {
   const markDirty = vi.fn();
   const isRecentlyPanning = vi.fn(() => false);
   const managerRef = { current: { markDirty, isRecentlyPanning } as unknown as CanvasManager };
-  const { result } = renderHook(() => useGenericChartIndicators(klines, {}, managerRef, null, klineSource, 'panel'));
+  const { result } = renderHook(() => 
+    useGenericChartIndicators({ klines, externalContext: {}, managerRef, liveDataTarget: null, klineSource, panelId: 'panel' }),
+  );
   const pushPrice = (close: number): void => {
     klineSource.klinesRef.current = [...klines.slice(0, -1), klineOf(3, close)];
     subscribers.forEach((notify) => notify());

@@ -14,6 +14,7 @@ import type { BackendExecution, ExitType } from '../orderLineTypes';
 import { parseCloseTarget } from './closeOrderTargetParser';
 import type { UseChartTradingActionsProps } from './useChartTradingActions';
 import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
+import type { ActiveExecutionRow } from './tradeRows';
 import type { OrderActivity } from './useOrderActivity';
 
 interface UseChartUpdateOrderProps extends Pick<
@@ -42,13 +43,13 @@ const previousExitsOf = (execution: BackendExecution | undefined, prices: ExitPr
 });
 
 const entryOrderIdOf = (queryClient: QueryClient, executionId: string): string | null => {
-  const caches = queryClient.getQueriesData<{ id: string; entryOrderId?: string | null }[]>({
+  const caches = queryClient.getQueriesData<ActiveExecutionRow[]>({
     queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
   });
   for (const [, rows] of caches) {
     if (!Array.isArray(rows)) continue;
     const entryOrderId = rows.find(({ id }) => id === executionId)?.entryOrderId;
-    if (entryOrderId) return String(entryOrderId);
+    if (entryOrderId) return entryOrderId;
   }
   return null;
 };

@@ -3,6 +3,7 @@ import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import type { Kline } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
 import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen, getKlineVolume } from '@marketmind/types';
+import { priceScaleLeftOf, timeScaleTopOf } from '../chartScaleEdges';
 
 export interface KlineHoverHitTestParams {
   manager: CanvasManager;
@@ -29,8 +30,8 @@ export const processKlineHoverHitTest = ({
 
   if (!dimensions || !bounds) return;
 
-  const priceScaleLeft = dimensions.width - (advancedConfig?.paddingRight ?? CHART_CONFIG.CANVAS_PADDING_RIGHT);
-  const timeScaleTop = dimensions.height - CHART_CONFIG.CANVAS_PADDING_BOTTOM;
+  const priceScaleLeft = priceScaleLeftOf(dimensions, advancedConfig);
+  const timeScaleTop = timeScaleTopOf(dimensions);
 
   const isOnPriceScale = mouseX >= priceScaleLeft && mouseY < timeScaleTop;
   const isOnTimeScale = mouseY >= timeScaleTop;

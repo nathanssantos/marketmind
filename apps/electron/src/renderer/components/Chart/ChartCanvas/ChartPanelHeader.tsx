@@ -7,10 +7,10 @@ import type { ChartType, MarketType } from '@marketmind/types';
 import { memo } from 'react';
 
 interface ChartPanelHeaderProps {
-  symbol: string;
-  timeframe: string;
-  chartType: ChartType;
-  marketType: MarketType;
+  readonly symbol: string;
+  readonly timeframe: string;
+  readonly chartType: ChartType;
+  readonly marketType: MarketType;
 }
 
 function ChartPanelHeaderComponent({ symbol, timeframe, chartType, marketType }: ChartPanelHeaderProps) {

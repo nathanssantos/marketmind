@@ -1,7 +1,6 @@
 import type { Order } from '@marketmind/types';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type {
-  ExitType,
   OrderCloseButton,
   OrderHitbox,
   PartOfTag,
@@ -50,21 +49,25 @@ export const getSLTPAtPosition = (
   x: number,
   y: number,
   sltpHitboxes: SLTPHitbox[],
-): Pick<SLTPHitbox, 'orderId' | 'type' | 'price'> | null => {
+): GrabbedExit | null => {
   const hitbox = boxAt(x, y, sltpHitboxes);
   return hitbox ? { orderId: hitbox.orderId, type: hitbox.type, price: hitbox.price } : null;
 };
 
-export interface ClickedPositionActions {
+export interface PositionActionsAnchor {
   positionId: string;
   rect: ScreenBox;
 }
+
+export type GrabbedExit = Pick<SLTPHitbox, 'orderId' | 'type' | 'price'>;
+
+export type ExitButton = Pick<SlTpButtonHitbox, 'executionId' | 'type'>;
 
 export const getClickedPositionActions = (
   x: number,
   y: number,
   actionsButtons: PositionActionsButton[],
-): ClickedPositionActions | null => {
+): PositionActionsAnchor | null => {
   const button = boxAt(x, y, actionsButtons);
   if (!button) return null;
   return {
@@ -77,7 +80,7 @@ export const getSlTpButtonAtPosition = (
   x: number,
   y: number,
   slTpButtonHitboxes: SlTpButtonHitbox[],
-): { executionId: string; type: ExitType } | null => {
+): ExitButton | null => {
   const button = boxAt(x, y, slTpButtonHitboxes);
   return button ? { executionId: button.executionId, type: button.type } : null;
 };

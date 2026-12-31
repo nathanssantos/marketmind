@@ -12,21 +12,27 @@ import {
   getKlineVolume,
 } from '@marketmind/types';
 
+const BILLION = 1_000_000_000;
+const MILLION = 1_000_000;
+const THOUSAND = 1_000;
+const COMPACT_GAP = 1.5;
+const REGULAR_GAP = 2;
+
 interface KlineOHLCRowProps {
-  kline: Kline;
-  compact?: boolean;
+  readonly kline: Kline;
+  readonly compact?: boolean;
 }
 
 const formatQuoteVolume = (value: number): string => {
-  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(2)}B`;
-  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(2)}M`;
-  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`;
+  if (value >= BILLION) return `$${(value / BILLION).toFixed(2)}B`;
+  if (value >= MILLION) return `$${(value / MILLION).toFixed(2)}M`;
+  if (value >= THOUSAND) return `$${(value / THOUSAND).toFixed(1)}K`;
   return `$${value.toFixed(0)}`;
 };
 
 const formatTradesCount = (value: number): string => {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  if (value >= MILLION) return `${(value / MILLION).toFixed(1)}M`;
+  if (value >= THOUSAND) return `${(value / THOUSAND).toFixed(1)}K`;
   return value.toLocaleString();
 };
 
@@ -45,7 +51,7 @@ export const KlineOHLCRow = ({ kline, compact = false }: KlineOHLCRowProps) => {
   const changePercent = open !== 0 ? (change / open) * 100 : 0;
 
   const fontSize = compact ? '2xs' : 'xs';
-  const gap = compact ? 1.5 : 2;
+  const gap = compact ? COMPACT_GAP : REGULAR_GAP;
 
   return (
     <HStack

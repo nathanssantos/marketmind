@@ -47,7 +47,7 @@ const executionPoints = ({ entryPrice, stopLoss, takeProfit }: BackendExecution)
   return points;
 };
 
-export const usePriceMagnet = ({ manager, enabled, snapDistancePx, executions, tickSize }: UsePriceMagnetProps) => {
+export const usePriceMagnet = ({ manager, enabled, snapDistancePx, executions, tickSize }: UsePriceMagnetProps): { getSnappedPrice: (rawY: number) => SnapResult } => {
   const adhesionPoints = useMemo(
     () => executions.filter(({ status }) => status === 'open' || status === 'pending').flatMap(executionPoints),
     [executions],

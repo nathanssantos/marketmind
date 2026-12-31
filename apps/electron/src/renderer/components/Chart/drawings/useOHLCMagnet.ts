@@ -57,7 +57,7 @@ const closestKlinePrice = (manager: CanvasManager, klines: Kline[], centerIndex:
   return closest;
 };
 
-export const useOHLCMagnet = ({ manager, klines, enabled }: UseOHLCMagnetProps) => {
+export const useOHLCMagnet = ({ manager, klines, enabled }: UseOHLCMagnetProps): { snap: (mouseX: number, mouseY: number) => OHLCSnapResult } => {
   const snap = useCallback((mouseX: number, mouseY: number): OHLCSnapResult => {
     const dimensions = manager?.getDimensions();
     if (!manager || !dimensions) return notSnapped(0, 0);

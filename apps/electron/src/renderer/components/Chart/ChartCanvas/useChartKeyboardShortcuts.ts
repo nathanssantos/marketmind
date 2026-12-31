@@ -5,6 +5,7 @@ import { useEffect, useId } from 'react';
 import { useIsLastFocusedChart } from '@renderer/hooks/useIsLastFocusedChart';
 import { useKeyboardShortcut } from '@renderer/hooks/useKeyboardShortcut';
 import type { BackendExecution } from '../orderLineTypes';
+import { useLatestRef } from '../useLatestRef';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 
@@ -137,9 +138,12 @@ export const useChartKeyboardShortcuts = ({
     },
   } : null);
 
-  useEffect(() => {
+  const cancelTrailingPlacementRef = useLatestRef(() => {
     if (tsPlacementActive) tsPlacementDeactivate();
-  }, [symbol]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => {
+    cancelTrailingPlacementRef.current();
+  }, [symbol, cancelTrailingPlacementRef]);
 
   useEffect(() => {
     if (!slTpPlacement.active || !slTpPlacement.executionId) return;

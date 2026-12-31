@@ -1,4 +1,5 @@
 import type { MarketType, Order } from '@marketmind/types';
+import type { ClosableEntry } from '@renderer/components/Trading/entriesClosedTogether';
 import { useBackendTradingMutations } from '@renderer/hooks/useBackendTradingMutations';
 import { useToast } from '@renderer/hooks/useToast';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
@@ -12,7 +13,7 @@ import type { BackendExecution } from '../orderLineTypes';
 import type { RefusedTarget } from '../useOrderDragHandler';
 import type { UnconfirmedEntry } from './unconfirmedEntries';
 import { useChartCloseActions } from './useChartCloseActions';
-import { useChartEntryActions } from './useChartEntryActions';
+import { useChartEntryActions, type ChartEntryActions } from './useChartEntryActions';
 import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useChartUpdateOrder } from './useChartUpdateOrder';
 import { useOrderActivity } from './useOrderActivity';
@@ -22,7 +23,7 @@ export interface UseChartTradingActionsProps {
   marketType?: MarketType;
   manager: CanvasManager | null;
   backendWalletId: string | undefined;
-  backendExecutions: BackendExecution[] | undefined;
+  backendExecutions: ClosableEntry[] | undefined;
   allExecutions: BackendExecution[];
   setOptimisticExecutions: Dispatch<SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: RefObject<Map<string, number>>;
@@ -41,13 +42,21 @@ export interface UseChartTradingActionsProps {
   setOrderToClose: (id: string | null) => void;
 }
 
-export const useChartTradingActions = (props: UseChartTradingActionsProps) => {
+export interface ChartTradingActions
+  extends Omit<ChartEntryActions, 'getOrderQuantity'>, Pick<ReturnType<typeof useChartCloseActions>, 'handleOrderCloseRequest' | 'handleConfirmCloseOrder'> {
+  handleUpdateOrder: ReturnType<typeof useChartUpdateOrder>;
+  handleTargetRefused: (refused: RefusedTarget) => void;
+  draggableOrders: Order[];
+  warning: ReturnType<typeof useToast>['warning'];
+  updateTsConfig: ReturnType<typeof trpc.trading.updateSymbolTrailingConfig.useMutation>;
+}
+
+export const useChartTradingActions = (props: UseChartTradingActionsProps): ChartTradingActions => {
   const { symbol, backendWalletId, allExecutions, orderLoadingMapRef, orderFlashMapRef } = props;
   const { t } = useTranslation();
   const { warning, error: toastError } = useToast();
   const utils = trpc.useUtils();
   const mutations = useBackendTradingMutations();
-  const { updateExecutionSLTP } = mutations;
   const activity = useOrderActivity(orderLoadingMapRef, orderFlashMapRef);
 
   const updateTsConfig = trpc.trading.updateSymbolTrailingConfig.useMutation({
@@ -64,7 +73,7 @@ export const useChartTradingActions = (props: UseChartTradingActionsProps) => {
     updateTsConfig.mutate({ walletId: backendWalletId, symbol, useIndividualConfig: true, trailingStopEnabled: false });
   }, [backendWalletId, symbol, updateTsConfig]);
 
-  const { handleLongEntry, handleShortEntry, handleGridConfirm, getOrderQuantity } = useChartEntryActions({
+  const { handleLongEntry, handleShortEntry, handleGridConfirm } = useChartEntryActions({
     ...props,
     flash: activity.flash,
     addBackendOrder: mutations.createOrder,
@@ -94,11 +103,8 @@ export const useChartTradingActions = (props: UseChartTradingActionsProps) => {
     handleUpdateOrder,
     handleTargetRefused,
     handleGridConfirm,
-    getOrderQuantity,
     draggableOrders,
-    toastError,
     warning,
-    updateExecutionSLTP,
     updateTsConfig,
   };
 };

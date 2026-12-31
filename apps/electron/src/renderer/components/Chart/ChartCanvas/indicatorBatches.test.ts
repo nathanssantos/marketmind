@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildBatches, stableSerialize, COSMETIC_PARAM_KEYS } from './useGenericChartIndicators';
+import { buildBatches, stableSerialize, COSMETIC_PARAM_KEYS } from './indicatorBatches';
 import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 
 const makeInstance = (overrides: Partial<IndicatorInstance>): IndicatorInstance => ({

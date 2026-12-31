@@ -3,7 +3,8 @@ import type { DirtyFlags } from '@renderer/utils/canvas/CanvasManager';
 import { getOrderId, getOrderPrice, getOrderQuantity, isOrderActive, isOrderLong, isOrderPending } from '@marketmind/utils';
 import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import type { ExitType, SLTPHitbox } from './orderLineTypes';
+import type { GrabbedExit } from './orderLineHitTest';
+import type { ExitType } from './orderLineTypes';
 import { averagePriceOf, clampStopToTighten, findRelatedOrdersForSlTp, isValidTakeProfit, type DragSide } from './orderDragValidators';
 
 export interface RefusedTarget {
@@ -29,7 +30,7 @@ interface OrderDragConfig {
 
 export const DRAG_THRESHOLD_PX = 4;
 
-export type DragType = 'entry' | ExitType;
+type DragType = 'entry' | ExitType;
 
 interface Grab {
   linePrice: number;
@@ -37,7 +38,21 @@ interface Grab {
   cursorY: number;
 }
 
-export const useOrderDragHandler = (config: OrderDragConfig) => {
+export interface OrderDragHandler {
+  handleMouseDown: (x: number, y: number) => boolean;
+  handleSLTPMouseDown: (x: number, y: number, exit: GrabbedExit) => boolean;
+  handleMouseMove: (y: number) => void;
+  handleMouseUp: () => void;
+  cancelDrag: () => void;
+  isDragging: boolean;
+  draggedOrder: Order | null;
+  dragType: DragType | null;
+  previewPrice: number | null;
+  getPreviewPrice: () => number | null;
+  getPositionEntries: () => Order[];
+}
+
+export const useOrderDragHandler = (config: OrderDragConfig): OrderDragHandler => {
   const [draggedOrder, setDraggedOrder] = useState<Order | null>(null);
   const [dragType, setDragType] = useState<DragType | null>(null);
   const previewPriceRef = useRef<number | null>(null);
@@ -95,7 +110,7 @@ export const useOrderDragHandler = (config: OrderDragConfig) => {
     config.markDirty?.('overlays');
   };
 
-  const handleSLTPMouseDown = (_x: number, y: number, exit: Pick<SLTPHitbox, 'orderId' | 'type' | 'price'>): boolean => {
+  const handleSLTPMouseDown = (_x: number, y: number, exit: GrabbedExit): boolean => {
     if (!config.enabled) return false;
     const isDragEnabled = exit.type === 'stopLoss' ? config.slDragEnabled : config.tpDragEnabled;
     if (isDragEnabled === false) return true;

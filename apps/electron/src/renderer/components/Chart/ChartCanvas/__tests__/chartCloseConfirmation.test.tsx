@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getClickedOrderId } from '../../orderLineHitTest';
@@ -46,7 +46,6 @@ vi.mock('@renderer/hooks/useToast', () => ({
 }));
 
 import { ChartCloseDialog } from '../ChartCloseDialog';
-import { useChartState } from '../useChartState';
 import { useChartTradingActions } from '../useChartTradingActions';
 
 const WALLET_ID = 'wallet-1';
@@ -83,9 +82,7 @@ interface ChartCloseFlowProps {
 }
 
 const ChartCloseFlow = ({ backendWalletId, symbol }: ChartCloseFlowProps): ReactElement => {
-  const { state, actions } = useChartState({ klines: [] });
-  const { orderToClose } = state;
-  const { setOrderToClose } = actions;
+  const [orderToClose, setOrderToClose] = useState<string | null>(null);
   const allExecutions = [openExecution];
   const { handleOrderCloseRequest, handleConfirmCloseOrder } = useChartTradingActions({
     symbol,

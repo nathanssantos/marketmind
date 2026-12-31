@@ -29,8 +29,8 @@ export interface UseChartBaseRenderersResult {
   renderGrid: () => void;
   renderKlines: () => void;
   renderLineChart: () => void;
-  renderCurrentPriceLine_Line: () => void;
-  renderCurrentPriceLine_Label: () => void;
+  renderCurrentPriceLine: () => void;
+  renderCurrentPriceLabel: () => void;
   renderCrosshairPriceLine: () => void;
   renderWatermark: () => void;
 }
@@ -77,7 +77,7 @@ export const useChartBaseRenderers = ({
     }),
   });
 
-  const { renderLine: renderCurrentPriceLine_Line, renderLabel: renderCurrentPriceLine_Label } =
+  const { renderLine: renderCurrentPriceLine, renderLabel: renderCurrentPriceLabel } =
     useCurrentPriceLineRenderer({
       manager,
       colors,
@@ -116,8 +116,8 @@ export const useChartBaseRenderers = ({
     renderGrid,
     renderKlines,
     renderLineChart,
-    renderCurrentPriceLine_Line,
-    renderCurrentPriceLine_Label,
+    renderCurrentPriceLine,
+    renderCurrentPriceLabel,
     renderCrosshairPriceLine,
     renderWatermark,
   };

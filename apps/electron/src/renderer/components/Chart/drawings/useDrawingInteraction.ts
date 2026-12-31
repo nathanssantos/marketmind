@@ -17,6 +17,7 @@ import {
   placeThirdPoint,
   startDrawing,
 } from './drawingGestures';
+import type { ChartCursor } from '../ChartCanvas/useCursorManager';
 import { useOHLCMagnet } from './useOHLCMagnet';
 
 const DRAWING_HANDLE_SNAP_PIXEL_THRESHOLD = 12;
@@ -43,13 +44,13 @@ interface CancelInteractionOptions {
   revert?: boolean;
 }
 
-interface UseDrawingInteractionResult {
+export interface UseDrawingInteractionResult {
   handleMouseDown: (x: number, y: number) => boolean;
   handleMouseMove: (x: number, y: number) => boolean;
   handleMouseUp: (x: number, y: number) => boolean;
   cancelInteraction: (options?: CancelInteractionOptions) => boolean;
   isDrawing: () => boolean;
-  getCursor: () => string | null;
+  getCursor: () => ChartCursor | null;
   pendingDrawingRef: React.RefObject<Drawing | null>;
   lastSnapRef: React.RefObject<OHLCSnapIndicator | null>;
   snapToOHLC: (x: number, y: number) => { x: number; y: number; snapped: boolean };
@@ -313,7 +314,7 @@ export const useDrawingInteraction = ({
 
   const isDrawing = useCallback((): boolean => phaseRef.current !== 'idle', []);
 
-  const getCursor = useCallback((): string | null => {
+  const getCursor = useCallback((): ChartCursor | null => {
     if (useDrawingStore.getState().activeTool) return 'crosshair';
     return phaseRef.current === 'dragging' ? 'grabbing' : null;
   }, []);

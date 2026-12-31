@@ -139,7 +139,8 @@ const drawRewardToRiskBlock = (
   color: string,
 ): void => {
   const exceedsWarning = risk !== null && risk.exposurePercent > risk.warningThresholdPct;
-  const riskText = risk ? `${exceedsWarning ? '⚠ ' : ''}Risk: ${risk.exposurePercent.toFixed(2)}%` : null;
+  const warningMark = exceedsWarning ? '⚠ ' : '';
+  const riskText = risk ? `${warningMark}Risk: ${risk.exposurePercent.toFixed(2)}%` : null;
 
   ctx.font = BADGE_FONT;
   const rewardToRiskWidth = ctx.measureText(rewardToRiskText).width;

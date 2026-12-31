@@ -45,13 +45,8 @@ export const useCancelFuturesOrder = ({
       putOrderBackInOpenOrderLists(queryClient, orderId, context?.listsBefore ?? []);
       refreshOrders();
     },
-    onSuccess: (data) => {
-      if (data.openExecutions) {
-        const walletId = data.walletId ?? data.openExecutions[0]?.walletId ?? '';
-        utils.trading.getTradeExecutions.setData({ walletId, status: 'open', limit: OPEN_EXECUTIONS_LIMIT }, data.openExecutions);
-      } else {
-        void utils.trading.getTradeExecutions.invalidate();
-      }
+    onSuccess: ({ walletId, openExecutions }) => {
+      utils.trading.getTradeExecutions.setData({ walletId, status: 'open', limit: OPEN_EXECUTIONS_LIMIT }, openExecutions);
       refreshOrders();
     },
   });

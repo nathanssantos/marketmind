@@ -5,6 +5,8 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuPencil } from 'react-icons/lu';
 
+const OFFSET_FROM_CLICK_PX = 8;
+
 const SENTIMENT_COLORS: Record<PatternHit['sentiment'], { bg: string; label: string }> = {
   bullish: { bg: 'trading.profit', label: 'patterns.sentiment.bullish' },
   bearish: { bg: 'trading.loss', label: 'patterns.sentiment.bearish' },
@@ -61,8 +63,8 @@ export const PatternInfoPopover = ({
   return (
     <Box
       position="fixed"
-      top={`${anchor.y + 8}px`}
-      left={`${anchor.x + 8}px`}
+      top={`${anchor.y + OFFSET_FROM_CLICK_PX}px`}
+      left={`${anchor.x + OFFSET_FROM_CLICK_PX}px`}
       zIndex="popover"
       ref={cardRef}
     >

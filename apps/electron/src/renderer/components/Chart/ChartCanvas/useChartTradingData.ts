@@ -1,5 +1,5 @@
 import type { MarketType } from '@marketmind/types';
-import { ORDER_FLOW_DEFAULTS } from '@marketmind/types';
+import { ORDER_FLOW_DEFAULTS, TIME_MS } from '@marketmind/types';
 import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useSymbolStreamSubscription } from '@renderer/hooks/socket';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
@@ -26,7 +26,7 @@ import { withoutConfirmed, type LiveRow, type UnconfirmedEntry } from './unconfi
 import { useOrderFlashesFromSocket } from './useOrderFlashesFromSocket';
 import { useUnconfirmedEntriesExpiry } from './useUnconfirmedEntriesExpiry';
 
-const SYMBOL_FILTERS_STALE_TIME_MS = 60 * 60 * 1000; // 1 h
+const SYMBOL_FILTERS_STALE_TIME_MS = TIME_MS.HOUR;
 
 export interface UseChartTradingDataProps {
   symbol?: string;
@@ -52,7 +52,6 @@ export interface ChartTradingData extends Pick<
   closingSnapshotsRef: RefObject<Map<string, BackendExecution>>;
   setClosingVersion: Dispatch<SetStateAction<number>>;
   symbolFiltersData: { tickSize: number } | undefined;
-  needsOrderFlowMetrics: boolean;
 }
 
 export const useChartTradingData = ({
@@ -205,7 +204,7 @@ export const useChartTradingData = ({
     orderLoadingMapRef,
   });
 
-  const { needsOrderFlowMetrics, needsVolumeProfile } = useIndicatorVisibility();
+  const { needsVolumeProfile } = useIndicatorVisibility();
 
   useSymbolStreamSubscription('orderFlowMetrics', needsVolumeProfile ? symbol : undefined);
 
@@ -235,6 +234,5 @@ export const useChartTradingData = ({
     symbolFiltersData,
     exchangeOpenOrders,
     exchangeAlgoOrders,
-    needsOrderFlowMetrics,
   };
 };

@@ -64,7 +64,7 @@ export const useChartRenderPipeline = ({ manager, colors, ...frame }: UseChartRe
       }
       timed('overlayIndicators', g.renderAllOverlayIndicators);
       timed('panelIndicators', g.renderAllPanelIndicators);
-      timed('currentPriceLine', b.renderCurrentPriceLine_Line);
+      timed('currentPriceLine', b.renderCurrentPriceLine);
     };
 
     const renderOverlayOnly = (): boolean => {
@@ -84,7 +84,7 @@ export const useChartRenderPipeline = ({ manager, colors, ...frame }: UseChartRe
         renderTsPreview(manager, r.tsPlacementActive, r.tsPlacementPreviewPrice, tagColors);
       });
 
-      timed('currentPriceLabel', b.renderCurrentPriceLine_Label);
+      timed('currentPriceLabel', b.renderCurrentPriceLabel);
       timed('crosshair', b.renderCrosshairPriceLine);
 
       timed('orderPreview', () => renderOrderPreview(manager, r.orderPreviewRef, tagColors));
@@ -114,5 +114,5 @@ export const useChartRenderPipeline = ({ manager, colors, ...frame }: UseChartRe
     return () => {
       manager.setRenderCallback(null);
     };
-  }, [manager]);
+  }, [manager, frameRef]);
 };

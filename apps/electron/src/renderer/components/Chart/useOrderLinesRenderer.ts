@@ -15,6 +15,9 @@ import {
   getSLTPAtPosition as exitAt,
   getSlTpButtonAtPosition as slTpButtonAt,
   partsOfTopTagAt,
+  type ExitButton,
+  type GrabbedExit,
+  type PositionActionsAnchor,
 } from './orderLineHitTest';
 import type { BackendExecution, ExecutionOrder, PartOfTag, TrailingStopLine } from './orderLineTypes';
 import { isLoadingSince, orderFlashAlpha } from './orderMarks';
@@ -51,6 +54,17 @@ export interface UseOrderLinesRendererParams {
   showBreakevenLines?: boolean;
 }
 
+export interface OrderLinesRenderer {
+  renderOrderLines: () => boolean;
+  forgetClickableAreas: () => void;
+  getClickedOrderId: (x: number, y: number) => string | null;
+  getClickedPositionActions: (x: number, y: number) => PositionActionsAnchor | null;
+  getOrderAtPosition: (x: number, y: number) => Order | null;
+  getHoveredOrder: (x: number, y: number) => Order | null;
+  getSLTPAtPosition: (x: number, y: number) => GrabbedExit | null;
+  getSlTpButtonAtPosition: (x: number, y: number) => ExitButton | null;
+}
+
 const NO_EXECUTIONS: BackendExecution[] = [];
 const NO_TRAILING_STOPS: TrailingStopLine[] = [];
 
@@ -68,7 +82,7 @@ export const useOrderLinesRenderer = ({
   colors,
   stackPriceTags = true,
   showBreakevenLines = false,
-}: UseOrderLinesRendererParams) => {
+}: UseOrderLinesRendererParams): OrderLinesRenderer => {
   const activeOrders = useMemo(
     (): ExecutionOrder[] => executions.filter(({ status }) => status === 'open' || status === 'pending').map(chartOrderOf),
     [executions],
@@ -171,12 +185,12 @@ export const useOrderLinesRenderer = ({
   const onTopAt = <T,>(x: number, y: number, parts: PartOfTag<T>[]): PartOfTag<T>[] =>
     partsOfTopTagAt(x, y, clickableAreasRef.current.tagsInDrawOrder, parts);
 
-  const getClickedOrderId = (x: number, y: number) => {
+  const getClickedOrderId = (x: number, y: number): string | null => {
     const { tsCloseButtons, sltpCloseButtons, closeButtons } = clickableAreasRef.current;
     return clickedOrderIdAt(x, y, onTopAt(x, y, tsCloseButtons), onTopAt(x, y, sltpCloseButtons), onTopAt(x, y, closeButtons));
   };
 
-  const getClickedPositionActions = (x: number, y: number) =>
+  const getClickedPositionActions = (x: number, y: number): PositionActionsAnchor | null =>
     clickedPositionActionsAt(x, y, onTopAt(x, y, clickableAreasRef.current.actionsButtons));
 
   const getHoveredOrder = (x: number, y: number): Order | null =>
@@ -185,10 +199,10 @@ export const useOrderLinesRenderer = ({
   const getOrderAtPosition = (x: number, y: number): Order | null =>
     clickableOrderAt(x, y, manager, hasTradingEnabled, onTopAt(x, y, clickableAreasRef.current.orderHitboxes));
 
-  const getSLTPAtPosition = (x: number, y: number) =>
+  const getSLTPAtPosition = (x: number, y: number): GrabbedExit | null =>
     exitAt(x, y, onTopAt(x, y, clickableAreasRef.current.sltpHitboxes));
 
-  const getSlTpButtonAtPosition = (x: number, y: number) =>
+  const getSlTpButtonAtPosition = (x: number, y: number): ExitButton | null =>
     slTpButtonAt(x, y, onTopAt(x, y, clickableAreasRef.current.slTpButtonHitboxes));
 
   return { renderOrderLines, forgetClickableAreas, getClickedOrderId, getClickedPositionActions, getOrderAtPosition, getHoveredOrder, getSLTPAtPosition, getSlTpButtonAtPosition };
