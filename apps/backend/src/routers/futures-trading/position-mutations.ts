@@ -39,15 +39,6 @@ import { protectedProcedure, router } from '../../trpc';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 
-// In-flight reverse-position calls keyed by `${walletId}:${symbol}`.
-// Two parallel reverses on the same live wallet+symbol would otherwise
-// double-flip the position: each call snapshots `getPosition`, both
-// cancel orders, both close (one no-ops thanks to reduceOnly), but
-// each then opens a fresh leg — leaving the user 2× sized in the
-// flipped direction. Rejecting concurrent calls with CONFLICT is
-// safer than queueing them (the second click is almost always
-// accidental, and queueing risks acting on stale market state by the
-// time the lock frees).
 const liveReverseInFlight = new Set<string>();
 
 const NEW_SIDE_MAY_BE_OPEN = 'The position was closed. Binance did not confirm the new one, and it may be open. Check Binance before you try again.';
@@ -238,10 +229,6 @@ export const positionMutationsRouter = router({
             })
             .where(eq(positions.id, input.positionId));
 
-          // Find the matching `tradeExecutions` mirror row. Paper futures
-          // closes write to BOTH `positions` and `tradeExecutions`, and the
-          // renderer's `wallet.list` / activity feeds key off the exec mirror
-          // via the close cascade in `closeExecutionAndBroadcast`.
           const [paperExec] = await ctx.db
             .select()
             .from(tradeExecutions)
@@ -253,15 +240,6 @@ export const positionMutationsRouter = router({
             ))
             .limit(1);
 
-          // `closeExecutionAndBroadcast` already runs
-          // `incrementWalletBalanceAndBroadcast(walletId, netPnl)` + the
-          // `wallet:update` emit internally (see wallet-broadcast.ts:255).
-          // The previous flow also called `incrementWalletBalanceAndBroadcast`
-          // here *and* let the helper do it again → the wallet balance was
-          // incremented twice (every +$35 paper close looked like +$70).
-          // Source the snapshot from the helper's RETURNING when an exec
-          // mirror exists; fall back to a single increment only when there
-          // is no mirror row to drive the cascade.
           let walletSnapshot: { currentBalance: string; totalWalletBalance: string };
           if (paperExec) {
             const close = await closeExecutionAndBroadcast(paperExec, {
@@ -351,18 +329,7 @@ export const positionMutationsRouter = router({
             outcome,
           }, 'Futures position close finished');
 
-          // Pull the post-close account state immediately. The user-stream
-          // event will eventually deliver the same data, but a synchronous
-          // refresh here makes `wallet.list` accurate before the mutation
-          // resolves — `useOrderQuantity`'s sizing math reflects the new
-          // capital on the very next click.
           const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
-
-          // Phase 6 (binance audit): `getPositions` no longer caches —
-          // every call fetches fresh from REST. Phase 5 made `getOpenOrders`
-          // DB-backed, and the WS algo-update handler keeps the orders rows
-          // current for orphaned TP/SL brackets after a close. Nothing to
-          // invalidate here anymore.
 
           const openExecutions = await ctx.db.select().from(tradeExecutions)
             .where(and(
@@ -400,11 +367,6 @@ export const positionMutationsRouter = router({
           const dataService = getBinanceFuturesDataService();
           const markPriceData = await dataService.getMarkPrice(input.symbol);
 
-          // Mirror closePositionAndCancelOrders: any pending NEW orders
-          // for this wallet+symbol (limit entries, SL/TP brackets) are
-          // tied to the OLD direction and must not survive the flip. The
-          // new position is inserted with stopLoss/takeProfit NULL so it
-          // starts clean; the user re-attaches SL/TP if they want them.
           await ctx.db
             .update(orders)
             .set({ status: 'CANCELED', updateTime: Date.now() })
@@ -417,11 +379,6 @@ export const positionMutationsRouter = router({
             );
 
           const reversed = await ctx.db.transaction(async (tx) => {
-            // FOR UPDATE locks the row so concurrent reverse / close calls
-            // serialize. Without this, two simultaneous clicks would both
-            // see status='open', both close the position, and both try to
-            // insert a new one — leaving the user with two open positions
-            // or a duplicate-id error.
             const [position] = await tx
               .select()
               .from(positions)
@@ -491,14 +448,6 @@ export const positionMutationsRouter = router({
               accumulatedFunding: '0',
             });
 
-            // Roll the realized PnL into wallet.currentBalance so the
-            // frontend's max-position-size calculation (driven by
-            // `useOrderQuantity`'s `parseFloat(activeWallet.currentBalance)`)
-            // sees the updated capital before the next click. Mirrors
-            // what `closePosition` already does on the paper path —
-            // the absence of this update was a pre-existing bug:
-            // closing a +$200 paper trade left the wallet untouched
-            // until a manual refresh.
             const currentBalance = parseFloat(wallet.currentBalance ?? '0');
             const newBalance = currentBalance + netPnl;
             const newBalanceStr = newBalance.toString();
@@ -564,19 +513,9 @@ export const positionMutationsRouter = router({
 
           const positionAmt = parseFloat(position.positionAmt);
           const quantity = Math.abs(positionAmt);
-          // Both legs of the reverse go in the SAME direction. The close
-          // is reduceOnly:true so it only zeroes the existing position;
-          // the open then continues in the same direction to build the
-          // flipped exposure. Example for SHORT 0.1: BUY 0.1 reduceOnly
-          // (flat) → BUY 0.1 (LONG 0.1). The previous code sent BUY then
-          // SELL, which silently re-opened a SHORT instead of flipping.
           const flipSide = positionAmt > 0 ? 'SELL' : 'BUY';
           const formattedQty = formatQuantityForBinance(quantity, stepSize);
 
-          // reduceOnly:true keeps the close from accidentally opening a new
-          // position in the opposite direction — e.g. if a concurrent order
-          // already flipped the live position to flat or to the other side,
-          // a non-reduce-only MARKET would happily open fresh exposure.
           const closeResult = await submitFuturesOrder(client, {
             symbol: input.symbol,
             side: flipSide,
@@ -608,24 +547,7 @@ export const positionMutationsRouter = router({
               quantity: formattedQty,
             });
           } catch (openError) {
-            // Close already filled, open failed — surface a clear error so
-            // the user knows their position was closed but the reverse leg
-            // didn't go through (typical causes: insufficient margin after
-            // realizing the close PnL, exchange-side reject, network blip).
-            // `serializeError` handles every shape (Error, plain object
-            // with `message`, raw object → JSON, primitive). The previous
-            // `instanceof Error ? .message : String(...)` fell to
-            // `String(obj)` for non-Error wrappers, producing the
-            // unhelpful "[object Object]" message in the user-facing
-            // toast — observed when a Binance "Margin is insufficient"
-            // error came back as a wrapped object literal.
             const reason = serializeError(openError);
-            // Refresh the local wallet snapshot before throwing so the
-            // user sees the post-close balance even though the open
-            // failed — they're flat now, capital reflects the realized
-            // PnL of the close leg. Without this, the frontend's
-            // `wallet.list` cache stays at the pre-close balance until
-            // the user-stream WS event lands.
             await syncLiveWalletSnapshot(ctx, wallet, client);
             logger.error({
               walletId: input.walletId,
@@ -648,20 +570,10 @@ export const positionMutationsRouter = router({
             quantity: formattedQty,
           }, 'Position reversed: close → cancel app orders → open');
 
-          // Pull the post-orders account state immediately. Both close
-          // and open changed margin/balance — the frontend's max-order
-          // sizer reads `wallet.currentBalance` and would otherwise
-          // see stale capital until the next user-stream event.
           const [walletSnapshot] = await Promise.all([
             syncLiveWalletSnapshot(ctx, wallet, client),
             positionSyncService.adoptPositionOf({ wallet, symbol: input.symbol }),
           ]);
-
-          // Phase 6 (binance audit): `getPositions` is REST-direct, no
-          // cache to invalidate. The reverse flips the side on Binance
-          // synchronously, so the renderer's `getPositions` refetch
-          // sees the new state on the very next query. OPEN_ORDERS is
-          // DB-backed (Phase 5) and self-maintains via the WS handler.
 
           const openExecutions = await ctx.db.select().from(tradeExecutions)
             .where(and(
@@ -685,9 +597,6 @@ export const positionMutationsRouter = router({
           liveReverseInFlight.delete(lockKey);
         }
       } catch (error) {
-        // Don't double-wrap our own TRPCErrors (the open-failure path
-        // throws a structured TRPCError with the close orderId in the
-        // message; mapBinanceErrorToTRPC would lose that context).
         if (error instanceof TRPCError) throw error;
         throw mapBinanceErrorToTRPC(error);
       }
@@ -755,8 +664,6 @@ export const positionMutationsRouter = router({
             accumulatedFunding,
           });
 
-          // Atomic close + wallet update — same pattern as
-          // `closePosition` / `reversePosition` paper paths.
           const walletSnapshot = await ctx.db.transaction(async (tx) => {
             await tx
               .update(positions)
@@ -827,14 +734,7 @@ export const positionMutationsRouter = router({
             outcome,
           }, 'Position close and cancel of its orders finished');
 
-          // Synchronous wallet refresh — same rationale as `closePosition`
-          // and `reversePosition` live paths. Without this, the frontend
-          // sees stale capital until the user-stream WS catches up.
           const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
-
-          // Phase 6 (binance audit): no cache layer for POSITIONS / OPEN_ORDERS
-          // anymore — getPositions is REST-direct, getOpenOrders reads from
-          // the DB. Both refetches after this mutation see fresh state.
 
           const openExecutions = await ctx.db.select().from(tradeExecutions)
             .where(and(

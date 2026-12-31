@@ -269,9 +269,6 @@ export const tradeExecutions = pgTable('trade_executions', {
   fibonacciProjection: text('fibonacci_projection'),
   entryFee: numeric('entry_fee', { precision: 20, scale: 8 }),
   exitFee: numeric('exit_fee', { precision: 20, scale: 8 }),
-  // Binance's `bep` (break-even price) from ACCOUNT_UPDATE.P[].bep. Snapshots
-  // post-entry-fees break-even so the chart's BE line matches what the user
-  // sees in Binance's own UI. Computed locally as a fallback when not set.
   breakevenPrice: numeric('breakeven_price', { precision: 20, scale: 8 }),
   commissionAsset: varchar('commission_asset', { length: 20 }),
   trailingStopAlgoId: varchar('trailing_stop_algo_id', { length: 40 }),
@@ -335,15 +332,6 @@ export const incomeEvents = pgTable('income_events', {
   incomeTime: timestamp('income_time', { withTimezone: true, mode: 'date' }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),
 }, (table) => ({
-  // Binance emits multiple income events with the same tranId for a
-  // single trade — typically one REALIZED_PNL plus one COMMISSION
-  // (and optionally a FUNDING_FEE / INSURANCE_CLEAR). The dedup key
-  // must include incomeType, otherwise we keep only the first event
-  // we see for that tranId and silently drop the others. Calendar
-  // and analytics widgets then under-count fees by ~50% on active
-  // wallets (incident 2026-05-09: today's COMMISSION sum was -$213.72
-  // in DB vs -$451.14 on Binance because 215 commission rows had
-  // already been inserted as REALIZED_PNL with the same tranId).
   walletTranTypeUnique: uniqueIndex('income_events_wallet_tran_type_idx')
     .on(table.walletId, table.binanceTranId, table.incomeType),
   walletTimeIdx: index('income_events_wallet_time_idx').on(table.walletId, table.incomeTime),
@@ -452,19 +440,9 @@ export type NewTradeCooldown = typeof tradeCooldowns.$inferInsert;
 export type StrategyPerformance = typeof strategyPerformance.$inferSelect;
 export type NewStrategyPerformance = typeof strategyPerformance.$inferInsert;
 
-
 export type SymbolTrailingStopOverride = typeof symbolTrailingStopOverrides.$inferSelect;
 export type NewSymbolTrailingStopOverride = typeof symbolTrailingStopOverrides.$inferInsert;
 
-/**
- * Rolling history of confluence L/S scores keyed by (user, profile,
- * symbol, interval, marketType, recordedAt). Each call to
- * `evaluateConfluence` writes a row; backfill scripts can populate
- * historical rows by simulating the evaluator at past kline closes.
- *
- * Used to seed the confluence score chart on mount so the user sees
- * trend across days, not just the live polling window.
- */
 export const confluenceScoreHistory = pgTable('confluence_score_history', {
   id: serial('id').primaryKey(),
   userId: varchar('user_id', { length: 255 })

@@ -13,10 +13,6 @@ const CACHE_TTL = {
   ALGO_ORDERS: 10 * TIME_MS.SECOND,
   ACCOUNT_INFO: 30 * TIME_MS.SECOND,
   SYMBOL_LEVERAGE: 30 * TIME_MS.SECOND,
-  // Per-wallet /fapi/v1/symbolConfig (leverage + marginType). Short TTL
-  // because it changes when the user adjusts leverage; deduplicates the
-  // bulk fetch across the position-sync / order-sync / audit services that
-  // can run for the same wallet within the same window.
   SYMBOL_CONFIG: 10 * TIME_MS.SECOND,
   FILTERED_SYMBOLS: 60 * TIME_MS.SECOND,
   SYMBOL_SCORES: 60 * TIME_MS.SECOND,
@@ -103,10 +99,6 @@ class BinanceRateLimiter {
   }
 }
 
-// Network-outage cooldown — when DNS/socket errors fire we fast-fail
-// subsequent calls for a brief window. The window is short enough that
-// the next call after expiry probes connectivity automatically; if it
-// also fails the window is re-armed.
 const OUTAGE_COOLDOWN_MS = 5 * TIME_MS.SECOND;
 const NETWORK_ERROR_CODES = new Set([
   'ENOTFOUND', 'EADDRNOTAVAIL', 'ETIMEDOUT', 'ECONNREFUSED',
@@ -114,11 +106,8 @@ const NETWORK_ERROR_CODES = new Set([
 ]);
 
 export interface BinanceApiStats {
-  /** Times a -1021 forced a clock re-sync + retry (chronic = host clock drift). */
   timestampResyncs: number;
-  /** Times a fresh IP ban was recorded. */
   ipBans: number;
-  /** Times a fresh network-outage cooldown was armed. */
   networkOutages: number;
 }
 
@@ -133,12 +122,10 @@ export class BinanceApiCache {
     this.cleanupInterval = setInterval(() => this.cleanup(), 60 * TIME_MS.SECOND);
   }
 
-  /** Snapshot of cumulative reliability counters (surfaced in the periodic audit). */
   getStats(): BinanceApiStats {
     return { ...this.stats };
   }
 
-  /** Called by guardBinanceCall when a -1021 triggers a clock re-sync. */
   recordTimestampResync(): void {
     this.stats.timestampResyncs += 1;
   }
@@ -151,10 +138,6 @@ export class BinanceApiCache {
   }
 
   markNetworkOutage(error: unknown): boolean {
-    // Walk the cause chain up to 4 levels deep — axios sometimes wraps
-    // the original socket error inside its own AxiosError, and tRPC may
-    // re-wrap that, so the actual { code: 'ENOTFOUND' } can sit a few
-    // levels down. We also stop early if we hit a cycle.
     const seen = new Set<unknown>();
     let current = error;
     let depth = 0;
@@ -234,14 +217,6 @@ export class BinanceApiCache {
     this.cache.delete(this.generateKey(type, walletId, extra));
   }
 
-  /**
-   * Drops every cached entry of `type` for the given wallet, regardless
-   * of the `extra` discriminator. Useful for mutations that may affect
-   * multiple per-symbol variants — e.g. `cancelAllOrders` for BTCUSDT
-   * invalidates the `OPEN_ORDERS:walletId:BTCUSDT` AND the
-   * `OPEN_ORDERS:walletId:all` rows in one shot, instead of forcing the
-   * caller to know which symbol-specific keys were ever set.
-   */
   invalidateAllVariants(type: keyof typeof CACHE_TTL, walletId: string): void {
     const prefix = `${type}:${walletId}`;
     for (const key of this.cache.keys()) {
@@ -321,7 +296,6 @@ export class BinanceNetworkOutageError extends Error {
   }
 }
 
-
 export async function guardBinanceCall<T>(fn: () => Promise<T>): Promise<T> {
   if (binanceApiCache.isBanned()) {
     const waitSeconds = Math.ceil(binanceApiCache.getBanExpiresIn() / 1000);
@@ -336,10 +310,6 @@ export async function guardBinanceCall<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (error) {
-    // Self-heal clock skew: on a -1021, re-sync the process-wide offset
-    // (deduped) and retry once. Clients read the offset live, so the
-    // retry of this very call signs with the corrected timestamp. Guarded
-    // against recursion by only retrying once.
     if (isTimestampError(error)) {
       try {
         binanceApiCache.recordTimestampResync();

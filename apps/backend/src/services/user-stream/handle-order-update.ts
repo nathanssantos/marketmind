@@ -65,9 +65,6 @@ export async function handleOrderUpdate(
       },
     });
 
-    // Binance reports liquidation fills with orderType='LIQUIDATION'.
-    // Without this, the fill would be misclassified as TAKE_PROFIT
-    // (the SL/TP fallback in handleExitFill).
     const isLiquidation = orderType === 'LIQUIDATION';
 
     logger.info(
@@ -86,15 +83,6 @@ export async function handleOrderUpdate(
     await waitForEntryMove({ walletId, symbol, orderId: String(orderId), clientOrderId: event.o.c });
     await takeReportOfEntryInDoubt({ walletId, orderId: String(orderId), clientOrderId: event.o.c, isStillResting: status === 'NEW' });
 
-    // EXPIRED / REJECTED have the same effect on the DB as CANCELED:
-    // the order is dead, no fills will arrive. Previously only CANCELED
-    // was handled, which left a pending tradeExecution + a phantom
-    // order line on the chart whenever a STOP_MARKET / LIMIT order
-    // expired (e.g. STOP-trigger price crossed before placement, GTX
-    // post-only rejected, time-in-force expired). The renderer only
-    // saw the eventual order:update with status=EXPIRED from
-    // reconcileOrdersTable 30s later — but that didn't cascade to
-    // the tradeExecution, so the chart line stayed visible.
     if (status === 'CANCELED' || status === 'EXPIRED' || status === 'REJECTED') {
       await handleEndedEntryOrder({
         ctx,
@@ -203,15 +191,6 @@ export async function handleOrderUpdate(
       const orderFeeLookup: FilledOrderFeeLookup = {
         ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt: event.o.T,
       };
-      // CRITICAL: use `||` not `??`. The previous chain `(field && field === id) ?? next`
-      // was buggy: when `field` is set but doesn't match, the expression evaluates to
-      // `false`, which `??` treats as "non-nullish" and short-circuits — never checking
-      // the remaining fields. Real-world impact: a position with BOTH stopLossOrderId
-      // (e.g. "100") AND takeProfitOrderId (e.g. "200") set — when TP fills with
-      // orderId="200", the SL check returned false, the chain stopped, and the TP match
-      // was never tested. Position stayed open in the DB even though Binance had closed it.
-      // Direct equality with `||` chains correctly: null === "200" is false (skip), and
-      // we don't need the `field &&` guard since equality with null/undefined is always false.
       const algoIdStr = event.o.si === undefined ? undefined : String(event.o.si);
       const isThisOrder = (storedOrderId: string | null): boolean =>
         !!storedOrderId && (storedOrderId === orderIdStr || storedOrderId === algoIdStr);
@@ -255,8 +234,6 @@ export async function handleOrderUpdate(
         );
       }
 
-      // Same `||` reasoning as above — `??` here would let a SL match wrongly suppress
-      // a TP check (or vice versa) on positions with both legs set.
       let isSLOrder =
         isThisOrder(execution.stopLossOrderId) || isThisOrder(execution.stopLossAlgoId);
       let isTPOrder =
@@ -292,14 +269,6 @@ export async function handleOrderUpdate(
           const isEntryFill = !isClosingOrder && rpValue === 0;
 
           if (isEntryFill && execution.entryOrderId && execution.entryOrderId === orderIdStr) {
-            // Previously this branch returned without doing anything,
-            // but createOrder may have inserted the exec with a
-            // placeholder entry_price (when Binance's submit response
-            // had avgPrice=0). The WS ORDER_TRADE_UPDATE that arrives
-            // here carries the AUTHORITATIVE avgPrice + cumulative
-            // commission for the order. Use it to overwrite the
-            // placeholder so position-sync / orphan-close downstream
-            // computes correct PnL.
             const wsAvgPrice = parseFloat(avgPrice || lastFilledPrice || '0');
             const dbEntryPrice = parseFloat(execution.entryPrice ?? '0');
             const priceDelta = Math.abs(wsAvgPrice - dbEntryPrice);

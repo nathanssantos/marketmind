@@ -45,10 +45,6 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     if (!exec.closedAt) continue;
     if (binanceApiCache.isBanned()) break;
 
-    // Backfill any FUNDING_FEE income events that got linked to this
-    // execution after it closed (or, for executions created before the
-    // accumulation fix landed, that were linked but never summed into
-    // the execution row). Cheap DB-only operation, no Binance call.
     if (!dryRun) await recomputeExecutionAccumulatedFunding(exec.id);
 
     await sleep(rateMs);
@@ -70,8 +66,6 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     const entryFeeDelta = Math.abs(newEntryFee - dbEntryFee);
     const exitFeeDelta = Math.abs(newExitFee - dbExitFee);
 
-    // Re-read execution after the funding recomputation so the audit
-    // sees up-to-date `accumulatedFunding` even when fees match.
     const [refreshed] = await db
       .select({ accumulatedFunding: tradeExecutions.accumulatedFunding })
       .from(tradeExecutions)
@@ -92,27 +86,9 @@ export async function auditFees(ctx: AuditContext): Promise<void> {
     const quantity = parseFloat(exec.quantity);
     const leverage = exec.leverage ?? 1;
 
-    // Binance's `realizedPnl` is the source of truth — sum of
-    // `realizedPnl` across closing-side trades, handles weighted
-    // average / partial closes / post-only fee adjustments. Trust
-    // it whenever realFees was fetched (already guaranteed by the
-    // `if (!realFees) continue` guard above).
-    //
-    // Earlier code fell back to a locally-computed grossPnl when
-    // Binance reported `realizedPnl === 0` — but that's exactly the
-    // case where local recomputation goes haywire: a SYNC_INCOMPLETE
-    // exec has `exitPrice = null` (parsed as 0), so `(entry - 0) ×
-    // qty` produces a phantom grossPnl in the tens of thousands
-    // (incident 2026-05-09T17:43, BTCUSDT SHORT, +$8906 phantom).
-    // realizedPnl === 0 should be honoured: the position genuinely
-    // realized nothing yet (no exit fills). Net P&L is just the
-    // entry fee paid.
     const grossPnl = realFees.realizedPnl;
     const newPnl = grossPnl - newTotalFees + accumulatedFunding;
     const marginValue = (entryPrice * quantity) / leverage;
-    // No exit price → no realized return, so pnlPercent is 0 even
-    // when newPnl is non-zero (it's just the fee cost). Surfacing a
-    // ROE % off pure fees is misleading.
     const newPnlPercent = exitPrice > 0 && marginValue > 0
       ? (newPnl / marginValue) * 100
       : 0;

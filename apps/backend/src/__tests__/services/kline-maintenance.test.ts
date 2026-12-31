@@ -1476,7 +1476,6 @@ describe('KlineMaintenance', () => {
       const callsBeforeRun = mockDbQueryKlinesFindMany.mock.calls.length;
       const result = await maintenance.forceCheckSymbol('POLITIFI', '1d', 'SPOT');
 
-      // No klines fetch (DB) and no Binance fetch should occur for a custom symbol.
       expect(mockDbQueryKlinesFindMany.mock.calls.length).toBe(callsBeforeRun);
       expect(mockFetchHistoricalKlinesFromAPI).not.toHaveBeenCalled();
       expect(result.gapsFilled).toBe(0);
@@ -2245,8 +2244,6 @@ describe('KlineMaintenance', () => {
 
   describe('custom-symbol filtering', () => {
     afterEach(() => {
-      // Reset to default behavior (no custom symbols) so other tests
-      // aren't affected by suite-level state.
       mockIsCustomSymbol.mockReturnValue(false);
     });
 
@@ -2263,8 +2260,6 @@ describe('KlineMaintenance', () => {
 
       await maintenance.checkAndFillGaps();
 
-      // POLITIFI should never reach the kline-detect path (so the klines
-      // query was never called for POLITIFI/1h/SPOT).
       const klinesCalls = mockDbQueryKlinesFindMany.mock.calls;
       const politifiCalled = klinesCalls.some((call) => {
         const where = call[0]?.where;

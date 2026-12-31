@@ -355,10 +355,6 @@ export async function handleExitFill(
 
   if (closedExits.length === 0) return;
 
-  // Run `syncWalletIncome` once in the background to pull REALIZED_PNL +
-  // COMMISSION (the WS fill carries them on `rp` / `n`, but we let the
-  // REST sync write the canonical row with the real Binance tranId) plus
-  // FUNDING_FEE / corrections / etc. that don't ride the trade fill.
   void (async () => {
     const startedAt = Date.now();
     try {

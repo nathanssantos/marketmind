@@ -131,9 +131,6 @@ describe('calculateQtyFromPercent', () => {
   });
 
   it('throws PRECONDITION_FAILED when leverage is unavailable (no silent 1× fallback)', async () => {
-    // Regression: previously fell back to 1x leverage and produced
-    // 6.7% of intended notional on a 15× setup. Now we surface
-    // the error so the renderer can disable the order button.
     mockGetAccountInformationV3.mockResolvedValue({ availableBalance: '1000', positions: [] });
     mockGetConfiguredLeverage.mockRejectedValue(new MockLeverageUnavailableError('BTCUSDT'));
 

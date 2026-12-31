@@ -4,23 +4,6 @@ import pino from 'pino';
 import { BINANCE_EVENTS_LOG_DIR as LOG_DIR } from '../../logging/log-config';
 import { sanitizeLogFields } from '../../logging/sanitize';
 
-/**
- * Dedicated structured logger for raw Binance WebSocket events + handler
- * dispatches. Purpose: post-incident replay. When the user reports "Today's
- * P&L didn't update" or "the reverse didn't sync," we need to be able to
- * grep this file and see the exact sequence of events that arrived from
- * Binance and what each handler did — without scrolling through tens of
- * thousands of unrelated info-level renderer/router lines.
- *
- * Format: JSON lines (one JSON object per line) written to
- *   `apps/backend/logs/binance-events/YYYY-MM-DD.log`
- *
- * One file per UTC day so rotation is implicit and `grep` / `jq` over a
- * recent window stays fast.
- *
- * The logger is silent in tests (NODE_ENV=test or VITEST=true).
- */
-
 const isTest = process.env['NODE_ENV'] === 'test' || process.env['VITEST'] === 'true';
 
 const ensureLogDir = (): void => {
@@ -79,10 +62,6 @@ const truncateRaw = (payload: unknown): unknown => {
   }
 };
 
-/**
- * Raw Binance event arrived on the WS — log it before any handler runs.
- * `ws` is the Binance stream key ('usdm', 'usdmTestnet', 'spot', etc.).
- */
 export const logBinanceEvent = (
   walletId: string,
   ws: string,
@@ -108,24 +87,13 @@ export interface HandlerLogPayload {
   orderId?: string | number;
   action: string;
   latencyMs?: number;
-  /** Free-form extra context — kept small so the line stays grep-friendly. */
   extra?: Record<string, unknown>;
 }
 
-/**
- * Handler dispatch checkpoint — call from each user-stream handler at
- * meaningful actions (broadcast emitted, DB row written, income inserted,
- * etc.). Keeps a queryable trail of "what the handler actually did" for
- * each incoming event.
- */
 export const logHandlerAction = (payload: HandlerLogPayload): void => {
   getLogger().info({ kind: 'handler', ...payload }, 'binance-handler');
 };
 
-/**
- * Handler error — captured separately so `grep '"level":"error"'` over
- * the daily file surfaces every failure path.
- */
 export const logHandlerError = (
   handler: string,
   walletId: string,

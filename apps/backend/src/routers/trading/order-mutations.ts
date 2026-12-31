@@ -507,21 +507,6 @@ export const orderMutationsRouter = router({
           && orderInput.marketType === 'FUTURES'
           && parseFloat(binanceOrder.executedQty ?? '0') > 0
         ) {
-          // MARKET (or insta-fill) entry: insert the open tradeExecution
-          // row right here. We used to leave this to handleManualOrderFill
-          // in the user-stream when ORDER_TRADE_UPDATE arrived, but that
-          // races against the orders-table insert above — the user-stream
-          // handler does `select … from orders where orderId=…` and
-          // returns early when it doesn't find the row yet, so the
-          // tradeExecution row never gets inserted. The fill stays on
-          // Binance with no DB representation until position-sync (30s
-          // later) adopts the unknown position, leaving every MARKET
-          // entry briefly invisible to the renderer + flagged as
-          // "UNPROTECTED POSITION (no SL/TP)" by PositionMonitor.
-          //
-          // handleManualOrderFill already guards against duplicate inserts
-          // via its same-side-exec check, so this is safe — whichever
-          // path lands first wins, and the other no-ops.
           const intendedSide: PositionSide = orderInput.side === 'BUY' ? 'LONG' : 'SHORT';
           const oppositeDirection = intendedSide === 'LONG' ? 'SHORT' : 'LONG';
           const refPrice = (orderInput as { referencePrice?: number }).referencePrice ?? 0;
@@ -549,13 +534,7 @@ export const orderMutationsRouter = router({
             )
             .limit(1);
 
-          // Skip the insert if there's an opposite-side open exec — that
-          // makes this fill a reduce against the existing position, which
-          // handleManualOrderFill / handleUntrackedReduceFill in the
-          // user-stream are responsible for closing.
           if (!existingOpposite && fillQty > 0) {
-            // Same-side dedup against handleManualOrderFill — whichever
-            // path wins the race owns the row.
             const [existingSameSide] = await ctx.db
               .select({
                 id: tradeExecutions.id,

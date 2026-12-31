@@ -364,7 +364,6 @@ export class OpportunityCostManagerService {
       }
 
       case 'NONE':
-        // No action — health check passed without issues
         break;
     }
   }

@@ -153,13 +153,6 @@ export async function getAllTradeFeesForPosition(
   side: PositionSide,
   openedAt: number,
   closedAt?: number,
-  // Entry order id is the position's anchor — when present, we filter
-  // entry trades to ONLY those that matched this orderId, instead of
-  // summing every same-side trade in the time window. Without this,
-  // a 2-hour orphaned-SHORT window swept up unrelated SELL trades
-  // (other reverses, pyramiding, manual entries) and inflated
-  // the entry fee to ~0.1% (looks like spot rate) when Binance was
-  // actually charging 0.04% per trade. Same logic for exit_order_id.
   entryOrderId?: string | null,
   exitOrderId?: string | null,
 ): Promise<AllTradeFeesResult | null> {
@@ -194,12 +187,6 @@ export async function getAllTradeFeesForPosition(
       const tradeOrderId = String(trade.orderId);
 
       if (trade.side === entrySide) {
-        // If we know the entry orderId, only count trades from THAT
-        // specific order. Otherwise fall back to the legacy behaviour
-        // (sum all same-side trades in the window) — this still
-        // over-aggregates for any execution older than this fix that
-        // doesn't have a tracked entryOrderId, but new positions are
-        // safe.
         if (entryOrderId && tradeOrderId !== entryOrderId) continue;
         entryTrades.push(trade);
         entryWeightedPrice += price * qty;

@@ -30,7 +30,6 @@ export type AutomaticExitReason = Extract<ExitReason, 'STOP_LOSS' | 'TAKE_PROFIT
 
 const processingExits = new Set<string>();
 
-
 const hasOwnOrderTriggered = ({ marketType, exitReason }: TradeExecution): boolean =>
   marketType === 'FUTURES' && (exitReason === 'STOP_LOSS' || exitReason === 'TAKE_PROFIT');
 
@@ -279,9 +278,6 @@ export const executeExit = async (
     }, { exchangeReportsBalance, balanceChange: actualPnl });
 
     if (!close.closed) {
-      // Race-loss — another process (user-stream handler or position-sync)
-      // already closed this exec. Their balance broadcast and emit
-      // covered the renderer; we only skip the downstream cleanup.
       return;
     }
 
@@ -368,9 +364,6 @@ export const executeExit = async (
       const pnlSign = actualPnl >= 0 ? '+' : '';
       const body = `${sideLabel} ${execution.symbol}: ${pnlSign}$${actualPnl.toFixed(2)} (${pnlSign}${actualPnlPercent.toFixed(2)}%)`;
 
-      // Toast lives here (not in the helper) because the copy is
-      // exit-source-specific. closeExecutionAndBroadcast already fired
-      // the order:update + position:closed pair.
       wsService.emitTradeNotification(execution.walletId, {
         type: 'POSITION_CLOSED',
         title,

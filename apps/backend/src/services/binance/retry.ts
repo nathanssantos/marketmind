@@ -68,11 +68,6 @@ const isRetryableError = (
 ): boolean => {
   if (error instanceof BinanceIpBannedError) return false;
 
-  // Build the searchable string from every shape Binance uses: the
-  // Error message + cause (original case, for mixed-case patterns like
-  // "Service Unavailable"), the numeric code stringified (so '-2011' etc.
-  // match even when the SDK only sets {code} and no message text), and
-  // the shared lowercased text extractor (msg / body.msg / nested cause).
   const cause = 'cause' in error ? String(error.cause) : '';
   const code = binanceErrorCode(error);
   const codeStr = code !== undefined ? String(code) : '';

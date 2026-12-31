@@ -11,10 +11,6 @@ import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure } from '../../trpc';
 import { dayKeyInTz, startOfPeriodInTz } from '../../utils/tz-bucket';
 
-// Equity-curve incidence types: realized PnL, fees (commission), funding,
-// and capital movements (deposit/withdraw). Renderer plots each as a
-// separate cumulative series so the user can see whether equity is
-// drifting from PnL itself or from fees/funding/transfers.
 export const statsProcedures = {
   getSetupStats: protectedProcedure
     .input(
@@ -29,7 +25,6 @@ export const statsProcedures = {
         eq(tradeExecutions.walletId, input.walletId),
         eq(tradeExecutions.userId, ctx.user.id),
         eq(tradeExecutions.status, 'closed'),
-        // Same orphan filter as getDailyPerformance — see comment there.
         isNotNull(tradeExecutions.exitPrice),
       ];
 
@@ -113,10 +108,6 @@ export const statsProcedures = {
         parseFloat(wallet.totalDeposits ?? '0') -
         parseFloat(wallet.totalWithdrawals ?? '0');
 
-      // Use Date.UTC instead of `new Date(y, m, 1)` so the month
-      // boundaries are explicit UTC midnights regardless of the server's
-      // local TZ. Frontend always passes the UTC year/month + tz='UTC'
-      // to align with Binance's daily reset (00:00 UTC).
       const monthStart = new Date(Date.UTC(input.year, input.month - 1, 1));
       const monthEnd = new Date(Date.UTC(input.year, input.month, 1));
 
@@ -138,11 +129,6 @@ export const statsProcedures = {
         tz: input.tz,
       });
 
-      // exit_price IS NOT NULL filters out corruptible execs:
-      // position-sync orphans book themselves as closed with
-      // exit_reason='SYNC_INCOMPLETE' / exit_price=null when Binance
-      // trades aren't yet visible. Including them here would surface
-      // their pre-fix phantom pnl values in the daily widget.
       const monthClosedTrades = await ctx.db
         .select({
           id: tradeExecutions.id,
@@ -238,19 +224,6 @@ export const statsProcedures = {
 
       const points = await readEquitySteps(wallet);
 
-      // Seed at `initialBalance` (the seed deposit when the wallet was
-      // created, before any post-creation transfers/trades). Each
-      // TRANSFER event in the loop below then adds the historical
-      // deposit/withdrawal as it actually occurred, which makes the
-      // breakeven line `initialBalance + cumulativeNetTransfers(t)`
-      // step up/down in lockstep with the real capital movements.
-      //
-      // Earlier we seeded at `effectiveCapital` (initialBalance +
-      // totalDeposits - totalWithdrawals from wallet meta), which
-      // already bakes in *all* historical transfers. Adding the same
-      // TRANSFER events again on top double-counted deposits, inflating
-      // the equity line by `totalDeposits` and producing a "real
-      // profit" that included both the trading gains AND the deposits.
       const equityPoints: {
         timestamp: string;
         balance: number;

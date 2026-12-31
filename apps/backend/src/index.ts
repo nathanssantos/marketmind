@@ -107,10 +107,6 @@ const start = async (): Promise<void> => {
         createContext,
         onError({ path, error }: { path?: string; error: unknown }) {
           const code = (error as { code?: string } | null)?.code;
-          // 4xx-equivalent codes are normal client-flow events (session expired,
-          // input validation, missing resource) — not server errors. Log at debug
-          // so they don't pollute prod error feeds. 5xx and unknown codes stay
-          // at error level so real bugs are still surfaced.
           const is4xx =
             code === 'UNAUTHORIZED' ||
             code === 'FORBIDDEN' ||
@@ -124,9 +120,6 @@ const start = async (): Promise<void> => {
             code === 'UNPROCESSABLE_CONTENT' ||
             code === 'TOO_MANY_REQUESTS' ||
             code === 'CLIENT_CLOSED_REQUEST';
-          // Network-outage fast-fails are infrastructural (DNS / interface
-          // down between renderer poll and exchange) — logging the full
-          // axios stack on each retry just floods the feed. Demote to debug.
           const isOutage = code === 'SERVICE_UNAVAILABLE';
           if (is4xx || isOutage) {
             logger.trace({ path, code }, 'tRPC client error');
@@ -163,13 +156,6 @@ const start = async (): Promise<void> => {
       }));
     }
 
-    // Custom symbol service must be loaded BEFORE we start accepting
-    // tRPC requests. Otherwise the renderer connecting on `fastify.listen`
-    // can fire kline queries for composite symbols (POLITIFI etc.) before
-    // `customSymbolSet` is populated — `isCustomSymbolSync` returns false,
-    // kline-prefetch falls through to direct Binance API and 400's because
-    // the symbol doesn't exist on the exchange. Demo mode skips this since
-    // it doesn't start trading services at all.
     if (!env.DEMO_MODE) {
       const { startCustomSymbolService } = await import('./services/custom-symbols/custom-symbol-service');
       await startCustomSymbolService();
@@ -211,11 +197,6 @@ const start = async (): Promise<void> => {
       logger.trace(`> Binance kline stream service started (SPOT + FUTURES)`);
       logger.trace(`> Trading services SKIPPED (demo mode)`);
     } else {
-      // Bootstrap the Binance server-time offset BEFORE any service spins
-      // up an authed client. Signed requests fail with -1021 if the local
-      // clock drifts ahead of Binance; this awaits one `/time` poll so the
-      // first authed call already carries the correct offset, then refreshes
-      // on an interval. See services/binance-time-sync.ts.
       const { startBinanceTimeSync } = await import('./services/binance/binance-time-sync');
       await startBinanceTimeSync();
 
@@ -266,14 +247,6 @@ const start = async (): Promise<void> => {
         });
       }, STARTUP_CONFIG.AUDIT_DELAY_MS);
 
-      // Periodic re-audit. The boot audit catches drift at startup; this
-      // catches drift that accumulates while the process is alive (stale
-      // fee columns, silent missed user-stream events, etc.). Uses the
-      // CLI's wide scope by default — feesCap=1000, feesDays=90 — which
-      // takes ~6 min per wallet at 150ms/trade. Frequency is in
-      // STARTUP_CONFIG.AUDIT_PERIODIC_INTERVAL_MS (default 7 days);
-      // override with the AUDIT_PERIODIC_INTERVAL_MS env to retune
-      // without a redeploy.
       const periodicAuditInterval =
         parseInt(process.env['AUDIT_PERIODIC_INTERVAL_MS'] ?? '', 10)
         || STARTUP_CONFIG.AUDIT_PERIODIC_INTERVAL_MS;

@@ -252,17 +252,10 @@ describe('BinanceFuturesClient Service', () => {
     });
 
     it('falls back to deriving leverage from notional/initialMargin when symbolConfig misses entry', async () => {
-      // Regression: V3 dropped the leverage field from accountInfo too,
-      // and symbolConfig may not list every symbol (e.g. delisted/newly
-      // added). The defensive math keeps positions visible at the
-      // correct leverage instead of silently falling back to 1×.
       mockMethods.getPositionsV3.mockResolvedValue([
         { symbol: 'BTCUSDT', positionAmt: '0.465', entryPrice: '78502.9', positionSide: 'BOTH', markPrice: '78320', unRealizedProfit: '-85', liquidationPrice: '70063', isolatedMargin: '0', notional: '36418.8', isolatedWallet: '0', updateTime: Date.now() },
       ]);
-      // symbolConfig empty (e.g. transient miss)
       mockMethods.getFuturesSymbolConfig.mockResolvedValue([]);
-      // accountInfo carries the V3 shape: notional + initialMargin, no leverage.
-      // 36418.8 / 3641.88 = 10
       mockMethods.getAccountInformationV3.mockResolvedValue({
         positions: [
           { symbol: 'BTCUSDT', positionSide: 'BOTH', positionAmt: '0.465', notional: '36418.8', initialMargin: '3641.88', isolatedMargin: '0', isolatedWallet: '0' },
@@ -282,7 +275,6 @@ describe('BinanceFuturesClient Service', () => {
         { symbol: 'BTCUSDT', positionAmt: '0.1', entryPrice: '50000', positionSide: 'BOTH', markPrice: '51000', unRealizedProfit: '100', liquidationPrice: '45000', isolatedMargin: '500', notional: '5100', isolatedWallet: '500', updateTime: Date.now() },
       ]);
       mockMethods.getFuturesSymbolConfig.mockResolvedValue([]);
-      // accountInfo also empty → no notional/initialMargin to derive from
       mockMethods.getAccountInformationV3.mockResolvedValue({ positions: [] });
 
       const client = createBinanceFuturesClientForPrices();
@@ -318,10 +310,6 @@ describe('BinanceFuturesClient Service', () => {
     });
 
     it('caches symbolConfig per wallet across getPositions calls (deduped bulk fetch)', async () => {
-      // Regression for the dead WeakMap-keyed-by-client cache: with
-      // per-request clients, symbolConfig refetched on every call. Now
-      // keyed by walletId in binanceApiCache, so two getPositions for the
-      // same wallet within the TTL share one symbolConfig fetch.
       mockMethods.getPositionsV3.mockResolvedValue([
         { symbol: 'BTCUSDT', positionAmt: '0.1', entryPrice: '50000', positionSide: 'BOTH', markPrice: '51000', unRealizedProfit: '100', liquidationPrice: '45000', isolatedMargin: '0', notional: '5100', isolatedWallet: '0', updateTime: Date.now() },
       ]);
@@ -340,7 +328,6 @@ describe('BinanceFuturesClient Service', () => {
 
       expect(mockMethods.getFuturesSymbolConfig).toHaveBeenCalledTimes(1);
 
-      // After an explicit reset, the next call refetches.
       __resetSymbolConfigCache(walletId);
       await getPositions(client, { walletId });
       expect(mockMethods.getFuturesSymbolConfig).toHaveBeenCalledTimes(2);
@@ -430,11 +417,6 @@ describe('BinanceFuturesClient Service', () => {
     });
 
     it('throws LeverageUnavailableError when both symbolConfig and accountInfo lack the symbol', async () => {
-      // Refusing to fall back to 1× is a deliberate safety choice — the
-      // ticket / sizing path used to silently produce 95% × 1× = 6.3% of
-      // intended notional on a 15× setup when leverage was
-      // momentarily unavailable. Now we surface the error so the
-      // renderer can disable the buy button.
       mockMethods.getFuturesSymbolConfig.mockResolvedValue([]);
       mockMethods.getAccountInformationV3.mockResolvedValue({ positions: [] });
 

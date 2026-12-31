@@ -85,7 +85,7 @@ export const fetchActualFeesFromExchange = async (
           try {
             const entryFeeResult = await client.getOrderEntryFee(execution.symbol, execution.entryOrderId);
             if (entryFeeResult) actualEntryFee = feeInQuoteAsset(execution.symbol, { amount: entryFeeResult.entryFee, asset: entryFeeResult.commissionAsset });
-          } catch (_e) { /* best-effort */ }
+          } catch {}
         }
 
         actualFees = actualEntryFee + actualExitFee;
@@ -145,7 +145,7 @@ export const fetchMissingEntryFee = async (
         actualFees,
       }, '[PositionMonitor] Fetched missing entry fee from Binance');
     }
-  } catch (_e) { /* best-effort */ }
+  } catch {}
 
   return { actualEntryFee, actualFees, actualPnl };
 };

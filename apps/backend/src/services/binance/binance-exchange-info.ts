@@ -201,7 +201,6 @@ export const get24hrTickerData = async (
   return cache.getForSymbols(symbols, marketType);
 };
 
-
 const EXCLUDED_SYMBOLS = new Set([
   'USDCUSDT',
   'BUSDUSDT',
@@ -213,7 +212,6 @@ const EXCLUDED_SYMBOLS = new Set([
 ]);
 
 const TOP_MARKET_CAP_SYMBOLS = [
-  // Top 1-10
   'BTCUSDT',
   'ETHUSDT',
   'BNBUSDT',
@@ -224,7 +222,6 @@ const TOP_MARKET_CAP_SYMBOLS = [
   'AVAXUSDT',
   'TRXUSDT',
   'LINKUSDT',
-  // Top 11-20
   'DOTUSDT',
   'LTCUSDT',
   'MATICUSDT',
@@ -235,7 +232,6 @@ const TOP_MARKET_CAP_SYMBOLS = [
   'NEARUSDT',
   'AAVEUSDT',
   'APTUSDT',
-  // Top 21-30
   'ICPUSDT',
   'ETCUSDT',
   'FILUSDT',
@@ -246,7 +242,6 @@ const TOP_MARKET_CAP_SYMBOLS = [
   'VETUSDT',
   'OPUSDT',
   'ARBUSDT',
-  // Top 31-40
   'MKRUSDT',
   'GRTUSDT',
   'THETAUSDT',
@@ -257,7 +252,6 @@ const TOP_MARKET_CAP_SYMBOLS = [
   'TIAUSDT',
   'SEIUSDT',
   'SUIUSDT',
-  // Top 41-50
   'PENDLEUSDT',
   'JUPUSDT',
   'WLDUSDT',
@@ -268,7 +262,6 @@ const TOP_MARKET_CAP_SYMBOLS = [
   'JASMYUSDT',
   'BONKUSDT',
   'WIFUSDT',
-  // Extra buffer
   'FLOKIUSDT',
   'PEPEUSDT',
   'FETUSDT',

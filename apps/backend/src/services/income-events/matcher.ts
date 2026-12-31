@@ -15,30 +15,6 @@ export interface LinkIncomeToExecutionInput {
   binanceTranId: number;
 }
 
-/**
- * Recomputes `tradeExecutions.accumulatedFunding` for a given execution
- * from the sum of FUNDING_FEE income events that fall within the
- * execution's open/close window (matched by wallet + symbol + time,
- * NOT by `executionId` — the linker's executionId is a useful index
- * but ambiguous when multiple executions on the same symbol overlap,
- * because the linker picks "first execution by openedAt" greedily).
- *
- * Time-window match is authoritative: Binance issues funding fees at
- * known cadence (every 8h on futures), each event has a precise
- * `incomeTime`, and an execution that was open across a funding tick
- * was charged that tick. As long as one position per (wallet, symbol)
- * is open at a time (one-way mode) this is exact; in hedge mode it
- * still gives the correct sum but may apportion across overlapping
- * positions sub-optimally.
- *
- * Refuses to overwrite a non-zero `accumulatedFunding` with zero —
- * if the time-window query returns 0 income rows, the previously
- * stored value is left intact. This protects against erasing funding
- * that was set by an older / different path before the income-event
- * sync caught up.
- *
- * Exported for audit scripts and the user-stream link path.
- */
 export const recomputeExecutionAccumulatedFunding = async (executionId: string): Promise<void> => {
   const [exec] = await db
     .select({
@@ -72,9 +48,6 @@ export const recomputeExecutionAccumulatedFunding = async (executionId: string):
     );
 
   const count = parseInt(row?.cnt ?? '0', 10);
-  // No linked / windowed events found — don't clobber any existing
-  // value. Either income hasn't synced yet, or the position closed
-  // outside any funding tick.
   if (count === 0) return;
 
   const funding = row?.total ?? '0';

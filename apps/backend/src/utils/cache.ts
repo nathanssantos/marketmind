@@ -42,11 +42,6 @@ export class KeyedCache<T> {
   private ttl: number;
   private readonly maxEntries: number;
 
-  /**
-   * @param ttlMs       per-entry TTL.
-   * @param maxEntries  optional cap; when exceeded the oldest-inserted
-   *                    entry is evicted (FIFO). 0 = unbounded.
-   */
   constructor(ttlMs: number = 5 * TIME_MS.MINUTE, maxEntries = 0) {
     this.ttl = ttlMs;
     this.maxEntries = maxEntries;

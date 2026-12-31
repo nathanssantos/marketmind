@@ -522,14 +522,6 @@ describe('Futures Trading Router', () => {
       ).rejects.toThrow('Position not found');
     });
 
-    // Regression for the 2026-05-22 user report: paper close with a $35
-    // realized PnL doubled the wallet balance update to $70. Root cause:
-    // the router called `incrementWalletBalanceAndBroadcast(wallet, netPnl)`
-    // directly AND then `closeExecutionAndBroadcast(...)`, which itself
-    // calls `incrementWalletBalanceAndBroadcast` internally on the same
-    // exec. Both increments landed → 2× the realized pnl ended up in
-    // `wallets.currentBalance`. Fix: only the cascade helper does the
-    // increment when a tradeExecutions mirror row exists.
     it('does not double the wallet balance increment when both positions + tradeExecutions exist', async () => {
       const { user, session } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
@@ -555,9 +547,6 @@ describe('Futures Trading Router', () => {
         accumulatedFunding: '0',
       });
 
-      // The tradeExecutions mirror row exists in real flows (paper open
-      // writes to both tables). Without it, the bug doesn't reproduce
-      // because the cascade increment is skipped.
       const execId = generateEntityId();
       await db.insert(schema.tradeExecutions).values({
         id: execId,
@@ -579,8 +568,6 @@ describe('Futures Trading Router', () => {
         positionId,
       });
 
-      // mock getMarkPrice returns 50000; LONG 0.1 @ 48000 → 50000 ⇒
-      // grossPnl=200, fees ~0.16 with TAKER, no funding. netPnl ≈ 199.84.
       const expectedDelta = result.pnl ?? 0;
       expect(expectedDelta).toBeGreaterThan(0);
 
@@ -590,14 +577,9 @@ describe('Futures Trading Router', () => {
         .where(eq(schema.wallets.id, wallet.id))
         .limit(1);
       const updatedBalance = parseFloat(updatedWallet!.currentBalance ?? '0');
-      // Initial 10000 + netPnl exactly — NOT 10000 + 2×netPnl.
       expect(updatedBalance).toBeCloseTo(10000 + expectedDelta, 2);
-      // The returned snapshot is the authoritative post-close balance —
-      // it must match the row, not double it.
       expect(parseFloat(result.walletSnapshot?.currentBalance ?? '0')).toBeCloseTo(updatedBalance, 2);
 
-      // exec mirror row was closed by the cascade — sanity-check the
-      // wallet increment didn't fire from a stale 'open' status branch.
       const [updatedExec] = await db
         .select()
         .from(schema.tradeExecutions)
@@ -926,7 +908,6 @@ describe('Futures Trading Router', () => {
       expect(rejected).toHaveLength(1);
       expect((rejected[0] as PromiseRejectedResult).reason.message).toMatch(/Position not found/);
 
-      // Original position closed exactly once; exactly one new SHORT exists.
       const allPositions = await db
         .select()
         .from(schema.positions)

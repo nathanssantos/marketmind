@@ -79,10 +79,6 @@ describe('startPeriodicAuditScheduler', () => {
   });
 
   it('survives a single failing tick — keeps firing on subsequent intervals', async () => {
-    // Regression: a network blip or a transient Binance 500 used to be
-    // able to wedge the scheduler if the rejection wasn't caught. Each
-    // tick must be self-contained so a one-off failure doesn't kill
-    // the whole weekly reconciliation loop.
     const runner = vi
       .fn()
       .mockRejectedValueOnce(new Error('transient binance outage'))

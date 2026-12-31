@@ -893,9 +893,6 @@ describe('PositionMonitorService - Extended Coverage', () => {
         })
       );
 
-      // The close trio (order:update + position:closed) is now fired
-      // by closeExecutionAndBroadcast, not by an inline emitPositionUpdate.
-      // Assert the DB row reached the closed state with the expected fields.
       const [closed] = await db
         .select()
         .from(schema.tradeExecutions)

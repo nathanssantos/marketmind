@@ -110,10 +110,6 @@ const importFromBacktestSchema = z.object({
 
 export const tradingProfilesRouter = router({
   list: protectedProcedure.query(async ({ ctx }) => {
-    // Backfill any new default-template entries (e.g. 1w/1M for RSI 2
-    // and Stoch 14 added in v1.22.8) into every existing profile.
-    // Idempotent — only entries the profile doesn't already have are
-    // appended; user-customized rows are untouched.
     await reconcileUserProfilesConfluence(ctx.user.id);
     const profiles = await tradingProfileQueries.listByUser(ctx.user.id);
     return profiles.map(transformTradingProfile);

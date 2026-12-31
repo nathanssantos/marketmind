@@ -60,13 +60,7 @@ export const orderMutationsRouter = router({
       if (!wallet.isActive) throw badRequest('Wallet is inactive');
       assertFuturesWallet(wallet);
 
-      // Serialize this createOrder against any concurrent close/cancel/
-      // reverse on the same (walletId, symbol). Without this, "close
-      // LONG, immediately open SHORT" can race — both mutations submit
-      // to Binance in parallel, observe pre-other-mutation state, and
-      // the DB ends up in a torn state.
       return withWriteLock(input.walletId, input.symbol, async () => {
-
       try {
         if (isPaperWallet(wallet)) {
           const paperOrder = await placePaperOrder({
@@ -102,9 +96,6 @@ export const orderMutationsRouter = router({
         if (input.leverage) await setLeverage(client, input.symbol, input.leverage);
         await setMarginType(client, input.symbol, 'CROSSED');
 
-        // Read post-setLeverage value from accountInfoV3 — V3 positionRisk
-        // dropped leverage entirely, so we can't use the position wrapper
-        // for "what leverage will this order use" anymore.
         const actualLeverage = await getConfiguredLeverage(client, input.symbol);
 
         const symbolFiltersMap = await getMinNotionalFilterService().getSymbolFilters('FUTURES');
@@ -220,15 +211,7 @@ export const orderMutationsRouter = router({
         const wsService = getWebSocketService();
         if (wsService) wsService.emitOrderCreated(input.walletId, orderResult);
 
-        // Synchronous wallet refresh — MARKET fills move balance/margin
-        // immediately; LIMIT/STOP locks/unlocks margin too. Either way
-        // the frontend's max-position-size sizer needs the fresh
-        // capital before the user clicks again.
         const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
-
-        // Both `getOpenOrders` (Phase 5) and `getPositions` (Phase 6)
-        // now read fresh per call — orders from DB, positions from REST
-        // without a cache layer. No invalidation needed on this path.
 
         const openExecutions = await ctx.db.select().from(tradeExecutions)
           .where(and(
@@ -309,14 +292,8 @@ export const orderMutationsRouter = router({
             eq(tradeExecutions.status, 'open'),
           ));
 
-        // Cancel releases locked margin on a pending LIMIT/STOP order —
-        // available balance shifts. Sync so the frontend's max-position-
-        // size sizer doesn't undercount margin on the next click.
         const walletSnapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
 
-        // No OPEN_ORDERS cache to invalidate — the WS handler already
-        // wrote `status = 'CANCELED'` to the DB and `getOpenOrders`
-        // reads from there directly.
         return { orderId: input.orderId, symbol: input.symbol, status: 'CANCELED', walletId: input.walletId, openExecutions, walletSnapshot };
       } catch (error) {
         throw errorOfTheExchange(error);

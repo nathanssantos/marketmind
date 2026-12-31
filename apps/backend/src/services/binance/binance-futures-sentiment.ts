@@ -86,9 +86,6 @@ export const getCurrentFundingRate = async (
   nextFundingTime: number;
   markPrice: number;
 } | null> => {
-  // Prefer the live `<symbol>@markPrice@1s` stream cache. Saves a REST
-  // round-trip per call, and the cached funding rate is at most 1s
-  // stale (vs. the previous 5-minute polling cadence of any caller).
   const { binanceMarkPriceStreamService } = await import('./binance-mark-price-stream');
   const cached = binanceMarkPriceStreamService.getCached(symbol);
   if (cached) {
@@ -106,7 +103,6 @@ export const getCurrentFundingRate = async (
 
     const premiumData = await premiumResponse.json();
 
-    // Lazy subscribe so subsequent calls hit the stream cache.
     binanceMarkPriceStreamService.subscribe(symbol);
 
     return {

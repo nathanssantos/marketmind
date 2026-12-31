@@ -116,14 +116,6 @@ export async function handleAlgoOrderUpdate(
     return;
   }
 
-  // Mirror the algo's terminal state into the regular `orders` table row
-  // for the same orderId. Without this, the row stays at NEW after the
-  // algo fires/cancels and the periodic `OrderSync` sweep sees it as
-  // stale, queries `getOrder()` on a regular-orders endpoint (which
-  // doesn't know about algo IDs), gets "Order does not exist", and stamps
-  // the row EXPIRED. That EXPIRED status propagates to the renderer via
-  // `order:update` and shows a false "Order expired" toast on what was
-  // actually a successful TRIGGERED+FILLED stop-loss or take-profit.
   if (status === 'CANCELED') {
     try {
       await endConditionalOrder({ walletId, orderId: String(algoId), status, executedQuantity: parseFloat(algoData.aq) || 0 });

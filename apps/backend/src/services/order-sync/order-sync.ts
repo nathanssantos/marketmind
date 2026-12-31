@@ -52,11 +52,6 @@ export class OrderSyncService {
     this.autoCancelOrphans = options?.autoCancelOrphans ?? false;
     this.autoFixMismatches = options?.autoFixMismatches ?? false;
 
-    // 30s — was 5min. Faster reconciliation when the user-stream WS
-    // loses an ORDER_TRADE_UPDATE event (reconnect gap, IP ban, etc.).
-    // Each sync hits Binance for getOpenOrders + getOpenAlgoOrders +
-    // getPositions per wallet (3 weights). 30s × 3 weights × N wallets
-    // is well under the 1200/min Binance limit for typical use.
     this.syncInterval = setInterval(() => {
       void this.syncAllWallets();
     }, 30 * 1000);
@@ -715,14 +710,6 @@ export class OrderSyncService {
     });
   }
 
-  /**
-   * Mark DB orders that no longer exist on Binance as EXPIRED.
-   * Without this, orders accumulate forever in NEW status whenever the
-   * user-stream loses an ORDER_TRADE_UPDATE event (reconnect gap, ban
-   * window, server restart). 11k+ stale rows had built up in one wallet
-   * by 2026-05-07. Runs as part of the normal periodic sync — covers
-   * regular orders + algo (STOP_MARKET / TAKE_PROFIT_MARKET) orders.
-   */
   private async reconcileOrdersTable({ wallet, binanceOpenOrders, binanceOpenAlgos, pendingExecutions, exchangePositionAmounts }: {
     wallet: Wallet;
     binanceOpenOrders: readonly { orderId: number | string }[];
@@ -751,17 +738,6 @@ export class OrderSyncService {
     const staleRows = [...dbActiveOrders, ...settledOrdersOfPendingEntries].filter((r) => !liveIds.has(r.orderId));
     if (staleRows.length === 0) return;
 
-    // For each stale order, query Binance for the actual final status.
-    // Earlier this just bulk-set everything to EXPIRED — but a stale
-    // DB row can mean three different things in reality:
-    //   FILLED   — order executed (the user-stream event was lost)
-    //   CANCELED — user cancelled
-    //   EXPIRED  — GTC time-in-force timeout
-    // Marking a FILLED order as EXPIRED produced misleading toasts
-    // ("order expired" when it was actually executed) and left
-    // tradeExecution rows in a stale state. Now we resolve each
-    // staleId individually via getOrder → real status. Bounded by
-    // current backlog; in practice 0–3 stale orders per wallet.
     const client = createBinanceFuturesClient(wallet);
     let fixed = 0;
     const settledAs = { FILLED: 0, CANCELED: 0, EXPIRED: 0 };
@@ -789,21 +765,11 @@ export class OrderSyncService {
         } else if (binanceStatus === 'CANCELED') {
           realStatus = 'CANCELED';
         } else if (binanceStatus === 'NEW' || binanceStatus === 'PARTIALLY_FILLED') {
-          // The order was placed AFTER `binanceOpenOrders` was fetched
-          // — i.e. the snapshot for `liveIds` is stale by a few hundred
-          // ms. Binance still considers the order live; we must NOT
-          // mark it EXPIRED. Skip and let the next reconcile cycle
-          // pick it up cleanly. Without this guard, every fresh order
-          // created on the chart was being EXPIRED ~30s after creation
-          // because the periodic reconcile races user submission.
           realStatus = 'STILL_LIVE';
           skippedStillLive++;
         } else if (binanceStatus === 'EXPIRED' || binanceStatus === 'REJECTED') {
           realStatus = 'EXPIRED';
         } else {
-          // Unknown Binance status — be conservative and don't mark
-          // EXPIRED, since misclassifying a still-live order has worse
-          // UX than leaving it for the next cycle.
           logger.warn(
             { walletId, orderId: row.orderId, symbol: row.symbol, binanceStatus },
             '[OrderSync] Unknown Binance status for stale orderId — skipping',
@@ -812,30 +778,12 @@ export class OrderSyncService {
           skippedStillLive++;
         }
       } catch (err) {
-        // getOrder can fail for two distinct reasons that need opposite
-        // handling:
-        //
-        //   1. Order genuinely gone — "Unknown order" / "Order does not
-        //      exist" / "Order is older than X days". Stamp EXPIRED so the
-        //      stale row doesn't keep blocking the renderer's pending list.
-        //
-        //   2. Transient — rate limit (-1003), network blip, ban window,
-        //      Binance 5xx. The order may very well be FILLED on Binance,
-        //      we just can't see it right now. Stamping EXPIRED here was
-        //      producing misleading "Order Expired" toasts for orders that
-        //      had actually filled — the renderer's order-status diff fires
-        //      the toast on NEW→EXPIRED transition without knowing the
-        //      stamp was a fallback. Leave STILL_LIVE so the next reconcile
-        //      cycle retries the lookup once the API recovers.
-        // "older than" is order-history-specific (Binance "order too old to
-        // query") — not a generic not-found, so kept alongside the classifier.
         const isOrderGone = isOrderNotFound(err) || binanceErrorText(err).includes('older than');
         if (isOrderGone) {
           logger.warn(
             { walletId, orderId: row.orderId, symbol: row.symbol, error: serializeError(err) },
             '[OrderSync] getOrder reports order not found — marking EXPIRED',
           );
-          // realStatus already initialised to 'EXPIRED'
         } else {
           logger.warn(
             { walletId, orderId: row.orderId, symbol: row.symbol, error: serializeError(err) },
@@ -892,12 +840,6 @@ export class OrderSyncService {
           ),
         );
 
-      // Cascade to any matching pending tradeExecution. Without this,
-      // an EXPIRED / CANCELED order leaves its tradeExecution stuck at
-      // 'pending' — and the renderer keeps showing the order line on
-      // the chart. The handle-order-update WS path (CANCELED/EXPIRED/
-      // REJECTED branch) does the same cascade for live events; this
-      // covers the fallback path when WS missed the event.
       if (realStatus === 'CANCELED' || realStatus === 'EXPIRED') {
         const cancelledExecs = await db
           .update(tradeExecutions)
@@ -918,10 +860,6 @@ export class OrderSyncService {
         }
       }
 
-      // Emit so the renderer's optimistic cache patches the row to
-      // its real final status WITHOUT waiting for a query refetch.
-      // For FILLED specifically, this is what the user wants: the
-      // chart line disappears immediately as the order completes.
       if (wsService) {
         if (realStatus === 'FILLED') {
           wsService.emitOrderUpdate(walletId, {

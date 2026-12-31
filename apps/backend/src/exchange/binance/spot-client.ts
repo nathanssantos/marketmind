@@ -18,7 +18,6 @@ export class BinanceSpotExchangeClient implements IExchangeSpotClient {
   private client: MainClient;
 
   constructor(credentials: ExchangeCredentials) {
-    // Single construction path — applies the process-wide time offset.
     this.client = createBinanceSpotClientFromCredentials(credentials);
   }
 

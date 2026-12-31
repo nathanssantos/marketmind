@@ -10,18 +10,18 @@ import { withRetryFetch } from './retry';
 import { logger, serializeError } from '../../logging/logger';
 
 type BinanceKlineTuple = [
-  number, // open time
-  string, // open
-  string, // high
-  string, // low
-  string, // close
-  string, // volume
-  number, // close time
-  string, // quote volume
-  number, // trades
-  string, // taker buy base volume
-  string, // taker buy quote volume
-  string, // ignore
+  number,
+  string,
+  string,
+  string,
+  string,
+  string,
+  number,
+  string,
+  number,
+  string,
+  string,
+  string,
 ];
 
 interface ParsedKline {

@@ -46,7 +46,6 @@ describe('BinanceLiquidationStreamService', () => {
 
     expect(observer).toHaveBeenCalledTimes(1);
     const ev = observer.mock.calls[0]![0];
-    // symbol is carried on the internal `_symbol` field of the event.
     expect(ev._symbol).toBe('BTCUSDT');
     expect(ev.side).toBe('SELL');
     expect(ev.price).toBe(79000);

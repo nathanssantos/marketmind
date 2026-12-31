@@ -77,7 +77,7 @@ describe('BinanceApiCache.markNetworkOutage', () => {
     vi.advanceTimersByTime(4_000);
     expect(cache.isOutage()).toBe(true);
 
-    vi.advanceTimersByTime(2_000); // total 6s, past 5s cooldown
+    vi.advanceTimersByTime(2_000);
     expect(cache.isOutage()).toBe(false);
 
     vi.useRealTimers();
@@ -90,38 +90,29 @@ describe('BinanceApiCache.markNetworkOutage', () => {
 
     cache.markNetworkOutage(Object.assign(new Error(''), { code: 'ETIMEDOUT' }));
     const secondExpiry = cache.getOutageExpiresIn();
-    // Same cooldown window (~5s) restarts each time — second should be >= first
-    // since some ms have elapsed but the window is reset to NOW + 5s.
     expect(secondExpiry).toBeGreaterThan(0);
     expect(secondExpiry).toBeLessThanOrEqual(5000);
   });
 });
 
 describe('guardBinanceCall fast-fail', () => {
-  // These tests run against the module-level singleton. We reset its
-  // outage state between tests by waiting through the cooldown OR using
-  // fake timers — here we just rely on the cooldown being short.
-
   beforeEach(() => {
     vi.useFakeTimers();
   });
 
   afterEach(() => {
-    // Drain any leftover outage state for downstream tests in the file.
     vi.advanceTimersByTime(10_000);
     binanceApiCache.isOutage();
     vi.useRealTimers();
   });
 
   it('throws BinanceNetworkOutageError immediately during cooldown', async () => {
-    // Arm the cooldown via a failing call.
     await expect(
       guardBinanceCall(async () => {
         throw Object.assign(new Error(''), { code: 'ENOTFOUND' });
       }),
     ).rejects.toMatchObject({ code: 'ENOTFOUND' });
 
-    // Subsequent call short-circuits without invoking fn().
     const fn = vi.fn();
     await expect(guardBinanceCall(fn)).rejects.toBeInstanceOf(BinanceNetworkOutageError);
     expect(fn).not.toHaveBeenCalled();

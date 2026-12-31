@@ -16,12 +16,6 @@ import { countCalendarDays, dayKeyInTz, startOfPeriodInTz } from '../../utils/tz
 const EPOCH = new Date(0);
 const DEFAULT_ASSET = 'USDT';
 
-// Ground-truth source for realized PnL, fees and funding: Binance's
-// income events stream. `tradeExecutions.fees` and `.accumulated_funding`
-// are derived per-trade by our own bookkeeping and have known drift
-// vs. Binance's real reporting (e.g. partial-fill double-counting).
-// Both `getPerformance` and `getEquityCurve` share this helper so the
-// numbers shown in the Analytics modal stay internally consistent.
 interface IncomeBreakdown {
   realizedPnL: number;
   fees: number;
@@ -70,7 +64,6 @@ const readFirstIncomeTime = async (walletId: string): Promise<Date | null> => {
 };
 
 export const tradeProcedures = {
-
   getPerformance: protectedProcedure
     .input(
       z.object({
@@ -84,9 +77,6 @@ export const tradeProcedures = {
         eq(tradeExecutions.walletId, input.walletId),
         eq(tradeExecutions.userId, ctx.user.id),
         eq(tradeExecutions.status, 'closed'),
-        // Exclude orphan execs (exit_price IS NULL) — these are
-        // SYNC_INCOMPLETE rows from position-sync that may carry
-        // historically-miscomputed pnl. Same filter as analytics/stats.ts.
         isNotNull(tradeExecutions.exitPrice),
       ];
 
@@ -145,15 +135,6 @@ export const tradeProcedures = {
       const walletTotalWithdrawals = wallet ? parseFloat(wallet.totalWithdrawals ?? '0') : 0;
       const effectiveCapital = initialBalance + walletTotalDeposits - walletTotalWithdrawals;
 
-      // Total Return mirrors Net PnL across all periods so the two cards
-      // never disagree in sign. Earlier we mixed sources — wallet-balance-
-      // based for 'all' (includes unrealized PnL, coin swaps, anything
-      // Binance counts) vs PnL-based for filtered periods — which produced
-      // pairs like "Total Return -3.59% / Net PnL +$930" because the
-      // wallet balance reflected open-position drawdown + coin swaps that
-      // never touch realized PnL income events. By dividing the
-      // income-events-based netPnL (same source as the headline card) by
-      // effectiveCapital, both cards always agree.
       const totalReturn = effectiveCapital > 0
         ? (totalPnL / effectiveCapital) * 100
         : 0;
@@ -172,11 +153,6 @@ export const tradeProcedures = {
 
       const netPnL = totalPnL;
 
-      // Trades sorted by close time — needed for streaks (consecutive
-      // wins/losses) and for "first trade closed before all the others"
-      // semantics on best/worst-by-time. Filter rejects trades with no
-      // closedAt because they shouldn't be in the closed bucket but
-      // defensive against orphan rows.
       const closedSorted = trades
         .filter((t) => t.closedAt)
         .sort((a, b) => new Date(a.closedAt!).getTime() - new Date(b.closedAt!).getTime());
@@ -213,10 +189,6 @@ export const tradeProcedures = {
         ? durationSumMs / durationSampleCount / (60 * 60 * 1000)
         : 0;
 
-      // Long vs Short breakdown — same metric semantics as the top-level
-      // panel (win rate, netPnL, avg per side) so users can answer
-      // "which direction is paying me?". Returns null for a side when
-      // no trades exist (renderer hides the column).
       const directionStats = (side: 'LONG' | 'SHORT') => {
         const subset = trades.filter((t) => t.side === side);
         if (subset.length === 0) return null;
@@ -235,9 +207,6 @@ export const tradeProcedures = {
         };
       };
 
-      // Per-symbol breakdown — top performers + biggest drains. Sort by
-      // |netPnL| so the table surfaces "where is my money coming from
-      // (or going to)". Renderer caps to top N.
       const bySymbolMap = new Map<string, { symbol: string; trades: number; wins: number; losses: number; netPnL: number }>();
       for (const t of trades) {
         const symbol = t.symbol;
@@ -258,8 +227,6 @@ export const tradeProcedures = {
         }))
         .sort((a, b) => Math.abs(b.netPnL) - Math.abs(a.netPnL));
 
-      // Best / worst trade — full row info so the renderer can show
-      // symbol + side + duration + close date in a compact card.
       interface BestWorstTrade {
         id: string;
         symbol: string;
@@ -301,22 +268,6 @@ export const tradeProcedures = {
         worstTrade = tradeRowToCard(losersSorted[0]!);
       }
 
-      // Day-level metrics — sit alongside the existing trade-level
-      // win-rate / avgWin / avgLoss because Binance reports both shapes:
-      //   * Trade-level: 305W / 433L → "Win Rate 41.3%", avgWin $29.09
-      //   * Day-level:   58W / 51L / 257B → "Win Rate 15.85%", avgProfit
-      //                  per winning day $89.04
-      // Both are valid metrics for different questions ("how often does
-      // a trade pay?" vs "how often does a trading day end green?"). We
-      // render them side by side so users can compare directly with
-      // Binance's P&L Details screen.
-      //
-      // Bucket source is the same `incomeEvents` ground truth as the
-      // headline cards — bucketed by user-TZ calendar day via
-      // `getDailyIncomeSum` (Postgres `TO_CHAR(... AT TIME ZONE tz)`).
-      // Days with no income events are counted as breakeven, matching
-      // Binance's "Breakeven Days" semantics (winning + losing +
-      // breakeven = total days in range).
       const now = new Date();
       const firstIncomeTime = await readFirstIncomeTime(input.walletId);
       const historyStart = [firstIncomeTime, wallet?.createdAt, now]
@@ -380,7 +331,6 @@ export const tradeProcedures = {
         bySymbol,
         bestTrade,
         worstTrade,
-        // Day-level metrics (mirrors Binance's P&L Details screen):
         winningDays,
         losingDays,
         breakevenDays,

@@ -47,14 +47,9 @@ vi.mock('../../logging/logger', () => ({
 }));
 
 const flushBackground = async (): Promise<void> => {
-  // Wait for every tracked in-flight run + the persistTerminalRun chain
-  // inside it to settle. Awaits the actual promises rather than guessing
-  // a tick count, which is much more reliable under load.
   const { inFlightRuns } = await import('../../routers/backtest/shared');
   const tracked = Array.from(inFlightRuns.values());
   await Promise.allSettled(tracked);
-  // Microtask flush so any synchronous follow-on (cache writes inside
-  // catch handlers, etc.) lands before the test continues.
   await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
@@ -331,7 +326,6 @@ describe('Backtest Router', () => {
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);
 
-      // Run one to completion (mock resolves immediately).
       const completed = await caller.backtest.run({
         symbol: 'BTCUSDT', interval: '1h',
         startDate: '2024-01-01', endDate: '2024-01-31',
@@ -339,7 +333,6 @@ describe('Backtest Router', () => {
       });
       await flushBackground();
 
-      // Sanity: completed row exists and is COMPLETED
       const fetched = await caller.backtest.getResult({ id: completed.backtestId }) as { status: string };
       expect(fetched.status).toBe('COMPLETED');
 
@@ -351,7 +344,6 @@ describe('Backtest Router', () => {
       const { user, session } = await createAuthenticatedUser();
       const caller = createAuthenticatedCaller(user, session);
 
-      // Make the engine pend so the run stays in RUNNING state.
       let resolveEngineRef: ((v: typeof DEFAULT_BACKTEST_RESULT) => void) | undefined;
       engineRunMock.mockImplementationOnce(
         () => new Promise<typeof DEFAULT_BACKTEST_RESULT>((resolve) => {
@@ -372,7 +364,6 @@ describe('Backtest Router', () => {
       expect(found?.interval).toBe('15m');
       expect(found?.startTime).toEqual(expect.any(String));
 
-      // Let the engine finish so cleanup can proceed.
       if (resolveEngineRef) resolveEngineRef(DEFAULT_BACKTEST_RESULT);
       await flushBackground();
     });
@@ -507,7 +498,6 @@ describe('Backtest Router', () => {
       const u2List = await c2.backtest.list();
       expect(u2List.find((r) => r.id === r1.backtestId)).toBeUndefined();
 
-      // u2 also can't getResult u1's run.
       await expect(c2.backtest.getResult({ id: r1.backtestId }))
         .rejects.toThrow('Backtest result not found');
     });

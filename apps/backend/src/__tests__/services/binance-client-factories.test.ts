@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Capture the options + instances every client construction receives.
 const usdmInstances: Array<{ options: unknown; setTimeOffset: ReturnType<typeof vi.fn> }> = [];
 const mainInstances: Array<{ options: unknown; setTimeOffset: ReturnType<typeof vi.fn> }> = [];
 
@@ -49,8 +48,6 @@ describe('binance-client unified factories', () => {
       testnet: true,
       disableTimeSync: true,
     });
-    // The offset must be stamped — this was the -1021 leak on the exchange
-    // layer (BinanceFuturesExchangeClient) that drove the SL/TP failures.
     expect(usdmInstances[0]!.setTimeOffset).toHaveBeenCalledTimes(1);
 
     createBinanceSpotClientFromCredentials(creds);

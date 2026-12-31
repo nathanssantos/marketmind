@@ -54,9 +54,6 @@ export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
   private client: USDMClient;
 
   constructor(credentials: ExchangeCredentials) {
-    // Single construction path — applies the process-wide time offset so
-    // this client signs with a corrected timestamp (was the -1021 source
-    // on the SL/TP path, which builds its client here via getFuturesClient).
     this.client = createBinanceFuturesClientFromCredentials(credentials);
   }
 

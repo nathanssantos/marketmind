@@ -56,13 +56,6 @@ export async function calculateQtyFromPercent(input: CalculateQtyInput): Promise
   } else if (marketType === 'FUTURES') {
     const client = createBinanceFuturesClient(wallet);
 
-    // V3 dropped the leverage field from accountInfoV3.positions. Use
-    // the canonical helper that pulls from /fapi/v1/symbolConfig with
-    // a defensive notional/initialMargin fallback. If neither yields a
-    // usable value the helper throws LeverageUnavailableError — refuse
-    // to size from a default 1× because that silently produces a
-    // tiny order (95% × 15× intent → 95% × 1× = 6.3% of intended
-    // notional).
     const accountInfo = await guardBinanceCall(() => client.getAccountInformationV3());
 
     balance = parseFloat(String(accountInfo.availableBalance ?? '0'));

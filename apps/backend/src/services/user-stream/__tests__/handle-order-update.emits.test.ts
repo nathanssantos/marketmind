@@ -148,11 +148,6 @@ describe('handleOrderUpdate — CANCELED branch', () => {
     expect(mockEmitPositionUpdate).not.toHaveBeenCalled();
   });
 
-  // Regression: 2026-05-08T17:12 — STOP_MARKET algo BUY at 79727.90
-  // expired in 29s on Binance. Previously only X='CANCELED' was
-  // handled, so the matching pending tradeExecution stayed pending
-  // and the chart's order line stayed visible until the user
-  // manually clicked X.
   it.each([
     ['EXPIRED', 'EXPIRED'],
     ['REJECTED', 'REJECTED'],
@@ -237,19 +232,6 @@ describe('handleOrderUpdate — PARTIALLY_FILLED branch', () => {
   });
 });
 
-// Regression test for incident 2026-05-08 (exec FuxZ3Mhqq4a):
-// MARKET order with attached SL/TP was inserted into DB at order-creation
-// time using `submitNewOrder.avgPrice` (or fallback `input.price`). When
-// Binance's response had an empty/zero avgPrice — and the chart's
-// reference price was used as fallback — the DB stored an entry_price
-// that was up to 200+ dollars off the actual fill avg. Subsequently
-// orphan-close PnL was computed against the wrong entry_price, hiding
-// real losses.
-//
-// Fix: when an entry-fill ORDER_TRADE_UPDATE arrives for an already-
-// tracked exec (matching entryOrderId), update entry_price + entry_fee
-// from the WS event's avgPrice/commission instead of skipping. The WS
-// payload is authoritative for the order's final avg.
 describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -262,7 +244,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
     side: 'SHORT',
     status: 'open',
     entryOrderId: '1006569617293',
-    entryPrice: '79623.00',  // placeholder from input.price fallback
+    entryPrice: '79623.00',
     entryFee: null,
     quantity: '1.063',
     marketType: 'FUTURES',
@@ -271,9 +253,6 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
 
   it('overwrites stale entry_price when WS avgPrice differs by > 0.01%', async () => {
     let selectCall = 0;
-    // The handler chains .select().from().where() WITHOUT limit for
-    // openExecutions, but WITH limit for the pending exec lookup. Mock
-    // both shapes by exposing each as a thenable resolver.
     mockDbSelect.mockImplementation(() => {
       const isPendingLookup = selectCall === 0;
       selectCall++;
@@ -296,7 +275,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       x: 'TRADE',
       i: 1006569617293,
       S: 'SELL',
-      ap: '79408.55',  // authoritative avg from Binance fills
+      ap: '79408.55',
       L: '79408',
       z: '1.063',
       rp: '0',
@@ -310,15 +289,6 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
   });
 
   it('routes a TP fill to handleExitFill when both SL and TP order ids are set on the exec (regression: ?? bug stopped the OR chain at first non-match)', async () => {
-    // 2026-05-09 user report: SL/TP hit on Binance, position closed
-    // there, but stayed open in the app. Root cause: the OR chain
-    // matching the order's id against {stopLossOrderId, stopLossAlgoId,
-    // takeProfitOrderId, takeProfitAlgoId} used `??` instead of `||`.
-    // When stopLossOrderId was set (e.g. "100") but didn't match the
-    // incoming TP fill id ("200"), the expression evaluated to `false`,
-    // which `??` treats as non-nullish — short-circuiting and never
-    // checking takeProfitOrderId. Fixed by switching to direct
-    // equality + `||`.
     const { handleExitFill } = await import('../handle-exit-fill');
     const exec = {
       id: 'exec-with-both-sltp',
@@ -355,7 +325,6 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
     });
     mockDbUpdate.mockReturnValue({ set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }) });
 
-    // TP fill arrives — orderId 200 matches takeProfitOrderId.
     const event = makeEvent({
       X: 'FILLED',
       x: 'TRADE',
@@ -364,7 +333,7 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
       ap: '80800',
       L: '80800',
       z: '0.1',
-      rp: '48',  // realized profit signals closing fill
+      rp: '48',
       n: '0.4',
     });
 
@@ -372,8 +341,6 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
 
     expect(handleExitFill).toHaveBeenCalledTimes(1);
     const callArgs = (handleExitFill as ReturnType<typeof vi.fn>).mock.calls[0]!;
-    // Args are positional: ctx, walletId, execution, symbol, orderId,
-    // avgPrice, lastFilledPrice, executedQty, commission, isSL, isTP, isAlgo, isLiq
     const passedExecution = callArgs[2];
     const isSLOrder = callArgs[9];
     const isTPOrder = callArgs[10];
@@ -415,7 +382,6 @@ describe('handleOrderUpdate — entry fill correction for tracked exec', () => {
 
     await handleOrderUpdate(createMockCtx(), 'wallet-1', event);
 
-    // No update call — values within tolerance.
     expect(setMock).not.toHaveBeenCalled();
   });
 });

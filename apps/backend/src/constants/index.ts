@@ -54,7 +54,6 @@ export const DEFAULT_ENABLED_SETUPS = [
   'momentum-breakout-2025',
 ] as const;
 
-
 export const EXIT_REASON = SHARED_EXIT_REASON;
 export const PROTECTION_CONFIG = SHARED_PROTECTION_CONFIG;
 export const RISK_ALERT_TYPES = SHARED_RISK_ALERT_TYPES;
@@ -66,7 +65,6 @@ export const COOLDOWN_CORRUPTION_CHECK = KLINE_CONFIG.COOLDOWN_CORRUPTION_CHECK_
 export const CORRUPTION_CHECK_KLINES = KLINE_CONFIG.CORRUPTION_CHECK_COUNT;
 export const API_VALIDATION_RECENT_COUNT = KLINE_CONFIG.API_VALIDATION_RECENT_COUNT;
 
-
 export {
   INDICATOR_CACHE,
   ALTCOIN_SEASON,
@@ -76,7 +74,6 @@ export {
   ROTATION_FILTERS,
   BTC_KLINE_QUERY,
 } from './indicators';
-
 
 export {
   AUTO_TRADING_TIMING,
@@ -91,7 +88,6 @@ export {
   PROTECTION_ORDER_RETRY,
 } from './auto-trading';
 
-
 export const HELD_CANDLES_REPAIR_MIN_INTERVAL_MS = 30 * TIME_MS.MINUTE;
 
 export const KLINE_FILL_MAX_WAIT_MS = 5 * TIME_MS.SECOND;
@@ -104,31 +100,7 @@ export const STARTUP_CONFIG = {
   DATABASE_READY_ATTEMPTS: 15,
   DATABASE_READY_RETRY_MS: 2 * TIME_MS.SECOND,
   FUNDING_RATE_INTERVAL_MS: 5 * TIME_MS.MINUTE,
-  /**
-   * How often the PositionSyncService reconciles each live wallet's
-   * open positions against Binance. This is the ONLY mechanism that
-   * catches positions that closed on the exchange but whose
-   * `position:closed` user-stream event was missed (Binance does not
-   * replay missed events on reconnect).
-   *
-   * v1.6 Track F.2 — was 5 minutes. User reported ~1 min UI lag on
-   * SL closes; the global 5-min reconciliation amplified any
-   * upstream miss into multi-minute UI staleness. 30s caps that
-   * backstop at sub-minute, with acceptable Binance REST cost
-   * (getPositions = weight 5; per-wallet rate limit easily handles
-   * 2 calls/min).
-   */
   POSITION_SYNC_INTERVAL_MS: 30 * TIME_MS.SECOND,
-  /**
-   * Cadence for the periodic Binance-alignment audit (positions, pending,
-   * protection, fees, balance reconciliation against the exchange). The
-   * one-shot AUDIT_DELAY_MS audit catches drift at boot; this interval
-   * catches drift that accumulates during long-running sessions. A full
-   * weekly sweep with `--fees-cap=1000 --fees-days=90 --fees-rate-ms=150`
-   * takes ~6 minutes on a typical wallet; weekly was chosen so it
-   * doesn't compete with the live trading engine for /fapi capacity.
-   * Override at boot via `AUDIT_PERIODIC_INTERVAL_MS` env if needed.
-   */
   AUDIT_PERIODIC_INTERVAL_MS: 7 * TIME_MS.DAY,
 } as const;
 

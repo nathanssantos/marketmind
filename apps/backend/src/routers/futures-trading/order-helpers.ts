@@ -183,16 +183,6 @@ export const handleMarketOrderProtection = async (
   }
 
   if (slResult || tpResult) {
-    // Determine the actual fill price. submitNewOrder's avgPrice is
-    // the response from Binance with newOrderRespType='RESULT' — for
-    // MARKET orders this SHOULD reflect the fill avg, but in practice
-    // we've seen it return 0 / empty under load (slippage events,
-    // partial fills not yet aggregated). Previously we fell back to
-    // `input.price` (the chart's reference price at click time), which
-    // produced phantom entry_price up to $200+ off the actual avg
-    // during volatile fills (incident 2026-05-08 exec FuxZ3Mhqq4a:
-    // chart was at 79623, real avg fill was 79408 → DB stored 79623
-    // → orphan-close PnL was understated by $215).
     let fillPrice = parseFloat((futuresOrder as { avgPrice?: string }).avgPrice ?? '0');
     let entryFee: ReturnType<typeof sumCommissionsAsPaid> | null = null;
     if (fillPrice <= 0) {

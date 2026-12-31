@@ -3,7 +3,6 @@ import { calculateLiquidationPrice, calculateFundingPayment, FUTURES_DEFAULTS } 
 
 describe('Futures Calculations', () => {
   describe('calculateLiquidationPrice', () => {
-    // notional 5000 (qty 0.1 @ 50000) sits in the first bracket: MMR 0.004, cum 0.
     const quantity = 0.1;
 
     it('should calculate liquidation price for LONG position with 10x leverage', () => {
@@ -11,7 +10,6 @@ describe('Futures Calculations', () => {
       const liqPrice = calculateLiquidationPrice({ entryPrice, quantity, leverage: 10, side: 'LONG' });
 
       expect(liqPrice).toBeLessThan(entryPrice);
-      // (500 - 5000) / (0.1 * (0.004 - 1)) = 45180.72
       expect(liqPrice).toBeCloseTo(45180.72, 1);
     });
 
@@ -20,13 +18,10 @@ describe('Futures Calculations', () => {
       const liqPrice = calculateLiquidationPrice({ entryPrice, quantity, leverage: 10, side: 'SHORT' });
 
       expect(liqPrice).toBeGreaterThan(entryPrice);
-      // (500 + 5000) / (0.1 * (0.004 + 1)) = 54780.88
       expect(liqPrice).toBeCloseTo(54780.88, 1);
     });
 
     it('should be much further than 1/leverage alone is naive — 50x stays ~1.6% away', () => {
-      // Regression: the old formula added a flat 1.5% liquidation fee to the
-      // buffer, which at 50x left the liq price only ~0.1% from entry.
       const entryPrice = 63520.6;
       const liqPrice = calculateLiquidationPrice({ entryPrice, quantity: 0.01, leverage: 50, side: 'LONG' });
       const distancePct = ((entryPrice - liqPrice) / entryPrice) * 100;
@@ -58,7 +53,6 @@ describe('Futures Calculations', () => {
     it('should liquidate sooner for a notional in a higher maintenance bracket', () => {
       const entryPrice = 50000;
       const smallNotional = calculateLiquidationPrice({ entryPrice, quantity: 0.1, leverage: 10, side: 'LONG' });
-      // qty 10 @ 50000 = 500k notional → bracket 3 (MMR 0.01, cum 1300).
       const largeNotional = calculateLiquidationPrice({ entryPrice, quantity: 10, leverage: 10, side: 'LONG' });
 
       expect(largeNotional).toBeGreaterThan(smallNotional);
@@ -69,7 +63,6 @@ describe('Futures Calculations', () => {
       const brackets = [{ notionalFloor: 0, notionalCap: 1_000_000, maintMarginRatio: 0.02, cum: 0 }];
       const liqPrice = calculateLiquidationPrice({ entryPrice, quantity, leverage: 10, side: 'LONG', brackets });
 
-      // Higher MMR (0.02) pushes the long liq price closer to entry than the default 0.004.
       const defaultLiq = calculateLiquidationPrice({ entryPrice, quantity, leverage: 10, side: 'LONG' });
       expect(liqPrice).toBeGreaterThan(defaultLiq);
     });

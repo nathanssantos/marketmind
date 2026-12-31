@@ -22,24 +22,6 @@ export interface WalletSnapshot {
   currentBalance: string;
 }
 
-/**
- * Refresh the local wallet snapshot from Binance immediately after an
- * order/position state change. Used by every live futures mutation
- * that affects margin or capital so the frontend's `wallet.list` cache
- * reflects realtime balance the moment the mutation resolves —
- * instead of waiting for the user-stream WS to catch up (typically
- * 200-500ms; sometimes seconds during a reconnect).
- *
- * Returns the updated snapshot for inline use in mutation responses
- * — frontend mutation handlers `setQueryData` from this without an
- * extra refetch. Errors are swallowed and logged: if Binance doesn't
- * answer, the user-stream's eventual update is still authoritative.
- *
- * Single home for the helper — previously inline in
- * `position-mutations.ts`, leading to N copies as more mutations
- * needed it (closePosition, closePositionAndCancelOrders,
- * reversePosition, createOrder).
- */
 export const syncLiveWalletSnapshot = async (
   ctx: { db: typeof dbType },
   wallet: WalletForSnapshot,
@@ -48,9 +30,6 @@ export const syncLiveWalletSnapshot = async (
   try {
     const account = await getAccountInfo(client);
     const totalWalletBalance = account.totalWalletBalance;
-    // currentBalance kept in sync with totalWalletBalance — both
-    // fields are read by the frontend (`portfolio.walletBalance ??
-    // .balance`) and tests reconcile via `totalWalletBalance` first.
     const currentBalance = totalWalletBalance;
     await ctx.db
       .update(wallets)

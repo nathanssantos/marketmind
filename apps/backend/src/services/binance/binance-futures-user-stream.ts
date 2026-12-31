@@ -84,22 +84,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private static readonly PYRAMID_LOCK_TIMEOUT_MS = 30_000;
   private static readonly WALLET_CACHE_TTL_MS = 60_000;
   private static readonly HEALTH_CHECK_INTERVAL_MS = 60_000;
-  // Binance's user-data stream is event-driven, NOT a heartbeat — it
-  // only emits when account state changes. The SDK's internal heartbeat
-  // (pingInterval=10s + pongTimeout=5s + reconnectTimeout=500ms) is the
-  // authoritative liveness signal: when the socket genuinely dies, the
-  // SDK closes + reconnects within ~15s and fires our `'reconnected'`
-  // listener, which triggers the post-reconnect REST sync (positions,
-  // orders, income). A forced reconnect from *our side* based on
-  // `silenceMs > threshold` is harmful: idle wallets produce no events
-  // for hours of normal operation, so the threshold fires falsely and
-  // each unsubscribe → 500ms wait → resubscribe creates a ~1-3s window
-  // where a real ORDER_TRADE_UPDATE / ACCOUNT_UPDATE *can* arrive and
-  // be lost. The user then sees the operation "only fire via reconcile,
-  // never on the spot". Production logs proved this: 15,450 forced
-  // reconnects in a single day vs. 0 genuine SDK auto-reconnects.
-  // We keep STALE_THRESHOLD_MS only for the renderer's UI health dot —
-  // it never forces a reconnect.
   private static readonly STALE_THRESHOLD_MS = 1_800_000;
 
   async getCachedWallet(walletId: string): Promise<Wallet | null> {
@@ -184,20 +168,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     const [freshExec] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingExecId)).limit(1);
     if (!freshExec) return false;
 
-    // ⚠️ Authoritative qty / entryPrice come from the exchange — NOT from
-    // additive math (`existingQty + addedQty`). The three WS events of a
-    // pyramid fill (TRADE_LITE, ACCOUNT_UPDATE, ORDER_TRADE_UPDATE) arrive
-    // in the same WS frame and dispatch via `void` (parallel). If
-    // `handle-account-events`' syncPositionsFromAccountUpdate wins the
-    // race, it already wrote `quantity = exchangeAbsQty` (the POST-fill
-    // size) before this handler runs. Re-reading `freshExec.quantity`
-    // here and adding `addedQty` then double-counts the fill (e.g.
-    // 0.221 → exchange reports 0.331 → DB now 0.331; merge adds 0.110 →
-    // DB ends at 0.441; next ACCOUNT_UPDATE / position-sync corrects
-    // back to 0.331, but the debounced SL/TP update fires in between
-    // and places a SL sized for the bogus 0.441 — concretely observed
-    // 2026-05-14 04:26 BTCUSDT, algoId 4000001309952396 q=0.441 vs
-    // exchange position 0.331). Trust Binance.
     let onTheExchange: PositionSize | null = null;
     let pyramidLiquidationPrice: string | undefined;
     const pyramidConn = this.connections.get(walletId);
@@ -285,9 +255,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         wsService.emitPositionUpdate(walletId, { id: deleteExecId, status: 'merged' });
       }
 
-      // v1.6 Track F.4 — pyramid toast. User just added to an existing
-      // position; explicit feedback so they don't mistake it for a
-      // separate fill.
       if (announcedQuantity > 0 && isConfirmed) {
         emitPositionPyramidedToast(wsService, walletId, {
           executionId: freshExec.id,
@@ -478,11 +445,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     if (wasDegraded) {
       existing.healthStatus = 'healthy';
       logger.info({ walletId, silenceMs }, '[FuturesUserStream] User stream recovered on message receipt');
-      // v1.6 Track F.2 — signal renderer to force-refresh trading
-      // queries. Without this, after a stream gap the chart can stay
-      // stale until the next BACKUP_POLLING_INTERVAL tick (5s) —
-      // which is fine, but a deliberate refresh on reconnect cuts the
-      // worst case to "as fast as the server can answer".
       const wsService = getWebSocketService();
       wsService?.emitStreamReconnected(walletId, {
         source: 'user',
@@ -633,11 +595,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
                 '[FuturesUserStream] Post-reconnect sync completed'
               );
 
-              // Order-table reconciliation. Same as forceReconnectWallet —
-              // see that path for full rationale. Without this, fills /
-              // cancellations that arrived during the disconnect leave
-              // orders rows stuck at NEW until the next 30s periodic
-              // sweep, and the chart's pending lines stay visible.
               try {
                 const { orderSyncService } = await import('../order-sync/order-sync');
                 const orderResult = await orderSyncService.syncWallet(currentWallet);
@@ -654,10 +611,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
                 );
               }
 
-              // Same income-event recovery as forceReconnectWallet —
-              // funding / commission / realized-pnl events flow on a
-              // separate Binance channel and may have been missed
-              // during the disconnect.
               try {
                 const { syncWalletIncome } = await import('../income-events/syncFromBinance');
                 const incomeResult = await syncWalletIncome(currentWallet);
@@ -697,10 +650,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
         })();
       }));
 
-      // User-data must go through the private subdomain — Binance split
-      // the USDM URL on 2026-03-06 (legacy `usdm` deprecated 2026-04-23).
-      // The SDK ≥3.5.6 coerces `usdm` → `usdmPrivate` defensively, but we
-      // pick the explicit private key to be safe + clear at the call site.
       const wsKey: WsKey = walletType === 'testnet' ? 'usdmTestnetPrivate' : 'usdmPrivate';
       if (!(await this.openUserDataStream(wsClient, wsKey, bound.passed))) {
         logger.error(
@@ -779,17 +728,11 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       const message = data as Record<string, unknown>;
       const eventType = message['e'] as string;
 
-      // One-shot warn-level confirmation that the WS stream is actually
-      // delivering — without this, a silently-broken subscribe just shows
-      // up as a quiet stream and "events never arrived" is the only signal.
       if (!this.firstMessageLoggedFor.has(walletId)) {
         this.firstMessageLoggedFor.add(walletId);
         logger.warn({ walletId, eventType }, '[FuturesUserStream] First WS event received');
       }
 
-      // Persist every WS event before dispatch so we can reconstruct
-      // exactly what arrived from Binance during any reported incident.
-      // Cheap (one JSON line per event); rotates daily by UTC date.
       logBinanceEvent(walletId, 'usdm', message);
 
       switch (eventType) {

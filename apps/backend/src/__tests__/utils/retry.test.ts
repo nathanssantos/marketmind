@@ -20,8 +20,6 @@ describe('withRetry classification', () => {
   });
 
   it('code-aware: a retryable code with no matching message text is still retried', async () => {
-    // -1021 carried only on the SDK `code` field — the old message+cause
-    // string match would have missed it and treated it as non-retryable.
     const fn = vi
       .fn()
       .mockRejectedValueOnce(Object.assign(new Error('request failed'), { code: -1021 }))

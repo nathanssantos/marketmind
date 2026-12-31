@@ -205,13 +205,6 @@ export const executionsRouter = router({
       const turn = takeTurn();
       const requested = await readTradeExecution({ id: input.id, userId: ctx.user.id });
 
-      // Serialize close+create+reverse on the same (walletId, symbol)
-      // so a rapid "close LONG, open SHORT" sequence doesn't race
-      // against itself. The mutex queues the second operation until
-      // the first has finished its full DB write path. Closes the
-      // 2026-05-08 incident: user did close+open in <13s, neither
-      // hit the user-stream cleanly, DB stayed on the first op's
-      // partial state.
       const { walletId, symbol, status, marketType } = requested;
       const canOnlyReduceThePosition = status === 'open' && marketType === 'FUTURES' && isLiveBinanceFuturesWallet(await walletQueries.getById(walletId));
       const runInTurn = <T>(run: () => Promise<T>): Promise<T> => (canOnlyReduceThePosition
@@ -219,7 +212,6 @@ export const executionsRouter = router({
         : withWriteLock(walletId, symbol, run));
 
       return runInTurn(async () => {
-
       await confirmOrderOfMovedEntry(requested);
       const execution = await readTradeExecution({ id: input.id, userId: ctx.user.id });
       if (requested.status === 'pending' && execution.status === 'open') throw entryAlreadyTriggered();
@@ -571,7 +563,6 @@ export const executionsRouter = router({
 
       await protectionCancellation;
 
-      // Toast emits — UX-specific, kept inline (not in helper).
       for (const emit of paperCloseEmits) {
         await emitPositionClose({
           wallet,
@@ -585,12 +576,6 @@ export const executionsRouter = router({
       const totalPnlPercent = totalMargin > 0 ? (totalNetPnl / totalMargin) * 100 : 0;
 
       const openExecutionsAfterClose = await listOpenExecutions();
-
-      if (shouldExecuteReal && isFutures) {
-        // Phase 6 (binance audit): POSITIONS no longer cached; OPEN_ORDERS
-        // is DB-backed (Phase 5) and self-syncs via the WS handler. No
-        // invalidation needed — both refetches see fresh state.
-      }
 
       return {
         pnl: totalNetPnl.toString(),

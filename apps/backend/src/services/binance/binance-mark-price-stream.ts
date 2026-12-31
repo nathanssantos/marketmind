@@ -11,31 +11,10 @@ interface CachedMarkPrice extends MarkPriceUpdate {
   receivedAt: number;
 }
 
-/**
- * Subscribes to Binance Futures `<symbol>@markPrice@1s` streams.
- *
- * One message per second per symbol carries:
- *  - markPrice (mark price used for liquidation / unrealized PnL)
- *  - indexPrice (composite index used for derivative pricing)
- *  - estimatedSettlePrice
- *  - fundingRate (`r`) — current funding rate
- *  - nextFundingTime (`T`) — ms timestamp of next funding payment
- *
- * Replaces three REST polls:
- *  - `getMarkPrice` on-demand RPC inside order/position mutation flows
- *    (read from cache; falls back to REST only if cache empty).
- *  - `funding-rate-service.ts` 5-minute setInterval on
- *    `/fapi/v1/premiumIndex` (cache + nextFundingTime drives payment
- *    application without periodic REST hits).
- *  - any future "current funding rate" or "live mark price" widget on
- *    the frontend.
- */
 export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
   protected readonly label = 'MarkPrice';
   private subscribedSymbols = new Set<string>();
   private observers: MarkPriceObserver[] = [];
-  // Per-symbol cache so consumers can read the latest mark/funding
-  // values synchronously without an async REST round-trip.
   private cache = new Map<string, CachedMarkPrice>();
 
   protected override onStop(): void {
@@ -52,9 +31,6 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
     if (!this.client || this.subscribedSymbols.has(s)) return;
 
     try {
-      // 1000ms = `<symbol>@markPrice@1s` in raw stream form. The 3000ms
-      // alternative would be `<symbol>@markPrice` and is too slow for
-      // a live funding-rate / mark-price widget.
       void this.client.subscribeMarkPrice(s, 'usdm', 1000);
       this.subscribedSymbols.add(s);
       logger.trace({ symbol: s }, 'Subscribed to markPrice');
@@ -77,17 +53,6 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
     };
   }
 
-  /**
-   * Returns the latest cached MarkPriceUpdate for a symbol, or null if
-   * the stream hasn't published one yet. Callers that need
-   * authoritative mark price (mutations, paper-position MTM) should
-   * fall back to REST when this returns null.
-   *
-   * `maxAgeMs` lets the caller reject stale cache entries — useful
-   * during stream disconnects where the last value could be many
-   * seconds old. Default 10s matches typical Binance stream latency
-   * tolerance.
-   */
   getCached(symbol: string, maxAgeMs = 10_000): MarkPriceUpdate | null {
     const cached = this.cache.get(symbol.toUpperCase());
     if (!cached) return null;

@@ -16,17 +16,6 @@ import { detectSetups } from '../../indicator-engine';
 import { fetchKlinesFromDbWithBackfill } from '../../backtesting/kline-fetcher';
 import { BACKTEST_ENGINE } from '../../../constants';
 
-/**
- * Process-local HTF kline cache for the live watcher loop. Keyed by
- * `${symbol}_${tf}`. Each entry stores the klines + the last-fetched
- * timestamp; we refresh when the entry's age exceeds the HTF interval
- * (so each HTF bar gets at most one DB hit per LTF tick window).
- *
- * Without this cache the watcher would re-fetch HTF history on EVERY
- * LTF bar close — for a 15m watcher with a 4h HTF, that's 16 fetches
- * for the same 4h candle, each pulling ~200 bars of warmup. Cache
- * brings it to 1 fetch per 4h.
- */
 interface HtfCacheEntry {
   klines: Kline[];
   fetchedAt: number;
@@ -44,13 +33,6 @@ const tfToIntervalMs = (tf: string): number => {
   return parseInt(match[1]) * unitMs;
 };
 
-/**
- * Fetch HTF klines (with EMA200 warmup) for every timeframe declared
- * via `@requires-tf` across the given strategies. Returns a map keyed
- * by TF label, suitable to pass as `detectSetups({ secondaryKlines })`.
- * Cache-aware: skips the DB roundtrip when the cached entry is fresher
- * than one HTF bar.
- */
 const fetchSecondaryKlinesForStrategies = async (
   symbol: string,
   marketType: 'SPOT' | 'FUTURES',
@@ -75,8 +57,6 @@ const fetchSecondaryKlinesForStrategies = async (
       continue;
     }
 
-    // EMA200 warmup so HTF indicators have history. The DB query
-    // includes the live window automatically via end=now.
     const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * htfIntervalMs;
     const startTime = new Date(now - warmupMs);
     const endTime = new Date(now);
@@ -95,10 +75,6 @@ const fetchSecondaryKlinesForStrategies = async (
   return out;
 };
 
-/**
- * Test/CLI helper. Strips the live HTF cache so a backtest harness or
- * vitest suite can run against fresh fetches without process-restart.
- */
 export const __resetHtfCacheForTests = (): void => {
   htfCache.clear();
 };
@@ -122,12 +98,6 @@ export const runSetupDetection = async (
 ): Promise<TradingSetup[]> => {
   const currentIndex = closedKlines.length - 1;
 
-  // Multi-TF wiring: if any of the filtered strategies declares
-  // `@requires-tf 4h, 1d` etc., pre-load those HTF klines from the
-  // DB (with EMA200 warmup) before invoking detectSetups. Without
-  // this, the strategy's `request.security(...)` call throws "no
-  // klines registered" at run time. Cached across watcher ticks so
-  // we don't refetch on every 15m close.
   const marketType: 'SPOT' | 'FUTURES' = watcher.marketType ?? 'FUTURES';
   const secondaryKlines = await fetchSecondaryKlinesForStrategies(
     watcher.symbol,

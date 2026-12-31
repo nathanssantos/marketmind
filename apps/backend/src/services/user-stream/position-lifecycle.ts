@@ -88,7 +88,7 @@ export async function verifyAlgoFillProcessed(
       try {
         const feeResult = await getOrderEntryFee(apiClient, symbol, execution.entryOrderId);
         if (feeResult && feeResult.entryFee > 0) entryFee = feeInQuoteAsset(symbol, { amount: feeResult.entryFee, asset: feeResult.commissionAsset });
-      } catch (_e) { /* entry fee fetch is best-effort */ }
+      } catch {}
     }
 
     const accumulatedFunding = parseFloat(execution.accumulatedFunding ?? '0');

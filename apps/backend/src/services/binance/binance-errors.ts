@@ -1,17 +1,3 @@
-/**
- * Single source of truth for classifying Binance SDK / REST errors.
- *
- * Binance errors arrive in several shapes depending on the call path:
- *   - the SDK's raw `{ code, msg }` object
- *   - an `Error` whose `.message` carries the text
- *   - a wrapper `{ body: { code, msg } }` (HTTP-layer)
- *   - nested under `.cause`
- *
- * Before this module the same predicates (order-not-found, benign
- * margin-type, -1021 timestamp skew) were re-implemented inline in ~10
- * places with slightly different string lists, so a code that matched in
- * one path silently didn't in another. Everything funnels through here now.
- */
 
 const REDUCE_ONLY_REJECTED_CODE = -2022;
 
@@ -23,7 +9,6 @@ interface BinanceErrorShape {
   cause?: unknown;
 }
 
-/** Extract the numeric Binance error code from any shape (incl. body / cause). */
 export const binanceErrorCode = (error: unknown): number | undefined => {
   const e = error as BinanceErrorShape | null | undefined;
   if (!e || typeof e !== 'object') return undefined;
@@ -33,7 +18,6 @@ export const binanceErrorCode = (error: unknown): number | undefined => {
   return undefined;
 };
 
-/** Lowercased text from every place Binance stashes a message. */
 export const binanceErrorText = (error: unknown): string => {
   const e = error as BinanceErrorShape | null | undefined;
   if (!e) return '';
@@ -58,22 +42,12 @@ export const isApiKeyRefused = (error: unknown): boolean => {
   return code !== undefined && API_KEY_REFUSAL_CODES.has(code);
 };
 
-/**
- * -1021: request timestamp outside the server's recvWindow (clock skew).
- * recvWindow does NOT help in the "ahead" direction — handled by the
- * time-sync self-heal in guardBinanceCall.
- */
 export const isTimestampError = (error: unknown): boolean => {
   if (binanceErrorCode(error) === -1021) return true;
   const t = binanceErrorText(error);
   return t.includes('ahead of the server') || t.includes('recvwindow');
 };
 
-/**
- * -2011: order/algo no longer exists on the exchange (already filled,
- * cancelled, or never tracked). Almost always benign on a cancel path —
- * the caller's intent (order gone) is already satisfied.
- */
 export const isOrderNotFound = (error: unknown): boolean => {
   if (binanceErrorCode(error) === -2011) return true;
   const t = binanceErrorText(error);
@@ -83,11 +57,6 @@ export const isOrderNotFound = (error: unknown): boolean => {
     || t.includes('not found');
 };
 
-/**
- * -4046 / -4067: "no need to change margin type" — Binance returns an
- * error status even when the symbol's margin type already matches the
- * request. Benign: the desired state is already in place.
- */
 export const isBenignMarginTypeError = (error: unknown): boolean => {
   const code = binanceErrorCode(error);
   if (code === -4046 || code === -4067) return true;

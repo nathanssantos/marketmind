@@ -184,11 +184,6 @@ export const walletSyncRouter = router({
       }
     }),
 
-  // Force a full re-sync of income events from wallet creation (or
-  // 6 months ago, whichever is more recent — Binance's API horizon).
-  // Use this to backfill wallets that were originally synced under the
-  // old 30-day cap. Idempotent: re-running it just re-fetches the same
-  // pages and `onConflictDoNothing` skips already-stored rows.
   fullResyncIncome: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {
@@ -206,9 +201,6 @@ export const walletSyncRouter = router({
 
       try {
         const { syncWalletIncome } = await import('../../services/income-events');
-        // Override `lastSynced` by passing startTime=0 — sync code clamps
-        // to (now - 6mo) horizon, so we don't ask Binance for ancient
-        // data it doesn't retain anyway.
         const result = await syncWalletIncome(wallet, { startTime: 0 });
         return {
           success: true,
@@ -221,23 +213,6 @@ export const walletSyncRouter = router({
       }
     }),
 
-  /**
-   * Comprehensive Binance reconciliation. Single mutation the user
-   * can trigger from the wallet card to bring everything 100% in
-   * sync with Binance:
-   *
-   *   1. `syncWalletIncome({ startTime: 0 })` — full income backfill,
-   *      catches REALIZED_PNL / COMMISSION / FUNDING / TRANSFER rows
-   *      that the dedup key may have dropped before v1.5's
-   *      `(wallet_id, binance_tran_id, income_type)` widening.
-   *   2. `runStartupAudit({ walletId })` — runs the same five checks
-   *      that fire at server boot: positions reconcile, pending
-   *      orphan cleanup, protection-order ID alignment, fee/pnl
-   *      correction, balance sync. Each check writes its own
-   *      row-level fixes; `summary.fixed` aggregates the count.
-   *
-   * Returns a single summary the renderer can show in a toast.
-   */
   runFullAudit: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ input, ctx }) => {

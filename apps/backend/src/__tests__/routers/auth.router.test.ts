@@ -534,10 +534,8 @@ describe('Auth Router Integration', () => {
 
     const assertEmailMaskedAndOriginalNotPresent = (rawEmail: string) => {
       const payloads = allLoggedPayloads();
-      // At least one payload should have email field
       const withEmail = payloads.filter((p) => 'email' in p);
       expect(withEmail.length).toBeGreaterThan(0);
-      // None of the payloads should serialize the raw email anywhere
       const serialized = JSON.stringify(payloads);
       expect(serialized).not.toContain(rawEmail);
     };
@@ -595,10 +593,8 @@ describe('Auth Router Integration', () => {
       await expect(
         caller.auth.changePassword({ currentPassword: 'wrong', newPassword: 'NewPass123!@#' })
       ).rejects.toThrow(TRPCError);
-      // Even though changePassword doesn't pass email metadata, no raw email should leak
       const serialized = JSON.stringify(allLoggedPayloads());
       expect(serialized).not.toContain('cppass@example.com');
-      // suppress unused warning
       void password;
     });
 
@@ -614,7 +610,6 @@ describe('Auth Router Integration', () => {
       const { user } = await createTestUser({ email: 'resend-mask@example.com' });
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
-      // emailVerified=false by default → resend allowed
       await caller.auth.resendVerificationEmail();
       assertEmailMaskedAndOriginalNotPresent('resend-mask@example.com');
     });
@@ -624,7 +619,6 @@ describe('Auth Router Integration', () => {
       const caller = createTestCaller(ctx);
       await caller.auth.register({ email: 'alice@example.com', password: 'Test123!@#' });
       const serialized = JSON.stringify(allLoggedPayloads());
-      // Should contain a masked form
       expect(serialized).toMatch(/a\*+@example\.com/);
       expect(serialized).not.toContain('alice@example.com');
     });
@@ -635,9 +629,6 @@ describe('Auth Router Integration', () => {
       const { user } = await createTestUser({ email: 'ws@example.com' });
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
-      // Whitespace passes mime but not content. Min validator requires non-empty;
-      // accept any non-empty string today — confirms boundary by asserting upload succeeds for whitespace
-      // (we deliberately don't add stricter content validation here — would require image parsing)
       await caller.auth.uploadAvatar({ data: '   ', mimeType: 'image/png' });
       const stored = await caller.auth.getAvatar();
       expect(stored?.data).toBe('   ');

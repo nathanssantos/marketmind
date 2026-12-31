@@ -56,10 +56,6 @@ export class BinanceDepthStreamService extends BinanceWebSocketStreamBase {
   private books = new Map<string, LocalBook>();
   private snapshotTimer: ReturnType<typeof setInterval> | null = null;
 
-  // Optional param keeps the override assignable to the base's `start()`
-  // while every caller passes the REST client (used for periodic depth
-  // snapshots). Captured before the base wires the WS client; base.start()
-  // no-ops if already running.
   override start(restClient?: USDMClient): void {
     if (restClient) this.restClient = restClient;
     super.start();

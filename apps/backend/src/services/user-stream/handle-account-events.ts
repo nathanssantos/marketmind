@@ -12,14 +12,8 @@ import { openPendingEntryOfFilledAlgoOrder } from '../order-sync/order-sync-cond
 import { applyTransferDelta } from '../wallet-balance';
 import { isTransferReason } from '../../constants/income-types';
 
-// Tolerance for considering a Binance position-update to be a real
-// change vs noise. Same thresholds position-sync uses.
 const QTY_TOLERANCE = 0.00001;
 const PRICE_TOLERANCE = 0.01;
-// Grace window for ACCOUNT_UPDATE pa=0 to let the matching ORDER_TRADE_UPDATE
-// arrive and handleExitFill write the canonical exit data. 3s is generous
-// enough for any reasonable WS arrival jitter, short enough that the
-// fallback fires before the 30s periodic position-sync would notice.
 const FLAT_CLOSE_GRACE_MS = 3000;
 import type {
   UserStreamContext,
@@ -115,13 +109,6 @@ export async function handleAccountUpdate(
       wsService.emitWalletUpdate(walletId, { reason, balances, positions: positionUpdates });
     }
 
-    // Position drift sync: ACCOUNT_UPDATE carries the live qty/entryPrice
-    // for every position that changed. Loop and reconcile against our
-    // tradeExecutions table — covers manual pyramid / manual close /
-    // reduce-only fills done outside MarketMind that handleOrderUpdate
-    // can't classify (those don't get an ORDER_TRADE_UPDATE). Without
-    // this sync, DB drifts and only resolves on the periodic
-    // positionSyncService run (30s).
     if (positionUpdates.length > 0 && !!ctx.connections.get(walletId)) {
       await syncPositionsFromAccountUpdate(ctx, walletId, positionUpdates, event.T);
     }
@@ -136,24 +123,6 @@ export async function handleAccountUpdate(
   }
 }
 
-/**
- * Reconcile open tradeExecutions against the live position state from
- * a Binance ACCOUNT_UPDATE event. For each Binance position:
- *
- *   - `pa === 0` (flat) AND we have an open exec for the symbol →
- *     route through `closeExecutionAndBroadcast` so the renderer's
- *     close cascade fires. Without this, manual closes done via
- *     Binance's UI leave the exec open in our DB until the periodic
- *     position-sync run picks them up.
- *
- *   - `pa` or `ep` drift beyond tolerance → patch the exec quantity /
- *     entryPrice and emit `position:update`. Catches manual pyramid,
- *     reduce-only fills outside MarketMind.
- *
- * The function is idempotent — concurrent ACCOUNT_UPDATEs within ms of
- * each other reach the same end state because the close path uses a
- * status-guarded UPDATE and the patch path applies tolerances.
- */
 async function syncPositionsFromAccountUpdate(
   ctx: UserStreamContext,
   walletId: string,
@@ -169,12 +138,6 @@ async function syncPositionsFromAccountUpdate(
       const exchangeAbsQty = Math.abs(exchangeQty);
       const exchangeEntryPrice = parseFloat(pos.ep);
 
-      // Determine the side we'd be looking up for this symbol's open
-      // exec. Binance's one-way mode reports ps='BOTH'; hedge mode
-      // reports 'LONG' / 'SHORT'. We support one-way mode primarily,
-      // so use the sign of `pa` as the canonical side. If the exec
-      // is flat (pa=0), we don't know which side closed — query for
-      // ANY open exec on this symbol.
       const closingSide = exchangeQty === 0
         ? null
         : (exchangeQty > 0 ? 'LONG' : 'SHORT');
@@ -192,26 +155,9 @@ async function syncPositionsFromAccountUpdate(
         );
 
       if (openExecs.length === 0) {
-        // No DB exec to reconcile. If exchange has a position we
-        // didn't track, position-sync's "unknownPositions" path will
-        // handle it on the next run — out of scope here.
         continue;
       }
 
-      // Flat on exchange — the matching `ORDER_TRADE_UPDATE` x=TRADE
-      // event almost always arrives in the same WS burst with the real
-      // exit price, fees, and realized PnL. We defer the close here
-      // for a short grace window so `handleExitFill` gets first crack
-      // at it. Closing immediately on ACCOUNT_UPDATE pa=0 used to win
-      // the race against handleExitFill (each runs async via `void`),
-      // setting `exitPrice=null pnl=0 exitReason='EXCHANGE_FLAT'`. By
-      // the time handleExitFill's `UPDATE WHERE status='open'` runs,
-      // the row's already status='closed' → 0 rows returned → early
-      // return → the real pnl / exitPrice / income-sync side effects
-      // never happen. After the grace window, if the exec is still
-      // open (no ORDER_TRADE_UPDATE arrived — manual close via Binance
-      // UI without a tracked order, liquidation we missed, etc.), the
-      // fallback closeExecutionAndBroadcast runs as the safety net.
       if (exchangeAbsQty === 0) {
         for (const exec of openExecs) {
           const execId = exec.id;
@@ -264,8 +210,6 @@ async function syncPositionsFromAccountUpdate(
         continue;
       }
 
-      // Non-zero on exchange — find the open exec matching the side
-      // and reconcile qty/entryPrice if drift exceeds tolerance.
       const [matchingExec, ...otherExecsOnSide] = openExecs.filter((e) => e.side === closingSide);
       if (!matchingExec) continue;
       const isTheOnlyEntry = otherExecsOnSide.length === 0;

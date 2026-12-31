@@ -72,7 +72,6 @@ describe('BinanceWebSocketStreamBase', () => {
     reconnect(undefined);
     reconnect(undefined);
     expect(s.reconnectCount).toBe(1);
-    // After the dedupe window, a fresh reconnect fires again.
     vi.advanceTimersByTime(2000);
     reconnect(undefined);
     expect(s.reconnectCount).toBe(2);
@@ -84,7 +83,6 @@ describe('BinanceWebSocketStreamBase', () => {
     s.stop();
     expect(s.stopHookCount).toBe(1);
     expect(mockCloseAll).toHaveBeenCalledWith(true);
-    // restart works (client was nulled)
     mockOn.mockClear();
     s.start();
     expect(mockOn).toHaveBeenCalled();

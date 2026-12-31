@@ -118,7 +118,6 @@ describe('CustomSymbolService — backfillKlines', () => {
       isActive: true,
     });
 
-    // Seed klines as FUTURES only (no SPOT rows)
     await seedKlines('BTCUSDT', 'FUTURES', 50, 60000);
 
     const service = new CustomSymbolService();
@@ -150,7 +149,6 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     if (!cs) throw new Error('Failed to insert custom symbol');
 
-    // 2 components, each weight 0.5; only one will have klines
     await db.insert(customSymbolComponents).values([
       {
         customSymbolId: cs.id,
@@ -172,16 +170,12 @@ describe('CustomSymbolService — backfillKlines', () => {
       },
     ]);
 
-    // Seed klines for BTCUSDT only
     await seedKlines('BTCUSDT', 'FUTURES', 30, 60000);
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX2');
     await service.backfillKlines('TESTIDX2', '1h', 'FUTURES');
 
-    // Synthetic klines for the index were produced — proves the renormalization
-    // branch was taken (otherwise no component had klines for all timestamps and
-    // commonTimestamps would be empty).
     const indexKlines = await db.query.klines.findMany({
       where: and(
         eq(klinesTable.symbol, 'TESTIDX2'),
@@ -217,7 +211,6 @@ describe('CustomSymbolService — backfillKlines', () => {
       isActive: true,
     });
 
-    // No klines seeded for EMPTYUSDT in any market type
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX3');
     await service.backfillKlines('TESTIDX3', '1h', 'FUTURES');
@@ -241,7 +234,6 @@ describe('CustomSymbolService — backfillKlines', () => {
       coingeckoId: null, weight: '1.0', basePrice: '60000', isActive: true,
     });
 
-    // Simulate smartBackfillKlines populating FUTURES klines mid-call.
     vi.mocked(smartBackfillKlines).mockImplementationOnce(async () => {
       const now = Date.now();
       const rows = Array.from({ length: 30 }, (_, i) =>
@@ -279,7 +271,6 @@ describe('CustomSymbolService — backfillKlines', () => {
       coingeckoId: null, weight: '1.0', basePrice: '5', isActive: true,
     });
 
-    // First call (FUTURES) returns nothing; second call (SPOT) populates SPOT klines.
     vi.mocked(smartBackfillKlines)
       .mockImplementationOnce(async () => ({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: true }))
       .mockImplementationOnce(async () => {
@@ -360,7 +351,6 @@ describe('CustomSymbolService — backfillKlines', () => {
       },
     ]);
 
-    // Both components at their base prices → index should be close to baseValue (100).
     const now = Date.now();
     const aligned = Math.floor(now / 3_600_000) * 3_600_000;
     await db.insert(klinesTable).values([
@@ -379,7 +369,6 @@ describe('CustomSymbolService — backfillKlines', () => {
     });
     expect(indexKlines.length).toBe(2);
 
-    // Both components at base price → index ≈ baseValue (100). At +10% on both → +10% on index.
     const lastIndex = indexKlines.find((k) => k.openTime.getTime() === aligned);
     expect(lastIndex).toBeDefined();
     const close = parseFloat(lastIndex!.close);

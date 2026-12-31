@@ -564,17 +564,6 @@ export class PositionSyncService {
             exit = await resolveOrphanedExecutionExit(client, dbPosition);
 
             if (exit.exitPrice <= 0) {
-              // Previous behaviour fell back to the CURRENT mark price as
-              // the orphan's exit price. That's catastrophic for stop-loss
-              // / take-profit fills: the price spikes briefly to trigger
-              // the order, fills the position, then mean-reverts within
-              // seconds. By the time position-sync runs (every 30s), mark
-              // price is already back near entry — so a $200 LOSS got
-              // booked as a $179 PROFIT (incident 2026-05-07T23:38).
-              //
-              // Better to leave exitPrice / pnl null and book the exec as
-              // 'SYNC_INCOMPLETE'; the reconcile-execs-with-binance.ts
-              // maintenance script can backfill from real fills later.
               logger.warn(
                 { walletId: wallet.id, symbol: dbPosition.symbol, executionId: dbPosition.id, entryOrderId: dbPosition.entryOrderId, exitOrderId: dbPosition.exitOrderId },
                 '[PositionSync] Could not derive exit price from Binance trades — leaving exec SYNC_INCOMPLETE (run reconcile script to backfill)',
@@ -644,12 +633,6 @@ export class PositionSyncService {
           const priceChanged = !isLeftToTheStream && Math.abs(dbEntryPrice - exchangeEntryPrice) > 0.01;
           const exchangeLiqPrice = exchangePosition.liquidationPrice?.toString();
           const liqPriceMissing = !dbPosition.liquidationPrice && !!exchangeLiqPrice;
-          // Reconcile leverage too — handles execs created before the
-          // V3 leverage-storage fix landed (those rows have leverage=1
-          // even though the position is running at e.g. 10× on Binance).
-          // Without this, the chart's PnL% line keeps showing the raw
-          // notional move on a leveraged position until the position
-          // is closed and re-opened.
           const leverageChanged = exchangeLeverage > 0 && dbLeverage !== exchangeLeverage;
 
           if (qtyChanged || priceChanged || liqPriceMissing || leverageChanged) {
@@ -703,9 +686,6 @@ export class PositionSyncService {
               });
             }
 
-            // Push the corrected exec to the renderer so the chart
-            // line and Portfolio panel update without waiting for the
-            // next tRPC poll.
             getWebSocketService()?.emitPositionUpdate(wallet.id, corrected);
             if (qtyChanged) await scheduleProtectionResize(corrected, dbQty);
           } else if (liquidationPriceMoved(dbPosition.liquidationPrice, exchangeLiqPrice)) {
