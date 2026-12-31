@@ -128,7 +128,7 @@ async function diagnoseAccount() {
     }
   }
 
-  console.log('\n' + '='.repeat(60));
+  console.log(`\n${  '='.repeat(60)}`);
   console.log('Diagnostics complete\n');
 }
 

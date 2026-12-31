@@ -25,7 +25,7 @@ async function main() {
   console.log('Can Withdraw:', info.canWithdraw);
 
   const marginRatio = parseFloat(info.totalMaintMargin) / parseFloat(info.totalMarginBalance) * 100;
-  console.log('Margin Ratio:', marginRatio.toFixed(2) + '%');
+  console.log('Margin Ratio:', `${marginRatio.toFixed(2)  }%`);
 
   const usdtAsset = info.assets.find(a => a.asset === 'USDT');
   if (usdtAsset) {

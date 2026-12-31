@@ -6,7 +6,7 @@ import type { SwingPoint } from './swingPoints';
 export const isPivotHigh = (
   klines: Kline[],
   index: number,
-  period: number = 5,
+  period = 5,
 ): boolean => {
   const leftBars = Math.floor(period / 2);
   const rightBars = Math.floor(period / 2);
@@ -34,7 +34,7 @@ export const isPivotHigh = (
 export const isPivotLow = (
   klines: Kline[],
   index: number,
-  period: number = 5,
+  period = 5,
 ): boolean => {
   const leftBars = Math.floor(period / 2);
   const rightBars = Math.floor(period / 2);

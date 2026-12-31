@@ -213,7 +213,7 @@ export class ExchangeTrailingStopService {
     return cancelled;
   }
 
-  calculateActivationPrice(entryPrice: number, side: PositionSide, breakevenThreshold: number = 0.0015): number {
+  calculateActivationPrice(entryPrice: number, side: PositionSide, breakevenThreshold = 0.0015): number {
     if (side === 'LONG') {
       return entryPrice * (1 + breakevenThreshold);
     } else {

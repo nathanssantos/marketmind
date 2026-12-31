@@ -142,10 +142,10 @@ async function compare() {
     let blockedByRegime = 0;
 
     for (const ws of result.watcherStats) {
-      blockedByTrend += (ws.skippedReasons['trend'] as number) || 0;
-      blockedByAdx += (ws.skippedReasons['adx'] as number) || 0;
-      blockedByMomentum += (ws.skippedReasons['momentumTiming'] as number) || 0;
-      blockedByRegime += (ws.skippedReasons['marketRegime'] as number) || 0;
+      blockedByTrend += (ws.skippedReasons['trend']!) || 0;
+      blockedByAdx += (ws.skippedReasons['adx']!) || 0;
+      blockedByMomentum += (ws.skippedReasons['momentumTiming']!) || 0;
+      blockedByRegime += (ws.skippedReasons['marketRegime']!) || 0;
     }
 
     results.push({

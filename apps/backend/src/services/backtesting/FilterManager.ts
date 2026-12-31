@@ -70,7 +70,7 @@ export interface FilterContext {
   klines: Kline[];
   entryPrice: number;
   equity: number;
-  openPositions: Array<{ exitTime: number; positionValue: number }>;
+  openPositions: { exitTime: number; positionValue: number }[];
   tradesCount: number;
   emaTrend?: number[];
   strategyOnlyWithTrend?: boolean;
@@ -79,14 +79,14 @@ export interface FilterContext {
 
 export class FilterManager {
   private config: FilterConfig;
-  private closeTimes: Map<string, number[]> = new Map();
+  private closeTimes = new Map<string, number[]>();
   private dailyPnl = 0;
   private currentDay = '';
   private dailyLossLimitReached = false;
   private filtersNotApplied = new Set<string>();
   private emaTrend: number[] = [];
-  private openPositionsBySymbol: Map<string, PositionSide> = new Map();
-  private positionsPerStrategy: Map<string, number> = new Map();
+  private openPositionsBySymbol = new Map<string, PositionSide>();
+  private positionsPerStrategy = new Map<string, number>();
   private pineService = new PineIndicatorService();
 
   public stats: FilterStats = {
@@ -150,7 +150,7 @@ export class FilterManager {
     return this.emaTrend;
   }
 
-  checkMaxPositions(openPositions: Array<{ exitTime: number }>, setupTime: number): boolean {
+  checkMaxPositions(openPositions: { exitTime: number }[], setupTime: number): boolean {
     const MAX_CONCURRENT = this.config.maxConcurrentPositions ?? 10;
     const activePositions = openPositions.filter(p => p.exitTime > setupTime);
     if (hasReachedMaxPositions({ openPositions: activePositions.length, maxConcurrentPositions: MAX_CONCURRENT })) {

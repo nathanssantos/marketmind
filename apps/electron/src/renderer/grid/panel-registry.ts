@@ -337,7 +337,7 @@ export const getPanelDef = (kind: PanelKind): PanelDef => {
 export const getPanelDefSafe = (kind: string): PanelDef | undefined =>
   (PANEL_REGISTRY as Record<string, PanelDef>)[kind];
 
-export const groupedPanelDefs = (): Array<{ group: PanelGroup; defs: PanelDef[] }> =>
+export const groupedPanelDefs = (): { group: PanelGroup; defs: PanelDef[] }[] =>
   PANEL_GROUP_ORDER.map((group) => ({
     group,
     defs: Object.values(PANEL_REGISTRY).filter((def) => def.group === group),

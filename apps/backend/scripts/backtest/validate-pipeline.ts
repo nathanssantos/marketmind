@@ -32,7 +32,7 @@ const __dirname = dirname(__filename);
 dotenvConfig({ path: resolve(__dirname, '../../.env') });
 
 const log = (...args: unknown[]): void => {
-  const msg = args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\n';
+  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
   writeSync(1, msg);
 };
 

@@ -143,7 +143,7 @@ export const fetchCryptoData = async (
   cryptoDataCache: Map<string, { data: CryptoData; timestamp: number }>,
   cryptoDataCacheTTL: number,
   symbol: string,
-  needsBtcDominance: boolean = false,
+  needsBtcDominance = false,
 ): Promise<CryptoData> => {
   const cacheKey = `crypto:${symbol}:${needsBtcDominance}`;
   const cached = cryptoDataCache.get(cacheKey);

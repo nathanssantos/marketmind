@@ -19,7 +19,7 @@ const ALTERNATIVE_ME_URL = 'https://api.alternative.me/fng/';
 
 export class FearGreedDataService {
   private cache: { data: FearGreedResult | null; timestamp: number } = { data: null, timestamp: 0 };
-  private cacheTTL: number = 300000;
+  private cacheTTL = 300000;
 
   async getFearGreedIndex(): Promise<FearGreedResult> {
     const cached = this.getFromCache();

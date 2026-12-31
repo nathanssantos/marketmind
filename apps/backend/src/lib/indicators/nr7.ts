@@ -7,7 +7,7 @@ export interface NR7Result {
   minRange: (number | null)[];
 }
 
-export const calculateNR7 = (klines: Kline[], period: number = 7): NR7Result => {
+export const calculateNR7 = (klines: Kline[], period = 7): NR7Result => {
   const isNR7: boolean[] = [];
   const ranges: (number | null)[] = [];
   const minRange: (number | null)[] = [];

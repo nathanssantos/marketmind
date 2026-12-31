@@ -178,10 +178,10 @@ export class IBBackfillService {
   }
 
   async backfillMultipleSymbols(
-    requests: Array<{ symbol: string; interval: TimeInterval; targetKlines?: number }>
+    requests: { symbol: string; interval: TimeInterval; targetKlines?: number }[]
   ): Promise<Map<string, BackfillResult>> {
     const results = new Map<string, BackfillResult>();
-    const allChunks: Array<{ symbol: string; interval: TimeInterval; chunk: BackfillChunk }> = [];
+    const allChunks: { symbol: string; interval: TimeInterval; chunk: BackfillChunk }[] = [];
 
     for (const req of requests) {
       const chunks = this.createOptimalChunks(req.symbol, req.interval, req.targetKlines ?? 40_000);

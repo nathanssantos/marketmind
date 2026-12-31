@@ -1,4 +1,4 @@
-import { calculateTotalFees, type MarketType } from '@marketmind/types';
+import { calculateTotalFees } from '@marketmind/types';
 import { calculatePnl } from '@marketmind/utils';
 import { and, asc, desc, eq, ilike, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -376,7 +376,7 @@ export const executionsRouter = router({
       if (shouldExecuteReal) {
         try {
           const orderSide = execution.side === 'LONG' ? 'SELL' : 'BUY';
-          const marketType = execution.marketType as MarketType;
+          const marketType = execution.marketType!;
 
           const cancelProtectionOrders = (): Promise<unknown> => closesTheExchangeSize ? cancelProtectionOfClosedTrades(wallet, allExecutionsToClose) : Promise.allSettled(
             allExecutionsToClose.map((exec) =>
@@ -507,14 +507,14 @@ export const executionsRouter = router({
       let totalNetPnl = 0;
       let totalGrossPnl = 0;
       let totalAllFees = 0;
-      const paperCloseEmits: Array<{
+      const paperCloseEmits: {
         executionId: string;
         userId: string;
         symbol: string;
         grossPnl: number;
         totalFees: number;
         accumulatedFunding: number;
-      }> = [];
+      }[] = [];
 
       const exchangeReportsBalance = isLiveBinanceFuturesWallet(wallet);
 

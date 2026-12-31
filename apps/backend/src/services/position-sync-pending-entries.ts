@@ -21,8 +21,8 @@ const ENTRY_ORDER_NOT_READ = 'NOT_READ';
 const FIRST_CYCLE = 1;
 
 interface OpenOrdersOfSymbol {
-  regularOrders: ReadonlyArray<{ orderId: string; executedQty: string }>;
-  algoOrders: ReadonlyArray<{ algoId: string; algoStatus: string }>;
+  regularOrders: readonly { orderId: string; executedQty: string }[];
+  algoOrders: readonly { algoId: string; algoStatus: string }[];
 }
 
 const entryOrderStatusOnExchange = (entryOrderId: string, openOrders: OpenOrdersOfSymbol | null): string => {
@@ -53,7 +53,7 @@ interface EntryExplainingPosition {
 export const findEntriesExplainingPosition = async ({ client, symbol, pendingEntries }: {
   client: USDMClient;
   symbol: string;
-  pendingEntries: ReadonlyArray<{ id: string; entryOrderId: string | null }>;
+  pendingEntries: readonly { id: string; entryOrderId: string | null }[];
 }): Promise<EntryExplainingPosition[]> => {
   const entriesWithOrder = pendingEntries.flatMap(({ id, entryOrderId }) => (entryOrderId ? [{ executionId: id, entryOrderId }] : []));
   if (entriesWithOrder.length === 0) return [];

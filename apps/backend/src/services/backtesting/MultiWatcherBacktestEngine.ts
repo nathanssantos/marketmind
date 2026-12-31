@@ -38,7 +38,7 @@ interface SetupEvent {
 }
 
 export class MultiWatcherBacktestEngine {
-  private watchers: Map<string, WatcherState> = new Map();
+  private watchers = new Map<string, WatcherState>();
   private portfolio!: SharedPortfolioManager;
   private timeline: TimelineEvent[] = [];
   private conflictStats: ConflictStats = {
@@ -51,7 +51,7 @@ export class MultiWatcherBacktestEngine {
   // `${symbol}_${tf}`. Reused across watchers in the same backtest
   // so e.g. 3 watchers on BTC/ETH/SOL all sharing a 4h HTF
   // requirement → 3 fetches (one per symbol), not 3 × N strategies.
-  private requiresTfKlinesCache: Map<string, Kline[]> = new Map();
+  private requiresTfKlinesCache = new Map<string, Kline[]>();
 
   constructor(rawConfig: MultiWatcherBacktestConfig) {
     // Apply `FILTER_DEFAULTS` so undefined filter flags resolve the same

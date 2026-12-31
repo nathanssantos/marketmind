@@ -46,12 +46,12 @@ const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d', '1w', '1M'] as const;
 // strategy treats RSI 14 as redundant alongside the faster RSI 2 (same
 // indicator family, different periods). Users who want it can still add
 // it manually via the confluence editor.
-type IndicatorSpec = {
+interface IndicatorSpec {
   seedLabel: string;
   base: number;
   oversold?: number;
   overbought?: number;
-};
+}
 const INDICATORS: IndicatorSpec[] = [
   { seedLabel: 'RSI 2', base: 2.0, oversold: 7, overbought: 93 },
   { seedLabel: 'Stoch 14', base: 1.0 },
@@ -104,4 +104,4 @@ const buildTemplate = (): ConfluenceTemplateEntry[] => {
   return out;
 };
 
-export const DEFAULT_CONFLUENCE_TEMPLATE: ConfluenceTemplateEntry[] = buildTemplate();
+export const DEFAULT_CONFLUENCE_TEMPLATE = buildTemplate();

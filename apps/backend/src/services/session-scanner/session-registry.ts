@@ -111,7 +111,7 @@ export const getSessionStatus = (session: SessionDefinition, date: Date = new Da
   return 'closed';
 };
 
-export const getActiveSessions = (date: Date = new Date()): Array<SessionDefinition & { status: SessionStatus }> =>
+export const getActiveSessions = (date: Date = new Date()): (SessionDefinition & { status: SessionStatus })[] =>
   SESSION_REGISTRY
     .map((s) => ({ ...s, status: getSessionStatus(s, date) }))
     .filter((s) => s.status !== 'closed');

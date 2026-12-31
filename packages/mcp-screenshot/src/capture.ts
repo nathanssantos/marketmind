@@ -36,7 +36,7 @@ const closeAll = async (page: Page): Promise<void> => {
 const switchToLayoutWithPanel = async (page: Page, panelKind: string): Promise<boolean> => {
   const switched = await page.evaluate((kind: string) => {
     interface LayoutStore {
-      layoutPresets?: Array<{ id: string; name?: string; grid?: Array<{ kind?: string }> }>;
+      layoutPresets?: { id: string; name?: string; grid?: { kind?: string }[] }[];
       setActiveLayout?: (id: string) => void;
     }
     const store = (window as { __layoutStore?: { getState?: () => LayoutStore } }).__layoutStore?.getState?.();

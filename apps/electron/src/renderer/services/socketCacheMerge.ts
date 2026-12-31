@@ -154,7 +154,7 @@ interface WalletUpdatePayload {
   //   reason: 'ORDER' | 'FUNDING_FEE' | 'WITHDRAW' | 'DEPOSIT' | …
   //   balances: [{ a: 'USDT', wb: '<wallet balance>', cw: '<cross wallet balance>', ... }]
   reason?: string;
-  balances?: Array<{ a: string; wb: string; cw?: string; bc?: string }>;
+  balances?: { a: string; wb: string; cw?: string; bc?: string }[];
   // Some emit paths (paper close synthesizers) push a flat patch instead.
   currentBalance?: string;
   totalWalletBalance?: string;

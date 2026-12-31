@@ -315,9 +315,9 @@ const PERFORMANCE_SUMMARY = {
 const EQUITY_POINTS = TRADE_EXECUTIONS
   .slice()
   .reverse()
-  .reduce<Array<{ timestamp: string; equity: number }>>((acc, t) => {
+  .reduce<{ timestamp: string; equity: number }[]>((acc, t) => {
     const prev = acc[acc.length - 1]?.equity ?? 10_000;
-    acc.push({ timestamp: t.closedAt!, equity: prev + Number(t.pnl) });
+    acc.push({ timestamp: t.closedAt, equity: prev + Number(t.pnl) });
     return acc;
   }, []);
 
@@ -358,7 +358,7 @@ const USER_INDICATORS = [
 const TF_WEIGHTS: Record<string, number> = { '1m': 0, '5m': 0.5, '15m': 1.0, '1h': 1.5, '4h': 2.0, '1d': 2.5 };
 const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d'] as const;
 const buildConfluenceConditions = () => {
-  const conditions: Array<Record<string, unknown>> = [];
+  const conditions: Record<string, unknown>[] = [];
   let order = 0;
   for (const ind of [
     { uid: 'ui-rsi2', base: 2.0, oversold: 7, overbought: 93 },
@@ -467,7 +467,7 @@ export interface Fixture {
   value: unknown;
 }
 
-const buildHistory = (count: number, base: number, jitter: number): Array<{ timestamp: string; value: number }> => {
+const buildHistory = (count: number, base: number, jitter: number): { timestamp: string; value: number }[] => {
   const now = NOW_MS;
   const dayMs = 86_400_000;
   return Array.from({ length: count }, (_, i) => ({
@@ -623,26 +623,11 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
   // (symbol, interval) when the renderer calls `kline.list`.
   {
     path: '_klineMap',
-    value: {
-      'BTCUSDT:1m': SYNTHETIC_KLINES.BTCUSDT['1m'],
-      'BTCUSDT:5m': SYNTHETIC_KLINES.BTCUSDT['5m'],
-      'BTCUSDT:15m': SYNTHETIC_KLINES.BTCUSDT['15m'],
-      'BTCUSDT:1h': SYNTHETIC_KLINES.BTCUSDT['1h'],
-      'BTCUSDT:4h': SYNTHETIC_KLINES.BTCUSDT['4h'],
-      'BTCUSDT:1d': SYNTHETIC_KLINES.BTCUSDT['1d'],
-      'ETHUSDT:1m': SYNTHETIC_KLINES.ETHUSDT['1m'],
-      'ETHUSDT:5m': SYNTHETIC_KLINES.ETHUSDT['5m'],
-      'ETHUSDT:15m': SYNTHETIC_KLINES.ETHUSDT['15m'],
-      'ETHUSDT:1h': SYNTHETIC_KLINES.ETHUSDT['1h'],
-      'ETHUSDT:4h': SYNTHETIC_KLINES.ETHUSDT['4h'],
-      'ETHUSDT:1d': SYNTHETIC_KLINES.ETHUSDT['1d'],
-      'SOLUSDT:1m': SYNTHETIC_KLINES.SOLUSDT['1m'],
-      'SOLUSDT:5m': SYNTHETIC_KLINES.SOLUSDT['5m'],
-      'SOLUSDT:15m': SYNTHETIC_KLINES.SOLUSDT['15m'],
-      'SOLUSDT:1h': SYNTHETIC_KLINES.SOLUSDT['1h'],
-      'SOLUSDT:4h': SYNTHETIC_KLINES.SOLUSDT['4h'],
-      'SOLUSDT:1d': SYNTHETIC_KLINES.SOLUSDT['1d'],
-    },
+    value: Object.fromEntries(
+      Object.entries(SYNTHETIC_KLINES).flatMap(([symbol, byInterval]) =>
+        Object.entries(byInterval).map(([interval, klines]) => [`${symbol}:${interval}`, klines]),
+      ),
+    ),
   },
   { path: 'setup.getConfig', value: null },
   { path: 'signalSuggestions.list', value: [] },

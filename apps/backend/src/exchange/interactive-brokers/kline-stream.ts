@@ -88,8 +88,8 @@ const mapIBBarToKline = (bar: Bar, interval: string): Kline => {
 export class IBKlineStream implements IExchangeKlineStream {
   readonly exchangeId: ExchangeId = 'INTERACTIVE_BROKERS';
   private connectionManager: IBConnectionManager;
-  private subscriptions: Map<string, SubscriptionInfo> = new Map();
-  private handlers: Set<KlineUpdateHandler> = new Set();
+  private subscriptions = new Map<string, SubscriptionInfo>();
+  private handlers = new Set<KlineUpdateHandler>();
   private isRunning = false;
 
   constructor(connectionManager?: IBConnectionManager) {

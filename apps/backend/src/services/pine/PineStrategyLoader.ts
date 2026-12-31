@@ -20,7 +20,7 @@ const parseMetadataLine = (
   line: string,
   metadata: Partial<PineStrategyMetadata>
 ): void => {
-  const match = line.match(METADATA_REGEX);
+  const match = METADATA_REGEX.exec(line);
   if (!match) return;
 
   const [, key, value] = match;
@@ -107,7 +107,7 @@ export const parseMetadata = (
 
     parseMetadataLine(line, metadata);
 
-    const paramMatch = line.match(PARAM_REGEX);
+    const paramMatch = PARAM_REGEX.exec(line);
     if (paramMatch) {
       const [, name, desc] = paramMatch;
       metadata.parameters![name!] = {
@@ -181,8 +181,8 @@ const extractRequestedTimeframes = (source: string): string[] => {
 
 export class PineStrategyLoader {
   private directories: string[];
-  private cache: Map<string, PineStrategy> = new Map();
-  private dirMtimeCache: Map<string, number> = new Map();
+  private cache = new Map<string, PineStrategy>();
+  private dirMtimeCache = new Map<string, number>();
 
   constructor(directories: string[], private readonly codedStrategies: readonly PineStrategy[] = []) {
     this.directories = directories;

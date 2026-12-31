@@ -43,7 +43,7 @@ const WatchersTabComponent = () => {
   const saveConfig = useSaveAutoTradingConfig();
 
   const activeWatchers = watcherStatus?.activeWatchers ?? [];
-  const directionMode: DirectionMode = (config?.directionMode as DirectionMode) ?? 'auto';
+  const directionMode: DirectionMode = (config?.directionMode!) ?? 'auto';
 
   const autoTradeSizeLimit = getAutoTradeSizeLimit(config?.maxPositionSize);
   const [autoTradePercent, setAutoTradePercent] = useState(10);

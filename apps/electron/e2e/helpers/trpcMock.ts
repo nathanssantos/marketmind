@@ -262,7 +262,7 @@ export const installTrpcMockOnContext = async (
     for (const e of serialized) {
       if (e.isFn && e.fnSrc) {
         try {
-          // eslint-disable-next-line @typescript-eslint/no-implied-eval, no-new-func
+           
           const fn = new Function(`return (${e.fnSrc})`)() as (input: unknown) => unknown;
           map.set(e.path, fn);
         } catch {

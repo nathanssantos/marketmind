@@ -38,9 +38,9 @@ export function calculatePnL(
   exitPrice: number,
   quantity: number,
   leverage: number,
-  exitFee: number = 0,
-  entryFee: number = 0,
-  accumulatedFunding: number = 0
+  exitFee = 0,
+  entryFee = 0,
+  accumulatedFunding = 0
 ): PnLResult {
   const result = calculatePnl({
     entryPrice,

@@ -235,7 +235,7 @@ Example:
 
   const topN = parseInt(values['top-n'] ?? '20', 10);
   const quickTest = values['quick-test'] ?? false;
-  const mode = quickTest ? 'quick' : (values['mode'] as 'quick' | 'medium' | 'full') ?? 'medium';
+  const mode = quickTest ? 'quick' : (values.mode as 'quick' | 'medium' | 'full') ?? 'medium';
 
   const logLevel: LogLevel = values.verbose ? 'verbose' : 'summary';
   const logger = createSafeLogger({ logLevel, maxConsoleLines: 1000 });

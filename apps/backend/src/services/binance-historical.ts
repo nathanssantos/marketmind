@@ -296,7 +296,7 @@ export const smartBackfillKlines = async (
 
   const currentCount = existingKlines.length;
 
-  const gaps: Array<{ start: number; end: number; type: 'start' | 'end' | 'internal' }> = [];
+  const gaps: { start: number; end: number; type: 'start' | 'end' | 'internal' }[] = [];
   let totalDownloaded = 0;
 
   if (existingKlines.length === 0) {
@@ -353,7 +353,7 @@ export const smartBackfillKlines = async (
 
   logger.trace({ symbol, interval, marketType, gapsCount: gaps.length }, '[SmartBackfill] Filling gaps');
 
-  const gapsFilled: Set<number> = new Set();
+  const gapsFilled = new Set<number>();
 
   for (let i = 0; i < gaps.length; i++) {
     const gap = gaps[i];
@@ -483,7 +483,7 @@ export const aggregateYearlyKline = async (
 export const aggregateYearlyKlines = async (
   symbol: string,
   marketType: MarketType = 'FUTURES',
-  limit: number = 10
+  limit = 10
 ): Promise<AggregatedKline[]> => {
   const currentYear = new Date().getFullYear();
   const startYear = marketType === 'FUTURES' ? 2019 : 2017;

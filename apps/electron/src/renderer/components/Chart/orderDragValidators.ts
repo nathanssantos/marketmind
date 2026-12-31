@@ -19,7 +19,7 @@ export const isValidTakeProfit = (
   side: DragSide,
 ): boolean => (side === 'LONG' ? takeProfit > entryPrice : takeProfit < entryPrice);
 
-export const averagePriceOf = (entries: Array<{ price: number; quantity: number }>): number | null => {
+export const averagePriceOf = (entries: { price: number; quantity: number }[]): number | null => {
   const totalQuantity = entries.reduce((sum, { quantity }) => sum + quantity, 0);
   if (!(totalQuantity > 0)) return null;
   return entries.reduce((sum, { price, quantity }) => sum + price * quantity, 0) / totalQuantity;

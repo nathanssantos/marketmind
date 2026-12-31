@@ -109,7 +109,7 @@ export interface DirectionalMetrics {
 }
 
 export const calculateDirectionalMetrics = (
-  trades: Array<{ side: PositionSide; pnl?: number }>
+  trades: { side: PositionSide; pnl?: number }[]
 ): DirectionalMetrics => {
   if (trades.length === 0) return { pnl: 0, trades: 0, winRate: 0, profitFactor: 0, avgWin: 0, avgLoss: 0 };
 

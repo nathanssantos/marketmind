@@ -22,11 +22,11 @@ export interface ParameterTestResult {
 
 export interface SensitivityAnalysis {
   parameterName: string;
-  results: Array<{
+  results: {
     parameterValue: number;
     metricValue: number;
     percentageChange: number;
-  }>;
+  }[];
   sensitivity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   maxDeviation: number;
   avgDeviation: number;
@@ -42,11 +42,11 @@ export interface SensitivityResult {
   bestParameters: Record<string, number>;
   worstParameters: Record<string, number>;
   robustnessScore: number;
-  heatmap?: Array<{
+  heatmap?: {
     param1Value: number;
     param2Value: number;
     metricValue: number;
-  }>;
+  }[];
 }
 
 export class ParameterSensitivityAnalyzer {
@@ -109,10 +109,10 @@ export class ParameterSensitivityAnalyzer {
 
   private static generateParameterCombinations(
     ranges: ParameterRange[]
-  ): Array<Record<string, number>> {
+  ): Record<string, number>[] {
     if (ranges.length === 0) return [{}];
 
-    const combinations: Array<Record<string, number>> = [];
+    const combinations: Record<string, number>[] = [];
 
     const generate = (index: number, current: Record<string, number>) => {
       if (index === ranges.length) {
@@ -246,7 +246,7 @@ export class ParameterSensitivityAnalyzer {
   private static generateHeatmap(
     allTests: ParameterTestResult[],
     parameters: ParameterRange[]
-  ): Array<{ param1Value: number; param2Value: number; metricValue: number }> | undefined {
+  ): { param1Value: number; param2Value: number; metricValue: number }[] | undefined {
     if (parameters.length !== 2) return undefined;
 
     const [param1, param2] = parameters;

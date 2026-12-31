@@ -88,7 +88,7 @@ export class BinanceMarkPriceStreamService extends BinanceWebSocketStreamBase {
    * seconds old. Default 10s matches typical Binance stream latency
    * tolerance.
    */
-  getCached(symbol: string, maxAgeMs: number = 10_000): MarkPriceUpdate | null {
+  getCached(symbol: string, maxAgeMs = 10_000): MarkPriceUpdate | null {
     const cached = this.cache.get(symbol.toUpperCase());
     if (!cached) return null;
     if (Date.now() - cached.receivedAt > maxAgeMs) return null;

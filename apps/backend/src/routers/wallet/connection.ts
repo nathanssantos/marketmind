@@ -113,7 +113,7 @@ export const walletConnectionRouter = router({
         let totalValueUSDT = 0;
         let realizedBalanceUSDT = 0;
         let storedBalance: Partial<SpotWalletBalance> = {};
-        let assets: Array<{ asset: string; free: string; locked: string; valueUSDT: string }> = [];
+        let assets: { asset: string; free: string; locked: string; valueUSDT: string }[] = [];
 
         if (wallet.marketType === 'FUTURES') {
           const client = getFuturesClient(wallet);

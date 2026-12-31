@@ -171,7 +171,7 @@ const main = async () => {
     await verifyRecentKlines('SOLUSDT', '15m');
     await verifyRecentKlines('XRPUSDT', '30m');
 
-    console.log('\n' + '='.repeat(70));
+    console.log(`\n${  '='.repeat(70)}`);
     console.log('✓ Integrity check complete');
     console.log('='.repeat(70));
     

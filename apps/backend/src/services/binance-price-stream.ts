@@ -24,7 +24,7 @@ import { getWebSocketService } from './websocket';
  */
 interface CustomSymbolBridge {
   isCustomSymbolSync: (s: string) => boolean;
-  getComponentSymbols: () => Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }>;
+  getComponentSymbols: () => { symbol: string; marketType: 'SPOT' | 'FUTURES' }[];
 }
 let _getCustomSymbolService: (() => CustomSymbolBridge | null) | null = null;
 let _customSymbolImportPromise: Promise<void> | null = null;
@@ -39,7 +39,7 @@ const isCustomSymbol = (symbol: string): boolean => {
   if (!_getCustomSymbolService) return false;
   return _getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;
 };
-const getCustomComponentSymbols = (): Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }> => {
+const getCustomComponentSymbols = (): { symbol: string; marketType: 'SPOT' | 'FUTURES' }[] => {
   if (!_getCustomSymbolService) return [];
   return _getCustomSymbolService()?.getComponentSymbols() ?? [];
 };
@@ -125,19 +125,19 @@ const pauseAfter = (requestCount: number): number =>
 
 export class BinancePriceStreamService {
   private client: PriceStreamClient | null = null;
-  private subscriptions: Map<string, PriceSubscription> = new Map();
-  private requestStates: Map<string, StreamRequestState> = new Map();
-  private openConnections: Set<string> = new Set();
-  private symbolsWithFuturesTicks: Set<string> = new Set();
+  private subscriptions = new Map<string, PriceSubscription>();
+  private requestStates = new Map<string, StreamRequestState>();
+  private openConnections = new Set<string>();
+  private symbolsWithFuturesTicks = new Set<string>();
   private reconcileInProgress: Promise<void> | null = null;
   private needsChangedWhileReconciling = false;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isReconnecting = false;
   private subscriptionInterval: ReturnType<typeof setInterval> | null = null;
-  private lastPositionCheck: Map<string, number> = new Map();
+  private lastPositionCheck = new Map<string, number>();
   private readonly reportedUntradedStreamMarkets = new Set<string>();
-  private openExecutionsCache: Map<string, { executions: TradeExecution[]; timestamp: number }> = new Map();
-  private priceObservers: Array<(update: PriceUpdate) => void> = [];
+  private openExecutionsCache = new Map<string, { executions: TradeExecution[]; timestamp: number }>();
+  private priceObservers: ((update: PriceUpdate) => void)[] = [];
   private tradeTickObservers: TradeTickHandler[] = [];
 
   start(): void {

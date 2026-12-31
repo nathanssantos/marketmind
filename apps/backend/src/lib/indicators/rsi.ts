@@ -5,7 +5,7 @@ export interface RSIResult {
   values: (number | null)[];
 }
 
-export const calculateRSI = (klines: Kline[], period: number = 2): RSIResult => {
+export const calculateRSI = (klines: Kline[], period = 2): RSIResult => {
   if (klines.length < period + 1) {
     return { values: Array(klines.length).fill(null) };
   }

@@ -338,7 +338,7 @@ export class BacktestEngine {
     }
 
     const tradableSetups = effectiveConfig.minConfidence && effectiveConfig.minConfidence > 0
-      ? setupsInRange.filter((s: TradingSetup) => s.confidence >= effectiveConfig.minConfidence!)
+      ? setupsInRange.filter((s) => s.confidence >= effectiveConfig.minConfidence!)
       : setupsInRange;
 
     console.log('[Backtest] Filtered to', tradableSetups.length, 'tradable setups by confidence', effectiveConfig.minConfidence ? `(min: ${effectiveConfig.minConfidence}%)` : '(no filter)');
@@ -372,9 +372,9 @@ export class BacktestEngine {
     }];
 
     const klineMap = new Map(historicalKlines.map((k) => [k.openTime, k]));
-    const klineIndexMap = new Map(historicalKlines.map((k: Kline, i: number) => [k.openTime, i]));
-    const sortedSetups = tradableSetups.sort((a: TradingSetup, b: TradingSetup) => a.openTime - b.openTime);
-    const openPositions: Array<{ exitTime: number; positionValue: number }> = [];
+    const klineIndexMap = new Map(historicalKlines.map((k, i) => [k.openTime, i]));
+    const sortedSetups = tradableSetups.sort((a, b) => a.openTime - b.openTime);
+    const openPositions: { exitTime: number; positionValue: number }[] = [];
     const marketType = config.marketType ?? 'FUTURES';
     const entryFilterSources = entryFilterCandles.sourcesFor({ symbol: config.symbol, interval: config.interval, marketType });
 
@@ -548,7 +548,7 @@ export class BacktestEngine {
   async runBatch(
     configs: BacktestConfig[],
     klines: Kline[]
-  ): Promise<Array<{ config: BacktestConfig; result: BacktestResult }>> {
+  ): Promise<{ config: BacktestConfig; result: BacktestResult }[]> {
     if (configs.length === 0) return [];
 
     const baseConfig = configs[0]!;
@@ -577,7 +577,7 @@ export class BacktestEngine {
     const emaTrend = (await pineService.compute('ema', klines, { period: emaTrendPeriod })).map(v => v ?? 0);
 
     const entryFilterCandles = new EntryFilterCandles(baseConfig);
-    const results: Array<{ config: BacktestConfig; result: BacktestResult }> = [];
+    const results: { config: BacktestConfig; result: BacktestResult }[] = [];
 
     for (const config of configs) {
       const backtestId = generateEntityId();

@@ -27,10 +27,10 @@ interface SubscriptionInfo {
 export class IBPriceStream implements IExchangePriceStream {
   readonly exchangeId: ExchangeId = 'INTERACTIVE_BROKERS';
   private connectionManager: IBConnectionManager;
-  private subscriptions: Map<string, SubscriptionInfo> = new Map();
-  private handlers: Set<PriceUpdateHandler> = new Set();
+  private subscriptions = new Map<string, SubscriptionInfo>();
+  private handlers = new Set<PriceUpdateHandler>();
   private isRunning = false;
-  private priceData: Map<string, IBPriceData> = new Map();
+  private priceData = new Map<string, IBPriceData>();
 
   constructor(connectionManager?: IBConnectionManager) {
     this.connectionManager = connectionManager ?? getDefaultConnectionManager();

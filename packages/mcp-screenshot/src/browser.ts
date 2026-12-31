@@ -13,7 +13,7 @@ const FIXTURES_ENABLED = process.env.MM_MCP_FIXTURES !== 'false';
 const DEVICE_SCALE_FACTOR = Number.parseFloat(process.env.MM_MCP_SCALE ?? '2');
 const parseViewport = (raw: string | undefined): { width: number; height: number } => {
   if (!raw) return { width: 1920, height: 1080 };
-  const m = raw.match(/^(\d+)x(\d+)$/);
+  const m = /^(\d+)x(\d+)$/.exec(raw);
   if (!m) return { width: 1920, height: 1080 };
   return { width: Number(m[1]), height: Number(m[2]) };
 };

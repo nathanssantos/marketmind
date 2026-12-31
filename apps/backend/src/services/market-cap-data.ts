@@ -48,7 +48,7 @@ export class MarketCapDataService {
   }
 
   async getTopCoinsByMarketCap(
-    limit: number = 100,
+    limit = 100,
     marketType: MarketType = 'FUTURES'
   ): Promise<TopCoin[]> {
     const cached = this.getFromCache();
@@ -101,7 +101,7 @@ export class MarketCapDataService {
   }
 
   async getTopBinanceSymbolsByMarketCap(
-    limit: number = 100,
+    limit = 100,
     marketType: MarketType = 'FUTURES'
   ): Promise<string[]> {
     const coins = await this.getTopCoinsByMarketCap(limit, marketType);

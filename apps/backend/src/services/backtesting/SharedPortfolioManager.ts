@@ -83,8 +83,8 @@ export class SharedPortfolioManager {
   private peakEquity: number;
   private openPositions: SharedPosition[] = [];
   private closedTrades: TradeResult[] = [];
-  private dailyPnl: Map<string, number> = new Map();
-  private lastCloseTimes: Map<string, number> = new Map();
+  private dailyPnl = new Map<string, number>();
+  private lastCloseTimes = new Map<string, number>();
 
   constructor(private config: PortfolioConfig) {
     this.equity = config.initialCapital;

@@ -142,7 +142,7 @@ export interface MappedSymbol {
 }
 
 export const mapAndValidateSymbols = async (
-  coins: Array<{ id: string; symbol: string }>,
+  coins: { id: string; symbol: string }[],
   marketType: MarketType
 ): Promise<MappedSymbol[]> => {
   const available = await getAvailableSymbolsSet(marketType);
@@ -167,7 +167,7 @@ export const mapAndValidateSymbols = async (
 };
 
 export const getValidBinanceSymbols = async (
-  coins: Array<{ id: string; symbol: string }>,
+  coins: { id: string; symbol: string }[],
   marketType: MarketType
 ): Promise<string[]> => {
   const mapped = await mapAndValidateSymbols(coins, marketType);

@@ -9,7 +9,7 @@ interface CacheEntry {
 const DEFAULT_TTL = 60_000;
 
 export class IndicatorCacheService {
-  private cache: Map<string, CacheEntry> = new Map();
+  private cache = new Map<string, CacheEntry>();
   private ttl: number;
   private engine: IndicatorEngine;
   private hits = 0;
@@ -61,7 +61,7 @@ export class IndicatorCacheService {
 
   async precompute(
     klines: Kline[],
-    indicatorSets: Array<{ indicators: Record<string, IndicatorDefinition>; params: Record<string, number> }>,
+    indicatorSets: { indicators: Record<string, IndicatorDefinition>; params: Record<string, number> }[],
     symbol?: string,
     interval?: string,
   ): Promise<void> {

@@ -191,7 +191,7 @@ const ownsWallet = async (walletId: unknown, session: SocketSession): Promise<bo
   return owned !== undefined;
 };
 
-const ROOM_HANDLERS: Array<RoomHandler<keyof ClientToServerEvents>> = [
+const ROOM_HANDLERS: RoomHandler<keyof ClientToServerEvents>[] = [
   {
     subscribe: CLIENT_TO_SERVER_EVENTS.subscribeOrders,
     unsubscribe: CLIENT_TO_SERVER_EVENTS.unsubscribeOrders,

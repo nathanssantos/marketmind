@@ -15,7 +15,7 @@ const COLUMNS_OF_LEG = {
 interface ProtectionAnswer {
   stopLoss?: string;
   takeProfit?: string;
-  openExecutions: Array<{ id: string } & Record<string, unknown>>;
+  openExecutions: ({ id: string } & Record<string, unknown>)[];
 }
 
 const movedLegsOf = (
@@ -55,7 +55,7 @@ export const useBackendTradingMutations = () => {
   const fanOutOpenExecutions = (
     data: {
       walletId?: string | null;
-      openExecutions?: Array<{ walletId?: string | null; [k: string]: unknown }>;
+      openExecutions?: { walletId?: string | null; [k: string]: unknown }[];
     },
     options?: Parameters<typeof replaceOpenExecutionsInAllCaches>[3],
   ) => {
@@ -140,14 +140,14 @@ export const useBackendTradingMutations = () => {
       // the cancel ack window re-pulls the still-listed orders from
       // Binance (eventually-consistent) and the chart renders them as
       // orphan/tracked lines until the cancel fully propagates.
-      const activeExecCaches = queryClient.getQueriesData<Array<{
+      const activeExecCaches = queryClient.getQueriesData<{
         id: string;
         entryOrderId?: string | null;
         stopLossOrderId?: string | null;
         stopLossAlgoId?: string | null;
         takeProfitOrderId?: string | null;
         takeProfitAlgoId?: string | null;
-      }>>({
+      }[]>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
       for (const [, rows] of activeExecCaches) {
@@ -184,13 +184,13 @@ export const useBackendTradingMutations = () => {
       // SL/TP move = backend cancels the old algo + creates a new one.
       // Block-list the OLD SL/TP algoIds so concurrent refetches during
       // the cancel ack window can't surface them as phantom lines.
-      const activeExecCaches = queryClient.getQueriesData<Array<{
+      const activeExecCaches = queryClient.getQueriesData<{
         id: string;
         stopLossOrderId?: string | null;
         stopLossAlgoId?: string | null;
         takeProfitOrderId?: string | null;
         takeProfitAlgoId?: string | null;
-      }>>({
+      }[]>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
       for (const [, rows] of activeExecCaches) {
@@ -229,13 +229,13 @@ export const useBackendTradingMutations = () => {
       // as cancelOrder — Binance keeps listing the cancelled algo for
       // a few seconds; without blocking, a concurrent refetch turns
       // it into a phantom orphan order line on the chart.
-      const activeExecCaches = queryClient.getQueriesData<Array<{
+      const activeExecCaches = queryClient.getQueriesData<{
         id: string;
         stopLossOrderId?: string | null;
         stopLossAlgoId?: string | null;
         takeProfitOrderId?: string | null;
         takeProfitAlgoId?: string | null;
-      }>>({
+      }[]>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
       const hiddenOrders = new Map<string, string[]>();
@@ -288,7 +288,7 @@ export const useBackendTradingMutations = () => {
       //   4. Chart paints both: optimistic NEW + phantom OLD → user sees
       //      two pending lines until the next refetch reconciles.
       // Dropping the OLD orderId upfront eliminates the phantom source.
-      const activeExecCaches = queryClient.getQueriesData<Array<{ id: string; entryOrderId?: string | null }>>({
+      const activeExecCaches = queryClient.getQueriesData<{ id: string; entryOrderId?: string | null }[]>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
       for (const [, rows] of activeExecCaches) {

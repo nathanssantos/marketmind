@@ -74,8 +74,8 @@ export class CustomSymbolService {
     return this.customSymbolSet.has(symbol.toUpperCase());
   }
 
-  getComponentSymbols(): Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }> {
-    const out: Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }> = [];
+  getComponentSymbols(): { symbol: string; marketType: 'SPOT' | 'FUTURES' }[] {
+    const out: { symbol: string; marketType: 'SPOT' | 'FUTURES' }[] = [];
     for (const state of this.definitions.values()) {
       for (const component of state.components) {
         out.push({ symbol: component.symbol.toLowerCase(), marketType: component.marketType });
@@ -524,7 +524,7 @@ export class CustomSymbolService {
       componentKlinesByTime.set(sym, byTime);
     }
 
-    const syntheticKlines: Array<{
+    const syntheticKlines: {
       symbol: string;
       interval: string;
       marketType: 'SPOT';
@@ -539,7 +539,7 @@ export class CustomSymbolService {
       trades: number;
       takerBuyBaseVolume: string;
       takerBuyQuoteVolume: string;
-    }> = [];
+    }[] = [];
 
     for (const ts of sortedTimestamps) {
       let open = 0, high = 0, low = 0, close = 0, volume = 0;

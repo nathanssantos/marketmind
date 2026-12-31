@@ -92,7 +92,7 @@ export interface TrailingStopInput {
   currentStopLoss: number | null;
   side: PositionSide;
   takeProfit?: number | null;
-  swingPoints: Array<{ price: number; type: 'high' | 'low' }>;
+  swingPoints: { price: number; type: 'high' | 'low' }[];
   atr?: number;
   highestPrice?: number;
   lowestPrice?: number;

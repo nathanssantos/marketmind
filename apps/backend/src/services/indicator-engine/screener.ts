@@ -227,7 +227,7 @@ export const SCREENER_TICKER_EVALUATORS: Partial<Record<ScreenerIndicatorId, Scr
   FUNDING_RATE: async (_klines, _params, _ticker, extra) => extra?.fundingRate ?? null,
 };
 
-export const TICKER_BASED_INDICATORS: Set<ScreenerIndicatorId> = new Set([
+export const TICKER_BASED_INDICATORS = new Set<ScreenerIndicatorId>([
   'PRICE_CHANGE_24H',
   'PRICE_CHANGE_PERCENT_24H',
   'VOLUME_24H',

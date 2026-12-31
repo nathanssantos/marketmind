@@ -46,9 +46,9 @@ interface LegReading {
 export interface EmptyLegsRequest {
   walletId: string;
   client: USDMClient;
-  openAlgoOrders: ReadonlyArray<FuturesAlgoOrder>;
-  positions: ReadonlyArray<PositionHeld>;
-  reducedPositions: ReadonlyArray<ReducedPosition>;
+  openAlgoOrders: readonly FuturesAlgoOrder[];
+  positions: readonly PositionHeld[];
+  reducedPositions: readonly ReducedPosition[];
   dryRun?: boolean;
 }
 
@@ -70,7 +70,7 @@ const isSamePrice = (stored: string | null, onTheExchange: string | undefined): 
 
 const isBusy = (trade: TradeExecution): boolean => isEntryPlacementRunning(trade.id) || hasPendingLinkWrite(trade.id);
 
-const findLikelyOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: ReadonlyArray<TradeExecution>): TradeExecution | null => {
+const findLikelyOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: readonly TradeExecution[]): TradeExecution | null => {
   const [onlyTrade, ...otherTrades] = tradesOnSide;
   if (order.closePosition && otherTrades.length > 0) return null;
 
@@ -83,18 +83,18 @@ const findLikelyOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, t
   return hasOrderOnLeg(owner, field) || owner[field] ? null : owner;
 };
 
-const findOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: ReadonlyArray<TradeExecution>): TradeExecution | null => {
+const findOwner = (order: FuturesAlgoOrder, field: ProtectionOrderField, tradesOnSide: readonly TradeExecution[]): TradeExecution | null => {
   const owner = findLikelyOwner(order, field, tradesOnSide);
   return owner && !isPlacedByHandForLessThan(owner.quantity, order) ? owner : null;
 };
 
-const pickOne = (orders: ReadonlyArray<FuturesAlgoOrder>): FuturesAlgoOrder | null => {
+const pickOne = (orders: readonly FuturesAlgoOrder[]): FuturesAlgoOrder | null => {
   const ordersOfTheApp = orders.filter(({ clientAlgoId }) => isFuturesClientOrderIdIssuedByTheApp(clientAlgoId));
   const candidates = ordersOfTheApp.length > 0 ? ordersOfTheApp : orders;
   return candidates.length === 1 ? candidates[0] ?? null : null;
 };
 
-const readLegOfSide = (field: ProtectionOrderField, tradesOnSide: ReadonlyArray<TradeExecution>, freeOrders: ReadonlyArray<FuturesAlgoOrder>): LegReading => {
+const readLegOfSide = (field: ProtectionOrderField, tradesOnSide: readonly TradeExecution[], freeOrders: readonly FuturesAlgoOrder[]): LegReading => {
   const [firstTrade] = tradesOnSide;
   if (!firstTrade || tradesOnSide.every((trade) => hasOrderOnLeg(trade, field))) return { links: [], undecidedOrders: [] };
 
@@ -109,7 +109,7 @@ const readLegOfSide = (field: ProtectionOrderField, tradesOnSide: ReadonlyArray<
   return { links, undecidedOrders: orders.filter((order) => !links.some((link) => link.order === order)) };
 };
 
-const groupBySide = (trades: ReadonlyArray<TradeExecution>): TradeExecution[][] => {
+const groupBySide = (trades: readonly TradeExecution[]): TradeExecution[][] => {
   const groups = new Map<string, TradeExecution[]>();
   for (const trade of trades) {
     const key = `${trade.symbol}:${trade.side}`;
@@ -160,7 +160,7 @@ export const linkOrderToEmptyLeg = async (link: LegLink): Promise<boolean> => {
   return true;
 };
 
-const reportUndecided = (walletId: string, orders: ReadonlyArray<FuturesAlgoOrder>): void => {
+const reportUndecided = (walletId: string, orders: readonly FuturesAlgoOrder[]): void => {
   for (const { algoId, symbol, type, side, quantity, triggerPrice } of orders) {
     const key = `${walletId}:${algoId}`;
     if (undecidedOrdersReported.has(key)) continue;
@@ -189,7 +189,7 @@ export const linkOpenOrdersToEmptyLegs = async (request: EmptyLegsRequest): Prom
     positions.some((position) => position.symbol === symbol && parseFloat(position.positionAmt) !== 0 && sideOfPosition(position) === side);
   const sidesToCheck = groupBySide(openTrades.filter((trade) => isHeld(trade) && !belongsToReducedPosition(trade, reducedPositions)));
 
-  const readLegs = (orders: ReadonlyArray<FuturesAlgoOrder>): LegReading => {
+  const readLegs = (orders: readonly FuturesAlgoOrder[]): LegReading => {
     const freeOrders = orders.filter(({ algoId }) => !usedAlgoIds.has(algoId) && !isProtectionOrderBeingCancelled(walletId, algoId));
     const readings = sidesToCheck.flatMap((tradesOnSide) => PROTECTION_FIELDS.map((field) => readLegOfSide(field, tradesOnSide, freeOrders)));
     return { links: readings.flatMap(({ links }) => links), undecidedOrders: readings.flatMap(({ undecidedOrders }) => undecidedOrders) };

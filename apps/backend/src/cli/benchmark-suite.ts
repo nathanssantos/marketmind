@@ -44,8 +44,8 @@ async function runBenchmark(
     const result = await engine.run({
       symbol,
       interval: interval,
-      startDate: startDate.toISOString().split('T')[0] as string,
-      endDate: endDate.toISOString().split('T')[0] as string,
+      startDate: startDate.toISOString().split('T')[0]!,
+      endDate: endDate.toISOString().split('T')[0]!,
       initialCapital: 1000,
       setupTypes: [strategy],
     });

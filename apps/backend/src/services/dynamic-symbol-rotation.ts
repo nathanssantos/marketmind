@@ -72,8 +72,8 @@ export interface RotationResult {
 }
 
 export class DynamicSymbolRotationService {
-  private previousRankings: Map<string, Map<string, number>> = new Map();
-  private rotationHistory: Map<string, RotationResult[]> = new Map();
+  private previousRankings = new Map<string, Map<string, number>>();
+  private rotationHistory = new Map<string, RotationResult[]>();
 
   async executeRotation(
     walletId: string,
@@ -458,14 +458,14 @@ export class DynamicSymbolRotationService {
     this.rotationHistory.set(walletId, history);
   }
 
-  getRotationHistory(walletId: string, limit: number = 10): RotationResult[] {
+  getRotationHistory(walletId: string, limit = 10): RotationResult[] {
     const history = this.rotationHistory.get(walletId) ?? [];
     return history.slice(0, limit);
   }
 
   async getRecommendedSymbols(
     marketType: MarketType,
-    limit: number = 20,
+    limit = 20,
     excludedSymbols: string[] = []
   ): Promise<SymbolScore[]> {
     const scoringService = getOpportunityScoringService();

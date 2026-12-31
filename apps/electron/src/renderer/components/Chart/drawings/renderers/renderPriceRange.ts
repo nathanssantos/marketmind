@@ -57,7 +57,7 @@ export const renderPriceRange = (
   ctx.fillStyle = isLong ? TRADING_COLORS.PROFIT : TRADING_COLORS.LOSS;
   ctx.fillText(formatSignedPercent(percentChangeOf(drawing)), labelX, (y1 + y2) / 2 - 8);
   ctx.fillStyle = TRADING_COLORS.LABEL_TEXT;
-  ctx.fillText(`${priceDiff.toFixed(2)}`, labelX, (y1 + y2) / 2 + 8);
+  ctx.fillText(priceDiff.toFixed(2), labelX, (y1 + y2) / 2 + 8);
 
   ctx.restore();
 };

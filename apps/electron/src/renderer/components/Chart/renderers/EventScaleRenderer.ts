@@ -72,7 +72,7 @@ export const createEventScaleRenderer = (options: EventScaleRendererOptions): Ev
     const iconY = eventRowY + CHART_CONFIG.EVENT_ROW_HEIGHT / 2;
     const minIconSpacing = iconSize + 4;
 
-    const visibleEvents: Array<{ event: MarketEvent; x: number }> = [];
+    const visibleEvents: { event: MarketEvent; x: number }[] = [];
 
     for (const event of events) {
       const eventIndex = manager.timestampToIndex(event.timestamp, intervalMs);

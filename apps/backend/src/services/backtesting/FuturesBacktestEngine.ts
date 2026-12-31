@@ -19,7 +19,7 @@ interface LocalFundingRateData {
 
 export class FuturesBacktestEngine {
   private spotEngine: BacktestEngine;
-  private fundingRatesCache: Map<string, LocalFundingRateData[]> = new Map();
+  private fundingRatesCache = new Map<string, LocalFundingRateData[]>();
   private futuresDataService: BinanceFuturesDataService;
 
   constructor() {

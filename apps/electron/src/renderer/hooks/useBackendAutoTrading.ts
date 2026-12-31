@@ -181,7 +181,7 @@ export const useBackendAutoTrading = (walletId: string) => {
   };
 };
 
-export const useTopSymbols = (marketType: MarketType = 'FUTURES', limit: number = 12) => {
+export const useTopSymbols = (marketType: MarketType = 'FUTURES', limit = 12) => {
   const { data: topSymbols, isLoading: isLoadingTopSymbols, error: topSymbolsError } =
     trpc.autoTrading.getTopSymbols.useQuery(
       { marketType, limit },
@@ -195,7 +195,7 @@ export const useTopSymbols = (marketType: MarketType = 'FUTURES', limit: number 
   };
 };
 
-export const useDynamicSymbolScores = (marketType: MarketType = 'FUTURES', limit: number = 50) => {
+export const useDynamicSymbolScores = (marketType: MarketType = 'FUTURES', limit = 50) => {
   const { data, isLoading, error, refetch } = trpc.autoTrading.getDynamicSymbolScores.useQuery(
     { marketType, limit },
     { staleTime: 5 * 60 * 1000 }
@@ -214,7 +214,7 @@ export const useFilteredSymbolsForQuickStart = (
   marketType: MarketType,
   interval: string,
   limit: number,
-  useBtcCorrelationFilter: boolean = true
+  useBtcCorrelationFilter = true
 ) => {
   const { data, isLoading, error, refetch } = trpc.autoTrading.getFilteredSymbolsForQuickStart.useQuery(
     { walletId, marketType, interval, limit: Math.max(1, limit), useBtcCorrelationFilter },
@@ -263,7 +263,7 @@ export const useRotationStatus = (walletId: string) => {
   };
 };
 
-export const useRotationHistory = (walletId: string, limit: number = 10) => {
+export const useRotationHistory = (walletId: string, limit = 10) => {
   const { data, isLoading, error } = trpc.autoTrading.getRotationHistory.useQuery(
     { walletId, limit },
     { enabled: !!walletId }

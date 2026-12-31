@@ -327,7 +327,7 @@ export const dispatchStore = async (
   payload?: unknown,
 ): Promise<{ ok: boolean; reason?: string }> => {
   const allowed = STORE_DISPATCH_ALLOWLIST[storeId];
-  if (!allowed || !allowed.includes(action)) {
+  if (!allowed?.includes(action)) {
     return { ok: false, reason: `dispatch '${storeId}.${action}' not allowed (see STORE_DISPATCH_ALLOWLIST)` };
   }
   const page = await getPage();

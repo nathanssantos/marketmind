@@ -42,7 +42,18 @@ export const statsProcedures = {
         .from(tradeExecutions)
         .where(and(...whereConditions));
 
-      const statsBySetup = trades.reduce(
+      const statsBySetup = trades.reduce<Record<
+          string,
+          {
+            setupType: string;
+            totalTrades: number;
+            winningTrades: number;
+            losingTrades: number;
+            totalPnL: number;
+            avgPnL: number;
+            winRate: number;
+          }
+        >>(
         (acc, trade) => {
           const setupType = trade.setupType ?? '';
 
@@ -69,18 +80,7 @@ export const statsProcedures = {
 
           return acc;
         },
-        {} as Record<
-          string,
-          {
-            setupType: string;
-            totalTrades: number;
-            winningTrades: number;
-            losingTrades: number;
-            totalPnL: number;
-            avgPnL: number;
-            winRate: number;
-          }
-        >
+        {}
       );
 
       const setupStats = Object.values(statsBySetup).map((stats) => ({
@@ -184,7 +184,7 @@ export const statsProcedures = {
       const days = new Set<string>([...monthDailySum.keys(), ...tradeStatsByDay.keys()]);
       const sortedDays = Array.from(days).sort();
 
-      const results: Array<{
+      const results: {
         date: string;
         pnl: number;
         pnlPercent: number;
@@ -194,7 +194,7 @@ export const statsProcedures = {
         losses: number;
         grossProfit: number;
         grossLoss: number;
-      }> = [];
+      }[] = [];
 
       let balanceAtStart = runningBalance;
       for (const date of sortedDays) {
@@ -251,7 +251,7 @@ export const statsProcedures = {
       // TRANSFER events again on top double-counted deposits, inflating
       // the equity line by `totalDeposits` and producing a "real
       // profit" that included both the trading gains AND the deposits.
-      const equityPoints: Array<{
+      const equityPoints: {
         timestamp: string;
         balance: number;
         pnl: number;
@@ -259,7 +259,7 @@ export const statsProcedures = {
         cumulativeFees: number;
         cumulativeFunding: number;
         cumulativeNetTransfers: number;
-      }> = [
+      }[] = [
         {
           timestamp: wallet.createdAt.toISOString(),
           balance: initialBalance,

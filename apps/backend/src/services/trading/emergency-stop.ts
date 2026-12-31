@@ -65,7 +65,7 @@ const runWhenFreeOrAfterTheLimit = <Result>({ walletId, symbol, passedLocks, run
   });
 };
 
-const stopSymbols = async (account: ExchangeAccount, symbols: string[], passedLocks: PassedLocks): Promise<Array<SymbolStop & { symbol: string }>> =>
+const stopSymbols = async (account: ExchangeAccount, symbols: string[], passedLocks: PassedLocks): Promise<(SymbolStop & { symbol: string })[]> =>
   Promise.all([...new Set(symbols)].map(async (symbol) => {
     try {
       const stop = await runWhenFreeOrAfterTheLimit({ walletId: account.wallet.id, symbol, passedLocks, run: () => stopSymbol(account, symbol) });
@@ -76,7 +76,7 @@ const stopSymbols = async (account: ExchangeAccount, symbols: string[], passedLo
     }
   }));
 
-const notClosedIn = (stops: Array<SymbolStop & { symbol: string }>): Set<string> =>
+const notClosedIn = (stops: (SymbolStop & { symbol: string })[]): Set<string> =>
   new Set(stops.filter(({ state }) => state === 'NOT_CLOSED').map(({ symbol }) => symbol));
 
 const readSymbolsLeft = async (account: ExchangeAccount, { symbols, stillHeld }: PassedLocks) => {

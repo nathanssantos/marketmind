@@ -12,8 +12,8 @@ export interface ReducedPosition {
 }
 
 export const findReducedPositions = (
-  openTrades: ReadonlyArray<Pick<TradeExecution, 'symbol' | 'side' | 'quantity'>>,
-  positions: ReadonlyArray<FuturesPosition>,
+  openTrades: readonly Pick<TradeExecution, 'symbol' | 'side' | 'quantity'>[],
+  positions: readonly FuturesPosition[],
 ): ReducedPosition[] =>
   positions.flatMap((position) => {
     const { symbol } = position;
@@ -27,13 +27,13 @@ export const findReducedPositions = (
 
 export const belongsToReducedPosition = (
   trade: Pick<TradeExecution, 'symbol' | 'side'>,
-  reducedPositions: ReadonlyArray<ReducedPosition>,
+  reducedPositions: readonly ReducedPosition[],
 ): boolean => reducedPositions.some(({ symbol, side }) => trade.symbol === symbol && trade.side === side);
 
 export class ReducedPositionWaits {
   private readonly cyclesByWallet = new Map<string, Map<string, number>>();
 
-  count(walletId: string, reducedPositions: ReadonlyArray<ReducedPosition>): void {
+  count(walletId: string, reducedPositions: readonly ReducedPosition[]): void {
     const previousCycles = this.cyclesByWallet.get(walletId);
     const cycles = new Map<string, number>();
     for (const { symbol, side } of reducedPositions) {

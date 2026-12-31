@@ -134,23 +134,23 @@ const EMPTY_SNAPSHOT: PerfSnapshot = {
 
 class PerfMonitor {
   private enabled: boolean = readFlag();
-  private frameCount: number = 0;
-  private fps: number = 0;
-  private lastFpsUpdate: number = 0;
-  private lastFrameMs: number = 0;
-  private droppedFrames: number = 0;
-  private sections: Map<string, SectionState> = new Map();
+  private frameCount = 0;
+  private fps = 0;
+  private lastFpsUpdate = 0;
+  private lastFrameMs = 0;
+  private droppedFrames = 0;
+  private sections = new Map<string, SectionState>();
   private longSections: LongSectionEntry[] = [];
-  private longSectionsHead: number = 0;
-  private componentRenders: Map<string, ComponentState> = new Map();
-  private storeWakes: Map<string, StoreWakeState> = new Map();
-  private socketDispatches: Map<string, SocketDispatchState> = new Map();
-  private liveStreams: Map<string, LiveStreamState> = new Map();
-  private dialogMounts: Map<string, DialogMountState> = new Map();
-  private subscribers: Set<() => void> = new Set();
-  private lastNotify: number = 0;
+  private longSectionsHead = 0;
+  private componentRenders = new Map<string, ComponentState>();
+  private storeWakes = new Map<string, StoreWakeState>();
+  private socketDispatches = new Map<string, SocketDispatchState>();
+  private liveStreams = new Map<string, LiveStreamState>();
+  private dialogMounts = new Map<string, DialogMountState>();
+  private subscribers = new Set<() => void>();
+  private lastNotify = 0;
   private cachedSnapshot: PerfSnapshot = EMPTY_SNAPSHOT;
-  private snapshotDirty: boolean = true;
+  private snapshotDirty = true;
 
   isEnabled(): boolean {
     return this.enabled;

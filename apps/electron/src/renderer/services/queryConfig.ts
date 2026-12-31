@@ -183,7 +183,7 @@ export const getQueryKeyPrefix = (queryKey: unknown[]): QueryConfigKey => {
   };
 
   if (typeof key === 'string' && key in keyMap) {
-    return keyMap[key] as QueryConfigKey;
+    return keyMap[key]!;
   }
 
   return 'default';

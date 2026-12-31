@@ -20,7 +20,7 @@ export const calculateAverageVolume = (
 export const calculateVolumeRatio = (
   klines: Kline[],
   currentIndex: number,
-  period: number = 20
+  period = 20
 ): number => {
   if (currentIndex < 0 || currentIndex >= klines.length) return 0;
 

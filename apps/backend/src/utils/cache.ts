@@ -38,7 +38,7 @@ export class SimpleCache<T> {
 }
 
 export class KeyedCache<T> {
-  private entries: Map<string, CacheEntry<T>> = new Map();
+  private entries = new Map<string, CacheEntry<T>>();
   private ttl: number;
   private readonly maxEntries: number;
 

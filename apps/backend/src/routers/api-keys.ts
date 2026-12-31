@@ -87,10 +87,10 @@ export const apiKeyRouter = router({
       .where(eq(apiKeys.userId, ctx.user.id));
 
     const providers = ['openai', 'anthropic', 'gemini'] as const;
-    return providers.reduce((acc, p) => {
+    return providers.reduce<Record<string, boolean>>((acc, p) => {
       acc[p] = rows.some(r => r.provider === p);
       return acc;
-    }, {} as Record<string, boolean>);
+    }, {});
   }),
 
   clearAll: protectedProcedure.mutation(async ({ ctx }) => {

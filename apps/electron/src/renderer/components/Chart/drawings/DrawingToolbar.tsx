@@ -15,7 +15,7 @@ const PROPERTIES_DIALOG_TYPES = new Set<Drawing['type']>(['horizontalLine']);
 const COLOR_PRESETS = ['#ffffff', '#ef4444', '#22c55e', '#2196F3', '#eab308', '#f97316', '#a855f7', '#06b6d4'] as const;
 const LINE_WIDTHS = [1, 2, 3] as const;
 const LINE_WIDTH_LABELS: Record<(typeof LINE_WIDTHS)[number], string> = { 1: 'thin', 2: 'medium', 3: 'thick' };
-const SHAPE_PARTS: ReadonlyArray<{ part: ShapePart; Icon: IconType }> = [
+const SHAPE_PARTS: readonly { part: ShapePart; Icon: IconType }[] = [
   { part: 'border', Icon: LuSquare },
   { part: 'fill', Icon: LuPaintBucket },
 ];

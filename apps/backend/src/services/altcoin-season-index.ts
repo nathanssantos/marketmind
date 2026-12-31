@@ -14,8 +14,8 @@ export interface AltcoinSeasonResult {
   totalAltsAnalyzed: number;
   btcPerformance24h: number;
   avgAltPerformance24h: number;
-  topPerformers: Array<{ symbol: string; performance: number }>;
-  worstPerformers: Array<{ symbol: string; performance: number }>;
+  topPerformers: { symbol: string; performance: number }[];
+  worstPerformers: { symbol: string; performance: number }[];
   timestamp: Date;
 }
 
@@ -80,7 +80,7 @@ export class AltcoinSeasonIndexService {
 
       const btcPerformance24h = btcTicker.priceChangePercent;
 
-      const altPerformances: Array<{ symbol: string; performance: number }> = [];
+      const altPerformances: { symbol: string; performance: number }[] = [];
       let altsOutperformingBtc = 0;
 
       for (const alt of altCoins) {

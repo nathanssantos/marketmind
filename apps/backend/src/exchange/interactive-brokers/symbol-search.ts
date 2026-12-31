@@ -19,7 +19,7 @@ const DEFAULT_OPTIONS: Required<SymbolSearchOptions> = {
 
 export class IBSymbolSearch {
   private connectionManager: IBConnectionManager;
-  private cache: Map<string, { results: IBSymbolSearchResult[]; timestamp: number }> = new Map();
+  private cache = new Map<string, { results: IBSymbolSearchResult[]; timestamp: number }>();
   private readonly cacheTtlMs = 300_000;
 
   constructor(connectionManager?: IBConnectionManager) {

@@ -252,7 +252,7 @@ export class CooldownService {
     }
   }
 
-  startCleanupScheduler(intervalMinutes: number = 60): ReturnType<typeof setInterval> {
+  startCleanupScheduler(intervalMinutes = 60): ReturnType<typeof setInterval> {
     const cleanup = (): void => {
       void this.cleanupExpired();
     };

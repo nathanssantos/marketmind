@@ -17,8 +17,8 @@ interface CachedImage {
 }
 
 export class EventIconManager {
-  private imageCache: Map<string, CachedImage> = new Map();
-  private loadingPromises: Map<string, Promise<HTMLImageElement | null>> = new Map();
+  private imageCache = new Map<string, CachedImage>();
+  private loadingPromises = new Map<string, Promise<HTMLImageElement | null>>();
   private defaultSize: FlagSize = 'medium';
 
   setDefaultSize(size: FlagSize): void {

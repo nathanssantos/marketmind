@@ -106,22 +106,22 @@ export async function modifyIsolatedPositionMargin(
 // quoted in USDT and `initialMargin = notional / leverage` by
 // definition, so the math is exact (Binance always rounds leverage to
 // integer).
-type LeverageInfo = { leverage: number; isolated: boolean };
+interface LeverageInfo { leverage: number; isolated: boolean }
 
-type SymbolConfigLite = {
+interface SymbolConfigLite {
   symbol: string;
   marginType?: string;
   leverage?: string | number;
-};
+}
 
-type AccountPositionLite = {
+interface AccountPositionLite {
   symbol: string;
   positionSide: string;
   notional?: string | number;
   initialMargin?: string | number;
   isolatedWallet?: string | number;
   isolatedMargin?: string | number;
-};
+}
 
 const deriveLeverageFromMargin = (
   notional: string | number | undefined,
@@ -145,7 +145,7 @@ const symbolConfigToInfo = (cfg: SymbolConfigLite): LeverageInfo | undefined => 
 const marginTypeOf = (info: LeverageInfo | undefined): MarginType => (info?.isolated ? 'ISOLATED' : 'CROSSED');
 
 const buildLeverageMapFromSymbolConfigs = (
-  configs: ReadonlyArray<SymbolConfigLite>,
+  configs: readonly SymbolConfigLite[],
 ): Map<string, LeverageInfo> => {
   const bySymbol = new Map<string, LeverageInfo>();
   for (const cfg of configs) {
@@ -181,7 +181,7 @@ export const __resetSymbolConfigCache = (walletId?: string) => {
 const fetchSymbolConfigs = async (
   client: USDMClient,
   options?: { symbol?: string; walletId?: string },
-): Promise<ReadonlyArray<SymbolConfigLite>> => {
+): Promise<readonly SymbolConfigLite[]> => {
   // When asking for a single symbol, hit the API directly — the
   // response is tiny and we don't want to wait for or pollute the
   // bulk cache.
@@ -199,7 +199,7 @@ const fetchSymbolConfigs = async (
   if (!walletId) {
     return guardBinanceCall(() => client.getFuturesSymbolConfig({}));
   }
-  const cached = binanceApiCache.get<ReadonlyArray<SymbolConfigLite>>('SYMBOL_CONFIG', walletId);
+  const cached = binanceApiCache.get<readonly SymbolConfigLite[]>('SYMBOL_CONFIG', walletId);
   if (cached) return cached;
   const configs = await guardBinanceCall(() => client.getFuturesSymbolConfig({}));
   binanceApiCache.set('SYMBOL_CONFIG', walletId, configs);

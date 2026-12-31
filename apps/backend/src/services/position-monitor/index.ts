@@ -47,9 +47,9 @@ export class PositionMonitorService {
   private readonly CHECK_INTERVAL_MS = AUTO_TRADING_TIMING.CHECK_INTERVAL_MS;
   private readonly TRAILING_STOP_INTERVAL_MS = AUTO_TRADING_TIMING.TRAILING_STOP_INTERVAL_MS;
   private readonly OPPORTUNITY_COST_INTERVAL_MS = AUTO_TRADING_TIMING.OPPORTUNITY_COST_INTERVAL_MS;
-  private processingGroups: Set<string> = new Set();
-  private unprotectedAlerts: Map<string, number> = new Map();
-  private paperByWallet: Map<string, boolean> = new Map();
+  private processingGroups = new Set<string>();
+  private unprotectedAlerts = new Map<string, number>();
+  private paperByWallet = new Map<string, boolean>();
 
   start(): void {
     if (this.monitoringTimeout) {

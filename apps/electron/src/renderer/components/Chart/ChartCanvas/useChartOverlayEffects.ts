@@ -36,7 +36,7 @@ export const useChartOverlayEffects = ({
     const now = Date.now();
     let cleared = false;
     for (const [loadingId, startTime] of orderLoadingMapRef.current.entries()) {
-      if (now - startTime > ORDER_LINE_ANIMATION.LOADING_TIMEOUT_MS || activeIds.has(loadingId) === false) {
+      if (now - startTime > ORDER_LINE_ANIMATION.LOADING_TIMEOUT_MS || !activeIds.has(loadingId)) {
         orderLoadingMapRef.current.delete(loadingId);
         cleared = true;
       }

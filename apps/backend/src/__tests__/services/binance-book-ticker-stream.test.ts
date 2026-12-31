@@ -27,7 +27,7 @@ vi.mock('binance', () => {
 import { BinanceBookTickerStreamService } from '../../services/binance-book-ticker-stream';
 
 const client = (s: BinanceBookTickerStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void; subscribeSymbolBookTicker: (a: string, b: string) => Promise<void> };
 
 describe('BinanceBookTickerStreamService', () => {

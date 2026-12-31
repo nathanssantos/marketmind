@@ -71,7 +71,7 @@ export const priceToY = (
   dimensions: Dimensions,
   paddingTop: number,
   paddingBottom: number,
-  flipped: boolean = false,
+  flipped = false,
 ): number => {
   const { minPrice, maxPrice } = bounds;
   const { chartHeight } = dimensions;
@@ -92,7 +92,7 @@ export const yToPrice = (
   dimensions: Dimensions,
   paddingTop: number,
   paddingBottom: number,
-  flipped: boolean = false,
+  flipped = false,
 ): number => {
   const { minPrice, maxPrice } = bounds;
   const { chartHeight } = dimensions;

@@ -41,7 +41,7 @@ const legOf = ({ type, reduceOnly, closePosition }: Pick<FuturesOrder | FuturesA
   return type.includes('STOP') ? 'STOP_LOSS' : null;
 };
 
-const firstPrice = (...prices: Array<string | undefined>): string | null =>
+const firstPrice = (...prices: (string | undefined)[]): string | null =>
   prices.find((price) => parseFloat(price ?? '0') > 0) ?? null;
 
 const readOrdersOnTheExchange = async ({ apiClient, walletId, symbol }: OrdersOfSymbol): Promise<OrderToCancelAfterClose[] | null> => {

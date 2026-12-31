@@ -451,7 +451,7 @@ const ChartCanvasInternal = ({
   const renderDrawings = useCallback<typeof rawRenderDrawings>(
     (...args) => {
       if (!layerFlags.drawings) return;
-      return rawRenderDrawings(...args);
+      rawRenderDrawings(...args);
     },
     [rawRenderDrawings, layerFlags.drawings],
   );

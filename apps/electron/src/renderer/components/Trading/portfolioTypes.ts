@@ -31,6 +31,4 @@ export interface PortfolioProps {
   headerContent?: ReactNode;
 }
 
-export interface NavigateToSymbol {
-  (symbol: string, marketType?: MarketType): void;
-}
+export type NavigateToSymbol = (symbol: string, marketType?: MarketType) => void;

@@ -1,7 +1,7 @@
 import type { PositionSide } from '@marketmind/types';
 export { formatPrice } from '@marketmind/utils';
 
-export const roundToDecimals = (value: number, decimals: number = 8): number => {
+export const roundToDecimals = (value: number, decimals = 8): number => {
   if (!Number.isFinite(value)) return 0;
   const multiplier = Math.pow(10, decimals);
   return Math.round(value * multiplier) / multiplier;
@@ -21,7 +21,7 @@ export const calculateGrossPnl = (
 export const calculateNotional = (price: number, quantity: number): number =>
   roundToDecimals(price * quantity, 8);
 
-export const formatNumberForBinance = (value: number, precision: number = 8): string => {
+export const formatNumberForBinance = (value: number, precision = 8): string => {
   if (value === 0) return '0';
   if (!Number.isFinite(value)) return '0';
 

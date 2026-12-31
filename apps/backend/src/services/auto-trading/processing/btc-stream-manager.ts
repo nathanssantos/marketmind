@@ -3,11 +3,11 @@ import { getKlineMaintenance } from '../../kline-maintenance';
 import { prefetchKlines } from '../../kline-prefetch';
 import { LIVE_STRATEGY } from '../../live-strategy/constants';
 import { serializeError } from '../../../utils/errors';
-import type { ActiveWatcher, BtcStreamManagerDeps } from '../types';
+import type { BtcStreamManagerDeps } from '../types';
 import { log } from '../utils';
 
 export class BtcStreamManager {
-  private btcStreamSubscribed: Set<string> = new Set();
+  private btcStreamSubscribed = new Set<string>();
 
   constructor(private deps: BtcStreamManagerDeps) {}
 
@@ -25,7 +25,7 @@ export class BtcStreamManager {
 
     const activeWatchers = this.deps.getActiveWatchers();
     const hasBtcWatcher = Array.from(activeWatchers.values()).some(
-      (w: ActiveWatcher) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
+      (w) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
     );
 
     if (hasBtcWatcher) return;
@@ -61,13 +61,13 @@ export class BtcStreamManager {
 
     const activeWatchers = this.deps.getActiveWatchers();
     const hasActiveWatchersForInterval = Array.from(activeWatchers.values()).some(
-      (w: ActiveWatcher) => w.interval === interval && w.marketType === marketType
+      (w) => w.interval === interval && w.marketType === marketType
     );
 
     if (hasActiveWatchersForInterval) return;
 
     const hasBtcWatcher = Array.from(activeWatchers.values()).some(
-      (w: ActiveWatcher) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
+      (w) => w.symbol === 'BTCUSDT' && w.interval === interval && w.marketType === marketType
     );
 
     if (hasBtcWatcher) return;

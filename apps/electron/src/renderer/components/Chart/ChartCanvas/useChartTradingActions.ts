@@ -447,7 +447,7 @@ export const useChartTradingActions = ({
       // useBackendTradingMutations also clears the orderId from the
       // open-orders cache on onMutate, but that's a one-shot — the
       // block-list survives every refetch until we unblock.
-      const activeExecCaches = queryClient.getQueriesData<Array<{ id: string; entryOrderId?: string | null }>>({
+      const activeExecCaches = queryClient.getQueriesData<{ id: string; entryOrderId?: string | null }[]>({
         queryKey: getQueryKey(trpc.autoTrading.getActiveExecutions),
       });
       for (const [, rows] of activeExecCaches) {

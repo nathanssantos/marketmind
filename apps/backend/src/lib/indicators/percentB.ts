@@ -7,8 +7,8 @@ export interface PercentBResult {
 
 export const calculatePercentBSeries = (
   klines: Kline[],
-  period: number = 20,
-  stdDev: number = 2
+  period = 20,
+  stdDev = 2
 ): PercentBResult => {
   const bbArray = calculateBollingerBandsArray(klines, period, stdDev);
   const values: (number | null)[] = [];

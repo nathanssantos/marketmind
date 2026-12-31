@@ -5,7 +5,7 @@ import type { OrderCloseButton, OrderHitbox, PartOfTag, PositionActionsButton, S
 export const getClickedOrderId = (
   x: number,
   y: number,
-  tsCloseButtons: Array<{ x: number; y: number; size: number }>,
+  tsCloseButtons: { x: number; y: number; size: number }[],
   sltpCloseButtons: SLTPCloseButton[],
   closeButtons: OrderCloseButton[]
 ): string | null => {

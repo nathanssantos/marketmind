@@ -120,7 +120,7 @@ export const renderVolumeProfile: GenericRenderer = (ctx, input) => {
     (getInstanceParam<number>(input.instance, input.definition, 'opacity') ?? DEFAULT_OPACITY * 100) / 100;
   const valueAreaPercent =
     (getInstanceParam<number>(input.instance, input.definition, 'valueAreaPercent') ?? DEFAULT_VALUE_AREA_PERCENT);
-  void valueAreaPercent;
+  valueAreaPercent;
 
   const profile = buildProfile(klines, start, end, numBuckets);
   if (!profile || profile.levels.length === 0) return;

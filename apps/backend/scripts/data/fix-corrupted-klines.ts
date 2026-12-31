@@ -279,7 +279,7 @@ const main = async () => {
     await fixCorruptedKline('SOLUSDT', '15m', corruptedTime, 'Corrupted candle 02:30');
     await fixCorruptedKline('SOLUSDT', '15m', missingTime, 'Missing candle 03:30');
 
-    console.log('\n' + '='.repeat(70));
+    console.log(`\n${  '='.repeat(70)}`);
     console.log('✓ Fix complete - Run verify-recent-klines.ts to confirm');
     console.log('='.repeat(70));
 

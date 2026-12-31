@@ -29,7 +29,7 @@ function calculateProfitFactor(trades: MockTrade[]): number {
   return grossLoss === 0 ? 999 : grossProfit / grossLoss;
 }
 
-function calculateSharpeRatio(trades: MockTrade[], riskFreeRate: number = 0): number {
+function calculateSharpeRatio(trades: MockTrade[], riskFreeRate = 0): number {
   if (trades.length < 2) return 0;
 
   const returns = trades.map((t) => t.pnlPercent);

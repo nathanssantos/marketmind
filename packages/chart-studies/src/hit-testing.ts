@@ -86,7 +86,7 @@ export const pointNearRectBorder = (
 
 export const pointNearPath = (
   px: number, py: number,
-  points: Array<{ x: number; y: number }>,
+  points: { x: number; y: number }[],
   threshold: number = PENCIL_HIT_THRESHOLD,
 ): boolean => {
   for (let i = 0; i < points.length - 1; i++) {

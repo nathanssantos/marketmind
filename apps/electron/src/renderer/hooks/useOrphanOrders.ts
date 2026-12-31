@@ -3,7 +3,6 @@ import { trpc } from '../utils/trpc';
 import { usePollingInterval } from './usePollingInterval';
 import {
   classifyExchangeOrders,
-  type ExchangeAlgoRow,
   type ExchangeOrderRow,
   type ExecutionWithOrderIds,
   type OrphanOrderEntry,
@@ -51,7 +50,7 @@ export const useOrphanOrders = (
       classifyExchangeOrders(
         backendExecutions ?? [],
         (exchangeOpenOrders ?? []) as ExchangeOrderRow[],
-        (exchangeAlgoOrders ?? []) as ExchangeAlgoRow[],
+        (exchangeAlgoOrders ?? []),
         dbOrderIds ?? [],
       ),
     [backendExecutions, exchangeOpenOrders, exchangeAlgoOrders, dbOrderIds],

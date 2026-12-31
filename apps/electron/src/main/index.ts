@@ -111,7 +111,7 @@ const WINDOW_CONFIG = {
 
 let mainWindow: BrowserWindowType | null = null;
 let updateManager: UpdateManager | null = null;
-const chartWindows: Map<number, BrowserWindowType> = new Map();
+const chartWindows = new Map<number, BrowserWindowType>();
 let chartWindowCounter = 0;
 let rendererBaseUrl: string | null = null;
 let backendUrl: string | null = null;

@@ -85,7 +85,7 @@ export class SignalProcessor {
   private pendingResults: WatcherResult[] = [];
   private pendingCycleId: number | null = null;
   private pendingCycleStartTime: Date | null = null;
-  private walletEconomyMode: Map<string, boolean> = new Map();
+  private walletEconomyMode = new Map<string, boolean>();
   private readonly recheckCounts = new Map<string, number>();
 
   constructor(

@@ -206,7 +206,7 @@ export function SymbolSelector({
   const filteredPopularSymbols = useMemo(() => {
     if (isSearching || (openPositionItems.length === 0 && activeChartItems.length === 0)) return displaySymbols;
     const excludeSet = new Set([...openPositionSymbols, ...activeChartSymbols]);
-    return displaySymbols.filter((s: SymbolInfo) => !excludeSet.has(s.symbol));
+    return displaySymbols.filter((s) => !excludeSet.has(s.symbol));
   }, [isSearching, displaySymbols, openPositionSymbols, openPositionItems.length, activeChartSymbols, activeChartItems.length]);
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {

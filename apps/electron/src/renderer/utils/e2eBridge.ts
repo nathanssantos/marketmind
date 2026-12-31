@@ -106,7 +106,7 @@ export const exposeSocketForE2E = (socket: Socket | null): void => {
   if (socket) {
     window.__socketTestBridge = {
       emit: (event: string, payload: unknown): void => {
-        const listeners = socket.listeners(event) as Array<(...args: unknown[]) => void>;
+        const listeners = socket.listeners(event) as ((...args: unknown[]) => void)[];
         for (const listener of listeners) {
           try {
             listener(payload);

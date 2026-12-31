@@ -1,11 +1,7 @@
 
-export interface ParameterGrid {
-  [key: string]: number[];
-}
+export type ParameterGrid = Record<string, number[]>;
 
-export interface ParameterCombination {
-  [key: string]: number;
-}
+export type ParameterCombination = Record<string, number>;
 
 export class ParameterGenerator {
   static generateGrid(grid: ParameterGrid): ParameterCombination[] {
@@ -27,7 +23,7 @@ export class ParameterGenerator {
     });
   }
 
-  static range(start: number, end: number, step: number = 1): number[] {
+  static range(start: number, end: number, step = 1): number[] {
     const result: number[] = [];
     const epsilon = step * 1e-9;
     for (let i = start; i <= end + epsilon; i += step) {

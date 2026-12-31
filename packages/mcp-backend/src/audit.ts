@@ -20,7 +20,7 @@ const ensureDir = async (filepath: string): Promise<void> => {
 
 export const writeAudit = async (entry: Omit<AuditEntry, 'ts'>): Promise<void> => {
   await ensureDir(AUDIT_LOG_PATH);
-  const line = JSON.stringify({ ts: new Date().toISOString(), ...entry }) + '\n';
+  const line = `${JSON.stringify({ ts: new Date().toISOString(), ...entry })  }\n`;
   await appendFile(AUDIT_LOG_PATH, line, 'utf8');
 };
 

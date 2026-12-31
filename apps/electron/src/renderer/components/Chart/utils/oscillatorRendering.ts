@@ -195,7 +195,7 @@ export const createNormalizedValueToY = (
   panelTop: number,
   panelHeight: number,
   padding: number,
-  flipped: boolean = false,
+  flipped = false,
 ): ((value: number) => number) => {
   const innerHeight = panelHeight - padding * 2;
   return (value: number) => {
@@ -212,7 +212,7 @@ export const createDynamicValueToY = (
   padding: number,
   minValue: number,
   maxValue: number,
-  flipped: boolean = false,
+  flipped = false,
 ): ((value: number) => number) => {
   const innerHeight = panelHeight - padding * 2;
   const range = maxValue - minValue || 1;

@@ -90,7 +90,7 @@ export const formatVolumeDisplay = (volume: number): string => {
   return volume.toFixed(0);
 };
 
-export const formatNumber = (num: number, decimals: number = 2): string => {
+export const formatNumber = (num: number, decimals = 2): string => {
   return num.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,

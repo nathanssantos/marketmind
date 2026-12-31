@@ -20,7 +20,7 @@ export interface GapDetectionResult {
 
 export const calculateGaps = (
   klines: Kline[],
-  minGapPercent: number = 0.5,
+  minGapPercent = 0.5,
 ): GapDetectionResult => {
   if (klines.length < 2) {
     return { gaps: [], gapUp: [], gapDown: [] };

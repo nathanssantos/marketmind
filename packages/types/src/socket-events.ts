@@ -271,7 +271,7 @@ export interface KlineSubscribePayload {
   marketType?: MarketType;
 }
 
-export type ClientToServerEvents = {
+export interface ClientToServerEvents {
   [CLIENT_TO_SERVER_EVENTS.subscribeOrders]: (walletId: string) => void;
   [CLIENT_TO_SERVER_EVENTS.unsubscribeOrders]: (walletId: string) => void;
   [CLIENT_TO_SERVER_EVENTS.subscribePositions]: (walletId: string) => void;
@@ -299,9 +299,9 @@ export type ClientToServerEvents = {
   [CLIENT_TO_SERVER_EVENTS.unsubscribeLiquidityHeatmap]: (symbol: string) => void;
   [CLIENT_TO_SERVER_EVENTS.subscribeOrderFlowMetrics]: (symbol: string) => void;
   [CLIENT_TO_SERVER_EVENTS.unsubscribeOrderFlowMetrics]: (symbol: string) => void;
-};
+}
 
-export type ServerToClientEvents = {
+export interface ServerToClientEvents {
   [SERVER_TO_CLIENT_EVENTS.orderUpdate]: (order: unknown) => void;
   [SERVER_TO_CLIENT_EVENTS.orderCreated]: (order: unknown) => void;
   [SERVER_TO_CLIENT_EVENTS.orderCancelled]: (data: { orderId: string }) => void;
@@ -333,7 +333,7 @@ export type ServerToClientEvents = {
   [SERVER_TO_CLIENT_EVENTS.backtestProgress]: (data: BacktestProgressPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestComplete]: (data: BacktestCompletePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.backtestFailed]: (data: BacktestFailedPayload) => void;
-};
+}
 
 export const ROOMS = {
   orders: (walletId: string): string => `orders:${walletId}`,

@@ -34,7 +34,7 @@ const signedQuantity = (trade: FuturesPositionTrade): number => {
 };
 
 const walkBackToZero = ({ trades, positionAmt, tolerance }: {
-  trades: ReadonlyArray<FuturesPositionTrade>;
+  trades: readonly FuturesPositionTrade[];
   positionAmt: number;
   tolerance: number;
 }): WalkResult => {

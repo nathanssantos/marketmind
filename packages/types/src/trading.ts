@@ -117,11 +117,11 @@ export interface OrderList {
   listClientOrderId: string;
   transactionTime: number;
   symbol: string;
-  orders: Array<{
+  orders: {
     symbol: string;
     orderId: string;
     clientOrderId: string;
-  }>;
+  }[];
 }
 
 export interface Balance {

@@ -28,8 +28,8 @@ const isNearLevel = (price: number, level: number, tolerance: number): boolean =
 
 export const findSwingHighs = (
   highs: number[],
-  left: number = 2,
-  right: number = 2
+  left = 2,
+  right = 2
 ): { price: number; index: number }[] => {
   const swings: { price: number; index: number }[] = [];
 
@@ -67,8 +67,8 @@ export const findSwingHighs = (
 
 export const findSwingLows = (
   lows: number[],
-  left: number = 2,
-  right: number = 2
+  left = 2,
+  right = 2
 ): { price: number; index: number }[] => {
   const swings: { price: number; index: number }[] = [];
 

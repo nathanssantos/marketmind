@@ -26,11 +26,11 @@ const DEFAULT_VALIDATION_CONFIG = {
   leverage: 5,
 };
 
-const VALIDATION_TRAILING_CONFIGS: Array<{
+const VALIDATION_TRAILING_CONFIGS: {
   name: string;
   long: DirectionalTrailingConfig;
   short: DirectionalTrailingConfig;
-}> = [
+}[] = [
   {
     name: 'Default (100%/88.6%, 30%)',
     long: { activationPercent: 100, distancePercent: 30, atrMultiplier: 2.0 },
@@ -273,7 +273,7 @@ Example:
 
   logger.info('Step 5: Running trailing stop simulations...');
 
-  const results: Array<{
+  const results: {
     configName: string;
     totalTrades: number;
     wins: number;
@@ -283,7 +283,7 @@ Example:
     avgPnl: number;
     trailingActivations: number;
     exitReasons: Record<string, number>;
-  }> = [];
+  }[] = [];
 
   for (const trailingConfig of VALIDATION_TRAILING_CONFIGS) {
     logger.verbose(`Testing config: ${trailingConfig.name}`);

@@ -1,5 +1,4 @@
 import { and, eq } from 'drizzle-orm';
-import type { MarketType } from '@marketmind/types';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { badRequest, conflict, notFound } from '../../utils/trpc-errors';
@@ -53,7 +52,7 @@ const placeAtThePrice = async ({ wallet, field, price }: LegMovedByHand, executi
     side: execution.side,
     quantity: parseFloat(execution.quantity),
     triggerPrice: price,
-    marketType: execution.marketType as MarketType,
+    marketType: execution.marketType!,
     currentAlgoId: linked.algoId,
     currentOrderId: linked.orderId,
     currentTriggerPrice: execution[field],

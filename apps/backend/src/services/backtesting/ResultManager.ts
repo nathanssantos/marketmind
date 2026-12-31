@@ -31,10 +31,10 @@ export interface OptimizationSummary {
   };
   totalCombinations: number;
   successfulRuns: number;
-  topResults: Array<{
+  topResults: {
     params: Record<string, unknown>;
     metrics: BacktestMetrics;
-  }>;
+  }[];
   statistics: {
     average: {
       winRate: number;
@@ -48,7 +48,7 @@ export interface OptimizationSummary {
 export class ResultManager {
   private baseDir: string;
 
-  constructor(baseDir: string = '/Users/nathan/Documents/dev/marketmind/apps/backend/results') {
+  constructor(baseDir = '/Users/nathan/Documents/dev/marketmind/apps/backend/results') {
     this.baseDir = baseDir;
   }
 
@@ -90,7 +90,7 @@ export class ResultManager {
     interval: string,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- saveOptimization accepts any config dialect (legacy + current)
     config: any,
-    results: Array<{ params: Record<string, unknown>; metrics: BacktestMetrics }>,
+    results: { params: Record<string, unknown>; metrics: BacktestMetrics }[],
     statistics: OptimizationSummary['statistics'],
   ): Promise<string> {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -312,7 +312,7 @@ export class ResultManager {
     }
   }
 
-  compareResults(results: Array<SavedBacktestResult | OptimizationSummary>): Array<{
+  compareResults(results: (SavedBacktestResult | OptimizationSummary)[]): {
     type: 'validation' | 'optimization';
     strategy: string;
     symbol: string;
@@ -330,7 +330,7 @@ export class ResultManager {
     bestPnl?: number;
     avgWinRate?: number;
     avgPnl?: number;
-  }> {
+  }[] {
     return results.map(result => {
       if (result.type === 'validation') {
         const validationResult = result;

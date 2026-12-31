@@ -29,7 +29,7 @@ interface PriceState {
   setDailyOpen: (symbol: string, marketType: MarketType, entry: Omit<DailyOpenEntry, 'updatedAt'>) => void;
   setDailyOpenBatch: (
     marketType: MarketType,
-    entries: Array<{ symbol: string; open: number; lastPrice: number; openTime: number }>,
+    entries: { symbol: string; open: number; lastPrice: number; openTime: number }[],
   ) => void;
   getPrice: (symbol: string) => number | null;
   getPriceEntry: (symbol: string) => PriceEntry | null;
@@ -112,7 +112,7 @@ export const usePriceStore = create<PriceState>()(immer((set, get) => ({
 
   updatePriceBatch: (updates) => {
     const now = Date.now();
-    const changed: Array<[string, number]> = [];
+    const changed: [string, number][] = [];
     set((state) => {
       for (const [symbol, price] of updates) {
         const current = state.prices[symbol];

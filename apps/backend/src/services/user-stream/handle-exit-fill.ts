@@ -316,7 +316,7 @@ export async function handleExitFill(
   const feeLookup = { ctx, walletId, symbol, orderId, eventCommission: commission, eventCommissionAsset: commissionAsset, filledAt };
   const isTheOnlyEntry = otherEntriesOnSide.length === 0;
   const entryPriceOnExchange = isTheOnlyEntry && position.entryPrice > 0 ? position.entryPrice : null;
-  const reducedShares: Array<ExitFillShare<OpenTrade>> = [];
+  const reducedShares: ExitFillShare<OpenTrade>[] = [];
   for (const share of shares.filter(({ quantityLeft }) => quantityLeft > 0)) {
     const sizeReportedSince = isTheOnlyEntry ? latestReportedSize(walletId, symbol, execution.side) : 0;
     const reducedShare = { ...share, quantityLeft: sizeReportedSince > 0 && position.isExactlyAtTheFill ? sizeReportedSince : share.quantityLeft };

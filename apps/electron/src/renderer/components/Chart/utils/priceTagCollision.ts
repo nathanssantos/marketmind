@@ -37,7 +37,7 @@ export const resolvePriceTagCollisions = ({
   const indexed = tags.map((t, i) => ({ ...t, index: i }));
   indexed.sort((a, b) => a.y - b.y);
 
-  type Slot = { y: number; height: number; index: number; fixed: boolean };
+  interface Slot { y: number; height: number; index: number; fixed: boolean }
   const slots: Slot[] = indexed.map((t) => ({ y: t.y, height: t.height, index: t.index, fixed: false }));
 
   if (fixedAnchor) {

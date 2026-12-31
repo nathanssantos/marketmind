@@ -44,7 +44,7 @@ export const applySlippage = (
   exitPrice: number,
   exitReason: string,
   direction: PositionSide,
-  slippagePercent: number = 0.1
+  slippagePercent = 0.1
 ): number => {
   if (exitReason !== 'STOP_LOSS' && exitReason !== 'TAKE_PROFIT') return exitPrice;
 

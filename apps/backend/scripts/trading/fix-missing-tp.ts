@@ -8,7 +8,7 @@ import {
   getOpenAlgoOrders,
   submitFuturesAlgoOrder,
 } from '../../src/services/binance-futures-client';
-import { USDMClient } from 'binance';
+import type { USDMClient } from 'binance';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 const DRY_RUN = process.argv.includes('--dry-run');
@@ -37,10 +37,10 @@ async function getSymbolFilters(client: USDMClient, symbol: string) {
 }
 
 async function main() {
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  FIX MISSING TP ORDERS');
   console.log(`  Mode: ${DRY_RUN ? 'DRY RUN' : 'LIVE'}`);
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 
   const allWallets = await db.select().from(wallets);
   const liveWallets = allWallets.filter(w => {
@@ -137,9 +137,9 @@ async function main() {
     }
   }
 
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  DONE');
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 }
 
 main()

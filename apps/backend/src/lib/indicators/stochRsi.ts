@@ -8,10 +8,10 @@ export interface StochRSIResult {
 
 export const calculateStochRSI = (
   klines: Kline[],
-  rsiPeriod: number = 14,
-  stochPeriod: number = 14,
-  kSmooth: number = 3,
-  dSmooth: number = 3
+  rsiPeriod = 14,
+  stochPeriod = 14,
+  kSmooth = 3,
+  dSmooth = 3
 ): StochRSIResult => {
   if (klines.length === 0) {
     return { k: [], d: [] };

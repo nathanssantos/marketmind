@@ -87,7 +87,7 @@ export const getDrawingAnchors = (drawing: Drawing): DrawingAnchor[] => {
 export const mapDrawingAnchors = (drawing: Drawing, change: (anchor: AnchorPoint) => AnchorPoint): Drawing => {
   if (isFreehand(drawing)) return { ...drawing, points: drawing.points.map(change) };
   return ANCHOR_FIELDS[drawing.type].reduce<Drawing>(
-    (changed, fields) => ({ ...changed, ...writeAnchor(fields, change(readAnchor(drawing, fields))) }) as Drawing,
+    (changed, fields) => ({ ...changed, ...writeAnchor(fields, change(readAnchor(drawing, fields))) }),
     drawing,
   );
 };
@@ -97,7 +97,7 @@ export const moveDrawingAnchor = (drawing: Drawing, handle: AnchorHandle, point:
   const fields = ANCHOR_FIELDS[drawing.type].find((candidate) => candidate.handle === handle);
   if (!fields) return drawing;
   const isPriceOnly = fields.index === 'entryIndex' && handle !== 'start';
-  return { ...drawing, ...(isPriceOnly ? { [fields.price]: point.price } : writeAnchor(fields, point)) } as Drawing;
+  return { ...drawing, ...(isPriceOnly ? { [fields.price]: point.price } : writeAnchor(fields, point)) };
 };
 
 export const translateDrawing = (

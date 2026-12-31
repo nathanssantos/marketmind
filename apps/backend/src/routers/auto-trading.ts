@@ -1023,11 +1023,11 @@ export const autoTradingRouter = router({
           )
         );
 
-      const results: Array<{ symbol: string; success: boolean; error?: string; skippedReason?: string; fromRanking?: boolean }> = [];
+      const results: { symbol: string; success: boolean; error?: string; skippedReason?: string; fromRanking?: boolean }[] = [];
       const startedSymbols = new Set<string>();
       const attemptedSymbols = new Set<string>(existingSymbols);
 
-      const tryStartWatcher = async (symbol: string, fromRanking: boolean = false): Promise<boolean> => {
+      const tryStartWatcher = async (symbol: string, fromRanking = false): Promise<boolean> => {
         if (attemptedSymbols.has(symbol) || startedSymbols.has(symbol)) return false;
         attemptedSymbols.add(symbol);
 

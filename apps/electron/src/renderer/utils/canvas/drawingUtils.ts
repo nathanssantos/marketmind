@@ -25,7 +25,7 @@ export const drawLine = (
   x2: number,
   y2: number,
   strokeStyle: string,
-  lineWidth: number = 1,
+  lineWidth = 1,
 ): void => {
   ctx.save();
   ctx.strokeStyle = strokeStyle;
@@ -43,7 +43,7 @@ export const drawText = (
   x: number,
   y: number,
   fillStyle: string,
-  font: string = '12px sans-serif',
+  font = '12px sans-serif',
   textAlign: CanvasTextAlign = 'left',
   textBaseline: CanvasTextBaseline = 'top',
 ): void => {
@@ -67,7 +67,7 @@ export const drawKline = (
   wickWidth: number,
   bullishColor: string,
   bearishColor: string,
-  isHighlighted: boolean = false,
+  isHighlighted = false,
   isBullish?: boolean,
 ): void => {
   const bullish = isBullish ?? closeY < openY;
@@ -148,7 +148,7 @@ export const drawGrid = (
   horizontalLines: number,
   verticalLines: number,
   strokeStyle: string,
-  lineWidth: number = 1,
+  lineWidth = 1,
 ): void => {
   ctx.save();
   ctx.strokeStyle = strokeStyle;
@@ -179,8 +179,8 @@ export const drawCandleLabel = (
   y: number,
   label: string,
   bgColor: string,
-  textColor: string = '#ffffff',
-  fontSize: number = 11,
+  textColor = '#ffffff',
+  fontSize = 11,
 ): void => {
   ctx.save();
 

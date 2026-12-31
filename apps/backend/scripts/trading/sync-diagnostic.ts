@@ -23,7 +23,7 @@ import {
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 async function syncDiagnostic() {
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  BINANCE FUTURES SYNC DIAGNOSTIC');
   console.log('='.repeat(70));
   console.log(`  Time: ${new Date().toISOString()}\n`);
@@ -88,7 +88,7 @@ async function syncDiagnostic() {
       console.log(`Binance Available: ${accountInfo.availableBalance} USDT`);
       console.log(`Binance Unrealized PnL: ${accountInfo.totalUnrealizedProfit} USDT`);
 
-      console.log('\n' + '='.repeat(70));
+      console.log(`\n${  '='.repeat(70)}`);
       console.log('  1. POSITIONS COMPARISON');
       console.log('='.repeat(70));
 
@@ -103,7 +103,7 @@ async function syncDiagnostic() {
 
       if (allSymbols.size > 0) {
         console.log('\n  %-12s  %-6s  %-15s  %-15s  %-10s', 'SYMBOL', 'SIDE', 'BINANCE QTY', 'DB QTY', 'STATUS');
-        console.log('  ' + '-'.repeat(65));
+        console.log(`  ${  '-'.repeat(65)}`);
       }
 
       const positionIssues: string[] = [];
@@ -155,7 +155,7 @@ async function syncDiagnostic() {
         }
       }
 
-      console.log('\n' + '='.repeat(70));
+      console.log(`\n${  '='.repeat(70)}`);
       console.log('  2. REGULAR OPEN ORDERS (LIMIT, STOP, etc.)');
       console.log('='.repeat(70));
 
@@ -209,7 +209,7 @@ async function syncDiagnostic() {
         }
       }
 
-      console.log('\n' + '='.repeat(70));
+      console.log(`\n${  '='.repeat(70)}`);
       console.log('  3. ALGO ORDERS (STOP_MARKET, TAKE_PROFIT_MARKET)');
       console.log('='.repeat(70));
 
@@ -256,7 +256,7 @@ async function syncDiagnostic() {
         }
       }
 
-      console.log('\n' + '='.repeat(70));
+      console.log(`\n${  '='.repeat(70)}`);
       console.log('  4. DB PROTECTION ORDERS vs BINANCE');
       console.log('='.repeat(70));
 
@@ -327,7 +327,7 @@ async function syncDiagnostic() {
         }
       }
 
-      console.log('\n' + '='.repeat(70));
+      console.log(`\n${  '='.repeat(70)}`);
       console.log('  5. PENDING ORDERS IN DB');
       console.log('='.repeat(70));
 
@@ -370,7 +370,7 @@ async function syncDiagnostic() {
         }
       }
 
-      console.log('\n' + '='.repeat(70));
+      console.log(`\n${  '='.repeat(70)}`);
       console.log('  6. BALANCE COMPARISON');
       console.log('='.repeat(70));
 
@@ -394,9 +394,9 @@ async function syncDiagnostic() {
     }
   }
 
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  DIAGNOSTIC COMPLETE');
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 }
 
 syncDiagnostic()

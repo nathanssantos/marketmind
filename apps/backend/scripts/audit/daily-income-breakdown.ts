@@ -43,7 +43,7 @@ async function main() {
     const cs = `${(c?.total ?? 0).toFixed(2)} (${c?.count ?? 0})`;
     const fs = `${(f?.total ?? 0).toFixed(2)} (${f?.count ?? 0})`;
     let extra = '';
-    if (other.length > 0) extra = ' | extra: ' + other.map(([k, v]) => `${k}=${v.total.toFixed(2)}`).join(', ');
+    if (other.length > 0) extra = ` | extra: ${  other.map(([k, v]) => `${k}=${v.total.toFixed(2)}`).join(', ')}`;
     console.log(`${d} | ${rs.padEnd(22)} | ${cs.padEnd(22)} | ${fs.padEnd(22)} | ${netPnl.toFixed(2).padStart(10)} | ${total.toFixed(2).padStart(10)}${extra}`);
   }
 

@@ -85,7 +85,7 @@ export interface BacktestConfig {
   strategyParams?: Record<string, number>;
 
   usePartialExits?: boolean; // Enable scaled exits at profit targets
-  partialExitLevels?: Array<{ percentage: number; rMultiple: number }>; // Exit levels
+  partialExitLevels?: { percentage: number; rMultiple: number }[]; // Exit levels
   lockProfitsAfterFirstExit?: boolean; // Move stop to break-even after first partial exit
 
   useMarketContextFilter?: boolean; // Use historical market context (Fear/Greed, Funding Rate) same as auto-trading

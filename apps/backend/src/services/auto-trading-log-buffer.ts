@@ -11,7 +11,7 @@ export interface FrontendLogEntry {
 const MAX_ENTRIES = 500;
 
 class AutoTradingLogBuffer {
-  private buffers: Map<string, FrontendLogEntry[]> = new Map();
+  private buffers = new Map<string, FrontendLogEntry[]>();
   private idCounter = 0;
 
   generateId(): string {

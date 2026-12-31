@@ -1,6 +1,6 @@
 import type { WindowAdapter } from '../types';
 
-const openWindows: Map<number, Window | null> = new Map();
+const openWindows = new Map<number, Window | null>();
 let windowIdCounter = 0;
 
 export const createWebWindowAdapter = (): WindowAdapter => ({

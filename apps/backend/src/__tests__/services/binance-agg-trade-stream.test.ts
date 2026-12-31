@@ -27,7 +27,7 @@ vi.mock('binance', () => {
 import { BinanceAggTradeStreamService } from '../../services/binance-agg-trade-stream';
 
 const client = (s: BinanceAggTradeStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void; subscribeAggregateTrades: (a: string, b: string) => Promise<void> };
 
 describe('BinanceAggTradeStreamService', () => {

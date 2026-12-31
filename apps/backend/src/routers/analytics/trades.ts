@@ -311,7 +311,7 @@ export const tradeProcedures = {
 
       // Best / worst trade — full row info so the renderer can show
       // symbol + side + duration + close date in a compact card.
-      type BestWorstTrade = {
+      interface BestWorstTrade {
         id: string;
         symbol: string;
         side: string;
@@ -320,7 +320,7 @@ export const tradeProcedures = {
         openedAt: string | null;
         closedAt: string | null;
         durationHours: number;
-      };
+      }
       const tradeRowToCard = (t: typeof trades[number]): BestWorstTrade => {
         const pnl = t.pnl ? parseFloat(t.pnl) : 0;
         const ms = t.openedAt && t.closedAt

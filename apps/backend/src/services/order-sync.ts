@@ -668,7 +668,7 @@ export class OrderSyncService {
 
   private async reportProtectionGoneFrom({ client, trades, algoOrderIsOpen }: {
     client: ReturnType<typeof createBinanceFuturesClient>;
-    trades: ReadonlyArray<TradeExecution>;
+    trades: readonly TradeExecution[];
     algoOrderIsOpen: (algoId: string, symbol: string, type: 'STOP_MARKET' | 'TAKE_PROFIT_MARKET') => boolean;
   }): Promise<void> {
     for (const position of trades) {
@@ -725,9 +725,9 @@ export class OrderSyncService {
    */
   private async reconcileOrdersTable({ wallet, binanceOpenOrders, binanceOpenAlgos, pendingExecutions, exchangePositionAmounts }: {
     wallet: Wallet;
-    binanceOpenOrders: ReadonlyArray<{ orderId: number | string }>;
-    binanceOpenAlgos: ReadonlyArray<FuturesAlgoOrder>;
-    pendingExecutions: ReadonlyArray<TradeExecution>;
+    binanceOpenOrders: readonly { orderId: number | string }[];
+    binanceOpenAlgos: readonly FuturesAlgoOrder[];
+    pendingExecutions: readonly TradeExecution[];
     exchangePositionAmounts: ReadonlyMap<string, number>;
   }): Promise<void> {
     const walletId = wallet.id;

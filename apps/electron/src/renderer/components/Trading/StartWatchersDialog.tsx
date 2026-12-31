@@ -38,7 +38,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: StartWatchersDialo
 
   const updateConfig = useSaveAutoTradingConfig();
 
-  const directionMode: DirectionMode = (config?.directionMode as DirectionMode) ?? 'auto';
+  const directionMode: DirectionMode = (config?.directionMode!) ?? 'auto';
 
   const handleDirectionModeChange = (mode: DirectionMode) => {
     if (!walletId) return;

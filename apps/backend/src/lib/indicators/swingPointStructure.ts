@@ -15,7 +15,7 @@ export interface MarketStructure {
 export const detectMarketStructure = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
 ): MarketStructure => {
   const startIndex = Math.max(0, currentIndex - lookback);
   const allSwingPoints: SwingPoint[] = [];
@@ -84,7 +84,7 @@ export const detectMarketStructure = (
 export const validateSwingWithStructure = (
   klines: Kline[],
   swingPoint: SwingPoint,
-  lookback: number = 100,
+  lookback = 100,
 ): { valid: boolean; reason: string } => {
   const structure = detectMarketStructure(klines, swingPoint.index, lookback);
 

@@ -12,7 +12,7 @@ export interface ExchangeCredentials {
 export interface MarketHours {
   timezone: string;
   is24h: boolean;
-  sessions?: Array<{ open: string; close: string }>;
+  sessions?: { open: string; close: string }[];
 }
 
 export interface ExchangeCapabilities {

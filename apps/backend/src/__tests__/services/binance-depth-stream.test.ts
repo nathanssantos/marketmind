@@ -29,14 +29,14 @@ import { BinanceDepthStreamService } from '../../services/binance-depth-stream';
 const fakeRest = { getOrderBook: vi.fn().mockResolvedValue({ lastUpdateId: 1, bids: [], asks: [] }) };
 
 const client = (s: BinanceDepthStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void; subscribeDiffBookDepth: (a: string, b: number, c: string) => Promise<void> };
 
 describe('BinanceDepthStreamService', () => {
   let service: BinanceDepthStreamService;
   beforeEach(() => {
     service = new BinanceDepthStreamService();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     service.start(fakeRest as any);
   });
   afterEach(() => service.stop());

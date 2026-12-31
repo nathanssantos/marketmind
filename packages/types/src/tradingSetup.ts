@@ -7,9 +7,7 @@ export type SetupType = BuiltinSetupType | string;
 
 export type SetupDirection = PositionSide;
 
-export interface SetupSpecificData {
-  [key: string]: unknown;
-}
+export type SetupSpecificData = Record<string, unknown>;
 
 export type SetupCancellationReason =
   | 'ema-reversal'
@@ -40,7 +38,7 @@ export type ExitReason =
 export interface FibonacciProjectionData {
   swingLow: { price: number; index: number; timestamp: number };
   swingHigh: { price: number; index: number; timestamp: number };
-  levels: Array<{ level: number; price: number; label: string }>;
+  levels: { level: number; price: number; label: string }[];
   range: number;
   primaryLevel: number;
 }

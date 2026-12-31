@@ -27,7 +27,7 @@ export interface TrailingStopCoreInput {
   currentStopLoss: number | null;
   side: PositionSide;
   takeProfit?: number | null;
-  swingPoints?: Array<{ price: number; type: 'high' | 'low' }>;
+  swingPoints?: { price: number; type: 'high' | 'low' }[];
   atr?: number;
   highestPrice?: number;
   lowestPrice?: number;
@@ -88,7 +88,7 @@ export const calculateATRTrailingStop = (
 };
 
 export const findBestSwingStop = (
-  swingPoints: Array<{ price: number; type: 'high' | 'low' }>,
+  swingPoints: { price: number; type: 'high' | 'low' }[],
   currentPrice: number,
   entryPrice: number,
   isLong: boolean,
@@ -211,7 +211,7 @@ export const hasReachedTPProgressThreshold = (
 };
 
 const selectBestCandidate = (
-  candidates: Array<{ price: number; reason: TrailingStopReason }>,
+  candidates: { price: number; reason: TrailingStopReason }[],
   isLong: boolean
 ): { price: number; reason: TrailingStopReason } => {
   return isLong
@@ -265,7 +265,7 @@ export const computeTrailingStopCore = (
     }
   }
 
-  const candidates: Array<{ price: number; reason: TrailingStopReason }> = [];
+  const candidates: { price: number; reason: TrailingStopReason }[] = [];
 
   const progressiveFloor = calculateProgressiveFloor(entryPrice, highestPrice, lowestPrice, isLong, trailingDistancePercent);
   if (progressiveFloor !== null) candidates.push({ price: progressiveFloor, reason: 'progressive_trail' });

@@ -16,8 +16,8 @@ const hashQuery = (query: CalendarEventQuery): string =>
   `${query.startTime}-${query.endTime}-${query.types?.join(',') ?? ''}-${query.sources?.join(',') ?? ''}`;
 
 export class CalendarService {
-  private providers: Map<string, CalendarProviderAdapter> = new Map();
-  private cache: Map<string, CacheEntry> = new Map();
+  private providers = new Map<string, CalendarProviderAdapter>();
+  private cache = new Map<string, CacheEntry>();
   private config: CalendarServiceConfig;
   private initialized = false;
 

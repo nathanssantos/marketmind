@@ -255,7 +255,7 @@ const runBatchBacktest = async (
 };
 
 const runPrescreen = async (): Promise<string[]> => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('PRE-SCREEN - Running all strategies to find high win-rate candidates');
   log('='.repeat(80));
 
@@ -360,7 +360,7 @@ const runPrescreen = async (): Promise<string[]> => {
 };
 
 const runStage1 = async (topStrategies: string[]): Promise<BacktestResultRow[]> => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 1 - Parameter Sensitivity Sweeps (Precision-Optimized)');
   log('='.repeat(80));
 
@@ -464,7 +464,7 @@ const analyzeStage1 = (
   topStrategies: string[],
   scoreFn: ScoringFunction
 ): Stage1Analysis => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 1 ANALYSIS - Finding top parameter values (PRECISION scoring)');
   log('='.repeat(80));
 
@@ -516,7 +516,7 @@ const analyzeStage1 = (
   const topRrShort = analyzeParam('rrS-', PARAM_GRID.minRiskRewardRatioShort, 'Min R:R SHORT');
 
   log('\n  FILTER SENSITIVITY (precision scoring):');
-  log('  ' + '-'.repeat(70));
+  log(`  ${  '-'.repeat(70)}`);
 
   const filterOverrides: Record<string, boolean> = {};
 
@@ -586,7 +586,7 @@ const analyzeStage1 = (
 
 const runStage2 = async (analysis: Stage1Analysis): Promise<BacktestResultRow[]> => {
   const { topValues, filterOverrides, swingRange: bestSwingRange, topStrategies } = analysis;
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 2 - Cross-Product Optimization (batched)');
   log('='.repeat(80));
 
@@ -695,7 +695,7 @@ const generateImportableConfigs = (
   analysis: Stage1Analysis,
   scoreFn: ScoringFunction
 ): void => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('GENERATING IMPORTABLE CONFIGS');
   log('='.repeat(80));
 
@@ -733,7 +733,7 @@ const generateImportableConfigs = (
 
   log('\n  TOP 10 CONFIGS BY PRECISION SCORE:\n');
   log('  Rank | Config                                          | WR %   | PF     | Sharpe | PnL %      | Score');
-  log('  ' + '-'.repeat(100));
+  log(`  ${  '-'.repeat(100)}`);
 
   for (let i = 0; i < Math.min(10, ranked.length); i++) {
     const r = ranked[i]!;
@@ -775,9 +775,9 @@ const generateImportableConfigs = (
   log(`\n  Wrote precision-configs.json (${topConfigs.length} configs)`);
 
   let summary = '';
-  summary += '='.repeat(120) + '\n';
+  summary += `${'='.repeat(120)  }\n`;
   summary += 'PRECISION OPTIMIZATION RESULTS\n';
-  summary += '='.repeat(120) + '\n';
+  summary += `${'='.repeat(120)  }\n`;
   summary += `Generated: ${new Date().toISOString()}\n`;
   summary += `Period: ${PRODUCTION_BASE.startDate} to ${PRODUCTION_BASE.endDate}\n`;
   summary += `Symbols: ${SYMBOLS.join(', ')}\n`;
@@ -785,10 +785,10 @@ const generateImportableConfigs = (
   summary += `Scoring: 50% WinRate + 30% ProfitFactor + 20% Sharpe\n`;
   summary += `Top strategies: ${analysis.topStrategies.join(', ')}\n`;
   summary += `Total configs tested: S1=${progress.data.stage1Results.length} S2=${stage2Results.length}\n`;
-  summary += '='.repeat(120) + '\n\n';
+  summary += `${'='.repeat(120)  }\n\n`;
 
-  summary += 'SELECTED STRATEGIES (pre-screen >= ' + MIN_WIN_RATE_PRESCREEN + '% avg WR)\n';
-  summary += '-'.repeat(80) + '\n';
+  summary += `SELECTED STRATEGIES (pre-screen >= ${  MIN_WIN_RATE_PRESCREEN  }% avg WR)\n`;
+  summary += `${'-'.repeat(80)  }\n`;
   for (const s of analysis.topStrategies) {
     const prescreenRows = progress.data.prescreenResults.filter(r => r.strategyId === s);
     const avgWr = prescreenRows.reduce((sum, r) => sum + r.winRate, 0) / (prescreenRows.length || 1);
@@ -797,7 +797,7 @@ const generateImportableConfigs = (
   }
 
   summary += '\nFILTER SETTINGS\n';
-  summary += '-'.repeat(80) + '\n';
+  summary += `${'-'.repeat(80)  }\n`;
   for (const [name, val] of Object.entries(analysis.filterOverrides)) {
     summary += `  ${name.padEnd(35)} ${val ? 'ON' : 'OFF'}\n`;
   }
@@ -805,9 +805,9 @@ const generateImportableConfigs = (
   summary += `\n  fibonacciSwingRange: ${analysis.swingRange}\n`;
 
   summary += '\nTOP 20 CONFIGS\n';
-  summary += '-'.repeat(140) + '\n';
+  summary += `${'-'.repeat(140)  }\n`;
   summary += 'Rank | Config                                          | WR %   | PF     | Sharpe | PnL %      | Max DD % | Trades | Score\n';
-  summary += '-'.repeat(140) + '\n';
+  summary += `${'-'.repeat(140)  }\n`;
 
   ranked.slice(0, 20).forEach((r, i) => {
     summary += `${(i + 1).toString().padStart(4)} | ${r.configId.padEnd(47)} | ${fmt(r.avgWinRate).padStart(5)}% | ${fmt(r.avgProfitFactor).padStart(6)} | ${fmt(r.avgSharpe).padStart(6)} | ${pct(r.avgPnl).padStart(10)} | ${fmt(r.avgDD).padStart(7)}% | ${r.totalTrades.toString().padStart(6)} | ${fmt(r.score).padStart(7)}\n`;

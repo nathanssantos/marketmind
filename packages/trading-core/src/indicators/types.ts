@@ -1,4 +1,4 @@
-import { CONDITION_OPS, CONDITION_SIDES, CONDITION_TIERS } from './schemas';
+import type { CONDITION_OPS, CONDITION_SIDES, CONDITION_TIERS } from './schemas';
 
 export type ParamType = 'number' | 'integer' | 'select' | 'color' | 'boolean';
 

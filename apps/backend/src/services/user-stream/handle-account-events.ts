@@ -477,7 +477,7 @@ export async function handleConditionalOrderReject(
   }
 }
 
-const cancelEntryStillHoldingItsOrder = ({ id, entryOrderId }: typeof tradeExecutions.$inferSelect): Promise<Array<{ id: string }>> =>
+const cancelEntryStillHoldingItsOrder = ({ id, entryOrderId }: typeof tradeExecutions.$inferSelect): Promise<{ id: string }[]> =>
   db
     .update(tradeExecutions)
     .set({ status: 'cancelled', pnl: '0', pnlPercent: '0', fees: '0', entryFee: '0', exitFee: '0', updatedAt: new Date() })

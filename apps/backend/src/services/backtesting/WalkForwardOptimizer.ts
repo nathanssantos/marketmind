@@ -227,10 +227,10 @@ export class WalkForwardOptimizer {
 
   private static generateParameterCombinations(
     ranges: ParameterRange[]
-  ): Array<Record<string, number>> {
+  ): Record<string, number>[] {
     if (ranges.length === 0) return [{}];
 
-    const combinations: Array<Record<string, number>> = [];
+    const combinations: Record<string, number>[] = [];
 
     const generate = (index: number, current: Record<string, number>) => {
       if (index === ranges.length) {

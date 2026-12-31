@@ -100,7 +100,7 @@ export const fetchMarketCaps = async (coingeckoIds: string[]): Promise<Map<strin
     return new Map();
   }
 
-  const data = await response.json() as Array<{ id: string; market_cap: number }>;
+  const data = await response.json() as { id: string; market_cap: number }[];
   const result = new Map(data.map(coin => [coin.id, coin.market_cap ?? 0]));
   marketCapCache = { data: result, timestamp: Date.now() };
   return result;

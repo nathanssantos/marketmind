@@ -99,7 +99,7 @@ export class BacktestLogger {
       return color(`${value >= 0 ? '+' : ''}${value.toFixed(2)}%`);
     };
 
-    const formatNumber = (value: number, decimals: number = 2) => {
+    const formatNumber = (value: number, decimals = 2) => {
       const formatted = value.toFixed(decimals);
       const color = value > 0 ? chalk.green : value < 0 ? chalk.red : chalk.white;
       return color(formatted);
@@ -126,7 +126,7 @@ export class BacktestLogger {
     console.log('');
   }
 
-  trades(trades: BacktestTrade[], limit: number = 5) {
+  trades(trades: BacktestTrade[], limit = 5) {
     if (!this.shouldLog(LogLevel.VERBOSE)) return;
 
     const displayTrades = trades.slice(0, limit);
@@ -156,11 +156,11 @@ export class BacktestLogger {
   }
 
   optimizationResults(
-    results: Array<{
+    results: {
       params: { stopLossPercent?: number; takeProfitPercent?: number; minConfidence?: number };
       metrics: BacktestMetrics;
-    }>,
-    top: number = 10,
+    }[],
+    top = 10,
   ) {
     if (!this.shouldLog(LogLevel.INFO)) return;
 
@@ -203,7 +203,7 @@ export class BacktestLogger {
     }
   }
 
-  comparison(results: Array<{ name: string; metrics: BacktestMetrics }>) {
+  comparison(results: { name: string; metrics: BacktestMetrics }[]) {
     if (!this.shouldLog(LogLevel.INFO)) return;
 
     this.header('BACKTEST COMPARISON');

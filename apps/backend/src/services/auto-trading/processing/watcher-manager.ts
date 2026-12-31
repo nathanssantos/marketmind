@@ -31,10 +31,10 @@ export interface WalletPauseInfo {
 }
 
 export class WatcherManager {
-  private activeWatchers: Map<string, ActiveWatcher> = new Map();
-  private configCache: Map<string, { data: typeof autoTradingConfig.$inferSelect; timestamp: number }> = new Map();
+  private activeWatchers = new Map<string, ActiveWatcher>();
+  private configCache = new Map<string, { data: typeof autoTradingConfig.$inferSelect; timestamp: number }>();
   private configCacheMetrics = { hits: 0, misses: 0, preloads: 0 };
-  private pausedWallets: Map<string, WalletPauseInfo> = new Map();
+  private pausedWallets = new Map<string, WalletPauseInfo>();
   private warmUps: Promise<void> = Promise.resolve();
   private readonly wokenByStream = new WeakSet<KlineStreamSubscriber>();
 
@@ -80,11 +80,11 @@ export class WatcherManager {
     symbol: string,
     interval: string,
     profileId?: string,
-    skipDbPersist: boolean = false,
+    skipDbPersist = false,
     marketType: MarketType = 'FUTURES',
-    isManual: boolean = true,
-    _runImmediateCheck: boolean = false,
-    silent: boolean = false,
+    isManual = true,
+    _runImmediateCheck = false,
+    silent = false,
     targetCandleClose?: number,
     exchange: ExchangeId = 'BINANCE'
   ): Promise<void> {

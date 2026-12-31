@@ -110,12 +110,12 @@ const applyInItsTurn = async (
   const updateData: Partial<TradeExecution> = { stopLoss: stopLossInPlace };
 
   if (isFirstActivation) {
-    updateData['trailingActivatedAt'] = new Date();
+    updateData.trailingActivatedAt = new Date();
     if (currentExtremePrice !== undefined) {
       if (isLong) {
-        updateData['highestPriceSinceTrailingActivation'] = currentExtremePrice.toString();
+        updateData.highestPriceSinceTrailingActivation = currentExtremePrice.toString();
       } else {
-        updateData['lowestPriceSinceTrailingActivation'] = currentExtremePrice.toString();
+        updateData.lowestPriceSinceTrailingActivation = currentExtremePrice.toString();
       }
     }
     logger.info({ executionId: execution.id, currentExtremePrice }, '[TrailingStop] First activation - saving activation data');
@@ -125,14 +125,14 @@ const applyInItsTurn = async (
         ? parseFloat(execution.highestPriceSinceTrailingActivation)
         : 0;
       if (currentExtremePrice > currentHighest) {
-        updateData['highestPriceSinceTrailingActivation'] = currentExtremePrice.toString();
+        updateData.highestPriceSinceTrailingActivation = currentExtremePrice.toString();
       }
     } else {
       const currentLowest = execution.lowestPriceSinceTrailingActivation
         ? parseFloat(execution.lowestPriceSinceTrailingActivation)
         : Infinity;
       if (currentExtremePrice < currentLowest) {
-        updateData['lowestPriceSinceTrailingActivation'] = currentExtremePrice.toString();
+        updateData.lowestPriceSinceTrailingActivation = currentExtremePrice.toString();
       }
     }
   }

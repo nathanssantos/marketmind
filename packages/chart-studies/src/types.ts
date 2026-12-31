@@ -52,7 +52,7 @@ export interface HorizontalLineDrawing extends DrawingBase {
 
 export interface PencilDrawing extends DrawingBase {
   type: 'pencil';
-  points: Array<{ index: number; price: number; time?: number }>;
+  points: { index: number; price: number; time?: number }[];
 }
 
 export interface TrendLineDrawing extends DrawingBase, TwoPointFields { type: 'trendLine'; }
@@ -65,7 +65,7 @@ export interface VerticalLineDrawing extends DrawingBase {
 }
 export interface HighlighterDrawing extends DrawingBase {
   type: 'highlighter';
-  points: Array<{ index: number; price: number; time?: number }>;
+  points: { index: number; price: number; time?: number }[];
 }
 export interface EllipseDrawing extends DrawingBase, TwoPointFields, FilledShapeFields { type: 'ellipse'; }
 export interface PitchforkDrawing extends DrawingBase, TwoPointFields {

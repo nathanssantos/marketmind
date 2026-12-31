@@ -32,10 +32,10 @@ const getLowestLow = (klines: Kline[], startIdx: number, period: number): number
 
 export const calculateIchimoku = (
   klines: Kline[],
-  tenkanPeriod: number = 9,
-  kijunPeriod: number = 26,
-  senkouBPeriod: number = 52,
-  displacement: number = 26
+  tenkanPeriod = 9,
+  kijunPeriod = 26,
+  senkouBPeriod = 52,
+  displacement = 26
 ): IchimokuResult => {
   const len = klines.length;
   const tenkan: (number | null)[] = new Array(len).fill(null);

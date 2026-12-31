@@ -8,8 +8,8 @@ export interface CumulativeRSIResult {
 
 export const calculateCumulativeRSI = (
   klines: Kline[],
-  rsiPeriod: number = 2,
-  sumPeriod: number = 2
+  rsiPeriod = 2,
+  sumPeriod = 2
 ): CumulativeRSIResult => {
   const rsi = calculateRSI(klines, rsiPeriod);
   const values: (number | null)[] = [];

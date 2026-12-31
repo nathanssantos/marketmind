@@ -233,7 +233,7 @@ const fail = (message: string) => ({
 const requireField = <K extends keyof ToolArgs>(args: ToolArgs, key: K): NonNullable<ToolArgs[K]> => {
   const v = args[key];
   if (v === undefined || v === null) throw new Error(`'${String(key)}' is required`);
-  return v as NonNullable<ToolArgs[K]>;
+  return v;
 };
 
 const handleTool = async (name: string, rawArgs: unknown) => {

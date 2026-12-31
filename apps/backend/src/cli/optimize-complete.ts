@@ -227,7 +227,7 @@ function getEnabledFiltersString(config: MultiWatcherBacktestConfig): string {
   return enabled.length > 0 ? enabled.join(', ') : 'none';
 }
 
-function extractFilteredStats(watcherStats: Array<{ tradesSkipped: number; skippedReasons?: Record<string, number> }>): Record<string, number> {
+function extractFilteredStats(watcherStats: { tradesSkipped: number; skippedReasons?: Record<string, number> }[]): Record<string, number> {
   const stats: Record<string, number> = {};
   for (const ws of watcherStats) {
     if (ws.skippedReasons) {

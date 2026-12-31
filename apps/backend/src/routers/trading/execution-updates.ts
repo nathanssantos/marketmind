@@ -65,7 +65,7 @@ export const executionUpdatesRouter = router({
         const wallet = await walletQueries.getById(execution.walletId);
         if (!isLiveBinanceSpotWallet(wallet)) assertNotLiveSpot(wallet, execution.marketType);
         const isFutures = execution.marketType === 'FUTURES';
-        const refusedLegs: Array<{ leg: ProtectionUpdateLeg; error: unknown }> = [];
+        const refusedLegs: { leg: ProtectionUpdateLeg; error: unknown }[] = [];
         const moved: Partial<Record<ProtectionUpdateLeg, MovedLeg>> = {};
 
         for (const leg of ['stopLoss', 'takeProfit'] as const) {

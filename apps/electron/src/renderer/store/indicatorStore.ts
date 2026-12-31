@@ -98,7 +98,7 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
       userIndicatorId: input.userIndicatorId,
       catalogType: input.catalogType,
       params: { ...input.params },
-      visible: input.visible !== false,
+      visible: input.visible,
       paneId: input.paneId,
       panelId: input.panelId,
       zIndex: input.zIndex,

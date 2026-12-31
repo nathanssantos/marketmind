@@ -79,7 +79,7 @@ export interface FibonacciResult {
 
 export const calculateAutoFibonacci = (
   klines: Kline[],
-  lookback: number = 50,
+  lookback = 50,
 ): FibonacciResult | null => {
   if (klines.length < lookback) {
     return null;

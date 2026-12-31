@@ -123,7 +123,7 @@ export interface FeeAsPaid {
   withoutConversion: number;
 }
 
-export const describeFeeAsPaid = (commissions: ReadonlyArray<Fee>): FeeAsPaid => ({
+export const describeFeeAsPaid = (commissions: readonly Fee[]): FeeAsPaid => ({
   inBnb: commissions.reduce((total, { amount, asset }) => total + (asset === DISCOUNT_ASSET ? amount : 0), 0),
   withoutConversion: commissions.reduce((total, { amount }) => total + amount, 0),
 });
@@ -135,7 +135,7 @@ export const isStoredWithoutConversion = (storedFee: number, feeAsPaid: FeeAsPai
 export const storedEntryFeeInQuoteAsset = ({ symbol, entryFee, commissionAsset }: Pick<TradeExecution, 'symbol' | 'entryFee' | 'commissionAsset'>): number =>
   feeInQuoteAsset(symbol, { amount: parseFloat(entryFee ?? '0'), asset: commissionAsset });
 
-export const sumCommissionsAsPaid = (symbol: string, commissions: ReadonlyArray<Fee>): { amount: number; asset: string } => {
+export const sumCommissionsAsPaid = (symbol: string, commissions: readonly Fee[]): { amount: number; asset: string } => {
   const quoteAsset = quoteAssetOfFuturesSymbol(symbol);
   const paid = commissions.filter((commission) => commission.amount !== 0);
   const asset = paid.find((commission) => commission.asset && commission.asset !== quoteAsset)?.asset ?? quoteAsset;
@@ -148,7 +148,7 @@ export const sumCommissionsAsPaid = (symbol: string, commissions: ReadonlyArray<
 export const sumCommissionsInQuoteAsset = async ({ client, symbol, commissions }: {
   client: PriceClient;
   symbol: string;
-  commissions: ReadonlyArray<PaidCommission>;
+  commissions: readonly PaidCommission[];
 }): Promise<CommissionInQuoteAsset> => {
   const quoteAsset = quoteAssetOfFuturesSymbol(symbol);
   const unconverted: PaidCommission[] = [];

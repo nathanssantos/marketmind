@@ -37,7 +37,7 @@ const getNextRotationOf = ({ rotationInterval, lastRotationAt }: WalletRotationS
 };
 
 export class RotationManager {
-  private rotationStates: Map<string, WalletRotationState> = new Map();
+  private rotationStates = new Map<string, WalletRotationState>();
   private runningRotations = new Map<string, Promise<unknown>>();
   private rotationPendingWatchers = new Map<string, RotationPendingWatcher>();
   private recentlyRotatedWatchers = new Map<string, number>();
@@ -240,7 +240,7 @@ export class RotationManager {
     }
   }
 
-  async stopDynamicRotation(walletId: string, stopDynamicWatchers: boolean = true): Promise<void> {
+  async stopDynamicRotation(walletId: string, stopDynamicWatchers = true): Promise<void> {
     const keysToDelete: string[] = [];
     for (const key of this.rotationStates.keys()) {
       if (key.startsWith(`${walletId}:`)) keysToDelete.push(key);
@@ -327,8 +327,8 @@ export class RotationManager {
     return undefined;
   }
 
-  getRotationCycles(walletId: string): Array<{ interval: string; nextRotation: Date; config: RotationConfig }> {
-    const cycles: Array<{ interval: string; nextRotation: Date; config: RotationConfig }> = [];
+  getRotationCycles(walletId: string): { interval: string; nextRotation: Date; config: RotationConfig }[] {
+    const cycles: { interval: string; nextRotation: Date; config: RotationConfig }[] = [];
 
     for (const [key, state] of this.rotationStates.entries()) {
       if (!key.startsWith(`${walletId}:`)) continue;
@@ -339,14 +339,14 @@ export class RotationManager {
   }
 
   async restoreRotationStates(
-    persistedWatchers: Array<{
+    persistedWatchers: {
       walletId: string;
       userId: string;
       interval: string;
       marketType: string | null;
       isManual: boolean;
       profileId: string | null;
-    }>,
+    }[],
     _getDynamicWatcherCount: (walletId: string) => number
   ): Promise<void> {
     return restoreRotationStatesImpl(

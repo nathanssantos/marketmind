@@ -4,7 +4,7 @@ import { TIME_MS, UNIT_MS } from '../../../constants';
 import { db } from '../../../db';
 import { signalSuggestions } from '../../../db/schema';
 import type { WatcherLogBuffer, SetupLogEntry, WatcherResult } from '../../watcher-batch-logger';
-import { autoTradingLogBuffer, type FrontendLogEntry } from '../../auto-trading-log-buffer';
+import { autoTradingLogBuffer } from '../../auto-trading-log-buffer';
 import { getWebSocketService } from '../../websocket';
 import { generateEntityId } from '../../../utils/id';
 import type { AutoTradingConfig } from '../../../db/schema';
@@ -37,7 +37,7 @@ const htfCache = new Map<string, HtfCacheEntry>();
 const cacheTfKey = (symbol: string, tf: string): string => `${symbol}_${tf}`;
 
 const tfToIntervalMs = (tf: string): number => {
-  const match = tf.match(/^(\d+)([mhdw])$/);
+  const match = /^(\d+)([mhdw])$/.exec(tf);
   if (!match?.[1] || !match[2]) return 4 * TIME_MS.HOUR;
   const unitMs = UNIT_MS[match[2]];
   if (!unitMs) return 4 * TIME_MS.HOUR;
@@ -104,7 +104,7 @@ export const __resetHtfCacheForTests = (): void => {
 };
 
 export const getIntervalMs = (interval: string): number => {
-  const match = interval.match(/^(\d+)([mhdw])$/);
+  const match = /^(\d+)([mhdw])$/.exec(interval);
   if (!match?.[1] || !match[2]) return 4 * TIME_MS.HOUR;
   const unitMs = UNIT_MS[match[2]];
   if (!unitMs) return 4 * TIME_MS.HOUR;
@@ -317,7 +317,7 @@ export const emitLogsToWebSocket = (
     if (!watcher) continue;
 
     for (const logEntry of result.logs) {
-      const entry: FrontendLogEntry = autoTradingLogBuffer.addLog(watcher.walletId, {
+      const entry = autoTradingLogBuffer.addLog(watcher.walletId, {
         timestamp: logEntry.timestamp.getTime(),
         level: logEntry.level,
         emoji: logEntry.emoji,

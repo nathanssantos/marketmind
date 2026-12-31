@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
 
-const generateRandomKlines = (count: number, basePrice: number = 50000): Kline[] => {
+const generateRandomKlines = (count: number, basePrice = 50000): Kline[] => {
   const klines: Kline[] = [];
   let currentPrice = basePrice;
   const startTime = Date.now() - count * 60000;
@@ -35,4 +35,4 @@ const generateRandomKlines = (count: number, basePrice: number = 50000): Kline[]
   return klines;
 };
 
-export const SAMPLE_KLINES: Kline[] = generateRandomKlines(200, 50000);
+export const SAMPLE_KLINES = generateRandomKlines(200, 50000);

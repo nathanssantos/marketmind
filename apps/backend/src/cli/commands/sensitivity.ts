@@ -146,7 +146,7 @@ export async function sensitivityCommand(options: SensitivityOptions): Promise<v
 
     const result = await ParameterSensitivityAnalyzer.analyze(
       {
-        baseConfig: baseConfig as any,
+        baseConfig: baseConfig,
         parametersToTest: parameterRanges,
         metric,
       },

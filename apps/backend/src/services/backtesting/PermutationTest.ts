@@ -85,7 +85,7 @@ export class PermutationTest {
     numPermutations = 1000,
     confidenceLevel = 0.95
   ): Record<string, PermutationTestResult> {
-    const metrics: Array<'sharpe' | 'totalReturn' | 'profitFactor' | 'winRate'> = [
+    const metrics: ('sharpe' | 'totalReturn' | 'profitFactor' | 'winRate')[] = [
       'sharpe',
       'totalReturn',
       'profitFactor',

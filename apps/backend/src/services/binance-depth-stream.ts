@@ -10,7 +10,7 @@ const SNAPSHOT_RETRY_MS = 2_000;
 const SNAPSHOT_LEVELS = 1_000;
 
 type DepthObserver = (update: DepthUpdate) => void;
-type PriceLevels = Array<[string | number, string | number]>;
+type PriceLevels = [string | number, string | number][];
 
 interface BookChange {
   previousUpdateId: number;

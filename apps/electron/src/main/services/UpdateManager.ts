@@ -128,7 +128,7 @@ export class UpdateManager {
     }
   }
 
-  startAutoCheckInterval(intervalHours: number = 6): void {
+  startAutoCheckInterval(intervalHours = 6): void {
     if (this.isDevelopment) {
       log.info('UpdateManager: Skipping auto-check in development mode');
       return;

@@ -309,7 +309,7 @@ class KlineMaintenance {
     return { pairsChecked: activePairs.length, gapsFilled: totalGapsFilled, corruptedFixed: totalCorruptedFixed };
   }
 
-  async getStatusEntries(): Promise<Array<{ symbol: string; interval: string; marketType: string; lastGapCheck: Date | null; lastCorruptionCheck: Date | null; gapsFound: number; corruptedFixed: number; updatedAt: Date }>> {
+  async getStatusEntries(): Promise<{ symbol: string; interval: string; marketType: string; lastGapCheck: Date | null; lastCorruptionCheck: Date | null; gapsFound: number; corruptedFixed: number; updatedAt: Date }[]> {
     const activePairs = await this.getActivePairs();
     if (activePairs.length === 0) return [];
 

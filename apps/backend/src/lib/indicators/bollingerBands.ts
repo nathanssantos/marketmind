@@ -8,8 +8,8 @@ export interface BollingerBands {
 
 export const calculateBollingerBands = (
     klines: Kline[],
-    period: number = 20,
-    stdDev: number = 2
+    period = 20,
+    stdDev = 2
 ): BollingerBands | null => {
     const length = klines.length;
     if (length < period) {
@@ -41,8 +41,8 @@ export const calculateBollingerBands = (
 
 export const calculateBollingerBandsArray = (
     klines: Kline[],
-    period: number = 20,
-    stdDev: number = 2
+    period = 20,
+    stdDev = 2
 ): (BollingerBands | null)[] => {
     const length = klines.length;
     const result: (BollingerBands | null)[] = new Array(length);

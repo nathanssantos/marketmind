@@ -17,13 +17,13 @@ export interface OrderFillEvent {
 
 export interface AccountUpdateEvent {
   walletId: string;
-  balances: Array<{ asset: string; balance: string }>;
-  positions: Array<{
+  balances: { asset: string; balance: string }[];
+  positions: {
     symbol: string;
     positionAmt: string;
     entryPrice: string;
     unrealizedPnl: string;
-  }>;
+  }[];
 }
 
 export interface IExchangeUserStream {

@@ -56,7 +56,7 @@ for (const strategyId of strategies) {
       breakEvenAfterR: bestParams.breakEvenAfterR,
     };
 
-    writeFileSync(strategyPath, JSON.stringify(strategy, null, 2) + '\n');
+    writeFileSync(strategyPath, `${JSON.stringify(strategy, null, 2)  }\n`);
     console.log(`✓ Updated ${strategyId}: PnL=${metrics.totalPnlPercent.toFixed(2)}%, WR=${metrics.winRate.toFixed(1)}%, PF=${metrics.profitFactor.toFixed(2)}`);
   } catch (e) {
     console.log(`File not found: ${strategyPath}`);

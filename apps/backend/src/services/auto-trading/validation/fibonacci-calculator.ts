@@ -6,7 +6,7 @@ import { PineIndicatorService } from '../../pine/PineIndicatorService';
 import { log } from '../utils';
 
 export const getIntervalMs = (interval: string): number => {
-  const match = interval.match(/^(\d+)([mhdw])$/);
+  const match = /^(\d+)([mhdw])$/.exec(interval);
   if (!match?.[1] || !match[2]) return 4 * TIME_MS.HOUR;
   const unitMs = UNIT_MS[match[2]];
   if (!unitMs) return 4 * TIME_MS.HOUR;
@@ -56,7 +56,7 @@ export const calculateFibonacciTakeProfit = async (
   _entryPrice: number,
   direction: PositionSide,
   fibonacciTargetLevel: FibLevel = '2',
-  interval: string = '4h',
+  interval = '4h',
   swingRange: 'extended' | 'nearest' = 'nearest'
 ): Promise<number | null> => {
   const currentIndex = klines.length - 1;

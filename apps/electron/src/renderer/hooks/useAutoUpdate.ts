@@ -91,7 +91,7 @@ export const useAutoUpdate = () => {
     }
   }, [update]);
 
-  const startAutoCheck = useCallback(async (intervalHours: number = 6) => {
+  const startAutoCheck = useCallback(async (intervalHours = 6) => {
     if (!update.isSupported()) return;
     const result = await update.startAutoCheck(intervalHours);
     if (!result.success) {

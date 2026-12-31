@@ -280,7 +280,7 @@ export class MonteCarloSimulator {
     simulations: SimulationRun[],
     metric: 'finalEquity' | 'maxDrawdown' | 'sharpeRatio' | 'totalReturn',
     numBuckets = 20
-  ): Array<{ bucket: string; count: number; percentage: number }> {
+  ): { bucket: string; count: number; percentage: number }[] {
     const values = simulations.map((s) => s[metric]);
     const min = Math.min(...values);
     const max = Math.max(...values);

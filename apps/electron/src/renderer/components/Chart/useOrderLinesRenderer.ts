@@ -55,16 +55,16 @@ export const useOrderLinesRenderer = (
   hoveredOrderIdRef: RefObject<string | null>,
   backendExecutions: BackendExecution[] = [],
   pendingSetupsRef?: RefObject<TradingSetup[]>,
-  showProfitLossAreas: boolean = true,
+  showProfitLossAreas = true,
   orderLoadingMapRef?: RefObject<Map<string, number>>,
   orderFlashMapRef?: RefObject<Map<string, number>>,
   trailingStopLines: TrailingStopLine[] = [],
   draggedOrderIdRef?: RefObject<string | null>,
   colors?: ChartThemeColors,
-  showCurrentPriceTimer: boolean = true,
-  stackPriceTags: boolean = true,
-  showBreakevenLines: boolean = false,
-  breakevenTakerRate: number = 0.0004,
+  showCurrentPriceTimer = true,
+  stackPriceTags = true,
+  showBreakevenLines = false,
+  breakevenTakerRate = 0.0004,
 ) => {
   const activeOrders = useMemo((): Order[] => {
     return backendExecutions

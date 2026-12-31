@@ -11,8 +11,8 @@ export interface FuturesAccountUpdate {
   T: number;
   a: {
     m: string;
-    B: Array<{ a: string; wb: string; cw: string; bc: string }>;
-    P: Array<{
+    B: { a: string; wb: string; cw: string; bc: string }[];
+    P: {
       s: string;
       pa: string;
       ep: string;
@@ -27,7 +27,7 @@ export interface FuturesAccountUpdate {
        *  already paid. The exit price at which realizing now nets out the
        *  entry costs (but NOT the exit fee about to be charged). */
       bep?: string;
-    }>;
+    }[];
   };
 }
 
@@ -66,7 +66,7 @@ export interface FuturesMarginCall {
   e: 'MARGIN_CALL';
   E: number;
   cw: string;
-  p: Array<{
+  p: {
     s: string;
     ps: string;
     pa: string;
@@ -75,7 +75,7 @@ export interface FuturesMarginCall {
     mp: string;
     up: string;
     mm: string;
-  }>;
+  }[];
 }
 
 export interface FuturesAccountConfigUpdate {
@@ -215,7 +215,7 @@ export interface SpotOutboundAccountPosition {
   e: 'outboundAccountPosition';
   E: number;
   u: number;
-  B: Array<{ a: string; f: string; l: string }>;
+  B: { a: string; f: string; l: string }[];
 }
 
 export interface SpotBalanceUpdate {
@@ -237,7 +237,7 @@ export interface SpotListStatus {
   r: string;
   C: string;
   T: number;
-  O: Array<{ s: string; i: number; c: string }>;
+  O: { s: string; i: number; c: string }[];
 }
 
 export interface SpotEventStreamTerminated {

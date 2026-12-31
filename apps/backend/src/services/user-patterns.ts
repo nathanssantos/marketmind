@@ -1,4 +1,4 @@
-import { BUILTIN_PATTERNS, type PatternDefinition } from '@marketmind/trading-core';
+import { BUILTIN_PATTERNS } from '@marketmind/trading-core';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
 import { userPatterns } from '../db/schema';
@@ -25,7 +25,7 @@ export const seedDefaultUserPatterns = async (userId: string): Promise<void> => 
   const missing = BUILTIN_PATTERNS.filter((p) => !existingByPatternId.has(p.id));
   if (missing.length === 0) return;
 
-  const rows = missing.map((p: PatternDefinition) => ({
+  const rows = missing.map((p) => ({
     id: generateEntityId(),
     userId,
     patternId: p.id,

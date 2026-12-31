@@ -8,7 +8,7 @@ interface Subscription {
 
 class IBKlineStreamService {
   private stream: IBKlineStream | null = null;
-  private subscriptions: Map<string, Subscription> = new Map();
+  private subscriptions = new Map<string, Subscription>();
 
   private getOrCreateStream(): IBKlineStream {
     if (!this.stream) {

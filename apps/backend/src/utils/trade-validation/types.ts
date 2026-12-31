@@ -36,7 +36,7 @@ export interface VolatilityAdjustmentResult {
 }
 
 export interface FibonacciProjectionData {
-  levels: Array<{ level: number; price: number }>;
+  levels: { level: number; price: number }[];
   primaryLevel: number;
 }
 

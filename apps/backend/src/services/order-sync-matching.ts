@@ -12,7 +12,7 @@ export interface PendingEntryReference {
   entryOrderId: string | null;
 }
 
-export const collectPendingEntryOrderIds = (pendingExecutions: ReadonlyArray<PendingEntryReference>): Set<string> =>
+export const collectPendingEntryOrderIds = (pendingExecutions: readonly PendingEntryReference[]): Set<string> =>
   new Set(pendingExecutions.flatMap((execution) => (execution.entryOrderId ? [execution.entryOrderId] : [])));
 
 export interface ProtectionAlgoOrderReference {
@@ -20,7 +20,7 @@ export interface ProtectionAlgoOrderReference {
   takeProfitAlgoId: string | null;
 }
 
-export const collectProtectionAlgoOrderIds = (openExecutions: ReadonlyArray<ProtectionAlgoOrderReference>): Set<string> =>
+export const collectProtectionAlgoOrderIds = (openExecutions: readonly ProtectionAlgoOrderReference[]): Set<string> =>
   new Set(
     openExecutions.flatMap((execution) =>
       [execution.stopLossAlgoId, execution.takeProfitAlgoId].filter((algoId): algoId is string => Boolean(algoId))
@@ -33,7 +33,7 @@ export interface OrderRow {
   status?: string | null;
 }
 
-export const collectTicketOrderIds = (walletOrderRows: ReadonlyArray<OrderRow>): Set<string> =>
+export const collectTicketOrderIds = (walletOrderRows: readonly OrderRow[]): Set<string> =>
   new Set(
     walletOrderRows
       .filter((row) => row.status === OPEN_ORDER_ROW_STATUS && isConditionalOrderType(row.type))
@@ -123,9 +123,9 @@ const weighProtectionOrder = (order: LinkableProtectionOrder, trade: TradeSeekin
   + (isSameAmount(order.quantity, trade.quantity) ? SAME_QUANTITY_WEIGHT : 0);
 
 export const assignProtectionOrders = <Order extends LinkableProtectionOrder>({ orders, type, trades, linkedAlgoIds }: {
-  orders: ReadonlyArray<Order>;
+  orders: readonly Order[];
   type: ProtectionOrderType;
-  trades: ReadonlyArray<TradeSeekingProtection>;
+  trades: readonly TradeSeekingProtection[];
   linkedAlgoIds: ReadonlySet<string>;
 }): Map<string, Order> => {
   const freeOrders = orders.filter((order) => order.type === type && !linkedAlgoIds.has(order.algoId));
@@ -149,8 +149,8 @@ export const assignProtectionOrders = <Order extends LinkableProtectionOrder>({ 
 
 export interface PendingEntryLookup {
   entryOrderId: string;
-  regularOrders: ReadonlyArray<{ orderId: string; status: string }>;
-  algoOrders: ReadonlyArray<{ algoId: string; algoStatus: string }>;
+  regularOrders: readonly { orderId: string; status: string }[];
+  algoOrders: readonly { algoId: string; algoStatus: string }[];
 }
 
 export interface PendingEntryOnExchange {

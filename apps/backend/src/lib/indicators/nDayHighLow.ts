@@ -12,7 +12,7 @@ export interface NDayHighLowResult {
 
 export const calculateNDayHighLow = (
   klines: Kline[],
-  period: number = 7
+  period = 7
 ): NDayHighLowResult => {
   const isNDayHigh: boolean[] = [];
   const isNDayLow: boolean[] = [];

@@ -53,7 +53,7 @@ export abstract class BinanceWebSocketStreamBase {
     // The SDK's typings omit 'error'; cast narrowly to attach the handler.
     (this.client as unknown as { on: (event: string, cb: (arg: unknown) => void) => void }).on(
       'error',
-      (error: unknown) => {
+      (error) => {
         logger.error({ error: serializeError(error) }, `${this.label} WebSocket error`);
       },
     );

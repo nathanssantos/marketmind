@@ -1,5 +1,4 @@
 import type { NoticeTranslation } from '@marketmind/types';
-import type { SpotOrder } from 'binance';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { RISK_ALERT_LEVELS, RISK_ALERT_TYPES } from '../../constants';
 import { db } from '../../db';
@@ -87,7 +86,7 @@ const cancelUntouchedPair = async ({ wallet, symbol }: SpotMarket, orderIds: str
   if (!first) return true;
   try {
     const answer = await withinTimeLimit(guardBinanceCall(() => createBinanceClient(wallet).cancelOrder({ symbol, orderId: Number(first) })), ORDER_REQUEST_LIMIT_MS);
-    const reports = 'orderReports' in answer ? (answer.orderReports as Array<typeof answer>) : [answer];
+    const reports = 'orderReports' in answer ? (answer.orderReports as typeof answer[]) : [answer];
     const isUntouched = orderIds.every((orderId) => reports.some((report) => String(report.orderId) === orderId && report.status === 'CANCELED' && Number(report.executedQty) === 0));
     if (!isUntouched) return false;
     await db.update(orders).set({ status: 'CANCELED', updateTime: Date.now() }).where(and(eq(orders.walletId, wallet.id), inArray(orders.orderId, orderIds)));
@@ -194,7 +193,7 @@ class LostSalesNotReadError extends Error {
 const cancelSalesTheAppLostTrackOf = async (market: SpotMarket): Promise<number> => {
   const { wallet, symbol } = market;
   const open = await withinReadLimit(guardBinanceCall(() => createBinanceClient(wallet).getOpenOrders({ symbol })));
-  const issued = open.filter((order: SpotOrder) => order.side === 'SELL' && isSpotOrderIssuedByTheApp(order));
+  const issued = open.filter((order) => order.side === 'SELL' && isSpotOrderIssuedByTheApp(order));
   const known = new Set((await readSpotOrderRows(wallet, issued.map(({ orderId }) => String(orderId)))).map(({ orderId }) => orderId));
   const lost = issued.filter(({ orderId }) => !known.has(String(orderId)));
   for (const { orderId: lostOrderId, side, type, origQty, price, stopPrice, status, time } of lost) {

@@ -98,7 +98,7 @@ const mapKline = (k: Kline): PineMarketKline => ({
 });
 
 export class PineMarketProvider {
-  private klinesByLabel: Map<string, PineMarketKline[]> = new Map();
+  private klinesByLabel = new Map<string, PineMarketKline[]>();
   // Required by PineTS internals — it reads these fields off the provider
   // for cache keying and config detection. Mirror BaseProvider defaults.
   readonly _configured = true;

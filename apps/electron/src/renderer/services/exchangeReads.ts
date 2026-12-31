@@ -17,7 +17,7 @@ const EXCHANGE_READS = {
   ticker: ['getDaily', 'getDailyBatch'],
   trading: ['getFuturesAccountInfo', 'getSymbolFilters', 'getTickerPrices'],
   wallet: ['getPortfolio', 'testConnection'],
-} satisfies { [Router in keyof RouterInputs]?: Array<keyof RouterInputs[Router]> };
+} satisfies { [Router in keyof RouterInputs]?: (keyof RouterInputs[Router])[] };
 
 const EXCHANGE_READ_PATHS: ReadonlySet<string> = new Set(
   Object.entries(EXCHANGE_READS).flatMap(([router, procedures]) => procedures.map((procedure) => `${router}.${procedure}`)),

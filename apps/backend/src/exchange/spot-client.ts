@@ -46,14 +46,14 @@ export interface OcoOrderResult {
   listStatusType: string;
   listOrderStatus: string;
   symbol: string;
-  orders: Array<{ symbol: string; orderId: string; clientOrderId: string }>;
+  orders: { symbol: string; orderId: string; clientOrderId: string }[];
 }
 
 export interface SpotAccountInfo {
   makerCommission: number;
   takerCommission: number;
   canTrade: boolean;
-  balances: Array<{ asset: string; free: string; locked: string }>;
+  balances: { asset: string; free: string; locked: string }[];
 }
 
 export interface SpotTradeFees {

@@ -51,11 +51,11 @@ export class CanvasManager {
   private dimensions: Dimensions | null = null;
   private padding: number;
   private renderCallback: (() => void) | null = null;
-  private priceOffset: number = 0;
-  private priceScale: number = 1;
+  private priceOffset = 0;
+  private priceScale = 1;
   private panelManager: PanelManager = new PanelManager();
   private animationFrameId: number | null = null;
-  private isAnimating: boolean = false;
+  private isAnimating = false;
   private dirtyFlags: DirtyFlags = {
     klines: true,
     viewport: true,
@@ -63,13 +63,13 @@ export class CanvasManager {
     overlays: true,
     all: true,
   };
-  private lastRenderTimestamp: number = 0;
-  private lastViewportDirtyAt: number = 0;
+  private lastRenderTimestamp = 0;
+  private lastViewportDirtyAt = 0;
   private frameCache: Map<unknown, unknown> | null = null;
-  private frameCacheGeneration: number = 0;
+  private frameCacheGeneration = 0;
   private offscreen: HTMLCanvasElement | null = null;
   private offscreenCtx: CanvasRenderingContext2D | null = null;
-  private offscreenValid: boolean = false;
+  private offscreenValid = false;
   private resizeObserver: ResizeObserver | null = null;
   // Cached canvas bounding rect — populated on init + every ResizeObserver
   // tick. Read by interaction handlers (wheel, mousedown) so they don't
@@ -77,12 +77,12 @@ export class CanvasManager {
   private cachedRect: DOMRectReadOnly | null = null;
   private paddingTop: number = CHART_CONFIG.CANVAS_PADDING_TOP;
   private paddingBottom: number = CHART_CONFIG.CANVAS_PADDING_BOTTOM;
-  private flipped: boolean = false;
+  private flipped = false;
 
   constructor(
     canvas: HTMLCanvasElement,
     viewport: Viewport,
-    padding: number = 40,
+    padding = 40,
   ) {
     this.canvas = canvas;
     this.viewport = viewport;
@@ -188,7 +188,7 @@ export class CanvasManager {
     return !this.dirtyFlags.viewport;
   }
 
-  public isRecentlyPanning(windowMs: number = 200): boolean {
+  public isRecentlyPanning(windowMs = 200): boolean {
     return performance.now() - this.lastViewportDirtyAt < windowMs;
   }
 
@@ -652,7 +652,7 @@ export class CanvasManager {
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     if (globalThis.__canvasManagerInstances) {
-      globalThis.__canvasManagerInstances.forEach((manager: CanvasManager) => {
+      globalThis.__canvasManagerInstances.forEach((manager) => {
         manager.destroy();
       });
       globalThis.__canvasManagerInstances.clear();

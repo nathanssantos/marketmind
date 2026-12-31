@@ -164,7 +164,7 @@ export class MinNotionalFilterService {
         return cache?.prices ?? new Map();
       }
 
-      const data: Array<{ symbol: string; price: string }> = await response.json();
+      const data: { symbol: string; price: string }[] = await response.json();
       const pricesMap = new Map<string, number>();
 
       for (const ticker of data) {

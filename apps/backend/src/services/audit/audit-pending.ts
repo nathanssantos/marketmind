@@ -20,7 +20,7 @@ interface OpenEntryOrder {
 const isSameNumber = (first: string | null | undefined, second: string | null | undefined): boolean =>
   parseFloat(first ?? '') === parseFloat(second ?? '');
 
-const findEntryThatLostItsOrder = (pendingEntries: ReadonlyArray<TradeExecution>, order: OpenEntryOrder): TradeExecution | null => {
+const findEntryThatLostItsOrder = (pendingEntries: readonly TradeExecution[], order: OpenEntryOrder): TradeExecution | null => {
   if (!isFuturesClientOrderIdIssuedByTheApp(order.clientOrderId)) return null;
   const candidates = pendingEntries.filter((entry) =>
     entry.entryOrderId === null

@@ -218,9 +218,7 @@ export type IBEventType =
   | 'tickSize'
   | 'tickGeneric';
 
-export interface IBEventHandler<T = unknown> {
-  (data: T): void;
-}
+export type IBEventHandler<T = unknown> = (data: T) => void;
 
 export interface IBContractDetails {
   contract: Contract;

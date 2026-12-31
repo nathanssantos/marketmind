@@ -1,4 +1,4 @@
-import type { MarketType, VolatilityLevel, VolatilityProfile } from '@marketmind/types';
+import type { MarketType, VolatilityProfile } from '@marketmind/types';
 
 export const calculateATRPercent = (atr: number, price: number): number => {
   if (price <= 0) return 0;
@@ -16,7 +16,7 @@ export const getVolatilityProfile = (
 ): VolatilityProfile => {
   if (atrPercent < 1.0) {
     return {
-      level: 'LOW' as VolatilityLevel,
+      level: 'LOW',
       atrPercent,
       atrMultiplier: 2.0,
       minTrailingDistance: 0.003,
@@ -25,7 +25,7 @@ export const getVolatilityProfile = (
 
   if (atrPercent < 2.0) {
     return {
-      level: 'MEDIUM' as VolatilityLevel,
+      level: 'MEDIUM',
       atrPercent,
       atrMultiplier: 2.5,
       minTrailingDistance: 0.004,
@@ -34,7 +34,7 @@ export const getVolatilityProfile = (
 
   if (atrPercent < 3.0) {
     return {
-      level: 'HIGH' as VolatilityLevel,
+      level: 'HIGH',
       atrPercent,
       atrMultiplier: 3.0,
       minTrailingDistance: 0.005,
@@ -43,7 +43,7 @@ export const getVolatilityProfile = (
 
   if (atrPercent < 4.0) {
     return {
-      level: 'VERY_HIGH' as VolatilityLevel,
+      level: 'VERY_HIGH',
       atrPercent,
       atrMultiplier: 3.5,
       minTrailingDistance: 0.006,
@@ -51,7 +51,7 @@ export const getVolatilityProfile = (
   }
 
   return {
-    level: 'EXTREME' as VolatilityLevel,
+    level: 'EXTREME',
     atrPercent,
     atrMultiplier: Math.min(5.0, 4.0 + (atrPercent - 4) * 0.25),
     minTrailingDistance: 0.007,

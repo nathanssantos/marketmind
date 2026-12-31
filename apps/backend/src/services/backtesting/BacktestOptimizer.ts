@@ -150,8 +150,8 @@ export class BacktestOptimizer {
     const multiplier = lowerIsBetter.includes(sortBy) ? -1 : 1;
 
     return results.sort((a, b) => {
-      const aValue = a.metrics[sortBy] as number;
-      const bValue = b.metrics[sortBy] as number;
+      const aValue = a.metrics[sortBy]!;
+      const bValue = b.metrics[sortBy]!;
 
       if (aValue == null && bValue == null) return 0;
       if (aValue == null) return 1;

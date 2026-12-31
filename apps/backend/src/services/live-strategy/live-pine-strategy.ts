@@ -1,4 +1,3 @@
-import type { Kline } from '@marketmind/types';
 import { PineTS, type Context } from 'pinets';
 import { mapKlineToPineTS } from '../pine/pine-klines';
 import { readLastPlots, type StrategyPlots } from '../pine/strategy-plots';
@@ -75,7 +74,7 @@ export class LivePineStrategy {
     const { seedCount } = series;
     const source = {
       getMarketData: (_ticker: string, _timeframe: string, _limit?: number, since?: number) =>
-        Promise.resolve(series.between(since ?? -Infinity, since === undefined ? openTime : this.lastOpenTime).map((kline: Kline) => mapKlineToPineTS(kline))),
+        Promise.resolve(series.between(since ?? -Infinity, since === undefined ? openTime : this.lastOpenTime).map((kline) => mapKlineToPineTS(kline))),
       getSymbolInfo: () => Promise.resolve(null),
       getSupportedTimeframes: () => new Set<string>(),
       configure: () => undefined,

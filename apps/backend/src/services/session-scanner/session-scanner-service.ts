@@ -114,7 +114,7 @@ export class SessionScannerService {
     return results;
   }
 
-  getStatus(): { running: boolean; activeSessions: Array<{ id: string; name: string; status: SessionStatus }> } {
+  getStatus(): { running: boolean; activeSessions: { id: string; name: string; status: SessionStatus }[] } {
     const activeSessions = getActiveSessions().map((s) => ({
       id: s.id,
       name: s.name,

@@ -159,7 +159,7 @@ export const getFiboLevelsWithPrices = (
   stopLoss: number,
   direction: PositionSide,
   enabledLevels: FiboLevel[]
-): Array<{ level: FiboLevel; price: number; percentFromEntry: number }> => {
+): { level: FiboLevel; price: number; percentFromEntry: number }[] => {
   return enabledLevels.map((level) => {
     const price = calculateFiboTargetPrice(entryPrice, stopLoss, direction, level);
     const percentFromEntry = Math.abs((price - entryPrice) / entryPrice) * 100;

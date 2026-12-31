@@ -37,7 +37,7 @@ const OPPOSITE_SIDE: Record<PositionSide, PositionSide> = { LONG: 'SHORT', SHORT
 
 const sideKey = (symbol: string, side: PositionSide): string => `${symbol}:${side}`;
 
-const groupBySide = (entries: ReadonlyArray<TradeExecution>): Map<string, TradeExecution[]> => {
+const groupBySide = (entries: readonly TradeExecution[]): Map<string, TradeExecution[]> => {
   const entriesBySide = new Map<string, TradeExecution[]>();
   for (const entry of entries) {
     const key = sideKey(entry.symbol, entry.side);

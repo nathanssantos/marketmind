@@ -155,7 +155,7 @@ export const applyRotation = async (
   }
 
   const klineMaintenance = getKlineMaintenance();
-  const validations: Array<{ symbol: string; gapsFilled: number; corruptedFixed: number }> = [];
+  const validations: { symbol: string; gapsFilled: number; corruptedFixed: number }[] = [];
 
   const activeWatchers = deps.getActiveWatchers();
   leaveOnlyExitsTo(result.keptForTheirTrade, dynamicWatchersOf(activeWatchers, { walletId, interval, marketType }));
@@ -253,14 +253,14 @@ export const buildRotationConfig = (config: SymbolSelectionSettings): RotationCo
 
 export const restoreRotationStates = async (
   startDynamicRotation: (walletId: string, userId: string, settings: RotationSettings) => Promise<void>,
-  persistedWatchers: Array<{
+  persistedWatchers: {
     walletId: string;
     userId: string;
     interval: string;
     marketType: string | null;
     isManual: boolean;
     profileId: string | null;
-  }>,
+  }[],
   _getDynamicWatcherCount: (walletId: string) => number
 ): Promise<void> => {
   const dynamicWatchersByWallet = new Map<string, {

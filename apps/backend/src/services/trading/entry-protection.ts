@@ -133,7 +133,7 @@ const placeIndependentLeg = async (request: EntryProtectionRequest, leg: Protect
 
 const placeIndependentProtection = async (request: EntryProtectionRequest): Promise<EntryProtectionResult> => {
   const result: EntryProtectionResult = { ...EMPTY_IDS, errors: [] };
-  const legs: Array<[ProtectionLeg, string | null | undefined]> = [
+  const legs: [ProtectionLeg, string | null | undefined][] = [
     ['STOP_LOSS', request.stopLoss],
     ['TAKE_PROFIT', request.takeProfit],
   ];

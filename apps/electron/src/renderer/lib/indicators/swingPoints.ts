@@ -193,10 +193,10 @@ export const findLowestSwingLow = (
 export const findSignificantSwingHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
-  atrMultiplier: number = 2.0,
-  percentThreshold: number = 3.0,
-  useATR: boolean = true,
+  lookback = 100,
+  atrMultiplier = 2.0,
+  percentThreshold = 3.0,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -211,10 +211,10 @@ export const findSignificantSwingHigh = (
 export const findSignificantSwingLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
-  atrMultiplier: number = 2.0,
-  percentThreshold: number = 3.0,
-  useATR: boolean = true,
+  lookback = 100,
+  atrMultiplier = 2.0,
+  percentThreshold = 3.0,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -229,10 +229,10 @@ export const findSignificantSwingLow = (
 export const findNearestSwingHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
-  atrMultiplier: number = 2.0,
-  percentThreshold: number = 3.0,
-  useATR: boolean = true,
+  lookback = 100,
+  atrMultiplier = 2.0,
+  percentThreshold = 3.0,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -252,10 +252,10 @@ export const findNearestSwingHigh = (
 export const findNearestSwingLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
-  atrMultiplier: number = 2.0,
-  percentThreshold: number = 3.0,
-  useATR: boolean = true,
+  lookback = 100,
+  atrMultiplier = 2.0,
+  percentThreshold = 3.0,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 

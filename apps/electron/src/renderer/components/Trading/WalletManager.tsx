@@ -175,7 +175,7 @@ export const WalletManager = () => {
     const [balance, transfers] = await Promise.allSettled([syncBalance(id), syncTransfers(id)]);
     setSyncingWalletId(null);
 
-    if (balance.status === 'rejected') return showFailure(t('trading.wallets.syncFailed'), balance.reason);
+    if (balance.status === 'rejected') { showFailure(t('trading.wallets.syncFailed'), balance.reason); return; }
     if (transfers.status === 'rejected') showFailure(t('trading.wallets.syncTransfersFailed'), transfers.reason);
   };
 

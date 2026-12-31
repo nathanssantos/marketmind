@@ -309,7 +309,7 @@ export const calculateSwingPoints = (
 export const calculateSwingHighLowLevels = (
   klines: Kline[],
   lookback: number = DEFAULT_SWING_LOOKBACK,
-  maxLevels: number = 10,
+  maxLevels = 10,
 ): { resistanceLevels: number[]; supportLevels: number[] } => {
   const { swingPoints } = calculateSwingPoints(klines, lookback);
 
@@ -325,7 +325,7 @@ export const calculateSwingHighLowLevels = (
 export const findAdaptiveFractalHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
 ): SwingPoint | null => {
   const startIndex = Math.max(0, currentIndex - lookback);
 
@@ -343,7 +343,7 @@ export const findAdaptiveFractalHigh = (
 export const findAdaptiveFractalLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
 ): SwingPoint | null => {
   const startIndex = Math.max(0, currentIndex - lookback);
 
@@ -361,10 +361,10 @@ export const findAdaptiveFractalLow = (
 export const findSignificantSwingHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
   atrMultiplier: number = DEFAULT_ATR_MULTIPLIER,
   percentThreshold: number = DEFAULT_PERCENT_THRESHOLD,
-  useATR: boolean = true,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -379,10 +379,10 @@ export const findSignificantSwingHigh = (
 export const findSignificantSwingLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
   atrMultiplier: number = DEFAULT_ATR_MULTIPLIER,
   percentThreshold: number = DEFAULT_PERCENT_THRESHOLD,
-  useATR: boolean = true,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -397,10 +397,10 @@ export const findSignificantSwingLow = (
 export const findNearestSwingHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
   atrMultiplier: number = DEFAULT_ATR_MULTIPLIER,
   percentThreshold: number = DEFAULT_PERCENT_THRESHOLD,
-  useATR: boolean = true,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -420,10 +420,10 @@ export const findNearestSwingHigh = (
 export const findNearestSwingLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
   atrMultiplier: number = DEFAULT_ATR_MULTIPLIER,
   percentThreshold: number = DEFAULT_PERCENT_THRESHOLD,
-  useATR: boolean = true,
+  useATR = true,
 ): SwingPoint | null => {
   if (klines.length < 20 || currentIndex < 20) return null;
 
@@ -443,7 +443,7 @@ export const findNearestSwingLow = (
 export const findNearestFractalHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
 ): SwingPoint | null => {
   const startIndex = Math.max(0, currentIndex - lookback);
 
@@ -461,7 +461,7 @@ export const findNearestFractalHigh = (
 export const findNearestFractalLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 100,
+  lookback = 100,
 ): SwingPoint | null => {
   const startIndex = Math.max(0, currentIndex - lookback);
 

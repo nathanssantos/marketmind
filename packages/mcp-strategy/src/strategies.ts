@@ -31,7 +31,7 @@ const parsePineHeader = (source: string): Partial<StrategyMeta> => {
       if (trimmed.length === 0) continue;
       if (!trimmed.startsWith('// @')) break; // header section ends
     }
-    const match = trimmed.match(/^\/\/\s*@(\w+)\s+(.*)$/);
+    const match = /^\/\/\s*@(\w+)\s+(.*)$/.exec(trimmed);
     if (!match) continue;
     const [, key, rawValue] = match;
     if (!key || rawValue === undefined) continue;

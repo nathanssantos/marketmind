@@ -40,7 +40,7 @@ const estimateSharesAvailable = (shortableValue: number): number => {
 
 export class ShortableChecker {
   private connectionManager: IBConnectionManager;
-  private cache: Map<string, { info: ShortabilityInfo; timestamp: number }> = new Map();
+  private cache = new Map<string, { info: ShortabilityInfo; timestamp: number }>();
   private readonly cacheTtlMs = 60_000;
 
   constructor(connectionManager?: IBConnectionManager) {

@@ -10,7 +10,7 @@ import { socketBus } from '../../services/socketBus';
 export const useWalletSubscription = (walletId: string | undefined): void => {
   useEffect(() => {
     if (!walletId) return;
-    const subs: Array<() => void> = [
+    const subs: (() => void)[] = [
       socketBus.subscribeRoom({
         dedupKey: ROOMS.orders(walletId),
         subscribe: () => socketBus.emit(CLIENT_TO_SERVER_EVENTS.subscribeOrders, walletId),
@@ -48,7 +48,7 @@ export const useAllWalletsBalanceSubscription = (walletIds: readonly string[]): 
   const dedupKey = walletIds.join('|');
   useEffect(() => {
     if (walletIds.length === 0) return;
-    const subs: Array<() => void> = [];
+    const subs: (() => void)[] = [];
     for (const walletId of walletIds) {
       subs.push(
         socketBus.subscribeRoom({

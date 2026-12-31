@@ -16,7 +16,7 @@ interface FundingRateCache {
 }
 
 class FundingRateService {
-  private fundingCache: Map<string, FundingRateCache> = new Map();
+  private fundingCache = new Map<string, FundingRateCache>();
   private checkInterval: ReturnType<typeof setInterval> | null = null;
   private isRunning = false;
 
@@ -76,7 +76,7 @@ class FundingRateService {
 
   private async applyFundingToPositions(
     symbol: string,
-    positionsData: Array<{ position: typeof positions.$inferSelect; wallet: typeof wallets.$inferSelect }>
+    positionsData: { position: typeof positions.$inferSelect; wallet: typeof wallets.$inferSelect }[]
   ): Promise<void> {
     try {
       const dataService = getBinanceFuturesDataService();

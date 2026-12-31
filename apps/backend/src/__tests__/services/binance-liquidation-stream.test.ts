@@ -23,7 +23,7 @@ vi.mock('binance', () => {
 import { BinanceLiquidationStreamService } from '../../services/binance-liquidation-stream';
 
 const client = (s: BinanceLiquidationStreamService) =>
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   (s as any).client as { emitMessage: (d: unknown) => void };
 
 describe('BinanceLiquidationStreamService', () => {

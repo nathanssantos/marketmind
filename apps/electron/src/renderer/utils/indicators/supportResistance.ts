@@ -151,18 +151,18 @@ export const findBreakouts = (
   klines: Kline[],
   levels: SupportResistanceLevel[],
   volumeThreshold = 1.5,
-): Array<{
+): {
   index: number;
   level: SupportResistanceLevel;
   direction: 'up' | 'down';
   volumeConfirmation: boolean;
-}> => {
-  const breakouts: Array<{
+}[] => {
+  const breakouts: {
     index: number;
     level: SupportResistanceLevel;
     direction: 'up' | 'down';
     volumeConfirmation: boolean;
-  }> = [];
+  }[] = [];
 
   if (klines.length < MIN_KLINES_FOR_BREAKOUT) return breakouts;
 
@@ -208,8 +208,8 @@ export const findBreakouts = (
 export const findRecentSwingLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 20,
-  pivotStrength: number = 3,
+  lookback = 20,
+  pivotStrength = 3,
 ): number | null => {
   if (klines.length === 0 || currentIndex < 0) return null;
 
@@ -220,8 +220,8 @@ export const findRecentSwingLow = (
 export const findRecentSwingHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 20,
-  pivotStrength: number = 3,
+  lookback = 20,
+  pivotStrength = 3,
 ): number | null => {
   if (klines.length === 0 || currentIndex < 0) return null;
 
@@ -232,8 +232,8 @@ export const findRecentSwingHigh = (
 export const findLowestSwingLow = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 20,
-  pivotStrength: number = 3,
+  lookback = 20,
+  pivotStrength = 3,
 ): number | null => {
   if (klines.length === 0 || currentIndex < 0) return null;
 
@@ -244,8 +244,8 @@ export const findLowestSwingLow = (
 export const findHighestSwingHigh = (
   klines: Kline[],
   currentIndex: number,
-  lookback: number = 20,
-  pivotStrength: number = 3,
+  lookback = 20,
+  pivotStrength = 3,
 ): number | null => {
   if (klines.length === 0 || currentIndex < 0) return null;
 

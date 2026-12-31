@@ -28,7 +28,7 @@ async function runTimeframeComparison() {
 
   printConfig();
 
-  const results: Array<{
+  const results: {
     interval: string;
     pnl: number;
     pnlPct: number;
@@ -39,7 +39,7 @@ async function runTimeframeComparison() {
     avgTradeDuration: number;
     long: ReturnType<typeof calculateDirectionalMetrics>;
     short: ReturnType<typeof calculateDirectionalMetrics>;
-  }> = [];
+  }[] = [];
 
   for (const interval of TIMEFRAMES) {
     console.log(`~ Testing ${interval}...`);

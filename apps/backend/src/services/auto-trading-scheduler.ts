@@ -214,7 +214,7 @@ export class AutoTradingScheduler {
     await this.rotationManager.startDynamicRotation(walletId, userId, settings);
   }
 
-  async stopDynamicRotation(walletId: string, stopDynamicWatchers: boolean = true): Promise<void> {
+  async stopDynamicRotation(walletId: string, stopDynamicWatchers = true): Promise<void> {
     await this.rotationManager.stopDynamicRotation(walletId, stopDynamicWatchers);
   }
 

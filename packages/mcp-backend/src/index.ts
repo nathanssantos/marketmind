@@ -107,7 +107,7 @@ const handleTool = async (name: string, rawArgs: unknown) => {
   if (name.startsWith('db.query.')) {
     const tableId = name.slice('db.query.'.length) as TableId;
     if (!(tableId in TABLE_ALLOWLIST)) return fail(`unknown table: ${tableId}`);
-    const result = await queryTable(tableId, args as QueryArgs);
+    const result = await queryTable(tableId, args);
     await writeAudit({ event: 'db.query', tool: name, args, result: 'ok', durationMs: Date.now() - start });
     return ok(result);
   }
@@ -128,7 +128,7 @@ const handleTool = async (name: string, rawArgs: unknown) => {
       return ok(data);
     }
     case 'audit.tail':
-      return ok(await tailAudit(args as { event?: string; since?: string; limit?: number }));
+      return ok(await tailAudit(args));
     case 'health.check': {
       const [db, trpc] = await Promise.all([ping(), trpcHealthCheck()]);
       return ok({

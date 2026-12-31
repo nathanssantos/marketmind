@@ -125,7 +125,7 @@ export class SafeLogger {
   summary(results: {
     totalCombinations: number;
     elapsedMs: number;
-    top3: Array<{ pnl: number; sharpe: number; maxDrawdown: number; score: number }>;
+    top3: { pnl: number; sharpe: number; maxDrawdown: number; score: number }[];
     outputFile?: string;
   }): void {
     const duration = this.formatDuration(results.elapsedMs);

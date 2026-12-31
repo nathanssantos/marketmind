@@ -123,7 +123,7 @@ const main = async () => {
   }
 
   await mkdir(path.dirname(CLAUDE_CONFIG_PATH), { recursive: true });
-  await writeFile(CLAUDE_CONFIG_PATH, JSON.stringify(config, null, 2) + '\n', 'utf8');
+  await writeFile(CLAUDE_CONFIG_PATH, `${JSON.stringify(config, null, 2)  }\n`, 'utf8');
   log(`Wrote ${CLAUDE_CONFIG_PATH}`);
   log('Restart Claude Code (or reload the MCP config) to pick up the new servers.');
 };

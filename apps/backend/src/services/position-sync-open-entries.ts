@@ -54,7 +54,7 @@ const openedFirst = (first: TradeExecution, second: TradeExecution): number =>
   || first.createdAt.getTime() - second.createdAt.getTime()
   || (first.id < second.id ? -1 : 1);
 
-const sumOfQuantities = (entries: ReadonlyArray<TradeExecution>): number =>
+const sumOfQuantities = (entries: readonly TradeExecution[]): number =>
   entries.reduce((total, entry) => total + parseFloat(entry.quantity), 0);
 
 const unlessNotFound = (error: unknown): null => {
@@ -158,7 +158,7 @@ export const planEntriesCorrection = async (request: OpenEntriesOnSide): Promise
   }
 };
 
-const holdsTheRowsAsRead = (rows: ReadonlyArray<TradeExecution>, asRead: ReadonlyArray<TradeExecution>): boolean =>
+const holdsTheRowsAsRead = (rows: readonly TradeExecution[], asRead: readonly TradeExecution[]): boolean =>
   rows.length === asRead.length
   && asRead.every((entry) => rows.some((row) => row.id === entry.id && row.quantity === entry.quantity && row.entryPrice === entry.entryPrice));
 
@@ -172,7 +172,7 @@ export const writeEntriesCorrection = async ({ walletId, symbol, side, entries, 
   walletId: string;
   symbol: string;
   side: PositionSide;
-  entries: ReadonlyArray<TradeExecution>;
+  entries: readonly TradeExecution[];
   correction: EntriesCorrection;
   closingColumns: (usedUp: UsedUpEntry) => Partial<typeof tradeExecutions.$inferInsert>;
 }): Promise<WrittenCorrection> =>

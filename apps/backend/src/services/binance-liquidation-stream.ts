@@ -38,7 +38,7 @@ export class BinanceLiquidationStreamService extends BinanceWebSocketStreamBase 
   }
 
   getHistoryForSymbol(symbol: string): LiquidityHeatmapLiquidation[] {
-    return (this.history as Array<LiquidityHeatmapLiquidation & { _symbol: string }>).filter(e => e._symbol === symbol);
+    return (this.history as (LiquidityHeatmapLiquidation & { _symbol: string })[]).filter(e => e._symbol === symbol);
   }
 
   protected handleMessage(data: unknown): void {

@@ -48,8 +48,8 @@ const MAX_DETECTION_INDEX_ENTRIES = 500;
 
 export class SetupDetectionService {
   private config: SetupDetectionConfig;
-  private lastDetectionIndex: Map<string, number> = new Map();
-  private pineStrategies: Map<string, PineStrategy> = new Map();
+  private lastDetectionIndex = new Map<string, number>();
+  private pineStrategies = new Map<string, PineStrategy>();
   private pineRunner: PineStrategyRunner = new PineStrategyRunner();
 
   private debugLog(...args: unknown[]): void {

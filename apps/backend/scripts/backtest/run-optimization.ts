@@ -20,7 +20,7 @@ const QUICK_MODE = process.argv.includes('--quick');
 import { writeSync } from 'fs';
 
 const log = (...args: any[]): void => {
-  const msg = args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\n';
+  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
   writeSync(1, msg);
 };
 
@@ -451,7 +451,7 @@ const buildResultRow = (
 };
 
 const runValidation = async (): Promise<boolean> => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('VALIDATION - Running 3 quick backtests on BTCUSDT/4h');
   log('='.repeat(80));
 
@@ -487,7 +487,7 @@ const runValidation = async (): Promise<boolean> => {
 };
 
 const runStage1 = async (progress: ProgressData): Promise<BacktestResultRow[]> => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 1 - Parameter Sensitivity Sweeps');
   log('='.repeat(80));
 
@@ -598,7 +598,7 @@ const runStage1 = async (progress: ProgressData): Promise<BacktestResultRow[]> =
 };
 
 const analyzeStage1 = (results: BacktestResultRow[], baselineResults: BacktestResultRow[]): Stage1Analysis => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 1 ANALYSIS - Finding top parameter values');
   log('='.repeat(80));
 
@@ -645,7 +645,7 @@ const analyzeStage1 = (results: BacktestResultRow[], baselineResults: BacktestRe
   const topRrShort = analyzeParam('rrS-', PARAM_GRID.minRiskRewardRatioShort, 'Min R:R SHORT');
 
   log('\n  FILTER SENSITIVITY:');
-  log('  ' + '-'.repeat(70));
+  log(`  ${  '-'.repeat(70)}`);
 
   const filterOverrides: Record<string, boolean> = {};
 
@@ -664,7 +664,7 @@ const analyzeStage1 = (results: BacktestResultRow[], baselineResults: BacktestRe
   }
 
   log('\n  SWING RANGE:');
-  log('  ' + '-'.repeat(70));
+  log(`  ${  '-'.repeat(70)}`);
 
   let bestSwingRange: SwingRange = 'nearest';
 
@@ -700,7 +700,7 @@ const analyzeStage1 = (results: BacktestResultRow[], baselineResults: BacktestRe
 
 const runStage2 = async (analysis: Stage1Analysis, progress: ProgressData): Promise<BacktestResultRow[]> => {
   const { topValues, filterOverrides, swingRange: bestSwingRange } = analysis;
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 2 - Top Combinations Cross-Product (batched)');
   log('='.repeat(80));
 
@@ -874,7 +874,7 @@ const runStage3 = async (
   progress: ProgressData
 ): Promise<TrailingStopResultRow[]> => {
   const { filterOverrides, swingRange: bestSwingRange } = analysis;
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('STAGE 3 - Trailing Stop Optimization');
   log('='.repeat(80));
 
@@ -1099,7 +1099,7 @@ const generateReports = (
   stage3Results: TrailingStopResultRow[],
   analysis: Stage1Analysis
 ): void => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('GENERATING REPORTS');
   log('='.repeat(80));
 
@@ -1111,9 +1111,9 @@ const generateReports = (
     : 0;
 
   let summary = '';
-  summary += '='.repeat(120) + '\n';
+  summary += `${'='.repeat(120)  }\n`;
   summary += 'PRODUCTION-PARITY OPTIMIZATION RESULTS\n';
-  summary += '='.repeat(120) + '\n';
+  summary += `${'='.repeat(120)  }\n`;
   summary += `Generated: ${new Date().toISOString()}\n`;
   summary += `Period: ${PRODUCTION_BASE.startDate} to ${PRODUCTION_BASE.endDate}\n`;
   summary += `Symbols: ${SYMBOLS.join(', ')}\n`;
@@ -1121,10 +1121,10 @@ const generateReports = (
   summary += `Strategies: ${ACTIVE_STRATEGIES.length} (portfolio mode)\n`;
   summary += `Market: ${PRODUCTION_BASE.marketType} | Leverage: ${PRODUCTION_BASE.leverage}\n`;
   summary += `Total backtests: S1=${baselineResults.length + stage1Results.length} S2=${stage2Results.length} S3=${stage3Results.length}\n`;
-  summary += '='.repeat(120) + '\n\n';
+  summary += `${'='.repeat(120)  }\n\n`;
 
   summary += 'PRODUCTION BASELINE\n';
-  summary += '-'.repeat(80) + '\n';
+  summary += `${'-'.repeat(80)  }\n`;
   summary += `  Fib Long: ${PRODUCTION_BASE.fibonacciTargetLevelLong} | Fib Short: ${PRODUCTION_BASE.fibonacciTargetLevelShort}\n`;
   summary += `  Entry Progress: ${PRODUCTION_BASE.maxFibonacciEntryProgressPercent}% | R:R Long: ${PRODUCTION_BASE.minRiskRewardRatioLong} | R:R Short: ${PRODUCTION_BASE.minRiskRewardRatioShort}\n`;
   summary += `  Trailing LONG Activation: ${TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentLong * 100}%\n`;
@@ -1143,9 +1143,9 @@ const generateReports = (
     summary += `  ${symbol}: PnL ${pct(avg)} (L:${pct(avgL)} S:${pct(avgS)})\n`;
   }
 
-  summary += '\n' + '='.repeat(120) + '\n';
+  summary += `\n${  '='.repeat(120)  }\n`;
   summary += 'STAGE 1 - PARAMETER SENSITIVITY\n';
-  summary += '='.repeat(120) + '\n\n';
+  summary += `${'='.repeat(120)  }\n\n`;
 
   const paramGroups: Array<{ label: string; prefix: string; values: (string | number)[] }> = [
     { label: 'Fibonacci Target LONG', prefix: 'fibL-', values: PARAM_GRID.fibonacciTargetLevelLong },
@@ -1157,9 +1157,9 @@ const generateReports = (
 
   for (const pg of paramGroups) {
     summary += `${pg.label}\n`;
-    summary += '-'.repeat(100) + '\n';
+    summary += `${'-'.repeat(100)  }\n`;
     summary += 'Value    | Avg PnL %   | Avg Sharpe | Avg WR %  | Avg L PnL % | Avg S PnL % | Trades | vs Baseline\n';
-    summary += '-'.repeat(100) + '\n';
+    summary += `${'-'.repeat(100)  }\n`;
 
     const valueScores: Array<{ val: string | number; avgPnl: number }> = [];
 
@@ -1182,12 +1182,12 @@ const generateReports = (
     summary += '\n';
   }
 
-  summary += '='.repeat(120) + '\n';
+  summary += `${'='.repeat(120)  }\n`;
   summary += 'FILTER SENSITIVITY (ON vs OFF)\n';
-  summary += '='.repeat(120) + '\n\n';
+  summary += `${'='.repeat(120)  }\n\n`;
 
   summary += 'Filter                         | ON PnL %    | OFF PnL %   | Best  | Applied\n';
-  summary += '-'.repeat(100) + '\n';
+  summary += `${'-'.repeat(100)  }\n`;
 
   for (const filterName of Object.keys(FILTER_GRID)) {
     const onResults = stage1Results.filter(r => r.configId === `filter-${filterName}-true`);
@@ -1204,7 +1204,7 @@ const generateReports = (
   }
 
   summary += '\nSWING RANGE\n';
-  summary += '-'.repeat(100) + '\n';
+  summary += `${'-'.repeat(100)  }\n`;
 
   for (const val of SWING_RANGE_VALUES) {
     const matching = stage1Results.filter(r => r.configId === `swing-${val}`);
@@ -1214,9 +1214,9 @@ const generateReports = (
     summary += `  ${val.padEnd(12)}: PnL ${pct(avgPnl).padStart(10)} | n=${matching.length}${marker}\n`;
   }
 
-  summary += '\n' + '='.repeat(120) + '\n';
+  summary += `\n${  '='.repeat(120)  }\n`;
   summary += 'STAGE 2 - TOP COMBINATIONS\n';
-  summary += '='.repeat(120) + '\n\n';
+  summary += `${'='.repeat(120)  }\n\n`;
 
   const byConfig2 = new Map<string, BacktestResultRow[]>();
   for (const r of stage2Results) {
@@ -1257,9 +1257,9 @@ const generateReports = (
   });
 
   summary += 'TOP 20 COMBINATIONS\n';
-  summary += '-'.repeat(160) + '\n';
+  summary += `${'-'.repeat(160)  }\n`;
   summary += 'Rank | Config                                          | Avg PnL %  | Sharpe | WR %   | L PnL %    | S PnL %    | Max DD % | Trades | vs BL\n';
-  summary += '-'.repeat(160) + '\n';
+  summary += `${'-'.repeat(160)  }\n`;
 
   ranked2.slice(0, 20).forEach((r, i) => {
     const diff = r.avgPnl - baselineAvgPnl;
@@ -1267,9 +1267,9 @@ const generateReports = (
   });
 
   if (stage3Results.length > 0) {
-    summary += '\n' + '='.repeat(120) + '\n';
+    summary += `\n${  '='.repeat(120)  }\n`;
     summary += 'STAGE 3 - TRAILING STOP OPTIMIZATION\n';
-    summary += '='.repeat(120) + '\n\n';
+    summary += `${'='.repeat(120)  }\n\n`;
 
     const byTsConfig = new Map<string, TrailingStopResultRow[]>();
     for (const r of stage3Results) {
@@ -1318,16 +1318,16 @@ const generateReports = (
     rankedTs.sort((a, b) => b.avgPnl - a.avgPnl);
 
     summary += 'TRAILING STOP CONFIGS (aggregated across all base configs & symbol-TFs)\n';
-    summary += '-'.repeat(180) + '\n';
+    summary += `${'-'.repeat(180)  }\n`;
     summary += 'Rank | Act L % | Act S % | Dist L | Dist S | Offset | Avg PnL %  | WR %   | L PnL %    | S PnL %    | TS Exits | TP Exits | SL Exits\n';
-    summary += '-'.repeat(170) + '\n';
+    summary += `${'-'.repeat(170)  }\n`;
 
     rankedTs.slice(0, 30).forEach((r, i) => {
       summary += `${(i + 1).toString().padStart(4)} | ${fmt(r.actL).padStart(7)} | ${fmt(r.actS).padStart(7)} | ${fmt(r.distL).padStart(6)} | ${fmt(r.distS).padStart(6)} | ${fmt(r.offset, 3).padStart(6)} | ${pct(r.avgPnl).padStart(10)} | ${fmt(r.avgWr).padStart(5)}% | ${pct(r.avgLPnl).padStart(10)} | ${pct(r.avgSPnl).padStart(10)} | ${fmt(r.avgTsExits).padStart(8)} | ${fmt(r.avgTpExits).padStart(8)} | ${fmt(r.avgSlExits).padStart(8)}\n`;
     });
 
     summary += '\nPARAMETER SENSITIVITY BREAKDOWN\n';
-    summary += '-'.repeat(80) + '\n';
+    summary += `${'-'.repeat(80)  }\n`;
 
     const sensAnalysis = <T extends string | number>(label: string, getter: (r: TrailingStopResultRow) => T): void => {
       const byVal = new Map<T, TrailingStopResultRow[]>();
@@ -1359,9 +1359,9 @@ const generateReports = (
     sensAnalysis('Stop Offset %', r => r.stopOffset);
   }
 
-  summary += '\n' + '='.repeat(120) + '\n';
+  summary += `\n${  '='.repeat(120)  }\n`;
   summary += 'RECOMMENDATIONS\n';
-  summary += '='.repeat(120) + '\n\n';
+  summary += `${'='.repeat(120)  }\n\n`;
 
   const bestS2 = ranked2[0];
   if (bestS2) {
@@ -1380,7 +1380,7 @@ const generateReports = (
     const prodRrS = PRODUCTION_BASE.minRiskRewardRatioShort;
 
     summary += 'PARAMETER CHANGES RECOMMENDED:\n';
-    summary += '-'.repeat(80) + '\n';
+    summary += `${'-'.repeat(80)  }\n`;
 
     if (bestS2.sample.fibLong !== prodFibL) {
       summary += `  fibonacciTargetLevelLong: ${prodFibL} -> ${bestS2.sample.fibLong}\n`;
@@ -1409,7 +1409,7 @@ const generateReports = (
     }
 
     summary += '\nFILTER CHANGES RECOMMENDED:\n';
-    summary += '-'.repeat(80) + '\n';
+    summary += `${'-'.repeat(80)  }\n`;
 
     let filterChanges = 0;
     for (const [filterName, bestValue] of Object.entries(analysis.filterOverrides)) {
@@ -1450,7 +1450,7 @@ const generateReports = (
       const prodOffset = TRAILING_STOP_USER_DEFAULTS.trailingStopOffsetPercent;
 
       summary += '\nTRAILING STOP CHANGES RECOMMENDED:\n';
-      summary += '-'.repeat(80) + '\n';
+      summary += `${'-'.repeat(80)  }\n`;
 
       if (bestTsOverall.sample.activationLong !== prodActL) {
         summary += `  trailingActivationPercentLong: ${prodActL}% -> ${bestTsOverall.sample.activationLong}%\n`;

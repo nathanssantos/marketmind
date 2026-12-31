@@ -27,7 +27,7 @@ interface CacheEntry<T> {
 const TICKER_CACHE_TTL = 60_000;
 
 class Ticker24hrCache {
-  private cache: Map<string, CacheEntry<Ticker24hr>> = new Map();
+  private cache = new Map<string, CacheEntry<Ticker24hr>>();
   private pendingFetch: Promise<void> | null = null;
 
   async getForSymbols(symbols: string[], marketType: MarketType): Promise<Map<string, Ticker24hr>> {
@@ -293,7 +293,7 @@ const validateSymbolsExist = async (
 
 export const getTopSymbolsByMarketCap = async (
   marketType: MarketType = 'FUTURES',
-  limit: number = 12
+  limit = 12
 ): Promise<string[]> => {
   const candidates = [...TOP_MARKET_CAP_SYMBOLS].slice(0, Math.min(limit + 5, TOP_MARKET_CAP_SYMBOLS.length));
   const validSymbols = await validateSymbolsExist(candidates, marketType);
@@ -302,7 +302,7 @@ export const getTopSymbolsByMarketCap = async (
 
 export const getTopSymbolsByVolume = async (
   marketType: MarketType = 'FUTURES',
-  limit: number = 12
+  limit = 12
 ): Promise<string[]> => {
   return getTopSymbolsByMarketCap(marketType, limit);
 };
@@ -321,7 +321,7 @@ export const getAvailableSymbols = async (marketType: MarketType = 'FUTURES'): P
   }
 
   const data = await response.json();
-  const symbols: Array<{ symbol: string; status: string }> = data.symbols;
+  const symbols: { symbol: string; status: string }[] = data.symbols;
 
   return symbols
     .filter((s) => s.status === 'TRADING' && s.symbol.endsWith('USDT') && !EXCLUDED_SYMBOLS.has(s.symbol))

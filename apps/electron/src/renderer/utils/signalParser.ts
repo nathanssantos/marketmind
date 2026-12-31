@@ -7,8 +7,8 @@ export const parseSignalFromResponse = (text: string): ParsedSignal | null => {
   const signalRegex = /\*\*Current Signal\*\*:?\s*(STRONG[_\s]+BUY|BUY|HOLD|SELL|STRONG[_\s]+SELL)/i;
   const confidenceRegex = /\*\*Confidence\*\*:?\s*(\d+)%?/i;
 
-  const signalMatch = text.match(signalRegex);
-  const confidenceMatch = text.match(confidenceRegex);
+  const signalMatch = signalRegex.exec(text);
+  const confidenceMatch = confidenceRegex.exec(text);
 
   if (!signalMatch?.[1]) return null;
 

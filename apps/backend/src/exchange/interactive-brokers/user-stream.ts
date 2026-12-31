@@ -37,12 +37,12 @@ interface PositionInfo {
 export class IBUserStream {
   readonly exchangeId: ExchangeId = 'INTERACTIVE_BROKERS';
   private connectionManager: IBConnectionManager;
-  private handlers: Set<UserStreamHandler> = new Set();
+  private handlers = new Set<UserStreamHandler>();
   private isRunning = false;
   private orderSubscription: Subscription | null = null;
   private positionSubscription: Subscription | null = null;
-  private orders: Map<number, OrderInfo> = new Map();
-  private positions: Map<string, PositionInfo> = new Map();
+  private orders = new Map<number, OrderInfo>();
+  private positions = new Map<string, PositionInfo>();
 
   constructor(connectionManager?: IBConnectionManager) {
     this.connectionManager = connectionManager ?? getDefaultConnectionManager();

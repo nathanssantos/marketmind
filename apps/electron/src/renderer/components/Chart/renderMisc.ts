@@ -199,14 +199,14 @@ export const renderPriceTags = (
 ): void => {
   const { ctx, chartWidth, chartHeight, currentPriceTag, stackPriceTags } = rc;
 
-  type Combined = {
+  interface Combined {
     priceText: string;
     y: number;
     fillColor: string;
     flashAlpha?: number;
     width: number;
     textColor?: string;
-  };
+  }
   const indicatorTags = drainPriceTagBuffer(rc.manager);
   const orderTags: Combined[] = rc.priceTags.map((t) => ({
     priceText: t.priceText,

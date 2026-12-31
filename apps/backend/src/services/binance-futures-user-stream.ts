@@ -64,15 +64,15 @@ const startSubscriptionBound = (): { passed: Promise<undefined>; clear: () => vo
 };
 
 export class BinanceFuturesUserStreamService implements UserStreamContext {
-  connections: Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }> = new Map();
+  connections = new Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }>();
   private walletsBeingSubscribed = new Set<string>();
   private releasedClients = new WeakSet<WebsocketClient>();
   private restCallsOfClient = new WeakMap<WebsocketClient, AbortController>();
   private isRunning = false;
   private walletSubscriptionInterval: ReturnType<typeof setInterval> | null = null;
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
-  private walletHealth: Map<string, WalletHealthState> = new Map();
-  private pyramidQueues = new Map<string, Array<{ resolve: () => void; timer: ReturnType<typeof setTimeout> }>>();
+  private walletHealth = new Map<string, WalletHealthState>();
+  private pyramidQueues = new Map<string, { resolve: () => void; timer: ReturnType<typeof setTimeout> }[]>();
   private pyramidActive = new Set<string>();
   private protectionResizeScheduler = createProtectionResizeScheduler(
     (...resize) => this.resizeProtection(...resize),
@@ -848,7 +848,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     return this.connections.has(walletId);
   }
 
-  getHealthSnapshot(): Array<{ walletId: string; healthStatus: 'healthy' | 'degraded'; silenceMs: number; lastReconnectAt: number }> {
+  getHealthSnapshot(): { walletId: string; healthStatus: 'healthy' | 'degraded'; silenceMs: number; lastReconnectAt: number }[] {
     const now = Date.now();
     return Array.from(this.walletHealth.entries()).map(([walletId, state]) => ({
       walletId,

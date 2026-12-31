@@ -28,7 +28,7 @@ const rgbColorCache = new Map<string, RgbCache | null>();
 const parseHexColor = (color: string): RgbCache | null => {
   const cached = rgbColorCache.get(color);
   if (cached !== undefined) return cached;
-  const m = color.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
   const parsed: RgbCache | null = m?.[1] && m[2] && m[3]
     ? { r: parseInt(m[1], 16), g: parseInt(m[2], 16), b: parseInt(m[3], 16) }
     : null;

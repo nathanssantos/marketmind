@@ -25,7 +25,7 @@ const componentSchema = z.object({
 
 const resolveWeights = async (
   method: string,
-  components: Array<{ coingeckoId?: string; weight?: number }>,
+  components: { coingeckoId?: string; weight?: number }[],
   capPercent?: number,
 ): Promise<number[]> => {
   if (method === 'MANUAL') return components.map(c => c.weight ?? 1 / components.length);

@@ -13,7 +13,7 @@ const PROFILE_OVERRIDE_KEYS = [
   'enabledSetupTypes',
   'maxPositionSize',
   'maxConcurrentPositions',
-] as const satisfies ReadonlyArray<keyof TradingProfileRow>;
+] as const satisfies readonly (keyof TradingProfileRow)[];
 
 export const applyProfileOverrides = (
   baseConfig: AutoTradingConfig,

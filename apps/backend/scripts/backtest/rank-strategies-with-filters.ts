@@ -12,7 +12,7 @@ dotenvConfig({ path: resolve(__dirname, '../../.env') });
 import { writeSync } from 'fs';
 
 const log = (...args: any[]): void => {
-  const msg = args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\n';
+  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
   writeSync(1, msg);
 };
 
@@ -336,7 +336,7 @@ const runBacktest = async (
 };
 
 const generateReport = (allResults: Map<string, PresetResult[]>): void => {
-  log('\n' + '='.repeat(100));
+  log(`\n${  '='.repeat(100)}`);
   log('GENERATING REPORTS');
   log('='.repeat(100));
 
@@ -363,9 +363,9 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
   }
 
   let report = '';
-  report += '='.repeat(120) + '\n';
+  report += `${'='.repeat(120)  }\n`;
   report += 'STRATEGY × FILTER PRESET RANKING\n';
-  report += '='.repeat(120) + '\n';
+  report += `${'='.repeat(120)  }\n`;
   report += `Generated: ${new Date().toISOString()}\n`;
   report += `Period: ${START_DATE} to ${END_DATE}\n`;
   report += `Symbols: ${SYMBOLS.join(', ')} | Timeframe: ${TIMEFRAME}\n\n`;
@@ -377,9 +377,9 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
   report += '\n';
 
   report += 'BEST PRESET PER STRATEGY (sorted by score)\n';
-  report += '-'.repeat(120) + '\n';
+  report += `${'-'.repeat(120)  }\n`;
   report += 'Strategy                               | Best Preset          | Avg PnL %  | Sharpe | WR %   | PF     | Trades\n';
-  report += '-'.repeat(120) + '\n';
+  report += `${'-'.repeat(120)  }\n`;
 
   const bestPerStrategy = new Map<string, StrategyPresetSummary>();
   for (const s of summaries) {
@@ -392,9 +392,9 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
     report += `${s.strategyId.padEnd(38)} | ${s.presetId.padEnd(20)} | ${pct(s.avgPnlPercent).padStart(10)} | ${fmt(s.avgSharpe).padStart(6)} | ${fmt(s.avgWinRate).padStart(5)}% | ${fmt(s.avgProfitFactor).padStart(6)} | ${s.totalTrades.toString().padStart(6)}\n`;
   }
 
-  report += '\n' + '='.repeat(120) + '\n';
+  report += `\n${  '='.repeat(120)  }\n`;
   report += 'PER-STRATEGY BREAKDOWN (best preset highlighted with *)\n';
-  report += '='.repeat(120) + '\n\n';
+  report += `${'='.repeat(120)  }\n\n`;
 
   const strategyIds = [...new Set(summaries.map(s => s.strategyId))].sort();
   for (const strategyId of strategyIds) {
@@ -403,7 +403,7 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
 
     report += `${strategyId}\n`;
     report += '  Preset                | Avg PnL %  | Sharpe | WR %   | PF     | Trades | Score\n';
-    report += '  ' + '-'.repeat(85) + '\n';
+    report += `  ${  '-'.repeat(85)  }\n`;
 
     for (const preset of FILTER_PRESETS) {
       const s = stratSummaries.find(x => x.presetId === preset.id);
@@ -417,9 +417,9 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
     report += '\n';
   }
 
-  report += '='.repeat(120) + '\n';
+  report += `${'='.repeat(120)  }\n`;
   report += 'FVG FILTER IMPACT ANALYSIS\n';
-  report += '='.repeat(120) + '\n\n';
+  report += `${'='.repeat(120)  }\n\n`;
 
   const fvgImpact: Array<{ strategyId: string; baselinePnl: number; fvgPnl: number; delta: number }> = [];
   for (const strategyId of strategyIds) {
@@ -434,14 +434,14 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
 
   report += 'FVG filter improves these strategies most (top 20):\n';
   report += 'Strategy                               | Baseline PnL | FVG PnL    | Delta\n';
-  report += '-'.repeat(80) + '\n';
+  report += `${'-'.repeat(80)  }\n`;
   for (const item of fvgImpact.slice(0, 20)) {
     report += `${item.strategyId.padEnd(38)} | ${pct(item.baselinePnl).padStart(12)} | ${pct(item.fvgPnl).padStart(10)} | ${pct(item.delta).padStart(8)}\n`;
   }
 
   report += '\nFVG filter hurts these strategies most (bottom 10):\n';
   report += 'Strategy                               | Baseline PnL | FVG PnL    | Delta\n';
-  report += '-'.repeat(80) + '\n';
+  report += `${'-'.repeat(80)  }\n`;
   for (const item of fvgImpact.slice(-10).reverse()) {
     report += `${item.strategyId.padEnd(38)} | ${pct(item.baselinePnl).padStart(12)} | ${pct(item.fvgPnl).padStart(10)} | ${pct(item.delta).padStart(8)}\n`;
   }
@@ -508,7 +508,7 @@ const main = async (): Promise<void> => {
     log(`\n[Resume] Found ${completedCount}/${totalTasks} completed backtests`);
   }
 
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('RUNNING BACKTESTS');
   log('='.repeat(80));
 

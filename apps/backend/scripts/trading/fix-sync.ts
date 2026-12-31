@@ -17,9 +17,9 @@ import { decryptApiKey } from '../../src/services/encryption';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 async function fixSync() {
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  SYNC FIX SCRIPT');
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 
   const allWallets = await db.select().from(wallets);
   const futuresWallets = allWallets.filter(
@@ -206,7 +206,7 @@ async function fixSync() {
       console.log(`    ${orphan.symbol} position closed in DB.`);
     }
 
-    console.log('\n' + '-'.repeat(70));
+    console.log(`\n${  '-'.repeat(70)}`);
     console.log('  BALANCE SYNC\n');
 
     const accountInfo = await guardedCall(() => getAccountInfo(client));
@@ -233,7 +233,7 @@ async function fixSync() {
       console.log('  Balance is in sync.');
     }
 
-    console.log('\n' + '-'.repeat(70));
+    console.log(`\n${  '-'.repeat(70)}`);
     console.log('  VERIFICATION\n');
 
     const [finalWallet] = await db.select().from(wallets).where(eq(wallets.id, wallet.id)).limit(1);
@@ -273,9 +273,9 @@ async function fixSync() {
     }
   }
 
-  console.log('\n' + '='.repeat(70));
+  console.log(`\n${  '='.repeat(70)}`);
   console.log('  DONE');
-  console.log('='.repeat(70) + '\n');
+  console.log(`${'='.repeat(70)  }\n`);
 }
 
 fixSync()

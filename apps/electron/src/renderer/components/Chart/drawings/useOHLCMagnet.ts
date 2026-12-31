@@ -63,7 +63,7 @@ export const useOHLCMagnet = ({ manager, klines, enabled }: UseOHLCMagnetProps) 
 
       const cx = manager.indexToCenterX(i);
 
-      const candidates: Array<{ price: number; type: 'open' | 'high' | 'low' | 'close' }> = [
+      const candidates: { price: number; type: 'open' | 'high' | 'low' | 'close' }[] = [
         { price: getKlineOpen(kline), type: 'open' },
         { price: getKlineHigh(kline), type: 'high' },
         { price: getKlineLow(kline), type: 'low' },

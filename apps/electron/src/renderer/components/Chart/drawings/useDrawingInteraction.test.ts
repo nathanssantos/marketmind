@@ -59,7 +59,7 @@ const KLINES: Kline[] = Array.from({ length: 50 }, (_, i) => ({
 
 const setup = () => {
   const manager = makeManager();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   return renderHook(() => useDrawingInteraction({ manager: manager as any, klines: KLINES, symbol: 'BTCUSDT', interval: '1h' }));
 };
 

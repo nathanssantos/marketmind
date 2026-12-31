@@ -39,7 +39,7 @@ export interface OrderExecutorDeps extends FilterValidatorDeps {
 export type EntryChoices = Partial<Pick<typeof autoTradingConfig.$inferSelect, 'positionSizePercent'>>;
 
 export class OrderExecutor {
-  private executingSetups: Set<string> = new Set();
+  private executingSetups = new Set<string>();
   private filterValidator: FilterValidator;
 
   constructor(private deps: OrderExecutorDeps) {
@@ -82,7 +82,7 @@ export class OrderExecutor {
     _entryPrice: number,
     direction: PositionSide,
     fibonacciTargetLevel: FibLevel = '2',
-    interval: string = '4h',
+    interval = '4h',
     swingRange: 'extended' | 'nearest' = 'nearest'
   ): Promise<number | null> {
     return calculateFibonacciTakeProfit(klines, _entryPrice, direction, fibonacciTargetLevel, interval, swingRange);

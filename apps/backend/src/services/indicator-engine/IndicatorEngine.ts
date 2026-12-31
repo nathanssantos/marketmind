@@ -19,10 +19,10 @@ export { isTickerBasedIndicator, TICKER_BASED_INDICATORS } from './screener';
 const pineService = new PineIndicatorService();
 
 export class IndicatorEngine {
-  private cache: Map<string, ComputedIndicators> = new Map();
-  private singleCache: Map<string, ComputedIndicator> = new Map();
-  private cryptoDataCache: Map<string, { data: CryptoData; timestamp: number }> = new Map();
-  private cryptoDataCacheTTL: number = 60000;
+  private cache = new Map<string, ComputedIndicators>();
+  private singleCache = new Map<string, ComputedIndicator>();
+  private cryptoDataCache = new Map<string, { data: CryptoData; timestamp: number }>();
+  private cryptoDataCacheTTL = 60000;
 
   private readonly indicatorComputeHandlers = createIndicatorHandlers();
   private readonly cryptoIndicatorHandlers = createCryptoIndicatorHandlers();

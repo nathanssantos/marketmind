@@ -24,7 +24,7 @@ export interface RenderContext {
   manager: CanvasManager;
   chartWidth: number;
   chartHeight: number;
-  klines: Array<{ openTime: number }>;
+  klines: { openTime: number }[];
   currentPrice: number;
   now: number;
   isOrderLoading: (orderId: string) => boolean;

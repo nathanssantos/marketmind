@@ -139,7 +139,7 @@ const parseColorRgb = (color: string): { r: number; g: number; b: number } | nul
     }
     return null;
   }
-  const rgbMatch = trimmed.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  const rgbMatch = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(trimmed);
   if (rgbMatch) {
     return { r: parseInt(rgbMatch[1]!, 10), g: parseInt(rgbMatch[2]!, 10), b: parseInt(rgbMatch[3]!, 10) };
   }
@@ -173,7 +173,7 @@ export const drawPriceTag = (
   y: number,
   x: number,
   fillColor: string,
-  fixedWidth: number = 64,
+  fixedWidth = 64,
   textColor?: string
 ): { width: number; height: number } => {
   const resolvedTextColor = textColor ?? getReadableTextColor(fillColor);
@@ -213,7 +213,7 @@ export const drawCurrentPriceTag = (
   y: number,
   x: number,
   fillColor: string,
-  fixedWidth: number = 64,
+  fixedWidth = 64,
   textColor?: string
 ): void => {
   const resolvedTextColor = textColor ?? getReadableTextColor(fillColor);

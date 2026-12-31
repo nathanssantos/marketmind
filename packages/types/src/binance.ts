@@ -84,11 +84,11 @@ export interface BinanceOrderList {
   listClientOrderId: string;
   transactionTime: number;
   symbol: string;
-  orders: Array<{
+  orders: {
     symbol: string;
     orderId: string;
     clientOrderId: string;
-  }>;
+  }[];
 }
 
 export interface BinanceBalance {
@@ -162,12 +162,12 @@ export interface BinanceTicker24h {
 export interface BinanceExchangeInfo {
   timezone: string;
   serverTime: number;
-  rateLimits: Array<{
+  rateLimits: {
     rateLimitType: string;
     interval: string;
     intervalNum: number;
     limit: number;
-  }>;
+  }[];
   exchangeFilters: unknown[];
   symbols: BinanceSymbolInfo[];
 }
@@ -188,10 +188,10 @@ export interface BinanceSymbolInfo {
   cancelReplaceAllowed: boolean;
   isSpotTradingAllowed: boolean;
   isMarginTradingAllowed: boolean;
-  filters: Array<{
+  filters: {
     filterType: string;
     [key: string]: unknown;
-  }>;
+  }[];
   permissions: string[];
   defaultSelfTradePreventionMode: string;
   allowedSelfTradePreventionModes: string[];

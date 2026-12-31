@@ -26,7 +26,7 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     if (!snapshot || !walletId) return;
     const apply = (cache: unknown): unknown => {
       if (!Array.isArray(cache)) return cache;
-      return (cache as Array<{ id?: string; currentBalance?: string; totalWalletBalance?: string | null }>).map((w) =>
+      return (cache as { id?: string; currentBalance?: string; totalWalletBalance?: string | null }[]).map((w) =>
         w.id === walletId
           ? { ...w, currentBalance: snapshot.currentBalance, totalWalletBalance: snapshot.totalWalletBalance }
           : w,
@@ -41,7 +41,7 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
   const fanOutOpenExecutions = (
     data: {
       walletId?: string | null;
-      openExecutions?: Array<{ walletId?: string | null; [k: string]: unknown }>;
+      openExecutions?: { walletId?: string | null; [k: string]: unknown }[];
     },
     options?: Parameters<typeof replaceOpenExecutionsInAllCaches>[3],
   ) => {
@@ -163,10 +163,10 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
       // instead of waiting for the 200–500ms refetch round-trip.
       // Block-list every orderId in cache so a refetch during the
       // Binance cancel ack window can't re-surface any of them.
-      const openOrdersCaches = queryClient.getQueriesData<Array<{ orderId?: string | number }>>({
+      const openOrdersCaches = queryClient.getQueriesData<{ orderId?: string | number }[]>({
         queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders),
       });
-      const algoCaches = queryClient.getQueriesData<Array<{ algoId?: string | number; orderId?: string | number }>>({
+      const algoCaches = queryClient.getQueriesData<{ algoId?: string | number; orderId?: string | number }[]>({
         queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders),
       });
       const idsToBlock = new Set<string>();
@@ -200,7 +200,7 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
       if (positionId) {
         const closeOldPosition = (data: unknown): unknown => {
           if (!Array.isArray(data)) return data;
-          return (data as Array<{ id?: string; status?: string }>).map((p) =>
+          return (data as { id?: string; status?: string }[]).map((p) =>
             p.id === positionId ? { ...p, status: 'closed' } : p,
           );
         };
@@ -327,10 +327,10 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
       // Also block-list every orderId/algoId we know about, so a
       // refetch during the Binance cancel ack window can't re-surface
       // any of them (eventually-consistent listings).
-      const openOrdersCaches = queryClient.getQueriesData<Array<{ orderId?: string | number }>>({
+      const openOrdersCaches = queryClient.getQueriesData<{ orderId?: string | number }[]>({
         queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders),
       });
-      const algoCaches = queryClient.getQueriesData<Array<{ algoId?: string | number; orderId?: string | number }>>({
+      const algoCaches = queryClient.getQueriesData<{ algoId?: string | number; orderId?: string | number }[]>({
         queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders),
       });
       const idsToBlock = new Set<string>();

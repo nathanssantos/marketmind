@@ -22,7 +22,7 @@ interface PriceCacheMetrics {
 }
 
 class InMemoryPriceCache {
-  private prices: Map<string, PriceCacheEntry> = new Map();
+  private prices = new Map<string, PriceCacheEntry>();
   private readonly maxAgeMs: number;
   private metrics: PriceCacheMetrics = { hits: 0, misses: 0, apiFetches: 0, websocketUpdates: 0 };
 

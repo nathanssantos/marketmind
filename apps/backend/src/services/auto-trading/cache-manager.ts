@@ -55,7 +55,7 @@ const nextCloseOf = (held: Kline[], interval: Interval): number => {
 export class CacheManager {
   private klinesCache = new SharedReadCache<Kline[]>();
   private fundingRateCache = new SharedReadCache<number | null>();
-  private configCache: Map<string, CacheEntry<typeof autoTradingConfig.$inferSelect>> = new Map();
+  private configCache = new Map<string, CacheEntry<typeof autoTradingConfig.$inferSelect>>();
   private configCacheMetrics: CacheMetrics = { hits: 0, misses: 0, preloads: 0 };
 
   isCacheValid<T>(cache: CacheEntry<T> | undefined, ttlMs: number = CACHE_TTL_MS): cache is CacheEntry<T> {

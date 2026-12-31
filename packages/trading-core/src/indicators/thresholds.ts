@@ -37,10 +37,10 @@ export const getEffectiveOscillatorThresholds = (
   params: Record<string, IndicatorParamValue> | undefined,
 ): OscillatorThresholds => {
   const catalogOversold = typeof definition.defaultThresholds?.oversold === 'number'
-    ? (definition.defaultThresholds.oversold as number)
+    ? (definition.defaultThresholds.oversold)
     : undefined;
   const catalogOverbought = typeof definition.defaultThresholds?.overbought === 'number'
-    ? (definition.defaultThresholds.overbought as number)
+    ? (definition.defaultThresholds.overbought)
     : undefined;
 
   const userOversold = readNumeric(params?.[THRESHOLD_PARAM_KEYS.oversold]);

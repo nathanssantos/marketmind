@@ -96,7 +96,7 @@ export const detectVolumeClusters = (
   klines: Kline[],
   threshold = DEFAULT_PRICE_TOLERANCE,
 ): VolumeCluster[] => {
-  const clusters: Map<number, { volume: number; count: number }> = new Map();
+  const clusters = new Map<number, { volume: number; count: number }>();
 
   for (const kline of klines) {
     const priceLevel = Math.round(getKlineClose(kline) / threshold) * threshold;

@@ -278,11 +278,11 @@ export interface StrategyDefinition {
     createdYear?: number;
     candlePattern: {
       lookback: number;
-      candles: Array<{
+      candles: {
         offset: number;
         role: 'reference' | 'confirmation' | 'trigger' | 'context';
         descriptionKey: string;
-      }>;
+      }[];
       indicatorsToShow: string[];
     };
     howItWorks: {

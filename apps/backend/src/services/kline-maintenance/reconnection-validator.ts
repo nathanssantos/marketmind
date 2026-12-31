@@ -75,7 +75,7 @@ export const checkAfterReconnection = async (activePairs: ActivePair[]): Promise
         volume: parseFloat(apiKline.volume),
       };
 
-      const mismatchFields: Array<'open' | 'high' | 'low' | 'close' | 'volume'> = [];
+      const mismatchFields: ('open' | 'high' | 'low' | 'close' | 'volume')[] = [];
       const TOLERANCE = 0.001;
       const VOLUME_TOLERANCE = 0.9;
 

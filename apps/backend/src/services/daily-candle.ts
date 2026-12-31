@@ -73,7 +73,7 @@ const fetchDailyCandle = async (
       logger.warn({ symbol, marketType, status: res.status }, 'Failed to fetch daily candle');
       return null;
     }
-    const data = (await res.json()) as Array<Array<string | number>>;
+    const data = (await res.json()) as (string | number)[][];
     const row = data[0];
     if (!row) return null;
     return {

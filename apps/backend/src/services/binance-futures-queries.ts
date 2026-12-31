@@ -92,10 +92,10 @@ export async function getRecentTrades(
 
 type AccountTrade = Awaited<ReturnType<USDMClient['getAccountTrades']>>[number];
 
-const commissionsOf = (trades: ReadonlyArray<AccountTrade>): PaidCommission[] =>
+const commissionsOf = (trades: readonly AccountTrade[]): PaidCommission[] =>
   trades.map((trade) => ({ amount: parseFloat(String(trade.commission)), asset: trade.commissionAsset, time: trade.time }));
 
-const sumTradeFees = (client: USDMClient, symbol: string, trades: ReadonlyArray<AccountTrade>): Promise<CommissionInQuoteAsset> =>
+const sumTradeFees = (client: USDMClient, symbol: string, trades: readonly AccountTrade[]): Promise<CommissionInQuoteAsset> =>
   sumCommissionsInQuoteAsset({ client, symbol, commissions: commissionsOf(trades) });
 
 export async function getLastClosingTrade(

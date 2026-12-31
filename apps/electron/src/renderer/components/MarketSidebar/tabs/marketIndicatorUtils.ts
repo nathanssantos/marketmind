@@ -28,7 +28,7 @@ export const TOOLTIP_STYLE = {
 
 export const CHART_MARGIN = { top: 5, right: 5, left: 5, bottom: 5 };
 
-export type TooltipPayload = { payload?: { timestamp?: number } };
+export interface TooltipPayload { payload?: { timestamp?: number } }
 
 export const formatTooltipDate = (_: unknown, payload: readonly TooltipPayload[]): string => {
   const timestamp = payload?.[0]?.payload?.timestamp;

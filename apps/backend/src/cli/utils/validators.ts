@@ -147,8 +147,8 @@ export function validateCapital(capital: string): number {
 export function validatePercentage(
   value: string,
   name: string,
-  min: number = 0,
-  max: number = 100
+  min = 0,
+  max = 100
 ): number {
   return validateNumeric(value, name, min, max);
 }

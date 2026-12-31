@@ -6,7 +6,7 @@ import type { StaleOrderRow } from './order-sync-conditional-orders';
 
 export const readSettledOrdersOfPendingEntries = async ({ walletId, pendingExecutions, activeOrderIds }: {
   walletId: string;
-  pendingExecutions: ReadonlyArray<TradeExecution>;
+  pendingExecutions: readonly TradeExecution[];
   activeOrderIds: ReadonlySet<string>;
 }): Promise<StaleOrderRow[]> => {
   const oldestPlacementLeftAlone = Date.now() - PENDING_GRACE_PERIOD_MS;

@@ -36,7 +36,7 @@ export const BacktestResults = ({ result, onRunAnother }: BacktestResultsProps) 
         />
         <MetricCard
           label={t('backtest.results.winRate')}
-          value={(m?.winRate ?? 0).toFixed(1) + '%'}
+          value={`${(m?.winRate ?? 0).toFixed(1)  }%`}
           format="number"
           size="sm"
           trend={m && m.winRate >= 50 ? 'up' : 'down'}

@@ -144,7 +144,7 @@ Example:
 
   const topN = parseInt(values['top-n'] ?? '20', 10);
   const quickTest = values['quick-test'] ?? false;
-  const mode = quickTest ? 'quick' : (values['mode'] as 'quick' | 'medium' | 'full') ?? 'medium';
+  const mode = quickTest ? 'quick' : (values.mode as 'quick' | 'medium' | 'full') ?? 'medium';
   const longOnly = values['long-only'] ?? false;
   const verbose = values.verbose ?? false;
 

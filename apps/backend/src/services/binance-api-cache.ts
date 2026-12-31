@@ -32,7 +32,7 @@ const RATE_LIMIT = {
 
 class BinanceRateLimiter {
   private timestamps: number[] = [];
-  private queue: Array<{ resolve: () => void; reject: (err: Error) => void }> = [];
+  private queue: { resolve: () => void; reject: (err: Error) => void }[] = [];
   private draining = false;
 
   recordRequest(): void {
@@ -123,7 +123,7 @@ export interface BinanceApiStats {
 }
 
 export class BinanceApiCache {
-  private cache: Map<string, CacheEntry<unknown>> = new Map();
+  private cache = new Map<string, CacheEntry<unknown>>();
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
   private banExpiry = 0;
   private outageExpiry = 0;
@@ -156,7 +156,7 @@ export class BinanceApiCache {
     // re-wrap that, so the actual { code: 'ENOTFOUND' } can sit a few
     // levels down. We also stop early if we hit a cycle.
     const seen = new Set<unknown>();
-    let current: unknown = error;
+    let current = error;
     let depth = 0;
     let detectedCode = '';
     while (current && typeof current === 'object' && !seen.has(current) && depth < 4) {
@@ -283,8 +283,8 @@ export class BinanceApiCache {
 
     if (!isBan) return false;
 
-    const banMatch = msg.match(/until\s+(\d+)/);
-    const retryMatch = msg.match(/"retry-after"\s*:\s*"?(\d+)"?/);
+    const banMatch = /until\s+(\d+)/.exec(msg);
+    const retryMatch = /"retry-after"\s*:\s*"?(\d+)"?/.exec(msg);
 
     let expiry: number;
     if (banMatch?.[1]) expiry = parseInt(banMatch[1], 10);

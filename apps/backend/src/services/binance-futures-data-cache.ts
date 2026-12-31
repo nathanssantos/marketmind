@@ -1,6 +1,6 @@
 export class DataCache {
-  private cache: Map<string, { data: unknown; timestamp: number }> = new Map();
-  private cacheTTL: number = 60000;
+  private cache = new Map<string, { data: unknown; timestamp: number }>();
+  private cacheTTL = 60000;
 
   getFromCache<T>(key: string): T | null {
     const cached = this.cache.get(key);

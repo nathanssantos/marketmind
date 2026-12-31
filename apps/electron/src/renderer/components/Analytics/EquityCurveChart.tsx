@@ -107,7 +107,7 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
     payload,
   }: {
     active?: boolean;
-    payload?: Array<{
+    payload?: {
       payload: {
         time: string;
         equity: number;
@@ -117,7 +117,7 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
         cumulativeFunding: number;
         realProfit: number;
       };
-    }>;
+    }[];
   }) => {
     if (!active || !payload || payload.length === 0) return null;
     const p = payload[0]?.payload;

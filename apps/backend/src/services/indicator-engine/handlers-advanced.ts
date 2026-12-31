@@ -132,8 +132,8 @@ export const ADVANCED_HANDLERS: Record<string, Handler> = {
       }
     }
 
-    const bullishGaps: Array<{ gap: FairValueGap; fillIdx: number }> = [];
-    const bearishGaps: Array<{ gap: FairValueGap; fillIdx: number }> = [];
+    const bullishGaps: { gap: FairValueGap; fillIdx: number }[] = [];
+    const bearishGaps: { gap: FairValueGap; fillIdx: number }[] = [];
     for (let g = 0; g < fvgResult.gaps.length; g++) {
       const gap = fvgResult.gaps[g]!;
       const entry = { gap, fillIdx: fillAt[g]! };
@@ -143,8 +143,8 @@ export const ADVANCED_HANDLERS: Record<string, Handler> = {
 
     let bPtr = 0;
     let rPtr = 0;
-    const bStack: Array<{ gap: FairValueGap; fillIdx: number }> = [];
-    const rStack: Array<{ gap: FairValueGap; fillIdx: number }> = [];
+    const bStack: { gap: FairValueGap; fillIdx: number }[] = [];
+    const rStack: { gap: FairValueGap; fillIdx: number }[] = [];
 
     for (let i = 0; i < klines.length; i++) {
       while (bPtr < bullishGaps.length && bullishGaps[bPtr]!.gap.index < i) bStack.push(bullishGaps[bPtr++]!);

@@ -231,7 +231,7 @@ const generateSummary = (results: BatchResult[]): string => {
     summary +=
       `${stat.strategy.padEnd(30) +
       `${stat.avgWinRate.toFixed(1)}%`.padEnd(12) +
-      pfColor(`${stat.avgPF.toFixed(2)}`.padEnd(10)) +
+      pfColor(stat.avgPF.toFixed(2).padEnd(10)) +
       pnlColor(`${stat.avgPnl.toFixed(1)}%`.padEnd(12)) +
       `${stat.totalTrades}`.padEnd(10) 
       }${stat.count}\n`;
@@ -247,7 +247,7 @@ const generateSummary = (results: BatchResult[]): string => {
     summary += `\n${  chalk.bold('Top Performers:\n')}`;
     summary += `  Best PnL%: ${chalk.green(bestByPnl.strategy)} on ${bestByPnl.symbol}/${bestByPnl.interval} → ${chalk.green(`${bestByPnl.totalPnlPercent.toFixed(1)}%`)}\n`;
     summary += `  Best Win Rate: ${chalk.green(bestByWinRate.strategy)} on ${bestByWinRate.symbol}/${bestByWinRate.interval} → ${chalk.green(`${bestByWinRate.winRate.toFixed(1)}%`)}\n`;
-    summary += `  Best Profit Factor: ${chalk.green(bestByPF.strategy)} on ${bestByPF.symbol}/${bestByPF.interval} → ${chalk.green(`${bestByPF.profitFactor.toFixed(2)}`)}\n`;
+    summary += `  Best Profit Factor: ${chalk.green(bestByPF.strategy)} on ${bestByPF.symbol}/${bestByPF.interval} → ${chalk.green(bestByPF.profitFactor.toFixed(2))}\n`;
   }
 
   return summary;
@@ -317,7 +317,7 @@ export const batchBacktestCommand = async (options: BatchOptions): Promise<void>
     process.exit(1);
   }
 
-  const combinations: Array<{ strategy: string; symbol: string; interval: string }> = [];
+  const combinations: { strategy: string; symbol: string; interval: string }[] = [];
   for (const strategy of validStrategies) {
     for (const symbol of symbols) {
       for (const interval of intervals) {

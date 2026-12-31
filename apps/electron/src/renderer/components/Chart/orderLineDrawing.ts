@@ -7,7 +7,7 @@ export const isSLInProfitZone = (isLong: boolean, entryPrice: number, slPrice: n
   isLong ? slPrice > entryPrice : slPrice < entryPrice;
 
 export const findKlineIndexByTime = (
-  klines: Array<{ openTime: number }>,
+  klines: { openTime: number }[],
   targetTime: number
 ): number => {
   if (klines.length === 0) return 0;
@@ -51,7 +51,7 @@ export const drawProfitLossArea = (
   y2: number,
   chartWidth: number,
   isProfit: boolean,
-  startX: number = 0
+  startX = 0
 ): void => {
   const minY = Math.min(y1, y2);
   const maxY = Math.max(y1, y2);
@@ -124,11 +124,11 @@ export const drawInfoTag = (
   borderColor: string,
   bgColor: string,
   textColor: string,
-  hasCloseButton: boolean = false,
+  hasCloseButton = false,
   closeButtonRef?: { x: number; y: number; size: number } | null,
   icon: 'bot' | 'shield' | null = null,
-  isLoading: boolean = false,
-  timestamp: number = 0,
+  isLoading = false,
+  timestamp = 0,
   inlineSlTp: InlineSlTpButtons | null = null,
   direction: 'up' | 'down' | null = null,
   actionsButtonRef?: { x: number; y: number; size: number } | null,
@@ -403,8 +403,8 @@ export const drawHorizontalLine = (
   y: number,
   chartWidth: number,
   color: string,
-  lineWidth: number = 1,
-  dashed: boolean = false
+  lineWidth = 1,
+  dashed = false
 ): void => {
   ctx.strokeStyle = color;
   ctx.lineWidth = lineWidth;

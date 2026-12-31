@@ -31,7 +31,7 @@ export const renderPaneMulti: GenericRenderer = (ctx, input) => {
   const outputs = input.definition.outputs;
   if (outputs.length === 0) return;
 
-  const seriesEntries: Array<{ key: string; values: IndicatorValueSeries; isHistogram: boolean }> = [];
+  const seriesEntries: { key: string; values: IndicatorValueSeries; isHistogram: boolean }[] = [];
   for (const out of outputs) {
     const series = input.values[out.key];
     if (!series) continue;

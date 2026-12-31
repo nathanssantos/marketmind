@@ -71,7 +71,7 @@ export class TradeExecutor {
     this.config = config;
   }
 
-  calculateRollingStats(trades: TradeResult[], lookback: number = 30): TradeStats | null {
+  calculateRollingStats(trades: TradeResult[], lookback = 30): TradeStats | null {
     if (trades.length === 0) return null;
 
     const recentTrades = trades.slice(-lookback);

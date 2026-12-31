@@ -12,7 +12,7 @@ dotenvConfig({ path: resolve(__dirname, '../../.env') });
 import { writeSync } from 'fs';
 
 const log = (...args: any[]): void => {
-  const msg = args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ') + '\n';
+  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
   writeSync(1, msg);
 };
 
@@ -282,7 +282,7 @@ const runStrategyBacktest = async (
 };
 
 const generateReport = (results: StrategyResult[]): void => {
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('GENERATING REPORTS');
   log('='.repeat(80));
 
@@ -322,9 +322,9 @@ const generateReport = (results: StrategyResult[]): void => {
   rankings.sort((a, b) => b.score - a.score);
 
   let summary = '';
-  summary += '='.repeat(140) + '\n';
+  summary += `${'='.repeat(140)  }\n`;
   summary += 'STRATEGY RANKING - All Strategies Backtest Results\n';
-  summary += '='.repeat(140) + '\n';
+  summary += `${'='.repeat(140)  }\n`;
   summary += `Generated: ${new Date().toISOString()}\n`;
   summary += `Period: ${START_DATE} to ${END_DATE} (3 years)\n`;
   summary += `Symbols: ${SYMBOLS.join(', ')}\n`;
@@ -332,12 +332,12 @@ const generateReport = (results: StrategyResult[]): void => {
   summary += `Market: FUTURES | Leverage: 1x | Config: Production defaults\n`;
   summary += `Total strategies tested: ${rankings.length}\n`;
   summary += `Total backtests: ${results.length}\n`;
-  summary += '='.repeat(140) + '\n\n';
+  summary += `${'='.repeat(140)  }\n\n`;
 
   summary += 'OVERALL RANKING (sorted by composite score: 60% PnL + 40% Sharpe)\n';
-  summary += '-'.repeat(140) + '\n';
+  summary += `${'-'.repeat(140)  }\n`;
   summary += 'Rank | Strategy                              | Avg PnL %  | Sharpe | WR %   | PF     | Max DD % | Trades | Score   | L PnL %    | S PnL %\n';
-  summary += '-'.repeat(140) + '\n';
+  summary += `${'-'.repeat(140)  }\n`;
 
   for (let i = 0; i < rankings.length; i++) {
     const r = rankings[i]!;
@@ -351,18 +351,18 @@ const generateReport = (results: StrategyResult[]): void => {
   const unprofitable = rankings.filter(r => r.avgPnlPercent <= 0);
   const noTrades = rankings.filter(r => r.totalTradesAll === 0);
 
-  summary += '\n' + '='.repeat(140) + '\n';
+  summary += `\n${  '='.repeat(140)  }\n`;
   summary += `SUMMARY: ${profitable.length} profitable | ${unprofitable.length} unprofitable | ${noTrades.length} with zero trades\n`;
-  summary += '='.repeat(140) + '\n\n';
+  summary += `${'='.repeat(140)  }\n\n`;
 
   summary += 'PER-SYMBOL BREAKDOWN (Top 30 strategies)\n';
-  summary += '-'.repeat(140) + '\n\n';
+  summary += `${'-'.repeat(140)  }\n\n`;
 
   for (const symbol of SYMBOLS) {
     summary += `${symbol}\n`;
-    summary += '-'.repeat(100) + '\n';
+    summary += `${'-'.repeat(100)  }\n`;
     summary += 'Rank | Strategy                              | PnL %      | Sharpe | WR %   | PF     | Max DD % | Trades | L PnL %    | S PnL %\n';
-    summary += '-'.repeat(100) + '\n';
+    summary += `${'-'.repeat(100)  }\n`;
 
     const symbolRanked = rankings
       .filter(r => r.bySymbol.has(symbol))
@@ -377,9 +377,9 @@ const generateReport = (results: StrategyResult[]): void => {
     summary += '\n';
   }
 
-  summary += '='.repeat(140) + '\n';
+  summary += `${'='.repeat(140)  }\n`;
   summary += 'CONSISTENCY ANALYSIS (strategies profitable on ALL 3 symbols)\n';
-  summary += '='.repeat(140) + '\n\n';
+  summary += `${'='.repeat(140)  }\n\n`;
 
   const consistent = rankings.filter(r => {
     if (r.bySymbol.size < SYMBOLS.length) return false;
@@ -391,7 +391,7 @@ const generateReport = (results: StrategyResult[]): void => {
   } else {
     summary += `  ${consistent.length} strategies profitable on all 3 symbols:\n\n`;
     summary += '  Rank | Strategy                              | Avg PnL %  | BTC PnL %  | ETH PnL %  | SOL PnL %  | Sharpe | Score\n';
-    summary += '  ' + '-'.repeat(120) + '\n';
+    summary += `  ${  '-'.repeat(120)  }\n`;
 
     for (let i = 0; i < consistent.length; i++) {
       const r = consistent[i]!;
@@ -403,9 +403,9 @@ const generateReport = (results: StrategyResult[]): void => {
     }
   }
 
-  summary += '\n' + '='.repeat(140) + '\n';
+  summary += `\n${  '='.repeat(140)  }\n`;
   summary += 'TOP 10 RECOMMENDED (best composite score with min 5 trades per symbol)\n';
-  summary += '='.repeat(140) + '\n\n';
+  summary += `${'='.repeat(140)  }\n\n`;
 
   const qualified = rankings.filter(r => {
     if (r.bySymbol.size < SYMBOLS.length) return false;
@@ -503,7 +503,7 @@ const main = async (): Promise<void> => {
     log(`\n[Resume] Found ${completedCount}/${totalTasks} completed backtests`);
   }
 
-  log('\n' + '='.repeat(80));
+  log(`\n${  '='.repeat(80)}`);
   log('RUNNING BACKTESTS');
   log('='.repeat(80));
 

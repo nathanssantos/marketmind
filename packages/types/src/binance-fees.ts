@@ -3,10 +3,10 @@ import type { FeeOrderType, FeeParams, MarketFees } from './fees';
 
 export const BINANCE_FEES = {
   SPOT: {
-    VIP_0: { maker: 0.001, taker: 0.001 } as MarketFees,
+    VIP_0: { maker: 0.001, taker: 0.001 },
   },
   FUTURES: {
-    VIP_0: { maker: 0.0002, taker: 0.0005 } as MarketFees,
+    VIP_0: { maker: 0.0002, taker: 0.0005 },
   },
   BNB_DISCOUNT: 0.25,
   MIN_NOTIONAL_VALUE: 10,
@@ -87,7 +87,7 @@ export const getFuturesVIPLevelFromRates = (
 
 export const getFeeRateForVipLevel = (
   marketType: MarketType,
-  vipLevel: number = 0,
+  vipLevel = 0,
   orderType: FeeOrderType = 'TAKER'
 ): number => {
   const clampedLevel = Math.max(0, Math.min(9, vipLevel));

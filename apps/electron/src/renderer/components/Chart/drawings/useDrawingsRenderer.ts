@@ -169,7 +169,7 @@ export const useDrawingsRenderer = ({
   // through `getClickedTicketButton`. Kept on a ref so the renderer can
   // mutate it without forcing a React re-render — the canvas already
   // re-paints when drawings change.
-  const ticketButtonsRef = useRef<Array<{ drawingId: string; rect: { x: number; y: number; width: number; height: number } }>>([]);
+  const ticketButtonsRef = useRef<{ drawingId: string; rect: { x: number; y: number; width: number; height: number } }[]>([]);
 
   // Inputs for the Risk % readout on long/short projection drawings.
   // Read here (one place) so the renderer doesn't need its own

@@ -157,7 +157,7 @@ export const formatBatchResults = (batch: BatchResult): string => {
       reasonCounts.set(key, (reasonCounts.get(key) ?? 0) + 1);
     }
     for (const filter of allFilterBlocks) {
-      const key = `${filter.filterName}`;
+      const key = filter.filterName;
       reasonCounts.set(key, (reasonCounts.get(key) ?? 0) + 1);
     }
     rejectionSummary = Array.from(reasonCounts.entries())
@@ -192,8 +192,8 @@ export const formatBatchResults = (batch: BatchResult): string => {
       for (const setup of result.setupsDetected) {
         const dirColor: ColorName = setup.direction === DIRECTION.LONG ? 'green' : 'red';
         lines.push(
-          `    ${colorize(result.symbol, 'bright')} ${setup.type} ${colorize(setup.direction, dirColor)} ` +
-          `${joinParts([`entry=${setup.entryPrice}`, `sl=${setup.stopLoss}`, `tp=${setup.takeProfit}`, `rr=${setup.riskReward}`, `${setup.confidence}%`])}`
+          `    ${colorize(result.symbol, 'bright')} ${setup.type} ${colorize(setup.direction, dirColor)} ${ 
+          joinParts([`entry=${setup.entryPrice}`, `sl=${setup.stopLoss}`, `tp=${setup.takeProfit}`, `rr=${setup.riskReward}`, `${setup.confidence}%`])}`
         );
       }
     }
@@ -230,8 +230,8 @@ export const formatBatchResults = (batch: BatchResult): string => {
       for (const trade of result.tradeExecutions) {
         const statusColor: ColorName = trade.status === STATUS.EXECUTED ? 'green' : trade.status === STATUS.PENDING ? 'yellow' : 'red';
         lines.push(
-          `    ${colorize(result.symbol, 'bright')} ${trade.setupType} ${dirDisplay(trade.direction)} ` +
-          `${joinParts([`entry=${trade.entryPrice}`, `qty=${trade.quantity}`, trade.stopLoss ? `sl=${trade.stopLoss}` : '', trade.takeProfit ? `tp=${trade.takeProfit}` : '', `${trade.orderType}`, colorize(trade.status, statusColor)].filter(Boolean))}`
+          `    ${colorize(result.symbol, 'bright')} ${trade.setupType} ${dirDisplay(trade.direction)} ${ 
+          joinParts([`entry=${trade.entryPrice}`, `qty=${trade.quantity}`, trade.stopLoss ? `sl=${trade.stopLoss}` : '', trade.takeProfit ? `tp=${trade.takeProfit}` : '', trade.orderType, colorize(trade.status, statusColor)].filter(Boolean))}`
         );
       }
     }

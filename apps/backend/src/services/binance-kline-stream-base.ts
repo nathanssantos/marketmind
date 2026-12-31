@@ -70,8 +70,8 @@ const STREAM_FORCED_RECONNECT_MAX_COOLDOWN_MS = 30 * 60_000;
  */
 export abstract class BinanceKlineStreamBase {
   protected client: WebsocketClient | null = null;
-  protected subscriptions: Map<string, KlineStreamSubscription> = new Map();
-  private releasedStreams: Map<string, KlineStreamTarget> = new Map();
+  protected subscriptions = new Map<string, KlineStreamSubscription>();
+  private releasedStreams = new Map<string, KlineStreamTarget>();
   private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
   private lastWatchdogTickAt = 0;
   private forcedReconnectStreak = 0;
@@ -118,7 +118,7 @@ export abstract class BinanceKlineStreamBase {
 
     (this.client as unknown as { on: (e: string, cb: (a: unknown) => void) => void }).on(
       'error',
-      (error: unknown) => {
+      (error) => {
         logger.error({ error: serializeError(error) }, `Binance ${this.logLabel} WebSocket error`);
       },
     );
@@ -401,7 +401,7 @@ export abstract class BinanceKlineStreamBase {
     return this.subscriptions.has(this.key(symbol, interval));
   }
 
-  getActiveSubscriptions(): Array<{ symbol: string; interval: string; clients: number }> {
+  getActiveSubscriptions(): { symbol: string; interval: string; clients: number }[] {
     return Array.from(this.subscriptions.values()).map((sub) => ({
       symbol: sub.symbol,
       interval: sub.interval,

@@ -18,7 +18,7 @@ declare global {
 const DEFAULT_BAN_DURATION_MS = 5 * 60 * 1000;
 
 const parseBanDuration = (message: string): number => {
-    const match = message.match(/(\d+)\s*s/i);
+    const match = /(\d+)\s*s/i.exec(message);
     if (match?.[1]) return parseInt(match[1], 10) * 1000;
     return DEFAULT_BAN_DURATION_MS;
 };

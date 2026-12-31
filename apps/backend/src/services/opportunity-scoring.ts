@@ -56,7 +56,7 @@ interface CacheEntry<T> {
 }
 
 export class OpportunityScoringService {
-  private scoreCache: Map<MarketType, CacheEntry<SymbolScore[]>> = new Map();
+  private scoreCache = new Map<MarketType, CacheEntry<SymbolScore[]>>();
   private cacheTTL = 10 * TIME_MS.MINUTE;
   private weights: ScoringWeights = DEFAULT_WEIGHTS;
 
@@ -70,7 +70,7 @@ export class OpportunityScoringService {
 
   async getSymbolScores(
     marketType: MarketType = 'FUTURES',
-    limit: number = 100
+    limit = 100
   ): Promise<SymbolScore[]> {
     const cached = this.getFromCache(marketType);
     if (cached) {
@@ -84,7 +84,7 @@ export class OpportunityScoringService {
 
   async getTopSymbolsByScore(
     marketType: MarketType = 'FUTURES',
-    limit: number = 20
+    limit = 20
   ): Promise<string[]> {
     const scores = await this.getSymbolScores(marketType, limit);
     return scores.map((s) => s.symbol);

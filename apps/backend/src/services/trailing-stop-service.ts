@@ -380,7 +380,7 @@ export class TrailingStopService {
   private calculateTrailingStopWithConfig(
     execution: TradeExecution,
     currentPrice: number,
-    swingPoints: Array<{ index: number; type: 'high' | 'low'; price: number; timestamp: number }>,
+    swingPoints: { index: number; type: 'high' | 'low'; price: number; timestamp: number }[],
     _klines: KlineType[],
     atr: number | undefined,
     config: TrailingStopOptimizationConfig,

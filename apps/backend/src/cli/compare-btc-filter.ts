@@ -64,7 +64,7 @@ async function compare() {
 
     let blockedByBtcTrend = 0;
     for (const ws of result.watcherStats) {
-      blockedByBtcTrend += (ws.skippedReasons['btcTrend'] as number) || 0;
+      blockedByBtcTrend += (ws.skippedReasons['btcTrend']!) || 0;
     }
 
     results.push({

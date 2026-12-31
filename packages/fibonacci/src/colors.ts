@@ -32,4 +32,4 @@ export const getLevelColor = (
   return customColors?.[levelName] ?? FIBONACCI_LEVEL_COLORS[levelName] ?? defaultColor;
 };
 
-export const FIBONACCI_COLOR_NAMES = Object.keys(FIBONACCI_LEVEL_COLORS) as (keyof FibonacciColors)[];
+export const FIBONACCI_COLOR_NAMES = Object.keys(FIBONACCI_LEVEL_COLORS);

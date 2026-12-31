@@ -81,7 +81,7 @@ export const useVirtualizedKlines = ({
 export const getVisibleRange = (
   viewport: Viewport,
   klinesLength: number,
-  buffer: number = 0
+  buffer = 0
 ): { start: number; end: number } => {
   const viewportStart = Math.floor(viewport.start);
   const viewportEnd = Math.ceil(viewport.end);
@@ -95,7 +95,7 @@ export const getVisibleRange = (
 export const isKlineVisible = (
   index: number,
   viewport: Viewport,
-  buffer: number = 0
+  buffer = 0
 ): boolean => {
   const viewportStart = Math.floor(viewport.start);
   const viewportEnd = Math.ceil(viewport.end);
@@ -105,7 +105,7 @@ export const isKlineVisible = (
 
 export const calculateOptimalBuffer = (
   viewportRange: number,
-  scrollSpeed: number = 1
+  scrollSpeed = 1
 ): number => {
   const baseBuffer = Math.ceil(viewportRange * 0.5);
   const speedFactor = Math.min(2, Math.max(0.5, scrollSpeed));

@@ -26,7 +26,7 @@ const COINMARKETCAP_BASE_URL = 'https://pro-api.coinmarketcap.com/v1';
 
 export class BTCDominanceDataService {
   private cache: { data: BTCDominanceData | null; timestamp: number } = { data: null, timestamp: 0 };
-  private cacheTTL: number = 120000;
+  private cacheTTL = 120000;
   private history: BTCDominanceHistoryPoint[] = [];
   private historyCache: { data: BTCDominanceHistoryPoint[]; timestamp: number } = { data: [], timestamp: 0 };
   private readonly HISTORY_TTL_MS = TIME_MS.DAY * 31;

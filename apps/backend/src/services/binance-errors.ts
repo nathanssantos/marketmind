@@ -40,7 +40,7 @@ export const binanceErrorText = (error: unknown): string => {
   if (typeof e === 'string') return (e as string).toLowerCase();
   const parts = [e.message, e.msg, e.body?.msg].filter((p): p is string => typeof p === 'string');
   let text = parts.join(' ');
-  if (e.cause && e.cause !== e) text += ' ' + binanceErrorText(e.cause);
+  if (e.cause && e.cause !== e) text += ` ${  binanceErrorText(e.cause)}`;
   return text.toLowerCase();
 };
 

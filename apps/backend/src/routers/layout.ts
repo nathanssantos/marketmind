@@ -22,8 +22,8 @@ const DEFAULT_PRESET_IDS_V2 = ['autotrading', 'scalping', 'trading'];
 const isDefaultLayoutData = (raw: string): boolean => {
   try {
     const parsed = JSON.parse(raw) as {
-      symbolTabs?: Array<{ id?: string; symbol?: string }>;
-      layoutPresets?: Array<{ id?: string }>;
+      symbolTabs?: { id?: string; symbol?: string }[];
+      layoutPresets?: { id?: string }[];
     };
     const tabs = parsed.symbolTabs ?? [];
     const presets = parsed.layoutPresets ?? [];

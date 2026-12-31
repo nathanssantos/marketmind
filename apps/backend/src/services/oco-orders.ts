@@ -19,11 +19,11 @@ export interface OCOOrderResult {
   contingencyType: string;
   listStatusType: string;
   listOrderStatus: string;
-  orders: Array<{
+  orders: {
     orderId: string;
     symbol: string;
-  }>;
-  orderReports: Array<{
+  }[];
+  orderReports: {
     orderId: string;
     clientOrderId: string;
     type: string;
@@ -31,7 +31,7 @@ export interface OCOOrderResult {
     status: string;
     price: string;
     stopPrice?: string;
-  }>;
+  }[];
 }
 
 export interface ExitOCOResult {

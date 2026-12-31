@@ -145,7 +145,7 @@ export const prefetchKlines = async (options: PrefetchOptions): Promise<Prefetch
     const errorMessage = serializeError(err);
 
     if (errorMessage.includes('418') || errorMessage.includes('banned') || errorMessage.includes('-1003')) {
-      const banMatch = errorMessage.match(/until\s+(\d+)/);
+      const banMatch = /until\s+(\d+)/.exec(errorMessage);
       const banExpiry = banMatch?.[1] ? parseInt(banMatch[1], 10) : Date.now() + 5 * 60 * 1000;
       binanceApiCache.setBanned(banExpiry);
     }
@@ -171,7 +171,7 @@ export const prefetchKlinesAsync = (options: PrefetchOptions): void => {
   prefetchKlines(options).catch(() => {});
 };
 
-export const hasSufficientKlines = (totalInDb: number, minRequired: number = 50): boolean =>
+export const hasSufficientKlines = (totalInDb: number, minRequired = 50): boolean =>
   totalInDb >= minRequired;
 
 export const meetsKlineRequirementWithTolerance = (
@@ -245,7 +245,7 @@ export const checkKlineAvailability = async (
   symbol: string,
   interval: string,
   marketType: MarketType = 'FUTURES',
-  silent: boolean = false
+  silent = false
 ): Promise<KlineAvailabilityResult> => {
   const required = ABSOLUTE_MINIMUM_KLINES;
 

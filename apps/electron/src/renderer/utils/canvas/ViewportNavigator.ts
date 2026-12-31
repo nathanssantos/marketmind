@@ -61,7 +61,7 @@ export const panVerticalOffset = (
   deltaY: number,
   chartHeight: number,
   baseBounds: Bounds | null,
-  priceScale: number = 1
+  priceScale = 1
 ): number => {
   // CRITICAL: `baseBounds` must be the LOCKED `rawBaseBounds` from
   // CanvasManager — not bounds re-derived from the current viewport.

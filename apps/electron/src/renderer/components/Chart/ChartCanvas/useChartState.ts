@@ -10,7 +10,7 @@ export interface ChartState {
   orderToClose: string | null;
 }
 
-type ChartAction = { type: 'SET_ORDER_TO_CLOSE'; payload: string | null };
+interface ChartAction { type: 'SET_ORDER_TO_CLOSE'; payload: string | null }
 
 const initialState: ChartState = { orderToClose: null };
 
