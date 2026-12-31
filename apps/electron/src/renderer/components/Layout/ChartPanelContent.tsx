@@ -13,7 +13,7 @@ interface ChartPanelContentProps {
   panelConfig: ChartPanelConfig;
 }
 
-function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPanelContentProps) {
+export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: ChartPanelContentProps) => {
   const {
     allKlines: paginatedKlines,
     isLoadingMore,
@@ -72,6 +72,6 @@ function ChartPanelContentComponent({ symbol, marketType, panelConfig }: ChartPa
       panelId={panelConfig.id}
     />
   );
-}
+});
 
-export const ChartPanelContent = memo(ChartPanelContentComponent);
+ChartPanelContent.displayName = 'ChartPanelContent';

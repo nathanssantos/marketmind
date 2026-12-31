@@ -1,12 +1,5 @@
 import { Flex, Text } from '@chakra-ui/react';
-import {
-  Button,
-  Popover,
-  PopoverList,
-  PopoverListHeader,
-  PopoverToggleItem,
-  TooltipWrapper,
-} from '@renderer/components/ui';
+import { Popover, PopoverList, PopoverListHeader, PopoverToggleItem } from '@renderer/components/ui';
 import { TestedTimeframesBadge } from '@renderer/components/Trading/TestedTimeframesBadge';
 import { useStrategyCatalog, useStrategyName } from '@renderer/hooks/useStrategyName';
 import { useChartLayersStore } from '@renderer/store/chartLayersStore';
@@ -15,6 +8,7 @@ import { useStrategyStore } from '@renderer/store/strategyStore';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuTarget } from 'react-icons/lu';
+import { PopoverButton } from './PopoverButton';
 
 const NO_STRATEGIES: NonNullable<ReturnType<typeof useStrategyCatalog>['data']> = [];
 
@@ -53,20 +47,15 @@ export const StrategyTogglePopover = memo(() => {
       positioning={{ placement: 'bottom-start', offset: { mainAxis: 8 } }}
       trigger={
         <Flex>
-          <TooltipWrapper label={t('chart.strategies.configure')} showArrow placement="bottom" isDisabled={isOpen}>
-            <Button
-              aria-label={t('chart.strategies.configure')}
-              size="2xs"
-              variant="outline"
-              color="fg.muted"
-              fontWeight="medium"
-              gap={1.5}
-              data-testid="toolbar-strategies-button"
-            >
-              <LuTarget />
-              {t('chart.strategies.title')}
-            </Button>
-          </TooltipWrapper>
+          <PopoverButton
+            variant="labeled"
+            placement="bottom-start"
+            icon={<LuTarget />}
+            title={t('chart.strategies.title')}
+            tooltip={t('chart.strategies.configure')}
+            isOpen={isOpen}
+            testId="toolbar-strategies-button"
+          />
         </Flex>
       }
     >

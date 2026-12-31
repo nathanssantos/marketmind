@@ -1,79 +1,30 @@
 import { Flex, HStack, Stack, Text } from '@chakra-ui/react';
-import type { IndicatorCategory, UserIndicator } from '@marketmind/trading-core';
-import { INDICATOR_CATALOG } from '@marketmind/trading-core';
+import type { UserIndicator } from '@marketmind/trading-core';
 import {
   Button,
-  ConfirmationDialog,
-  IconButton,
   Popover,
   PopoverList,
   PopoverListHeader,
   PopoverSectionLabel,
   PopoverToggleItem,
-  TooltipWrapper,
 } from '@renderer/components/ui';
 import { useUserIndicators } from '@renderer/hooks';
 import { useIndicatorStore } from '@renderer/store';
 import { useLayoutStore } from '@renderer/store/layoutStore';
-import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuGauge, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { useShallow } from 'zustand/shallow';
-import {
-  IndicatorConfigDialog,
-  type IndicatorConfigResult,
-} from '../Indicators/IndicatorConfigDialog';
-
-export interface CategoryGroup {
-  category: IndicatorCategory;
-  titleKey: string;
-  items: UserIndicator[];
-}
-
-export const CATEGORY_ORDER: IndicatorCategory[] = [
-  'oscillators',
-  'momentum',
-  'trend',
-  'volatility',
-  'volume',
-  'movingAverages',
-  'priceStructure',
-  'orderFlow',
-];
-
-export const groupByCategory = (indicators: UserIndicator[]): CategoryGroup[] => {
-  const map = new Map<IndicatorCategory, UserIndicator[]>();
-  for (const ui of indicators) {
-    const def = INDICATOR_CATALOG[ui.catalogType];
-    if (!def) continue;
-    const list = map.get(def.category) ?? [];
-    list.push(ui);
-    map.set(def.category, list);
-  }
-  const groups: CategoryGroup[] = [];
-  for (const category of CATEGORY_ORDER) {
-    const items = map.get(category);
-    if (!items?.length) continue;
-    groups.push({
-      category,
-      titleKey: `chart.indicators.categories.${category}`,
-      items,
-    });
-  }
-  return groups;
-};
-
-type DialogState =
-  | { kind: 'closed' }
-  | { kind: 'create' }
-  | { kind: 'edit'; indicator: UserIndicator };
+import { groupIndicators } from '../Indicators/indicatorCategories';
+import { UserIndicatorDialogs, type UserIndicatorDialog } from '../Indicators/UserIndicatorDialogs';
+import { PopoverButton, type TriggerPlacement, type TriggerVariant } from './PopoverButton';
+import { RowAction } from './RowAction';
 
 export interface IndicatorTogglePopoverGenericProps {
   activeUserIndicatorIdsOverride?: string[];
   onToggleUserIndicatorOverride?: (userIndicatorId: string) => void;
-  triggerVariant?: 'icon' | 'labeled';
-  popoverPlacement?: 'right-start' | 'bottom-start';
+  triggerVariant?: TriggerVariant;
+  popoverPlacement?: TriggerPlacement;
 }
 
 export const IndicatorTogglePopoverGeneric = memo(
@@ -85,11 +36,10 @@ export const IndicatorTogglePopoverGeneric = memo(
   }: IndicatorTogglePopoverGenericProps = {}) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' });
-  const [confirmDelete, setConfirmDelete] = useState<UserIndicator | null>(null);
+  const [dialog, setDialog] = useState<UserIndicatorDialog | null>(null);
   const isOverrideMode = activeUserIndicatorIdsOverride !== undefined && onToggleUserIndicatorOverride !== undefined;
 
-  const { indicators, create, update, remove } = useUserIndicators();
+  const { indicators } = useUserIndicators();
 
   const { instances, addInstance, removeInstancesByUserIndicatorId } = useIndicatorStore(
     useShallow((s) => ({
@@ -106,31 +56,12 @@ export const IndicatorTogglePopoverGeneric = memo(
     [instances, focusedPanelId],
   );
 
-  const instancesByUserIndicatorId = useMemo(() => {
-    const map = new Map<string, IndicatorInstance[]>();
-    for (const inst of panelInstances) {
-      const list = map.get(inst.userIndicatorId) ?? [];
-      list.push(inst);
-      map.set(inst.userIndicatorId, list);
-    }
-    return map;
-  }, [panelInstances]);
-
-  const overrideActiveSet = useMemo(
-    () => (activeUserIndicatorIdsOverride ? new Set(activeUserIndicatorIdsOverride) : null),
-    [activeUserIndicatorIdsOverride],
+  const activeIds = useMemo(
+    () => new Set(activeUserIndicatorIdsOverride ?? panelInstances.map(({ userIndicatorId }) => userIndicatorId)),
+    [activeUserIndicatorIdsOverride, panelInstances],
   );
 
-  const isUserIndicatorActive = useCallback(
-    (ui: UserIndicator): boolean => {
-      if (overrideActiveSet) return overrideActiveSet.has(ui.id);
-      const matched = instancesByUserIndicatorId.get(ui.id);
-      return !!matched && matched.length > 0;
-    },
-    [overrideActiveSet, instancesByUserIndicatorId],
-  );
-
-  const groups = useMemo(() => groupByCategory(indicators), [indicators]);
+  const groups = useMemo(() => groupIndicators(indicators), [indicators]);
 
   const handleToggle = useCallback(
     (ui: UserIndicator, isActive: boolean) => {
@@ -154,34 +85,8 @@ export const IndicatorTogglePopoverGeneric = memo(
     [addInstance, removeInstancesByUserIndicatorId, isOverrideMode, onToggleUserIndicatorOverride, focusedPanelId],
   );
 
-  const handleSubmit = useCallback(
-    async (result: IndicatorConfigResult) => {
-      if (result.mode === 'create') {
-        await create.mutateAsync({
-          catalogType: result.catalogType,
-          label: result.label,
-          params: result.params,
-        });
-      } else if (result.mode === 'edit') {
-        await update.mutateAsync({ id: result.id, label: result.label, params: result.params });
-      }
-      setDialog({ kind: 'closed' });
-    },
-    [create, update],
-  );
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!confirmDelete) return;
-    await remove.mutateAsync({ id: confirmDelete.id });
-    setConfirmDelete(null);
-  }, [confirmDelete, remove]);
-
   const totalCount = indicators.length;
-  const activeCount = useMemo(() => {
-    let count = 0;
-    for (const ui of indicators) if (isUserIndicatorActive(ui)) count++;
-    return count;
-  }, [indicators, isUserIndicatorActive]);
+  const activeCount = indicators.filter(({ id }) => activeIds.has(id)).length;
 
   return (
     <>
@@ -193,35 +98,14 @@ export const IndicatorTogglePopoverGeneric = memo(
         positioning={{ placement: popoverPlacement, offset: { mainAxis: 8 } }}
         trigger={
           <Flex>
-            <TooltipWrapper
-              label={t('chart.indicators.configure')}
-              showArrow
-              placement={popoverPlacement === 'bottom-start' ? 'bottom' : 'right'}
-              isDisabled={isOpen}
-            >
-              {triggerVariant === 'labeled' ? (
-                <Button
-                  aria-label={t('chart.indicators.configure')}
-                  size="2xs"
-                  variant="outline"
-                  color="fg.muted"
-                  fontWeight="medium"
-                  gap={1.5}
-                >
-                  <LuGauge />
-                  {t('chart.indicators.title')}
-                </Button>
-              ) : (
-                <IconButton
-                  aria-label={t('chart.indicators.configure')}
-                  size="2xs"
-                  variant="outline"
-                  color="fg.muted"
-                >
-                  <LuGauge />
-                </IconButton>
-              )}
-            </TooltipWrapper>
+            <PopoverButton
+              variant={triggerVariant}
+              placement={popoverPlacement}
+              icon={<LuGauge />}
+              title={t('chart.indicators.title')}
+              tooltip={t('chart.indicators.configure')}
+              isOpen={isOpen}
+            />
           </Flex>
         }
       >
@@ -249,7 +133,7 @@ export const IndicatorTogglePopoverGeneric = memo(
             <Stack key={group.category} gap={1}>
               <PopoverSectionLabel>{t(group.titleKey)}</PopoverSectionLabel>
               {group.items.map((ui) => {
-                const isActive = isUserIndicatorActive(ui);
+                const isActive = activeIds.has(ui.id);
                 return (
                   <PopoverToggleItem
                     key={ui.id}
@@ -258,27 +142,8 @@ export const IndicatorTogglePopoverGeneric = memo(
                     onCheckedChange={() => handleToggle(ui, isActive)}
                     trailing={
                       <HStack gap={0.5}>
-                        <TooltipWrapper label={t('common.edit')}>
-                          <IconButton
-                            aria-label={t('common.edit')}
-                            size="2xs"
-                            variant="ghost"
-                            onClick={() => setDialog({ kind: 'edit', indicator: ui })}
-                          >
-                            <LuPencil />
-                          </IconButton>
-                        </TooltipWrapper>
-                        <TooltipWrapper label={t('common.delete')}>
-                          <IconButton
-                            aria-label={t('common.delete')}
-                            size="2xs"
-                            variant="ghost"
-                            colorPalette="red"
-                            onClick={() => setConfirmDelete(ui)}
-                          >
-                            <LuTrash2 />
-                          </IconButton>
-                        </TooltipWrapper>
+                        <RowAction label={t('common.edit')} icon={<LuPencil />} onClick={() => setDialog({ kind: 'edit', indicator: ui })} />
+                        <RowAction label={t('common.delete')} icon={<LuTrash2 />} onClick={() => setDialog({ kind: 'delete', indicator: ui })} isDestructive />
                       </HStack>
                     }
                   />
@@ -289,24 +154,7 @@ export const IndicatorTogglePopoverGeneric = memo(
         </PopoverList>
       </Popover>
 
-      <IndicatorConfigDialog
-        isOpen={dialog.kind !== 'closed'}
-        onClose={() => setDialog({ kind: 'closed' })}
-        mode={dialog.kind === 'edit' ? 'edit' : 'create'}
-        instance={dialog.kind === 'edit' ? dialog.indicator : undefined}
-        isLoading={create.isPending || update.isPending}
-        onSubmit={(values) => { void handleSubmit(values); }}
-      />
-
-      <ConfirmationDialog
-        isOpen={confirmDelete !== null}
-        onClose={() => setConfirmDelete(null)}
-        onConfirm={() => { void handleConfirmDelete(); }}
-        title={t('settings.indicators.deleteTitle')}
-        description={t('settings.indicators.deleteDescription', { label: confirmDelete?.label ?? '' })}
-        isDestructive
-        isLoading={remove.isPending}
-      />
+      <UserIndicatorDialogs dialog={dialog} onClose={() => setDialog(null)} />
     </>
   );
   },

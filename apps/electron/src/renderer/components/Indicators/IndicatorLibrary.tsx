@@ -1,60 +1,34 @@
 import { Flex, HStack, Stack, Text } from '@chakra-ui/react';
 import type { UserIndicator } from '@marketmind/trading-core';
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
-import { Badge, Button, ConfirmationDialog, EmptyState, FormSection, IconButton, TooltipWrapper } from '@renderer/components/ui';
+import { Badge, Button, ConfirmationDialog, EmptyState, FormSection } from '@renderer/components/ui';
 import { useUserIndicators } from '@renderer/hooks';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCopy, LuPencil, LuPlus, LuRotateCcw, LuTrash2 } from 'react-icons/lu';
-import { groupByCategory } from '../Layout/IndicatorTogglePopoverGeneric';
-import {
-  IndicatorConfigDialog,
-  type IndicatorConfigResult,
-} from './IndicatorConfigDialog';
+import { RowAction } from '../Layout/RowAction';
+import { groupIndicators } from './indicatorCategories';
+import { UserIndicatorDialogs, type UserIndicatorDialog } from './UserIndicatorDialogs';
 
-type DialogState =
-  | { kind: 'closed' }
-  | { kind: 'create' }
-  | { kind: 'edit'; indicator: UserIndicator };
+const isPresent = (value: unknown): boolean => value !== undefined && value !== null;
 
 const formatParamsSummary = (indicator: UserIndicator): string => {
   const def = INDICATOR_CATALOG[indicator.catalogType];
   if (!def) return '';
-  const parts: string[] = [];
-  for (const schema of def.params) {
-    if (schema.cosmetic) continue;
-    const value = indicator.params[schema.key];
-    if (value === undefined || value === null) continue;
-    parts.push(`${schema.key}=${value}`);
-  }
-  return parts.join(' · ');
+  return def.params
+    .filter(({ key, cosmetic }) => !cosmetic && isPresent(indicator.params[key]))
+    .map(({ key }) => `${key}=${String(indicator.params[key])}`)
+    .join(' · ');
 };
 
-export const IndicatorLibrary = () => {
+export const IndicatorLibrary = (): ReactElement => {
   const { t } = useTranslation();
-  const { indicators, isLoading, create, update, remove, duplicate, reset } = useUserIndicators();
+  const { indicators, isLoading, duplicate, reset } = useUserIndicators();
 
-  const [dialog, setDialog] = useState<DialogState>({ kind: 'closed' });
-  const [confirmDelete, setConfirmDelete] = useState<UserIndicator | null>(null);
+  const [dialog, setDialog] = useState<UserIndicatorDialog | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const groups = useMemo(() => groupByCategory(indicators), [indicators]);
-
-  const handleSubmit = useCallback(
-    async (result: IndicatorConfigResult) => {
-      if (result.mode === 'create') {
-        await create.mutateAsync({
-          catalogType: result.catalogType,
-          label: result.label,
-          params: result.params,
-        });
-      } else if (result.mode === 'edit') {
-        await update.mutateAsync({ id: result.id, label: result.label, params: result.params });
-      }
-      setDialog({ kind: 'closed' });
-    },
-    [create, update],
-  );
+  const groups = useMemo(() => groupIndicators(indicators), [indicators]);
 
   const handleDuplicate = useCallback(
     (id: string) => {
@@ -62,12 +36,6 @@ export const IndicatorLibrary = () => {
     },
     [duplicate],
   );
-
-  const handleConfirmDelete = useCallback(async () => {
-    if (!confirmDelete) return;
-    await remove.mutateAsync({ id: confirmDelete.id });
-    setConfirmDelete(null);
-  }, [confirmDelete, remove]);
 
   const handleConfirmReset = useCallback(async () => {
     await reset.mutateAsync();
@@ -146,38 +114,9 @@ export const IndicatorLibrary = () => {
                     )}
                   </Stack>
                   <HStack gap={1}>
-                    <TooltipWrapper label={t('common.edit')}>
-                      <IconButton
-                        aria-label={t('common.edit')}
-                        size="2xs"
-                        variant="ghost"
-                        onClick={() => setDialog({ kind: 'edit', indicator: ui })}
-                      >
-                        <LuPencil />
-                      </IconButton>
-                    </TooltipWrapper>
-                    <TooltipWrapper label={t('settings.indicators.duplicate')}>
-                      <IconButton
-                        aria-label={t('settings.indicators.duplicate')}
-                        size="2xs"
-                        variant="ghost"
-                        onClick={() => handleDuplicate(ui.id)}
-                        disabled={duplicate.isPending}
-                      >
-                        <LuCopy />
-                      </IconButton>
-                    </TooltipWrapper>
-                    <TooltipWrapper label={t('common.delete')}>
-                      <IconButton
-                        aria-label={t('common.delete')}
-                        size="2xs"
-                        variant="ghost"
-                        colorPalette="red"
-                        onClick={() => setConfirmDelete(ui)}
-                      >
-                        <LuTrash2 />
-                      </IconButton>
-                    </TooltipWrapper>
+                    <RowAction label={t('common.edit')} icon={<LuPencil />} onClick={() => setDialog({ kind: 'edit', indicator: ui })} />
+                    <RowAction label={t('settings.indicators.duplicate')} icon={<LuCopy />} onClick={() => handleDuplicate(ui.id)} isDisabled={duplicate.isPending} />
+                    <RowAction label={t('common.delete')} icon={<LuTrash2 />} onClick={() => setDialog({ kind: 'delete', indicator: ui })} isDestructive />
                   </HStack>
                 </Flex>
               );
@@ -186,24 +125,7 @@ export const IndicatorLibrary = () => {
         </FormSection>
       ))}
 
-      <IndicatorConfigDialog
-        isOpen={dialog.kind !== 'closed'}
-        onClose={() => setDialog({ kind: 'closed' })}
-        mode={dialog.kind === 'edit' ? 'edit' : 'create'}
-        instance={dialog.kind === 'edit' ? dialog.indicator : undefined}
-        isLoading={create.isPending || update.isPending}
-        onSubmit={(result) => { void handleSubmit(result); }}
-      />
-
-      <ConfirmationDialog
-        isOpen={confirmDelete !== null}
-        onClose={() => setConfirmDelete(null)}
-        onConfirm={() => { void handleConfirmDelete(); }}
-        title={t('settings.indicators.deleteTitle')}
-        description={t('settings.indicators.deleteDescription', { label: confirmDelete?.label ?? '' })}
-        isDestructive
-        isLoading={remove.isPending}
-      />
+      <UserIndicatorDialogs dialog={dialog} onClose={() => setDialog(null)} />
 
       <ConfirmationDialog
         isOpen={confirmReset}

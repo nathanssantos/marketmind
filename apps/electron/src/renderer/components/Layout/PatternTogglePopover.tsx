@@ -3,13 +3,11 @@ import type { PatternCategory, PatternDefinition } from '@marketmind/trading-cor
 import {
   Button,
   ConfirmationDialog,
-  IconButton,
   Popover,
   PopoverList,
   PopoverListHeader,
   PopoverSectionLabel,
   PopoverToggleItem,
-  TooltipWrapper,
 } from '@renderer/components/ui';
 import { PatternConfigDialog } from '@renderer/components/Patterns/PatternConfigDialog';
 import { useUserPatterns, type UserPattern } from '@renderer/hooks/useUserPatterns';
@@ -19,34 +17,18 @@ import { usePatternStore } from '@renderer/store';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCopy, LuFlag, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
+import { groupByCategory, type CategoryGroup } from '@renderer/utils/groupByCategory';
+import { PopoverButton, type TriggerPlacement, type TriggerVariant } from './PopoverButton';
+import { RowAction } from './RowAction';
 
 const CATEGORY_ORDER: PatternCategory[] = ['reversal-single', 'reversal-multi', 'continuation', 'indecision'];
 
-interface CategoryGroup {
-  category: PatternCategory;
-  titleKey: string;
-  items: UserPattern[];
-}
-
-const groupByCategory = (patterns: UserPattern[]): CategoryGroup[] => {
-  const map = new Map<PatternCategory, UserPattern[]>();
-  for (const p of patterns) {
-    const list = map.get(p.definition.category) ?? [];
-    list.push(p);
-    map.set(p.definition.category, list);
-  }
-  const groups: CategoryGroup[] = [];
-  for (const category of CATEGORY_ORDER) {
-    const items = map.get(category);
-    if (!items?.length) continue;
-    groups.push({
-      category,
-      titleKey: `chart.patterns.categories.${category}`,
-      items,
-    });
-  }
-  return groups;
-};
+const groupPatterns = (patterns: UserPattern[]): CategoryGroup<PatternCategory, UserPattern>[] =>
+  groupByCategory(patterns, {
+    order: CATEGORY_ORDER,
+    categoryOf: ({ definition }) => definition.category,
+    titleKeyPrefix: 'chart.patterns.categories',
+  });
 
 const SENTIMENT_DOT_COLOR: Record<UserPattern['definition']['sentiment'], string> = {
   bullish: 'trading.profit',
@@ -60,8 +42,8 @@ type DialogState =
   | { kind: 'edit'; pattern: UserPattern };
 
 export interface PatternTogglePopoverProps {
-  triggerVariant?: 'icon' | 'labeled';
-  popoverPlacement?: 'right-start' | 'bottom-start';
+  triggerVariant?: TriggerVariant;
+  popoverPlacement?: TriggerPlacement;
 }
 
 export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverPlacement = 'bottom-start' }: PatternTogglePopoverProps = {}) => {
@@ -78,10 +60,15 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
   const setLayerFlag = useChartLayersStore((s) => s.setFlag);
 
   const enabledSet = useMemo(() => new Set(enabledIds ?? []), [enabledIds]);
-  const groups = useMemo(() => groupByCategory(patterns), [patterns]);
+  const groups = useMemo(() => groupPatterns(patterns), [patterns]);
   const totalCount = patterns.length;
   const activeCount = enabledSet.size;
-  const disabled = !focusedPanelId;
+
+  const emptyMessage = [
+    { applies: !focusedPanelId, message: t('chart.layers.noFocusedChart') },
+    { applies: isLoading, message: t('common.loading') },
+    { applies: groups.length === 0, message: t('chart.patterns.empty') },
+  ].find(({ applies }) => applies)?.message;
 
   const handleToggle = useCallback(
     (p: UserPattern) => {
@@ -124,35 +111,14 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
         positioning={{ placement: popoverPlacement, offset: { mainAxis: 8 } }}
         trigger={
           <Flex>
-            <TooltipWrapper
-              label={t('chart.patterns.configure')}
-              showArrow
-              placement={popoverPlacement === 'bottom-start' ? 'bottom' : 'right'}
-              isDisabled={isOpen}
-            >
-              {triggerVariant === 'labeled' ? (
-                <Button
-                  aria-label={t('chart.patterns.configure')}
-                  size="2xs"
-                  variant="outline"
-                  color="fg.muted"
-                  fontWeight="medium"
-                  gap={1.5}
-                >
-                  <LuFlag />
-                  {t('chart.patterns.title')}
-                </Button>
-              ) : (
-                <IconButton
-                  aria-label={t('chart.patterns.configure')}
-                  size="2xs"
-                  variant="outline"
-                  color="fg.muted"
-                >
-                  <LuFlag />
-                </IconButton>
-              )}
-            </TooltipWrapper>
+            <PopoverButton
+              variant={triggerVariant}
+              placement={popoverPlacement}
+              icon={<LuFlag />}
+              title={t('chart.patterns.title')}
+              tooltip={t('chart.patterns.configure')}
+              isOpen={isOpen}
+            />
           </Flex>
         }
       >
@@ -176,17 +142,9 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
               </HStack>
             }
           />
-          {disabled ? (
+          {emptyMessage ? (
             <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
-              {t('chart.layers.noFocusedChart')}
-            </Text>
-          ) : isLoading ? (
-            <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
-              {t('common.loading')}
-            </Text>
-          ) : groups.length === 0 ? (
-            <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
-              {t('chart.patterns.empty')}
+              {emptyMessage}
             </Text>
           ) : (
             groups.map((group) => (
@@ -208,39 +166,11 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
                     }
                     trailing={
                       <HStack gap={0.5}>
-                        <TooltipWrapper label={t('common.edit')}>
-                          <IconButton
-                            aria-label={t('common.edit')}
-                            size="2xs"
-                            variant="ghost"
-                            onClick={() => setDialog({ kind: 'edit', pattern: p })}
-                          >
-                            <LuPencil />
-                          </IconButton>
-                        </TooltipWrapper>
-                        <TooltipWrapper label={t('common.duplicate')}>
-                          <IconButton
-                            aria-label={t('common.duplicate')}
-                            size="2xs"
-                            variant="ghost"
-                            onClick={() => { void handleDuplicate(p); }}
-                          >
-                            <LuCopy />
-                          </IconButton>
-                        </TooltipWrapper>
-                        {p.isCustom ? (
-                          <TooltipWrapper label={t('common.delete')}>
-                            <IconButton
-                              aria-label={t('common.delete')}
-                              size="2xs"
-                              variant="ghost"
-                              colorPalette="red"
-                              onClick={() => setConfirmDelete(p)}
-                            >
-                              <LuTrash2 />
-                            </IconButton>
-                          </TooltipWrapper>
-                        ) : null}
+                        <RowAction label={t('common.edit')} icon={<LuPencil />} onClick={() => setDialog({ kind: 'edit', pattern: p })} />
+                        <RowAction label={t('common.duplicate')} icon={<LuCopy />} onClick={() => { void handleDuplicate(p); }} />
+                        {p.isCustom && (
+                          <RowAction label={t('common.delete')} icon={<LuTrash2 />} onClick={() => setConfirmDelete(p)} isDestructive />
+                        )}
                       </HStack>
                     }
                   />

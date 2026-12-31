@@ -1,7 +1,6 @@
 import { GlobalActionsProvider } from '@/renderer/context/GlobalActionsProvider';
 import { useDisclosure } from '@/renderer/hooks';
 import { useBacktestDialogStore } from '@/renderer/store/backtestDialogStore';
-import { usePreferencesStore } from '@/renderer/store/preferencesStore';
 import { useScreenerStore } from '@/renderer/store/screenerStore';
 import { useUIStore } from '@/renderer/store/uiStore';
 import { perfMonitor } from '@/renderer/utils/canvas/perfMonitor';
@@ -56,12 +55,13 @@ const MainLayoutComponent = ({
 }: MainLayoutProps) => {
   perfMonitor.recordComponentRender('MainLayout');
   const settingsDialog = useDisclosure();
+  const { open: openSettingsDialog, close: closeSettingsDialog } = settingsDialog;
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsTab>(DEFAULT_SETTINGS_TAB);
   const isWalletsDialogOpen = useUIStore((s) => s.isWalletsDialogOpen);
   const isTradingProfilesDialogOpen = useUIStore((s) => s.isTradingProfilesDialogOpen);
 
   const closeAll = useCallback(() => {
-    settingsDialog.close();
+    closeSettingsDialog();
     const ui = useUIStore.getState();
     ui.setOrdersDialogOpen(false);
     ui.setAnalyticsOpen(false);
@@ -69,13 +69,12 @@ const MainLayoutComponent = ({
     ui.setTradingProfilesDialogOpen(false);
     useBacktestDialogStore.getState().closeBacktest();
     useScreenerStore.getState().setScreenerOpen(false);
-    void usePreferencesStore.getState();
-  }, []);
+  }, [closeSettingsDialog]);
 
   const globalActions = useMemo(() => ({
     openSettings: (tab?: SettingsTab) => {
       setSettingsInitialTab(tab ?? DEFAULT_SETTINGS_TAB);
-      settingsDialog.open();
+      openSettingsDialog();
     },
     openSymbolSelector: () => onOpenSymbolSelector?.(),
     navigateToSymbol: (symbol: string, marketType?: MarketType) => onNavigateToSymbol?.(symbol, marketType),
@@ -83,7 +82,7 @@ const MainLayoutComponent = ({
     setTimeframe: (tf: Timeframe) => onTimeframeChange(tf),
     setChartType: (type: ChartType) => onChartTypeChange(type),
     setMarketType: (mt: MarketType) => onMarketTypeChange?.(mt),
-  }), [onOpenSymbolSelector, onNavigateToSymbol, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
+  }), [openSettingsDialog, onOpenSymbolSelector, onNavigateToSymbol, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
 
   useEffect(() => {
     exposeGlobalActionsForE2E({

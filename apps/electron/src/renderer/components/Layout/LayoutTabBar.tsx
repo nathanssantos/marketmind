@@ -79,11 +79,13 @@ interface NameDialogState {
   template: LayoutTemplateKey;
 }
 
+const DEFAULT_TEMPLATE: LayoutTemplateKey = 'tradingSwing';
+
 const INITIAL_DIALOG: NameDialogState = {
   isOpen: false,
   mode: 'create',
   value: '',
-  template: 'tradingSwing',
+  template: DEFAULT_TEMPLATE,
 };
 
 const TEMPLATE_LABELS: Record<LayoutTemplateKey, string> = {
@@ -134,7 +136,7 @@ export const LayoutTabBar = memo(() => {
         mode: 'rename',
         layoutId,
         value: layout?.name ?? '',
-        template: 'tradingSwing',
+        template: DEFAULT_TEMPLATE,
       });
     },
     [layoutPresets],
@@ -146,12 +148,11 @@ export const LayoutTabBar = memo(() => {
   );
 
   const handleAddClick = useCallback(() => {
-    const defaultTemplate = LAYOUT_TEMPLATES.find((t) => t.key === 'tradingSwing')!;
     setDialog({
       isOpen: true,
       mode: 'create',
-      value: defaultTemplate.defaultName,
-      template: 'tradingSwing',
+      value: LAYOUT_TEMPLATES.find(({ key }) => key === DEFAULT_TEMPLATE)?.defaultName ?? '',
+      template: DEFAULT_TEMPLATE,
     });
   }, []);
 

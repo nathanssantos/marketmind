@@ -53,7 +53,7 @@ interface FormState {
   label: string;
   category: PatternCategory;
   sentiment: PatternSentiment;
-  bars: 1 | 2 | 3 | 4 | 5;
+  bars: PatternDefinition['bars'];
   params: PatternParamDef[];
   constraints: string[];
   description: string;
@@ -162,11 +162,7 @@ export const PatternConfigDialog = ({
   };
 
   const setParam = (i: number, patch: Partial<PatternParamDef>): void => {
-    setForm((p) => {
-      const params = [...p.params];
-      params[i] = { ...params[i]!, ...patch };
-      return { ...p, params };
-    });
+    setForm((p) => ({ ...p, params: p.params.map((param, index) => (index === i ? { ...param, ...patch } : param)) }));
   };
 
   const addParam = (): void => {
@@ -242,7 +238,7 @@ export const PatternConfigDialog = ({
             <Field label={t('chart.patterns.dialog.bars')}>
               <Select
                 value={String(form.bars)}
-                onChange={(v) => setForm((p) => ({ ...p, bars: (Number(v) as 1 | 2 | 3 | 4 | 5) }))}
+                onChange={(v) => setForm((p) => ({ ...p, bars: Number(v) as PatternDefinition['bars'] }))}
                 options={BARS_OPTIONS}
               />
             </Field>

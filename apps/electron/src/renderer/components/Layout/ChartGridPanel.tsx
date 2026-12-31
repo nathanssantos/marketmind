@@ -14,7 +14,7 @@ interface ChartGridPanelProps {
   isSinglePanel?: boolean;
 }
 
-function ChartGridPanelComponent({ panelConfig, symbol, marketType, layoutId, isSinglePanel }: ChartGridPanelProps) {
+export const ChartGridPanel = memo(({ panelConfig, symbol, marketType, layoutId, isSinglePanel }: ChartGridPanelProps) => {
   const isFocused = useLayoutStore(s => s.focusedPanelId === panelConfig.id);
   const setFocusedPanel = useLayoutStore(s => s.setFocusedPanel);
   const setPanelWindowState = useLayoutStore(s => s.setPanelWindowState);
@@ -60,6 +60,6 @@ function ChartGridPanelComponent({ panelConfig, symbol, marketType, layoutId, is
       />
     </GridWindow>
   );
-}
+});
 
-export const ChartGridPanel = memo(ChartGridPanelComponent);
+ChartGridPanel.displayName = 'ChartGridPanel';
