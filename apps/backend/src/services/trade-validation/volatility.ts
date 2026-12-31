@@ -5,65 +5,38 @@ const DEFAULT_ATR_PERIOD = 14;
 const DEFAULT_HIGH_VOLATILITY_THRESHOLD = 3.0;
 const DEFAULT_REDUCTION_FACTOR = 0.7;
 
+const unadjusted = (rationale: string, atrPercent: number | null = null): VolatilityAdjustmentResult => ({
+  factor: 1.0,
+  atrPercent,
+  isHighVolatility: false,
+  rationale,
+});
+
 export const calculateVolatilityAdjustment = async (input: VolatilityAdjustmentInput): Promise<VolatilityAdjustmentResult> => {
   const {
     klines,
     entryPrice,
-    klineIndex,
+    klineIndex = klines.length - 1,
     atrPeriod = DEFAULT_ATR_PERIOD,
     highVolatilityThreshold = DEFAULT_HIGH_VOLATILITY_THRESHOLD,
     reductionFactor = DEFAULT_REDUCTION_FACTOR,
   } = input;
 
-  const effectiveIndex = klineIndex ?? klines.length - 1;
+  const klineCount = klineIndex + 1;
+  if (klineCount < atrPeriod) return unadjusted(`Insufficient klines for ATR (${klineCount} < ${atrPeriod})`);
 
-  if (effectiveIndex < atrPeriod - 1) {
-    return {
-      factor: 1.0,
-      atrPercent: null,
-      isHighVolatility: false,
-      rationale: `Insufficient klines for ATR (${effectiveIndex + 1} < ${atrPeriod})`,
-    };
-  }
-
-  const startIndex = Math.max(0, effectiveIndex - atrPeriod + 1);
-  const endIndex = effectiveIndex + 1;
-  const recentKlines = klines.slice(startIndex, endIndex);
-
+  const recentKlines = klines.slice(Math.max(0, klineCount - atrPeriod), klineCount);
   if (recentKlines.length < atrPeriod) {
-    return {
-      factor: 1.0,
-      atrPercent: null,
-      isHighVolatility: false,
-      rationale: `Insufficient klines for ATR after slicing (${recentKlines.length} < ${atrPeriod})`,
-    };
+    return unadjusted(`Insufficient klines for ATR after slicing (${recentKlines.length} < ${atrPeriod})`);
   }
 
-  const pineService = new PineIndicatorService();
-  const atrValues = await pineService.compute('atr', recentKlines, { period: atrPeriod });
+  const atrValues = await new PineIndicatorService().compute('atr', recentKlines, { period: atrPeriod });
+  if (atrValues.length === 0) return unadjusted('ATR calculation returned empty array');
 
-  if (atrValues.length === 0) {
-    return {
-      factor: 1.0,
-      atrPercent: null,
-      isHighVolatility: false,
-      rationale: 'ATR calculation returned empty array',
-    };
-  }
-
-  const currentATR = atrValues[atrValues.length - 1];
-
-  if (currentATR === null || currentATR === undefined) {
-    return {
-      factor: 1.0,
-      atrPercent: null,
-      isHighVolatility: false,
-      rationale: 'Current ATR is null',
-    };
-  }
+  const currentATR = atrValues.at(-1) ?? null;
+  if (currentATR === null) return unadjusted('Current ATR is null');
 
   const atrPercent = (currentATR / entryPrice) * 100;
-
   if (atrPercent > highVolatilityThreshold) {
     const reductionPercent = ((1 - reductionFactor) * 100).toFixed(0);
     return {
@@ -74,12 +47,7 @@ export const calculateVolatilityAdjustment = async (input: VolatilityAdjustmentI
     };
   }
 
-  return {
-    factor: 1.0,
-    atrPercent,
-    isHighVolatility: false,
-    rationale: `Normal volatility: ATR=${atrPercent.toFixed(2)}% <= ${highVolatilityThreshold}%`,
-  };
+  return unadjusted(`Normal volatility: ATR=${atrPercent.toFixed(2)}% <= ${highVolatilityThreshold}%`, atrPercent);
 };
 
 export const VOLATILITY_DEFAULTS = {

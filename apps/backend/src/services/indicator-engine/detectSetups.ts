@@ -68,7 +68,8 @@ const detectWith = async (
 export const detectSetups = async (input: DetectSetupsInput): Promise<DetectSetupsResult[]> => {
   const { klines, strategies, config: { directionMode }, evaluateLastCandle } = input;
   const currentIndex = input.currentIndex ?? klines.length - 1;
-  const directionLeftOut = directionMode ? DIRECTION_LEFT_OUT[directionMode] : null;
+  const isDirectionAllowed = (setup: TradingSetup | null): boolean =>
+    !directionMode || setup?.direction !== DIRECTION_LEFT_OUT[directionMode];
   const runner = new PineStrategyRunner();
 
   const resultsOf = async (strategy: PineStrategy): Promise<DetectSetupsResult[]> => {
@@ -78,7 +79,7 @@ export const detectSetups = async (input: DetectSetupsInput): Promise<DetectSetu
       const current = detections.filter(({ triggerKlineIndex }) => triggerKlineIndex === currentIndex);
       if (current.length === 0) return [withoutSetup];
       return current
-        .filter(({ setup }) => setup?.direction !== directionLeftOut)
+        .filter(({ setup }) => isDirectionAllowed(setup))
         .map(({ setup, confidence, triggerKlineIndex }) => ({ setup, confidence, strategyId: strategy.metadata.id, triggerKlineIndex }));
     } catch (error) {
       if (!evaluateLastCandle) throw error;

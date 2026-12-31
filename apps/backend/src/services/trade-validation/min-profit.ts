@@ -1,5 +1,7 @@
 import type { MinProfitInput, TradeValidationResult } from './types';
 
+const SIDES_PER_TRADE = 2;
+
 export const validateMinProfit = (input: MinProfitInput): TradeValidationResult => {
   const { entryPrice, takeProfit, direction, minProfitPercent, commissionRate } = input;
 
@@ -11,7 +13,7 @@ export const validateMinProfit = (input: MinProfitInput): TradeValidationResult 
     ? ((takeProfit - entryPrice) / entryPrice) * 100
     : ((entryPrice - takeProfit) / entryPrice) * 100;
 
-  const roundTripCommission = commissionRate * 200;
+  const roundTripCommission = commissionRate * (SIDES_PER_TRADE * 100);
   const profitAfterFees = expectedProfitPercent - roundTripCommission;
 
   if (profitAfterFees < minProfitPercent) {

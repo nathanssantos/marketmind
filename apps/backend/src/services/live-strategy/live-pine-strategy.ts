@@ -54,8 +54,7 @@ export class LivePineStrategy {
 
     this.lastOpenTime = openTime;
     const canContinue =
-      session !== null &&
-      session.seedCount === this.series.seedCount &&
+      session?.seedCount === this.series.seedCount &&
       session.updates < LIVE_STRATEGY.CANDLES_BEFORE_RESEED;
 
     if (canContinue && session.openTime === openTime) return readLastPlots(session.context.plots);
