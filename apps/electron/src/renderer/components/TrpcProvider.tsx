@@ -8,7 +8,7 @@ import { IS_E2E_BYPASS_AUTH } from '@shared/constants';
 import { useApiBanStore } from '../store/apiBanStore';
 import { isExchangeRead } from '../services/exchangeReads';
 import { trpc } from '../utils/trpc';
-import { QUERY_CONFIGS } from '../constants/queryPolicies';
+import { DEFAULT_QUERY_POLICY } from '../constants/queryPolicies';
 
 declare global {
     interface Window {
@@ -42,8 +42,7 @@ const createQueryClient = (): QueryClient => new QueryClient({
     queryCache: new QueryCache({ onError: reportQueryError }),
     defaultOptions: {
         queries: {
-            staleTime: QUERY_CONFIGS.default.staleTime,
-            gcTime: QUERY_CONFIGS.default.gcTime,
+            ...DEFAULT_QUERY_POLICY,
             retry: (failureCount, { message }) => !hasAnyMark(message, MARKS_OF_ERRORS_NOT_WORTH_RETRYING) && failureCount < 2,
             retryDelay: (attemptIndex) => Math.min(TIME_MS.SECOND * 2 ** attemptIndex, LONGEST_RETRY_DELAY_MS),
             refetchOnWindowFocus: false,

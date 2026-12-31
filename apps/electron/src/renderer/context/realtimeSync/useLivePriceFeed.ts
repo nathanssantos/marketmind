@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { QUERY_CONFIGS } from '../../constants/queryPolicies';
+import { LIVE_TRADING_STALE_TIME_MS } from '../../constants/queryPolicies';
 import { usePriceSubscription, useSocketEvent } from '../../hooks/socket';
 import { usePriceStore } from '../../store/priceStore';
 import { trpc } from '../../utils/trpc';
@@ -12,11 +12,11 @@ export const useLivePriceFeed = (walletId: string | undefined): void => {
   const input = { walletId: walletId ?? '', limit: LISTED_ROWS };
   const { data: tradeExecutions } = trpc.trading.getTradeExecutions.useQuery(
     input,
-    { enabled: !!walletId, staleTime: QUERY_CONFIGS.tradeExecutions.staleTime },
+    { enabled: !!walletId, staleTime: LIVE_TRADING_STALE_TIME_MS },
   );
   const { data: orders } = trpc.trading.getOrders.useQuery(
     input,
-    { enabled: !!walletId, staleTime: QUERY_CONFIGS.orders.staleTime },
+    { enabled: !!walletId, staleTime: LIVE_TRADING_STALE_TIME_MS },
   );
 
   const liveSymbols = useMemo(() => {
