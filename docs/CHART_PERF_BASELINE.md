@@ -1,6 +1,6 @@
 # Chart performance baseline
 
-How to capture metrics before/after each wave of the chart performance overhaul (`/Users/nathan/.claude/plans/agora-outra-tarefa-adaptive-dolphin.md`).
+How to capture metrics before/after each wave of the chart performance overhaul.
 
 ## Tooling
 

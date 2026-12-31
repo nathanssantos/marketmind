@@ -30,7 +30,7 @@ After v1.5 the app has ~17 modal surfaces and they don't agree on anything load-
 This is the cycle to fix it. Not iteratively. **Each modal gets rewritten** against a fixed primitive set so the result is uniform by construction, not by hope. The rewrite is also the moment we standardize **file names, shared types, common hooks, and i18n key shapes** — touching these once during the rewrite is cheap; touching them later means re-touching every file.
 
 The work also feeds two follow-on threads:
-1. **`@marketmind/ui` extraction** — the primitives the modal sweep produces are the same ones planned in `docs/UI_EXTRACTION_PLAN.md` (#320). Doing modal sweep first locks the API; extraction becomes mechanical.
+1. **`@marketmind/ui` extraction** — the primitives the modal sweep produces are the same ones planned in `docs/archive/UI_EXTRACTION_PLAN.md` (#320). Doing modal sweep first locks the API; extraction becomes mechanical.
 2. **Phase 2 (v1.7+) — apply the same pass to every other surface** (sidebars, panels, toolbars, pages, tables). The modal sweep is the proof-of-pattern; v1.7+ replays it on the rest of the app. **Every primitive added in v1.6 must be designed to also serve sidebars/panels/toolbars** — don't bake "modal-only" assumptions into them.
 
 ---
@@ -310,7 +310,7 @@ Single dedicated PR after the rewrites land:
 
 ## Track B — `@marketmind/ui` extraction
 
-This executes the F.2 audit doc (`docs/UI_EXTRACTION_PLAN.md` from #320). Lands **after** Track A so the new primitives (`<DialogShell>`, `<DialogSection>`) extract along with the rest in their final shape.
+This executes the F.2 audit doc (`docs/archive/UI_EXTRACTION_PLAN.md` from #320). Lands **after** Track A so the new primitives (`<DialogShell>`, `<DialogSection>`) extract along with the rest in their final shape.
 
 ### B.1 — `packages/ui-core/` skeleton + Tier 1
 - New workspace `@marketmind/ui`. `-core` suffix during migration so the in-app `ui/` barrel can keep its name.
@@ -554,7 +554,7 @@ Track G ships after Track F and lands before the v1.6 release.
 
 **Track F — Order/position chart reactivity (2026-05-02 → 2026-05-02, substantially complete)**
 
-User reported (2026-05-02) that closing a position via Stop Loss took ~1 minute for the chart to reflect the close, even though Binance had already filled. Then a follow-up: cancelling a pending limit order had a flicker (line vanishes, comes back, vanishes again). Detailed plan at `docs/V1_6_ORDER_REACTIVITY_PLAN.md`.
+User reported (2026-05-02) that closing a position via Stop Loss took ~1 minute for the chart to reflect the close, even though Binance had already filled. Then a follow-up: cancelling a pending limit order had a flicker (line vanishes, comes back, vanishes again). Detailed plan at `docs/archive/V1_6_ORDER_REACTIVITY_PLAN.md`.
 
 Shipped:
 - ✅ F.3 backup polling 30s → 5s (#364)

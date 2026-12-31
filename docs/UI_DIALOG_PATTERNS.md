@@ -470,7 +470,7 @@ When the dialog body is waiting on an initial fetch:
 </Flex>
 ```
 
-NEVER bespoke "Loading…" / "Carregando…" text. The audit script `audit-dialog-content.mjs` (Track G.3) catches this.
+NEVER bespoke "Loading…" / "Carregando…" text. `pnpm lint:panels` catches this.
 
 When the dialog has DATA but a per-section action is mutating, gray out the section (`opacity={0.6}`) and disable controls — don't replace the section with a spinner.
 
@@ -548,12 +548,12 @@ Inputs all at `size="xs"` is the rule for dialog density. Switch is at `size="sm
 <a id="never"></a>
 ## What never to do
 
-This is the quick "do not commit" list — most of these are caught by `audit-dialog-rules.mjs --strict`, but listing them once for clarity:
+This is the quick "do not commit" list — most of these are caught by `pnpm lint:dialogs`, but listing them once for clarity:
 
 - Hand-rolled `Dialog.Root → Dialog.Backdrop → Dialog.Positioner → Dialog.Content`. Use `<DialogShell>`.
 - Bespoke `<Text>Loading…</Text>` / `"Carregando..."` / `"Nada por aqui"` strings. Use the primitives.
 - Inline `if (confirm('…'))`. Use `<ConfirmationDialog>`.
-- `t('foo.bar', 'Fallback text')` — the JSON entry must exist (`audit-dialog-i18n-keys.mjs` enforces).
+- `t('foo.bar', 'Fallback text')` — the JSON entry must exist (`pnpm lint:i18n:coverage` enforces).
 - Hardcoded `color="red.500"` / `bg="blue.50"`. Use semantic tokens (`bg.danger.subtle`, `fg.danger`, etc.).
 - `<Alert>` inside a dialog body. Use `<Callout>`.
 - A "+ Create" button in the FOOTER of an object-management dialog. It's a `headerAction`.
@@ -606,7 +606,7 @@ describe('CreateWalletDialog', () => {
 - [`docs/UI_DESIGN_SYSTEM.md`](UI_DESIGN_SYSTEM.md) — design language reference (colors, spacing, typography). Read this first if you're new to the codebase.
 - [`docs/UI_CREATION_FLOWS.md`](UI_CREATION_FLOWS.md) — the `useDisclosure` + `<CreateActionButton>` pattern for opening creation dialogs from elsewhere.
 - [`docs/I18N_DIALOG_KEYS.md`](I18N_DIALOG_KEYS.md) — the `<feature>.dialogs.<dialog>.<key>` i18n key shape convention.
-- [`docs/V1_6_PLAN.md`](V1_6_PLAN.md) Track G — the per-dialog rewrite sequencing, status table, and individual dialog notes.
+- [`docs/archive/V1_6_PLAN.md`](archive/V1_6_PLAN.md) Track G — the per-dialog rewrite sequencing, status table, and individual dialog notes.
 
 ---
 
