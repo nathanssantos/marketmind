@@ -72,14 +72,14 @@ describe('opening range on the chart', () => {
   const MINUTE_MS = 60_000;
   const CANDLE_MS = 5 * MINUTE_MS;
   const OPEN_AT = Date.UTC(2026, 0, 5, 14, 30);
-  const [sessionId] = Object.values(MARKET_SESSIONS).map(({ id }) => id);
+  const sessionId = MARKET_SESSIONS[0]!.id;
 
   const kline = (index: number, high: number, low: number): Kline => ({
     openTime: OPEN_AT + index * CANDLE_MS, closeTime: OPEN_AT + (index + 1) * CANDLE_MS - 1, open: '95', high: String(high), low: String(low), close: '95',
     volume: '1', quoteVolume: '1', trades: 1, takerBuyBaseVolume: '1', takerBuyQuoteVolume: '1',
   });
   const event = (type: 'market_open' | 'market_close', timestamp: number): MarketEvent => ({
-    id: `${type}-${timestamp}`, type, timestamp, sessionId, icon: { type: 'flag', value: 'us' }, priority: 'medium',
+    type, timestamp, sessionId, flag: 'us',
   });
 
   const paintedBands = (klines: Kline[], marketEvents: MarketEvent[]) => {

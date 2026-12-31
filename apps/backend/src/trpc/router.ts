@@ -6,7 +6,6 @@ import { customSymbolRouter } from '../routers/custom-symbol';
 import { drawingRouter } from '../routers/drawing';
 import { layoutRouter } from '../routers/layout';
 import { mcpRouter } from '../routers/mcp';
-import { economicCalendarRouter } from '../routers/economic-calendar';
 import { feesRouter } from '../routers/fees';
 import { futuresTradingRouter } from '../routers/futures-trading/index';
 import { healthRouter } from '../routers/health';
@@ -47,7 +46,6 @@ export const appRouter = router({
   drawing: drawingRouter,
   layout: layoutRouter,
   mcp: mcpRouter,
-  economicCalendar: economicCalendarRouter,
   heatmap: heatmapRouter,
   userIndicators: userIndicatorsRouter,
   userPatterns: userPatternsRouter,

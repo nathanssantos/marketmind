@@ -14,8 +14,8 @@ const windowsByEvents = new WeakMap<MarketEvent[], SessionWindow[]>();
 const opensBySessionOf = (events: MarketEvent[]): Map<string, MarketEvent[]> => {
   const opensBySession = new Map<string, MarketEvent[]>();
   for (const event of events) {
-    const { sessionId } = event;
-    if (!sessionId || event.type !== 'market_open') continue;
+    const { sessionId, type } = event;
+    if (type !== 'market_open') continue;
     const opens = opensBySession.get(sessionId);
     if (opens) opens.push(event);
     else opensBySession.set(sessionId, [event]);
@@ -31,8 +31,8 @@ const sessionWindowsFrom = (events: MarketEvent[]): SessionWindow[] => {
   const windows: SessionWindow[] = [];
 
   for (const event of events) {
-    const { sessionId } = event;
-    if (!sessionId || event.type !== 'market_close') continue;
+    const { sessionId, type } = event;
+    if (type !== 'market_close') continue;
 
     const session = getSessionById(sessionId);
     const openTimestamp = latestTimestampBefore(opensBySession.get(sessionId) ?? [], event.timestamp);

@@ -1,7 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
-import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
 import type { useOrphanOrders } from '@renderer/hooks/useOrphanOrders';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
@@ -39,7 +38,6 @@ export interface ChartTradingData extends Pick<
   backendExecutions: ActiveExecutionRow[] | undefined;
   allExecutions: BackendExecution[];
   trailingStopLines: TrailingStopLine[];
-  watcherStatus: ReturnType<typeof useBackendAutoTrading>['watcherStatus'];
   setOptimisticExecutions: Dispatch<SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: RefObject<Map<string, number>>;
   orderFlashMapRef: RefObject<Map<string, number>>;
@@ -69,8 +67,6 @@ export const useChartTradingData = ({
     blockOrderId,
     unblockOrderId,
   } = useOptimisticOrderOverrides();
-
-  const { watcherStatus } = useBackendAutoTrading(backendWalletId ?? '');
 
   const {
     backendExecutions, orphanOrders, trackedOrders, exchangeOpenOrders, exchangeAlgoOrders,
@@ -149,7 +145,6 @@ export const useChartTradingData = ({
     backendExecutions,
     allExecutions,
     trailingStopLines,
-    watcherStatus,
     setOptimisticExecutions,
     orderLoadingMapRef,
     orderFlashMapRef,

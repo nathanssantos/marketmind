@@ -10,36 +10,19 @@ export interface TriggerCandleSnapshot {
 
 export interface TriggerIndicatorValues {
   ema9?: number;
-  ema9Prev?: number;
-  ema9Prev2?: number;
-  atr14?: number;
   atr?: number;
-  volumeSMA20?: number;
   ema200?: number;
   rsi?: number;
-  stochK?: number;
-  stochD?: number;
   macdLine?: number;
   macdSignal?: number;
-  macdHist?: number;
   adx?: number;
   plusDI?: number;
   minusDI?: number;
-  bbUpper?: number;
-  bbMiddle?: number;
-  bbLower?: number;
-  keltnerUpper?: number;
-  keltnerMiddle?: number;
-  keltnerLower?: number;
   supertrend?: number;
   parabolicSar?: number;
   ppo?: number;
-  ppoSignal?: number;
-  elderBullPower?: number;
-  elderBearPower?: number;
   tema?: number;
   williamsR?: number;
-  percentB?: number;
   [key: string]: number | undefined;
 }
 

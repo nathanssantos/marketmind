@@ -1,2 +1,2 @@
-export { getEventIconManager } from './EventIconManager';
-export { loadMarketEvents } from './marketEvents';
+export { drawFlag } from './sessionFlags';
+export { listMarketSessionEvents } from './marketSessionEvents';

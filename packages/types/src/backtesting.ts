@@ -135,9 +135,6 @@ export interface BacktestTrade {
   leverage?: number;
   marginType?: 'ISOLATED' | 'CROSSED';
   liquidationPrice?: number;
-  fundingPayments?: number;
-  liquidationFee?: number;
-  leveragedPnlPercent?: number;
 }
 
 export interface BacktestMetrics {
@@ -165,7 +162,6 @@ export interface BacktestMetrics {
   maxDrawdownPercent: number;
 
   sharpeRatio?: number;
-  sortinoRatio?: number;
 
   totalCommission: number;
 

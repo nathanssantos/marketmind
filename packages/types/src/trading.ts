@@ -52,14 +52,11 @@ export interface Order {
   type: OrderType;
   side: OrderSide;
   stopPrice?: string;
-  icebergQty?: string;
   time: number;
   updateTime: number;
   isWorking: boolean;
   origQuoteOrderQty: string;
-  workingTime?: number;
-  selfTradePreventionMode?: string;
-  
+
   walletId?: string;
   setupId?: string;
   setupType?: string;
@@ -69,15 +66,13 @@ export interface Order {
   exitFee?: string;
   totalFees?: string;
   netPnl?: string;
-  netPnlPercent?: string;
   pnl?: string;
   pnlPercent?: string;
-  
+
   id?: string;
   createdAt?: Date;
   filledAt?: Date;
   closedAt?: Date;
-  expirationDate?: Date;
   expiresAt?: number;
   currentPrice?: number;
   exitPrice?: number;
@@ -91,7 +86,6 @@ export interface Order {
   takeProfit?: number;
 
   isAutoTrade?: boolean;
-  mlConfidence?: number;
   marketType?: MarketType;
   breakevenPrice?: number;
 }

@@ -1,9 +1,8 @@
 import { Box } from '@chakra-ui/react';
-import type { Kline, MarketType, TimeInterval } from '@marketmind/types';
+import type { Kline, MarketType } from '@marketmind/types';
 import { PositionActionsPopover } from '@renderer/components/Trading/PositionActionsPopover';
 import { PointTooltip } from '@renderer/components/ui';
 import { useChartColors } from '@renderer/hooks/useChartColors';
-import { useEventRefreshScheduler } from '@renderer/hooks/useEventRefreshScheduler';
 import { useIndicatorVisibility } from '@renderer/hooks/useIndicatorVisibility';
 import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
 import { useLiquidityHeatmap } from '@renderer/hooks/useLiquidityHeatmap';
@@ -148,14 +147,7 @@ const ChartCanvasInternal = ({
   useEscapeKey(() => leaveChartTools({ manager, orderPreviewRef, drawingInteractionRef }));
   useEntryPreviewKeys({ manager, shiftPressed, altPressed, mousePositionRef, orderPreviewRef });
 
-  const needsMarketEvents = showEventRow || showOrb;
-  const { events: marketEvents, refetch: refetchMarketEvents } = useMarketEvents({ klines, enabled: needsMarketEvents });
-  useEventRefreshScheduler({
-    activeWatchers: tradingData.watcherStatus?.activeWatchers ?? [],
-    chartInterval: timeframe as TimeInterval,
-    enabled: needsMarketEvents,
-    onRefresh: refetchMarketEvents,
-  });
+  const marketEvents = useMarketEvents(klines, showEventRow || showOrb);
 
   const baseRenderers = useChartBaseRenderers({
     manager, colors, chartType, advancedConfig,

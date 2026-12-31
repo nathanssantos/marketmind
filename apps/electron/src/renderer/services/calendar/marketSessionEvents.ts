@@ -25,38 +25,37 @@ const timestampInTimezone = (date: Date, time: MarketSession['openTime'], timezo
   return localDate.getTime() + getTimezoneOffset(timezone, localDate) - localOffsetMs;
 };
 
-const daysBetween = (startTime: number, endTime: number): Date[] => {
-  const firstDay = new Date(startTime);
-  firstDay.setHours(0, 0, 0, 0);
-  const dayAfterLast = new Date(endTime);
-  dayAfterLast.setDate(dayAfterLast.getDate() + 1);
-  dayAfterLast.setHours(0, 0, 0, 0);
-
-  const totalDays = Math.ceil((dayAfterLast.getTime() - firstDay.getTime()) / TIME_MS.DAY);
-  return Array.from({ length: totalDays }, (_, index) => new Date(firstDay.getTime() + index * TIME_MS.DAY));
+const localDaysAround = (startTime: number, endTime: number): Date[] => {
+  const days: Date[] = [];
+  const day = new Date(startTime - TIME_MS.DAY);
+  day.setHours(0, 0, 0, 0);
+  while (day.getTime() <= endTime + TIME_MS.DAY) {
+    days.push(new Date(day));
+    day.setDate(day.getDate() + 1);
+  }
+  return days;
 };
 
 const SESSION_BOUNDARIES = [
-  { key: 'open', type: 'market_open', timeOf: (session: MarketSession) => session.openTime },
-  { key: 'close', type: 'market_close', timeOf: (session: MarketSession) => session.closeTime },
+  { type: 'market_open', timeOf: (session: MarketSession) => session.openTime },
+  { type: 'market_close', timeOf: (session: MarketSession) => session.closeTime },
 ] as const;
 
 const sessionEventsOfDay = (session: MarketSession, day: Date): MarketEvent[] =>
-  SESSION_BOUNDARIES.map(({ key, type, timeOf }) => ({
-    id: `${session.id}-${key}-${toDateKey(day)}`,
+  SESSION_BOUNDARIES.map(({ type, timeOf }) => ({
     type,
     timestamp: timestampInTimezone(day, timeOf(session), session.timezone),
-    icon: session.icon,
-    priority: 'medium',
+    flag: session.flag,
     sessionId: session.id,
   }));
 
 export const listMarketSessionEvents = (startTime: number, endTime: number): MarketEvent[] => {
-  const days = daysBetween(startTime, endTime);
+  const days = localDaysAround(startTime, endTime);
   return getEnabledSessions()
     .flatMap((session) =>
       days
         .filter((day) => session.tradingDays.includes(day.getDay()))
         .flatMap((day) => sessionEventsOfDay(session, day)))
-    .filter(({ timestamp }) => timestamp >= startTime && timestamp <= endTime);
+    .filter(({ timestamp }) => timestamp >= startTime && timestamp <= endTime)
+    .toSorted((a, b) => a.timestamp - b.timestamp);
 };
