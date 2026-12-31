@@ -1,4 +1,4 @@
-import { TIME_MS } from '../constants';
+const DEFAULT_TTL_MS = 300_000;
 
 interface CacheEntry<T> {
   data: T;
@@ -9,7 +9,7 @@ export class SimpleCache<T> {
   private entry: CacheEntry<T> | null = null;
   private ttl: number;
 
-  constructor(ttlMs: number = 5 * TIME_MS.MINUTE) {
+  constructor(ttlMs: number = DEFAULT_TTL_MS) {
     this.ttl = ttlMs;
   }
 
@@ -42,7 +42,7 @@ export class KeyedCache<T> {
   private ttl: number;
   private readonly maxEntries: number;
 
-  constructor(ttlMs: number = 5 * TIME_MS.MINUTE, maxEntries = 0) {
+  constructor(ttlMs: number = DEFAULT_TTL_MS, maxEntries = 0) {
     this.ttl = ttlMs;
     this.maxEntries = maxEntries;
   }
