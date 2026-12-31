@@ -39,6 +39,8 @@ export interface UseChartMouseMoveProps extends OrderLineHits {
   handleMouseMove: (event: CanvasMouseEvent) => void;
 }
 
+type DrawingUnderCursor = 'in-progress' | 'hovered' | null;
+
 interface ChartEdges {
   manager: CanvasManager;
   dimensions: Dimensions;
@@ -105,15 +107,17 @@ export const useChartMouseMove = ({
     else orderDragHandler.cancelDrag();
   }, [orderDragHandler]);
 
-  const followDrawing = useCallback((x: number, y: number): boolean => {
-    if (!drawingInteraction) return false;
+  const followDrawing = useCallback((x: number, y: number): DrawingUnderCursor => {
+    if (!drawingInteraction) return null;
     const isHandled = drawingInteraction.handleMouseMove(x, y);
     const isDrawing = isHandled && drawingInteraction.isDrawing();
     if (isDrawing) mousePositionRef.current = { x, y };
     const drawingCursor = drawingInteraction.getCursor();
     if (drawingCursor) cursorManager.setCursor(drawingCursor);
-    if (isHandled && !isDrawing) cursorManager.setCursor('grab');
-    return isDrawing;
+    if (isDrawing) return 'in-progress';
+    if (!isHandled) return null;
+    cursorManager.setCursor('grab');
+    return 'hovered';
   }, [drawingInteraction, mousePositionRef, cursorManager]);
 
   const hoverOrderLineAt = useCallback((x: number, y: number, onHoverChange: () => void): boolean => {
@@ -161,11 +165,12 @@ export const useChartMouseMove = ({
       followOrderDrag(event, y);
       return;
     }
-    if (gridInteraction?.isDrawing) {
+    if (gridInteraction?.isDrawing()) {
       gridInteraction.handleMouseMove(y);
       return;
     }
-    if (followDrawing(x, y) || !manager) return;
+    const drawing = followDrawing(x, y);
+    if (drawing === 'in-progress' || !manager) return;
 
     const isOverOrderLine = hoverOrderLineAt(x, y, () => manager.markDirty('overlays'));
 
@@ -177,7 +182,7 @@ export const useChartMouseMove = ({
     if (!dimensions) return;
     const chart: ChartEdges = { manager, dimensions, klines, advancedConfig };
 
-    const areaCursor = isOverOrderLine ? null : cursorOfAreaAt(x, y, chart);
+    const areaCursor = isOverOrderLine || drawing === 'hovered' ? null : cursorOfAreaAt(x, y, chart);
     if (areaCursor) cursorManager.setCursor(areaCursor);
 
     previewEntry(entrySideOf(event), y, chart);

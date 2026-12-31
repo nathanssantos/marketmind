@@ -23,7 +23,7 @@ const drawnGridPrices = (count: number): number[] => {
 };
 
 export interface UseGridInteractionResult {
-  isDrawing: boolean;
+  isDrawing: () => boolean;
   handleMouseDown: (x: number, y: number) => boolean;
   handleMouseMove: (y: number) => void;
   handleMouseUp: () => void;
@@ -79,8 +79,10 @@ export const useGridInteraction = ({ manager, enabled, getSnappedPrice, onGridCo
     manager?.markDirty('overlays');
   }, [resetDrawing, manager]);
 
+  const isDrawing = useCallback((): boolean => isDrawingRef.current, []);
+
   return {
-    isDrawing: isDrawingRef.current,
+    isDrawing,
     handleMouseDown,
     handleMouseMove,
     handleMouseUp,

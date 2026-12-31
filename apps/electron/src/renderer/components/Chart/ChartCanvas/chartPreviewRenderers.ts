@@ -20,7 +20,7 @@ const NEW_ORDER_LINE_ALPHA = 0.5;
 const NEW_ORDER_PRICE_DECIMALS = 2;
 const SPACE_FOR_HALF_THE_TAG = (ORDER_LINE_LAYOUT.LABEL_HEIGHT + ORDER_LINE_LAYOUT.LABEL_BORDER_WIDTH) / 2;
 
-export interface TagColors {
+interface TagColors {
   background: string;
   text: string;
 }

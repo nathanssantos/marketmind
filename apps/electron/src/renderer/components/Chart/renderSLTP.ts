@@ -1,7 +1,6 @@
-import { drawExitAreas, drawExitLevel, exitLineColor } from './exitLevel';
+import { drawExitAreas, drawExitLevel } from './exitLevel';
 import { findKlineIndexByTime } from './klineIndexByTime';
 import { netPercentAtPrice } from './netResultAtPrice';
-import { drawHorizontalLine } from './orderLineDrawing';
 import type { ExitType, GroupedPosition } from './orderLineTypes';
 import type { RenderContext } from './renderContext';
 
@@ -25,9 +24,7 @@ const renderConsolidatedExit = (rc: RenderContext, position: GroupedPosition, ty
   if (!firstOrder) return;
 
   const resultPercent = netPercentAtPrice(orders, price);
-  const isInProfit = resultPercent >= 0;
-  drawHorizontalLine(rc.ctx, rc.manager.priceToY(price), rc.chartWidth, exitLineColor(type, isInProfit));
-  const hitArea = drawExitLevel(rc, { type, price, resultPercent, isInProfit, orderIds });
+  const hitArea = drawExitLevel(rc, { type, price, resultPercent, isInProfit: resultPercent >= 0, orderIds });
   rc.orderHitboxes.push({
     ...hitArea,
     orderId: orderIds[0] ?? '',

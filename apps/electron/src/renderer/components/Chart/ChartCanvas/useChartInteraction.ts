@@ -65,7 +65,7 @@ export const useChartInteraction = ({
       if (event.button === LEFT_MOUSE_BUTTON) orderDragHandler.handleMouseUp();
       return;
     }
-    if (gridInteraction?.isDrawing) {
+    if (gridInteraction?.isDrawing()) {
       gridInteraction.handleMouseUp();
       return;
     }

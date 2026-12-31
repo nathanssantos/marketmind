@@ -1,10 +1,8 @@
 import type { MarketType } from '@marketmind/types';
-import { ORDER_FLOW_DEFAULTS, TIME_MS } from '@marketmind/types';
+import { TIME_MS } from '@marketmind/types';
 import { useOptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
-import { useSymbolStreamSubscription } from '@renderer/hooks/socket';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
-import { useIndicatorVisibility } from '@renderer/hooks/useIndicatorVisibility';
 import { useOrphanOrders } from '@renderer/hooks/useOrphanOrders';
 import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
 import { trpc } from '@renderer/utils/trpc';
@@ -203,15 +201,6 @@ export const useChartTradingData = ({
     tickSize,
     orderLoadingMapRef,
   });
-
-  const { needsVolumeProfile } = useIndicatorVisibility();
-
-  useSymbolStreamSubscription('orderFlowMetrics', needsVolumeProfile ? symbol : undefined);
-
-  trpc.orderFlow.getVolumeProfile.useQuery(
-    { symbol: symbol ?? '' },
-    { enabled: needsVolumeProfile && Boolean(symbol), refetchInterval: ORDER_FLOW_DEFAULTS.BOOK_SNAPSHOT_INTERVAL_MS },
-  );
 
   return {
     activeWallet,

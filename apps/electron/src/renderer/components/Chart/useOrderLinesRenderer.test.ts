@@ -97,6 +97,23 @@ describe('useOrderLinesRenderer', () => {
     });
   });
 
+  describe('the stop and the target of a position', () => {
+    it('draws each line once', () => {
+      const execution: BackendExecution = {
+        id: 'exec-1', symbol: 'BTCUSDT', side: 'LONG', entryPrice: '100', quantity: '1',
+        stopLoss: '95', takeProfit: '110', status: 'open', setupType: null,
+      };
+      const { result } = renderHook(() =>
+        useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null), executions: [execution] }),
+      );
+      result.current.renderOrderLines();
+
+      const linesAt = (price: number) => vi.mocked(mockCtx.moveTo).mock.calls.filter(([x, y]) => x === 0 && y === mockManager.priceToY(price));
+      expect(linesAt(95)).toHaveLength(1);
+      expect(linesAt(110)).toHaveLength(1);
+    });
+  });
+
   describe('hook return value', () => {
     it('should return render function and helper methods', () => {
       const { result } = renderHook(() => useOrderLinesRenderer({ manager: mockManager, hasTradingEnabled: true, hoveredOrderIdRef: createHoveredOrderIdRef(null) }));

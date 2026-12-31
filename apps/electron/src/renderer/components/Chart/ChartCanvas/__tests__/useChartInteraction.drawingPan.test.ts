@@ -132,6 +132,24 @@ describe('useChartInteraction — drawing / pan regression', () => {
   });
 });
 
+describe('useChartInteraction — the cursor over a drawing', () => {
+  const cursorAfterMovingOver = (isOverDrawing: boolean) => {
+    const props = makeBaseProps(false, vi.fn());
+    props.drawingInteraction!.handleMouseMove = vi.fn(() => isOverDrawing);
+    const { result } = renderHook(() => useChartInteraction(props));
+    result.current.handleCanvasMouseMove(makeMouseEvent());
+    return props.cursorManager.setCursor.mock.lastCall;
+  };
+
+  it('stays as a hand while the drawing can be grabbed', () => {
+    expect(cursorAfterMovingOver(true)).toEqual(['grab']);
+  });
+
+  it('is a crosshair away from the drawings', () => {
+    expect(cursorAfterMovingOver(false)).toEqual(['crosshair']);
+  });
+});
+
 describe('useChartInteraction — an order drag that leaves the canvas', () => {
   const leaveTheCanvas = (isDragging: boolean) => {
     const props = makeBaseProps(false, vi.fn());

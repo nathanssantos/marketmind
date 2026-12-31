@@ -10,6 +10,7 @@ const COMPARED_BY_IDENTITY = [
   'advancedConfig',
   'onNearLeftEdge',
   'klineSource',
+  'panelId',
 ] as const satisfies readonly (keyof ChartCanvasProps)[];
 
 export const arePropsStructurallyEqual = (previous: ChartCanvasProps, next: ChartCanvasProps): boolean => {

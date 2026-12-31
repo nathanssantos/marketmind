@@ -1,6 +1,6 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { RefObject } from 'react';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { BackendExecution } from '../orderLineTypes';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
@@ -9,7 +9,7 @@ import type { UseGenericChartIndicatorRenderersResult } from './useGenericChartI
 import type { ChartColors } from '@renderer/hooks/useChartColors';
 import { clearPriceTagBuffer } from '../utils/priceTagBuffer';
 import { useLatestRef } from '../useLatestRef';
-import { renderDragPreview, renderSlTpPreview, renderTsPreview, renderOrderPreview, type TagColors } from './chartPreviewRenderers';
+import { renderDragPreview, renderSlTpPreview, renderTsPreview, renderOrderPreview } from './chartPreviewRenderers';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 
 export interface UseChartRenderPipelineProps {
@@ -32,13 +32,11 @@ export interface UseChartRenderPipelineProps {
   orderPreviewRef: RefObject<{ price: number; type: 'long' | 'short' } | null>;
 }
 
-export const useChartRenderPipeline = ({ manager, colors, ...frame }: UseChartRenderPipelineProps): void => {
+export const useChartRenderPipeline = ({ manager, ...frame }: UseChartRenderPipelineProps): void => {
   const frameRef = useLatestRef(frame);
-  const tagColorsRef = useRef<TagColors>({ background: colors.background, text: colors.text });
 
   useEffect(() => {
     if (!manager) return;
-    const tagColors = tagColorsRef.current;
 
     const timed = <T,>(section: string, fn: () => T): T => {
       const ts = perfMonitor.mark();
@@ -70,6 +68,7 @@ export const useChartRenderPipeline = ({ manager, colors, ...frame }: UseChartRe
     const renderOverlayOnly = (): boolean => {
       const r = frameRef.current;
       const b = r.baseRenderers;
+      const tagColors = r.colors;
 
       timed('drawings', r.renderDrawings);
       timed('candlePatterns', r.renderCandlePatterns);
