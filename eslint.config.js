@@ -19,6 +19,17 @@ const COGNITIVE_COMPLEXITY_LIMIT = 15;
 const NESTING_LIMIT = 4;
 const FILE_LINE_LIMIT = 500;
 
+const SELF_EXPLANATORY_NUMBERS = [-1, 0, 1, 2, 3, 4, 10, 100, 1000, 0.5];
+const NUMERIC_TABLES = [
+  '**/constants/**',
+  '**/constants.ts',
+  '**/seed/**',
+  'apps/backend/src/db/schema/**',
+  'packages/mcp-screenshot/src/fixtures.ts',
+  'packages/tokens/src/**',
+  'packages/trading-core/src/indicators/{catalog,defaults}.ts',
+];
+
 const UNUSED_WITH_UNDERSCORE = {
   argsIgnorePattern: '^_',
   varsIgnorePattern: '^_',
@@ -26,10 +37,12 @@ const UNUSED_WITH_UNDERSCORE = {
   destructuredArrayIgnorePattern: '^_',
 };
 
-const layer = (files, group, message) => ({
+const layer = (files, regex, message) => ({
   files,
   ignores: TESTS,
-  rules: { 'no-restricted-imports': ['error', { patterns: [{ group, message }] }] },
+  rules: {
+    '@typescript-eslint/no-restricted-imports': ['error', { patterns: [{ regex, message }] }],
+  },
 });
 
 export default tseslint.config(
@@ -99,6 +112,20 @@ export default tseslint.config(
         { considerDefaultExhaustiveForUnions: true },
       ],
       '@typescript-eslint/explicit-module-boundary-types': 'error',
+      '@typescript-eslint/no-magic-numbers': [
+        'error',
+        {
+          ignore: SELF_EXPLANATORY_NUMBERS,
+          ignoreArrayIndexes: true,
+          ignoreDefaultValues: true,
+          ignoreClassFieldInitialValues: true,
+          ignoreEnums: true,
+          ignoreNumericLiteralTypes: true,
+          ignoreReadonlyClassProperties: true,
+          ignoreTypeIndexes: true,
+          enforceConst: true,
+        },
+      ],
     },
   },
   {
@@ -116,10 +143,41 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
     },
   },
+  { files: NUMERIC_TABLES, rules: { '@typescript-eslint/no-magic-numbers': 'off' } },
+  layer(
+    ['packages/*/src/**/*.{ts,tsx}'],
+    '(^|/)apps/',
+    'A shared package never depends on an app.',
+  ),
+  layer(
+    ['apps/backend/src/{services,exchange,db,lib,utils}/**/*.ts'],
+    '(^|/)(routers|trpc)(/|$)',
+    'Routers call services, never the other way around.',
+  ),
+  layer(
+    ['apps/backend/src/utils/**/*.ts'],
+    '(^|/)(services|routers|trpc|exchange)(/|$)',
+    'A utility is pure: it receives what it needs instead of reaching for a service.',
+  ),
+  layer(
+    ['apps/electron/src/renderer/{utils,lib,constants,store,services}/**/*.{ts,tsx}'],
+    '(^|/)(components|pages)(/|$)',
+    'Components build on this layer, never the other way around.',
+  ),
+  layer(
+    ['apps/electron/src/shared/**/*.ts'],
+    '(^|/)(renderer|main)(/|$)',
+    'Shared code depends on neither process.',
+  ),
   {
     files: TESTS,
     rules: {
       'max-lines': 'off',
+      'sonarjs/no-floating-point-equality': 'off',
+      'sonarjs/no-hardcoded-ip': 'off',
+      'sonarjs/no-hardcoded-passwords': 'off',
+      'sonarjs/no-clear-text-protocols': 'off',
+      'sonarjs/pseudo-random': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/consistent-type-imports': 'off',
     },
@@ -128,6 +186,7 @@ export default tseslint.config(
     files: TOOLING,
     rules: {
       'max-lines': 'off',
+      '@typescript-eslint/no-magic-numbers': 'off',
       'sonarjs/cognitive-complexity': 'off',
     },
   },
