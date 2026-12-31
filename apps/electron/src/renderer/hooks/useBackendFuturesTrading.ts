@@ -69,15 +69,15 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string): Bac
     },
   });
 
-  const hideEveryOpenOrder = (): ReturnType<typeof emptyOpenOrderLists> => {
-    const emptied = emptyOpenOrderLists(queryClient);
+  const hideOpenOrders = (symbolOfTheOrders: string): ReturnType<typeof emptyOpenOrderLists> => {
+    const emptied = emptyOpenOrderLists(queryClient, symbolOfTheOrders);
     emptied.orderIds.forEach(blockOrderId);
     return emptied;
   };
 
   const reversePositionMutation = trpc.futuresTrading.reversePosition.useMutation({
-    onMutate: ({ positionId }) => {
-      hideEveryOpenOrder();
+    onMutate: ({ positionId, symbol: reversedSymbol }) => {
+      hideOpenOrders(reversedSymbol);
       if (!positionId) return;
       queryClient.setQueriesData<{ id?: string; status?: string }[]>(
         { queryKey: getQueryKey(trpc.futuresTrading.getPositions) },
@@ -98,7 +98,7 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string): Bac
   });
 
   const cancelAllOrdersMutation = trpc.futuresTrading.cancelAllOrders.useMutation({
-    onMutate: hideEveryOpenOrder,
+    onMutate: ({ symbol: cancelledSymbol }) => hideOpenOrders(cancelledSymbol),
     onSettled: (answer, _error, _request, hidden) => {
       const hiddenIds = [...(hidden?.orderIds ?? [])];
       const cancelledIds = new Set<string>(answer && ('cancelledOrderIds' in answer ? answer.cancelledOrderIds : hiddenIds));
