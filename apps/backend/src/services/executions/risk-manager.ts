@@ -57,6 +57,72 @@ interface StopRiskValidation {
   maxRiskPercent: number;
 }
 
+const DAILY_LIMIT_OF_BALANCE = 0.05;
+
+interface EntryOfWallet {
+  wallet: Wallet;
+  config: AutoTradingConfig;
+  entry: NewEntry;
+  openPositions: TradeExecution[];
+}
+
+interface DailyLossValidation extends EntryOfWallet {
+  remainingStop: StopRiskValidation['remainingStop'];
+}
+
+const balanceOf = ({ currentBalance }: Wallet): number => parseFloat(currentBalance ?? '0');
+
+const maxTotalExposureOf = ({ wallet, config }: EntryOfWallet, maxPositionSize: number): number => {
+  const walletBalance = balanceOf(wallet);
+  const leverage = config.leverage ?? 1;
+  const { maxTotalExposure: dynamicMaxExposure } = calculateDynamicExposure(
+    walletBalance,
+    {
+      positionSizePercent: parseFloat(config.positionSizePercent),
+      maxPositionSizePercent: maxPositionSize,
+      maxConcurrentPositions: config.maxConcurrentPositions,
+    }
+  );
+
+  const globalExposureLimit = (walletBalance * parseFloat(config.maxGlobalExposurePercent)) / 100;
+  const leveragedMaxExposure = leverage > 1 ? walletBalance * leverage : globalExposureLimit;
+  return Math.min(dynamicMaxExposure, globalExposureLimit, leveragedMaxExposure);
+};
+
+const validateEntryExposure = (request: EntryOfWallet & { mergedWith: TradeExecution[] }): RiskValidationResult => {
+  const { wallet, config, entry, openPositions, mergedWith } = request;
+  const leverage = config.leverage ?? 1;
+  const entryValue = entry.quantity * entry.entryPrice;
+  const maxPositionSize = parseFloat(config.maxPositionSize);
+  const maxPositionValue = calculateMaxPositionValue(balanceOf(wallet), maxPositionSize);
+  const positionValue = calculatePositionExposure(mapDbPositionsToNumeric(mergedWith)) + entryValue;
+
+  if (positionValue > maxPositionValue) {
+    return {
+      isValid: false,
+      reason: `Position size exceeds maximum allowed (${maxPositionValue.toFixed(2)} ${wallet.currency})`,
+      details: {
+        currentExposure: positionValue,
+        maxExposure: maxPositionValue,
+      },
+    };
+  }
+
+  const currentExposure = calculatePositionExposure(mapDbPositionsToNumeric(openPositions));
+  const maxTotalExposure = maxTotalExposureOf(request, maxPositionSize);
+  if (canOpenNewPosition(currentExposure, entryValue, maxTotalExposure).allowed) return { isValid: true };
+
+  const leverageInfo = leverage > 1 ? ` with ${leverage}x leverage` : '';
+  return {
+    isValid: false,
+    reason: `Total exposure would exceed maximum (${maxTotalExposure.toFixed(2)} ${wallet.currency}${leverageInfo})`,
+    details: {
+      currentExposure: currentExposure + entryValue,
+      maxExposure: maxTotalExposure,
+    },
+  };
+};
+
 export class RiskManagerService {
   async validateNewPositionLocked(validation: EntryValidation): Promise<RiskValidationResult> {
     const release = await walletLockService.acquire(validation.walletId);
@@ -67,9 +133,8 @@ export class RiskManagerService {
     }
   }
 
-  async validateNewPosition({ walletId, config, entry }: EntryValidation): Promise<RiskValidationResult> {
-    const entryValue = entry.quantity * entry.entryPrice;
-
+  async validateNewPosition(validation: EntryValidation): Promise<RiskValidationResult> {
+    const { walletId } = validation;
     try {
       const [wallet] = await db
         .select()
@@ -84,115 +149,7 @@ export class RiskManagerService {
         };
       }
 
-      const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-      const leverage = config.leverage ?? 1;
-
-      const openPositions = await this.getOpenPositions(walletId);
-
-      const positionAddedTo = openPositions.find(({ id }) => id === entry.addsToExecutionId);
-      if (entry.addsToExecutionId && !positionAddedTo) return { isValid: false, reason: 'The position to add to is no longer open' };
-
-      const mergedWith = positionAddedTo
-        ? openPositions.filter(({ symbol, side }) => symbol === positionAddedTo.symbol && side === positionAddedTo.side)
-        : [];
-
-      const { maxConcurrentPositions } = config;
-
-      if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions, isAdd: positionAddedTo !== undefined })) {
-        return {
-          isValid: false,
-          reason: `Maximum concurrent positions reached (${maxConcurrentPositions})`,
-          details: {
-            openPositions: openPositions.length,
-            maxPositions: maxConcurrentPositions,
-          },
-        };
-      }
-
-      const maxPositionSize = parseFloat(config.maxPositionSize);
-      const positionSizePercent = parseFloat(config.positionSizePercent ?? '10');
-      const maxGlobalExposurePercent = parseFloat(config.maxGlobalExposurePercent ?? '100');
-
-      const { maxTotalExposure: dynamicMaxExposure } = calculateDynamicExposure(
-        walletBalance,
-        {
-          positionSizePercent,
-          maxPositionSizePercent: maxPositionSize,
-          maxConcurrentPositions,
-        }
-      );
-
-      const maxPositionValue = calculateMaxPositionValue(walletBalance, maxPositionSize);
-      const positionValue = calculatePositionExposure(mapDbPositionsToNumeric(mergedWith)) + entryValue;
-
-      if (positionValue > maxPositionValue) {
-        return {
-          isValid: false,
-          reason: `Position size exceeds maximum allowed (${maxPositionValue.toFixed(2)} ${wallet.currency})`,
-          details: {
-            currentExposure: positionValue,
-            maxExposure: maxPositionValue,
-          },
-        };
-      }
-
-      const currentExposure = calculatePositionExposure(mapDbPositionsToNumeric(openPositions));
-      const totalExposure = currentExposure + entryValue;
-
-      const globalExposureLimit = (walletBalance * maxGlobalExposurePercent) / 100;
-      const leveragedMaxExposure = leverage > 1 ? walletBalance * leverage : globalExposureLimit;
-      const absoluteMaxExposure = Math.min(globalExposureLimit, leveragedMaxExposure);
-
-      const maxTotalExposure = Math.min(dynamicMaxExposure, absoluteMaxExposure);
-
-      if (!canOpenNewPosition(currentExposure, entryValue, maxTotalExposure).allowed) {
-        const leverageInfo = leverage > 1 ? ` with ${leverage}x leverage` : '';
-        return {
-          isValid: false,
-          reason: `Total exposure would exceed maximum (${maxTotalExposure.toFixed(2)} ${wallet.currency}${leverageInfo})`,
-          details: {
-            currentExposure: totalExposure,
-            maxExposure: maxTotalExposure,
-          },
-        };
-      }
-
-      const remainingStop = positionAddedTo ? positionAddedTo.stopLoss : entry.stopLoss;
-      const dailyPnL = await readDailyResult({ walletId, openPositions });
-      const maxDailyLoss = calculateMaxDailyLoss(walletBalance, parseFloat(config.dailyLossLimit));
-      const newTradeRisk = remainingStop
-        ? calculateRiskToStop({ side: entry.side, positions: [{ entryPrice: entry.entryPrice, quantity: entry.quantity, stopLoss: Number(remainingStop) }] })
-        : 0;
-
-      if (hasReachedDailyLoss({ dailyPnl: dailyPnL, maxDailyLoss, newTradeRisk })) {
-        return {
-          isValid: false,
-          reason: `Daily loss limit reached (-${maxDailyLoss.toFixed(2)} ${wallet.currency})`,
-          details: {
-            dailyPnL,
-            dailyLimit: -maxDailyLoss,
-          },
-        };
-      }
-
-      if (config.maxDrawdownEnabled) {
-        const maxDrawdownPercent = parseFloat(config.maxDrawdownPercent ?? '15');
-        const drawdownResult = await this.validateDrawdownForNewPosition(wallet, maxDrawdownPercent);
-        if (!drawdownResult.isValid) return drawdownResult;
-      }
-
-      if (config.maxRiskPerStopEnabled) {
-        const stopRiskResult = this.validateStopRisk({
-          walletBalance,
-          entry,
-          mergedWith,
-          remainingStop,
-          maxRiskPercent: parseFloat(config.maxRiskPerStopPercent ?? '2'),
-        });
-        if (!stopRiskResult.isValid) return stopRiskResult;
-      }
-
-      return { isValid: true };
+      return await this.validateEntryOfWallet(wallet, validation, await this.getOpenPositions(walletId));
     } catch (error) {
       logger.error({
         walletId,
@@ -203,6 +160,69 @@ export class RiskManagerService {
         reason: 'Error validating position',
       };
     }
+  }
+
+  private async validateEntryOfWallet(wallet: Wallet, { config, entry }: EntryValidation, openPositions: TradeExecution[]): Promise<RiskValidationResult> {
+    const positionAddedTo = openPositions.find(({ id }) => id === entry.addsToExecutionId);
+    if (entry.addsToExecutionId && !positionAddedTo) return { isValid: false, reason: 'The position to add to is no longer open' };
+
+    const mergedWith = positionAddedTo
+      ? openPositions.filter(({ symbol, side }) => symbol === positionAddedTo.symbol && side === positionAddedTo.side)
+      : [];
+    const { maxConcurrentPositions } = config;
+
+    if (hasReachedMaxPositions({ openPositions: openPositions.length, maxConcurrentPositions, isAdd: positionAddedTo !== undefined })) {
+      return {
+        isValid: false,
+        reason: `Maximum concurrent positions reached (${maxConcurrentPositions})`,
+        details: {
+          openPositions: openPositions.length,
+          maxPositions: maxConcurrentPositions,
+        },
+      };
+    }
+
+    const exposureResult = validateEntryExposure({ wallet, config, entry, openPositions, mergedWith });
+    if (!exposureResult.isValid) return exposureResult;
+
+    const remainingStop = positionAddedTo ? positionAddedTo.stopLoss : entry.stopLoss;
+    const dailyLossResult = await this.validateDailyLoss({ wallet, config, entry, openPositions, remainingStop });
+    if (!dailyLossResult.isValid) return dailyLossResult;
+
+    if (config.maxDrawdownEnabled) {
+      const maxDrawdownPercent = parseFloat(config.maxDrawdownPercent ?? '15');
+      const drawdownResult = await this.validateDrawdownForNewPosition(wallet, maxDrawdownPercent);
+      if (!drawdownResult.isValid) return drawdownResult;
+    }
+
+    if (!config.maxRiskPerStopEnabled) return { isValid: true };
+
+    return this.validateStopRisk({
+      walletBalance: balanceOf(wallet),
+      entry,
+      mergedWith,
+      remainingStop,
+      maxRiskPercent: parseFloat(config.maxRiskPerStopPercent ?? '2'),
+    });
+  }
+
+  private async validateDailyLoss({ wallet, config, entry, openPositions, remainingStop }: DailyLossValidation): Promise<RiskValidationResult> {
+    const dailyPnL = await readDailyResult({ walletId: wallet.id, openPositions });
+    const maxDailyLoss = calculateMaxDailyLoss(balanceOf(wallet), parseFloat(config.dailyLossLimit));
+    const newTradeRisk = remainingStop
+      ? calculateRiskToStop({ side: entry.side, positions: [{ entryPrice: entry.entryPrice, quantity: entry.quantity, stopLoss: Number(remainingStop) }] })
+      : 0;
+
+    if (!hasReachedDailyLoss({ dailyPnl: dailyPnL, maxDailyLoss, newTradeRisk })) return { isValid: true };
+
+    return {
+      isValid: false,
+      reason: `Daily loss limit reached (-${maxDailyLoss.toFixed(2)} ${wallet.currency})`,
+      details: {
+        dailyPnL,
+        dailyLimit: -maxDailyLoss,
+      },
+    };
   }
 
   async getCurrentExposure(walletId: string): Promise<ExposureInfo> {
@@ -266,7 +286,7 @@ export class RiskManagerService {
 
       const dailyPnL = await readDailyResult({ walletId, openPositions: await this.getOpenPositions(walletId) });
       const walletBalance = parseFloat(wallet.currentBalance ?? '0');
-      const limit = walletBalance * 0.05;
+      const limit = walletBalance * DAILY_LIMIT_OF_BALANCE;
 
       return {
         pnl: dailyPnL,
@@ -373,11 +393,15 @@ export class RiskManagerService {
     return { isValid: true };
   }
 
-  async validateOrderSize(
+  validateOrderSize(
     walletBalance: number,
     orderValue: number,
     maxPositionSizePercent: number
   ): Promise<RiskValidationResult> {
+    return Promise.resolve(this.compareOrderSize(walletBalance, orderValue, maxPositionSizePercent));
+  }
+
+  private compareOrderSize(walletBalance: number, orderValue: number, maxPositionSizePercent: number): RiskValidationResult {
     const maxAllowed = (walletBalance * maxPositionSizePercent) / 100;
 
     if (orderValue > maxAllowed) {

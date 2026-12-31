@@ -1,9 +1,10 @@
+import { TIME_MS } from '@marketmind/types';
 import type { Wallet } from '../../db/schema';
 import { getEquityCurvePoints } from './dailyAggregate';
 import { computeDrawdown, EQUITY_CURVE_TYPES, type EquityStep } from './maxDrawdown';
 import { listUnrecordedResults, toEquityPoints } from './unrecordedResults';
 
-const CLOCK_MARGIN_MS = 24 * 60 * 60 * 1000;
+const CLOCK_MARGIN_MS = TIME_MS.DAY;
 
 export const readEquitySteps = async (wallet: Wallet): Promise<EquityStep[]> => {
   const [recorded, unrecorded] = await Promise.all([

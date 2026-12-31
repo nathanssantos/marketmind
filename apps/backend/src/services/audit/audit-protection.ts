@@ -4,7 +4,7 @@ import { db } from '../../db';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import { wasCancelledByTheApp } from '../executions/app-cancelled-orders';
 import { guardBinanceCall } from '../binance/binance-api-cache';
-import { cancelFuturesAlgoOrder } from '../binance/binance-futures-client';
+import { cancelFuturesAlgoOrder, type FuturesAlgoOrder } from '../binance/binance-futures-client';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
 import type { ProtectionOrderField } from '../executions/execution-manager';
 import { logger, serializeError } from '../../logging/logger';
@@ -89,73 +89,113 @@ const reportRemovedProtection = ({ ctx: { dryRun, positions }, execution, field,
   notifyProtectionGoneOnce({ position: execution, field, orderId: removedOrderId });
 };
 
-export async function auditProtection(ctx: AuditContext): Promise<void> {
-  const { wallet, dryRun, summary, client, dbOpenExecutions, openAlgoOrders, linkedAlgoIds, reducedPositions } = ctx;
-  const executionsToCheck = dbOpenExecutions.filter((execution) => !belongsToReducedPosition(execution, reducedPositions));
+const removeEndedLegs = async (ctx: AuditContext, dbExec: TradeExecutionRecord): Promise<boolean> => {
+  const { wallet, dryRun } = ctx;
+  let hasEndedProtection = false;
 
-  for (const dbExec of executionsToCheck) {
-    let hasEndedProtection = false;
+  for (const field of PROTECTION_FIELDS) {
+    const link = linkOf(dbExec, field);
+    if (!(await haveAllOrdersEnded(ctx, dbExec.symbol, link))) continue;
+    if (!dryRun && !(await removeEndedProtection(dbExec.id, field, link))) continue;
 
-    for (const field of PROTECTION_FIELDS) {
-      const link = linkOf(dbExec, field);
-      if (!(await haveAllOrdersEnded(ctx, dbExec.symbol, link))) continue;
-      if (!dryRun && !(await removeEndedProtection(dbExec.id, field, link))) continue;
-
-      hasEndedProtection = true;
-      reportRemovedProtection({ ctx, execution: dbExec, field, link });
-      logger.info(
-        { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, field, ...link, dryRun },
-        '[startup-audit] Protection order ended on the exchange — removed from the trade with its price'
-      );
-    }
-
-    if (!hasEndedProtection) continue;
-    if (!dryRun) binancePriceStreamService.invalidateExecutionCache(dbExec.symbol);
-    summary.fixed++;
+    hasEndedProtection = true;
+    reportRemovedProtection({ ctx, execution: dbExec, field, link });
+    logger.info(
+      { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id, field, ...link, dryRun },
+      '[startup-audit] Protection order ended on the exchange — removed from the trade with its price'
+    );
   }
 
+  return hasEndedProtection;
+};
+
+const readPendingEntryOrderIds = async (walletId: string): Promise<Set<string>> => {
   const pendingEntries = await db
     .select({ entryOrderId: tradeExecutions.entryOrderId })
     .from(tradeExecutions)
     .where(
       and(
-        eq(tradeExecutions.walletId, wallet.id),
+        eq(tradeExecutions.walletId, walletId),
         eq(tradeExecutions.status, 'pending'),
         eq(tradeExecutions.marketType, 'FUTURES')
       )
     );
-  const pendingEntryOrderIds = collectPendingEntryOrderIds(pendingEntries);
-  const ticketOrderIds = await readTicketOrderIds(wallet.id);
-  const algoOrdersOpenToLinking = openAlgoOrders.filter(
-    (order) => !pendingEntryOrderIds.has(order.algoId) && !ticketOrderIds.has(order.algoId)
-  );
+  return collectPendingEntryOrderIds(pendingEntries);
+};
 
-  const executionsWithNoProtection = executionsToCheck.filter(
-    (e) =>
-      !e.stopLossAlgoId &&
-      !e.takeProfitAlgoId &&
-      !e.stopLossOrderId &&
-      !e.takeProfitOrderId
-  );
+const hasNoOrder = (execution: TradeExecutionRecord): boolean =>
+  !execution.stopLossAlgoId && !execution.takeProfitAlgoId && !execution.stopLossOrderId && !execution.takeProfitOrderId;
 
+const linkPricedLegs = async (
+  { dryRun, linkedAlgoIds }: AuditContext,
+  algoOrdersOpenToLinking: FuturesAlgoOrder[],
+  executions: TradeExecutionRecord[],
+): Promise<LegLink[]> => {
   const linking = { orders: algoOrdersOpenToLinking, linkedAlgoIds };
-  const idleTrades = executionsWithNoProtection.filter(({ id }) => !isEntryPlacementRunning(id));
+  const idleTrades = executions.filter((execution) => hasNoOrder(execution) && !isEntryPlacementRunning(execution.id));
   const stopByExecutionId = assignProtectionOrders({ ...linking, trades: idleTrades.filter(({ stopLoss }) => stopLoss), type: 'STOP_MARKET' });
   const targetByExecutionId = assignProtectionOrders({ ...linking, trades: idleTrades.filter(({ takeProfit }) => takeProfit), type: 'TAKE_PROFIT_MARKET' });
   const ordersOfPricedLegs = idleTrades.flatMap((trade) =>
     ([['stopLoss', stopByExecutionId.get(trade.id)], ['takeProfit', targetByExecutionId.get(trade.id)]] as const)
       .flatMap(([field, order]): LegLink[] => (order ? [{ trade, field, order }] : []))
   );
-  const linksOfPricedLegs: LegLink[] = [];
+
+  const linked: LegLink[] = [];
   for (const link of ordersOfPricedLegs) {
-    if (dryRun || await linkOrderToEmptyLeg(link)) linksOfPricedLegs.push(link);
+    if (dryRun || await linkOrderToEmptyLeg(link)) linked.push(link);
   }
+  return linked;
+};
+
+const cancelsOrphans = async (walletId: string): Promise<boolean> => {
+  const [walletConfig] = await db.select({ autoCancelOrphans: autoTradingConfig.autoCancelOrphans })
+    .from(autoTradingConfig)
+    .where(eq(autoTradingConfig.walletId, walletId))
+    .limit(1);
+  return walletConfig?.autoCancelOrphans ?? false;
+};
+
+const cancelOrphan = async ({ wallet, dryRun, summary, client }: AuditContext, { algoId, symbol, type, triggerPrice, clientAlgoId }: FuturesAlgoOrder): Promise<void> => {
+  const orphan = { walletId: wallet.id, algoId, symbol };
+  if (!isFuturesClientOrderIdIssuedByTheApp(clientAlgoId)) {
+    summary.warnings.push(`Orphan algo ${algoId} for ${symbol} was not placed by the app and was left on the exchange`);
+    logger.warn(orphan, '[startup-audit] Orphan algo order not placed by the app left on the exchange');
+    return;
+  }
+
+  logger.info({ ...orphan, type, triggerPrice }, '[startup-audit] Cancelling orphan protection algo order');
+  summary.fixed++;
+  if (dryRun) return;
+
+  try {
+    await cancelFuturesAlgoOrder(client, algoId);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    summary.warnings.push(`Failed to cancel orphan algo ${algoId} for ${symbol}: ${msg}`);
+    logger.warn({ ...orphan, err: msg }, '[startup-audit] Failed to cancel orphan algo order');
+  }
+};
+
+export async function auditProtection(ctx: AuditContext): Promise<void> {
+  const { wallet, dryRun, summary, client, positions, dbOpenExecutions, openAlgoOrders, linkedAlgoIds, reducedPositions } = ctx;
+  const executionsToCheck = dbOpenExecutions.filter((execution) => !belongsToReducedPosition(execution, reducedPositions));
+
+  for (const dbExec of executionsToCheck) {
+    if (!(await removeEndedLegs(ctx, dbExec))) continue;
+    if (!dryRun) binancePriceStreamService.invalidateExecutionCache(dbExec.symbol);
+    summary.fixed++;
+  }
+
+  const pendingEntryOrderIds = await readPendingEntryOrderIds(wallet.id);
+  const ticketOrderIds = await readTicketOrderIds(wallet.id);
+  const algoOrdersOpenToLinking = openAlgoOrders.filter(({ algoId }) => !pendingEntryOrderIds.has(algoId) && !ticketOrderIds.has(algoId));
+  const linksOfPricedLegs = await linkPricedLegs(ctx, algoOrdersOpenToLinking, executionsToCheck);
 
   const emptyLegs = await linkOpenOrdersToEmptyLegs({
     walletId: wallet.id,
     client,
     openAlgoOrders: openAlgoOrders.filter(({ algoId }) => !linksOfPricedLegs.some(({ order }) => order.algoId === algoId)),
-    positions: ctx.positions,
+    positions,
     reducedPositions,
     dryRun,
   });
@@ -170,47 +210,15 @@ export async function auditProtection(ctx: AuditContext): Promise<void> {
   }
   summary.fixed += new Set(links.map(({ trade }) => trade.id)).size;
 
-  const [walletConfig] = await db.select({ autoCancelOrphans: autoTradingConfig.autoCancelOrphans })
-    .from(autoTradingConfig)
-    .where(eq(autoTradingConfig.walletId, wallet.id))
-    .limit(1);
+  if (!(await cancelsOrphans(wallet.id))) return;
 
-  if (walletConfig?.autoCancelOrphans) {
-    const openSymbols = new Set(dbOpenExecutions.map((e) => e.symbol));
-    const appOwnAlgoOrders = {
-      protectionAlgoOrderIds: linkedAlgoIds,
-      pendingEntryOrderIds,
-      ticketOrderIds,
-      symbolsWithPosition: openSymbols,
-    };
+  const symbolsWithPosition = new Set(dbOpenExecutions.map((e) => e.symbol));
+  const appOwnAlgoOrders = { protectionAlgoOrderIds: linkedAlgoIds, pendingEntryOrderIds, ticketOrderIds, symbolsWithPosition };
+  const orphans = openAlgoOrders.filter((order) =>
+    !isAppOwnAlgoOrder(order, appOwnAlgoOrders)
+    && !emptyLegs.undecidedAlgoIds.has(order.algoId)
+    && symbolsWithPosition.has(order.symbol)
+    && !reducedPositions.some(({ symbol }) => symbol === order.symbol));
 
-    for (const algoOrder of openAlgoOrders) {
-      if (isAppOwnAlgoOrder(algoOrder, appOwnAlgoOrders) || emptyLegs.undecidedAlgoIds.has(algoOrder.algoId)) continue;
-      if (!openSymbols.has(algoOrder.symbol)) continue;
-      if (reducedPositions.some(({ symbol }) => symbol === algoOrder.symbol)) continue;
-
-      if (!isFuturesClientOrderIdIssuedByTheApp(algoOrder.clientAlgoId)) {
-        summary.warnings.push(`Orphan algo ${algoOrder.algoId} for ${algoOrder.symbol} was not placed by the app and was left on the exchange`);
-        logger.warn({ walletId: wallet.id, algoId: algoOrder.algoId, symbol: algoOrder.symbol }, '[startup-audit] Orphan algo order not placed by the app left on the exchange');
-        continue;
-      }
-
-      logger.info(
-        { walletId: wallet.id, symbol: algoOrder.symbol, algoId: algoOrder.algoId, type: algoOrder.type, triggerPrice: algoOrder.triggerPrice },
-        '[startup-audit] Cancelling orphan protection algo order'
-      );
-
-      if (!dryRun) {
-        try {
-          await cancelFuturesAlgoOrder(client, algoOrder.algoId);
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          summary.warnings.push(`Failed to cancel orphan algo ${algoOrder.algoId} for ${algoOrder.symbol}: ${msg}`);
-          logger.warn({ walletId: wallet.id, algoId: algoOrder.algoId, symbol: algoOrder.symbol, err: msg }, '[startup-audit] Failed to cancel orphan algo order');
-        }
-      }
-
-      summary.fixed++;
-    }
-  }
+  for (const orphan of orphans) await cancelOrphan(ctx, orphan);
 }

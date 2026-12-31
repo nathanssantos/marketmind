@@ -1,4 +1,5 @@
 import { TRPCError } from '@trpc/server';
+import { RATE_LIMITS } from '../../constants/timing';
 import { logSecurityEvent, SecurityEvent } from './audit-logger';
 
 interface RateLimitEntry {
@@ -12,36 +13,6 @@ interface RateLimitConfig {
   windowMs: number;
   blockDurationMs: number;
 }
-
-const LOGIN_RATE_LIMIT: RateLimitConfig = {
-  maxAttempts: 5,
-  windowMs: 15 * 60 * 1000,
-  blockDurationMs: 60 * 60 * 1000,
-};
-
-const REGISTER_RATE_LIMIT: RateLimitConfig = {
-  maxAttempts: 3,
-  windowMs: 60 * 60 * 1000,
-  blockDurationMs: 24 * 60 * 60 * 1000,
-};
-
-const PASSWORD_RESET_RATE_LIMIT: RateLimitConfig = {
-  maxAttempts: 3,
-  windowMs: 60 * 60 * 1000,
-  blockDurationMs: 60 * 60 * 1000,
-};
-
-const EMAIL_VERIFICATION_RATE_LIMIT: RateLimitConfig = {
-  maxAttempts: 5,
-  windowMs: 60 * 60 * 1000,
-  blockDurationMs: 60 * 60 * 1000,
-};
-
-const TWO_FACTOR_RATE_LIMIT: RateLimitConfig = {
-  maxAttempts: 5,
-  windowMs: 15 * 60 * 1000,
-  blockDurationMs: 30 * 60 * 1000,
-};
 
 const loginAttempts = new Map<string, RateLimitEntry>();
 const registerAttempts = new Map<string, RateLimitEntry>();
@@ -59,16 +30,16 @@ const cleanupStore = (store: Map<string, RateLimitEntry>, config: RateLimitConfi
 };
 
 const RATE_LIMIT_STORES: [Map<string, RateLimitEntry>, RateLimitConfig][] = [
-  [loginAttempts, LOGIN_RATE_LIMIT],
-  [registerAttempts, REGISTER_RATE_LIMIT],
-  [passwordResetAttempts, PASSWORD_RESET_RATE_LIMIT],
-  [emailVerificationAttempts, EMAIL_VERIFICATION_RATE_LIMIT],
-  [twoFactorAttempts, TWO_FACTOR_RATE_LIMIT],
+  [loginAttempts, RATE_LIMITS.LOGIN],
+  [registerAttempts, RATE_LIMITS.REGISTER],
+  [passwordResetAttempts, RATE_LIMITS.PASSWORD_RESET],
+  [emailVerificationAttempts, RATE_LIMITS.EMAIL_VERIFICATION],
+  [twoFactorAttempts, RATE_LIMITS.TWO_FACTOR],
 ];
 
 const cleanupInterval = setInterval(
   () => RATE_LIMIT_STORES.forEach(([store, config]) => cleanupStore(store, config)),
-  5 * 60 * 1000
+  RATE_LIMITS.CLEANUP_INTERVAL_MS
 );
 
 cleanupInterval.unref();
@@ -135,7 +106,7 @@ export const checkLoginRateLimit = (
   metadata: { userAgent?: string } = {}
 ): void => {
   const key = createKey(ip, email.toLowerCase());
-  const result = checkRateLimit(loginAttempts, key, LOGIN_RATE_LIMIT);
+  const result = checkRateLimit(loginAttempts, key, RATE_LIMITS.LOGIN);
 
   if (!result.allowed) {
     logSecurityEvent(SecurityEvent.RATE_LIMIT_EXCEEDED, null, {
@@ -157,14 +128,14 @@ export const checkLoginRateLimit = (
 
 export const recordLoginAttempt = (ip: string, email: string, success: boolean): void => {
   const key = createKey(ip, email.toLowerCase());
-  recordAttempt(loginAttempts, key, LOGIN_RATE_LIMIT, success);
+  recordAttempt(loginAttempts, key, RATE_LIMITS.LOGIN, success);
 };
 
 export const checkRegisterRateLimit = (
   ip: string,
   metadata: { userAgent?: string } = {}
 ): void => {
-  const result = checkRateLimit(registerAttempts, ip, REGISTER_RATE_LIMIT);
+  const result = checkRateLimit(registerAttempts, ip, RATE_LIMITS.REGISTER);
 
   if (!result.allowed) {
     logSecurityEvent(SecurityEvent.RATE_LIMIT_EXCEEDED, null, {
@@ -184,7 +155,7 @@ export const checkRegisterRateLimit = (
 };
 
 export const recordRegisterAttempt = (ip: string, success: boolean): void => {
-  recordAttempt(registerAttempts, ip, REGISTER_RATE_LIMIT, success);
+  recordAttempt(registerAttempts, ip, RATE_LIMITS.REGISTER, success);
 };
 
 export const resetLoginAttempts = (ip: string, email: string): void => {
@@ -201,7 +172,7 @@ export const checkPasswordResetRateLimit = (
   metadata: { userAgent?: string; ip?: string } = {}
 ): void => {
   const key = email.toLowerCase();
-  const result = checkRateLimit(passwordResetAttempts, key, PASSWORD_RESET_RATE_LIMIT);
+  const result = checkRateLimit(passwordResetAttempts, key, RATE_LIMITS.PASSWORD_RESET);
 
   if (!result.allowed) {
     logSecurityEvent(SecurityEvent.RATE_LIMIT_EXCEEDED, null, {
@@ -219,7 +190,7 @@ export const checkPasswordResetRateLimit = (
 
 export const recordPasswordResetAttempt = (email: string, success: boolean): void => {
   const key = email.toLowerCase();
-  recordAttempt(passwordResetAttempts, key, PASSWORD_RESET_RATE_LIMIT, success);
+  recordAttempt(passwordResetAttempts, key, RATE_LIMITS.PASSWORD_RESET, success);
 };
 
 export const checkEmailVerificationRateLimit = (
@@ -227,7 +198,7 @@ export const checkEmailVerificationRateLimit = (
   metadata: { userAgent?: string; ip?: string } = {}
 ): void => {
   const key = email.toLowerCase();
-  const result = checkRateLimit(emailVerificationAttempts, key, EMAIL_VERIFICATION_RATE_LIMIT);
+  const result = checkRateLimit(emailVerificationAttempts, key, RATE_LIMITS.EMAIL_VERIFICATION);
 
   if (!result.allowed) {
     logSecurityEvent(SecurityEvent.RATE_LIMIT_EXCEEDED, null, {
@@ -245,14 +216,14 @@ export const checkEmailVerificationRateLimit = (
 
 export const recordEmailVerificationAttempt = (email: string, success: boolean): void => {
   const key = email.toLowerCase();
-  recordAttempt(emailVerificationAttempts, key, EMAIL_VERIFICATION_RATE_LIMIT, success);
+  recordAttempt(emailVerificationAttempts, key, RATE_LIMITS.EMAIL_VERIFICATION, success);
 };
 
 export const checkTwoFactorRateLimit = (
   userId: string,
   metadata: { userAgent?: string; ip?: string } = {}
 ): void => {
-  const result = checkRateLimit(twoFactorAttempts, userId, TWO_FACTOR_RATE_LIMIT);
+  const result = checkRateLimit(twoFactorAttempts, userId, RATE_LIMITS.TWO_FACTOR);
 
   if (!result.allowed) {
     logSecurityEvent(SecurityEvent.RATE_LIMIT_EXCEEDED, null, {
@@ -268,5 +239,5 @@ export const checkTwoFactorRateLimit = (
 };
 
 export const recordTwoFactorAttempt = (userId: string, success: boolean): void => {
-  recordAttempt(twoFactorAttempts, userId, TWO_FACTOR_RATE_LIMIT, success);
+  recordAttempt(twoFactorAttempts, userId, RATE_LIMITS.TWO_FACTOR, success);
 };

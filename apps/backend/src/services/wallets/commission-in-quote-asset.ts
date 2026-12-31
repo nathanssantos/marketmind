@@ -74,7 +74,7 @@ const readClose = async (client: PriceClient, pair: string, openTime: number): P
       PRICE_READ_TIMEOUT_MS,
       guardBinanceCall(() => client.getKlines({ symbol: pair, interval: '1m', startTime: openTime, limit: 1 })),
     );
-    const candle = candles.find(([candleOpenTime]) => Number(candleOpenTime) === openTime);
+    const candle = candles.find(([candleOpenTime]) => candleOpenTime === openTime);
     const close = parseFloat(String(candle?.[4] ?? ''));
     return close > 0 ? close : null;
   } catch (error) {

@@ -1,7 +1,8 @@
+import { TIME_MS } from '@marketmind/types';
 import { rememberWithinLimit } from '../../utils/remember-within-limit';
 
 const ORDERS_REMEMBERED = 1_000;
-const CANCEL_OF_EVERY_ORDER_MEMORY_MS = 2 * 60 * 1000;
+const CANCEL_OF_EVERY_ORDER_MEMORY_MS = 2 * TIME_MS.MINUTE;
 
 const cancelledOrderIds = new Set<string>();
 const everyOrderCancelledAt = new Map<string, number>();

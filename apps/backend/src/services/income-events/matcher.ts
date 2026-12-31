@@ -2,10 +2,10 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'dri
 import { db } from '../../db';
 import { incomeEvents, tradeExecutions } from '../../db/schema';
 import { PNL_CONTRIBUTING_TYPES, type IncomeType } from '../../constants/income-types';
+import { INCOME_SYNC } from '../../constants/timing';
 
 const STATUSES_OF_HELD_TRADES = ['open', 'closed'];
 export const CLOCK_DIFFERENCE_MS = 5_000;
-const RELINK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface LinkIncomeToExecutionInput {
   walletId: string;
@@ -127,7 +127,7 @@ export const linkEventsToTheTradesThatHeldThem = async (walletId: string): Promi
       inArray(incomeEvents.incomeType, [...PNL_CONTRIBUTING_TYPES]),
       or(
         eq(tradeExecutions.status, 'cancelled'),
-        and(isNull(tradeExecutions.id), gte(incomeEvents.incomeTime, new Date(Date.now() - RELINK_WINDOW_MS))),
+        and(isNull(tradeExecutions.id), gte(incomeEvents.incomeTime, new Date(Date.now() - INCOME_SYNC.RELINK_WINDOW_MS))),
       ),
     ));
 

@@ -1,3 +1,4 @@
+import { generateIdSuffix } from '../../utils/id';
 import type { FuturesOrder, FuturesPosition } from '@marketmind/types';
 import type { wallets, tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrder } from '../binance/binance-futures-client';
@@ -21,10 +22,16 @@ export const BALANCE_DELTA_THRESHOLD = 1.0;
 export const FEES_AUDIT_CAP = 10;
 export const FEES_AUDIT_DAYS = 3;
 export const FEES_RATE_LIMIT_MS = 1500;
-export const PENDING_GRACE_PERIOD_MS = 5 * 60 * 1000;
 
 type WalletRecord = typeof wallets.$inferSelect;
 export type TradeExecutionRecord = typeof tradeExecutions.$inferSelect;
+
+export interface ExchangePosition {
+  symbol: string;
+  positionAmt: string | number;
+  entryPrice: string | number;
+  leverage?: number;
+}
 
 export interface AuditContext {
   wallet: WalletRecord;
@@ -34,7 +41,7 @@ export interface AuditContext {
   readStartedAt: number;
   dbOpenExecutions: TradeExecutionRecord[];
   dbPendingExecutions: TradeExecutionRecord[];
-  exchangePositionsBySymbol: Map<string, { symbol: string; positionAmt: string | number; entryPrice: string | number; leverage?: number }>;
+  exchangePositionsBySymbol: Map<string, ExchangePosition>;
   positions: FuturesPosition[];
   openOrderIds: Set<string>;
   openAlgoOrderIds: Set<string>;
@@ -49,7 +56,7 @@ export interface AuditContext {
 }
 
 export function generateExecutionId(): string {
-  return `exec-audit-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+  return `exec-audit-${Date.now()}-${generateIdSuffix()}`;
 }
 
 export async function sleep(ms: number): Promise<void> {

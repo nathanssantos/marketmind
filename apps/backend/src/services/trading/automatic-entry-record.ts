@@ -7,7 +7,6 @@ import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
 import { QUANTITY_TOLERANCE, sideOfPosition } from '../position-sync/position-sync-open-entries';
 import { getWebSocketService } from '../websocket';
-import type { RequestTurn } from '../executions/write-op-mutex';
 import {
   type AutomaticEntryTarget,
   closeAfterUnknownSubmit,
@@ -107,7 +106,7 @@ interface AutomaticEntrySend<T> {
   symbol: string;
   marketType: MarketType;
   side: 'BUY' | 'SELL';
-  turn: RequestTurn;
+  turn: number;
   send: () => Promise<T>;
 }
 

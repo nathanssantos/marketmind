@@ -1,5 +1,5 @@
+import type { USDMClient } from 'binance';
 import { and, desc, eq, gte, lt, lte, sql } from 'drizzle-orm';
-import { TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { incomeEvents, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
@@ -12,14 +12,11 @@ import {
 import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 import { INCOME_TYPES, type IncomeType } from '../../constants/income-types';
+import { INCOME_SYNC } from '../../constants/timing';
 import { insertIncomeEventsReturningKeys, type InsertIncomeEventInput } from './insertIncomeEvent';
 import { linkEventsToTheTradesThatHeldThem, linkIncomeToExecution } from './matcher';
 
 const SYNTHETIC_WINDOW_MS = 60_000;
-
-const INCOME_API_WINDOW_MS = 7 * 24 * TIME_MS.HOUR;
-
-const MAX_BACKFILL_MS = 180 * 24 * TIME_MS.HOUR;
 
 const PAGE_LIMIT = 1000;
 
@@ -157,6 +154,64 @@ const updateTransferTotals = async (
   return { deposits, withdrawals };
 };
 
+const readWindow = async (
+  client: USDMClient,
+  { start, end, maxPages }: { start: number; end: number; maxPages: number },
+): Promise<{ records: IncomeHistoryRecord[]; pages: number; isComplete: boolean }> => {
+  const records: IncomeHistoryRecord[] = [];
+  let pageStart = start;
+
+  for (let pages = 1; pages <= maxPages; pages += 1) {
+    const batch = await getIncomeHistory(client, {
+      startTime: pageStart,
+      endTime: end,
+      limit: PAGE_LIMIT,
+    });
+    records.push(...batch);
+
+    const lastTime = batch.at(-1)?.time ?? pageStart;
+    if (batch.length < PAGE_LIMIT || lastTime <= pageStart) return { records, pages, isComplete: true };
+    pageStart = lastTime + 1;
+  }
+
+  return { records, pages: maxPages, isComplete: false };
+};
+
+const readIncomeSince = async (client: USDMClient, startTime: number, now: number): Promise<IncomeHistoryRecord[]> => {
+  const records: IncomeHistoryRecord[] = [];
+  let pagesLeft = MAX_PAGES_PER_SYNC;
+  let start = Math.min(startTime, now);
+
+  for (;;) {
+    const end = Math.min(start + INCOME_SYNC.API_WINDOW_MS, now);
+    const window = await readWindow(client, { start, end, maxPages: pagesLeft });
+    records.push(...window.records);
+    pagesLeft -= window.pages;
+    if (!window.isComplete || end >= now) return records;
+    start = end + 1;
+  }
+};
+
+const takeOverSyntheticTransfers = async (walletId: string, records: IncomeHistoryRecord[]): Promise<ReadonlySet<number>> => {
+  const takenOver = new Set<number>();
+  for (const record of records) {
+    if (record.incomeType !== 'TRANSFER') continue;
+    const { tookOver } = await takeOverSyntheticTransferRow(walletId, record);
+    if (tookOver) takenOver.add(record.tranId);
+  }
+  return takenOver;
+};
+
+const linkToExecutions = async (rows: InsertIncomeEventInput[]): Promise<number> => {
+  let linked = 0;
+  for (const { walletId, symbol, incomeType, incomeTime, binanceTranId } of rows) {
+    if (!symbol) continue;
+    const id = await linkIncomeToExecution({ walletId, symbol, incomeType, incomeTime, binanceTranId });
+    if (id) linked++;
+  }
+  return linked;
+};
+
 export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}): Promise<WalletSyncResult> => {
   const result: WalletSyncResult = {
     walletId: wallet.id,
@@ -174,56 +229,12 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
   try {
     const lastSynced = options.startTime ?? (await getLastSyncedTime(wallet.id));
     const now = options.endTime ?? Date.now();
+    const startTime = Math.max(lastSynced ? lastSynced + 1 : wallet.createdAt.getTime(), now - INCOME_SYNC.MAX_BACKFILL_MS);
 
-    const horizonStart = now - MAX_BACKFILL_MS;
-    const startTime = lastSynced
-      ? Math.max(lastSynced + 1, horizonStart)
-      : Math.max(wallet.createdAt.getTime(), horizonStart);
-
-    const client = createBinanceFuturesClient(wallet);
-    const records: IncomeHistoryRecord[] = [];
-
-    let pageCount = 0;
-    let windowStart = Math.min(startTime, now);
-    let done = false;
-    while (!done) {
-      const windowEnd = Math.min(windowStart + INCOME_API_WINDOW_MS, now);
-      let pageStart = windowStart;
-
-      while (true) {
-        if (pageCount >= MAX_PAGES_PER_SYNC) {
-          done = true;
-          break;
-        }
-        pageCount++;
-
-        const batch = await getIncomeHistory(client, {
-          startTime: pageStart,
-          endTime: windowEnd,
-          limit: PAGE_LIMIT,
-        });
-        records.push(...batch);
-        if (batch.length < PAGE_LIMIT) break;
-
-        const lastTime = batch[batch.length - 1]?.time ?? pageStart;
-        if (lastTime <= pageStart) break;
-        pageStart = lastTime + 1;
-      }
-
-      if (windowEnd >= now) done = true;
-      else windowStart = windowEnd + 1;
-    }
-
+    const records = await readIncomeSince(createBinanceFuturesClient(wallet), startTime, now);
     result.fetched = records.length;
 
-    const skipTranIds = new Set<number>();
-    for (const record of records) {
-      if (record.incomeType === 'TRANSFER') {
-        const { tookOver } = await takeOverSyntheticTransferRow(wallet.id, record);
-        if (tookOver) skipTranIds.add(record.tranId);
-      }
-    }
-
+    const skipTranIds = await takeOverSyntheticTransfers(wallet.id, records);
     const insertRows = toInsertRows(wallet, records);
     const insertedKeys = await insertIncomeEventsReturningKeys(insertRows);
     result.inserted = insertedKeys.length;
@@ -237,18 +248,8 @@ export const syncWalletIncome = async (wallet: Wallet, options: SyncOptions = {}
     result.totalDeposits = deposits;
     result.totalWithdrawals = withdrawals;
 
-    for (const row of insertRows) {
-      if (!row.symbol) continue;
-      const id = await linkIncomeToExecution({
-        walletId: row.walletId,
-        symbol: row.symbol,
-        incomeType: row.incomeType,
-        incomeTime: row.incomeTime,
-        binanceTranId: row.binanceTranId,
-      });
-      if (id) result.linked++;
-    }
-    result.linked += await linkEventsToTheTradesThatHeldThem(wallet.id);
+    const linkedNow = await linkToExecutions(insertRows);
+    result.linked = linkedNow + await linkEventsToTheTradesThatHeldThem(wallet.id);
 
     return result;
   } catch (error) {

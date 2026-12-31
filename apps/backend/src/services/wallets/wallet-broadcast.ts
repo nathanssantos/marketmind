@@ -1,13 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { tradeExecutions, type tradeExecutions as tradeExecutionsTable } from '../../db/schema';
-import { wallets } from '../../db/schema';
+import { tradeExecutions, wallets, type NewTradeExecution, type TradeExecution } from '../../db/schema';
 import { db } from '../../db';
 import { closeEntryAsRead } from '../position-sync/entry-on-the-exchange';
 import { logger } from '../../logging/logger';
 import { cancelOrdersLinkedDuringTheClose } from '../user-stream/protection-link-write';
 import { getWebSocketService } from '../websocket';
-
-type ExecutionRow = typeof tradeExecutionsTable.$inferSelect;
 
 interface WalletBroadcastResult {
   currentBalance: string;
@@ -57,7 +54,7 @@ export const incrementWalletBalanceAndBroadcast = async (
 
 interface PositionClosedEventOptions {
   walletId: string;
-  execution: ExecutionRow;
+  execution: TradeExecution;
   exitPrice: number;
   pnl: number;
   pnlPercent: number;
@@ -122,7 +119,7 @@ interface CloseExecutionResult {
   walletBalance: WalletBroadcastResult | null;
 }
 
-export const closingColumnsOf = (patch: CloseExecutionPatch) => ({
+export const closingColumnsOf = (patch: CloseExecutionPatch): Partial<NewTradeExecution> & { status: 'closed' } => ({
   status: 'closed' as const,
   exitPrice: patch.exitPrice !== null ? patch.exitPrice.toString() : null,
   exitReason: patch.exitReason,
@@ -148,7 +145,7 @@ export const closingColumnsOf = (patch: CloseExecutionPatch) => ({
 });
 
 export const closeExecutionAndBroadcast = async (
-  execution: ExecutionRow,
+  execution: TradeExecution,
   patch: CloseExecutionPatch,
   options: CloseExecutionOptions = {},
 ): Promise<CloseExecutionResult> => {

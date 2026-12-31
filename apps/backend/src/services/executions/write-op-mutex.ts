@@ -10,6 +10,7 @@ interface Slot {
 const slots = new Map<string, Slot>();
 
 const STALE_SLOT_TTL_MS = 60_000;
+const LONG_HOLD_MS = 5_000;
 
 const cleanupStale = (): void => {
   const now = Date.now();
@@ -50,7 +51,7 @@ export const withWriteLock = async <T>(
     }
     release();
     const heldMs = Date.now() - startedAt;
-    if (heldMs > 5_000) {
+    if (heldMs > LONG_HOLD_MS) {
       logger.warn({ walletId, symbol, heldMs }, '[WriteOpMutex] Held lock unusually long');
     }
   }
@@ -58,12 +59,10 @@ export const withWriteLock = async <T>(
 
 const CLOSE_WAIT_LIMIT_MS = 5_000;
 
-export type RequestTurn = number;
-
 interface SymbolRequest {
   walletId: string;
   symbol: string;
-  turn: RequestTurn;
+  turn: number;
 }
 
 interface RunningClose {
@@ -71,11 +70,11 @@ interface RunningClose {
   finished: Promise<void>;
 }
 
-let lastTurn: RequestTurn = 0;
-const lastCloseStarted = new Map<string, RequestTurn>();
+let lastTurn = 0;
+const lastCloseStarted = new Map<string, number>();
 const runningCloses = new Map<string, RunningClose>();
 
-export const takeTurn = (): RequestTurn => {
+export const takeTurn = (): number => {
   lastTurn += 1;
   return lastTurn;
 };

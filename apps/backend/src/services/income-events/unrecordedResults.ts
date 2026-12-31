@@ -59,19 +59,20 @@ export const listUnrecordedResults = async (wallet: Wallet): Promise<UnrecordedR
     ))
     .groupBy(tradeExecutions.id);
 
-
   return rows
     .filter(({ closesRecorded }) => isPaperWallet(wallet) || Number(closesRecorded) === 0)
-    .map((row) => {
+    .flatMap((row) => {
+      const { closedAt } = row;
+      if (!closedAt) return [];
       const paidFees = Number(row.paidFees ?? 0);
       const funding = Number(row.accumulatedFunding ?? 0);
-      return {
+      return [{
         executionId: row.executionId,
-        closedAt: row.closedAt!,
+        closedAt,
         realizedPnl: Number(row.pnl ?? 0) + paidFees - funding - Number(row.recordedPnl),
         fees: -paidFees - Number(row.recordedFees),
         funding: funding - Number(row.recordedFunding),
-      };
+      }];
     })
     .filter((result) => Math.abs(totalOf(result)) > SMALLEST_AMOUNT);
 };

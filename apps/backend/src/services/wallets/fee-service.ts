@@ -44,8 +44,8 @@ export const fetchSpotFees = async (wallet: Wallet): Promise<MarketFees> => {
     const client = getSpotClient(wallet);
     const fees = await client.getTradeFees('BTCUSDT');
 
-    const firstFee = fees?.[0];
-    if (firstFee?.makerCommission && firstFee?.takerCommission) {
+    const firstFee = fees[0];
+    if (firstFee?.makerCommission && firstFee.takerCommission) {
       return {
         maker: firstFee.makerCommission,
         taker: firstFee.takerCommission,
@@ -88,12 +88,11 @@ const fetchFuturesFeesWithAccountInfo = async (wallet: Wallet): Promise<FuturesA
     ]);
 
     const bnbAsset = accountInfo.assets.find(a => a.asset === 'BNB');
-    const bnbBalance = bnbAsset ? parseFloat(String(bnbAsset.walletBalance)) : 0;
+    const bnbBalance = bnbAsset ? parseFloat(bnbAsset.walletBalance) : 0;
     const hasBnbDiscount = bnbBalance >= MIN_BNB_FOR_DISCOUNT;
 
-    const parsedFeeTier = Number(accountInfo.feeTier);
-    const vipLevel = Number.isFinite(parsedFeeTier)
-      ? parsedFeeTier
+    const vipLevel = Number.isFinite(accountInfo.feeTier)
+      ? accountInfo.feeTier
       : (getFuturesVIPLevelFromRates(commissionRate.makerCommissionRate, commissionRate.takerCommissionRate) ?? 0);
 
     return {

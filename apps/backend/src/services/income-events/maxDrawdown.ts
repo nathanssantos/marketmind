@@ -24,10 +24,11 @@ export const computeDrawdown = (
   let runningBalance = initialBalance;
   let peak = initialBalance;
   let maxDrawdown = 0;
+  const measureStart = measureFrom ?? -Infinity;
   let started = measureFrom === undefined;
 
   for (const [index, point] of points.entries()) {
-    if (!started && point.time >= measureFrom!) {
+    if (!started && point.time >= measureStart) {
       peak = runningBalance;
       started = true;
     }

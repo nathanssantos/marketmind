@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, type TradeExecution } from '../../db/schema';
-import { PENDING_GRACE_PERIOD_MS } from '../audit/audit-types';
+import { PENDING_GRACE_PERIOD_MS } from '../../constants/timing';
 import type { StaleOrderRow } from './order-sync-conditional-orders';
 
 export const readSettledOrdersOfPendingEntries = async ({ walletId, pendingExecutions, activeOrderIds }: {

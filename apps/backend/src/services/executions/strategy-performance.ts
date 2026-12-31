@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import type { NewStrategyPerformance, StrategyPerformance } from '../../db/schema';
 import { strategyPerformance, tradeExecutions } from '../../db/schema';
+import { toStoredAmount } from '../../utils/stored-decimals';
 import { logger } from '../../logging/logger';
 
 export class StrategyPerformanceService {
@@ -91,11 +92,11 @@ export class StrategyPerformanceService {
         winningTrades: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN 1 ELSE 0 END)`,
         losingTrades: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN 1 ELSE 0 END)`,
         breakevenTrades: sql<number>`SUM(CASE WHEN ${tradeExecutions.pnlPercent} = 0 THEN 1 ELSE 0 END)`,
-        totalPnl: sql<number>`SUM(${tradeExecutions.pnl})`,
-        totalPnlPercent: sql<number>`SUM(${tradeExecutions.pnlPercent})`,
-        avgWin: sql<number>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
-        avgLoss: sql<number>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
-        lastTradeAt: sql<Date>`MAX(${tradeExecutions.closedAt})`,
+        totalPnl: sql<string | null>`SUM(${tradeExecutions.pnl})`,
+        totalPnlPercent: sql<string | null>`SUM(${tradeExecutions.pnlPercent})`,
+        avgWin: sql<string | null>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} > 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
+        avgLoss: sql<string | null>`AVG(CASE WHEN ${tradeExecutions.pnlPercent} < 0 THEN ABS(${tradeExecutions.pnlPercent}) ELSE NULL END)`,
+        lastTradeAt: sql<Date | string | null>`MAX(${tradeExecutions.closedAt})`,
       })
       .from(tradeExecutions)
       .where(
@@ -147,9 +148,7 @@ export class StrategyPerformanceService {
       interval
     );
 
-    const lastTradeAt = stats.lastTradeAt
-      ? (stats.lastTradeAt instanceof Date ? stats.lastTradeAt : new Date(stats.lastTradeAt))
-      : null;
+    const lastTradeAt = stats.lastTradeAt ? new Date(stats.lastTradeAt) : null;
 
     return {
       totalTrades: stats.totalTrades,
@@ -157,7 +156,7 @@ export class StrategyPerformanceService {
       losingTrades: stats.losingTrades,
       breakevenTrades: stats.breakevenTrades,
       winRate,
-      totalPnl: totalPnl.toFixed(8),
+      totalPnl: toStoredAmount(totalPnl),
       totalPnlPercent: totalPnlPercent.toFixed(4),
       avgWin: avgWin.toFixed(4),
       avgLoss: avgLoss.toFixed(4),
