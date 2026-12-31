@@ -10,7 +10,7 @@ import { hasCandleClosed } from '../../utils/candle-close';
 import { logger } from '../../logging/logger';
 import type { SmartBackfillResult } from '../binance/binance-historical';
 
-let sharedConnectionManager: IBConnectionManager | null = null;
+const sharedConnectionManager: IBConnectionManager | null = null;
 
 const getIBDuration = (interval: string): string =>
   (IB_OPTIMAL_DURATION as Record<string, string>)[interval] ?? '1 M';
@@ -119,15 +119,15 @@ const storeIBKlines = async (
     marketType: 'SPOT' as const,
     openTime: new Date(k.openTime),
     closeTime: new Date(k.closeTime),
-    open: String(k.open),
-    high: String(k.high),
-    low: String(k.low),
-    close: String(k.close),
-    volume: String(k.volume),
-    quoteVolume: String(k.quoteVolume ?? '0'),
+    open: k.open,
+    high: k.high,
+    low: k.low,
+    close: k.close,
+    volume: k.volume,
+    quoteVolume: (k.quoteVolume ?? '0'),
     trades: k.trades ?? 0,
-    takerBuyBaseVolume: String(k.takerBuyBaseVolume ?? '0'),
-    takerBuyQuoteVolume: String(k.takerBuyQuoteVolume ?? '0'),
+    takerBuyBaseVolume: (k.takerBuyBaseVolume ?? '0'),
+    takerBuyQuoteVolume: (k.takerBuyQuoteVolume ?? '0'),
   }));
 
   const BATCH_SIZE = 500;

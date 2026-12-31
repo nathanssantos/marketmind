@@ -34,10 +34,6 @@ export class BTCDominanceDataService {
   private cmcApiKey: string | null = null;
   private previousDominance: number | null = null;
 
-  setCMCApiKey(apiKey: string): void {
-    this.cmcApiKey = apiKey;
-  }
-
   async getBTCDominance(): Promise<BTCDominanceData | null> {
     const cached = this.getFromCache();
     if (cached) return cached;

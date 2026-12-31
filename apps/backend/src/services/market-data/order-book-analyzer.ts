@@ -227,26 +227,6 @@ export class OrderBookAnalyzerService {
     };
   }
 
-  async getBatchOrderBookAnalysis(
-    symbols: string[],
-    marketType: MarketType = 'FUTURES',
-    config: OrderBookConfig = {}
-  ): Promise<Map<string, OrderBookAnalysis>> {
-    const results = new Map<string, OrderBookAnalysis>();
-
-    const analyzeWithDelay = async (symbol: string, index: number) => {
-      if (index > 0) {
-        await new Promise((r) => setTimeout(r, ORDER_BOOK.BATCH_DELAY_MS));
-      }
-      const analysis = await this.getOrderBookAnalysis(symbol, marketType, config);
-      results.set(symbol, analysis);
-    };
-
-    await Promise.all(symbols.map((symbol, index) => analyzeWithDelay(symbol, index)));
-
-    return results;
-  }
-
   clearCache(): void {
     this.cache.clear();
   }

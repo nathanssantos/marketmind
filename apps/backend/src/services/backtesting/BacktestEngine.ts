@@ -9,7 +9,6 @@ import type {
 } from '@marketmind/types';
 import type { PineStrategy } from '../pine/types';
 import { getDefaultFee, FILTER_DEFAULTS } from '@marketmind/types';
-import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { TRPCError } from '@trpc/server';
 import { BACKTEST_DEFAULTS, BACKTEST_ENGINE } from '../../constants';
 import { generateEntityId } from '../../utils/id';
@@ -51,13 +50,6 @@ export class BacktestEngine {
         ...effectiveConfig,
         directionMode: resolvedDirectionMode,
       });
-
-      await filterManager.initialize(
-        historicalKlines,
-        config.startDate,
-        config.endDate,
-        config.symbol
-      );
 
       const tradeExecutor = new TradeExecutor({
         commission: effectiveConfig.commission,
@@ -235,10 +227,6 @@ export class BacktestEngine {
     }
 
     const setupDetectionService = new SetupDetectionService({
-      maxFibonacciEntryProgressPercentLong: config.maxFibonacciEntryProgressPercentLong,
-      maxFibonacciEntryProgressPercentShort: config.maxFibonacciEntryProgressPercentShort,
-      fibonacciSwingRange: config.fibonacciSwingRange,
-      initialStopMode: config.initialStopMode,
       strategyParams: config.strategyParams,
       primaryTimeframe: config.interval,
       ...(requiredTfs.size > 0 ? { secondaryKlines } : {}),
@@ -562,10 +550,6 @@ export class BacktestEngine {
       loadedStrategies
     );
 
-    const emaTrendPeriod = baseEffective.trendFilterPeriod ?? 21;
-    const pineService = new PineIndicatorService();
-    const emaTrend = (await pineService.compute('ema', klines, { period: emaTrendPeriod })).map(v => v ?? 0);
-
     const entryFilterCandles = new EntryFilterCandles(baseConfig);
     const results: { config: BacktestConfig; result: BacktestResult }[] = [];
 
@@ -583,7 +567,6 @@ export class BacktestEngine {
           ...effectiveConfig,
           directionMode: batchDirectionMode,
         });
-        filterManager.setEmaTrend(emaTrend);
 
         const tradeExecutor = new TradeExecutor({
           commission: effectiveConfig.commission,

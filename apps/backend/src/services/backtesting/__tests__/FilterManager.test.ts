@@ -1,17 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
 import type { Kline } from '@marketmind/types';
-
-const { mockPineCompute } = vi.hoisted(() => ({
-  mockPineCompute: vi.fn(async (): Promise<(number | null)[]> => [50000, 50100, 50200, 50300, 50400]),
-}));
-
-vi.mock('../../pine/PineIndicatorService', () => {
-  class MockPineIndicatorService {
-    compute = mockPineCompute;
-  }
-  return { PineIndicatorService: MockPineIndicatorService };
-});
-
 import { FilterManager, type FilterConfig } from '../FilterManager';
 
 const createMockKlines = (count: number): Kline[] => {
@@ -55,25 +44,6 @@ describe('FilterManager', () => {
       };
       const fm = new FilterManager(config);
       expect(fm).toBeDefined();
-    });
-  });
-
-  describe('initialize', () => {
-    it('should calculate EMA trend for klines', async () => {
-      const klines = createMockKlines(250);
-      await manager.initialize(klines, '2024-01-01', '2024-12-31', 'BTCUSDT');
-
-      expect(mockPineCompute).toHaveBeenCalled();
-      expect(manager.getEmaTrend()).toHaveLength(5);
-    });
-
-    it('should use custom trend period', async () => {
-      const customManager = new FilterManager({ trendFilterPeriod: 100 });
-      const klines = createMockKlines(150);
-
-      await customManager.initialize(klines, '2024-01-01', '2024-12-31', 'BTCUSDT');
-
-      expect(mockPineCompute).toHaveBeenCalledWith('ema', klines, { period: 100 });
     });
   });
 
@@ -390,126 +360,6 @@ describe('FilterManager', () => {
     });
   });
 
-  describe('checkPositionConflict', () => {
-    it('should allow when no existing position for symbol', () => {
-      const result = manager.checkPositionConflict('BTCUSDT', 'LONG', 0);
-      expect(result).toBe(true);
-    });
-
-    it('should allow when same direction as existing position', () => {
-      manager.updatePositionTracking('BTCUSDT', 'LONG', true);
-
-      const result = manager.checkPositionConflict('BTCUSDT', 'LONG', 0);
-
-      expect(result).toBe(true);
-    });
-
-    it('should block when opposite direction to existing position', () => {
-      manager.updatePositionTracking('BTCUSDT', 'LONG', true);
-
-      const result = manager.checkPositionConflict('BTCUSDT', 'SHORT', 0);
-
-      expect(result).toBe(false);
-      expect(manager.stats.skippedPositionConflict).toBe(1);
-    });
-
-    it('should allow after position is closed', () => {
-      manager.updatePositionTracking('BTCUSDT', 'LONG', true);
-      manager.updatePositionTracking('BTCUSDT', 'LONG', false);
-
-      const result = manager.checkPositionConflict('BTCUSDT', 'SHORT', 0);
-
-      expect(result).toBe(true);
-    });
-
-    it('should track positions per symbol independently', () => {
-      manager.updatePositionTracking('BTCUSDT', 'LONG', true);
-      manager.updatePositionTracking('ETHUSDT', 'SHORT', true);
-
-      expect(manager.checkPositionConflict('BTCUSDT', 'LONG', 0)).toBe(true);
-      expect(manager.checkPositionConflict('BTCUSDT', 'SHORT', 0)).toBe(false);
-      expect(manager.checkPositionConflict('ETHUSDT', 'SHORT', 0)).toBe(true);
-      expect(manager.checkPositionConflict('ETHUSDT', 'LONG', 0)).toBe(false);
-    });
-  });
-
-  describe('checkStrategyPositionLimit', () => {
-    it('should allow when maxPerStrategy is undefined', () => {
-      const result = manager.checkStrategyPositionLimit('SETUP_9_1', undefined, 0);
-      expect(result).toBe(true);
-    });
-
-    it('should allow when maxPerStrategy is 0', () => {
-      const result = manager.checkStrategyPositionLimit('SETUP_9_1', 0, 0);
-      expect(result).toBe(true);
-    });
-
-    it('should allow when below max per strategy', () => {
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-
-      const result = manager.checkStrategyPositionLimit('SETUP_9_1', 3, 0);
-
-      expect(result).toBe(true);
-    });
-
-    it('should block when at max per strategy', () => {
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-
-      const result = manager.checkStrategyPositionLimit('SETUP_9_1', 3, 0);
-
-      expect(result).toBe(false);
-      expect(manager.stats.skippedMaxPositions).toBe(1);
-    });
-
-    it('should track counts per strategy independently', () => {
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-      manager.updateStrategyPositionCount('SETUP_9_2', 1);
-
-      expect(manager.checkStrategyPositionLimit('SETUP_9_1', 2, 0)).toBe(false);
-      expect(manager.checkStrategyPositionLimit('SETUP_9_2', 2, 0)).toBe(true);
-    });
-  });
-
-  describe('updateStrategyPositionCount', () => {
-    it('should not go below zero', () => {
-      manager.updateStrategyPositionCount('SETUP_9_1', -5);
-
-      expect(manager.checkStrategyPositionLimit('SETUP_9_1', 1, 0)).toBe(true);
-    });
-
-    it('should handle increment and decrement', () => {
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-      manager.updateStrategyPositionCount('SETUP_9_1', 1);
-      manager.updateStrategyPositionCount('SETUP_9_1', -1);
-
-      expect(manager.checkStrategyPositionLimit('SETUP_9_1', 1, 0)).toBe(false);
-      expect(manager.checkStrategyPositionLimit('SETUP_9_1', 2, 0)).toBe(true);
-    });
-  });
-
-  describe('incrementPyramidSkipped', () => {
-    it('should increment pyramid skipped count', () => {
-      manager.incrementPyramidSkipped();
-      expect(manager.stats.skippedPyramid).toBe(1);
-
-      manager.incrementPyramidSkipped();
-      expect(manager.stats.skippedPyramid).toBe(2);
-    });
-  });
-
-  describe('incrementPyramidEntries', () => {
-    it('should increment pyramid entries count', () => {
-      manager.incrementPyramidEntries();
-      expect(manager.stats.pyramidEntries).toBe(1);
-
-      manager.incrementPyramidEntries();
-      expect(manager.stats.pyramidEntries).toBe(2);
-    });
-  });
-
   describe('updateDailyPnl - no dailyLossLimit configured', () => {
     it('should do nothing when dailyLossLimit is not set', () => {
       manager.updateDailyPnl(-5000, 10000);
@@ -522,20 +372,6 @@ describe('FilterManager', () => {
       const customManager = new FilterManager({ maxConcurrentPositions: 1 });
       const result = customManager.checkMaxPositions([], Date.now());
       expect(result).toBe(true);
-    });
-  });
-
-  describe('initialize - handles null EMA values', () => {
-    it('should map null EMA values to 0', async () => {
-      mockPineCompute.mockResolvedValueOnce([null, 50100, null, 50300, null] as (number | null)[]);
-      const klines = createMockKlines(50);
-
-      await manager.initialize(klines, '2024-01-01', '2024-12-31', 'BTCUSDT');
-
-      const emaTrend = manager.getEmaTrend();
-      expect(emaTrend[0]).toBe(0);
-      expect(emaTrend[1]).toBe(50100);
-      expect(emaTrend[2]).toBe(0);
     });
   });
 });

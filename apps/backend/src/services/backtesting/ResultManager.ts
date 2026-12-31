@@ -123,24 +123,6 @@ export class ResultManager {
     return JSON.parse(content);
   }
 
-  async listValidations(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'validations'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'validations', f));
-    } catch {
-      return [];
-    }
-  }
-
-  async listOptimizations(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'optimizations'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'optimizations', f));
-    } catch {
-      return [];
-    }
-  }
-
   async exportToCSV(result: SavedBacktestResult, outputPath: string): Promise<void> {
     const trades = result.result.trades;
 
@@ -230,15 +212,6 @@ export class ResultManager {
     return filepath;
   }
 
-  async listWalkForward(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'walkforward'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'walkforward', f));
-    } catch {
-      return [];
-    }
-  }
-
   async saveMonteCarlo(
     strategy: string,
     symbol: string,
@@ -256,15 +229,6 @@ export class ResultManager {
     return filepath;
   }
 
-  async listMonteCarlo(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'montecarlo'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'montecarlo', f));
-    } catch {
-      return [];
-    }
-  }
-
   async saveSensitivity(
     strategy: string,
     symbol: string,
@@ -280,36 +244,6 @@ export class ResultManager {
     await fs.writeFile(filepath, JSON.stringify(result, null, 2), 'utf-8');
 
     return filepath;
-  }
-
-  async listSensitivity(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'sensitivity'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'sensitivity', f));
-    } catch {
-      return [];
-    }
-  }
-
-  async saveRobustnessValidation(result: unknown): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `robustness_validation_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'robustness', filename);
-
-    await fs.mkdir(path.join(this.baseDir, 'robustness'), { recursive: true });
-
-    await fs.writeFile(filepath, JSON.stringify(result, null, 2), 'utf-8');
-
-    return filepath;
-  }
-
-  async listRobustnessValidations(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'robustness'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'robustness', f));
-    } catch {
-      return [];
-    }
   }
 
   compareResults(results: (SavedBacktestResult | OptimizationSummary)[]): {

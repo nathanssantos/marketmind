@@ -81,10 +81,6 @@ export class CustomSymbolService {
     return out;
   }
 
-  getDefinitions(): CustomSymbolState[] {
-    return Array.from(this.definitions.values());
-  }
-
   getDefinition(symbol: string): CustomSymbolState | undefined {
     return this.definitions.get(symbol.toUpperCase());
   }

@@ -340,20 +340,6 @@ describe('SharedPortfolioManager', () => {
       expect(portfolio.getMaxDrawdown()).toBeGreaterThan(0);
       expect(portfolio.getMaxDrawdownPercent()).toBeCloseTo(20.02, 1);
     });
-
-    it('should provide complete state snapshot', () => {
-      const portfolio = new SharedPortfolioManager(createPortfolioConfig({ maxConcurrentPositions: 3 }));
-      const setup = createSetup();
-      portfolio.openPosition(setup, 'BTCUSDT', '4h', 10, Date.now());
-
-      const state = portfolio.getState();
-
-      expect(state.equity).toBe(10000);
-      expect(state.peakEquity).toBe(10000);
-      expect(state.openPositions).toHaveLength(1);
-      expect(state.closedTrades).toBe(0);
-      expect(state.currentExposure).toBe(1000);
-    });
   });
 
   describe('Bars in trade', () => {

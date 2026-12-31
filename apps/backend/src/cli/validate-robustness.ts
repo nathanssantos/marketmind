@@ -178,7 +178,7 @@ async function validateRobustness() {
   process.exit(0);
 }
 
-validateRobustness().catch((err) => {
+validateRobustness().catch((err: unknown) => {
   console.error('Error:', err);
   process.exit(1);
 });

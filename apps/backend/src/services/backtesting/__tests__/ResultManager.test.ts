@@ -199,51 +199,6 @@ describe('ResultManager', () => {
     });
   });
 
-  describe('listValidations', () => {
-    it('should list validation files', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue([
-        'test1.json',
-        'test2.json',
-        'readme.txt',
-      ] as unknown as any);
-
-      const files = await resultManager.listValidations();
-
-      expect(files).toHaveLength(2);
-      expect(files[0]).toContain('test1.json');
-      expect(files[1]).toContain('test2.json');
-    });
-
-    it('should return empty array if directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-
-      const files = await resultManager.listValidations();
-
-      expect(files).toEqual([]);
-    });
-  });
-
-  describe('listOptimizations', () => {
-    it('should list optimization files', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue([
-        'opt1.json',
-        'opt2.json',
-      ] as unknown as any);
-
-      const files = await resultManager.listOptimizations();
-
-      expect(files).toHaveLength(2);
-    });
-
-    it('should return empty array on error', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-
-      const files = await resultManager.listOptimizations();
-
-      expect(files).toEqual([]);
-    });
-  });
-
   describe('exportToCSV', () => {
     it('should generate CSV with trades and summary', async () => {
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
@@ -349,20 +304,6 @@ describe('ResultManager', () => {
     });
   });
 
-  describe('saveRobustnessValidation', () => {
-    it('should save robustness validation result', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
-      vi.mocked(fs.writeFile).mockResolvedValue(undefined);
-
-      const result = { isRobust: true, degradation: 0.1 };
-      const filepath = await resultManager.saveRobustnessValidation(result);
-
-      expect(filepath).toContain('robustness');
-      expect(filepath).toContain('robustness_validation_');
-      expect(fs.mkdir).toHaveBeenCalled();
-    });
-  });
-
   describe('compareResults', () => {
     it('should compare validation results', () => {
       const results: SavedBacktestResult[] = [
@@ -458,56 +399,6 @@ describe('ResultManager', () => {
       expect(comparison).toHaveLength(2);
       expect(comparison[0]!.type).toBe('validation');
       expect(comparison[1]!.type).toBe('optimization');
-    });
-  });
-
-  describe('list methods', () => {
-    it('should list walkforward results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['wf1.json'] as unknown as any);
-      const files = await resultManager.listWalkForward();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should list montecarlo results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['mc1.json'] as unknown as any);
-      const files = await resultManager.listMonteCarlo();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should list sensitivity results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['sens1.json'] as unknown as any);
-      const files = await resultManager.listSensitivity();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should list robustness results', async () => {
-      vi.mocked(fs.readdir).mockResolvedValue(['robust1.json'] as unknown as any);
-      const files = await resultManager.listRobustnessValidations();
-      expect(files).toHaveLength(1);
-    });
-
-    it('should return empty array when walkforward directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listWalkForward();
-      expect(files).toEqual([]);
-    });
-
-    it('should return empty array when montecarlo directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listMonteCarlo();
-      expect(files).toEqual([]);
-    });
-
-    it('should return empty array when sensitivity directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listSensitivity();
-      expect(files).toEqual([]);
-    });
-
-    it('should return empty array when robustness directory does not exist', async () => {
-      vi.mocked(fs.readdir).mockRejectedValue(new Error('ENOENT'));
-      const files = await resultManager.listRobustnessValidations();
-      expect(files).toEqual([]);
     });
   });
 

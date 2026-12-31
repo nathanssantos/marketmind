@@ -274,45 +274,4 @@ export class MonteCarloSimulator {
     const index = Math.floor(sortedValues.length * percentile);
     return sortedValues[Math.min(index, sortedValues.length - 1)] ?? 0;
   }
-
-  static getDistribution(
-    simulations: SimulationRun[],
-    metric: 'finalEquity' | 'maxDrawdown' | 'sharpeRatio' | 'totalReturn',
-    numBuckets = 20
-  ): { bucket: string; count: number; percentage: number }[] {
-    const values = simulations.map((s) => s[metric]);
-    const min = Math.min(...values);
-    const max = Math.max(...values);
-    const bucketSize = (max - min) / numBuckets;
-
-    const buckets = Array.from({ length: numBuckets }, (_, i) => ({
-      bucket: `${(min + i * bucketSize).toFixed(2)}-${(min + (i + 1) * bucketSize).toFixed(2)}`,
-      count: 0,
-      percentage: 0,
-    }));
-
-    values.forEach((value) => {
-      if (bucketSize === 0) {
-        const firstBucket = buckets[0];
-        if (firstBucket) {
-          firstBucket.count++;
-        }
-        return;
-      }
-      const bucketIndex = Math.min(
-        Math.max(0, Math.floor((value - min) / bucketSize)),
-        numBuckets - 1
-      );
-      const bucket = buckets[bucketIndex];
-      if (bucket) {
-        bucket.count++;
-      }
-    });
-
-    buckets.forEach((bucket) => {
-      bucket.percentage = bucket.count / values.length;
-    });
-
-    return buckets;
-  }
 }

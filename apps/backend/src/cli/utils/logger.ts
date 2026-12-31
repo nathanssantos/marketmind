@@ -16,10 +16,6 @@ export class BacktestLogger {
     this.level = level;
   }
 
-  setLevel(level: LogLevel) {
-    this.level = level;
-  }
-
   private shouldLog(level: LogLevel): boolean {
     return this.level >= level;
   }

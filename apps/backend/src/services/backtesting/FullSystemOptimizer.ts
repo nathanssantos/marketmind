@@ -444,53 +444,6 @@ export class FullSystemOptimizer {
     return configs;
   }
 
-  async calibrateThresholdsForTimeframe(
-    baseConfig: BacktestConfig,
-    klines: Kline[],
-    interval: string,
-    thresholdsToTest: number[] = [0.02, 0.03, 0.05, 0.07, 0.10, 0.15]
-  ): Promise<{ minProbability: number; minConfidence: number }> {
-    let bestThreshold = 0.05;
-    let bestScore = -Infinity;
-
-    for (const threshold of thresholdsToTest) {
-      const config: BacktestConfig = {
-        ...baseConfig,
-        minConfidence: threshold * 100,
-      };
-
-      try {
-        const result = await this.engine.run(config, klines);
-
-        if (result.status === 'COMPLETED' && result.metrics.totalTrades >= 10) {
-          const score = this.calculateScore(result.metrics);
-
-          if (score > bestScore) {
-            bestScore = score;
-            bestThreshold = threshold;
-          }
-        }
-      } catch {
-        continue;
-      }
-    }
-
-    console.log(`[FullSystemOptimizer] Calibrated threshold for ${interval}: ${bestThreshold}`);
-
-    return {
-      minProbability: bestThreshold,
-      minConfidence: bestThreshold * 100,
-    };
-  }
-
-  getPreset(name: string): FullSystemPreset | undefined {
-    return OPTIMIZATION_PRESETS[name];
-  }
-
-  listPresets(): string[] {
-    return Object.keys(OPTIMIZATION_PRESETS);
-  }
-
   countCombinations(preset: FullSystemPreset): number {
     return (
       preset.mlThresholds.length *

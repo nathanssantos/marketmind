@@ -23,7 +23,7 @@ export const simpleProcedures = {
     .mutation(async ({ ctx, input }) => {
       const backtestId = generateEntityId();
       const startTime = Date.now();
-      const userId = String(ctx.user.id);
+      const userId = ctx.user.id;
 
       setCacheEntry(backtestId, {
         id: backtestId,
@@ -112,7 +112,7 @@ export const simpleProcedures = {
   getResult: protectedProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ ctx, input }) => {
-      const result = await findRunForUser(input.id, String(ctx.user.id));
+      const result = await findRunForUser(input.id, ctx.user.id);
 
       if (!result) {
         throw new TRPCError({
@@ -138,7 +138,7 @@ export const simpleProcedures = {
   }),
 
   list: protectedProcedure.query(async ({ ctx }) => {
-    const userId = String(ctx.user.id);
+    const userId = ctx.user.id;
     const entries = await listRunsForUser(userId);
     const results = entries
       .map((result) => {

@@ -58,10 +58,10 @@ export class ExitManager {
     for (let i = startIndex; i < klines.length; i++) {
       barsInTrade++;
       const futureKline = klines[i]!;
-      const high = parseFloat(String(futureKline.high));
-      const low = parseFloat(String(futureKline.low));
-      const open = parseFloat(String(futureKline.open));
-      const close = parseFloat(String(futureKline.close));
+      const high = parseFloat(futureKline.high);
+      const low = parseFloat(futureKline.low);
+      const open = parseFloat(futureKline.open);
+      const close = parseFloat(futureKline.close);
 
       if (exitSignals && i < exitSignals.length) {
         const exitValue = exitSignals[i];
@@ -111,7 +111,7 @@ export class ExitManager {
     const lastKline = klines[klines.length - 1];
     if (lastKline) {
       return {
-        exitPrice: parseFloat(String(lastKline.close)),
+        exitPrice: parseFloat(lastKline.close),
         exitTime: new Date(lastKline.openTime).toISOString(),
         exitReason: 'END_OF_PERIOD',
       };

@@ -1,10 +1,5 @@
 import { roundQuantity } from '@marketmind/risk';
-import {
-  calculateKellyPercentage,
-  calculateOptimalKellyFraction as coreCalculateOptimalKellyFraction,
-  calculateAdaptiveSize as coreCalculateAdaptiveSize,
-  type AdaptiveConditions,
-} from '@marketmind/trading-core';
+import { calculateKellyPercentage } from '@marketmind/trading-core';
 import { POSITION_SIZING_CONFIG } from '@marketmind/types';
 
 const {
@@ -19,7 +14,6 @@ const {
   DEFAULT_FIXED_PERCENT,
   DEFAULT_RISK_PERCENT,
   VOLATILITY_TARGET,
-  STRATEGY_EVALUATION,
 } = POSITION_SIZING_CONFIG;
 
 export interface PositionSizingConfig {
@@ -175,43 +169,6 @@ export class PositionSizer {
     return {
       positionPercent: Math.min(maxPercent, positionPercent),
       rationale: `Volatility-adjusted: ATR=${atrPercent.toFixed(2)}% → ${positionPercent.toFixed(1)}% position`,
-    };
-  }
-
-  static calculateOptimalKellyFraction(
-    winRate: number,
-    profitFactor: number,
-    maxDrawdownPercent: number
-  ): number {
-    return coreCalculateOptimalKellyFraction(winRate, profitFactor, maxDrawdownPercent);
-  }
-
-  static recommendMethod(
-    winRate: number,
-    profitFactor: number,
-    totalTrades: number,
-    hasStopLoss: boolean
-  ): 'risk-based' | 'kelly' | 'fixed-fractional' {
-    if (totalTrades < STRATEGY_EVALUATION.MIN_WIN_RATE) {
-      return hasStopLoss ? 'risk-based' : 'fixed-fractional';
-    }
-
-    if (profitFactor > STRATEGY_EVALUATION.MIN_PROFIT_FACTOR && winRate > STRATEGY_EVALUATION.MIN_KELLY && winRate < STRATEGY_EVALUATION.MAX_KELLY) {
-      return 'kelly';
-    }
-
-    if (hasStopLoss) return 'risk-based';
-    return 'fixed-fractional';
-  }
-
-  static calculateAdaptiveSize(
-    basePositionPercent: number,
-    conditions: AdaptiveConditions
-  ): { adjustedPercent: number; rationale: string } {
-    const result = coreCalculateAdaptiveSize(basePositionPercent, conditions);
-    return {
-      adjustedPercent: result.adjustedPercent,
-      rationale: result.rationale,
     };
   }
 }

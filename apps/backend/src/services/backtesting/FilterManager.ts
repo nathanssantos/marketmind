@@ -1,6 +1,5 @@
 import { calculateMaxDailyLoss, cooldownEndsAt, hasReachedDailyLoss, hasReachedMaxPositions, isCoolingDown } from '@marketmind/risk';
-import { getNextOpenTime, type Kline, type PositionSide, type TimeInterval } from '@marketmind/types';
-import { PineIndicatorService } from '../pine/PineIndicatorService';
+import { getNextOpenTime, type PositionSide, type TimeInterval } from '@marketmind/types';
 import { isDirectionAllowed } from '../../utils/trading-validation';
 import { MAX_INDICATOR_KLINES } from '../pine/latest-indicators';
 import {
@@ -72,10 +71,6 @@ export class FilterManager {
   private currentDay = '';
   private dailyLossLimitReached = false;
   private filtersNotApplied = new Set<string>();
-  private emaTrend: number[] = [];
-  private openPositionsBySymbol = new Map<string, PositionSide>();
-  private positionsPerStrategy = new Map<string, number>();
-  private pineService = new PineIndicatorService();
 
   public stats: FilterStats = {
     ...createFilterStatsInit(),
@@ -122,20 +117,6 @@ export class FilterManager {
     if (status !== 'notApplicable' || this.filtersNotApplied.has(id)) return;
     this.filtersNotApplied.add(id);
     console.log(`[FilterManager] ${displayName} filter ${reason}`);
-  }
-
-  async initialize(klines: Kline[], _startDate: string, _endDate: string, _symbol: string): Promise<void> {
-    const trendPeriod = this.config.trendFilterPeriod ?? 21;
-    const emaResult = await this.pineService.compute('ema', klines, { period: trendPeriod });
-    this.emaTrend = emaResult.map(v => v ?? 0);
-  }
-
-  setEmaTrend(emaTrend: number[]): void {
-    this.emaTrend = emaTrend;
-  }
-
-  getEmaTrend(): number[] {
-    return this.emaTrend;
   }
 
   checkMaxPositions(openPositions: { exitTime: number }[], setupTime: number): boolean {
@@ -256,62 +237,6 @@ export class FilterManager {
 
   getTotalSkipped(): number {
     return Object.values(this.stats).reduce((sum, val) => sum + val, 0);
-  }
-
-  checkPositionConflict(
-    symbol: string,
-    direction: PositionSide,
-    tradesCount: number
-  ): boolean {
-    const existingDirection = this.openPositionsBySymbol.get(symbol);
-
-    if (existingDirection && existingDirection !== direction) {
-      this.stats.skippedPositionConflict++;
-      if (tradesCount < 3) {
-        console.warn(`[FilterManager] Position conflict - ${symbol} has ${existingDirection} position, cannot open ${direction}`);
-      }
-      return false;
-    }
-    return true;
-  }
-
-  updatePositionTracking(symbol: string, direction: PositionSide, isOpen: boolean): void {
-    if (isOpen) {
-      this.openPositionsBySymbol.set(symbol, direction);
-    } else {
-      this.openPositionsBySymbol.delete(symbol);
-    }
-  }
-
-  checkStrategyPositionLimit(
-    setupType: string,
-    maxPerStrategy: number | undefined,
-    tradesCount: number
-  ): boolean {
-    if (!maxPerStrategy) return true;
-
-    const current = this.positionsPerStrategy.get(setupType) ?? 0;
-    if (current >= maxPerStrategy) {
-      this.stats.skippedMaxPositions++;
-      if (tradesCount < 3) {
-        console.warn(`[FilterManager] Strategy ${setupType} at max positions (${current}/${maxPerStrategy})`);
-      }
-      return false;
-    }
-    return true;
-  }
-
-  updateStrategyPositionCount(setupType: string, delta: number): void {
-    const current = this.positionsPerStrategy.get(setupType) ?? 0;
-    this.positionsPerStrategy.set(setupType, Math.max(0, current + delta));
-  }
-
-  incrementPyramidSkipped(): void {
-    this.stats.skippedPyramid++;
-  }
-
-  incrementPyramidEntries(): void {
-    this.stats.pyramidEntries++;
   }
 
 }

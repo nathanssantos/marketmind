@@ -386,7 +386,7 @@ Example:
   process.exit(0);
 };
 
-runValidation().catch((err) => {
+runValidation().catch((err: unknown) => {
   console.error('Validation failed:', err);
   process.exit(1);
 });

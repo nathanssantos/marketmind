@@ -213,37 +213,6 @@ describe('FundingRateService', () => {
     });
   });
 
-  describe('getFundingRateForSymbol', () => {
-    it('should return funding rate for symbol', async () => {
-      mockGetCurrentFundingRate.mockResolvedValue({
-        rate: 0.0001,
-        nextFundingTime: Date.now() + 8 * 60 * 60 * 1000,
-      });
-
-      const result = await fundingRateService.getFundingRateForSymbol('BTCUSDT');
-
-      expect(result).not.toBeNull();
-      expect(result?.rate).toBe(0.0001);
-      expect(result?.nextFundingTime).toBeInstanceOf(Date);
-    });
-
-    it('should return null when no funding rate available', async () => {
-      mockGetCurrentFundingRate.mockResolvedValue(null);
-
-      const result = await fundingRateService.getFundingRateForSymbol('UNKNOWN');
-
-      expect(result).toBeNull();
-    });
-
-    it('should return null on error', async () => {
-      mockGetCurrentFundingRate.mockRejectedValue(new Error('API error'));
-
-      const result = await fundingRateService.getFundingRateForSymbol('BTCUSDT');
-
-      expect(result).toBeNull();
-    });
-  });
-
   describe('funding rate application', () => {
     it('should apply funding when funding time has passed', async () => {
       const now = Date.now();

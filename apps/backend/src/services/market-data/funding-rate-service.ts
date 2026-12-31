@@ -153,23 +153,6 @@ class FundingRateService {
       logger.error({ symbol, error }, '[FundingRateService] Error applying funding to positions');
     }
   }
-
-  async getFundingRateForSymbol(symbol: string): Promise<{ rate: number; nextFundingTime: Date } | null> {
-    try {
-      const dataService = getBinanceFuturesDataService();
-      const fundingInfo = await dataService.getCurrentFundingRate(symbol);
-
-      if (!fundingInfo) return null;
-
-      return {
-        rate: fundingInfo.rate,
-        nextFundingTime: new Date(fundingInfo.nextFundingTime),
-      };
-    } catch (error) {
-      logger.error({ symbol, error }, '[FundingRateService] Error getting funding rate');
-      return null;
-    }
-  }
 }
 
 export const fundingRateService = new FundingRateService();

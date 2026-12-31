@@ -95,7 +95,7 @@ export class TradeExecutor {
     _tradesCount: number
   ): { entryPrice: number; actualEntryKlineIndex: number; skipped: 'limitExpired' | null } {
     return {
-      entryPrice: parseFloat(String(entryKline.close)),
+      entryPrice: parseFloat(entryKline.close),
       actualEntryKlineIndex: entryKlineIndex,
       skipped: null,
     };

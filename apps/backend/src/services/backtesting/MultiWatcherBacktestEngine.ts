@@ -261,11 +261,6 @@ export class MultiWatcherBacktestEngine {
     }
 
     const setupDetectionService = new SetupDetectionService({
-      silent: this.config.silent,
-      maxFibonacciEntryProgressPercentLong: this.config.maxFibonacciEntryProgressPercentLong,
-      maxFibonacciEntryProgressPercentShort: this.config.maxFibonacciEntryProgressPercentShort,
-      fibonacciSwingRange: this.config.fibonacciSwingRange,
-      initialStopMode: this.config.initialStopMode,
       strategyParams: this.config.strategyParams,
       minConfidence: this.config.minConfidence,
       minRiskReward: this.config.minRiskRewardRatio,
@@ -437,8 +432,8 @@ export class MultiWatcherBacktestEngine {
 
         this.portfolio.countClosedCandle(position.id, kline);
 
-        const high = parseFloat(String(kline.high));
-        const low = parseFloat(String(kline.low));
+        const high = parseFloat(kline.high);
+        const low = parseFloat(kline.low);
 
         const exitResult = this.checkExit(position, kline);
 
@@ -502,8 +497,8 @@ export class MultiWatcherBacktestEngine {
     },
     kline: Kline
   ): { exitPrice: number; reason: string } | null {
-    const high = parseFloat(String(kline.high));
-    const low = parseFloat(String(kline.low));
+    const high = parseFloat(kline.high);
+    const low = parseFloat(kline.low);
 
     if (position.stopLoss) {
       if (position.side === 'LONG' && low <= position.stopLoss) {
@@ -537,7 +532,7 @@ export class MultiWatcherBacktestEngine {
       const lastKline = watcher.klines[watcher.klines.length - 1];
       if (!lastKline) continue;
 
-      const exitPrice = parseFloat(String(lastKline.close));
+      const exitPrice = parseFloat(lastKline.close);
       const exitValue = exitPrice * position.quantity;
       const { totalFees: commission } = calculateTotalFees(
         position.positionValue,

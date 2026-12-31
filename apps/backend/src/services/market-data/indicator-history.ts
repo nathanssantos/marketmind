@@ -1,4 +1,4 @@
-import { desc, eq, gte, and, sql } from 'drizzle-orm';
+import { desc, eq, gte, and } from 'drizzle-orm';
 import { TIME_MS } from '@marketmind/types';
 import { INDICATOR_CACHE, INDICATOR_HISTORY } from '../../constants';
 import { db } from '../../db';
@@ -22,8 +22,6 @@ export interface IndicatorHistoryResult {
 
 export class IndicatorHistoryService {
   private cache = new KeyedCache<IndicatorHistoryResult>(INDICATOR_CACHE.INDICATOR_HISTORY_TTL);
-  private saveInterval: NodeJS.Timeout | null = null;
-  private isSaving = false;
 
   async saveIndicatorValue(
     indicatorType: IndicatorType,
@@ -108,98 +106,6 @@ export class IndicatorHistoryService {
     } catch (error) {
       logger.error({ error, indicatorType }, '[IndicatorHistory] Failed to get history');
       return { current: null, history: [], change24h: null };
-    }
-  }
-
-  async getLatestValue(indicatorType: IndicatorType): Promise<number | null> {
-    try {
-      const [record] = await db
-        .select({ value: indicatorHistory.value })
-        .from(indicatorHistory)
-        .where(eq(indicatorHistory.indicatorType, indicatorType))
-        .orderBy(desc(indicatorHistory.recordedAt))
-        .limit(1);
-
-      return record ? parseFloat(record.value) : null;
-    } catch (error) {
-      logger.error({ error, indicatorType }, '[IndicatorHistory] Failed to get latest value');
-      return null;
-    }
-  }
-
-  async cleanupOldRecords(retentionDays: number = INDICATOR_HISTORY.RETENTION_DAYS): Promise<number> {
-    try {
-      const cutoffDate = new Date(Date.now() - retentionDays * TIME_MS.DAY);
-
-      const result = await db.execute(
-        sql`DELETE FROM indicator_history WHERE recorded_at < ${cutoffDate}`
-      );
-
-      const deletedCount = (result as { rowCount?: number }).rowCount ?? 0;
-
-      if (deletedCount > 0) {
-        logger.info({
-          deletedCount,
-          cutoffDate: cutoffDate.toISOString(),
-        }, '[IndicatorHistory] Old records cleaned up');
-      }
-
-      return deletedCount;
-    } catch (error) {
-      logger.error({ error }, '[IndicatorHistory] Failed to cleanup old records');
-      return 0;
-    }
-  }
-
-  startPeriodicSave(
-    getAdxValue: () => Promise<number | null>,
-    getAltcoinSeasonValue: () => Promise<{ index: number; metadata: Record<string, unknown> } | null>,
-    getOrderBookImbalance: () => Promise<number | null>,
-    intervalMs: number = INDICATOR_CACHE.SNAPSHOT_INTERVAL
-  ): void {
-    if (this.saveInterval) {
-      clearInterval(this.saveInterval);
-    }
-
-    const saveAll = async () => {
-      if (this.isSaving) return;
-      this.isSaving = true;
-
-      try {
-        const adxValue = await getAdxValue();
-        if (adxValue !== null) {
-          await this.saveIndicatorValue('ADX', adxValue);
-        }
-
-        const altSeason = await getAltcoinSeasonValue();
-        if (altSeason !== null) {
-          await this.saveIndicatorValue('ALTCOIN_SEASON', altSeason.index, altSeason.metadata);
-        }
-
-        const imbalance = await getOrderBookImbalance();
-        if (imbalance !== null) {
-          await this.saveIndicatorValue('ORDER_BOOK_IMBALANCE', imbalance);
-        }
-
-        logger.info('[IndicatorHistory] Periodic save completed');
-      } catch (error) {
-        logger.error({ error }, '[IndicatorHistory] Periodic save failed');
-      } finally {
-        this.isSaving = false;
-      }
-    };
-
-    void saveAll();
-
-    this.saveInterval = setInterval(() => { void saveAll(); }, intervalMs);
-    logger.info({ intervalMs }, '[IndicatorHistory] Periodic save started');
-  }
-
-  stopPeriodicSave(): void {
-    if (this.saveInterval) {
-      clearInterval(this.saveInterval);
-      this.saveInterval = null;
-      logger.info('[IndicatorHistory] Periodic save stopped');
     }
   }
 

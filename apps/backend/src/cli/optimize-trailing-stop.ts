@@ -474,7 +474,7 @@ Example:
   process.exit(0);
 };
 
-runOptimization().catch((err) => {
+runOptimization().catch((err: unknown) => {
   console.error('Optimization failed:', err);
   process.exit(1);
 });

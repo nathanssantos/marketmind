@@ -100,14 +100,6 @@ export class MarketCapDataService {
     return topCoins.slice(0, limit);
   }
 
-  async getTopBinanceSymbolsByMarketCap(
-    limit = 100,
-    marketType: MarketType = 'FUTURES'
-  ): Promise<string[]> {
-    const coins = await this.getTopCoinsByMarketCap(limit, marketType);
-    return coins.map((c) => c.binanceSymbol);
-  }
-
   private async fetchFromCoinGecko(): Promise<CoinGeckoMarketData[] | null> {
     try {
       const url = new URL(`${COINGECKO_BASE_URL}/coins/markets`);
@@ -160,17 +152,6 @@ export class MarketCapDataService {
 
   clearCache(): void {
     this.cache = null;
-  }
-
-  getCacheStatus(): { isCached: boolean; age: number | null; itemCount: number } {
-    if (!this.cache) {
-      return { isCached: false, age: null, itemCount: 0 };
-    }
-    return {
-      isCached: true,
-      age: Date.now() - this.cache.timestamp,
-      itemCount: this.cache.data.length,
-    };
   }
 }
 

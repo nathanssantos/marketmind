@@ -38,7 +38,7 @@ describe('MonteCarloSimulator', () => {
         confidenceLevel: 0.95,
       });
 
-      expect(result.simulations.length).toBe(100);
+      expect(result.simulations).toHaveLength(100);
       expect(result.statistics).toBeDefined();
       expect(result.confidenceIntervals).toBeDefined();
       expect(result.probabilities).toBeDefined();
@@ -104,7 +104,7 @@ describe('MonteCarloSimulator', () => {
       const trades = createMockTrades(20, 100, 0.5);
       const result = MonteCarloSimulator.simulate(trades, 10000);
 
-      expect(result.simulations.length).toBe(1000);
+      expect(result.simulations).toHaveLength(1000);
     });
 
     it('should handle all losing trades', () => {
@@ -160,75 +160,6 @@ describe('MonteCarloSimulator', () => {
     });
   });
 
-  describe('getDistribution', () => {
-    it('should return distribution buckets', () => {
-      const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
-        numSimulations: 100,
-        confidenceLevel: 0.95,
-      });
-
-      const distribution = MonteCarloSimulator.getDistribution(result.simulations, 'finalEquity', 10);
-
-      expect(distribution.length).toBe(10);
-      distribution.forEach((bucket) => {
-        expect(bucket.bucket).toBeDefined();
-        expect(bucket.count).toBeGreaterThanOrEqual(0);
-        expect(bucket.percentage).toBeGreaterThanOrEqual(0);
-        expect(bucket.percentage).toBeLessThanOrEqual(1);
-      });
-    });
-
-    it('should distribute correctly for all metrics', () => {
-      const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
-        numSimulations: 100,
-        confidenceLevel: 0.95,
-      });
-
-      const metrics: Array<'finalEquity' | 'maxDrawdown' | 'sharpeRatio' | 'totalReturn'> = [
-        'finalEquity',
-        'maxDrawdown',
-        'sharpeRatio',
-        'totalReturn',
-      ];
-
-      for (const metric of metrics) {
-        const distribution = MonteCarloSimulator.getDistribution(result.simulations, metric, 5);
-        expect(distribution.length).toBe(5);
-
-        const totalCount = distribution.reduce((sum, b) => sum + b.count, 0);
-        expect(totalCount).toBe(100);
-      }
-    });
-
-    it('should handle single value distribution', () => {
-      const trades: BacktestTrade[] = [{
-        id: 'trade-1',
-        setupType: 'test-setup',
-        entryTime: new Date().toISOString(),
-        entryPrice: 50000,
-        exitTime: new Date(Date.now() + 3600000).toISOString(),
-        exitPrice: 50100,
-        quantity: 1,
-        side: 'LONG' as const,
-        pnl: 100,
-        pnlPercent: 0.2,
-        exitReason: 'TAKE_PROFIT' as const,
-        commission: 0,
-        status: 'CLOSED' as const,
-      }];
-
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
-        numSimulations: 10,
-        confidenceLevel: 0.95,
-      });
-
-      const distribution = MonteCarloSimulator.getDistribution(result.simulations, 'finalEquity', 5);
-      expect(distribution.length).toBe(5);
-    });
-  });
-
   describe('simulation consistency', () => {
     it('should produce different drawdown paths on each simulation', () => {
       const trades = createMockTrades(30, 100, 0.5);
@@ -250,7 +181,7 @@ describe('MonteCarloSimulator', () => {
       });
 
       result.simulations.forEach((sim) => {
-        expect(sim.trades.length).toBe(tradeCount);
+        expect(sim.trades).toHaveLength(tradeCount);
       });
     });
   });
@@ -278,7 +209,7 @@ describe('MonteCarloSimulator', () => {
         confidenceLevel: 0.95,
       });
 
-      expect(result.simulations.length).toBe(10);
+      expect(result.simulations).toHaveLength(10);
       expect(result.statistics.meanFinalEquity).toBe(10500);
     });
 

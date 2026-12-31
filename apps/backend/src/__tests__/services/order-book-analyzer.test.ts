@@ -149,19 +149,6 @@ describe('OrderBookAnalyzerService', () => {
     });
   });
 
-  describe('getBatchOrderBookAnalysis', () => {
-    it('should analyze multiple symbols', async () => {
-      const results = await service.getBatchOrderBookAnalysis(
-        ['BTCUSDT', 'ETHUSDT'],
-        'FUTURES'
-      );
-
-      expect(results.size).toBe(2);
-      expect(results.has('BTCUSDT')).toBe(true);
-      expect(results.has('ETHUSDT')).toBe(true);
-    });
-  });
-
   describe('pressure detection', () => {
     it('should detect buying pressure when bid volume significantly higher', async () => {
       const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');

@@ -161,16 +161,8 @@ class InMemoryPriceCache {
     return result;
   }
 
-  prewarm(symbols: SymbolKey[]): Promise<Map<string, number>> {
-    return this.batchFetch(symbols);
-  }
-
   clear(): void {
     this.prices.clear();
-  }
-
-  resetMetrics(): void {
-    this.metrics = { hits: 0, misses: 0, apiFetches: 0, websocketUpdates: 0 };
   }
 
   getStats(): {

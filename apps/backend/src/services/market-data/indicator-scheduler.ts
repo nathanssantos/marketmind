@@ -103,10 +103,6 @@ class IndicatorSchedulerService {
     }
   }
 
-  async saveNow(): Promise<void> {
-    await this.saveSnapshot();
-  }
-
   isActive(): boolean {
     return this.isRunning;
   }

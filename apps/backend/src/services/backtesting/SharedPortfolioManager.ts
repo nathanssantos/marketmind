@@ -274,21 +274,6 @@ export class SharedPortfolioManager {
     return position;
   }
 
-  updatePositionTrailingState(
-    positionId: string,
-    high: number,
-    low: number,
-    newStopLoss?: number
-  ): void {
-    const position = this.openPositions.find((p) => p.id === positionId);
-    if (!position) return;
-
-    position.barsInTrade++;
-    if (high > position.highestHigh) position.highestHigh = high;
-    if (low < position.lowestLow) position.lowestLow = low;
-    if (newStopLoss !== undefined) position.stopLoss = newStopLoss;
-  }
-
   updatePositionPriceExtremes(
     positionId: string,
     high: number,
@@ -367,10 +352,6 @@ export class SharedPortfolioManager {
     return this.equity;
   }
 
-  getPeakEquity(): number {
-    return this.peakEquity;
-  }
-
   getMaxDrawdown(): number {
     return this.peakEquity - this.equity;
   }
@@ -385,36 +366,5 @@ export class SharedPortfolioManager {
 
   getClosedTrades(): TradeResult[] {
     return [...this.closedTrades];
-  }
-
-  getPositionForWatcher(symbol: string, interval: string): SharedPosition | undefined {
-    return this.openPositions.find(
-      (p) => p.watcherSymbol === symbol && p.watcherInterval === interval
-    );
-  }
-
-  getDailyPnl(): Map<string, number> {
-    return new Map(this.dailyPnl);
-  }
-
-  getState(): {
-    equity: number;
-    peakEquity: number;
-    openPositions: SharedPosition[];
-    closedTrades: number;
-    currentExposure: number;
-    exposurePercent: number;
-  } {
-    const { maxTotalExposure } = this.calculateExposureForNewPosition();
-    const currentExposure = this.getCurrentExposure();
-
-    return {
-      equity: this.equity,
-      peakEquity: this.peakEquity,
-      openPositions: [...this.openPositions],
-      closedTrades: this.closedTrades.length,
-      currentExposure,
-      exposurePercent: maxTotalExposure > 0 ? (currentExposure / maxTotalExposure) * 100 : 0,
-    };
   }
 }

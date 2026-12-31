@@ -14,7 +14,7 @@ export const multiProcedures = {
     .input(multiWatcherBacktestInputSchema)
     .mutation(async ({ ctx, input }) => {
       const backtestId = generateEntityId();
-      const userId = String(ctx.user.id);
+      const userId = ctx.user.id;
       const initialCapital = input.initialCapital ?? 10_000;
 
       let config;

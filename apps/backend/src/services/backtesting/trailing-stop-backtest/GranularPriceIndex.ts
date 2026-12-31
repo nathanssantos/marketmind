@@ -28,25 +28,6 @@ export class GranularPriceIndex implements KlineIndex {
     return this.index.get(timestamp);
   }
 
-  getNearest(timestamp: number): Kline | undefined {
-    if (this.size === 0) return undefined;
-
-    let left = 0;
-    let right = this.sortedTimestamps.length - 1;
-
-    while (left < right) {
-      const mid = Math.floor((left + right) / 2);
-      if (this.sortedTimestamps[mid]! < timestamp) {
-        left = mid + 1;
-      } else {
-        right = mid;
-      }
-    }
-
-    const ts = this.sortedTimestamps[left];
-    return ts !== undefined ? this.index.get(ts) : undefined;
-  }
-
   getRange(startTs: number, endTs: number): Kline[] {
     const result: Kline[] = [];
 
@@ -97,14 +78,6 @@ export class GranularPriceIndex implements KlineIndex {
     }
 
     return -1;
-  }
-
-  getKlineAtOrAfter(timestamp: number): Kline | undefined {
-    const idx = this.findStartIndex(timestamp);
-    if (idx === -1) return undefined;
-
-    const ts = this.sortedTimestamps[idx];
-    return ts !== undefined ? this.index.get(ts) : undefined;
   }
 
   getKlineBefore(timestamp: number): Kline | undefined {

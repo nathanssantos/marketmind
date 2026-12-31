@@ -154,7 +154,7 @@ async function compare() {
   process.exit(0);
 }
 
-compare().catch((err) => {
+compare().catch((err: unknown) => {
   console.error('Error:', err);
   process.exit(1);
 });

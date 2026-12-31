@@ -1,4 +1,4 @@
-import type { Interval, MarketType } from '@marketmind/types';
+import type { MarketType } from '@marketmind/types';
 import type { klines } from '../../db/schema';
 
 const MIN_VOLUME_FOR_VALIDITY = 0.01;
@@ -279,75 +279,6 @@ export class KlineValidator {
     return null;
   }
 
-  static async validateAgainstAPI(
-    kline: DbKline,
-    symbol: string,
-    interval: Interval,
-    marketType: MarketType
-  ): Promise<ValidationAgainstAPIResult> {
-    const apiKline = await this.fetchBinanceKline(
-      symbol,
-      interval,
-      kline.openTime.getTime(),
-      marketType
-    );
-
-    if (!apiKline) return { isValid: true, mismatches: [] };
-
-    const comparison = compareOHLC(kline, apiKline);
-
-    const mismatches: OHLCMismatch[] = comparison.mismatchFields
-      .map(field => ({
-        field: field as 'open' | 'high' | 'low' | 'close' | 'volume',
-        dbValue: comparison.ws[field as keyof typeof comparison.ws],
-        apiValue: comparison.rest[field as keyof typeof comparison.rest],
-        diffPercent: Math.abs(comparison.ws[field as keyof typeof comparison.ws] - comparison.rest[field as keyof typeof comparison.rest]) / comparison.rest[field as keyof typeof comparison.rest] * 100,
-      }));
-
-    return { isValid: mismatches.length === 0, mismatches };
-  }
-
-  private static async fetchBinanceKline(
-    symbol: string,
-    interval: string,
-    timestamp: number,
-    marketType: MarketType
-  ): Promise<BinanceKlineResponse | null> {
-    const baseUrl = marketType === 'FUTURES' ? BINANCE_FUTURES_API : BINANCE_SPOT_API;
-    const url = `${baseUrl}?symbol=${symbol.toUpperCase()}&interval=${interval}&startTime=${timestamp}&limit=1`;
-
-    try {
-      const response = await fetch(url);
-      if (!response.ok) return null;
-
-      const data = await response.json();
-      if (data.length === 0) return null;
-
-      const k = data[0];
-      const returnedOpenTime = k[0] as number;
-
-      if (returnedOpenTime !== timestamp) {
-        return null;
-      }
-
-      return {
-        openTime: k[0],
-        open: k[1],
-        high: k[2],
-        low: k[3],
-        close: k[4],
-        volume: k[5],
-        closeTime: k[6],
-        quoteVolume: k[7],
-        trades: k[8],
-        takerBuyBaseVolume: k[9],
-        takerBuyQuoteVolume: k[10],
-      };
-    } catch {
-      return null;
-    }
-  }
-
   static async fetchBinanceKlinesBatch(
     symbol: string,
     interval: string,
@@ -385,46 +316,5 @@ export class KlineValidator {
     } catch {
       return new Map();
     }
-  }
-
-  static async validateBatchAgainstAPI(
-    dbKlines: DbKline[],
-    symbol: string,
-    interval: Interval,
-    marketType: MarketType
-  ): Promise<Map<number, ValidationAgainstAPIResult>> {
-    const results = new Map<number, ValidationAgainstAPIResult>();
-    if (dbKlines.length === 0) return results;
-
-    const sortedKlines = [...dbKlines].sort((a, b) => a.openTime.getTime() - b.openTime.getTime());
-    const firstKline = sortedKlines[0];
-    const lastKline = sortedKlines[sortedKlines.length - 1];
-    if (!firstKline || !lastKline) return results;
-    const startTime = firstKline.openTime.getTime();
-    const endTime = lastKline.openTime.getTime();
-
-    const apiKlines = await this.fetchBinanceKlinesBatch(symbol, interval, startTime, endTime, marketType);
-
-    for (const kline of dbKlines) {
-      const openTimeMs = kline.openTime.getTime();
-      const apiKline = apiKlines.get(openTimeMs);
-
-      if (!apiKline) {
-        results.set(openTimeMs, { isValid: true, mismatches: [] });
-        continue;
-      }
-
-      const comparison = compareOHLC(kline, apiKline);
-      const mismatches: OHLCMismatch[] = comparison.mismatchFields.map(field => ({
-        field: field as 'open' | 'high' | 'low' | 'close' | 'volume',
-        dbValue: comparison.ws[field as keyof typeof comparison.ws],
-        apiValue: comparison.rest[field as keyof typeof comparison.rest],
-        diffPercent: Math.abs(comparison.ws[field as keyof typeof comparison.ws] - comparison.rest[field as keyof typeof comparison.rest]) / comparison.rest[field as keyof typeof comparison.rest] * 100,
-      }));
-
-      results.set(openTimeMs, { isValid: mismatches.length === 0, mismatches });
-    }
-
-    return results;
   }
 }

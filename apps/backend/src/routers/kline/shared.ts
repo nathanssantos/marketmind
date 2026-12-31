@@ -36,7 +36,7 @@ export const triggerCorruptionCheck = (symbol: string, interval: string, marketT
   corruptionCheckCache.set(key, true);
 
   const gapFiller = getKlineMaintenance();
-  gapFiller.forceCheckSymbol(symbol, interval as Interval, marketType).catch((error) => {
+  gapFiller.forceCheckSymbol(symbol, interval as Interval, marketType).catch((error: unknown) => {
     logger.error({ symbol, interval, marketType, error }, 'Error in corruption check');
   });
 };
