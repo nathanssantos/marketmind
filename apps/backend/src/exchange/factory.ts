@@ -25,7 +25,7 @@ function getExchangeCredentials(wallet: Wallet): ExchangeCredentials {
 }
 
 function getExchangeId(wallet: Wallet): ExchangeId {
-  return (wallet.exchange as ExchangeId) ?? DEFAULT_EXCHANGE_ID;
+  return (wallet.exchange as ExchangeId | null) ?? DEFAULT_EXCHANGE_ID;
 }
 
 export function getFuturesClient(wallet: Wallet): IExchangeFuturesClient {

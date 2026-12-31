@@ -3,6 +3,7 @@ import type { MarketType } from '@marketmind/types';
 import type { Wallet } from '../db/schema';
 import { createBinanceClient, createBinanceFuturesClient } from './binance/binance-client';
 import { isOrderNotFound } from './binance/binance-errors';
+import { textOrNothing, toNewSpotOrderParams, toSpotOrder, toSubmittedSpotOrder } from './binance/binance-spot-order-shapes';
 import { cancelRegularFuturesOrder } from './binance/binance-futures-orders';
 import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './binance/bounded-exchange-call';
 import { getSpotClient } from '../exchange';
@@ -66,29 +67,8 @@ class SpotClient implements MarketClient {
   }
 
   async createOrder(params: OrderParams): Promise<OrderResult> {
-    const order = await this.client.submitNewOrder({
-      symbol: params.symbol,
-      side: params.side,
-      type: params.type as 'LIMIT' | 'MARKET' | 'STOP_LOSS' | 'STOP_LOSS_LIMIT' | 'TAKE_PROFIT' | 'TAKE_PROFIT_LIMIT',
-      quantity: params.quantity,
-      price: params.price,
-      stopPrice: params.stopPrice,
-      timeInForce: params.timeInForce,
-    });
-
-    return {
-      orderId: String(order.orderId),
-      symbol: order.symbol,
-      side: ('side' in order ? order.side : params.side),
-      type: 'type' in order ? order.type : params.type,
-      status: 'status' in order ? order.status : 'NEW',
-      price: 'price' in order ? order.price?.toString() : undefined,
-      origQty: 'origQty' in order ? order.origQty?.toString() : undefined,
-      executedQty: 'executedQty' in order ? order.executedQty?.toString() : undefined,
-      timeInForce: 'timeInForce' in order ? order.timeInForce : undefined,
-      time: 'transactTime' in order ? order.transactTime : undefined,
-      updateTime: 'transactTime' in order ? order.transactTime : undefined,
-    };
+    const order = await this.client.submitNewOrder(toNewSpotOrderParams(params));
+    return toSubmittedSpotOrder(order, params);
   }
 
   async cancelOrder(symbol: string, orderId: string): Promise<CancelOrderResult> {
@@ -98,27 +78,14 @@ class SpotClient implements MarketClient {
       symbol: canceledOrder.symbol,
       status: 'CANCELED',
       avgPrice: averageSpotPrice(canceledOrder),
-      origQty: canceledOrder.origQty?.toString(),
-      executedQty: canceledOrder.executedQty?.toString(),
+      origQty: textOrNothing(canceledOrder.origQty),
+      executedQty: textOrNothing(canceledOrder.executedQty),
     };
   }
 
   async getAllOrders(symbol: string, limit = 100): Promise<OrderResult[]> {
     const orders = await this.client.getAllOrders({ symbol, limit });
-    return orders.map((order) => ({
-      orderId: String(order.orderId),
-      symbol: order.symbol,
-      side: order.side,
-      type: order.type,
-      status: order.status,
-      price: order.price?.toString(),
-      avgPrice: averageSpotPrice(order),
-      origQty: order.origQty?.toString(),
-      executedQty: order.executedQty?.toString(),
-      timeInForce: order.timeInForce,
-      time: order.time,
-      updateTime: order.updateTime,
-    }));
+    return orders.map((order) => ({ ...toSpotOrder(order), avgPrice: averageSpotPrice(order) }));
   }
 }
 
@@ -126,6 +93,27 @@ type BinanceFuturesClient = ReturnType<typeof createBinanceFuturesClient>;
 type SubmittedFuturesOrder =
   | Awaited<ReturnType<BinanceFuturesClient['submitNewOrder']>>
   | Awaited<ReturnType<BinanceFuturesClient['getOrder']>>;
+
+interface FuturesOrderAsSent extends Pick<OrderResult, 'symbol' | 'side' | 'type' | 'status' | 'timeInForce' | 'updateTime' | 'reduceOnly'> {
+  orderId: string | number;
+  price?: string | number;
+  origQty?: string | number;
+  executedQty?: string | number;
+}
+
+const toFuturesResult = (order: FuturesOrderAsSent): OrderResult => ({
+  orderId: String(order.orderId),
+  symbol: order.symbol,
+  side: order.side,
+  type: order.type,
+  status: order.status,
+  price: textOrNothing(order.price),
+  origQty: textOrNothing(order.origQty),
+  executedQty: textOrNothing(order.executedQty),
+  timeInForce: order.timeInForce,
+  updateTime: order.updateTime,
+  reduceOnly: order.reduceOnly,
+});
 
 class FuturesClient implements MarketClient {
   readonly marketType: MarketType = 'FUTURES';
@@ -164,21 +152,7 @@ class FuturesClient implements MarketClient {
       findSubmitted: () => this.findOrderByClientOrderId(params.symbol, clientOrderId),
     });
 
-    return {
-      orderId: String(order.orderId),
-      symbol: order.symbol,
-      side: order.side,
-      type: order.type,
-      status: order.status,
-      price: order.price?.toString(),
-      avgPrice: order.avgPrice?.toString(),
-      origQty: order.origQty?.toString(),
-      executedQty: order.executedQty?.toString(),
-      timeInForce: order.timeInForce,
-      time: order.updateTime,
-      updateTime: order.updateTime,
-      reduceOnly: order.reduceOnly,
-    };
+    return { ...toFuturesResult(order), avgPrice: textOrNothing(order.avgPrice), time: order.updateTime };
   }
 
   async cancelOrder(symbol: string, orderId: string): Promise<CancelOrderResult> {
@@ -188,20 +162,7 @@ class FuturesClient implements MarketClient {
 
   async getAllOrders(symbol: string, limit = 100): Promise<OrderResult[]> {
     const orders = await this.client.getAllOrders({ symbol, limit });
-    return orders.map((order) => ({
-      orderId: String(order.orderId),
-      symbol: order.symbol,
-      side: order.side,
-      type: order.type,
-      status: order.status,
-      price: order.price?.toString(),
-      origQty: order.origQty?.toString(),
-      executedQty: order.executedQty?.toString(),
-      timeInForce: order.timeInForce,
-      time: order.time,
-      updateTime: order.updateTime,
-      reduceOnly: order.reduceOnly,
-    }));
+    return orders.map((order) => ({ ...toFuturesResult(order), time: order.time }));
   }
 }
 
