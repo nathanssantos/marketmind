@@ -114,12 +114,10 @@ The full backend suite (`pnpm --filter @marketmind/backend test`) runs everythin
 
 ## Known divergence + follow-up
 
-- **`FILTER_DEFAULTS` only applied in `BacktestEngine.buildEffectiveConfig`** — MultiWatcher leaves missing filter flags as `undefined` (treated as false). User passing a minimal config gets a more permissive run via UI than CLI. Workaround: be explicit in CLI configs. Long-term: route both engines through the same effective-config builder.
-- **Position-sizing P&L drift** — BacktestEngine sizes against a static `positionSizePercent`, MultiWatcher's `SharedPortfolioManager` compounds against current equity. Trade outcomes match exactly; cumulative P&L diverges. Acceptable for parity validation; should be unified when porting CLI scripts to the portfolio model.
 - **Live HTF cache TTL** uses one HTF interval (e.g. 4h cache, refresh once per 4h candle). If the cached klines miss the most recent close, the strategy reads a slightly stale HTF; consider tightening to last-closed-HTF-detect when this matters.
 
 ## Resolved (was open before v1.22.13)
 
 - ~~Trade-count divergence between engines~~ — both engines now respect the same `maxConcurrentPositions` setting. Pass identical values → identical trade counts. Validated by `backtest-engine-parity.test.ts` in CI.
-- ~~Walk-forward optimization missing~~ — `runWalkForward(klines, config, ranges, wfConfig)` exists with a test suite; `backtest:walkforward` runs it from the command line. Each test window is warmed up with its training candles.
+- ~~Walk-forward optimization missing~~ — `services/backtesting/walk-forward.ts` has a test suite; `backtest:walkforward` runs it from the command line. Each test window is warmed up with its training candles.
 - ~~validate-pipeline.ts not in CI~~ — covered by `backtest-engine-parity.test.ts` (synthetic-klines integration test that asserts the same parity invariant the manual script does, without DB/network).

@@ -56,14 +56,6 @@ Available checks:
 
 Rate limiting: initial data fetched via `Promise.all` (5 requests), fees check uses 1.5s delay between API calls, respects IP ban detection.
 
-### apply-optimizations.ts
-
-Apply optimized backtest parameters to production strategy JSON files.
-
-```bash
-pnpm tsx scripts/audit/apply-optimizations.ts
-```
-
 ## backtest/
 
 Full-pipeline parameter optimization for trading strategies.
@@ -74,8 +66,11 @@ Full-pipeline parameter optimization for trading strategies.
 | `rank-strategies.ts` | Rank every built-in strategy on BTC/ETH/SOL |
 | `rank-strategies-with-filters.ts` | Test each strategy against 6 filter presets |
 
+The results go to `apps/backend/output/` (or to `OUTPUT_DIR`). `pnpm type-check` covers these scripts through `tsconfig.scripts.json`.
+
 ```bash
 pnpm optimize:full
+pnpm tsx scripts/backtest/rank-strategies.ts --timeframe=4h
 pnpm tsx scripts/backtest/run-optimization.ts
 pnpm tsx scripts/backtest/run-optimization.ts --quick
 ```
@@ -123,8 +118,7 @@ Position sync, order management, and exchange operations.
 | Script | Description |
 |--------|-------------|
 | `cancel-all-orders.ts` | Cancel all open orders for symbols with positions |
-| `cancel-orphan-orders.ts` | Cancel orders for symbols with no open execution |
-| `close-all-positions.ts` | Market close all open FUTURES positions |
+| `close-all-positions.ts` | Market close all open FUTURES positions. When the exchange refuses a close, the trade and its protection stay as they are and the command ends with an error |
 | `cancel-all-algo-orders.mjs` | Cancel all algo orders |
 | `cancel-old-orders.mjs` | Cancel orders older than N hours |
 
