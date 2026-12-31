@@ -1,5 +1,4 @@
-import type { Kline, MarketType, PositionSide } from '@marketmind/types';
-import { getDefaultConfluenceWeight } from '@marketmind/types';
+import { getDefaultConfluenceWeight, getKlineClose, type Kline, type MarketType, type PositionSide } from '@marketmind/types';
 import {
   INDICATOR_CATALOG,
   calculateConfluenceScore,
@@ -7,7 +6,6 @@ import {
   getNativeSeriesEvaluator,
   type ConfluenceCondition,
   type ConfluenceScoreBreakdown,
-  type ConditionEvaluationResult,
   type IndicatorDefinition,
 } from '@marketmind/trading-core';
 import { and, desc, eq, lte } from 'drizzle-orm';
@@ -17,7 +15,9 @@ import { klinesClosedBy } from '../filters/external-klines';
 import { mapDbKlinesToApi } from '../../utils/kline-mapper';
 import { parseIndicatorParams } from '../../utils/profile-transformers';
 import { prefetchKlines } from '../klines/kline-prefetch';
-import { PineIndicatorService } from '../pine/PineIndicatorService';
+import { PineIndicatorService, type MultiIndicatorType, type SingleIndicatorType } from '../pine/PineIndicatorService';
+
+type Series = (number | null)[];
 
 const pineService = new PineIndicatorService();
 
@@ -113,382 +113,177 @@ const fetchKlinesForTimeframe = async (
   return mapDbKlinesToApi(rows);
 };
 
-type PineSingle = 'sma' | 'ema' | 'rsi' | 'atr' | 'hma' | 'wma' | 'cci' | 'mfi'
-  | 'roc' | 'cmo' | 'vwap' | 'obv' | 'wpr' | 'tsi' | 'sar';
-type PineMulti = 'bb' | 'macd' | 'stoch' | 'kc' | 'supertrend' | 'dmi';
-
-const PINE_SINGLE_SET = new Set<PineSingle>([
+const PINE_SINGLE_TYPES = [
   'sma', 'ema', 'rsi', 'atr', 'hma', 'wma', 'cci', 'mfi',
   'roc', 'cmo', 'vwap', 'obv', 'wpr', 'tsi', 'sar',
-]);
-const PINE_MULTI_SET = new Set<PineMulti>(['bb', 'macd', 'stoch', 'kc', 'supertrend', 'dmi']);
+] as const satisfies SingleIndicatorType[];
+const PINE_MULTI_TYPES = ['bb', 'macd', 'stoch', 'kc', 'supertrend', 'dmi'] as const satisfies MultiIndicatorType[];
 
-const computeIndicatorSeries = async (
-  def: IndicatorDefinition,
-  klines: Kline[],
-  numericParams: Record<string, number>,
-): Promise<(number | null)[]> => {
-  const { service, scriptId, outputKey } = def.evaluator;
+const outputOf = ({ type, outputs, evaluator }: IndicatorDefinition, seriesByOutput: Record<string, Series>, source: string): Series => {
+  const key = evaluator.outputKey ?? outputs[0]?.key;
+  if (!key) throw new Error(`No outputKey available for ${type}`);
+  const series = seriesByOutput[key];
+  if (!series) throw new Error(`Output "${key}" not found for ${source}${type}`);
+  return series;
+};
 
+const computeIndicatorSeries = async (definition: IndicatorDefinition, klines: Kline[], params: Record<string, number>): Promise<Series> => {
+  const { service, scriptId } = definition.evaluator;
   if (service === 'pine') {
-    if (PINE_SINGLE_SET.has(scriptId as PineSingle)) {
-      return pineService.compute(scriptId as PineSingle, klines, numericParams);
-    }
-    if (PINE_MULTI_SET.has(scriptId as PineMulti)) {
-      const multi = await pineService.computeMulti(scriptId as PineMulti, klines, numericParams);
-      const key = outputKey ?? def.outputs[0]?.key;
-      if (!key) throw new Error(`No outputKey available for ${def.type}`);
-      const series = multi[key];
-      if (!series) throw new Error(`Output "${key}" not found for ${def.type}`);
-      return series;
-    }
-    throw new Error(`Pine scriptId not supported: ${scriptId}`);
+    const singleType = PINE_SINGLE_TYPES.find((type) => type === scriptId);
+    if (singleType) return pineService.compute(singleType, klines, params);
+    const multiType = PINE_MULTI_TYPES.find((type) => type === scriptId);
+    if (!multiType) throw new Error(`Pine scriptId not supported: ${scriptId}`);
+    return outputOf(definition, await pineService.computeMulti(multiType, klines, params), '');
   }
 
   const evaluator = getNativeSeriesEvaluator(scriptId);
   if (!evaluator) throw new Error(`Native scriptId not supported: ${scriptId}`);
-
-  const outputs = evaluator(klines, numericParams);
-  const key = outputKey ?? def.outputs[0]?.key;
-  if (!key) throw new Error(`No outputKey available for ${def.type}`);
-  const series = outputs[key];
-  if (!series) throw new Error(`Output "${key}" not found for native ${def.type}`);
-  return series;
+  return outputOf(definition, evaluator(klines, params), 'native ');
 };
 
-const closeSeriesFromKlines = (klines: Kline[]): (number | null)[] =>
-  klines.map((k) => {
-    const n = parseFloat(k.close);
-    return Number.isFinite(n) ? n : null;
+const closeSeriesOf = (klines: Kline[]): Series =>
+  klines.map((kline) => {
+    const close = getKlineClose(kline);
+    return Number.isFinite(close) ? close : null;
   });
 
-const indicatorComputeKey = (
-  userIndicatorId: string,
-  timeframe: string,
-): string => `${userIndicatorId}::${timeframe}`;
+const dedupKey = (condition: ConfluenceCondition, interval: string): string =>
+  `${condition.userIndicatorId}::${resolveTimeframe(condition.timeframe, interval)}::${condition.op}::${JSON.stringify(condition.threshold ?? null)}`;
 
-const dedupKey = (cond: ConfluenceCondition, resolvedTf: string): string =>
-  `${cond.userIndicatorId}::${resolvedTf}::${cond.op}::${JSON.stringify(cond.threshold ?? null)}`;
+const countedConditionIds = (conditions: ConfluenceCondition[], side: PositionSide, interval: string): Set<string> => {
+  const countedByKey = new Map<string, ConfluenceCondition>();
+  for (const condition of conditions) {
+    if (condition.side !== side && condition.side !== 'BOTH') continue;
+    const key = dedupKey(condition, interval);
+    const counted = countedByKey.get(key);
+    const isMoreExplicit = counted?.timeframe === 'current' && condition.timeframe !== 'current';
+    if (!counted || isMoreExplicit) countedByKey.set(key, condition);
+  }
+  return new Set(Array.from(countedByKey.values(), ({ id }) => id));
+};
 
-interface CountableCondition {
-  cond: ConfluenceCondition;
-  isExplicitTimeframe: boolean;
+const scoreOf = (countedResults: EvaluateConfluenceConditionResult[]): ConfluenceScoreBreakdown => {
+  const weightOf = (results: EvaluateConfluenceConditionResult[]): number => results.reduce((sum, { weight }) => sum + weight, 0);
+  const evaluated = countedResults.filter((result) => result.evaluated);
+  const required = evaluated.filter(({ tier }) => tier === 'required');
+  const preferred = evaluated.filter(({ tier }) => tier !== 'required');
+  const requiredPassed = required.filter(({ passed }) => passed);
+  const preferredPassed = preferred.filter(({ passed }) => passed);
+  return calculateConfluenceScore({
+    requiredTotal: required.length,
+    requiredPassed: requiredPassed.length,
+    requiredWeightTotal: weightOf(required),
+    requiredWeightPassed: weightOf(requiredPassed),
+    preferredTotal: preferred.length,
+    preferredPassed: preferredPassed.length,
+    preferredWeightTotal: weightOf(preferred),
+    preferredWeightPassed: weightOf(preferredPassed),
+  });
+};
+
+const loadIndicators = async (userId: string, conditions: ConfluenceCondition[]): Promise<Map<string, UserIndicatorRow>> => {
+  const usedIds = new Set(conditions.map(({ userIndicatorId }) => userIndicatorId));
+  const rows = await db.select().from(userIndicators).where(eq(userIndicators.userId, userId));
+  return new Map(rows
+    .filter(({ id }) => usedIds.has(id))
+    .map(({ id, catalogType, label, params }) => [id, { id, catalogType, label, params: parseIndicatorParams(params) }]));
+};
+
+const loadKlinesByTimeframe = async (
+  { symbol, interval, marketType, referenceTime, getKlines }: EvaluateConfluenceInput,
+  conditions: ConfluenceCondition[],
+): Promise<Map<string, Kline[]>> => {
+  const timeframes = new Set(conditions.map(({ timeframe }) => resolveTimeframe(timeframe, interval)));
+  return new Map(await Promise.all(Array.from(timeframes, async (timeframe): Promise<[string, Kline[]]> => [
+    timeframe,
+    getKlines
+      ? klinesClosedBy(await getKlines(timeframe), { closeTime: referenceTime ?? Date.now(), limit: CONFLUENCE_KLINE_LOOKBACK })
+      : await fetchKlinesForTimeframe(symbol, timeframe, marketType, referenceTime),
+  ])));
+};
+
+const weightOfCondition = ({ weight, timeframe }: ConfluenceCondition): number =>
+  Number.isFinite(weight) && weight > 0 ? weight : getDefaultConfluenceWeight(timeframe);
+
+type ConditionOutcome = Pick<EvaluateConfluenceConditionResult, 'evaluated' | 'passed' | 'value' | 'error'>;
+
+const notEvaluated = (error: string): ConditionOutcome => ({ evaluated: false, passed: false, value: null, error });
+
+const messageOf = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback);
+
+class ConditionEvaluator {
+  private readonly seriesByIndicator = new Map<string, Series>();
+
+  constructor(private readonly klinesByTimeframe: Map<string, Kline[]>) {}
+
+  async evaluate({ op, threshold }: ConfluenceCondition, indicator: UserIndicatorRow | undefined, timeframe: string): Promise<ConditionOutcome> {
+    if (!indicator) return notEvaluated('User indicator not found');
+    const definition = INDICATOR_CATALOG[indicator.catalogType];
+    if (!definition) return notEvaluated(`Unknown catalog type: ${indicator.catalogType}`);
+
+    const klines = this.klinesByTimeframe.get(timeframe) ?? [];
+    let series: Series;
+    try {
+      series = await this.seriesOf(definition, indicator, timeframe, klines);
+    } catch (error) {
+      return notEvaluated(messageOf(error, 'compute failed'));
+    }
+
+    try {
+      const { passed, value } = evaluateCondition({ series, op, threshold, valueRange: definition.valueRange, closeSeries: closeSeriesOf(klines) });
+      return { evaluated: true, passed, value };
+    } catch (error) {
+      return notEvaluated(messageOf(error, 'evaluate failed'));
+    }
+  }
+
+  private async seriesOf(definition: IndicatorDefinition, { id, params }: UserIndicatorRow, timeframe: string, klines: Kline[]): Promise<Series> {
+    const key = `${id}::${timeframe}`;
+    const known = this.seriesByIndicator.get(key);
+    if (known) return known;
+    const series = await computeIndicatorSeries(definition, klines, toNumericParams(params));
+    this.seriesByIndicator.set(key, series);
+    return series;
+  }
 }
 
-const pickRepresentativeConditions = (
-  conditions: ConfluenceCondition[],
-  interval: string,
-): Map<string, CountableCondition> => {
-  const byKey = new Map<string, CountableCondition>();
-  for (const cond of conditions) {
-    const tf = resolveTimeframe(cond.timeframe, interval);
-    const key = dedupKey(cond, tf);
-    const isExplicit = cond.timeframe !== 'current';
-    const existing = byKey.get(key);
-    if (!existing) {
-      byKey.set(key, { cond, isExplicitTimeframe: isExplicit });
-      continue;
-    }
-    if (!existing.isExplicitTimeframe && isExplicit) {
-      byKey.set(key, { cond, isExplicitTimeframe: isExplicit });
-    }
-  }
-  return byKey;
-};
-
-const conditionAppliesToSide = (
-  cond: ConfluenceCondition,
-  side: PositionSide,
-): boolean => cond.side === side || cond.side === 'BOTH';
-
-export const evaluateConfluence = async (
-  input: EvaluateConfluenceInput,
-): Promise<EvaluateConfluenceResult> => {
-  const { userId, symbol, interval, marketType, conditions, side, referenceTime, getKlines } = input;
-
-  const enabledConditions = conditions.filter((c) => c.enabled);
-
-  const emptyScore = calculateConfluenceScore({
-    requiredTotal: 0,
-    requiredPassed: 0,
-    requiredWeightTotal: 0,
-    requiredWeightPassed: 0,
-    preferredTotal: 0,
-    preferredPassed: 0,
-    preferredWeightTotal: 0,
-    preferredWeightPassed: 0,
-  });
-
-  if (enabledConditions.length === 0) {
-    return {
-      results: [],
-      score: emptyScore,
-      scoreLong: emptyScore,
-      scoreShort: emptyScore,
-    };
+export const evaluateConfluence = async (input: EvaluateConfluenceInput): Promise<EvaluateConfluenceResult> => {
+  const { userId, interval, side } = input;
+  const conditions = input.conditions.filter(({ enabled }) => enabled);
+  if (conditions.length === 0) {
+    const emptyScore = scoreOf([]);
+    return { results: [], score: emptyScore, scoreLong: emptyScore, scoreShort: emptyScore };
   }
 
-  const userIndicatorIds = Array.from(new Set(enabledConditions.map((c) => c.userIndicatorId)));
-
-  const indicatorRows = await db
-    .select()
-    .from(userIndicators)
-    .where(eq(userIndicators.userId, userId));
-
-  const indicatorMap = new Map<string, UserIndicatorRow>();
-  for (const row of indicatorRows) {
-    if (!userIndicatorIds.includes(row.id)) continue;
-    indicatorMap.set(row.id, {
-      id: row.id,
-      catalogType: row.catalogType,
-      label: row.label,
-      params: parseIndicatorParams(row.params),
-    });
-  }
-
-  const timeframes = new Set<string>();
-  for (const c of enabledConditions) timeframes.add(resolveTimeframe(c.timeframe, interval));
-
-  const klinesByTimeframe = new Map<string, Kline[]>();
-  await Promise.all(
-    Array.from(timeframes).map(async (tf) => {
-      const klines = getKlines
-        ? klinesClosedBy(await getKlines(tf), { closeTime: referenceTime ?? Date.now(), limit: CONFLUENCE_KLINE_LOOKBACK })
-        : await fetchKlinesForTimeframe(symbol, tf, marketType, referenceTime);
-      klinesByTimeframe.set(tf, klines);
-    }),
-  );
-
-  const seriesCache = new Map<string, (number | null)[]>();
-
-  const longApplicable = enabledConditions.filter((c) => conditionAppliesToSide(c, 'LONG'));
-  const shortApplicable = enabledConditions.filter((c) => conditionAppliesToSide(c, 'SHORT'));
-  const longRepresentatives = pickRepresentativeConditions(longApplicable, interval);
-  const shortRepresentatives = pickRepresentativeConditions(shortApplicable, interval);
-  const longRepIds = new Set(Array.from(longRepresentatives.values()).map((v) => v.cond.id));
-  const shortRepIds = new Set(Array.from(shortRepresentatives.values()).map((v) => v.cond.id));
+  const indicators = await loadIndicators(userId, conditions);
+  const evaluator = new ConditionEvaluator(await loadKlinesByTimeframe(input, conditions));
+  const countedLongIds = countedConditionIds(conditions, 'LONG', interval);
+  const countedShortIds = countedConditionIds(conditions, 'SHORT', interval);
 
   const results: EvaluateConfluenceConditionResult[] = [];
-  let longRequiredTotal = 0;
-  let longRequiredPassed = 0;
-  let longRequiredWeightTotal = 0;
-  let longRequiredWeightPassed = 0;
-  let longPreferredTotal = 0;
-  let longPreferredPassed = 0;
-  let longPreferredWeightTotal = 0;
-  let longPreferredWeightPassed = 0;
-  let shortRequiredTotal = 0;
-  let shortRequiredPassed = 0;
-  let shortRequiredWeightTotal = 0;
-  let shortRequiredWeightPassed = 0;
-  let shortPreferredTotal = 0;
-  let shortPreferredPassed = 0;
-  let shortPreferredWeightTotal = 0;
-  let shortPreferredWeightPassed = 0;
-
-  for (const cond of enabledConditions) {
-    const resolvedTf = resolveTimeframe(cond.timeframe, interval);
-    const countsTowardLong = longRepIds.has(cond.id);
-    const countsTowardShort = shortRepIds.has(cond.id);
-    const condWeight =
-      typeof cond.weight === 'number' && Number.isFinite(cond.weight) && cond.weight > 0
-        ? cond.weight
-        : getDefaultConfluenceWeight(cond.timeframe);
-
-    const userIndicator = indicatorMap.get(cond.userIndicatorId);
-    if (!userIndicator) {
-      results.push({
-        conditionId: cond.id,
-        userIndicatorId: cond.userIndicatorId,
-        indicatorLabel: '',
-        catalogType: '',
-        timeframe: cond.timeframe,
-        resolvedTimeframe: resolvedTf,
-        op: cond.op,
-        tier: cond.tier,
-        side: cond.side,
-        weight: condWeight,
-        enabled: cond.enabled,
-        evaluated: false,
-        passed: false,
-        value: null,
-        countedLong: countsTowardLong,
-        countedShort: countsTowardShort,
-        error: 'User indicator not found',
-      });
-      continue;
-    }
-
-    const catalogDef = INDICATOR_CATALOG[userIndicator.catalogType];
-    if (!catalogDef) {
-      results.push({
-        conditionId: cond.id,
-        userIndicatorId: cond.userIndicatorId,
-        indicatorLabel: userIndicator.label,
-        catalogType: userIndicator.catalogType,
-        timeframe: cond.timeframe,
-        resolvedTimeframe: resolvedTf,
-        op: cond.op,
-        tier: cond.tier,
-        side: cond.side,
-        weight: condWeight,
-        enabled: cond.enabled,
-        evaluated: false,
-        passed: false,
-        value: null,
-        countedLong: countsTowardLong,
-        countedShort: countsTowardShort,
-        error: `Unknown catalog type: ${userIndicator.catalogType}`,
-      });
-      continue;
-    }
-
-    const klines = klinesByTimeframe.get(resolvedTf) ?? [];
-    const cacheKey = indicatorComputeKey(cond.userIndicatorId, resolvedTf);
-
-    let series = seriesCache.get(cacheKey);
-    if (!series) {
-      try {
-        const numericParams = toNumericParams(userIndicator.params);
-        series = await computeIndicatorSeries(catalogDef, klines, numericParams);
-        seriesCache.set(cacheKey, series);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'compute failed';
-        results.push({
-          conditionId: cond.id,
-          userIndicatorId: cond.userIndicatorId,
-          indicatorLabel: userIndicator.label,
-          catalogType: userIndicator.catalogType,
-          timeframe: cond.timeframe,
-          resolvedTimeframe: resolvedTf,
-          op: cond.op,
-          tier: cond.tier,
-          side: cond.side,
-          weight: condWeight,
-          enabled: cond.enabled,
-          evaluated: false,
-          passed: false,
-          value: null,
-          countedLong: countsTowardLong,
-          countedShort: countsTowardShort,
-          error: message,
-        });
-        continue;
-      }
-    }
-
-    const closeSeries = closeSeriesFromKlines(klines);
-
-    let evaluation: ConditionEvaluationResult;
-    try {
-      evaluation = evaluateCondition({
-        series,
-        op: cond.op,
-        threshold: cond.threshold,
-        valueRange: catalogDef.valueRange,
-        closeSeries,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'evaluate failed';
-      results.push({
-        conditionId: cond.id,
-        userIndicatorId: cond.userIndicatorId,
-        indicatorLabel: userIndicator.label,
-        catalogType: userIndicator.catalogType,
-        timeframe: cond.timeframe,
-        resolvedTimeframe: resolvedTf,
-        op: cond.op,
-        tier: cond.tier,
-        side: cond.side,
-        weight: condWeight,
-        enabled: cond.enabled,
-        evaluated: false,
-        passed: false,
-        value: null,
-        countedLong: countsTowardLong,
-        countedShort: countsTowardShort,
-        error: message,
-      });
-      continue;
-    }
-
-    if (countsTowardLong) {
-      if (cond.tier === 'required') {
-        longRequiredTotal += 1;
-        longRequiredWeightTotal += condWeight;
-        if (evaluation.passed) {
-          longRequiredPassed += 1;
-          longRequiredWeightPassed += condWeight;
-        }
-      } else {
-        longPreferredTotal += 1;
-        longPreferredWeightTotal += condWeight;
-        if (evaluation.passed) {
-          longPreferredPassed += 1;
-          longPreferredWeightPassed += condWeight;
-        }
-      }
-    }
-    if (countsTowardShort) {
-      if (cond.tier === 'required') {
-        shortRequiredTotal += 1;
-        shortRequiredWeightTotal += condWeight;
-        if (evaluation.passed) {
-          shortRequiredPassed += 1;
-          shortRequiredWeightPassed += condWeight;
-        }
-      } else {
-        shortPreferredTotal += 1;
-        shortPreferredWeightTotal += condWeight;
-        if (evaluation.passed) {
-          shortPreferredPassed += 1;
-          shortPreferredWeightPassed += condWeight;
-        }
-      }
-    }
-
+  for (const condition of conditions) {
+    const resolvedTimeframe = resolveTimeframe(condition.timeframe, interval);
+    const indicator = indicators.get(condition.userIndicatorId);
     results.push({
-      conditionId: cond.id,
-      userIndicatorId: cond.userIndicatorId,
-      indicatorLabel: userIndicator.label,
-      catalogType: userIndicator.catalogType,
-      timeframe: cond.timeframe,
-      resolvedTimeframe: resolvedTf,
-      op: cond.op,
-      tier: cond.tier,
-      side: cond.side,
-      weight: condWeight,
-      enabled: cond.enabled,
-      evaluated: true,
-      passed: evaluation.passed,
-      value: evaluation.value,
-      countedLong: countsTowardLong,
-      countedShort: countsTowardShort,
+      conditionId: condition.id,
+      userIndicatorId: condition.userIndicatorId,
+      indicatorLabel: indicator?.label ?? '',
+      catalogType: indicator?.catalogType ?? '',
+      timeframe: condition.timeframe,
+      resolvedTimeframe,
+      op: condition.op,
+      tier: condition.tier,
+      side: condition.side,
+      weight: weightOfCondition(condition),
+      enabled: condition.enabled,
+      countedLong: countedLongIds.has(condition.id),
+      countedShort: countedShortIds.has(condition.id),
+      ...await evaluator.evaluate(condition, indicator, resolvedTimeframe),
     });
   }
 
-  const scoreLong = calculateConfluenceScore({
-    requiredTotal: longRequiredTotal,
-    requiredPassed: longRequiredPassed,
-    requiredWeightTotal: longRequiredWeightTotal,
-    requiredWeightPassed: longRequiredWeightPassed,
-    preferredTotal: longPreferredTotal,
-    preferredPassed: longPreferredPassed,
-    preferredWeightTotal: longPreferredWeightTotal,
-    preferredWeightPassed: longPreferredWeightPassed,
-  });
-  const scoreShort = calculateConfluenceScore({
-    requiredTotal: shortRequiredTotal,
-    requiredPassed: shortRequiredPassed,
-    requiredWeightTotal: shortRequiredWeightTotal,
-    requiredWeightPassed: shortRequiredWeightPassed,
-    preferredTotal: shortPreferredTotal,
-    preferredPassed: shortPreferredPassed,
-    preferredWeightTotal: shortPreferredWeightTotal,
-    preferredWeightPassed: shortPreferredWeightPassed,
-  });
-
-  const score = side === 'LONG' ? scoreLong : side === 'SHORT' ? scoreShort : scoreLong;
-
-  return { results, score, scoreLong, scoreShort };
+  const scoreLong = scoreOf(results.filter(({ countedLong }) => countedLong));
+  const scoreShort = scoreOf(results.filter(({ countedShort }) => countedShort));
+  return { results, score: side === 'SHORT' ? scoreShort : scoreLong, scoreLong, scoreShort };
 };
