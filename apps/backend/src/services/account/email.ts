@@ -1,3 +1,4 @@
+import { TIME_MS } from '@marketmind/types';
 import { Resend } from 'resend';
 import { env } from '../../env';
 import { AUTH_EXPIRY } from './auth';
@@ -19,13 +20,16 @@ const EMAIL_COLORS = {
   BG_CODE: '#f3f4f6',
 } as const;
 
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
+
+const plural = (count: number, unit: string): string => `${count} ${unit}${count > 1 ? 's' : ''}`;
+
 const msToHumanReadable = (ms: number): string => {
-  const minutes = ms / 60_000;
-  if (minutes < 60) return `${minutes} minutes`;
-  const hours = minutes / 60;
-  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''}`;
-  const days = hours / 24;
-  return `${days} day${days > 1 ? 's' : ''}`;
+  const minutes = ms / TIME_MS.MINUTE;
+  if (minutes < MINUTES_PER_HOUR) return `${minutes} minutes`;
+  const hours = minutes / MINUTES_PER_HOUR;
+  return hours < HOURS_PER_DAY ? plural(hours, 'hour') : plural(hours / HOURS_PER_DAY, 'day');
 };
 
 const sendEmail = async (to: string, subject: string, html: string) => {
@@ -57,7 +61,7 @@ const wrapHtml = (content: string) => `
 </body>
 </html>`;
 
-export const sendPasswordResetEmail = async (email: string, token: string) => {
+export const sendPasswordResetEmail = async (email: string, token: string): Promise<void> => {
   const resetUrl = `${env.APP_URL}/reset-password/${token}`;
   const expiry = msToHumanReadable(AUTH_EXPIRY.PASSWORD_RESET_TOKEN);
 
@@ -75,7 +79,7 @@ export const sendPasswordResetEmail = async (email: string, token: string) => {
   );
 };
 
-export const sendVerificationEmail = async (email: string, token: string) => {
+export const sendVerificationEmail = async (email: string, token: string): Promise<void> => {
   const verifyUrl = `${env.APP_URL}/verify-email/${token}`;
   const expiry = msToHumanReadable(AUTH_EXPIRY.EMAIL_VERIFICATION_TOKEN);
 
@@ -93,7 +97,7 @@ export const sendVerificationEmail = async (email: string, token: string) => {
   );
 };
 
-export const sendTwoFactorCode = async (email: string, code: string) => {
+export const sendTwoFactorCode = async (email: string, code: string): Promise<void> => {
   const expiry = msToHumanReadable(AUTH_EXPIRY.TWO_FACTOR_CODE);
 
   logger.info('[Email] 2FA code sent');

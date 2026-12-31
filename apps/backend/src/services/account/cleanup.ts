@@ -1,9 +1,10 @@
+import { TIME_MS } from '@marketmind/types';
 import { cleanupExpiredTokensAndSessions } from './auth';
 import { logger } from '../../logging/logger';
 
-const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = TIME_MS.HOUR;
 
-export const startCleanupScheduler = () => {
+export const startCleanupScheduler = (): NodeJS.Timeout => {
   const interval = setInterval(() => {
     void (async () => {
       try {

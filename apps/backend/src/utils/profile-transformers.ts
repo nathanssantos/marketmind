@@ -83,7 +83,9 @@ export const parseConfluenceConditions = (json: string | null | undefined): Conf
   }
 };
 
-export const stringifyConfluenceConditions = (conditions: ConfluenceCondition[]): string => {
+export type StoredConfluenceCondition = Omit<ConfluenceCondition, 'order'> & { order?: number };
+
+export const stringifyConfluenceConditions = (conditions: StoredConfluenceCondition[]): string => {
   return JSON.stringify(conditions);
 };
 

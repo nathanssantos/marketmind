@@ -12,6 +12,7 @@ import { generateEntityId } from '../../utils/id';
 import {
   parseIndicatorParams,
   stringifyConfluenceConditions,
+  type StoredConfluenceCondition,
   stringifyEnabledSetupTypes,
   stringifyIndicatorParams,
 } from '../../utils/profile-transformers';
@@ -110,9 +111,9 @@ export const reconcileUserProfilesConfluence = async (userId: string): Promise<v
 
   const now = new Date();
   for (const profile of profiles) {
-    let existing: ConfluenceCondition[];
+    let existing: StoredConfluenceCondition[];
     try {
-      existing = JSON.parse(profile.confluenceConditions) as ConfluenceCondition[];
+      existing = JSON.parse(profile.confluenceConditions) as StoredConfluenceCondition[];
     } catch {
       existing = [];
     }

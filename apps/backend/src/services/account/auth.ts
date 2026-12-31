@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { TIME_MS } from '@marketmind/types';
 import { and, eq, lt, ne } from 'drizzle-orm';
@@ -18,15 +19,27 @@ const ARGON2_OPTIONS = {
   parallelism: 1,
 } as const;
 
+const SESSION_LONG_DAYS = 30;
+const EMAILED_TOKEN_LENGTH = 64;
+const SMALLEST_CODE = 100_000;
+const CODES_END = 1_000_000;
+
 export const AUTH_EXPIRY = {
   SESSION_SHORT: TIME_MS.DAY,
-  SESSION_LONG: 30 * TIME_MS.DAY,
+  SESSION_LONG: SESSION_LONG_DAYS * TIME_MS.DAY,
   PASSWORD_RESET_TOKEN: TIME_MS.HOUR,
   EMAIL_VERIFICATION_TOKEN: TIME_MS.DAY,
   TWO_FACTOR_CODE: 10 * TIME_MS.MINUTE,
 } as const;
 
-export const createUser = async (email: string, password: string) => {
+type Session = typeof sessions.$inferSelect;
+type User = typeof users.$inferSelect;
+
+interface TokenOwner {
+  userId: string;
+}
+
+export const createUser = async (email: string, password: string): Promise<string> => {
   const passwordHash = await hash(password, ARGON2_OPTIONS);
   const userId = generateEntityId();
 
@@ -39,7 +52,7 @@ export const createUser = async (email: string, password: string) => {
   return userId;
 };
 
-export const verifyPassword = async (userId: string, password: string) => {
+export const verifyPassword = async (userId: string, password: string): Promise<boolean> => {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) return false;
   return await verify(user.passwordHash, password);
@@ -54,7 +67,7 @@ export const createSession = async (
   userId: string,
   rememberMe = true,
   metadata: SessionMetadata = {}
-) => {
+): Promise<{ sessionId: string; expiresAt: Date }> => {
   const sessionId = generateSessionId();
   const duration = rememberMe ? AUTH_EXPIRY.SESSION_LONG : AUTH_EXPIRY.SESSION_SHORT;
   const expiresAt = new Date(Date.now() + duration);
@@ -70,7 +83,7 @@ export const createSession = async (
   return { sessionId, expiresAt };
 };
 
-export const listUserSessions = async (userId: string) => {
+export const listUserSessions = async (userId: string): Promise<Session[]> => {
   const rows = await db
     .select()
     .from(sessions)
@@ -79,13 +92,13 @@ export const listUserSessions = async (userId: string) => {
   return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 };
 
-export const invalidateOtherUserSessions = async (userId: string, keepSessionId: string) => {
+export const invalidateOtherUserSessions = async (userId: string, keepSessionId: string): Promise<void> => {
   await db
     .delete(sessions)
     .where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId)));
 };
 
-export const validateSession = async (sessionId: string) => {
+export const validateSession = async (sessionId: string): Promise<{ session: Session; user: User } | null> => {
   const [session] = await db
     .select()
     .from(sessions)
@@ -105,16 +118,16 @@ export const validateSession = async (sessionId: string) => {
   return { session, user };
 };
 
-export const invalidateSession = async (sessionId: string) => {
+export const invalidateSession = async (sessionId: string): Promise<void> => {
   await db.delete(sessions).where(eq(sessions.id, sessionId));
 };
 
-export const invalidateAllUserSessions = async (userId: string) => {
+export const invalidateAllUserSessions = async (userId: string): Promise<void> => {
   await db.delete(sessions).where(eq(sessions.userId, userId));
 };
 
-export const createPasswordResetToken = async (userId: string) => {
-  const token = generateId(64);
+export const createPasswordResetToken = async (userId: string): Promise<string> => {
+  const token = generateId(EMAILED_TOKEN_LENGTH);
   const expiresAt = new Date(Date.now() + AUTH_EXPIRY.PASSWORD_RESET_TOKEN);
 
   await db.insert(passwordResetTokens).values({
@@ -126,7 +139,7 @@ export const createPasswordResetToken = async (userId: string) => {
   return token;
 };
 
-export const validatePasswordResetToken = async (token: string) => {
+export const validatePasswordResetToken = async (token: string): Promise<TokenOwner | null> => {
   const [entry] = await db
     .select()
     .from(passwordResetTokens)
@@ -138,14 +151,14 @@ export const validatePasswordResetToken = async (token: string) => {
   return { userId: entry.userId };
 };
 
-export const consumePasswordResetToken = async (token: string) => {
+export const consumePasswordResetToken = async (token: string): Promise<void> => {
   await db
     .update(passwordResetTokens)
     .set({ used: true })
     .where(eq(passwordResetTokens.id, token));
 };
 
-export const updateUserPassword = async (userId: string, newPassword: string) => {
+export const updateUserPassword = async (userId: string, newPassword: string): Promise<void> => {
   const passwordHash = await hash(newPassword, ARGON2_OPTIONS);
   await db
     .update(users)
@@ -153,8 +166,8 @@ export const updateUserPassword = async (userId: string, newPassword: string) =>
     .where(eq(users.id, userId));
 };
 
-export const createEmailVerificationToken = async (userId: string) => {
-  const token = generateId(64);
+export const createEmailVerificationToken = async (userId: string): Promise<string> => {
+  const token = generateId(EMAILED_TOKEN_LENGTH);
   const expiresAt = new Date(Date.now() + AUTH_EXPIRY.EMAIL_VERIFICATION_TOKEN);
 
   await db.insert(emailVerificationTokens).values({
@@ -166,7 +179,7 @@ export const createEmailVerificationToken = async (userId: string) => {
   return token;
 };
 
-export const verifyEmailToken = async (token: string) => {
+export const verifyEmailToken = async (token: string): Promise<TokenOwner | null> => {
   const [entry] = await db
     .select()
     .from(emailVerificationTokens)
@@ -188,8 +201,8 @@ export const verifyEmailToken = async (token: string) => {
   return { userId: entry.userId };
 };
 
-export const createTwoFactorCode = async (userId: string) => {
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+export const createTwoFactorCode = async (userId: string): Promise<string> => {
+  const code = String(randomInt(SMALLEST_CODE, CODES_END));
   const id = generateEntityId();
   const expiresAt = new Date(Date.now() + AUTH_EXPIRY.TWO_FACTOR_CODE);
 
@@ -203,7 +216,7 @@ export const createTwoFactorCode = async (userId: string) => {
   return code;
 };
 
-export const validateTwoFactorCode = async (userId: string, code: string) => {
+export const validateTwoFactorCode = async (userId: string, code: string): Promise<boolean> => {
   const [entry] = await db
     .select()
     .from(twoFactorCodes)
@@ -226,7 +239,7 @@ export const validateTwoFactorCode = async (userId: string, code: string) => {
   return true;
 };
 
-export const toggleTwoFactor = async (userId: string, enabled: boolean) => {
+export const toggleTwoFactor = async (userId: string, enabled: boolean): Promise<void> => {
   await db
     .update(users)
     .set({ twoFactorEnabled: enabled, updatedAt: new Date() })
@@ -242,32 +255,32 @@ export const setUserAvatar = async (
   userId: string,
   data: string,
   mimeType: string
-) => {
+): Promise<void> => {
   await db
     .update(users)
     .set({ avatarData: data, avatarMimeType: mimeType, updatedAt: new Date() })
     .where(eq(users.id, userId));
 };
 
-export const clearUserAvatar = async (userId: string) => {
+export const clearUserAvatar = async (userId: string): Promise<void> => {
   await db
     .update(users)
     .set({ avatarData: null, avatarMimeType: null, updatedAt: new Date() })
     .where(eq(users.id, userId));
 };
 
-export const getUserAvatar = async (userId: string) => {
+export const getUserAvatar = async (userId: string): Promise<{ data: string; mimeType: string } | null> => {
   const [row] = await db
     .select({ data: users.avatarData, mimeType: users.avatarMimeType })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
 
-  if (!row?.data || !row?.mimeType) return null;
+  if (!row?.data || !row.mimeType) return null;
   return { data: row.data, mimeType: row.mimeType };
 };
 
-export const cleanupExpiredTokensAndSessions = async () => {
+export const cleanupExpiredTokensAndSessions = async (): Promise<void> => {
   const now = new Date();
 
   await Promise.all([
