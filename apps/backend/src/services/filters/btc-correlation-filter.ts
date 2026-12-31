@@ -162,7 +162,7 @@ export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResu
     return { direction: 'NEUTRAL', price: null, ema21: null };
   }
 
-  const price = parseFloat(String(lastKline.close));
+  const price = parseFloat(lastKline.close);
   const direction: Ema21Direction = price > ema21 ? 'BULLISH' : 'BEARISH';
 
   return { direction, price, ema21 };
@@ -194,7 +194,7 @@ export const getBtcTrendEmaInfoWithHistory = async (btcKlines: Kline[]): Promise
     if (kline && ema21 !== null && ema21 !== undefined) {
       history.push({
         timestamp: kline.openTime,
-        price: parseFloat(String(kline.close)),
+        price: parseFloat(kline.close),
         ema21,
       });
     }
@@ -228,12 +228,12 @@ export const getBtcTrendEmaInfo = async (btcKlines: Kline[]): Promise<BtcTrendIn
       score: 50,
       canLong: true,
       canShort: true,
-      btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
+      btcPrice: lastKline ? parseFloat(lastKline.close) : null,
       btcEma21,
     };
   }
 
-  const btcPrice = parseFloat(String(lastKline.close));
+  const btcPrice = parseFloat(lastKline.close);
   const priceAboveEma = btcPrice > btcEma21;
   const emaDiff = Math.abs(btcPrice - btcEma21) / btcEma21 * 100;
 
@@ -279,14 +279,14 @@ export const checkBtcCorrelation = async (
   if (!lastKline || btcEma21 === null) {
     return createNoDataResult('BTC EMA calculation incomplete', {
       btcEma21,
-      btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
+      btcPrice: lastKline ? parseFloat(lastKline.close) : null,
       btcMacdHistogram: btcMacdHistogram !== null && !isNaN(btcMacdHistogram) ? btcMacdHistogram : null,
       btcRsi,
       btcRsiMomentum,
     });
   }
 
-  const btcPrice = parseFloat(String(lastKline.close));
+  const btcPrice = parseFloat(lastKline.close);
   const priceAboveEma = btcPrice > btcEma21;
   const macdBullish = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) && btcMacdHistogram > 0;
   const macdBearish = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) && btcMacdHistogram < 0;

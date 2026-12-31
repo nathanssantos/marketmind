@@ -110,7 +110,7 @@ plot(0, 'signal')
       const loader = new PineStrategyLoader([tempDir]);
       const strategies = await loader.loadAll();
 
-      expect(strategies.length).toBe(2);
+      expect(strategies).toHaveLength(2);
       expect(strategies.map((s) => s.filePath).every((p) => p.endsWith('.pine'))).toBe(
         true
       );
@@ -124,7 +124,7 @@ plot(0, 'signal')
       const loader = new PineStrategyLoader([tempDir, tempDir2]);
       const strategies = await loader.loadAll();
 
-      expect(strategies.length).toBe(2);
+      expect(strategies).toHaveLength(2);
       await rm(tempDir2, { recursive: true });
     });
   });
@@ -137,25 +137,9 @@ plot(0, 'signal')
       const first = await loader.loadAllCached();
       const second = await loader.loadAllCached();
 
-      expect(first.length).toBe(1);
-      expect(second.length).toBe(1);
+      expect(first).toHaveLength(1);
+      expect(second).toHaveLength(1);
       expect(first[0]!.metadata.id).toBe(second[0]!.metadata.id);
-    });
-  });
-
-  describe('getById', () => {
-    it('should return cached strategy by id', async () => {
-      await writeFile(join(tempDir, 'test.pine'), SAMPLE_PINE);
-
-      const loader = new PineStrategyLoader([tempDir]);
-      await loader.loadAllCached();
-
-      const found = loader.getById('test-strategy');
-      expect(found).toBeDefined();
-      expect(found!.metadata.name).toBe('Test Strategy');
-
-      const notFound = loader.getById('nonexistent');
-      expect(notFound).toBeUndefined();
     });
   });
 

@@ -16,7 +16,8 @@ const DEFAULT_CONFIDENCE = 70;
 const MIN_STOP_DISTANCE_PERCENT = EXIT_CALCULATOR.MIN_STOP_DISTANCE_PERCENT / 100;
 const DIRECTION_OF_SIGNAL: Readonly<Record<number, SetupDirection>> = { 1: 'LONG', [-1]: 'SHORT' };
 
-export type RawPlots = Record<string, { data: PinePlotEntry[] } | PinePlotEntry[]>;
+type PlotEntries = (PinePlotEntry | null)[];
+export type RawPlots = Record<string, { data?: PlotEntries } | PlotEntries | undefined>;
 
 interface PlotThresholds {
   minConfidence: number;
@@ -31,17 +32,17 @@ interface CandlePlots {
   thresholds: PlotThresholds;
 }
 
-export const plotEntriesOf = (plots: RawPlots, name: keyof StrategyPlots): PinePlotEntry[] | undefined => {
+export const plotEntriesOf = (plots: RawPlots, name: keyof StrategyPlots): PlotEntries | undefined => {
   const plot = plots[PLOT[name]];
   if (!plot) return undefined;
   if (Array.isArray(plot)) return plot;
   return Array.isArray(plot.data) ? plot.data : undefined;
 };
 
-const numberOf = (entry: PinePlotEntry | undefined): number | null =>
+const numberOf = (entry: PinePlotEntry | null | undefined): number | null =>
   typeof entry?.value === 'number' && !Number.isNaN(entry.value) ? entry.value : null;
 
-const readPlots = (read: (entries: PinePlotEntry[] | undefined) => PinePlotEntry | undefined, plots: RawPlots): StrategyPlots => ({
+const readPlots = (read: (entries: PlotEntries | undefined) => PinePlotEntry | null | undefined, plots: RawPlots): StrategyPlots => ({
   signal: numberOf(read(plotEntriesOf(plots, 'signal'))),
   stopLoss: numberOf(read(plotEntriesOf(plots, 'stopLoss'))),
   takeProfit: numberOf(read(plotEntriesOf(plots, 'takeProfit'))),

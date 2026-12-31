@@ -1,8 +1,6 @@
 import { TIME_MS, type Kline } from '@marketmind/types';
-import { PineIndicatorService } from './PineIndicatorService';
+import { PineIndicatorService, type MultiIndicatorType, type SingleIndicatorType } from './PineIndicatorService';
 
-type SingleIndicatorType = Parameters<PineIndicatorService['compute']>[0];
-type MultiIndicatorType = Parameters<PineIndicatorService['computeMulti']>[0];
 type IndicatorType = SingleIndicatorType | MultiIndicatorType;
 type IndicatorParams = Record<string, number>;
 type Series = (number | null)[];

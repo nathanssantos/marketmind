@@ -1,179 +1,20 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { PineStrategy, PineStrategyMetadata } from './types';
+import { parseMetadata, PINE_EXTENSION } from './strategy-metadata';
+import type { PineStrategy } from './types';
 
-export const PINE_EXTENSION = '.pine';
-const METADATA_REGEX = /^\/\/\s*@([\w-]+)\s+(.+)$/;
-const PARAM_REGEX = /^\/\/\s*@param\s+(\w+)\s+(.+)$/;
-const INPUT_INT_REGEX = /(\w+)\s*=\s*input\.int\(\s*(\d+)/g;
-const INPUT_FLOAT_REGEX = /(\w+)\s*=\s*input\.float\(\s*([\d.]+)/g;
+const byCodeUnits = (left: string, right: string): number => Number(left > right) - Number(left < right);
 
-const parseTimeframeList = (value: string): string[] =>
-  value
-    .split(',')
-    .map((timeframe) => timeframe.trim())
-    .filter((timeframe) => timeframe.length > 0);
-
-const parseMetadataLine = (
-  line: string,
-  metadata: Partial<PineStrategyMetadata>
-): void => {
-  const match = METADATA_REGEX.exec(line);
-  if (!match) return;
-
-  const [, key, value] = match;
-  const v = value!.trim();
-  switch (key) {
-    case 'id':
-      metadata.id = v;
-      break;
-    case 'name':
-      metadata.name = v;
-      break;
-    case 'version':
-      metadata.version = v;
-      break;
-    case 'description':
-      metadata.description = v;
-      break;
-    case 'author':
-      metadata.author = v;
-      break;
-    case 'tags':
-      metadata.tags = v.split(',').map((t) => t.trim());
-      break;
-    case 'status':
-      metadata.status = v;
-      break;
-    case 'enabled':
-      metadata.enabled = v === 'true';
-      break;
-    case 'strategyType':
-      metadata.filters ??= {};
-      metadata.filters.strategyType = v;
-      break;
-    case 'momentumType':
-      metadata.filters ??= {};
-      metadata.filters.momentumType = v;
-      break;
-    case 'volumeType':
-      metadata.filters ??= {};
-      metadata.filters.volumeType = v;
-      break;
-    case 'requires-tf':
-    case 'requiresTf':
-      metadata.requiresTimeframes = parseTimeframeList(v);
-      break;
-    case 'timeframes':
-      metadata.testedTimeframes = parseTimeframeList(v);
-      break;
-    default:
-      break;
-  }
-};
-
-const extractInputDefaults = (source: string): Record<string, number> => {
-  const defaults: Record<string, number> = {};
-
-  for (const match of source.matchAll(INPUT_INT_REGEX)) {
-    defaults[match[1]!] = parseInt(match[2]!, 10);
-  }
-  for (const match of source.matchAll(INPUT_FLOAT_REGEX)) {
-    defaults[match[1]!] = parseFloat(match[2]!);
-  }
-
-  return defaults;
-};
-
-export const parseMetadata = (
-  source: string,
-  filePath: string
-): PineStrategyMetadata => {
-  const lines = source.split('\n');
-  const metadata: Partial<PineStrategyMetadata> = {
-    tags: [],
-    parameters: {},
-    filters: {},
-  };
-
-  for (const line of lines) {
-    if (!line.startsWith('//')) {
-      if (line.trim().length > 0 && !line.startsWith('//@version')) break;
-      continue;
-    }
-
-    parseMetadataLine(line, metadata);
-
-    const paramMatch = PARAM_REGEX.exec(line);
-    if (paramMatch) {
-      const [, name, desc] = paramMatch;
-      metadata.parameters![name!] = {
-        default: 0,
-        description: desc!.trim(),
-      };
-    }
-  }
-
-  const inputDefaults = extractInputDefaults(source);
-  for (const [name, defaultValue] of Object.entries(inputDefaults)) {
-    if (metadata.parameters![name]) {
-      metadata.parameters![name].default = defaultValue;
-    } else {
-      metadata.parameters![name] = { default: defaultValue };
-    }
-  }
-
-  const fileBasename = filePath
-    .split('/')
-    .pop()!
-    .replace(PINE_EXTENSION, '');
-
-  const declaredTimeframes = metadata.requiresTimeframes ?? [];
-  const detectedTimeframes = extractRequestedTimeframes(source);
-  for (const detected of detectedTimeframes) {
-    if (!declaredTimeframes.includes(detected)) {
-      process.stderr.write(
-        `[PineStrategyLoader] ${fileBasename}: strategy calls request.security('${detected}', ...) `
-        + `but does NOT declare '@requires-tf ${detected}'. Backtest + live runtime will fail with `
-        + `"no klines registered" unless this is fixed.\n`,
-      );
-    }
-  }
-
-  return {
-    id: metadata.id ?? fileBasename,
-    name: metadata.name ?? fileBasename,
-    version: metadata.version ?? '1.0.0',
-    description: metadata.description ?? '',
-    author: metadata.author ?? 'MarketMind',
-    tags: metadata.tags ?? [],
-    status: metadata.status ?? 'active',
-    enabled: metadata.enabled ?? true,
-    parameters: metadata.parameters ?? {},
-    filters: metadata.filters ?? {},
-    requiresTimeframes: declaredTimeframes,
-    testedTimeframes: metadata.testedTimeframes ?? [],
-  };
-};
-
-const REQUEST_SECURITY_REGEX = /request\.security\s*\(\s*[^,]+,\s*['"]([^'"]+)['"]/g;
-
-const extractRequestedTimeframes = (source: string): string[] => {
-  const out = new Set<string>();
-  for (const m of source.matchAll(REQUEST_SECURITY_REGEX)) {
-    if (m[1]) out.add(m[1]);
-  }
-  return Array.from(out);
-};
+const isMissingDirectory = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
 export class PineStrategyLoader {
-  private directories: string[];
   private cache = new Map<string, PineStrategy>();
   private dirMtimeCache = new Map<string, number>();
 
-  constructor(directories: string[], private readonly codedStrategies: readonly PineStrategy[] = []) {
-    this.directories = directories;
-  }
+  constructor(
+    private readonly directories: string[],
+    private readonly codedStrategies: readonly PineStrategy[] = [],
+  ) {}
 
   async loadAll(): Promise<PineStrategy[]> {
     const strategies: PineStrategy[] = [...this.codedStrategies];
@@ -181,8 +22,7 @@ export class PineStrategyLoader {
     for (const dir of this.directories) {
       const files = await this.findPineFiles(dir);
       for (const filePath of files) {
-        const strategy = await this.loadFile(filePath);
-        strategies.push(strategy);
+        strategies.push(await this.loadFile(filePath));
       }
     }
 
@@ -233,18 +73,14 @@ export class PineStrategyLoader {
     };
   }
 
-  getById(id: string): PineStrategy | undefined {
-    return this.cache.get(id);
-  }
-
   private async findPineFiles(directory: string): Promise<string[]> {
-    const entries = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return [];
+    const entries = await readdir(directory, { withFileTypes: true }).catch((error: unknown) => {
+      if (isMissingDirectory(error)) return [];
       throw error;
     });
     return entries
       .filter((e) => e.isFile() && e.name.endsWith(PINE_EXTENSION))
       .map((e) => join(directory, e.name))
-      .sort();
+      .sort(byCodeUnits);
   }
 }

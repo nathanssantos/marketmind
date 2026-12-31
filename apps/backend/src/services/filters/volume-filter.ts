@@ -41,7 +41,7 @@ const calculateVolumeAverage = (klines: Kline[], period: number): number | null 
   for (let i = startIdx; i < klines.length - 1; i++) {
     const kline = klines[i];
     if (!kline) continue;
-    sum += parseFloat(String(kline.volume));
+    sum += parseFloat(kline.volume);
   }
 
   return sum / period;
@@ -108,7 +108,7 @@ export const checkVolumeCondition = async (
     };
   }
 
-  const currentVolume = parseFloat(String(lastKline.volume));
+  const currentVolume = parseFloat(lastKline.volume);
   const averageVolume = calculateVolumeAverage(klines, VOLUME_AVG_PERIOD);
 
   if (averageVolume === null || averageVolume === 0) {

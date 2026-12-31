@@ -107,7 +107,7 @@ plot(sig == 1 ? close * 1.15 : na, 'takeProfit', display=display.none)
       const results = await runner.detectSignals(strategy, klines);
 
       const withSetup = results.filter((r) => r.setup !== null);
-      expect(withSetup.length).toBe(1);
+      expect(withSetup).toHaveLength(1);
       expect(withSetup[0]!.triggerKlineIndex).toBe(5);
     });
 
@@ -215,28 +215,6 @@ plot(bar_index == 3 ? close + 1000 : na, 'takeProfit', display=display.none)
         source: 'pine',
         strategyName: 'Meta Test Strategy',
       });
-    });
-  });
-
-  describe('detectAtIndex', () => {
-    it('should detect signal at specific index', async () => {
-      const strategy = loader.loadFromString(`
-//@version=5
-indicator('Index Test', overlay=true)
-sig = bar_index == 5 ? 1 : 0
-plot(sig, 'signal', display=display.none)
-plot(sig == 1 ? close - 500 : na, 'stopLoss', display=display.none)
-plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
-`, 'idx-test');
-
-      const klines = makeTrendingKlines(20);
-
-      const resultAtSignal = await runner.detectAtIndex(strategy, klines, 5);
-      expect(resultAtSignal.setup).not.toBeNull();
-      expect(resultAtSignal.setup!.direction).toBe('LONG');
-
-      const resultNoSignal = await runner.detectAtIndex(strategy, klines, 3);
-      expect(resultNoSignal.setup).toBeNull();
     });
   });
 

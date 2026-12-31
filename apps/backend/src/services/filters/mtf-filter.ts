@@ -66,7 +66,7 @@ export const checkMtfCondition = async (
       htfInterval,
       ema50,
       ema200,
-      price: lastKline ? parseFloat(String(lastKline.close)) : null,
+      price: lastKline ? parseFloat(lastKline.close) : null,
       goldenCross: false,
       deathCross: false,
       priceAboveEma50: false,
@@ -75,7 +75,7 @@ export const checkMtfCondition = async (
     };
   }
 
-  const price = parseFloat(String(lastKline.close));
+  const price = parseFloat(lastKline.close);
   const goldenCross = ema50 > ema200;
   const deathCross = ema50 < ema200;
   const priceAboveEma50 = price > ema50;

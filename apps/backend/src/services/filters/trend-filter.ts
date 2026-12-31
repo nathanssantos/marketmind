@@ -50,8 +50,8 @@ export const checkTrendCondition = async (
 
   const lastEmaValue = emaValues[emaValues.length - 1] ?? null;
 
-  const price = parseFloat(String(signalKline.close));
-  const openPrice = parseFloat(String(signalKline.open));
+  const price = parseFloat(signalKline.close);
+  const openPrice = parseFloat(signalKline.open);
 
   const ema21 = lastEmaValue;
 
@@ -74,11 +74,11 @@ export const checkTrendCondition = async (
     const recentEma = emaValues.slice(-1);
     const allAbove = recentKlines.every((k, i) => {
       const emaVal = recentEma[i];
-      return emaVal !== null && emaVal !== undefined && parseFloat(String(k.close)) > emaVal;
+      return emaVal !== null && emaVal !== undefined && parseFloat(k.close) > emaVal;
     });
     const allBelow = recentKlines.every((k, i) => {
       const emaVal = recentEma[i];
-      return emaVal !== null && emaVal !== undefined && parseFloat(String(k.close)) < emaVal;
+      return emaVal !== null && emaVal !== undefined && parseFloat(k.close) < emaVal;
     });
     const pricePosition: 'above' | 'below' | 'crossing' = allAbove ? 'above' : allBelow ? 'below' : 'crossing';
     const dir: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = allAbove ? 'BULLISH' : allBelow ? 'BEARISH' : 'NEUTRAL';
