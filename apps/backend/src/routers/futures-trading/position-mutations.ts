@@ -31,6 +31,29 @@ const assertClosableByTheButton = (wallet: Wallet): void => {
   assertFuturesWallet(wallet);
 };
 
+interface CloseHandlers<PaperResult, LiveResult> {
+  closePaper: (request: Parameters<typeof closePaperPosition>[0]) => Promise<PaperResult>;
+  closeLive: (request: Parameters<typeof closeLivePosition>[0]) => Promise<LiveResult>;
+}
+
+const closeByTheButton = <PaperResult, LiveResult>({ closePaper, closeLive }: CloseHandlers<PaperResult, LiveResult>) =>
+  protectedProcedure
+    .input(positionOfTheButton)
+    .mutation(async ({ input: { walletId, symbol, positionId }, ctx }) => {
+      const turn = takeTurn();
+      const wallet = await walletQueries.getByIdAndUser(walletId, ctx.user.id);
+      assertClosableByTheButton(wallet);
+
+      const request = { db: ctx.db, userId: ctx.user.id, wallet, symbol };
+      try {
+        return await (isPaperWallet(wallet) && positionId
+          ? closePaper({ ...request, positionId })
+          : closeLive({ ...request, turn }));
+      } catch (error) {
+        throw mapBinanceErrorToTRPC(error);
+      }
+    });
+
 export const positionMutationsRouter = router({
   createPosition: protectedProcedure
     .input(
@@ -78,22 +101,7 @@ export const positionMutationsRouter = router({
       return { id: positionId, liquidationPrice };
     }),
 
-  closePosition: protectedProcedure
-    .input(positionOfTheButton)
-    .mutation(async ({ input: { walletId, symbol, positionId }, ctx }) => {
-      const turn = takeTurn();
-      const wallet = await walletQueries.getByIdAndUser(walletId, ctx.user.id);
-      assertClosableByTheButton(wallet);
-
-      const request = { db: ctx.db, userId: ctx.user.id, wallet, symbol };
-      try {
-        return await (isPaperWallet(wallet) && positionId
-          ? closePaperPosition({ ...request, positionId })
-          : closeLivePosition({ ...request, turn }));
-      } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
-      }
-    }),
+  closePosition: closeByTheButton({ closePaper: closePaperPosition, closeLive: closeLivePosition }),
 
   reversePosition: protectedProcedure
     .input(positionOfTheButton)
@@ -113,20 +121,5 @@ export const positionMutationsRouter = router({
       }
     }),
 
-  closePositionAndCancelOrders: protectedProcedure
-    .input(positionOfTheButton)
-    .mutation(async ({ input: { walletId, symbol, positionId }, ctx }) => {
-      const turn = takeTurn();
-      const wallet = await walletQueries.getByIdAndUser(walletId, ctx.user.id);
-      assertClosableByTheButton(wallet);
-
-      const request = { db: ctx.db, userId: ctx.user.id, wallet, symbol };
-      try {
-        return await (isPaperWallet(wallet) && positionId
-          ? closePaperPositionAndCancelOrders({ ...request, positionId })
-          : closeLivePositionAndCancelOrders({ ...request, turn }));
-      } catch (error) {
-        throw mapBinanceErrorToTRPC(error);
-      }
-    }),
+  closePositionAndCancelOrders: closeByTheButton({ closePaper: closePaperPositionAndCancelOrders, closeLive: closeLivePositionAndCancelOrders }),
 });

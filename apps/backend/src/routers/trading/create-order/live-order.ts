@@ -22,7 +22,7 @@ export interface OrderRequest {
   order: OrderWithQuantity;
 }
 
-export interface TicketLevels {
+interface TicketLevels {
   stopLoss?: string;
   takeProfit?: string;
 }

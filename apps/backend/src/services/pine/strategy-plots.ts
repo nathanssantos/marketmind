@@ -1,5 +1,4 @@
 import type { Kline, SetupDirection, TradingSetup } from '@marketmind/types';
-import { EXIT_CALCULATOR } from '../../constants';
 import type { PineDetectionResult, PinePlotEntry, PineStrategy, StrategyPlots } from './types';
 
 export type { StrategyPlots };
@@ -13,7 +12,7 @@ const PLOT = {
 } as const;
 
 const DEFAULT_CONFIDENCE = 70;
-const MIN_STOP_DISTANCE_PERCENT = EXIT_CALCULATOR.MIN_STOP_DISTANCE_PERCENT / 100;
+const MIN_STOP_DISTANCE_RATIO = 0.01;
 const DIRECTION_OF_SIGNAL: Readonly<Record<number, SetupDirection>> = { 1: 'LONG', [-1]: 'SHORT' };
 
 type PlotEntries = (PinePlotEntry | null)[];
@@ -56,7 +55,7 @@ export const readLastPlots = (plots: unknown): StrategyPlots => readPlots((entri
 
 const withMinimumStopDistance = (entryPrice: number, stopLoss: number | null, direction: SetupDirection): number | null => {
   if (stopLoss === null) return null;
-  const minDistance = entryPrice * MIN_STOP_DISTANCE_PERCENT;
+  const minDistance = entryPrice * MIN_STOP_DISTANCE_RATIO;
   if (Math.abs(entryPrice - stopLoss) >= minDistance) return stopLoss;
   return direction === 'LONG' ? entryPrice - minDistance : entryPrice + minDistance;
 };

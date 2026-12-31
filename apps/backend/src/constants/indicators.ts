@@ -20,8 +20,6 @@ export const ORDER_BOOK = {
   DEFAULT_DEPTH_LIMIT: 20,
   IMBALANCE_NEUTRAL_THRESHOLD: 0.2,
   MAX_WALLS_RETURNED: 3,
-  BATCH_DELAY_MS: 100,
-  VALID_LIMITS: [5, 10, 20, 50, 100, 500, 1000, 5000] as const,
 } as const;
 
 export const ADX_TREND = {
@@ -34,7 +32,6 @@ export const ADX_TREND = {
 export const INDICATOR_HISTORY = {
   DEFAULT_DAYS: 31,
   MAX_RECORDS: 1000,
-  RETENTION_DAYS: 90,
 } as const;
 
 export const ROTATION_FILTERS = {
@@ -53,7 +50,6 @@ export const ROTATION_FILTERS = {
   DIRECTION_PENALTY: 0.5,
   HYSTERESIS_THRESHOLD: 10,
   MIN_BTC_KLINES: 30,
-  BTC_DEPRIORITIZE_RANK: 5,
 } as const;
 
 export const BTC_KLINE_QUERY = {

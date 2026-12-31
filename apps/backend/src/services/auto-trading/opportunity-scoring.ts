@@ -7,7 +7,7 @@ import { get24hrTickerData, type Ticker24hr } from '../binance/binance-exchange-
 import { logger } from '../../logging/logger';
 import { getMarketCapDataService, type TopCoin } from '../market-data/market-cap-data';
 
-export interface ScoringWeights {
+interface ScoringWeights {
   marketCapRank: number;
   volume: number;
   volatility: number;

@@ -77,10 +77,6 @@ export class BinanceFuturesExchangeClient implements IExchangeFuturesClient {
     return binanceSetMarginType(this.client, symbol, marginType);
   }
 
-  async setPositionMode(dualSidePosition: boolean): Promise<void> {
-    await guardBinanceCall(() => this.client.setPositionMode({ dualSidePosition: dualSidePosition ? 'true' : 'false' }));
-  }
-
   async modifyIsolatedMargin(
     symbol: string,
     amount: number,

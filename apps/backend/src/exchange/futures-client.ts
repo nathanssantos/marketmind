@@ -145,7 +145,6 @@ export interface IExchangeFuturesClient {
 
   setLeverage(symbol: string, leverage: number): Promise<FuturesLeverage>;
   setMarginType(symbol: string, marginType: MarginType): Promise<void>;
-  setPositionMode(dualSidePosition: boolean): Promise<void>;
   modifyIsolatedMargin(
     symbol: string,
     amount: number,

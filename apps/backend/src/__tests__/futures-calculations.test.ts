@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateLiquidationPrice, calculateFundingPayment, FUTURES_DEFAULTS } from '@marketmind/types';
+import { calculateLiquidationPrice, calculateFundingPayment } from '@marketmind/types';
 
 describe('Futures Calculations', () => {
   describe('calculateLiquidationPrice', () => {
@@ -116,25 +116,6 @@ describe('Futures Calculations', () => {
       const payment = calculateFundingPayment(positionValue, fundingRate, 'LONG');
 
       expect(payment).toBeCloseTo(0, 10);
-    });
-  });
-
-  describe('FUTURES_DEFAULTS', () => {
-    it('should have correct default values', () => {
-      expect(FUTURES_DEFAULTS.LEVERAGE).toBe(1);
-      expect(FUTURES_DEFAULTS.MARGIN_TYPE).toBe('ISOLATED');
-      expect(FUTURES_DEFAULTS.TAKER_FEE).toBe(0.0005);
-      expect(FUTURES_DEFAULTS.MAKER_FEE).toBe(0.0002);
-      expect(FUTURES_DEFAULTS.LIQUIDATION_FEE).toBe(0.015);
-      expect(FUTURES_DEFAULTS.MAINTENANCE_MARGIN_RATE).toBe(0.004);
-    });
-
-    it('should have lower fees than spot trading', () => {
-      const spotTakerFee = 0.001;
-      const spotMakerFee = 0.001;
-
-      expect(FUTURES_DEFAULTS.TAKER_FEE).toBeLessThan(spotTakerFee);
-      expect(FUTURES_DEFAULTS.MAKER_FEE).toBeLessThan(spotMakerFee);
     });
   });
 });

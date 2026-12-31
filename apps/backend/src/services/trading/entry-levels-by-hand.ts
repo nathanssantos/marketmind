@@ -1,6 +1,5 @@
 import { checkEntryLevels } from '@marketmind/risk';
-import type { PositionSide } from '@marketmind/types';
-import { TRADING_CONFIG } from '../../constants';
+import { TRADING_DEFAULTS, type PositionSide } from '@marketmind/types';
 import { badRequest } from '../../utils/trpc-errors';
 
 interface EntryLevelsByHand {
@@ -18,13 +17,13 @@ export const rewardToRiskOrRefuse = ({ side, entryPrice, stopLoss, takeProfit }:
     entryPrice: parseFloat(entryPrice),
     stopLoss: parseFloat(stopLoss),
     takeProfit: parseFloat(takeProfit),
-    minRewardToRisk: TRADING_CONFIG.MIN_RISK_REWARD_RATIO,
+    minRewardToRisk: TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO,
   });
   if (rewardToRisk === null) {
     throw badRequest('Invalid stop loss - stop loss must be below entry for LONG or above entry for SHORT');
   }
 
   const ratio = rewardToRisk.toFixed(2);
-  if (refusal) throw badRequest(`Risk/reward ratio (${ratio}:1) is below minimum required (${TRADING_CONFIG.MIN_RISK_REWARD_RATIO}:1)`);
+  if (refusal) throw badRequest(`Risk/reward ratio (${ratio}:1) is below minimum required (${TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO}:1)`);
   return ratio;
 };

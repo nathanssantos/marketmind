@@ -11,12 +11,6 @@ vi.mock('@marketmind/types', async (importOriginal) => {
 });
 
 vi.mock('../../constants', () => ({
-  AUTO_TRADING_KELLY: {
-    DEFAULT_WIN_RATE: 0.45,
-    DEFAULT_AVG_RR: 2.0,
-    FRACTIONAL_KELLY: 0.25,
-    MIN_TRADES_FOR_STATS: 20,
-  },
   AUTO_TRADING_ORDER: {
     DEFAULT_MIN_NOTIONAL: 5,
     MIN_NOTIONAL_BUFFER: 1.1,
@@ -78,13 +72,11 @@ vi.mock('../../services/trade-validation', () => ({
 const mockFuturesSubmitOrder = vi.fn();
 const mockFuturesSetLeverage = vi.fn();
 const mockFuturesSetMarginType = vi.fn();
-const mockFuturesSetPositionMode = vi.fn();
 vi.mock('../../exchange', () => ({
   getFuturesClient: vi.fn(() => ({
     submitOrder: mockFuturesSubmitOrder,
     setLeverage: mockFuturesSetLeverage,
     setMarginType: mockFuturesSetMarginType,
-    setPositionMode: mockFuturesSetPositionMode,
   })),
   getSpotClient: vi.fn(() => ({
     submitOrder: vi.fn().mockResolvedValue({

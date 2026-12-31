@@ -19,7 +19,7 @@ export interface PaperButtonRequest extends ButtonRequest {
   positionId: string;
 }
 
-export interface AnswerToTheButton {
+interface AnswerToTheButton {
   success: boolean;
   walletId: string;
   openExecutions: TradeExecution[];

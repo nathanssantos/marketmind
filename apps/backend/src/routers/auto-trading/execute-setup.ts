@@ -1,7 +1,6 @@
 import { checkEntryLevels, hasReachedMaxPositions } from '@marketmind/risk';
-import type { MarketType } from '@marketmind/types';
+import { TRADING_DEFAULTS, type MarketType } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
-import { TRADING_CONFIG } from '../../constants';
 import type { DatabaseType } from '../../db/client';
 import { setupDetections, tradeExecutions, type AutoTradingConfig, type SetupDetection, type Wallet } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
@@ -123,7 +122,7 @@ const refuseBadLevels = ({ setupType, direction, ...setup }: SetupDetection): vo
   const entryPrice = parseFloat(setup.entryPrice);
   const stopLoss = parseFloat(setup.stopLoss);
   const takeProfit = parseFloat(setup.takeProfit);
-  const minRequired = TRADING_CONFIG.MIN_RISK_REWARD_RATIO;
+  const minRequired = TRADING_DEFAULTS.MIN_RISK_REWARD_RATIO;
   const { rewardToRisk, refusal } = checkEntryLevels({ side: direction, entryPrice, stopLoss, takeProfit, minRewardToRisk: minRequired });
   if (rewardToRisk === null) {
     log('✗ Invalid stop loss - no risk', { setupType, direction, entryPrice, stopLoss });

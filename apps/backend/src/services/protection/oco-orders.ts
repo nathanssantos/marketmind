@@ -5,7 +5,7 @@ import { createBinanceClient, isPaperWallet } from '../binance/binance-client';
 import { guardBinanceCall } from '../binance/binance-api-cache';
 import { logger } from '../../logging/logger';
 
-export interface OCOOrderParams {
+interface OCOOrderParams {
   symbol: string;
   side: 'BUY' | 'SELL';
   quantity: number;
@@ -14,7 +14,7 @@ export interface OCOOrderParams {
   stopLimitPrice: number;
 }
 
-export interface OCOOrderResult {
+interface OCOOrderResult {
   orderListId: number;
   contingencyType: string;
   listStatusType: string;
