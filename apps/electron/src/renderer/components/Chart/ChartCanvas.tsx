@@ -9,7 +9,8 @@ import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
 import { useLiquidityHeatmap } from '@renderer/hooks/useLiquidityHeatmap';
 import { useMarketEvents } from '@renderer/hooks/useMarketEvents';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';
-import { useTradingShortcuts } from '@renderer/hooks/useTradingShortcuts';
+import { useEntryModifierKeys } from './useEntryModifierKeys';
+import { useEscapeKey } from './useEscapeKey';
 import { isFuturesFlowAvailable, useChartLayerFlags } from '@renderer/store/chartLayersStore';
 import { compositeKey, useDrawingStore } from '@renderer/store/drawingStore';
 import { useChartPref, useTradingPref } from '@renderer/store/preferencesStore';
@@ -145,12 +146,8 @@ const ChartCanvasInternal = ({
   const onShortEntry = (price: number): void => { void handleShortEntry(price); };
 
   const drawingInteractionRef = useRef<DrawingGestures | null>(null);
-  const { shiftPressed, altPressed } = useTradingShortcuts({
-    onLongEntry,
-    onShortEntry,
-    onEscape: () => leaveChartTools({ manager, orderPreviewRef, drawingInteractionRef }),
-    enabled: true,
-  });
+  const { shiftPressed, altPressed } = useEntryModifierKeys();
+  useEscapeKey(() => leaveChartTools({ manager, orderPreviewRef, drawingInteractionRef }));
   useEntryPreviewKeys({ manager, shiftPressed, altPressed, mousePositionRef, orderPreviewRef });
 
   const needsMarketEvents = showEventRow || showOrb;
