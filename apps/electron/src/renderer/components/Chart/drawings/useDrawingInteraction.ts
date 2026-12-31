@@ -7,6 +7,7 @@ import { createDrawingMapper } from '@renderer/utils/canvas/canvasHelpers';
 import { INDICATOR_COLORS } from '@shared/constants';
 import { useDrawingStore, compositeKey } from '@renderer/store/drawingStore';
 import { useCallback, useEffect, useRef } from 'react';
+import { fibonacciPriceAt } from './fibonacciPriceAt';
 import { useOHLCMagnet } from './useOHLCMagnet';
 import { getHandlePoints, type HandlePoint } from './drawingHandles';
 
@@ -210,14 +211,12 @@ const applyDragUpdate = (
 };
 
 const computeFibLevels = (lowPrice: number, highPrice: number, direction: 'up' | 'down') => {
-  const range = highPrice - lowPrice;
-  if (range <= 0) return [];
-  return FIBONACCI_DEFAULT_LEVELS.map(level => {
-    const price = level <= 1
-      ? (direction === 'up' ? lowPrice + range * level : highPrice - range * level)
-      : (direction === 'up' ? highPrice + range * (level - 1) : lowPrice - range * (level - 1));
-    return { level, price, label: formatFibonacciLabel(level) };
-  });
+  if (highPrice <= lowPrice) return [];
+  return FIBONACCI_DEFAULT_LEVELS.map((level) => ({
+    level,
+    price: fibonacciPriceAt({ lowPrice, highPrice, direction }, level),
+    label: formatFibonacciLabel(level),
+  }));
 };
 
 export const useDrawingInteraction = ({
