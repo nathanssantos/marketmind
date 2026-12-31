@@ -21,11 +21,6 @@ const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: PerformanceCalendarProps) => {
   const { t } = useTranslation();
-  // UTC-anchored everywhere — same TZ Binance uses for daily PnL
-  // bucketing. Local-time math (`getFullYear`, `getMonth`, `new Date(y,m,1)`)
-  // would drift the calendar/widget by a day for non-UTC users near
-  // midnight UTC, causing "today" in this calendar to disagree with the
-  // sidebar "Today's P&L" widget.
   const now = new Date();
   const [year, setYear] = useState(now.getUTCFullYear());
   const [month, setMonth] = useState(now.getUTCMonth() + 1);
@@ -40,10 +35,6 @@ export const PerformanceCalendar = ({ walletId, currency = DEFAULT_CURRENCY }: P
 
   const dailyMap = new Map((data ?? []).map((d) => [d.date, d]));
 
-  // UTC-anchored boundaries: `new Date(year, month-1, 1)` is local time
-  // and would shift the calendar grid for non-UTC users. Date.UTC builds
-  // the timestamp at UTC midnight; reading `getUTCDay()` gives the right
-  // weekday regardless of where the browser is.
   const firstDayOfMonth = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
 

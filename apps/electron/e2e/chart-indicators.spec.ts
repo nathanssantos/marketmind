@@ -98,10 +98,6 @@ const goToChart = async (page: Page) => {
   await page.goto('/');
   await waitForChartReady(page);
   await waitForE2EBridge(page);
-  // IndicatorTogglePopoverGeneric.handleToggle guards on focusedPanelId; if
-  // it is null, toggling a checkbox is a no-op. The single-panel auto-focus
-  // effect never fires in the default multi-panel E2E layout, so focus the
-  // chart panel explicitly (and deterministically).
   await page.evaluate(() => {
     const store = window.__layoutStore?.getState();
     if (!store) throw new Error('layout store not ready');
@@ -126,8 +122,6 @@ const findInstance = (page: Page, userIndicatorId: string) =>
   }, userIndicatorId);
 
 const toggleIndicatorOn = async (page: Page, userIndicatorId: string, ui: UserIndicatorFixture) => {
-  // Bypass the popover UI for setup speed — call addInstance directly.
-  // The popover-flow assertion is its own dedicated test below.
   await page.evaluate(
     ({ id, ct, params }) => {
       window.__indicatorStore?.getState().addInstance({
@@ -149,15 +143,8 @@ test.describe('Chart indicators — toggle popover lifecycle', () => {
 
   test('clicking a popover checkbox adds an instance with all the indicator params', async ({ page }) => {
     await page.getByRole('button', { name: 'Configure Indicators' }).click();
-    // PopoverToggleItem renders a Switch (not a checkbox). Clicking the text
-    // paragraph does nothing. The Switch root is a <label> with aria-label set
-    // to the indicator label; getByLabel resolves the hidden input it wraps.
     await page.getByLabel('EMA 20').click();
 
-    // Wait deterministically for the instance to appear in the store rather
-    // than reading immediately — the store write happens synchronously inside
-    // the React event handler, but React batches state updates and the zustand
-    // subscriber may not have committed before the next JS tick.
     await page.waitForFunction(
       (uid) => {
         const store = window.__indicatorStore?.getState();
@@ -169,17 +156,13 @@ test.describe('Chart indicators — toggle popover lifecycle', () => {
 
     const instance = await findInstance(page, 'ema-20');
     expect(instance).not.toBeNull();
-    // Every param the user configured (color, period, lineWidth) reaches the
-    // store instance — that is exactly what the canvas renderers read.
     expect(instance?.params).toMatchObject({ period: 20, color: '#22c55e', lineWidth: 1 });
   });
 
   test('clicking the same checkbox again removes every matching instance', async ({ page }) => {
     await page.getByRole('button', { name: 'Configure Indicators' }).click();
-    // PopoverToggleItem renders a Switch — target by label, not by text.
     const toggle = page.getByLabel('EMA 20');
     await toggle.click();
-    // Wait for the add to land in the store before asserting length.
     await page.waitForFunction(
       (uid) => {
         const store = window.__indicatorStore?.getState();
@@ -191,7 +174,6 @@ test.describe('Chart indicators — toggle popover lifecycle', () => {
     expect(await getInstances(page)).toHaveLength(1);
 
     await toggle.click();
-    // Wait for removal to land.
     await page.waitForFunction(
       (uid) => {
         const store = window.__indicatorStore?.getState();
@@ -223,7 +205,6 @@ test.describe('Chart indicators — Settings → Indicators library', () => {
   });
 
   test('Reset confirms then wipes ALL active chart instances (regression for orphan-instance bug)', async ({ page }) => {
-    // Seed an active instance so we can verify it's wiped.
     await toggleIndicatorOn(page, 'ema-20', seedIndicator({ id: 'ema-20' }));
     expect(await getInstances(page)).toHaveLength(1);
 
@@ -232,12 +213,8 @@ test.describe('Chart indicators — Settings → Indicators library', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Reset to defaults?' });
     await expect(dialog).toBeVisible();
-    // ConfirmationDialog with isDestructive defaults the confirm-button label
-    // to common.delete = "Delete", regardless of the dialog title.
     await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
 
-    // After reset, the chart instances must be wiped — the user expects a
-    // clean slate, not orphan rows pointing at deleted indicators.
     await expect.poll(() => getInstances(page), { timeout: 5_000 }).toHaveLength(0);
   });
 });
@@ -247,34 +224,23 @@ test.describe('Chart indicators — params reach instance.params (the regression
     await installIndicatorsMock(page, { initial: [seedIndicator({ id: 'ema-20', params: { period: 20, color: '#22c55e', lineWidth: 1 } })] });
     await goToChart(page);
 
-    // Toggle the indicator on so it has a live chart instance.
     await toggleIndicatorOn(page, 'ema-20', seedIndicator({ id: 'ema-20', params: { period: 20, color: '#22c55e', lineWidth: 1 } }));
     const before = await findInstance(page, 'ema-20');
     expect(before?.params).toEqual({ period: 20, color: '#22c55e', lineWidth: 1 });
 
-    // Edit the indicator via the popover — direct route to dialog.
     await page.getByRole('button', { name: 'Configure Indicators' }).click();
-    // The Pencil icon button is named via aria-label = t('common.edit') = 'Edit'.
-    // There may be more than one Edit button (one per row); the first matches our row.
     await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
 
     const dialog = page.getByRole('dialog', { name: /Edit indicator/i });
     await expect(dialog).toBeVisible();
 
-    // Change period from 20 → 50. The number input is labelled by the
-    // translated "Period" string. Use a tolerant locator so the test
-    // doesn't depend on the underlying label-association mechanism.
     const periodInput = dialog.locator('input[type="number"]').first();
     await periodInput.fill('');
     await periodInput.fill('50');
 
-    // Submit. FormDialog's default submit-button label is common.save = 'Save'.
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toHaveCount(0, { timeout: 5_000 });
 
-    // The active chart instance must reflect the new params — without the
-    // sync hook in useUserIndicators, the chart would still render with
-    // period=20 until the user toggled the indicator off and on again.
     await expect.poll(
       () => findInstance(page, 'ema-20').then((i) => i?.params?.period),
       { timeout: 5_000 },

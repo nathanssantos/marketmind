@@ -72,14 +72,10 @@ describe('useLiveStream', () => {
     act(() => emit('bookTicker:update', { symbol: 'BTC', bidPrice: 100, askPrice: 101 }));
     expect(result.current).toEqual({ symbol: 'BTC', bidPrice: 100, askPrice: 101 });
 
-    // Next two updates land inside the 100ms throttle window — they
-    // shouldn't reach React state synchronously.
     act(() => emit('bookTicker:update', { symbol: 'BTC', bidPrice: 102, askPrice: 103 }));
     act(() => emit('bookTicker:update', { symbol: 'BTC', bidPrice: 105, askPrice: 106 }));
     expect(result.current).toEqual({ symbol: 'BTC', bidPrice: 100, askPrice: 101 });
 
-    // Advance past the window — the LATEST payload is published, not
-    // the first or second of the burst.
     act(() => {
       vi.advanceTimersByTime(150);
     });
@@ -94,9 +90,6 @@ describe('useLiveStream', () => {
     act(() => emit('bookTicker:update', first));
     const after1 = result.current;
 
-    // Same VALUES, different reference. Without coalesce we'd publish.
-    // With shallow coalesce, the flush is suppressed — `result.current`
-    // keeps the first reference unchanged.
     act(() => emit('bookTicker:update', { symbol: 'BTC', bidPrice: 100, askPrice: 101 }));
     act(() => {
       vi.advanceTimersByTime(150);
@@ -108,21 +101,17 @@ describe('useLiveStream', () => {
     vi.useFakeTimers();
     const { result } = renderHook(() => useLiveStream('bookTicker:update'));
 
-    // Cold-start emit publishes immediately.
     act(() => emit('bookTicker:update', { symbol: 'BTC', bidPrice: 100, askPrice: 101 }));
 
     panState.active = true;
 
-    // Emit during pan: stretches the next flush from 100ms to 400ms.
     act(() => emit('bookTicker:update', { symbol: 'BTC', bidPrice: 200, askPrice: 201 }));
 
-    // Old window (100ms) — should NOT have flushed yet.
     act(() => {
       vi.advanceTimersByTime(150);
     });
     expect(result.current).toEqual({ symbol: 'BTC', bidPrice: 100, askPrice: 101 });
 
-    // Past the stretched window.
     act(() => {
       vi.advanceTimersByTime(300);
     });

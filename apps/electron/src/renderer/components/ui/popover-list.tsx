@@ -2,28 +2,9 @@ import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
 import { Switch } from '@marketmind/ui';
 
-/**
- * Shared building blocks for header-trigger popovers (Timeframe,
- * Indicators, Layers, Tools, Symbol). Centralizes the typography,
- * spacing, and hover affordances so each popover doesn't drift on
- * its own.
- *
- * Three components:
- *   - PopoverList — wraps the popover body. Pads the box, spaces the
- *     header from the items.
- *   - PopoverListHeader — sticky-style title row with optional action
- *     slot on the right (e.g. "Show all" / "+ New").
- *   - PopoverActionItem — clickable row (cursor pointer + hover bg)
- *     used by selectors that pick a value or open a modal.
- *   - PopoverToggleItem — row paired with a Switch, used by
- *     visibility-toggle popovers.
- */
-
 interface PopoverListProps {
   children: ReactNode;
-  /** Body padding override. Default 2 (8px). */
   p?: number;
-  /** Max-height on the items container so long lists scroll. */
   maxH?: string;
 }
 
@@ -37,7 +18,6 @@ export const PopoverList = ({ children, p = 2, maxH = '400px' }: PopoverListProp
 
 interface PopoverListHeaderProps {
   title: ReactNode;
-  /** Optional content on the right side of the header (e.g. button, count). */
   action?: ReactNode;
 }
 
@@ -52,10 +32,6 @@ interface PopoverSectionLabelProps {
   children: ReactNode;
 }
 
-/**
- * Small uppercase section heading used inside grouped lists
- * (e.g. Indicators by category).
- */
 export const PopoverSectionLabel = ({ children }: PopoverSectionLabelProps) => (
   <Text
     fontSize="2xs"
@@ -71,15 +47,10 @@ export const PopoverSectionLabel = ({ children }: PopoverSectionLabelProps) => (
 );
 
 interface PopoverActionItemProps {
-  /** Optional left-side icon (Lucide or CryptoIcon). */
   icon?: ReactNode;
-  /** Main label (string or node). */
   label: ReactNode;
-  /** When true, the row renders the active background. */
   active?: boolean;
-  /** When true, the icon area is dimmed and pointer events disabled. */
   disabled?: boolean;
-  /** Optional right-side content (badge, indicator dot). */
   trailing?: ReactNode;
   onClick?: () => void;
   'data-testid'?: string;
@@ -119,17 +90,13 @@ export const PopoverActionItem = ({
 );
 
 interface PopoverToggleItemProps {
-  /** Optional left-side icon. */
   icon?: ReactNode;
-  /** Main label (string or node). */
   label: ReactNode;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
-  /** Trailing content rendered between the label and the switch (e.g. count badge). */
   trailing?: ReactNode;
   'data-testid'?: string;
-  /** aria-label override for the Switch (default: stringified label). */
   ariaLabel?: string;
 }
 

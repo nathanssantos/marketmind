@@ -35,11 +35,6 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
     funding: true,
   });
 
-  // useToken returns (string | undefined)[] — useToken.ts in Chakra has
-  // an overload that types correctly for tuples but TypeScript doesn't
-  // resolve it through array destructuring. Coerce locally; tokens we
-  // ask for are guaranteed to exist (they're declared in
-  // @marketmind/tokens/semanticTokens.ts).
   const [
     chartPrimary,
     chartGrid,
@@ -63,10 +58,6 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
     return parseFloat(backendWallet.initialBalance ?? '0');
   }, [backendWallet]);
 
-  // Breakeven at each timestamp = initialBalance + cumulativeNetTransfers(t).
-  // This is "what the wallet would be if you only deposited/withdrew, never
-  // traded". Equity above this = real profit AFTER fees + funding.
-  // Equity below = real loss even if PnL appeared positive.
   const chartData = useMemo(
     () =>
       equityCurve.map((point) => {
@@ -83,9 +74,6 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
           cumulativePnl,
           cumulativeFees,
           cumulativeFunding,
-          // Real profit at this timestamp — what survived after every
-          // cost. Useful for tooltip summary even if we don't plot it
-          // directly (it's just equity - breakeven).
           realProfit: point.balance - breakeven,
         };
       }),

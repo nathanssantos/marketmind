@@ -34,9 +34,9 @@ const makeOrder = (overrides: Partial<Order> = {}): Order => ({
 
 describe('filterOrders', () => {
   const orders = [
-    makeOrder({ id: 'a', status: 'NEW', type: 'LIMIT' }), // pending
-    makeOrder({ id: 'b', status: 'NEW', type: 'STOP_MARKET' }), // pending
-    makeOrder({ id: 'c', status: 'PARTIALLY_FILLED', type: 'LIMIT' }), // active
+    makeOrder({ id: 'a', status: 'NEW', type: 'LIMIT' }),
+    makeOrder({ id: 'b', status: 'NEW', type: 'STOP_MARKET' }),
+    makeOrder({ id: 'c', status: 'PARTIALLY_FILLED', type: 'LIMIT' }),
     makeOrder({ id: 'd', status: 'FILLED', type: 'MARKET' }),
     makeOrder({ id: 'e', status: 'FILLED', closedAt: new Date() }),
     makeOrder({ id: 'f', status: 'CANCELED' }),

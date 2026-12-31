@@ -31,7 +31,6 @@ describe('ColorModeProvider', () => {
     try {
       localStorage.removeItem('chakra-ui-color-mode');
     } catch {
-      /* localStorage may be a partial mock in some environments */
     }
   });
 

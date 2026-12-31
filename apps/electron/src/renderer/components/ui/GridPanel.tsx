@@ -10,36 +10,20 @@ export type GridPanelMode = 'chart' | 'bare';
 export type GridPanelWindowState = 'normal' | 'minimized' | 'maximized';
 
 interface GridPanelBaseProps {
-  /** Stable panel id used by react-grid-layout. */
   id: string;
-  /**
-   * Whether this panel is the focused one. The focus highlight border was
-   * dropped since one symbol per layout makes the visual hint redundant —
-   * the focusedPanelId tracking is still kept so the toolbar can follow
-   * whichever chart the user clicked last.
-   */
   isFocused: boolean;
-  /** Window state for chart panels (min/max/normal). Bare panels stay 'normal'. */
   windowState?: GridPanelWindowState;
   onFocus: (id: string) => void;
   onClose?: (id: string) => void;
-  /** Chart-mode-only — header window-state controls. */
   onMinimize?: (id: string) => void;
   onMaximize?: (id: string) => void;
   onRestore?: (id: string) => void;
-  /**
-   * v1.5 — when true, the panel body shows a translucent scrim + a
-   * corner X close button (the `<GridEditOverlay>`). For bare panels
-   * this replaces the v1.10 right-click context menu close, so close
-   * is consistent across chart and bare panels.
-   */
   editMode?: boolean;
   children: ReactNode;
 }
 
 interface ChartGridPanelProps extends GridPanelBaseProps {
   mode: 'chart';
-  /** Chart panels render their title in the header. */
   header: ReactNode;
 }
 
@@ -50,20 +34,6 @@ interface BareGridPanelProps extends GridPanelBaseProps {
 
 export type GridPanelProps = ChartGridPanelProps | BareGridPanelProps;
 
-/**
- * Unified grid-panel shell for v1.10.
- *
- * - `mode="chart"` renders a header with title + min/max/close. The header
- *   is the drag handle. Right-click on the body is preserved for the chart's
- *   own context menu (drawing tools, etc.).
- * - `mode="bare"` is headerless. The body itself is the drag handle (via
- *   `data-grid-handle`). Right-click anywhere fires `onClose` via a
- *   single-item context menu — no other chrome.
- *
- * Both modes share: dark `bg.panel` background, accent focus border when
- * focused (and the parent grid has >1 panel), `border-radius: sm`, and a
- * resize handle inherited from `react-grid-layout`.
- */
 export const GridPanel = memo((props: GridPanelProps) => {
   const { t } = useTranslation();
   const {

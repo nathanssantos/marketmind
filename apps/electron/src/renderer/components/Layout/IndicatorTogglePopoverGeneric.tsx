@@ -72,15 +72,7 @@ type DialogState =
 export interface IndicatorTogglePopoverGenericProps {
   activeUserIndicatorIdsOverride?: string[];
   onToggleUserIndicatorOverride?: (userIndicatorId: string) => void;
-  /**
-   * `'icon'` (default) — square icon-only button, used by the vertical
-   * left toolbar (legacy slot).
-   * `'labeled'` — full-width Button with the gauge icon AND the
-   * "Indicators" label, intended to sit next to the chart-type selector
-   * in the top toolbar.
-   */
   triggerVariant?: 'icon' | 'labeled';
-  /** Popover placement override. */
   popoverPlacement?: 'right-start' | 'bottom-start';
 }
 
@@ -107,10 +99,6 @@ export const IndicatorTogglePopoverGeneric = memo(
     })),
   );
 
-  // Indicator instances are per-grid-panel (since #493). The popover
-  // operates on the focused chart only — toggling adds/removes
-  // instances bound to that panel; "active" status reads from the
-  // same panel slice. No focused panel → no toggling allowed.
   const focusedPanelId = useLayoutStore((s) => s.focusedPanelId);
 
   const panelInstances = useMemo(
@@ -184,10 +172,6 @@ export const IndicatorTogglePopoverGeneric = memo(
 
   const handleConfirmDelete = useCallback(async () => {
     if (!confirmDelete) return;
-    // useUserIndicators().remove already calls
-    // removeInstancesByUserIndicatorId on success, so we don't need to do
-    // it manually here. Kept the symbol on the destructure below in case
-    // future code wants to drop instances explicitly.
     await remove.mutateAsync({ id: confirmDelete.id });
     setConfirmDelete(null);
   }, [confirmDelete, remove]);

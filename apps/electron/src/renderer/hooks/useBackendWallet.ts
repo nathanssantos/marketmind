@@ -57,12 +57,6 @@ export const useBackendWallet = () => {
     },
   });
 
-  // Force a full backfill of income events from wallet creation (capped
-  // at 6 months by Binance's API horizon). For wallets connected before
-  // v1.12 — the previous 30-day lookback silently truncated history,
-  // skewing lifetime PnL numbers in the Analytics modal. Re-running this
-  // re-fetches every available page; idempotent thanks to the
-  // (walletId, binanceTranId) unique index.
   const fullResyncIncomeMutation = trpc.wallet.fullResyncIncome.useMutation({
     onSuccess: () => {
       void utils.wallet.list.invalidate();
@@ -72,10 +66,6 @@ export const useBackendWallet = () => {
     },
   });
 
-  // v1.5 — Comprehensive Binance reconciliation: backfills every
-  // missing income event, then runs the full startup audit (positions
-  // / pending / protection / fees / balance). One click brings the
-  // wallet 100% in sync with Binance.
   const runFullAuditMutation = trpc.wallet.runFullAudit.useMutation({
     onSuccess: () => {
       void utils.wallet.list.invalidate();

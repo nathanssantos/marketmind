@@ -59,9 +59,6 @@ function ChartGridComponent() {
     [activeLayout],
   );
 
-  // v1.10 Track 2 — grid uses a fixed row height so panels have stable
-  // pixel heights. The container scrolls vertically when content exceeds
-  // viewport, and panels can be resized larger than the viewport.
   const gridLayout = useMemo((): Layout => {
     if (maximizedPanel) {
       const fullRows = Math.max(
@@ -125,10 +122,6 @@ function ChartGridComponent() {
           height: '24px',
           padding: '0 4px 4px 0',
           opacity: 0.7,
-          // White corner-arrow icon — replaces the dim grey default.
-          // RGL applies its own `transform: rotate()` per handle to
-          // point the arrow at the correct edge; we must NOT use
-          // transform on hover or the rotation snaps to 0deg.
           backgroundImage: "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'><path d='M11 11L11 3L9 3L9 9L3 9L3 11Z' fill='white' opacity='0.95'/></svg>\")",
           backgroundSize: '12px 12px',
           backgroundPosition: 'bottom right',

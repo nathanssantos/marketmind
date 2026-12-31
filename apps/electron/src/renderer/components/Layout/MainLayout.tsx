@@ -69,10 +69,6 @@ const MainLayoutComponent = ({
     ui.setTradingProfilesDialogOpen(false);
     useBacktestDialogStore.getState().closeBacktest();
     useScreenerStore.getState().setScreenerOpen(false);
-    // Sidebars are gone in v1.10 — their content lives in grid panels.
-    // Closing every panel programmatically isn't part of "closeAll" today
-    // since users would lose their workspace; if needed in the future, the
-    // hook would call layoutStore.removePanel for each non-chart panel.
     void usePreferencesStore.getState();
   }, []);
 

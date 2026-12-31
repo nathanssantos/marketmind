@@ -1,6 +1,3 @@
-// Tier-1 + Tier-2 primitives extracted into @marketmind/ui
-// (v1.6 Track B.1 + B.2). Re-exported here so existing app-site imports
-// (`@renderer/components/ui`) keep working without per-callsite churn.
 export {
   Alert,
   Badge,
@@ -97,7 +94,6 @@ export {
   type TradingSideCardProps,
 } from '@marketmind/ui';
 
-// Stays app-side — i18n / runtime-coupled (Tier 3).
 export { ColorModeProvider, useColorMode } from './color-mode';
 export { ConfirmationDialog } from './ConfirmationDialog';
 export { CryptoIcon } from './CryptoIcon';

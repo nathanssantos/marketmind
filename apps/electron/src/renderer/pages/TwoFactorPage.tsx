@@ -44,7 +44,6 @@ export const TwoFactorPage = () => {
       await verifyTwoFactor(userId, code, rememberMe);
       void navigate('/');
     } catch {
-      // Error handled by twoFactorError
     }
   };
 
@@ -54,7 +53,6 @@ export const TwoFactorPage = () => {
       setResent(true);
       setTimeout(() => setResent(false), AUTH_UI.RESEND_TIMEOUT_MS);
     } catch {
-      // Silently fail
     }
   };
 

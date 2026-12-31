@@ -43,7 +43,6 @@ export const ResetPasswordPage = () => {
       await resetPassword(token!, password);
       setSuccess(true);
     } catch {
-      // Error handled by resetError
     }
   };
 

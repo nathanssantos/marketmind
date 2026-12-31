@@ -21,53 +21,24 @@ export type DialogSize = 'sm' | 'md' | 'lg' | 'xl' | 'full';
 export interface DialogShellProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Required title rendered with `MM.typography.dialogTitle`. Accepts a string or a ReactNode for inline embellishments (badge, icon). */
   title: ReactNode;
-  /** Optional one-line description below the title (`MM.typography.dialogDescription`). */
   description?: ReactNode;
-  /** Optional inline action rendered on the right of the header (e.g. "Reset"). */
   headerAction?: ReactNode;
-  /** Width token. Defaults to `md`. */
   size?: DialogSize;
-  /** Custom footer override. When set, defaultFooter (Cancel + primary) is replaced. */
   footer?: ReactNode;
-  /** When true, esc/click-outside are blocked so an in-flight mutation isn't orphaned. */
   isLoading?: boolean;
-  /** When provided, the default footer renders Cancel + a primary button calling this. */
   onSubmit?: () => void;
   submitLabel?: string;
   submitColorPalette?: string;
   submitDisabled?: boolean;
-  /** Hide the footer entirely. */
   hideFooter?: boolean;
-  /** Hide the close button (rare — typically only for full-screen dialogs). */
   hideCloseButton?: boolean;
-  /** Body padding override (defaults to `MM.dialog.bodyPadding`). */
   bodyPadding?: number | string;
-  /** When set, body becomes scrollable up to this height (typical: `90vh`). */
   contentMaxH?: string;
-  /**
-   * When true, the body becomes a flex column that fills available height
-   * (no auto-scroll on the body itself). Use this when the consumer manages
-   * its own scrollable region inside (e.g. SettingsDialog with vertical
-   * Tabs). Default is `false` — the body scrolls if children overflow.
-   */
   bodyFill?: boolean;
   children: ReactNode;
 }
 
-/**
- * The standard dialog primitive for v1.6+. Replaces hand-rolled
- * `<Dialog.Root> → <Dialog.Backdrop> → <Dialog.Positioner> →
- * <Dialog.Content>` chains across the app.
- *
- * Reads from `MM.dialog.*` tokens for size/padding and
- * `MM.typography.dialog*` for title/description so every dialog
- * agrees on width, header padding, and title style without
- * per-callsite overrides.
- *
- * v1.6 Track A.1.
- */
 export const DialogShell = ({
   isOpen,
   onClose,

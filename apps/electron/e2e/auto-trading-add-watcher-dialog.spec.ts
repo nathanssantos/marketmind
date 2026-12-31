@@ -58,21 +58,15 @@ const seedActiveWallet = async (page: Page) => {
 };
 
 const openAddWatcherDialog = async (page: Page) => {
-  // Wait for the global-actions bridge to be exposed
   await page.waitForFunction(() => typeof window.__globalActions !== 'undefined');
   await page.evaluate(() => window.__globalActions?.openSettings());
 
-  // Settings dialog opens — match by the Auto-Trading tab being visible
-  // (since the dialog may not have a single "Settings" accessible name).
   await expect(page.getByRole('tab', { name: 'Auto-Trading' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('tab', { name: 'Auto-Trading' }).click();
   const settingsDialog = page.getByRole('dialog').first();
 
-  // After v1: Active Watchers section is variant="static" (always visible).
-  // Click the always-visible "Add Watcher" button directly.
   await settingsDialog.getByRole('button', { name: 'Add Watcher', exact: true }).click();
 
-  // The new dialog opens
   const addDialog = page.getByRole('dialog', { name: 'Add New Watcher' });
   await expect(addDialog).toBeVisible({ timeout: 5_000 });
   return addDialog;
@@ -99,7 +93,6 @@ test.describe('AddWatcherDialog — single mode', () => {
 
     await dialog.getByRole('button', { name: 'Bulk', exact: true }).click();
 
-    // Submit label changes to "Start {count} Watchers" — count starts at 0
     await expect(dialog.getByRole('button', { name: /Start \d+ Watcher/ })).toBeVisible();
   });
 
@@ -107,7 +100,6 @@ test.describe('AddWatcherDialog — single mode', () => {
     const dialog = await openAddWatcherDialog(page);
 
     const before = await getTrpcHitCount(page, 'autoTrading.startWatcher');
-    // Default symbol BTCUSDT is pre-filled. Submit.
     await dialog.getByRole('button', { name: 'Start', exact: true }).click();
 
     await expect.poll(

@@ -189,10 +189,6 @@ export const PerformancePanel = ({ walletId, currency = DEFAULT_CURRENCY }: Perf
         />
       </Grid>
 
-      {/* Day-level metrics — mirrors Binance's "P&L Details" page where
-          Win Rate is computed across days (not trades), and Avg Profit /
-          Avg Loss are per-day. Sits below the trade-level metrics so
-          users can compare both shapes side by side. */}
       <Grid templateColumns="repeat(3, 1fr)" gap={2}>
         <MetricCard
           label={t('trading.analytics.performance.dayWinRate')}

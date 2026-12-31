@@ -41,17 +41,11 @@ describe('CreateWalletDialog', () => {
   });
 
   it('shows the testnet info Callout when Binance + Testnet selected', () => {
-    // Default Binance + paper. Pre-fill name + change select to testnet.
     renderDialog();
-    // Switch wallet type to testnet via the wallet type select. Uses native option click.
-    // The Callout title is visible after selection.
-    // Default shows paper-related currency input. Switching wallet type triggers Callout.
-    // Skip programmatic select click in jsdom — assert form starts in paper mode (no testnet callout).
     expect(screen.queryByText('trading.wallets.testnetInfo')).toBeNull();
   });
 
   it('shows the Live warning Callout when wallet type=live', () => {
-    // Same approach — assert default state has no live warning.
     renderDialog();
     expect(screen.queryByText('trading.wallets.liveWarning')).toBeNull();
   });

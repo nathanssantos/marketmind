@@ -8,11 +8,6 @@ interface AuthLayoutProps {
   children: ReactNode;
   title: string;
   subtitle?: string;
-  /**
-   * Optional footer rendered below the form body inside the card. Use
-   * `<AuthFooterLink>` for the standard "Don't have an account? Sign up"
-   * pattern shared across the 6 auth pages.
-   */
   footer?: ReactNode;
 }
 
@@ -57,19 +52,11 @@ export const AuthLayout = ({ children, title, subtitle, footer }: AuthLayoutProp
 };
 
 interface AuthFooterLinkProps {
-  /** Optional prefix text (e.g. "Don't have an account?"). */
   prefix?: string;
-  /** Link label text (e.g. "Sign up"). */
   label: string;
-  /** Destination route. */
   to: string;
 }
 
-/**
- * Standard "footer link" pattern shared across the 6 auth pages.
- * Centered muted text + optional prefix + a RouterLink wrapped in the
- * UI Link primitive.
- */
 export const AuthFooterLink = ({ prefix, label, to }: AuthFooterLinkProps) => (
   <Text fontSize="sm" textAlign="center" color="fg.muted">
     {prefix && <>{prefix}{' '}</>}

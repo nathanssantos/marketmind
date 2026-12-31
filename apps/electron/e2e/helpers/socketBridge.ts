@@ -23,10 +23,6 @@ declare global {
   }
 }
 
-/**
- * Wait until the socket.io client has been instantiated (post-mount) and
- * optionally until a specific event handler has been registered.
- */
 export const waitForSocket = async (
   page: Page,
   options: { event?: string; minListeners?: number; timeoutMs?: number } = {},
@@ -43,10 +39,6 @@ export const waitForSocket = async (
   );
 };
 
-/**
- * Force the `wsConnected` flag on the connection store. Useful in E2E where
- * there is no real backend to produce a `connect` event.
- */
 export const setWsConnected = async (page: Page, connected: boolean): Promise<void> => {
   await page.waitForFunction(() => typeof window.__connectionStore !== 'undefined', { timeout: 10_000 });
   await page.evaluate((flag) => {
@@ -56,15 +48,6 @@ export const setWsConnected = async (page: Page, connected: boolean): Promise<vo
   }, connected);
 };
 
-/**
- * Trigger a socket.io client-side event by directly invoking its registered
- * listeners. This bypasses the actual websocket transport so E2E tests can
- * simulate any backend-emitted event without needing a live backend.
- *
- * Example:
- *   await emitSocketEvent(page, 'stream:health', { symbol: 'BTCUSDT', ... });
- *   await emitSocketEvent(page, 'order:update', { orderId: '123', ... });
- */
 export const emitSocketEvent = async (
   page: Page,
   event: string,
@@ -81,10 +64,6 @@ export const emitSocketEvent = async (
   );
 };
 
-/**
- * Read all event names that have at least one listener attached to the socket.
- * Handy when diagnosing a test where the bridge isn't triggering anything.
- */
 export const listSocketEvents = async (page: Page): Promise<string[]> => {
   return page.evaluate(() => {
     if (!window.__socketTestBridge) return [];

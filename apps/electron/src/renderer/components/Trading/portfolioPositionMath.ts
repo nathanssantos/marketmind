@@ -2,12 +2,6 @@ import type { MarketType, PositionSide } from '@marketmind/types';
 import { isEntryFeeInQuoteAsset } from './entryFeeInQuoteAsset';
 import type { PortfolioPosition } from './portfolioTypes';
 
-/**
- * A trade-execution row as it lands in the React Query cache. Only the
- * fields this module actually reads are listed; the trpc shape carries
- * many additional columns we ignore. status is widened to `string | null`
- * to match what comes off the wire.
- */
 export interface OpenExecutionInput {
   id: string;
   symbol: string;
@@ -32,15 +26,6 @@ const num = (v: string | number | null | undefined, fallback = 0): number => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-/**
- * Group open trade executions into one PortfolioPosition per (symbol, side)
- * pair. Within a group, compute a weighted-average entry price by quantity,
- * and aggregate the total quantity. Also computes mark-to-market PnL using
- * the supplied price source.
- *
- * Pricing precedence per group: centralizedPrice (live websocket store)
- * → tickerPrice (REST snapshot) → avgPrice (no live tick yet — PnL = 0).
- */
 export const buildPortfolioPositions = (
   executions: OpenExecutionInput[],
   centralizedPrices: Record<string, number | undefined>,
@@ -117,12 +102,6 @@ const entryFeesOf = (pos: PortfolioPosition, takerRate: number): number => {
   return knownFees + unknownNotional * takerRate;
 };
 
-/**
- * Round-trip taker fees for a position at a hypothetical exit price.
- * Same logic as `computeTotalFees` for one position but parameterised on
- * the exit price (SL or TP). Uses real `entryFee` when present, falls
- * back to estimating both legs at `takerRate`.
- */
 const positionFeesAtExit = (
   pos: PortfolioPosition,
   exitPrice: number,
@@ -133,13 +112,6 @@ const positionFeesAtExit = (
   return entryFeesOf(pos, takerRate) + exitFee;
 };
 
-/**
- * Sum of NET P&L "locked in" by stop-loss orders across positions that have
- * a stop set: gross PnL at SL minus round-trip fees. Subtracting fees here
- * stops the panel from showing an unrealistic stop loss — the trader's real
- * downside if every stop fires is the gross PnL plus the fees they'll have
- * paid by then. Skips positions without a stop.
- */
 export const computeStopProtectedPnl = (
   positions: PortfolioPosition[],
   takerRate: number,
@@ -157,11 +129,6 @@ export const computeStopProtectedPnl = (
   return { total, positionsWithStops };
 };
 
-/**
- * Sum of NET projected profit if all positions with a take-profit hit their
- * TP — gross PnL at TP minus round-trip fees. Aligns the panel number with
- * the breakeven line semantics: "what would I actually walk away with."
- */
 export const computeTpProjectedProfit = (
   positions: PortfolioPosition[],
   takerRate: number,
@@ -179,30 +146,15 @@ export const computeTpProjectedProfit = (
   return { total, positionsWithTp };
 };
 
-/** Total notional exposure (avgPrice × quantity, unleveraged). */
 export const computeTotalExposure = (positions: PortfolioPosition[]): number =>
   positions.reduce((sum, pos) => sum + pos.avgPrice * pos.quantity, 0);
 
-/** Total margin used (notional / leverage). */
 export const computeTotalMargin = (positions: PortfolioPosition[]): number =>
   positions.reduce((sum, pos) => sum + (pos.avgPrice * pos.quantity) / (pos.leverage || 1), 0);
 
-/** True if any position has leverage > 1. */
 export const hasLeveragedPosition = (positions: PortfolioPosition[]): boolean =>
   positions.some((pos) => pos.leverage > 1);
 
-/**
- * Estimated round-trip fees across all positions. Always counts both
- * sides so the number aligns with the breakeven line (which assumes
- * round-trip taker fees in its math):
- *   - entry side: real `entryFee` from the trade-execution row when
- *     populated; otherwise estimated from `avgPrice × qty × takerRate`.
- *     Falling back avoids the case where a paper trade or a not-yet-
- *     synced live trade has `entryFee = 0` and the panel would show
- *     only the exit side.
- *   - exit side: always estimated from `currentPrice × qty × takerRate`
- *     (most exits are MARKET orders → taker).
- */
 export const computeTotalFees = (
   positions: PortfolioPosition[],
   takerRate: number,
@@ -219,11 +171,6 @@ export const computeTotalFees = (
 export const computeTotalFunding = (positions: PortfolioPosition[]): number =>
   positions.reduce((total, { accumulatedFunding }) => total + (accumulatedFunding ?? 0), 0);
 
-/**
- * Effective capital for performance calculations:
- *   initialBalance + totalDeposits - totalWithdrawals
- * Returns 0 if any input is missing.
- */
 export const computeEffectiveCapital = (wallet: {
   initialBalance: number;
   totalDeposits: number;

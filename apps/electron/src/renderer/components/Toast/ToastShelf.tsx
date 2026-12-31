@@ -14,11 +14,6 @@ interface ToastLike {
   meta?: unknown;
 }
 
-// Status palette for toast pills. Routed through Chakra v3's
-// `colorPalette` prop instead of hardcoded `red.500` literals so the
-// theme system controls the actual hex (and the shade-literal audit
-// stays green). `colorPalette.solid` resolves to the canonical bold
-// fill of the palette in either theme.
 const TOAST_PALETTE: Record<string, string> = {
   error: 'red',
   success: 'green',
@@ -86,12 +81,6 @@ const ToastContent = ({ toast }: { toast: ToastLike }): ReactElement => {
   );
 };
 
-/**
- * App-wide toast shelf. Subscribes to the shared `toaster` store and
- * renders each toast through `<ToastContent>`. Drop this near the top
- * of the React tree (e.g. inside the auth/preferences gate) so toasts
- * are visible across every route.
- */
 export const ToastShelf = (): ReactElement => {
   const shelfRef = useRef<HTMLDivElement>(null);
   const hasUnseenNewestRef = useRef(false);

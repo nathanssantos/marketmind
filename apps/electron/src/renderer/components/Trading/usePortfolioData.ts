@@ -35,14 +35,7 @@ export const usePortfolioData = () => {
 
   const { activeWallet: rawActiveWallet, isIB, wallets: backendWallets } = useActiveWallet();
   const activeWalletId = rawActiveWallet?.id;
-  // Open executions are patched in real time via position:update /
-  // position:closed events from RealtimeTradingSyncContext. Polling
-  // only fires when WS is dropped — eliminating per-5s React-tree
-  // refreshes that were stuttering the chart pan via shared parents.
   const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
-  // Daily performance: the analytics aggregate is invalidated on
-  // wallet:update / position:closed via the same context. Polling
-  // here previously fired every 5s in addition to the invalidation.
   const dailyPerformancePolling = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
   const { tickerPrices } = useBackendTrading(activeWalletId ?? '', undefined);
   const { data: openTradeExecutions } = trpc.trading.getTradeExecutions.useQuery(
@@ -55,14 +48,6 @@ export const usePortfolioData = () => {
   const { orphanOrders } = useOrphanOrders(activeWalletId ?? '', tradeExecutions);
   const { success: toastSuccess, error: toastError } = useToast();
 
-  // Binance Futures uses UTC for its "Today's Realized PnL" daily
-  // bucket reset (00:00 UTC), so we anchor to UTC here too. Using
-  // `now.getFullYear()` / `getMonth()` would resolve in local time and
-  // drift across the day boundary for non-UTC users (e.g. a BRT user
-  // at 22:00 BRT = 01:00 UTC next day would query the previous month
-  // for a few hours every month-end). Building year/month from the UTC
-  // ISO string keeps the request aligned with the backend's UTC
-  // bucketing and with what Binance shows.
   const now = new Date();
   const utcIso = now.toISOString();
   const utcYear = parseInt(utcIso.slice(0, 4), 10);
@@ -90,12 +75,6 @@ export const usePortfolioData = () => {
     setViewMode: s.setPortfolioViewMode,
   })));
 
-  // Single price source: useBackendTrading already calls
-  // usePricesForSymbols on the same set of open-execution symbols.
-  // Subscribing a second time here doubled the throttled re-render
-  // rate during pan + tick storm (each subscription has its own
-  // throttle timer, both can fire within the same window). Deduped
-  // to one subscription via tickerPrices.
   const positions: PortfolioPosition[] = useMemo(
     () => buildPortfolioPositions(tradeExecutions, tickerPrices, tickerPrices),
     [tradeExecutions, tickerPrices],

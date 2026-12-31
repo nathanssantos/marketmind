@@ -22,13 +22,11 @@ test.describe('Backtest modal — open / close from toolbar', () => {
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
     await expect(dialog).toBeVisible();
 
-    // Form tabs visible
     await expect(dialog.getByRole('tab', { name: 'Basic' })).toBeVisible();
     await expect(dialog.getByRole('tab', { name: 'Strategies' })).toBeVisible();
     await expect(dialog.getByRole('tab', { name: 'Filters' })).toBeVisible();
     await expect(dialog.getByRole('tab', { name: 'Risk' })).toBeVisible();
 
-    // Submit button rendered
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeVisible();
 
     await page.keyboard.press('Escape');

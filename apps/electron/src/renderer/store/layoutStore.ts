@@ -33,11 +33,6 @@ const createDefaultPanel = (
   windowState: 'normal',
 });
 
-/**
- * v1.10 Track 1 — find a free vertical slot for a new panel (default-layout
- * dropped via the `+ Add panel` menu). Stacks below the lowest existing
- * panel by default; consumers can drag elsewhere afterwards.
- */
 const findEmptySlot = (
   grid: GridPanelConfig[],
   size: { w: number; h: number },
@@ -61,18 +56,6 @@ const createNamedPanel = (
   windowState: 'normal',
 });
 
-/**
- * Starter layout templates surfaced both as the seed layouts for new users
- * and as choices in the "New layout" dialog (LayoutTabBar). Each template
- * builds its grid lazily so each call generates fresh panel ids — needed
- * when the same template is instantiated more than once (e.g. user creates
- * "Trading 2" from the Trading template).
- *
- * The trading variants share an identical panel anatomy (1 primary chart,
- * 2 secondary timeframe charts on the right, ticket / confluence / positions
- * / orders / portfolio rail) — only the chart timeframes differ. The user
- * built and validated this set hand-tuned to the 192-col / 8-row grid.
- */
 export type LayoutTemplateKey =
   | 'empty'
   | 'tradingScalp'
@@ -86,12 +69,10 @@ export type LayoutTemplateKey =
 
 interface LayoutTemplate {
   key: LayoutTemplateKey;
-  /** Default name when seeding the user's library (and prefill in the dialog). */
   defaultName: string;
   buildGrid: () => GridPanelConfig[];
 }
 
-/** Standard trading layout — 3 chart timeframes + ticket / positions / orders / portfolio rail. */
 const buildTradingGrid = (
   primary: string,
   secondary: string,
@@ -159,18 +140,14 @@ export const LAYOUT_TEMPLATES: LayoutTemplate[] = [
     key: 'marketIndicators',
     defaultName: 'Market Indicators',
     buildGrid: () => [
-      // 3 rows × h:38 = 114 units, fits the visible grid height.
-      // Row 1 — sentiment / valuation (4 × 48)
       createNamedPanel('marketFearGreed', { x: 0, y: 0, w: 48, h: 38 }),
       createNamedPanel('marketBtcDominance', { x: 48, y: 0, w: 48, h: 38 }),
       createNamedPanel('marketMvrv', { x: 96, y: 0, w: 48, h: 38 }),
       createNamedPanel('marketProductionCost', { x: 144, y: 0, w: 48, h: 38 }),
-      // Row 2 — positioning / trend (4 × 48)
       createNamedPanel('marketOpenInterest', { x: 0, y: 38, w: 48, h: 38 }),
       createNamedPanel('marketLongShort', { x: 48, y: 38, w: 48, h: 38 }),
       createNamedPanel('marketAltcoinSeason', { x: 96, y: 38, w: 48, h: 38 }),
       createNamedPanel('marketAdx', { x: 144, y: 38, w: 48, h: 38 }),
-      // Row 3 — microstructure (2 × 96)
       createNamedPanel('marketOrderBook', { x: 0, y: 76, w: 96, h: 38 }),
       createNamedPanel('marketFundingRates', { x: 96, y: 76, w: 96, h: 38 }),
     ],
@@ -183,13 +160,6 @@ const getTemplate = (key: LayoutTemplateKey): LayoutTemplate => {
   return t;
 };
 
-// V3 seed (8 layouts / 6 symbol tabs) sourced from
-// `seed/defaultLayoutSeed.ts`. New users start with this snapshot
-// pre-bound — meaningful symbol coverage, multi-timeframe layouts,
-// and per-panel indicator instances (resolved at activation time
-// in `useAutoActivateDefaultIndicators`). The backend's
-// `isDefaultLayoutData` guard recognizes this V3 set in addition to
-// V1 and V2.
 const DEFAULT_LAYOUTS: LayoutPreset[] = DEFAULT_LAYOUT_SEED.layoutPresets;
 
 interface LayoutActions {
@@ -202,11 +172,6 @@ interface LayoutActions {
   addLayout: (name: string, templateKey?: LayoutTemplateKey) => void;
   duplicateLayout: (layoutId: string, newName?: string) => void;
   removeLayout: (layoutId: string) => void;
-  /**
-   * v1.5 — global layout state. Switching a layout applies to every
-   * symbol tab (decoupled from `SymbolTab.activeLayoutId`). Old
-   * `(tabId, layoutId)` callsites updated.
-   */
   setActiveLayout: (layoutId: string) => void;
   renameLayout: (layoutId: string, name: string) => void;
   updateGridLayout: (layoutId: string, panels: GridPanelConfig[]) => void;
@@ -215,10 +180,8 @@ interface LayoutActions {
   setPanelWindowState: (layoutId: string, panelId: string, state: PanelWindowState) => void;
   updatePanelConfig: (layoutId: string, panelId: string, updates: Partial<GridPanelConfig>) => void;
   addPanel: (layoutId: string, timeframe: string) => void;
-  /** v1.10 — add a single-instance named panel (Ticket, Confluence, etc.) by kind. No-ops if the kind is already on this layout (cardinality enforcement). */
   addNamedPanel: (layoutId: string, kind: Exclude<PanelKind, 'chart'>) => void;
   removePanel: (layoutId: string, panelId: string) => void;
-  /** v1.10 — does this layout already contain a panel of this kind? Used by `+ Add panel` menu to grey-out single-instance entries. */
   hasPanelKind: (layoutId: string, kind: PanelKind) => boolean;
 
   setFocusedPanel: (panelId: string | null) => void;
@@ -300,7 +263,6 @@ export const useLayoutStore = create<LayoutState & LayoutActions>((set, get) => 
     const layout: LayoutPreset = {
       id: generateId(),
       name: newName ?? `${source.name} (copy)`,
-      // Re-mint each panel id so the duplicate is independent of the source.
       grid: source.grid.map(p => ({ ...p, id: generateId() })),
       order: state.layoutPresets.length,
     };
@@ -485,9 +447,6 @@ export const migrateGridGranularity = (
   fromVersion: number,
 ): LayoutPreset[] => {
   if (fromVersion >= GRID_GRANULARITY_VERSION) return presets;
-  // v1 → v2: cols 12 → 192 (×16 horizontal so column granularity matches
-  // rowHeight 8 visually), rowHeight 30 → 8 (×4 vertical gives close visual
-  // match — panels end up ~7% taller, imperceptible).
   const fx = 16;
   const fy = 4;
   return presets.map((preset) => ({
@@ -594,10 +553,6 @@ export const hydrateLayoutStore = async (): Promise<void> => {
         ? removeConditionsPanel(migrateTicketHeight(dropRemovedPanels(migrateGridGranularity(dropRemovedLayouts(saved.layoutPresets), savedVersion)), savedVersion))
         : undefined;
 
-      // v1.5 — `activeLayoutId` lifted from per-tab to top-level. If
-      // the persisted state is from before the lift, fall back to the
-      // active tab's old `activeLayoutId` so the user's last-seen
-      // layout survives the upgrade.
       const persistedActiveLayoutId =
         (saved as { activeLayoutId?: string }).activeLayoutId
         ?? saved.symbolTabs?.find(
@@ -614,11 +569,6 @@ export const hydrateLayoutStore = async (): Promise<void> => {
         ...(migratedPresets && { layoutPresets: migratedPresets }),
       });
 
-      // Persisted chart-layer flags. Older snapshots used a
-      // `(symbol, interval)` composite key; the current schema is
-      // per-panelId. Drop any old-shape entries (keys that contain ':'
-      // are the legacy composite). Existing per-panelId entries
-      // (UUIDs, no colon) survive untouched.
       const persistedChartLayers = (saved as { chartLayers?: Record<string, unknown> }).chartLayers;
       if (persistedChartLayers && typeof persistedChartLayers === 'object') {
         const filtered: Record<string, unknown> = {};
@@ -645,11 +595,6 @@ export const hydrateLayoutStore = async (): Promise<void> => {
     }
     isHydrated = true;
   } catch (e) {
-    // Don't unlock persistence — if the layout query failed (backend down,
-    // session not yet established, etc.), allowing writes would let the
-    // default in-memory state overwrite the user's saved layouts on the
-    // next state change. Stay locked; user changes are lost in this session
-    // but the persisted layout is protected.
     console.warn('layoutStore hydrate failed; persistence remains locked', e);
   }
 };

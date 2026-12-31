@@ -1,12 +1,6 @@
 import { create } from 'zustand';
 import { usePreferencesStore } from './preferencesStore';
 
-/**
- * Per-grid-panel set of enabled user-pattern ids. The set is stored as a
- * `string[]` (ordered) — easier to persist + diff than `Set<string>`. Same
- * scoping model as `chartLayersStore` (#492 / #493): two chart panels in the
- * same layout — even on the same symbol/interval — keep independent toggles.
- */
 interface PatternState {
   enabledIdsByPanelId: Record<string, string[]>;
   hydrate: (data: { enabledIdsByPanelId?: unknown }) => void;

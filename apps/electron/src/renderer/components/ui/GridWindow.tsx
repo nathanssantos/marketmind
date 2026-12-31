@@ -10,9 +10,7 @@ export type GridWindowState = 'normal' | 'minimized' | 'maximized';
 interface GridWindowProps {
   id: string;
   windowState: GridWindowState;
-  /** Charts keep the focused-panel accent border so the user can see which chart drives timeframe / chart-type / indicator actions. */
   isFocused: boolean;
-  /** Hide the focus border in single-panel layouts (no other chart to choose between). */
   showFocusBorder?: boolean;
   header: ReactNode;
   children: ReactNode;
@@ -21,13 +19,6 @@ interface GridWindowProps {
   onMaximize: (id: string) => void;
   onRestore: (id: string) => void;
   onClose?: (id: string) => void;
-  /**
-   * v1.5 — when true, the panel body is overlaid with a translucent
-   * scrim + a corner X close button. The header still shows min/max
-   * (non-destructive), but the in-header close goes away — close is
-   * the overlay's responsibility now. Drag is also gated by the
-   * parent grid's `gridEditMode` flag.
-   */
   editMode?: boolean;
 }
 

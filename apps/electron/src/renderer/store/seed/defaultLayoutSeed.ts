@@ -1,25 +1,10 @@
 import type { LayoutPreset, SymbolTab } from '@shared/types/layout';
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 
-/**
- * Seed snapshot generated from a curated user setup. Replaces the
- * 3-preset starter (#423) with a 8-preset / 6-tab seed that ships
- * meaningful symbol coverage and pre-bound indicators per chart
- * panel — new users land in a working trading view instead of a
- * blank chart.
- *
- * IDs are stable strings (`seed-*`) so the backend's
- * `isDefaultLayoutData` guard can recognize the snapshot and the
- * indicator bindings can reference panels by ID across users.
- *
- * To regenerate: run scripts/dump-default-layout-seed.ts.
- */
 interface SeedIndicatorBinding {
-  /** UserIndicator label — resolved to id at activation time. */
   label: string;
   catalogType: string;
   params: Record<string, IndicatorParamValue>;
-  /** Grid-panel id this instance binds to (matches a panel id in `layoutPresets`). */
   panelId: string;
   visible: boolean;
 }

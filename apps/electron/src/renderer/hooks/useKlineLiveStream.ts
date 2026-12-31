@@ -51,14 +51,7 @@ interface UseKlineLiveStreamOptions {
 }
 
 export interface KlineSource {
-  /** Always points to the freshest displayKlines array. Read inside imperative subscribers. */
   klinesRef: React.MutableRefObject<Kline[]>;
-  /**
-   * Subscribe to live-tick events. Called once per RAF flush after the live kline
-   * mutates. Use this to update canvas state imperatively without re-rendering React.
-   * Returns an unsubscribe function. The source's identity is stable across renders
-   * — pass it as a prop without breaking React.memo.
-   */
   subscribe: (cb: () => void) => () => void;
 }
 
@@ -94,10 +87,6 @@ const missingOpenTimesUpTo = (lastOpenTime: number, expectedOpenTime: number, in
   return openTimes;
 };
 
-// Merge baseKlines + liveKlines into the array consumers see. Pulled
-// out of the displayKlines useMemo so we can also call it imperatively
-// inside processUpdate (where there is no React render to trigger the
-// memo). Pure — same logic as before, just hoisted.
 const mergeKlines = (base: Kline[] | undefined, live: Kline[]): Kline[] => {
   if (!base || base.length === 0) return [];
   if (live.length === 0) return base;
@@ -122,13 +111,6 @@ export const useKlineLiveStream = ({
   enabled,
   refetchKlines,
 }: UseKlineLiveStreamOptions): UseKlineLiveStreamReturn => {
-  // `liveKlines` STATE only changes when the array LENGTH changes (new
-  // minute / new symbol / initial). Intra-minute price updates flow
-  // through `liveKlinesRef` + tick subscribers without setting state —
-  // that keeps `ChartPanelContent` and `App` from re-rendering on every
-  // tick (the canvas paint and pan handler want full main-thread time).
-  // The canvas consumes the freshest array via `klineSource.klinesRef`,
-  // so the displayed chart never lags despite the state-update gating.
   const [liveKlines, setLiveKlines] = useState<Kline[]>([]);
   const liveKlinesRef = useRef<Kline[]>([]);
   const baseKlinesRef = useRef<Kline[] | undefined>(baseKlines);
@@ -168,15 +150,6 @@ export const useKlineLiveStream = ({
   const tickSubscribersRef = useRef<Set<() => void>>(new Set());
   const klinesRef = useRef<Kline[]>([]);
 
-  // Imperative ref-based update path. Updates `liveKlinesRef`,
-  // recomputes the merged `klinesRef` (= base + live), and notifies
-  // tick subscribers (the canvas redraws via `manager.markDirty`
-  // through this). React state (`setLiveKlines`) is only set when the
-  // length CHANGES — i.e. a new minute closed and the next opened, or
-  // the very first kline arrived. That prevents `ChartPanelContent` /
-  // `App` from re-rendering on every intra-minute tick. The chart still
-  // paints every tick because the imperative `klineSource.subscribe`
-  // path is decoupled from React.
   const processUpdate = useCallback(() => {
     const update = pendingUpdateRef.current;
     if (!update) return;
@@ -194,7 +167,6 @@ export const useKlineLiveStream = ({
       next = [latestKline];
       lengthChanged = true;
     } else if (latestKline.openTime === lastKline.openTime) {
-      // Intra-minute update: same candle, possibly new OHLCV values.
       if (
         getKlineClose(latestKline) === getKlineClose(lastKline) &&
         getKlineHigh(latestKline) === getKlineHigh(lastKline) &&
@@ -211,7 +183,6 @@ export const useKlineLiveStream = ({
       lengthChanged = true;
       if (latestKline.openTime > getNextOpenTime(lastKline.openTime, timeframeRef.current)) resyncRequestedRef.current = true;
     } else {
-      // Out-of-order (older than current head) — ignore.
       rafIdRef.current = null;
       pendingUpdateRef.current = null;
       return;
@@ -220,15 +191,10 @@ export const useKlineLiveStream = ({
     liveKlinesRef.current = next;
     klinesRef.current = mergeKlines(baseKlinesRef.current, next);
 
-    // Notify imperative subscribers — the canvas updates here without
-    // React reconciling.
     for (const cb of tickSubscribersRef.current) {
-      try { cb(); } catch { /* best-effort */ }
+      try { cb(); } catch { }
     }
 
-    // React state update only on length change. Within a minute the
-    // ref-based path keeps everything in sync without re-rendering the
-    // host component.
     if (lengthChanged) setLiveKlines(next);
 
     rafIdRef.current = null;
@@ -377,34 +343,19 @@ export const useKlineLiveStream = ({
     };
   }, []);
 
-  // displayKlines only changes when:
-  //   - baseKlines reference changes (initial load, pagination prepend,
-  //     symbol change, refetch), OR
-  //   - liveKlines state changes (which now only happens on minute
-  //     boundary or first kline — see processUpdate above).
-  // Inside a minute the array reference is stable; the canvas pulls
-  // intra-minute values from `klineSource.klinesRef` instead.
   const displayKlines = useMemo(
     () => mergeKlines(baseKlines, liveKlines),
     [baseKlines, liveKlines],
   );
 
-  // Sync baseKlines into the ref so processUpdate's mergeKlines call
-  // sees the freshest base. Also rebuild klinesRef when base changes
-  // (e.g. pagination prepend) and notify subscribers so the canvas
-  // picks up the new history.
   useEffect(() => {
     baseKlinesRef.current = baseKlines;
     klinesRef.current = mergeKlines(baseKlines, liveKlinesRef.current);
     for (const cb of tickSubscribersRef.current) {
-      try { cb(); } catch { /* best-effort */ }
+      try { cb(); } catch { }
     }
   }, [baseKlines]);
 
-  // Keep klinesRef in sync with displayKlines on the React-render path
-  // too — covers the case where liveKlines state updated (length
-  // change) without going through processUpdate (e.g. reset). Cheap
-  // assignment, no extra render cost.
   klinesRef.current = displayKlines;
 
   const klineSource = useMemo<KlineSource>(() => ({

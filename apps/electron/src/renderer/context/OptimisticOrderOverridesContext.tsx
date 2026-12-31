@@ -5,25 +5,6 @@ import { useHiddenOrderIds } from './useHiddenOrderIds';
 
 const LONGEST_OVERRIDE_MS = 30_000;
 
-/**
- * Shared optimistic overrides for SL/TP/entryPrice/status patches.
- *
- * Previously each `useChartTradingData` instance held its own `useRef<Map>`,
- * so a drag-to-modify on one chart panel painted the new value only on
- * THAT chart — sibling chart panels showing the same execution stayed
- * on the old value until the WS `position:update` event patched the
- * canonical tRPC cache (or, worse, until the 30s polling fallback).
- * Visible symptom (user report 2026-05-16): dragged SL on the 1m chart
- * showed `-0.78%`, sibling 5m / 15m charts still rendered `-0.97%`.
- *
- * Lifting the map into a single context-shared Map fixes that — every
- * chart consumer reads/writes the same overrides, so an optimistic
- * patch is visible across every chart in the same render frame as the
- * drag-release. The auto-clear sweep (per-chart, in `useChartTradingData`)
- * still works idempotently: deletions on the shared map bump the same
- * version atom, which re-renders every consumer.
- */
-
 export interface OptimisticOverride {
   patches: Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
   previousValues: Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
@@ -43,13 +24,6 @@ interface OptimisticOrderOverridesContextValue {
     expectedPatches?: OptimisticOverride['patches'],
     confirmedPatches?: OptimisticOverride['patches'],
   ) => void;
-  /**
-   * Block-list of exchange orderIds that the chart should ignore from
-   * `getOpenOrders` / `getOpenAlgoOrders` even if Binance still lists
-   * them. Used during the cancel+create round-trip of a drag-to-move
-   * so a concurrent WS-triggered refetch can't re-surface the old
-   * order as a phantom line at the origin price.
-   */
   pendingCancelOrderIdsRef: RefObject<Set<string>>;
   pendingCancelVersion: number;
   blockOrderId: (orderId: string) => void;

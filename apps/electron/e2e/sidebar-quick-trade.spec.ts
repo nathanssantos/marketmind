@@ -114,9 +114,6 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
     test('Cancel Orders confirm → futuresTrading.cancelAllOrders is hit', async ({ page }) => {
       const before = await getTrpcHitCount(page, 'futuresTrading.cancelAllOrders');
 
-      // Cancel is rendered as an ActionRow directly in the ticket
-      // body now — no "Toggle advanced" button is required since the
-      // boleta's action section is always expanded.
       await page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true }).click();
 
       const dialog = page.getByRole('dialog').filter({ hasText: /Cancel All Orders/i });
@@ -129,14 +126,8 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
     });
 
     test('Grid + Trailing Stop rows render in the boleta action section', async ({ page }) => {
-      // Action rows are always rendered now — the advanced-toggle gate was
-      // removed when the ticket was simplified.
       await expect(page.getByTestId('trade-ticket-actions').getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
 
-      // Grid / Trailing Stop labels render once each (the popover
-      // content is not in DOM until opened). Their <p> ancestor flex has
-      // measurable width but zero height in the compact action-row layout —
-      // assert presence + non-zero width instead of toBeVisible.
       const presentNonZeroWidth = async (text: string): Promise<boolean> =>
         page.evaluate((t: string) => {
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -164,9 +155,4 @@ test.describe('sidebar quick-trade boleta — comprehensive coverage of all 7 fe
     });
   });
 
-  // The Reverse / Close Position rows were dropped from the boleta and the
-  // functionality moved to the PositionActionsPopover surfaced from each
-  // open-positions row. Tests for those flows now live with the positions
-  // panel surface (TODO follow-up — track in a separate spec when that UI
-  // pattern stabilizes).
 });

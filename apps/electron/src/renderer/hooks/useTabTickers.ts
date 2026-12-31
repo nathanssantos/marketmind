@@ -87,8 +87,4 @@ export const useTabTickers = (targets: TabTickerTarget[]): void => {
 
   usePriceSubscription(allSymbols);
 
-  // price:update is forwarded to priceStore by RealtimeTradingSyncProvider
-  // (mounted at the App root), which is the single canonical owner of the
-  // socket-tick → priceStore pipe. Don't add a duplicate listener here —
-  // every active consumer would write the same price twice per tick.
 };

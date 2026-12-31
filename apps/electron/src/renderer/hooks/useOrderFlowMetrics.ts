@@ -10,22 +10,6 @@ export interface OrderFlowHistoryEntry {
   timestamp: number;
 }
 
-// Two-track architecture under a single useLiveStream subscription:
-//
-//   1. The `metrics` value React consumes — throttled (200ms idle,
-//      800ms during pan) via `useLiveStream`. Drives the displayed
-//      gauges/ratios in the Order Flow panel and chart overlays.
-//
-//   2. The `historyRef` — populated on EVERY raw update via
-//      `onRawTick`, BEFORE the throttle decision. The history feeds
-//      chart overlay computations (CVD/imbalance per kline in
-//      `useChartAlternativeKlines`) which run on a 500ms interval —
-//      so we must NOT drop intermediate samples. Imperative ref-only
-//      mutation: no React re-render cost.
-//
-// Single socket subscription serves both — previously this hook
-// registered two separate `useSocketEvent` listeners on the same
-// event, which doubled the dispatch handler count for no benefit.
 export const useOrderFlowMetrics = (symbol: string | null, enabled = true) => {
   const historyRef = useRef<OrderFlowHistoryEntry[]>([]);
 

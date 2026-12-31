@@ -78,7 +78,6 @@ export const enablePerfOverlay = async (page: Page): Promise<void> => {
     try {
       localStorage.setItem('chart.perf', '1');
     } catch {
-      /* no-op */
     }
   });
 };
@@ -172,13 +171,6 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
     { timeout: timeoutMs },
   );
   await waitForFrames(page, 10);
-  // Mounted + 10 frames is not the same as "the chart has actually painted".
-  // The kline query resolves async, the canvasManager's render loop runs on
-  // its own RAF schedule, and historically the e2e socket connection used to
-  // mask the gap by triggering extra re-renders in that window. Without that
-  // accidental forcing function (we now explicitly disconnect the socket in
-  // e2e), the gap is observable as ~100ms of zero-alpha canvas after
-  // waitForFrames returns. Wait until at least one canvas has non-zero alpha.
   await page.waitForFunction(
     () => {
       const canvases = Array.from(document.querySelectorAll('canvas')) as HTMLCanvasElement[];
@@ -192,7 +184,6 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
             if (img[i]! > 0) return true;
           }
         } catch {
-          // best effort — getImageData can throw on tainted canvases
         }
       }
       return false;
@@ -287,11 +278,6 @@ const isKlineListQueryKey = (key: unknown): boolean => {
   return Array.isArray(head) && head[0] === 'kline' && head[1] === 'list';
 };
 
-/**
- * Push a batch of price updates through usePriceStore.updatePriceBatch.
- * Exercises the sidebar/portfolio re-render path (usePricesForSymbols) and
- * ChartCanvas's imperative subscribe callback without triggering chart data re-fetch.
- */
 export const pushPriceTicks = async (page: Page, ticks: Record<string, number>): Promise<void> => {
   await page.evaluate((payload) => {
     const store = window.__priceStore;
@@ -301,11 +287,6 @@ export const pushPriceTicks = async (page: Page, ticks: Record<string, number>):
   }, ticks);
 };
 
-/**
- * Mutate the latest (current) kline inside the React Query cache for all
- * `kline.list` queries. Patches close/volume and widens high/low as needed.
- * Returns the number of caches updated.
- */
 export const updateLatestKline = async (
   page: Page,
   patch: { close: number; volume?: number },
@@ -348,10 +329,6 @@ export const updateLatestKline = async (
     return touched;
   }, patch);
 
-/**
- * Append a new kline to every `kline.list` cache entry. The fixture is
- * pre-stringified to match the raw-row shape used by the tRPC mock.
- */
 export const appendKline = async (page: Page, kline: TestKline): Promise<number> => {
   const raw: RawKlineRow = toRawKline(kline);
   return page.evaluate((rawRow) => {
@@ -380,11 +357,6 @@ export const appendKline = async (page: Page, kline: TestKline): Promise<number>
   }, raw);
 };
 
-/**
- * Drive `frames` pan steps over the chart canvas. Presses the left mouse
- * button once, emits `frames` rAF-paced mousemove events horizontally, then
- * releases. Exercises the same pan path a real user drag triggers.
- */
 export const drivePan = async (page: Page, frames: number, amplitudePx = 200): Promise<void> => {
   const rect = await page.evaluate(() => {
     const canvas = document.querySelector('canvas');
@@ -405,10 +377,6 @@ export const drivePan = async (page: Page, frames: number, amplitudePx = 200): P
   await page.mouse.up();
 };
 
-/**
- * Drive `frames` wheel events over the chart canvas. Alternates zoom in/out
- * so the visible range returns near its starting point.
- */
 export const driveWheelZoom = async (page: Page, frames: number, deltaPx = 80): Promise<void> => {
   const rect = await page.evaluate(() => {
     const canvas = document.querySelector('canvas');
@@ -435,11 +403,6 @@ export interface StressDrawingSeed {
   endPrice?: number;
 }
 
-/**
- * Populate the drawing store with a batch of drawings for stress-testing the
- * drawing renderer layer. Uses store mutations directly (not UI drag) so the
- * scenario is deterministic and fast to set up.
- */
 export const seedDrawings = async (
   page: Page,
   symbol: string,

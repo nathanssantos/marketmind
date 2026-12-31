@@ -11,10 +11,6 @@ export interface UserPattern {
   updatedAt: string | Date;
 }
 
-/**
- * Wraps the userPatterns tRPC procedures. Mutations invalidate the list so
- * the popover and renderer pick up changes without a manual refetch.
- */
 export const useUserPatterns = () => {
   const utils = trpc.useUtils();
   const invalidate = (): Promise<void> => utils.userPatterns.list.invalidate();

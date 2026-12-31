@@ -112,10 +112,6 @@ test.describe('SymbolTabBar — daily-change badges update from socket price:upd
   });
 
   test('initial percentages render from REST snapshot for non-active tabs', async ({ page }) => {
-    // BTCUSDT is the active tab — its priceStore entry gets written by the chart's
-    // useChartCanvas effect using the kline-close value, which in this fixture is
-    // randomized (generateKlines), so it deliberately diverges from REST lastPrice.
-    // Production behavior matches: chart-source price wins for the active symbol.
     await expectBadgePctClose(page, 'ETHUSDT', 1.0);
     await expectBadgePctClose(page, 'SOLUSDT', 0.5);
   });
@@ -130,14 +126,6 @@ test.describe('SymbolTabBar — daily-change badges update from socket price:upd
     await expectBadgePctClose(page, 'ETHUSDT', 2.0);
     await expectBadgePctClose(page, 'SOLUSDT', -5.0);
   });
-
-  // The active tab's priceStore entry is written by the chart's useChartCanvas effect
-  // using the kline-close value. In production, kline-close === latest trade tick === the
-  // value our WS price:update would set, so both flows agree. In E2E with random kline
-  // fixtures (generateKlines), the chart's value deliberately diverges from REST
-  // lastPrice — so we don't assert on the active tab's pct here. The user's reported
-  // regression was that non-active tabs froze; those are exhaustively covered above
-  // and below.
 
   test('non-active tabs in a multi-symbol price:update burst all update independently', async ({ page }) => {
     await expectBadgePctClose(page, 'ETHUSDT', 1.0);

@@ -6,9 +6,6 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
-// v1.3 D.2 — lazy-load every tab body so opening the Settings dialog
-// only mounts the tab the user actually views (was: 13 tabs mounted on
-// every open). Each tab is its own chunk after the next prod build.
 const AccountTab = lazy(() => import('./AccountTab').then((m) => ({ default: m.AccountTab })));
 const SecurityTab = lazy(() => import('./SecurityTab').then((m) => ({ default: m.SecurityTab })));
 const NotificationsTab = lazy(() => import('./NotificationsTab').then((m) => ({ default: m.NotificationsTab })));
@@ -139,17 +136,10 @@ export const SettingsDialog = ({
                 </Box>
 
                 <Box flex={1} overflowY="auto" data-testid="settings-content">
-                  {/* pb on the scroll container itself is dropped by WebKit
-                      when content overflows (last item flush against the
-                      scroll edge). Moving padding INSIDE the scroll content
-                      so it scrolls along with the rest. */}
                   <Box px={6} pt={4} pb={10}>
                     <Suspense fallback={
                       <LoadingSpinner />
                     }>
-                      {/* Tabs.Content wrappers stay so aria-controls on the
-                          triggers still resolves to a panel id; lazy-loaded
-                          bodies render only when active to skip mount cost. */}
                       <Tabs.Content value="account" pt={0} w="100%">
                         {activeTab === 'account' && <AccountTab />}
                       </Tabs.Content>

@@ -143,7 +143,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
 
-    // Basic tab content
     await expect(dialog.getByText('Initial capital', { exact: true })).toBeVisible();
 
     await dialog.getByRole('tab', { name: 'Strategies' }).click();
@@ -151,7 +150,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await expect(dialog.getByText('Hull MA Trend', { exact: true })).toBeVisible();
 
     await dialog.getByRole('tab', { name: 'Filters' }).click();
-    // Group headers are buttons with title + summary
     await expect(dialog.getByRole('button', { name: /^Trend\b/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Momentum\b/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Volume\b/ })).toBeVisible();
@@ -168,7 +166,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await expect(dialog.getByText('Breakout Retest', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Clear' }).click();
     await dialog.getByRole('button', { name: 'Select all' }).click();
-    // No throw — both still rendered
     await expect(dialog.getByText('Breakout Retest', { exact: true })).toBeVisible();
   });
 
@@ -193,17 +190,11 @@ test.describe('Backtest modal — full flow coverage', () => {
 
     await dialog.getByRole('button', { name: 'Run backtest' }).click();
 
-    // Initial running state shows starting placeholder (no progress events yet)
     await expect(dialog.getByText('Starting backtest…', { exact: true })).toBeVisible({ timeout: 5_000 });
 
-    // Wait for the modal's useSocketEvent subscriptions to register before emitting
     await waitForSocket(page, { event: 'backtest:progress', minListeners: 1 });
-    // Wait until the backtestId from the mutation response has been stored in
-    // state and rendered into the DOM — the drop-on-mismatch guard in
-    // useBacktestRun requires backtestId to be set before events are accepted.
     await waitForArmedBacktestId(page, FAKE_BACKTEST_ID);
 
-    // Drive events
     await emitSocketEvent(page, 'backtest:progress', {
       backtestId: FAKE_BACKTEST_ID,
       phase: 'simulating',
@@ -231,7 +222,6 @@ test.describe('Backtest modal — full flow coverage', () => {
       durationMs: 9_500,
     });
 
-    // Results panel
     await expect(dialog.getByText('Backtest results', { exact: true })).toBeVisible({ timeout: 5_000 });
     await expect(dialog.getByText('Trades', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Win rate', { exact: true })).toBeVisible();
@@ -240,7 +230,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await expect(dialog.getByText('Profit factor', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Final equity', { exact: true })).toBeVisible();
 
-    // Run another resets to idle
     await dialog.getByRole('button', { name: 'Run another' }).click();
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeVisible();
   });
@@ -276,7 +265,6 @@ test.describe('Backtest modal — full flow coverage', () => {
 
     await expect(dialog.getByText('Starting backtest…', { exact: true })).toBeVisible({ timeout: 5_000 });
 
-    // Cancel button uses common.cancel key — translation in EN is 'Cancel'
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeVisible({ timeout: 5_000 });
@@ -302,12 +290,10 @@ test.describe('Backtest modal — full flow coverage', () => {
     const submit = dialog.getByRole('button', { name: 'Run backtest' });
     await expect(submit).toBeEnabled();
 
-    // Initial capital must be > 0; setting to 0 violates schema
     const capital = dialog.locator('input[type="number"]').first();
     await capital.fill('0');
     await expect(submit).toBeDisabled();
 
-    // Restore valid value
     await capital.fill('5000');
     await expect(submit).toBeEnabled();
   });
@@ -319,7 +305,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     const submit = dialog.getByRole('button', { name: 'Run backtest' });
     await expect(submit).toBeEnabled();
 
-    // Leverage field is the second numeric input on the Basic tab (after initialCapital)
     const numbers = dialog.locator('input[type="number"]');
     const leverage = numbers.nth(1);
     await leverage.fill('500');
@@ -334,28 +319,14 @@ test.describe('Backtest modal — full flow coverage', () => {
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
     await dialog.getByRole('tab', { name: 'Risk' }).click();
 
-    // Open the Stops collapsible
     await dialog.getByText('Stop loss / take profit', { exact: true }).click();
 
-    // Chakra v3 Switch (Ark UI) wraps a visually-hidden checkbox inside a
-    // <label data-scope="switch">. Two gotchas:
-    //   1. Chakra Tabs renders every tab panel in DOM and marks inactive
-    //      ones with data-state="closed" (NOT the `hidden` attribute), so a
-    //      plain `label[data-scope="switch"]` selector also matches a 0×0
-    //      hidden switch in another panel. Scope to the visible panel via
-    //      [data-state="open"].
-    //   2. The label fails Playwright's normal actionability check (the
-    //      visible control span inside is aria-hidden, the hidden checkbox
-    //      is 1×1px in the corner). force-clicking the label directly
-    //      bypasses actionability and routes the click event into the
-    //      label, which Ark UI's controlled handler picks up.
     const riskPanel = dialog.locator('[role="tabpanel"][data-state="open"]').first();
     const algoSwitchRoot = riskPanel.locator('label[data-scope="switch"]').first();
     await expect(algoSwitchRoot).toHaveAttribute('data-state', 'unchecked');
     await algoSwitchRoot.click({ force: true });
     await expect(algoSwitchRoot).toHaveAttribute('data-state', 'checked');
 
-    // The two number inputs that follow should now be disabled
     const stopInputs = dialog.locator('input[type="number"][disabled]');
     await expect(stopInputs).not.toHaveCount(0);
   });
@@ -365,7 +336,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
     await dialog.getByRole('tab', { name: 'Strategies' }).click();
 
-    // Wait for the initial listStrategies request to land
     await expect.poll(
       () => getTrpcHitCount(page, 'setupDetection.listStrategies'),
       { timeout: 5_000 },
@@ -373,9 +343,6 @@ test.describe('Backtest modal — full flow coverage', () => {
 
     const before = await getTrpcHitCount(page, 'setupDetection.listStrategies');
 
-    // Toggle Show experimental — query input changes -> new request.
-    // The Switch's hidden checkbox may be below the dialog's visible area;
-    // scroll the label into view before force-clicking the hidden input.
     const showExpLabel = dialog.getByText('Show experimental', { exact: true });
     await showExpLabel.scrollIntoViewIfNeeded();
     const showExpRow = showExpLabel.locator('xpath=..');
@@ -391,13 +358,8 @@ test.describe('Backtest modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
 
-    // Default is FUTURES — leverage visible
     await expect(dialog.getByText('Leverage', { exact: true })).toBeVisible();
 
-    // The Market Select is the button whose accessible content includes
-    // "Futures" (the current value). There are several Selects on the
-    // Basic tab (Market, Interval); we pick the one currently showing
-    // "Futures".
     const marketTrigger = dialog.locator('button').filter({ hasText: 'Futures' }).first();
     await marketTrigger.click();
     await page.getByRole('option', { name: 'Spot' }).click();
@@ -405,16 +367,12 @@ test.describe('Backtest modal — full flow coverage', () => {
     await expect(dialog.getByText('Leverage', { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole('button', { name: 'Run backtest' })).toBeEnabled();
 
-    // Switch back to FUTURES — leverage reappears
     await dialog.locator('button').filter({ hasText: 'Spot' }).first().click();
     await page.getByRole('option', { name: 'Futures' }).click();
     await expect(dialog.getByText('Leverage', { exact: true })).toBeVisible();
   });
 
   test('mutation rejection (server 500) flips modal to failed', async ({ page }) => {
-    // Add a more specific route override on top of the existing mock; the
-    // catch-all `**/trpc/**` from beforeEach was registered first, so this
-    // narrower one wins. Returns a tRPC-shaped error so the client throws.
     await page.route('**/trpc/backtest.run**', async (route) => {
       await route.fulfill({
         status: 500,
@@ -450,8 +408,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await waitForSocket(page, { event: 'backtest:progress', minListeners: 1 });
     await waitForArmedBacktestId(page, FAKE_BACKTEST_ID);
 
-    // First event: etaMs=null (below 5% floor on the backend) — UI shows
-    // "calculating ETA…"
     await emitSocketEvent(page, 'backtest:progress', {
       backtestId: FAKE_BACKTEST_ID,
       phase: 'simulating',
@@ -462,7 +418,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     });
     await expect(dialog.getByText('calculating ETA…', { exact: true })).toBeVisible();
 
-    // Second event: etaMs is provided — UI surfaces a remaining-time string.
     await emitSocketEvent(page, 'backtest:progress', {
       backtestId: FAKE_BACKTEST_ID,
       phase: 'simulating',
@@ -478,7 +433,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
 
-    // Default: Basic tab is selected
     const basicTab = dialog.getByRole('tab', { name: 'Basic' });
     const strategiesTab = dialog.getByRole('tab', { name: 'Strategies' });
     const filtersTab = dialog.getByRole('tab', { name: 'Filters' });
@@ -512,7 +466,6 @@ test.describe('Backtest modal — full flow coverage', () => {
     await waitForSocket(page, { event: 'backtest:progress', minListeners: 1 });
     await waitForArmedBacktestId(page, FAKE_BACKTEST_ID);
 
-    // Emit progress for a DIFFERENT backtestId
     await emitSocketEvent(page, 'backtest:progress', {
       backtestId: 'someone-elses-bt',
       phase: 'simulating',
@@ -522,11 +475,9 @@ test.describe('Backtest modal — full flow coverage', () => {
       startedAt: Date.now() - 5_000,
     });
 
-    // Modal should NOT update — still shows the starting placeholder
     await expect(dialog.getByText('Starting backtest…', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Simulating trades', { exact: true })).toHaveCount(0);
 
-    // Emit progress for the correct backtestId — should update
     await emitSocketEvent(page, 'backtest:progress', {
       backtestId: FAKE_BACKTEST_ID,
       phase: 'simulating',
@@ -541,7 +492,6 @@ test.describe('Backtest modal — full flow coverage', () => {
 
 test.describe('Backtest modal — strategy interval-mismatch warning', () => {
   test('Alert appears when no selected strategy recommends current interval', async ({ page }) => {
-    // Strategy fixture whose recommendedTimeframes excludes the default 1h
     const mismatchFixture = [{
       id: 'mismatch-only',
       name: 'Mismatch Only',
@@ -562,7 +512,6 @@ test.describe('Backtest modal — strategy interval-mismatch warning', () => {
     const dialog = page.getByRole('dialog', { name: 'Backtest' });
     await dialog.getByRole('tab', { name: 'Strategies' }).click();
 
-    // Reset selection then pick only the mismatched strategy
     await dialog.getByRole('button', { name: 'Clear' }).click();
     await dialog.getByText('Mismatch Only', { exact: true }).click();
 

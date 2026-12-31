@@ -316,19 +316,10 @@ const WalletCard = ({ wallet, isActive, onDelete, onViewPerformance, onSync, onF
 
   const netDeposits = wallet.totalDeposits - wallet.totalWithdrawals;
 
-  // Net P&L sourced from Binance income events (same as Analytics modal
-  // headline). Earlier this card derived `netPnL = balance − effectiveInitial`,
-  // which baked in unrealized PnL on currently-open positions plus
-  // COIN_SWAP movements — and disagreed with Analytics by hundreds of
-  // dollars on the same wallet at the same instant. Using `performance.netPnL`
-  // keeps the numbers consistent everywhere.
   const totalFees = performance?.totalFees ?? 0;
   const totalFunding = performance?.totalFunding ?? 0;
   const grossPnL = performance?.grossPnL ?? 0;
   const netPnL = performance?.netPnL ?? 0;
-  // Single source of truth: the backend's totalReturn already divides netPnL
-  // by the deposit-adjusted effectiveCapital, so the card and the Analytics
-  // modal never disagree.
   const netPnLPercent = performance?.totalReturn ?? 0;
   const isProfitable = netPnL >= 0;
   const totalTrades = performance?.totalTrades ?? 0;

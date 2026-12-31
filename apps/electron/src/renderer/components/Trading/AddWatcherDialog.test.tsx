@@ -121,7 +121,6 @@ describe('AddWatcherDialog', () => {
   });
 
   it('disables submit when symbol is empty', () => {
-    // Reset symbol to empty by changing SymbolSelector input
     renderDialog();
     fireEvent.change(screen.getByTestId('symbol-input'), { target: { value: '' } });
     const startBtn = screen.getByRole('button', { name: 'tradingProfiles.watchers.start' });
@@ -129,7 +128,6 @@ describe('AddWatcherDialog', () => {
   });
 
   it('enables submit when default symbol is present', () => {
-    // Default symbol is BTCUSDT — submit should be enabled
     renderDialog();
     const startBtn = screen.getByRole('button', { name: 'tradingProfiles.watchers.start' });
     expect((startBtn as HTMLButtonElement).disabled).toBe(false);

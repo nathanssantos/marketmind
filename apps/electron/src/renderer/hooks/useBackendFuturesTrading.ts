@@ -14,11 +14,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
   const queryClient = useQueryClient();
   const { blockOrderId, unblockOrderId } = useOptimisticOrderOverrides();
 
-  // Apply a server-returned wallet snapshot directly to wallet.list
-  // cache. Used by every position mutation that returns a fresh
-  // balance — the `setQueryData` propagates immediately, before
-  // any refetch, so `useOrderQuantity`'s sizing math reflects the
-  // new capital on the very next click.
   const applyWalletSnapshot = (data: unknown): void => {
     if (!data || typeof data !== 'object') return;
     const snapshot = (data as { walletSnapshot?: { currentBalance: string; totalWalletBalance: string } | null }).walletSnapshot;
@@ -35,9 +30,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     queryClient.setQueriesData({ queryKey: getQueryKey(trpc.wallet.list) }, apply);
   };
 
-  // Fans out the authoritative open-executions snapshot across both
-  // execution-cache procedures (chart's autoTrading.getActiveExecutions
-  // included) for every input variant — see executionCacheSync.ts.
   const fanOutOpenExecutions = (
     data: {
       walletId?: string | null;
@@ -72,28 +64,19 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
 
   const setLeverageMutation = trpc.futuresTrading.setLeverage.useMutation({
     onSuccess: () => {
-
       void utils.futuresTrading.getPositions.invalidate();
     },
   });
 
   const setMarginTypeMutation = trpc.futuresTrading.setMarginType.useMutation({
     onSuccess: () => {
-
       void utils.futuresTrading.getPositions.invalidate();
     },
   });
 
   const createOrderMutation = trpc.futuresTrading.createOrder.useMutation({
     onSuccess: (data) => {
-      // Fan-out covers both trading.getTradeExecutions AND
-      // autoTrading.getActiveExecutions across every input variant —
-      // sibling charts at other timeframes update in the same render
-      // frame as the click.
       fanOutOpenExecutions(data);
-      // Wallet/margin shifted with the order — apply the server-returned
-      // snapshot to wallet.list immediately so the size sizer is
-      // correct on the very next click.
       applyWalletSnapshot(data);
     },
     onSettled: () => {
@@ -109,8 +92,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     onMutate: ({ orderId }) => {
       if (orderId) {
         removeFromOpenOrderLists(queryClient, String(orderId));
-        // Block-list the orderId so refetches during the cancel ack
-        // window can't re-surface the order via useOrphanOrders.
         blockOrderId(String(orderId));
       }
     },
@@ -156,13 +137,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
 
   const reversePositionMutation = trpc.futuresTrading.reversePosition.useMutation({
     onMutate: ({ positionId }) => {
-      // Same trick as cancelAllOrders: a reverse always cancels every
-      // pending entry/SL/TP for the symbol, so wipe the open-orders
-      // caches the moment the user confirms. This kills the lingering
-      // order lines on the chart in the same render frame as the click,
-      // instead of waiting for the 200–500ms refetch round-trip.
-      // Block-list every orderId in cache so a refetch during the
-      // Binance cancel ack window can't re-surface any of them.
       const openOrdersCaches = queryClient.getQueriesData<{ orderId?: string | number }[]>({
         queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders),
       });
@@ -193,10 +167,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
         { queryKey: getQueryKey(trpc.futuresTrading.getOpenAlgoOrders) },
         emptyArray,
       );
-      // Optimistically mark the source position as 'closed' so the
-      // FuturesPositionsPanel hides the old card immediately. The
-      // refetched server state below will reconcile with the new
-      // flipped position once Binance / the DB confirm.
       if (positionId) {
         const closeOldPosition = (data: unknown): unknown => {
           if (!Array.isArray(data)) return data;
@@ -212,33 +182,9 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
     },
     onSuccess: (data) => {
       fanOutOpenExecutions(data);
-      // Use the wallet snapshot returned by the mutation to update
-      // `wallet.list` IMMEDIATELY — no waiting for the round-trip. The
-      // backend now refreshes from Binance (live) or computes from
-      // realized PnL (paper) inside the mutation and includes the new
-      // balance in the response. This drives `useOrderQuantity`'s
-      // max-position-size math, so panel sizing is correct on the
-      // very next click.
       applyWalletSnapshot(data);
     },
-    // onSettled fires for BOTH success and error. The reverse open
-    // can fail AFTER the close already filled (insufficient margin
-    // post-loss is the textbook case) — at that point the wallet
-    // balance HAS changed even though the mutation rejected. Without
-    // this fallback the frontend's wallet.list stays at the pre-close
-    // balance until the user-stream event arrives, leaving the user
-    // sizing the next click against a phantom capital number. Same
-    // logic for positions: the close fired even if the open didn't,
-    // so the position list needs a refresh either way.
     onSettled: () => {
-      // A reverse touches every cache that close + cancelAll + create
-      // would touch combined. Invalidate the union so nothing lags:
-      //   positions:        old closed, new opened
-      //   openOrders / Algo / DbOrderIds: cancelled (handled optimistically in onMutate)
-      //   trading.getOrders: order rows transitioned to CANCELED (paper)
-      //   trading.getTradeExecutions / autoTrading.getActiveExecutions: handled by fanOut on success
-      //   analytics.getPerformance + getDailyPerformance: realized PnL hits the books
-      //   wallet.list: paper currentBalance shifts; live margin/balance shift too
       void utils.futuresTrading.getPositions.invalidate();
       void utils.futuresTrading.getOpenOrders.invalidate();
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
@@ -320,13 +266,6 @@ export const useBackendFuturesTrading = (walletId: string, symbol?: string) => {
 
   const cancelAllOrdersMutation = trpc.futuresTrading.cancelAllOrders.useMutation({
     onMutate: () => {
-      // User-initiated "cancel all" — wipe both open-order caches
-      // immediately so all pending entry / SL / TP lines vanish from
-      // the chart in the same render frame as the click. Refetches
-      // below confirm with Binance.
-      // Also block-list every orderId/algoId we know about, so a
-      // refetch during the Binance cancel ack window can't re-surface
-      // any of them (eventually-consistent listings).
       const openOrdersCaches = queryClient.getQueriesData<{ orderId?: string | number }[]>({
         queryKey: getQueryKey(trpc.futuresTrading.getOpenOrders),
       });

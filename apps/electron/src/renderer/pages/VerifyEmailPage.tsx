@@ -79,7 +79,6 @@ export const VerifyEmailPage = () => {
       setResent(true);
       setTimeout(() => setResent(false), AUTH_UI.RESEND_TIMEOUT_MS);
     } catch {
-      // Error handled silently
     }
   };
 

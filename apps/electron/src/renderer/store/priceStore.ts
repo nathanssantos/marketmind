@@ -48,16 +48,10 @@ const fanout = (symbol: string, price: number): void => {
     try {
       cb(price);
     } catch {
-      // best-effort
     }
   }
 };
 
-/**
- * Per-symbol subscribe API. Only fires when *this* symbol's price changes.
- * Avoids the broad `usePriceStore.subscribe` pattern that wakes every consumer
- * on every tick.
- */
 export const subscribeToPrice = (symbol: string, cb: (price: number) => void): () => void => {
   let set = symbolListeners.get(symbol);
   if (!set) {
@@ -212,8 +206,6 @@ const computeDailyChangePct = (symbol: string, marketType: MarketType): number |
 };
 
 export const useDailyChangePct = (symbol: string, marketType: MarketType): number | null => {
-  // Subscribe (narrowly) to the dailyOpen entry: this re-renders only when this
-  // symbol's daily snapshot is set or rolls over, not on every store mutation.
   const dailyEntry = usePriceStore((s) => s.dailyOpen[dailyOpenKey(symbol, marketType)]);
   const [pct, setPct] = useState<number | null>(() => computeDailyChangePct(symbol, marketType));
   const lastPctRef = useRef<number | null>(pct);
@@ -251,11 +243,6 @@ export const useDailyChangePct = (symbol: string, marketType: MarketType): numbe
 
 const SIDEBAR_PRICE_UPDATE_THROTTLE_MS = 250;
 
-// Stretch the throttle window when any chart is mid-pan. Same idea as
-// `LIVE_STREAM_POLICIES.panMultiplier` — keeping the React tree quiet
-// while the user is actively dragging the canvas. Imperative read
-// (no subscription) so this lookup is cheap inside the per-tick
-// throttle decision. Multiplier shared with the registry's default.
 const getEffectiveThrottle = (baseMs: number): number =>
   isPanActive() ? baseMs * DEFAULT_PAN_MULTIPLIER : baseMs;
 

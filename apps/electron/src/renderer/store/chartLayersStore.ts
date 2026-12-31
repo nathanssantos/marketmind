@@ -36,16 +36,10 @@ const resolveFlags = (flagsByPanelId: Record<string, ChartLayerFlags>, panelId: 
   flagsByPanelId[panelId] ?? getDefaultFlags(usePatternStore.getState().enabledIdsByPanelId[panelId]);
 
 interface ChartLayersState {
-  // Keyed on the chart-panel ID (the unique grid-panel id inside the
-  // active layout). Earlier this was keyed on `${symbol}:${interval}`,
-  // which leaked state across layouts: two BTC@1h panels in different
-  // layouts shared flags. Per-panel scoping lets each chart in a
-  // layout carry its own visibility set.
   flagsByPanelId: Record<string, ChartLayerFlags>;
   getFlags: (panelId: string) => ChartLayerFlags;
   setFlag: (panelId: string, layer: keyof ChartLayerFlags, visible: boolean) => void;
   toggleFlag: (panelId: string, layer: keyof ChartLayerFlags) => void;
-  /** Drop entries for panels that no longer exist (called on layout teardown). */
   pruneRemovedPanels: (knownPanelIds: Set<string>) => void;
 }
 

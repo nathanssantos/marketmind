@@ -44,11 +44,6 @@ export const StrategiesTab = ({ state, setField }: StrategiesTabProps) => {
     setField('setupTypes', Array.from(next));
   };
 
-  // Override one strategy parameter. Writes to `state.strategyParams`
-  // (a flat record keyed by param name; collisions across strategies
-  // are accepted — the optimizer assumes param names are unique within
-  // an active strategy set, which is fine because each .pine declares
-  // its own `input.*` namespace).
   const setStrategyParam = (key: string, value: number | undefined) => {
     const next = { ...(state.strategyParams ?? {}) };
     if (value === undefined || Number.isNaN(value)) delete next[key];
@@ -162,15 +157,6 @@ export const StrategiesTab = ({ state, setField }: StrategiesTabProps) => {
                       ))}
                     </HStack>
                   )}
-                  {/*
-                    Per-param editor — only renders when:
-                      (1) the strategy is selected, AND
-                      (2) it actually declares `input.*` parameters.
-                    Each input writes to `state.strategyParams[key]`,
-                    overriding the .pine default. Empty value (the
-                    user clears the field) deletes the override so the
-                    strategy falls back to its declared default.
-                  */}
                   {selected.has(s.id) && s.parameters && s.parameters.length > 0 && (
                     <Box
                       mt={1}

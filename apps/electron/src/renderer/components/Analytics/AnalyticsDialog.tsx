@@ -14,9 +14,6 @@ import { LongShortPanel } from './LongShortPanel';
 import { BestWorstTradeSection } from './BestWorstTradePanel';
 import { BreakdownTable } from './BreakdownTable';
 
-// V1_3 bundle follow-up — EquityCurveChart pulls recharts (~296 KB raw /
-// 83 KB gz). Lazy-load so the chunk only ships when the user opens the
-// Analytics modal.
 const EquityCurveChart = lazy(() =>
   import('./EquityCurveChart').then((m) => ({ default: m.EquityCurveChart })),
 );

@@ -49,11 +49,6 @@ const PortfolioComponent = ({ headerContent }: PortfolioProps) => {
     }
   };
 
-  // Match Binance's "Today's Realized PnL" widget: percent is computed
-  // against the CURRENT wallet balance, not the start-of-month
-  // effective-capital basis the backend returns. The backend's
-  // `pnlPercent` is useful for historical day-over-day comparison but
-  // for the live sidebar widget we want what the user sees in Binance.
   const walletBalance = activeWallet?.walletBalance ?? activeWallet?.balance ?? 0;
   const todayPnlPercent = todayPnl
     ? (walletBalance > 0 ? (todayPnl.pnl / walletBalance) * 100 : todayPnl.pnlPercent)

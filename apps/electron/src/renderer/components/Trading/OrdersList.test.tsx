@@ -50,7 +50,6 @@ vi.mock('@renderer/utils/canvas/perfMonitor', () => ({
   perfMonitor: { isEnabled: () => false, recordComponentRender: () => {} },
 }));
 
-// Heavy children — neutralize so we don't pull in their hooks.
 vi.mock('./OrderCard', () => ({
   OrderCard: ({ order, onClose }: { order: { id: string; entryFee?: string }; onClose: (id: string) => void }) => (
     <>

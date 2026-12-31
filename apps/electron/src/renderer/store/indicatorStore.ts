@@ -8,19 +8,7 @@ export interface IndicatorInstance {
   catalogType: string;
   params: Record<string, IndicatorParamValue>;
   visible: boolean;
-  /**
-   * Sub-pane ID INSIDE a chart-panel (e.g. `'stochastic'`, `'rsi'`)
-   * — used to stack indicators of the same kind into the same
-   * bottom strip. Not the grid-panel id.
-   */
   paneId?: string;
-  /**
-   * Grid-panel ID this indicator instance belongs to. Optional for
-   * legacy reasons (older saved state may have no panelId — those
-   * instances are treated as "global" and won't render anywhere
-   * after the bug fix). Going forward, every new instance must have
-   * panelId set so it only renders on the focused chart.
-   */
   panelId?: string;
   zIndex?: number;
 }
@@ -50,11 +38,8 @@ interface IndicatorState {
   toggleInstanceVisible: (id: string) => void;
   reorderInstances: (ids: string[]) => void;
   getVisibleInstances: () => IndicatorInstance[];
-  /** Filters instances by sub-pane ID (e.g. `'stochastic'`). */
   getInstancesByPaneId: (paneId: string) => IndicatorInstance[];
-  /** Filters instances by grid-panel ID (the chart this instance is bound to). */
   getInstancesByPanelId: (panelId: string) => IndicatorInstance[];
-  /** Drop entries for grid-panels that no longer exist. */
   pruneRemovedPanels: (knownPanelIds: Set<string>) => void;
 }
 
@@ -123,8 +108,6 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
     set((state) => {
       const instances = state.instances.filter((inst) => {
         if (inst.userIndicatorId !== userIndicatorId) return true;
-        // When panelId is given, only drop instances bound to that
-        // panel — leaves the same indicator on other panels alone.
         if (panelId !== undefined && inst.panelId !== panelId) return true;
         return false;
       });

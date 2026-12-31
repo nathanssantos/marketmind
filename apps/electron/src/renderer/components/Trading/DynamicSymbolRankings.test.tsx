@@ -100,7 +100,6 @@ describe('DynamicSymbolRankings', () => {
     symbolScoresMock = [makeScore('BTCUSDT'), makeScore('ETHUSDT')];
     activeWatchersMock = [{ symbol: 'BTCUSDT' }];
     renderRankings();
-    // Only one symbol has active watcher → at least one "active" badge appears.
     const activeBadges = screen.getAllByText('common.active');
     expect(activeBadges.length).toBe(1);
   });

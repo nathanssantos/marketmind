@@ -34,7 +34,6 @@ export const LoginPage = () => {
         void navigate('/');
       }
     } catch {
-      // Error is handled by loginError state
     }
   };
 

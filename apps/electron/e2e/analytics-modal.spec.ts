@@ -130,7 +130,6 @@ test.describe('Analytics modal — full flow', () => {
       { timeout: 5_000 },
     ).toBeGreaterThanOrEqual(1);
 
-    // Day button
     let before = await getTrpcHitCount(page, 'analytics.getPerformance');
     await dialog.getByRole('button', { name: 'Day', exact: true }).click();
     await expect.poll(
@@ -138,7 +137,6 @@ test.describe('Analytics modal — full flow', () => {
       { timeout: 5_000 },
     ).toBeGreaterThan(before);
 
-    // Week button
     before = await getTrpcHitCount(page, 'analytics.getPerformance');
     await dialog.getByRole('button', { name: 'Week', exact: true }).click();
     await expect.poll(
@@ -146,7 +144,6 @@ test.describe('Analytics modal — full flow', () => {
       { timeout: 5_000 },
     ).toBeGreaterThan(before);
 
-    // Month button
     before = await getTrpcHitCount(page, 'analytics.getPerformance');
     await dialog.getByRole('button', { name: 'Month', exact: true }).click();
     await expect.poll(
@@ -197,9 +194,7 @@ test.describe('Analytics modal — period-aware totalReturn (regression for the 
     const dialog = page.getByRole('dialog', { name: /^Analytics/ });
     await expect(dialog).toBeVisible();
 
-    // Default period is "All Time" — totalReturn is the negative all-time figure
     await expect(dialog.getByText('-37.86%', { exact: true })).toBeVisible();
-    // Switch to Week — totalReturn flips sign because the fix made it period-aware
     await dialog.getByRole('button', { name: 'Week', exact: true }).click();
     await expect(dialog.getByText('+6.16%', { exact: true })).toBeVisible();
   });

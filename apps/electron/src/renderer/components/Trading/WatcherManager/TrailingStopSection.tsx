@@ -66,10 +66,6 @@ export const TrailingStopSection = ({
   const sectionPadding = compact ? 2 : 3;
   const gapSize = compact ? 2 : 4;
 
-  // In compact mode (TrailingStopPopover) each row keeps its own card-like
-  // wrapper so the rows visually delineate inside the popover. In the
-  // Settings/AutoTrading path the section already lives inside a
-  // FormSection — drop the panel-in-panel wrappers (V1_4 rule 4).
   const rowWrapperProps = compact
     ? ({ p: sectionPadding, bg: 'bg.subtle' as const, borderRadius: 'md' as const })
     : {};

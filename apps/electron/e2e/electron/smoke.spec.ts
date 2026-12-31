@@ -9,14 +9,8 @@ test.describe('Electron smoke', () => {
   test.beforeAll(async () => {
     const klines = generateKlines({ count: 200, symbol: 'BTCUSDT', interval: '1h' });
     launched = await launchApp({
-      // Install the fetch-override mock on the BrowserContext BEFORE
-      // firstWindow(). The renderer's initial load happens too early to
-      // intercept (BrowserWindow.loadURL is called synchronously in main),
-      // so we explicitly reload() below; the init script runs on that
-      // reload's navigation and patches window.fetch before any user code.
       setupContext: (ctx) => installTrpcMockOnContext(ctx, { klines }),
     });
-    // Trigger the navigation that runs the init script.
     await launched.window.reload();
     await launched.window.waitForLoadState('domcontentloaded');
   });
@@ -54,7 +48,6 @@ test.describe('Electron smoke', () => {
       try {
         localStorage.setItem('chart.perf', '1');
       } catch {
-        /* no-op */
       }
       const mm = (window as unknown as { __mmPerf?: { refreshFlag: () => void } }).__mmPerf;
       mm?.refreshFlag();

@@ -288,7 +288,6 @@ test.describe('Screener modal — full flow coverage', () => {
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
     await waitForRunHit(page, 1);
 
-    // Asset class CRYPTO -> STOCKS
     let before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: 'Crypto' }).first().click();
     await page.getByRole('option', { name: 'Stocks', exact: true }).click();
@@ -297,7 +296,6 @@ test.describe('Screener modal — full flow coverage', () => {
       { timeout: 5_000 },
     ).toBeGreaterThan(before);
 
-    // Market type FUTURES -> SPOT
     before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: 'Futures' }).first().click();
     await page.getByRole('option', { name: 'Spot', exact: true }).click();
@@ -306,7 +304,6 @@ test.describe('Screener modal — full flow coverage', () => {
       { timeout: 5_000 },
     ).toBeGreaterThan(before);
 
-    // Interval 30m -> 1h
     before = await getTrpcHitCount(page, 'screener.run');
     await dialog.locator('button').filter({ hasText: '30m' }).first().click();
     await page.getByRole('option', { name: '1h', exact: true }).click();
@@ -331,7 +328,6 @@ test.describe('Screener modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
 
-    // The "Custom" pseudo-preset is always there
     await expect(dialog.getByRole('button', { name: 'Custom', exact: true })).toBeVisible();
 
     for (const preset of PRESET_FIXTURE) {
@@ -373,7 +369,6 @@ test.describe('Screener modal — full flow coverage', () => {
     await dialog.getByRole('button', { name: 'Top Gainers', exact: true }).click();
     await dialog.getByRole('button', { name: 'Volume Spike', exact: true }).click();
 
-    // Back to Custom — Filters group still shows (0)
     await dialog.getByRole('button', { name: 'Custom', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Filters (0)', exact: true })).toBeVisible();
   });
@@ -389,13 +384,10 @@ test.describe('Screener modal — full flow coverage', () => {
 
     await expect(dialog.getByRole('button', { name: 'Filters (3)', exact: true })).toBeVisible();
 
-    // FilterRow + FilterChip both render Remove buttons per filter (6 total
-    // for 3 filters). Either works to remove one — assert via the counter.
     const removeBtns = dialog.getByRole('button', { name: 'Remove' });
     await removeBtns.first().click();
     await expect(dialog.getByRole('button', { name: 'Filters (2)', exact: true })).toBeVisible();
 
-    // Clear all wipes the rest.
     await dialog.getByRole('button', { name: 'Clear All', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Filters (0)', exact: true })).toBeVisible();
   });
@@ -409,11 +401,8 @@ test.describe('Screener modal — full flow coverage', () => {
 
     await dialog.getByRole('button', { name: 'Top Gainers', exact: true }).click();
 
-    // Filter UI hidden under preset mode
     await expect(dialog.getByRole('button', { name: /^Filters \(/ })).toHaveCount(0);
 
-    // Returning to Custom — actual behavior per ScreenerDialog:108-111: filters
-    // were wiped when the preset got selected, so the count is back at 0.
     await dialog.getByRole('button', { name: 'Custom', exact: true }).click();
     await expect(dialog.getByRole('button', { name: 'Filters (0)', exact: true })).toBeVisible();
   });
@@ -459,7 +448,6 @@ test.describe('Screener modal — full flow coverage', () => {
     await submitBtn.click();
     await expect(page.getByRole('dialog', { name: 'Save screener' })).toHaveCount(0);
 
-    // The new entry shows up after invalidation re-fetch.
     await expect(dialog.getByText('My new screen', { exact: true })).toBeVisible({ timeout: 5_000 });
   });
 
@@ -467,7 +455,6 @@ test.describe('Screener modal — full flow coverage', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
 
-    // Pre-existing saved fixture has 1 filter
     const savedRow = dialog.getByText('My RSI screen', { exact: true }).locator('xpath=..');
     await savedRow.getByRole('button', { name: 'Load' }).click();
 
@@ -494,7 +481,6 @@ test.describe('Screener modal — full flow coverage', () => {
       await expect(dialog.getByText(row.symbol, { exact: true })).toBeVisible();
     }
 
-    // Footer summary "5 matched / 220 scanned (142ms)"
     await expect(dialog).toContainText('5 matched / 220 scanned (142ms)');
   });
 
@@ -505,7 +491,6 @@ test.describe('Screener modal — full flow coverage', () => {
     const symbolHeader = dialog.getByRole('columnheader', { name: 'Symbol' });
     await symbolHeader.click();
     await symbolHeader.click();
-    // No throw — table re-rendered both times. Rows still visible.
     await expect(dialog.getByText('BTCUSDT', { exact: true })).toBeVisible();
   });
 
@@ -528,7 +513,6 @@ test.describe('Screener modal — full flow coverage', () => {
 
     const firstSymbolCell = dialog.getByText('BTCUSDT', { exact: true });
     await expect(firstSymbolCell).toBeVisible();
-    // Click should not throw — onSymbolClick is wired by MainLayout
     await firstSymbolCell.click();
     await expect(dialog).toBeVisible();
   });
@@ -559,8 +543,6 @@ test.describe('Screener modal — loading state', () => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
 
-    // Chakra Spinner renders as a span with aria-busy/role="status"; fall
-    // back to class-based selector since role/name aren't set on Spinner v3.
     const spinner = dialog.locator('.chakra-spinner');
     await expect(spinner).toBeVisible({ timeout: 2_000 });
     await expect(dialog.getByText('BTCUSDT', { exact: true })).toBeVisible({ timeout: 5_000 });
@@ -571,8 +553,6 @@ test.describe('Screener modal — error state', () => {
   test('server error renders the error block', async ({ page }) => {
     await installScreenerMock(page);
 
-    // tRPC NOT_FOUND code disables React Query retry per the TrpcProvider
-    // policy, so the error state surfaces on the first response.
     await page.route('**/trpc/screener.run**', async (route) => {
       await route.fulfill({
         status: 200,

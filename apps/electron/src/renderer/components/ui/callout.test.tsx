@@ -32,7 +32,6 @@ describe('Callout', () => {
 
   it('uses default info tone when none specified', () => {
     const { container } = renderCallout({ children: 'Default' });
-    // svg is the default LuInfo icon for info tone
     expect(container.querySelector('svg')).not.toBeNull();
   });
 

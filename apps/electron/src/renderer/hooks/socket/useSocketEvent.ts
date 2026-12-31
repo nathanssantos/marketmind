@@ -4,10 +4,6 @@ import { socketBus } from '../../services/socketBus';
 
 type ServerEvent = keyof ServerToClientEvents;
 
-/**
- * Subscribe to a typed server event. The handler reference can change between
- * renders without resubscribing — we always invoke the latest one via a ref.
- */
 export const useSocketEvent = <E extends ServerEvent>(
   event: E,
   handler: ServerToClientEvents[E],

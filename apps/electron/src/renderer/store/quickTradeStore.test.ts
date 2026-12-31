@@ -32,7 +32,6 @@ describe('quickTradeStore', () => {
     const consumed = useQuickTradeStore.getState().consumePrefill();
     expect(consumed).toEqual(payload);
     expect(useQuickTradeStore.getState().pendingPrefill).toBeNull();
-    // Second call returns null — single-use semantics.
     expect(useQuickTradeStore.getState().consumePrefill()).toBeNull();
   });
 

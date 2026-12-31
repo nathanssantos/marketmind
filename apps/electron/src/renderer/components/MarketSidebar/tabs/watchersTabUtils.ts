@@ -32,11 +32,6 @@ export const sortWatchers = <T extends WatcherSortable>(
   });
 };
 
-/**
- * Suggestion entry-price display formatter.
- * - Prices >= 1: 2 decimals (e.g. 50000 → "50000.00", 1.5 → "1.50")
- * - Prices < 1: 4 significant figures (e.g. 0.5 → "0.5000", 0.00001234 → "0.00001234")
- */
 export const formatSuggestionPrice = (price: string): string => {
   const num = Number(price);
   return num >= 1 ? num.toFixed(2) : num.toPrecision(4);

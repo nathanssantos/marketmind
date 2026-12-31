@@ -30,7 +30,6 @@ export const RegisterPage = () => {
       await register(email, password);
       void navigate('/verify-email');
     } catch {
-      // Error is handled by registerError state
     }
   };
 
