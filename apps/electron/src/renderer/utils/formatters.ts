@@ -2,13 +2,17 @@ import { formatPriceDisplay } from '@marketmind/utils';
 
 export { formatPriceDisplay };
 
+const CHART_PRICE_DECIMALS = [
+  { minPrice: 100, decimals: 2 },
+  { minPrice: 1, decimals: 3 },
+  { minPrice: 0.1, decimals: 4 },
+  { minPrice: 0.01, decimals: 5 },
+] as const;
+const SMALLEST_PRICE_DECIMALS = 6;
+
 export const getChartPriceDecimals = (price: number): number => {
   const absPrice = Math.abs(price);
-  if (absPrice >= 100) return 2;
-  if (absPrice >= 1) return 3;
-  if (absPrice >= 0.1) return 4;
-  if (absPrice >= 0.01) return 5;
-  return 6;
+  return CHART_PRICE_DECIMALS.find(({ minPrice }) => absPrice >= minPrice)?.decimals ?? SMALLEST_PRICE_DECIMALS;
 };
 
 export const formatChartPrice = (price: number): string => {

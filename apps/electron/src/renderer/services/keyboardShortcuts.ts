@@ -19,12 +19,6 @@ export interface ShortcutDefinition {
   when?: () => boolean;
   preventDefault?: boolean;
   hidden?: boolean;
-  /**
-   * When true, the shortcut still fires while the user is typing in
-   * an INPUT / TEXTAREA / contentEditable element. Default false.
-   * Use only for modal-cancel patterns (Esc) where the shortcut is
-   * conceptually "more important" than the input focus.
-   */
   allowInTypingTarget?: boolean;
 }
 
@@ -51,36 +45,31 @@ export const useKeyboardShortcutStore = create<KeyboardShortcutState>((set, get)
     return () => get().unregister(key);
   },
   unregister: (key) => set((s) => {
-    const next = { ...s.shortcuts };
-    delete next[key];
-    return { shortcuts: next };
+    const { [key]: _removed, ...shortcuts } = s.shortcuts;
+    return { shortcuts };
   }),
   setHelpOpen: (open) => set({ helpOpen: open }),
 }));
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPad|iPhone/.test(navigator.platform);
 
-export const formatShortcutKeys = (keys: string): string => {
-  return keys
-    .split('+')
-    .map((part) => {
-      if (part === 'Mod') return isMac ? '⌘' : 'Ctrl';
-      if (part === 'Shift') return '⇧';
-      if (part === 'Alt') return isMac ? '⌥' : 'Alt';
-      if (part === 'Ctrl') return 'Ctrl';
-      if (part === 'ArrowLeft') return '←';
-      if (part === 'ArrowRight') return '→';
-      if (part === 'ArrowUp') return '↑';
-      if (part === 'ArrowDown') return '↓';
-      if (part === 'Escape') return 'Esc';
-      if (part === 'Backspace') return '⌫';
-      if (part === 'Delete') return 'Del';
-      if (part === ' ') return 'Space';
-      if (part.length === 1) return part.toUpperCase();
-      return part;
-    })
-    .join(' + ');
+const KEY_SYMBOLS: Partial<Record<string, string>> = {
+  Mod: isMac ? '⌘' : 'Ctrl',
+  Shift: '⇧',
+  Alt: isMac ? '⌥' : 'Alt',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  Escape: 'Esc',
+  Backspace: '⌫',
+  Delete: 'Del',
+  ' ': 'Space',
 };
+
+const formatKey = (key: string): string => KEY_SYMBOLS[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+
+export const formatShortcutKeys = (keys: string): string => keys.split('+').map(formatKey).join(' + ');
 
 export const matchesShortcut = (event: KeyboardEvent, keys: string): boolean => {
   const parts = keys.split('+');

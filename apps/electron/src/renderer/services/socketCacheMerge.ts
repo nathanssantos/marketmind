@@ -1,18 +1,3 @@
-/**
- * Pure merge helpers for socket → React Query cache patches.
- *
- * The hot path: when the backend emits a position/order socket event,
- * RealtimeTradingSyncContext calls one of these to derive a new cache
- * payload immediately, then schedules a tRPC invalidate as a safety
- * reconciliation. This way every subscriber (chart, sidebars, dialogs)
- * sees the change in the same React render frame the socket arrived,
- * without a refetch round trip.
- *
- * All functions are pure: take the previous array + the socket payload,
- * return either the same reference (no-op when nothing matched) or a
- * new array. Structural sharing keeps re-renders cheap downstream.
- */
-
 interface ExecutionLike {
   id: string;
   status?: string | null;
@@ -27,7 +12,6 @@ interface OrderLike {
   [key: string]: unknown;
 }
 
-
 const hasChange = <T extends Record<string, unknown>>(
   existing: T,
   patch: Partial<T>,
@@ -38,56 +22,48 @@ const hasChange = <T extends Record<string, unknown>>(
   return false;
 };
 
-/**
- * Patch an execution in-place by id. Returns the same array reference
- * when nothing changed (downstream React.memo / structural-sharing
- * checks short-circuit) or a new array with one entry replaced.
- */
+const patchRow = <T>(
+  rows: T[],
+  isTarget: (row: T) => boolean,
+  patch: (row: T) => T,
+): T[] => {
+  const index = rows.findIndex(isTarget);
+  const row = rows[index];
+  if (row === undefined) return rows;
+  const patched = patch(row);
+  return patched === row ? rows : rows.map((candidate, i) => (i === index ? patched : candidate));
+};
+
+const applyChanges = <T extends Record<string, unknown>>(existing: T, patch: Partial<T>): T =>
+  hasChange(existing, patch) ? { ...existing, ...patch } : existing;
+
 export const mergePositionUpdate = <T extends ExecutionLike>(
   prev: T[] | undefined,
   payload: Partial<T> & { id?: string },
 ): T[] => {
   if (!prev) return [];
   if (!payload.id) return prev;
-  const idx = prev.findIndex((e) => e.id === payload.id);
-  if (idx < 0) return prev;
-  const existing = prev[idx]!;
-  if (!hasChange(existing, payload)) return prev;
-  const next = prev.slice();
-  next[idx] = { ...existing, ...payload };
-  return next;
+  return patchRow(prev, (e) => e.id === payload.id, (existing) => applyChanges(existing, payload));
 };
 
-/**
- * Mark an execution as closed in the cache. Tolerates the position
- * not being present (already filtered by status='open' in some queries).
- */
 export const mergePositionClosed = <T extends ExecutionLike>(
   prev: T[] | undefined,
   payload: { positionId: string; pnl?: number; pnlPercent?: number; exitReason?: string; exitPrice?: number },
 ): T[] => {
   if (!prev) return [];
-  const idx = prev.findIndex((e) => e.id === payload.positionId);
-  if (idx < 0) return prev;
-  const existing = prev[idx]!;
-  if (existing.status === 'closed') return prev;
-  const next = prev.slice();
-  next[idx] = {
-    ...existing,
-    status: 'closed',
-    ...(payload.pnl !== undefined ? { pnl: String(payload.pnl) } : {}),
-    ...(payload.pnlPercent !== undefined ? { pnlPercent: String(payload.pnlPercent) } : {}),
-    ...(payload.exitReason !== undefined ? { exitReason: payload.exitReason } : {}),
-    ...(payload.exitPrice !== undefined ? { exitPrice: String(payload.exitPrice) } : {}),
-  };
-  return next;
+  return patchRow(prev, (e) => e.id === payload.positionId, (existing) => {
+    if (existing.status === 'closed') return existing;
+    return {
+      ...existing,
+      status: 'closed',
+      ...(payload.pnl !== undefined ? { pnl: String(payload.pnl) } : {}),
+      ...(payload.pnlPercent !== undefined ? { pnlPercent: String(payload.pnlPercent) } : {}),
+      ...(payload.exitReason !== undefined ? { exitReason: payload.exitReason } : {}),
+      ...(payload.exitPrice !== undefined ? { exitPrice: String(payload.exitPrice) } : {}),
+    };
+  });
 };
 
-/**
- * Insert a freshly-acked order at the head if it isn't already in the
- * cache. Keyed by `orderId` (Binance) or `id` (paper-trade). Idempotent
- * — duplicate emits collapse.
- */
 export const mergeOrderCreated = <T extends OrderLike>(
   prev: T[] | undefined,
   payload: T,
@@ -100,10 +76,6 @@ export const mergeOrderCreated = <T extends OrderLike>(
   return [payload, ...prev];
 };
 
-/**
- * Patch order in-place. The renderer uses both `orderId` (exchange) and
- * `id` (db row) as identifiers depending on context, so we accept either.
- */
 export const mergeOrderUpdate = <T extends OrderLike>(
   prev: T[] | undefined,
   payload: Partial<T> & { orderId?: string; id?: string },
@@ -111,20 +83,9 @@ export const mergeOrderUpdate = <T extends OrderLike>(
   if (!prev) return [];
   const key = payload.orderId ?? payload.id;
   if (!key) return prev;
-  const idx = prev.findIndex((o) => (o.orderId ?? o.id) === key);
-  if (idx < 0) return prev;
-  const existing = prev[idx]!;
-  if (!hasChange(existing, payload)) return prev;
-  const next = prev.slice();
-  next[idx] = { ...existing, ...payload };
-  return next;
+  return patchRow(prev, (o) => (o.orderId ?? o.id) === key, (existing) => applyChanges(existing, payload));
 };
 
-/**
- * Drop a cancelled order from the open-orders list. The next refetch
- * of historical orders (if any) brings it back with its terminal state;
- * this just removes the live-flow entry users care about.
- */
 export const mergeOrderCancelled = <T extends OrderLike>(
   prev: T[] | undefined,
   orderId: string,
@@ -132,9 +93,7 @@ export const mergeOrderCancelled = <T extends OrderLike>(
   if (!prev) return [];
   const idx = prev.findIndex((o) => (o.orderId ?? o.id) === orderId);
   if (idx < 0) return prev;
-  const next = prev.slice();
-  next.splice(idx, 1);
-  return next;
+  return prev.filter((_, index) => index !== idx);
 };
 
 interface WalletLike {
@@ -145,32 +104,13 @@ interface WalletLike {
 }
 
 interface WalletUpdatePayload {
-  // Binance USER_DATA stream payload pass-through:
-  //   reason: 'ORDER' | 'FUNDING_FEE' | 'WITHDRAW' | 'DEPOSIT' | …
-  //   balances: [{ a: 'USDT', wb: '<wallet balance>', cw: '<cross wallet balance>', ... }]
   reason?: string;
   balances?: { a: string; wb: string; cw?: string; bc?: string }[];
-  // Some emit paths (paper close synthesizers) push a flat patch instead.
   currentBalance?: string;
   totalWalletBalance?: string;
-  /**
-   * Backend echoes the walletId in the payload (since #592 follow-up)
-   * so a client subscribed to multiple wallet rooms knows which wallet
-   * the patch is for. Older payloads without it fall back to the
-   * subscription-room walletId in the dispatcher.
-   */
   walletId?: string;
 }
 
-/**
- * Patches the wallet.list cache with the new balance from a socket event
- * BEFORE the belt-and-suspenders tRPC invalidate fires. This is what makes
- * "close a position → ticket immediately reflects 100% of the freed
- * capital" actually happen. Without this, the renderer waits the full
- * INVALIDATION_FLUSH_MS + network round-trip + DB query before the
- * ticket can show the new percentage base — perceptible as a 300-700ms
- * lag.
- */
 export const mergeWalletBalanceUpdate = <T extends WalletLike>(
   prev: T[] | undefined,
   walletId: string,
@@ -178,29 +118,13 @@ export const mergeWalletBalanceUpdate = <T extends WalletLike>(
 ): T[] | undefined => {
   if (!prev) return prev;
   const usdt = payload.balances?.find((b) => b.a === 'USDT');
-  // Prefer wallet balance (`wb`) — that's the total, including unrealized.
-  // Fall back to cross-wallet balance (`cw`) which excludes isolated.
-  // Empty string is treated as "no value" too (Binance can return ''
-  // when wb wasn't part of the delta), hence the truthiness check.
   const candidates = [usdt?.wb, usdt?.cw, payload.currentBalance, payload.totalWalletBalance];
   const newBalance = candidates.find((v): v is string => Boolean(v));
   if (!newBalance) return prev;
-  const idx = prev.findIndex((w) => w.id === walletId);
-  if (idx < 0) return prev;
-  const wallet = prev[idx]!;
   const isReportedByTheStream = [usdt?.wb, usdt?.cw].some(Boolean);
   const newTotal = isReportedByTheStream || !payload.totalWalletBalance ? newBalance : payload.totalWalletBalance;
-  if (
-    wallet.currentBalance === newBalance
-    && wallet.totalWalletBalance === newTotal
-  ) {
-    return prev;
-  }
-  const next = prev.slice();
-  next[idx] = {
-    ...wallet,
-    currentBalance: newBalance,
-    totalWalletBalance: newTotal,
-  };
-  return next;
+  return patchRow(prev, (wallet) => wallet.id === walletId, (wallet) => {
+    if (wallet.currentBalance === newBalance && wallet.totalWalletBalance === newTotal) return wallet;
+    return { ...wallet, currentBalance: newBalance, totalWalletBalance: newTotal };
+  });
 };

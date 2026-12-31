@@ -7,7 +7,7 @@ import { IS_E2E_BYPASS_AUTH } from '@shared/constants';
 import { useApiBanStore } from '../store/apiBanStore';
 import { isExchangeRead } from '../services/exchangeReads';
 import { trpc } from '../utils/trpc';
-import { QUERY_CONFIGS } from '../services/queryConfig';
+import { QUERY_CONFIGS } from '../constants/queryPolicies';
 
 declare global {
     interface Window {
@@ -46,11 +46,6 @@ export const TrpcProvider = ({ children }: { children: React.ReactNode }) => {
                     const duration = parseBanDuration(msg);
                     useApiBanStore.getState().setBan(Date.now() + duration);
                 }
-                // The renderer's stdout pipe stringifies objects via
-                // toString() which gives "[object Object]" — losing the
-                // diagnostic value entirely. Print as a flat string so
-                // both the DevTools console AND the captured terminal
-                // log carry the real query path + error message.
                 const keyStr = Array.isArray(query.queryKey)
                     ? query.queryKey
                         .map((k) => (typeof k === 'string' ? k : JSON.stringify(k)))
@@ -72,12 +67,6 @@ export const TrpcProvider = ({ children }: { children: React.ReactNode }) => {
                     if (errMsg.includes('UNAUTHORIZED')) return false;
                     if (errMsg.includes('NOT_FOUND')) return false;
                     if (errMsg.includes('TOO_MANY_REQUESTS')) return false;
-                    // Binance IP bans last 5+ minutes; retrying just hammers
-                    // them while we're already on the naughty list and risks
-                    // extending the ban penalty. The ban store already
-                    // disables polling — for one-shot queries we just give
-                    // up and let the user-driven refetch try again after
-                    // the ban window clears.
                     if (errMsg.includes('IP banned')) return false;
                     if (errMsg.includes('BinanceIpBannedError')) return false;
                     return failureCount < 2;

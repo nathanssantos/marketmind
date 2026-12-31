@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { createPlatformAdapter } from '../adapters/factory';
 import { useSocketEvent, useWalletSubscription, useAllWalletsBalanceSubscription } from '../hooks/socket';
 import { socketBus } from '../services/socketBus';
-import { QUERY_CONFIGS } from '../services/queryConfig';
+import { QUERY_CONFIGS } from '../constants/queryPolicies';
 import {
   mergeOrderCancelled,
   mergeOrderCreated,
@@ -33,26 +33,6 @@ import { addLineForPosition, removeNoticesOfPosition, showLatestForPosition } fr
 import { createSleepRecorder } from '../utils/sleepRecorder';
 import { toaster } from '../utils/toaster';
 
-/**
- * Reconciliation-only debounce. Socket payloads are applied to the
- * React Query cache via `setData` (synchronous, instant) the moment
- * they arrive, so the UI updates in the same render frame as the
- * event. This invalidate is a *belt-and-suspenders* sweep that fires
- * a few hundred ms later to reconcile any field the merge couldn't
- * derive (e.g. server-side aggregations, related queries we don't
- * patch). 200 ms keeps the safety net out of the hot path while
- * making multi-chart layouts feel responsive — non-focused charts
- * land within ~200 ms instead of the previous 500 ms.
- *
- * IMPORTANT: scheduleInvalidation does NOT extend the timer on
- * subsequent calls. Earlier behavior cleared+reset the timer on every
- * call, which meant a burst of socket events (close → wallet:update →
- * position:update flash, all within ~30ms) kept pushing the invalidate
- * back. Net effect: the safety net fired ~270ms AFTER the last event,
- * not 250ms after the first — felt like extra lag to the user.
- * Now we just accumulate keys into the existing pending set, leaving
- * the original timer intact.
- */
 const HOT_FLUSH_MS = 200;
 const COLD_FLUSH_MS = 2000;
 const LONGEST_DROP_WITHOUT_NOTICE_MS = 30_000;
@@ -62,13 +42,6 @@ const COLD_KEYS = new Set(['setupStats', 'equityCurve']);
 
 interface RealtimeTradingSyncProviderProps {
   walletId: string | undefined;
-  /**
-   * Every walletId the current user owns. Used to subscribe to each
-   * wallet's `wallet:update` socket room so balances stay fresh in the
-   * wallet.list cache regardless of which wallet is currently focused.
-   * Without this, only the focused wallet ever sees balance updates and
-   * the others go stale until manual refresh.
-   */
   allWalletIds?: readonly string[];
   showsNotices?: boolean;
   children: ReactNode;
@@ -108,16 +81,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     pendingHot.current = new Set();
     hotTimeoutRef.current = null;
 
-    // Patches via setQueriesData (executionCacheSync.patchExecutionInAllCaches)
-    // already cover trading.getTradeExecutions and autoTrading.getActiveExecutions
-    // in the same render frame as the socket event under normal conditions.
-    // We ALSO invalidate them here as a safety net — the patch is a write
-    // that requires the cache entry to already exist. After WS reconnect,
-    // a fresh paper close, or any path that adds an exec the renderer
-    // hasn't queried before, the patch is a no-op and the invalidate is
-    // what gets the new state to the screen. Without these, Total Exposure
-    // stayed at the closed-position notional after a WS gap → reconnect
-    // (the user's "Sync balance from Binance" workaround).
     if (keys.has('positions')) {
       void utils.trading.getPositions.invalidate();
       void utils.trading.getTradeExecutions.invalidate();
@@ -127,26 +90,10 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     }
     if (keys.has('orders')) {
       void utils.trading.getOrders.invalidate();
-      // useOrphanOrders → useChartTradingData reads pending-line state
-      // off futuresTrading.getOpenOrders / getOpenAlgoOrders (Binance
-      // REST) and futuresTrading.getOpenDbOrderIds (local DB). These
-      // are wsBacked with a 10–30s polling fallback, but the WS-event
-      // handlers above only patched/invalidated trading.getOrders —
-      // the chart-side caches stayed stale until the next poll. Symptom
-      // the user saw on 2026-05-14: a STOP_MARKET 0.098 FILLED on
-      // BTCUSDT closed part of the position, but the chart kept the
-      // pending order line for ~30s after the fill. Invalidate the
-      // chart-side caches here so the line drops in the same hot-flush
-      // window as every other order-touching state.
       void utils.futuresTrading.getOpenOrders.invalidate();
       void utils.futuresTrading.getOpenAlgoOrders.invalidate();
       void utils.futuresTrading.getOpenDbOrderIds.invalidate();
     }
-    // wallet.list is patched optimistically by mergeWalletBalanceUpdate
-    // with the authoritative post-mutation balance from the DB UPDATE
-    // RETURNING. Belt-and-suspenders invalidate covers the cold-cache
-    // first-event case. Analytics need invalidation because they
-    // compute aggregates the patch can't derive.
     if (keys.has('wallet')) {
       void utils.wallet.list.invalidate();
       void utils.analytics.getPerformance.invalidate();
@@ -165,14 +112,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
   }, [walletId, utils]);
 
   const scheduleInvalidation = useCallback((...keys: string[]) => {
-    // Two-tier flush: hot keys (positions/orders/wallet → drives the
-    // ticket sizing widget + chart lines) flush in 500 ms; cold keys
-    // (setupStats / equityCurve → historical analytics, not in the
-    // order hot path) flush in 2000 ms. Bursts of close events
-    // collapse multiple equityCurve refetches into one without affecting
-    // the responsive UI surfaces. Timers are NOT reset on later calls —
-    // accumulate into the existing window for a stable cadence under
-    // bursty events.
     for (const key of keys) {
       if (COLD_KEYS.has(key)) pendingCold.current.add(key);
       else pendingHot.current.add(key);
@@ -190,9 +129,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     scheduleRef.current = scheduleInvalidation;
   });
 
-  // Required-symbols price subscription: positions / pending orders need live
-  // ticks so the UI can compute live PnL/distance even when no chart for them
-  // is mounted. Build the symbol set; per-symbol subscribe via socketBus.
   const { data: tradeExecutions } = trpc.trading.getTradeExecutions.useQuery(
     { walletId: walletId ?? '', limit: 100 },
     { enabled: !!walletId, staleTime: QUERY_CONFIGS.tradeExecutions.staleTime },
@@ -237,21 +173,10 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
   useWalletSubscription(walletId);
   useAllWalletsBalanceSubscription(allWalletIds ?? []);
 
-  // Live price ticks → priceStore (RAF-coalesced via socketBus)
   useSocketEvent('price:update', (data) => {
     usePriceStore.getState().updatePrice(data.symbol, data.price, 'websocket');
   });
 
-  // Socket → cache patch helpers. The renderer holds execution state
-  // across two procedures (`trading.getTradeExecutions`,
-  // `autoTrading.getActiveExecutions`) and many input variants
-  // (`status:'open' limit:500` / `limit:100` / paginated, etc). The
-  // helpers in `executionCacheSync.ts` use `setQueriesData` with a
-  // queryKey predicate to fan out across every variant per wallet, so
-  // a single socket event reaches every chart/dialog/panel in the
-  // same render frame regardless of which input shape they subscribed
-  // with. Earlier this hardcoded `{ walletId, limit: 100 }` and
-  // silently dropped every other variant.
   const patchExecutionCaches = useCallback((
     payload: Parameters<typeof patchExecutionInAllCaches>[2],
   ) => {
@@ -271,16 +196,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     if (payload?.id && payload.status !== 'closed') {
       patchExecutionCaches(payload as { id: string });
     }
-    // Defense in depth: if a backend path emits position:update with
-    // status='closed' WITHOUT also firing position:closed (which is
-    // what positionSync's orphan branch used to do — see #PR-after-525),
-    // fall through to the canonical close cascade so the cache patches
-    // the exec to closed. Without this, getTradeExecutions /
-    // getActiveExecutions kept the closed exec in their open lists,
-    // and Total Exposure stayed at the closed-position notional until
-    // the user clicked "Sync balance from Binance". emitPositionClosed
-    // on the well-behaved path (handleExitFill / closeTradeExecution)
-    // still drives the proper trio — this branch is just a safety net.
     if (payload?.id && payload.status === 'closed') {
       removeNoticesOfPosition(payload.id);
       const toNum = (v: unknown): number | undefined =>
@@ -295,12 +210,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
       scheduleRef.current('positions', 'wallet', 'setupStats', 'equityCurve');
       return;
     }
-    // No 'wallet' here: position updates that genuinely move the wallet
-    // balance (fills, liquidations) ALWAYS pair with a wallet:update
-    // event from Binance's user-stream — that one patches wallet.list
-    // directly via mergeWalletBalanceUpdate. Scheduling 'wallet' here
-    // too forced an unnecessary refetch round-trip on cosmetic updates
-    // (leverage change, SL/TP price tweak) that don't move the balance.
     scheduleRef.current('positions');
   }, !!walletId);
 
@@ -319,16 +228,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
         (prev) => mergeOrderUpdate(prev, payload as never),
       );
     }
-    // Order state changes (incl. partial fills, expirations, cancels)
-    // can move wallet balance through paths Binance doesn't always pair
-    // with an immediate wallet:update event (paper, testnet, lost frame).
-    // Schedule the wallet flush as a safety net — the dedup in flushHot
-    // collapses it with any paired wallet:update arriving in the same
-    // 500ms window. We also schedule 'positions' so the
-    // `autoTrading.getActiveExecutions` cache (which the chart reads to
-    // draw pending order lines) refetches after a status change —
-    // without this, a cancelled pending order kept its NEW chart line
-    // until the 30s backup poll or a full reload.
     scheduleRef.current('orders', 'wallet', 'positions');
   }, !!walletId);
 
@@ -341,8 +240,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
         (prev) => mergeOrderCreated(prev, payload as never),
       );
     }
-    // Creating an order doesn't move wallet balance (only fills do).
-    // The fill → wallet:update event arrives separately and patches.
     scheduleRef.current('orders');
   }, !!walletId);
 
@@ -353,61 +250,20 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
         { walletId, limit: 100 },
         (prev) => mergeOrderCancelled(prev, data.orderId),
       );
-      // NOTE: do NOT flip the matching pending exec to 'cancelled' here.
-      // The order:cancelled event fires for BOTH:
-      //   (1) a pure cancel (user clicks X on the pending line), AND
-      //   (2) the cancel step of a MOVE (drag-release on chart →
-      //       updatePendingEntry → backend cancels old order, then
-      //       creates a new one).
-      // For (1) the canonical flip comes from the backend's
-      // handle-order-update CANCELED branch which UPDATEs the exec
-      // status='cancelled' and emits `position:update` — the
-      // position:update handler above already runs patchExecutionCaches
-      // synchronously across every cache variant, so multi-chart
-      // layouts see the line drop in the same render frame.
-      // For (2) flipping the exec here was wrong: the move flow's
-      // detach-before-cancel keeps the DB exec at status='pending'
-      // (it's getting a new orderId, not being cancelled), but the
-      // helper would still flip the cache, causing the chart line to
-      // disappear for ~200–500ms until the next refetch reverted it.
     }
-    // Cancelling an open order can free cross-margin reserve; Binance
-    // typically pairs with wallet:update but include the schedule key
-    // here as a safety net. Also schedule 'positions' so the
-    // `autoTrading.getActiveExecutions` cache refetches the matching
-    // pending-exec row (now status='cancelled'); without this the chart's
-    // pending order line lingered until the 30s backup poll / full reload
-    // — visible to the user when moving an order via drag (cancel+create
-    // shows both old + new lines briefly).
     scheduleRef.current('orders', 'wallet', 'positions');
   }, !!walletId);
 
   useSocketEvent('wallet:update', (raw) => {
-    // Resolve the target wallet from the payload (backend now echoes
-    // `walletId` in every emit) and fall back to the focused walletId
-    // for legacy payloads. Critical because we subscribe to EVERY
-    // wallet's room — without payload.walletId, a non-focused wallet's
-    // event would incorrectly patch the focused wallet's row.
     const payload = raw as { walletId?: string } | null | undefined;
     const targetWalletId = payload?.walletId ?? walletId;
     if (!targetWalletId) return;
-    // Patch wallet.list cache directly with the new balance from the
-    // payload — same render frame as the socket event, no tRPC round
-    // trip. When a position closes, the ticket
-    // percentage must reflect freed-up capital immediately so the next
-    // entry sizes against the live total. Without this patch the
-    // ticket waits ~300–700ms (debounce + refetch) before reflecting
-    // the new balance.
     utils.wallet.list.setData(undefined, (prev) =>
       mergeWalletBalanceUpdate(prev as never, targetWalletId, raw as never)
     );
     if (targetWalletId === walletId) scheduleRef.current('wallet');
   }, true);
 
-  // v1.6 Track F.2 — backend signals after a user-stream reconnect (the
-  // listenKey expired, the watchdog forced a reconnect, or a message
-  // came through after a degraded period). We may have missed events
-  // while offline; force-refresh everything.
   useSocketEvent('stream:reconnected', (data: StreamReconnectedPayload) => {
     scheduleRef.current('positions', 'orders', 'wallet', 'setupStats', 'equityCurve');
     if (!showsNotices) return;
@@ -515,16 +371,8 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
         });
       }
     } catch {
-      // best-effort
     }
 
-    // No invalidate scheduling here — trade:notification is a side
-    // channel for toasts/native notifications. The underlying state
-    // changes (position closed, opened, etc.) ALREADY arrive on their
-    // own dedicated socket channels (position:closed, position:update,
-    // wallet:update), each of which patches the cache + schedules the
-    // appropriate invalidate. Scheduling here too just doubled the
-    // safety-net work without adding freshness.
     })();
   }, !!walletId && showsNotices);
 
@@ -533,7 +381,6 @@ export const RealtimeTradingSyncProvider = ({ walletId, allWalletIds, showsNotic
     toaster.create({ type: notification.type, title, description: message });
   }, !!walletId && showsNotices);
 
-  // Reconnect-aware refetch: on socket reconnect, force a full trading-query refresh.
   useEffect(() => {
     const handleConnect = (): void => {
       if (hasDisconnectedRef.current) {

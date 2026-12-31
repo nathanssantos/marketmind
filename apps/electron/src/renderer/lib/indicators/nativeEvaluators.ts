@@ -20,7 +20,7 @@ export type NativeEvaluator = (
   ctx?: NativeEvaluatorContext,
 ) => NativeEvaluatorOutput;
 
-const renderOnly: NativeEvaluator = (klines) => ({ rendered: new Array(klines.length).fill(null) });
+const renderOnly: NativeEvaluator = (klines) => ({ rendered: new Array<null>(klines.length).fill(null) });
 
 const NATIVE_EVALUATORS: Record<string, NativeEvaluator> = {
   ...NATIVE_SERIES_EVALUATORS,

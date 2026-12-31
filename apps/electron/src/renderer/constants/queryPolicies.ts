@@ -1,21 +1,21 @@
-const SECOND = 1000;
-const MINUTE = 60 * SECOND;
-const HOUR = 60 * MINUTE;
+import { TIME_MS } from '@marketmind/types';
+
+const { SECOND, MINUTE, HOUR } = TIME_MS;
 
 const QUERY_STALE_TIMES = {
   REAL_TIME: 30 * SECOND,
-  SHORT: 1 * MINUTE,
+  SHORT: MINUTE,
   MEDIUM: 5 * MINUTE,
   LONG: 10 * MINUTE,
   VERY_LONG: 30 * MINUTE,
-  STATIC: 1 * HOUR,
+  STATIC: HOUR,
 } as const;
 
 const QUERY_GC_TIMES = {
-  SHORT: 1 * MINUTE,
+  SHORT: MINUTE,
   MEDIUM: 5 * MINUTE,
   LONG: 30 * MINUTE,
-  VERY_LONG: 1 * HOUR,
+  VERY_LONG: HOUR,
   PERSISTENT: 24 * HOUR,
 } as const;
 

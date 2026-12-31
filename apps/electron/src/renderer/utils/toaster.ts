@@ -21,8 +21,8 @@ type NavigateToSymbolFn = (symbol: string, marketType?: MarketType) => void;
 
 let navigateToSymbolFn: NavigateToSymbolFn | null = null;
 
-export const setToasterNavigateToSymbol = (fn: NavigateToSymbolFn | null) => {
+export const setToasterNavigateToSymbol = (fn: NavigateToSymbolFn | null): void => {
   navigateToSymbolFn = fn;
 };
 
-export const getToasterNavigateToSymbol = () => navigateToSymbolFn;
+export const getToasterNavigateToSymbol = (): NavigateToSymbolFn | null => navigateToSymbolFn;

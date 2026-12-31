@@ -1,7 +1,7 @@
 import { CURRENCY_SYMBOLS, DEFAULT_CURRENCY } from '@marketmind/types';
 
 export const getCurrencySymbol = (currency: string = DEFAULT_CURRENCY): string =>
-  CURRENCY_SYMBOLS[currency as keyof typeof CURRENCY_SYMBOLS] ?? '$';
+  (CURRENCY_SYMBOLS as Partial<Record<string, string>>)[currency] ?? '$';
 
 export const formatWalletCurrency = (value: number, currency: string = DEFAULT_CURRENCY): string => {
   const symbol = getCurrencySymbol(currency);
