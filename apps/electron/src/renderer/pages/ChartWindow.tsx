@@ -5,7 +5,6 @@ import { useIsCustomSymbol } from '../hooks/useIsCustomSymbol';
 import { useCallback, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuDollarSign, LuX } from 'react-icons/lu';
-import { PinnedControlsProvider } from '../components/Chart/PinnedControlsContext';
 import { ChartGrid } from '../components/Layout/ChartGrid';
 import { ChartToolsToolbar } from '../components/Layout/ChartToolsToolbar';
 import { LayoutTabBar } from '../components/Layout/LayoutTabBar';
@@ -147,11 +146,9 @@ export function ChartWindow(): ReactElement {
       </Toaster>
       <PreferencesHydrator>
         <ChartProvider>
-          <PinnedControlsProvider>
-            <TradingSyncProviders showsNotices={false}>
-              <ChartWindowContent />
-            </TradingSyncProviders>
-          </PinnedControlsProvider>
+          <TradingSyncProviders showsNotices={false}>
+            <ChartWindowContent />
+          </TradingSyncProviders>
         </ChartProvider>
       </PreferencesHydrator>
     </ChakraProvider>

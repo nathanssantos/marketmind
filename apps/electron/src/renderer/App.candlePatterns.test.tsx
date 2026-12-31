@@ -34,7 +34,6 @@ vi.mock('./utils/trpc', () => ({
 }));
 vi.mock('./components/PreferencesHydrator', () => ({ PreferencesHydrator: passThrough }));
 vi.mock('./components/ErrorBoundary', () => ({ ErrorBoundary: passThrough }));
-vi.mock('./components/Chart/PinnedControlsContext', () => ({ PinnedControlsProvider: passThrough }));
 vi.mock('./context/ChartContext', () => ({ ChartProvider: passThrough }));
 vi.mock('./context/TradingSyncProviders', () => ({ TradingSyncProviders: passThrough }));
 vi.mock('./components/KeyboardShortcutDispatcher', () => ({ KeyboardShortcutDispatcher: () => null }));

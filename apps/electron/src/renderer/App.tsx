@@ -7,7 +7,6 @@ import { PreferencesHydrator } from './components/PreferencesHydrator';
 import { useGlobalKeyboardShortcuts } from './hooks/useGlobalKeyboardShortcuts';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
-import { PinnedControlsProvider } from './components/Chart/PinnedControlsContext';
 import type { Timeframe } from './components/Chart/TimeframeSelector';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MainLayout } from './components/Layout/MainLayout';
@@ -41,11 +40,9 @@ function App(): ReactElement {
         <KeyboardShortcutHelpDialog />
         <GlobalShortcuts />
         <ChartProvider>
-          <PinnedControlsProvider>
-            <TradingSyncProviders>
-              <AppContent />
-            </TradingSyncProviders>
-          </PinnedControlsProvider>
+          <TradingSyncProviders>
+            <AppContent />
+          </TradingSyncProviders>
         </ChartProvider>
       </PreferencesHydrator>
     </ErrorBoundary>
