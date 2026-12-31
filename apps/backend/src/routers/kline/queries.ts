@@ -1,5 +1,5 @@
 import type { Interval, MarketType } from '@marketmind/types';
-import { and, desc, gte, lte } from 'drizzle-orm';
+import { and, count, desc, gte, lte } from 'drizzle-orm';
 import { z } from 'zod';
 import { CHART_INITIAL_KLINES, TIME_MS } from '../../constants';
 import { db } from '../../db';
@@ -84,8 +84,8 @@ export const queryProcedures = {
   count: protectedProcedure
     .input(klineSeriesSchema)
     .query(async ({ input }) => {
-      const stored = await db.query.klines.findMany({ where: and(...inSeries(input)) });
-      return { count: stored.length };
+      const [stored] = await db.select({ total: count() }).from(klines).where(and(...inSeries(input)));
+      return { count: stored?.total ?? 0 };
     }),
 
   searchSymbols: demoOrProtectedProcedure
