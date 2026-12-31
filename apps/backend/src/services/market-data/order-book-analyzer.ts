@@ -10,16 +10,11 @@ interface OrderBookLevel {
   quantity: number;
 }
 
-interface LiquidityWall extends OrderBookLevel {
-  totalValue: number;
-  percentFromPrice: number;
-}
-
 export interface OrderBookAnalysis {
   symbol: string;
   imbalanceRatio: number;
-  bidWalls: LiquidityWall[];
-  askWalls: LiquidityWall[];
+  bidWallCount: number;
+  askWallCount: number;
   bidVolume: number;
   askVolume: number;
   spread: number;
@@ -33,8 +28,8 @@ export interface OrderBookAnalysis {
 const emptyAnalysis = (symbol: string): OrderBookAnalysis => ({
   symbol,
   imbalanceRatio: 1,
-  bidWalls: [],
-  askWalls: [],
+  bidWallCount: 0,
+  askWallCount: 0,
   bidVolume: 0,
   askVolume: 0,
   spread: 0,
@@ -53,19 +48,11 @@ const readLevel = ([price, quantity]: OrderBookRow): OrderBookLevel => ({
 const volumeOf = (levels: OrderBookLevel[]): number =>
   levels.reduce((sum, { price, quantity }) => sum + quantity * price, 0);
 
-const detectWalls = (levels: OrderBookLevel[], midPrice: number): LiquidityWall[] => {
+const countWalls = (levels: OrderBookLevel[]): number => {
   const averageQuantity = levels.reduce((sum, { quantity }) => sum + quantity, 0) / levels.length;
   const threshold = averageQuantity * ORDER_BOOK.WALL_THRESHOLD_MULTIPLIER;
-  const walls = levels
-    .filter(({ quantity }) => quantity >= threshold)
-    .map(({ price, quantity }) => ({
-      price,
-      quantity,
-      totalValue: price * quantity,
-      percentFromPrice: Math.abs((price - midPrice) / midPrice) * 100,
-    }));
-  walls.sort((a, b) => b.totalValue - a.totalValue);
-  return walls.slice(0, ORDER_BOOK.MAX_WALLS_RETURNED);
+  const walls = levels.filter(({ quantity }) => quantity >= threshold);
+  return Math.min(walls.length, ORDER_BOOK.MAX_WALLS_COUNTED);
 };
 
 const pressureOf = (imbalanceRatio: number): OrderBookAnalysis['pressure'] => {
@@ -87,8 +74,8 @@ const analyze = (symbol: string, bids: OrderBookLevel[], asks: OrderBookLevel[])
   return {
     symbol,
     imbalanceRatio,
-    bidWalls: detectWalls(bids, midPrice),
-    askWalls: detectWalls(asks, midPrice),
+    bidWallCount: countWalls(bids),
+    askWallCount: countWalls(asks),
     bidVolume,
     askVolume,
     spread,

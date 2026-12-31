@@ -516,8 +516,8 @@ const MARKET_INDICATORS = {
     bidVolume: 48_500_000,
     askVolume: 41_200_000,
     spreadPercent: 0.012,
-    bidWalls: [],
-    askWalls: [],
+    bidWallCount: 0,
+    askWallCount: 0,
   },
   fundingRates: [
     { symbol: 'BTCUSDT', rate: 0.0001, isExtreme: false },

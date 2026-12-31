@@ -100,21 +100,21 @@ const adjustToSeason = async (scores: SymbolScore[], { marketType }: RotationCon
 
 const adjustToOrderBook = async (scores: SymbolScore[], config: RotationConfig): Promise<OrderBookAnalysis> => {
   const orderBook = await getOrderBookAnalyzerService().getOrderBookAnalysis(BTC_KLINE_QUERY.SYMBOL, config.marketType);
-  const { pressure, imbalanceRatio, askWalls, bidWalls } = orderBook;
+  const { pressure, imbalanceRatio, askWallCount, bidWallCount } = orderBook;
   const minRatio = config.minImbalanceRatio ?? ROTATION_FILTERS.MIN_ORDER_BOOK_IMBALANCE;
 
   if (pressure === 'SELLING' && imbalanceRatio < minRatio) {
     weighScores(scores, () => ROTATION_FILTERS.SELLING_PRESSURE_PENALTY);
     logger.info({ pressure, imbalanceRatio: imbalanceRatio.toFixed(2), minRatio }, '[DynamicRotation] Strong selling pressure - penalizing scores');
-  } else if (askWalls.length > bidWalls.length * ROTATION_FILTERS.ASK_WALL_RATIO_THRESHOLD) {
+  } else if (askWallCount > bidWallCount * ROTATION_FILTERS.ASK_WALL_RATIO_THRESHOLD) {
     weighScores(scores, () => ROTATION_FILTERS.ASK_WALL_PENALTY);
-    logger.info({ askWalls: askWalls.length, bidWalls: bidWalls.length }, '[DynamicRotation] Significant ask walls detected - penalizing scores');
+    logger.info({ askWallCount, bidWallCount }, '[DynamicRotation] Significant ask walls detected - penalizing scores');
   } else {
     logger.info({
       pressure,
       imbalanceRatio: imbalanceRatio.toFixed(2),
-      bidWalls: bidWalls.length,
-      askWalls: askWalls.length,
+      bidWallCount,
+      askWallCount,
     }, '[DynamicRotation] Order book analysis - no adjustments needed');
   }
   return orderBook;

@@ -55,11 +55,11 @@ export const OrderBookAnalysisPanel = (): ReactElement => {
           <Text color="fg.muted">{t('orderFlow.metric.spread')}</Text>
           <Text fontFamily="mono">{(data?.spreadPercent ?? 0).toFixed(4)}%</Text>
         </Flex>
-        {data && (data.bidWalls.length > 0 || data.askWalls.length > 0) && (
+        {data && (data.bidWallCount > 0 || data.askWallCount > 0) && (
           <Flex justify="space-between" fontSize="xs">
             <Text color="fg.muted">{t('marketSidebar.orderBook.walls')}</Text>
             <Text fontFamily="mono">
-              {t('marketSidebar.orderBook.wallCounts', { bids: data.bidWalls.length, asks: data.askWalls.length })}
+              {t('marketSidebar.orderBook.wallCounts', { bids: data.bidWallCount, asks: data.askWallCount })}
             </Text>
           </Flex>
         )}

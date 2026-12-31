@@ -198,8 +198,8 @@ export const marketIndicatorsRouter = router({
         ['Bid Volume', inMillions(result.bidVolume)],
         ['Ask Volume', inMillions(result.askVolume)],
         ['Spread', `${result.spreadPercent.toFixed(4)}%`],
-        ['Bid Walls', result.bidWalls.length.toString()],
-        ['Ask Walls', result.askWalls.length.toString()],
+        ['Bid Walls', result.bidWallCount.toString()],
+        ['Ask Walls', result.askWallCount.toString()],
       ]);
 
       return result;

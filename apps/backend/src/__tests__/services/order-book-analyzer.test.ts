@@ -1,4 +1,4 @@
-import { assert, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OrderBookAnalyzerService, getOrderBookAnalyzerService } from '../../services/market-data/order-book-analyzer';
 
 vi.mock('../../logging/logger', () => ({
@@ -113,17 +113,11 @@ describe('OrderBookAnalyzerService', () => {
       expect(result.midPrice).toBe(50005);
     });
 
-    it('should detect liquidity walls', async () => {
+    it('counts the levels with at least three times the average quantity as walls', async () => {
       const result = await service.getOrderBookAnalysis('BTCUSDT', 'FUTURES');
 
-      expect(Array.isArray(result.bidWalls)).toBe(true);
-      expect(Array.isArray(result.askWalls)).toBe(true);
-
-      assert(result.bidWalls.length > 0);
-      expect(result.bidWalls[0]).toHaveProperty('price');
-      expect(result.bidWalls[0]).toHaveProperty('quantity');
-      expect(result.bidWalls[0]).toHaveProperty('totalValue');
-      expect(result.bidWalls[0]).toHaveProperty('percentFromPrice');
+      expect(result.bidWallCount).toBe(1);
+      expect(result.askWallCount).toBe(1);
     });
 
     it('should handle empty order book', async () => {

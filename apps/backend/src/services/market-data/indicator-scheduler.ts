@@ -87,8 +87,8 @@ class IndicatorSchedulerService {
       const orderBook = await orderBookService.getOrderBookAnalysis(BTC_KLINE_QUERY.SYMBOL, 'FUTURES');
       await historyService.saveIndicatorValue('ORDER_BOOK_IMBALANCE', orderBook.imbalanceRatio, {
         pressure: orderBook.pressure,
-        bidWalls: orderBook.bidWalls.length,
-        askWalls: orderBook.askWalls.length,
+        bidWalls: orderBook.bidWallCount,
+        askWalls: orderBook.askWallCount,
       });
 
       await historyService.pruneOldValues();
