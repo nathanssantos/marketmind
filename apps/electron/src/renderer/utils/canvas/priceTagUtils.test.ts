@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ORDER_LINE_LAYOUT } from '@shared/constants';
-import { drawPriceTag, getReadableTextColor } from './priceTagUtils';
+import { getReadableTextColor } from './cssColor';
+import { drawPriceTag } from './priceTagUtils';
 
 describe('getReadableTextColor', () => {
   it('returns black for light backgrounds', () => {

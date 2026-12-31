@@ -253,7 +253,7 @@ describe('ViewportNavigator — real browser', () => {
   describe('panVerticalOffset', () => {
     test('drag down by chartHeight shifts offset by the full visible price range', () => {
       const klines = buildKlines(100);
-      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500, volumeHeight: 100 };
+      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500 };
       const v = { ...viewport, start: 0, end: 100 };
       const bounds = calculateBounds(klines, v);
       const range = bounds.maxPrice - bounds.minPrice;
@@ -262,7 +262,7 @@ describe('ViewportNavigator — real browser', () => {
     });
 
     test('null bounds returns the current offset unchanged', () => {
-      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500, volumeHeight: 100 };
+      const dims: Dimensions = { width: 1000, height: 600, chartWidth: 1000, chartHeight: 500 };
       const result = panVerticalOffset(7, 100, dims.chartHeight, null, 1);
       expect(result).toBe(7);
     });

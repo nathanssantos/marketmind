@@ -13,9 +13,10 @@ export interface Dimensions {
   width: number;
   height: number;
   chartHeight: number;
-  volumeHeight: number;
   chartWidth: number;
 }
+
+const zeroWhenNeverSet = (extreme: number): number => (Number.isFinite(extreme) ? extreme : 0);
 
 export const calculateBounds = (klines: Kline[], viewport: Viewport): Bounds => {
   const visibleStart = Math.floor(viewport.start);
@@ -49,19 +50,15 @@ export const calculateBounds = (klines: Kline[], viewport: Viewport): Bounds => 
     if (volume < minVolume) minVolume = volume;
   }
 
-  if (minPrice === Infinity) minPrice = 0;
-  if (maxPrice === -Infinity) maxPrice = 0;
-  if (minVolume === Infinity) minVolume = 0;
-  if (maxVolume === -Infinity) maxVolume = 0;
-
-  const priceRange = maxPrice - minPrice;
-  const padding = CHART_CONFIG.PRICE_RANGE_PADDING;
+  const lowestPrice = zeroWhenNeverSet(minPrice);
+  const highestPrice = zeroWhenNeverSet(maxPrice);
+  const padding = (highestPrice - lowestPrice) * CHART_CONFIG.PRICE_RANGE_PADDING;
 
   return {
-    minPrice: minPrice - priceRange * padding,
-    maxPrice: maxPrice + priceRange * padding,
-    minVolume,
-    maxVolume,
+    minPrice: lowestPrice - padding,
+    maxPrice: highestPrice + padding,
+    minVolume: zeroWhenNeverSet(minVolume),
+    maxVolume: zeroWhenNeverSet(maxVolume),
   };
 };
 
@@ -105,19 +102,6 @@ export const yToPrice = (
     ? (y - paddingTop) / availableHeight
     : (chartHeight - paddingBottom - y) / availableHeight;
   return minPrice + ratio * priceRange;
-};
-
-export const volumeToHeight = (
-  volume: number,
-  bounds: Bounds,
-  dimensions: Dimensions,
-): number => {
-  const { maxVolume } = bounds;
-  const { volumeHeight } = dimensions;
-
-  if (maxVolume === 0) return 0;
-
-  return (volume / maxVolume) * volumeHeight;
 };
 
 export interface ClampViewportOptions {
