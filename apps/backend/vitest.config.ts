@@ -1,4 +1,4 @@
-import path from 'path';
+import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 const INTEGRATION_SERVICE_TESTS = [
@@ -22,10 +22,9 @@ const NETWORK_GUARD = './src/__tests__/network-guard.ts';
 export default defineConfig({
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
-      '@marketmind/types': path.resolve(__dirname, '../../packages/types/src'),
-
-      '@marketmind/risk': path.resolve(__dirname, '../../packages/risk/src'),
+      '@': path.resolve(import.meta.dirname, './src'),
+      '@marketmind/types': path.resolve(import.meta.dirname, '../../packages/types/src'),
+      '@marketmind/risk': path.resolve(import.meta.dirname, '../../packages/risk/src'),
     },
   },
   test: {
@@ -45,9 +44,7 @@ export default defineConfig({
         'src/services/auto-trading/auto-trading-scheduler.ts',
         'src/services/backtesting/MultiWatcherBacktestEngine.ts',
         'src/services/backtesting/FullSystemOptimizer.ts',
-        'src/services/backtesting/WalkForwardOptimizer.ts',
         'src/services/websocket.ts',
-        'test-*.mjs',
         '**/index.ts',
         'src/db/client.ts',
         'src/db/schema.ts',
@@ -76,7 +73,6 @@ export default defineConfig({
         'src/services/market-data/market-cap-data.ts',
         'src/services/market-data/altcoin-season-index.ts',
         'src/services/market-data/btc-dominance-data.ts',
-        'src/services/screener/presets.ts',
         'src/services/auto-trading/types.ts',
         'src/services/trade-validation/types.ts',
         'src/services/binance/binance-futures-user-stream.ts',
@@ -123,7 +119,6 @@ export default defineConfig({
           testTimeout: 30000,
           hookTimeout: 30000,
           fileParallelism: false,
-          retry: 2,
         },
       },
       {
@@ -132,7 +127,7 @@ export default defineConfig({
           name: 'integration',
           globals: true,
           environment: 'node',
-          setupFiles: [NETWORK_GUARD, './src/__tests__/setup.ts'],
+          setupFiles: NETWORK_GUARD,
           globalSetup: './src/__tests__/globalSetup.ts',
           include: [
             'src/__tests__/routers/**/*.test.ts',
