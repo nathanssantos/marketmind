@@ -6,8 +6,24 @@ import { autoTradingScheduler } from '../services/auto-trading/auto-trading-sche
 import { protectedProcedure, router } from '../trpc';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
 
-const makePendingAgain = async (id: string): Promise<void> => {
-  await db.update(signalSuggestions).set({ status: 'pending', updatedAt: new Date() }).where(eq(signalSuggestions.id, id));
+type Suggestion = typeof signalSuggestions.$inferSelect;
+
+const DEFAULT_LIST_LIMIT = 50;
+const MIN_POSITION_SIZE_PERCENT = 0.1;
+
+const setStatus = async (id: string, status: Suggestion['status']): Promise<void> => {
+  await db.update(signalSuggestions).set({ status, updatedAt: new Date() }).where(eq(signalSuggestions.id, id));
+};
+
+const findPendingSuggestion = async (id: string, userId: string): Promise<Suggestion> => {
+  const [suggestion] = await db
+    .select()
+    .from(signalSuggestions)
+    .where(and(eq(signalSuggestions.id, id), eq(signalSuggestions.userId, userId)))
+    .limit(1);
+  if (!suggestion) throw notFound('Suggestion');
+  if (suggestion.status !== 'pending') throw badRequest(`Suggestion is already ${suggestion.status}`);
+  return suggestion;
 };
 
 export const signalSuggestionsRouter = router({
@@ -17,54 +33,29 @@ export const signalSuggestionsRouter = router({
       status: z.enum(['pending', 'accepted', 'rejected', 'expired']).optional(),
       limit: z.number().min(1).max(100).optional(),
     }))
-    .query(async ({ ctx, input }) => {
-      const conditions = [
-        eq(signalSuggestions.userId, ctx.user.id),
-        eq(signalSuggestions.walletId, input.walletId),
-      ];
-
-      if (input.status) {
-        conditions.push(eq(signalSuggestions.status, input.status));
-      }
-
-      const suggestions = await db
+    .query(({ ctx, input }) => {
+      return db
         .select()
         .from(signalSuggestions)
-        .where(and(...conditions))
+        .where(and(
+          eq(signalSuggestions.userId, ctx.user.id),
+          eq(signalSuggestions.walletId, input.walletId),
+          input.status && eq(signalSuggestions.status, input.status),
+        ))
         .orderBy(desc(signalSuggestions.createdAt))
-        .limit(input.limit ?? 50);
-
-      return suggestions;
+        .limit(input.limit ?? DEFAULT_LIST_LIMIT);
     }),
 
   accept: protectedProcedure
     .input(z.object({
       id: z.string(),
-      positionSizePercent: z.number().min(0.1).max(100).optional(),
+      positionSizePercent: z.number().min(MIN_POSITION_SIZE_PERCENT).max(100).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
-      const [suggestion] = await db
-        .select()
-        .from(signalSuggestions)
-        .where(and(
-          eq(signalSuggestions.id, input.id),
-          eq(signalSuggestions.userId, ctx.user.id),
-        ))
-        .limit(1);
-
-      if (!suggestion) {
-        throw notFound('Suggestion');
-      }
-
-      if (suggestion.status !== 'pending') {
-        throw badRequest(`Suggestion is already ${suggestion.status}`);
-      }
+      const suggestion = await findPendingSuggestion(input.id, ctx.user.id);
 
       if (suggestion.expiresAt && suggestion.expiresAt < new Date()) {
-        await db
-          .update(signalSuggestions)
-          .set({ status: 'expired', updatedAt: new Date() })
-          .where(eq(signalSuggestions.id, input.id));
+        await setStatus(suggestion.id, 'expired');
         throw badRequest('Suggestion has expired');
       }
 
@@ -80,11 +71,11 @@ export const signalSuggestionsRouter = router({
       const { executionId, refusal } = await autoTradingScheduler
         .openSuggestedTrade({ suggestion: claimed, positionSizePercent: positionSizePercent ?? undefined })
         .catch(async (error: unknown) => {
-          await makePendingAgain(id);
+          await setStatus(id, 'pending');
           throw error;
         });
       if (!executionId) {
-        await makePendingAgain(id);
+        await setStatus(id, 'pending');
         throw conflict(refusal ?? 'The trade was not opened');
       }
 
@@ -99,28 +90,8 @@ export const signalSuggestionsRouter = router({
   reject: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const [suggestion] = await db
-        .select()
-        .from(signalSuggestions)
-        .where(and(
-          eq(signalSuggestions.id, input.id),
-          eq(signalSuggestions.userId, ctx.user.id),
-        ))
-        .limit(1);
-
-      if (!suggestion) {
-        throw notFound('Suggestion');
-      }
-
-      if (suggestion.status !== 'pending') {
-        throw badRequest(`Suggestion is already ${suggestion.status}`);
-      }
-
-      await db
-        .update(signalSuggestions)
-        .set({ status: 'rejected', updatedAt: new Date() })
-        .where(eq(signalSuggestions.id, input.id));
-
+      const { id } = await findPendingSuggestion(input.id, ctx.user.id);
+      await setStatus(id, 'rejected');
       return { success: true };
     }),
 });

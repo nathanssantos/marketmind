@@ -1,158 +1,86 @@
-import { multiWatcherBacktestInputSchema } from '@marketmind/types';
-import { TRPCError } from '@trpc/server';
-import { MultiWatcherBacktestEngine } from '../../services/backtesting/MultiWatcherBacktestEngine';
+import { multiWatcherBacktestInputSchema, type MultiWatcherBacktestConfig } from '@marketmind/types';
+import type { z } from 'zod';
+import { logger } from '../../logging/logger';
 import { BacktestProgressReporter } from '../../services/backtesting/BacktestProgressReporter';
 import { buildMultiWatcherConfigFromWatchers, loadMultiWatcherConfigFromAutoTrading } from '../../services/backtesting/configLoader';
-import { logger } from '../../logging/logger';
+import { MultiWatcherBacktestEngine } from '../../services/backtesting/MultiWatcherBacktestEngine';
 import { protectedProcedure } from '../../trpc';
-import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
-import { multiWatcherResults } from './shared';
+import { badRequest } from '../../utils/trpc-errors';
+import { describeFailure, multiWatcherResults, summarizeRun, type CachedMultiWatcherResult } from './shared';
+
+type MultiWatcherInput = z.output<typeof multiWatcherBacktestInputSchema>;
+
+const chosenFilters = (input: MultiWatcherInput) => ({
+  tpCalculationMode: input.tpCalculationMode,
+  fibonacciTargetLevel: input.fibonacciTargetLevel,
+  useMtfFilter: input.useMtfFilter,
+  useBtcCorrelationFilter: input.useBtcCorrelationFilter,
+  useMarketRegimeFilter: input.useMarketRegimeFilter,
+  useVolumeFilter: input.useVolumeFilter,
+  useFundingFilter: input.useFundingFilter,
+  useConfluenceScoring: input.useConfluenceScoring,
+  confluenceMinScore: input.confluenceMinScore,
+  useMomentumTimingFilter: input.useMomentumTimingFilter,
+  useTrendFilter: input.useTrendFilter,
+  useStochasticFilter: input.useStochasticFilter,
+  useAdxFilter: input.useAdxFilter,
+});
+
+const buildConfig = async (input: MultiWatcherInput): Promise<MultiWatcherBacktestConfig> => {
+  const { walletId, watchers, startDate, endDate, initialCapital } = input;
+  if (walletId) {
+    return loadMultiWatcherConfigFromAutoTrading(walletId, { startDate, endDate, initialCapital }, chosenFilters(input));
+  }
+  if (!watchers || watchers.length === 0) throw badRequest('Either walletId or watchers must be provided');
+
+  return buildMultiWatcherConfigFromWatchers(watchers, {
+    ...chosenFilters(input),
+    startDate,
+    endDate,
+    initialCapital,
+    positionSizePercent: input.positionSizePercent,
+    minRiskRewardRatio: input.minRiskRewardRatio,
+    cooldownMinutes: input.cooldownMinutes,
+    marketType: input.marketType,
+    leverage: input.leverage,
+    trendFilterPeriod: input.trendFilterPeriod,
+  });
+};
+
+const cacheRun = (data: CachedMultiWatcherResult): void => {
+  multiWatcherResults.set(data.id, { createdAt: Date.now(), data });
+};
+
+const executeRun = async (backtestId: string, config: MultiWatcherBacktestConfig, reporter: BacktestProgressReporter): Promise<void> => {
+  try {
+    const result = await new MultiWatcherBacktestEngine(config).run(reporter);
+    cacheRun({ ...result, id: backtestId, status: 'COMPLETED' });
+    logger.info(
+      { backtestId, ...summarizeRun(result, config.initialCapital), watcherStats: result.watcherStats },
+      'Multi-watcher backtest completed successfully',
+    );
+    reporter.complete(backtestId);
+  } catch (error) {
+    logger.error({ backtestId, ...describeFailure(error) }, 'Multi-watcher backtest failed');
+    cacheRun({ id: backtestId, status: 'FAILED' });
+    reporter.fail(error instanceof Error ? error.message : 'Multi-watcher backtest failed');
+  }
+};
 
 export const multiProcedures = {
   multiWatcher: protectedProcedure
     .input(multiWatcherBacktestInputSchema)
     .mutation(async ({ ctx, input }) => {
       const backtestId = generateEntityId();
-      const userId = ctx.user.id;
-      const initialCapital = input.initialCapital ?? 10_000;
+      const config = await buildConfig(input);
+      cacheRun({ id: backtestId, status: 'RUNNING', config });
 
-      let config;
-      if (input.walletId) {
-        config = await loadMultiWatcherConfigFromAutoTrading(
-          input.walletId,
-          {
-            startDate: input.startDate,
-            endDate: input.endDate,
-            initialCapital,
-          },
-          {
-            tpCalculationMode: input.tpCalculationMode,
-            fibonacciTargetLevel: input.fibonacciTargetLevel,
-            useMtfFilter: input.useMtfFilter,
-            useBtcCorrelationFilter: input.useBtcCorrelationFilter,
-            useMarketRegimeFilter: input.useMarketRegimeFilter,
-            useVolumeFilter: input.useVolumeFilter,
-            useFundingFilter: input.useFundingFilter,
-            useConfluenceScoring: input.useConfluenceScoring,
-            confluenceMinScore: input.confluenceMinScore,
-            useMomentumTimingFilter: input.useMomentumTimingFilter,
-            useTrendFilter: input.useTrendFilter,
-            useStochasticFilter: input.useStochasticFilter,
-            useAdxFilter: input.useAdxFilter,
-          }
-        );
-      } else if (input.watchers && input.watchers.length > 0) {
-        config = buildMultiWatcherConfigFromWatchers(input.watchers, {
-          startDate: input.startDate,
-          endDate: input.endDate,
-          initialCapital,
-          positionSizePercent: input.positionSizePercent,
-          useStochasticFilter: input.useStochasticFilter,
-          useAdxFilter: input.useAdxFilter,
-          useTrendFilter: input.useTrendFilter,
-          minRiskRewardRatio: input.minRiskRewardRatio,
-          cooldownMinutes: input.cooldownMinutes,
-          marketType: input.marketType,
-          leverage: input.leverage,
-          tpCalculationMode: input.tpCalculationMode,
-          fibonacciTargetLevel: input.fibonacciTargetLevel,
-          useMtfFilter: input.useMtfFilter,
-          useBtcCorrelationFilter: input.useBtcCorrelationFilter,
-          useMarketRegimeFilter: input.useMarketRegimeFilter,
-          useVolumeFilter: input.useVolumeFilter,
-          useFundingFilter: input.useFundingFilter,
-          useConfluenceScoring: input.useConfluenceScoring,
-          confluenceMinScore: input.confluenceMinScore,
-          useMomentumTimingFilter: input.useMomentumTimingFilter,
-          trendFilterPeriod: input.trendFilterPeriod,
-        });
-      } else {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'Either walletId or watchers must be provided',
-        });
-      }
+      const { startDate, endDate } = input;
+      logger.info({ backtestId, watchersCount: config.watchers.length, startDate, endDate }, 'Starting multi-watcher backtest');
 
-      multiWatcherResults.set(backtestId, {
-        createdAt: Date.now(),
-        data: {
-          id: backtestId,
-          status: 'RUNNING',
-          config,
-        },
-      });
-
-      logger.info(
-        {
-          backtestId,
-          watchersCount: config.watchers.length,
-          startDate: input.startDate,
-          endDate: input.endDate,
-        },
-        'Starting multi-watcher backtest'
-      );
-
-      const reporter = new BacktestProgressReporter({
-        backtestId,
-        userId,
-        wsService: ctx.websocket,
-      });
-
-      void (async () => {
-        try {
-          const engine = new MultiWatcherBacktestEngine(config);
-          const result = await engine.run(reporter);
-
-          multiWatcherResults.set(backtestId, {
-            createdAt: Date.now(),
-            data: {
-              ...result,
-              id: backtestId,
-              status: 'COMPLETED',
-            },
-          });
-
-          logger.info(
-            {
-              backtestId,
-              trades: result.trades.length,
-              winRate: result.metrics.winRate,
-              totalPnl: result.metrics.totalPnl,
-              totalPnlPercent: result.metrics.totalPnlPercent,
-              finalEquity: initialCapital + result.metrics.totalPnl,
-              maxDrawdown: result.metrics.maxDrawdown,
-              maxDrawdownPercent: result.metrics.maxDrawdownPercent,
-              profitFactor: result.metrics.profitFactor,
-              watcherStats: result.watcherStats,
-            },
-            'Multi-watcher backtest completed successfully'
-          );
-
-          reporter.complete(backtestId);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'Multi-watcher backtest failed';
-
-          logger.error(
-            {
-              backtestId,
-              error: serializeError(error),
-              stack: error instanceof Error ? error.stack : undefined,
-            },
-            'Multi-watcher backtest failed'
-          );
-
-          multiWatcherResults.set(backtestId, {
-            createdAt: Date.now(),
-            data: {
-              id: backtestId,
-              status: 'FAILED',
-            },
-          });
-
-          reporter.fail(message);
-        }
-      })();
+      const reporter = new BacktestProgressReporter({ backtestId, userId: ctx.user.id, wsService: ctx.websocket });
+      void executeRun(backtestId, config, reporter);
 
       return { backtestId };
     }),

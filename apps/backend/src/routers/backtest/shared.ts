@@ -1,44 +1,32 @@
 import { and, desc, eq, lt } from 'drizzle-orm';
 import type { BacktestResult, MultiWatcherBacktestResult } from '@marketmind/types';
+import { TIME_MS } from '../../constants';
 import { db } from '../../db/client';
 import { backtestRuns, type BacktestRunRow } from '../../db/schema';
 import { logger } from '../../logging/logger';
+import { serializeError } from '../../utils/errors';
 
 export type CachedBacktestResult = Partial<BacktestResult> & { id: string; status: BacktestResult['status'] };
 export type CachedMultiWatcherResult = Partial<MultiWatcherBacktestResult> & { id: string; status: BacktestResult['status'] };
 
 const MAX_CACHE_SIZE = 100;
-const HISTORY_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const HISTORY_RETENTION_DAYS = 90;
+const HISTORY_RETENTION_MS = HISTORY_RETENTION_DAYS * TIME_MS.DAY;
 
 export const backtestResults = new Map<string, { createdAt: number; data: CachedBacktestResult }>();
 export const multiWatcherResults = new Map<string, { createdAt: number; data: CachedMultiWatcherResult }>();
 
 export const inFlightRuns = new Map<string, Promise<void>>();
 
-const evictOldestIfNeeded = () => {
-  if (backtestResults.size >= MAX_CACHE_SIZE) {
-    let oldestKey: string | null = null;
-    let oldestTime = Infinity;
-
-    for (const [key, value] of backtestResults.entries()) {
-      if (value.createdAt < oldestTime) {
-        oldestTime = value.createdAt;
-        oldestKey = key;
-      }
-    }
-
-    if (oldestKey) backtestResults.delete(oldestKey);
-  }
+const evictOldestIfNeeded = (): void => {
+  if (backtestResults.size < MAX_CACHE_SIZE) return;
+  const [oldest] = [...backtestResults].sort(([, a], [, b]) => a.createdAt - b.createdAt);
+  if (oldest) backtestResults.delete(oldest[0]);
 };
 
-export const setCacheEntry = (id: string, data: CachedBacktestResult) => {
+export const setCacheEntry = (id: string, data: CachedBacktestResult): void => {
   evictOldestIfNeeded();
   backtestResults.set(id, { createdAt: Date.now(), data });
-};
-
-const getCacheEntry = (id: string): CachedBacktestResult | undefined => {
-  const entry = backtestResults.get(id);
-  return entry?.data;
 };
 
 const safeStringify = (value: unknown): string | null => {
@@ -51,10 +39,10 @@ const safeStringify = (value: unknown): string | null => {
   }
 };
 
-const safeParse = <T,>(value: string | null | undefined): T | undefined => {
+const safeParse = (value: string | null): unknown => {
   if (!value) return undefined;
   try {
-    return JSON.parse(value) as T;
+    return JSON.parse(value) as unknown;
   } catch (err) {
     logger.warn({ err: String(err) }, 'Failed to parse backtest payload from DB');
     return undefined;
@@ -64,14 +52,33 @@ const safeParse = <T,>(value: string | null | undefined): T | undefined => {
 const rowToCached = (row: BacktestRunRow): CachedBacktestResult => ({
   id: row.id,
   status: row.status as CachedBacktestResult['status'],
-  config: safeParse(row.config),
-  metrics: safeParse(row.metrics),
-  equityCurve: safeParse(row.equityCurve),
-  trades: safeParse(row.tradesJson),
+  config: safeParse(row.config) as CachedBacktestResult['config'],
+  metrics: safeParse(row.metrics) as CachedBacktestResult['metrics'],
+  equityCurve: safeParse(row.equityCurve) as CachedBacktestResult['equityCurve'],
+  trades: safeParse(row.tradesJson) as CachedBacktestResult['trades'],
   startTime: row.startTime.toISOString(),
   endTime: row.endTime.toISOString(),
   duration: row.durationMs,
   ...(row.error ? { error: row.error } : {}),
+});
+
+export const summarizeRun = (
+  { trades, metrics }: Pick<BacktestResult, 'trades' | 'metrics'>,
+  initialCapital: number,
+): Record<string, number> => ({
+  trades: trades.length,
+  winRate: metrics.winRate,
+  totalPnl: metrics.totalPnl,
+  totalPnlPercent: metrics.totalPnlPercent,
+  finalEquity: initialCapital + metrics.totalPnl,
+  maxDrawdown: metrics.maxDrawdown,
+  maxDrawdownPercent: metrics.maxDrawdownPercent,
+  profitFactor: metrics.profitFactor,
+});
+
+export const describeFailure = (error: unknown): { error: string; stack: string | undefined } => ({
+  error: serializeError(error),
+  stack: error instanceof Error ? error.stack : undefined,
 });
 
 export const persistTerminalRun = async (
@@ -109,7 +116,7 @@ export const findRunForUser = async (
   id: string,
   userId: string,
 ): Promise<CachedBacktestResult | undefined> => {
-  const cached = getCacheEntry(id);
+  const cached = backtestResults.get(id)?.data;
   if (cached) return cached;
 
   const row = await db.query.backtestRuns.findFirst({
@@ -128,11 +135,6 @@ export const listRunsForUser = async (userId: string): Promise<CachedBacktestRes
   const dbCached = dbRows.map(rowToCached);
   const dbIds = new Set(dbCached.map((r) => r.id));
 
-  const cacheExtras: CachedBacktestResult[] = [];
-  for (const entry of backtestResults.values()) {
-    if (dbIds.has(entry.data.id)) continue;
-    cacheExtras.push(entry.data);
-  }
-
-  return [...cacheExtras, ...dbCached];
+  const onlyCached = Array.from(backtestResults.values(), ({ data }) => data).filter(({ id }) => !dbIds.has(id));
+  return [...onlyCached, ...dbCached];
 };
