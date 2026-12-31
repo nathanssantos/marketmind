@@ -6,6 +6,8 @@ import type { tradingProfiles, autoTradingConfig } from '../db/schema';
 type TradingProfileRow = typeof tradingProfiles.$inferSelect;
 type AutoTradingConfigRow = typeof autoTradingConfig.$inferSelect;
 
+type TrailingActivationMode = 'auto' | 'manual';
+
 export interface TransformedTradingProfile extends Omit<TradingProfileRow,
   | 'enabledSetupTypes' | 'maxPositionSize' | 'positionSizePercent'
   | 'maxFibonacciEntryProgressPercentLong' | 'maxFibonacciEntryProgressPercentShort'
@@ -47,8 +49,8 @@ export interface TransformedTradingProfile extends Omit<TradingProfileRow,
   tpCalculationMode: 'default' | 'fibonacci' | null;
   trailingStopMode: 'local' | 'binance' | null;
   trailingDistanceMode: 'auto' | 'fixed' | null;
-  trailingActivationModeLong: 'auto' | 'manual' | null;
-  trailingActivationModeShort: 'auto' | 'manual' | null;
+  trailingActivationModeLong: TrailingActivationMode | null;
+  trailingActivationModeShort: TrailingActivationMode | null;
   tradingMode: 'auto' | 'semi_assisted' | null;
   directionMode: 'auto' | 'long_only' | 'short_only' | null;
 }

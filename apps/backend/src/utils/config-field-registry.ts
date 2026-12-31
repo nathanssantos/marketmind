@@ -1,10 +1,13 @@
-/* eslint-disable @typescript-eslint/no-base-to-string -- transform fields are documented numeric/string column values; String(v) is intentional for nullable numeric DB columns */
 import { stringifyDynamicSymbolExcluded, stringifyEnabledSetupTypes } from './profile-transformers';
 
 interface ConfigFieldDef {
   key: string;
   transform?: (value: unknown) => unknown;
 }
+
+const storedNumber = (value: unknown): string => String(value);
+
+const storedNumberOrNull = (value: unknown): string | null => (value !== null && value !== undefined ? storedNumber(value) : null);
 
 const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'isEnabled' },
@@ -69,8 +72,8 @@ const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'directionMode' },
   { key: 'minRiskRewardRatioLong' },
   { key: 'minRiskRewardRatioShort' },
-  { key: 'maxFibonacciEntryProgressPercentLong', transform: (v) => String(v) },
-  { key: 'maxFibonacciEntryProgressPercentShort', transform: (v) => String(v) },
+  { key: 'maxFibonacciEntryProgressPercentLong', transform: storedNumber },
+  { key: 'maxFibonacciEntryProgressPercentShort', transform: storedNumber },
   { key: 'maxDrawdownEnabled' },
   { key: 'maxDrawdownPercent' },
   { key: 'maxRiskPerStopEnabled' },
@@ -127,12 +130,12 @@ const TRADING_PROFILE_FIELDS: ConfigFieldDef[] = [
   { key: 'name' },
   { key: 'description' },
   { key: 'enabledSetupTypes', transform: (v) => stringifyEnabledSetupTypes(v as string[]) },
-  { key: 'maxPositionSize', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'maxPositionSize', transform: storedNumberOrNull },
   { key: 'maxConcurrentPositions' },
   { key: 'isDefault' },
   { key: 'tradingMode' },
   { key: 'directionMode' },
-  { key: 'positionSizePercent', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'positionSizePercent', transform: storedNumberOrNull },
   { key: 'useTrendFilter' },
   { key: 'useAdxFilter' },
   { key: 'useChoppinessFilter' },
@@ -158,30 +161,30 @@ const TRADING_PROFILE_FIELDS: ConfigFieldDef[] = [
   { key: 'fibonacciTargetLevelLong' },
   { key: 'fibonacciTargetLevelShort' },
   { key: 'fibonacciSwingRange' },
-  { key: 'maxFibonacciEntryProgressPercentLong', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'maxFibonacciEntryProgressPercentShort', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'maxFibonacciEntryProgressPercentLong', transform: storedNumberOrNull },
+  { key: 'maxFibonacciEntryProgressPercentShort', transform: storedNumberOrNull },
   { key: 'initialStopMode' },
   { key: 'tpCalculationMode' },
-  { key: 'minRiskRewardRatioLong', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'minRiskRewardRatioShort', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'minRiskRewardRatioLong', transform: storedNumberOrNull },
+  { key: 'minRiskRewardRatioShort', transform: storedNumberOrNull },
   { key: 'trailingStopEnabled' },
   { key: 'trailingStopMode' },
-  { key: 'trailingActivationPercentLong', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'trailingActivationPercentShort', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'trailingDistancePercentLong', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'trailingDistancePercentShort', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'trailingActivationPercentLong', transform: storedNumberOrNull },
+  { key: 'trailingActivationPercentShort', transform: storedNumberOrNull },
+  { key: 'trailingDistancePercentLong', transform: storedNumberOrNull },
+  { key: 'trailingDistancePercentShort', transform: storedNumberOrNull },
   { key: 'trailingDistanceMode' },
-  { key: 'trailingStopOffsetPercent', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'trailingStopOffsetPercent', transform: storedNumberOrNull },
   { key: 'trailingActivationModeLong' },
   { key: 'trailingActivationModeShort' },
   { key: 'useAdaptiveTrailing' },
   { key: 'maxDrawdownEnabled' },
-  { key: 'maxDrawdownPercent', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'dailyLossLimit', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'maxDrawdownPercent', transform: storedNumberOrNull },
+  { key: 'dailyLossLimit', transform: storedNumberOrNull },
   { key: 'maxRiskPerStopEnabled' },
-  { key: 'maxRiskPerStopPercent', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'choppinessThresholdHigh', transform: (v) => v !== null && v !== undefined ? String(v) : null },
-  { key: 'choppinessThresholdLow', transform: (v) => v !== null && v !== undefined ? String(v) : null },
+  { key: 'maxRiskPerStopPercent', transform: storedNumberOrNull },
+  { key: 'choppinessThresholdHigh', transform: storedNumberOrNull },
+  { key: 'choppinessThresholdLow', transform: storedNumberOrNull },
   { key: 'volumeFilterObvLookbackLong' },
   { key: 'volumeFilterObvLookbackShort' },
   { key: 'useObvCheckLong' },

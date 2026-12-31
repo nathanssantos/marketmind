@@ -35,12 +35,12 @@ const createDb = (): DatabaseType => {
   return dbInstance;
 };
 
-export const db: DatabaseType = new Proxy({} as DatabaseType, {
+export const db: DatabaseType = new Proxy<Partial<DatabaseType>>({}, {
   get(_, prop) {
-    const instance = dbInstance ?? createDb();
-    return (instance as unknown as Record<string | symbol, unknown>)[prop];
+    const value: unknown = Reflect.get(dbInstance ?? createDb(), prop);
+    return value;
   },
-});
+}) as DatabaseType;
 
 export const setTestDatabase = (testDb: DatabaseType): void => {
   dbInstance = testDb;
