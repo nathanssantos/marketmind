@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { ALTCOIN_SEASON, INDICATOR_CACHE } from '../../constants';
-import { SimpleCache } from '../../utils/cache';
+import { KeyedCache } from '../../utils/cache';
 import { get24hrTickerData } from '../binance/binance-exchange-info';
 import { logger } from '../../logging/logger';
 import { getMarketCapDataService } from './market-cap-data';
@@ -97,14 +97,14 @@ const calculateIndex = async (marketType: MarketType): Promise<AltcoinSeasonResu
 };
 
 class AltcoinSeasonIndexService {
-  private readonly cache = new SimpleCache<AltcoinSeasonResult>(INDICATOR_CACHE.ALTCOIN_SEASON_TTL);
+  private readonly cache = new KeyedCache<AltcoinSeasonResult>(INDICATOR_CACHE.ALTCOIN_SEASON_TTL);
 
   async getAltcoinSeasonIndex({ marketType = 'FUTURES' }: { marketType?: MarketType } = {}): Promise<AltcoinSeasonResult> {
-    const cached = this.cache.get();
+    const cached = this.cache.get(marketType);
     if (cached) return cached;
 
     const result = await calculateIndex(marketType);
-    this.cache.set(result);
+    this.cache.set(marketType, result);
     return result;
   }
 }

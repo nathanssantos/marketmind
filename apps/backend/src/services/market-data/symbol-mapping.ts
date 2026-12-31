@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
-import { SimpleCache } from '../../utils/cache';
+import { KeyedCache } from '../../utils/cache';
 import { getAvailableSymbols } from '../binance/binance-exchange-info';
 import { AVAILABLE_SYMBOLS_CACHE_MINUTES } from './constants';
 
@@ -110,14 +110,14 @@ const COINGECKO_TO_BINANCE: Record<string, string> = {
   tezos: 'XTZUSDT',
 };
 
-const availableSymbolsCache = new SimpleCache<Set<string>>(AVAILABLE_SYMBOLS_CACHE_MINUTES * TIME_MS.MINUTE);
+const availableSymbolsCache = new KeyedCache<Set<string>>(AVAILABLE_SYMBOLS_CACHE_MINUTES * TIME_MS.MINUTE);
 
 const getAvailableSymbolsSet = async (marketType: MarketType): Promise<Set<string>> => {
-  const cached = availableSymbolsCache.get();
+  const cached = availableSymbolsCache.get(marketType);
   if (cached) return cached;
 
   const symbols = new Set(await getAvailableSymbols(marketType));
-  availableSymbolsCache.set(symbols);
+  availableSymbolsCache.set(marketType, symbols);
   return symbols;
 };
 

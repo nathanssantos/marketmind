@@ -54,13 +54,18 @@ const toTopCoin = (coin: CoinGeckoMarketData): TopCoin => ({
 });
 
 class MarketCapDataService {
-  private readonly cache = new SimpleCache<TopCoin[]>(TOP_COINS_CACHE_MINUTES * TIME_MS.MINUTE);
+  private readonly cache = new SimpleCache<CoinGeckoMarketData[]>(TOP_COINS_CACHE_MINUTES * TIME_MS.MINUTE);
   private lastFetchTimestamp = 0;
 
   async getTopCoinsByMarketCap(limit = 100, marketType: MarketType = 'FUTURES'): Promise<TopCoin[]> {
-    const cached = this.cache.get();
-    if (cached) return cached.slice(0, limit);
+    const coins = this.cache.get() ?? await this.fetchCoins();
+    if (coins.length === 0) return [];
 
+    const validSymbols = new Set(await getValidBinanceSymbols(coins, marketType));
+    return coins.map(toTopCoin).filter(({ binanceSymbol }) => validSymbols.has(binanceSymbol)).slice(0, limit);
+  }
+
+  private async fetchCoins(): Promise<CoinGeckoMarketData[]> {
     const now = Date.now();
     if (now - this.lastFetchTimestamp < MIN_FETCH_INTERVAL_MS) {
       logger.trace('Rate limiting CoinGecko fetch, returning empty');
@@ -73,13 +78,9 @@ class MarketCapDataService {
       return [];
     }
 
-    const validSymbols = new Set(await getValidBinanceSymbols(coins, marketType));
-    const topCoins = coins.map(toTopCoin).filter(({ binanceSymbol }) => validSymbols.has(binanceSymbol));
-
-    this.cache.set(topCoins);
+    this.cache.set(coins);
     this.lastFetchTimestamp = now;
-
-    return topCoins.slice(0, limit);
+    return coins;
   }
 }
 
