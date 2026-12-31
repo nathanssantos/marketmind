@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBackendCustomSymbols } from '../hooks/useBackendCustomSymbols';
-import { useBackendKlines } from '../hooks/useBackendKlines';
+import { useSearchSymbols } from '../hooks/useSearchSymbols';
 import { SymbolSelector } from './SymbolSelector';
 
 vi.mock('../hooks/useActiveWallet', () => ({
@@ -56,23 +56,13 @@ vi.mock('../hooks/useBackendCustomSymbols', () => ({
   })),
 }));
 
-vi.mock('../hooks/useBackendKlines', () => ({
-  useBackendKlines: vi.fn(() => ({
-    useSearchSymbols: vi.fn(() => ({
-      data: [
-        { symbol: 'BTCUSDT', displayName: 'Bitcoin / USDT', baseAsset: 'BTC', quoteAsset: 'USDT' },
-        { symbol: 'ETHUSDT', displayName: 'Ethereum / USDT', baseAsset: 'ETH', quoteAsset: 'USDT' },
-      ],
-      isLoading: false,
-    })),
-    subscribe: { mutate: vi.fn() },
-    unsubscribe: { mutate: vi.fn() },
-    subscribeStream: { mutate: vi.fn(), isPending: false },
-    unsubscribeStream: { mutate: vi.fn() },
-    backfill: { mutate: vi.fn() },
-    useKlineList: vi.fn(),
-    useLatestKline: vi.fn(),
-    useKlineCount: vi.fn(),
+vi.mock('../hooks/useSearchSymbols', () => ({
+  useSearchSymbols: vi.fn(() => ({
+    data: [
+      { symbol: 'BTCUSDT', displayName: 'Bitcoin / USDT', baseAsset: 'BTC', quoteAsset: 'USDT' },
+      { symbol: 'ETHUSDT', displayName: 'Ethereum / USDT', baseAsset: 'ETH', quoteAsset: 'USDT' },
+    ],
+    isLoading: false,
   })),
 }));
 
@@ -119,17 +109,14 @@ describe('SymbolSelector', () => {
   });
 
   it('opens a searched custom symbol on spot and a searched real symbol on the chosen market', async () => {
-    const backend = vi.mocked(useBackendKlines)();
-    vi.mocked(useBackendKlines).mockReturnValue({
-      ...backend,
-      useSearchSymbols: vi.fn(() => ({
-        data: [
-          { symbol: 'POLITIFI', displayName: 'PolitiFi Index', baseAsset: 'POLITIFI', quoteAsset: 'INDEX', isCustom: true },
-          { symbol: 'POLUSDT', displayName: 'POL/USDT', baseAsset: 'POL', quoteAsset: 'USDT' },
-        ],
-        isLoading: false,
-      })),
-    } as never);
+    const searchResult = vi.mocked(useSearchSymbols)('');
+    vi.mocked(useSearchSymbols).mockReturnValue({
+      data: [
+        { symbol: 'POLITIFI', displayName: 'PolitiFi Index', baseAsset: 'POLITIFI', quoteAsset: 'INDEX', isCustom: true },
+        { symbol: 'POLUSDT', displayName: 'POL/USDT', baseAsset: 'POL', quoteAsset: 'USDT' },
+      ],
+      isLoading: false,
+    });
     renderWithChakra(<SymbolSelector value="BTCUSDT" marketType="FUTURES" onChange={mockOnChange} />);
     const search = async (name: string) => {
       await user.click(screen.getByRole('button', { name: 'symbolSelector.label' }));
@@ -141,7 +128,7 @@ describe('SymbolSelector', () => {
     await search('POL/USDT FUTURES');
 
     expect(mockOnChange.mock.calls).toEqual([['POLITIFI', 'SPOT', 'CRYPTO'], ['POLUSDT', 'FUTURES', 'CRYPTO']]);
-    vi.mocked(useBackendKlines).mockReturnValue(backend);
+    vi.mocked(useSearchSymbols).mockReturnValue(searchResult);
   });
 
   it('keeps the search field focused when the list opens with the market buttons above it', async () => {

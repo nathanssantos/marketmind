@@ -1,13 +1,26 @@
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { useIndicatorStore } from '../store/indicatorStore';
+import type { MutationHandle, RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 
-export const useUserIndicators = () => {
+const INDICATORS_STALE_TIME_MS = 300_000;
+
+export interface UserIndicators {
+  indicators: RouterOutputs['userIndicators']['list'];
+  isLoading: boolean;
+  create: MutationHandle<'userIndicators', 'create'>;
+  update: MutationHandle<'userIndicators', 'update'>;
+  remove: MutationHandle<'userIndicators', 'delete'>;
+  duplicate: MutationHandle<'userIndicators', 'duplicate'>;
+  reset: MutationHandle<'userIndicators', 'reset'>;
+}
+
+export const useUserIndicators = (): UserIndicators => {
   const utils = trpc.useUtils();
   const invalidate = (): Promise<void> => utils.userIndicators.list.invalidate();
 
   const list = trpc.userIndicators.list.useQuery(undefined, {
-    staleTime: 5 * 60 * 1000,
+    staleTime: INDICATORS_STALE_TIME_MS,
     retry: 1,
   });
 
@@ -49,8 +62,6 @@ export const useUserIndicators = () => {
   return {
     indicators: list.data ?? [],
     isLoading: list.isLoading,
-    isError: list.isError,
-    refetch: list.refetch,
     create,
     update,
     remove,

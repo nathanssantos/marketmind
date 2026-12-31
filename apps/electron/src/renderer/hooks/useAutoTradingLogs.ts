@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AutoTradingLogEntryPayload } from '@marketmind/types';
-import { useConnectionStore } from '../store/connectionStore';
 import { trpc } from '../utils/trpc';
 import { useLiveStream } from './useLiveStream';
 import { useWalletStreamSubscription } from './socket';
@@ -9,12 +8,14 @@ export type FrontendLogEntry = AutoTradingLogEntryPayload;
 
 const MAX_LOGS = 500;
 
-export const useAutoTradingLogs = (walletId: string, enabled = true) => {
+export const useAutoTradingLogs = (
+  walletId: string,
+  enabled = true,
+): { logs: FrontendLogEntry[]; clearLogs: () => void } => {
   const logsRef = useRef<FrontendLogEntry[]>([]);
   const [logs, setLogs] = useState<FrontendLogEntry[]>([]);
-  const isConnected = useConnectionStore((s) => s.wsConnected);
 
-  const { data: initialLogs, isLoading } = trpc.autoTrading.getRecentLogs.useQuery(
+  const { data: initialLogs } = trpc.autoTrading.getRecentLogs.useQuery(
     { walletId, limit: 100 },
     { enabled: !!walletId && enabled },
   );
@@ -47,5 +48,5 @@ export const useAutoTradingLogs = (walletId: string, enabled = true) => {
     setLogs([]);
   }, []);
 
-  return { logs, isLoading, isConnected, clearLogs };
+  return { logs, clearLogs };
 };

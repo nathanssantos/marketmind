@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useActiveWallet } from '../hooks/useActiveWallet';
-import { OptimisticOrderOverridesProvider } from './OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from './OptimisticOrderOverridesProvider';
 import { RealtimeTradingSyncProvider } from './RealtimeTradingSyncContext';
 
 interface TradingSyncProvidersProps {

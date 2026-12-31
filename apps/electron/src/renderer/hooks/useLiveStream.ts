@@ -6,6 +6,14 @@ import { perfMonitor } from '../utils/canvas/perfMonitor';
 import { shallowEqual } from '../utils/equality';
 import { useSocketEvent } from './socket';
 
+const SAME_PAYLOAD_BY_POLICY: Record<
+  NonNullable<LiveStreamPolicy['coalesce']>,
+  (next: unknown, published: unknown) => boolean
+> = {
+  off: () => false,
+  shallow: shallowEqual,
+};
+
 export interface UseLiveStreamOptions<E extends LiveStreamEvent> {
   enabled?: boolean;
   initialValue?: Parameters<ServerToClientEvents[E]>[0] | null;
@@ -51,7 +59,11 @@ export const useLiveStream = <E extends LiveStreamEvent>(
       if (accepts && !accepts(payload)) return;
       perfMonitor.recordLiveStreamReceived(event);
       if (onRawTickRef.current) {
-        try { onRawTickRef.current(payload); } catch { }
+        try {
+          onRawTickRef.current(payload);
+        } catch (error) {
+          console.warn(`[live stream] the raw tick handler of ${event} threw`, error);
+        }
       }
       pendingPayloadRef.current = payload;
 
@@ -95,16 +107,10 @@ export const useLiveStream = <E extends LiveStreamEvent>(
     if (next === null) return;
 
     const { coalesce = 'off' } = policy.current;
-    if ((isSamePayload || coalesce !== 'off') && lastPublishedRef.current !== null) {
-      const same = isSamePayload
-        ? isSamePayload(next, lastPublishedRef.current)
-        : coalesce === 'shallow'
-          ? shallowEqual(next, lastPublishedRef.current)
-          : next === lastPublishedRef.current;
-      if (same) {
-        lastFlushAtRef.current = performance.now();
-        return;
-      }
+    const isSame = isSamePayload ?? SAME_PAYLOAD_BY_POLICY[coalesce];
+    if (lastPublishedRef.current !== null && isSame(next, lastPublishedRef.current)) {
+      lastFlushAtRef.current = performance.now();
+      return;
     }
 
     lastPublishedRef.current = next;

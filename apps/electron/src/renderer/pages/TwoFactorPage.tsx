@@ -1,18 +1,22 @@
-import { VStack } from '@chakra-ui/react';
-import { type FormEvent, useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { AuthAlert } from '../components/Auth/AuthAlert';
+import { AuthForm } from '../components/Auth/AuthForm';
 import { AuthFooterLink, AuthLayout } from '../components/Auth/AuthLayout';
-import { Alert, Button, Field, Input } from '../components/ui';
+import { Button, Field, Input } from '../components/ui';
 import { useBackendAuth } from '../hooks/useBackendAuth';
+import { useResentNotice } from '../hooks/useResentNotice';
 import { AUTH_UI, isRateLimited } from '../utils/auth';
 
-export const TwoFactorPage = () => {
+interface TwoFactorFormProps {
+  userId: string;
+  rememberMe?: boolean;
+}
+
+const TwoFactorForm = ({ userId, rememberMe }: TwoFactorFormProps): ReactElement => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation();
-  const { userId, rememberMe } = (location.state as { userId?: string; rememberMe?: boolean }) ?? {};
-
   const {
     verifyTwoFactor,
     resendTwoFactorCode,
@@ -22,104 +26,71 @@ export const TwoFactorPage = () => {
   } = useBackendAuth();
 
   const [code, setCode] = useState('');
-  const [resent, setResent] = useState(false);
+  const { isResent, resend } = useResentNotice(() => resendTwoFactorCode(userId));
 
-  if (!userId) {
-    return (
-      <AuthLayout
-        title={t('auth.twoFactor.title')}
-        footer={<AuthFooterLink label={t('auth.twoFactor.backToLogin')} to="/login" />}
-      >
-        <Alert.Root status="error" size="sm">
-          <Alert.Indicator />
-          <Alert.Description>{t('auth.login.invalidCredentials')}</Alert.Description>
-        </Alert.Root>
-      </AuthLayout>
-    );
-  }
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const verify = async (): Promise<void> => {
     try {
       await verifyTwoFactor(userId, code, rememberMe);
-      void navigate('/');
     } catch {
+      return;
     }
+    void navigate('/');
   };
 
-  const handleResend = async () => {
-    try {
-      await resendTwoFactorCode(userId);
-      setResent(true);
-      setTimeout(() => setResent(false), AUTH_UI.RESEND_TIMEOUT_MS);
-    } catch {
-    }
-  };
+  const refusal = isRateLimited(twoFactorError) ? t('auth.login.rateLimited') : t('auth.twoFactor.invalidCode');
 
-  const errorMessage = isRateLimited(twoFactorError)
-    ? t('auth.login.rateLimited')
-    : twoFactorError
-      ? t('auth.twoFactor.invalidCode')
-      : null;
+  return (
+    <AuthForm
+      onSubmit={verify}
+      errorMessage={twoFactorError ? refusal : null}
+      submitLabel={t('auth.twoFactor.submit')}
+      isSubmitting={isVerifyingTwoFactor}
+      isSubmitDisabled={code.length !== AUTH_UI.TWO_FACTOR_CODE_LENGTH}
+      secondaryAction={
+        <Button
+          variant="ghost"
+          size="sm"
+          width="full"
+          onClick={() => { void resend(); }}
+          loading={isResendingTwoFactor}
+        >
+          {t('auth.twoFactor.resend')}
+        </Button>
+      }
+    >
+      {isResent && <AuthAlert status="success">{t('auth.twoFactor.resent')}</AuthAlert>}
+
+      <Field label={t('auth.twoFactor.code')}>
+        <Input
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, AUTH_UI.TWO_FACTOR_CODE_LENGTH))}
+          placeholder="000000"
+          maxLength={AUTH_UI.TWO_FACTOR_CODE_LENGTH}
+          required
+          autoFocus
+          textAlign="center"
+          fontSize="2xl"
+          letterSpacing="0.5em"
+        />
+      </Field>
+    </AuthForm>
+  );
+};
+
+export const TwoFactorPage = (): ReactElement => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { userId, rememberMe } = (location.state as { userId?: string; rememberMe?: boolean } | null) ?? {};
 
   return (
     <AuthLayout
       title={t('auth.twoFactor.title')}
-      subtitle={t('auth.twoFactor.subtitle')}
+      subtitle={userId ? t('auth.twoFactor.subtitle') : undefined}
       footer={<AuthFooterLink label={t('auth.twoFactor.backToLogin')} to="/login" />}
     >
-      <form onSubmit={(e) => { void handleSubmit(e); }}>
-        <VStack gap={4} align="stretch">
-          {errorMessage && (
-            <Alert.Root status="error" size="sm">
-              <Alert.Indicator />
-              <Alert.Description>{errorMessage}</Alert.Description>
-            </Alert.Root>
-          )}
-
-          {resent && (
-            <Alert.Root status="success" size="sm">
-              <Alert.Indicator />
-              <Alert.Description>{t('auth.twoFactor.resent')}</Alert.Description>
-            </Alert.Root>
-          )}
-
-          <Field label={t('auth.twoFactor.code')}>
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, AUTH_UI.TWO_FACTOR_CODE_LENGTH))}
-              placeholder="000000"
-              maxLength={AUTH_UI.TWO_FACTOR_CODE_LENGTH}
-              required
-              autoFocus
-              textAlign="center"
-              fontSize="2xl"
-              letterSpacing="0.5em"
-            />
-          </Field>
-
-          <Button
-            type="submit"
-            colorPalette="blue"
-            width="full"
-            loading={isVerifyingTwoFactor}
-            disabled={code.length !== AUTH_UI.TWO_FACTOR_CODE_LENGTH}
-          >
-            {t('auth.twoFactor.submit')}
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            width="full"
-            onClick={() => { void handleResend(); }}
-            loading={isResendingTwoFactor}
-          >
-            {t('auth.twoFactor.resend')}
-          </Button>
-
-        </VStack>
-      </form>
+      {userId
+        ? <TwoFactorForm userId={userId} rememberMe={rememberMe} />
+        : <AuthAlert status="error">{t('auth.login.invalidCredentials')}</AuthAlert>}
     </AuthLayout>
   );
 };

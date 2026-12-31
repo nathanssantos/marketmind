@@ -1,4 +1,4 @@
-import { GlobalActionsProvider } from '@/renderer/context/GlobalActionsContext';
+import { GlobalActionsProvider } from '@/renderer/context/GlobalActionsProvider';
 import { useDisclosure } from '@/renderer/hooks';
 import { useBacktestDialogStore } from '@/renderer/store/backtestDialogStore';
 import { usePreferencesStore } from '@/renderer/store/preferencesStore';

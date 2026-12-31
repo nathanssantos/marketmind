@@ -3,7 +3,7 @@ import {
 } from '@renderer/components/ui';
 import { useDebounceCallback } from '@/renderer/hooks/useDebounceCallback';
 import { useToast } from '@/renderer/hooks/useToast';
-import { hydrateLayoutStore } from '@/renderer/store/layoutStore';
+import { hydrateLayoutStore } from '@/renderer/store/layoutPersistence';
 import { trpc } from '@/renderer/utils/trpc';
 import {
   TradingTable, TradingTableCell, TradingTableRow, type TradingTableColumn,

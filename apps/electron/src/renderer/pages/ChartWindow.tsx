@@ -14,12 +14,18 @@ import { TradeTicket } from '../components/Layout/TradeTicket';
 import { SymbolTabBar } from '../components/Layout/SymbolTabBar';
 import { Toolbar } from '../components/Layout/Toolbar';
 import { PreferencesHydrator } from '../components/PreferencesHydrator';
-import { ChartProvider } from '../context/ChartContext';
 import { TradingSyncProviders } from '../context/TradingSyncProviders';
 import { useLayoutSync } from '../hooks/useLayoutSync';
 import { useCurrencyAutoRefresh } from '../store/currencyStore';
 import { system } from '@marketmind/tokens';
 import { toaster } from '../utils/toaster';
+
+const WARNING_BACKGROUND = 'orange.500';
+const TOAST_BACKGROUNDS: Partial<Record<string, string>> = {
+  success: 'green.500',
+  error: 'red.500',
+  info: 'blue.500',
+};
 
 function ChartWindowContent(): ReactElement {
   const { t } = useTranslation();
@@ -106,15 +112,7 @@ export function ChartWindow(): ReactElement {
 
           return (
             <Box
-              bg={
-                toast.type === 'success'
-                  ? 'green.500'
-                  : toast.type === 'error'
-                    ? 'red.500'
-                    : toast.type === 'info'
-                      ? 'blue.500'
-                      : 'orange.500'
-              }
+              bg={TOAST_BACKGROUNDS[toast.type ?? ''] ?? WARNING_BACKGROUND}
               color="white"
               p={4}
               borderRadius="md"
@@ -146,13 +144,11 @@ export function ChartWindow(): ReactElement {
         }}
       </Toaster>
       <PreferencesHydrator>
-        <ChartProvider>
-          <PinnedControlsProvider>
-            <TradingSyncProviders showsNotices={false}>
-              <ChartWindowContent />
-            </TradingSyncProviders>
-          </PinnedControlsProvider>
-        </ChartProvider>
+        <PinnedControlsProvider>
+          <TradingSyncProviders showsNotices={false}>
+            <ChartWindowContent />
+          </TradingSyncProviders>
+        </PinnedControlsProvider>
       </PreferencesHydrator>
     </ChakraProvider>
   );

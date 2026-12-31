@@ -2,12 +2,12 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Kline, MarketType } from '@marketmind/types';
 
-vi.mock('../useBackendKlines', () => ({
+vi.mock('../useKlineStream', () => ({
   useKlineStream: vi.fn(),
 }));
 
 import { useKlineLiveStream } from '../useKlineLiveStream';
-import { useKlineStream } from '../useBackendKlines';
+import { useKlineStream } from '../useKlineStream';
 
 const makeKline = (openTime: number, close = '100'): Kline => ({
   openTime,
@@ -132,7 +132,7 @@ describe('useKlineLiveStream', () => {
     });
 
     const display = result.current.displayKlines;
-    expect(display.length).toBe(5);
+    expect(display).toHaveLength(5);
     expect(display[display.length - 1]?.close).toBe('112');
   });
 
@@ -171,7 +171,7 @@ describe('useKlineLiveStream', () => {
       await vi.runOnlyPendingTimersAsync();
     });
 
-    expect(result.current.displayKlines.length).toBe(6);
+    expect(result.current.displayKlines).toHaveLength(6);
     expect(result.current.displayKlines[5]?.close).toBe('113');
   });
 
@@ -248,7 +248,7 @@ describe('useKlineLiveStream', () => {
       await vi.runOnlyPendingTimersAsync();
     });
 
-    expect(result.current.displayKlines.length).toBe(6);
+    expect(result.current.displayKlines).toHaveLength(6);
 
     rerender({ symbol: 'ETHUSDT' });
 

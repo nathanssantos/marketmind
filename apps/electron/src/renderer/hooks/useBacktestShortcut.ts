@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useBacktestDialogStore } from '../store/backtestDialogStore';
 
-export const useBacktestShortcut = () => {
+export const useBacktestShortcut = (): void => {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const meta = e.metaKey || e.ctrlKey;

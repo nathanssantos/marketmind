@@ -19,13 +19,15 @@ export interface OrphanOrderEntry {
   createdAt: Date | null;
 }
 
+type Amount = string | number | null;
+
 export interface ExchangeOrderRow {
   orderId: string;
   symbol: string;
   side: 'BUY' | 'SELL';
   type: string;
-  price: string | number;
-  origQty: string | number;
+  price: Amount;
+  origQty: Amount;
   time?: string | number | null;
 }
 
@@ -40,18 +42,41 @@ export interface ExchangeAlgoRow {
   reduceOnly?: boolean;
 }
 
+const ORDER_ID_COLUMNS = [
+  'entryOrderId', 'stopLossOrderId', 'stopLossAlgoId', 'takeProfitOrderId', 'takeProfitAlgoId', 'trailingStopAlgoId',
+] as const;
+
 export const buildTrackedOrderIds = (executions: ExecutionWithOrderIds[]): Set<string> => {
-  const out = new Set<string>();
-  for (const e of executions) {
-    if (e.entryOrderId) out.add(e.entryOrderId);
-    if (e.stopLossOrderId) out.add(e.stopLossOrderId);
-    if (e.stopLossAlgoId) out.add(e.stopLossAlgoId);
-    if (e.takeProfitOrderId) out.add(e.takeProfitOrderId);
-    if (e.takeProfitAlgoId) out.add(e.takeProfitAlgoId);
-    if (e.trailingStopAlgoId) out.add(e.trailingStopAlgoId);
-  }
-  return out;
+  const orderIds = executions.flatMap((execution) => ORDER_ID_COLUMNS.map((column) => execution[column]));
+  return new Set(orderIds.filter((orderId): orderId is string => !!orderId));
 };
+
+const toDate = (time: string | number | null | undefined): Date | null =>
+  (time === null || time === undefined ? null : new Date(Number(time)));
+
+const entryOfOrder = ({ orderId, symbol, side, type, price, origQty, time }: ExchangeOrderRow): OrphanOrderEntry => ({
+  id: `exchange-order-${orderId}`,
+  exchangeOrderId: orderId,
+  isAlgo: false,
+  symbol,
+  side,
+  type,
+  price: String(price),
+  quantity: String(origQty),
+  createdAt: toDate(time),
+});
+
+const entryOfAlgo = ({ algoId, symbol, side, type, triggerPrice, quantity, createTime }: ExchangeAlgoRow): OrphanOrderEntry => ({
+  id: `exchange-algo-${algoId}`,
+  exchangeOrderId: algoId,
+  isAlgo: true,
+  symbol,
+  side,
+  type,
+  price: String(triggerPrice ?? '0'),
+  quantity: String(quantity ?? '0'),
+  createdAt: toDate(createTime),
+});
 
 export const classifyExchangeOrders = (
   executions: ExecutionWithOrderIds[],
@@ -60,50 +85,14 @@ export const classifyExchangeOrders = (
   dbOrderIds: string[],
 ): { orphanOrders: OrphanOrderEntry[]; trackedOrders: OrphanOrderEntry[] } => {
   const executionOrderIds = buildTrackedOrderIds(executions);
-  const dbIdSet = new Set(dbOrderIds);
-  const orphans: OrphanOrderEntry[] = [];
-  const tracked: OrphanOrderEntry[] = [];
+  const knownOrderIds = new Set(dbOrderIds);
+  const entries = [
+    ...exchangeOpenOrders.map(entryOfOrder),
+    ...exchangeAlgoOrders.filter(({ reduceOnly }) => !reduceOnly).map(entryOfAlgo),
+  ].filter(({ exchangeOrderId }) => !executionOrderIds.has(exchangeOrderId));
 
-  for (const order of exchangeOpenOrders) {
-    const oid = order.orderId;
-    if (executionOrderIds.has(oid)) continue;
-    const entry: OrphanOrderEntry = {
-      id: `exchange-order-${oid}`,
-      exchangeOrderId: oid,
-      isAlgo: false,
-      symbol: String(order.symbol),
-      side: order.side,
-      type: String(order.type),
-      price: String(order.price),
-      quantity: String(order.origQty),
-      createdAt:
-        order.time !== null && order.time !== undefined ? new Date(Number(order.time)) : null,
-    };
-    if (dbIdSet.has(oid)) tracked.push(entry);
-    else orphans.push(entry);
-  }
-
-  for (const algo of exchangeAlgoOrders) {
-    const aid = algo.algoId;
-    if (executionOrderIds.has(aid)) continue;
-    if (algo.reduceOnly) continue;
-    const entry: OrphanOrderEntry = {
-      id: `exchange-algo-${aid}`,
-      exchangeOrderId: aid,
-      isAlgo: true,
-      symbol: String(algo.symbol),
-      side: algo.side,
-      type: String(algo.type),
-      price: String(algo.triggerPrice ?? '0'),
-      quantity: String(algo.quantity ?? '0'),
-      createdAt:
-        algo.createTime !== null && algo.createTime !== undefined
-          ? new Date(Number(algo.createTime))
-          : null,
-    };
-    if (dbIdSet.has(aid)) tracked.push(entry);
-    else orphans.push(entry);
-  }
-
-  return { orphanOrders: orphans, trackedOrders: tracked };
+  return {
+    orphanOrders: entries.filter(({ exchangeOrderId }) => !knownOrderIds.has(exchangeOrderId)),
+    trackedOrders: entries.filter(({ exchangeOrderId }) => knownOrderIds.has(exchangeOrderId)),
+  };
 };

@@ -74,7 +74,7 @@ export const useCurrencyStore = create<CurrencyState>()(
   })
 );
 
-export const useCurrencyAutoRefresh = () => {
+export const useCurrencyAutoRefresh = (): void => {
   const refreshRate = useCurrencyStore((s) => s.refreshRate);
 
   useEffect(() => {

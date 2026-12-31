@@ -1,269 +1,181 @@
-import type { MarketType } from '@marketmind/types';
-import { AUTO_TRADING_CONFIG } from '@marketmind/types';
+import { AUTO_TRADING_CONFIG, type MarketType } from '@marketmind/types';
 import { QUERY_CONFIG } from '@shared/constants';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 import { usePollingInterval } from './usePollingInterval';
 
-export const useBackendAutoTrading = (walletId: string) => {
+const RANKING_STALE_TIME_MS = 300_000;
+const QUICK_START_STALE_TIME_MS = 30_000;
+const CAPITAL_LIMITS_STALE_TIME_MS = 5000;
+const RANKED_SYMBOLS = 50;
+const ROTATIONS_LISTED = 10;
+
+type AutoTradingOutputs = RouterOutputs['autoTrading'];
+type QuickStartSymbols = AutoTradingOutputs['getFilteredSymbolsForQuickStart'];
+
+export interface BackendAutoTrading {
+  config: AutoTradingOutputs['getConfig'] | undefined;
+  startWatcher: (
+    symbol: string,
+    interval: string,
+    profileId?: string,
+    marketType?: MarketType,
+  ) => Promise<AutoTradingOutputs['startWatcher']>;
+  stopWatcher: (symbol: string, interval: string, marketType?: MarketType) => Promise<AutoTradingOutputs['stopWatcher']>;
+  stopAllWatchers: () => Promise<AutoTradingOutputs['stopAllWatchers']>;
+  startWatchersBulk: (
+    symbols: string[],
+    interval: string,
+    profileId?: string,
+    marketType?: MarketType,
+    targetCount?: number,
+  ) => Promise<AutoTradingOutputs['startWatchersBulk']>;
+  emergencyStop: () => Promise<AutoTradingOutputs['emergencyStop']>;
+  watcherStatus: AutoTradingOutputs['getWatcherStatus'] | undefined;
+  isLoadingWatcherStatus: boolean;
+  isStartingWatcher: boolean;
+  isStoppingWatcher: boolean;
+  isStoppingAllWatchers: boolean;
+  isStartingWatchersBulk: boolean;
+  isEmergencyStopping: boolean;
+}
+
+export const useBackendAutoTrading = (walletId: string): BackendAutoTrading => {
   const utils = trpc.useUtils();
 
-  const { data: config, isLoading: isLoadingConfig } = trpc.autoTrading.getConfig.useQuery(
+  const { data: config } = trpc.autoTrading.getConfig.useQuery({ walletId }, { enabled: !!walletId });
+  const { data: watcherStatus, isLoading: isLoadingWatcherStatus } = trpc.autoTrading.getWatcherStatus.useQuery(
     { walletId },
-    { enabled: !!walletId }
+    { enabled: !!walletId, refetchInterval: QUERY_CONFIG.REFETCH_INTERVAL.REALTIME },
   );
 
-  const { data: activeExecutions, isLoading: isLoadingActiveExecutions } =
-    trpc.autoTrading.getActiveExecutions.useQuery(
-      { walletId },
-      { enabled: !!walletId }
-    );
-
-  const { data: executionHistory, isLoading: isLoadingHistory } =
-    trpc.autoTrading.getExecutionHistory.useQuery(
-      { walletId, limit: 50 },
-      { enabled: !!walletId }
-    );
-
-  const executeSetupMutation = trpc.autoTrading.executeSetup.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.autoTrading.getExecutionHistory.invalidate();
-    },
-  });
-
-  const cancelExecutionMutation = trpc.autoTrading.cancelExecution.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.autoTrading.getExecutionHistory.invalidate();
-    },
-  });
-
-  const closeExecutionMutation = trpc.autoTrading.closeExecution.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.autoTrading.getExecutionHistory.invalidate();
-    },
-  });
-
-  const startWatcherMutation = trpc.autoTrading.startWatcher.useMutation({
-    onSuccess: () => {
+  const refreshWatchersOnSuccess = {
+    onSuccess: (): void => {
       void utils.autoTrading.getWatcherStatus.invalidate();
     },
-  });
-
-  const stopWatcherMutation = trpc.autoTrading.stopWatcher.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getWatcherStatus.invalidate();
-    },
-  });
-
-  const stopAllWatchersMutation = trpc.autoTrading.stopAllWatchers.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getWatcherStatus.invalidate();
-    },
-  });
-
-  const startWatchersBulkMutation = trpc.autoTrading.startWatchersBulk.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getWatcherStatus.invalidate();
-    },
-  });
-
-  const emergencyStopMutation = trpc.autoTrading.emergencyStop.useMutation({
-    onSuccess: () => {
-      void utils.autoTrading.getWatcherStatus.invalidate();
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.autoTrading.getConfig.invalidate();
-    },
-  });
-
-  const { data: watcherStatus, isLoading: isLoadingWatcherStatus } =
-    trpc.autoTrading.getWatcherStatus.useQuery(
-      { walletId },
-      { enabled: !!walletId, refetchInterval: QUERY_CONFIG.REFETCH_INTERVAL.REALTIME }
-    );
-
-  const executeSetup = useCallback(
-    async (setupId: string, walletId: string) => {
-      return executeSetupMutation.mutateAsync({ setupId, walletId });
-    },
-    [executeSetupMutation]
-  );
-
-  const cancelExecution = useCallback(
-    async (executionId: string) => {
-      return cancelExecutionMutation.mutateAsync({ executionId });
-    },
-    [cancelExecutionMutation]
-  );
-
-  const closeExecution = useCallback(
-    async (executionId: string, exitPrice: string, exitOrderId?: string) => {
-      return closeExecutionMutation.mutateAsync({
-        executionId,
-        exitPrice,
-        exitOrderId,
-      });
-    },
-    [closeExecutionMutation]
-  );
-
-  const startWatcher = useCallback(
-    async (symbol: string, interval: string, profileId?: string, marketType?: MarketType) => {
-      return startWatcherMutation.mutateAsync({ walletId, symbol, interval, profileId, marketType });
-    },
-    [walletId, startWatcherMutation]
-  );
-
-  const stopWatcher = useCallback(
-    async (symbol: string, interval: string, marketType?: MarketType) => {
-      return stopWatcherMutation.mutateAsync({ walletId, symbol, interval, marketType });
-    },
-    [walletId, stopWatcherMutation]
-  );
-
-  const stopAllWatchers = useCallback(
-    async () => {
-      return stopAllWatchersMutation.mutateAsync({ walletId });
-    },
-    [walletId, stopAllWatchersMutation]
-  );
-
-  const startWatchersBulk = useCallback(
-    async (symbols: string[], interval: string, profileId?: string, marketType?: MarketType, targetCount?: number) => {
-      return startWatchersBulkMutation.mutateAsync({ walletId, symbols, interval, profileId, marketType, targetCount });
-    },
-    [walletId, startWatchersBulkMutation]
-  );
-
-  const emergencyStop = useCallback(
-    async () => {
-      return emergencyStopMutation.mutateAsync({ walletId });
-    },
-    [walletId, emergencyStopMutation]
-  );
+  };
+  const { mutateAsync: sendStart, isPending: isStartingWatcher } =
+    trpc.autoTrading.startWatcher.useMutation(refreshWatchersOnSuccess);
+  const { mutateAsync: sendStop, isPending: isStoppingWatcher } =
+    trpc.autoTrading.stopWatcher.useMutation(refreshWatchersOnSuccess);
+  const { mutateAsync: sendStopAll, isPending: isStoppingAllWatchers } =
+    trpc.autoTrading.stopAllWatchers.useMutation(refreshWatchersOnSuccess);
+  const { mutateAsync: sendStartBulk, isPending: isStartingWatchersBulk } =
+    trpc.autoTrading.startWatchersBulk.useMutation(refreshWatchersOnSuccess);
+  const { mutateAsync: sendEmergencyStop, isPending: isEmergencyStopping } =
+    trpc.autoTrading.emergencyStop.useMutation({
+      onSuccess: () => {
+        void utils.autoTrading.getWatcherStatus.invalidate();
+        void utils.autoTrading.getActiveExecutions.invalidate();
+        void utils.autoTrading.getConfig.invalidate();
+      },
+    });
 
   return {
     config,
-    activeExecutions: activeExecutions ?? [],
-    executionHistory: executionHistory ?? [],
-    isLoadingConfig,
-    isLoadingActiveExecutions,
-    isLoadingHistory,
-    executeSetup,
-    cancelExecution,
-    closeExecution,
-    isExecutingSetup: executeSetupMutation.isPending,
-    isCancelingExecution: cancelExecutionMutation.isPending,
-    isClosingExecution: closeExecutionMutation.isPending,
-    executeSetupError: executeSetupMutation.error,
-    cancelExecutionError: cancelExecutionMutation.error,
-    closeExecutionError: closeExecutionMutation.error,
-    startWatcher,
-    stopWatcher,
-    stopAllWatchers,
-    startWatchersBulk,
+    startWatcher: useCallback(
+      (symbol, interval, profileId, marketType) => sendStart({ walletId, symbol, interval, profileId, marketType }),
+      [walletId, sendStart],
+    ),
+    stopWatcher: useCallback(
+      (symbol, interval, marketType) => sendStop({ walletId, symbol, interval, marketType }),
+      [walletId, sendStop],
+    ),
+    stopAllWatchers: useCallback(() => sendStopAll({ walletId }), [walletId, sendStopAll]),
+    startWatchersBulk: useCallback(
+      (symbols, interval, profileId, marketType, targetCount) =>
+        sendStartBulk({ walletId, symbols, interval, profileId, marketType, targetCount }),
+      [walletId, sendStartBulk],
+    ),
+    emergencyStop: useCallback(() => sendEmergencyStop({ walletId }), [walletId, sendEmergencyStop]),
     watcherStatus,
     isLoadingWatcherStatus,
-    isStartingWatcher: startWatcherMutation.isPending,
-    isStoppingWatcher: stopWatcherMutation.isPending,
-    isStoppingAllWatchers: stopAllWatchersMutation.isPending,
-    isStartingWatchersBulk: startWatchersBulkMutation.isPending,
-    startWatcherError: startWatcherMutation.error,
-    stopWatcherError: stopWatcherMutation.error,
-    stopAllWatchersError: stopAllWatchersMutation.error,
-    startWatchersBulkError: startWatchersBulkMutation.error,
-    emergencyStop,
-    isEmergencyStopping: emergencyStopMutation.isPending,
-    emergencyStopError: emergencyStopMutation.error,
+    isStartingWatcher,
+    isStoppingWatcher,
+    isStoppingAllWatchers,
+    isStartingWatchersBulk,
+    isEmergencyStopping,
   };
 };
 
-
-export const useDynamicSymbolScores = (marketType: MarketType = 'FUTURES', limit = 50) => {
-  const { data, isLoading, error, refetch } = trpc.autoTrading.getDynamicSymbolScores.useQuery(
+export const useDynamicSymbolScores = (
+  marketType: MarketType = 'FUTURES',
+  limit = RANKED_SYMBOLS,
+): { symbolScores: AutoTradingOutputs['getDynamicSymbolScores']; isLoadingScores: boolean } => {
+  const { data, isLoading } = trpc.autoTrading.getDynamicSymbolScores.useQuery(
     { marketType, limit },
-    { staleTime: 5 * 60 * 1000 }
+    { staleTime: RANKING_STALE_TIME_MS },
   );
-
-  return {
-    symbolScores: data ?? [],
-    isLoadingScores: isLoading,
-    scoresError: error,
-    refetchScores: refetch,
-  };
+  return { symbolScores: data ?? [], isLoadingScores: isLoading };
 };
+
+export interface FilteredSymbolsForQuickStart {
+  filteredSymbols: string[];
+  skippedTrend: QuickStartSymbols['skippedTrend'];
+  maxAffordableWatchers: number | undefined;
+  btcTrend: QuickStartSymbols['btcTrend'];
+  isLoadingFiltered: boolean;
+}
 
 export const useFilteredSymbolsForQuickStart = (
   walletId: string,
   marketType: MarketType,
   interval: string,
   limit: number,
-  useBtcCorrelationFilter = true
-) => {
-  const { data, isLoading, error, refetch } = trpc.autoTrading.getFilteredSymbolsForQuickStart.useQuery(
+  useBtcCorrelationFilter = true,
+): FilteredSymbolsForQuickStart => {
+  const { data, isLoading } = trpc.autoTrading.getFilteredSymbolsForQuickStart.useQuery(
     { walletId, marketType, interval, limit: Math.max(1, limit), useBtcCorrelationFilter },
-    { enabled: !!walletId && limit >= 1, staleTime: 30 * 1000, placeholderData: keepPreviousData }
+    { enabled: !!walletId && limit >= 1, staleTime: QUICK_START_STALE_TIME_MS, placeholderData: keepPreviousData },
   );
 
   return {
     filteredSymbols: data?.symbols ?? [],
-    skippedInsufficientCapital: data?.skippedInsufficientCapital ?? [],
-    skippedInsufficientKlines: data?.skippedInsufficientKlines ?? [],
     skippedTrend: data?.skippedTrend ?? [],
     maxAffordableWatchers: data?.maxAffordableWatchers,
     btcTrend: data?.btcTrend ?? null,
     isLoadingFiltered: isLoading,
-    filteredError: error,
-    refetchFiltered: refetch,
   };
 };
 
-export const useTopCoinsByMarketCap = (marketType: MarketType = 'FUTURES', limit: number = AUTO_TRADING_CONFIG.TARGET_COUNT.MAX) => {
-  const { data, isLoading, error, refetch } = trpc.autoTrading.getTopCoinsByMarketCap.useQuery(
+export const useTopCoinsByMarketCap = (
+  marketType: MarketType = 'FUTURES',
+  limit: number = AUTO_TRADING_CONFIG.TARGET_COUNT.MAX,
+): { topCoins: AutoTradingOutputs['getTopCoinsByMarketCap']; isLoadingTopCoins: boolean } => {
+  const { data, isLoading } = trpc.autoTrading.getTopCoinsByMarketCap.useQuery(
     { marketType, limit },
-    { staleTime: 5 * 60 * 1000 }
+    { staleTime: RANKING_STALE_TIME_MS },
   );
-
-  return {
-    topCoins: data ?? [],
-    isLoadingTopCoins: isLoading,
-    topCoinsError: error,
-    refetchTopCoins: refetch,
-  };
+  return { topCoins: data ?? [], isLoadingTopCoins: isLoading };
 };
 
-export const useRotationStatus = (walletId: string) => {
+export const useRotationStatus = (
+  walletId: string,
+): { rotationStatus: AutoTradingOutputs['getRotationStatus'] | undefined; isLoadingRotationStatus: boolean } => {
   const rotationPolling = usePollingInterval(QUERY_CONFIG.REFETCH_INTERVAL.REALTIME);
-  const { data, isLoading, error, refetch } = trpc.autoTrading.getRotationStatus.useQuery(
+  const { data, isLoading } = trpc.autoTrading.getRotationStatus.useQuery(
     { walletId },
-    { enabled: !!walletId, refetchInterval: rotationPolling }
+    { enabled: !!walletId, refetchInterval: rotationPolling },
   );
-
-  return {
-    rotationStatus: data,
-    isLoadingRotationStatus: isLoading,
-    rotationStatusError: error,
-    refetchRotationStatus: refetch,
-  };
+  return { rotationStatus: data, isLoadingRotationStatus: isLoading };
 };
 
-export const useRotationHistory = (walletId: string, limit = 10) => {
-  const { data, isLoading, error } = trpc.autoTrading.getRotationHistory.useQuery(
+export const useRotationHistory = (
+  walletId: string,
+  limit = ROTATIONS_LISTED,
+): { rotationHistory: AutoTradingOutputs['getRotationHistory']['history']; isLoadingRotationHistory: boolean } => {
+  const { data, isLoading } = trpc.autoTrading.getRotationHistory.useQuery(
     { walletId, limit },
-    { enabled: !!walletId }
+    { enabled: !!walletId },
   );
-
-  return {
-    rotationHistory: data?.history ?? [],
-    isLoadingRotationHistory: isLoading,
-    rotationHistoryError: error,
-  };
+  return { rotationHistory: data?.history ?? [], isLoadingRotationHistory: isLoading };
 };
 
-export const useTriggerRotation = (walletId: string) => {
+export const useTriggerRotation = (
+  walletId: string,
+): { triggerRotation: () => Promise<AutoTradingOutputs['triggerSymbolRotation']>; isTriggeringRotation: boolean } => {
   const utils = trpc.useUtils();
 
   const mutation = trpc.autoTrading.triggerSymbolRotation.useMutation({
@@ -277,14 +189,16 @@ export const useTriggerRotation = (walletId: string) => {
   return {
     triggerRotation: () => mutation.mutateAsync({ walletId }),
     isTriggeringRotation: mutation.isPending,
-    triggerRotationError: mutation.error,
   };
 };
 
-export const useCapitalLimits = (walletId: string, marketType: MarketType) => {
+export const useCapitalLimits = (
+  walletId: string,
+  marketType: MarketType,
+): { formatCapitalTooltip: () => string } => {
   const { data } = trpc.autoTrading.getCapitalLimits.useQuery(
     { walletId, marketType },
-    { enabled: !!walletId, staleTime: 5000 }
+    { enabled: !!walletId, staleTime: CAPITAL_LIMITS_STALE_TIME_MS }
   );
 
   const formatCapitalTooltip = (): string =>

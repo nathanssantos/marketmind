@@ -50,7 +50,7 @@ vi.mock('@renderer/hooks/useToast', () => ({ useToast: () => ({ warning: vi.fn()
 
 import '@renderer/i18n';
 import i18n from 'i18next';
-import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesContext';
+import { OptimisticOrderOverridesProvider } from '@renderer/context/OptimisticOrderOverridesProvider';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { trpc } from '@renderer/utils/trpc';
 import type { BackendExecution } from '../../useOrderLinesRenderer';

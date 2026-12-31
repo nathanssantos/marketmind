@@ -6,7 +6,7 @@ type Handler = (...args: unknown[]) => void;
 const listeners: Record<string, Handler[]> = {};
 
 const on = vi.fn((event: string, handler: Handler) => {
-  (listeners[event] ??= []).push(handler);
+  listeners[event] = [...(listeners[event] ?? []), handler];
 });
 
 vi.mock('../socket', () => ({

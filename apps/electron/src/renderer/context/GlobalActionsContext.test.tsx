@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GlobalActionsProvider, useGlobalActions } from './GlobalActionsContext';
+import { useGlobalActions } from './GlobalActionsContext';
+import { GlobalActionsProvider } from './GlobalActionsProvider';
 
 describe('GlobalActionsContext', () => {
   const TestComponent = () => {

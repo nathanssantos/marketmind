@@ -13,7 +13,8 @@ vi.mock('@renderer/services/trpc', () => ({
 }));
 
 import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from './chartLayersStore';
-import { hydrateLayoutStore, useLayoutStore } from './layoutStore';
+import { hydrateLayoutStore } from './layoutPersistence';
+import { useLayoutStore } from './layoutStore';
 import { usePatternStore } from './patternStore';
 
 const PANEL_ID = 'panel-1';

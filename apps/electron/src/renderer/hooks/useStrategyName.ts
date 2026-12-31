@@ -1,8 +1,10 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { QueryHandle } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 
-export const useStrategyCatalog = () => trpc.strategySignals.catalog.useQuery(undefined, { staleTime: Infinity });
+export const useStrategyCatalog = (): QueryHandle<'strategySignals', 'catalog'> =>
+  trpc.strategySignals.catalog.useQuery(undefined, { staleTime: Infinity });
 
 export const useStrategyName = (): ((strategyId: string) => string) => {
   const { t } = useTranslation();

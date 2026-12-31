@@ -1,5 +1,5 @@
 import { useQueryClient, type Query } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { findOpenOrderLists, listsOrder } from '../services/openOrderLists';
 
 const LONGEST_HIDDEN_MS = 30_000;
@@ -10,7 +10,14 @@ interface HiddenOrder {
   timer: ReturnType<typeof setTimeout>;
 }
 
-export const useHiddenOrderIds = () => {
+export interface HiddenOrderIds {
+  hiddenOrderIdsRef: RefObject<Set<string>>;
+  hiddenVersion: number;
+  hideOrder: (orderId: string) => void;
+  showOrder: (orderId: string) => void;
+}
+
+export const useHiddenOrderIds = (): HiddenOrderIds => {
   const queryClient = useQueryClient();
   const hiddenOrdersRef = useRef(new Map<string, HiddenOrder>());
   const hiddenOrderIdsRef = useRef(new Set<string>());

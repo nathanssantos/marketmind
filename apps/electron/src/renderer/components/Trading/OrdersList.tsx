@@ -31,7 +31,7 @@ const OrdersListComponent = () => {
     tradeExecutions,
     cancelOrder: cancelBackendOrder,
     closeExecution,
-  } = useBackendTrading(activeWalletId ?? '', undefined, 'FUTURES', { skipPrices: true });
+  } = useBackendTrading(activeWalletId ?? '');
 
   const orders = useMemo(() => listOrders(backendOrdersData, tradeExecutions), [backendOrdersData, tradeExecutions]);
 

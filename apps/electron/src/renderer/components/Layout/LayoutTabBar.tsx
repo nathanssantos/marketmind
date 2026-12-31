@@ -1,7 +1,8 @@
 import { Box, Flex, HStack, Stack, Text, Portal } from '@chakra-ui/react';
 import { Field as ChakraField } from '@chakra-ui/react/field';
 import { FormDialog, IconButton, Input, Menu, Select, TooltipWrapper } from '@renderer/components/ui';
-import { LAYOUT_TEMPLATES, useLayoutStore, type LayoutTemplateKey } from '@renderer/store/layoutStore';
+import { LAYOUT_TEMPLATES, type LayoutTemplateKey } from '@renderer/grid/layoutTemplates';
+import { useLayoutStore } from '@renderer/store/layoutStore';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuCopy, LuPencil, LuPlus, LuTrash2, LuZoomIn, LuZoomOut } from 'react-icons/lu';

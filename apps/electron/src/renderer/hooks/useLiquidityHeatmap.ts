@@ -1,4 +1,4 @@
-import type { MutableRefObject } from 'react';
+import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
 import { HEATMAP_MAX_BUCKETS } from '@marketmind/types';
 import type { LiquidityHeatmapSnapshot } from '@marketmind/types';
@@ -7,7 +7,7 @@ import { useSocketEvent, useSymbolStreamSubscription } from './socket';
 export const useLiquidityHeatmap = (
   symbol: string | null,
   enabled = true,
-): { dataRef: MutableRefObject<LiquidityHeatmapSnapshot | null> } => {
+): { dataRef: RefObject<LiquidityHeatmapSnapshot | null> } => {
   const dataRef = useRef<LiquidityHeatmapSnapshot | null>(null);
 
   useEffect(() => {
@@ -39,9 +39,8 @@ export const useLiquidityHeatmap = (
         };
         return;
       }
-      const lastIdx = current.buckets.length - 1;
-      if (lastIdx >= 0 && current.buckets[lastIdx]!.time === data.bucket.time) {
-        current.buckets[lastIdx] = data.bucket;
+      if (current.buckets.at(-1)?.time === data.bucket.time) {
+        current.buckets[current.buckets.length - 1] = data.bucket;
       } else {
         current.buckets.push(data.bucket);
         if (current.buckets.length > HEATMAP_MAX_BUCKETS) {

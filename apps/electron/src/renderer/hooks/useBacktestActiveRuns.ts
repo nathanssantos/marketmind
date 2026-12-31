@@ -1,9 +1,11 @@
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 
 const ACTIVE_RUNS_POLL_MS = 5_000;
+const NO_RUNS: RouterOutputs['backtest']['getActiveRuns'] = [];
 
-export const useBacktestActiveRuns = () => {
-  const query = trpc.backtest.getActiveRuns.useQuery(undefined, {
+export const useBacktestActiveRuns = (): { activeRuns: RouterOutputs['backtest']['getActiveRuns']; hasActiveRuns: boolean } => {
+  const { data: activeRuns = NO_RUNS } = trpc.backtest.getActiveRuns.useQuery(undefined, {
     refetchInterval: ACTIVE_RUNS_POLL_MS,
     refetchOnWindowFocus: true,
     refetchIntervalInBackground: false,
@@ -11,8 +13,7 @@ export const useBacktestActiveRuns = () => {
   });
 
   return {
-    activeRuns: query.data ?? [],
-    hasActiveRuns: (query.data?.length ?? 0) > 0,
-    isLoading: query.isLoading,
+    activeRuns,
+    hasActiveRuns: activeRuns.length > 0,
   };
 };

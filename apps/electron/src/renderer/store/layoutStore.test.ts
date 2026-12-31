@@ -17,15 +17,10 @@ vi.mock('./preferencesStore', () => ({
 }));
 
 import { trpc } from '@renderer/services/trpc';
-import {
-  hydrateLayoutStore,
-  LAYOUT_TEMPLATES,
-  migrateGridGranularity,
-  scalePosition,
-  useLayoutStore,
-  migrateTicketHeight,
-  removeConditionsPanel,
-} from './layoutStore';
+import { LAYOUT_TEMPLATES } from '@renderer/grid/layoutTemplates';
+import { migrateGridGranularity, migrateTicketHeight, removeConditionsPanel, scalePosition } from './layoutMigrations';
+import { hydrateLayoutStore } from './layoutPersistence';
+import { useLayoutStore } from './layoutStore';
 import { DEFAULT_LAYOUT_SEED } from './seed/defaultLayoutSeed';
 import { PANEL_REGISTRY } from '@renderer/grid/panel-registry';
 import type { ChartPanelConfig, GridPanelConfig, LayoutPreset, NamedPanelConfig } from '@shared/types/layout';

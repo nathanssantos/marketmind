@@ -3,7 +3,7 @@ import { CLIENT_TO_SERVER_EVENTS, ROOMS } from '@marketmind/types';
 import { socketBus } from '../../services/socketBus';
 
 export const usePriceSubscription = (symbols: readonly string[]): void => {
-  const symbolsKey = useMemo(() => [...symbols].sort().join(','), [symbols]);
+  const symbolsKey = useMemo(() => [...symbols].sort((a, b) => a.localeCompare(b)).join(','), [symbols]);
 
   useEffect(() => {
     if (!symbolsKey) return;

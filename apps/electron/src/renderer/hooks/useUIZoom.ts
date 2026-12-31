@@ -3,7 +3,7 @@ import { usePlatform } from '../context/PlatformContext';
 import { ZOOM_DEFAULT, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP } from '../constants/defaults';
 import { useUIPref } from '../store/preferencesStore';
 
-export const useUIZoom = () => {
+export const useUIZoom = (): { zoomLevel: number; zoomIn: () => void; zoomOut: () => void } => {
   const { zoom: zoomAdapter } = usePlatform();
   const [zoomLevel, setZoomLevel] = useUIPref<number>('uiZoomLevel', ZOOM_DEFAULT);
 
@@ -41,5 +41,5 @@ export const useUIZoom = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [zoomIn, zoomOut, resetZoom]);
 
-  return { zoomLevel, zoomIn, zoomOut, resetZoom };
+  return { zoomLevel, zoomIn, zoomOut };
 };

@@ -1,5 +1,5 @@
-import type { Kline, MarketType, TimeInterval } from '@marketmind/types';
 import {
+  TIME_MS,
   alignToIntervalStart,
   countOpenTimesBetween,
   getNextOpenTime,
@@ -8,6 +8,9 @@ import {
   getKlineHigh,
   getKlineLow,
   getKlineVolume,
+  type Kline,
+  type MarketType,
+  type TimeInterval,
 } from '@marketmind/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,7 +23,7 @@ import {
   MIN_UPDATE_INTERVAL_MS,
 } from '../constants/defaults';
 import { useConnectionStore } from '../store/connectionStore';
-import { useKlineStream } from './useBackendKlines';
+import { useKlineStream } from './useKlineStream';
 
 interface KlineStreamUpdate {
   symbol: string;
@@ -51,7 +54,7 @@ interface UseKlineLiveStreamOptions {
 }
 
 export interface KlineSource {
-  klinesRef: React.MutableRefObject<Kline[]>;
+  klinesRef: React.RefObject<Kline[]>;
   subscribe: (cb: () => void) => () => void;
 }
 
@@ -61,6 +64,18 @@ interface UseKlineLiveStreamReturn {
 }
 
 const MIN_REFETCH_INTERVAL_MS = 30_000;
+
+const getIntervalMs = (timeframe: string): number => INTERVAL_MS_MAP[timeframe as TimeInterval] || TIME_MS.MINUTE;
+
+const notifyEverySubscriber = (subscribers: Set<() => void>): void => {
+  for (const notify of subscribers) {
+    try {
+      notify();
+    } catch (error) {
+      console.warn('[klines] a subscriber failed to draw the tick', error);
+    }
+  }
+};
 
 const synthesizeNextKline = (previous: Kline, openTime: number, nextOpenTime: number): Kline => ({
   openTime,
@@ -125,9 +140,6 @@ export const useKlineLiveStream = ({
   const timeframeRef = useRef<TimeInterval>(timeframe as TimeInterval);
   const resyncRequestedRef = useRef<boolean>(false);
 
-  const getIntervalMs = useCallback((tf: string): number =>
-    INTERVAL_MS_MAP[tf as TimeInterval] || 60_000, []);
-
   useEffect(() => {
     setLiveKlines([]);
     liveKlinesRef.current = [];
@@ -191,9 +203,7 @@ export const useKlineLiveStream = ({
     liveKlinesRef.current = next;
     klinesRef.current = mergeKlines(baseKlinesRef.current, next);
 
-    for (const cb of tickSubscribersRef.current) {
-      try { cb(); } catch { }
-    }
+    notifyEverySubscriber(tickSubscribersRef.current);
 
     if (lengthChanged) setLiveKlines(next);
 
@@ -304,7 +314,7 @@ export const useKlineLiveStream = ({
     };
     const timer = setInterval(tick, KLINE_WATCHDOG_TICK_MS);
     return () => clearInterval(timer);
-  }, [enabled, timeframe, wsConnected, getIntervalMs, processUpdate, requestResync]);
+  }, [enabled, timeframe, wsConnected, processUpdate, requestResync]);
 
   useEffect(() => {
     if (enabled && wsConnected && !wasConnectedRef.current) {
@@ -334,7 +344,7 @@ export const useKlineLiveStream = ({
         void refetchKlines();
       }
     }
-  }, [baseKlines, liveKlines, timeframe, getIntervalMs, refetchKlines]);
+  }, [baseKlines, liveKlines, timeframe, refetchKlines]);
 
   useEffect(() => {
     return () => {
@@ -351,9 +361,7 @@ export const useKlineLiveStream = ({
   useEffect(() => {
     baseKlinesRef.current = baseKlines;
     klinesRef.current = mergeKlines(baseKlines, liveKlinesRef.current);
-    for (const cb of tickSubscribersRef.current) {
-      try { cb(); } catch { }
-    }
+    notifyEverySubscriber(tickSubscribersRef.current);
   }, [baseKlines]);
 
   klinesRef.current = displayKlines;

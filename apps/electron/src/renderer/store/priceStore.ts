@@ -37,7 +37,7 @@ interface PriceState {
 }
 
 const MAX_PRICE_SYMBOLS = 500;
-const STALE_CLEANUP_THRESHOLD_MS = 5 * 60 * 1000;
+const STALE_CLEANUP_THRESHOLD_MS = 300_000;
 
 const symbolListeners = new Map<string, Set<(price: number) => void>>();
 
@@ -47,7 +47,8 @@ const fanout = (symbol: string, price: number): void => {
   for (const cb of listeners) {
     try {
       cb(price);
-    } catch {
+    } catch (error) {
+      console.warn(`[prices] a listener of ${symbol} threw`, error);
     }
   }
 };
@@ -129,27 +130,12 @@ export const usePriceStore = create<PriceState>()(immer((set, get) => ({
 
   cleanupStaleSymbols: () => {
     const now = Date.now();
-    const currentPrices = get().prices;
-    const entries = Object.entries(currentPrices);
-
-    if (entries.length <= MAX_PRICE_SYMBOLS) {
-      set((state) => {
-        for (const [sym, entry] of entries) {
-          if (now - entry.timestamp >= STALE_CLEANUP_THRESHOLD_MS) {
-            delete state.prices[sym];
-          }
-        }
-      });
-      return;
-    }
-
-    const sorted = entries.sort((a, b) => b[1].timestamp - a[1].timestamp);
-    const toRemove = sorted.slice(MAX_PRICE_SYMBOLS).map(([sym]) => sym);
-    set((state) => {
-      for (const sym of toRemove) {
-        delete state.prices[sym];
-      }
-    });
+    const newestFirst = Object.entries(get().prices);
+    newestFirst.sort(([, a], [, b]) => b.timestamp - a.timestamp);
+    const kept = newestFirst.length <= MAX_PRICE_SYMBOLS
+      ? newestFirst.filter(([, { timestamp }]) => now - timestamp < STALE_CLEANUP_THRESHOLD_MS)
+      : newestFirst.slice(0, MAX_PRICE_SYMBOLS);
+    if (kept.length < newestFirst.length) set({ prices: Object.fromEntries(kept) });
   },
 })));
 
@@ -249,7 +235,7 @@ const getEffectiveThrottle = (baseMs: number): number =>
 export const usePricesForSymbols = (symbols: string[]): Record<string, number> => {
   const joinedSymbols = symbols.join(',');
   const symbolsKey = useMemo(
-    () => (joinedSymbols ? joinedSymbols.split(',').sort().join(',') : ''),
+    () => (joinedSymbols ? joinedSymbols.split(',').sort((a, b) => a.localeCompare(b)).join(',') : ''),
     [joinedSymbols],
   );
   const [prices, setPrices] = useState<Record<string, number>>({});

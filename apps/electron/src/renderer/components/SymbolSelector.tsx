@@ -7,7 +7,7 @@ import { LuBuilding2, LuCoins, LuSettings } from 'react-icons/lu';
 import { useActiveChartSymbols } from '../hooks/useActiveChartSymbols';
 import { useActiveWallet } from '../hooks/useActiveWallet';
 import { useBackendCustomSymbols } from '../hooks/useBackendCustomSymbols';
-import { useBackendKlines } from '../hooks/useBackendKlines';
+import { useSearchSymbols } from '../hooks/useSearchSymbols';
 import { useDisclosure } from '../hooks/useDisclosure';
 import { trpc } from '../utils/trpc';
 import { CustomSymbolsDialog } from './CustomSymbols/CustomSymbolsDialog';
@@ -135,7 +135,6 @@ export function SymbolSelector({
   };
   const popularSymbols = getPopularSymbols();
 
-  const { useSearchSymbols } = useBackendKlines();
   const searchResult = useSearchSymbols(searchQuery, marketType, assetClass);
 
   const isSearching = searchQuery.length >= 2;

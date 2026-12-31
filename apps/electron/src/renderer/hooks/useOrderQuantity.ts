@@ -1,4 +1,4 @@
-import type { ExchangeId, MarketType } from '@marketmind/types';
+import { TIME_MS, type ExchangeId, type MarketType } from '@marketmind/types';
 import { useCallback } from 'react';
 import { useActiveWallet } from './useActiveWallet';
 import { useIsCustomSymbol } from './useIsCustomSymbol';
@@ -37,13 +37,13 @@ export const useOrderQuantity = (symbol: string | undefined, marketType: MarketT
     isLoading: isLoadingLeverage,
     error: leverageError,
   } = trpc.futuresTrading.getSymbolLeverage.useQuery(
-    { walletId: activeWallet?.id!, symbol: symbol ?? '' },
+    { walletId: activeWallet?.id ?? '', symbol: symbol ?? '' },
     { enabled: !!activeWallet?.id && !!symbol && isFutures && !isCustomSymbol, retry: 1 },
   );
 
   const { data: symbolFilters } = trpc.trading.getSymbolFilters.useQuery(
     { symbol: symbol ?? '', marketType: marketType ?? 'FUTURES', exchange: options.exchange ?? 'BINANCE' },
-    { enabled: !!symbol, staleTime: 60 * 60 * 1000 },
+    { enabled: !!symbol, staleTime: TIME_MS.HOUR },
   );
   const stepSize = symbolFilters?.stepSize ?? 0;
   const tickSize = symbolFilters?.tickSize ?? 0;
@@ -54,7 +54,7 @@ export const useOrderQuantity = (symbol: string | undefined, marketType: MarketT
   else if (!symbol) notReadyReason = 'No symbol selected';
   else if (balance <= 0) notReadyReason = 'Wallet balance is zero';
   else if (isFutures && isLoadingLeverage) notReadyReason = 'Loading leverage…';
-  else if (isFutures && leverageError) notReadyReason = leverageError.message ?? 'Could not read leverage';
+  else if (isFutures && leverageError) notReadyReason = leverageError.message;
   else if (isFutures && (symbolLeverage?.leverage ?? 0) <= 0) notReadyReason = 'Leverage unavailable for this symbol';
 
   const isReady = notReadyReason === null;

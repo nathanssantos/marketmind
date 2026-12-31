@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { usePreferencesStore } from './preferencesStore';
 
 export interface PanelSelectionState {
@@ -16,7 +16,7 @@ const sanitize = (raw: unknown): Record<string, string[]> => {
   );
 };
 
-export const createPanelSelectionStore = (preferenceKey: string) =>
+export const createPanelSelectionStore = (preferenceKey: string): UseBoundStore<StoreApi<PanelSelectionState>> =>
   create<PanelSelectionState>((set, get) => ({
     enabledIdsByPanelId: {},
 

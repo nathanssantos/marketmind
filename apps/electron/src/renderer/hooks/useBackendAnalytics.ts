@@ -1,4 +1,5 @@
 import { QUERY_CONFIG } from '@shared/constants';
+import type { RouterOutputs } from '../services/trpc';
 import { trpc } from '../utils/trpc';
 import { usePollingInterval } from './usePollingInterval';
 
@@ -6,7 +7,17 @@ export type AnalyticsPeriod = 'day' | 'week' | 'month' | 'all';
 
 const BINANCE_TZ = 'UTC';
 
-export const useBackendAnalytics = (walletId: string, period: AnalyticsPeriod = 'all') => {
+type AnalyticsOutputs = RouterOutputs['analytics'];
+
+export interface BackendAnalytics {
+  performance: AnalyticsOutputs['getPerformance'] | undefined;
+  setupStats: AnalyticsOutputs['getSetupStats'];
+  equityCurve: AnalyticsOutputs['getEquityCurve'];
+  isLoadingPerformance: boolean;
+  isLoadingEquityCurve: boolean;
+}
+
+export const useBackendAnalytics = (walletId: string, period: AnalyticsPeriod = 'all'): BackendAnalytics => {
   const performancePolling = usePollingInterval(QUERY_CONFIG.REFETCH_INTERVAL.SLOW, { wsBacked: true });
   const statsPolling = usePollingInterval(QUERY_CONFIG.REFETCH_INTERVAL.NORMAL, { wsBacked: true });
 
@@ -16,7 +27,7 @@ export const useBackendAnalytics = (walletId: string, period: AnalyticsPeriod = 
       { enabled: !!walletId, refetchInterval: performancePolling, staleTime: QUERY_CONFIG.STALE_TIME.MEDIUM, refetchOnMount: true }
     );
 
-  const { data: setupStats, isLoading: isLoadingSetupStats } =
+  const { data: setupStats } =
     trpc.analytics.getSetupStats.useQuery(
       { walletId, period, tz: BINANCE_TZ },
       { enabled: !!walletId, refetchInterval: statsPolling }
@@ -33,11 +44,6 @@ export const useBackendAnalytics = (walletId: string, period: AnalyticsPeriod = 
     setupStats: setupStats ?? [],
     equityCurve: equityCurve ?? [],
     isLoadingPerformance,
-    isLoadingSetupStats,
     isLoadingEquityCurve,
-    isLoading:
-      isLoadingPerformance ||
-      isLoadingSetupStats ||
-      isLoadingEquityCurve,
   };
 };

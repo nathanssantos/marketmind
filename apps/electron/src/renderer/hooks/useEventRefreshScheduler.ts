@@ -13,14 +13,15 @@ export interface UseEventRefreshSchedulerProps {
   onRefresh: () => void;
 }
 
+const INTERVAL_MS_BY_NAME: Partial<Record<string, number>> = INTERVAL_MS;
+
 const getMinimumIntervalMs = (watchers: ActiveWatcher[]): number | null => {
   if (watchers.length === 0) return null;
 
   let minMs = Infinity;
 
   for (const watcher of watchers) {
-    const interval = watcher.interval as TimeInterval;
-    const ms = INTERVAL_MS[interval];
+    const ms = INTERVAL_MS_BY_NAME[watcher.interval];
     if (ms && ms < minMs) minMs = ms;
   }
 
@@ -55,7 +56,7 @@ export const useEventRefreshScheduler = ({
     }
 
     const watcherIntervalMs = getMinimumIntervalMs(activeWatchers);
-    const effectiveIntervalMs = watcherIntervalMs ?? INTERVAL_MS[chartInterval] ?? INTERVAL_MS['1h'];
+    const effectiveIntervalMs = watcherIntervalMs ?? INTERVAL_MS_BY_NAME[chartInterval] ?? INTERVAL_MS['1h'];
     const timeUntilNextBoundary = getTimeUntilNextBoundary(effectiveIntervalMs);
 
     if (timeoutRef.current) clearTimeout(timeoutRef.current);

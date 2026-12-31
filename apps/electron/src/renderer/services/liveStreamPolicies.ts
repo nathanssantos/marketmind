@@ -5,7 +5,7 @@ export type LiveStreamEvent = keyof ServerToClientEvents;
 export interface LiveStreamPolicy {
   throttleMs: number;
   panMultiplier?: number;
-  coalesce?: 'off' | 'shallow' | 'deep';
+  coalesce?: 'off' | 'shallow';
 }
 
 export const DEFAULT_PAN_MULTIPLIER = 4;

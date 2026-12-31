@@ -8,7 +8,7 @@ import { AuthGuard } from './components/Auth/AuthGuard';
 import { LanguageSyncProvider } from './components/LanguageSyncProvider';
 import { TrpcProvider } from './components/TrpcProvider';
 import { ColorModeProvider } from './components/ui';
-import { PlatformProvider } from './context/PlatformContext';
+import { PlatformProvider } from './context/PlatformProvider';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';

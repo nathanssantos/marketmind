@@ -10,7 +10,17 @@ export interface OrderFlowHistoryEntry {
   timestamp: number;
 }
 
-export const useOrderFlowMetrics = (symbol: string | null, enabled = true) => {
+export interface OrderFlowMetrics {
+  cvd: number;
+  imbalanceRatio: number;
+  microprice: number;
+  spreadPercent: number;
+  absorptionScore: number;
+  exhaustionScore: number;
+  metricsHistory: () => OrderFlowHistoryEntry[];
+}
+
+export const useOrderFlowMetrics = (symbol: string | null, enabled = true): OrderFlowMetrics => {
   const historyRef = useRef<OrderFlowHistoryEntry[]>([]);
 
   useEffect(() => {
@@ -40,10 +50,7 @@ export const useOrderFlowMetrics = (symbol: string | null, enabled = true) => {
     cvd: metrics?.cvd ?? 0,
     imbalanceRatio: metrics?.imbalanceRatio ?? 0,
     microprice: metrics?.microprice ?? 0,
-    spread: metrics?.spread ?? 0,
     spreadPercent: metrics?.spreadPercent ?? 0,
-    largeBuyVol: metrics?.largeBuyVol ?? 0,
-    largeSellVol: metrics?.largeSellVol ?? 0,
     absorptionScore: metrics?.absorptionScore ?? 0,
     exhaustionScore: metrics?.exhaustionScore ?? 0,
     metricsHistory: getHistory,

@@ -2,7 +2,7 @@ import type { Drawing, DrawingType } from '@marketmind/chart-studies';
 import { create } from 'zustand';
 import { duplicateDrawing, type DuplicateOptions } from '@marketmind/chart-studies';
 
-export const compositeKey = (symbol: string, interval: string) => `${symbol}:${interval}`;
+export const compositeKey = (symbol: string, interval: string): string => `${symbol}:${interval}`;
 
 const hydratedKeys = new Set<string>();
 const backendIdMaps = new Map<string, Map<string, number>>();
@@ -43,6 +43,20 @@ const forgetGesture = (gesture: string): void => {
   const { op } = gestureInProgress;
   undoStacks.set(op.key, (undoStacks.get(op.key) ?? []).filter((recorded) => recorded !== op));
   gestureInProgress = null;
+};
+
+const applyHistory = (change: () => void): void => {
+  gestureInProgress = null;
+  isApplyingHistory = true;
+  try {
+    change();
+  } finally {
+    isApplyingHistory = false;
+  }
+};
+
+const pushOperation = (stacks: Map<string, DrawingOp[]>, key: string, op: DrawingOp): void => {
+  stacks.set(key, [...(stacks.get(key) ?? []), op]);
 };
 
 let clipboardDrawing: Drawing | null = null;
@@ -216,57 +230,33 @@ export const useDrawingStore = create<DrawingState>((set, get) => ({
 
   undo: (symbol, interval) => {
     const key = compositeKey(symbol, interval);
-    const stack = undoStacks.get(key);
-    if (!stack || stack.length === 0) return false;
-    const op = stack.pop()!;
-    undoStacks.set(key, stack);
+    const op = undoStacks.get(key)?.pop();
+    if (!op) return false;
 
-    gestureInProgress = null;
-    isApplyingHistory = true;
-    try {
-      const actions = get();
-      if (op.kind === 'add') {
-        actions.deleteDrawing(op.drawing.id, op.drawing.symbol, op.drawing.interval);
-      } else if (op.kind === 'delete') {
-        actions.addDrawing(op.drawing);
-      } else {
-        actions.replaceDrawing({ ...op.before, updatedAt: Date.now() });
-      }
-    } finally {
-      isApplyingHistory = false;
-    }
+    const { addDrawing, deleteDrawing, replaceDrawing } = get();
+    applyHistory(() => {
+      if (op.kind === 'add') deleteDrawing(op.drawing.id, op.drawing.symbol, op.drawing.interval);
+      else if (op.kind === 'delete') addDrawing(op.drawing);
+      else replaceDrawing({ ...op.before, updatedAt: Date.now() });
+    });
 
-    const redo = redoStacks.get(key) ?? [];
-    redo.push(op);
-    redoStacks.set(key, redo);
+    pushOperation(redoStacks, key, op);
     return true;
   },
 
   redo: (symbol, interval) => {
     const key = compositeKey(symbol, interval);
-    const stack = redoStacks.get(key);
-    if (!stack || stack.length === 0) return false;
-    const op = stack.pop()!;
-    redoStacks.set(key, stack);
+    const op = redoStacks.get(key)?.pop();
+    if (!op) return false;
 
-    gestureInProgress = null;
-    isApplyingHistory = true;
-    try {
-      const actions = get();
-      if (op.kind === 'add') {
-        actions.addDrawing(op.drawing);
-      } else if (op.kind === 'delete') {
-        actions.deleteDrawing(op.drawing.id, op.drawing.symbol, op.drawing.interval);
-      } else {
-        actions.replaceDrawing({ ...op.after, updatedAt: Date.now() });
-      }
-    } finally {
-      isApplyingHistory = false;
-    }
+    const { addDrawing, deleteDrawing, replaceDrawing } = get();
+    applyHistory(() => {
+      if (op.kind === 'add') addDrawing(op.drawing);
+      else if (op.kind === 'delete') deleteDrawing(op.drawing.id, op.drawing.symbol, op.drawing.interval);
+      else replaceDrawing({ ...op.after, updatedAt: Date.now() });
+    });
 
-    const undo = undoStacks.get(key) ?? [];
-    undo.push(op);
-    undoStacks.set(key, undo);
+    pushOperation(undoStacks, key, op);
     return true;
   },
 

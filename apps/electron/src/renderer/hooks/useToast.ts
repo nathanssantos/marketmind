@@ -9,73 +9,26 @@ export interface ToastMeta {
   marketType?: MarketType;
 }
 
-export interface ToastOptions {
-  title: string;
-  description?: string;
-  type?: 'success' | 'error' | 'warning' | 'info';
-  duration?: number | null;
-  meta?: ToastMeta;
-}
+type ToastType = 'success' | 'error' | 'warning' | 'info';
 
-export const useToast = () => {
+type ShowToast = (title: string, description?: string, meta?: ToastMeta) => void;
+
+const DURATION_MS: Record<ToastType, number> = { success: 3000, error: 5000, warning: 3000, info: 3000 };
+
+export const useToast = (): Record<ToastType, ShowToast> => {
   const [soundEnabled] = useUIPref<boolean>('notificationSoundEnabled', false);
 
-  const showToast = useCallback((options: ToastOptions) => {
+  const showToast = useCallback((type: ToastType, ...[title, description, meta]: Parameters<ShowToast>): void => {
     queueMicrotask(() => {
-      toaster.create({
-        title: options.title,
-        description: options.description,
-        type: options.type ?? 'info',
-        duration: options.duration === null ? undefined : (options.duration ?? 3000),
-        meta: options.meta,
-      });
-      if (soundEnabled) {
-        playNotificationSound(options.type ?? 'info');
-      }
+      toaster.create({ title, ...(description ? { description } : {}), type, duration: DURATION_MS[type], meta });
+      if (soundEnabled) playNotificationSound(type);
     });
   }, [soundEnabled]);
 
-  const success = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'success', meta });
-  }, [showToast]);
-
-  const error = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'error', duration: 5000, meta });
-  }, [showToast]);
-
-  const warning = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'warning', meta });
-  }, [showToast]);
-
-  const info = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'info', meta });
-  }, [showToast]);
-
-  const persistentSuccess = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'success', duration: null, meta });
-  }, [showToast]);
-
-  const persistentError = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'error', duration: null, meta });
-  }, [showToast]);
-
-  const persistentWarning = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'warning', duration: null, meta });
-  }, [showToast]);
-
-  const persistentInfo = useCallback((title: string, description?: string, meta?: ToastMeta) => {
-    showToast({ title, ...(description && { description }), type: 'info', duration: null, meta });
-  }, [showToast]);
-
   return {
-    showToast,
-    success,
-    error,
-    warning,
-    info,
-    persistentSuccess,
-    persistentError,
-    persistentWarning,
-    persistentInfo,
+    success: useCallback<ShowToast>((...message) => showToast('success', ...message), [showToast]),
+    error: useCallback<ShowToast>((...message) => showToast('error', ...message), [showToast]),
+    warning: useCallback<ShowToast>((...message) => showToast('warning', ...message), [showToast]),
+    info: useCallback<ShowToast>((...message) => showToast('info', ...message), [showToast]),
   };
 };

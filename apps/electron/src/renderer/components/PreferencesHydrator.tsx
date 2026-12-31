@@ -10,7 +10,7 @@ import { useQuickTradeStore } from '../store/quickTradeStore';
 import { useSetupStore } from '../store/setupStore';
 import { useUIStore } from '../store/uiStore';
 import { useCurrencyStore } from '../store/currencyStore';
-import { hydrateLayoutStore } from '../store/layoutStore';
+import { hydrateLayoutStore } from '../store/layoutPersistence';
 import { trpc } from '../utils/trpc';
 
 const hydrateDomainStores = (prefs: Record<string, Record<string, unknown>>) => {

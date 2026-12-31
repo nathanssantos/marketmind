@@ -1,4 +1,4 @@
-import type { MaintenanceMarginBracket } from '@marketmind/types';
+import { TIME_MS, type MaintenanceMarginBracket } from '@marketmind/types';
 import { useMemo } from 'react';
 import { useActiveWallet } from './useActiveWallet';
 import { useIsCustomSymbol } from './useIsCustomSymbol';
@@ -15,7 +15,7 @@ export const useLeverageBrackets = (
     { walletId: activeWallet?.id ?? '', symbol: symbol ?? '' },
     {
       enabled: !!activeWallet?.id && !!symbol && isFutures && !isCustomSymbol,
-      staleTime: 60 * 60 * 1000,
+      staleTime: TIME_MS.HOUR,
       retry: 1,
     },
   );

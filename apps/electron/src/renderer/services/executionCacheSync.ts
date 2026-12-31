@@ -1,4 +1,4 @@
-import type { QueryClient, Query } from '@tanstack/react-query';
+import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 import {
   mergePositionClosed,
   mergePositionUpdate,
@@ -30,10 +30,10 @@ const variantWantsOpenRows = (input: unknown): boolean => {
 const variantWantsPendingRows = (input: unknown): boolean =>
   (input as { status?: string }).status === undefined;
 
-const TRADING_EXECUTIONS_KEY: unknown[] = [['trading', 'getTradeExecutions']];
-const ACTIVE_EXECUTIONS_KEY: unknown[] = [['autoTrading', 'getActiveExecutions']];
+const TRADING_EXECUTIONS_KEY: QueryKey = [['trading', 'getTradeExecutions']];
+const ACTIVE_EXECUTIONS_KEY: QueryKey = [['autoTrading', 'getActiveExecutions']];
 
-const executionQueryKeys = () => [TRADING_EXECUTIONS_KEY, ACTIVE_EXECUTIONS_KEY];
+const executionQueryKeys = (): QueryKey[] => [TRADING_EXECUTIONS_KEY, ACTIVE_EXECUTIONS_KEY];
 
 const restartReadsInFlight = (qc: QueryClient, predicate: (query: Query) => boolean): void => {
   for (const queryKey of executionQueryKeys()) {
@@ -138,3 +138,37 @@ export const markExecutionClosedInAllCaches = (
   }
 };
 
+interface OpenExecutionsAnswer {
+  walletId?: string | null;
+  openExecutions?: ExecutionLike[];
+}
+
+export const applyOpenExecutionsAnswer = (
+  qc: QueryClient,
+  { walletId, openExecutions }: OpenExecutionsAnswer,
+  options?: { isCancelledEntry?: (row: ExecutionLike) => boolean },
+): void => {
+  if (!openExecutions) return;
+  const ownerId = walletId ?? openExecutions[0]?.walletId;
+  if (ownerId) replaceOpenExecutionsInAllCaches(qc, ownerId, openExecutions, options);
+};
+
+export interface ExecutionOrderIds {
+  id: string;
+  entryOrderId?: string | null;
+  stopLossOrderId?: string | null;
+  stopLossAlgoId?: string | null;
+  takeProfitOrderId?: string | null;
+  takeProfitAlgoId?: string | null;
+}
+
+export type ProtectionLeg = 'stopLoss' | 'takeProfit';
+
+const isPresent = (orderId: string | null | undefined): orderId is string => !!orderId;
+
+export const protectionOrderIdsOf = (row: ExecutionOrderIds, leg: ProtectionLeg): string[] =>
+  [row[`${leg}OrderId`], row[`${leg}AlgoId`]].filter(isPresent);
+
+export const listCachedActiveExecutions = (qc: QueryClient): ExecutionOrderIds[] =>
+  qc.getQueriesData<ExecutionOrderIds[]>({ queryKey: ACTIVE_EXECUTIONS_KEY })
+    .flatMap(([, rows]) => (Array.isArray(rows) ? rows : []));

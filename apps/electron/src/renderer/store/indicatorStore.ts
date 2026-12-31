@@ -17,7 +17,8 @@ const generateInstanceId = (): string => {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `inst_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const randomPart = crypto.getRandomValues(new Uint32Array(2)).join('');
+  return `inst_${Date.now()}_${randomPart}`;
 };
 
 const syncInstancesToPreferences = (instances: IndicatorInstance[]) => {
@@ -29,7 +30,7 @@ const syncInstancesToPreferences = (instances: IndicatorInstance[]) => {
 interface IndicatorState {
   instances: IndicatorInstance[];
 
-  hydrate: (data: { instances?: IndicatorInstance[] | unknown }) => void;
+  hydrate: (data: { instances?: unknown }) => void;
 
   addInstance: (input: Omit<IndicatorInstance, 'id'>) => string;
   removeInstance: (id: string) => void;
@@ -118,31 +119,18 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
 
   updateInstance: (id, patch) =>
     set((state) => {
-      let mutated = false;
-      const instances = state.instances.map((inst) => {
-        if (inst.id !== id) return inst;
-        mutated = true;
-        return {
-          ...inst,
-          ...patch,
-          id: inst.id,
-          params: patch.params ? { ...inst.params, ...patch.params } : inst.params,
-        };
-      });
-      if (!mutated) return state;
+      if (!state.instances.some((inst) => inst.id === id)) return state;
+      const instances = state.instances.map((inst) => (inst.id === id
+        ? { ...inst, ...patch, id, params: patch.params ? { ...inst.params, ...patch.params } : inst.params }
+        : inst));
       syncInstancesToPreferences(instances);
       return { instances };
     }),
 
   toggleInstanceVisible: (id) =>
     set((state) => {
-      let mutated = false;
-      const instances = state.instances.map((inst) => {
-        if (inst.id !== id) return inst;
-        mutated = true;
-        return { ...inst, visible: !inst.visible };
-      });
-      if (!mutated) return state;
+      if (!state.instances.some((inst) => inst.id === id)) return state;
+      const instances = state.instances.map((inst) => (inst.id === id ? { ...inst, visible: !inst.visible } : inst));
       syncInstancesToPreferences(instances);
       return { instances };
     }),
@@ -150,11 +138,8 @@ export const useIndicatorStore = create<IndicatorState>()((set, get) => ({
   reorderInstances: (ids) =>
     set((state) => {
       const order = new Map(ids.map((id, idx) => [id, idx]));
-      const instances = [...state.instances].sort((a, b) => {
-        const ai = order.has(a.id) ? order.get(a.id)! : Number.MAX_SAFE_INTEGER;
-        const bi = order.has(b.id) ? order.get(b.id)! : Number.MAX_SAFE_INTEGER;
-        return ai - bi;
-      });
+      const positionOf = ({ id }: IndicatorInstance): number => order.get(id) ?? Number.MAX_SAFE_INTEGER;
+      const instances = [...state.instances].sort((a, b) => positionOf(a) - positionOf(b));
       syncInstancesToPreferences(instances);
       return { instances };
     }),

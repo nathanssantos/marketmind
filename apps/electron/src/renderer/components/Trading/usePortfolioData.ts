@@ -1,17 +1,13 @@
 import { OPEN_EXECUTIONS_QUERY_INPUT } from '@renderer/hooks/useSymbolOpenPosition';
-import { useBackendTrading } from '@renderer/hooks/useBackendTrading';
+import { useOpenPositionPrices } from '@renderer/hooks/useBackendTrading';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { usePortfolioFilters } from '@renderer/hooks/usePortfolioFilters';
 import { trpc } from '@renderer/utils/trpc';
 import { isBinanceSpotAccount } from '@renderer/utils/walletKind';
 import { QUERY_CONFIG } from '@shared/constants';
 import { usePollingInterval } from '@renderer/hooks/usePollingInterval';
-import { useUIPref } from '@renderer/store/preferencesStore';
 import { useUIStore } from '@renderer/store/uiStore';
-import { useCallback, useMemo } from 'react';
-import { useOrphanOrders } from '@renderer/hooks/useOrphanOrders';
-import { useBackendFuturesTrading } from '@renderer/hooks/useBackendFuturesTrading';
-import { useToast } from '@renderer/hooks/useToast';
+import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { PortfolioPosition } from './portfolioTypes';
 import { getFeeRateForVipLevel } from '@marketmind/types';
@@ -30,23 +26,17 @@ import {
 const PUBLISHED_VIP_LEVEL = 0;
 
 export const usePortfolioData = () => {
-  const [summaryExpanded, setSummaryExpanded] = useUIPref('portfolioSummaryExpanded', true);
-  const toggleSummary = useCallback(() => setSummaryExpanded(!summaryExpanded), [summaryExpanded, setSummaryExpanded]);
-
-  const { activeWallet: rawActiveWallet, isIB, wallets: backendWallets } = useActiveWallet();
+  const { activeWallet: rawActiveWallet, wallets: backendWallets } = useActiveWallet();
   const activeWalletId = rawActiveWallet?.id;
   const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
   const dailyPerformancePolling = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL, { wsBacked: true });
-  const { tickerPrices } = useBackendTrading(activeWalletId ?? '', undefined);
+  const tickerPrices = useOpenPositionPrices(activeWalletId ?? '');
   const { data: openTradeExecutions } = trpc.trading.getTradeExecutions.useQuery(
     { walletId: activeWalletId ?? '', ...OPEN_EXECUTIONS_QUERY_INPUT },
     { enabled: !!activeWalletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
   );
   const tradeExecutions = openTradeExecutions ?? [];
 
-  const { cancelOrder: cancelFuturesOrder } = useBackendFuturesTrading(activeWalletId ?? '');
-  const { orphanOrders } = useOrphanOrders(activeWalletId ?? '', tradeExecutions);
-  const { success: toastSuccess, error: toastError } = useToast();
 
   const now = new Date();
   const utcIso = now.toISOString();
@@ -111,15 +101,11 @@ export const usePortfolioData = () => {
   const hasLeverage = useMemo(() => hasLeveragedPosition(positions), [positions]);
 
   return {
-    isIB,
     activeWallet,
-    activeWalletId,
     positions,
     filteredPositions,
     stats,
     todayPnl,
-    summaryExpanded,
-    toggleSummary,
     filterOption,
     setFilterOption,
     sortBy,
@@ -134,9 +120,5 @@ export const usePortfolioData = () => {
     totalFees,
     totalFunding,
     hasLeverage,
-    orphanOrders,
-    cancelFuturesOrder,
-    toastSuccess,
-    toastError,
   };
 };

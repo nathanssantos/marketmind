@@ -1,8 +1,53 @@
 import { useCallback } from 'react';
 import { IS_E2E_BYPASS_AUTH, QUERY_CONFIG, SYNTHETIC_E2E_USER } from '@shared/constants';
+import type { RouterOutputs, SendMutation } from '../services/trpc';
+import type { AuthError } from '../utils/auth';
 import { trpc } from '../utils/trpc';
 
-export const useBackendAuth = () => {
+type AuthOutputs = RouterOutputs['auth'];
+
+const REFUSED_ACCESS = ['UNAUTHORIZED', 'FORBIDDEN'];
+const LONGEST_RETRY_DELAY_MS = 5000;
+
+export interface BackendAuth {
+  currentUser: AuthOutputs['me'] | typeof SYNTHETIC_E2E_USER | undefined;
+  isLoading: boolean;
+  isAuthenticated: boolean;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthOutputs['login']>;
+  register: (email: string, password: string) => Promise<AuthOutputs['register']>;
+  logout: () => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<AuthOutputs['requestPasswordReset']>;
+  resetPassword: (token: string, password: string) => Promise<AuthOutputs['resetPassword']>;
+  verifyEmail: (token: string) => Promise<AuthOutputs['verifyEmail']>;
+  resendVerificationEmail: () => Promise<AuthOutputs['resendVerificationEmail']>;
+  verifyTwoFactor: (userId: string, code: string, rememberMe?: boolean) => Promise<AuthOutputs['verifyTwoFactor']>;
+  resendTwoFactorCode: (userId: string) => Promise<AuthOutputs['resendTwoFactorCode']>;
+  toggleTwoFactor: (enabled: boolean) => Promise<AuthOutputs['toggleTwoFactor']>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<AuthOutputs['changePassword']>;
+  updateProfile: SendMutation<'auth', 'updateProfile'>;
+  uploadAvatar: (data: string, mimeType: string) => Promise<AuthOutputs['uploadAvatar']>;
+  deleteAvatar: () => Promise<AuthOutputs['deleteAvatar']>;
+  isLoggingIn: boolean;
+  isRegistering: boolean;
+  isRequestingReset: boolean;
+  isResettingPassword: boolean;
+  isVerifyingEmail: boolean;
+  isResendingVerification: boolean;
+  isVerifyingTwoFactor: boolean;
+  isResendingTwoFactor: boolean;
+  isTogglingTwoFactor: boolean;
+  isChangingPassword: boolean;
+  isUpdatingProfile: boolean;
+  isUploadingAvatar: boolean;
+  isDeletingAvatar: boolean;
+  loginError: AuthError;
+  registerError: AuthError;
+  resetError: AuthError;
+  verifyEmailError: AuthError;
+  twoFactorError: AuthError;
+}
+
+export const useBackendAuth = (): BackendAuth => {
   const loginMutation = trpc.auth.login.useMutation();
   const registerMutation = trpc.auth.register.useMutation();
   const logoutMutation = trpc.auth.logout.useMutation();
@@ -19,16 +64,9 @@ export const useBackendAuth = () => {
   const deleteAvatarMutation = trpc.auth.deleteAvatar.useMutation();
 
   const { data: realUser, isLoading: realIsLoading, refetch } = trpc.auth.me.useQuery(undefined, {
-    retry: (failureCount, error) => {
-      const msg = error instanceof Error
-        ? error.message
-        : (typeof error === 'object' && error !== null && 'message' in error)
-          ? String((error as { message: unknown }).message)
-          : String(error);
-      if (msg.includes('UNAUTHORIZED') || msg.includes('FORBIDDEN')) return false;
-      return failureCount < 3;
-    },
-    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 5000),
+    retry: (failureCount, { message }) =>
+      !REFUSED_ACCESS.some((refusal) => message.includes(refusal)) && failureCount < 3,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, LONGEST_RETRY_DELAY_MS),
     staleTime: QUERY_CONFIG.STALE_TIME.LONG,
     enabled: !IS_E2E_BYPASS_AUTH,
   });
@@ -165,7 +203,6 @@ export const useBackendAuth = () => {
     deleteAvatar,
     isLoggingIn: loginMutation.isPending,
     isRegistering: registerMutation.isPending,
-    isLoggingOut: logoutMutation.isPending,
     isRequestingReset: requestPasswordResetMutation.isPending,
     isResettingPassword: resetPasswordMutation.isPending,
     isVerifyingEmail: verifyEmailMutation.isPending,
@@ -179,11 +216,8 @@ export const useBackendAuth = () => {
     isDeletingAvatar: deleteAvatarMutation.isPending,
     loginError: loginMutation.error,
     registerError: registerMutation.error,
-    logoutError: logoutMutation.error,
     resetError: resetPasswordMutation.error,
     verifyEmailError: verifyEmailMutation.error,
     twoFactorError: verifyTwoFactorMutation.error,
-    changePasswordError: changePasswordMutation.error,
-    uploadAvatarError: uploadAvatarMutation.error,
   };
 };

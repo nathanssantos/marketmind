@@ -62,7 +62,8 @@ const fetchRate = async (from: string, to: string): Promise<number> => {
   const directSymbol = BINANCE_SYMBOL_BY_PAIR[pairKeyOf(from, to)];
   if (directSymbol) return fetchBinanceRate(directSymbol);
 
-  const invertedSymbol = BINANCE_SYMBOL_BY_PAIR[pairKeyOf(to, from)];
+  const invertedPair = { from: to, to: from };
+  const invertedSymbol = BINANCE_SYMBOL_BY_PAIR[pairKeyOf(invertedPair.from, invertedPair.to)];
   if (invertedSymbol) return 1 / await fetchBinanceRate(invertedSymbol);
 
   if (from === 'EUR') return await fetchEurUsdRate() * await fetchExchangeRate('USD', to);

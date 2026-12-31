@@ -1,114 +1,70 @@
 import type { OrderStatus } from '@marketmind/types';
-import { useActiveWallet } from './useActiveWallet';
-import { useBackendTrading } from './useBackendTrading';
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useUIPref } from '../store/preferencesStore';
+import { useActiveWallet } from './useActiveWallet';
+import { useBackendTrading, type BackendTrading } from './useBackendTrading';
 import { useNotification } from './useNotification';
 import { useToast } from './useToast';
 
-export const useOrderNotifications = () => {
+type ListedOrder = BackendTrading['orders'][number];
+
+const FILLED_STATUSES: ReadonlySet<string> = new Set<OrderStatus>(['FILLED', 'PARTIALLY_FILLED']);
+const WAITING_STATUSES: ReadonlySet<string> = new Set<OrderStatus>(['NEW', 'PENDING_NEW']);
+
+export const useOrderNotifications = (): void => {
   const { t } = useTranslation();
   const { success, info, warning } = useToast();
   const { showNotification, isSupported } = useNotification();
   const [orderToastsEnabled] = useUIPref<boolean>('orderToastsEnabled', true);
 
   const { activeWallet } = useActiveWallet();
-  const { orders } = useBackendTrading(activeWallet?.id ?? '', undefined, 'FUTURES', { skipPrices: true });
+  const { orders } = useBackendTrading(activeWallet?.id ?? '');
 
-  const orderStatusMap = useMemo(
-    () => new Map(orders.map(o => [o.orderId.toString(), { status: o.status as OrderStatus, order: o }])),
-    [orders]
+  const ordersById = useMemo(() => new Map(orders.map((order) => [order.orderId, order])), [orders]);
+  const previousOrdersRef = useRef<Map<string, ListedOrder>>(new Map());
+
+  const announce = useCallback(
+    (showToast: typeof success, urgency: 'normal' | 'low', { symbol }: ListedOrder, title: string, body: string): void => {
+      showToast(title, body, { symbol });
+      if (isSupported) void showNotification({ title, body, urgency });
+    },
+    [isSupported, showNotification],
   );
 
-  const prevOrdersRef = useRef<Map<string, { status: OrderStatus; order: typeof orders[0] }>>(new Map());
-
-  useEffect(() => {
-    const prevOrders = prevOrdersRef.current;
-
-    if (prevOrders.size === 0) {
-      prevOrdersRef.current = orderStatusMap;
-      return;
-    }
-
-    if (!orderToastsEnabled) {
-      prevOrdersRef.current = orderStatusMap;
-      return;
-    }
-
-    orderStatusMap.forEach((current, orderId) => {
-      const prev = prevOrders.get(orderId);
-      if (!prev) return;
-
-      if (prev.status !== current.status) {
-        handleStatusChange(current.order, prev.status, current.status);
-      }
-    });
-
-    prevOrdersRef.current = orderStatusMap;
-  }, [orderStatusMap, orderToastsEnabled, t, success, info, warning]);
-
-  const handleStatusChange = (order: typeof orders[0], oldStatus: OrderStatus, newStatus: OrderStatus) => {
+  const announceStatusChange = useCallback((order: ListedOrder, previousStatus: string): void => {
     const isLong = order.side === 'BUY';
-    const orderLabel = `${order.symbol} ${t(`trading.ticket.${isLong ? 'long' : 'short'}`)}`;
-    const orderType = isLong ? t('trading.order.long') : t('trading.order.short');
-    const meta = { symbol: order.symbol };
+    const sideLabel = isLong ? t('trading.ticket.long') : t('trading.ticket.short');
+    const orderLabel = `${order.symbol} ${sideLabel}`;
 
-    const isActive = newStatus === 'FILLED' || newStatus === 'PARTIALLY_FILLED';
-    const wasPending = oldStatus === 'NEW' || oldStatus === 'PENDING_NEW';
-
-    if (isActive && wasPending) {
-      const toastTitle = t('trading.notifications.orderFilled.title');
-      const toastBody = t('trading.notifications.orderFilled.body', {
-        type: orderType,
+    if (FILLED_STATUSES.has(order.status) && WAITING_STATUSES.has(previousStatus)) {
+      announce(success, 'normal', order, t('trading.notifications.orderFilled.title'), t('trading.notifications.orderFilled.body', {
+        type: isLong ? t('trading.order.long') : t('trading.order.short'),
         symbol: order.symbol,
         quantity: parseFloat(order.origQty ?? '0'),
-        price: parseFloat(order.price ?? '0').toFixed(2)
-      });
-
-      success(toastTitle, toastBody, meta);
-
-      if (isSupported) {
-        void showNotification({
-          title: toastTitle,
-          body: toastBody,
-          urgency: 'normal',
-        });
-      }
+        price: parseFloat(order.price ?? '0').toFixed(2),
+      }));
       return;
     }
 
-    if (newStatus === 'CANCELED') {
-      const cancelledTitle = t('trading.notifications.orderCancelled');
-      const cancelledBody = t('trading.notifications.orderCancelledDesc', { order: orderLabel });
-
-      warning(cancelledTitle, cancelledBody, meta);
-
-      if (isSupported) {
-        void showNotification({
-          title: cancelledTitle,
-          body: cancelledBody,
-          urgency: 'low',
-        });
-      }
+    if (order.status === 'CANCELED') {
+      announce(warning, 'low', order, t('trading.notifications.orderCancelled'), t('trading.notifications.orderCancelledDesc', { order: orderLabel }));
       return;
     }
 
-    if (newStatus === 'EXPIRED') {
-      const expiredTitle = t('trading.notifications.orderExpired');
-      const expiredBody = t('trading.notifications.orderExpiredDesc', { order: orderLabel });
-
-      info(expiredTitle, expiredBody, meta);
-
-      if (isSupported) {
-        void showNotification({
-          title: expiredTitle,
-          body: expiredBody,
-          urgency: 'low',
-        });
-      }
+    if (order.status === 'EXPIRED') {
+      announce(info, 'low', order, t('trading.notifications.orderExpired'), t('trading.notifications.orderExpiredDesc', { order: orderLabel }));
     }
-  };
+  }, [t, success, warning, info, announce]);
 
-  return null;
+  useEffect(() => {
+    const previousOrders = previousOrdersRef.current;
+    previousOrdersRef.current = ordersById;
+    if (!orderToastsEnabled) return;
+
+    ordersById.forEach((order, orderId) => {
+      const previous = previousOrders.get(orderId);
+      if (previous && previous.status !== order.status) announceStatusChange(order, previous.status);
+    });
+  }, [ordersById, orderToastsEnabled, announceStatusChange]);
 };

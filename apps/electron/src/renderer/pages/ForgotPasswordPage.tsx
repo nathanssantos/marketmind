@@ -1,39 +1,31 @@
-import { VStack } from '@chakra-ui/react';
-import { type FormEvent, useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AuthAlert } from '../components/Auth/AuthAlert';
+import { AuthEmailField } from '../components/Auth/AuthEmailField';
+import { AuthForm } from '../components/Auth/AuthForm';
 import { AuthFooterLink, AuthLayout } from '../components/Auth/AuthLayout';
-import { Alert, Button, Field, Input } from '../components/ui';
 import { useBackendAuth } from '../hooks/useBackendAuth';
-import { AUTH_UI } from '../utils/auth';
 
-export const ForgotPasswordPage = () => {
+export const ForgotPasswordPage = (): ReactElement => {
   const { t } = useTranslation();
   const { requestPasswordReset, isRequestingReset } = useBackendAuth();
 
   const [email, setEmail] = useState('');
-  const [submitted, setSubmitted] = useState(false);
+  const [isRequested, setIsRequested] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      await requestPasswordReset(email);
-      setSubmitted(true);
-    } catch {
-      setSubmitted(true);
-    }
+  const requestWithoutTellingIfTheEmailExists = async (): Promise<void> => {
+    await requestPasswordReset(email).catch(() => undefined);
+    setIsRequested(true);
   };
 
   const backToLogin = (
     <AuthFooterLink label={t('auth.forgotPassword.backToLogin')} to="/login" />
   );
 
-  if (submitted) {
+  if (isRequested) {
     return (
       <AuthLayout title={t('auth.forgotPassword.successTitle')} footer={backToLogin}>
-        <Alert.Root status="success" size="sm">
-          <Alert.Indicator />
-          <Alert.Description>{t('auth.forgotPassword.successMessage')}</Alert.Description>
-        </Alert.Root>
+        <AuthAlert status="success">{t('auth.forgotPassword.successMessage')}</AuthAlert>
       </AuthLayout>
     );
   }
@@ -44,29 +36,13 @@ export const ForgotPasswordPage = () => {
       subtitle={t('auth.forgotPassword.subtitle')}
       footer={backToLogin}
     >
-      <form onSubmit={(e) => { void handleSubmit(e); }}>
-        <VStack gap={4} align="stretch">
-          <Field label={t('auth.forgotPassword.email')}>
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={AUTH_UI.EMAIL_PLACEHOLDER}
-              required
-              autoFocus
-            />
-          </Field>
-
-          <Button
-            type="submit"
-            colorPalette="blue"
-            width="full"
-            loading={isRequestingReset}
-          >
-            {t('auth.forgotPassword.submit')}
-          </Button>
-        </VStack>
-      </form>
+      <AuthForm
+        onSubmit={requestWithoutTellingIfTheEmailExists}
+        submitLabel={t('auth.forgotPassword.submit')}
+        isSubmitting={isRequestingReset}
+      >
+        <AuthEmailField label={t('auth.forgotPassword.email')} value={email} onChange={setEmail} />
+      </AuthForm>
     </AuthLayout>
   );
 };

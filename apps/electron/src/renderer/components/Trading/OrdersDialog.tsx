@@ -85,9 +85,7 @@ const OrdersDialogComponent = () => {
 
   const handleClose = useCallback(() => setOrdersDialogOpen(false), [setOrdersDialogOpen]);
 
-  const { cancelOrder: sendCancel, closeExecution: sendClose } = useBackendTrading(
-    isOrdersDialogOpen ? activeWalletId ?? '' : '', undefined, 'FUTURES', { skipPrices: true },
-  );
+  const { cancelOrder: sendCancel, closeExecution: sendClose } = useBackendTrading(isOrdersDialogOpen ? activeWalletId ?? '' : '');
   const { cancelOrder, requestClose, closeDialog } = useOrderRowActions({
     orders,
     tradeExecutions: executionsData ?? [],

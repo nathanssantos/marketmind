@@ -1,96 +1,53 @@
-import type { PositionSide, MarketType } from '@marketmind/types';
-import { useCallback, useMemo } from 'react';
 import { QUERY_CONFIG } from '@shared/constants';
-import { trpc } from '../utils/trpc';
+import { useMemo } from 'react';
+import type { RouterOutputs, SendMutation } from '../services/trpc';
 import { usePricesForSymbols } from '../store/priceStore';
+import { trpc } from '../utils/trpc';
 import { usePollingInterval } from './usePollingInterval';
 
-const EMPTY_SYMBOLS: string[] = [];
-export interface UseBackendTradingOptions {
-  skipPrices?: boolean;
+const LONGEST_LIST = 100;
+
+type TradeExecutions = RouterOutputs['trading']['getTradeExecutions'];
+
+export interface BackendTrading {
+  orders: RouterOutputs['trading']['getOrders'];
+  tradeExecutions: TradeExecutions;
+  cancelOrder: SendMutation<'trading', 'cancelOrder'>;
+  closeExecution: (id: string, exitPrice: string) => Promise<RouterOutputs['trading']['closeTradeExecution']>;
 }
 
-const EMPTY_TICKER_PRICES: Record<string, number> = Object.freeze({});
+const useTradeExecutions = (walletId: string): TradeExecutions | undefined => {
+  const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL);
+  const { data } = trpc.trading.getTradeExecutions.useQuery(
+    { walletId, symbol: undefined, limit: LONGEST_LIST },
+    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST },
+  );
+  return data;
+};
 
-export const useBackendTrading = (
-  walletId: string,
-  symbol?: string,
-  _marketType: MarketType = 'FUTURES',
-  options: UseBackendTradingOptions = {},
-) => {
+export const useOpenPositionPrices = (walletId: string): Record<string, number> => {
+  const tradeExecutions = useTradeExecutions(walletId);
+  const openPositionSymbols = useMemo(() => {
+    const openExecutions = tradeExecutions?.filter(({ status }) => status === 'open' || status === 'pending') ?? [];
+    return [...new Set(openExecutions.map(({ symbol }) => symbol))];
+  }, [tradeExecutions]);
+  return usePricesForSymbols(openPositionSymbols);
+};
+
+export const useBackendTrading = (walletId: string): BackendTrading => {
   const utils = trpc.useUtils();
   const pollingInterval = usePollingInterval(QUERY_CONFIG.BACKUP_POLLING_INTERVAL);
+  const tradeExecutions = useTradeExecutions(walletId);
 
-  const { data: orders, isLoading: isLoadingOrders } = trpc.trading.getOrders.useQuery(
-    { walletId, symbol, limit: 100 },
-    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
+  const { data: orders } = trpc.trading.getOrders.useQuery(
+    { walletId, symbol: undefined, limit: LONGEST_LIST },
+    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST },
   );
-  const { data: positions, isLoading: isLoadingPositions } = trpc.trading.getPositions.useQuery(
-    { walletId, limit: 100 },
-    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
-  );
-  const { data: tradeExecutions, isLoading: isLoadingExecutions } = trpc.trading.getTradeExecutions.useQuery(
-    { walletId, symbol, limit: 100 },
-    { enabled: !!walletId, refetchInterval: pollingInterval, staleTime: QUERY_CONFIG.STALE_TIME.FAST }
-  );
-
-  const openPositionSymbols = useMemo(() => {
-    const openExecutions = tradeExecutions?.filter((e) => e.status === 'open' || e.status === 'pending') ?? [];
-    return [...new Set(openExecutions.map((e) => e.symbol))];
-  }, [tradeExecutions]);
-
-  const subscribedSymbols = options.skipPrices ? EMPTY_SYMBOLS : openPositionSymbols;
-  const livePrices = usePricesForSymbols(subscribedSymbols);
-  const tickerPrices = options.skipPrices ? EMPTY_TICKER_PRICES : livePrices;
-  const isLoadingPrices = false;
-
-  const createOrderMutation = trpc.trading.createOrder.useMutation({
-    onSuccess: () => {
-      void utils.trading.getOrders.invalidate();
-      void utils.trading.getPositions.invalidate();
-      void utils.trading.getTradeExecutions.invalidate();
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.analytics.getPerformance.invalidate();
-      void utils.wallet.list.invalidate();
-      void utils.futuresTrading.getOpenOrders.invalidate();
-      void utils.futuresTrading.getOpenAlgoOrders.invalidate();
-      void utils.futuresTrading.getOpenDbOrderIds.invalidate();
-    },
-  });
 
   const cancelOrderMutation = trpc.trading.cancelOrder.useMutation({
     onSuccess: () => {
       void utils.trading.getOrders.invalidate();
       void utils.analytics.getPerformance.invalidate();
-      void utils.wallet.list.invalidate();
-    },
-  });
-
-  const syncOrdersMutation = trpc.trading.syncOrders.useMutation({
-    onSuccess: () => {
-      void utils.trading.getOrders.invalidate();
-      void utils.analytics.getPerformance.invalidate();
-      void utils.wallet.list.invalidate();
-    },
-  });
-
-  const createPositionMutation = trpc.trading.createPosition.useMutation({
-    onSuccess: () => {
-      void utils.trading.getPositions.invalidate();
-      void utils.trading.getTradeExecutions.invalidate();
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.analytics.getPerformance.invalidate();
-      void utils.wallet.list.invalidate();
-    },
-  });
-
-  const closePositionMutation = trpc.trading.closePosition.useMutation({
-    onSuccess: () => {
-      void utils.trading.getPositions.invalidate();
-      void utils.trading.getTradeExecutions.invalidate();
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.analytics.getPerformance.invalidate();
-      void utils.analytics.getDailyPerformance.invalidate();
       void utils.wallet.list.invalidate();
     },
   });
@@ -105,129 +62,10 @@ export const useBackendTrading = (
     },
   });
 
-  const cancelExecutionMutation = trpc.trading.cancelTradeExecution.useMutation({
-    onSuccess: () => {
-      void utils.trading.getTradeExecutions.invalidate();
-      void utils.autoTrading.getActiveExecutions.invalidate();
-      void utils.analytics.getPerformance.invalidate();
-      void utils.wallet.list.invalidate();
-    },
-  });
-
-  const updateExecutionSLTPMutation = trpc.trading.updateTradeExecutionSLTP.useMutation({
-    onSuccess: () => {
-      void utils.trading.getTradeExecutions.invalidate();
-      void utils.autoTrading.getActiveExecutions.invalidate();
-    },
-  });
-
-  const createOrder = useCallback(
-    async (data: {
-      walletId: string;
-      symbol: string;
-      side: 'BUY' | 'SELL';
-      type: 'MARKET' | 'LIMIT' | 'STOP_LOSS' | 'STOP_LOSS_LIMIT' | 'TAKE_PROFIT' | 'TAKE_PROFIT_LIMIT';
-      quantity: string;
-      price?: string;
-      stopPrice?: string;
-      setupId?: string;
-      setupType?: string;
-    }) => {
-      return createOrderMutation.mutateAsync(data);
-    },
-    [createOrderMutation]
-  );
-
-  const cancelOrder = useCallback(
-    async (data: { walletId: string; symbol: string; orderId: string; marketType?: MarketType }) => {
-      return cancelOrderMutation.mutateAsync(data);
-    },
-    [cancelOrderMutation]
-  );
-
-  const syncOrders = useCallback(
-    async (walletId: string, symbol: string) => {
-      return syncOrdersMutation.mutateAsync({ walletId, symbol });
-    },
-    [syncOrdersMutation]
-  );
-
-  const createPosition = useCallback(
-    async (data: {
-      walletId: string;
-      symbol: string;
-      side: PositionSide;
-      entryPrice: string;
-      entryQty: string;
-      stopLoss?: string;
-      takeProfit?: string;
-      setupId?: string;
-    }) => {
-      return createPositionMutation.mutateAsync(data);
-    },
-    [createPositionMutation]
-  );
-
-  const closePosition = useCallback(
-    async (id: string, exitPrice: string) => {
-      return closePositionMutation.mutateAsync({ id, exitPrice });
-    },
-    [closePositionMutation]
-  );
-
-  const closeExecution = useCallback(
-    async (id: string, exitPrice: string) => {
-      return closeExecutionMutation.mutateAsync({ id, exitPrice });
-    },
-    [closeExecutionMutation]
-  );
-
-  const cancelExecution = useCallback(
-    async (id: string) => {
-      return cancelExecutionMutation.mutateAsync({ id });
-    },
-    [cancelExecutionMutation]
-  );
-
-  const updateExecutionSLTP = useCallback(
-    async (id: string, updates: { stopLoss?: number; takeProfit?: number }) => {
-      return updateExecutionSLTPMutation.mutateAsync({ id, ...updates });
-    },
-    [updateExecutionSLTPMutation]
-  );
-
   return {
     orders: orders ?? [],
-    positions: positions ?? [],
     tradeExecutions: tradeExecutions ?? [],
-    tickerPrices,
-    isLoadingOrders,
-    isLoadingPositions,
-    isLoadingExecutions,
-    isLoadingPrices,
-    createOrder,
-    cancelOrder,
-    syncOrders,
-    createPosition,
-    closePosition,
-    closeExecution,
-    cancelExecution,
-    updateExecutionSLTP,
-    isCreatingOrder: createOrderMutation.isPending,
-    isCancelingOrder: cancelOrderMutation.isPending,
-    isSyncingOrders: syncOrdersMutation.isPending,
-    isCreatingPosition: createPositionMutation.isPending,
-    isClosingPosition: closePositionMutation.isPending,
-    isClosingExecution: closeExecutionMutation.isPending,
-    isCancelingExecution: cancelExecutionMutation.isPending,
-    isUpdatingExecutionSLTP: updateExecutionSLTPMutation.isPending,
-    createOrderError: createOrderMutation.error,
-    cancelOrderError: cancelOrderMutation.error,
-    syncOrdersError: syncOrdersMutation.error,
-    createPositionError: createPositionMutation.error,
-    closePositionError: closePositionMutation.error,
-    closeExecutionError: closeExecutionMutation.error,
-    cancelExecutionError: cancelExecutionMutation.error,
-    updateExecutionSLTPError: updateExecutionSLTPMutation.error,
+    cancelOrder: cancelOrderMutation.mutateAsync,
+    closeExecution: (id, exitPrice) => closeExecutionMutation.mutateAsync({ id, exitPrice }),
   };
 };

@@ -1,14 +1,16 @@
-import { HStack, Text, VStack } from '@chakra-ui/react';
-import { type FormEvent, useState } from 'react';
+import { HStack, Text } from '@chakra-ui/react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { AuthEmailField } from '../components/Auth/AuthEmailField';
+import { AuthForm } from '../components/Auth/AuthForm';
 import { AuthFooterLink, AuthLayout } from '../components/Auth/AuthLayout';
-import { Alert, Button, Checkbox, Field, Input, Link, PasswordInput } from '../components/ui';
+import { Checkbox, Field, Link, PasswordInput } from '../components/ui';
 import { useBackendAuth } from '../hooks/useBackendAuth';
 import { useToast } from '../hooks/useToast';
-import { AUTH_UI, isRateLimited } from '../utils/auth';
+import { isRateLimited } from '../utils/auth';
 
-export const LoginPage = () => {
+export const LoginPage = (): ReactElement => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { login, isLoggingIn, loginError } = useBackendAuth();
@@ -18,30 +20,19 @@ export const LoginPage = () => {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      const result = await login(email, password, rememberMe);
-      if (result.requiresTwoFactor) {
-        void navigate('/two-factor', { state: { userId: result.userId, rememberMe } });
-      } else {
-        if ('passwordPolicyViolated' in result && result.passwordPolicyViolated) {
-          warning(
-            t('auth.passwordPolicy.softNudge.title'),
-            t('auth.passwordPolicy.softNudge.body'),
-          );
-        }
-        void navigate('/');
-      }
-    } catch {
+  const enter = async (): Promise<void> => {
+    const result = await login(email, password, rememberMe);
+    if (result.requiresTwoFactor) {
+      void navigate('/two-factor', { state: { userId: result.userId, rememberMe } });
+      return;
     }
+    if ('passwordPolicyViolated' in result && result.passwordPolicyViolated) {
+      warning(t('auth.passwordPolicy.softNudge.title'), t('auth.passwordPolicy.softNudge.body'));
+    }
+    void navigate('/');
   };
 
-  const errorMessage = isRateLimited(loginError)
-    ? t('auth.login.rateLimited')
-    : loginError
-      ? t('auth.login.invalidCredentials')
-      : null;
+  const refusal = isRateLimited(loginError) ? t('auth.login.rateLimited') : t('auth.login.invalidCredentials');
 
   return (
     <AuthLayout
@@ -55,53 +46,31 @@ export const LoginPage = () => {
         />
       }
     >
-      <form onSubmit={(e) => { void handleSubmit(e); }}>
-        <VStack gap={4} align="stretch">
-          {errorMessage && (
-            <Alert.Root status="error" size="sm">
-              <Alert.Indicator />
-              <Alert.Description>{errorMessage}</Alert.Description>
-            </Alert.Root>
-          )}
+      <AuthForm
+        onSubmit={() => enter().catch(() => undefined)}
+        errorMessage={loginError ? refusal : null}
+        submitLabel={t('auth.login.submit')}
+        isSubmitting={isLoggingIn}
+      >
+        <AuthEmailField label={t('auth.login.email')} value={email} onChange={setEmail} />
 
-          <Field label={t('auth.login.email')}>
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder={AUTH_UI.EMAIL_PLACEHOLDER}
-              required
-              autoFocus
-            />
-          </Field>
+        <Field label={t('auth.login.password')}>
+          <PasswordInput
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </Field>
 
-          <Field label={t('auth.login.password')}>
-            <PasswordInput
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </Field>
-
-          <HStack justify="space-between">
-            <Checkbox checked={rememberMe} onCheckedChange={setRememberMe}>
-              <Text fontSize="sm">{t('auth.login.rememberMe')}</Text>
-            </Checkbox>
-            <Link asChild fontSize="sm" colorPalette="blue">
-              <RouterLink to="/forgot-password">{t('auth.login.forgotPassword')}</RouterLink>
-            </Link>
-          </HStack>
-
-          <Button
-            type="submit"
-            colorPalette="blue"
-            width="full"
-            loading={isLoggingIn}
-          >
-            {t('auth.login.submit')}
-          </Button>
-        </VStack>
-      </form>
+        <HStack justify="space-between">
+          <Checkbox checked={rememberMe} onCheckedChange={setRememberMe}>
+            <Text fontSize="sm">{t('auth.login.rememberMe')}</Text>
+          </Checkbox>
+          <Link asChild fontSize="sm" colorPalette="blue">
+            <RouterLink to="/forgot-password">{t('auth.login.forgotPassword')}</RouterLink>
+          </Link>
+        </HStack>
+      </AuthForm>
     </AuthLayout>
   );
 };

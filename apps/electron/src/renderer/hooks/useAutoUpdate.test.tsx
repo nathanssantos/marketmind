@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { PlatformProvider } from '../context/PlatformContext';
+import { PlatformProvider } from '../context/PlatformProvider';
 import type { PlatformAdapter, UpdateAdapter } from '../adapters/types';
 import { useAutoUpdate } from './useAutoUpdate';
 

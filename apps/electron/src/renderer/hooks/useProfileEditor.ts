@@ -9,7 +9,7 @@ export interface AvailableSetup {
   testedTimeframes: string[] | undefined;
 }
 
-export const useAvailableSetups = () => {
+export const useAvailableSetups = (): { setups: AvailableSetup[]; isLoading: boolean } => {
   const { data: strategies, isLoading } = useStrategyList({ excludeStatuses: ['deprecated'] });
 
   const setups = useMemo<AvailableSetup[]>(() => {

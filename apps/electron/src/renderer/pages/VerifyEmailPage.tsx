@@ -1,14 +1,16 @@
 import { Flex, Spinner, Text, VStack } from '@chakra-ui/react';
 import { MM } from '@marketmind/tokens';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router-dom';
+import { AuthAlert } from '../components/Auth/AuthAlert';
 import { AuthFooterLink, AuthLayout } from '../components/Auth/AuthLayout';
-import { Alert, Button } from '../components/ui';
+import { Button } from '../components/ui';
 import { useBackendAuth } from '../hooks/useBackendAuth';
+import { useResentNotice } from '../hooks/useResentNotice';
 import { AUTH_UI } from '../utils/auth';
 
-export const VerifyEmailPage = () => {
+export const VerifyEmailPage = (): ReactElement => {
   const { t } = useTranslation();
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
@@ -21,14 +23,14 @@ export const VerifyEmailPage = () => {
     verifyEmailError,
   } = useBackendAuth();
 
-  const [resent, setResent] = useState(false);
+  const { isResent, resend } = useResentNotice(resendVerificationEmail);
   const [verified, setVerified] = useState(false);
 
   useEffect(() => {
     if (!token) return;
     verifyEmail(token)
       .then(() => setVerified(true))
-      .catch(() => {});
+      .catch(() => undefined);
   }, [token, verifyEmail]);
 
   useEffect(() => {
@@ -54,10 +56,7 @@ export const VerifyEmailPage = () => {
   if (verified || currentUser?.emailVerified) {
     return (
       <AuthLayout title={t('auth.verifyEmail.successTitle')}>
-        <Alert.Root status="success" size="sm">
-          <Alert.Indicator />
-          <Alert.Description>{t('auth.verifyEmail.successMessage')}</Alert.Description>
-        </Alert.Root>
+        <AuthAlert status="success">{t('auth.verifyEmail.successMessage')}</AuthAlert>
       </AuthLayout>
     );
   }
@@ -65,22 +64,10 @@ export const VerifyEmailPage = () => {
   if (token && verifyEmailError) {
     return (
       <AuthLayout title={t('auth.verifyEmail.title')} footer={backToLogin}>
-        <Alert.Root status="error" size="sm">
-          <Alert.Indicator />
-          <Alert.Description>{t('auth.verifyEmail.invalidToken')}</Alert.Description>
-        </Alert.Root>
+        <AuthAlert status="error">{t('auth.verifyEmail.invalidToken')}</AuthAlert>
       </AuthLayout>
     );
   }
-
-  const handleResend = async () => {
-    try {
-      await resendVerificationEmail();
-      setResent(true);
-      setTimeout(() => setResent(false), AUTH_UI.RESEND_TIMEOUT_MS);
-    } catch {
-    }
-  };
 
   return (
     <AuthLayout title={t('auth.verifyEmail.title')} subtitle={t('auth.verifyEmail.subtitle')}>
@@ -89,17 +76,14 @@ export const VerifyEmailPage = () => {
           {t('auth.verifyEmail.checkInbox')}
         </Text>
 
-        {resent && (
-          <Alert.Root status="success" size="sm">
-            <Alert.Indicator />
-            <Alert.Description>{t('auth.verifyEmail.resent')}</Alert.Description>
-          </Alert.Root>
+        {isResent && (
+          <AuthAlert status="success">{t('auth.verifyEmail.resent')}</AuthAlert>
         )}
 
         <Button
           variant="outline"
           width="full"
-          onClick={() => { void handleResend(); }}
+          onClick={() => { void resend(); }}
           loading={isResendingVerification}
         >
           {t('auth.verifyEmail.resend')}
