@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { orders, tradeExecutions, wallets } from '../../src/db/schema';
 import { getWalletType } from '../../src/services/binance/binance-client';

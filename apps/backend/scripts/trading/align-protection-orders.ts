@@ -69,7 +69,7 @@ async function main() {
     console.log(`  DB open positions: ${openPositions.length}`);
     console.log(`  Binance algo orders: ${exchangeAlgos.length}\n`);
 
-    const validAlgoIds = new Set<number>();
+    const validAlgoIds = new Set<string>();
     for (const pos of openPositions) {
       if (pos.stopLossAlgoId) validAlgoIds.add(pos.stopLossAlgoId);
       if (pos.takeProfitAlgoId) validAlgoIds.add(pos.takeProfitAlgoId);
@@ -114,8 +114,10 @@ async function main() {
       let changed = false;
 
       console.log(`  ${pos.symbol} ${pos.side}  qty=${qty}  entry=${pos.entryPrice}`);
-      console.log(`    SL: DB=${pos.stopLoss ?? 'NONE'} (algo:${pos.stopLossAlgoId ?? 'NONE'}) | Exchange: ${slOnExchange ? `algo:${slOnExchange.algoId} @ ${slOnExchange.triggerPrice}` : 'MISSING'}`);
-      console.log(`    TP: DB=${pos.takeProfit ?? 'NONE'} (algo:${pos.takeProfitAlgoId ?? 'NONE'}) | Exchange: ${tpOnExchange ? `algo:${tpOnExchange.algoId} @ ${tpOnExchange.triggerPrice}` : 'MISSING'}`);
+      const slStatus = slOnExchange ? `algo:${slOnExchange.algoId} @ ${slOnExchange.triggerPrice}` : 'MISSING';
+      const tpStatus = tpOnExchange ? `algo:${tpOnExchange.algoId} @ ${tpOnExchange.triggerPrice}` : 'MISSING';
+      console.log(`    SL: DB=${pos.stopLoss ?? 'NONE'} (algo:${pos.stopLossAlgoId ?? 'NONE'}) | Exchange: ${slStatus}`);
+      console.log(`    TP: DB=${pos.takeProfit ?? 'NONE'} (algo:${pos.takeProfitAlgoId ?? 'NONE'}) | Exchange: ${tpStatus}`);
 
       const { tickSize, stepSize } = await getSymbolFilters(client as unknown as USDMClient, pos.symbol);
 

@@ -1,4 +1,3 @@
-import type { MarketType } from '@marketmind/types';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { sql } from 'drizzle-orm';
@@ -41,7 +40,7 @@ async function checkKlines() {
   }
   
   const total = await db.execute(sql`SELECT COUNT(*) as total FROM klines`);
-  console.log(`\nTotal klines in database: ${total.rows[0].total}`);
+  console.log(`\nTotal klines in database: ${total.rows[0]?.total}`);
   
   await pool.end();
 }

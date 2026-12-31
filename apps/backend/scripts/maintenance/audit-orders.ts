@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { eq, and, inArray, ne } from 'drizzle-orm';
+import { eq, and, ne } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, orders } from '../../src/db/schema';
 import { createBinanceFuturesClient } from '../../src/services/binance/binance-futures-client';

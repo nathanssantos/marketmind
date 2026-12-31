@@ -3,12 +3,20 @@ import {
   TRADING_DEFAULTS,
   TRAILING_STOP_CONFIG,
   TRAILING_STOP_USER_DEFAULTS,
+  type BacktestConfig,
+  type BacktestMetrics,
+  type BacktestTrade,
   type FibLevel,
+  type Interval,
+  type Kline,
+  type TradingSetup,
 } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import type { BacktestTradeSetup } from '../../src/services/backtesting/trailing-stop-backtest/types';
+import { fmt, formatEta, getIntervalMs, log, pct, splitByDirection, type DirectionMetrics } from './backtest-utils';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -16,13 +24,6 @@ const __dirname = dirname(__filename);
 dotenvConfig({ path: resolve(__dirname, '../../.env') });
 
 const QUICK_MODE = process.argv.includes('--quick');
-
-import { writeSync } from 'fs';
-
-const log = (...args: any[]): void => {
-  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
-  writeSync(1, msg);
-};
 
 process.env['LOG_LEVEL'] = 'silent';
 process.env['NODE_ENV'] = 'production';
@@ -42,13 +43,6 @@ const { smartBackfillKlines } = await import('../../src/services/binance/binance
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
 const ACTIVE_STRATEGIES = [...DEFAULT_ENABLED_SETUPS];
-
-const getIntervalMs = (interval: string): number => {
-  const match = interval.match(/^(\d+)([mhdw])$/);
-  if (!match?.[1] || !match[2]) return 4 * 3600000;
-  const units: Record<string, number> = { m: 60000, h: 3600000, d: 86400000, w: 604800000 };
-  return parseInt(match[1]) * (units[match[2]] ?? 3600000);
-};
 
 const SYMBOLS_FULL = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
 const TIMEFRAMES_FULL = ['1h'];
@@ -169,18 +163,11 @@ interface Stage1Analysis {
   swingRange: SwingRange;
 }
 
-interface DirectionMetrics {
-  trades: number;
-  winRate: number;
-  pnlPercent: number;
-  avgTradePercent: number;
-}
-
 interface BacktestResultRow {
   stage: string;
   configId: string;
-  fibLong: string;
-  fibShort: string;
+  fibLong: FibLevel;
+  fibShort: FibLevel;
   entryProgress: number;
   rrLong: number;
   rrShort: number;
@@ -233,16 +220,6 @@ const OUTPUT_DIR = process.env.OUTPUT_DIR || `/tmp/prod-parity-optimization-run`
 const PROGRESS_FILE = `${OUTPUT_DIR}/progress.json`;
 const MAX_RETRIES = 1;
 
-const fmt = (num: number, decimals = 2): string => num.toFixed(decimals);
-const pct = (num: number): string => `${num >= 0 ? '+' : ''}${fmt(num)}%`;
-
-const formatEta = (ms: number): string => {
-  if (ms <= 0) return '0m';
-  const hours = Math.floor(ms / 3600000);
-  const minutes = Math.floor((ms % 3600000) / 60000);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
-
 let shuttingDown = false;
 let currentProgress: ProgressData | null = null;
 
@@ -260,14 +237,21 @@ const handleShutdown = (signal: string): void => {
 process.on('SIGINT', () => handleShutdown('SIGINT'));
 process.on('SIGTERM', () => handleShutdown('SIGTERM'));
 
-const klineCache = new Map<string, any[]>();
+type RunConfig = Omit<BacktestConfig, 'symbol' | 'interval'>;
+type ConfigOverrides = Partial<RunConfig>;
 
-const clearKlineCache = (): void => {
-  const size = klineCache.size;
-  klineCache.clear();
-  if (global.gc) global.gc();
-  log(`  [Memory] Cleared kline cache (${size} entries)`);
-};
+interface NamedOverrides {
+  name: string;
+  overrides: ConfigOverrides;
+}
+
+interface RunOutcome {
+  trades: BacktestTrade[];
+  metrics: BacktestMetrics;
+  setupDetections: TradingSetup[];
+}
+
+const klineCache = new Map<string, Kline[]>();
 
 const klineCacheKey = (symbol: string, tf: string): string => `${symbol}:${tf}`;
 
@@ -282,33 +266,7 @@ const saveProgress = (data: ProgressData): void => {
   writeFileSync(PROGRESS_FILE, JSON.stringify(data, null, 2));
 };
 
-const splitByDirection = (trades: any[]): { long: DirectionMetrics; short: DirectionMetrics } => {
-  const longTrades = trades.filter((t: any) => t.side === 'LONG');
-  const shortTrades = trades.filter((t: any) => t.side === 'SHORT');
-
-  const longWins = longTrades.filter((t: any) => (t.pnlPercent ?? 0) > 0).length;
-  const shortWins = shortTrades.filter((t: any) => (t.pnlPercent ?? 0) > 0).length;
-
-  const longPnl = longTrades.reduce((sum: number, t: any) => sum + (t.pnlPercent ?? 0), 0);
-  const shortPnl = shortTrades.reduce((sum: number, t: any) => sum + (t.pnlPercent ?? 0), 0);
-
-  return {
-    long: {
-      trades: longTrades.length,
-      winRate: longTrades.length > 0 ? (longWins / longTrades.length) * 100 : 0,
-      pnlPercent: longPnl,
-      avgTradePercent: longTrades.length > 0 ? longPnl / longTrades.length : 0,
-    },
-    short: {
-      trades: shortTrades.length,
-      winRate: shortTrades.length > 0 ? (shortWins / shortTrades.length) * 100 : 0,
-      pnlPercent: shortPnl,
-      avgTradePercent: shortTrades.length > 0 ? shortPnl / shortTrades.length : 0,
-    },
-  };
-};
-
-const prefetchKlines = async (symbol: string, tf: string): Promise<any[]> => {
+const prefetchKlines = async (symbol: string, tf: string): Promise<Kline[]> => {
   const key = klineCacheKey(symbol, tf);
   if (klineCache.has(key)) return klineCache.get(key)!;
 
@@ -322,8 +280,8 @@ const prefetchKlines = async (symbol: string, tf: string): Promise<any[]> => {
 
   let dbKlines = await klineQueries.findMany({
     symbol,
-    interval: tf as any,
-    marketType: marketType as any,
+    interval: tf as Interval,
+    marketType: marketType,
     startTime,
     endTime,
   });
@@ -331,12 +289,12 @@ const prefetchKlines = async (symbol: string, tf: string): Promise<any[]> => {
   if (dbKlines.length < ABSOLUTE_MINIMUM_KLINES) {
     log(`    DB has ${dbKlines.length} klines, backfilling...`);
     const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / intervalMs);
-    await smartBackfillKlines(symbol, tf as any, expectedKlines, marketType as any);
+    await smartBackfillKlines(symbol, tf as Interval, expectedKlines, marketType);
 
     dbKlines = await klineQueries.findMany({
       symbol,
-      interval: tf as any,
-      marketType: marketType as any,
+      interval: tf as Interval,
+      marketType: marketType,
       startTime,
       endTime,
     });
@@ -358,10 +316,10 @@ const prefetchKlines = async (symbol: string, tf: string): Promise<any[]> => {
 };
 
 const runBacktest = async (
-  config: Record<string, any>,
+  config: RunConfig,
   symbol: string,
   tf: string
-): Promise<{ trades: any[]; metrics: any; setupDetections: any[] } | null> => {
+): Promise<RunOutcome | null> => {
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     try {
       if (shuttingDown) return null;
@@ -386,10 +344,10 @@ const runBacktest = async (
 };
 
 const runBatchBacktest = async (
-  configs: Array<{ name: string; overrides: Record<string, any> }>,
+  configs: NamedOverrides[],
   symbol: string,
   tf: string
-): Promise<Array<{ name: string; trades: any[]; metrics: any; setupDetections: any[] }>> => {
+): Promise<Array<{ name: string } & RunOutcome>> => {
   if (shuttingDown || configs.length === 0) return [];
 
   try {
@@ -404,7 +362,7 @@ const runBatchBacktest = async (
       interval: tf,
     }));
 
-    const batchResults = await engine.runBatch(batchConfigs as any, klines);
+    const batchResults = await engine.runBatch(batchConfigs, klines);
 
     return batchResults.map((br, i) => ({
       name: configs[i]!.name,
@@ -421,11 +379,11 @@ const runBatchBacktest = async (
 const buildResultRow = (
   stage: string,
   configId: string,
-  config: Record<string, any>,
+  config: ConfigOverrides,
   symbol: string,
   tf: string,
-  metrics: any,
-  trades: any[]
+  metrics: BacktestMetrics,
+  trades: BacktestTrade[]
 ): BacktestResultRow => {
   const dirs = splitByDirection(trades);
   return {
@@ -485,6 +443,12 @@ const runValidation = async (): Promise<boolean> => {
   return true;
 };
 
+const describeProgress = ({ completedCount, totalTasks, stageStart }: { completedCount: number; totalTasks: number; stageStart: number }): string => {
+  const rate = completedCount / (Date.now() - stageStart);
+  const eta = (totalTasks - completedCount) / rate;
+  return `${completedCount}/${totalTasks} (${fmt((completedCount / totalTasks) * 100)}%) | ETA: ${formatEta(eta)}`;
+};
+
 const runStage1 = async (progress: ProgressData): Promise<BacktestResultRow[]> => {
   log(`\n${  '='.repeat(80)}`);
   log('STAGE 1 - Parameter Sensitivity Sweeps');
@@ -494,7 +458,7 @@ const runStage1 = async (progress: ProgressData): Promise<BacktestResultRow[]> =
   const results: BacktestResultRow[] = [...progress.stage1Results];
   const baselineResults: BacktestResultRow[] = [...progress.baselineResults];
 
-  type SweepConfig = { name: string; overrides: Record<string, any> };
+  type SweepConfig = { name: string; overrides: ConfigOverrides };
 
   const sweepConfigs: SweepConfig[] = [];
 
@@ -558,31 +522,23 @@ const runStage1 = async (progress: ProgressData): Promise<BacktestResultRow[]> =
         const fullConfig = { ...PRODUCTION_BASE, ...cfg.overrides };
         const result = await runBacktest(fullConfig, symbol, tf);
 
-        if (result) {
-          const row = buildResultRow('S1', cfg.name, fullConfig, symbol, tf, result.metrics, result.trades);
+        if (!result) continue;
 
-          if (cfg.name === 'baseline') {
-            baselineResults.push(row);
-          } else {
-            results.push(row);
-          }
-          symbolTrades += result.metrics.totalTrades;
-          symbolPnl += result.metrics.totalPnlPercent;
+        const row = buildResultRow('S1', cfg.name, fullConfig, symbol, tf, result.metrics, result.trades);
+        const stageRows = cfg.name === 'baseline' ? baselineResults : results;
+        stageRows.push(row);
+        symbolTrades += result.metrics.totalTrades;
+        symbolPnl += result.metrics.totalPnlPercent;
 
-          completedSet.add(taskKey);
-          progress.completed = [...completedSet];
-          progress.stage1Results = results;
-          progress.baselineResults = baselineResults;
-          currentProgress = progress;
+        completedSet.add(taskKey);
+        progress.completed = [...completedSet];
+        progress.stage1Results = results;
+        progress.baselineResults = baselineResults;
+        currentProgress = progress;
 
-          if (completedCount % 10 === 0) {
-            saveProgress(progress);
-            const pctDone = (completedCount / totalTasks) * 100;
-            const elapsed = Date.now() - stageStart;
-            const rate = completedCount / elapsed;
-            const eta = (totalTasks - completedCount) / rate;
-            log(`  [Progress] ${completedCount}/${totalTasks} (${fmt(pctDone)}%) | ETA: ${formatEta(eta)}`);
-          }
+        if (completedCount % 10 === 0) {
+          saveProgress(progress);
+          log(`  [Progress] ${describeProgress({ completedCount, totalTasks, stageStart })}`);
         }
       }
     }
@@ -697,49 +653,52 @@ const analyzeStage1 = (results: BacktestResultRow[], baselineResults: BacktestRe
   };
 };
 
+const combinationsOf = ({ topValues, filterOverrides, swingRange }: Stage1Analysis): NamedOverrides[] => {
+  const fibonacciPairs = topValues.fibonacciTargetLevelLong.flatMap((long) =>
+    topValues.fibonacciTargetLevelShort.filter((short) => parseFloat(short) <= parseFloat(long)).map((short) => ({ long, short })));
+  const riskRewardPairs = topValues.minRiskRewardRatioLong.flatMap((long) =>
+    topValues.minRiskRewardRatioShort.map((short) => ({ long, short })));
+
+  return fibonacciPairs.flatMap((fibonacci) =>
+    topValues.maxFibonacciEntryProgressPercent.flatMap((entry) =>
+      riskRewardPairs.map((riskReward) => ({
+        name: `fL${fibonacci.long}-fS${fibonacci.short}-e${entry}-rL${riskReward.long}-rS${riskReward.short}`,
+        overrides: {
+          ...filterOverrides,
+          fibonacciSwingRange: swingRange,
+          fibonacciTargetLevelLong: fibonacci.long,
+          fibonacciTargetLevelShort: fibonacci.short,
+          maxFibonacciEntryProgressPercentLong: entry,
+          maxFibonacciEntryProgressPercentShort: entry,
+          minRiskRewardRatioLong: riskReward.long,
+          minRiskRewardRatioShort: riskReward.short,
+        },
+      }))));
+};
+
+const groupByEntryProgress = (configs: NamedOverrides[]): Map<number, NamedOverrides[]> => {
+  const groups = new Map<number, NamedOverrides[]>();
+  for (const config of configs) {
+    const entry = config.overrides.maxFibonacciEntryProgressPercentLong ?? PRODUCTION_BASE.maxFibonacciEntryProgressPercentLong;
+    groups.set(entry, [...(groups.get(entry) ?? []), config]);
+  }
+  return groups;
+};
+
+const stage2RowOf = (combos: NamedOverrides[], { name, metrics, trades }: { name: string } & RunOutcome, { symbol, tf }: { symbol: string; tf: string }): BacktestResultRow => {
+  const overrides = combos.find((combo) => combo.name === name)?.overrides;
+  return buildResultRow('S2', name, { ...PRODUCTION_BASE, ...overrides }, symbol, tf, metrics, trades);
+};
+
 const runStage2 = async (analysis: Stage1Analysis, progress: ProgressData): Promise<BacktestResultRow[]> => {
-  const { topValues, filterOverrides, swingRange: bestSwingRange } = analysis;
-  log(`\n${  '='.repeat(80)}`);
+    log(`\n${  '='.repeat(80)}`);
   log('STAGE 2 - Top Combinations Cross-Product (batched)');
   log('='.repeat(80));
 
   const completedSet = new Set(progress.completed);
   const results: BacktestResultRow[] = [...progress.stage2Results];
 
-  type ComboConfig = { name: string; overrides: Record<string, any> };
-
-  const combosByEntry = new Map<number, ComboConfig[]>();
-
-  for (const fibL of topValues.fibonacciTargetLevelLong) {
-    for (const fibS of topValues.fibonacciTargetLevelShort) {
-      const fibLNum = parseFloat(fibL);
-      const fibSNum = parseFloat(fibS);
-      if (fibSNum > fibLNum) continue;
-
-      for (const entry of topValues.maxFibonacciEntryProgressPercent) {
-        for (const rrL of topValues.minRiskRewardRatioLong) {
-          for (const rrS of topValues.minRiskRewardRatioShort) {
-            const name = `fL${fibL}-fS${fibS}-e${entry}-rL${rrL}-rS${rrS}`;
-            const combo: ComboConfig = {
-              name,
-              overrides: {
-                ...filterOverrides,
-                fibonacciSwingRange: bestSwingRange,
-                fibonacciTargetLevelLong: fibL,
-                fibonacciTargetLevelShort: fibS,
-                maxFibonacciEntryProgressPercentLong: entry,
-                maxFibonacciEntryProgressPercentShort: entry,
-                minRiskRewardRatioLong: rrL,
-                minRiskRewardRatioShort: rrS,
-              },
-            };
-            if (!combosByEntry.has(entry)) combosByEntry.set(entry, []);
-            combosByEntry.get(entry)!.push(combo);
-          }
-        }
-      }
-    }
-  }
+  const combosByEntry = groupByEntryProgress(combinationsOf(analysis));
 
   const allCombos = [...combosByEntry.values()].flat();
   const totalTasks = allCombos.length * SYMBOLS.length * TIMEFRAMES.length;
@@ -777,17 +736,11 @@ const runStage2 = async (analysis: Stage1Analysis, progress: ProgressData): Prom
 
         const batchResults = await runBatchBacktest(pendingCombos, symbol, tf);
 
-        for (const br of batchResults) {
-          const combo = pendingCombos.find(c => c.name === br.name);
-          if (!combo) continue;
-
-          const fullConfig = { ...PRODUCTION_BASE, ...combo.overrides };
-          const row = buildResultRow('S2', combo.name, fullConfig, symbol, tf, br.metrics, br.trades);
+        const rows = batchResults.map((outcome) => stage2RowOf(pendingCombos, outcome, { symbol, tf }));
+        for (const row of rows) {
           results.push(row);
-          symbolTrades += br.metrics.totalTrades;
-
-          const taskKey = `s2:${combo.name}:${symbol}:${tf}`;
-          completedSet.add(taskKey);
+          symbolTrades += row.totalTrades;
+          completedSet.add(`s2:${row.configId}:${symbol}:${tf}`);
         }
 
         completedCount += pendingCombos.length;
@@ -796,11 +749,7 @@ const runStage2 = async (analysis: Stage1Analysis, progress: ProgressData): Prom
         currentProgress = progress;
 
         saveProgress(progress);
-        const pctDone = (completedCount / totalTasks) * 100;
-        const elapsed = Date.now() - stageStart;
-        const rate = completedCount / elapsed;
-        const eta = (totalTasks - completedCount) / rate;
-        log(`  [Progress] ${completedCount}/${totalTasks} (${fmt(pctDone)}%) | ETA: ${formatEta(eta)} | batch=${pendingCombos.length} entry=${entry}`);
+        log(`  [Progress] ${describeProgress({ completedCount, totalTasks, stageStart })} | batch=${pendingCombos.length} entry=${entry}`);
       }
     }
 
@@ -816,7 +765,7 @@ const runStage2 = async (analysis: Stage1Analysis, progress: ProgressData): Prom
 const getTopStage2Configs = (
   stage2Results: BacktestResultRow[],
   topN: number = 5
-): Array<{ name: string; overrides: Record<string, any> }> => {
+): NamedOverrides[] => {
   const byConfig = new Map<string, BacktestResultRow[]>();
   for (const r of stage2Results) {
     if (!byConfig.has(r.configId)) byConfig.set(r.configId, []);
@@ -857,7 +806,7 @@ const getTopStage2ConfigsWithOverrides = (
   filterOverrides: Record<string, boolean>,
   swingRange: SwingRange,
   topN: number = 5
-): Array<{ name: string; overrides: Record<string, any> }> =>
+): NamedOverrides[] =>
   getTopStage2Configs(stage2Results, topN).map(c => ({
     ...c,
     overrides: {
@@ -866,6 +815,119 @@ const getTopStage2ConfigsWithOverrides = (
       ...c.overrides,
     },
   }));
+
+interface TrailingStopCombo {
+  name: string;
+  activationLong: number;
+  activationShort: number;
+  distanceLong: number;
+  distanceShort: number;
+  stopOffset: number;
+}
+
+const trailingStopCombos = (): TrailingStopCombo[] => {
+  const grid = TRAILING_STOP_GRID;
+  const activations = grid.activationPercentLong.flatMap((long) => grid.activationPercentShort.map((short) => ({ long, short })));
+  const distances = grid.distancePercentLong.flatMap((long) => grid.distancePercentShort.map((short) => ({ long, short })));
+
+  return activations.flatMap((activation) =>
+    distances.flatMap((distance) =>
+      grid.stopOffsetPercent.map((stopOffset) => ({
+        name: `aL${activation.long}-aS${activation.short}-dL${distance.long}-dS${distance.short}-off${stopOffset}`,
+        activationLong: activation.long,
+        activationShort: activation.short,
+        distanceLong: distance.long,
+        distanceShort: distance.short,
+        stopOffset,
+      }))));
+};
+
+const timeOf = (time: string | number): number => (typeof time === 'string' ? new Date(time).getTime() : time);
+
+const tradesToSimulate = ({ trades, setupDetections }: RunOutcome, symbol: string): BacktestTradeSetup[] => {
+  const setupsById = new Map(setupDetections.map((setup) => [setup.id, setup]));
+
+  return trades.map((trade) => {
+    const setup = trade.setupId ? setupsById.get(trade.setupId) : undefined;
+    const isLong = trade.side === 'LONG';
+    return {
+      id: trade.id,
+      symbol,
+      side: trade.side,
+      entryPrice: trade.entryPrice,
+      entryTime: timeOf(trade.entryTime),
+      stopLoss: trade.stopLoss ?? trade.entryPrice * (isLong ? 0.98 : 1.02),
+      takeProfit: trade.takeProfit ?? trade.entryPrice * (isLong ? 1.04 : 0.96),
+      quantity: trade.quantity,
+      atr: setup?.atr,
+      fibonacciProjection: setup?.fibonacciProjection ?? null,
+      maxExitTime: trade.exitTime === undefined ? undefined : timeOf(trade.exitTime),
+    };
+  });
+};
+
+const pnlSummary = (trades: Array<{ pnlPercent: number }>): DirectionMetrics => {
+  const pnlPercent = trades.reduce((sum, trade) => sum + trade.pnlPercent, 0);
+  const wins = trades.filter((trade) => trade.pnlPercent > 0).length;
+  return {
+    trades: trades.length,
+    winRate: trades.length > 0 ? (wins / trades.length) * 100 : 0,
+    pnlPercent,
+    avgTradePercent: trades.length > 0 ? pnlPercent / trades.length : 0,
+  };
+};
+
+interface TrailingStopTrial {
+  baseConfigId: string;
+  combo: TrailingStopCombo;
+  tradeSetups: BacktestTradeSetup[];
+  granularIndex: InstanceType<typeof GranularPriceIndex>;
+  symbol: string;
+  timeframe: string;
+}
+
+const simulateTrailingStop = ({ baseConfigId, combo, tradeSetups, granularIndex, symbol, timeframe }: TrailingStopTrial): TrailingStopResultRow => {
+  const { name, ...distances } = combo;
+  const sharedSettings = {
+    atrMultiplier: TRAILING_STOP_CONFIG.ATR_MULTIPLIER,
+    breakevenProfitThreshold: TRAILING_STOP_CONFIG.BREAKEVEN_THRESHOLD,
+    stopOffsetPercent: combo.stopOffset,
+  };
+  const simulator = new TrailingStopSimulator({
+    trailingStopEnabled: true,
+    long: { activationPercent: combo.activationLong, distancePercent: combo.distanceLong, ...sharedSettings },
+    short: { activationPercent: combo.activationShort, distancePercent: combo.distanceShort, ...sharedSettings },
+    useAdaptiveTrailing: TRAILING_STOP_USER_DEFAULTS.useAdaptiveTrailing,
+    marketType: 'FUTURES',
+    useBnbDiscount: false,
+    vipLevel: 0,
+  }, granularIndex);
+
+  const simulated = tradeSetups.map((setup) => {
+    const { exitReason, pnlPercent } = simulator.simulateTrade(setup);
+    return { side: setup.side, exitReason, pnlPercent };
+  });
+  const exitsBy = (reason: string): number => simulated.filter(({ exitReason }) => exitReason === reason).length;
+  const all = pnlSummary(simulated);
+
+  return {
+    configId: `${baseConfigId}|${name}`,
+    baseConfigId,
+    ...distances,
+    symbol,
+    timeframe,
+    totalTrades: all.trades,
+    winRate: all.winRate,
+    totalPnlPercent: all.pnlPercent,
+    maxDrawdownPercent: 0,
+    sharpeRatio: 0,
+    trailingStopExits: exitsBy('TRAILING_STOP'),
+    takeProfitExits: exitsBy('TAKE_PROFIT'),
+    stopLossExits: exitsBy('STOP_LOSS'),
+    long: pnlSummary(simulated.filter(({ side }) => side === 'LONG')),
+    short: pnlSummary(simulated.filter(({ side }) => side === 'SHORT')),
+  };
+};
 
 const runStage3 = async (
   stage2Results: BacktestResultRow[],
@@ -884,54 +946,49 @@ const runStage3 = async (
   log(`  Top configs from Stage 2: ${topConfigs.length}`);
   for (const cfg of topConfigs) log(`    - ${cfg.name}`);
 
-  type TSCombo = {
-    name: string;
-    activationLong: number;
-    activationShort: number;
-    distanceLong: number;
-    distanceShort: number;
-    stopOffset: number;
-  };
-
-  const tsCombos: TSCombo[] = [];
-  for (const actL of TRAILING_STOP_GRID.activationPercentLong) {
-    for (const actS of TRAILING_STOP_GRID.activationPercentShort) {
-      for (const dL of TRAILING_STOP_GRID.distancePercentLong) {
-        for (const dS of TRAILING_STOP_GRID.distancePercentShort) {
-          for (const offset of TRAILING_STOP_GRID.stopOffsetPercent) {
-            tsCombos.push({
-              name: `aL${actL}-aS${actS}-dL${dL}-dS${dS}-off${offset}`,
-              activationLong: actL,
-              activationShort: actS,
-              distanceLong: dL,
-              distanceShort: dS,
-              stopOffset: offset,
-            });
-          }
-        }
-      }
-    }
-  }
+  const tsCombos = trailingStopCombos();
 
   const totalTasks = topConfigs.length * tsCombos.length * SYMBOLS.length * TIMEFRAMES.length;
   let completedCount = 0;
   const stageStart = Date.now();
 
-  const configsByEntry = new Map<number, typeof topConfigs>();
-  for (const cfg of topConfigs) {
-    const entry = cfg.overrides.maxFibonacciEntryProgressPercentLong ?? PRODUCTION_BASE.maxFibonacciEntryProgressPercentLong;
-    if (!configsByEntry.has(entry)) configsByEntry.set(entry, []);
-    configsByEntry.get(entry)!.push(cfg);
-  }
+  const configsByEntry = groupByEntryProgress(topConfigs);
 
   log(`  Trailing stop combos: ${tsCombos.length}`);
   log(`  Total simulations: ${totalTasks}`);
   log(`  Entry progress groups: ${configsByEntry.size} (batched from ${topConfigs.length} configs)`);
 
+  const simulateCombos = (outcome: RunOutcome | undefined, trial: Omit<TrailingStopTrial, 'combo' | 'tradeSetups'>): void => {
+    if (!outcome || outcome.trades.length === 0) {
+      completedCount += tsCombos.length;
+      return;
+    }
+
+    const { baseConfigId, symbol, timeframe } = trial;
+    const tradeSetups = tradesToSimulate(outcome, symbol);
+
+    for (const combo of tsCombos) {
+      const taskKey = `s3:${baseConfigId}:${combo.name}:${symbol}:${timeframe}`;
+      completedCount++;
+
+      if (completedSet.has(taskKey)) continue;
+
+      results.push(simulateTrailingStop({ ...trial, combo, tradeSetups }));
+      completedSet.add(taskKey);
+      progress.completed = [...completedSet];
+      progress.stage3Results = results;
+      currentProgress = progress;
+
+      if (completedCount % 50 !== 0) continue;
+      saveProgress(progress);
+      log(`  [Progress] ${describeProgress({ completedCount, totalTasks, stageStart })}`);
+    }
+  };
+
   for (const symbol of SYMBOLS) {
-    for (const tf of TIMEFRAMES) {
+    for (const timeframe of TIMEFRAMES) {
       if (shuttingDown) break;
-      const klines = await prefetchKlines(symbol, tf);
+      const klines = await prefetchKlines(symbol, timeframe);
       if (klines.length === 0) {
         completedCount += topConfigs.length * tsCombos.length;
         continue;
@@ -939,148 +996,14 @@ const runStage3 = async (
 
       const granularIndex = new GranularPriceIndex(klines);
 
-      for (const [_entry, configGroup] of configsByEntry) {
+      for (const configGroup of configsByEntry.values()) {
         if (shuttingDown) break;
 
-        const batchResults = await runBatchBacktest(configGroup, symbol, tf);
+        const batchResults = await runBatchBacktest(configGroup, symbol, timeframe);
+        const outcomesByName = new Map(batchResults.map((outcome) => [outcome.name, outcome]));
 
-        const resultsByName = new Map<string, (typeof batchResults)[0]>();
-        for (const br of batchResults) resultsByName.set(br.name, br);
-
-        for (const baseCfg of configGroup) {
-          const btResult = resultsByName.get(baseCfg.name);
-          if (!btResult || btResult.trades.length === 0) {
-            completedCount += tsCombos.length;
-            continue;
-          }
-
-          const setupMap = new Map<string, any>();
-          for (const setup of btResult.setupDetections) setupMap.set(setup.id, setup);
-
-          const tradeSetups = btResult.trades.map((trade: any) => {
-            const setup = setupMap.get(trade.setupId);
-            return {
-              id: trade.id,
-              symbol: trade.symbol ?? symbol,
-              side: trade.side,
-              entryPrice: trade.entryPrice,
-              entryTime: typeof trade.entryTime === 'string' ? new Date(trade.entryTime).getTime() : trade.entryTime,
-              stopLoss: trade.stopLoss ?? trade.entryPrice * (trade.side === 'LONG' ? 0.98 : 1.02),
-              takeProfit: trade.takeProfit ?? trade.entryPrice * (trade.side === 'LONG' ? 1.04 : 0.96),
-              quantity: trade.quantity,
-              atr: setup?.atr,
-              fibonacciProjection: setup?.fibonacciProjection ?? null,
-              maxExitTime: typeof trade.exitTime === 'string' ? new Date(trade.exitTime).getTime() : trade.exitTime,
-            };
-          });
-
-          for (const tsCombo of tsCombos) {
-            const taskKey = `s3:${baseCfg.name}:${tsCombo.name}:${symbol}:${tf}`;
-            completedCount++;
-
-            if (completedSet.has(taskKey)) continue;
-
-            const simConfig = {
-              trailingStopEnabled: true,
-              long: {
-                activationPercent: tsCombo.activationLong,
-                distancePercent: tsCombo.distanceLong,
-                atrMultiplier: TRAILING_STOP_CONFIG.ATR_MULTIPLIER,
-                breakevenProfitThreshold: TRAILING_STOP_CONFIG.BREAKEVEN_THRESHOLD,
-                stopOffsetPercent: tsCombo.stopOffset,
-              },
-              short: {
-                activationPercent: tsCombo.activationShort,
-                distancePercent: tsCombo.distanceShort,
-                atrMultiplier: TRAILING_STOP_CONFIG.ATR_MULTIPLIER,
-                breakevenProfitThreshold: TRAILING_STOP_CONFIG.BREAKEVEN_THRESHOLD,
-                stopOffsetPercent: tsCombo.stopOffset,
-              },
-              useAdaptiveTrailing: TRAILING_STOP_USER_DEFAULTS.useAdaptiveTrailing,
-              marketType: 'FUTURES' as const,
-              useBnbDiscount: false,
-              vipLevel: 0,
-            };
-
-            const simulator = new TrailingStopSimulator(simConfig, granularIndex);
-
-            let tsExits = 0;
-            let tpExits = 0;
-            let slExits = 0;
-            const simulatedTrades: Array<{ side: string; pnlPercent: number }> = [];
-
-            for (const tradeSetup of tradeSetups) {
-              const simResult = simulator.simulateTrade(tradeSetup);
-
-              if (simResult.exitReason === 'TRAILING_STOP') tsExits++;
-              else if (simResult.exitReason === 'TAKE_PROFIT') tpExits++;
-              else if (simResult.exitReason === 'STOP_LOSS') slExits++;
-
-              simulatedTrades.push({
-                side: tradeSetup.side,
-                pnlPercent: simResult.pnlPercent,
-              });
-            }
-
-            const totalPnl = simulatedTrades.reduce((s, t) => s + t.pnlPercent, 0);
-            const wins = simulatedTrades.filter(t => t.pnlPercent > 0).length;
-            const totalCount = simulatedTrades.length;
-
-            const longSim = simulatedTrades.filter(t => t.side === 'LONG');
-            const shortSim = simulatedTrades.filter(t => t.side === 'SHORT');
-
-            const longWins = longSim.filter(t => t.pnlPercent > 0).length;
-            const shortWins = shortSim.filter(t => t.pnlPercent > 0).length;
-            const longPnl = longSim.reduce((s, t) => s + t.pnlPercent, 0);
-            const shortPnl = shortSim.reduce((s, t) => s + t.pnlPercent, 0);
-
-            const row: TrailingStopResultRow = {
-              configId: `${baseCfg.name}|${tsCombo.name}`,
-              baseConfigId: baseCfg.name,
-              activationLong: tsCombo.activationLong,
-              activationShort: tsCombo.activationShort,
-              distanceLong: tsCombo.distanceLong,
-              distanceShort: tsCombo.distanceShort,
-              stopOffset: tsCombo.stopOffset,
-              symbol,
-              timeframe: tf,
-              totalTrades: totalCount,
-              winRate: totalCount > 0 ? (wins / totalCount) * 100 : 0,
-              totalPnlPercent: totalPnl,
-              maxDrawdownPercent: 0,
-              sharpeRatio: 0,
-              trailingStopExits: tsExits,
-              takeProfitExits: tpExits,
-              stopLossExits: slExits,
-              long: {
-                trades: longSim.length,
-                winRate: longSim.length > 0 ? (longWins / longSim.length) * 100 : 0,
-                pnlPercent: longPnl,
-                avgTradePercent: longSim.length > 0 ? longPnl / longSim.length : 0,
-              },
-              short: {
-                trades: shortSim.length,
-                winRate: shortSim.length > 0 ? (shortWins / shortSim.length) * 100 : 0,
-                pnlPercent: shortPnl,
-                avgTradePercent: shortSim.length > 0 ? shortPnl / shortSim.length : 0,
-              },
-            };
-
-            results.push(row);
-            completedSet.add(taskKey);
-            progress.completed = [...completedSet];
-            progress.stage3Results = results;
-            currentProgress = progress;
-
-            if (completedCount % 50 === 0) {
-              saveProgress(progress);
-              const pctDone = (completedCount / totalTasks) * 100;
-              const elapsed = Date.now() - stageStart;
-              const rate = completedCount / elapsed;
-              const eta = (totalTasks - completedCount) / rate;
-              log(`  [Progress] ${completedCount}/${totalTasks} (${fmt(pctDone)}%) | ETA: ${formatEta(eta)}`);
-            }
-          }
+        for (const { name: baseConfigId } of configGroup) {
+          simulateCombos(outcomesByName.get(baseConfigId), { baseConfigId, granularIndex, symbol, timeframe });
         }
       }
     }
@@ -1160,8 +1083,6 @@ const generateReports = (
     summary += 'Value    | Avg PnL %   | Avg Sharpe | Avg WR %  | Avg L PnL % | Avg S PnL % | Trades | vs Baseline\n';
     summary += `${'-'.repeat(100)  }\n`;
 
-    const valueScores: Array<{ val: string | number; avgPnl: number }> = [];
-
     for (const val of pg.values) {
       const matching = stage1Results.filter(r => r.configId === `${pg.prefix}${val}`);
       if (matching.length === 0) continue;
@@ -1174,7 +1095,6 @@ const generateReports = (
       const totalTrades = matching.reduce((s, r) => s + r.totalTrades, 0);
       const diff = avgPnl - baselineAvgPnl;
 
-      valueScores.push({ val, avgPnl });
 
       summary += `${String(val).padStart(8)} | ${pct(avgPnl).padStart(11)} | ${fmt(avgSharpe).padStart(10)} | ${fmt(avgWr).padStart(8)}% | ${pct(avgLPnl).padStart(11)} | ${pct(avgSPnl).padStart(11)} | ${totalTrades.toString().padStart(6)} | ${pct(diff).padStart(10)}\n`;
     }
@@ -1197,7 +1117,7 @@ const generateReports = (
     const onAvgPnl = onResults.reduce((s, r) => s + r.totalPnlPercent, 0) / onResults.length;
     const offAvgPnl = offResults.reduce((s, r) => s + r.totalPnlPercent, 0) / offResults.length;
     const best = analysis.filterOverrides[filterName] ? 'ON' : 'OFF';
-    const applied = analysis.filterOverrides[filterName] ?? (PRODUCTION_BASE as Record<string, any>)[filterName] ?? false;
+    const applied = analysis.filterOverrides[filterName] ?? (PRODUCTION_BASE as Record<string, unknown>)[filterName] ?? false;
 
     summary += `${filterName.padEnd(30)} | ${pct(onAvgPnl).padStart(11)} | ${pct(offAvgPnl).padStart(11)} | ${best.padStart(5)} | ${applied ? 'ON' : 'OFF'}\n`;
   }
@@ -1412,7 +1332,7 @@ const generateReports = (
 
     let filterChanges = 0;
     for (const [filterName, bestValue] of Object.entries(analysis.filterOverrides)) {
-      const prodValue = (PRODUCTION_BASE as Record<string, any>)[filterName] ?? false;
+      const prodValue = (PRODUCTION_BASE as Record<string, unknown>)[filterName] ?? false;
       if (bestValue !== prodValue) {
         summary += `  ${filterName}: ${prodValue ? 'ON' : 'OFF'} -> ${bestValue ? 'ON' : 'OFF'}\n`;
         filterChanges++;

@@ -35,9 +35,6 @@ const START_DATE = '2025-11-15';
 const END_DATE = '2026-05-15';
 const OUTPUT_PATH = '/tmp/validate-pipeline-cli.json';
 
-const fmt = (n: number, d = 2): string => n.toFixed(d);
-const pct = (n: number): string => `${n >= 0 ? '+' : ''}${fmt(n)}%`;
-
 log('━'.repeat(72));
 log('Phase 0a — Pipeline smoke test');
 log('━'.repeat(72));
@@ -164,7 +161,8 @@ const row = (label: string, a: number, b: number, decimals = 2): string => {
   const aStr = a.toFixed(decimals).padStart(10);
   const bStr = b.toFixed(decimals).padStart(10);
   const delta = b - a;
-  const deltaStr = delta === 0 ? '  =' : `${delta > 0 ? '+' : ''}${delta.toFixed(decimals)}`;
+  const sign = delta > 0 ? '+' : '';
+  const deltaStr = delta === 0 ? '  =' : `${sign}${delta.toFixed(decimals)}`;
   return `${label.padEnd(24)}${aStr}              ${bStr}     ${deltaStr}`;
 };
 log(row('Total trades', md.totalTrades, mm.totalTrades, 0));

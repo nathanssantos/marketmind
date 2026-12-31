@@ -59,7 +59,6 @@ const runTests = async () => {
         name: 'Test User',
     });
 
-    const sessionCookie = null;
     if (registerResult.success) {
         console.log('  ℹ️  User registered successfully');
     }
@@ -69,7 +68,7 @@ const runTests = async () => {
         password: testPassword,
     });
 
-    const loginResult = await testTRPCMutation('auth.login', 'auth.login', {
+    await testTRPCMutation('auth.login', 'auth.login', {
         email: testEmail,
         password: testPassword,
     });

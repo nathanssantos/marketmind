@@ -79,7 +79,7 @@ export const createProgressManager = <T extends { completed: string[] }>(
   return { data, completed, save };
 };
 
-export const createShutdownHandler = <T>(
+export const createShutdownHandler = (
   progressSaver: () => void
 ): { isShuttingDown: () => boolean } => {
   let shuttingDown = false;
