@@ -1,5 +1,5 @@
 import { formatEta, log, logSection, pct } from '../shared/output.js';
-import { sumOf } from '../shared/performance.js';
+import { averageOf, sumOf } from '../shared/performance.js';
 import { trackTasks, type TaskTracker } from '../shared/task-tracker.js';
 import { buildResultRow, loadKlines, runBacktest, type Series } from './backtest-runs.js';
 import { PARAMETER_GRID, PRODUCTION_BASE, SWEPT_FILTERS, SWING_RANGES, SYMBOLS, TIMEFRAMES } from './plan.js';
@@ -46,8 +46,11 @@ const runSweepsOn = async (series: Series, configs: NamedOverrides[], progress: 
 
   for (const { name, overrides } of configs) {
     const taskKey = `s1:${name}:${symbol}:${timeframe}`;
+    if (progress.isCompleted(taskKey)) {
+      tracker.skip();
+      continue;
+    }
     tracker.advance();
-    if (progress.isCompleted(taskKey)) continue;
 
     const outcome = await runBacktest({ ...PRODUCTION_BASE, ...overrides }, series);
     if (!outcome) continue;
@@ -84,7 +87,7 @@ export const runStage1 = async (progress: OptimizationProgress): Promise<void> =
     for (const timeframe of TIMEFRAMES) newRows.push(...await runSweepsOn({ symbol, timeframe }, configs, progress, tracker));
 
     const trades = sumOf(newRows, ({ totalTrades }) => totalTrades);
-    const averagePnl = sumOf(newRows, ({ totalPnlPercent }) => totalPnlPercent) / (configs.length * TIMEFRAMES.length);
+    const averagePnl = newRows.length > 0 ? averageOf(newRows, ({ totalPnlPercent }) => totalPnlPercent) : 0;
     log(`  [Symbol] ${symbol} done in ${formatEta(Date.now() - symbolStart)} | ${trades} trades | avg PnL ${pct(averagePnl)}`);
   }
 

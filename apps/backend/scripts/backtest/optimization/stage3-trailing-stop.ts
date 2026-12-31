@@ -21,7 +21,7 @@ type TrialBase = Omit<TrailingStopTrial, 'combo' | 'tradeSetups'>;
 
 const simulateCombos = (outcome: RunOutcome | undefined, trial: TrialBase, { combos, progress, tracker }: Stage3Run): void => {
   if (!outcome || outcome.trades.length === 0) {
-    tracker.advance(combos.length);
+    tracker.skip(combos.length);
     return;
   }
 
@@ -30,8 +30,11 @@ const simulateCombos = (outcome: RunOutcome | undefined, trial: TrialBase, { com
 
   for (const combo of combos) {
     const taskKey = `s3:${baseConfigId}:${combo.name}:${symbol}:${timeframe}`;
+    if (progress.isCompleted(taskKey)) {
+      tracker.skip();
+      continue;
+    }
     tracker.advance();
-    if (progress.isCompleted(taskKey)) continue;
 
     progress.data.stage3Results.push(simulateTrailingStop({ ...trial, combo, tradeSetups }));
     progress.complete(taskKey);
@@ -45,7 +48,7 @@ const simulateCombos = (outcome: RunOutcome | undefined, trial: TrialBase, { com
 const runTrailingStopsOn = async (series: Series, run: Stage3Run): Promise<void> => {
   const klines = await loadKlines(series.symbol, series.timeframe);
   if (klines.length === 0) {
-    run.tracker.advance(run.baseConfigs.length * run.combos.length);
+    run.tracker.skip(run.baseConfigs.length * run.combos.length);
     return;
   }
 

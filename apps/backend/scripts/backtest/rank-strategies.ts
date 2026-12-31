@@ -2,7 +2,7 @@ import './shared/environment.js';
 import type { TimeInterval } from '@marketmind/types';
 import { mkdirSync } from 'fs';
 import { BacktestEngine } from '../../src/services/backtesting/BacktestEngine.js';
-import { loadStrategyIds, prefetchKlines, runRankingTasks, type RankingPlan, type RankingProgress } from './ranking/ranking-run.js';
+import { loadStrategyIds, prefetchKlines, progressFileOf, runRankingTasks, type RankingPlan, type RankingProgress } from './ranking/ranking-run.js';
 import { writeStrategyRankingReports, type StrategyResult } from './ranking/strategy-ranking-report.js';
 import { createKlineLoader, STEP_BY_STEP_LOG_WITH_COVERAGE } from './shared/kline-loader.js';
 import { fmt, log, logTitle, messageOf, pct } from './shared/output.js';
@@ -30,7 +30,7 @@ const PLAN: RankingPlan = {
 };
 
 const loadKlines = createKlineLoader({ startDate: PLAN.startDate, endDate: PLAN.endDate, loadLog: STEP_BY_STEP_LOG_WITH_COVERAGE });
-const openProgress = registerProgressFile<RankingProgress<StrategyResult>>(`${PLAN.outputDirectory}/progress.json`, { completed: [], results: [] });
+const openProgress = registerProgressFile<RankingProgress<StrategyResult>>(progressFileOf(PLAN, STRATEGY_FILTER), { completed: [], results: [] });
 
 const backtestStrategy = async (strategyId: string, symbol: string): Promise<StrategyResult | null> => {
   const klines = await loadKlines(symbol, PLAN.timeframe);

@@ -51,11 +51,8 @@ const runCombinationsOn = async (
 
   for (const [entry, combinations] of combinationsByEntry) {
     const pending = combinations.filter(({ name }) => !progress.isCompleted(taskKeyOf(name)));
-    tracker.advance(combinations.length - pending.length);
-    if (pending.length === 0) {
-      tracker.advance(combinations.length);
-      continue;
-    }
+    tracker.skip(combinations.length - pending.length);
+    if (pending.length === 0) continue;
 
     for (const { name, ...outcome } of await runBacktestBatch(pending, series)) {
       const overrides = pending.find((combination) => combination.name === name)?.overrides ?? {};

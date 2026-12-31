@@ -30,6 +30,7 @@ const WIDTH = 140;
 const SYMBOL_TABLE_WIDTH = 100;
 const CONSISTENCY_TABLE_WIDTH = 120;
 const STRATEGY_COLUMN_WIDTH = 37;
+const PNL_COLUMN_WIDTH = 10;
 const SYMBOL_TABLE_ROWS = 30;
 const RECOMMENDED_COUNT = 10;
 const EXPORTED_COUNT = 20;
@@ -61,12 +62,16 @@ const rankStrategies = (results: StrategyResult[]): StrategyRanking[] =>
 const coversEverySymbol = ({ bySymbol }: StrategyRanking, symbols: string[], accepts: (result: StrategyResult) => boolean): boolean =>
   bySymbol.size >= symbols.length && [...bySymbol.values()].every(accepts);
 
+const baseAssetOf = (symbol: string): string => symbol.replace(/USDT$/, '');
+
+const symbolPnlTitle = (symbol: string): string => `${baseAssetOf(symbol)} PnL %`.padEnd(PNL_COLUMN_WIDTH);
+
 const strategyCell = (strategyId: string): string => strategyId.padEnd(STRATEGY_COLUMN_WIDTH);
 
 const headerLines = (rankings: StrategyRanking[], results: StrategyResult[], plan: RankingPlan): string[] => [
   ...heading('STRATEGY RANKING - All Strategies Backtest Results', WIDTH),
   `Generated: ${new Date().toISOString()}`,
-  `Period: ${plan.startDate} to ${plan.endDate} (3 years)`,
+  `Period: ${plan.startDate} to ${plan.endDate}`,
   `Symbols: ${plan.symbols.join(', ')}`,
   `Timeframe: ${plan.timeframe}`,
   'Market: FUTURES | Leverage: 1x | Config: Production defaults',
@@ -140,22 +145,20 @@ const symbolBreakdownLines = (rankings: StrategyRanking[], symbols: string[]): s
   ...symbols.flatMap((symbol) => symbolTableLines(rankings, symbol)),
 ];
 
-const consistencyTableLines = (consistent: StrategyRanking[]): string[] => {
-  if (consistent.length === 0) return ['  No strategy was profitable on all 3 symbols.', ''];
+const consistencyTableLines = (consistent: StrategyRanking[], symbols: string[]): string[] => {
+  if (consistent.length === 0) return ['  No strategy was profitable on every symbol.', ''];
 
   const symbolPnlCell = ({ bySymbol }: StrategyRanking, symbol: string): string => pctCell(bySymbol.get(symbol)?.totalPnlPercent ?? 0);
   return [
-    `  ${consistent.length} strategies profitable on all 3 symbols:`,
+    `  ${consistent.length} strategies profitable on every symbol:`,
     '',
-    '  Rank | Strategy                              | Avg PnL %  | BTC PnL %  | ETH PnL %  | SOL PnL %  | Sharpe | Score',
+    `  ${tableRow('Rank', strategyCell('Strategy'), 'Avg PnL % ', ...symbols.map(symbolPnlTitle), 'Sharpe', 'Score')}`,
     `  ${rule(CONSISTENCY_TABLE_WIDTH)}`,
     ...consistent.map((ranking, index) => `  ${tableRow(
       rankCell(index),
       strategyCell(ranking.strategyId),
       pctCell(ranking.avgPnl),
-      symbolPnlCell(ranking, 'BTCUSDT'),
-      symbolPnlCell(ranking, 'ETHUSDT'),
-      symbolPnlCell(ranking, 'SOLUSDT'),
+      ...symbols.map((symbol) => symbolPnlCell(ranking, symbol)),
       numberCell(ranking.avgSharpe),
       numberCell(ranking.score, 7),
     )}`),
@@ -163,9 +166,9 @@ const consistencyTableLines = (consistent: StrategyRanking[]): string[] => {
 };
 
 const consistencyLines = (rankings: StrategyRanking[], symbols: string[]): string[] => [
-  ...heading('CONSISTENCY ANALYSIS (strategies profitable on ALL 3 symbols)', WIDTH),
+  ...heading('CONSISTENCY ANALYSIS (strategies profitable on EVERY symbol)', WIDTH),
   '',
-  ...consistencyTableLines(rankings.filter((ranking) => coversEverySymbol(ranking, symbols, ({ totalPnlPercent }) => totalPnlPercent > 0))),
+  ...consistencyTableLines(rankings.filter((ranking) => coversEverySymbol(ranking, symbols, ({ totalPnlPercent }) => totalPnlPercent > 0)), symbols),
 ];
 
 const recommendationLines = (qualified: StrategyRanking[], symbols: string[]): string[] => [

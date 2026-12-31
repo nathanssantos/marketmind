@@ -1,4 +1,5 @@
 import type { TimeInterval } from '@marketmind/types';
+import { createHash } from 'crypto';
 import { loadBacktestStrategies } from '../../../src/services/backtesting/backtest-strategies.js';
 import type { LoadKlines } from '../shared/kline-loader.js';
 import { log, logSection } from '../shared/output.js';
@@ -29,6 +30,13 @@ interface RankingRun<Result> {
   saveInterval: number;
 }
 
+const PLAN_ID_LENGTH = 8;
+
+export const progressFileOf = ({ outputDirectory, ...plan }: RankingPlan, strategyId?: string): string => {
+  const planId = createHash('sha256').update(JSON.stringify([plan, strategyId])).digest('hex').slice(0, PLAN_ID_LENGTH);
+  return `${outputDirectory}/progress-${plan.timeframe}-${planId}.json`;
+};
+
 export const loadStrategyIds = async (): Promise<string[]> => {
   const strategies = await loadBacktestStrategies({});
   return strategies.map(({ metadata }) => metadata.id).toSorted();
@@ -44,11 +52,14 @@ export const runRankingTasks = async <Result>({ tasks, progress, saveInterval }:
   if (progress.completedCount > 0) log(`\n[Resume] Found ${progress.completedCount}/${tasks.length} completed backtests`);
 
   logSection('RUNNING BACKTESTS');
-  const tracker = trackTasks(tasks.length, progress.completedCount);
+  const tracker = trackTasks(tasks.length);
 
   for (const { key, run } of tasks) {
+    if (progress.isCompleted(key)) {
+      tracker.skip();
+      continue;
+    }
     tracker.advance();
-    if (progress.isCompleted(key)) continue;
 
     const result = await run();
     if (result) results.push(result);

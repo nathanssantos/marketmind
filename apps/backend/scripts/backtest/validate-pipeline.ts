@@ -110,7 +110,7 @@ const logHeader = (): void => {
 };
 
 const loadKlines = async (): Promise<Kline[]> => {
-  log('\n[1/3] Loading klines from DB (+ smart backfill if needed)…');
+  log('\n[1/4] Loading klines from DB (+ smart backfill if needed)…');
   const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * getIntervalMs(TIMEFRAME);
   const startTime = new Date(new Date(START_DATE).getTime() - warmupMs);
   const klines = await fetchKlinesFromDbWithBackfill(SYMBOL, TIMEFRAME, 'FUTURES', startTime, new Date(END_DATE));

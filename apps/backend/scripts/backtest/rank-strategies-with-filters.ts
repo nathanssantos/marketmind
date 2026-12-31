@@ -3,7 +3,7 @@ import { mkdirSync } from 'fs';
 import { BacktestEngine } from '../../src/services/backtesting/BacktestEngine.js';
 import { FILTER_PRESETS, type FilterPreset } from './ranking/filter-presets.js';
 import { writeFilterRankingReports, type PresetResult } from './ranking/filter-ranking-report.js';
-import { loadStrategyIds, prefetchKlines, runRankingTasks, type RankingPlan, type RankingProgress } from './ranking/ranking-run.js';
+import { loadStrategyIds, prefetchKlines, progressFileOf, runRankingTasks, type RankingPlan, type RankingProgress } from './ranking/ranking-run.js';
 import { createKlineLoader, STEP_BY_STEP_LOG } from './shared/kline-loader.js';
 import { log, logTitle, messageOf } from './shared/output.js';
 import { performanceOf } from './shared/performance.js';
@@ -23,7 +23,7 @@ const PLAN: RankingPlan = {
 };
 
 const loadKlines = createKlineLoader({ startDate: PLAN.startDate, endDate: PLAN.endDate, loadLog: STEP_BY_STEP_LOG });
-const openProgress = registerProgressFile<RankingProgress<PresetResult>>(`${PLAN.outputDirectory}/progress.json`, { completed: [], results: [] });
+const openProgress = registerProgressFile<RankingProgress<PresetResult>>(progressFileOf(PLAN), { completed: [], results: [] });
 
 const backtestPreset = async (strategyId: string, { id: presetId, overrides }: FilterPreset, symbol: string): Promise<PresetResult | null> => {
   const klines = await loadKlines(symbol, PLAN.timeframe);

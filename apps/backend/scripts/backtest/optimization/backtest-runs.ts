@@ -1,4 +1,4 @@
-import type { TimeInterval } from '@marketmind/types';
+import type { BacktestConfig, TimeInterval } from '@marketmind/types';
 import { BacktestEngine } from '../../../src/services/backtesting/BacktestEngine.js';
 import { createKlineLoader, STEP_BY_STEP_LOG_WITH_COVERAGE } from '../shared/kline-loader.js';
 import { log, messageOf } from '../shared/output.js';
@@ -49,12 +49,10 @@ export const runBacktestBatch = async (configs: NamedOverrides[], { symbol, time
     const klines = await loadKlines(symbol, timeframe);
     if (klines.length === 0) return [];
 
-    const batch = await new BacktestEngine().runBatch(
-      configs.map(({ overrides }) => ({ ...PRODUCTION_BASE, ...overrides, symbol, interval: timeframe })),
-      klines,
-    );
-    return batch.map(({ result: { trades, metrics, setupDetections = [] } }, index) => ({
-      name: configs[index]!.name,
+    const nameByConfig = new Map<BacktestConfig, string>(configs.map(({ name, overrides }) => [{ ...PRODUCTION_BASE, ...overrides, symbol, interval: timeframe }, name]));
+    const batch = await new BacktestEngine().runBatch([...nameByConfig.keys()], klines);
+    return batch.map(({ config, result: { trades, metrics, setupDetections = [] } }) => ({
+      name: nameByConfig.get(config)!,
       trades,
       metrics,
       setupDetections,

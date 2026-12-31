@@ -13,6 +13,10 @@ export interface ResumableProgress<Data extends CompletedTasks> {
   save: () => void;
 }
 
+const INFINITY_AS_TEXT = 'Infinity';
+const keepInfinity = (_key: string, value: unknown): unknown => (value === Infinity ? INFINITY_AS_TEXT : value);
+const reviveInfinity = (_key: string, value: unknown): unknown => (value === INFINITY_AS_TEXT ? Infinity : value);
+
 const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 
 export const registerProgressFile = <Data extends CompletedTasks>(filePath: string, emptyData: Data): (() => ResumableProgress<Data>) => {
@@ -30,7 +34,7 @@ export const registerProgressFile = <Data extends CompletedTasks>(filePath: stri
   }
 
   return () => {
-    const data: Data = existsSync(filePath) ? JSON.parse(readFileSync(filePath, 'utf-8')) : emptyData;
+    const data = existsSync(filePath) ? (JSON.parse(readFileSync(filePath, 'utf-8'), reviveInfinity) as Data) : emptyData;
     const completed = new Set(data.completed);
     progress = {
       data,
@@ -40,7 +44,7 @@ export const registerProgressFile = <Data extends CompletedTasks>(filePath: stri
         completed.add(taskKey);
         data.completed.push(taskKey);
       },
-      save: () => writeFileSync(filePath, JSON.stringify(data, null, 2)),
+      save: () => writeFileSync(filePath, JSON.stringify(data, keepInfinity, 2)),
     };
     return progress;
   };

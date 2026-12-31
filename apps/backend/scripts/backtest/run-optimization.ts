@@ -12,7 +12,7 @@ import { log, logTitle } from './shared/output.js';
 import { registerProgressFile } from './shared/resumable-progress.js';
 import { runScript } from './shared/run-script.js';
 
-const openProgress = registerProgressFile<OptimizationData>(`${OUTPUT_DIRECTORY}/progress.json`, {
+const openProgress = registerProgressFile<OptimizationData>(`${OUTPUT_DIRECTORY}/progress-${QUICK_MODE ? 'quick' : 'full'}.json`, {
   completed: [],
   stage1Results: [],
   stage2Results: [],

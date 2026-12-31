@@ -6,7 +6,6 @@ import { SWEEP_PREFIX } from './stage1-sweep.js';
 import type { BacktestResultRow, FilterOverrides, OptimizationResults, Stage1Analysis } from './types.js';
 
 const KEPT_VALUES = 2;
-const MARKED_VALUES = 3;
 const NAME_COLUMN_WIDTH = 30;
 const RULE_WIDTH = 70;
 
@@ -20,7 +19,7 @@ const topValuesOf = <Value extends string | number>(results: BacktestResultRow[]
 
   log(`\n  ${label}:`);
   for (const [index, { value, avgPnl, avgSharpe, rows }] of ranked.entries()) {
-    const marker = index < MARKED_VALUES ? ' <-- TOP' : '';
+    const marker = index < KEPT_VALUES ? ' <-- TOP' : '';
     log(`    ${String(value).padStart(8)}: PnL ${pct(avgPnl).padStart(10)} | Sharpe ${fmt(avgSharpe).padStart(6)} | n=${rows.length}${marker}`);
   }
 
