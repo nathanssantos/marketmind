@@ -348,9 +348,13 @@ describe('IndicatorEvaluator', () => {
   describe('evaluateIndicators', () => {
     it('should evaluate multiple indicators at once', async () => {
       const result = await evaluateIndicators(
-        ['RSI', 'ADX', 'EMA', 'PRICE_CLOSE'],
+        [
+          { key: 'RSI', id: 'RSI', params: { period: 14 } },
+          { key: 'ADX', id: 'ADX', params: { period: 14 } },
+          { key: 'EMA', id: 'EMA', params: { period: 21 } },
+          { key: 'PRICE_CLOSE', id: 'PRICE_CLOSE' },
+        ],
         klines,
-        { RSI: { period: 14 }, ADX: { period: 14 }, EMA: { period: 21 } },
       );
       expect(result['RSI']).not.toBeNull();
       expect(result['ADX']).not.toBeNull();
@@ -358,11 +362,10 @@ describe('IndicatorEvaluator', () => {
       expect(result['PRICE_CLOSE']).not.toBeNull();
     });
 
-    it('should use empty params when paramsMap entry is missing for an indicator', async () => {
+    it('should use the default params when a request has none', async () => {
       const result = await evaluateIndicators(
-        ['RSI', 'PRICE_CLOSE'],
+        [{ key: 'RSI', id: 'RSI' }, { key: 'PRICE_CLOSE', id: 'PRICE_CLOSE' }],
         klines,
-        {},
       );
       expect(result['RSI']).not.toBeNull();
       expect(result['PRICE_CLOSE']).not.toBeNull();
@@ -372,9 +375,13 @@ describe('IndicatorEvaluator', () => {
       const ticker: TickerData = { priceChange: 10, priceChangePercent: 5, lastPrice: 200, volume: 90000, quoteVolume: 18000000 };
       const extra: ExtraData = { fundingRate: 0.001, marketCapRank: 5 };
       const result = await evaluateIndicators(
-        ['PRICE_CHANGE_24H', 'FUNDING_RATE', 'MARKET_CAP_RANK', 'RSI'],
+        [
+          { key: 'PRICE_CHANGE_24H', id: 'PRICE_CHANGE_24H' },
+          { key: 'FUNDING_RATE', id: 'FUNDING_RATE' },
+          { key: 'MARKET_CAP_RANK', id: 'MARKET_CAP_RANK' },
+          { key: 'RSI', id: 'RSI', params: { period: 14 } },
+        ],
         klines,
-        { RSI: { period: 14 } },
         ticker,
         extra,
       );
