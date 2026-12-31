@@ -43,7 +43,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
   }),
 }));
 
-vi.mock('../../services/trailing-stop/trailing-stop', () => ({
+vi.mock('../../services/trailing-stop/trailing-stop-service', () => ({
   trailingStopService: {
     updateTrailingStops: vi.fn().mockResolvedValue([]),
   },

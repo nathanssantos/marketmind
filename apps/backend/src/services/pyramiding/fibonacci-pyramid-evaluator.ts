@@ -7,13 +7,6 @@ import { logger } from '../../logging/logger';
 
 export type FiboLevel = FibonacciTargetLevelNumeric;
 
-export interface FiboPyramidConfig {
-  enabledLevels: FiboLevel[];
-  leverage: number;
-  leverageAware: boolean;
-  baseScaleFactor: number;
-}
-
 export interface FiboPyramidEvaluation {
   canPyramid: boolean;
   triggerLevel: FiboLevel | null;
@@ -52,11 +45,11 @@ interface FiboPyramidTrigger {
   entryPrice: number;
   stopLoss: number;
   currentPrice: number;
-  config: FiboPyramidConfig;
+  enabledLevels: readonly FiboLevel[];
 }
 
-export const evaluateFiboPyramidTrigger = ({ usedLevels, direction, entryPrice, stopLoss, currentPrice, config }: FiboPyramidTrigger): FiboPyramidEvaluation => {
-  const sortedLevels = [...config.enabledLevels].sort(
+export const evaluateFiboPyramidTrigger = ({ usedLevels, direction, entryPrice, stopLoss, currentPrice, enabledLevels }: FiboPyramidTrigger): FiboPyramidEvaluation => {
+  const sortedLevels = enabledLevels.toSorted(
     (a, b) => FIBO_LEVEL_VALUES[a] - FIBO_LEVEL_VALUES[b]
   );
 

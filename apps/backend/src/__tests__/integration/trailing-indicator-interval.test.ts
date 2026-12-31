@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { z } from 'zod';
 import { autoTradingConfig, symbolTrailingStopOverrides, tradeExecutions } from '../../db/schema';
 import { priceCache as livePrices } from '../../services/market-data/price-cache';
-import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop-service';
 import { appRouter } from '../../trpc/router';
 import { applyConfigFieldsToUpdate } from '../../utils/config-field-registry';
 import { applyFilterInputToUpdate } from '../../services/filters/filter-registry';

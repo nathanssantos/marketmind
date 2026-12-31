@@ -7,7 +7,6 @@ import {
 import {
   evaluateFiboPyramidTrigger,
   usedFiboLevels,
-  type FiboPyramidConfig,
 } from './fibonacci-pyramid-evaluator';
 import { logger } from '../../logging/logger';
 import {
@@ -133,18 +132,13 @@ export const evaluateFibonacciPyramid = async ({ userId, walletId, symbol, direc
     return { ...refusePyramid({ reason: 'Stop loss required for Fibonacci pyramid mode', currentEntries, maxEntries }), mode: 'fibonacci' };
   }
 
-  const fiboConfig: FiboPyramidConfig = {
-    enabledLevels: config.fiboLevels, leverage: config.leverage,
-    leverageAware: config.leverageAware, baseScaleFactor: config.scaleFactor,
-  };
-
   const fiboEval = evaluateFiboPyramidTrigger({
     usedLevels: usedFiboLevels(firstEntry.usedFibonacciLevels),
     direction,
     entryPrice: avgEntryPrice,
     stopLoss: effectiveStopLoss,
     currentPrice,
-    config: fiboConfig,
+    enabledLevels: config.fiboLevels,
   });
 
   const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);

@@ -13,7 +13,6 @@ const RANKED_SYMBOLS = 50;
 const ROTATIONS_LISTED = 10;
 
 type AutoTradingOutputs = RouterOutputs['autoTrading'];
-type QuickStartSymbols = AutoTradingOutputs['getFilteredSymbolsForQuickStart'];
 
 export interface BackendAutoTrading {
   config: AutoTradingOutputs['getConfig'] | undefined;
@@ -113,7 +112,6 @@ export const useDynamicSymbolScores = (
 
 export interface FilteredSymbolsForQuickStart {
   filteredSymbols: string[];
-  skippedTrend: QuickStartSymbols['skippedTrend'];
   maxAffordableWatchers: number | undefined;
   isLoadingFiltered: boolean;
 }
@@ -134,7 +132,6 @@ export const useFilteredSymbolsForQuickStart = ({ walletId, marketType, interval
 
   return {
     filteredSymbols: data?.symbols ?? [],
-    skippedTrend: data?.skippedTrend ?? [],
     maxAffordableWatchers: data?.maxAffordableWatchers,
     isLoadingFiltered: isLoading,
   };

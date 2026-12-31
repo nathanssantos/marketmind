@@ -34,9 +34,7 @@ export interface RotationResult extends Partial<RotationMarket> {
   kept: string[];
   keptForTheirTrade: string[];
   targetLimit: number;
-  skippedInsufficientKlines: string[];
   skippedInsufficientCapital: string[];
-  skippedTrend: string[];
   directionMode?: 'auto' | 'long_only' | 'short_only';
   timestamp: Date;
 }
@@ -169,9 +167,7 @@ export class DynamicSymbolRotationService {
         kept: [],
         keptForTheirTrade: [],
         targetLimit: config.limit,
-        skippedInsufficientKlines: [],
         skippedInsufficientCapital: [],
-        skippedTrend: [],
         btcTrend: 'NEUTRAL',
         isChoppyMarket: false,
         timestamp: new Date(),
@@ -217,9 +213,7 @@ export class DynamicSymbolRotationService {
       kept,
       keptForTheirTrade,
       targetLimit: limit,
-      skippedInsufficientKlines: [],
       skippedInsufficientCapital,
-      skippedTrend: [],
       directionMode,
       ...market,
       timestamp: new Date(),
@@ -239,7 +233,6 @@ export class DynamicSymbolRotationService {
       added,
       removed,
       kept: kept.length,
-      skippedInsufficientKlines: [],
       skippedInsufficientCapital,
     });
 

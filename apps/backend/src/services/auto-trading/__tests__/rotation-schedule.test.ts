@@ -23,7 +23,7 @@ const USER = 'user-1';
 const at = (time: string): Date => new Date(`2026-03-10T${time}Z`);
 
 const resultOf = (added: string[] = []): RotationResult => ({
-  added, removed: [], kept: [], keptForTheirTrade: [], targetLimit: 5, skippedInsufficientKlines: [], skippedInsufficientCapital: [], skippedTrend: [], timestamp: new Date(),
+  added, removed: [], kept: [], keptForTheirTrade: [], targetLimit: 5, skippedInsufficientCapital: [], timestamp: new Date(),
 });
 
 const settingsWith = (changes: Partial<RotationSettings> = {}): RotationSettings => ({

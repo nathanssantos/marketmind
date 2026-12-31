@@ -243,14 +243,8 @@ export const formatMaintenanceResults = (result: MaintenanceResult): string => {
   ].join('\n');
 };
 
-const formatAddedSymbol = (symbol: string, validations: RotationResult['klineValidations']): string => {
-  const validation = validations.find((v) => v.symbol === symbol);
-  const wasRepaired = validation && (validation.gapsFilled > 0 || validation.corruptedFixed > 0);
-  const status = wasRepaired
-    ? colorize(`validated (gaps: ${validation.gapsFilled}, fixed: ${validation.corruptedFixed})`, 'cyan')
-    : colorize('ready', 'green');
-  return `  ${colorize('+ ', 'green')}${colorize(symbol, 'bright')} added · ${status}`;
-};
+const formatAddedSymbol = (symbol: string): string =>
+  `  ${colorize('+ ', 'green')}${colorize(symbol, 'bright')} added · ${colorize('ready', 'green')}`;
 
 const formatRemovedSymbol = (symbol: string): string => `  ${colorize('- ', 'red')}${colorize(symbol, 'bright')} removed`;
 
@@ -269,9 +263,9 @@ const rotationTarget = (result: RotationResult): string[] => [
 ];
 
 export const formatRotationResults = (result: RotationResult): string => {
-  const { added, removed, skippedInsufficientKlines: noData, skippedInsufficientCapital: lowCapital } = result;
+  const { added, removed, skippedInsufficientCapital: lowCapital } = result;
   const changes = [
-    ...added.map((symbol) => formatAddedSymbol(symbol, result.klineValidations)),
+    ...added.map(formatAddedSymbol),
     ...removed.map(formatRemovedSymbol),
   ];
   const target = joinParts([...rotationTarget(result), countOrZero(result.slotsAvailable, 'slots', 'green')]);
@@ -279,7 +273,6 @@ export const formatRotationResults = (result: RotationResult): string => {
     colorize(`${result.kept} kept`, 'cyan'),
     colorize(`${added.length} added`, 'green'),
     colorize(`${removed.length} removed`, 'red'),
-    whenAny(noData.length, `${noData.length} insufficient data`, 'dim'),
     whenAny(lowCapital.length, `${lowCapital.length} low capital`, 'dim'),
   ]);
 
@@ -289,18 +282,16 @@ export const formatRotationResults = (result: RotationResult): string => {
     `  ${target}`,
     ...(changes.length > 0 ? ['', ...changes] : []),
     `  ${summary}`,
-    ...formatSkipped('no data', noData),
     ...formatSkipped('capital < minNotional', lowCapital),
     '',
   ].join('\n');
 };
 
 export const formatRotationNoChanges = (result: RotationResult): string => {
-  const { skippedInsufficientKlines: noData, skippedInsufficientCapital: lowCapital } = result;
+  const { skippedInsufficientCapital: lowCapital } = result;
   const summary = joinParts([
     colorize(`${ICONS.SUCCESS} no changes`, 'green'),
     colorize(`${result.kept} symbols`, 'cyan'),
-    whenAny(noData.length, `${noData.length} no data`, 'dim'),
     whenAny(lowCapital.length, `${lowCapital.length} low capital`, 'dim'),
   ]);
   return ['', rotationHeader(result), `  ${joinParts(rotationTarget(result))}`, `  ${summary}`, ''].join('\n');

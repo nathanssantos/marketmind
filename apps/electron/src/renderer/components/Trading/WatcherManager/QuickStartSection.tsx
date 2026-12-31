@@ -19,7 +19,6 @@ export interface QuickStartSectionProps {
   isLoadingFiltered: boolean;
   isStarting: boolean;
   btcTrendStatus?: BtcTrendStatus;
-  skippedTrendCount?: number;
   showBtcTrend: boolean;
   capitalTooltip: string;
   onMarketTypeChange: (type: MarketType) => void;
@@ -38,7 +37,6 @@ export const QuickStartSection = ({
   isLoadingFiltered,
   isStarting,
   btcTrendStatus,
-  skippedTrendCount = 0,
   showBtcTrend,
   capitalTooltip,
   onMarketTypeChange,
@@ -58,7 +56,6 @@ export const QuickStartSection = ({
           directionMode={directionMode}
           btcTrendStatus={btcTrendStatus}
           showBtcTrend={showBtcTrend}
-          skippedTrendCount={skippedTrendCount}
         />
       </Flex>
       <Flex gap={3} align="center">

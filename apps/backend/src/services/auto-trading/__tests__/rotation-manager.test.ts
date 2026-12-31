@@ -112,9 +112,7 @@ const createRotationResult = (overrides: Partial<RotationResult> = {}): Rotation
   kept: [],
   keptForTheirTrade: [],
   targetLimit: 5,
-  skippedInsufficientKlines: [],
   skippedInsufficientCapital: [],
-  skippedTrend: [],
   timestamp: new Date(),
   ...overrides,
 });

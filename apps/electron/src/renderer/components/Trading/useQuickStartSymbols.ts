@@ -21,7 +21,6 @@ interface QuickStartSymbols {
   symbols: string[];
   effectiveMax: number;
   isLoading: boolean;
-  skippedTrendCount: number;
   btcTrendStatus: BtcTrendStatus | undefined;
 }
 
@@ -33,7 +32,7 @@ export const useQuickStartSymbols = ({
   config,
   followsBtcTrend,
 }: QuickStartSymbolsInput): QuickStartSymbols => {
-  const { filteredSymbols, maxAffordableWatchers, isLoadingFiltered, skippedTrend } = useFilteredSymbolsForQuickStart({
+  const { filteredSymbols, maxAffordableWatchers, isLoadingFiltered } = useFilteredSymbolsForQuickStart({
     walletId,
     marketType,
     interval: timeframe,
@@ -59,7 +58,6 @@ export const useQuickStartSymbols = ({
     symbols: filteredSymbols.filter((symbol) => !extremeSymbols.has(symbol)),
     effectiveMax: Math.min(maxAffordableWatchers ?? AUTO_TRADING_CONFIG.TARGET_COUNT.MAX, AUTO_TRADING_CONFIG.TARGET_COUNT.MAX),
     isLoading: isLoadingFiltered,
-    skippedTrendCount: skippedTrend.length,
     btcTrendStatus,
   };
 };

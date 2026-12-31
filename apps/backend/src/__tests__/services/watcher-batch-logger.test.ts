@@ -180,9 +180,7 @@ const makeRotationResult = (overrides: Partial<RotationResult> = {}): RotationRe
   added: ['SOLUSDT'],
   removed: [],
   kept: 2,
-  skippedInsufficientKlines: [],
   skippedInsufficientCapital: [],
-  klineValidations: [],
   hasChanges: true,
   logs: [],
   ...overrides,
@@ -994,14 +992,6 @@ describe('watcher-batch-logger', () => {
       expect(output).toContain('2 removed');
     });
 
-    it('should show skipped insufficient klines', () => {
-      const result = makeRotationResult({ skippedInsufficientKlines: ['NEWUSDT', 'FRESHUSDT'] });
-      const output = stripAnsi(formatRotationResults(result));
-
-      expect(output).toContain('2 insufficient data');
-      expect(output).toContain('NEWUSDT, FRESHUSDT');
-    });
-
     it('should show skipped insufficient capital', () => {
       const result = makeRotationResult({ skippedInsufficientCapital: ['LOWUSDT'] });
       const output = stripAnsi(formatRotationResults(result));
@@ -1010,20 +1000,8 @@ describe('watcher-batch-logger', () => {
       expect(output).toContain('LOWUSDT');
     });
 
-    it('should show kline validation info for added symbols', () => {
-      const result = makeRotationResult({
-        added: ['SOLUSDT'],
-        klineValidations: [{ symbol: 'SOLUSDT', gapsFilled: 3, corruptedFixed: 1 }],
-      });
-      const output = stripAnsi(formatRotationResults(result));
-
-      expect(output).toContain('validated');
-      expect(output).toContain('gaps: 3');
-      expect(output).toContain('fixed: 1');
-    });
-
-    it('should show ready status for added symbols without validation issues', () => {
-      const result = makeRotationResult({ added: ['SOLUSDT'], klineValidations: [] });
+    it('should show ready status for added symbols', () => {
+      const result = makeRotationResult({ added: ['SOLUSDT'] });
       const output = stripAnsi(formatRotationResults(result));
 
       expect(output).toContain('ready');
@@ -1071,12 +1049,10 @@ describe('watcher-batch-logger', () => {
     it('should show skipped counts in no-change mode', () => {
       const result = makeRotationResult({
         hasChanges: false,
-        skippedInsufficientKlines: ['A'],
         skippedInsufficientCapital: ['B', 'C'],
       });
       const output = stripAnsi(formatRotationNoChanges(result));
 
-      expect(output).toContain('1 no data');
       expect(output).toContain('2 low capital');
     });
   });

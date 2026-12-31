@@ -1,4 +1,4 @@
-import type { KlineValidationEntry, RotationLogEntry, RotationResult } from './types';
+import type { RotationLogEntry, RotationResult } from './types';
 
 export class RotationLogBuffer {
   private logs: RotationLogEntry[] = [];
@@ -11,9 +11,7 @@ export class RotationLogBuffer {
   private _added: string[] = [];
   private _removed: string[] = [];
   private _kept = 0;
-  private _skippedInsufficientKlines: string[] = [];
   private _skippedInsufficientCapital: string[] = [];
-  private _klineValidations: KlineValidationEntry[] = [];
 
   constructor(
     public readonly walletId: string,
@@ -49,18 +47,12 @@ export class RotationLogBuffer {
     added: string[];
     removed: string[];
     kept: number;
-    skippedInsufficientKlines: string[];
     skippedInsufficientCapital: string[];
   }): void {
     this._added = result.added;
     this._removed = result.removed;
     this._kept = result.kept;
-    this._skippedInsufficientKlines = result.skippedInsufficientKlines;
     this._skippedInsufficientCapital = result.skippedInsufficientCapital;
-  }
-
-  addKlineValidation(validation: KlineValidationEntry): void {
-    this._klineValidations.push(validation);
   }
 
   toResult(): RotationResult {
@@ -78,9 +70,7 @@ export class RotationLogBuffer {
       added: this._added,
       removed: this._removed,
       kept: this._kept,
-      skippedInsufficientKlines: this._skippedInsufficientKlines,
       skippedInsufficientCapital: this._skippedInsufficientCapital,
-      klineValidations: this._klineValidations,
       hasChanges,
       logs: this.logs,
     };

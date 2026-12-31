@@ -1,13 +1,8 @@
 import { getRoundTripFee, type Kline, type MarketType } from '@marketmind/types';
 import { resolveTrailingDistances } from '@marketmind/trading-core';
 import { placeTrailingStop, resolveTrailingOffset } from '@marketmind/utils';
-import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop/trailing-stop';
-import {
-  computeTrailingStopCore,
-  reachesTrailingActivation,
-  type TrailingStopCoreInput,
-  type TrailingStopCoreConfig,
-} from '../../trailing-stop/trailing-stop-core';
+import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop/trailing-stop-config';
+import { computeTrailingStop, reachesTrailingActivation, type TrailingStopInput, type TrailingStopConfig } from '../../trailing-stop/compute-trailing-stop';
 import type { GranularPriceIndex } from './GranularPriceIndex';
 import type {
   BacktestTradeSetup,
@@ -122,7 +117,7 @@ export class TrailingStopSimulator {
       state.activatedAt = kline.closeTime;
     }
 
-    const coreConfig: TrailingStopCoreConfig = {
+    const coreConfig: TrailingStopConfig = {
       ...resolveTrailingDistances({
         isAdaptive: this.config.useAdaptiveTrailing,
         atr: trade.atr,
@@ -138,7 +133,7 @@ export class TrailingStopSimulator {
       activationPercentShort: this.config.short.activationPercent / 100,
     };
 
-    const coreInput: TrailingStopCoreInput = {
+    const coreInput: TrailingStopInput = {
       entryPrice: trade.entryPrice,
       currentPrice,
       currentStopLoss: state.currentStopLoss,
@@ -150,7 +145,7 @@ export class TrailingStopSimulator {
       fibonacciProjection: trade.fibonacciProjection,
     };
 
-    const result = computeTrailingStopCore(coreInput, coreConfig);
+    const result = computeTrailingStop(coreInput, coreConfig);
 
     if (!result) return;
 

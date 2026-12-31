@@ -1,298 +1,120 @@
-import { assert, describe, it, expect, vi, beforeEach } from 'vitest';
-import {
-  withRetry,
-  withRetrySafe,
-  BINANCE_RETRYABLE_ERRORS,
-  BINANCE_NON_RETRYABLE_ERRORS,
-} from '../retry';
-
-vi.mock('../../../constants', () => ({
-  AUTO_TRADING_RETRY: {
-    MAX_RETRIES: 3,
-    INITIAL_DELAY_MS: 10,
-    MAX_DELAY_MS: 100,
-    BACKOFF_MULTIPLIER: 2,
-    FETCH_TIMEOUT_MS: 30000,
-  },
-  TIME_MS: {
-    SECOND: 1_000,
-    MINUTE: 60_000,
-    HOUR: 3_600_000,
-    DAY: 86_400_000,
-    WEEK: 604_800_000,
-    MONTH: 2_592_000_000,
-    YEAR: 31_536_000_000,
-  },
-}));
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BINANCE_NON_RETRYABLE_ERRORS, BINANCE_RETRYABLE_ERRORS, withRetry, withRetrySafe } from '../retry';
 
 vi.mock('../../../logging/logger', () => ({
-  logger: {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    trace: vi.fn(),
-  },
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
-describe('retry', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+const QUICK = { maxRetries: 2, initialDelayMs: 1, maxDelayMs: 2 };
+
+const failureWith = (message: string, details: object = {}): Error => Object.assign(new Error(message), details);
+
+const failOnceWith = (failure: Error) => vi.fn().mockRejectedValueOnce(failure).mockResolvedValue('ok');
+
+describe('withRetry', () => {
+  it('returns the first answer without a second call', async () => {
+    const request = vi.fn().mockResolvedValue('ok');
+
+    expect(await withRetry(request, QUICK)).toBe('ok');
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
-  describe('withRetry', () => {
-    it('should return result on first success', async () => {
-      const fn = vi.fn().mockResolvedValue('success');
-      const result = await withRetry(fn, { maxRetries: 3, initialDelayMs: 10, maxDelayMs: 100 });
+  it.each([
+    ['a timeout', failureWith('ETIMEDOUT')],
+    ['a reset connection', failureWith('ECONNRESET')],
+    ['a failed fetch', failureWith('fetch failed')],
+    ['a cancelled request', failureWith('aborted', { name: 'AbortError' })],
+    ['a passing exchange code behind a vague message', failureWith('request failed', { code: -1021 })],
+    ['a passing cause behind a vague message', failureWith('request failed', { cause: 'ECONNRESET' })],
+    ['an internal error of the exchange', failureWith('-1001 disconnected')],
+    ['a plain timeout message', failureWith('timeout of 30000ms exceeded')],
+  ])('tries again after %s', async (_failure, failure) => {
+    const request = failOnceWith(failure);
 
-      expect(result).toBe('success');
-      expect(fn).toHaveBeenCalledTimes(1);
+    expect(await withRetry(request, QUICK)).toBe('ok');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['an insufficient balance', failureWith('Insufficient balance')],
+    ['an unknown symbol', failureWith('Invalid symbol', { code: -1121 })],
+    ['a refused order', failureWith('-2010 rejected')],
+    ['a final exchange code behind a vague message', failureWith('failed', { code: -2011 })],
+    ['an unknown error', failureWith('some unknown error')],
+  ])('gives up at once after %s', async (_failure, failure) => {
+    const request = failOnceWith(failure);
+
+    await expect(withRetry(request, QUICK)).rejects.toBe(failure);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(BINANCE_RETRYABLE_ERRORS)('tries again after "%s"', async (message) => {
+    expect(await withRetry(failOnceWith(failureWith(message)), QUICK)).toBe('ok');
+  });
+
+  it.each(BINANCE_NON_RETRYABLE_ERRORS)('gives up at once after "%s", even next to a passing error', async (message) => {
+    const request = failOnceWith(failureWith(`${message} timeout`));
+
+    await expect(withRetry(request, QUICK)).rejects.toThrow(message);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up with the last error once the retries run out', async () => {
+    const request = vi.fn().mockRejectedValue(failureWith('ETIMEDOUT'));
+
+    await expect(withRetry(request, QUICK)).rejects.toThrow('ETIMEDOUT');
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('follows the patterns of the caller, the final ones first', async () => {
+    const passing = failOnceWith(failureWith('CUSTOM'));
+    const final = failOnceWith(failureWith('CUSTOM'));
+
+    expect(await withRetry(passing, { ...QUICK, retryableErrors: ['CUSTOM'] })).toBe('ok');
+    await expect(withRetry(final, { ...QUICK, retryableErrors: ['CUSTOM'], nonRetryableErrors: ['CUSTOM'] })).rejects.toThrow('CUSTOM');
+  });
+
+  it('turns a thrown value that is no error into one', async () => {
+    await expect(withRetry(vi.fn().mockRejectedValue('string error'), QUICK)).rejects.toEqual(new Error('string error'));
+  });
+
+  describe('waiting between attempts', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
     });
 
-    it('should retry on retryable errors and succeed', async () => {
-      const fn = vi.fn()
-        .mockRejectedValueOnce(new Error('ETIMEDOUT'))
-        .mockResolvedValue('success');
-
-      const result = await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result).toBe('success');
-      expect(fn).toHaveBeenCalledTimes(2);
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
-    it('should throw immediately on non-retryable errors', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('Insufficient balance'));
-
-      await expect(withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      })).rejects.toThrow('Insufficient balance');
-
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-
-    it('should throw after max retries exceeded', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('ETIMEDOUT'));
-
-      await expect(withRetry(fn, {
-        maxRetries: 2,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      })).rejects.toThrow('ETIMEDOUT');
-
-      expect(fn).toHaveBeenCalledTimes(3);
-    });
-
-    it('should call onRetry callback when provided', async () => {
+    it('doubles the wait up to the longest one and reports each retry', async () => {
       const onRetry = vi.fn();
-      const fn = vi.fn()
-        .mockRejectedValueOnce(new Error('ECONNRESET'))
-        .mockResolvedValue('ok');
+      const failure = failureWith('ETIMEDOUT');
+      const request = vi.fn().mockRejectedValueOnce(failure).mockRejectedValueOnce(failure).mockRejectedValueOnce(failure).mockResolvedValue('ok');
 
-      await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-        onRetry,
-      });
+      const answer = withRetry(request, { maxRetries: 3, initialDelayMs: 10, maxDelayMs: 35, backoffMultiplier: 2, onRetry });
+      await vi.advanceTimersByTimeAsync(9);
+      expect(request).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(56);
 
-      expect(onRetry).toHaveBeenCalledTimes(1);
-      expect(onRetry).toHaveBeenCalledWith(1, expect.any(Error), expect.any(Number));
-    });
-
-    it('should apply exponential backoff with max delay cap', async () => {
-      const onRetry = vi.fn();
-      const fn = vi.fn()
-        .mockRejectedValueOnce(new Error('ETIMEDOUT'))
-        .mockRejectedValueOnce(new Error('ETIMEDOUT'))
-        .mockResolvedValue('ok');
-
-      await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 10,
-        maxDelayMs: 15,
-        backoffMultiplier: 2,
-        onRetry,
-      });
-
-      const firstDelay = onRetry.mock.calls[0]![2];
-      const secondDelay = onRetry.mock.calls[1]![2];
-
-      expect(firstDelay).toBe(10);
-      expect(secondDelay).toBe(15);
-    });
-
-    it('should handle non-Error thrown values', async () => {
-      const fn = vi.fn().mockRejectedValue('string error');
-
-      await expect(withRetry(fn, {
-        maxRetries: 0,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      })).rejects.toThrow('string error');
-    });
-
-    it('should retry on AbortError', async () => {
-      const abortError = new Error('aborted');
-      abortError.name = 'AbortError';
-      const fn = vi.fn()
-        .mockRejectedValueOnce(abortError)
-        .mockResolvedValue('ok');
-
-      const result = await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result).toBe('ok');
-      expect(fn).toHaveBeenCalledTimes(2);
-    });
-
-    it('should retry on fetch failed error', async () => {
-      const fn = vi.fn()
-        .mockRejectedValueOnce(new Error('fetch failed'))
-        .mockResolvedValue('ok');
-
-      const result = await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result).toBe('ok');
-      expect(fn).toHaveBeenCalledTimes(2);
-    });
-
-    it('should not retry on unknown errors that are not retryable', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('some unknown error'));
-
-      await expect(withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      })).rejects.toThrow('some unknown error');
-
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-
-    it('should use custom retryableErrors patterns', async () => {
-      const fn = vi.fn()
-        .mockRejectedValueOnce(new Error('CUSTOM_RETRYABLE'))
-        .mockResolvedValue('ok');
-
-      const result = await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-        retryableErrors: ['CUSTOM_RETRYABLE'],
-      });
-
-      expect(result).toBe('ok');
-      expect(fn).toHaveBeenCalledTimes(2);
-    });
-
-    it('should use custom nonRetryableErrors patterns', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('CUSTOM_NON_RETRYABLE'));
-
-      await expect(withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-        nonRetryableErrors: ['CUSTOM_NON_RETRYABLE'],
-        retryableErrors: ['CUSTOM_NON_RETRYABLE'],
-      })).rejects.toThrow('CUSTOM_NON_RETRYABLE');
-
-      expect(fn).toHaveBeenCalledTimes(1);
-    });
-
-    it('should check error.cause for retryable patterns', async () => {
-      const error = new Error('request failed');
-      (error as unknown as Record<string, unknown>).cause = 'ECONNRESET';
-
-      const fn = vi.fn()
-        .mockRejectedValueOnce(error)
-        .mockResolvedValue('ok');
-
-      const result = await withRetry(fn, {
-        maxRetries: 3,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result).toBe('ok');
-      expect(fn).toHaveBeenCalledTimes(2);
+      expect(await answer).toBe('ok');
+      expect(onRetry.mock.calls).toEqual([[1, failure, 10], [2, failure, 20], [3, failure, 35]]);
     });
   });
+});
 
-  describe('withRetrySafe', () => {
-    it('should return success result on success', async () => {
-      const fn = vi.fn().mockResolvedValue('data');
-      const result = await withRetrySafe(fn, {
-        maxRetries: 1,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result).toEqual({ success: true, result: 'data' });
-    });
-
-    it('should return failure result on non-retryable error', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('Insufficient balance'));
-      const result = await withRetrySafe(fn, {
-        maxRetries: 1,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result.success).toBe(false);
-      assert(!result.success);
-      expect(result.lastError.message).toBe('Insufficient balance');
-    });
-
-    it('should return failure result after max retries', async () => {
-      const fn = vi.fn().mockRejectedValue(new Error('ETIMEDOUT'));
-      const result = await withRetrySafe(fn, {
-        maxRetries: 1,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result.success).toBe(false);
-      assert(!result.success);
-      expect(result.lastError.message).toBe('ETIMEDOUT');
-    });
-
-    it('should wrap non-Error thrown values', async () => {
-      const fn = vi.fn().mockRejectedValue('raw string');
-      const result = await withRetrySafe(fn, {
-        maxRetries: 0,
-        initialDelayMs: 1,
-        maxDelayMs: 10,
-      });
-
-      expect(result.success).toBe(false);
-      assert(!result.success);
-      expect(result.lastError).toBeInstanceOf(Error);
-    });
+describe('withRetrySafe', () => {
+  it('wraps the answer', async () => {
+    expect(await withRetrySafe(() => Promise.resolve('data'), QUICK)).toEqual({ success: true, result: 'data' });
   });
 
-  describe('exported constants', () => {
-    it('should export BINANCE_RETRYABLE_ERRORS', () => {
-      expect(BINANCE_RETRYABLE_ERRORS).toContain('ETIMEDOUT');
-      expect(BINANCE_RETRYABLE_ERRORS).toContain('ECONNRESET');
-      expect(BINANCE_RETRYABLE_ERRORS).toContain('-1001');
-      expect(BINANCE_RETRYABLE_ERRORS).toContain('timeout');
-    });
+  it.each([
+    ['a final error', failureWith('Insufficient balance'), 'Insufficient balance'],
+    ['an error that outlives the retries', failureWith('ETIMEDOUT'), 'ETIMEDOUT'],
+    ['a thrown value that is no error', 'raw string', 'raw string'],
+  ])('hands back %s instead of throwing', async (_failure, failure, message) => {
+    const request = vi.fn().mockRejectedValue(failure);
 
-    it('should export BINANCE_NON_RETRYABLE_ERRORS', () => {
-      expect(BINANCE_NON_RETRYABLE_ERRORS).toContain('-2010');
-      expect(BINANCE_NON_RETRYABLE_ERRORS).toContain('Insufficient balance');
-      expect(BINANCE_NON_RETRYABLE_ERRORS).toContain('Invalid symbol');
-    });
+    expect(await withRetrySafe(request, QUICK)).toEqual({ success: false, lastError: new Error(message) });
   });
 });

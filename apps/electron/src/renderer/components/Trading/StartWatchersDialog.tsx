@@ -81,7 +81,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
   };
 
   const followsBtcTrend = config?.useBtcCorrelationFilter ?? false;
-  const { symbols, effectiveMax, isLoading, skippedTrendCount, btcTrendStatus } = useQuickStartSymbols({
+  const { symbols, effectiveMax, isLoading, btcTrendStatus } = useQuickStartSymbols({
     walletId,
     marketType,
     timeframe,
@@ -155,7 +155,6 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
             directionMode={config?.directionMode ?? 'auto'}
             btcTrendStatus={btcTrendStatus}
             showBtcTrend={followsBtcTrend}
-            skippedTrendCount={skippedTrendCount}
           />
         </Flex>
 

@@ -6,7 +6,7 @@ import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { logger } from '../../logging/logger';
 import { positionMonitorService } from '../../services/position-monitor';
 import { priceCache as livePrices } from '../../services/market-data/price-cache';
-import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop-service';
 import { trailingStopKlineHolds } from '../../services/trailing-stop/trailing-stop-kline-holds';
 import { runTrailingStopPass } from '../../services/trailing-stop/trailing-stop-pass';
 import { createAuthenticatedCaller } from '../helpers/test-caller';

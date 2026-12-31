@@ -55,26 +55,4 @@ describe('DirectionBadge', () => {
     renderBadge({ directionMode: 'auto', showBtcTrend: true, btcTrendStatus: trend });
     expect(screen.getByText(/\(SHORT blocked\)/)).toBeDefined();
   });
-
-  it('renders skipped count badge when skippedTrendCount > 0', () => {
-    const trend: BtcTrendStatus = { trend: 'BULLISH', canLong: true, canShort: true };
-    renderBadge({
-      directionMode: 'auto',
-      showBtcTrend: true,
-      btcTrendStatus: trend,
-      skippedTrendCount: 3,
-    });
-    expect(screen.getByText(/3 filtered/)).toBeDefined();
-  });
-
-  it('hides skipped count badge when skippedTrendCount=0', () => {
-    const trend: BtcTrendStatus = { trend: 'BULLISH', canLong: true, canShort: true };
-    renderBadge({
-      directionMode: 'auto',
-      showBtcTrend: true,
-      btcTrendStatus: trend,
-      skippedTrendCount: 0,
-    });
-    expect(screen.queryByText(/filtered/)).toBeNull();
-  });
 });

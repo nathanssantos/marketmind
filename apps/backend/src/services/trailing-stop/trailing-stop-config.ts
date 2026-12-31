@@ -1,13 +1,8 @@
-import type { FibonacciProjectionData, PositionSide, TrailingStopOptimizationConfig } from '@marketmind/types';
-import { calculateAutoStopOffset, resolveConfiguredTrailingActivationLevel, resolveTrailingActivationMode } from '@marketmind/utils';
+import type { PositionSide, TrailingStopOptimizationConfig } from '@marketmind/types';
+import { resolveConfiguredTrailingActivationLevel, resolveTrailingActivationMode } from '@marketmind/utils';
 import { TRAILING_STOP } from '../../constants';
 import type { AutoTradingConfig, SymbolTrailingStopOverride } from '../../db/schema';
-import {
-    computeTrailingStopCore,
-    type TrailingStopReason,
-} from './trailing-stop-core';
-
-export { calculateAutoStopOffset };
+import type { TrailingStopReason } from './compute-trailing-stop';
 
 export const DEFAULT_TRAILING_STOP_CONFIG: TrailingStopOptimizationConfig = {
   minTrailingDistancePercent: 0.002,
@@ -60,56 +55,3 @@ export interface TrailingStopUpdate {
   isFirstActivation?: boolean;
   currentExtremePrice?: number;
 }
-
-export interface TrailingStopInput {
-  entryPrice: number;
-  currentPrice: number;
-  currentStopLoss: number | null;
-  side: PositionSide;
-  takeProfit?: number | null;
-  swingPoints: { price: number; type: 'high' | 'low' }[];
-  atr?: number;
-  highestPrice?: number;
-  lowestPrice?: number;
-  fibonacciProjection?: FibonacciProjectionData | null;
-}
-
-export interface TrailingStopResult {
-  newStopLoss: number;
-  reason: TrailingStopReason;
-}
-
-export { calculateATRTrailingStop, calculateProfitPercent, calculateProgressiveFloor, findBestSwingStop, shouldUpdateStopLoss } from './trailing-stop-core';
-
-export const computeTrailingStop = (
-  input: TrailingStopInput,
-  config: TrailingStopOptimizationConfig
-): TrailingStopResult | null => {
-  const { entryPrice, currentPrice, currentStopLoss, side, takeProfit, swingPoints, highestPrice, lowestPrice, atr, fibonacciProjection } = input;
-  const isLong = side === 'LONG';
-  const useFibonacciThresholds = config.useFibonacciThresholds ?? false;
-
-  return computeTrailingStopCore(
-    {
-      entryPrice,
-      currentPrice,
-      currentStopLoss,
-      side,
-      takeProfit,
-      swingPoints,
-      atr,
-      highestPrice: isLong ? highestPrice : undefined,
-      lowestPrice: isLong ? undefined : lowestPrice,
-      fibonacciProjection,
-    },
-    {
-      minTrailingDistancePercent: config.minTrailingDistancePercent,
-      atrMultiplier: config.atrMultiplier,
-      trailingDistancePercent: config.trailingDistancePercent,
-      useFibonacciThresholds,
-      activationPercentLong: config.activationPercentLong,
-      activationPercentShort: config.activationPercentShort,
-      forceActivated: config.forceActivated,
-    }
-  );
-};

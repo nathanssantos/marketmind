@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { TIME_MS } from '../../constants';
 import { autoTradingConfig, klines, priceCache as storedPrices, symbolTrailingStopOverrides, tradeExecutions } from '../../db/schema';
 import { priceCache as livePrices } from '../../services/market-data/price-cache';
-import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop-service';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';

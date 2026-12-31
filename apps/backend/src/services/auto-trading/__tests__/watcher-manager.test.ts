@@ -683,23 +683,21 @@ describe('WatcherManager', () => {
       expect(manager.getActiveWatchersMap().size).toBe(0);
     });
 
-    it('should set lastProcessedCandleOpenTime 2 candles back when targetCandleClose is set', async () => {
-      const targetClose = Date.now() + 3600000;
-      await manager.startWatcher({
-        walletId: 'w1',
-        userId: 'u1',
-        symbol: 'BTCUSDT',
-        interval: '1h',
-        skipDbPersist: true,
-        marketType: 'FUTURES',
-        isManual: true,
-        silent: false,
-        targetCandleClose: targetClose,
-      });
+    it.each([
+      ['1h', '2026-01-05T12:10:00Z', '2026-01-05T11:00:00Z', '2026-01-05T10:00:00Z'],
+      ['1h', '2026-01-05T12:00:00Z', '2026-01-05T11:00:00Z', '2026-01-05T10:00:00Z'],
+      ['30m', '2026-01-05T00:10:00Z', '2026-01-04T23:30:00Z', '2026-01-04T23:00:00Z'],
+      ['4h', '2026-01-05T01:00:00Z', '2026-01-04T20:00:00Z', '2026-01-04T16:00:00Z'],
+      ['1d', '2026-01-05T00:00:01Z', '2026-01-04T00:00:00Z', '2026-01-03T00:00:00Z'],
+    ])('a new %s watcher at %s has handled the candle that just closed, but one from a rotation still has it to handle', async (interval, now, justClosed, oneBefore) => {
+      vi.setSystemTime(new Date(now));
+      const target = { walletId: 'w1', userId: 'u1', interval, skipDbPersist: true };
 
-      const watcher = manager.getActiveWatchersMap().get('w1-BTCUSDT-1h-FUTURES');
-      expect(watcher).toBeDefined();
-      expect(watcher!.lastProcessedCandleOpenTime).toBeDefined();
+      await manager.startWatcher({ ...target, symbol: 'BTCUSDT' });
+      await manager.startWatcher({ ...target, symbol: 'ETHUSDT', targetCandleClose: Date.now() });
+
+      const handledUpTo = [...manager.getActiveWatchersMap().values()].map(({ symbol, lastProcessedCandleOpenTime }) => [symbol, lastProcessedCandleOpenTime]);
+      expect(handledUpTo).toEqual([['BTCUSDT', Date.parse(justClosed)], ['ETHUSDT', Date.parse(oneBefore)]]);
     });
 
     it('should log rotation info when targetCandleClose is set and not silent', async () => {

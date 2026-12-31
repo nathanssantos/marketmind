@@ -4,19 +4,17 @@ import { TRAILING_STOP } from '../../constants';
 
 export { shouldUpdateStopLoss };
 
-export interface TrailingStopCoreConfig {
+export interface TrailingStopConfig {
   minTrailingDistancePercent?: number;
   atrMultiplier?: number;
   trailingDistancePercent?: number;
-  trailingDistancePercentLong?: number;
-  trailingDistancePercentShort?: number;
   useFibonacciThresholds?: boolean;
   activationPercentLong?: number;
   activationPercentShort?: number;
   forceActivated?: boolean;
 }
 
-export interface TrailingStopCoreInput {
+export interface TrailingStopInput {
   entryPrice: number;
   currentPrice: number;
   currentStopLoss: number | null;
@@ -31,7 +29,7 @@ export interface TrailingStopCoreInput {
 
 export type TrailingStopReason = 'swing_trail' | 'atr_trail' | 'progressive_trail';
 
-export interface TrailingStopCoreResult {
+export interface TrailingStopResult {
   newStopLoss: number;
   reason: TrailingStopReason;
 }
@@ -130,7 +128,7 @@ const selectBestCandidate = (candidates: StopCandidate[], isLong: boolean): Stop
 export const hasFibonacciLevels = (projection: Partial<FibonacciProjectionData> | null | undefined): boolean =>
   (projection?.levels?.length ?? 0) > 0;
 
-type TrailingActivationReading = Pick<TrailingStopCoreInput, 'side' | 'entryPrice' | 'currentPrice' | 'takeProfit' | 'fibonacciProjection'>;
+type TrailingActivationReading = Pick<TrailingStopInput, 'side' | 'entryPrice' | 'currentPrice' | 'takeProfit' | 'fibonacciProjection'>;
 
 export const reachesTrailingActivation = (
   { side, entryPrice, currentPrice, takeProfit, fibonacciProjection = null }: TrailingActivationReading,
@@ -142,7 +140,7 @@ export const reachesTrailingActivation = (
   return side === 'LONG' ? currentPrice >= activation.price : currentPrice <= activation.price;
 };
 
-const hasActivated = (input: TrailingStopCoreInput, config: TrailingStopCoreConfig): boolean => {
+const hasActivated = (input: TrailingStopInput, config: TrailingStopConfig): boolean => {
   if (config.forceActivated) return true;
 
   const { side, entryPrice, currentPrice, takeProfit, fibonacciProjection } = input;
@@ -152,15 +150,11 @@ const hasActivated = (input: TrailingStopCoreInput, config: TrailingStopCoreConf
   );
 };
 
-const trailingDistanceOf = (config: TrailingStopCoreConfig, isLong: boolean): number => {
-  const [ofTheSide, defaultOfTheSide] = isLong
-    ? [config.trailingDistancePercentLong, DEFAULT_TRAILING_DISTANCE_PERCENT_LONG]
-    : [config.trailingDistancePercentShort, DEFAULT_TRAILING_DISTANCE_PERCENT_SHORT];
-  return ofTheSide ?? config.trailingDistancePercent ?? defaultOfTheSide;
-};
+const defaultTrailingDistanceOf = (isLong: boolean): number =>
+  isLong ? DEFAULT_TRAILING_DISTANCE_PERCENT_LONG : DEFAULT_TRAILING_DISTANCE_PERCENT_SHORT;
 
 const atrStopOf = (
-  { side, atr, highestPrice, lowestPrice, currentStopLoss }: TrailingStopCoreInput,
+  { side, atr, highestPrice, lowestPrice, currentStopLoss }: TrailingStopInput,
   atrMultiplier: number = DEFAULT_ATR_MULTIPLIER,
 ): number | null => {
   const isLong = side === 'LONG';
@@ -171,10 +165,10 @@ const atrStopOf = (
   return shouldUpdateStopLoss({ newStopLoss: atrStop, currentStopLoss, isLong }) ? atrStop : null;
 };
 
-export const computeTrailingStopCore = (
-  input: TrailingStopCoreInput,
-  config: TrailingStopCoreConfig
-): TrailingStopCoreResult | null => {
+export const computeTrailingStop = (
+  input: TrailingStopInput,
+  config: TrailingStopConfig
+): TrailingStopResult | null => {
   if (!hasActivated(input, config)) return null;
 
   const { entryPrice, currentPrice, currentStopLoss, swingPoints = [], highestPrice, lowestPrice } = input;
@@ -183,7 +177,7 @@ export const computeTrailingStopCore = (
 
   const stops: { price: number | null; reason: TrailingStopReason }[] = [
     {
-      price: calculateProgressiveFloor({ entryPrice, highestPrice, lowestPrice, isLong, trailingDistancePercent: trailingDistanceOf(config, isLong) }),
+      price: calculateProgressiveFloor({ entryPrice, highestPrice, lowestPrice, isLong, trailingDistancePercent: config.trailingDistancePercent ?? defaultTrailingDistanceOf(isLong) }),
       reason: 'progressive_trail',
     },
     { price: findBestSwingStop({ swingPoints, currentPrice, entryPrice, isLong, minDistancePercent: minTrailingDistancePercent }), reason: 'swing_trail' },

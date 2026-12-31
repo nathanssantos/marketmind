@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { TIME_MS } from '../../constants';
 import { klines, priceCache, tradeExecutions } from '../../db/schema';
 import { BinanceIpBannedError } from '../../services/binance/binance-api-cache';
-import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop-service';
 import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
 import { MISSING_STOP_SETTLE_MS } from '../../services/trailing-stop/trailing-stop-missing-order';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';

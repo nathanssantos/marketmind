@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { TIME_MS } from '../../constants';
 import { autoTradingConfig, klines, priceCache as storedPrices, setupDetections, tradeExecutions } from '../../db/schema';
 import { priceCache as livePrices } from '../../services/market-data/price-cache';
-import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop-service';
 import { generateEntityId } from '../../utils/id';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';

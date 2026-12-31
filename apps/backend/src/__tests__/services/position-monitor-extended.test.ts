@@ -44,7 +44,7 @@ vi.mock('../../services/binance/binance-futures-data', () => ({
   })),
 }));
 
-vi.mock('../../services/trailing-stop/trailing-stop', () => ({
+vi.mock('../../services/trailing-stop/trailing-stop-service', () => ({
   trailingStopService: {
     updateTrailingStops: vi.fn().mockResolvedValue([]),
   },

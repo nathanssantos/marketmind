@@ -11,13 +11,9 @@ import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 import { applyStopLossUpdate } from './trailing-stop-apply';
 import { computeTrailingCandidate, formatProfitPercent, type TrailingReading } from './trailing-stop-candidate';
-import {
-  calculateAutoStopOffset,
-  DEFAULT_TRAILING_STOP_CONFIG,
-  resolveTrailingStopConfig,
-  type TrailingStopUpdate,
-} from './trailing-stop-config';
-import { hasFibonacciLevels, shouldUpdateStopLoss } from './trailing-stop-core';
+import { calculateAutoStopOffset } from '@marketmind/utils';
+import { DEFAULT_TRAILING_STOP_CONFIG, resolveTrailingStopConfig, type TrailingStopUpdate } from './trailing-stop-config';
+import { hasFibonacciLevels, shouldUpdateStopLoss } from './compute-trailing-stop';
 import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from './trailing-stop-klines';
 import { isHeldByManualActivation } from './trailing-stop-manual-activation';
 import { forgetMissingStopsNowInPlace } from './trailing-stop-missing-order';

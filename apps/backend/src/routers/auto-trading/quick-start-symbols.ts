@@ -37,7 +37,6 @@ interface QuickStartSymbols {
   symbols: string[];
   skippedInsufficientCapital: string[];
   skippedInsufficientKlines: string[];
-  skippedTrend: { symbol: string; reason: string }[];
   orderValue: number;
   maxAffordableWatchers: number;
   btcTrend: { direction: Ema21TrendResult['direction']; isClearTrend: boolean; adx: number; strength: number; rsi: number } | null;
@@ -108,7 +107,6 @@ export const selectSymbolsForQuickStart = async (quickStart: QuickStart): Promis
     symbols: eligible,
     skippedInsufficientCapital,
     skippedInsufficientKlines: skipped,
-    skippedTrend: [],
     orderValue,
     maxAffordableWatchers: affordable.length,
     btcTrend: btcTrend ? { direction: btcTrend.direction, isClearTrend: true, adx: 0, strength: 0, rsi: 0 } : null,

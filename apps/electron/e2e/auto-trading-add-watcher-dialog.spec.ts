@@ -41,7 +41,7 @@ const installAutoTradingMock = (page: Page) =>
       'autoTrading.getExecutionHistory': () => [],
       'autoTrading.getRotationStatus': () => null,
       'autoTrading.getFilteredSymbolsForQuickStart': () => ({
-        symbols: [], maxAffordableWatchers: 20, btcTrend: null, skippedTrend: [],
+        symbols: [], maxAffordableWatchers: 20, btcTrend: null,
         skippedInsufficientCapital: [], skippedInsufficientKlines: [], capitalPerWatcher: 500,
       }),
       'tradingProfiles.list': () => PROFILE_FIXTURE,

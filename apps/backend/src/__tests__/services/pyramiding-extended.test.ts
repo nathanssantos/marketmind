@@ -474,7 +474,7 @@ describe('PyramidingService Extended', () => {
           direction: 'LONG',
           stopLoss: 49000,
           currentPrice: 52000,
-          config: expect.objectContaining({ enabledLevels: expect.any(Array) }),
+          enabledLevels: expect.any(Array),
         }),
       );
     });
@@ -505,7 +505,7 @@ describe('PyramidingService Extended', () => {
           direction: 'LONG',
           stopLoss: 48000,
           currentPrice: 52000,
-          config: expect.objectContaining({ enabledLevels: expect.any(Array) }),
+          enabledLevels: expect.any(Array),
         }),
       );
     });

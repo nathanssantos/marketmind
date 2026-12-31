@@ -1,4 +1,3 @@
-import { Flex } from '@chakra-ui/react';
 import { Badge, type DirectionMode } from '@renderer/components/ui';
 import type { RouterOutputs } from '@renderer/services/trpc';
 import type { ReactElement } from 'react';
@@ -9,7 +8,6 @@ interface DirectionBadgeProps {
   directionMode: DirectionMode;
   btcTrendStatus?: BtcTrendStatus;
   showBtcTrend: boolean;
-  skippedTrendCount?: number;
 }
 
 const TREND_PALETTES: Partial<Record<string, string>> = { BULLISH: 'green', BEARISH: 'red' };
@@ -18,7 +16,6 @@ export const DirectionBadge = ({
   directionMode,
   btcTrendStatus,
   showBtcTrend,
-  skippedTrendCount = 0,
 }: DirectionBadgeProps): ReactElement | null => {
   if (directionMode === 'long_only') {
     return (
@@ -39,17 +36,10 @@ export const DirectionBadge = ({
   if (!showBtcTrend || !btcTrendStatus) return null;
 
   return (
-    <Flex gap={2} align="center">
-      <Badge colorPalette={TREND_PALETTES[btcTrendStatus.trend] ?? 'gray'} size="sm">
-        BTC: {btcTrendStatus.trend}
-        {!btcTrendStatus.canLong && ' (LONG blocked)'}
-        {!btcTrendStatus.canShort && ' (SHORT blocked)'}
-      </Badge>
-      {skippedTrendCount > 0 && (
-        <Badge colorPalette="orange" size="sm">
-          {skippedTrendCount} filtered
-        </Badge>
-      )}
-    </Flex>
+    <Badge colorPalette={TREND_PALETTES[btcTrendStatus.trend] ?? 'gray'} size="sm">
+      BTC: {btcTrendStatus.trend}
+      {!btcTrendStatus.canLong && ' (LONG blocked)'}
+      {!btcTrendStatus.canShort && ' (SHORT blocked)'}
+    </Badge>
   );
 };

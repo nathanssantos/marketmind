@@ -1,6 +1,7 @@
 import { serializeError } from '../../utils/errors';
 import { logger } from '../../logging/logger';
-import { trailingStopService, type TrailingStopUpdate } from './trailing-stop';
+import { trailingStopService } from './trailing-stop-service';
+import { type TrailingStopUpdate } from './trailing-stop-config';
 import { trailingStopKlineHolds } from './trailing-stop-kline-holds';
 
 export const runTrailingStopPass = async (): Promise<TrailingStopUpdate[]> => {

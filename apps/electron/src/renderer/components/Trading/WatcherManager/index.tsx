@@ -141,7 +141,6 @@ export const WatcherManager = (): ReactElement => {
           isLoadingFiltered: quickStart.isLoading,
           isStarting: isStartingWatchersBulk,
           btcTrendStatus: quickStart.btcTrendStatus,
-          skippedTrendCount: quickStart.skippedTrendCount,
           showBtcTrend: followsBtcTrend,
           capitalTooltip: formatCapitalTooltip(),
           onMarketTypeChange: setQuickStartMarketType,

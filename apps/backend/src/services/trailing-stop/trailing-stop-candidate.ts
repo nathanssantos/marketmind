@@ -1,8 +1,9 @@
 import type { FibonacciProjectionData, Kline, TrailingStopOptimizationConfig } from '@marketmind/types';
 import type { TradeExecution } from '../../db/schema';
 import { logger } from '../../logging/logger';
-import { computeTrailingStop, type TrailingStopUpdate } from './trailing-stop-config';
-import { calculateProfitPercent } from './trailing-stop-core';
+import { computeTrailingStop } from './compute-trailing-stop';
+import { type TrailingStopUpdate } from './trailing-stop-config';
+import { calculateProfitPercent } from './compute-trailing-stop';
 
 interface SwingPoint {
   type: 'high' | 'low';

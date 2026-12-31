@@ -81,7 +81,7 @@ const installAutoTradingMock = (page: Page, opts: InstallOpts = {}) => {
       'autoTrading.getRotationStatus': () => null,
       'autoTrading.getRotationHistory': () => [],
       'autoTrading.getFilteredSymbolsForQuickStart': () => ({
-        symbols: [], maxAffordableWatchers: 20, btcTrend: null, skippedTrend: [],
+        symbols: [], maxAffordableWatchers: 20, btcTrend: null,
         skippedInsufficientCapital: [], skippedInsufficientKlines: [], capitalPerWatcher: 500,
       }),
       'autoTrading.getBtcTrendStatus': () => ({ trend: 'neutral', interval: '30m' }),

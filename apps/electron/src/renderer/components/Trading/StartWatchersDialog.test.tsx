@@ -31,7 +31,6 @@ vi.mock('@renderer/hooks/useBackendAutoTrading', () => ({
     filteredSymbols: ['BTCUSDT', 'ETHUSDT'],
     maxAffordableWatchers: 20,
     isLoadingFiltered: false,
-    skippedTrend: [],
   }),
 }));
 
