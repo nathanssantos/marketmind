@@ -150,7 +150,7 @@ async function validate() {
   process.exit(0);
 }
 
-validate().catch((err) => {
+validate().catch((err: unknown) => {
   console.error('Error:', err);
   process.exit(1);
 });

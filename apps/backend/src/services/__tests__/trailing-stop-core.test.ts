@@ -277,7 +277,7 @@ describe('trailing-stop-core', () => {
       const fib = makeFibProjection(100, 120, [
         { level: 0.886, price: 117.72, label: '88.6%' },
       ]);
-      expect(interpolateActivationPrice(fib, 0.886, true)).toBe(117.72);
+      expect(interpolateActivationPrice(fib, 0.886)).toBe(117.72);
     });
 
     it('should interpolate between two levels', () => {
@@ -285,7 +285,7 @@ describe('trailing-stop-core', () => {
         { level: 0.786, price: 115.72, label: '78.6%' },
         { level: 1.0, price: 120, label: '100%' },
       ]);
-      const result = interpolateActivationPrice(fib, 0.886, true);
+      const result = interpolateActivationPrice(fib, 0.886);
       expect(result).not.toBeNull();
       const t = (0.886 - 0.786) / (1.0 - 0.786);
       const expected = 115.72 + t * (120 - 115.72);
@@ -297,7 +297,7 @@ describe('trailing-stop-core', () => {
         { level: 0.786, price: 115.72, label: '78.6%' },
         { level: 1.0, price: 120, label: '100%' },
       ]);
-      const result = interpolateActivationPrice(fib, 0.5, true);
+      const result = interpolateActivationPrice(fib, 0.5);
       expect(result).toBe(115.72);
     });
 
@@ -306,24 +306,24 @@ describe('trailing-stop-core', () => {
         { level: 0.786, price: 115.72, label: '78.6%' },
         { level: 1.0, price: 120, label: '100%' },
       ]);
-      const result = interpolateActivationPrice(fib, 1.5, true);
+      const result = interpolateActivationPrice(fib, 1.5);
       expect(result).toBe(120);
     });
 
     it('should return null for null projection', () => {
-      expect(interpolateActivationPrice(null, 0.886, true)).toBeNull();
+      expect(interpolateActivationPrice(null, 0.886)).toBeNull();
     });
 
     it('should return null for projection with empty levels', () => {
       const fib = makeFibProjection(100, 120, []);
-      expect(interpolateActivationPrice(fib, 0.886, true)).toBeNull();
+      expect(interpolateActivationPrice(fib, 0.886)).toBeNull();
     });
 
     it('should handle single level', () => {
       const fib = makeFibProjection(100, 120, [
         { level: 0.786, price: 115.72, label: '78.6%' },
       ]);
-      expect(interpolateActivationPrice(fib, 0.786, true)).toBe(115.72);
+      expect(interpolateActivationPrice(fib, 0.786)).toBe(115.72);
     });
   });
 

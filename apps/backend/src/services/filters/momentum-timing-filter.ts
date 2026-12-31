@@ -1,5 +1,5 @@
-import { latestIndicators } from '../pine/latest-indicators';
-import type { Kline, MomentumTimingResult, PositionSide, SetupMomentumType } from '@marketmind/types';
+import type { Kline, MomentumTimingResult, PositionSide } from '@marketmind/types';
+import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
 import { getStrategyMomentumType } from './strategy-filter-types';
 
 export type { MomentumTimingResult };
@@ -16,141 +16,106 @@ export const MOMENTUM_TIMING_FILTER = {
   MIN_KLINES_REQUIRED: 20,
 } as const;
 
-const getSetupMomentumType = (setupType: string): SetupMomentumType => {
-  return getStrategyMomentumType(setupType);
+const RSI_MOMENTUM_CHANGE = 0.5;
+
+interface SideRules {
+  rsiLimit: number;
+  pullbackRsiLimit: number;
+  mfiLimit: number;
+  opposingMomentum: MomentumTimingResult['rsiMomentum'];
+  isBeyond: (value: number, limit: number) => boolean;
+  beyond: string;
+  notBeyond: string;
+  confirmation: string;
+  refusal: string;
+}
+
+const RULES: Record<PositionSide, SideRules> = {
+  LONG: {
+    rsiLimit: MOMENTUM_TIMING_FILTER.RSI_LONG_MIN,
+    pullbackRsiLimit: MOMENTUM_TIMING_FILTER.RSI_PULLBACK_LONG_MIN,
+    mfiLimit: MOMENTUM_TIMING_FILTER.MFI_LONG_MIN,
+    opposingMomentum: 'FALLING',
+    isBeyond: (value, limit) => value > limit,
+    beyond: '>',
+    notBeyond: '≤',
+    confirmation: 'confirms buying pressure',
+    refusal: 'weak buying pressure',
+  },
+  SHORT: {
+    rsiLimit: MOMENTUM_TIMING_FILTER.RSI_SHORT_MAX,
+    pullbackRsiLimit: MOMENTUM_TIMING_FILTER.RSI_PULLBACK_SHORT_MAX,
+    mfiLimit: MOMENTUM_TIMING_FILTER.MFI_SHORT_MAX,
+    opposingMomentum: 'RISING',
+    isBeyond: (value, limit) => value < limit,
+    beyond: '<',
+    notBeyond: '≥',
+    confirmation: 'confirms selling pressure',
+    refusal: 'strong buying pressure',
+  },
 };
+
+const rsiMomentumOf = (rsi: number, previousRsi: number | null): MomentumTimingResult['rsiMomentum'] => {
+  if (previousRsi === null) return 'NEUTRAL';
+  if (rsi > previousRsi + RSI_MOMENTUM_CHANGE) return 'RISING';
+  return rsi < previousRsi - RSI_MOMENTUM_CHANGE ? 'FALLING' : 'NEUTRAL';
+};
+
+const withoutData = (missing: string, rsiValue: number | null = null, mfiValue: number | null = null): MomentumTimingResult => ({
+  isAllowed: false,
+  rsiValue,
+  rsiPrevValue: null,
+  rsiMomentum: 'NEUTRAL',
+  mfiValue,
+  mfiConfirmation: false,
+  reason: `No data: ${missing}`,
+});
 
 export const checkMomentumTiming = async (
   klines: Kline[],
   direction: PositionSide,
-  setupType?: string
+  setupType?: string,
 ): Promise<MomentumTimingResult> => {
-  const {
-    RSI_PERIOD,
-    MFI_PERIOD,
-    RSI_LONG_MIN,
-    RSI_SHORT_MAX,
-    RSI_PULLBACK_LONG_MIN,
-    RSI_PULLBACK_SHORT_MAX,
-    MFI_LONG_MIN,
-    MFI_SHORT_MAX,
-    MIN_KLINES_REQUIRED,
-  } = MOMENTUM_TIMING_FILTER;
-
-  const momentumType = setupType ? getSetupMomentumType(setupType) : 'ANY';
-  const isPullback = momentumType === 'PULLBACK';
-
+  const { RSI_PERIOD, MFI_PERIOD, MIN_KLINES_REQUIRED } = MOMENTUM_TIMING_FILTER;
   if (klines.length < MIN_KLINES_REQUIRED) {
-    return {
-      isAllowed: false,
-      rsiValue: null,
-      rsiPrevValue: null,
-      rsiMomentum: 'NEUTRAL',
-      mfiValue: null,
-      mfiConfirmation: false,
-      reason: `No data: insufficient klines for Momentum Timing calculation (${klines.length} < ${MIN_KLINES_REQUIRED})`,
-    };
+    return withoutData(`insufficient klines for Momentum Timing calculation (${klines.length} < ${MIN_KLINES_REQUIRED})`);
   }
 
   const [rsiValues, mfiValues] = await Promise.all([
     latestIndicators.compute('rsi', klines, { period: RSI_PERIOD }),
     latestIndicators.compute('mfi', klines, { period: MFI_PERIOD }),
   ]);
+  const rsiValue = latestValueOf(rsiValues);
+  const mfiValue = latestValueOf(mfiValues);
+  if (rsiValue === null || mfiValue === null) return withoutData('RSI or MFI calculation returned null', rsiValue, mfiValue);
 
-  const lastIndex = rsiValues.length - 1;
-  const rsiValue = rsiValues[lastIndex] ?? null;
-  const rsiPrevValue = rsiValues[lastIndex - 1] ?? null;
+  const rules = RULES[direction];
+  const isPullback = setupType ? getStrategyMomentumType(setupType) === 'PULLBACK' : false;
+  const rsiLimit = isPullback ? rules.pullbackRsiLimit : rules.rsiLimit;
+  const rsiPrevValue = rsiValues[rsiValues.length - 2] ?? null;
+  const rsiMomentum = rsiMomentumOf(rsiValue, rsiPrevValue);
 
-  const mfiValue = mfiValues[lastIndex] ?? null;
+  const isRsiBeyond = rules.isBeyond(rsiValue, rsiLimit);
+  const isMomentumOpposed = !isPullback && rsiMomentum === rules.opposingMomentum;
+  const mfiConfirmation = rules.isBeyond(mfiValue, rules.mfiLimit);
+  const isAllowed = isRsiBeyond && !isMomentumOpposed && mfiConfirmation;
 
-  if (rsiValue === null || mfiValue === null) {
-    return {
-      isAllowed: false,
-      rsiValue,
-      rsiPrevValue: null,
-      rsiMomentum: 'NEUTRAL',
-      mfiValue,
-      mfiConfirmation: false,
-      reason: 'No data: RSI or MFI calculation returned null',
-    };
-  }
-
-  let rsiMomentum: 'RISING' | 'FALLING' | 'NEUTRAL' = 'NEUTRAL';
-  if (rsiPrevValue !== null) {
-    if (rsiValue > rsiPrevValue + 0.5) {
-      rsiMomentum = 'RISING';
-    } else if (rsiValue < rsiPrevValue - 0.5) {
-      rsiMomentum = 'FALLING';
-    }
-  }
-
-  let isAllowed: boolean;
-  let mfiConfirmation: boolean;
-  let reason: string;
-
-  if (direction === 'LONG') {
-    const rsiMinThreshold = isPullback ? RSI_PULLBACK_LONG_MIN : RSI_LONG_MIN;
-    const rsiCondition = isPullback
-      ? rsiValue > rsiMinThreshold
-      : rsiValue > rsiMinThreshold && rsiMomentum !== 'FALLING';
-    mfiConfirmation = mfiValue > MFI_LONG_MIN;
-
-    isAllowed = rsiCondition && mfiConfirmation;
-
+  const shownRsi = `RSI (${rsiValue.toFixed(2)})`;
+  const shownMfi = `MFI (${mfiValue.toFixed(2)})`;
+  const reasonOf = (): string => {
     if (isAllowed) {
-      reason = isPullback
-        ? `LONG allowed (pullback): RSI (${rsiValue.toFixed(2)}) > ${rsiMinThreshold}`
-        : `LONG allowed: RSI (${rsiValue.toFixed(2)}) > ${rsiMinThreshold} with ${rsiMomentum} momentum`;
-      reason += `, MFI (${mfiValue.toFixed(2)}) > ${MFI_LONG_MIN} confirms buying pressure`;
-    } else {
-      const issues: string[] = [];
-      if (rsiValue <= rsiMinThreshold) {
-        issues.push(`RSI (${rsiValue.toFixed(2)}) ≤ ${rsiMinThreshold}`);
-      }
-      if (!isPullback && rsiMomentum === 'FALLING') {
-        issues.push(`RSI momentum is FALLING`);
-      }
-      if (mfiValue <= MFI_LONG_MIN) {
-        issues.push(`MFI (${mfiValue.toFixed(2)}) ≤ ${MFI_LONG_MIN} (weak buying pressure)`);
-      }
-      reason = `LONG blocked: ${issues.join(', ')}`;
+      const rsi = isPullback
+        ? `${direction} allowed (pullback): ${shownRsi} ${rules.beyond} ${rsiLimit}`
+        : `${direction} allowed: ${shownRsi} ${rules.beyond} ${rsiLimit} with ${rsiMomentum} momentum`;
+      return `${rsi}, ${shownMfi} ${rules.beyond} ${rules.mfiLimit} ${rules.confirmation}`;
     }
-  } else {
-    const rsiMaxThreshold = isPullback ? RSI_PULLBACK_SHORT_MAX : RSI_SHORT_MAX;
-    const rsiCondition = isPullback
-      ? rsiValue < rsiMaxThreshold
-      : rsiValue < rsiMaxThreshold && rsiMomentum !== 'RISING';
-    mfiConfirmation = mfiValue < MFI_SHORT_MAX;
-
-    isAllowed = rsiCondition && mfiConfirmation;
-
-    if (isAllowed) {
-      reason = isPullback
-        ? `SHORT allowed (pullback): RSI (${rsiValue.toFixed(2)}) < ${rsiMaxThreshold}`
-        : `SHORT allowed: RSI (${rsiValue.toFixed(2)}) < ${rsiMaxThreshold} with ${rsiMomentum} momentum`;
-      reason += `, MFI (${mfiValue.toFixed(2)}) < ${MFI_SHORT_MAX} confirms selling pressure`;
-    } else {
-      const issues: string[] = [];
-      if (rsiValue >= rsiMaxThreshold) {
-        issues.push(`RSI (${rsiValue.toFixed(2)}) ≥ ${rsiMaxThreshold}`);
-      }
-      if (!isPullback && rsiMomentum === 'RISING') {
-        issues.push(`RSI momentum is RISING`);
-      }
-      if (mfiValue >= MFI_SHORT_MAX) {
-        issues.push(`MFI (${mfiValue.toFixed(2)}) ≥ ${MFI_SHORT_MAX} (strong buying pressure)`);
-      }
-      reason = `SHORT blocked: ${issues.join(', ')}`;
-    }
-  }
-
-  return {
-    isAllowed,
-    rsiValue,
-    rsiPrevValue,
-    rsiMomentum,
-    mfiValue,
-    mfiConfirmation,
-    reason,
+    const issues = [
+      ...(isRsiBeyond ? [] : [`${shownRsi} ${rules.notBeyond} ${rsiLimit}`]),
+      ...(isMomentumOpposed ? [`RSI momentum is ${rsiMomentum}`] : []),
+      ...(mfiConfirmation ? [] : [`${shownMfi} ${rules.notBeyond} ${rules.mfiLimit} (${rules.refusal})`]),
+    ];
+    return `${direction} blocked: ${issues.join(', ')}`;
   };
+
+  return { isAllowed, rsiValue, rsiPrevValue, rsiMomentum, mfiValue, mfiConfirmation, reason: reasonOf() };
 };

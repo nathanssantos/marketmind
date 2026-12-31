@@ -1,9 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import {
-  FullSystemOptimizer,
-  OPTIMIZATION_PRESETS,
-  type FullSystemPreset,
-} from '../FullSystemOptimizer';
+import { OPTIMIZATION_PRESETS, type FullSystemPreset } from '../constants';
+import { FullSystemOptimizer } from '../FullSystemOptimizer';
 
 describe('FullSystemOptimizer', () => {
   let optimizer: FullSystemOptimizer;
@@ -24,7 +21,7 @@ describe('FullSystemOptimizer', () => {
       expect(preset.name).toBe('quick');
       expect(preset.walkForward).toBe(false);
       expect(preset.topResultsForValidation).toBe(0);
-      expect(preset.mlThresholds.length).toBe(2);
+      expect(preset.mlThresholds).toHaveLength(2);
     });
 
     it('balanced preset should have walk-forward enabled', () => {
@@ -32,7 +29,7 @@ describe('FullSystemOptimizer', () => {
       expect(preset.name).toBe('balanced');
       expect(preset.walkForward).toBe(true);
       expect(preset.topResultsForValidation).toBe(10);
-      expect(preset.mlThresholds.length).toBe(4);
+      expect(preset.mlThresholds).toHaveLength(4);
     });
 
     it('thorough preset should have most combinations', () => {
@@ -84,16 +81,16 @@ describe('FullSystemOptimizer', () => {
       const preset = OPTIMIZATION_PRESETS['quick']!;
       const combinations = optimizer.generateCombinations(preset);
       const expectedCount = optimizer.countCombinations(preset);
-      expect(combinations.length).toBe(expectedCount);
-      expect(combinations.length).toBe(4);
+      expect(combinations).toHaveLength(expectedCount);
+      expect(combinations).toHaveLength(4);
     });
 
     it('should generate correct number of combinations for balanced preset', () => {
       const preset = OPTIMIZATION_PRESETS['balanced']!;
       const combinations = optimizer.generateCombinations(preset);
       const expectedCount = optimizer.countCombinations(preset);
-      expect(combinations.length).toBe(expectedCount);
-      expect(combinations.length).toBe(144);
+      expect(combinations).toHaveLength(expectedCount);
+      expect(combinations).toHaveLength(144);
     });
 
     it('should generate all unique combinations', () => {
@@ -154,29 +151,6 @@ describe('FullSystemOptimizer', () => {
     });
   });
 
-  describe('getPreset', () => {
-    it('should return preset for valid name', () => {
-      const preset = optimizer.getPreset('balanced');
-      expect(preset).toBeDefined();
-      expect(preset?.name).toBe('balanced');
-    });
-
-    it('should return undefined for invalid name', () => {
-      const preset = optimizer.getPreset('nonexistent');
-      expect(preset).toBeUndefined();
-    });
-  });
-
-  describe('listPresets', () => {
-    it('should return all preset names', () => {
-      const presets = optimizer.listPresets();
-      expect(presets).toContain('quick');
-      expect(presets).toContain('balanced');
-      expect(presets).toContain('thorough');
-      expect(presets.length).toBe(3);
-    });
-  });
-
   describe('combination structure', () => {
     it('should create valid combination structure', () => {
       const preset: FullSystemPreset = {
@@ -195,7 +169,7 @@ describe('FullSystemOptimizer', () => {
       };
 
       const combinations = optimizer.generateCombinations(preset);
-      expect(combinations.length).toBe(1);
+      expect(combinations).toHaveLength(1);
 
       const [combination] = combinations;
       expect(combination).toEqual({
@@ -228,7 +202,7 @@ describe('FullSystemOptimizer', () => {
       };
 
       const combinations = optimizer.generateCombinations(preset);
-      expect(combinations.length).toBe(2);
+      expect(combinations).toHaveLength(2);
 
       const thresholds = combinations.map(c => c.mlThreshold);
       expect(thresholds).toContain(0.03);

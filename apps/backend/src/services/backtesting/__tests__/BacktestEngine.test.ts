@@ -185,7 +185,7 @@ describe('BacktestEngine', () => {
     it('should complete successfully in uptrend', async () => {
       const klines = generateTrendingKlines(200, 50000, 'up', 0.003, '1h');
       const config = createMockBacktestConfig({
-        setupTypes: ['setup91'], // LONG setup
+        setupTypes: ['setup91'],
         minConfidence: 30,
       });
 
@@ -210,13 +210,13 @@ describe('BacktestEngine', () => {
 
       if (result.equityCurve.length > 0) {
         const finalEquity = result.equityCurve[result.equityCurve.length - 1]?.equity || initialCapital;
-        expect(Math.abs(finalEquity - expectedFinalEquity)).toBeLessThan(1); // Allow small floating point diff
+        expect(Math.abs(finalEquity - expectedFinalEquity)).toBeLessThan(1);
       }
     });
 
     it('should apply commission to trades', async () => {
       const klines = generateTrendingKlines(200, 50000, 'up', 0.002, '1h');
-      const commission = 0.001; // 0.1%
+      const commission = 0.001;
       const config = createMockBacktestConfig({
         commission,
       });
@@ -230,7 +230,7 @@ describe('BacktestEngine', () => {
 
           const expectedCommission = (trade.entryPrice + (trade.exitPrice || trade.entryPrice)) * commission;
           expect(trade.commission).toBeGreaterThan(0);
-          expect(trade.commission).toBeLessThan(expectedCommission * 2); // Upper bound
+          expect(trade.commission).toBeLessThan(expectedCommission * 2);
         }
       }
     });
@@ -238,7 +238,7 @@ describe('BacktestEngine', () => {
     it('should accept max position size parameter', async () => {
       const klines = generateTrendingKlines(200, 50000, 'up', 0.002, '1h');
       const initialCapital = 10000;
-      const maxPositionSize = 5; // 5% of capital
+      const maxPositionSize = 5;
       const config = createMockBacktestConfig({
         initialCapital,
         maxPositionSize,
@@ -255,7 +255,7 @@ describe('BacktestEngine', () => {
     it('should use only specified strategies', async () => {
       const klines = generateTrendingKlines(200, 50000, 'up', 0.002, '1h');
       const config = createMockBacktestConfig({
-        setupTypes: ['setup91'], // Only Setup 9.1
+        setupTypes: ['setup91'],
       });
 
       const result = await engine.run(config, klines);
@@ -315,7 +315,7 @@ describe('BacktestEngine', () => {
     it('should handle no detected setups', async () => {
       const klines = generateMockKlines(100, 50000, '1h');
       const config = createMockBacktestConfig({
-        minConfidence: 95, // Very high confidence = likely no setups
+        minConfidence: 95,
       });
 
       const result = await engine.run(config, klines);
@@ -329,7 +329,7 @@ describe('BacktestEngine', () => {
     it('should handle all losing trades', async () => {
       const klines = generateTrendingKlines(200, 50000, 'down', 0.003, '1h');
       const config = createMockBacktestConfig({
-        setupTypes: ['setup91'], // LONG setup in downtrend
+        setupTypes: ['setup91'],
         minConfidence: 30,
       });
 
@@ -399,7 +399,7 @@ describe('BacktestEngine', () => {
 
   describe('run() - Performance', () => {
     it('should complete large dataset in reasonable time', async () => {
-      const klines = generateMockKlines(1000, 50000, '1h'); // 1000 candles
+      const klines = generateMockKlines(1000, 50000, '1h');
       const config = createMockBacktestConfig();
 
       const startTime = Date.now();
@@ -407,8 +407,8 @@ describe('BacktestEngine', () => {
       const duration = Date.now() - startTime;
 
       expect(result.status).toBe('COMPLETED');
-      expect(duration).toBeLessThan(30000); // Should complete within 30 seconds
-    }, 35000); // Increase test timeout
+      expect(duration).toBeLessThan(30000);
+    }, 35000);
 
     it('should reuse pre-fetched klines efficiently', async () => {
       const klines = generateMockKlines(500, 50000, '1h');

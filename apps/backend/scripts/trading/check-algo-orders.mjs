@@ -24,7 +24,6 @@ const client = new USDMClient({
     api_secret: decrypt(wallet.api_secret_encrypted),
 });
 
-// Check positions
 const positions = await client.getPositions();
 const activePositions = positions.filter(p => parseFloat(p.positionAmt) !== 0);
 console.log('=== ACTIVE POSITIONS ===');
@@ -38,7 +37,6 @@ activePositions.forEach(p => {
     });
 });
 
-// Get all open algo orders
 const algoOrders = await client.getOpenAlgoOrders({ algoType: 'CONDITIONAL' });
 console.log('\n=== OPEN ALGO ORDERS ===');
 console.log('Total orders:', algoOrders.orders?.length ?? 0);
@@ -55,7 +53,6 @@ algoOrders.orders?.forEach(o => {
     });
 });
 
-// Check algo order history for DOTUSDT
 console.log('\n=== ALGO ORDER HISTORY (DOTUSDT, last 5) ===');
 try {
     const historyDOT = await client.getAllAlgoOrders({ algoType: 'CONDITIONAL', symbol: 'DOTUSDT' });
@@ -72,7 +69,6 @@ try {
     console.log('Error:', e.message);
 }
 
-// Check algo order history for BNBUSDT  
 console.log('\n=== ALGO ORDER HISTORY (BNBUSDT, last 5) ===');
 try {
     const historyBNB = await client.getAllAlgoOrders({ algoType: 'CONDITIONAL', symbol: 'BNBUSDT' });

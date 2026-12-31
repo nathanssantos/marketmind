@@ -1,257 +1,136 @@
-import { logger } from '../../logging/logger';
 import { TIME_MS } from '../../constants';
+import { logger } from '../../logging/logger';
+import { SimpleCache } from '../../utils/cache';
+import { readCoinGecko, requestCoinGecko } from './coingecko';
 
-export interface BTCDominanceData {
+interface BTCDominanceData {
   timestamp: number;
   btcDominance: number;
   ethDominance?: number;
   totalMarketCap?: number;
-  btcMarketCap?: number;
 }
 
-export interface BTCDominanceHistoryPoint {
+interface BTCDominanceHistoryPoint {
   timestamp: number;
   dominance: number;
 }
 
-export interface BTCDominanceResult {
+type DominanceTrend = 'increasing' | 'decreasing' | 'stable';
+
+interface BTCDominanceResult {
   current: number | null;
   change24h: number | null;
-  trend: 'increasing' | 'decreasing' | 'stable';
+  trend: DominanceTrend;
   history: BTCDominanceHistoryPoint[];
 }
 
-const COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3';
-const COINMARKETCAP_BASE_URL = 'https://pro-api.coinmarketcap.com/v1';
+interface CoinGeckoGlobal {
+  data?: {
+    market_cap_percentage?: { btc?: number; eth?: number | null };
+    total_market_cap?: { usd?: number | null };
+  };
+}
 
-export class BTCDominanceDataService {
-  private cache: { data: BTCDominanceData | null; timestamp: number } = { data: null, timestamp: 0 };
-  private cacheTTL = 120000;
-  private history: BTCDominanceHistoryPoint[] = [];
-  private historyCache: { data: BTCDominanceHistoryPoint[]; timestamp: number } = { data: [], timestamp: 0 };
-  private readonly HISTORY_TTL_MS = TIME_MS.DAY * 31;
-  private readonly HISTORY_CACHE_TTL = TIME_MS.HOUR * 6;
-  private cmcApiKey: string | null = null;
-  private previousDominance: number | null = null;
+interface CoinGeckoMarketChart {
+  market_caps?: [timestamp: number, marketCap: number][];
+}
 
-  setCMCApiKey(apiKey: string): void {
-    this.cmcApiKey = apiKey;
-  }
+const GLOBAL_PATH = '/global';
+const DAILY_BTC_CHART_PATH = '/coins/bitcoin/market_chart?vs_currency=usd&days=30&interval=daily';
+
+const CURRENT_TTL_MINUTES = 2;
+const DAILY_HISTORY_TTL_HOURS = 6;
+const DAILY_HISTORY_TTL_MS = DAILY_HISTORY_TTL_HOURS * TIME_MS.HOUR;
+const HISTORY_DAYS = 31;
+const HISTORY_TTL_MS = HISTORY_DAYS * TIME_MS.DAY;
+const DAY_AGO_TOLERANCE_MINUTES = 10;
+const DAY_AGO_TOLERANCE_MS = DAY_AGO_TOLERANCE_MINUTES * TIME_MS.MINUTE;
+const STABLE_CHANGE_LIMIT = 0.5;
+
+const trendOf = (change24h: number | null): DominanceTrend => {
+  if (change24h === null) return 'stable';
+  if (change24h > STABLE_CHANGE_LIMIT) return 'increasing';
+  return change24h < -STABLE_CHANGE_LIMIT ? 'decreasing' : 'stable';
+};
+
+const latestPointPerDay = (points: BTCDominanceHistoryPoint[]): BTCDominanceHistoryPoint[] => {
+  const byDay = new Map(points.map((point) => [Math.floor(point.timestamp / TIME_MS.DAY), point]));
+  return Array.from(byDay.values()).sort((a, b) => a.timestamp - b.timestamp);
+};
+
+class BTCDominanceDataService {
+  private readonly currentCache = new SimpleCache<BTCDominanceData>(CURRENT_TTL_MINUTES * TIME_MS.MINUTE);
+  private dailyHistory: BTCDominanceHistoryPoint[] = [];
+  private dailyHistoryFetchedAt = 0;
+  private observed: BTCDominanceHistoryPoint[] = [];
 
   async getBTCDominance(): Promise<BTCDominanceData | null> {
-    const cached = this.getFromCache();
+    const cached = this.currentCache.get();
     if (cached) return cached;
 
-    let data = await this.fetchFromCoinGecko();
-
-    if (!data && this.cmcApiKey) {
-      data = await this.fetchFromCoinMarketCap();
-    }
-
-    if (data) {
-      this.setCache(data);
-      this.previousDominance ??= data.btcDominance;
-    }
-
+    const data = await this.fetchCurrent();
+    if (data) this.currentCache.set(data);
     return data;
   }
 
   async getBTCDominanceResult(): Promise<BTCDominanceResult> {
     const data = await this.getBTCDominance();
-
-    if (!data) {
-      return {
-        current: null,
-        change24h: null,
-        trend: 'stable',
-        history: [],
-      };
-    }
+    if (!data) return { current: null, change24h: null, trend: 'stable', history: [] };
 
     const now = Date.now();
-    this.history.push({ dominance: data.btcDominance, timestamp: now });
-    this.history = this.history.filter(h => now - h.timestamp < this.HISTORY_TTL_MS);
+    this.observed.push({ dominance: data.btcDominance, timestamp: now });
+    this.observed = this.observed.filter((point) => now - point.timestamp < HISTORY_TTL_MS);
 
-    const historicalData = await this.fetchHistoricalDominance();
-    const combinedHistory = this.mergeHistory(historicalData, this.history);
+    const history = latestPointPerDay([...await this.fetchDailyHistory(), ...this.observed]);
+    const dayAgo = history.find((point) => point.timestamp >= now - TIME_MS.DAY - DAY_AGO_TOLERANCE_MS);
+    const change24h = dayAgo ? data.btcDominance - dayAgo.dominance : null;
 
-    let change24h: number | null = null;
-    const day24hAgo = now - TIME_MS.DAY;
-    const oldestEntry = combinedHistory.find(h => h.timestamp >= day24hAgo - 600000);
+    return { current: data.btcDominance, change24h, trend: trendOf(change24h), history: history.slice(-HISTORY_DAYS) };
+  }
 
-    if (oldestEntry) {
-      change24h = data.btcDominance - oldestEntry.dominance;
+  private async fetchDailyHistory(): Promise<BTCDominanceHistoryPoint[]> {
+    const now = Date.now();
+    if (this.dailyHistory.length > 0 && now - this.dailyHistoryFetchedAt < DAILY_HISTORY_TTL_MS) return this.dailyHistory;
+
+    try {
+      const [chartResponse, globalResponse] = await Promise.all([
+        requestCoinGecko(DAILY_BTC_CHART_PATH),
+        requestCoinGecko(GLOBAL_PATH),
+      ]);
+      if (!chartResponse.ok || !globalResponse.ok) return this.dailyHistory;
+
+      const { market_caps: btcMarketCaps } = await chartResponse.json() as CoinGeckoMarketChart;
+      const { data: global } = await globalResponse.json() as CoinGeckoGlobal;
+      const totalMarketCap = global?.total_market_cap?.usd;
+      if (!btcMarketCaps || !totalMarketCap) return this.dailyHistory;
+
+      this.dailyHistory = btcMarketCaps.map(([timestamp, btcMarketCap]) => ({
+        timestamp,
+        dominance: (btcMarketCap / totalMarketCap) * 100,
+      }));
+      this.dailyHistoryFetchedAt = now;
+    } catch (error) {
+      logger.warn({ error }, 'Failed to fetch historical dominance data');
     }
+    return this.dailyHistory;
+  }
 
-    let trend: 'increasing' | 'decreasing' | 'stable' = 'stable';
-    if (change24h !== null) {
-      if (change24h > 0.5) {
-        trend = 'increasing';
-      } else if (change24h < -0.5) {
-        trend = 'decreasing';
-      }
+  private async fetchCurrent(): Promise<BTCDominanceData | null> {
+    const global = await readCoinGecko(GLOBAL_PATH) as CoinGeckoGlobal | null;
+    if (!global) return null;
+
+    const btcDominance = global.data?.market_cap_percentage?.btc;
+    if (!btcDominance) {
+      logger.warn('Invalid CoinGecko response format');
+      return null;
     }
 
     return {
-      current: data.btcDominance,
-      change24h,
-      trend,
-      history: combinedHistory.slice(-31),
+      timestamp: Date.now(),
+      btcDominance,
+      ethDominance: global.data?.market_cap_percentage?.eth ?? undefined,
+      totalMarketCap: global.data?.total_market_cap?.usd ?? undefined,
     };
-  }
-
-  private async fetchHistoricalDominance(): Promise<BTCDominanceHistoryPoint[]> {
-    const now = Date.now();
-    if (this.historyCache.data.length > 0 && now - this.historyCache.timestamp < this.HISTORY_CACHE_TTL) {
-      return this.historyCache.data;
-    }
-
-    try {
-      const [btcResponse, globalResponse] = await Promise.all([
-        fetch(`${COINGECKO_BASE_URL}/coins/bitcoin/market_chart?vs_currency=usd&days=30&interval=daily`),
-        fetch(`${COINGECKO_BASE_URL}/global`),
-      ]);
-
-      if (!btcResponse.ok || !globalResponse.ok) {
-        return this.historyCache.data;
-      }
-
-      const btcData = await btcResponse.json();
-      const globalData = await globalResponse.json();
-
-      if (!btcData.market_caps || !globalData.data?.total_market_cap?.usd) {
-        return this.historyCache.data;
-      }
-
-      const totalMarketCap = globalData.data.total_market_cap.usd;
-      const history: BTCDominanceHistoryPoint[] = btcData.market_caps.map((item: [number, number]) => {
-        const [timestamp, btcMarketCap] = item;
-        const dominance = (btcMarketCap / totalMarketCap) * 100;
-        return { timestamp, dominance };
-      });
-
-      this.historyCache = { data: history, timestamp: now };
-      return history;
-    } catch (error) {
-      logger.warn({ error }, 'Failed to fetch historical dominance data');
-      return this.historyCache.data;
-    }
-  }
-
-  private mergeHistory(historical: BTCDominanceHistoryPoint[], realtime: BTCDominanceHistoryPoint[]): BTCDominanceHistoryPoint[] {
-    const map = new Map<number, BTCDominanceHistoryPoint>();
-
-    for (const h of historical) {
-      const dayKey = Math.floor(h.timestamp / TIME_MS.DAY);
-      map.set(dayKey, h);
-    }
-
-    for (const h of realtime) {
-      const dayKey = Math.floor(h.timestamp / TIME_MS.DAY);
-      map.set(dayKey, h);
-    }
-
-    return Array.from(map.values()).sort((a, b) => a.timestamp - b.timestamp);
-  }
-
-  private async fetchFromCoinGecko(): Promise<BTCDominanceData | null> {
-    try {
-      const response = await fetch(`${COINGECKO_BASE_URL}/global`, {
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        if (response.status === 429) {
-          logger.warn('CoinGecko rate limit reached');
-        } else {
-          logger.warn({ status: response.status }, 'Failed to fetch from CoinGecko');
-        }
-        return null;
-      }
-
-      const json = await response.json();
-      const data = json.data;
-
-      if (!data?.market_cap_percentage?.btc) {
-        logger.warn('Invalid CoinGecko response format');
-        return null;
-      }
-
-      return {
-        timestamp: Date.now(),
-        btcDominance: data.market_cap_percentage.btc,
-        ethDominance: data.market_cap_percentage.eth ?? undefined,
-        totalMarketCap: data.total_market_cap?.usd ?? undefined,
-        btcMarketCap: undefined,
-      };
-    } catch (error) {
-      logger.error({ error }, 'Error fetching from CoinGecko');
-      return null;
-    }
-  }
-
-  private async fetchFromCoinMarketCap(): Promise<BTCDominanceData | null> {
-    if (!this.cmcApiKey) {
-      return null;
-    }
-
-    try {
-      const response = await fetch(`${COINMARKETCAP_BASE_URL}/global-metrics/quotes/latest`, {
-        headers: {
-          'X-CMC_PRO_API_KEY': this.cmcApiKey,
-          Accept: 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        if (response.status === 429) {
-          logger.warn('CoinMarketCap rate limit reached');
-        } else {
-          logger.warn({ status: response.status }, 'Failed to fetch from CoinMarketCap');
-        }
-        return null;
-      }
-
-      const json = await response.json();
-      const data = json.data;
-
-      if (data?.btc_dominance === undefined) {
-        logger.warn('Invalid CoinMarketCap response format');
-        return null;
-      }
-
-      return {
-        timestamp: Date.now(),
-        btcDominance: data.btc_dominance,
-        ethDominance: data.eth_dominance ?? undefined,
-        totalMarketCap: data.quote?.USD?.total_market_cap ?? undefined,
-        btcMarketCap: undefined,
-      };
-    } catch (error) {
-      logger.error({ error }, 'Error fetching from CoinMarketCap');
-      return null;
-    }
-  }
-
-  private getFromCache(): BTCDominanceData | null {
-    if (this.cache.data && Date.now() - this.cache.timestamp < this.cacheTTL) {
-      return this.cache.data;
-    }
-    return null;
-  }
-
-  private setCache(data: BTCDominanceData): void {
-    this.cache = { data, timestamp: Date.now() };
-  }
-
-  clearCache(): void {
-    this.cache = { data: null, timestamp: 0 };
-  }
-
-  setCacheTTL(ttl: number): void {
-    this.cacheTTL = ttl;
   }
 }
 
@@ -261,4 +140,3 @@ export const getBTCDominanceDataService = (): BTCDominanceDataService => {
   btcDominanceDataService ??= new BTCDominanceDataService();
   return btcDominanceDataService;
 };
-

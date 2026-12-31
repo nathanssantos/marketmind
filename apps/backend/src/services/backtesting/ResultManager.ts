@@ -1,10 +1,9 @@
 import fs from 'fs/promises';
 import path from 'path';
-import type { BacktestResult, BacktestMetrics } from '@marketmind/types';
+import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
 
-export interface SavedBacktestResult {
+interface SavedRun {
   timestamp: string;
-  type: 'validation' | 'optimization';
   strategy: string;
   symbol: string;
   interval: string;
@@ -12,23 +11,18 @@ export interface SavedBacktestResult {
     start: string;
     end: string;
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- legacy file format permits arbitrary BacktestConfig variants from older runs
-  config: any;
+}
+
+export interface SavedBacktestResult extends SavedRun {
+  type: 'validation' | 'optimization';
+  config: BacktestConfig;
   result: BacktestResult;
   metrics: BacktestMetrics;
   params?: Record<string, unknown>;
 }
 
-export interface OptimizationSummary {
-  timestamp: string;
+export interface OptimizationSummary extends SavedRun {
   type: 'optimization';
-  strategy: string;
-  symbol: string;
-  interval: string;
-  period: {
-    start: string;
-    end: string;
-  };
   totalCombinations: number;
   successfulRuns: number;
   topResults: {
@@ -45,325 +39,206 @@ export interface OptimizationSummary {
   };
 }
 
-export class ResultManager {
-  private baseDir: string;
+export type SavedResult = SavedBacktestResult | OptimizationSummary;
 
-  constructor(baseDir = '/Users/nathan/Documents/dev/marketmind/apps/backend/results') {
-    this.baseDir = baseDir;
-  }
+interface ComparedRun {
+  strategy: string;
+  symbol: string;
+  interval: string;
+  period: string;
+}
+
+export interface ComparedValidation extends ComparedRun {
+  type: 'validation';
+  trades: number;
+  winRate: number;
+  profitFactor: number;
+  totalPnl: number;
+  maxDrawdown: number;
+  sharpeRatio: number;
+}
+
+export interface ComparedOptimization extends ComparedRun {
+  type: 'optimization';
+  combinations: number;
+  bestWinRate: number;
+  bestProfitFactor: number;
+  bestPnl: number;
+  avgWinRate: number;
+  avgPnl: number;
+}
+
+const DEFAULT_RESULTS_DIR = '/Users/nathan/Documents/dev/marketmind/apps/backend/results';
+
+const isOptimization = (result: SavedResult): result is OptimizationSummary => result.type !== 'validation';
+
+const csvOf = (rows: (string | number)[][]): string => rows.map((row) => `${row.join(',')}\n`).join('');
+
+const sideOf = ({ side, type }: { side?: string; type?: string }): string => side ?? type ?? 'UNKNOWN';
+
+const percent = (value: number): string => `${value.toFixed(2)}%`;
+
+export class ResultManager {
+  constructor(private readonly baseDir = DEFAULT_RESULTS_DIR) {}
 
   async saveValidation(
     strategy: string,
     symbol: string,
     interval: string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- saveValidation accepts any config dialect (legacy + current)
-    config: any,
+    config: BacktestConfig,
     result: BacktestResult,
   ): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `${strategy}_${symbol}_${interval}_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'validations', filename);
-
-    const savedResult: SavedBacktestResult = {
+    const saved: SavedBacktestResult = {
       timestamp: new Date().toISOString(),
       type: 'validation',
       strategy,
       symbol,
       interval,
-      period: {
-        start: config.startDate,
-        end: config.endDate,
-      },
+      period: { start: config.startDate, end: config.endDate },
       config,
       result,
       metrics: result.metrics,
     };
-
-    await fs.writeFile(filepath, JSON.stringify(savedResult, null, 2), 'utf-8');
-
-    return filepath;
+    return this.write('validations', `${strategy}_${symbol}_${interval}`, saved);
   }
 
   async saveOptimization(
     strategy: string,
     symbol: string,
     interval: string,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- saveOptimization accepts any config dialect (legacy + current)
-    config: any,
-    results: { params: Record<string, unknown>; metrics: BacktestMetrics }[],
+    config: BacktestConfig,
+    results: OptimizationSummary['topResults'],
     statistics: OptimizationSummary['statistics'],
   ): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `${strategy}_${symbol}_${interval}_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'optimizations', filename);
-
     const summary: OptimizationSummary = {
       timestamp: new Date().toISOString(),
       type: 'optimization',
       strategy,
       symbol,
       interval,
-      period: {
-        start: config.startDate,
-        end: config.endDate,
-      },
+      period: { start: config.startDate, end: config.endDate },
       totalCombinations: results.length,
       successfulRuns: results.length,
-      topResults: results.slice(0, 10), // Save top 10
+      topResults: results.slice(0, 10),
       statistics,
     };
-
-    await fs.writeFile(filepath, JSON.stringify(summary, null, 2), 'utf-8');
-
-    return filepath;
+    return this.write('optimizations', `${strategy}_${symbol}_${interval}`, summary);
   }
 
-  async load(filepath: string): Promise<SavedBacktestResult | OptimizationSummary> {
-    const content = await fs.readFile(filepath, 'utf-8');
-    return JSON.parse(content);
+  async load(filepath: string): Promise<SavedResult> {
+    return JSON.parse(await fs.readFile(filepath, 'utf-8')) as SavedResult;
   }
 
-  async listValidations(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'validations'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'validations', f));
-    } catch {
-      return [];
-    }
+  async exportToCSV({ result, metrics, config }: SavedBacktestResult, outputPath: string): Promise<void> {
+    const trades = result.trades.map((trade, index) => [
+      index + 1,
+      sideOf(trade),
+      trade.entryTime,
+      trade.entryPrice.toFixed(2),
+      trade.exitTime ?? '',
+      trade.exitPrice?.toFixed(2) ?? '',
+      trade.exitReason ?? '',
+      (trade.pnl ?? 0).toFixed(2),
+      (trade.pnlPercent ?? 0).toFixed(2),
+      trade.commission.toFixed(4),
+      (trade.netPnl ?? 0).toFixed(2),
+      '',
+    ]);
+
+    await fs.writeFile(outputPath, csvOf([
+      ['Trade', 'Type', 'Entry Date', 'Entry Price', 'Exit Date', 'Exit Price', 'Reason', 'PnL ($)', 'PnL (%)', 'Commission', 'Net PnL', 'Equity'],
+      ...trades,
+      [],
+      ['Summary'],
+      ['Total Trades', metrics.totalTrades],
+      ['Win Rate', percent(metrics.winRate)],
+      ['Profit Factor', metrics.profitFactor.toFixed(2)],
+      ['Total PnL', percent(metrics.totalPnlPercent)],
+      ['Max Drawdown', percent(metrics.maxDrawdownPercent)],
+      ['Sharpe Ratio', (metrics.sharpeRatio ?? 0).toFixed(2)],
+      ['Final Equity', (config.initialCapital + metrics.totalPnl).toFixed(2)],
+    ]), 'utf-8');
   }
 
-  async listOptimizations(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'optimizations'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'optimizations', f));
-    } catch {
-      return [];
-    }
+  async exportOptimizationToCSV({ topResults, totalCombinations, statistics: { average } }: OptimizationSummary, outputPath: string): Promise<void> {
+    const rankedResults = topResults.map(({ params, metrics }, index) => [
+      index + 1,
+      ...Object.values(params).map(String),
+      metrics.totalTrades,
+      metrics.winRate.toFixed(2),
+      metrics.profitFactor.toFixed(2),
+      metrics.totalPnlPercent.toFixed(2),
+      metrics.maxDrawdownPercent.toFixed(2),
+      (metrics.sharpeRatio ?? 0).toFixed(2),
+    ]);
+
+    await fs.writeFile(outputPath, csvOf([
+      ['Rank', ...Object.keys(topResults[0]?.params ?? {}), 'Trades', 'Win Rate (%)', 'Profit Factor', 'Total PnL (%)', 'Max DD (%)', 'Sharpe Ratio'],
+      ...rankedResults,
+      [],
+      ['Statistics'],
+      ['Total Combinations', totalCombinations],
+      ['Average Win Rate', percent(average.winRate)],
+      ['Average PnL', percent(average.totalPnlPercent)],
+      ['Average Profit Factor', average.profitFactor.toFixed(2)],
+      ['Average Sharpe', average.sharpeRatio.toFixed(2)],
+    ]), 'utf-8');
   }
 
-  async exportToCSV(result: SavedBacktestResult, outputPath: string): Promise<void> {
-    const trades = result.result.trades;
-
-    let csv = 'Trade,Type,Entry Date,Entry Price,Exit Date,Exit Price,Reason,PnL ($),PnL (%),Commission,Net PnL,Equity\n';
-
-    trades.forEach((trade, index) => {
-      const tradeData = trade as { side?: string; type?: string };
-      csv += `${[
-        index + 1,
-        tradeData.side ?? tradeData.type ?? 'UNKNOWN',
-        trade.entryTime,
-        trade.entryPrice.toFixed(2),
-        trade.exitTime ?? '',
-        trade.exitPrice?.toFixed(2) ?? '',
-        trade.exitReason ?? '',
-        (trade.pnl ?? 0).toFixed(2),
-        (trade.pnlPercent ?? 0).toFixed(2),
-        trade.commission.toFixed(4),
-        (trade.netPnl ?? 0).toFixed(2),
-        '', // Equity after - not always available
-      ].join(',')  }\n`;
-    });
-
-    csv += '\nSummary\n';
-    csv += `Total Trades,${result.metrics.totalTrades}\n`;
-    csv += `Win Rate,${result.metrics.winRate.toFixed(2)}%\n`;
-    csv += `Profit Factor,${result.metrics.profitFactor.toFixed(2)}\n`;
-    csv += `Total PnL,${result.metrics.totalPnlPercent.toFixed(2)}%\n`;
-    csv += `Max Drawdown,${result.metrics.maxDrawdownPercent.toFixed(2)}%\n`;
-    csv += `Sharpe Ratio,${(result.metrics.sharpeRatio ?? 0).toFixed(2)}\n`;
-
-    const finalEquity = result.config.initialCapital + result.metrics.totalPnl;
-    csv += `Final Equity,${finalEquity.toFixed(2)}\n`;
-
-    await fs.writeFile(outputPath, csv, 'utf-8');
+  async saveWalkForward(strategy: string, symbol: string, interval: string, result: unknown): Promise<string> {
+    return this.writeInOwnDirectory('walkforward', `${strategy}_${symbol}_${interval}_wf`, result);
   }
 
-  async exportOptimizationToCSV(summary: OptimizationSummary, outputPath: string): Promise<void> {
-    let csv = 'Rank,';
-
-    const firstResult = summary.topResults[0];
-    if (firstResult) {
-      const paramNames = Object.keys(firstResult.params);
-      csv += `${paramNames.join(',')  },`;
-    }
-
-    csv += 'Trades,Win Rate (%),Profit Factor,Total PnL (%),Max DD (%),Sharpe Ratio\n';
-
-    summary.topResults.forEach((result, index) => {
-      const row = [
-        index + 1,
-        ...Object.values(result.params),
-        result.metrics.totalTrades,
-        result.metrics.winRate.toFixed(2),
-        result.metrics.profitFactor.toFixed(2),
-        result.metrics.totalPnlPercent.toFixed(2),
-        result.metrics.maxDrawdownPercent.toFixed(2),
-        (result.metrics.sharpeRatio ?? 0).toFixed(2),
-      ];
-      csv += `${row.join(',')  }\n`;
-    });
-
-    csv += '\nStatistics\n';
-    csv += `Total Combinations,${summary.totalCombinations}\n`;
-    csv += `Average Win Rate,${summary.statistics.average.winRate.toFixed(2)}%\n`;
-    csv += `Average PnL,${summary.statistics.average.totalPnlPercent.toFixed(2)}%\n`;
-    csv += `Average Profit Factor,${summary.statistics.average.profitFactor.toFixed(2)}\n`;
-    csv += `Average Sharpe,${summary.statistics.average.sharpeRatio.toFixed(2)}\n`;
-
-    await fs.writeFile(outputPath, csv, 'utf-8');
+  async saveMonteCarlo(strategy: string, symbol: string, interval: string, result: unknown): Promise<string> {
+    return this.writeInOwnDirectory('montecarlo', `${strategy}_${symbol}_${interval}_mc`, result);
   }
 
-  async saveWalkForward(
-    strategy: string,
-    symbol: string,
-    interval: string,
-    result: unknown,
-  ): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `${strategy}_${symbol}_${interval}_wf_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'walkforward', filename);
-
-    await fs.mkdir(path.join(this.baseDir, 'walkforward'), { recursive: true });
-
-    await fs.writeFile(filepath, JSON.stringify(result, null, 2), 'utf-8');
-
-    return filepath;
+  async saveSensitivity(strategy: string, symbol: string, interval: string, result: unknown): Promise<string> {
+    return this.writeInOwnDirectory('sensitivity', `${strategy}_${symbol}_${interval}_sensitivity`, result);
   }
 
-  async listWalkForward(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'walkforward'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'walkforward', f));
-    } catch {
-      return [];
-    }
-  }
-
-  async saveMonteCarlo(
-    strategy: string,
-    symbol: string,
-    interval: string,
-    result: unknown,
-  ): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `${strategy}_${symbol}_${interval}_mc_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'montecarlo', filename);
-
-    await fs.mkdir(path.join(this.baseDir, 'montecarlo'), { recursive: true });
-
-    await fs.writeFile(filepath, JSON.stringify(result, null, 2), 'utf-8');
-
-    return filepath;
-  }
-
-  async listMonteCarlo(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'montecarlo'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'montecarlo', f));
-    } catch {
-      return [];
-    }
-  }
-
-  async saveSensitivity(
-    strategy: string,
-    symbol: string,
-    interval: string,
-    result: unknown,
-  ): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `${strategy}_${symbol}_${interval}_sensitivity_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'sensitivity', filename);
-
-    await fs.mkdir(path.join(this.baseDir, 'sensitivity'), { recursive: true });
-
-    await fs.writeFile(filepath, JSON.stringify(result, null, 2), 'utf-8');
-
-    return filepath;
-  }
-
-  async listSensitivity(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'sensitivity'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'sensitivity', f));
-    } catch {
-      return [];
-    }
-  }
-
-  async saveRobustnessValidation(result: unknown): Promise<string> {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filename = `robustness_validation_${timestamp}.json`;
-    const filepath = path.join(this.baseDir, 'robustness', filename);
-
-    await fs.mkdir(path.join(this.baseDir, 'robustness'), { recursive: true });
-
-    await fs.writeFile(filepath, JSON.stringify(result, null, 2), 'utf-8');
-
-    return filepath;
-  }
-
-  async listRobustnessValidations(): Promise<string[]> {
-    try {
-      const files = await fs.readdir(path.join(this.baseDir, 'robustness'));
-      return files.filter(f => f.endsWith('.json')).map(f => path.join(this.baseDir, 'robustness', f));
-    } catch {
-      return [];
-    }
-  }
-
-  compareResults(results: (SavedBacktestResult | OptimizationSummary)[]): {
-    type: 'validation' | 'optimization';
-    strategy: string;
-    symbol: string;
-    interval: string;
-    period: string;
-    trades?: number;
-    winRate?: number;
-    profitFactor?: number;
-    totalPnl?: number;
-    maxDrawdown?: number;
-    sharpeRatio?: number;
-    combinations?: number;
-    bestWinRate?: number;
-    bestProfitFactor?: number;
-    bestPnl?: number;
-    avgWinRate?: number;
-    avgPnl?: number;
-  }[] {
-    return results.map(result => {
-      if (result.type === 'validation') {
-        const validationResult = result;
+  compareResults(results: SavedResult[]): (ComparedValidation | ComparedOptimization)[] {
+    return results.map((saved) => {
+      const { strategy, symbol, interval } = saved;
+      const run: ComparedRun = { strategy, symbol, interval, period: `${saved.period.start} → ${saved.period.end}` };
+      if (isOptimization(saved)) {
+        const best = saved.topResults[0]?.metrics;
+        const { average } = saved.statistics;
         return {
-          type: 'validation',
-          strategy: validationResult.strategy,
-          symbol: validationResult.symbol,
-          interval: validationResult.interval,
-          period: `${validationResult.period.start} → ${validationResult.period.end}`,
-          trades: validationResult.metrics.totalTrades,
-          winRate: validationResult.metrics.winRate,
-          profitFactor: validationResult.metrics.profitFactor,
-          totalPnl: validationResult.metrics.totalPnlPercent,
-          maxDrawdown: validationResult.metrics.maxDrawdownPercent,
-          sharpeRatio: validationResult.metrics.sharpeRatio ?? 0,
-        };
-      } else {
-        const optimizationResult = result as OptimizationSummary;
-        const best = optimizationResult.topResults[0];
-        return {
+          ...run,
           type: 'optimization',
-          strategy: optimizationResult.strategy,
-          symbol: optimizationResult.symbol,
-          interval: optimizationResult.interval,
-          period: `${optimizationResult.period.start} → ${optimizationResult.period.end}`,
-          combinations: optimizationResult.totalCombinations,
-          bestWinRate: best?.metrics.winRate ?? 0,
-          bestProfitFactor: best?.metrics.profitFactor ?? 0,
-          bestPnl: best?.metrics.totalPnlPercent ?? 0,
-          avgWinRate: optimizationResult.statistics.average.winRate,
-          avgPnl: optimizationResult.statistics.average.totalPnlPercent,
+          combinations: saved.totalCombinations,
+          bestWinRate: best?.winRate ?? 0,
+          bestProfitFactor: best?.profitFactor ?? 0,
+          bestPnl: best?.totalPnlPercent ?? 0,
+          avgWinRate: average.winRate,
+          avgPnl: average.totalPnlPercent,
         };
       }
+
+      const { metrics } = saved;
+      return {
+        ...run,
+        type: 'validation',
+        trades: metrics.totalTrades,
+        winRate: metrics.winRate,
+        profitFactor: metrics.profitFactor,
+        totalPnl: metrics.totalPnlPercent,
+        maxDrawdown: metrics.maxDrawdownPercent,
+        sharpeRatio: metrics.sharpeRatio ?? 0,
+      };
     });
+  }
+
+  private async writeInOwnDirectory(directory: string, name: string, content: unknown): Promise<string> {
+    await fs.mkdir(path.join(this.baseDir, directory), { recursive: true });
+    return this.write(directory, name, content);
+  }
+
+  private async write(directory: string, name: string, content: unknown): Promise<string> {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filepath = path.join(this.baseDir, directory, `${name}_${timestamp}.json`);
+    await fs.writeFile(filepath, JSON.stringify(content, null, 2), 'utf-8');
+    return filepath;
   }
 }

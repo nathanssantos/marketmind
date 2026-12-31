@@ -1,87 +1,59 @@
-import type { Interval } from '@marketmind/types';
+import type { Interval, MarketType } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { pairMaintenanceLog, tradeExecutions } from '../../db/schema';
-import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../binance/binance-kline-stream';
-import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { logger, serializeError } from '../../logging/logger';
+import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../binance/binance-kline-stream';
+import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
+import { candleSeriesId } from '../klines/candle-series-key';
 import type { ActivePair } from './types';
 
-export const getActivePairsWithSubscriptions = async (): Promise<ActivePair[]> => {
-  const pairs: ActivePair[] = [];
-  const seen = new Set<string>();
-  // Custom symbols (POLITIFI etc.) are composite indices computed from
-  // constituent klines via CustomSymbolService — they don't live on the
-  // exchange, so the Binance gap-filler can't touch them. Filter them out
-  // up-front so we don't even attempt detectGaps → fillGap on them.
+type AddPair = (symbol: string, interval: string, marketType: MarketType) => void;
 
-  const watchers = await db.query.activeWatchers.findMany();
-  for (const watcher of watchers) {
-    if (isCustomSymbol(watcher.symbol)) continue;
-    const key = `${watcher.symbol}@${watcher.interval}@${watcher.marketType}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      pairs.push({
-        symbol: watcher.symbol,
-        interval: watcher.interval as Interval,
-        marketType: watcher.marketType,
-      });
-    }
+const addStreamedPairs = (add: AddPair): void => {
+  for (const { symbol, interval } of binanceKlineStreamService.getActiveSubscriptions()) add(symbol, interval, 'SPOT');
+  for (const { symbol, interval } of binanceFuturesKlineStreamService.getActiveSubscriptions()) add(symbol, interval, 'FUTURES');
+};
+
+const addPairsWithOpenTrades = async (add: AddPair): Promise<void> => {
+  const openExecutions = await db.query.tradeExecutions.findMany({
+    where: inArray(tradeExecutions.status, ['open', 'pending']),
+    columns: { symbol: true, marketType: true },
+  });
+  const markets = new Map(openExecutions.map(({ symbol, marketType }) => [`${symbol}@${marketType}`, { symbol, marketType: marketType ?? 'FUTURES' }]));
+
+  for (const { symbol, marketType } of markets.values()) {
+    if (isCustomSymbol(symbol)) continue;
+    const maintainedIntervals = await db.query.pairMaintenanceLog.findMany({
+      where: and(eq(pairMaintenanceLog.symbol, symbol), eq(pairMaintenanceLog.marketType, marketType)),
+      columns: { interval: true },
+    });
+    for (const { interval } of maintainedIntervals) add(symbol, interval, marketType);
   }
+};
+
+export const getActivePairsWithSubscriptions = async (): Promise<ActivePair[]> => {
+  const pairs = new Map<string, ActivePair>();
+  const add: AddPair = (symbol, interval, marketType) => {
+    if (isCustomSymbol(symbol)) return;
+    const pair = { symbol, interval: interval as Interval, marketType };
+    const id = candleSeriesId(pair);
+    if (!pairs.has(id)) pairs.set(id, pair);
+  };
+
+  for (const { symbol, interval, marketType } of await db.query.activeWatchers.findMany()) add(symbol, interval, marketType);
 
   try {
-    const spotSubs = binanceKlineStreamService.getActiveSubscriptions();
-    for (const sub of spotSubs) {
-      if (isCustomSymbol(sub.symbol)) continue;
-      const key = `${sub.symbol}@${sub.interval}@SPOT`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        pairs.push({ symbol: sub.symbol, interval: sub.interval as Interval, marketType: 'SPOT' });
-      }
-    }
-
-    const futuresSubs = binanceFuturesKlineStreamService.getActiveSubscriptions();
-    for (const sub of futuresSubs) {
-      if (isCustomSymbol(sub.symbol)) continue;
-      const key = `${sub.symbol}@${sub.interval}@FUTURES`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        pairs.push({ symbol: sub.symbol, interval: sub.interval as Interval, marketType: 'FUTURES' });
-      }
-    }
+    addStreamedPairs(add);
   } catch (error) {
     logger.trace({ error: serializeError(error) }, '[KlineMaintenance] Stream services not available (expected during startup)');
   }
 
   try {
-    const openExecs = await db.query.tradeExecutions.findMany({
-      where: inArray(tradeExecutions.status, ['open', 'pending']),
-      columns: { symbol: true, marketType: true },
-    });
-    const uniqueOpen = [...new Map(
-      openExecs.map(e => [`${e.symbol}@${e.marketType}`, e])
-    ).values()];
-
-    for (const exec of uniqueOpen) {
-      if (isCustomSymbol(exec.symbol)) continue;
-      const logEntries = await db.query.pairMaintenanceLog.findMany({
-        where: and(
-          eq(pairMaintenanceLog.symbol, exec.symbol),
-          eq(pairMaintenanceLog.marketType, exec.marketType ?? 'FUTURES')
-        ),
-        columns: { interval: true },
-      });
-      for (const log of logEntries) {
-        const key = `${exec.symbol}@${log.interval}@${exec.marketType}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          pairs.push({ symbol: exec.symbol, interval: log.interval as Interval, marketType: (exec.marketType ?? 'FUTURES') });
-        }
-      }
-    }
+    await addPairsWithOpenTrades(add);
   } catch (error) {
     logger.trace({ error: serializeError(error) }, '[KlineMaintenance] Error fetching open executions for active pairs');
   }
 
-  return pairs;
+  return [...pairs.values()];
 };

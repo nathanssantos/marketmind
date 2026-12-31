@@ -1,20 +1,28 @@
-import type { Kline, TimeInterval } from '@marketmind/types';
+import type { BacktestConfig, TimeInterval } from '@marketmind/types';
 import chalk from 'chalk';
-import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
-import { ParameterSensitivityAnalyzer, type ParameterRange, type SensitivityAnalysis } from '../../services/backtesting/ParameterSensitivityAnalyzer';
+import type { ParameterRange } from '../../services/backtesting/parameter-grid';
+import {
+  analyzeSensitivity,
+  detectOverOptimization,
+  findOptimalPlateau,
+  type SensitivityAnalysis,
+  type SensitivityMetric,
+  type SensitivityResult,
+} from '../../services/backtesting/parameter-sensitivity';
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
+import { startSpinner } from '../utils/spinner';
 import {
-    validateDateRange,
-    validateInterval,
-    validateNumeric,
-    validatePercentage,
-    validateSymbol,
-    ValidationError,
+  validateDateRange,
+  validateInterval,
+  validateNumeric,
+  validatePercentage,
+  validateSymbol,
+  ValidationError,
 } from '../utils/validators';
 
-interface SensitivityOptions {
+export interface SensitivityOptions {
   strategy: string;
   symbol: string;
   interval: string;
@@ -23,7 +31,7 @@ interface SensitivityOptions {
   capital: string;
   param: string[];
   minConfidence?: string;
-  maxPosition: string;
+  maxPosition?: string;
   commission: string;
   useAlgorithmicLevels: boolean;
   withTrend: boolean;
@@ -31,323 +39,260 @@ interface SensitivityOptions {
   verbose: boolean;
 }
 
-export async function sensitivityCommand(options: SensitivityOptions): Promise<void> {
+const METRICS: readonly SensitivityMetric[] = ['sharpeRatio', 'totalReturn', 'profitFactor', 'winRate'];
+const MIN_VALUES_PER_PARAMETER = 3;
+const MANY_COMBINATIONS = 100;
+const ROBUST_SCORE = 80;
+const ACCEPTABLE_SCORE = 60;
+
+const LEVEL_COLORS = { LOW: 'green', MEDIUM: 'yellow', HIGH: 'magenta', CRITICAL: 'red' } as const;
+
+const printTitle = (title: string): void => {
+  console.log(chalk.cyan.bold(title));
+  console.log('');
+};
+
+const parseMetric = (name: string): SensitivityMetric => {
+  const metric = METRICS.find((known) => known === name);
+  if (!metric) throw new ValidationError(`Invalid metric: ${name}. Must be one of: ${METRICS.join(', ')}`);
+  return metric;
+};
+
+const parseRange = (param: string): ParameterRange => {
+  const [name, list] = param.split('=');
+  if (!name || !list) throw new ValidationError(`Invalid parameter format: ${param}. Expected format: name=val1,val2,val3`);
+
+  const values = list.split(',').map(Number);
+  const [first, second] = values;
+  if (first === undefined || second === undefined || values.length < MIN_VALUES_PER_PARAMETER) {
+    throw new ValidationError(`Parameter ${name} must have at least ${MIN_VALUES_PER_PARAMETER} values for sensitivity analysis`);
+  }
+  return { name, min: Math.min(...values), max: Math.max(...values), step: second - first };
+};
+
+const countRuns = (ranges: ParameterRange[]): number =>
+  ranges.reduce((total, { min, max, step }) => total * (Math.floor((max - min) / step) + 1), 1);
+
+const readOptions = (options: SensitivityOptions) => {
+  const symbol = validateSymbol(options.symbol);
+  const interval = validateInterval(options.interval);
+  const { startDate, endDate } = validateDateRange(options.start, options.end);
+  const config: BacktestConfig & { maxPositionSize: number } = {
+    symbol,
+    interval,
+    startDate,
+    endDate,
+    initialCapital: validateNumeric(options.capital, 'Capital', 100, 1000000),
+    maxPositionSize: validatePercentage(options.maxPosition ?? '', 'Max position'),
+    commission: validatePercentage(options.commission, 'Commission') / 100,
+    minConfidence: options.minConfidence ? validatePercentage(options.minConfidence, 'Min confidence', 0, 100) : undefined,
+    setupTypes: [options.strategy],
+    useAlgorithmicLevels: options.useAlgorithmicLevels,
+    useTrendFilter: options.withTrend,
+  };
+  return { config, metric: parseMetric(options.metric), ranges: options.param.map(parseRange) };
+};
+
+const printConfiguration = (config: BacktestConfig, { strategy, metric, ranges }: { strategy: string; metric: SensitivityMetric; ranges: ParameterRange[] }): void => {
+  const totalRuns = countRuns(ranges);
+  const parameters = ranges.map(({ name, min, step, max }) => `${name}=[${min}:${step}:${max}]`).join(' ');
+  console.log(chalk.gray('Configuration:'));
+  console.log(chalk.gray(`  Strategy:        ${strategy.toUpperCase()}`));
+  console.log(chalk.gray(`  Symbol:          ${config.symbol}`));
+  console.log(chalk.gray(`  Interval:        ${config.interval}`));
+  console.log(chalk.gray(`  Period:          ${config.startDate} -> ${config.endDate}`));
+  console.log(chalk.gray(`  Capital:         $${config.initialCapital.toLocaleString()}`));
+  console.log(chalk.gray(`  Parameters:      ${parameters}`));
+  console.log(chalk.gray(`  Combinations:    ${totalRuns}`));
+  console.log(chalk.gray(`  Metric:          ${metric}`));
+  console.log('');
+
+  if (totalRuns > MANY_COMBINATIONS) {
+    console.log(chalk.yellow(`! Warning: Testing ${totalRuns} combinations may take a long time.`));
+    console.log('');
+  }
+};
+
+const printTestedValues = ({ results }: SensitivityAnalysis, metric: SensitivityMetric): void => {
+  if (results.length === 0) return;
+  console.log('');
+  console.log(chalk.gray('  Detailed Results:'));
+  for (const { parameterValue, metricValue, percentageChange } of results) {
+    const isGain = percentageChange >= 0;
+    const change = `${isGain ? '+' : ''}${(percentageChange * 100).toFixed(1)}%`;
+    console.log(
+      chalk.gray(`    value=${parameterValue.toFixed(2)} ${metric}=${metricValue.toFixed(3)} `) +
+      (isGain ? chalk.green(change) : chalk.red(change)),
+    );
+  }
+};
+
+const printParameterAnalysis = (analysis: SensitivityAnalysis, metric: SensitivityMetric, verbose: boolean): void => {
+  const { sensitivity, recommendedRange } = analysis;
+  console.log(chalk.bold(`${analysis.parameterName}:`));
+  console.log(chalk.gray(`  Sensitivity:       ${chalk[LEVEL_COLORS[sensitivity]](sensitivity)}`));
+  console.log(chalk.gray(`  Max Deviation:     ${(analysis.maxDeviation * 100).toFixed(1)}%`));
+  console.log(chalk.gray(`  Avg Deviation:     ${(analysis.avgDeviation * 100).toFixed(1)}%`));
+  console.log(chalk.gray(`  Recommended Range: [${recommendedRange.min.toFixed(2)}, ${recommendedRange.max.toFixed(2)}]`));
+
+  const { isOverOptimized, reason } = detectOverOptimization(analysis);
+  console.log(isOverOptimized ? chalk.red(`  ! OVER-OPTIMIZED: ${reason}`) : chalk.green(`  ✓ ${reason}`));
+
+  const plateau = findOptimalPlateau(analysis);
+  if (plateau) {
+    console.log(chalk.gray(`  Optimal Plateau:   [${plateau.start.toFixed(2)}, ${plateau.end.toFixed(2)}] (avg ${metric}: ${plateau.avgMetric.toFixed(2)})`));
+  }
+  if (verbose) printTestedValues(analysis, metric);
+  console.log('');
+};
+
+const byScore = <Choice>(score: number, { robust, acceptable, weak }: { robust: Choice; acceptable: Choice; weak: Choice }): Choice => {
+  if (score >= ROBUST_SCORE) return robust;
+  return score >= ACCEPTABLE_SCORE ? acceptable : weak;
+};
+
+const printBestAndWorst = ({ bestParameters, worstParameters }: SensitivityResult): void => {
+  printTitle('BEST VS WORST PARAMETERS:');
+  for (const [name, best] of Object.entries(bestParameters)) {
+    const worst = worstParameters[name]?.toFixed(2) ?? 'N/A';
+    console.log(`  ${name.padEnd(20)} best=${chalk.green(best.toFixed(2))} worst=${chalk.red(worst)}`);
+  }
+  console.log('');
+};
+
+interface Reading {
+  insights: string[];
+  warnings: string[];
+  recommendations: string[];
+}
+
+const readScore = (score: number): Reading => byScore<Reading>(score, {
+  robust: { insights: ['Excellent overall robustness - strategy is not over-optimized'], warnings: [], recommendations: [] },
+  acceptable: {
+    insights: ['Good robustness - acceptable parameter stability'],
+    warnings: [],
+    recommendations: ['Consider testing with walk-forward analysis to confirm'],
+  },
+  weak: {
+    insights: [],
+    warnings: ['Low robustness score - strategy may be over-optimized'],
+    recommendations: [
+      'Review parameters with HIGH or CRITICAL sensitivity',
+      'Consider wider parameter ranges or different parameters',
+    ],
+  },
+});
+
+const readResult = ({ robustnessScore, parameterAnalyses }: SensitivityResult): Reading => {
+  const { insights, warnings, recommendations } = readScore(robustnessScore);
+  const namesAt = (level: SensitivityAnalysis['sensitivity']): string[] =>
+    parameterAnalyses.filter(({ sensitivity }) => sensitivity === level).map(({ parameterName }) => parameterName);
+  const critical = namesAt('CRITICAL');
+  const high = namesAt('HIGH');
+
+  if (critical.length > 0) {
+    warnings.push(`${critical.length} parameter(s) show CRITICAL sensitivity`);
+    recommendations.push(`Avoid using these parameters: ${critical.join(', ')}`);
+  } else if (high.length > 0) {
+    warnings.push(`${high.length} parameter(s) show HIGH sensitivity`);
+    recommendations.push(`Use caution with: ${high.join(', ')}`);
+  }
+  if (namesAt('LOW').length === parameterAnalyses.length) insights.push('All parameters show low sensitivity - excellent stability');
+  return { insights, warnings, recommendations };
+};
+
+const printNotes = (title: string, notes: string[], color: 'green' | 'yellow' | 'cyan'): void => {
+  if (notes.length === 0) return;
+  console.log(chalk[color].bold(title));
+  for (const note of notes) console.log(chalk[color](`  · ${note}`));
+  console.log('');
+};
+
+const printInterpretation = (result: SensitivityResult): void => {
+  printTitle('INTERPRETATION:');
+  const { insights, warnings, recommendations } = readResult(result);
+  printNotes('✓ INSIGHTS:', insights, 'green');
+  printNotes('! WARNINGS:', warnings, 'yellow');
+  printNotes('> RECOMMENDATIONS:', recommendations, 'cyan');
+
+  console.log(chalk.bold('VERDICT:'));
+  const verdict = byScore(result.robustnessScore, {
+    robust: [chalk.green('  ✓ Strategy parameters are robust and production-ready')],
+    acceptable: [
+      chalk.yellow('  ! Strategy shows acceptable robustness but requires validation'),
+      chalk.gray('    Run walk-forward analysis before live trading'),
+    ],
+    weak: [
+      chalk.red('  ✗ Strategy is over-optimized and NOT recommended for live trading'),
+      chalk.gray('    Re-optimize with different parameters or broader ranges'),
+    ],
+  });
+  for (const line of verdict) console.log(line);
+  console.log('');
+};
+
+const printResult = (result: SensitivityResult, metric: SensitivityMetric, verbose: boolean): void => {
+  printTitle('PARAMETER SENSITIVITY ANALYSIS:');
+  for (const analysis of result.parameterAnalyses) printParameterAnalysis(analysis, metric, verbose);
+  console.log('');
+
+  printTitle('OVERALL ASSESSMENT:');
+  const scoreColor = byScore(result.robustnessScore, { robust: chalk.green, acceptable: chalk.yellow, weak: chalk.red });
+  console.log(chalk.gray(`  Robustness Score: ${scoreColor.bold(result.robustnessScore.toFixed(1))} / 100`));
+  console.log('');
+
+  printBestAndWorst(result);
+  printInterpretation(result);
+};
+
+const analyze = async (options: SensitivityOptions): Promise<void> => {
+  const { config, metric, ranges } = readOptions(options);
+  printConfiguration(config, { strategy: options.strategy, metric, ranges });
+
+  const fetching = startSpinner('Fetching historical data from Binance...');
+  const klines = await fetchHistoricalKlinesFromAPI(
+    config.symbol,
+    config.interval as TimeInterval,
+    new Date(config.startDate),
+    new Date(config.endDate),
+  );
+  fetching.succeed(chalk.green(`✓ Fetched ${klines.length.toLocaleString()} candles`));
+  console.log('');
+
+  const engine = new BacktestEngine();
+  const totalRuns = countRuns(ranges);
+  const analyzing = startSpinner(`Running ${totalRuns} backtests...`);
+  const startTime = Date.now();
+  const result = await analyzeSensitivity(
+    { baseConfig: config, parametersToTest: ranges, metric },
+    (runConfig) => engine.run(runConfig, klines),
+  );
+  const seconds = (Date.now() - startTime) / 1000;
+  analyzing.succeed(chalk.green(`✓ Completed ${totalRuns} backtests in ${seconds.toFixed(1)}s (avg ${(seconds / totalRuns).toFixed(1)}s each)`));
+  console.log('');
+
+  printResult(result, metric, options.verbose);
+  console.log('');
+
+  const saving = startSpinner('Saving sensitivity analysis results...');
+  const filepath = await new ResultManager().saveSensitivity(options.strategy, config.symbol, config.interval, result);
+  saving.succeed(chalk.green(`✓ Results saved to: ${chalk.cyan(filepath)}`));
+  console.log('');
+};
+
+export const sensitivityCommand = async (options: SensitivityOptions): Promise<void> => {
+  console.log('');
+  printTitle('--- PARAMETER SENSITIVITY ANALYSIS ---');
   try {
-    console.log('');
-    console.log(chalk.cyan.bold('--- PARAMETER SENSITIVITY ANALYSIS ---'));
-    console.log('');
-
-    const symbol = validateSymbol(options.symbol);
-    const interval = validateInterval(options.interval);
-    const { startDate, endDate } = validateDateRange(options.start, options.end);
-    const capital = validateNumeric(options.capital, 'Capital', 100, 1000000);
-    const maxPositionSize = validatePercentage(options.maxPosition, 'Max position');
-    const commission = validatePercentage(options.commission, 'Commission') / 100;
-
-    let minConfidence: number | undefined;
-    if (options.minConfidence) {
-      minConfidence = validatePercentage(options.minConfidence, 'Min confidence', 0, 100);
-    }
-
-    const validMetrics = ['sharpeRatio', 'totalReturn', 'profitFactor', 'winRate'];
-    if (!validMetrics.includes(options.metric)) {
-      throw new ValidationError(`Invalid metric: ${options.metric}. Must be one of: ${validMetrics.join(', ')}`);
-    }
-    const metric = options.metric as 'sharpeRatio' | 'totalReturn' | 'profitFactor' | 'winRate';
-
-    const parameterRanges: ParameterRange[] = [];
-
-    for (const paramStr of options.param) {
-      const [name, valuesStr] = paramStr.split('=');
-
-      if (!name || !valuesStr) {
-        throw new ValidationError(`Invalid parameter format: ${paramStr}. Expected format: name=val1,val2,val3`);
-      }
-
-      const values = valuesStr.split(',').map(Number);
-
-      if (values.length < 3) {
-        throw new ValidationError(`Parameter ${name} must have at least 3 values for sensitivity analysis`);
-      }
-
-      const min = Math.min(...values);
-      const max = Math.max(...values);
-      const step = values.length === 2 ? max - min : values[1]! - values[0]!;
-
-      parameterRanges.push({ name, min, max, step });
-    }
-
-    const paramSummary = parameterRanges
-      .map((r) => `${r.name}=[${r.min}:${r.step}:${r.max}]`)
-      .join(' ');
-
-    const totalCombinations = parameterRanges.reduce(
-      (total, range) => total * (Math.floor((range.max - range.min) / range.step) + 1),
-      1
-    );
-
-    console.log(chalk.gray('Configuration:'));
-    console.log(chalk.gray(`  Strategy:        ${options.strategy.toUpperCase()}`));
-    console.log(chalk.gray(`  Symbol:          ${symbol}`));
-    console.log(chalk.gray(`  Interval:        ${interval}`));
-    console.log(chalk.gray(`  Period:          ${startDate} -> ${endDate}`));
-    console.log(chalk.gray(`  Capital:         $${capital.toLocaleString()}`));
-    console.log(chalk.gray(`  Parameters:      ${paramSummary}`));
-    console.log(chalk.gray(`  Combinations:    ${totalCombinations}`));
-    console.log(chalk.gray(`  Metric:          ${metric}`));
-    console.log('');
-
-    if (totalCombinations > 100) {
-      console.log(chalk.yellow(`! Warning: Testing ${totalCombinations} combinations may take a long time.`));
-      console.log('');
-    }
-
-    const fetchSpinner = ora({
-      text: chalk.cyan('Fetching historical data from Binance...'),
-      color: 'cyan',
-    }).start();
-
-    const klines: Kline[] = await fetchHistoricalKlinesFromAPI(
-      symbol,
-      interval as TimeInterval,
-      new Date(startDate),
-      new Date(endDate)
-    );
-
-    fetchSpinner.succeed(chalk.green(`✓ Fetched ${klines.length.toLocaleString()} candles`));
-    console.log('');
-
-    const baseConfig = {
-      symbol,
-      interval,
-      startDate,
-      endDate,
-      initialCapital: capital,
-      commission,
-      setupTypes: [options.strategy],
-      minConfidence,
-      maxPositionSize,
-      useAlgorithmicLevels: options.useAlgorithmicLevels,
-      useTrendFilter: options.withTrend,
-    };
-
-    const engine = new BacktestEngine();
-    const backtestRunner = async (config: any) => {
-      return await engine.run(config, klines);
-    };
-
-    const analysisSpinner = ora({
-      text: chalk.cyan(`Running ${totalCombinations} backtests...`),
-      color: 'cyan',
-    }).start();
-
-    const startTime = Date.now();
-
-    const result = await ParameterSensitivityAnalyzer.analyze(
-      {
-        baseConfig: baseConfig,
-        parametersToTest: parameterRanges,
-        metric,
-      },
-      backtestRunner
-    );
-
-    const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-    const avgTime = ((Date.now() - startTime) / totalCombinations / 1000).toFixed(1);
-
-    analysisSpinner.succeed(
-      chalk.green(`✓ Completed ${totalCombinations} backtests in ${duration}s (avg ${avgTime}s each)`)
-    );
-    console.log('');
-
-    displayResults(result, metric, options.verbose);
-
-    console.log('');
-    const saveSpinner = ora({
-      text: chalk.cyan('Saving sensitivity analysis results...'),
-      color: 'cyan',
-    }).start();
-
-    const resultManager = new ResultManager();
-    const filepath = await resultManager.saveSensitivity(
-      options.strategy,
-      symbol,
-      interval,
-      result
-    );
-
-    saveSpinner.succeed(chalk.green(`✓ Results saved to: ${chalk.cyan(filepath)}`));
-    console.log('');
+    await analyze(options);
   } catch (error) {
     console.error('');
     if (error instanceof ValidationError) {
       console.error(chalk.red('✗ Validation Error:'), error.message);
     } else if (error instanceof Error) {
       console.error(chalk.red('✗ Error:'), error.message);
-      if (options.verbose) {
-        console.error(chalk.gray(error.stack));
-      }
+      if (options.verbose) console.error(chalk.gray(error.stack));
     }
     process.exit(1);
   }
-}
-
-function displayResults(
-  result: any,
-  metric: string,
-  verbose: boolean
-) {
-  console.log(chalk.cyan.bold('PARAMETER SENSITIVITY ANALYSIS:'));
-  console.log('');
-
-  for (const analysis of result.parameterAnalyses) {
-    displayParameterAnalysis(analysis, metric, verbose);
-  }
-
-  console.log('');
-  console.log(chalk.cyan.bold('OVERALL ASSESSMENT:'));
-  console.log('');
-
-  const robustnessColor =
-    result.robustnessScore >= 80 ? 'green' :
-    result.robustnessScore >= 60 ? 'yellow' :
-    'red';
-
-  console.log(chalk.gray(`  Robustness Score: ${chalk[robustnessColor].bold(result.robustnessScore.toFixed(1))} / 100`));
-  console.log('');
-
-  console.log(chalk.cyan.bold('BEST VS WORST PARAMETERS:'));
-  console.log('');
-
-  const pad = (s: string) => s.padEnd(20);
-
-  for (const paramName of Object.keys(result.bestParameters)) {
-    const best = result.bestParameters[paramName]?.toFixed(2) || 'N/A';
-    const worst = result.worstParameters[paramName]?.toFixed(2) || 'N/A';
-    console.log(`  ${pad(paramName)} best=${chalk.green(best)} worst=${chalk.red(worst)}`);
-  }
-
-  console.log('');
-
-  interpretResults(result);
-}
-
-function displayParameterAnalysis(
-  analysis: SensitivityAnalysis,
-  metric: string,
-  verbose: boolean
-) {
-  const sensitivityColor =
-    analysis.sensitivity === 'LOW' ? 'green' :
-    analysis.sensitivity === 'MEDIUM' ? 'yellow' :
-    analysis.sensitivity === 'HIGH' ? 'magenta' :
-    'red';
-
-  console.log(chalk.bold(`${analysis.parameterName}:`));
-  console.log(chalk.gray(`  Sensitivity:       ${chalk[sensitivityColor](analysis.sensitivity)}`));
-  console.log(chalk.gray(`  Max Deviation:     ${(analysis.maxDeviation * 100).toFixed(1)}%`));
-  console.log(chalk.gray(`  Avg Deviation:     ${(analysis.avgDeviation * 100).toFixed(1)}%`));
-  console.log(chalk.gray(`  Recommended Range: [${analysis.recommendedRange.min.toFixed(2)}, ${analysis.recommendedRange.max.toFixed(2)}]`));
-
-  const overOptCheck = ParameterSensitivityAnalyzer.detectOverOptimization(analysis);
-  if (overOptCheck.isOverOptimized) {
-    console.log(chalk.red(`  ! OVER-OPTIMIZED: ${overOptCheck.reason}`));
-  } else {
-    console.log(chalk.green(`  ✓ ${overOptCheck.reason}`));
-  }
-
-  const plateau = ParameterSensitivityAnalyzer.findOptimalPlateau(analysis);
-  if (plateau) {
-    console.log(chalk.gray(`  Optimal Plateau:   [${plateau.start.toFixed(2)}, ${plateau.end.toFixed(2)}] (avg ${metric}: ${plateau.avgMetric.toFixed(2)})`));
-  }
-
-  if (verbose && analysis.results.length > 0) {
-    console.log('');
-    console.log(chalk.gray('  Detailed Results:'));
-
-    for (const r of analysis.results) {
-      const changeColor = r.percentageChange >= 0 ? 'green' : 'red';
-      const changeStr = `${r.percentageChange >= 0 ? '+' : ''}${(r.percentageChange * 100).toFixed(1)}%`;
-      console.log(
-        chalk.gray(`    value=${r.parameterValue.toFixed(2)} ${metric}=${r.metricValue.toFixed(3)} `) +
-        chalk[changeColor](changeStr)
-      );
-    }
-  }
-
-  console.log('');
-}
-
-function interpretResults(result: any) {
-  console.log(chalk.cyan.bold('INTERPRETATION:'));
-  console.log('');
-
-  const insights: string[] = [];
-  const warnings: string[] = [];
-  const recommendations: string[] = [];
-
-  if (result.robustnessScore >= 80) {
-    insights.push('Excellent overall robustness - strategy is not over-optimized');
-  } else if (result.robustnessScore >= 60) {
-    insights.push('Good robustness - acceptable parameter stability');
-    recommendations.push('Consider testing with walk-forward analysis to confirm');
-  } else {
-    warnings.push('Low robustness score - strategy may be over-optimized');
-    recommendations.push('Review parameters with HIGH or CRITICAL sensitivity');
-    recommendations.push('Consider wider parameter ranges or different parameters');
-  }
-
-  const criticalParams = result.parameterAnalyses.filter((a: any) => a.sensitivity === 'CRITICAL');
-  const highParams = result.parameterAnalyses.filter((a: any) => a.sensitivity === 'HIGH');
-  const lowParams = result.parameterAnalyses.filter((a: any) => a.sensitivity === 'LOW');
-
-  if (criticalParams.length > 0) {
-    warnings.push(`${criticalParams.length} parameter(s) show CRITICAL sensitivity`);
-    recommendations.push(`Avoid using these parameters: ${criticalParams.map((p: any) => p.parameterName).join(', ')}`);
-  }
-
-  if (highParams.length > 0 && criticalParams.length === 0) {
-    warnings.push(`${highParams.length} parameter(s) show HIGH sensitivity`);
-    recommendations.push(`Use caution with: ${highParams.map((p: any) => p.parameterName).join(', ')}`);
-  }
-
-  if (lowParams.length === result.parameterAnalyses.length) {
-    insights.push('All parameters show low sensitivity - excellent stability');
-  }
-
-  if (insights.length > 0) {
-    console.log(chalk.green.bold('✓ INSIGHTS:'));
-    for (const insight of insights) {
-      console.log(chalk.green(`  · ${insight}`));
-    }
-    console.log('');
-  }
-
-  if (warnings.length > 0) {
-    console.log(chalk.yellow.bold('! WARNINGS:'));
-    for (const warning of warnings) {
-      console.log(chalk.yellow(`  · ${warning}`));
-    }
-    console.log('');
-  }
-
-  if (recommendations.length > 0) {
-    console.log(chalk.cyan.bold('> RECOMMENDATIONS:'));
-    for (const recommendation of recommendations) {
-      console.log(chalk.cyan(`  · ${recommendation}`));
-    }
-    console.log('');
-  }
-
-  console.log(chalk.bold('VERDICT:'));
-  if (result.robustnessScore >= 80) {
-    console.log(chalk.green('  ✓ Strategy parameters are robust and production-ready'));
-  } else if (result.robustnessScore >= 60) {
-    console.log(chalk.yellow('  ! Strategy shows acceptable robustness but requires validation'));
-    console.log(chalk.gray('    Run walk-forward analysis before live trading'));
-  } else {
-    console.log(chalk.red('  ✗ Strategy is over-optimized and NOT recommended for live trading'));
-    console.log(chalk.gray('    Re-optimize with different parameters or broader ranges'));
-  }
-  console.log('');
-}
+};

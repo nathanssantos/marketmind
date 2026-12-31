@@ -1,33 +1,14 @@
 import type { MarketType } from '@marketmind/types';
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, desc, gte } from 'drizzle-orm';
+import { TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
-import { withRetryFetch } from '../binance/retry';
 import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
+import { withRetryFetch } from '../binance/retry';
 import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
-
-const fetchCustomSymbolDailyCandle = async (symbol: string): Promise<DailyCandle | null> => {
-  const todayOpen = new Date(currentDailyOpenTime());
-  const rows = await db.query.klines.findMany({
-    where: and(
-      eq(klines.symbol, symbol),
-      eq(klines.interval, '1h'),
-      eq(klines.marketType, 'SPOT'),
-      gte(klines.openTime, todayOpen),
-    ),
-    orderBy: [desc(klines.openTime)],
-  });
-  if (rows.length === 0) return null;
-  const earliest = rows[rows.length - 1]!;
-  const latest = rows[0]!;
-  return {
-    symbol,
-    openTime: earliest.openTime.getTime(),
-    open: parseFloat(earliest.open),
-    close: parseFloat(latest.close),
-  };
-};
+import { BINANCE_KLINES_URL, readBinanceKlines } from './binance-klines';
+import { inSeries } from './stored-klines';
 
 export interface DailyCandle {
   symbol: string;
@@ -41,90 +22,56 @@ interface CacheEntry {
   fetchedAt: number;
 }
 
-const BINANCE_SPOT_URL = 'https://api.binance.com/api/v3/klines';
-const BINANCE_FUTURES_URL = 'https://fapi.binance.com/fapi/v1/klines';
+const FETCH_TTL_MS = TIME_MS.MINUTE;
 
-const MS_PER_DAY = 86_400_000;
-const FETCH_TTL_MS = 60_000;
-
-const cacheSpot = new Map<string, CacheEntry>();
-const cacheFutures = new Map<string, CacheEntry>();
-
-const getCache = (marketType: MarketType): Map<string, CacheEntry> =>
-  marketType === 'FUTURES' ? cacheFutures : cacheSpot;
-
-const getBaseUrl = (marketType: MarketType): string =>
-  marketType === 'FUTURES' ? BINANCE_FUTURES_URL : BINANCE_SPOT_URL;
+const cacheByMarket: Record<MarketType, Map<string, CacheEntry>> = { SPOT: new Map(), FUTURES: new Map() };
 
 const currentDailyOpenTime = (now: number = Date.now()): number =>
-  Math.floor(now / MS_PER_DAY) * MS_PER_DAY;
+  Math.floor(now / TIME_MS.DAY) * TIME_MS.DAY;
 
-const fetchDailyCandle = async (
-  symbol: string,
-  marketType: MarketType,
-): Promise<DailyCandle | null> => {
+const fetchCustomSymbolDailyCandle = async (symbol: string): Promise<DailyCandle | null> => {
+  const newestFirst = await db.query.klines.findMany({
+    where: and(...inSeries({ symbol, interval: '1h', marketType: 'SPOT' }), gte(klines.openTime, new Date(currentDailyOpenTime()))),
+    orderBy: [desc(klines.openTime)],
+  });
+  const latest = newestFirst[0];
+  const earliest = newestFirst.at(-1);
+  if (!latest || !earliest) return null;
+  return { symbol, openTime: earliest.openTime.getTime(), open: parseFloat(earliest.open), close: parseFloat(latest.close) };
+};
+
+const fetchBinanceDailyCandle = async (symbol: string, marketType: MarketType): Promise<DailyCandle | null> => {
   try {
-    const url = `${getBaseUrl(marketType)}?symbol=${symbol}&interval=1d&limit=1`;
-    const res = await withRetryFetch(url);
-    if (!res.ok) {
-      logger.warn({ symbol, marketType, status: res.status }, 'Failed to fetch daily candle');
+    const response = await withRetryFetch(`${BINANCE_KLINES_URL[marketType]}?symbol=${symbol}&interval=1d&limit=1`);
+    if (!response.ok) {
+      logger.warn({ symbol, marketType, status: response.status }, 'Failed to fetch daily candle');
       return null;
     }
-    const data = (await res.json()) as (string | number)[][];
-    const row = data[0];
-    if (!row) return null;
-    return {
-      symbol,
-      openTime: row[0] as number,
-      open: parseFloat(row[1] as string),
-      close: parseFloat(row[4] as string),
-    };
+    const [kline] = await readBinanceKlines(response);
+    return kline ? { symbol, openTime: kline.openTime, open: parseFloat(kline.open), close: parseFloat(kline.close) } : null;
   } catch (error) {
     logger.error({ error: serializeError(error), symbol, marketType }, 'Error fetching daily candle');
     return null;
   }
 };
 
-export const getDailyCandles = async (
-  symbols: string[],
-  marketType: MarketType,
-): Promise<Map<string, DailyCandle>> => {
-  const cache = getCache(marketType);
-  const todayOpen = currentDailyOpenTime();
+export const getDailyCandles = async (symbols: string[], marketType: MarketType): Promise<Map<string, DailyCandle>> => {
+  const cache = cacheByMarket[marketType];
   const now = Date.now();
-  const result = new Map<string, DailyCandle>();
-  const toFetchBinance: string[] = [];
-  const toFetchCustom: string[] = [];
-
-  for (const symbol of symbols) {
+  const todayOpen = currentDailyOpenTime(now);
+  const cachedCandleOf = (symbol: string): DailyCandle | null => {
     const cached = cache.get(symbol);
-    if (
-      cached?.candle.openTime === todayOpen &&
-      now - cached.fetchedAt < FETCH_TTL_MS
-    ) {
-      result.set(symbol, cached.candle);
-    } else if (isCustomSymbol(symbol)) {
-      toFetchCustom.push(symbol);
-    } else {
-      toFetchBinance.push(symbol);
-    }
-  }
+    const isFresh = cached?.candle.openTime === todayOpen && now - cached.fetchedAt < FETCH_TTL_MS;
+    return isFresh ? cached.candle : null;
+  };
 
-  const binancePromise = toFetchBinance.length > 0
-    ? Promise.all(toFetchBinance.map((s) => fetchDailyCandle(s, marketType)))
-    : Promise.resolve([]);
-  const customPromise = toFetchCustom.length > 0
-    ? Promise.all(toFetchCustom.map((s) => fetchCustomSymbolDailyCandle(s)))
-    : Promise.resolve([]);
+  const candles = await Promise.all(symbols.map(async (symbol) => {
+    const cached = cachedCandleOf(symbol);
+    if (cached) return cached;
+    const fetched = await (isCustomSymbol(symbol) ? fetchCustomSymbolDailyCandle(symbol) : fetchBinanceDailyCandle(symbol, marketType));
+    if (fetched) cache.set(symbol, { candle: fetched, fetchedAt: now });
+    return fetched;
+  }));
 
-  const [binanceResults, customResults] = await Promise.all([binancePromise, customPromise]);
-
-  for (const candle of [...binanceResults, ...customResults]) {
-    if (!candle) continue;
-    cache.set(candle.symbol, { candle, fetchedAt: now });
-    result.set(candle.symbol, candle);
-  }
-
-  return result;
+  return new Map(candles.filter((candle) => candle !== null).map((candle) => [candle.symbol, candle]));
 };
-

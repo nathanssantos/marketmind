@@ -1,79 +1,18 @@
-import { latestIndicators, STOCHASTIC_HISTORY } from '../pine/latest-indicators';
-import type { Kline, PositionSide, StochasticFilterResult } from '@marketmind/types';
+import type { BaseFilterResult, Kline, PositionSide, StochasticFilterResult } from '@marketmind/types';
+import { judgeStochastic, STOCHASTIC_FILTER, type StochasticReading } from './stochastic-reading';
 
 export type { StochasticFilterResult };
 
-export const STOCHASTIC_FILTER = {
-  K_PERIOD: 14,
-  K_SMOOTHING: 3,
-  D_PERIOD: 3,
-  OVERSOLD_THRESHOLD: 20,
-  OVERBOUGHT_THRESHOLD: 80,
-} as const;
+const { OVERSOLD_THRESHOLD, OVERBOUGHT_THRESHOLD } = STOCHASTIC_FILTER;
 
-export const checkStochasticCondition = async (
-  klines: Kline[],
-  direction: PositionSide
-): Promise<StochasticFilterResult> => {
-  const { K_PERIOD, K_SMOOTHING, D_PERIOD, OVERSOLD_THRESHOLD, OVERBOUGHT_THRESHOLD } =
-    STOCHASTIC_FILTER;
-
-  const minRequired = K_PERIOD + K_SMOOTHING + D_PERIOD;
-
-  if (klines.length < minRequired) {
-    return {
-      isAllowed: false,
-      currentK: null,
-      currentD: null,
-      isOversold: false,
-      isOverbought: false,
-      reason: `No data: insufficient klines for Slow Stochastic calculation (${klines.length} < ${minRequired})`,
-    };
-  }
-
-  const stochResult = await latestIndicators.computeMulti('stoch', klines, { period: K_PERIOD, smoothK: K_SMOOTHING }, { latest: STOCHASTIC_HISTORY });
-  const kValues = stochResult['k'] ?? [];
-  const dValues = stochResult['d'] ?? [];
-
-  const lastIndex = kValues.length - 1;
-  const currentK = kValues[lastIndex] ?? null;
-  const currentD = dValues[lastIndex] ?? null;
-
-  if (currentK === null || currentK === undefined) {
-    return {
-      isAllowed: false,
-      currentK: null,
-      currentD: null,
-      isOversold: false,
-      isOverbought: false,
-      reason: 'No data: Slow Stochastic calculation returned null',
-    };
-  }
-
-  const isOversold = currentK < OVERSOLD_THRESHOLD;
-  const isOverbought = currentK > OVERBOUGHT_THRESHOLD;
-
-  const isLongAllowed = direction === 'LONG' && isOversold;
-  const isShortAllowed = direction === 'SHORT' && isOverbought;
-  const isAllowed = isLongAllowed || isShortAllowed;
-
-  let reason: string;
-  if (direction === 'LONG') {
-    reason = isAllowed
-      ? `LONG allowed: Slow Stoch K (${currentK.toFixed(2)}) is oversold (< ${OVERSOLD_THRESHOLD})`
-      : `LONG blocked: Slow Stoch K (${currentK.toFixed(2)}) is not oversold (≥ ${OVERSOLD_THRESHOLD})`;
-  } else {
-    reason = isAllowed
-      ? `SHORT allowed: Slow Stoch K (${currentK.toFixed(2)}) is overbought (> ${OVERBOUGHT_THRESHOLD})`
-      : `SHORT blocked: Slow Stoch K (${currentK.toFixed(2)}) is not overbought (≤ ${OVERBOUGHT_THRESHOLD})`;
-  }
-
-  return {
-    isAllowed,
-    currentK,
-    currentD: currentD ?? null,
-    isOversold,
-    isOverbought,
-    reason,
-  };
+const RULES: Record<PositionSide, (reading: StochasticReading) => BaseFilterResult> = {
+  LONG: ({ currentK, shownK }) => (currentK < OVERSOLD_THRESHOLD
+    ? { isAllowed: true, reason: `LONG allowed: ${shownK} is oversold (< ${OVERSOLD_THRESHOLD})` }
+    : { isAllowed: false, reason: `LONG blocked: ${shownK} is not oversold (≥ ${OVERSOLD_THRESHOLD})` }),
+  SHORT: ({ currentK, shownK }) => (currentK > OVERBOUGHT_THRESHOLD
+    ? { isAllowed: true, reason: `SHORT allowed: ${shownK} is overbought (> ${OVERBOUGHT_THRESHOLD})` }
+    : { isAllowed: false, reason: `SHORT blocked: ${shownK} is not overbought (≤ ${OVERBOUGHT_THRESHOLD})` }),
 };
+
+export const checkStochasticCondition = (klines: Kline[], direction: PositionSide): Promise<StochasticFilterResult> =>
+  judgeStochastic(klines, 'Slow Stochastic', RULES[direction]);

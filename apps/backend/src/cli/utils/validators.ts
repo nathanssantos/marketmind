@@ -101,10 +101,11 @@ export function validateStrategy(strategy: string): void {
   const validStrategies = [...legacyStrategies, ...dynamicStrategies];
 
   if (!validStrategies.includes(strategy)) {
+    const asList = (names: string[]): string => names.map((name) => `    - ${name}`).join('\n');
     throw new ValidationError(
       `Invalid strategy "${strategy}". Valid strategies:\n` +
-      `  Legacy:\n${legacyStrategies.map(s => `    - ${s}`).join('\n')}\n` +
-      `  Dynamic:\n${dynamicStrategies.map(s => `    - ${s}`).join('\n')}`
+      `  Legacy:\n${asList(legacyStrategies)}\n` +
+      `  Dynamic:\n${asList(dynamicStrategies)}`
     );
   }
 }
@@ -171,7 +172,7 @@ export function validateRiskReward(
 }
 
 export function validateParameterGrid(params: string[]): void {
-  if (!params || params.length === 0) {
+  if (params.length === 0) {
     throw new ValidationError('At least one parameter must be specified for optimization');
   }
 

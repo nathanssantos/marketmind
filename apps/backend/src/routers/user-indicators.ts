@@ -1,7 +1,6 @@
 import { INDICATOR_CATALOG, sanitizeIndicatorParams } from '@marketmind/trading-core';
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { and, asc, eq } from 'drizzle-orm';
-import { badRequest, notFound } from '../utils/trpc-errors';
 import { z } from 'zod';
 import { db } from '../db';
 import { userIndicators } from '../db/schema';
@@ -9,6 +8,12 @@ import { seedDefaultUserIndicators } from '../services/account/user-indicators';
 import { protectedProcedure, router } from '../trpc';
 import { generateEntityId } from '../utils/id';
 import { parseIndicatorParams, stringifyIndicatorParams } from '../utils/profile-transformers';
+import { badRequest, internalServerError, notFound } from '../utils/trpc-errors';
+
+const MAX_CATALOG_TYPE_LENGTH = 64;
+const MAX_LABEL_LENGTH = 120;
+
+type IndicatorRow = typeof userIndicators.$inferSelect;
 
 const rawParamsSchema = z.record(z.string(), z.unknown());
 
@@ -21,14 +26,15 @@ const validateParams = (
   raw: Record<string, unknown> | undefined,
 ): Record<string, IndicatorParamValue> => {
   const { params, errors } = sanitizeIndicatorParams(catalogType, raw ?? {});
-  const blocking = errors.filter((e) => !e.message.startsWith('Unknown param'));
+  const blocking = errors.filter(({ message }) => !message.startsWith('Unknown param'));
   if (blocking.length > 0) {
-    throw badRequest(`Invalid params: ${blocking.map((e) => `${e.field}: ${e.message}`).join('; ')}`);
+    const reasons = blocking.map(({ field, message }) => `${field}: ${message}`);
+    throw badRequest(`Invalid params: ${reasons.join('; ')}`);
   }
   return params;
 };
 
-const parseIndicator = (row: typeof userIndicators.$inferSelect) => ({
+const parseIndicator = (row: IndicatorRow): Omit<IndicatorRow, 'params' | 'userId'> & { params: Record<string, IndicatorParamValue> } => ({
   id: row.id,
   catalogType: row.catalogType,
   label: row.label,
@@ -38,54 +44,61 @@ const parseIndicator = (row: typeof userIndicators.$inferSelect) => ({
   updatedAt: row.updatedAt,
 });
 
+const listIndicators = async (userId: string): Promise<ReturnType<typeof parseIndicator>[]> => {
+  await seedDefaultUserIndicators(userId);
+  const rows = await db
+    .select()
+    .from(userIndicators)
+    .where(eq(userIndicators.userId, userId))
+    .orderBy(asc(userIndicators.createdAt));
+  return rows.map(parseIndicator);
+};
+
+const findIndicator = async (id: string, userId: string): Promise<IndicatorRow> => {
+  const [row] = await db
+    .select()
+    .from(userIndicators)
+    .where(and(eq(userIndicators.id, id), eq(userIndicators.userId, userId)))
+    .limit(1);
+  if (!row) throw notFound('Indicator');
+  return row;
+};
+
+const insertCustomIndicator = async (
+  userId: string,
+  indicator: Pick<IndicatorRow, 'catalogType' | 'label' | 'params'>,
+): Promise<ReturnType<typeof parseIndicator>> => {
+  const now = new Date();
+  const [row] = await db
+    .insert(userIndicators)
+    .values({ ...indicator, id: generateEntityId(), userId, isCustom: true, createdAt: now, updatedAt: now })
+    .returning();
+  if (!row) throw internalServerError('Indicator was not saved');
+  return parseIndicator(row);
+};
+
 export const userIndicatorsRouter = router({
-  list: protectedProcedure.query(async ({ ctx }) => {
-    await seedDefaultUserIndicators(ctx.user.id);
-
-    const rows = await db
-      .select()
-      .from(userIndicators)
-      .where(eq(userIndicators.userId, ctx.user.id))
-      .orderBy(asc(userIndicators.createdAt));
-
-    return rows.map(parseIndicator);
-  }),
+  list: protectedProcedure.query(({ ctx }) => listIndicators(ctx.user.id)),
 
   create: protectedProcedure
     .input(
       z.object({
-        catalogType: z.string().min(1).max(64),
-        label: z.string().min(1).max(120),
+        catalogType: z.string().min(1).max(MAX_CATALOG_TYPE_LENGTH),
+        label: z.string().min(1).max(MAX_LABEL_LENGTH),
         params: rawParamsSchema,
       }),
     )
     .mutation(async ({ ctx, input }) => {
       assertCatalogType(input.catalogType);
-      const validated = validateParams(input.catalogType, input.params);
-
-      const now = new Date();
-      const [row] = await db
-        .insert(userIndicators)
-        .values({
-          id: generateEntityId(),
-          userId: ctx.user.id,
-          catalogType: input.catalogType,
-          label: input.label,
-          params: stringifyIndicatorParams(validated),
-          isCustom: true,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
-
-      return parseIndicator(row!);
+      const params = stringifyIndicatorParams(validateParams(input.catalogType, input.params));
+      return insertCustomIndicator(ctx.user.id, { catalogType: input.catalogType, label: input.label, params });
     }),
 
   update: protectedProcedure
     .input(
       z.object({
         id: z.string(),
-        label: z.string().min(1).max(120).optional(),
+        label: z.string().min(1).max(MAX_LABEL_LENGTH).optional(),
         params: rawParamsSchema.optional(),
       }),
     )
@@ -96,14 +109,7 @@ export const userIndicatorsRouter = router({
       if (label !== undefined) updates.label = label;
 
       if (params !== undefined) {
-        const [existing] = await db
-          .select({ catalogType: userIndicators.catalogType })
-          .from(userIndicators)
-          .where(and(eq(userIndicators.id, id), eq(userIndicators.userId, ctx.user.id)))
-          .limit(1);
-        if (!existing) {
-          throw notFound('Indicator');
-        }
+        const existing = await findIndicator(id, ctx.user.id);
         updates.params = stringifyIndicatorParams(validateParams(existing.catalogType, params));
       }
 
@@ -113,9 +119,7 @@ export const userIndicatorsRouter = router({
         .where(and(eq(userIndicators.id, id), eq(userIndicators.userId, ctx.user.id)))
         .returning();
 
-      if (!row) {
-        throw notFound('Indicator');
-      }
+      if (!row) throw notFound('Indicator');
 
       return parseIndicator(row);
     }),
@@ -128,9 +132,7 @@ export const userIndicatorsRouter = router({
         .where(and(eq(userIndicators.id, input.id), eq(userIndicators.userId, ctx.user.id)))
         .returning({ id: userIndicators.id });
 
-      if (!row) {
-        throw notFound('Indicator');
-      }
+      if (!row) throw notFound('Indicator');
 
       return { id: row.id };
     }),
@@ -138,44 +140,12 @@ export const userIndicatorsRouter = router({
   duplicate: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const [source] = await db
-        .select()
-        .from(userIndicators)
-        .where(and(eq(userIndicators.id, input.id), eq(userIndicators.userId, ctx.user.id)))
-        .limit(1);
-
-      if (!source) {
-        throw notFound('Indicator');
-      }
-
-      const now = new Date();
-      const [row] = await db
-        .insert(userIndicators)
-        .values({
-          id: generateEntityId(),
-          userId: ctx.user.id,
-          catalogType: source.catalogType,
-          label: `${source.label} (copy)`,
-          params: source.params,
-          isCustom: true,
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning();
-
-      return parseIndicator(row!);
+      const { catalogType, label, params } = await findIndicator(input.id, ctx.user.id);
+      return insertCustomIndicator(ctx.user.id, { catalogType, label: `${label} (copy)`, params });
     }),
 
   reset: protectedProcedure.mutation(async ({ ctx }) => {
     await db.delete(userIndicators).where(eq(userIndicators.userId, ctx.user.id));
-    await seedDefaultUserIndicators(ctx.user.id);
-
-    const rows = await db
-      .select()
-      .from(userIndicators)
-      .where(eq(userIndicators.userId, ctx.user.id))
-      .orderBy(asc(userIndicators.createdAt));
-
-    return rows.map(parseIndicator);
+    return listIndicators(ctx.user.id);
   }),
 });

@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { MultiWatcherBacktestEngine } from '../services/backtesting/MultiWatcherBacktestEngine';
-import { MonteCarloSimulator } from '../services/backtesting/MonteCarloSimulator';
+import { simulateMonteCarlo } from '../services/backtesting/monte-carlo';
 import type { WatcherConfig } from '@marketmind/types';
 import { ENABLED_SETUPS, createBaseConfig } from './shared-backtest-config';
 
@@ -77,7 +77,7 @@ async function validateRobustness() {
 
   console.log('> Running Monte Carlo simulation...\n');
 
-  const mcResult = MonteCarloSimulator.simulate(result.trades, INITIAL_CAPITAL, {
+  const mcResult = simulateMonteCarlo(result.trades, INITIAL_CAPITAL, {
     numSimulations: 1000,
     confidenceLevel: 0.95,
   });
@@ -178,7 +178,7 @@ async function validateRobustness() {
   process.exit(0);
 }
 
-validateRobustness().catch((err) => {
+validateRobustness().catch((err: unknown) => {
   console.error('Error:', err);
   process.exit(1);
 });

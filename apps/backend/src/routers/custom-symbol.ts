@@ -3,15 +3,19 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { customSymbolComponents, customSymbols } from '../db/schema';
+import { logger } from '../logging/logger';
 import {
   computeWeights,
+  DEFAULT_REBALANCE_DAYS,
   fetchBinancePrice,
-  fetchMarketCaps,
-  getCustomSymbolService,
-} from '../services/custom-symbols/custom-symbol-service';
-import { logger } from '../logging/logger';
+  fetchComponentMarketCaps,
+  type WeightingMethod,
+} from '../services/custom-symbols/custom-symbol-helpers';
+import { getCustomSymbolService } from '../services/custom-symbols/custom-symbol-service';
 import { protectedProcedure, router } from '../trpc';
 import { conflict, internalServerError, notFound, preconditionFailed } from '../utils/trpc-errors';
+
+const MAX_TICKER_LENGTH = 30;
 
 const weightingMethodSchema = z.enum(['EQUAL', 'MARKET_CAP', 'CAPPED_MARKET_CAP', 'SQRT_MARKET_CAP', 'MANUAL']);
 const categorySchema = z.enum(['politics', 'defi', 'gaming', 'ai', 'other']);
@@ -23,22 +27,40 @@ const componentSchema = z.object({
   weight: z.number().min(0).max(1).optional(),
 });
 
-const resolveWeights = async (
-  method: string,
-  components: { coingeckoId?: string; weight?: number }[],
-  capPercent?: number,
-): Promise<number[]> => {
-  if (method === 'MANUAL') return components.map(c => c.weight ?? 1 / components.length);
+type ComponentInput = z.output<typeof componentSchema>;
 
-  const coingeckoIds = components.filter(c => c.coingeckoId).map(c => c.coingeckoId!);
-  if (coingeckoIds.length === 0) return components.map(() => 1 / components.length);
+const resolveWeights = async (method: WeightingMethod, components: ComponentInput[], capPercent?: number): Promise<number[]> => {
+  const equalShare = 1 / components.length;
+  if (method === 'MANUAL') return components.map(({ weight }) => weight ?? equalShare);
+  const marketCaps = await fetchComponentMarketCaps(components);
+  return marketCaps ? computeWeights(method, marketCaps, capPercent) : components.map(() => equalShare);
+};
 
-  const caps = await fetchMarketCaps(coingeckoIds);
-  const orderedCaps = components.map(c => c.coingeckoId ? (caps.get(c.coingeckoId) ?? 0) : 0);
-  return computeWeights(
-    method as 'EQUAL' | 'MARKET_CAP' | 'CAPPED_MARKET_CAP' | 'SQRT_MARKET_CAP' | 'MANUAL',
-    orderedCaps,
-    capPercent,
+const fetchBasePrices = async (components: ComponentInput[]): Promise<Map<string, string>> => {
+  const basePrices = new Map<string, string>();
+  for (const { symbol } of components) {
+    try {
+      basePrices.set(symbol, (await fetchBinancePrice(symbol)).toString());
+    } catch (error) {
+      logger.warn({ symbol, error }, 'Failed to fetch base price for component');
+    }
+  }
+  return basePrices;
+};
+
+const insertComponents = async (
+  customSymbolId: number,
+  { components, weights, basePrices }: { components: ComponentInput[]; weights: number[]; basePrices: Map<string, string | null> },
+): Promise<void> => {
+  await db.insert(customSymbolComponents).values(
+    components.map(({ symbol, marketType, coingeckoId }, index) => ({
+      customSymbolId,
+      symbol,
+      marketType,
+      coingeckoId,
+      weight: String(weights[index]),
+      basePrice: basePrices.get(symbol) ?? null,
+    })),
   );
 };
 
@@ -54,18 +76,11 @@ export const customSymbolRouter = router({
       where: eq(customSymbolComponents.isActive, true),
     });
 
-    const componentsBySymbolId = new Map<number, typeof allComponents>();
-    for (const c of allComponents) {
-      const existing = componentsBySymbolId.get(c.customSymbolId) ?? [];
-      existing.push(c);
-      componentsBySymbolId.set(c.customSymbolId, existing);
-    }
-
     return symbols.map((cs) => ({
       ...cs,
       baseValue: parseFloat(cs.baseValue),
       capPercent: cs.capPercent ? parseFloat(cs.capPercent) : null,
-      components: (componentsBySymbolId.get(cs.id) ?? []).map(c => ({
+      components: allComponents.filter(({ customSymbolId }) => customSymbolId === cs.id).map((c) => ({
         ...c,
         weight: parseFloat(c.weight),
         basePrice: c.basePrice ? parseFloat(c.basePrice) : null,
@@ -75,14 +90,14 @@ export const customSymbolRouter = router({
 
   create: protectedProcedure
     .input(z.object({
-      symbol: z.string().min(2).max(30).toUpperCase(),
+      symbol: z.string().min(2).max(MAX_TICKER_LENGTH).toUpperCase(),
       name: z.string().min(2).max(100),
       description: z.string().optional(),
       category: categorySchema,
       baseValue: z.number().positive().default(100),
       weightingMethod: weightingMethodSchema.default('CAPPED_MARKET_CAP'),
       capPercent: z.number().min(1).max(100).optional(),
-      rebalanceIntervalDays: z.number().min(1).default(30),
+      rebalanceIntervalDays: z.number().min(1).default(DEFAULT_REBALANCE_DAYS),
       components: z.array(componentSchema).min(2),
     }))
     .mutation(async ({ input }) => {
@@ -93,15 +108,7 @@ export const customSymbolRouter = router({
 
       const weights = await resolveWeights(input.weightingMethod, input.components, input.capPercent);
 
-      const basePrices = new Map<string, number>();
-      for (const c of input.components) {
-        try {
-          const price = await fetchBinancePrice(c.symbol);
-          basePrices.set(c.symbol, price);
-        } catch (err) {
-          logger.warn({ symbol: c.symbol, error: err }, 'Failed to fetch base price for component');
-        }
-      }
+      const basePrices = await fetchBasePrices(input.components);
 
       const [created] = await db.insert(customSymbols).values({
         symbol: input.symbol,
@@ -117,19 +124,10 @@ export const customSymbolRouter = router({
 
       if (!created) throw internalServerError('Failed to create custom symbol');
 
-      await db.insert(customSymbolComponents).values(
-        input.components.map((c, i) => ({
-          customSymbolId: created.id,
-          symbol: c.symbol,
-          marketType: c.marketType ?? ('SPOT' as const),
-          coingeckoId: c.coingeckoId,
-          weight: weights[i]!.toString(),
-          basePrice: basePrices.get(c.symbol)?.toString() ?? null,
-        }))
-      );
+      await insertComponents(created.id, { components: input.components, weights, basePrices });
 
       await getCustomSymbolService()?.hotLoad(input.symbol);
-      void getCustomSymbolService()?.backfillKlines(input.symbol, '1h', 'SPOT');
+      void getCustomSymbolService()?.backfillKlines(input.symbol, '1h');
 
       return created;
     }),
@@ -146,18 +144,10 @@ export const customSymbolRouter = router({
       components: z.array(componentSchema).optional(),
     }))
     .mutation(async ({ input }) => {
-      const { id, components, ...updates } = input;
-
-      const updateData: Partial<typeof customSymbols.$inferInsert> = { updatedAt: new Date() };
-      if (updates.name !== undefined) updateData.name = updates.name;
-      if (updates.description !== undefined) updateData.description = updates.description;
-      if (updates.category !== undefined) updateData.category = updates.category;
-      if (updates.weightingMethod !== undefined) updateData.weightingMethod = updates.weightingMethod;
-      if (updates.capPercent !== undefined) updateData.capPercent = updates.capPercent?.toString();
-      if (updates.rebalanceIntervalDays !== undefined) updateData.rebalanceIntervalDays = updates.rebalanceIntervalDays;
+      const { id, components, capPercent, ...updates } = input;
 
       const [updated] = await db.update(customSymbols)
-        .set(updateData)
+        .set({ ...updates, capPercent: capPercent?.toString(), updatedAt: new Date() })
         .where(eq(customSymbols.id, id))
         .returning();
 
@@ -167,27 +157,14 @@ export const customSymbolRouter = router({
         const existingComponents = await db.query.customSymbolComponents.findMany({
           where: eq(customSymbolComponents.customSymbolId, id),
         });
-        const basePriceMap = new Map(
-          existingComponents.map(c => [c.symbol, c.basePrice])
-        );
+        const basePrices = new Map(existingComponents.map(({ symbol, basePrice }) => [symbol, basePrice]));
 
         await db.delete(customSymbolComponents)
           .where(eq(customSymbolComponents.customSymbolId, id));
 
-        const method = updates.weightingMethod ?? updated.weightingMethod;
-        const capPct = updates.capPercent ?? (updated.capPercent ? parseFloat(updated.capPercent) : undefined);
-        const weights = await resolveWeights(method, components, capPct);
-
-        await db.insert(customSymbolComponents).values(
-          components.map((c, i) => ({
-            customSymbolId: id,
-            symbol: c.symbol,
-            marketType: c.marketType ?? ('SPOT' as const),
-            coingeckoId: c.coingeckoId,
-            weight: weights[i]!.toString(),
-            basePrice: basePriceMap.get(c.symbol) ?? null,
-          }))
-        );
+        const currentCapPercent = updated.capPercent ? parseFloat(updated.capPercent) : undefined;
+        const weights = await resolveWeights(updated.weightingMethod, components, capPercent ?? currentCapPercent);
+        await insertComponents(id, { components, weights, basePrices });
       }
 
       await getCustomSymbolService()?.hotLoad(updated.symbol);
@@ -220,8 +197,6 @@ export const customSymbolRouter = router({
       if (!cs) throw notFound('Custom symbol');
 
       const state = service.getDefinition(cs.symbol);
-      // Custom rare case: service-side state missing despite the DB row existing.
-      // Keep raw TRPCError because the message doesn't fit the "X not found" template.
       if (!state) throw new TRPCError({ code: 'NOT_FOUND', message: 'Custom symbol not loaded' });
 
       await service.rebalanceSymbol(state);

@@ -3,6 +3,7 @@ export * from './mtf-filter';
 export * from './market-regime-filter';
 export * from './volume-filter';
 export * from './funding-filter';
+export * from './stochastic-reading';
 export * from './stochastic-filter';
 export * from './stochastic-recovery-filter';
 export * from './stochastic-htf-filter';

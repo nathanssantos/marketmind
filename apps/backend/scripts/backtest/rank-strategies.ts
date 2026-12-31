@@ -31,11 +31,6 @@ const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
 const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES } = await import('../../src/constants/index.js');
 
-// CLI overrides — accept `--symbols=BTCUSDT,ETHUSDT`, `--timeframe=1h`,
-// `--start=YYYY-MM-DD`, `--end=YYYY-MM-DD`, `--strategy=foo` for ad-hoc
-// runs without editing the script. Defaults match the production sweep
-// (BTC/ETH/SOL × 1h × 3y). The `--strategy=` flag restricts the run to
-// a single strategy id — handy for quick regression checks.
 const parseArg = (name: string): string | undefined => {
   const prefix = `--${name}=`;
   const found = process.argv.find((a) => a.startsWith(prefix));

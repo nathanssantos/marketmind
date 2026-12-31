@@ -1,4 +1,5 @@
-import type { BacktestMetrics } from '@marketmind/types';
+import { TIME_MS, type BacktestMetrics } from '@marketmind/types';
+import { mean } from './statistics';
 
 interface MetricsTrade {
   pnl: number;
@@ -9,13 +10,67 @@ interface MetricsTrade {
   exitTime?: string | number | null;
 }
 
-const toTimestamp = (t: string | number): number =>
-  typeof t === 'string' ? new Date(t).getTime() : t;
+const TRADING_DAYS_PER_YEAR = 252;
 
-const calculateDurationMinutes = (trade: MetricsTrade): number => {
-  if (!trade.exitTime) return 0;
-  return (toTimestamp(trade.exitTime) - toTimestamp(trade.entryTime)) / 60_000;
+const toTimestamp = (time: string | number): number =>
+  typeof time === 'string' ? new Date(time).getTime() : time;
+
+const durationMinutesOf = ({ entryTime, exitTime }: MetricsTrade): number =>
+  exitTime ? (toTimestamp(exitTime) - toTimestamp(entryTime)) / TIME_MS.MINUTE : 0;
+
+const totalOf = (trades: MetricsTrade[], valueOf: (trade: MetricsTrade) => number): number =>
+  trades.reduce((sum, trade) => sum + valueOf(trade), 0);
+
+const averageOf = (trades: MetricsTrade[], valueOf: (trade: MetricsTrade) => number): number =>
+  mean(trades.map(valueOf));
+
+const peakPnlOf = (trades: MetricsTrade[]): number => {
+  let cumulative = 0;
+  let peak = 0;
+  for (const { netPnl } of trades) {
+    cumulative += netPnl;
+    peak = Math.max(peak, cumulative);
+  }
+  return peak;
 };
+
+const profitFactorOf = (totalWins: number, totalLosses: number): number => {
+  if (totalLosses > 0) return totalWins / totalLosses;
+  return totalWins > 0 ? Infinity : 0;
+};
+
+const sharpeRatioOf = (returns: number[]): number => {
+  if (returns.length < 2) return 0;
+  const average = mean(returns);
+  const variance = returns.reduce((sum, value) => sum + Math.pow(value - average, 2), 0) / (returns.length - 1);
+  const deviation = Math.sqrt(variance);
+  return deviation > 0 ? (average / deviation) * Math.sqrt(TRADING_DAYS_PER_YEAR) : 0;
+};
+
+const metricsWithoutTrades = (maxDrawdown: number, maxDrawdownPercent: number): BacktestMetrics => ({
+  totalTrades: 0,
+  winningTrades: 0,
+  losingTrades: 0,
+  winRate: 0,
+  totalPnl: 0,
+  totalPnlPercent: 0,
+  avgPnl: 0,
+  avgPnlPercent: 0,
+  grossWinRate: 0,
+  grossProfitFactor: 0,
+  totalGrossPnl: 0,
+  avgWin: 0,
+  avgLoss: 0,
+  largestWin: 0,
+  largestLoss: 0,
+  profitFactor: 0,
+  maxDrawdown,
+  maxDrawdownPercent,
+  totalCommission: 0,
+  avgTradeDuration: 0,
+  avgWinDuration: 0,
+  avgLossDuration: 0,
+});
 
 export const calculateBacktestMetrics = (
   trades: MetricsTrade[],
@@ -23,95 +78,40 @@ export const calculateBacktestMetrics = (
   maxDrawdown: number,
   maxDrawdownPercent?: number,
 ): BacktestMetrics => {
-  if (trades.length === 0) {
-    return {
-      totalTrades: 0,
-      winningTrades: 0,
-      losingTrades: 0,
-      winRate: 0,
-      totalPnl: 0,
-      totalPnlPercent: 0,
-      avgPnl: 0,
-      avgPnlPercent: 0,
-      grossWinRate: 0,
-      grossProfitFactor: 0,
-      totalGrossPnl: 0,
-      avgWin: 0,
-      avgLoss: 0,
-      largestWin: 0,
-      largestLoss: 0,
-      profitFactor: 0,
-      maxDrawdown,
-      maxDrawdownPercent: maxDrawdownPercent ?? 0,
-      totalCommission: 0,
-      avgTradeDuration: 0,
-      avgWinDuration: 0,
-      avgLossDuration: 0,
-    };
-  }
+  if (trades.length === 0) return metricsWithoutTrades(maxDrawdown, maxDrawdownPercent ?? 0);
 
-  const winningTrades = trades.filter((t) => t.pnl > 0);
-  const losingTrades = trades.filter((t) => t.pnl <= 0);
+  const winners = trades.filter(({ pnl }) => pnl > 0);
+  const losers = trades.filter(({ pnl }) => pnl <= 0);
+  const totalPnl = totalOf(trades, ({ netPnl }) => netPnl);
+  const totalWins = totalOf(winners, ({ pnl }) => pnl);
+  const totalLosses = Math.abs(totalOf(losers, ({ pnl }) => pnl));
+  const winRate = (winners.length / trades.length) * 100;
+  const profitFactor = profitFactorOf(totalWins, totalLosses);
+  const peakEquity = initialCapital + peakPnlOf(trades);
 
-  const totalPnl = trades.reduce((sum, t) => sum + t.netPnl, 0);
-  const totalCommission = trades.reduce((sum, t) => sum + t.commission, 0);
-  const totalGrossPnl = trades.reduce((sum, t) => sum + t.pnl, 0);
-
-  const totalWins = winningTrades.reduce((sum, t) => sum + t.pnl, 0);
-  const totalLosses = Math.abs(losingTrades.reduce((sum, t) => sum + t.pnl, 0));
-  const grossProfitFactor = totalLosses > 0 ? totalWins / totalLosses : totalWins > 0 ? Infinity : 0;
-
-  const winRate = (winningTrades.length / trades.length) * 100;
-
-  let cumulativePnl = 0;
-  let peakPnl = 0;
-  for (const trade of trades) {
-    cumulativePnl += trade.netPnl;
-    if (cumulativePnl > peakPnl) peakPnl = cumulativePnl;
-  }
-  const peakEquity = initialCapital + peakPnl;
-
-  const avgTradeDuration = trades.reduce((sum, t) => sum + calculateDurationMinutes(t), 0) / trades.length;
-  const avgWinDuration = winningTrades.length > 0
-    ? winningTrades.reduce((sum, t) => sum + calculateDurationMinutes(t), 0) / winningTrades.length
-    : 0;
-  const avgLossDuration = losingTrades.length > 0
-    ? losingTrades.reduce((sum, t) => sum + calculateDurationMinutes(t), 0) / losingTrades.length
-    : 0;
-
-  const metrics: BacktestMetrics = {
+  return {
     totalTrades: trades.length,
-    winningTrades: winningTrades.length,
-    losingTrades: losingTrades.length,
+    winningTrades: winners.length,
+    losingTrades: losers.length,
     winRate,
     totalPnl,
     totalPnlPercent: (totalPnl / initialCapital) * 100,
     avgPnl: totalPnl / trades.length,
-    avgPnlPercent: trades.reduce((sum, t) => sum + t.pnlPercent, 0) / trades.length,
+    avgPnlPercent: averageOf(trades, ({ pnlPercent }) => pnlPercent),
     grossWinRate: winRate,
-    grossProfitFactor,
-    totalGrossPnl,
-    avgWin: winningTrades.length > 0 ? totalWins / winningTrades.length : 0,
-    avgLoss: losingTrades.length > 0 ? totalLosses / losingTrades.length : 0,
-    largestWin: winningTrades.length > 0 ? Math.max(...winningTrades.map((t) => t.pnl)) : 0,
-    largestLoss: losingTrades.length > 0 ? Math.min(...losingTrades.map((t) => t.pnl)) : 0,
-    profitFactor: grossProfitFactor,
+    grossProfitFactor: profitFactor,
+    totalGrossPnl: totalOf(trades, ({ pnl }) => pnl),
+    avgWin: winners.length > 0 ? totalWins / winners.length : 0,
+    avgLoss: losers.length > 0 ? totalLosses / losers.length : 0,
+    largestWin: winners.length > 0 ? Math.max(...winners.map(({ pnl }) => pnl)) : 0,
+    largestLoss: losers.length > 0 ? Math.min(...losers.map(({ pnl }) => pnl)) : 0,
+    profitFactor,
     maxDrawdown,
     maxDrawdownPercent: maxDrawdownPercent ?? (peakEquity > 0 ? (maxDrawdown / peakEquity) * 100 : 0),
-    totalCommission,
-    avgTradeDuration,
-    avgWinDuration,
-    avgLossDuration,
-    sharpeRatio: 0,
+    totalCommission: totalOf(trades, ({ commission }) => commission),
+    avgTradeDuration: averageOf(trades, durationMinutesOf),
+    avgWinDuration: averageOf(winners, durationMinutesOf),
+    avgLossDuration: averageOf(losers, durationMinutesOf),
+    sharpeRatio: sharpeRatioOf(trades.map(({ pnlPercent }) => pnlPercent)),
   };
-
-  if (trades.length > 1) {
-    const returns = trades.map((t) => t.pnlPercent);
-    const avgReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length;
-    const variance = returns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) / (returns.length - 1);
-    const stdDev = Math.sqrt(variance);
-    metrics.sharpeRatio = stdDev > 0 ? (avgReturn / stdDev) * Math.sqrt(252) : 0;
-  }
-
-  return metrics;
 };

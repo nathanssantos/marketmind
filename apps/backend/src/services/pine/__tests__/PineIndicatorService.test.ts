@@ -20,47 +20,30 @@ const makeKlines = (count: number, base = 50000, amplitude = 5000): Kline[] =>
 
 const TOLERANCE = 0.02;
 
-const comparePineVsLegacy = (
-  pine: (number | null)[],
-  legacy: (number | null)[],
-  label: string,
-  tolerance = TOLERANCE
-) => {
-  let compared = 0;
-
-  for (let i = 0; i < Math.min(pine.length, legacy.length); i++) {
-    const pv = pine[i];
-    const lv = legacy[i];
-    if (pv == null || lv == null) continue;
-    if (Math.abs(lv) < 0.0001) continue;
-
-    const relDiff = Math.abs(pv - lv) / Math.abs(lv);
-    compared++;
-
-    if (relDiff > tolerance) {
-      throw new Error(`${label} mismatch at [${i}]: pine=${pv}, legacy=${lv}, diff=${(relDiff * 100).toFixed(4)}%`);
-    }
-  }
-
-  expect(compared).toBeGreaterThan(0);
-};
+const relativeDifferences = (pine: (number | null)[], native: (number | null)[]): number[] =>
+  pine.flatMap((pineValue, index) => {
+    const nativeValue = native[index];
+    if (pineValue === null || nativeValue == null || Math.abs(nativeValue) < 0.0001) return [];
+    return [Math.abs(pineValue - nativeValue) / Math.abs(nativeValue)];
+  });
 
 describe('PineIndicatorService', () => {
   const service = new PineIndicatorService();
   const klines = makeKlines(200);
 
-  describe('parity with @marketmind/indicators', () => {
-
+  describe('parity with the native indicators', () => {
     it('RSI matches', async () => {
-      const pine = await service.computeRSI(klines, 14);
-      const legacy = calculateRSI(klines, 14).values;
-      comparePineVsLegacy(pine, legacy, 'RSI(14)');
+      const pine = await service.compute('rsi', klines, { period: 14 });
+      const differences = relativeDifferences(pine, calculateRSI(klines, 14).values);
+      expect(differences.length).toBeGreaterThan(0);
+      expect(Math.max(...differences)).toBeLessThanOrEqual(TOLERANCE);
     });
 
     it('ATR matches', async () => {
-      const pine = await service.computeATR(klines, 14);
-      const legacy = calculateATR(klines, 14);
-      comparePineVsLegacy(pine, legacy, 'ATR(14)');
+      const pine = await service.compute('atr', klines, { period: 14 });
+      const differences = relativeDifferences(pine, calculateATR(klines, 14));
+      expect(differences.length).toBeGreaterThan(0);
+      expect(Math.max(...differences)).toBeLessThanOrEqual(TOLERANCE);
     });
   });
 
@@ -70,7 +53,7 @@ describe('PineIndicatorService', () => {
     for (const type of singleTypes) {
       it(`${type} should return valid values`, async () => {
         const result = await service.compute(type, klines, { period: 14 });
-        expect(result.length).toBe(klines.length);
+        expect(result).toHaveLength(klines.length);
         const valid = result.filter((v) => v !== null);
         expect(valid.length).toBeGreaterThan(0);
       });
@@ -79,11 +62,11 @@ describe('PineIndicatorService', () => {
 
   describe('multi-output indicators', () => {
     it('BB returns middle, upper, lower', async () => {
-      const result = await service.computeBB(klines, 20, 2);
+      const result = await service.computeMulti('bb', klines, { period: 20, stdDev: 2 });
       expect(result['middle']).toBeDefined();
       expect(result['upper']).toBeDefined();
       expect(result['lower']).toBeDefined();
-      expect(result['middle']!.length).toBe(klines.length);
+      expect(result['middle']!).toHaveLength(klines.length);
 
       const validMiddle = result['middle']!.filter((v) => v !== null);
       expect(validMiddle.length).toBeGreaterThan(0);
@@ -100,7 +83,7 @@ describe('PineIndicatorService', () => {
     });
 
     it('Stochastic returns k, d', async () => {
-      const result = await service.computeStochastic(klines, 14, 3);
+      const result = await service.computeMulti('stoch', klines, { period: 14, smoothK: 3 });
       expect(result['k']).toBeDefined();
       expect(result['d']).toBeDefined();
 
@@ -114,7 +97,7 @@ describe('PineIndicatorService', () => {
     });
 
     it('DMI returns plusDI, minusDI, adx', async () => {
-      const result = await service.computeDMI(klines, 14);
+      const result = await service.computeMulti('dmi', klines, { period: 14 });
       expect(result['plusDI']).toBeDefined();
       expect(result['minusDI']).toBeDefined();
       expect(result['adx']).toBeDefined();
@@ -124,7 +107,7 @@ describe('PineIndicatorService', () => {
     });
 
     it('Supertrend returns value, direction', async () => {
-      const result = await service.computeSupertrend(klines, 3, 10);
+      const result = await service.computeMulti('supertrend', klines, { multiplier: 3, period: 10 });
       expect(result['value']).toBeDefined();
       expect(result['direction']).toBeDefined();
 
@@ -154,7 +137,7 @@ describe('PineIndicatorService', () => {
     it('handles short klines gracefully', async () => {
       const shortKlines = makeKlines(5);
       const result = await service.compute('sma', shortKlines, { period: 20 });
-      expect(result.length).toBe(5);
+      expect(result).toHaveLength(5);
     });
   });
 });

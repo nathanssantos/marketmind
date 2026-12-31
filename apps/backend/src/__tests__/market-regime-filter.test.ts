@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkMarketRegime, getSetupStrategyType } from '../services/filters';
+import { checkMarketRegime, getStrategyStrategyType } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (close: number, high: number, low: number, index: number): Kline => ({
@@ -35,19 +35,19 @@ const createRangingKlines = (count: number): Kline[] => {
 };
 
 describe('Market Regime Filter', () => {
-  describe('getSetupStrategyType', () => {
+  describe('getStrategyStrategyType', () => {
     it('should return TREND_FOLLOWING for trend setups', () => {
-      expect(getSetupStrategyType('larry-williams-9-3')).toBe('TREND_FOLLOWING');
-      expect(getSetupStrategyType('hull-ma-trend')).toBe('TREND_FOLLOWING');
+      expect(getStrategyStrategyType('larry-williams-9-3')).toBe('TREND_FOLLOWING');
+      expect(getStrategyStrategyType('hull-ma-trend')).toBe('TREND_FOLLOWING');
     });
 
     it('should return MEAN_REVERSION for bounce setups', () => {
-      expect(getSetupStrategyType('oversold-bounce')).toBe('MEAN_REVERSION');
-      expect(getSetupStrategyType('support-bounce')).toBe('MEAN_REVERSION');
+      expect(getStrategyStrategyType('oversold-bounce')).toBe('MEAN_REVERSION');
+      expect(getStrategyStrategyType('support-bounce')).toBe('MEAN_REVERSION');
     });
 
     it('should return ANY for unknown setups', () => {
-      expect(getSetupStrategyType('unknown-setup')).toBe('ANY');
+      expect(getStrategyStrategyType('unknown-setup')).toBe('ANY');
     });
   });
 

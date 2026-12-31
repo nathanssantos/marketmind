@@ -5,6 +5,7 @@ import { SCREENER } from '../constants/screener';
 import { userPreferences } from '../db/schema';
 import { getScreenerService, getIndicatorCatalog, getPresets, getPresetById } from '../services/screener';
 import { protectedProcedure, router } from '../trpc';
+import { generateShortId } from '../utils/id';
 import { notFound, preconditionFailed } from '../utils/trpc-errors';
 
 const screenerIndicatorIdSchema = z.enum([
@@ -112,7 +113,7 @@ export const screenerRouter = router({
         throw preconditionFailed(`Maximum ${SCREENER.SAVED_SCREENER_MAX} saved screeners allowed`);
       }
 
-      const id = `saved_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const id = `saved_${Date.now()}_${generateShortId()}`;
       const now = new Date().toISOString();
 
       const value = JSON.stringify({

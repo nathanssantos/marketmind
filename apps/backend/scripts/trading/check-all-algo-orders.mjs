@@ -29,7 +29,6 @@ async function main() {
     console.log('\n=== ALGO ORDER HISTORY (last 20) ===\n');
 
     try {
-        // Try to get algo order history for each symbol
         for (const symbol of ['DOTUSDT', 'BNBUSDT']) {
             console.log(`\n${symbol}:`);
             const history = await client.getHistoricalAlgoOrders({

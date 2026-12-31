@@ -7,7 +7,7 @@ import type {
 } from '@marketmind/types';
 import { logger } from '../../logging/logger';
 import { CODED_STRATEGIES } from '../pine/coded-strategies';
-import { parseMetadata, PINE_EXTENSION } from '../pine/PineStrategyLoader';
+import { parseMetadata, PINE_EXTENSION } from '../pine/strategy-metadata';
 import type { PineStrategyMetadata } from '../pine/types';
 import { STRATEGY_DIRS } from '../../utils/runtime-dirs';
 

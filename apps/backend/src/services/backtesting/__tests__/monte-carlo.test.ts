@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MonteCarloSimulator } from '../MonteCarloSimulator';
+import { simulateMonteCarlo } from '../monte-carlo';
 import type { BacktestTrade } from '@marketmind/types';
 
 const createMockTrades = (count: number, avgPnl: number, winRate: number): BacktestTrade[] => {
@@ -25,20 +25,20 @@ const createMockTrades = (count: number, avgPnl: number, winRate: number): Backt
   });
 };
 
-describe('MonteCarloSimulator', () => {
+describe('simulateMonteCarlo', () => {
   describe('simulate', () => {
     it('should throw error when no trades provided', () => {
-      expect(() => MonteCarloSimulator.simulate([], 10000)).toThrow('No trades to simulate');
+      expect(() => simulateMonteCarlo([], 10000)).toThrow('No trades to simulate');
     });
 
     it('should return valid simulation result', () => {
       const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
 
-      expect(result.simulations.length).toBe(100);
+      expect(result.simulations).toHaveLength(100);
       expect(result.statistics).toBeDefined();
       expect(result.confidenceIntervals).toBeDefined();
       expect(result.probabilities).toBeDefined();
@@ -49,7 +49,7 @@ describe('MonteCarloSimulator', () => {
 
     it('should calculate statistics correctly', () => {
       const trades = createMockTrades(30, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -63,7 +63,7 @@ describe('MonteCarloSimulator', () => {
 
     it('should calculate confidence intervals', () => {
       const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -76,7 +76,7 @@ describe('MonteCarloSimulator', () => {
 
     it('should calculate probabilities', () => {
       const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -91,7 +91,7 @@ describe('MonteCarloSimulator', () => {
 
     it('should identify worst/best/median cases correctly', () => {
       const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -102,9 +102,9 @@ describe('MonteCarloSimulator', () => {
 
     it('should use default config when not provided', () => {
       const trades = createMockTrades(20, 100, 0.5);
-      const result = MonteCarloSimulator.simulate(trades, 10000);
+      const result = simulateMonteCarlo(trades, 10000);
 
-      expect(result.simulations.length).toBe(1000);
+      expect(result.simulations).toHaveLength(1000);
     });
 
     it('should handle all losing trades', () => {
@@ -124,7 +124,7 @@ describe('MonteCarloSimulator', () => {
         status: 'CLOSED' as const,
       }));
 
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -150,7 +150,7 @@ describe('MonteCarloSimulator', () => {
         status: 'CLOSED' as const,
       }));
 
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -160,79 +160,10 @@ describe('MonteCarloSimulator', () => {
     });
   });
 
-  describe('getDistribution', () => {
-    it('should return distribution buckets', () => {
-      const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
-        numSimulations: 100,
-        confidenceLevel: 0.95,
-      });
-
-      const distribution = MonteCarloSimulator.getDistribution(result.simulations, 'finalEquity', 10);
-
-      expect(distribution.length).toBe(10);
-      distribution.forEach((bucket) => {
-        expect(bucket.bucket).toBeDefined();
-        expect(bucket.count).toBeGreaterThanOrEqual(0);
-        expect(bucket.percentage).toBeGreaterThanOrEqual(0);
-        expect(bucket.percentage).toBeLessThanOrEqual(1);
-      });
-    });
-
-    it('should distribute correctly for all metrics', () => {
-      const trades = createMockTrades(50, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
-        numSimulations: 100,
-        confidenceLevel: 0.95,
-      });
-
-      const metrics: Array<'finalEquity' | 'maxDrawdown' | 'sharpeRatio' | 'totalReturn'> = [
-        'finalEquity',
-        'maxDrawdown',
-        'sharpeRatio',
-        'totalReturn',
-      ];
-
-      for (const metric of metrics) {
-        const distribution = MonteCarloSimulator.getDistribution(result.simulations, metric, 5);
-        expect(distribution.length).toBe(5);
-
-        const totalCount = distribution.reduce((sum, b) => sum + b.count, 0);
-        expect(totalCount).toBe(100);
-      }
-    });
-
-    it('should handle single value distribution', () => {
-      const trades: BacktestTrade[] = [{
-        id: 'trade-1',
-        setupType: 'test-setup',
-        entryTime: new Date().toISOString(),
-        entryPrice: 50000,
-        exitTime: new Date(Date.now() + 3600000).toISOString(),
-        exitPrice: 50100,
-        quantity: 1,
-        side: 'LONG' as const,
-        pnl: 100,
-        pnlPercent: 0.2,
-        exitReason: 'TAKE_PROFIT' as const,
-        commission: 0,
-        status: 'CLOSED' as const,
-      }];
-
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
-        numSimulations: 10,
-        confidenceLevel: 0.95,
-      });
-
-      const distribution = MonteCarloSimulator.getDistribution(result.simulations, 'finalEquity', 5);
-      expect(distribution.length).toBe(5);
-    });
-  });
-
   describe('simulation consistency', () => {
     it('should produce different drawdown paths on each simulation', () => {
       const trades = createMockTrades(30, 100, 0.5);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 100,
         confidenceLevel: 0.95,
       });
@@ -244,13 +175,13 @@ describe('MonteCarloSimulator', () => {
     it('should maintain trade count in each simulation', () => {
       const tradeCount = 25;
       const trades = createMockTrades(tradeCount, 100, 0.6);
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 50,
         confidenceLevel: 0.95,
       });
 
       result.simulations.forEach((sim) => {
-        expect(sim.trades.length).toBe(tradeCount);
+        expect(sim.trades).toHaveLength(tradeCount);
       });
     });
   });
@@ -273,12 +204,12 @@ describe('MonteCarloSimulator', () => {
         status: 'CLOSED' as const,
       }];
 
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 10,
         confidenceLevel: 0.95,
       });
 
-      expect(result.simulations.length).toBe(10);
+      expect(result.simulations).toHaveLength(10);
       expect(result.statistics.meanFinalEquity).toBe(10500);
     });
 
@@ -299,7 +230,7 @@ describe('MonteCarloSimulator', () => {
         status: 'CLOSED' as const,
       }));
 
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 10,
         confidenceLevel: 0.95,
       });
@@ -325,7 +256,7 @@ describe('MonteCarloSimulator', () => {
         status: 'CLOSED' as const,
       }];
 
-      const result = MonteCarloSimulator.simulate(trades, 10000, {
+      const result = simulateMonteCarlo(trades, 10000, {
         numSimulations: 10,
         confidenceLevel: 0.95,
       });

@@ -11,9 +11,10 @@ import {
   isCoolingDown,
   type ExposureConfig,
 } from '@marketmind/risk';
-import { getNextOpenTime, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
-import { countCandlesHeld, type CandleTimes } from '@marketmind/utils';
+import { getNextOpenTime, type BacktestTrade, type PositionSide, type TimeInterval, type TradingSetup } from '@marketmind/types';
 import { generateEntityId } from '../../utils/id';
+
+type ExitReason = BacktestTrade['exitReason'];
 
 export interface PortfolioConfig {
   initialCapital: number;
@@ -22,21 +23,7 @@ export interface PortfolioConfig {
   maxConcurrentPositions: number;
   dailyLossLimitPercent: number;
   cooldownMinutes?: number;
-  useStochasticFilter: boolean;
-  useStochasticRecoveryFilter: boolean;
-  useStochasticHtfFilter?: boolean;
-  useStochasticRecoveryHtfFilter?: boolean;
-  useMomentumTimingFilter: boolean;
-  useAdxFilter: boolean;
-  useTrendFilter: boolean;
   minRiskRewardRatio: number;
-  useMtfFilter?: boolean;
-  useBtcCorrelationFilter?: boolean;
-  useMarketRegimeFilter?: boolean;
-  useVolumeFilter?: boolean;
-  useFundingFilter?: boolean;
-  useConfluenceScoring?: boolean;
-  confluenceMinScore?: number;
 }
 
 export interface SharedPosition {
@@ -51,11 +38,6 @@ export interface SharedPosition {
   stopLoss?: number;
   takeProfit?: number;
   positionValue: number;
-  atr?: number;
-  highestHigh: number;
-  lowestLow: number;
-  barsInTrade: number;
-  lastCountedOpenTime: number | null;
 }
 
 export interface TradeResult {
@@ -64,7 +46,7 @@ export interface TradeResult {
   exitTime: number;
   pnl: number;
   pnlPercent: number;
-  exitReason: string;
+  exitReason: ExitReason;
   commission: number;
   netPnl: number;
 }
@@ -72,11 +54,16 @@ export interface TradeResult {
 export interface FilterCheckResult {
   passed: boolean;
   reason?: string;
+  failedCheck?: string;
 }
 
-const formatDate = (timestamp: number): string => {
-  return new Date(timestamp).toISOString().split('T')[0]!;
-};
+const PASSED: FilterCheckResult = { passed: true };
+
+const refused = (reason: string): FilterCheckResult => ({ passed: false, reason });
+
+const formatDate = (timestamp: number): string => new Date(timestamp).toISOString().slice(0, 10);
+
+const cooldownKeyOf = (setupType: string, symbol: string, interval: string): string => `${setupType}-${symbol}-${interval}`;
 
 export class SharedPortfolioManager {
   private equity: number;
@@ -86,7 +73,7 @@ export class SharedPortfolioManager {
   private dailyPnl = new Map<string, number>();
   private lastCloseTimes = new Map<string, number>();
 
-  constructor(private config: PortfolioConfig) {
+  constructor(private readonly config: PortfolioConfig) {
     this.equity = config.initialCapital;
     this.peakEquity = config.initialCapital;
   }
@@ -130,115 +117,68 @@ export class SharedPortfolioManager {
 
   checkMaxPositions(): FilterCheckResult {
     const { maxConcurrentPositions } = this.config;
-    if (hasReachedMaxPositions({ openPositions: this.openPositions.length, maxConcurrentPositions })) {
-      return {
-        passed: false,
-        reason: `Max concurrent positions reached (${maxConcurrentPositions})`,
-      };
-    }
-    return { passed: true };
+    const isFull = hasReachedMaxPositions({ openPositions: this.openPositions.length, maxConcurrentPositions });
+    return isFull ? refused(`Max concurrent positions reached (${maxConcurrentPositions})`) : PASSED;
   }
 
   checkCooldown(setupType: string, symbol: string, interval: string, setupTime: number): FilterCheckResult {
-    const closedAt = this.lastCloseTimes.get(`${setupType}-${symbol}-${interval}`);
-    if (closedAt === undefined) return { passed: true };
+    const startedAt = this.lastCloseTimes.get(cooldownKeyOf(setupType, symbol, interval));
+    if (startedAt === undefined) return PASSED;
 
     const candle = interval as TimeInterval;
-    const isActive = isCoolingDown({
-      startedAt: closedAt,
-      now: getNextOpenTime(setupTime, candle),
-      interval: candle,
-      cooldownMinutes: this.config.cooldownMinutes,
-    });
-    return isActive ? { passed: false, reason: 'Cooldown active' } : { passed: true };
+    const { cooldownMinutes } = this.config;
+    const isActive = isCoolingDown({ startedAt, now: getNextOpenTime(setupTime, candle), interval: candle, cooldownMinutes });
+    return isActive ? refused('Cooldown active') : PASSED;
   }
 
   checkDailyLossLimit(currentDate: string, newTradeRisk = 0): FilterCheckResult {
     const dailyPnl = this.dailyPnl.get(currentDate) ?? 0;
     const maxDailyLoss = calculateMaxDailyLoss(this.config.initialCapital, this.config.dailyLossLimitPercent);
-
-    if (hasReachedDailyLoss({ dailyPnl, maxDailyLoss, newTradeRisk })) {
-      return {
-        passed: false,
-        reason: `Daily loss limit reached (${dailyPnl.toFixed(2)} with ${newTradeRisk.toFixed(2)} at risk, limit -${maxDailyLoss.toFixed(2)})`,
-      };
-    }
-
-    return { passed: true };
+    if (!hasReachedDailyLoss({ dailyPnl, maxDailyLoss, newTradeRisk })) return PASSED;
+    return refused(`Daily loss limit reached (${dailyPnl.toFixed(2)} with ${newTradeRisk.toFixed(2)} at risk, limit -${maxDailyLoss.toFixed(2)})`);
   }
 
   checkOppositeDirection(symbol: string, direction: PositionSide): FilterCheckResult {
-    const oppositePosition = this.openPositions.find(
-      (p) => p.watcherSymbol === symbol && p.side !== direction
-    );
-
-    if (oppositePosition) {
-      return {
-        passed: false,
-        reason: `Opposite direction position exists (One-Way Mode)`,
-      };
-    }
-
-    return { passed: true };
+    const hasOpposite = this.openPositions.some(({ watcherSymbol, side }) => watcherSymbol === symbol && side !== direction);
+    return hasOpposite ? refused('Opposite direction position exists (One-Way Mode)') : PASSED;
   }
 
   checkRiskReward({ stopLoss, takeProfit, entryPrice, direction }: TradingSetup): FilterCheckResult {
-    if (!stopLoss) return { passed: false, reason: 'Missing stop loss' };
+    if (!stopLoss) return refused('Missing stop loss');
 
     const { minRiskRewardRatio: minRewardToRisk } = this.config;
     const { rewardToRisk, refusal } = checkEntryLevels({ side: direction, entryPrice, stopLoss, takeProfit: takeProfit === 0 ? null : takeProfit, minRewardToRisk });
-    if (!refusal) return { passed: true };
-    if (refusal === 'STOP_ALREADY_PASSED') return { passed: false, reason: 'Invalid stop loss - no risk' };
-    return { passed: false, reason: `Insufficient R:R (${rewardToRisk?.toFixed(2)} < ${minRewardToRisk})` };
+    if (!refusal) return PASSED;
+    if (refusal === 'STOP_ALREADY_PASSED') return refused('Invalid stop loss - no risk');
+    return refused(`Insufficient R:R (${rewardToRisk?.toFixed(2)} < ${minRewardToRisk})`);
   }
 
   checkWatcherPositionLimit(symbol: string, interval: string): FilterCheckResult {
-    const watcherPositions = this.openPositions.filter(
-      (p) => p.watcherSymbol === symbol && p.watcherInterval === interval
-    );
-
-    if (watcherPositions.length >= 1) {
-      return {
-        passed: false,
-        reason: 'Watcher already has an open position',
-      };
-    }
-
-    return { passed: true };
+    const hasPosition = this.openPositions.some(({ watcherSymbol, watcherInterval }) => watcherSymbol === symbol && watcherInterval === interval);
+    return hasPosition ? refused('Watcher already has an open position') : PASSED;
   }
 
-  runAllFilters(
-    setup: TradingSetup,
-    symbol: string,
-    interval: string,
-    currentTime: number,
-    positionValue: number
-  ): FilterCheckResult {
-    const currentDate = formatDate(currentTime);
-    const newTradeRisk = setup.stopLoss
-      ? calculateRiskToStop({ side: setup.direction, positions: [{ entryPrice: setup.entryPrice, quantity: positionValue / setup.entryPrice, stopLoss: setup.stopLoss }] })
+  runAllFilters(setup: TradingSetup, symbol: string, interval: string, currentTime: number, positionValue: number): FilterCheckResult {
+    const { type, direction, entryPrice, stopLoss } = setup;
+    const newTradeRisk = stopLoss
+      ? calculateRiskToStop({ side: direction, positions: [{ entryPrice, quantity: positionValue / entryPrice, stopLoss }] })
       : 0;
 
-    const checks = [
-      { name: 'riskReward', result: this.checkRiskReward(setup) },
-      { name: 'maxPositions', result: this.checkMaxPositions() },
-      { name: 'cooldown', result: this.checkCooldown(setup.type, symbol, interval, currentTime) },
-      { name: 'dailyLoss', result: this.checkDailyLossLimit(currentDate, newTradeRisk) },
-      { name: 'oppositeDirection', result: this.checkOppositeDirection(symbol, setup.direction) },
-      { name: 'watcherLimit', result: this.checkWatcherPositionLimit(symbol, interval) },
-      { name: 'exposure', result: this.canOpenPosition(positionValue) },
-    ];
+    const checks: Record<string, () => FilterCheckResult> = {
+      riskReward: () => this.checkRiskReward(setup),
+      maxPositions: () => this.checkMaxPositions(),
+      cooldown: () => this.checkCooldown(type, symbol, interval, currentTime),
+      dailyLoss: () => this.checkDailyLossLimit(formatDate(currentTime), newTradeRisk),
+      oppositeDirection: () => this.checkOppositeDirection(symbol, direction),
+      watcherLimit: () => this.checkWatcherPositionLimit(symbol, interval),
+      exposure: () => this.canOpenPosition(positionValue),
+    };
 
-    for (const check of checks) {
-      if (!check.result.passed) {
-        return {
-          passed: false,
-          reason: `[${check.name}] ${check.result.reason}`,
-        };
-      }
+    for (const [failedCheck, check] of Object.entries(checks)) {
+      const { passed, reason } = check();
+      if (!passed) return { passed, reason: `[${failedCheck}] ${reason}`, failedCheck };
     }
-
-    return { passed: true };
+    return PASSED;
   }
 
   openPosition(
@@ -262,11 +202,6 @@ export class SharedPortfolioManager {
       stopLoss: setup.stopLoss,
       takeProfit: setup.takeProfit,
       positionValue,
-      atr: setup.atr,
-      highestHigh: setup.entryPrice,
-      lowestLow: setup.entryPrice,
-      barsInTrade: 0,
-      lastCountedOpenTime: null,
     };
 
     this.openPositions.push(position);
@@ -274,63 +209,19 @@ export class SharedPortfolioManager {
     return position;
   }
 
-  updatePositionTrailingState(
-    positionId: string,
-    high: number,
-    low: number,
-    newStopLoss?: number
-  ): void {
-    const position = this.openPositions.find((p) => p.id === positionId);
-    if (!position) return;
-
-    position.barsInTrade++;
-    if (high > position.highestHigh) position.highestHigh = high;
-    if (low < position.lowestLow) position.lowestLow = low;
-    if (newStopLoss !== undefined) position.stopLoss = newStopLoss;
-  }
-
-  updatePositionPriceExtremes(
-    positionId: string,
-    high: number,
-    low: number,
-    newStopLoss?: number
-  ): void {
-    const position = this.openPositions.find((p) => p.id === positionId);
-    if (!position) return;
-
-    if (high > position.highestHigh) position.highestHigh = high;
-    if (low < position.lowestLow) position.lowestLow = low;
-    if (newStopLoss !== undefined) position.stopLoss = newStopLoss;
-  }
-
-  countClosedCandle(positionId: string, candle: CandleTimes): void {
-    const position = this.openPositions.find((p) => p.id === positionId);
-    if (!position) return;
-
-    const { barsInTrade, lastCountedOpenTime } = position;
-    const openedAt = position.entryTime + (candle.closeTime + 1 - candle.openTime);
-    Object.assign(position, countCandlesHeld({ barsInTrade, lastCountedOpenTime, openedAt, closedCandles: [candle] }));
-  }
-
   closePosition(
     positionId: string,
     exitPrice: number,
     exitTime: number,
-    exitReason: string,
+    exitReason: ExitReason,
     commission: number
   ): TradeResult | undefined {
-    const index = this.openPositions.findIndex((p) => p.id === positionId);
-    if (index < 0) return undefined;
+    const position = this.openPositions.find(({ id }) => id === positionId);
+    if (!position) return undefined;
+    this.openPositions = this.openPositions.filter(({ id }) => id !== positionId);
 
-    const position = this.openPositions.splice(index, 1)[0]!;
-
-    let pnl: number;
-    if (position.side === 'LONG') {
-      pnl = (exitPrice - position.entryPrice) * position.quantity;
-    } else {
-      pnl = (position.entryPrice - exitPrice) * position.quantity;
-    }
-
+    const priceMove = position.side === 'LONG' ? exitPrice - position.entryPrice : position.entryPrice - exitPrice;
+    const pnl = priceMove * position.quantity;
     const netPnl = pnl - commission;
     const pnlPercent = (pnl / position.positionValue) * 100;
 
@@ -347,7 +238,7 @@ export class SharedPortfolioManager {
 
     this.closedTrades.push(tradeResult);
     this.updateEquity(netPnl, formatDate(exitTime));
-    this.lastCloseTimes.set(`${position.setupType}-${position.watcherSymbol}-${position.watcherInterval}`, exitTime);
+    this.lastCloseTimes.set(cooldownKeyOf(position.setupType, position.watcherSymbol, position.watcherInterval), exitTime);
 
     return tradeResult;
   }
@@ -367,10 +258,6 @@ export class SharedPortfolioManager {
     return this.equity;
   }
 
-  getPeakEquity(): number {
-    return this.peakEquity;
-  }
-
   getMaxDrawdown(): number {
     return this.peakEquity - this.equity;
   }
@@ -385,36 +272,5 @@ export class SharedPortfolioManager {
 
   getClosedTrades(): TradeResult[] {
     return [...this.closedTrades];
-  }
-
-  getPositionForWatcher(symbol: string, interval: string): SharedPosition | undefined {
-    return this.openPositions.find(
-      (p) => p.watcherSymbol === symbol && p.watcherInterval === interval
-    );
-  }
-
-  getDailyPnl(): Map<string, number> {
-    return new Map(this.dailyPnl);
-  }
-
-  getState(): {
-    equity: number;
-    peakEquity: number;
-    openPositions: SharedPosition[];
-    closedTrades: number;
-    currentExposure: number;
-    exposurePercent: number;
-  } {
-    const { maxTotalExposure } = this.calculateExposureForNewPosition();
-    const currentExposure = this.getCurrentExposure();
-
-    return {
-      equity: this.equity,
-      peakEquity: this.peakEquity,
-      openPositions: [...this.openPositions],
-      closedTrades: this.closedTrades.length,
-      currentExposure,
-      exposurePercent: maxTotalExposure > 0 ? (currentExposure / maxTotalExposure) * 100 : 0,
-    };
   }
 }

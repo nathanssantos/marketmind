@@ -1,8 +1,6 @@
 import { TIME_MS, type Kline } from '@marketmind/types';
-import { PineIndicatorService } from './PineIndicatorService';
+import { PineIndicatorService, type MultiIndicatorType, type SingleIndicatorType } from './PineIndicatorService';
 
-type SingleIndicatorType = Parameters<PineIndicatorService['compute']>[0];
-type MultiIndicatorType = Parameters<PineIndicatorService['computeMulti']>[0];
 type IndicatorType = SingleIndicatorType | MultiIndicatorType;
 type IndicatorParams = Record<string, number>;
 type Series = (number | null)[];
@@ -84,6 +82,8 @@ class LatestIndicators {
     return computing;
   }
 }
+
+export const latestValueOf = (series: Series = []): number | null => series.at(-1) ?? null;
 
 const alignedTo = (klines: Kline[], window: number, series: Series): Series =>
   klines.length <= window ? series : [...new Array<null>(klines.length - window).fill(null), ...series];

@@ -1,91 +1,52 @@
-import { latestIndicators } from '../pine/latest-indicators';
-import type { Kline, PositionSide, VwapFilterResult } from '@marketmind/types';
+import { getKlineClose, type Kline, type PositionSide, type VwapFilterResult } from '@marketmind/types';
+import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
 
 const MIN_KLINES_REQUIRED = 5;
+const AT_VWAP_PERCENT = 0.1;
 
-export type {  VwapFilterResult };
+export type { VwapFilterResult };
 
-export const checkVwapCondition = async (
-  klines: Kline[],
-  direction: PositionSide,
-): Promise<VwapFilterResult> => {
-  if (klines.length < MIN_KLINES_REQUIRED) {
-    return {
-      isAllowed: false,
-      vwap: null,
-      currentPrice: null,
-      priceVsVwap: null,
-      reason: `No data: insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`,
-    };
+const withoutData = (missing: string): VwapFilterResult => ({
+  isAllowed: false,
+  vwap: null,
+  currentPrice: null,
+  priceVsVwap: null,
+  reason: `No data: ${missing}`,
+});
+
+const positionOf = (price: number, vwap: number, differencePercent: number): NonNullable<VwapFilterResult['priceVsVwap']> => {
+  if (Math.abs(differencePercent) < AT_VWAP_PERCENT) return 'AT';
+  return price > vwap ? 'ABOVE' : 'BELOW';
+};
+
+const RULES: Record<PositionSide, { opposite: VwapFilterResult['priceVsVwap']; aligned: string; signs: { allowed: string; blocked: string } }> = {
+  LONG: { opposite: 'BELOW', aligned: 'above', signs: { allowed: '+', blocked: '' } },
+  SHORT: { opposite: 'ABOVE', aligned: 'below', signs: { allowed: '', blocked: '+' } },
+};
+
+export const checkVwapCondition = async (klines: Kline[], direction: PositionSide): Promise<VwapFilterResult> => {
+  const signal = klines.at(-1);
+  if (!signal || klines.length < MIN_KLINES_REQUIRED) {
+    return withoutData(`insufficient klines (${klines.length} < ${MIN_KLINES_REQUIRED})`);
   }
 
-  const vwapValues = await latestIndicators.compute('vwap', klines);
-  const lastVwap = vwapValues[vwapValues.length - 1];
-  const lastKline = klines[klines.length - 1];
+  const vwap = latestValueOf(await latestIndicators.compute('vwap', klines));
+  if (vwap === null || isNaN(vwap)) return withoutData('VWAP calculation returned invalid value');
 
-  if (!lastKline || lastVwap === undefined || lastVwap === null || isNaN(lastVwap)) {
-    return {
-      isAllowed: false,
-      vwap: null,
-      currentPrice: null,
-      priceVsVwap: null,
-      reason: 'No data: VWAP calculation returned invalid value',
-    };
-  }
-
-  const currentPrice = parseFloat(lastKline.close);
-  const percentDiff = ((currentPrice - lastVwap) / lastVwap) * 100;
-
-  let priceVsVwap: 'ABOVE' | 'BELOW' | 'AT';
-  if (Math.abs(percentDiff) < 0.1) {
-    priceVsVwap = 'AT';
-  } else {
-    priceVsVwap = currentPrice > lastVwap ? 'ABOVE' : 'BELOW';
-  }
-
-  if (direction === 'LONG') {
-    if (priceVsVwap === 'BELOW') {
-      return {
-        isAllowed: false,
-        vwap: lastVwap,
-        currentPrice,
-        priceVsVwap,
-        reason: `LONG blocked: price (${currentPrice.toFixed(2)}) below VWAP (${lastVwap.toFixed(2)}) - ${percentDiff.toFixed(2)}%`,
-      };
-    }
-    return {
-      isAllowed: true,
-      vwap: lastVwap,
-      currentPrice,
-      priceVsVwap,
-      reason: `LONG allowed: price (${currentPrice.toFixed(2)}) ${priceVsVwap === 'AT' ? 'at' : 'above'} VWAP (${lastVwap.toFixed(2)}) - +${percentDiff.toFixed(2)}%`,
-    };
-  }
-
-  if (direction === 'SHORT') {
-    if (priceVsVwap === 'ABOVE') {
-      return {
-        isAllowed: false,
-        vwap: lastVwap,
-        currentPrice,
-        priceVsVwap,
-        reason: `SHORT blocked: price (${currentPrice.toFixed(2)}) above VWAP (${lastVwap.toFixed(2)}) - +${percentDiff.toFixed(2)}%`,
-      };
-    }
-    return {
-      isAllowed: true,
-      vwap: lastVwap,
-      currentPrice,
-      priceVsVwap,
-      reason: `SHORT allowed: price (${currentPrice.toFixed(2)}) ${priceVsVwap === 'AT' ? 'at' : 'below'} VWAP (${lastVwap.toFixed(2)}) - ${percentDiff.toFixed(2)}%`,
-    };
-  }
+  const currentPrice = getKlineClose(signal);
+  const differencePercent = ((currentPrice - vwap) / vwap) * 100;
+  const priceVsVwap = positionOf(currentPrice, vwap, differencePercent);
+  const { opposite, aligned, signs } = RULES[direction];
+  const isAllowed = priceVsVwap !== opposite;
+  const alignedOrAt = priceVsVwap === 'AT' ? 'at' : aligned;
+  const position = isAllowed ? alignedOrAt : priceVsVwap.toLowerCase();
+  const sign = isAllowed ? signs.allowed : signs.blocked;
 
   return {
-    isAllowed: true,
-    vwap: lastVwap,
+    isAllowed,
+    vwap,
     currentPrice,
     priceVsVwap,
-    reason: 'Unknown direction',
+    reason: `${direction} ${isAllowed ? 'allowed' : 'blocked'}: price (${currentPrice.toFixed(2)}) ${position} VWAP (${vwap.toFixed(2)}) - ${sign}${differencePercent.toFixed(2)}%`,
   };
 };

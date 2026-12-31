@@ -12,7 +12,7 @@ export const klinesClosedBy = (klines: Kline[], { closeTime, limit }: ClosedKlin
   let end = klines.length;
   while (closed < end) {
     const middle = Math.floor((closed + end) / 2);
-    if (klines[middle]!.closeTime <= closeTime) closed = middle + 1;
+    if ((klines[middle]?.closeTime ?? Infinity) <= closeTime) closed = middle + 1;
     else end = middle;
   }
   return klines.slice(Math.max(0, closed - limit), closed);

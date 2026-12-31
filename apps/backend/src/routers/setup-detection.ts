@@ -12,15 +12,31 @@ import { createStrategyLibrary } from '../services/pine/strategy-library';
 
 const sharedStrategyLoader = createStrategyLibrary();
 
-
 const strategyStatusSchema = z.enum(['active', 'experimental', 'deprecated', 'unprofitable']);
-
-
 
 const listStrategiesInputSchema = z.object({
   includeStatuses: z.array(strategyStatusSchema).optional(),
   excludeStatuses: z.array(strategyStatusSchema).optional(),
   includeUnprofitable: z.boolean().optional(),
+});
+
+const parseStored = <T>(json: string | null, fallback: T): T => {
+  if (!json) return fallback;
+  try {
+    return JSON.parse(json) as T;
+  } catch {
+    return fallback;
+  }
+};
+
+const readPerformance = (record: typeof strategyPerformance.$inferSelect): StrategyPerformanceStats => ({
+  totalTrades: record.totalTrades,
+  winRate: parseFloat(record.winRate),
+  avgWinPercent: parseFloat(record.avgWin),
+  avgLossPercent: parseFloat(record.avgLoss),
+  avgRiskReward: parseFloat(record.avgRr),
+  maxDrawdown: parseFloat(record.maxDrawdown),
+  lastTradeAt: record.lastTradeAt?.toISOString(),
 });
 
 export const setupDetectionRouter = router({
@@ -29,42 +45,32 @@ export const setupDetectionRouter = router({
     .query(async ({ input }) => {
       const strategies = await sharedStrategyLoader.loadAllCached();
 
-      let filtered = strategies;
-      type StrategyStatus = z.infer<typeof strategyStatusSchema>;
-      if (input?.includeStatuses?.length) {
-        filtered = filtered.filter((s) => input.includeStatuses!.includes(s.metadata.status as StrategyStatus));
-      }
-      if (input?.excludeStatuses?.length) {
-        filtered = filtered.filter((s) => !input.excludeStatuses!.includes(s.metadata.status as StrategyStatus));
-      }
+      const included = input?.includeStatuses?.length ? new Set<string>(input.includeStatuses) : null;
+      const excluded = new Set<string>(input?.excludeStatuses);
 
-      return filtered.map((strategy) => ({
-        id: strategy.metadata.id,
-        name: strategy.metadata.name,
-        version: strategy.metadata.version,
-        description: strategy.metadata.description,
-        author: strategy.metadata.author,
-        tags: strategy.metadata.tags,
-        status: strategy.metadata.status,
-        enabled: strategy.metadata.enabled,
-        recommendedTimeframes: strategy.metadata.recommendedTimeframes,
-        // Surface multi-TF dependencies so the UI can render a "HTF: 4h"
-        // badge and the user knows extra kline data will load on each
-        // backtest tick.
-        requiresTimeframes: strategy.metadata.requiresTimeframes ?? [],
-        testedTimeframes: strategy.metadata.testedTimeframes ?? [],
-        // Tunable parameters for the strategyParams override editor in
-        // BacktestDialog. Each entry mirrors the `input.int/float(...)`
-        // signature from the .pine source.
-        parameters: Object.entries(strategy.metadata.parameters ?? {}).map(([key, def]) => ({
-          key,
-          default: def.default,
-          min: def.min,
-          max: def.max,
-          step: def.step,
-          description: def.description,
-        })),
-      }));
+      return strategies
+        .filter(({ metadata: { status } }) => (included?.has(status) ?? true) && !excluded.has(status))
+        .map(({ metadata }) => ({
+          id: metadata.id,
+          name: metadata.name,
+          version: metadata.version,
+          description: metadata.description,
+          author: metadata.author,
+          tags: metadata.tags,
+          status: metadata.status,
+          enabled: metadata.enabled,
+          recommendedTimeframes: metadata.recommendedTimeframes,
+          requiresTimeframes: metadata.requiresTimeframes,
+          testedTimeframes: metadata.testedTimeframes,
+          parameters: Object.entries(metadata.parameters).map(([key, { default: defaultValue, min, max, step, description }]) => ({
+            key,
+            default: defaultValue,
+            min,
+            max,
+            step,
+            description,
+          })),
+        }));
     }),
 
   getTradeVisualizationData: protectedProcedure
@@ -86,55 +92,23 @@ export const setupDetectionRouter = router({
       const strategies = await sharedStrategyLoader.loadAllCached();
       const strategy = strategies.find((s) => s.metadata.id === execution.setupType);
 
-      let patternCandles: TriggerCandleSnapshot[] = [];
-      let indicatorValues: TriggerIndicatorValues = {};
-
-      if (execution.triggerCandleData) {
-        try {
-          patternCandles = JSON.parse(execution.triggerCandleData) as TriggerCandleSnapshot[];
-        } catch {
-          patternCandles = [];
-        }
-      }
-
-      if (execution.triggerIndicatorValues) {
-        try {
-          indicatorValues = JSON.parse(execution.triggerIndicatorValues) as TriggerIndicatorValues;
-        } catch {
-          indicatorValues = {};
-        }
-      }
-
-      let performance: StrategyPerformanceStats | null = null;
-      if (execution.setupType && (input.symbol || execution.symbol)) {
-        const perfRecord = await ctx.db.query.strategyPerformance.findFirst({
+      const performance = execution.setupType
+        ? await ctx.db.query.strategyPerformance.findFirst({
           where: and(
             eq(strategyPerformance.strategyId, execution.setupType),
             eq(strategyPerformance.symbol, input.symbol ?? execution.symbol),
           ),
-        });
-
-        if (perfRecord) {
-          performance = {
-            totalTrades: perfRecord.totalTrades,
-            winRate: parseFloat(perfRecord.winRate),
-            avgWinPercent: parseFloat(perfRecord.avgWin),
-            avgLossPercent: parseFloat(perfRecord.avgLoss),
-            avgRiskReward: parseFloat(perfRecord.avgRr),
-            maxDrawdown: parseFloat(perfRecord.maxDrawdown),
-            lastTradeAt: perfRecord.lastTradeAt?.toISOString(),
-          };
-        }
-      }
+        })
+        : undefined;
 
       return {
         strategyId: execution.setupType ?? 'unknown',
         strategyName: strategy?.metadata.name ?? execution.setupType ?? 'Unknown Strategy',
         triggerKlineIndex: execution.triggerKlineIndex ?? 0,
         triggerOpenTime: execution.triggerKlineOpenTime ?? execution.openedAt.getTime(),
-        patternCandles,
-        indicatorValues,
-        performance,
+        patternCandles: parseStored<TriggerCandleSnapshot[]>(execution.triggerCandleData, []),
+        indicatorValues: parseStored<TriggerIndicatorValues>(execution.triggerIndicatorValues, {}),
+        performance: performance ? readPerformance(performance) : null,
       };
     }),
 });

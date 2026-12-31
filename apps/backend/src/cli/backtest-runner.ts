@@ -13,6 +13,8 @@ import { sensitivityCommand } from './commands/sensitivity';
 import { validateCommand } from './commands/validate';
 import { walkforwardCommand } from './commands/walkforward';
 
+const collectValues = (value: string, previous: string[]): string[] => [...previous, value];
+
 const program = new Command();
 
 program
@@ -62,9 +64,7 @@ program
   .requiredOption('-i, --interval <interval>', 'Timeframe (e.g., 1h, 4h, 1d)')
   .requiredOption('--start <date>', 'Start date (YYYY-MM-DD)')
   .requiredOption('--end <date>', 'End date (YYYY-MM-DD)')
-  .option('--param <param>', 'Parameter to optimize (format: name=val1,val2,val3)', (value, previous) => {
-    return previous ? [...previous, value] : [value];
-  }, [] as string[])
+  .option('--param <param>', 'Parameter to optimize (format: name=val1,val2,val3)', collectValues, [])
   .option('--preset <name>', 'Optimization preset: conservative, balanced, aggressive, trendfollowing')
   .option('-c, --capital <amount>', 'Initial capital in USD', '1000')
   .option('--stop-loss <percent>', 'Stop loss % (optional override, default: strategy calculates via ATR)')
@@ -93,9 +93,7 @@ program
   .description('Compare multiple backtest results')
   .argument('<files...>', 'Result files to compare (JSON format)')
   .option('-v, --verbose', 'Show detailed logs', false)
-  .action((files, options) => {
-    compareCommand(files, options);
-  });
+  .action(compareCommand);
 
 program
   .command('export')
@@ -103,9 +101,7 @@ program
   .argument('<file>', 'Result file to export (JSON format)')
   .option('-o, --output <path>', 'Output CSV file path')
   .option('-v, --verbose', 'Show detailed logs and CSV preview', false)
-  .action((file, options) => {
-    exportCommand(file, options);
-  });
+  .action(exportCommand);
 
 program
   .command('walkforward')
@@ -115,9 +111,7 @@ program
   .requiredOption('-i, --interval <interval>', 'Timeframe (e.g., 1h, 4h, 1d)')
   .requiredOption('--start <date>', 'Start date (YYYY-MM-DD)')
   .requiredOption('--end <date>', 'End date (YYYY-MM-DD)')
-  .requiredOption('--param <param>', 'Parameter to optimize (format: name=val1,val2,val3)', (value, previous) => {
-    return previous ? [...previous, value] : [value];
-  }, [] as string[])
+  .requiredOption('--param <param>', 'Parameter to optimize (format: name=val1,val2,val3)', collectValues, [])
   .option('-c, --capital <amount>', 'Initial capital in USD', '1000')
   .option('--min-confidence <level>', 'Minimum confidence level (0-100, default: strategy optimizedParams)')
   .option('--max-position <percent>', 'Maximum position size as % of capital (default: strategy optimizedParams)')
@@ -159,9 +153,7 @@ program
   .requiredOption('-i, --interval <interval>', 'Timeframe (e.g., 1h, 4h, 1d)')
   .requiredOption('--start <date>', 'Start date (YYYY-MM-DD)')
   .requiredOption('--end <date>', 'End date (YYYY-MM-DD)')
-  .requiredOption('--param <param>', 'Parameter to analyze (format: name=val1,val2,val3)', (value, previous) => {
-    return previous ? [...previous, value] : [value];
-  }, [] as string[])
+  .requiredOption('--param <param>', 'Parameter to analyze (format: name=val1,val2,val3)', collectValues, [])
   .option('-c, --capital <amount>', 'Initial capital in USD', '1000')
   .option('--min-confidence <level>', 'Minimum confidence level (0-100, default: strategy optimizedParams)')
   .option('--max-position <percent>', 'Maximum position size as % of capital (default: strategy optimizedParams)')

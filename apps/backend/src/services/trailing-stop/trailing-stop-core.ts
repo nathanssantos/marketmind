@@ -143,7 +143,7 @@ export const hasReachedTPProgressThreshold = (
     return isLong ? currentPrice >= primaryPrice : currentPrice <= primaryPrice;
   }
 
-  const interpolatedPrice = interpolateActivationPrice(fibonacciProjection, activationLevel, isLong);
+  const interpolatedPrice = interpolateActivationPrice(fibonacciProjection, activationLevel);
   if (interpolatedPrice !== null) {
     return isLong ? currentPrice >= interpolatedPrice : currentPrice <= interpolatedPrice;
   }

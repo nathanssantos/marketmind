@@ -4,6 +4,9 @@ import { heatmapAlwaysCollectSymbols } from '../db/schema';
 import { liquidityHeatmapAggregator } from '../services/market-data/liquidity-heatmap-aggregator';
 import { protectedProcedure, router } from '../trpc';
 
+const MAX_SYMBOL_LENGTH = 20;
+const symbolInputSchema = z.object({ symbol: z.string().min(1).max(MAX_SYMBOL_LENGTH).transform((symbol) => symbol.toUpperCase()) });
+
 export const heatmapRouter = router({
   getAlwaysCollectSymbols: protectedProcedure
     .query(async ({ ctx }) => {
@@ -12,7 +15,7 @@ export const heatmapRouter = router({
     }),
 
   addAlwaysCollectSymbol: protectedProcedure
-    .input(z.object({ symbol: z.string().min(1).max(20).transform(s => s.toUpperCase()) }))
+    .input(symbolInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.db.insert(heatmapAlwaysCollectSymbols)
         .values({ symbol: input.symbol })
@@ -22,7 +25,7 @@ export const heatmapRouter = router({
     }),
 
   removeAlwaysCollectSymbol: protectedProcedure
-    .input(z.object({ symbol: z.string().min(1).max(20).transform(s => s.toUpperCase()) }))
+    .input(symbolInputSchema)
     .mutation(async ({ ctx, input }) => {
       await ctx.db.delete(heatmapAlwaysCollectSymbols)
         .where(eq(heatmapAlwaysCollectSymbols.symbol, input.symbol));

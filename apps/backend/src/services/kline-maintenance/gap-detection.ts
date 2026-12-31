@@ -1,250 +1,143 @@
-import { alignToIntervalStart, countOpenTimesBetween, getNextOpenTime, getPreviousOpenTime } from '@marketmind/types';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { alignToIntervalStart, countOpenTimesBetween, getNextOpenTime, getPreviousOpenTime, type Kline, type MarketType } from '@marketmind/types';
+import { and, asc, gte, lte } from 'drizzle-orm';
 import { MAINTENANCE_KLINES } from '../../constants';
 import { db } from '../../db';
-import { klines, pairMaintenanceLog } from '../../db/schema';
+import { klines } from '../../db/schema';
+import { logger, serializeError } from '../../logging/logger';
 import { hasCandleClosed } from '../../utils/candle-close';
 import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI, getIntervalMilliseconds } from '../binance/binance-historical';
 import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
-import { logger, serializeError } from '../../logging/logger';
+import { inSeries } from '../klines/stored-klines';
+import { findMaintenanceLog, recordEarliestKline } from './maintenance-log';
 import type { ActivePair, GapInfo } from './types';
 
 const MIN_GAP_SIZE_TO_FILL = 1;
+const GAP_BATCH_SIZE = 3;
+
+const BINANCE_LAUNCH: Record<MarketType, number> = {
+  SPOT: new Date('2017-08-17').getTime(),
+  FUTURES: new Date('2019-09-08').getTime(),
+};
+
+const gapsBetween = (pair: ActivePair, openTimes: number[]): GapInfo[] =>
+  openTimes.slice(1).flatMap((openTime, index) => {
+    const previousOpenTime = openTimes[index] ?? openTime;
+    const expectedOpenTime = getNextOpenTime(previousOpenTime, pair.interval);
+    const missingCandles = openTime > expectedOpenTime ? countOpenTimesBetween(expectedOpenTime, openTime, pair.interval) : 0;
+    if (missingCandles < MIN_GAP_SIZE_TO_FILL) return [];
+    return [{
+      ...pair,
+      gapStart: new Date(expectedOpenTime),
+      gapEnd: new Date(getPreviousOpenTime(openTime, pair.interval)),
+      missingCandles,
+    }];
+  });
+
+const gapBefore = (pair: ActivePair, firstOpenTime: number, startTime: Date): GapInfo[] => {
+  if (firstOpenTime <= startTime.getTime()) return [];
+  const missingCandles = countOpenTimesBetween(alignToIntervalStart(startTime.getTime(), pair.interval), firstOpenTime, pair.interval);
+  if (missingCandles < MIN_GAP_SIZE_TO_FILL) return [];
+  return [{ ...pair, gapStart: startTime, gapEnd: new Date(getPreviousOpenTime(firstOpenTime, pair.interval)), missingCandles }];
+};
+
+const gapAfter = (pair: ActivePair, lastOpenTime: number, now: number): GapInfo[] => {
+  const lastClosedOpenTime = getPreviousOpenTime(alignToIntervalStart(now, pair.interval), pair.interval);
+  const missingCandles = countOpenTimesBetween(lastOpenTime, lastClosedOpenTime, pair.interval);
+  if (missingCandles < MIN_GAP_SIZE_TO_FILL) return [];
+  return [{ ...pair, gapStart: new Date(getNextOpenTime(lastOpenTime, pair.interval)), gapEnd: new Date(lastClosedOpenTime), missingCandles }];
+};
 
 export const detectGaps = async (pair: ActivePair): Promise<GapInfo[]> => {
-  // Custom symbols don't have Binance gaps to detect — their klines come
-  // from CustomSymbolService.backfillKlines, computed from constituents.
-  // Short-circuit before any DB work.
   if (isCustomSymbol(pair.symbol)) return [];
 
   const now = Date.now();
-  const intervalMs = getIntervalMilliseconds(pair.interval);
-  const lookbackMs = MAINTENANCE_KLINES * intervalMs;
-
-  const BINANCE_SPOT_START = new Date('2017-08-17').getTime();
-  const BINANCE_FUTURES_START = new Date('2019-09-08').getTime();
-  const defaultMinStartTime = pair.marketType === 'FUTURES' ? BINANCE_FUTURES_START : BINANCE_SPOT_START;
-
-  const maintenanceLog = await db.query.pairMaintenanceLog.findFirst({
-    where: and(
-      eq(pairMaintenanceLog.symbol, pair.symbol),
-      eq(pairMaintenanceLog.interval, pair.interval),
-      eq(pairMaintenanceLog.marketType, pair.marketType)
-    ),
-  });
-
-  const knownEarliestDate = maintenanceLog?.earliestKlineDate?.getTime();
-  const minStartTime = knownEarliestDate ?? defaultMinStartTime;
-
-  const calculatedStartTime = now - lookbackMs;
-  const startTime = new Date(Math.max(calculatedStartTime, minStartTime));
+  const earliestOpenTime = (await findMaintenanceLog(pair))?.earliestKlineDate?.getTime();
+  const lookbackStart = now - MAINTENANCE_KLINES * getIntervalMilliseconds(pair.interval);
+  const startTime = new Date(Math.max(lookbackStart, earliestOpenTime ?? BINANCE_LAUNCH[pair.marketType]));
   const endTime = new Date(now);
 
-  const dbKlines = await db.query.klines.findMany({
-    where: and(
-      eq(klines.symbol, pair.symbol),
-      eq(klines.interval, pair.interval),
-      eq(klines.marketType, pair.marketType),
-      gte(klines.openTime, startTime),
-      lte(klines.openTime, endTime)
-    ),
+  const storedKlines = await db.query.klines.findMany({
+    where: and(...inSeries(pair), gte(klines.openTime, startTime), lte(klines.openTime, endTime)),
     orderBy: [asc(klines.openTime)],
   });
+  const openTimes = storedKlines.map(({ openTime }) => openTime.getTime());
+  const [firstOpenTime] = openTimes;
+  const lastOpenTime = openTimes.at(-1);
 
-  if (dbKlines.length === 0) {
-    if (knownEarliestDate) return [];
-    return [
-      {
-        ...pair,
-        gapStart: startTime,
-        gapEnd: endTime,
-        missingCandles: MAINTENANCE_KLINES,
-      },
-    ];
+  if (firstOpenTime === undefined || lastOpenTime === undefined) {
+    return earliestOpenTime ? [] : [{ ...pair, gapStart: startTime, gapEnd: endTime, missingCandles: MAINTENANCE_KLINES }];
   }
 
-  const gaps: GapInfo[] = [];
-  const firstKline = dbKlines[0];
+  return [
+    ...(earliestOpenTime ? [] : gapBefore(pair, firstOpenTime, startTime)),
+    ...gapsBetween(pair, openTimes),
+    ...gapAfter(pair, lastOpenTime, now),
+  ];
+};
 
-  if (firstKline && !knownEarliestDate && firstKline.openTime.getTime() > startTime.getTime()) {
-    const missingAtStart = countOpenTimesBetween(alignToIntervalStart(startTime.getTime(), pair.interval), firstKline.openTime.getTime(), pair.interval);
-    if (missingAtStart >= MIN_GAP_SIZE_TO_FILL) {
-      gaps.push({
-        ...pair,
-        gapStart: startTime,
-        gapEnd: new Date(getPreviousOpenTime(firstKline.openTime.getTime(), pair.interval)),
-        missingCandles: missingAtStart,
-      });
-    }
+const rememberEarliestKline = async (pair: ActivePair): Promise<void> => {
+  const earliest = await db.query.klines.findFirst({ where: and(...inSeries(pair)), orderBy: [asc(klines.openTime)] });
+  if (earliest) await recordEarliestKline(pair, earliest.openTime);
+};
+
+const insertKline = async ({ symbol, interval, marketType }: ActivePair, kline: Kline): Promise<boolean> => {
+  const { open, high, low, close, volume, quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume } = kline;
+  try {
+    await db
+      .insert(klines)
+      .values({
+        symbol, interval, marketType,
+        openTime: new Date(kline.openTime),
+        closeTime: new Date(kline.closeTime),
+        open, high, low, close, volume, quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume,
+      })
+      .onConflictDoNothing();
+    return true;
+  } catch (error) {
+    logger.error({ error: serializeError(error) }, 'Error inserting kline');
+    return false;
   }
-
-  for (let i = 1; i < dbKlines.length; i++) {
-    const prevKline = dbKlines[i - 1];
-    const currKline = dbKlines[i];
-    if (!prevKline || !currKline) continue;
-    const prevTime = prevKline.openTime.getTime();
-    const currTime = currKline.openTime.getTime();
-    const expectedNextTime = getNextOpenTime(prevTime, pair.interval);
-
-    if (currTime > expectedNextTime) {
-      const missingCandles = countOpenTimesBetween(expectedNextTime, currTime, pair.interval);
-
-      if (missingCandles >= MIN_GAP_SIZE_TO_FILL) {
-        gaps.push({
-          ...pair,
-          gapStart: new Date(expectedNextTime),
-          gapEnd: new Date(getPreviousOpenTime(currTime, pair.interval)),
-          missingCandles,
-        });
-      }
-    }
-  }
-
-  const lastKline = dbKlines[dbKlines.length - 1];
-  if (!lastKline) return gaps;
-
-  const lastKlineTime = lastKline.openTime.getTime();
-  const lastClosedOpenTime = getPreviousOpenTime(alignToIntervalStart(now, pair.interval), pair.interval);
-  const missingAtEnd = countOpenTimesBetween(lastKlineTime, lastClosedOpenTime, pair.interval);
-
-  if (missingAtEnd >= MIN_GAP_SIZE_TO_FILL) {
-    gaps.push({
-      ...pair,
-      gapStart: new Date(getNextOpenTime(lastKlineTime, pair.interval)),
-      gapEnd: new Date(lastClosedOpenTime),
-      missingCandles: missingAtEnd,
-    });
-  }
-
-  return gaps;
 };
 
 export const fillGap = async (gap: GapInfo, silent = false): Promise<number> => {
-  // Defensive: never route custom-symbol gaps through Binance. Custom
-  // symbols (POLITIFI etc.) are composite indices computed from
-  // constituents by CustomSymbolService — Binance has no idea what they
-  // are and returns 400 Bad Request. The active-pairs collector already
-  // filters them out; this is the second-layer guard in case any other
-  // call path reaches here.
-  if (isCustomSymbol(gap.symbol)) {
-    if (!silent) {
-      logger.debug({ symbol: gap.symbol, interval: gap.interval, marketType: gap.marketType },
-        '[gap-fill] Skipped — custom symbol uses CustomSymbolService backfill');
-    }
+  const { symbol, interval, marketType, gapStart, gapEnd, missingCandles } = gap;
+  if (isCustomSymbol(symbol)) {
+    if (!silent) logger.debug({ symbol, interval, marketType }, '[gap-fill] Skipped — custom symbol uses CustomSymbolService backfill');
     return 0;
   }
 
   if (!silent) {
     logger.info(
-      {
-        symbol: gap.symbol,
-        interval: gap.interval,
-        marketType: gap.marketType,
-        gapStart: gap.gapStart.toISOString(),
-        gapEnd: gap.gapEnd.toISOString(),
-        missingCandles: gap.missingCandles,
-      },
+      { symbol, interval, marketType, gapStart: gapStart.toISOString(), gapEnd: gapEnd.toISOString(), missingCandles },
       'Filling gap'
     );
   }
 
   try {
-    const fetchFn = gap.marketType === 'FUTURES' ? fetchFuturesKlinesFromAPI : fetchHistoricalKlinesFromAPI;
+    const fetchKlines = marketType === 'FUTURES' ? fetchFuturesKlinesFromAPI : fetchHistoricalKlinesFromAPI;
     const requestedAt = Date.now();
-    const fetchedKlines = await fetchFn(gap.symbol, gap.interval, gap.gapStart, gap.gapEnd);
-
-    if (fetchedKlines.length === 0) {
-      const firstExistingKline = await db.query.klines.findFirst({
-        where: and(
-          eq(klines.symbol, gap.symbol),
-          eq(klines.interval, gap.interval),
-          eq(klines.marketType, gap.marketType)
-        ),
-        orderBy: [asc(klines.openTime)],
-      });
-
-      if (firstExistingKline) {
-        await db
-          .insert(pairMaintenanceLog)
-          .values({
-            symbol: gap.symbol,
-            interval: gap.interval,
-            marketType: gap.marketType,
-            earliestKlineDate: firstExistingKline.openTime,
-            updatedAt: new Date(),
-          })
-          .onConflictDoUpdate({
-            target: [pairMaintenanceLog.symbol, pairMaintenanceLog.interval, pairMaintenanceLog.marketType],
-            set: { earliestKlineDate: firstExistingKline.openTime, updatedAt: new Date() },
-          });
-      }
-      return 0;
-    }
+    const fetchedKlines = await fetchKlines(symbol, interval, gapStart, gapEnd);
 
     let inserted = 0;
-
     for (const kline of fetchedKlines) {
-      if (!hasCandleClosed(kline.closeTime, requestedAt)) continue;
-      try {
-        await db
-          .insert(klines)
-          .values({
-            symbol: gap.symbol,
-            interval: gap.interval,
-            marketType: gap.marketType,
-            openTime: new Date(kline.openTime),
-            open: kline.open,
-            high: kline.high,
-            low: kline.low,
-            close: kline.close,
-            volume: kline.volume,
-            closeTime: new Date(kline.closeTime),
-            quoteVolume: kline.quoteVolume,
-            trades: kline.trades,
-            takerBuyBaseVolume: kline.takerBuyBaseVolume ?? '0',
-            takerBuyQuoteVolume: kline.takerBuyQuoteVolume ?? '0',
-          })
-          .onConflictDoNothing();
-        inserted++;
-      } catch (error) {
-        logger.error({ error: serializeError(error) }, 'Error inserting kline');
-      }
+      if (hasCandleClosed(kline.closeTime, requestedAt) && await insertKline(gap, kline)) inserted++;
     }
 
-    if (inserted > 0) {
-      if (!silent) {
-        logger.info({ symbol: gap.symbol, interval: gap.interval, marketType: gap.marketType, inserted }, 'Gap filled successfully');
-      }
-
-      const firstKline = await db.query.klines.findFirst({
-        where: and(
-          eq(klines.symbol, gap.symbol),
-          eq(klines.interval, gap.interval),
-          eq(klines.marketType, gap.marketType)
-        ),
-        orderBy: [asc(klines.openTime)],
-      });
-
-      if (firstKline) {
-        await db
-          .insert(pairMaintenanceLog)
-          .values({
-            symbol: gap.symbol,
-            interval: gap.interval,
-            marketType: gap.marketType,
-            earliestKlineDate: firstKline.openTime,
-            updatedAt: new Date(),
-          })
-          .onConflictDoUpdate({
-            target: [pairMaintenanceLog.symbol, pairMaintenanceLog.interval, pairMaintenanceLog.marketType],
-            set: { earliestKlineDate: firstKline.openTime, updatedAt: new Date() },
-          });
-      }
-    }
-
+    if (inserted > 0 && !silent) logger.info({ symbol, interval, marketType, inserted }, 'Gap filled successfully');
+    if (inserted > 0 || fetchedKlines.length === 0) await rememberEarliestKline(gap);
     return inserted;
   } catch (error) {
     logger.error({ gap, error }, 'Error filling gap');
     return 0;
   }
+};
+
+export const fillGaps = async (gaps: GapInfo[], silent = false): Promise<number> => {
+  let filled = 0;
+  for (let index = 0; index < gaps.length; index += GAP_BATCH_SIZE) {
+    const batch = gaps.slice(index, index + GAP_BATCH_SIZE);
+    const filledByGap = await Promise.all(batch.map((gap) => fillGap(gap, silent).catch(() => 0)));
+    filled += filledByGap.reduce((sum, count) => sum + count, 0);
+  }
+  return filled;
 };

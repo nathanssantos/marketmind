@@ -4,7 +4,8 @@ import type { BacktestConfig, Interval } from '@marketmind/types';
 // @ts-expect-error - cli-progress doesn't have types
 import cliProgress from 'cli-progress';
 import { ResultManager } from '../../services/backtesting/ResultManager';
-import { WalkForwardOptimizer, type ParameterRange, type WalkForwardConfig } from '../../services/backtesting/WalkForwardOptimizer';
+import type { ParameterRange } from '../../services/backtesting/parameter-grid';
+import { createWindows, optimizeWindow, summarizeWindows, testWindow, type WalkForwardConfig } from '../../services/backtesting/walk-forward';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
 import {
@@ -149,7 +150,7 @@ export async function walkforwardCommand(options: WalkForwardOptions) {
 
     let windows;
     try {
-      windows = WalkForwardOptimizer.createWindows(klines, wfConfig);
+      windows = createWindows(klines, wfConfig);
       windowSpinner.succeed(chalk.green(`Created ${windows.length} walk-forward windows`));
       console.log('');
     } catch (error) {
@@ -188,14 +189,14 @@ export async function walkforwardCommand(options: WalkForwardOptions) {
     progressBar.start(windows.length, 0);
 
     for (const window of windows) {
-      const optimizationResult = await WalkForwardOptimizer.optimizeWindow(
+      const optimizationResult = await optimizeWindow(
         window,
         baseConfig,
         parameterRanges
       );
       window.optimizationResult = optimizationResult;
 
-      const testResult = await WalkForwardOptimizer.testWindow(
+      const testResult = await testWindow(
         window,
         baseConfig,
         optimizationResult.parameters
@@ -214,9 +215,7 @@ export async function walkforwardCommand(options: WalkForwardOptions) {
     logger.success(`Completed walk-forward analysis in ${duration.toFixed(1)}s`);
     console.log('');
 
-    const aggregatedMetrics = (WalkForwardOptimizer as any).calculateAggregatedMetrics(windows);
-    const degradation = (WalkForwardOptimizer as any).calculateDegradation(windows);
-    const isRobust = degradation <= 0.3;
+    const { aggregatedMetrics, degradation, isRobust } = summarizeWindows(windows);
 
     displayResults(windows, aggregatedMetrics, degradation, isRobust, options.verbose);
 

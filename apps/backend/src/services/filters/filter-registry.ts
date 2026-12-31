@@ -133,6 +133,18 @@ const onlyBelow = (firstIntervalLeftOut: TimeInterval, reason: string) => ({ int
 const cryptoOnly = ({ exchange }: EntryFilterContext): string | null =>
   exchange === 'INTERACTIVE_BROKERS' ? 'only crypto follows it' : null;
 
+const withoutHigherTimeframe = ({ interval }: EntryFilterContext): EntryFilterVerdict => ({
+  isAllowed: false,
+  reason: `No data: no timeframe above ${interval}`,
+});
+
+const oneStepAbove = (check: typeof checkStochasticCondition) => async (context: EntryFilterContext): Promise<EntryFilterVerdict> => {
+  const higherInterval = getOneStepAboveTimeframe(context.interval);
+  if (!higherInterval) return withoutHigherTimeframe(context);
+  const stochastic = await check(await context.sources.getHigherKlines(higherInterval), context.direction);
+  return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
+};
+
 export const FILTER_REGISTRY: FilterDef[] = [
   {
     id: 'session',
@@ -153,7 +165,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'Trend (EMA21)',
     statsKey: 'skippedTrend',
     params: [],
-    run: async ({ klines, direction }) => {
+    run: async ({ klines, direction }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const trend = await checkTrendCondition(klines, direction);
       return {
         ...verdictOf(trend),
@@ -191,7 +203,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'Market Regime',
     statsKey: 'skippedMarketRegime',
     params: [],
-    run: async ({ klines, setupType }) => {
+    run: async ({ klines, setupType }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const marketRegime = await checkMarketRegime(klines, setupType);
       return {
         ...verdictOf(marketRegime),
@@ -206,7 +218,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'Volume',
     statsKey: 'skippedVolume',
     params: [],
-    run: async ({ klines, direction, setupType, config }) => {
+    run: async ({ klines, direction, setupType, config }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const volume = await checkVolumeCondition(klines, direction, setupType, config.volumeFilterConfig);
       return { ...verdictOf(volume), shownValue: `${formatFixed(volume.volumeRatio, 2)}x`, results: { volume } };
     },
@@ -254,8 +266,8 @@ export const FILTER_REGISTRY: FilterDef[] = [
     statsKey: 'skippedFvg',
     params: [{ key: 'fvgFilterProximityPercent', default: DEFAULT_FVG_PROXIMITY_PERCENT }],
     isProfileOnly: true,
-    run: async ({ klines, direction, config }) =>
-      checkFvgCondition(klines, direction, config.fvgFilterProximityPercent ?? DEFAULT_FVG_PROXIMITY_PERCENT),
+    run: ({ klines, direction, config }) =>
+      Promise.resolve(checkFvgCondition(klines, direction, config.fvgFilterProximityPercent ?? DEFAULT_FVG_PROXIMITY_PERCENT)),
   },
   {
     id: 'bollingerSqueeze',
@@ -302,13 +314,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'HTF Stochastic',
     statsKey: 'skippedStochasticHtf',
     params: [],
-    run: async (context) => {
-      const higherInterval = getOneStepAboveTimeframe(context.interval);
-      if (!higherInterval) return { isAllowed: false, reason: `No data: no timeframe above ${context.interval}` };
-      const higherKlines = await context.sources.getHigherKlines(higherInterval);
-      const stochastic = await checkStochasticCondition(higherKlines, context.direction);
-      return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
-    },
+    run: oneStepAbove(checkStochasticCondition),
   },
   {
     id: 'stochasticRecoveryHtf',
@@ -316,13 +322,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'HTF Stochastic Recovery',
     statsKey: 'skippedStochasticRecoveryHtf',
     params: [],
-    run: async (context) => {
-      const higherInterval = getOneStepAboveTimeframe(context.interval);
-      if (!higherInterval) return { isAllowed: false, reason: `No data: no timeframe above ${context.interval}` };
-      const higherKlines = await context.sources.getHigherKlines(higherInterval);
-      const stochastic = await checkStochasticRecoveryCondition(higherKlines, context.direction);
-      return { ...verdictOf(stochastic), details: { k: formatFixed(stochastic.currentK, 1), higherInterval } };
-    },
+    run: oneStepAbove(checkStochasticRecoveryCondition),
   },
   {
     id: 'mtf',
@@ -330,9 +330,9 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'MTF Trend',
     statsKey: 'skippedMtf',
     params: [],
-    run: async (context) => {
+    run: async (context: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const higherInterval = getHigherTimeframe(context.interval);
-      if (!higherInterval) return { isAllowed: false, reason: `No data: no timeframe above ${context.interval}` };
+      if (!higherInterval) return withoutHigherTimeframe(context);
       const higherKlines = await context.sources.getHigherKlines(higherInterval);
       const mtf = await checkMtfCondition(higherKlines, context.direction, higherInterval);
       return { ...verdictOf(mtf), shownValue: mtf.htfTrend, details: { higherInterval }, results: { mtf } };
@@ -348,7 +348,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
       cryptoOnly(context)
       ?? (isBtcPair(context.symbol) ? `${context.symbol} is BTC itself` : null)
       ?? singleDirectionOnly(context),
-    run: async ({ direction, symbol, sources }) => {
+    run: async ({ direction, symbol, sources }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const btcCorrelation = await checkBtcCorrelation(await sources.getBtcKlines(), direction, symbol);
       return { ...verdictOf(btcCorrelation), shownValue: btcCorrelation.btcTrend, results: { btcCorrelation } };
     },
@@ -359,12 +359,12 @@ export const FILTER_REGISTRY: FilterDef[] = [
     displayName: 'Funding Rate',
     statsKey: 'skippedFunding',
     params: [],
-    notApplicableReason: (context) => {
+    notApplicableReason: (context: EntryFilterContext): string | null => {
       if (context.marketType !== 'FUTURES') return `${context.marketType} pays no funding`;
       if (!context.sources.getFundingRate) return 'backtests carry no funding history';
       return cryptoOnly(context);
     },
-    run: async ({ direction, sources }) => {
+    run: async ({ direction, sources }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const ratePercent = await sources.getFundingRate?.().catch(() => null) ?? null;
       const fundingRate = checkFundingRate(ratePercent === null ? null : ratePercent / PERCENT, direction);
       return { ...verdictOf(fundingRate), shownValue: `${formatFixed(ratePercent, 4)}%`, results: { fundingRate } };
@@ -378,7 +378,7 @@ export const FILTER_REGISTRY: FilterDef[] = [
     params: [
       { key: 'confluenceMinScore', default: 60 },
     ],
-    run: ({ config, results, direction }) => {
+    run: ({ config, results, direction }: EntryFilterContext): Promise<EntryFilterVerdict> => {
       const confluence = calculateConfluenceScore(results, { direction, minimumPercent: config.confluenceMinScore });
       return Promise.resolve({ ...verdictOf(confluence), shownValue: `${confluence.scorePercent}%` });
     },
@@ -387,7 +387,6 @@ export const FILTER_REGISTRY: FilterDef[] = [
 
 export const createFilterStatsInit = (): Record<string, number> =>
   Object.fromEntries(FILTER_REGISTRY.map(f => [f.statsKey, 0]));
-
 
 export const buildFilterConfigFromDb = (
   dbConfig: Record<string, unknown>,
@@ -406,18 +405,12 @@ export const buildFilterConfigFromDb = (
   return config;
 };
 
-export const applyFilterDefaults = (
-  config: Record<string, unknown>,
-  defaults: Record<string, unknown>,
-): Record<string, unknown> => {
-  const result = { ...config };
-  for (const f of FILTER_REGISTRY) {
-    result[f.enableKey] ??= defaults[f.enableKey] ?? false;
-    for (const p of f.params) {
-      result[p.key] ??= defaults[p.key] ?? p.default;
-    }
-  }
-  return result;
+export const applyFilterDefaults = <Config extends object>(config: Config, defaults: object): Config => {
+  const configured = new Map<string, unknown>(Object.entries(config));
+  const shared = new Map<string, unknown>(Object.entries(defaults));
+  const settings: FilterParam[] = FILTER_REGISTRY.flatMap(({ enableKey, params }) => [{ key: enableKey, default: false }, ...params]);
+  const filled = settings.map(({ key, default: own }): [string, unknown] => [key, configured.get(key) ?? shared.get(key) ?? own]);
+  return { ...config, ...Object.fromEntries(filled) };
 };
 
 export const applyFilterInputToUpdate = (

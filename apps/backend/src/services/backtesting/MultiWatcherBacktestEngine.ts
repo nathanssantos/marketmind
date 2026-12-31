@@ -1,717 +1,368 @@
-import type { BacktestEquityPoint, BacktestTrade, ConflictStats, FibonacciProjectionData, Interval, Kline, MultiWatcherBacktestConfig, MultiWatcherBacktestResult, PositionSide, TimelineEvent, TradingSetup, WatcherConfig, WatcherStats } from '@marketmind/types';
-import { calculateTotalFees } from '@marketmind/types';
 import { calculatePositionSize } from '@marketmind/risk';
-import { FILTER_DEFAULTS } from '@marketmind/types';
-import { BACKTEST_DEFAULTS } from '../../constants';
-import { applyFilterDefaults } from '../filters/filter-registry';
+import {
+  calculateTotalFees,
+  FILTER_DEFAULTS,
+  type BacktestTrade,
+  type Kline,
+  type MarketType,
+  type MultiWatcherBacktestConfig,
+  type MultiWatcherBacktestResult,
+  type TimelineEvent,
+  type TradingSetup,
+  type WatcherConfig,
+  type WatcherStats,
+} from '@marketmind/types';
+import { BACKTEST_DEFAULTS, BACKTEST_ENGINE } from '../../constants';
+import { generateEntityId } from '../../utils/id';
 import { FILTER_REGISTRY } from '../filters';
+import { applyFilterDefaults } from '../filters/filter-registry';
 import type { PineStrategy } from '../pine/types';
+import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
+import { loadCandles, loadRequiredTimeframes, type BacktestSeries, type CandlesByTimeframe } from './backtest-candles';
+import { loadBacktestStrategies } from './backtest-strategies';
 import type { BacktestProgressReporter } from './BacktestProgressReporter';
 import { EntryFilterCandles } from './entry-filter-candles';
 import { FilterManager } from './FilterManager';
-import { BACKTEST_ENGINE } from '../../constants';
-import { generateEntityId } from '../../utils/id';
-import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
-import { PineStrategyLoader } from '../pine/PineStrategyLoader';
-import { createStrategyLibrary } from '../pine/strategy-library';
-import { getIntervalMs, fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 import { calculateBacktestMetrics } from './metrics-calculator';
-import { SharedPortfolioManager, type TradeResult as PortfolioTradeResult, type PortfolioConfig } from './SharedPortfolioManager';
+import { SharedPortfolioManager, type SharedPosition } from './SharedPortfolioManager';
 
+const LEVEL_TOLERANCE = 0.001;
+const MIN_EVENTS_BETWEEN_LOGS = 1000;
+const LOGS_PER_RUN = 10;
+const MAX_POSITION_SIZE_PERCENT = 10;
+const DAILY_LOSS_LIMIT_PERCENT = 5;
 
 interface WatcherState {
   config: WatcherConfig;
+  marketType: MarketType;
   klines: Kline[];
-  klineIndexMap: Map<number, number>;
-  detectedSetups: TradingSetup[];
-  strategies: PineStrategy[];
+  indexByOpenTime: Map<number, number>;
+  setups: TradingSetup[];
   stats: WatcherStats;
   filterManager: FilterManager;
 }
 
 interface SetupEvent {
-  timestamp: number;
-  watcherSymbol: string;
-  watcherInterval: string;
+  watcher: WatcherState;
   setup: TradingSetup;
   klineIndex: number;
 }
 
+interface Exit {
+  price: number;
+  time: number;
+  reason: Extract<BacktestTrade['exitReason'], 'STOP_LOSS' | 'TAKE_PROFIT' | 'END_OF_PERIOD'>;
+}
+
+type ClosedTrade = BacktestTrade & Required<Pick<BacktestTrade, 'pnl' | 'netPnl' | 'pnlPercent'>>;
+
+interface Drawdown {
+  amount: number;
+  percent: number;
+}
+
+const watcherIdOf = (symbol: string, interval: string): string => `${symbol}-${interval}`;
+
+const emptyStatsOf = ({ symbol, interval }: WatcherConfig): WatcherStats => ({
+  symbol,
+  interval,
+  totalSetups: 0,
+  tradesExecuted: 0,
+  tradesSkipped: 0,
+  skippedReasons: {},
+  pnl: 0,
+  winRate: 0,
+  winningTrades: 0,
+  losingTrades: 0,
+});
+
+const addSkips = ({ skippedReasons }: WatcherStats, reason: string, count = 1): void => {
+  skippedReasons[reason] = (skippedReasons[reason] ?? 0) + count;
+};
+
+const exitOf = ({ side, stopLoss, takeProfit }: SharedPosition, kline: Kline): Exit | null => {
+  const isLong = side === 'LONG';
+  const high = parseFloat(kline.high);
+  const low = parseFloat(kline.low);
+  if (stopLoss && (isLong ? low <= stopLoss : high >= stopLoss)) return { price: stopLoss, time: kline.closeTime, reason: 'STOP_LOSS' };
+  if (takeProfit && (isLong ? high >= takeProfit : low <= takeProfit)) return { price: takeProfit, time: kline.closeTime, reason: 'TAKE_PROFIT' };
+  return null;
+};
+
 export class MultiWatcherBacktestEngine {
-  private watchers = new Map<string, WatcherState>();
-  private portfolio!: SharedPortfolioManager;
-  private timeline: TimelineEvent[] = [];
-  private conflictStats: ConflictStats = {
-    totalConflicts: 0,
-    resolvedBy: {},
-    conflictsPerWatcher: {},
-  };
+  private readonly config: MultiWatcherBacktestConfig;
+  private readonly portfolio: SharedPortfolioManager;
   private readonly entryFilterCandles: EntryFilterCandles;
-  // Shared HTF cache for `@requires-tf` strategies — keyed by
-  // `${symbol}_${tf}`. Reused across watchers in the same backtest
-  // so e.g. 3 watchers on BTC/ETH/SOL all sharing a 4h HTF
-  // requirement → 3 fetches (one per symbol), not 3 × N strategies.
-  private requiresTfKlinesCache = new Map<string, Kline[]>();
+  private readonly watchers = new Map<string, WatcherState>();
+  private readonly higherTimeframes = new Map<string, CandlesByTimeframe>();
+  private readonly timeline: TimelineEvent[] = [];
 
-  constructor(rawConfig: MultiWatcherBacktestConfig) {
-    // Apply `FILTER_DEFAULTS` so undefined filter flags resolve the same
-    // way they do in `BacktestEngine.buildEffectiveConfig`. Previously
-    // MultiWatcher left them as undefined → treated as false → a permissive
-    // run; BacktestEngine applied defaults → trend/adx/vwap/choppiness
-    // active → a more restrictive run. Same config in CLI vs programmatic
-    // MultiWatcher diverged silently. UI always sends explicit values via
-    // `getDefaultBacktestInput()`, so this only changes behavior for
-    // programmatic callers that left flags undefined — which they
-    // shouldn't have, per the type-level defaults.
-    this.config = applyFilterDefaults(
-      rawConfig as unknown as Record<string, unknown>,
-      FILTER_DEFAULTS,
-    ) as unknown as MultiWatcherBacktestConfig;
+  constructor(config: MultiWatcherBacktestConfig) {
+    this.config = applyFilterDefaults(config, FILTER_DEFAULTS);
     this.entryFilterCandles = new EntryFilterCandles(this.config);
-  }
-  private config: MultiWatcherBacktestConfig;
-
-  async run(reporter?: BacktestProgressReporter): Promise<MultiWatcherBacktestResult> {
-    const backtestId = generateEntityId();
-    const startTime = Date.now();
-
-    console.log('[MultiWatcherBacktest] Starting backtest', backtestId);
-    console.log('[MultiWatcherBacktest] Watchers:', this.config.watchers.length);
-    console.log('[MultiWatcherBacktest] Date range:', this.config.startDate, 'to', this.config.endDate);
-
-    reporter?.setPhase('fetchingKlines', 1);
-
-    const portfolioConfig: PortfolioConfig = {
+    this.portfolio = new SharedPortfolioManager({
       initialCapital: this.config.initialCapital,
       positionSizePercent: this.config.positionSizePercent ?? BACKTEST_DEFAULTS.POSITION_SIZE_PERCENT,
-      maxPositionSizePercent: 10,
+      maxPositionSizePercent: MAX_POSITION_SIZE_PERCENT,
       maxConcurrentPositions: this.config.maxConcurrentPositions ?? this.config.watchers.length,
-      dailyLossLimitPercent: 5,
+      dailyLossLimitPercent: DAILY_LOSS_LIMIT_PERCENT,
       cooldownMinutes: this.config.cooldownMinutes,
-      useStochasticFilter: this.config.useStochasticFilter ?? false,
-      useStochasticRecoveryFilter: this.config.useStochasticRecoveryFilter ?? false,
-      useMomentumTimingFilter: this.config.useMomentumTimingFilter ?? false,
-      useAdxFilter: this.config.useAdxFilter ?? false,
-      useTrendFilter: this.config.useTrendFilter ?? false,
       minRiskRewardRatio: this.config.minRiskRewardRatio ?? BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO,
-      useMtfFilter: this.config.useMtfFilter ?? false,
-      useBtcCorrelationFilter: this.config.useBtcCorrelationFilter ?? false,
-      useMarketRegimeFilter: this.config.useMarketRegimeFilter ?? false,
-      useVolumeFilter: this.config.useVolumeFilter ?? false,
-      useFundingFilter: this.config.useFundingFilter ?? false,
-      useConfluenceScoring: this.config.useConfluenceScoring ?? false,
-      confluenceMinScore: this.config.confluenceMinScore ?? 60,
-    };
+    });
+  }
 
-    this.portfolio = new SharedPortfolioManager(portfolioConfig);
+  async run(reporter?: BacktestProgressReporter): Promise<MultiWatcherBacktestResult> {
+    const { startDate, endDate, initialCapital, watchers } = this.config;
+    const startedAt = Date.now();
+    console.log(`[MultiWatcherBacktest] Starting backtest of ${watchers.length} watchers from ${startDate} to ${endDate}`);
 
+    reporter?.setPhase('fetchingKlines', 1);
     await this.initializeWatchers();
     reporter?.tick(1);
 
     reporter?.setPhase('detectingSetups', 1);
-    const unifiedTimeline = this.buildUnifiedTimeline();
+    const events = this.setupEventsByTime();
     reporter?.tick(1);
-    console.log('[MultiWatcherBacktest] Unified timeline events:', unifiedTimeline.length);
+    console.log('[MultiWatcherBacktest] Unified timeline events:', events.length);
 
-    const equityCurve: BacktestEquityPoint[] = [
-      {
-        time: this.config.startDate,
-        equity: this.config.initialCapital,
-        drawdown: 0,
-        drawdownPercent: 0,
-      },
-    ];
-
-    let maxDrawdown = 0;
-    let maxDrawdownPercent = 0;
-    let eventsProcessed = 0;
-    const totalEvents = unifiedTimeline.length;
-    const progressInterval = Math.max(1000, Math.floor(totalEvents / 10));
-
-    reporter?.setPhase('simulating', totalEvents);
-
-    for (const event of unifiedTimeline) {
-      await this.processSetupEvent(event);
-
-      eventsProcessed++;
-      reporter?.tick(eventsProcessed);
-      if (eventsProcessed % progressInterval === 0) {
-        const progress = ((eventsProcessed / totalEvents) * 100).toFixed(0);
-        console.log(`[MultiWatcherBacktest] Progress: ${progress}% (${eventsProcessed}/${totalEvents} events)`);
-      }
-
-      const currentDrawdown = this.portfolio.getMaxDrawdown();
-      const currentDrawdownPercent = this.portfolio.getMaxDrawdownPercent();
-
-      if (currentDrawdown > maxDrawdown) {
-        maxDrawdown = currentDrawdown;
-        maxDrawdownPercent = currentDrawdownPercent;
-      }
-    }
-
+    reporter?.setPhase('simulating', events.length);
+    const drawdown = await this.simulate(events, reporter);
     this.closeRemainingPositions();
 
-    const trades = this.convertToBacktestTrades();
-    const watcherStats = this.buildWatcherStats();
-    const closedTrades = trades.filter((t) => t.status === 'CLOSED');
-    const metricsTrades = closedTrades.map((t) => ({
-      pnl: t.pnl ?? 0,
-      netPnl: t.netPnl ?? 0,
-      pnlPercent: t.pnlPercent ?? 0,
-      commission: t.commission,
-      entryTime: t.entryTime,
-      exitTime: t.exitTime,
-    }));
     reporter?.setPhase('computingMetrics', 1);
-    const metrics = calculateBacktestMetrics(metricsTrades, this.config.initialCapital, maxDrawdown, maxDrawdownPercent);
+    const trades = this.closedTrades();
+    const metrics = calculateBacktestMetrics(trades, initialCapital, drawdown.amount, drawdown.percent);
     reporter?.tick(1);
 
-    const endTime = Date.now();
-    const duration = endTime - startTime;
-
-    console.log('[MultiWatcherBacktest] Completed in', duration, 'ms');
+    const endedAt = Date.now();
+    console.log('[MultiWatcherBacktest] Completed in', endedAt - startedAt, 'ms');
     console.log('[MultiWatcherBacktest] Total trades:', trades.length);
     console.log('[MultiWatcherBacktest] Final equity:', this.portfolio.getEquity().toFixed(2));
 
     return {
-      id: backtestId,
+      id: generateEntityId(),
       config: this.config,
       trades,
       metrics,
-      equityCurve,
-      startTime: new Date(startTime).toISOString(),
-      endTime: new Date(endTime).toISOString(),
-      duration,
+      equityCurve: [{ time: startDate, equity: initialCapital, drawdown: 0, drawdownPercent: 0 }],
+      startTime: new Date(startedAt).toISOString(),
+      endTime: new Date(endedAt).toISOString(),
+      duration: endedAt - startedAt,
       status: 'COMPLETED',
-      watcherStats,
+      watcherStats: this.watcherStats(),
       timeline: this.timeline,
-      conflictStats: this.conflictStats,
+      conflictStats: { totalConflicts: 0, resolvedBy: {}, conflictsPerWatcher: {} },
     };
   }
 
   private async initializeWatchers(): Promise<void> {
-    const pineLoader = this.config.pineStrategiesDir ? new PineStrategyLoader([this.config.pineStrategiesDir]) : createStrategyLibrary();
-    const allPineStrategies = await pineLoader.loadAll();
+    const strategies = await loadBacktestStrategies(this.config);
 
-    for (const watcherConfig of this.config.watchers) {
-      const watcherId = `${watcherConfig.symbol}-${watcherConfig.interval}`;
-      console.log(`[MultiWatcherBacktest] Initializing watcher: ${watcherId}`);
+    for (const config of this.config.watchers) {
+      const watcherId = watcherIdOf(config.symbol, config.interval);
+      const marketType = config.marketType ?? 'FUTURES';
+      const series: BacktestSeries = { symbol: config.symbol, interval: config.interval, marketType, period: this.config };
+      const setupTypes = config.setupTypes ?? this.config.setupTypes ?? [];
 
-      const klines = await this.fetchKlines(watcherConfig);
-      console.log(`[MultiWatcherBacktest] Fetched ${klines.length} klines for ${watcherId}`);
-
-      const setupTypes = watcherConfig.setupTypes ?? this.config.setupTypes ?? [];
-      const watcherPineStrategies = allPineStrategies.filter((s) => setupTypes.includes(s.metadata.id));
-
-      const setups = await this.detectSetups(watcherConfig, klines, watcherPineStrategies);
-      console.log(`[MultiWatcherBacktest] Detected ${setups.length} setups for ${watcherId}`);
-
-      const klineIndexMap = new Map(klines.map((k, i) => [k.openTime, i]));
+      const klines = await loadCandles(series);
+      const setups = await this.detectSetups(series, klines, strategies.filter(({ metadata }) => setupTypes.includes(metadata.id)));
+      console.log(`[MultiWatcherBacktest] ${watcherId}: ${klines.length} klines, ${setups.length} setups`);
 
       this.watchers.set(watcherId, {
-        config: watcherConfig,
+        config,
+        marketType,
         klines,
-        klineIndexMap,
-        detectedSetups: setups,
-        strategies: watcherPineStrategies,
-        stats: this.initWatcherStats(watcherConfig),
+        indexByOpenTime: new Map(klines.map(({ openTime }, index) => [openTime, index])),
+        setups,
+        stats: emptyStatsOf(config),
         filterManager: new FilterManager(this.config),
       });
     }
   }
 
-  private async fetchKlines(watcherConfig: WatcherConfig): Promise<Kline[]> {
-    const marketType = watcherConfig.marketType ?? 'FUTURES';
-    const intervalMs = getIntervalMs(watcherConfig.interval);
-    const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * intervalMs;
-    const startTime = new Date(new Date(this.config.startDate).getTime() - warmupMs);
-    const endTime = new Date(this.config.endDate);
+  private async detectSetups(series: BacktestSeries, klines: Kline[], strategies: PineStrategy[]): Promise<TradingSetup[]> {
+    if (strategies.length === 0) return [];
 
-    return fetchKlinesFromDbWithBackfill(
-      watcherConfig.symbol,
-      watcherConfig.interval as Interval,
-      marketType,
-      startTime,
-      endTime,
-      this.config.exchange
-    );
-  }
-
-  private async detectSetups(
-    watcherConfig: WatcherConfig,
-    klines: Kline[],
-    pineStrategies: PineStrategy[]
-  ): Promise<TradingSetup[]> {
-    if (pineStrategies.length === 0) return [];
-
-    // Pre-load HTF klines for every `@requires-tf` declared by any of
-    // this watcher's strategies. Matches BacktestEngine.initializeStrategies
-    // — one DB fetch per (symbol, HTF) pair, then handed off to
-    // PineStrategyRunner via secondaryKlines.
-    const requiredTfs = new Set<string>();
-    for (const s of pineStrategies) {
-      for (const tf of s.metadata.requiresTimeframes ?? []) requiredTfs.add(tf);
-    }
-    const secondaryKlines: Record<string, Kline[]> = {};
-    if (requiredTfs.size > 0) {
-      const marketType = watcherConfig.marketType ?? 'FUTURES';
-      const intervalMs = getIntervalMs(watcherConfig.interval);
-      const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * intervalMs;
-      const htfStartTime = new Date(new Date(this.config.startDate).getTime() - warmupMs);
-      const htfEndTime = new Date(this.config.endDate);
-      for (const tf of requiredTfs) {
-        const cacheKey = `${watcherConfig.symbol}_${tf}`;
-        let htfKlines = this.requiresTfKlinesCache.get(cacheKey);
-        if (!htfKlines) {
-          htfKlines = await fetchKlinesFromDbWithBackfill(
-            watcherConfig.symbol,
-            tf as Interval,
-            marketType,
-            htfStartTime,
-            htfEndTime,
-            this.config.exchange,
-          );
-          this.requiresTfKlinesCache.set(cacheKey, htfKlines);
-          console.log(`[MultiWatcherBacktest] Pre-loaded ${htfKlines.length} klines for HTF=${tf} (${watcherConfig.symbol})`);
-        }
-        secondaryKlines[tf] = htfKlines;
-      }
-    }
-
-    const setupDetectionService = new SetupDetectionService({
-      silent: this.config.silent,
-      maxFibonacciEntryProgressPercentLong: this.config.maxFibonacciEntryProgressPercentLong,
-      maxFibonacciEntryProgressPercentShort: this.config.maxFibonacciEntryProgressPercentShort,
-      fibonacciSwingRange: this.config.fibonacciSwingRange,
-      initialStopMode: this.config.initialStopMode,
+    const loaded: CandlesByTimeframe = this.higherTimeframes.get(series.symbol) ?? new Map<string, Kline[]>();
+    this.higherTimeframes.set(series.symbol, loaded);
+    const detection = new SetupDetectionService({
       strategyParams: this.config.strategyParams,
       minConfidence: this.config.minConfidence,
       minRiskReward: this.config.minRiskRewardRatio,
-      primaryTimeframe: watcherConfig.interval,
-      ...(requiredTfs.size > 0 ? { secondaryKlines } : {}),
+      primaryTimeframe: series.interval,
+      secondaryKlines: await loadRequiredTimeframes(strategies, series, loaded),
     });
+    for (const strategy of strategies) detection.loadPineStrategy(strategy);
 
-    for (const strategy of pineStrategies) {
-      setupDetectionService.loadPineStrategy(strategy);
-    }
-
-    const warmupPeriod = BACKTEST_ENGINE.EMA200_WARMUP_BARS;
-    const userStartTimestamp = new Date(this.config.startDate).getTime();
-
-    const detectedSetups = await setupDetectionService.detectSetupsInRange(
-      klines,
-      warmupPeriod,
-      klines.length - 1
-    );
-
-    return detectedSetups.filter((s) => s.openTime >= userStartTimestamp);
+    const setups = await detection.detectSetupsInRange(klines, BACKTEST_ENGINE.EMA200_WARMUP_BARS, klines.length - 1);
+    const startsAt = new Date(this.config.startDate).getTime();
+    return setups.filter(({ openTime }) => openTime >= startsAt);
   }
 
-  private buildUnifiedTimeline(): SetupEvent[] {
-    const events: SetupEvent[] = [];
+  private setupEventsByTime(): SetupEvent[] {
+    return Array.from(this.watchers.values())
+      .flatMap((watcher) => watcher.setups.map((setup) => ({ watcher, setup, klineIndex: watcher.indexByOpenTime.get(setup.openTime) ?? -1 })))
+      .sort((a, b) => a.setup.openTime - b.setup.openTime);
+  }
 
-    for (const [_watcherId, watcher] of this.watchers) {
-      for (const setup of watcher.detectedSetups) {
-        const klineIndex = watcher.klineIndexMap.get(setup.openTime) ?? -1;
+  private async simulate(events: SetupEvent[], reporter?: BacktestProgressReporter): Promise<Drawdown> {
+    const eventsBetweenLogs = Math.max(MIN_EVENTS_BETWEEN_LOGS, Math.floor(events.length / LOGS_PER_RUN));
+    const deepest: Drawdown = { amount: 0, percent: 0 };
 
-        events.push({
-          timestamp: setup.openTime,
-          watcherSymbol: watcher.config.symbol,
-          watcherInterval: watcher.config.interval,
-          setup,
-          klineIndex,
-        });
+    for (const [index, event] of events.entries()) {
+      await this.simulateSetup(event);
+
+      const processed = index + 1;
+      reporter?.tick(processed);
+      if (processed % eventsBetweenLogs === 0) {
+        console.log(`[MultiWatcherBacktest] Progress: ${((processed / events.length) * 100).toFixed(0)}% (${processed}/${events.length} events)`);
       }
+
+      const amount = this.portfolio.getMaxDrawdown();
+      if (amount > deepest.amount) Object.assign(deepest, { amount, percent: this.portfolio.getMaxDrawdownPercent() });
     }
 
-    events.sort((a, b) => a.timestamp - b.timestamp);
-
-    return events;
+    return deepest;
   }
 
-  private async processSetupEvent(event: SetupEvent): Promise<void> {
-    const watcherId = `${event.watcherSymbol}-${event.watcherInterval}`;
-    const watcher = this.watchers.get(watcherId);
-    if (!watcher) return;
+  private async simulateSetup({ watcher, setup, klineIndex }: SetupEvent): Promise<void> {
+    const { config: { symbol, interval }, stats } = watcher;
+    const { type: setupType, direction, entryPrice, confidence, openTime } = setup;
+    stats.totalSetups++;
+    this.addToTimeline('setup', symbol, interval, openTime, { setupType, direction, entryPrice, confidence });
 
-    watcher.stats.totalSetups++;
+    this.closePositionsReachedBy(openTime, klineIndex);
 
-    this.timeline.push({
-      timestamp: event.timestamp,
-      type: 'setup',
-      watcherSymbol: event.watcherSymbol,
-      watcherInterval: event.watcherInterval,
-      details: {
-        setupType: event.setup.type,
-        direction: event.setup.direction,
-        entryPrice: event.setup.entryPrice,
-        confidence: event.setup.confidence,
-      },
-    });
-
-    this.checkAndClosePositions(event.timestamp, watcher.klines, event.klineIndex);
-
-    const { config: watched, klines, filterManager, stats } = watcher;
-    const marketType = watched.marketType ?? 'FUTURES';
-    const passedEntryFilters = await filterManager.checkEntryFilters({
-      klines,
-      setupIndex: event.klineIndex,
-      direction: event.setup.direction,
-      setupType: event.setup.type,
-      symbol: watched.symbol,
-      interval: watched.interval,
-      marketType,
-      exchange: this.config.exchange,
-      sources: this.entryFilterCandles.sourcesFor({ symbol: watched.symbol, interval: watched.interval, marketType }),
-      tradesCount: stats.tradesExecuted,
-    });
-    if (!passedEntryFilters) {
-      watcher.stats.tradesSkipped++;
-      watcher.stats.skippedReasons['indicatorFilter'] = (watcher.stats.skippedReasons['indicatorFilter'] ?? 0) + 1;
+    if (!await this.passesEntryFilters(watcher, setup, klineIndex)) {
+      stats.tradesSkipped++;
+      addSkips(stats, 'indicatorFilter');
       return;
     }
 
     const { exposurePerWatcher } = this.portfolio.calculateExposureForNewPosition();
-    const { quantity, positionValue } = calculatePositionSize(
-      this.portfolio.getEquity(),
-      event.setup.entryPrice,
-      exposurePerWatcher
-    );
-
-    const portfolioFilterResult = this.portfolio.runAllFilters(
-      event.setup,
-      event.watcherSymbol,
-      event.watcherInterval,
-      event.timestamp,
-      positionValue
-    );
-
-    if (!portfolioFilterResult.passed) {
-      watcher.stats.tradesSkipped++;
-
-      const reasonKey = portfolioFilterResult.reason?.split(']')[0]?.split('[').at(-1) ?? 'unknown';
-      watcher.stats.skippedReasons[reasonKey] = (watcher.stats.skippedReasons[reasonKey] ?? 0) + 1;
-
+    const { quantity, positionValue } = calculatePositionSize(this.portfolio.getEquity(), entryPrice, exposurePerWatcher);
+    const { passed, failedCheck } = this.portfolio.runAllFilters(setup, symbol, interval, openTime, positionValue);
+    if (!passed) {
+      stats.tradesSkipped++;
+      addSkips(stats, failedCheck ?? 'unknown');
       return;
     }
 
-    const effectiveTakeProfitResult = this.getEffectiveTakeProfit(event.setup);
+    const takeProfit = this.fibonacciTargetOf(setup) ?? setup.takeProfit;
+    const position = this.portfolio.openPosition({ ...setup, takeProfit }, symbol, interval, quantity, openTime);
+    stats.tradesExecuted++;
+    this.addToTimeline('entry', symbol, interval, openTime, { positionId: position.id, setupType, direction, entryPrice, quantity, positionValue });
+  }
 
-    if (effectiveTakeProfitResult.rejected) {
-      watcher.stats.tradesSkipped++;
-      const reasonKey = effectiveTakeProfitResult.reason ?? 'fibonacci-unavailable';
-      watcher.stats.skippedReasons[reasonKey] = (watcher.stats.skippedReasons[reasonKey] ?? 0) + 1;
-      return;
-    }
-
-    const effectiveTakeProfit = effectiveTakeProfitResult.takeProfit;
-
-    const setupWithEffectiveTP: TradingSetup = {
-      ...event.setup,
-      takeProfit: effectiveTakeProfit ?? event.setup.takeProfit,
-    };
-
-    const position = this.portfolio.openPosition(
-      setupWithEffectiveTP,
-      event.watcherSymbol,
-      event.watcherInterval,
-      quantity,
-      event.timestamp
-    );
-
-    watcher.stats.tradesExecuted++;
-
-    this.timeline.push({
-      timestamp: event.timestamp,
-      type: 'entry',
-      watcherSymbol: event.watcherSymbol,
-      watcherInterval: event.watcherInterval,
-      details: {
-        positionId: position.id,
-        setupType: event.setup.type,
-        direction: event.setup.direction,
-        entryPrice: event.setup.entryPrice,
-        quantity,
-        positionValue,
-      },
+  private passesEntryFilters({ config, klines, marketType, filterManager, stats }: WatcherState, setup: TradingSetup, setupIndex: number): Promise<boolean> {
+    const { symbol, interval } = config;
+    return filterManager.checkEntryFilters({
+      klines,
+      setupIndex,
+      direction: setup.direction,
+      setupType: setup.type,
+      symbol,
+      interval,
+      marketType,
+      exchange: this.config.exchange,
+      sources: this.entryFilterCandles.sourcesFor({ symbol, interval, marketType }),
+      tradesCount: stats.tradesExecuted,
     });
   }
 
-  private checkAndClosePositions(currentTime: number, _klines: Kline[], currentIndex: number): void {
-    const openPositions = this.portfolio.getOpenPositions();
+  private fibonacciTargetOf({ fibonacciProjection, direction, entryPrice }: TradingSetup): number | undefined {
+    if (this.config.tpCalculationMode !== 'fibonacci' || !fibonacciProjection) return undefined;
 
-    for (const position of openPositions) {
-      const watcherId = `${position.watcherSymbol}-${position.watcherInterval}`;
-      const watcher = this.watchers.get(watcherId);
-      if (!watcher) continue;
+    const targetLevel = this.config.fibonacciTpLevel ?? fibonacciProjection.primaryLevel;
+    const price = fibonacciProjection.levels.find(({ level }) => Math.abs(level - targetLevel) < LEVEL_TOLERANCE)?.price;
+    if (price === undefined) return undefined;
 
-      const positionKlines = watcher.klines;
-      const entryIndex = watcher.klineIndexMap.get(position.entryTime) ?? -1;
-      if (entryIndex < 0) continue;
-
-      for (let i = entryIndex + 1; i <= Math.min(currentIndex, positionKlines.length - 1); i++) {
-        const kline = positionKlines[i];
-        if (!kline || kline.openTime > currentTime) break;
-
-        this.portfolio.countClosedCandle(position.id, kline);
-
-        const high = parseFloat(String(kline.high));
-        const low = parseFloat(String(kline.low));
-
-        const exitResult = this.checkExit(position, kline);
-
-        if (exitResult) {
-          this.closePositionWithResult(position, exitResult, kline.closeTime);
-          break;
-        }
-
-        this.portfolio.updatePositionPriceExtremes(position.id, high, low);
-      }
-    }
+    const isAhead = direction === 'LONG' ? price > entryPrice : price < entryPrice;
+    return isAhead ? price : undefined;
   }
 
-  private closePositionWithResult(
-    position: ReturnType<typeof this.portfolio.getOpenPositions>[0],
-    exitResult: { exitPrice: number; reason: string; exitTime?: number },
-    fallbackExitTime: number
-  ): void {
-    const exitValue = exitResult.exitPrice * position.quantity;
-    const { totalFees: commission } = calculateTotalFees(
-      position.positionValue,
-      exitValue,
-      { marketType: this.config.marketType ?? 'FUTURES', useBnbDiscount: this.config.useBnbDiscount, vipLevel: this.config.vipLevel ?? 0 }
-    );
+  private closePositionsReachedBy(currentTime: number, currentIndex: number): void {
+    for (const position of this.portfolio.getOpenPositions()) {
+      const watcher = this.watchers.get(watcherIdOf(position.watcherSymbol, position.watcherInterval));
+      const entryIndex = watcher?.indexByOpenTime.get(position.entryTime);
+      if (!watcher || entryIndex === undefined) continue;
 
-    const exitTime = exitResult.exitTime ?? fallbackExitTime;
-
-    const tradeResult = this.portfolio.closePosition(
-      position.id,
-      exitResult.exitPrice,
-      exitTime,
-      exitResult.reason,
-      commission
-    );
-
-    if (tradeResult) {
-      this.updateWatcherStats(position.watcherSymbol, position.watcherInterval, tradeResult);
-
-      this.timeline.push({
-        timestamp: exitTime,
-        type: 'exit',
-        watcherSymbol: position.watcherSymbol,
-        watcherInterval: position.watcherInterval,
-        details: {
-          positionId: position.id,
-          exitPrice: exitResult.exitPrice,
-          exitReason: exitResult.reason,
-          pnl: tradeResult.pnl,
-          netPnl: tradeResult.netPnl,
-        },
-      });
+      const exit = watcher.klines
+        .slice(entryIndex + 1, currentIndex + 1)
+        .filter(({ openTime }) => openTime <= currentTime)
+        .map((kline) => exitOf(position, kline))
+        .find((reached) => reached !== null);
+      if (exit) this.closePosition(watcher, position, exit);
     }
-  }
-
-  private checkExit(
-    position: {
-      side: PositionSide;
-      entryPrice: number;
-      stopLoss?: number;
-      takeProfit?: number;
-    },
-    kline: Kline
-  ): { exitPrice: number; reason: string } | null {
-    const high = parseFloat(String(kline.high));
-    const low = parseFloat(String(kline.low));
-
-    if (position.stopLoss) {
-      if (position.side === 'LONG' && low <= position.stopLoss) {
-        return { exitPrice: position.stopLoss, reason: 'STOP_LOSS' };
-      }
-      if (position.side === 'SHORT' && high >= position.stopLoss) {
-        return { exitPrice: position.stopLoss, reason: 'STOP_LOSS' };
-      }
-    }
-
-    if (position.takeProfit) {
-      if (position.side === 'LONG' && high >= position.takeProfit) {
-        return { exitPrice: position.takeProfit, reason: 'TAKE_PROFIT' };
-      }
-      if (position.side === 'SHORT' && low <= position.takeProfit) {
-        return { exitPrice: position.takeProfit, reason: 'TAKE_PROFIT' };
-      }
-    }
-
-    return null;
   }
 
   private closeRemainingPositions(): void {
-    const openPositions = this.portfolio.getOpenPositions();
-
-    for (const position of openPositions) {
-      const watcherId = `${position.watcherSymbol}-${position.watcherInterval}`;
-      const watcher = this.watchers.get(watcherId);
-      if (!watcher) continue;
-
-      const lastKline = watcher.klines[watcher.klines.length - 1];
-      if (!lastKline) continue;
-
-      const exitPrice = parseFloat(String(lastKline.close));
-      const exitValue = exitPrice * position.quantity;
-      const { totalFees: commission } = calculateTotalFees(
-        position.positionValue,
-        exitValue,
-        { marketType: this.config.marketType ?? 'FUTURES', useBnbDiscount: this.config.useBnbDiscount, vipLevel: this.config.vipLevel ?? 0 }
-      );
-
-      const tradeResult = this.portfolio.closePosition(
-        position.id,
-        exitPrice,
-        lastKline.closeTime,
-        'END_OF_PERIOD',
-        commission
-      );
-
-      if (tradeResult) {
-        this.updateWatcherStats(position.watcherSymbol, position.watcherInterval, tradeResult);
-
-        this.timeline.push({
-          timestamp: lastKline.closeTime,
-          type: 'exit',
-          watcherSymbol: position.watcherSymbol,
-          watcherInterval: position.watcherInterval,
-          details: {
-            positionId: position.id,
-            exitPrice,
-            exitReason: 'END_OF_PERIOD',
-            pnl: tradeResult.pnl,
-            netPnl: tradeResult.netPnl,
-          },
-        });
-      }
+    for (const position of this.portfolio.getOpenPositions()) {
+      const watcher = this.watchers.get(watcherIdOf(position.watcherSymbol, position.watcherInterval));
+      const lastKline = watcher?.klines.at(-1);
+      if (!watcher || !lastKline) continue;
+      this.closePosition(watcher, position, { price: parseFloat(lastKline.close), time: lastKline.closeTime, reason: 'END_OF_PERIOD' });
     }
   }
 
-  private updateWatcherStats(
-    symbol: string,
-    interval: string,
-    tradeResult: PortfolioTradeResult
-  ): void {
-    const watcherId = `${symbol}-${interval}`;
-    const watcher = this.watchers.get(watcherId);
-    if (!watcher) return;
+  private closePosition({ config, stats }: WatcherState, position: SharedPosition, exit: Exit): void {
+    const { totalFees } = calculateTotalFees(position.positionValue, exit.price * position.quantity, {
+      marketType: this.config.marketType ?? 'FUTURES',
+      useBnbDiscount: this.config.useBnbDiscount,
+      vipLevel: this.config.vipLevel ?? 0,
+    });
+    const trade = this.portfolio.closePosition(position.id, exit.price, exit.time, exit.reason, totalFees);
+    if (!trade) return;
 
-    watcher.stats.pnl += tradeResult.netPnl;
-
-    if (tradeResult.netPnl > 0) {
-      watcher.stats.winningTrades++;
-    } else {
-      watcher.stats.losingTrades++;
-    }
-
-    const totalTrades = watcher.stats.winningTrades + watcher.stats.losingTrades;
-    watcher.stats.winRate = totalTrades > 0 ? (watcher.stats.winningTrades / totalTrades) * 100 : 0;
-  }
-
-  private initWatcherStats(config: WatcherConfig): WatcherStats {
-    return {
-      symbol: config.symbol,
-      interval: config.interval,
-      totalSetups: 0,
-      tradesExecuted: 0,
-      tradesSkipped: 0,
-      skippedReasons: {},
-      pnl: 0,
-      winRate: 0,
-      winningTrades: 0,
-      losingTrades: 0,
-    };
-  }
-
-  private buildWatcherStats(): WatcherStats[] {
-    return Array.from(this.watchers.values()).map((w) => {
-      const filterStats = w.filterManager.getSkipStats();
-      for (const filter of FILTER_REGISTRY) {
-        const value = (filterStats as unknown as Record<string, number>)[filter.statsKey] ?? 0;
-        if (value > 0) w.stats.skippedReasons[filter.id] = (w.stats.skippedReasons[filter.id] ?? 0) + value;
-      }
-      return w.stats;
+    const { pnl, netPnl } = trade;
+    stats.pnl += netPnl;
+    if (netPnl > 0) stats.winningTrades++;
+    else stats.losingTrades++;
+    stats.winRate = (stats.winningTrades / (stats.winningTrades + stats.losingTrades)) * 100;
+    this.addToTimeline('exit', config.symbol, config.interval, exit.time, {
+      positionId: position.id,
+      exitPrice: exit.price,
+      exitReason: exit.reason,
+      pnl,
+      netPnl,
     });
   }
 
-  private convertToBacktestTrades(): BacktestTrade[] {
-    return this.portfolio.getClosedTrades().map((trade) => ({
-      id: trade.position.id,
-      setupId: trade.position.id,
-      setupType: trade.position.setupType,
-      entryTime: new Date(trade.position.entryTime).toISOString(),
-      entryPrice: trade.position.entryPrice,
+  private addToTimeline(type: TimelineEvent['type'], watcherSymbol: string, watcherInterval: string, timestamp: number, details: TimelineEvent['details']): void {
+    this.timeline.push({ timestamp, type, watcherSymbol, watcherInterval, details });
+  }
+
+  private watcherStats(): WatcherStats[] {
+    return Array.from(this.watchers.values(), ({ stats, filterManager }) => {
+      const skips = filterManager.getSkipStats();
+      for (const { id, statsKey } of FILTER_REGISTRY) {
+        const count = skips[statsKey] ?? 0;
+        if (count > 0) addSkips(stats, id, count);
+      }
+      return stats;
+    });
+  }
+
+  private closedTrades(): ClosedTrade[] {
+    return this.portfolio.getClosedTrades().map(({ position, ...trade }) => ({
+      id: position.id,
+      setupId: position.id,
+      setupType: position.setupType,
+      entryTime: new Date(position.entryTime).toISOString(),
+      entryPrice: position.entryPrice,
       exitTime: new Date(trade.exitTime).toISOString(),
       exitPrice: trade.exitPrice,
-      side: trade.position.side,
-      quantity: trade.position.quantity,
-      stopLoss: trade.position.stopLoss,
-      takeProfit: trade.position.takeProfit,
+      side: position.side,
+      quantity: position.quantity,
+      stopLoss: position.stopLoss,
+      takeProfit: position.takeProfit,
       pnl: trade.pnl,
       pnlPercent: trade.pnlPercent,
       commission: trade.commission,
       netPnl: trade.netPnl,
-      exitReason: trade.exitReason as BacktestTrade['exitReason'],
-      status: 'CLOSED' as const,
+      exitReason: trade.exitReason,
+      status: 'CLOSED',
       marketType: this.config.marketType,
     }));
-  }
-
-  private getEffectiveTakeProfit(setup: TradingSetup): { takeProfit: number | undefined; rejected: boolean; reason?: string } {
-    // Fibo target path: ONLY usable when the setup actually carries a
-    // fibonacci projection. Pine strategies don't compute projections
-    // during detection (only enrichers like the trailing-stop path do),
-    // so for the vast majority of strategies this branch is a no-op —
-    // we then fall back to the strategy-emitted `setup.takeProfit`,
-    // mirroring `TradeExecutor.calculateTradeLevels` in the single-engine
-    // path. Pre-fix this rejected every Pine setup with
-    // `no-trend-structure` and the UI silently got 0 trades.
-    if (this.config.tpCalculationMode === 'fibonacci' && setup.fibonacciProjection) {
-      const fibTarget = this.getFibonacciTargetPrice(setup.fibonacciProjection, setup.direction, setup.entryPrice);
-
-      if (fibTarget !== null) {
-        const isValidTarget = setup.direction === 'LONG'
-          ? fibTarget > setup.entryPrice
-          : fibTarget < setup.entryPrice;
-        if (isValidTarget) {
-          return { takeProfit: fibTarget, rejected: false };
-        }
-      }
-      // Fibo target invalid/wrong-direction — fall through to strategy TP
-      // rather than rejecting outright. Same as TradeExecutor.
-    }
-
-    return {
-      takeProfit: setup.takeProfit,
-      rejected: false,
-    };
-  }
-
-  private getFibonacciTargetPrice(
-    fib: FibonacciProjectionData,
-    direction: PositionSide,
-    entryPrice: number
-  ): number | null {
-    if (!fib?.levels || fib.levels.length === 0) return null;
-
-    const targetLevel = this.config.fibonacciTpLevel ?? fib.primaryLevel;
-
-    const targetLevelData = fib.levels.find(
-      (l) => Math.abs(l.level - targetLevel) < 0.001
-    );
-
-    if (!targetLevelData) return null;
-
-    const isValidDirection = direction === 'LONG'
-      ? targetLevelData.price > entryPrice
-      : targetLevelData.price < entryPrice;
-
-    if (!isValidDirection) return null;
-
-    return targetLevelData.price;
   }
 }

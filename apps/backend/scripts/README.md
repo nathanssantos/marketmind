@@ -82,21 +82,14 @@ pnpm tsx scripts/backtest/run-optimization.ts --quick
 
 ## data/
 
-Kline data backfill, repair, and verification.
+Kline data verification.
 
 | Script | Description |
 |--------|-------------|
-| `backfill-historical.ts` | Backfill historical klines from Binance |
-| `fix-corrupted-klines.ts` | Fix corrupted OHLCV values |
-| `refresh-klines.ts` | Refresh stale kline data |
-| `verify-recent-klines.ts` | Verify recent klines match exchange data |
-| `audit-all-timeframes.ts` | Audit data completeness across timeframes |
 | `check-klines.ts` | Summary of kline counts per symbol/interval |
-| `check-candle-exists.ts` | Check if specific candle exists in DB |
 
 ```bash
-pnpm tsx scripts/data/backfill-historical.ts
-pnpm tsx scripts/data/verify-recent-klines.ts
+pnpm tsx scripts/data/check-klines.ts
 ```
 
 ## trading/
@@ -108,14 +101,12 @@ Position sync, order management, and exchange operations.
 | Script | Description |
 |--------|-------------|
 | `sync-diagnostic.ts` | Full diagnostic: compare DB vs Binance (positions, orders, balance) |
-| `diagnose-account.ts` | Account health check (wallets, leverage, margin) |
 | `find-ghost-trades.ts` | Find closed trades with anomalies (no exit price) |
 | `check-min-notional.ts` | Verify Binance MIN_NOTIONAL for symbols |
 | `check-algo-orders.mjs` | List algo orders for a symbol |
 | `check-algo-status.mjs` | Check algo execution status |
 | `check-all-algo-orders.mjs` | List all algo orders |
 | `check-all-orders.mjs` | List all open orders |
-| `check-fees.mjs` | Check current fee tier |
 | `check-positions.mjs` | List open positions |
 
 ### Sync & Fix
@@ -139,7 +130,6 @@ Position sync, order management, and exchange operations.
 
 ```bash
 pnpm tsx scripts/trading/sync-diagnostic.ts
-pnpm tsx scripts/trading/diagnose-account.ts
 pnpm tsx scripts/trading/fix-sync.ts --fix
 node scripts/trading/check-positions.mjs
 ```
@@ -210,5 +200,4 @@ Raw SQL scripts for one-off migrations.
 | `pnpm backtest:compare` | Compare strategies |
 | `pnpm backtest:export` | Export backtest results |
 | `pnpm backtest:mw` | Multi-watcher backtest |
-| `pnpm backtest:volume` | Compare volume filters |
 | `pnpm optimize:full` | Full production optimization pipeline |

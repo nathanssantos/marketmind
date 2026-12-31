@@ -1,15 +1,15 @@
 import { z } from 'zod';
-import { publicProcedure, router } from '../trpc';
 import { getDailyCandles } from '../services/klines/daily-candle';
+import { publicProcedure, router } from '../trpc';
+import { marketTypeSchema } from './kline/shared';
 
-const marketTypeSchema = z.enum(['SPOT', 'FUTURES']).default('FUTURES');
+const MAX_SYMBOLS_PER_BATCH = 200;
 
 export const tickerRouter = router({
-
   getDailyBatch: publicProcedure
     .input(
       z.object({
-        symbols: z.array(z.string().min(1)).max(200),
+        symbols: z.array(z.string().min(1)).max(MAX_SYMBOLS_PER_BATCH),
         marketType: marketTypeSchema,
       }),
     )

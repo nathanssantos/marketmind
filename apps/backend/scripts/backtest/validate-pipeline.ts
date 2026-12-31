@@ -1,26 +1,3 @@
-/**
- * Phase 0a — Pipeline smoke test.
- *
- * Goal: confirm the backtest stack still produces correct results after the
- * v1.22.x refactors, AND that both engine paths (single-engine vs
- * multi-watcher orchestration) converge on identical metrics for the same
- * single-watcher config.
- *
- *   Path 1 (CLI / rank-strategies / optimization scripts):
- *     BacktestEngine.run(config, klines)
- *       → SetupDetectionService → PineStrategyRunner → TradeExecutor
- *
- *   Path 2 (UI / tRPC `backtest.multiWatcher`):
- *     MultiWatcherBacktestEngine.run()
- *       → for each watcher: same chain as above, plus shared portfolio
- *         + unified timeline orchestration
- *
- * For a SINGLE watcher with no shared-exposure concerns, both paths MUST
- * produce the same trade count + identical metrics (within rounding).
- * Drift here = the orchestration layer introduced a regression.
- *
- *   pnpm --filter @marketmind/backend exec tsx scripts/backtest/validate-pipeline.ts
- */
 import { FILTER_DEFAULTS, TRADING_DEFAULTS } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
 import { writeFileSync, writeSync } from 'fs';
@@ -58,9 +35,6 @@ const START_DATE = '2025-11-15';
 const END_DATE = '2026-05-15';
 const OUTPUT_PATH = '/tmp/validate-pipeline-cli.json';
 
-const fmt = (n: number, d = 2): string => n.toFixed(d);
-const pct = (n: number): string => `${n >= 0 ? '+' : ''}${fmt(n)}%`;
-
 log('━'.repeat(72));
 log('Phase 0a — Pipeline smoke test');
 log('━'.repeat(72));
@@ -73,10 +47,6 @@ log('━'.repeat(72));
 
 const t0 = Date.now();
 
-// EMA200 warmup buffer — same as `rank-strategies.ts` and MultiWatcher.
-// Without this BacktestEngine scans from index=warmup onwards which
-// effectively skips the first ~143 bars of the actual user period
-// (because BacktestEngine assumes klines start with warmup data).
 const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * INTERVAL_MS_FOR_TF;
 const startTime = new Date(new Date(START_DATE).getTime() - warmupMs);
 const endTime = new Date(END_DATE);
@@ -107,11 +77,6 @@ const config = {
   leverage: 1,
   marginType: 'CROSSED' as const,
   setupTypes: [STRATEGY_ID],
-  // Match MultiWatcher's per-watcher concurrency limit (= watchers.length
-  // = 1) so single-engine vs multi-engine produce IDENTICAL trade counts
-  // — not just identical setup counts. Without this, BacktestEngine's
-  // default (FilterManager `maxConcurrentPositions = 10`) lets it open
-  // overlapping trades while MultiWatcher rejects with `maxPositions`.
   maxConcurrentPositions: 1,
   strategyParams: { rsiEntryLong: 25, rsiEntryShort: 75 },
   minConfidence: 50,
@@ -126,12 +91,6 @@ const config = {
   simulateFundingRates: true,
   simulateLiquidation: true,
   silent: true,
-  // All filters explicitly off — clean baseline. We MUST set every
-  // *Filter flag explicitly because `BacktestEngine.buildEffectiveConfig`
-  // applies `FILTER_DEFAULTS` for any missing keys (where trend/adx/
-  // vwap/choppiness default to TRUE), but `MultiWatcherBacktestEngine`
-  // does NOT — so omitting a key produces different behavior across
-  // the two engines. Setting them explicit forces parity.
   useMomentumTimingFilter: false,
   useBtcCorrelationFilter: false,
   useVolumeFilter: false,
@@ -174,8 +133,6 @@ const multiConfig = {
   watchers: [{ symbol: SYMBOL, interval: TIMEFRAME as string, setupTypes: [STRATEGY_ID], marketType: 'FUTURES' as const }],
   useSharedExposure: false,
 };
-// Restore console.log briefly so MultiWatcher's internal progress logs surface
-// — we need them to debug why this engine path returns 0 trades vs CLI's 57.
 console.log = origLog;
 const engineMulti = new MultiWatcherBacktestEngine(multiConfig);
 const resultMulti = await engineMulti.run();
@@ -204,7 +161,8 @@ const row = (label: string, a: number, b: number, decimals = 2): string => {
   const aStr = a.toFixed(decimals).padStart(10);
   const bStr = b.toFixed(decimals).padStart(10);
   const delta = b - a;
-  const deltaStr = delta === 0 ? '  =' : `${delta > 0 ? '+' : ''}${delta.toFixed(decimals)}`;
+  const sign = delta > 0 ? '+' : '';
+  const deltaStr = delta === 0 ? '  =' : `${sign}${delta.toFixed(decimals)}`;
   return `${label.padEnd(24)}${aStr}              ${bStr}     ${deltaStr}`;
 };
 log(row('Total trades', md.totalTrades, mm.totalTrades, 0));
@@ -217,26 +175,7 @@ log(row('Max DD %', md.maxDrawdownPercent ?? 0, mm.maxDrawdownPercent ?? 0));
 log(row('Sharpe ratio', md.sharpeRatio ?? 0, mm.sharpeRatio ?? 0));
 log('━'.repeat(72));
 
-// Parity invariants when BOTH engines use the same `maxConcurrentPositions`:
-//
-//   1. Setup count (UI's watcherStats.totalSetups) must match. This proves
-//      the detection pipeline (PineStrategyRunner → SDS → strategy) is
-//      deterministic across engine paths.
-//   2. Trade count + side breakdown must match. With identical
-//      concurrency caps + identical setups, the skipped-by-portfolio
-//      count is the same in both engines, so the opened trades match
-//      1:1.
-//   3. P&L can still drift because BacktestEngine uses a fixed
-//      `positionSizePercent` (10% of initial capital) while
-//      MultiWatcher uses `SharedPortfolioManager` (% of CURRENT
-//      equity). On a profitable strategy this diverges — same trade
-//      shapes, different notional. That's a position-sizing semantic,
-//      not a pipeline bug.
 const setupsM = (wstats?.[0]?.totalSetups ?? 0);
-// CLI's BacktestEngine doesn't expose detected-setups separately from
-// executed trades, but with maxConcurrentPositions=1 we know
-// `setupsM === setupsCLI` if the pipelines agree, even though only a
-// subset opens. So we use trade-count parity as the strict assertion.
 const tradesMatch = md.totalTrades === mm.totalTrades;
 const longMatch = longD === longM;
 const shortMatch = shortD === shortM;

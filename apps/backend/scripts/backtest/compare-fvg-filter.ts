@@ -1,4 +1,4 @@
-import { FILTER_DEFAULTS, TRADING_DEFAULTS } from '@marketmind/types';
+import { FILTER_DEFAULTS, TRADING_DEFAULTS, type Interval, type Kline } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
 import { writeSync } from 'fs';
 import { dirname, resolve } from 'path';
@@ -9,7 +9,7 @@ const __dirname = dirname(__filename);
 
 dotenvConfig({ path: resolve(__dirname, '../../.env') });
 
-const log = (...args: any[]): void => {
+const log = (...args: unknown[]): void => {
   const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
   writeSync(1, msg);
 };
@@ -29,7 +29,7 @@ const { smartBackfillKlines } = await import('../../src/services/binance/binance
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT'];
-const TIMEFRAME = '1h';
+const TIMEFRAME: Interval = '1h';
 const INTERVAL_MS = 3600000;
 const START_DATE = '2024-01-01';
 const END_DATE = '2026-02-01';
@@ -111,10 +111,11 @@ interface Comparison {
 
 const comparisons: Comparison[] = [];
 
-const klineCache = new Map<string, any[]>();
+const klineCache = new Map<string, Kline[]>();
 
-const fetchKlines = async (symbol: string): Promise<any[]> => {
-  if (klineCache.has(symbol)) return klineCache.get(symbol)!;
+const fetchKlines = async (symbol: string): Promise<Kline[]> => {
+  const cached = klineCache.get(symbol);
+  if (cached) return cached;
 
   const warmupMs = BACKTEST_ENGINE.EMA200_WARMUP_BARS * INTERVAL_MS;
   const startTime = new Date(new Date(START_DATE).getTime() - warmupMs);
@@ -122,8 +123,8 @@ const fetchKlines = async (symbol: string): Promise<any[]> => {
 
   let dbKlines = await klineQueries.findMany({
     symbol,
-    interval: TIMEFRAME as any,
-    marketType: 'FUTURES' as any,
+    interval: TIMEFRAME,
+    marketType: 'FUTURES',
     startTime,
     endTime,
   });
@@ -131,11 +132,11 @@ const fetchKlines = async (symbol: string): Promise<any[]> => {
   if (dbKlines.length < ABSOLUTE_MINIMUM_KLINES) {
     log(`  [backfill] ${symbol} — fetching from Binance...`);
     const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / INTERVAL_MS);
-    await smartBackfillKlines(symbol, TIMEFRAME as any, expectedKlines, 'FUTURES' as any);
+    await smartBackfillKlines(symbol, TIMEFRAME, expectedKlines, 'FUTURES');
     dbKlines = await klineQueries.findMany({
       symbol,
-      interval: TIMEFRAME as any,
-      marketType: 'FUTURES' as any,
+      interval: TIMEFRAME,
+      marketType: 'FUTURES',
       startTime,
       endTime,
     });
@@ -228,7 +229,6 @@ for (const c of comparisons) {
 log('─────────────────────────────────────────────────────────────────────────────────────────────────────────────');
 log('');
 
-// Summary
 const improved = comparisons.filter(c => c.sharpeChange > 0.05);
 const degraded = comparisons.filter(c => c.sharpeChange < -0.05);
 const neutral = comparisons.filter(c => Math.abs(c.sharpeChange) <= 0.05);

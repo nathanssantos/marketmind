@@ -18,12 +18,27 @@ program
 
 const options = program.opts();
 
+type BinanceKline = [
+  openTime: number,
+  open: string,
+  high: string,
+  low: string,
+  close: string,
+  volume: string,
+  closeTime: number,
+  quoteVolume: string,
+  trades: number,
+  takerBuyBaseVolume: string,
+  takerBuyQuoteVolume: string,
+  ignored: string,
+];
+
 const fetchFromBinance = async (
   symbol: string,
   interval: string,
   openTime: number,
   marketType: string
-): Promise<any> => {
+): Promise<BinanceKline | null> => {
   const baseUrl = marketType === 'FUTURES'
     ? 'https://fapi.binance.com/fapi/v1/klines'
     : 'https://api.binance.com/api/v3/klines';
@@ -33,8 +48,8 @@ const fetchFromBinance = async (
   );
 
   if (!response.ok) return null;
-  const data = await response.json();
-  return data[0];
+  const [kline] = await response.json() as BinanceKline[];
+  return kline ?? null;
 };
 
 const main = async () => {

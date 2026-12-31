@@ -92,7 +92,6 @@ const PRODUCTION_BASE = {
   silent: true,
 };
 
-
 const PARAM_GRID_FULL = {
   fibonacciTargetLevelLong: ['1.272', '1.618', '2', '2.618', '3.618'] as FibLevel[],
   fibonacciTargetLevelShort: ['1', '1.272', '1.618', '2', '2.618'] as FibLevel[],

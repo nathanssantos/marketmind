@@ -1,10 +1,11 @@
 import { getNextOpenTime, type Interval, type Kline, type MarketType, type TimeInterval } from '@marketmind/types';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import type { CandleSeriesKey } from './candle-series-key';
+import { inSeries } from './stored-klines';
 import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI } from '../binance/binance-historical';
 import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { logger } from '../../logging/logger';
@@ -16,10 +17,10 @@ const fetchKlinesOf: Record<MarketType, typeof fetchFuturesKlinesFromAPI> = {
 
 const FORMING_CANDLES = 1;
 
-export const readNewestStoredCandles = async ({ symbol, interval, marketType }: CandleSeriesKey, limit: number): Promise<Kline[]> =>
+export const readNewestStoredCandles = async (series: CandleSeriesKey, limit: number): Promise<Kline[]> =>
   mapDbKlinesReversed(
     await db.query.klines.findMany({
-      where: and(eq(klines.symbol, symbol), eq(klines.interval, interval as Interval), eq(klines.marketType, marketType)),
+      where: and(...inSeries(series)),
       orderBy: [desc(klines.openTime)],
       limit,
     }),
@@ -34,7 +35,10 @@ export const fetchCandlesBetween = async (
 };
 
 const indexesAfterHoles = (candles: Kline[], interval: TimeInterval): number[] =>
-  candles.flatMap(({ openTime }, index) => (index > 0 && openTime > getNextOpenTime(candles[index - 1]!.openTime, interval) ? [index] : []));
+  candles.flatMap(({ openTime }, index) => {
+    const previous = candles[index - 1];
+    return previous && openTime > getNextOpenTime(previous.openTime, interval) ? [index] : [];
+  });
 
 export const readClosedCandles = async (
   series: CandleSeriesKey,

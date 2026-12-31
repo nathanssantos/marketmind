@@ -1,9 +1,17 @@
-import { latestIndicators } from '../pine/latest-indicators';
-import type { Kline, PositionSide } from '@marketmind/types';
+import { getKlineClose, type FilterResults, type Kline, type PositionSide } from '@marketmind/types';
+import { latestIndicators, latestValueOf } from '../pine/latest-indicators';
+
+export type BtcCorrelationResult = NonNullable<FilterResults['btcCorrelation']>;
+type BtcTrend = BtcCorrelationResult['btcTrend'];
+type BtcStrength = BtcCorrelationResult['btcStrength'];
+type RsiMomentum = BtcCorrelationResult['btcRsiMomentum'];
 
 const EMA_PERIOD = 21;
 const RSI_PERIOD = 14;
+const RSI_MIDPOINT = 50;
 const MIN_KLINES_REQUIRED = 30;
+const NEUTRAL_SCORE = 50;
+const HISTORY_KLINES = 31;
 
 export const BTC_CORRELATION_FILTER = {
   EMA_PERIOD,
@@ -16,92 +24,62 @@ export const BTC_CORRELATION_FILTER = {
     rsiMomentum: 20,
     rsiLevel: 10,
   },
+  STRENGTH_THRESHOLDS: {
+    STRONG_BULLISH: 70,
+    BULLISH: 60,
+    BEARISH: 40,
+    STRONG_BEARISH: 30,
+  },
   ASYMMETRIC_THRESHOLDS: {
     LONG_BLOCK_SCORE: 35,
     SHORT_BLOCK_SCORE: 65,
   },
 } as const;
 
-type BtcTrend = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-type BtcStrength = 'STRONG' | 'MODERATE' | 'WEAK';
-type RsiMomentum = 'RISING' | 'FALLING' | 'NEUTRAL';
-
-export interface BtcCorrelationResult {
-  isAllowed: boolean;
-  btcTrend: BtcTrend;
-  btcStrength: BtcStrength;
-  btcEma21: number | null;
-  btcPrice: number | null;
-  btcMacdHistogram: number | null;
-  btcRsi: number | null;
-  btcRsiMomentum: RsiMomentum;
-  isAltcoin: boolean;
-  correlationScore: number;
-  reason: string;
-}
+const RSI_MOMENTUM_SIGN: Record<RsiMomentum, number> = { RISING: 1, FALLING: -1, NEUTRAL: 0 };
 
 export const isBtcPair = (symbol: string): boolean =>
   BTC_CORRELATION_FILTER.BTC_PAIRS.some((pair) => symbol === pair || symbol.startsWith(`${pair}_`));
 
-const calculateCorrelationScore = (
-  priceAboveEma: boolean,
-  macdBullish: boolean,
-  macdBearish: boolean,
-  rsiMomentum: RsiMomentum,
-  rsiValue: number | null
-): number => {
-  const { SCORE_WEIGHTS } = BTC_CORRELATION_FILTER;
-  let score = 50;
+const numberOrNull = (value: number | null | undefined): number | null =>
+  value === null || value === undefined || isNaN(value) ? null : value;
 
-  if (priceAboveEma) score += SCORE_WEIGHTS.emaPosition / 2;
-  else score -= SCORE_WEIGHTS.emaPosition / 2;
+interface BtcReadings {
+  isPriceAboveEma: boolean;
+  macdHistogram: number | null;
+  rsi: number | null;
+  rsiMomentum: RsiMomentum;
+}
 
-  if (macdBullish) score += SCORE_WEIGHTS.macdMomentum / 2;
-  else if (macdBearish) score -= SCORE_WEIGHTS.macdMomentum / 2;
-
-  if (rsiMomentum === 'RISING') score += SCORE_WEIGHTS.rsiMomentum / 2;
-  else if (rsiMomentum === 'FALLING') score -= SCORE_WEIGHTS.rsiMomentum / 2;
-
-  if (rsiValue !== null) {
-    if (rsiValue > 50) score += SCORE_WEIGHTS.rsiLevel / 2;
-    else if (rsiValue < 50) score -= SCORE_WEIGHTS.rsiLevel / 2;
-  }
-
-  return Math.max(0, Math.min(100, score));
+const correlationScoreOf = ({ isPriceAboveEma, macdHistogram, rsi, rsiMomentum }: BtcReadings): number => {
+  const { emaPosition, macdMomentum, rsiMomentum: rsiMomentumWeight, rsiLevel } = BTC_CORRELATION_FILTER.SCORE_WEIGHTS;
+  const swing = (isPriceAboveEma ? emaPosition : -emaPosition)
+    + Math.sign(macdHistogram ?? 0) * macdMomentum
+    + RSI_MOMENTUM_SIGN[rsiMomentum] * rsiMomentumWeight
+    + Math.sign((rsi ?? RSI_MIDPOINT) - RSI_MIDPOINT) * rsiLevel;
+  return Math.max(0, Math.min(100, NEUTRAL_SCORE + swing / 2));
 };
 
-const getStrength = (score: number): BtcStrength => {
-  if (score >= 70 || score <= 30) return 'STRONG';
-  if (score >= 60 || score <= 40) return 'MODERATE';
-  return 'WEAK';
+const strengthOf = (score: number): BtcStrength => {
+  const { STRONG_BULLISH, BULLISH, BEARISH, STRONG_BEARISH } = BTC_CORRELATION_FILTER.STRENGTH_THRESHOLDS;
+  if (score >= STRONG_BULLISH || score <= STRONG_BEARISH) return 'STRONG';
+  return score >= BULLISH || score <= BEARISH ? 'MODERATE' : 'WEAK';
 };
 
-const getRsiMomentum = (
-  rsiValues: (number | null)[],
-  lastIndex: number
-): { momentum: RsiMomentum; currentRsi: number | null } => {
-  const currentRsi = rsiValues[lastIndex] ?? null;
-  const prevRsi = rsiValues[lastIndex - 1] ?? null;
-
-  if (currentRsi === null || isNaN(currentRsi)) {
-    return { momentum: 'NEUTRAL', currentRsi: null };
-  }
-
-  if (prevRsi === null || isNaN(prevRsi)) {
-    return { momentum: 'NEUTRAL', currentRsi };
-  }
-
-  const diff = currentRsi - prevRsi;
-  if (diff > 1) return { momentum: 'RISING', currentRsi };
-  if (diff < -1) return { momentum: 'FALLING', currentRsi };
-  return { momentum: 'NEUTRAL', currentRsi };
+const trendOf = (score: number): BtcTrend => {
+  const { BULLISH, BEARISH } = BTC_CORRELATION_FILTER.STRENGTH_THRESHOLDS;
+  if (score >= BULLISH) return 'BULLISH';
+  return score <= BEARISH ? 'BEARISH' : 'NEUTRAL';
 };
 
-const createNeutralResult = (
-  isAltcoin: boolean,
-  reason: string,
-  partialData?: Partial<BtcCorrelationResult>
-): BtcCorrelationResult => ({
+const rsiMomentumOf = (rsi: number | null, previousRsi: number | null): RsiMomentum => {
+  if (rsi === null || previousRsi === null) return 'NEUTRAL';
+  const change = rsi - previousRsi;
+  if (change > 1) return 'RISING';
+  return change < -1 ? 'FALLING' : 'NEUTRAL';
+};
+
+const neutralResult = (reason: string): BtcCorrelationResult => ({
   isAllowed: true,
   btcTrend: 'NEUTRAL',
   btcStrength: 'WEAK',
@@ -110,16 +88,40 @@ const createNeutralResult = (
   btcMacdHistogram: null,
   btcRsi: null,
   btcRsiMomentum: 'NEUTRAL',
-  isAltcoin,
-  correlationScore: 50,
+  isAltcoin: false,
+  correlationScore: NEUTRAL_SCORE,
   reason,
-  ...partialData,
 });
 
-const createNoDataResult = (missing: string, partialData?: Partial<BtcCorrelationResult>): BtcCorrelationResult => ({
-  ...createNeutralResult(true, `No data: ${missing}`, partialData),
+const withoutData = (missing: string): BtcCorrelationResult => ({
+  ...neutralResult(`No data: ${missing}`),
   isAllowed: false,
+  isAltcoin: true,
 });
+
+interface Ema21Reading {
+  price: number | null;
+  ema21: number | null;
+}
+
+const ema21SeriesOf = (klines: Kline[]): Promise<(number | null)[]> =>
+  latestIndicators.compute('ema', klines, { period: EMA_PERIOD });
+
+const readEma21 = async (klines: Kline[]): Promise<Ema21Reading> => {
+  const lastKline = klines.at(-1);
+  if (!lastKline || klines.length < MIN_KLINES_REQUIRED) return { price: null, ema21: null };
+  return { price: getKlineClose(lastKline), ema21: latestValueOf(await ema21SeriesOf(klines)) };
+};
+
+export interface Ema21TrendResult extends Ema21Reading {
+  direction: BtcTrend;
+}
+
+export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResult> => {
+  const { price, ema21 } = await readEma21(klines);
+  if (price === null || ema21 === null) return { direction: 'NEUTRAL', price: null, ema21: null };
+  return { direction: price > ema21 ? 'BULLISH' : 'BEARISH', price, ema21 };
+};
 
 export interface BtcTrendInfo {
   trend: BtcTrend;
@@ -131,42 +133,32 @@ export interface BtcTrendInfo {
   btcEma21: number | null;
 }
 
-const computeIndicators = async (btcKlines: Kline[]) => {
-  const [ema21Values, macdResult, rsiValues] = await Promise.all([
-    latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD }),
-    latestIndicators.computeMulti('macd', btcKlines),
-    latestIndicators.compute('rsi', btcKlines, { period: RSI_PERIOD }),
-  ]);
-  return { ema21Values, macdResult, rsiValues };
+const emaDistanceStrengthOf = (distancePercent: number): BtcStrength => {
+  if (distancePercent >= 3) return 'STRONG';
+  return distancePercent >= 1 ? 'MODERATE' : 'WEAK';
 };
 
-type Ema21Direction = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-
-export interface Ema21TrendResult {
-  direction: Ema21Direction;
-  price: number | null;
-  ema21: number | null;
-}
-
-
-export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResult> => {
-  if (klines.length < MIN_KLINES_REQUIRED) {
-    return { direction: 'NEUTRAL', price: null, ema21: null };
+export const getBtcTrendEmaInfo = async (btcKlines: Kline[]): Promise<BtcTrendInfo> => {
+  const { price: btcPrice, ema21: btcEma21 } = await readEma21(btcKlines);
+  if (btcPrice === null || btcEma21 === null) {
+    return { trend: 'NEUTRAL', strength: 'WEAK', score: NEUTRAL_SCORE, canLong: true, canShort: true, btcPrice, btcEma21 };
   }
 
-  const ema21Values = await latestIndicators.compute('ema', klines, { period: EMA_PERIOD });
-  const lastIndex = klines.length - 1;
-  const ema21 = ema21Values[lastIndex] ?? null;
-  const lastKline = klines[lastIndex];
+  const isPriceAboveEma = btcPrice > btcEma21;
+  const distancePercent = Math.abs(btcPrice - btcEma21) / btcEma21 * 100;
+  const score = isPriceAboveEma
+    ? Math.min(100, NEUTRAL_SCORE + distancePercent * 10)
+    : Math.max(0, NEUTRAL_SCORE - distancePercent * 10);
 
-  if (!lastKline || ema21 === null) {
-    return { direction: 'NEUTRAL', price: null, ema21: null };
-  }
-
-  const price = parseFloat(String(lastKline.close));
-  const direction: Ema21Direction = price > ema21 ? 'BULLISH' : 'BEARISH';
-
-  return { direction, price, ema21 };
+  return {
+    trend: isPriceAboveEma ? 'BULLISH' : 'BEARISH',
+    strength: emaDistanceStrengthOf(distancePercent),
+    score: Math.round(score),
+    canLong: isPriceAboveEma,
+    canShort: !isPriceAboveEma,
+    btcPrice,
+    btcEma21,
+  };
 };
 
 interface BtcTrendHistoryPoint {
@@ -180,163 +172,68 @@ export interface BtcTrendInfoWithHistory extends BtcTrendInfo {
 }
 
 export const getBtcTrendEmaInfoWithHistory = async (btcKlines: Kline[]): Promise<BtcTrendInfoWithHistory> => {
-  const baseInfo = await getBtcTrendEmaInfo(btcKlines);
+  const trendInfo = await getBtcTrendEmaInfo(btcKlines);
+  if (btcKlines.length < MIN_KLINES_REQUIRED) return { ...trendInfo, history: [] };
 
-  if (btcKlines.length < MIN_KLINES_REQUIRED) {
-    return { ...baseInfo, history: [] };
-  }
-
-  const ema21Values = await latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD });
-  const history: BtcTrendHistoryPoint[] = [];
-
-  for (let i = Math.max(0, btcKlines.length - 31); i < btcKlines.length; i++) {
-    const kline = btcKlines[i];
-    const ema21 = ema21Values[i];
-    if (kline && ema21 !== null && ema21 !== undefined) {
-      history.push({
-        timestamp: kline.openTime,
-        price: parseFloat(String(kline.close)),
-        ema21,
-      });
-    }
-  }
-
-  return { ...baseInfo, history };
+  const ema21Values = await ema21SeriesOf(btcKlines);
+  const firstShown = Math.max(0, btcKlines.length - HISTORY_KLINES);
+  const history = btcKlines.slice(firstShown).flatMap((kline, index) => {
+    const ema21 = ema21Values[firstShown + index] ?? null;
+    return ema21 === null ? [] : [{ timestamp: kline.openTime, price: getKlineClose(kline), ema21 }];
+  });
+  return { ...trendInfo, history };
 };
 
-export const getBtcTrendEmaInfo = async (btcKlines: Kline[]): Promise<BtcTrendInfo> => {
-  if (btcKlines.length < MIN_KLINES_REQUIRED) {
-    return {
-      trend: 'NEUTRAL',
-      strength: 'WEAK',
-      score: 50,
-      canLong: true,
-      canShort: true,
-      btcPrice: null,
-      btcEma21: null,
-    };
-  }
-
-  const ema21Values = await latestIndicators.compute('ema', btcKlines, { period: EMA_PERIOD });
-  const lastIndex = btcKlines.length - 1;
-  const btcEma21 = ema21Values[lastIndex] ?? null;
-  const lastKline = btcKlines[lastIndex];
-
-  if (!lastKline || btcEma21 === null) {
-    return {
-      trend: 'NEUTRAL',
-      strength: 'WEAK',
-      score: 50,
-      canLong: true,
-      canShort: true,
-      btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
-      btcEma21,
-    };
-  }
-
-  const btcPrice = parseFloat(String(lastKline.close));
-  const priceAboveEma = btcPrice > btcEma21;
-  const emaDiff = Math.abs(btcPrice - btcEma21) / btcEma21 * 100;
-
-  const trend: BtcTrend = priceAboveEma ? 'BULLISH' : 'BEARISH';
-  const strength: BtcStrength = emaDiff >= 3 ? 'STRONG' : emaDiff >= 1 ? 'MODERATE' : 'WEAK';
-  const score = priceAboveEma ? Math.min(100, 50 + emaDiff * 10) : Math.max(0, 50 - emaDiff * 10);
-
-  return {
-    trend,
-    strength,
-    score: Math.round(score),
-    canLong: priceAboveEma,
-    canShort: !priceAboveEma,
-    btcPrice,
-    btcEma21,
-  };
+const isBlockedByScore = (direction: PositionSide, score: number): boolean => {
+  const { LONG_BLOCK_SCORE, SHORT_BLOCK_SCORE } = BTC_CORRELATION_FILTER.ASYMMETRIC_THRESHOLDS;
+  return direction === 'LONG' ? score < LONG_BLOCK_SCORE : score > SHORT_BLOCK_SCORE;
 };
 
 export const checkBtcCorrelation = async (
   btcKlines: Kline[],
   direction: PositionSide,
-  tradingSymbol: string
+  tradingSymbol: string,
 ): Promise<BtcCorrelationResult> => {
-  const isAltcoin = !isBtcPair(tradingSymbol);
+  if (isBtcPair(tradingSymbol)) return neutralResult('BTC pair - correlation filter not applicable');
 
-  if (!isAltcoin) {
-    return createNeutralResult(false, 'BTC pair - correlation filter not applicable');
+  const lastKline = btcKlines.at(-1);
+  if (!lastKline || btcKlines.length < MIN_KLINES_REQUIRED) {
+    return withoutData(`insufficient BTC klines (${btcKlines.length} < ${MIN_KLINES_REQUIRED})`);
   }
 
-  if (btcKlines.length < MIN_KLINES_REQUIRED) {
-    return createNoDataResult(`insufficient BTC klines (${btcKlines.length} < ${MIN_KLINES_REQUIRED})`);
-  }
+  const [ema21Values, macd, rsiValues] = await Promise.all([
+    ema21SeriesOf(btcKlines),
+    latestIndicators.computeMulti('macd', btcKlines),
+    latestIndicators.compute('rsi', btcKlines, { period: RSI_PERIOD }),
+  ]);
+  const btcPrice = getKlineClose(lastKline);
+  const btcEma21 = latestValueOf(ema21Values);
+  const btcMacdHistogram = numberOrNull(latestValueOf(macd['histogram']));
+  const btcRsi = numberOrNull(latestValueOf(rsiValues));
+  const btcRsiMomentum = rsiMomentumOf(btcRsi, numberOrNull(rsiValues[rsiValues.length - 2]));
+  const readings = { btcEma21, btcPrice, btcMacdHistogram, btcRsi, btcRsiMomentum };
+  if (btcEma21 === null) return { ...withoutData('BTC EMA calculation incomplete'), ...readings };
 
-  const { ema21Values, macdResult, rsiValues } = await computeIndicators(btcKlines);
-  const histogramValues = macdResult['histogram'] ?? [];
-
-  const lastIndex = btcKlines.length - 1;
-  const btcEma21 = ema21Values[lastIndex] ?? null;
-  const btcMacdHistogram = histogramValues[lastIndex] ?? null;
-  const lastKline = btcKlines[lastIndex];
-  const { momentum: btcRsiMomentum, currentRsi: btcRsi } = getRsiMomentum(rsiValues, lastIndex);
-
-  if (!lastKline || btcEma21 === null) {
-    return createNoDataResult('BTC EMA calculation incomplete', {
-      btcEma21,
-      btcPrice: lastKline ? parseFloat(String(lastKline.close)) : null,
-      btcMacdHistogram: btcMacdHistogram !== null && !isNaN(btcMacdHistogram) ? btcMacdHistogram : null,
-      btcRsi,
-      btcRsiMomentum,
-    });
-  }
-
-  const btcPrice = parseFloat(String(lastKline.close));
-  const priceAboveEma = btcPrice > btcEma21;
-  const macdBullish = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) && btcMacdHistogram > 0;
-  const macdBearish = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) && btcMacdHistogram < 0;
-
-  const correlationScore = calculateCorrelationScore(priceAboveEma, macdBullish, macdBearish, btcRsiMomentum, btcRsi);
-  const btcStrength = getStrength(correlationScore);
-
-  let btcTrend: BtcTrend = 'NEUTRAL';
-  if (correlationScore >= 60) {
-    btcTrend = 'BULLISH';
-  } else if (correlationScore <= 40) {
-    btcTrend = 'BEARISH';
-  }
-
-  const formatPrice = (p: number) => p.toFixed(2);
-  const safeHistogram = btcMacdHistogram !== null && !isNaN(btcMacdHistogram) ? btcMacdHistogram : null;
-  const { ASYMMETRIC_THRESHOLDS } = BTC_CORRELATION_FILTER;
-
-  const baseResult = {
-    btcTrend,
-    btcStrength,
-    btcEma21,
-    btcPrice,
-    btcMacdHistogram: safeHistogram,
-    btcRsi,
-    btcRsiMomentum,
-    isAltcoin: true,
-    correlationScore,
-  };
-
-  if (direction === 'LONG' && correlationScore < ASYMMETRIC_THRESHOLDS.LONG_BLOCK_SCORE) {
-    return {
-      ...baseResult,
-      isAllowed: false,
-      reason: `LONG blocked: BTC bearish (score: ${correlationScore}) - price (${formatPrice(btcPrice)}) vs EMA21 (${formatPrice(btcEma21)}), RSI ${btcRsiMomentum.toLowerCase()}`,
-    };
-  }
-
-  if (direction === 'SHORT' && correlationScore > ASYMMETRIC_THRESHOLDS.SHORT_BLOCK_SCORE) {
-    return {
-      ...baseResult,
-      isAllowed: false,
-      reason: `SHORT blocked: BTC bullish (score: ${correlationScore}) - price (${formatPrice(btcPrice)}) vs EMA21 (${formatPrice(btcEma21)}), RSI ${btcRsiMomentum.toLowerCase()}`,
-    };
-  }
+  const correlationScore = correlationScoreOf({
+    isPriceAboveEma: btcPrice > btcEma21,
+    macdHistogram: btcMacdHistogram,
+    rsi: btcRsi,
+    rsiMomentum: btcRsiMomentum,
+  });
+  const btcStrength = strengthOf(correlationScore);
+  const btcTrend = trendOf(correlationScore);
+  const isBlocked = isBlockedByScore(direction, correlationScore);
+  const opposingTrend = direction === 'LONG' ? 'bearish' : 'bullish';
 
   return {
-    ...baseResult,
-    isAllowed: true,
-    reason: `Trade allowed: BTC ${btcTrend.toLowerCase()} (score: ${correlationScore}, strength: ${btcStrength.toLowerCase()}) aligns with ${direction}`,
+    ...readings,
+    btcTrend,
+    btcStrength,
+    isAltcoin: true,
+    correlationScore,
+    isAllowed: !isBlocked,
+    reason: isBlocked
+      ? `${direction} blocked: BTC ${opposingTrend} (score: ${correlationScore}) - price (${btcPrice.toFixed(2)}) vs EMA21 (${btcEma21.toFixed(2)}), RSI ${btcRsiMomentum.toLowerCase()}`
+      : `Trade allowed: BTC ${btcTrend.toLowerCase()} (score: ${correlationScore}, strength: ${btcStrength.toLowerCase()}) aligns with ${direction}`,
   };
 };

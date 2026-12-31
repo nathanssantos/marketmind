@@ -2,7 +2,7 @@ import type { BacktestConfig, Interval } from '@marketmind/types';
 import chalk from 'chalk';
 import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
-import { MonteCarloSimulator, type MonteCarloConfig } from '../../services/backtesting/MonteCarloSimulator';
+import { simulateMonteCarlo, type MonteCarloConfig } from '../../services/backtesting/monte-carlo';
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
@@ -131,7 +131,7 @@ export async function montecarloCommand(options: MonteCarloOptions) {
       confidenceLevel,
     };
 
-    const mcResult = MonteCarloSimulator.simulate(
+    const mcResult = simulateMonteCarlo(
       backtestResult.trades,
       capital,
       mcConfig

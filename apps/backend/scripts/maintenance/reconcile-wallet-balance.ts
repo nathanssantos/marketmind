@@ -10,19 +10,6 @@ import {
 } from '../../src/services/binance/binance-futures-client';
 import { calculatePnl } from '@marketmind/utils';
 
-// One-shot reconciliation:
-//   1. For each live wallet, set `currentBalance` = Binance totalWalletBalance.
-//   2. For each execution closed via SYNC/ORPHANED_POSITION, re-fetch fees
-//      with the new orderId-scoped logic and recompute pnl + fees on the row.
-//
-// Step 1 is the source-of-truth fix: Binance's totalWalletBalance reflects
-// every realized PnL minus every actual fee, so trusting it makes the local
-// `currentBalance` match the exchange exactly (regardless of how wrong our
-// per-execution math was).
-//
-// Step 2 is cosmetic: it makes the historical execution rows look right too,
-// so the PnL chart and analytics don't show inflated losses on orphan rows.
-
 const reconcile = async () => {
   console.log('Starting wallet reconciliation...\n');
 
@@ -60,7 +47,6 @@ const reconcile = async () => {
       continue;
     }
 
-    // Step 2: recompute fees + pnl for orphan-closed executions.
     const orphans = await db
       .select()
       .from(tradeExecutions)

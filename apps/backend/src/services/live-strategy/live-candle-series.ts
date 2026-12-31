@@ -31,16 +31,21 @@ export class LiveCandleSeries {
     if (kline.openTime !== last.closeTime + 1) return 'gap';
 
     this.klines.push(kline);
-    if (this.klines.length > LIVE_STRATEGY.SERIES_CANDLES + LIVE_STRATEGY.SERIES_TRIM_SLACK)
-      {this.klines = this.klines.slice(-LIVE_STRATEGY.SERIES_CANDLES);}
+    if (this.klines.length > LIVE_STRATEGY.SERIES_CANDLES + LIVE_STRATEGY.SERIES_TRIM_SLACK) {
+      this.klines = this.klines.slice(-LIVE_STRATEGY.SERIES_CANDLES);
+    }
     return 'appended';
   }
 
   between(first: number, last: number): Kline[] {
     let to = this.klines.length;
-    while (to > 0 && this.klines[to - 1]!.openTime > last) to--;
+    while (this.openTimeAt(to - 1) > last) to--;
     let from = to;
-    while (from > 0 && this.klines[from - 1]!.openTime >= first) from--;
+    while (this.openTimeAt(from - 1) >= first) from--;
     return this.klines.slice(from, to);
+  }
+
+  private openTimeAt(index: number): number {
+    return this.klines[index]?.openTime ?? NaN;
   }
 }

@@ -3,7 +3,8 @@ import ora from 'ora';
 // @ts-expect-error - cli-progress doesn't have types
 import cliProgress from 'cli-progress';
 import type { BacktestConfig, Interval } from '@marketmind/types';
-import { FullSystemOptimizer, OPTIMIZATION_PRESETS } from '../../services/backtesting/FullSystemOptimizer';
+import { OPTIMIZATION_PRESETS } from '../../services/backtesting/constants';
+import { FullSystemOptimizer } from '../../services/backtesting/FullSystemOptimizer';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
 import {
@@ -48,7 +49,7 @@ export async function optimizeFullSystemCommand(options: OptimizeFullSystemOptio
     const minTrades = parseInt(options.minTrades, 10);
 
     const presetName = options.preset.toLowerCase();
-    const preset = OPTIMIZATION_PRESETS[presetName];
+    const preset = Object.values(OPTIMIZATION_PRESETS).find(({ name }) => name === presetName);
 
     if (!preset) {
       throw new ValidationError(`Invalid preset "${options.preset}". Valid options: ${Object.keys(OPTIMIZATION_PRESETS).join(', ')}`);

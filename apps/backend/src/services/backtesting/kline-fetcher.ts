@@ -1,5 +1,4 @@
-import type { Interval, Kline, MarketType, TimeInterval } from '@marketmind/types';
-import { INTERVAL_MS } from '@marketmind/types';
+import { INTERVAL_MS, type ExchangeId, type Interval, type Kline, type MarketType } from '@marketmind/types';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { ABSOLUTE_MINIMUM_KLINES, TIME_MS } from '../../constants';
 import { db } from '../../db';
@@ -10,71 +9,73 @@ import { smartBackfillIBKlines } from '../klines/ib-historical';
 import { getKlineMaintenance } from '../kline-maintenance';
 import { logger } from '../../logging/logger';
 
-const hasLocalIntegrityIssues = (klines: Kline[], intervalMs: number): boolean => {
-  const TOLERANCE_MS = 1000;
-  for (let i = 1; i < klines.length; i++) {
-    const diff = klines[i]!.openTime - klines[i - 1]!.openTime;
-    if (Math.abs(diff - intervalMs) > TOLERANCE_MS) return true;
-  }
-  return false;
-};
+const GAP_TOLERANCE_MS = 1000;
+const DEFAULT_INTERVAL_MS = 4 * TIME_MS.HOUR;
 
-export const getIntervalMs = (interval: string): number =>
-  INTERVAL_MS[interval as TimeInterval] ?? 4 * TIME_MS.HOUR;
+const INTERVAL_DURATIONS: Partial<Record<string, number>> = INTERVAL_MS;
+
+const hasGaps = (klines: Kline[], intervalMs: number): boolean =>
+  klines.some(({ openTime }, index) => {
+    const next = klines[index + 1];
+    return next !== undefined && Math.abs(next.openTime - openTime - intervalMs) > GAP_TOLERANCE_MS;
+  });
+
+export const getIntervalMs = (interval: string): number => INTERVAL_DURATIONS[interval] ?? DEFAULT_INTERVAL_MS;
+
+interface BackfillRequest {
+  symbol: string;
+  interval: Interval;
+  marketType: MarketType;
+  startTime: Date;
+  endTime: Date;
+  isInteractiveBrokers: boolean;
+}
+
+const backfill = async ({ symbol, interval, marketType, startTime, endTime, isInteractiveBrokers }: BackfillRequest): Promise<void> => {
+  const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
+  const customSymbols = getCustomSymbolService();
+  if (customSymbols?.isCustomSymbol(symbol)) {
+    await customSymbols.backfillKlines(symbol, interval, { from: startTime, to: endTime });
+    logger.debug({ symbol, interval }, '[KlineFetcher] Custom symbol backfill complete');
+    return;
+  }
+
+  const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / getIntervalMs(interval));
+  const { downloaded, totalInDb } = isInteractiveBrokers
+    ? await smartBackfillIBKlines(symbol, interval, expectedKlines)
+    : await smartBackfillKlines(symbol, interval, expectedKlines, marketType);
+  logger.debug({ symbol, interval, exchange: isInteractiveBrokers ? 'IB' : 'Binance', downloaded, totalInDb }, '[KlineFetcher] Backfill complete');
+};
 
 export const fetchKlinesFromDbWithBackfill = async (
   symbol: string,
   interval: Interval,
-  marketType: MarketType,
+  requestedMarketType: MarketType,
   startTime: Date,
   endTime: Date,
-  exchange?: 'BINANCE' | 'INTERACTIVE_BROKERS',
+  exchange?: ExchangeId,
 ): Promise<Kline[]> => {
-  const intervalMs = getIntervalMs(interval);
-  const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / intervalMs);
-  const minRequired = ABSOLUTE_MINIMUM_KLINES;
-  const effectiveMarketType = exchange === 'INTERACTIVE_BROKERS' ? 'SPOT' as const : marketType;
+  const isInteractiveBrokers = exchange === 'INTERACTIVE_BROKERS';
+  const marketType = isInteractiveBrokers ? 'SPOT' : requestedMarketType;
 
-  const queryWhere = and(
-    eq(klinesTable.symbol, symbol),
-    eq(klinesTable.interval, interval),
-    eq(klinesTable.marketType, effectiveMarketType),
-    gte(klinesTable.openTime, startTime),
-    lte(klinesTable.openTime, endTime),
-  );
-
-  let dbKlines = await db.query.klines.findMany({
-    where: queryWhere,
+  const readStored = async (): Promise<Kline[]> => mapDbKlinesReversed(await db.query.klines.findMany({
+    where: and(
+      eq(klinesTable.symbol, symbol),
+      eq(klinesTable.interval, interval),
+      eq(klinesTable.marketType, marketType),
+      gte(klinesTable.openTime, startTime),
+      lte(klinesTable.openTime, endTime),
+    ),
     orderBy: [desc(klinesTable.openTime)],
-  });
+  }));
 
-  if (dbKlines.length < minRequired) {
-    const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
-    const customSymbolService = getCustomSymbolService();
-    const isCustom = customSymbolService?.isCustomSymbol(symbol) ?? false;
-    const isIB = exchange === 'INTERACTIVE_BROKERS';
-
-    if (isCustom) {
-      await customSymbolService!.backfillKlines(symbol, interval, effectiveMarketType, startTime, endTime);
-      logger.debug({ symbol, interval }, '[KlineFetcher] Custom symbol backfill complete');
-    } else {
-      const backfillResult = isIB
-        ? await smartBackfillIBKlines(symbol, interval, expectedKlines, effectiveMarketType)
-        : await smartBackfillKlines(symbol, interval, expectedKlines, marketType);
-      logger.debug({ symbol, interval, exchange: isIB ? 'IB' : 'Binance', downloaded: backfillResult.downloaded, totalInDb: backfillResult.totalInDb }, '[KlineFetcher] Backfill complete');
-    }
-
-    dbKlines = await db.query.klines.findMany({
-      where: queryWhere,
-      orderBy: [desc(klinesTable.openTime)],
-    });
+  let klines = await readStored();
+  if (klines.length < ABSOLUTE_MINIMUM_KLINES) {
+    await backfill({ symbol, interval, marketType, startTime, endTime, isInteractiveBrokers });
+    klines = await readStored();
   }
+  if (!hasGaps(klines, getIntervalMs(interval))) return klines;
 
-  const result = mapDbKlinesReversed(dbKlines);
-  if (result.length > 1 && hasLocalIntegrityIssues(result, intervalMs)) {
-    await getKlineMaintenance().forceCheckSymbol(symbol, interval, effectiveMarketType);
-    const fixed = await db.query.klines.findMany({ where: queryWhere, orderBy: [desc(klinesTable.openTime)] });
-    return mapDbKlinesReversed(fixed);
-  }
-  return result;
+  await getKlineMaintenance().forceCheckSymbol(symbol, interval, marketType);
+  return readStored();
 };

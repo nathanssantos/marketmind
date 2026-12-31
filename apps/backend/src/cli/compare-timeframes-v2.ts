@@ -33,7 +33,7 @@ function acquireLock(): boolean {
 function releaseLock(): void {
   try {
     if (fs.existsSync(LOCK_FILE)) fs.unlinkSync(LOCK_FILE);
-  } catch { /* ignore */ }
+  } catch {  }
 }
 
 process.on('exit', releaseLock);
@@ -202,7 +202,7 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error('Error:', err);
   process.exit(1);
 });

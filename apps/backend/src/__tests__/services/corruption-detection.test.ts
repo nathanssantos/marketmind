@@ -13,12 +13,14 @@ vi.mock('../../logging/logger', () => ({
 }));
 
 vi.mock('../../services/klines/kline-validator', () => ({
-  KlineValidator: {
-    isKlineCorrupted: vi.fn(() => null),
-    isKlineStaleCorrupted: vi.fn(() => null),
-    isKlineSpikeCorrupted: vi.fn(() => null),
-    fetchBinanceKlinesBatch: vi.fn(async () => new Map()),
-  },
+  corruptionOf: vi.fn(() => null),
+  staleCorruptionOf: vi.fn(() => null),
+  spikeCorruptionOf: vi.fn(() => null),
+  mismatchesWithExchange: vi.fn(() => []),
+}));
+
+vi.mock('../../services/klines/binance-klines', () => ({
+  fetchBinanceKlinesBatch: vi.fn(async () => new Map()),
 }));
 
 import { db } from '../../db';

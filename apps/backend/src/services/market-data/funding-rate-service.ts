@@ -7,7 +7,8 @@ import { isPaperWallet } from '../binance/binance-futures-client';
 import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
 import { logger } from '../../logging/logger';
 
-const CHECK_INTERVAL_MS = 5 * TIME_MS.MINUTE;
+const CHECK_INTERVAL_MINUTES = 5;
+const CHECK_INTERVAL_MS = CHECK_INTERVAL_MINUTES * TIME_MS.MINUTE;
 
 interface FundingRateCache {
   rate: number;
@@ -151,23 +152,6 @@ class FundingRateService {
       });
     } catch (error) {
       logger.error({ symbol, error }, '[FundingRateService] Error applying funding to positions');
-    }
-  }
-
-  async getFundingRateForSymbol(symbol: string): Promise<{ rate: number; nextFundingTime: Date } | null> {
-    try {
-      const dataService = getBinanceFuturesDataService();
-      const fundingInfo = await dataService.getCurrentFundingRate(symbol);
-
-      if (!fundingInfo) return null;
-
-      return {
-        rate: fundingInfo.rate,
-        nextFundingTime: new Date(fundingInfo.nextFundingTime),
-      };
-    } catch (error) {
-      logger.error({ symbol, error }, '[FundingRateService] Error getting funding rate');
-      return null;
     }
   }
 }

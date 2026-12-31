@@ -5,7 +5,6 @@ import type { WatcherConfig } from '@marketmind/types';
 import { createBaseConfig, formatCurrency } from './shared-backtest-config';
 import { BUILTIN_STRATEGIES_DIR } from '../utils/runtime-dirs';
 
-
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT'];
 const STRATEGIES_DIR = BUILTIN_STRATEGIES_DIR;
 
@@ -198,7 +197,7 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((err) => {
+main().catch((err: unknown) => {
   console.error('Error:', err);
   process.exit(1);
 });
