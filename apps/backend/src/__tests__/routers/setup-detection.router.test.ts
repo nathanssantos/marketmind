@@ -16,7 +16,7 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         status: 'active',
         enabled: true,
         parameters: {},
-        filters: {},
+        testedTimeframes: [],
         recommendedTimeframes: { primary: '1h', secondary: ['4h'] },
       },
       source: '',
@@ -33,8 +33,7 @@ vi.mock('../../services/pine/PineStrategyLoader', () => {
         status: 'experimental',
         enabled: true,
         parameters: {},
-        filters: {},
-        recommendedTimeframes: { primary: '15m' },
+        testedTimeframes: [],
       },
       source: '',
       filePath: 'test',
@@ -167,14 +166,11 @@ describe('Setup Detection Router', () => {
 
       const result = await caller.setupDetection.listStrategies();
 
-      expect(result[0]).toHaveProperty('recommendedTimeframes');
-      expect(result[0]!.recommendedTimeframes).toBeDefined();
+      expect(result[0]?.recommendedTimeframes).toEqual({ primary: '1h', secondary: ['4h'] });
     });
   });
 
   describe('tested timeframe', () => {
-
-
     it('is listed with each strategy, empty when it has none', async () => {
       const strategies = await createUnauthenticatedCaller().setupDetection.listStrategies();
 
