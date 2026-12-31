@@ -1122,20 +1122,26 @@
       "deleteWallet": {
         "title": "Excluir {{name}}?",
         "description": "Apaga o histórico dela no app. Nada é fechado nem cancelado na corretora.",
-        "exchangeKeyRefused": "A Binance recusou a chave de API desta carteira. Isso também acontece quando o seu IP mudou ou quando falta uma permissão na chave. Se você excluir, as posições e ordens abertas continuam na Binance, sem o acompanhamento do app. Você terá que fechá-las por lá."
+        "message": {
+          "exchangeKeyRefused": "A Binance recusou a chave de API desta carteira. Isso também acontece quando o seu IP mudou ou quando falta uma permissão na chave. Se você excluir, as posições e ordens abertas continuam na Binance, sem o acompanhamento do app. Você terá que fechá-las por lá."
+        }
       },
       "chartClose": {
         "title": "Fechar posição?",
         "description": "{{side}} aberta em {{entry}} · preço atual {{current}}",
-        "allEntries": "Isso fecha as {{count}} entradas abertas em {{symbol}}. Na corretora, elas são uma posição só.",
-        "submit": "Fechar posição"
+        "submit": "Fechar posição",
+        "message": {
+          "allEntries": "Isso fecha as {{count}} entradas abertas em {{symbol}}. Na corretora, elas são uma posição só."
+        }
       },
       "chartRemoveSlTp": {
         "title": "Remover {{type}}?",
         "description": "Remove {{type}} de todas as ordens desta posição.",
         "submit": "Remover {{type}}",
-        "typeStopLoss": "Stop Loss",
-        "typeTakeProfit": "Take Profit"
+        "message": {
+          "stopLoss": "Stop Loss",
+          "takeProfit": "Take Profit"
+        }
       },
       "chartDisableTrailingStop": {
         "title": "Desativar Trailing Stop para {{symbol}}?",

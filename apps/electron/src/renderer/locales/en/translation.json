@@ -1122,20 +1122,26 @@
       "deleteWallet": {
         "title": "Delete {{name}}?",
         "description": "Erases its history in the app. Nothing is closed or cancelled on the exchange.",
-        "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
+        "message": {
+          "exchangeKeyRefused": "Binance refused this wallet's API key. This also happens when your IP changed or the key lacks a permission. If you delete it, its open positions and orders stay on Binance, without the app following them. You will have to close them there."
+        }
       },
       "chartClose": {
         "title": "Close position?",
         "description": "{{side}} entered at {{entry}} · current price {{current}}",
-        "allEntries": "This closes all {{count}} open entries on {{symbol}}. On the exchange they are one position.",
-        "submit": "Close position"
+        "submit": "Close position",
+        "message": {
+          "allEntries": "This closes all {{count}} open entries on {{symbol}}. On the exchange they are one position."
+        }
       },
       "chartRemoveSlTp": {
         "title": "Remove {{type}}?",
         "description": "Removes {{type}} from every order in this position.",
         "submit": "Remove {{type}}",
-        "typeStopLoss": "Stop Loss",
-        "typeTakeProfit": "Take Profit"
+        "message": {
+          "stopLoss": "Stop Loss",
+          "takeProfit": "Take Profit"
+        }
       },
       "chartDisableTrailingStop": {
         "title": "Turn off Trailing Stop for {{symbol}}?",

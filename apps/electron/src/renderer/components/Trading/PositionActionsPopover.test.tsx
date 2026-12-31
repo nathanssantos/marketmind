@@ -135,7 +135,7 @@ describe('PositionActionsPopover', () => {
     await user.click(await findMenuItem('futures.closePosition'));
 
     expect(await screen.findByText('futures.closePositionConfirmDescription LONG 0.8 BTCUSDT')).toBeInTheDocument();
-    expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
+    expect(screen.getByText('trading.dialogs.chartClose.message.allEntries 2 BTCUSDT')).toBeInTheDocument();
   });
 
   it('does not mention other entries when the side has a single one', async () => {
@@ -145,7 +145,7 @@ describe('PositionActionsPopover', () => {
     await user.click(await findMenuItem('futures.closePosition'));
 
     expect(await screen.findByText('futures.closePositionConfirmDescription LONG 0.5 BTCUSDT')).toBeInTheDocument();
-    expect(screen.queryByText(/chartClose\.allEntries/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/chartClose\.message\.allEntries/)).not.toBeInTheDocument();
   });
 
   it('surfaces a toast and keeps popover open when reverse mutation rejects', async () => {

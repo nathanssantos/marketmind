@@ -1,6 +1,6 @@
 # Dialog i18n key convention
 
-> **Authority:** v1.6 Track E.5. CI gate: `scripts/audit/dialog-i18n-keys.mjs`.
+> CI gate: `scripts/audit/dialog-i18n-keys.mjs`.
 
 Every dialog-scoped translation key follows the shape:
 
@@ -77,7 +77,7 @@ Add `--list` to print the findings without failing.
 
 ## Migration
 
-When a dialog gets rewritten under Track A:
+When a dialog is rewritten:
 1. Move every visible string into `<feature>.dialogs.<dialogName>.*` per the shape above.
 2. Delete the old keys.
 3. Update `en` first (canonical), then mirror the structure to `pt/es/fr`.

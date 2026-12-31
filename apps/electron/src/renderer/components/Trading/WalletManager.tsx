@@ -92,7 +92,7 @@ export const WalletManager = (): ReactElement => {
         onClose={deletion.closeDialog}
         onConfirm={() => { void deletion.confirmDeletion(); }}
         title={t('trading.dialogs.deleteWallet.title', { name: deletion.walletToDelete?.name ?? '' })}
-        description={t(deletion.isExchangeKeyRefused ? 'trading.dialogs.deleteWallet.exchangeKeyRefused' : 'trading.dialogs.deleteWallet.description')}
+        description={t(deletion.isExchangeKeyRefused ? 'trading.dialogs.deleteWallet.message.exchangeKeyRefused' : 'trading.dialogs.deleteWallet.description')}
         confirmLabel={t('trading.wallets.delete')}
         isDestructive
         ignoreHeldEnter

@@ -71,7 +71,7 @@ describe('ChartCloseDialog', () => {
     expect(screen.getByText(/\+10\.00%/)).toBeInTheDocument();
   });
 
-  const ALL_ENTRIES = 'trading.dialogs.chartClose.allEntries';
+  const ALL_ENTRIES = 'trading.dialogs.chartClose.message.allEntries';
   const dialogFor = (entries: BackendExecution[], walletType: string) => wrap(
     <ChartCloseDialog
       orderToClose="exec-1"

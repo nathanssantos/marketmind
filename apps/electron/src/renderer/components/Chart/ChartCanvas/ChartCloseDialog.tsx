@@ -57,8 +57,8 @@ const buildVariant = (
     const secondColon = orderToClose.indexOf(':', firstColon + 1);
     const type = orderToClose.substring(firstColon + 1, secondColon);
     const typeLabel = type === 'stopLoss'
-      ? t('trading.dialogs.chartRemoveSlTp.typeStopLoss')
-      : t('trading.dialogs.chartRemoveSlTp.typeTakeProfit');
+      ? t('trading.dialogs.chartRemoveSlTp.message.stopLoss')
+      : t('trading.dialogs.chartRemoveSlTp.message.takeProfit');
     return {
       title: t('trading.dialogs.chartRemoveSlTp.title', { type: typeLabel }),
       description: (

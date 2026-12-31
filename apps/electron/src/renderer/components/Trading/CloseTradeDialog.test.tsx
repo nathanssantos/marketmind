@@ -39,7 +39,7 @@ describe('CloseTradeDialog', () => {
 
     expect(screen.getByText('trading.dialogs.chartClose.description LONG 50000.00 50500.00')).toBeInTheDocument();
     expect(screen.getByText('+1.00%')).toBeInTheDocument();
-    expect(screen.getByText('trading.dialogs.chartClose.allEntries 2 BTCUSDT')).toBeInTheDocument();
+    expect(screen.getByText('trading.dialogs.chartClose.message.allEntries 2 BTCUSDT')).toBeInTheDocument();
   });
 
   it('confirms with one button and backs out with the other', () => {

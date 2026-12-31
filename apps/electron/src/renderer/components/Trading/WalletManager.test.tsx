@@ -297,7 +297,7 @@ describe('WalletManager', () => {
         const dialog = await deletionDialog();
         const confirm = within(dialog).getByRole('button', { name: 'trading.wallets.delete' });
         await user.click(confirm);
-        await within(dialog).findByText('trading.dialogs.deleteWallet.exchangeKeyRefused');
+        await within(dialog).findByText('trading.dialogs.deleteWallet.message.exchangeKeyRefused');
         return { user, dialog, confirm };
       };
 
@@ -333,7 +333,7 @@ describe('WalletManager', () => {
         const dialog = await deletionDialog();
 
         fireEvent.keyDown(dialog, { key: 'Enter' });
-        await within(dialog).findByText('trading.dialogs.deleteWallet.exchangeKeyRefused');
+        await within(dialog).findByText('trading.dialogs.deleteWallet.message.exchangeKeyRefused');
         const wasHeldKeySwallowed = !fireEvent.keyDown(dialog, { key: 'Enter', repeat: true });
 
         expect(wasHeldKeySwallowed).toBe(true);

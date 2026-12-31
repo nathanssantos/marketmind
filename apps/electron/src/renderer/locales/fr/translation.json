@@ -1121,20 +1121,26 @@
       "deleteWallet": {
         "title": "Supprimer {{name}} ?",
         "description": "Efface son historique dans l'app. Rien n'est fermé ni annulé sur l'exchange.",
-        "exchangeKeyRefused": "Binance a refusé la clé API de ce portefeuille. Cela arrive aussi quand votre IP a changé ou quand il manque une autorisation à la clé. Si vous le supprimez, ses positions et ordres ouverts restent sur Binance, sans le suivi de l'application. Vous devrez les fermer là-bas."
+        "message": {
+          "exchangeKeyRefused": "Binance a refusé la clé API de ce portefeuille. Cela arrive aussi quand votre IP a changé ou quand il manque une autorisation à la clé. Si vous le supprimez, ses positions et ordres ouverts restent sur Binance, sans le suivi de l'application. Vous devrez les fermer là-bas."
+        }
       },
       "chartClose": {
         "title": "Fermer la position ?",
         "description": "{{side}} ouverte à {{entry}} · prix actuel {{current}}",
-        "allEntries": "Cela ferme les {{count}} entrées ouvertes sur {{symbol}}. Sur l'exchange, elles forment une seule position.",
-        "submit": "Fermer la position"
+        "submit": "Fermer la position",
+        "message": {
+          "allEntries": "Cela ferme les {{count}} entrées ouvertes sur {{symbol}}. Sur l'exchange, elles forment une seule position."
+        }
       },
       "chartRemoveSlTp": {
         "title": "Retirer {{type}} ?",
         "description": "Retire {{type}} de tous les ordres de cette position.",
         "submit": "Retirer {{type}}",
-        "typeStopLoss": "Stop Loss",
-        "typeTakeProfit": "Take Profit"
+        "message": {
+          "stopLoss": "Stop Loss",
+          "takeProfit": "Take Profit"
+        }
       },
       "chartDisableTrailingStop": {
         "title": "Désactiver le Trailing Stop pour {{symbol}} ?",

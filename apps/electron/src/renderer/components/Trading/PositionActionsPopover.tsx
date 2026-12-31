@@ -207,7 +207,7 @@ export const PositionActionsPopover = memo(({
         description={entriesToClose > 1 ? (
           <Stack gap={2}>
             <Text fontSize="sm" color="fg.muted">{closeDescription}</Text>
-            <Text fontSize="sm" color="fg.muted">{t('trading.dialogs.chartClose.allEntries', { count: entriesToClose, symbol })}</Text>
+            <Text fontSize="sm" color="fg.muted">{t('trading.dialogs.chartClose.message.allEntries', { count: entriesToClose, symbol })}</Text>
           </Stack>
         ) : closeDescription}
         confirmLabel={t('futures.closePosition')}
