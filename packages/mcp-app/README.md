@@ -53,7 +53,7 @@ Anything else is rejected with a structured error.
 2. The renderer is reachable at `http://localhost:5174` (override via `MM_MCP_BASE_URL`).
 3. Playwright Chromium is installed:
    ```bash
-   pnpm --filter @marketmind/mcp-app exec playwright install chromium
+   pnpm --filter @marketmind/agent-kit exec playwright install chromium
    ```
 
 ## Local usage

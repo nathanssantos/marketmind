@@ -44,7 +44,7 @@ jobs:
         run: pnpm --filter "./packages/*" build
 
       - name: Install Playwright Chromium
-        run: pnpm --filter @marketmind/mcp-screenshot exec playwright install --with-deps chromium
+        run: pnpm --filter @marketmind/agent-kit exec playwright install --with-deps chromium
 
       - name: Start renderer dev server
         run: pnpm --filter @marketmind/electron dev:web > vite.log 2>&1 &
