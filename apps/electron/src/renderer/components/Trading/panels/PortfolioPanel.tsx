@@ -7,10 +7,8 @@ import { Portfolio } from '../Portfolio';
  * quickTradeHeader is dropped here since panels are headerless (the
  * Ticket lives in its own `ticket` panel).
  */
-const PortfolioPanel = () => (
+export const PortfolioPanel = () => (
   <Box h="100%" overflowY="auto" p={1.5} display="flex" flexDirection="column">
     <Portfolio />
   </Box>
 );
-
-export default PortfolioPanel;

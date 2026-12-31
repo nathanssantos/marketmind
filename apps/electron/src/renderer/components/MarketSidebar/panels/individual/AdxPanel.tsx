@@ -14,7 +14,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 const REFRESH_MS = 5 * 60 * 1000;
 const ADX_TREND_THRESHOLD = 25;
 
-const AdxPanel = () => {
+export const AdxPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getBtcAdxTrendStrength.useQuery(
     { interval: '12h' },
@@ -81,5 +81,3 @@ const AdxPanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default AdxPanel;

@@ -6,10 +6,8 @@ import { WatchersTab } from '@renderer/components/MarketSidebar/tabs/WatchersTab
  * existing `<WatchersTab>` (suggestion cards + watchers table) for
  * standalone placement on the grid.
  */
-const WatchersPanel = () => (
+export const WatchersPanel = () => (
   <Box h="100%" overflowY="auto" p={1.5}>
     <WatchersTab />
   </Box>
 );
-
-export default WatchersPanel;

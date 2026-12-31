@@ -38,7 +38,6 @@ scripts/
 ├── perf/       # performance (chart-perf, baselines, monitor-performance)
 ├── sql/        # standalone SQL scripts
 ├── backtest/   # backtest runners at the monorepo level
-├── build/      # build/release (notarize)
 ├── dev/        # dev utilities (clear-storage, sync-ai-instructions)
 └── mcp-install.mjs   # MCP server installer (`pnpm mcp:install`)
 ```

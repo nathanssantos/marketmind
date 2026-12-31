@@ -12,7 +12,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 5 * 60 * 1000;
 
-const BtcDominancePanel = () => {
+export const BtcDominancePanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getBtcDominance.useQuery(
     undefined,
@@ -59,5 +59,3 @@ const BtcDominancePanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default BtcDominancePanel;

@@ -11,7 +11,6 @@
     },
     "apps/backend": {
       "entry": [
-        "src/index.ts",
         "scripts/**/*.{ts,mjs}",
         "src/cli/*.ts",
         "src/**/*.test.ts",
@@ -29,7 +28,6 @@
       "entry": [
         "src/main/{index,preload}.ts",
         "src/renderer/index.tsx",
-        "src/renderer/workers/*.ts",
         "src/**/*.test.{ts,tsx}",
         "src/tests/setup*.ts",
         "e2e/**/*.ts",
@@ -52,8 +50,7 @@
     },
     "packages/ui": {
       "entry": [
-        "src/index.ts",
-        "src/**/*.test.{ts,tsx}"
+        "src/index.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx}"

@@ -13,7 +13,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 60 * 60 * 1000;
 
-const MvrvPanel = () => {
+export const MvrvPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getMvrvRatio.useQuery(
     undefined,
@@ -61,5 +61,3 @@ const MvrvPanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default MvrvPanel;

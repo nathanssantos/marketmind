@@ -13,7 +13,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 60 * 60 * 1000;
 
-const ProductionCostPanel = () => {
+export const ProductionCostPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getBtcProductionCost.useQuery(
     undefined,
@@ -58,5 +58,3 @@ const ProductionCostPanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default ProductionCostPanel;

@@ -4,7 +4,7 @@ import { useDepth } from '@renderer/hooks/useDepth';
 import { useFastPriceForSymbol } from '@renderer/store/priceStore';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 
-const OrderBookPanel = () => {
+export const OrderBookPanel = () => {
   const symbol = useLayoutStore((s) => s.getActiveTab()?.symbol ?? 'BTCUSDT');
   const { bids, asks } = useDepth(symbol);
   const currentPrice = useFastPriceForSymbol(symbol) ?? 0;
@@ -15,5 +15,3 @@ const OrderBookPanel = () => {
     </Box>
   );
 };
-
-export default OrderBookPanel;

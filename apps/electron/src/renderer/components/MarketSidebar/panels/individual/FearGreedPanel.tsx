@@ -14,7 +14,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 60 * 60 * 1000;
 
-const FearGreedPanel = () => {
+export const FearGreedPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getFearGreedIndex.useQuery(
     undefined,
@@ -75,5 +75,3 @@ const FearGreedPanel = () => {
     </MarketIndicatorPanelShell>
   );
 };
-
-export default FearGreedPanel;
