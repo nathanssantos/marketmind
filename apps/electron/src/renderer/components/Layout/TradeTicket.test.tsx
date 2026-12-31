@@ -554,7 +554,7 @@ describe('TradeTicket — asset type matrix', () => {
     expect(screen.getByTestId('leverage-popover-BTCUSDT')).toBeInTheDocument();
     expect(screen.getByText('chart.quickTrade.margin')).toBeInTheDocument();
     expect(screen.getByText('chart.quickTrade.liquidation')).toBeInTheDocument();
-    expect(sideButton('buy')).toHaveTextContent('chart.quickTrade.sideBuyLong');
+    expect(sideButton('buy')).toHaveTextContent('chart.quickTrade.sideLong');
     expect(screen.getByText('chart.quickTrade.cancelOrders')).toBeInTheDocument();
   });
 

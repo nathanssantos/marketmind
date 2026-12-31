@@ -15,17 +15,18 @@ vi.mock('@renderer/services/trpc', () => ({
 import { isLayerAvailable, useChartLayerFlags, useChartLayersStore, type ChartLayerFlags } from './chartLayersStore';
 import { hydrateLayoutStore, useLayoutStore } from './layoutStore';
 import { usePatternStore } from './patternStore';
+import { useStrategyStore } from './strategyStore';
 
 const PANEL_ID = 'panel-1';
 const PATTERN_ID = 'user-pattern-hammer';
 
-const ALL_LAYERS_ON: ChartLayerFlags = {
+const NEW_PANEL_LAYERS: ChartLayerFlags = {
   drawings: true,
   indicators: true,
   orderLines: true,
-  setupMarkers: true,
+  setupMarkers: false,
   heatmap: true,
-  candlePatterns: true,
+  candlePatterns: false,
 };
 
 const initialLayout = useLayoutStore.getState();
@@ -46,6 +47,7 @@ beforeEach(() => {
   useLayoutStore.setState(initialLayout, true);
   useChartLayersStore.setState({ flagsByPanelId: {} });
   usePatternStore.setState({ enabledIdsByPanelId: {} });
+  useStrategyStore.setState({ enabledIdsByPanelId: {} });
   savedLayoutMock.mockResolvedValue(null);
 });
 
@@ -67,7 +69,7 @@ describe('isLayerAvailable', () => {
 describe('candle patterns layer default', () => {
   it('starts off on a new panel and keeps every other layer on', () => {
     const { result } = renderHook(() => useChartLayerFlags(PANEL_ID));
-    expect(result.current).toEqual({ ...ALL_LAYERS_ON, candlePatterns: false });
+    expect(result.current).toEqual(NEW_PANEL_LAYERS);
   });
 
   it('starts off on every panel of the seeded layouts', () => {
@@ -96,15 +98,14 @@ describe('candle patterns layer default', () => {
     usePatternStore.getState().pruneRemovedPanels(new Set());
     useChartLayersStore.getState().pruneRemovedPanels(new Set());
 
-    expect(useChartLayersStore.getState().getFlags(PANEL_ID)).toEqual({ ...ALL_LAYERS_ON, candlePatterns: false });
+    expect(useChartLayersStore.getState().getFlags(PANEL_ID)).toEqual(NEW_PANEL_LAYERS);
   });
 
   it('stays off when another layer is toggled on a panel with no pattern', () => {
     useChartLayersStore.getState().toggleFlag(PANEL_ID, 'heatmap');
     expect(useChartLayersStore.getState().getFlags(PANEL_ID)).toEqual({
-      ...ALL_LAYERS_ON,
+      ...NEW_PANEL_LAYERS,
       heatmap: false,
-      candlePatterns: false,
     });
   });
 });
@@ -128,8 +129,8 @@ describe('candle patterns saved by the user', () => {
     savedLayoutMock.mockResolvedValue({
       layoutPresets: initialLayout.layoutPresets,
       chartLayers: {
-        hidden: { ...ALL_LAYERS_ON, candlePatterns: false },
-        shown: ALL_LAYERS_ON,
+        hidden: NEW_PANEL_LAYERS,
+        shown: { ...NEW_PANEL_LAYERS, candlePatterns: true },
       },
     });
 
@@ -137,5 +138,17 @@ describe('candle patterns saved by the user', () => {
 
     expect(useChartLayersStore.getState().getFlags('hidden').candlePatterns).toBe(false);
     expect(useChartLayersStore.getState().getFlags('shown').candlePatterns).toBe(true);
+  });
+});
+
+describe('strategies layer default', () => {
+  it('follows the strategies turned on for the panel', () => {
+    const { result } = renderHook(() => useChartLayerFlags(PANEL_ID));
+    expect(result.current.setupMarkers).toBe(false);
+
+    act(() => useStrategyStore.getState().toggleForPanel(PANEL_ID, 'hull-ma-trend'));
+
+    expect(result.current.setupMarkers).toBe(true);
+    expect(useChartLayersStore.getState().getFlags(PANEL_ID).setupMarkers).toBe(true);
   });
 });

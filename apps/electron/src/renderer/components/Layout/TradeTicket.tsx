@@ -443,16 +443,14 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
   }, [sizePercent, setSizePercent]);
 
   const sideLabels = profile.isFutures
-    ? { BUY: t('chart.quickTrade.sideBuyLong'), SELL: t('chart.quickTrade.sideSellShort') }
+    ? { BUY: t('chart.quickTrade.sideLong'), SELL: t('chart.quickTrade.sideShort') }
     : { BUY: t('trading.ticket.buy'), SELL: t('trading.ticket.sell') };
-  const sideWord = profile.isFutures ? (side === 'BUY' ? 'Long' : 'Short') : sideLabels[side];
-  const oppositeWord = profile.isFutures ? (side === 'BUY' ? 'Long' : 'Short') : sideLabels[side];
   const quantityLabel = `${quantityNum > 0 ? quantity : '—'} ${baseAsset}`;
   const actionLabelByEffect: Record<PositionEffect, string> = {
-    OPEN: t('chart.quickTrade.action.open', { side: sideWord, quantity: quantityLabel, price: hasReferencePrice ? formatChartPrice(referencePrice) : '—' }),
+    OPEN: t('chart.quickTrade.action.open', { side: sideLabels[side], quantity: quantityLabel, price: hasReferencePrice ? formatChartPrice(referencePrice) : '—' }),
     CLOSE: t('chart.quickTrade.action.close', { quantity: quantityLabel }),
     REDUCE: t('chart.quickTrade.action.reduce', { quantity: quantityLabel }),
-    REVERSE: t('chart.quickTrade.action.reverse', { side: oppositeWord, quantity: `${openPosition ? formatChartPrice(Math.abs(quantityNum - openPosition.quantity)) : '—'} ${baseAsset}` }),
+    REVERSE: t('chart.quickTrade.action.reverse', { side: sideLabels[side], quantity: `${openPosition ? formatChartPrice(Math.abs(quantityNum - openPosition.quantity)) : '—'} ${baseAsset}` }),
   };
   const orderTypeLabels: Record<DisplayedOrderType, string> = {
     MARKET: t('chart.quickTrade.orderTypeMarket'),
@@ -649,7 +647,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', showDr
           </Box>
         </TooltipWrapper>
 
-        <Flex wrap="wrap" align="center" justify="space-between" data-testid="trade-ticket-actions">
+        <Flex wrap="wrap" align="center" columnGap={1} data-testid="trade-ticket-actions">
           {profile.isFutures && (
             <TicketAction icon={<PiBroom />} label={t('chart.quickTrade.cancelOrders')} onClick={() => setShowCancelOrdersConfirm(true)} loading={isCancellingAllOrders} />
           )}

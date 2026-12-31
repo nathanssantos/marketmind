@@ -1,6 +1,8 @@
 import type { MarketType } from '@marketmind/types';
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { usePatternStore } from './patternStore';
+import { useStrategyStore } from './strategyStore';
 
 export const FUTURES_ONLY_LAYERS: ReadonlySet<keyof ChartLayerFlags> = new Set(['heatmap']);
 
@@ -22,18 +24,27 @@ const DEFAULT_FLAGS: ChartLayerFlags = {
   drawings: true,
   indicators: true,
   orderLines: true,
-  setupMarkers: true,
+  setupMarkers: false,
   heatmap: true,
   candlePatterns: false,
 };
 
-const DEFAULT_FLAGS_WITH_ENABLED_PATTERNS: ChartLayerFlags = { ...DEFAULT_FLAGS, candlePatterns: true };
+interface EnabledOnPanel {
+  patternIds: string[] | undefined;
+  strategyIds: string[] | undefined;
+}
 
-const getDefaultFlags = (enabledPatternIds: string[] | undefined): ChartLayerFlags =>
-  enabledPatternIds?.length ? DEFAULT_FLAGS_WITH_ENABLED_PATTERNS : DEFAULT_FLAGS;
+const getDefaultFlags = ({ patternIds = [], strategyIds = [] }: EnabledOnPanel): ChartLayerFlags => ({
+  ...DEFAULT_FLAGS,
+  candlePatterns: patternIds.length > 0,
+  setupMarkers: strategyIds.length > 0,
+});
 
 const resolveFlags = (flagsByPanelId: Record<string, ChartLayerFlags>, panelId: string): ChartLayerFlags =>
-  flagsByPanelId[panelId] ?? getDefaultFlags(usePatternStore.getState().enabledIdsByPanelId[panelId]);
+  flagsByPanelId[panelId] ?? getDefaultFlags({
+    patternIds: usePatternStore.getState().enabledIdsByPanelId[panelId],
+    strategyIds: useStrategyStore.getState().enabledIdsByPanelId[panelId],
+  });
 
 interface ChartLayersState {
   // Keyed on the chart-panel ID (the unique grid-panel id inside the
@@ -91,6 +102,7 @@ export const useChartLayersStore = create<ChartLayersState>((set, get) => ({
 
 export const useChartLayerFlags = (panelId: string): ChartLayerFlags => {
   const storedFlags = useChartLayersStore((s) => s.flagsByPanelId[panelId]);
-  const enabledPatternIds = usePatternStore((s) => s.enabledIdsByPanelId[panelId]);
-  return storedFlags ?? getDefaultFlags(enabledPatternIds);
+  const patternIds = usePatternStore((s) => s.enabledIdsByPanelId[panelId]);
+  const strategyIds = useStrategyStore((s) => s.enabledIdsByPanelId[panelId]);
+  return useMemo(() => storedFlags ?? getDefaultFlags({ patternIds, strategyIds }), [storedFlags, patternIds, strategyIds]);
 };
