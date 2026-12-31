@@ -67,7 +67,7 @@ export const SERVER_TO_CLIENT_EVENTS = {
   backtestFailed: 'backtest:failed',
 } as const;
 
-export interface OrderPatchPayload {
+interface OrderPatchPayload {
   orderId: string;
   symbol?: string;
   side?: string;
@@ -79,7 +79,7 @@ export interface OrderPatchPayload {
   executedQty?: string | null;
 }
 
-export interface EndedTradePayload {
+interface EndedTradePayload {
   id: string;
   status: 'cancelled' | 'closed';
 }

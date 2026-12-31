@@ -1,6 +1,7 @@
 import { Box, Flex, Text } from '@chakra-ui/react';
 import { Slider } from '@renderer/components/ui';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEditableValue } from '@renderer/hooks/useEditableValue';
+import { type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const DEFAULT_SIZE_PERCENT = 10;
@@ -14,11 +15,7 @@ interface AutoTradeSizeSliderProps {
 
 export const AutoTradeSizeSlider = ({ storedPercent, limitPercent, onSave }: AutoTradeSizeSliderProps): ReactElement => {
   const { t } = useTranslation();
-  const [percent, setPercent] = useState(DEFAULT_SIZE_PERCENT);
-
-  useEffect(() => {
-    setPercent(Math.min(Number(storedPercent ?? DEFAULT_SIZE_PERCENT), limitPercent));
-  }, [storedPercent, limitPercent]);
+  const [percent, setPercent] = useEditableValue(Math.min(Number(storedPercent ?? DEFAULT_SIZE_PERCENT), limitPercent));
 
   return (
     <Box>

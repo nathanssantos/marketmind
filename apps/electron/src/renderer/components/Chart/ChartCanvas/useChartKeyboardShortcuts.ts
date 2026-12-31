@@ -2,7 +2,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { useEffect, useId } from 'react';
 import { useKeyboardShortcut } from '@renderer/hooks/useKeyboardShortcut';
 import type { BackendExecution } from '../orderLineTypes';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
 import { useDrawingShortcuts } from './useDrawingShortcuts';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';

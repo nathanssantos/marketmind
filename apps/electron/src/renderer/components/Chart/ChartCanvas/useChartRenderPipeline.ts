@@ -8,7 +8,7 @@ import type { UseChartBaseRenderersResult } from './useChartBaseRenderers';
 import type { UseGenericChartIndicatorRenderersResult } from './useGenericChartIndicatorRenderers';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { clearPriceTagBuffer } from '../utils/priceTagBuffer';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { renderDragPreview, renderSlTpPreview, renderTsPreview, renderOrderPreview } from './chartPreviewRenderers';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 

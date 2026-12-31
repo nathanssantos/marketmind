@@ -2,6 +2,7 @@ import type { MarketType } from '@marketmind/types';
 import { useEffect, useRef, useState } from 'react';
 import { SLEEP_CHECK_INTERVAL_MS, SLEEP_GAP_MS } from '../utils/sleepRecorder';
 import { useSocketEvent } from './socket';
+import { useOnChange } from './useOnChange';
 
 const LOCAL_SILENCE_THRESHOLD_MS = 60_000;
 
@@ -35,10 +36,13 @@ export const useStreamHealth = ({
   const silenceNotCountedMsRef = useRef(0);
   const degradedSourceRef = useRef<DegradedSource | null>(null);
 
-  useEffect(() => {
+  useOnChange([symbol, interval, marketType], () => {
     setStatus('healthy');
     setReason(null);
     setLastMessageAt(null);
+  });
+
+  useEffect(() => {
     lastMessageAtRef.current = null;
     degradedSourceRef.current = null;
   }, [symbol, interval, marketType]);

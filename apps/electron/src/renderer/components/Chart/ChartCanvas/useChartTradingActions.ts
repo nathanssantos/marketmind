@@ -14,11 +14,14 @@ import type { RefusedTarget } from '../useOrderDragHandler';
 import type { UnconfirmedEntry } from './unconfirmedEntries';
 import { useChartCloseActions } from './useChartCloseActions';
 import { useChartEntryActions, type ChartEntryActions } from './useChartEntryActions';
-import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
+import type { OptimisticOrderOverrides } from '@renderer/context/OptimisticOrderOverridesContext';
 import { useChartUpdateOrder } from './useChartUpdateOrder';
+import type { KeptRows } from './useKeptRows';
 import { useOrderActivity } from './useOrderActivity';
 
-export interface UseChartTradingActionsProps {
+export interface UseChartTradingActionsProps extends
+  Pick<OptimisticOrderOverrides, 'applyOptimistic' | 'clearOptimistic' | 'blockOrderId' | 'unblockOrderId'>,
+  Omit<KeptRows, 'closingRows' | 'cancellingIds'> {
   symbol?: string;
   marketType?: MarketType;
   manager: CanvasManager | null;
@@ -28,16 +31,6 @@ export interface UseChartTradingActionsProps {
   setOptimisticExecutions: Dispatch<SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: RefObject<Map<string, number>>;
   orderFlashMapRef: RefObject<Map<string, number>>;
-  closingSnapshotsRef: RefObject<Map<string, BackendExecution>>;
-  setClosingVersion: Dispatch<SetStateAction<number>>;
-  applyOptimistic: (id: string, patches: OptimisticOverride['patches'], previousValues: OptimisticOverride['previousValues']) => void;
-  clearOptimistic: (
-    id: string,
-    expectedPatches?: OptimisticOverride['patches'],
-    confirmedPatches?: OptimisticOverride['patches'],
-  ) => void;
-  blockOrderId: (orderId: string) => void;
-  unblockOrderId: (orderId: string) => void;
   latestKlinesPriceRef: RefObject<number>;
   setOrderToClose: (id: string | null) => void;
 }

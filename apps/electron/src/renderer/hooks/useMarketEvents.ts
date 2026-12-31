@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 const REFETCH_DEBOUNCE_MS = 500;
 const PAST_DAYS = 60;
 const FUTURE_DAYS = 30;
+const NO_EVENTS: MarketEvent[] = [];
 
 export interface UseMarketEventsProps {
   klines: Kline[];
@@ -20,7 +21,7 @@ export const useMarketEvents = ({
   klines,
   enabled = true,
 }: UseMarketEventsProps): UseMarketEventsReturn => {
-  const [events, setEvents] = useState<MarketEvent[]>([]);
+  const [events, setEvents] = useState(NO_EVENTS);
   const hasKlines = klines.length > 0;
 
   const fetchEvents = useCallback(async (): Promise<void> => {
@@ -36,18 +37,15 @@ export const useMarketEvents = ({
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || klines.length === 0) {
-      setEvents([]);
-      return;
-    }
+    if (!enabled || !hasKlines) return;
 
     const fetchTimeout = setTimeout(() => void fetchEvents(), REFETCH_DEBOUNCE_MS);
     return () => clearTimeout(fetchTimeout);
-  }, [klines.length, enabled, fetchEvents]);
+  }, [klines.length, hasKlines, enabled, fetchEvents]);
 
   const refetch = useCallback((): void => {
     if (hasKlines) void fetchEvents();
   }, [hasKlines, fetchEvents]);
 
-  return { events, refetch };
+  return { events: enabled && hasKlines ? events : NO_EVENTS, refetch };
 };

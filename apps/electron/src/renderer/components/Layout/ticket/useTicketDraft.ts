@@ -25,8 +25,9 @@ export interface TicketDraft {
 
 export const useTicketDraft = (symbol: string): TicketDraft => {
   const pendingPrefill = useQuickTradeStore((s) => s.pendingPrefill);
-  const consumePrefill = useQuickTradeStore((s) => s.consumePrefill);
+  const forgetPrefill = useQuickTradeStore((s) => s.forgetPrefill);
 
+  const [takenPrefill, setTakenPrefill] = useState<typeof pendingPrefill>(null);
   const [side, setSide] = useState<OrderSide>('BUY');
   const [orderType, setOrderType] = useState<OrderTypeChoice>('MARKET');
   const [limitPrice, setLimitPrice] = useState('');
@@ -38,21 +39,22 @@ export const useTicketDraft = (symbol: string): TicketDraft => {
 
   const stopLoss = useProtectionLeg(hasReferencePrice ? referencePrice : null, side);
   const takeProfit = useProtectionLeg(hasReferencePrice ? referencePrice : null, side);
-  const { prefill: prefillStopLoss } = stopLoss;
-  const { prefill: prefillTakeProfit } = takeProfit;
+
+  if (pendingPrefill && pendingPrefill !== takenPrefill) {
+    const { side: drawnSide, entryPrice } = pendingPrefill;
+    const entry = parseFloat(entryPrice);
+    setTakenPrefill(pendingPrefill);
+    setSide(drawnSide);
+    setOrderType('LIMIT');
+    setLimitPrice(entryPrice);
+    stopLoss.prefill(pendingPrefill.stopLoss, entry, drawnSide);
+    takeProfit.prefill(pendingPrefill.takeProfit, entry, drawnSide);
+    setDrawingSource(toPositionSide(drawnSide));
+  }
 
   useEffect(() => {
-    if (!pendingPrefill) return;
-    const drawing = consumePrefill();
-    if (!drawing) return;
-    const entry = parseFloat(drawing.entryPrice);
-    setSide(drawing.side);
-    setOrderType('LIMIT');
-    setLimitPrice(drawing.entryPrice);
-    prefillStopLoss(drawing.stopLoss, entry, drawing.side);
-    prefillTakeProfit(drawing.takeProfit, entry, drawing.side);
-    setDrawingSource(toPositionSide(drawing.side));
-  }, [pendingPrefill, consumePrefill, prefillStopLoss, prefillTakeProfit]);
+    if (pendingPrefill) forgetPrefill();
+  }, [pendingPrefill, forgetPrefill]);
 
   const forgetDrawing = (): void => setDrawingSource(null);
 

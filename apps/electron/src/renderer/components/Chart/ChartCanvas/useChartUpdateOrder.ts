@@ -10,16 +10,16 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { getQueryKey } from '@trpc/react-query';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { BackendExecution, ExitType } from '../orderLineTypes';
+import type { ExitType } from '../orderLineTypes';
 import { parseCloseTarget } from './closeOrderTargetParser';
 import type { UseChartTradingActionsProps } from './useChartTradingActions';
-import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
+import type { ExecutionPatches } from '@renderer/context/OptimisticOrderOverridesContext';
 import type { ActiveExecutionRow } from './tradeRows';
 import type { OrderActivity } from './useOrderActivity';
 
 interface UseChartUpdateOrderProps extends Pick<
   UseChartTradingActionsProps,
-  'manager' | 'allExecutions' | 'applyOptimistic' | 'clearOptimistic' | 'blockOrderId'
+  'manager' | 'applyOptimistic' | 'clearOptimistic' | 'blockOrderId'
 > {
   activity: OrderActivity;
   mutations: Pick<ReturnType<typeof useBackendTradingMutations>, 'updateExecutionSLTP' | 'updatePendingEntry'>;
@@ -32,14 +32,9 @@ const exitPricesOf = ({ stopLoss, takeProfit }: Partial<Order>): ExitPrices => (
   ...(takeProfit !== undefined && { takeProfit }),
 });
 
-const exitPatchesOf = ({ stopLoss, takeProfit }: ExitPrices): OptimisticOverride['patches'] => ({
+const exitPatchesOf = ({ stopLoss, takeProfit }: ExitPrices): ExecutionPatches => ({
   ...(stopLoss !== undefined && { stopLoss: stopLoss.toString() }),
   ...(takeProfit !== undefined && { takeProfit: takeProfit.toString() }),
-});
-
-const previousExitsOf = (execution: BackendExecution | undefined, prices: ExitPrices): OptimisticOverride['previousValues'] => ({
-  ...(prices.stopLoss !== undefined && { stopLoss: execution?.stopLoss }),
-  ...(prices.takeProfit !== undefined && { takeProfit: execution?.takeProfit }),
 });
 
 const entryOrderIdOf = (queryClient: QueryClient, executionId: string): string | null => {
@@ -56,7 +51,6 @@ const entryOrderIdOf = (queryClient: QueryClient, executionId: string): string |
 
 export const useChartUpdateOrder = ({
   manager,
-  allExecutions,
   applyOptimistic,
   clearOptimistic,
   blockOrderId,
@@ -68,9 +62,8 @@ export const useChartUpdateOrder = ({
   const queryClient = useQueryClient();
 
   const moveEntry = useCallback(async (id: string, entryPrice: number): Promise<void> => {
-    const execution = allExecutions.find((candidate) => candidate.id === id);
     const patches = { entryPrice: roundTradingPrice(entryPrice) };
-    applyOptimistic(id, patches, { entryPrice: execution?.entryPrice });
+    applyOptimistic(id, patches);
     markBusy(id);
     const entryOrderId = entryOrderIdOf(queryClient, id);
     if (entryOrderId) blockOrderId(entryOrderId);
@@ -87,12 +80,11 @@ export const useChartUpdateOrder = ({
       markSettled(id);
       manager?.markDirty('overlays');
     }
-  }, [allExecutions, applyOptimistic, clearOptimistic, blockOrderId, queryClient, updatePendingEntry, markBusy, markSettled, flash, manager, toastError, t]);
+  }, [applyOptimistic, clearOptimistic, blockOrderId, queryClient, updatePendingEntry, markBusy, markSettled, flash, manager, toastError, t]);
 
   const moveExits = useCallback(async (id: string, prices: ExitPrices): Promise<void> => {
-    const execution = allExecutions.find((candidate) => candidate.id === id);
     const patches = exitPatchesOf(prices);
-    applyOptimistic(id, patches, previousExitsOf(execution, prices));
+    applyOptimistic(id, patches);
     markBusy(id);
     manager?.markDirty('overlays');
 
@@ -110,7 +102,7 @@ export const useChartUpdateOrder = ({
       markSettled(id);
       manager?.markDirty('overlays');
     }
-  }, [allExecutions, applyOptimistic, clearOptimistic, updateExecutionSLTP, markBusy, markSettled, flash, manager, toastError, t]);
+  }, [applyOptimistic, clearOptimistic, updateExecutionSLTP, markBusy, markSettled, flash, manager, toastError, t]);
 
   return useCallback((id: string, updates: Partial<Order>): void => {
     if (!id) return;

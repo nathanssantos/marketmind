@@ -12,8 +12,7 @@ export const usePollingInterval = (
   options?: PollingOptions,
 ): number | false => {
   const wsConnected = useConnectionStore((s) => s.wsConnected);
-  const banExpiresAt = useApiBanStore((s) => s.banExpiresAt);
-  const isBanned = banExpiresAt > Date.now();
+  const isBanned = useApiBanStore((s) => s.banExpiresAt > 0);
   const isFedBySocket = wsConnected && options?.wsBacked;
   const pollingMs = wsConnected ? WS_CONNECTED_POLLING_MS : fallbackMs;
   return !isBanned && !isFedBySocket && pollingMs;

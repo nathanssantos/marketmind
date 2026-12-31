@@ -3,7 +3,8 @@ import { DialogShell, LoadingSpinner, Tabs } from '@renderer/components/ui';
 import { useDialogMount } from '@renderer/hooks/useDialogMount';
 import type { DialogControlProps } from '@marketmind/types';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
-import { Suspense, lazy, useEffect, useState, type ComponentType } from 'react';
+import { useOnChange } from '@renderer/hooks/useOnChange';
+import { Suspense, lazy, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SettingsRail } from './SettingsRail';
 import { DEFAULT_SETTINGS_TAB, SETTINGS_TABS, isSettingsTab, type SettingsTab } from './constants';
@@ -41,9 +42,9 @@ export const SettingsDialog = ({
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? DEFAULT_SETTINGS_TAB);
   useDialogMount('SettingsDialog', isOpen);
 
-  useEffect(() => {
+  useOnChange([isOpen, initialTab], () => {
     if (isOpen && isSettingsTab(initialTab)) setActiveTab(initialTab);
-  }, [isOpen, initialTab]);
+  });
 
   const ActiveContent = TAB_CONTENTS[activeTab];
 

@@ -3,7 +3,8 @@ import { useDebounceCallback } from '@renderer/hooks/useDebounceCallback';
 import { trpc } from '@renderer/utils/trpc';
 import { Box, Text } from '@chakra-ui/react';
 import { TIME_MS } from '@marketmind/types';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEditableValue } from '@renderer/hooks/useEditableValue';
+import { useMemo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuRefreshCw } from 'react-icons/lu';
 
@@ -21,15 +22,11 @@ export const KlineCooldownsSection = (): ReactElement => {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const { data: cooldowns } = trpc.kline.getCooldowns.useQuery();
-  const [hours, setHours] = useState(DEFAULT_COOLDOWNS);
-
-  useEffect(() => {
-    if (!cooldowns) return;
-    setHours({
-      gapCheck: cooldowns.gapCheckMs / TIME_MS.HOUR,
-      corruptionCheck: cooldowns.corruptionCheckMs / TIME_MS.HOUR,
-    });
-  }, [cooldowns]);
+  const storedHours = useMemo(() => (cooldowns ? {
+    gapCheck: cooldowns.gapCheckMs / TIME_MS.HOUR,
+    corruptionCheck: cooldowns.corruptionCheckMs / TIME_MS.HOUR,
+  } : DEFAULT_COOLDOWNS), [cooldowns]);
+  const [hours, setHours] = useEditableValue(storedHours);
 
   const setCooldownsMutation = trpc.kline.setCooldowns.useMutation({
     onSuccess: () => utils.kline.getCooldowns.invalidate(),

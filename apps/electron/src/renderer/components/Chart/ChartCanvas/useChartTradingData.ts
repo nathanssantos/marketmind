@@ -11,13 +11,14 @@ import { resolveTrailingStopLines } from '../trailingStopLines';
 import {
   executionOfRestingOrder,
   executionOfRow,
-  isHiddenByOverride,
-  isOverrideSettled,
-  withOverride,
+  isHiddenByPatch,
+  arePatchesSettled,
+  withPatches,
   type ActiveExecutionRow,
 } from './tradeRows';
 import { withoutConfirmed, type LiveRow, type UnconfirmedEntry } from './unconfirmedEntries';
 import { useChartTradingQueries } from './useChartTradingQueries';
+import { useKeptRows, type KeptRows } from './useKeptRows';
 import { useOrderFlashesFromSocket } from './useOrderFlashesFromSocket';
 import { useUnconfirmedEntriesExpiry } from './useUnconfirmedEntriesExpiry';
 
@@ -30,8 +31,8 @@ type SharedOverrides = ReturnType<typeof useOptimisticOrderOverrides>;
 
 export interface ChartTradingData extends Pick<
   SharedOverrides,
-  'optimisticOverridesRef' | 'applyOptimistic' | 'clearOptimistic' | 'blockOrderId' | 'unblockOrderId'
->, Pick<ReturnType<typeof useOrphanOrders>, 'exchangeOpenOrders' | 'exchangeAlgoOrders'> {
+  'applyOptimistic' | 'clearOptimistic' | 'blockOrderId' | 'unblockOrderId'
+>, Omit<KeptRows, 'closingRows' | 'cancellingIds'>, Pick<ReturnType<typeof useOrphanOrders>, 'exchangeOpenOrders' | 'exchangeAlgoOrders'> {
   activeWallet: ReturnType<typeof useActiveWallet>['activeWallet'];
   backendWalletId: string | undefined;
   hasTradingEnabled: boolean;
@@ -42,8 +43,6 @@ export interface ChartTradingData extends Pick<
   setOptimisticExecutions: Dispatch<SetStateAction<UnconfirmedEntry[]>>;
   orderLoadingMapRef: RefObject<Map<string, number>>;
   orderFlashMapRef: RefObject<Map<string, number>>;
-  closingSnapshotsRef: RefObject<Map<string, BackendExecution>>;
-  setClosingVersion: Dispatch<SetStateAction<number>>;
   symbolFiltersData: { tickSize: number } | undefined;
 }
 
@@ -59,17 +58,14 @@ export const useChartTradingData = ({
   const [optimisticExecutions, setOptimisticExecutions] = useState<UnconfirmedEntry[]>([]);
   const orderLoadingMapRef = useRef<Map<string, number>>(new Map());
   const orderFlashMapRef = useRef<Map<string, number>>(new Map());
-  const closingSnapshotsRef = useRef<Map<string, BackendExecution>>(new Map());
-  const [closingVersion, setClosingVersion] = useState(0);
+  const { closingRows, cancellingIds, ...rowKeeping } = useKeptRows();
 
   const {
-    optimisticOverridesRef,
-    overrideVersion,
-    bumpOverrideVersion,
+    patchesByExecution,
+    dropSettledPatches,
     applyOptimistic,
     clearOptimistic,
-    pendingCancelOrderIdsRef,
-    pendingCancelVersion,
+    hiddenOrderIds,
     blockOrderId,
     unblockOrderId,
   } = useOptimisticOrderOverrides();
@@ -91,22 +87,12 @@ export const useChartTradingData = ({
   const orderMarketType: MarketType = isBinanceSpotAccount(activeWallet) ? 'SPOT' : 'FUTURES';
   const areOrdersOfThisMarket = orderMarketType === chartMarketType;
 
-  const blockedOrders = useMemo(
-    () => ({ version: pendingCancelVersion, idsRef: pendingCancelOrderIdsRef }),
-    [pendingCancelVersion, pendingCancelOrderIdsRef],
-  );
-  const closingSnapshots = useMemo(() => ({ version: closingVersion, byIdRef: closingSnapshotsRef }), [closingVersion]);
-  const optimisticOverrides = useMemo(
-    () => ({ version: overrideVersion, byIdRef: optimisticOverridesRef }),
-    [overrideVersion, optimisticOverridesRef],
-  );
-
   const restingOrderExecutions = useMemo((): BackendExecution[] => {
     if (!areOrdersOfThisMarket) return [];
     return [...orphanOrders, ...trackedOrders]
-      .filter(({ exchangeOrderId }) => !blockedOrders.idsRef.current.has(exchangeOrderId))
+      .filter(({ exchangeOrderId }) => !hiddenOrderIds.has(exchangeOrderId))
       .map((order) => executionOfRestingOrder(order, orderMarketType));
-  }, [orphanOrders, trackedOrders, areOrdersOfThisMarket, orderMarketType, blockedOrders]);
+  }, [orphanOrders, trackedOrders, areOrdersOfThisMarket, orderMarketType, hiddenOrderIds]);
 
   const tickSize = symbolFiltersData?.tickSize ?? 0;
   const liveRows = useMemo((): LiveRow[] => {
@@ -116,17 +102,13 @@ export const useChartTradingData = ({
   }, [backendExecutions, filteredBackendExecutions, restingOrderExecutions]);
 
   const allExecutions = useMemo((): BackendExecution[] => {
-    const storedIds = new Set(filteredBackendExecutions.map(({ id }) => id));
     const unconfirmed = withoutConfirmed(optimisticExecutions, liveRows, tickSize).filter((entry) => entry.symbol === symbol);
-    const closing = [...closingSnapshots.byIdRef.current].filter(([id]) => !storedIds.has(id)).map(([, snapshot]) => snapshot);
-    const merged = [...filteredBackendExecutions, ...unconfirmed, ...restingOrderExecutions, ...closing];
-
-    const overrides = optimisticOverrides.byIdRef.current;
-    if (overrides.size === 0) return merged;
-    return merged
-      .filter(({ id }) => orderLoadingMapRef.current.has(id) || !isHiddenByOverride(overrides.get(id)))
-      .map((row) => withOverride(row, overrides.get(row.id)));
-  }, [filteredBackendExecutions, optimisticExecutions, symbol, restingOrderExecutions, liveRows, tickSize, optimisticOverrides, closingSnapshots]);
+    const storedIds = new Set(filteredBackendExecutions.map(({ id }) => id));
+    const closing = [...closingRows.values()].filter(({ id }) => !storedIds.has(id));
+    return [...filteredBackendExecutions, ...unconfirmed, ...restingOrderExecutions, ...closing]
+      .filter(({ id }) => cancellingIds.has(id) || !isHiddenByPatch(patchesByExecution.get(id)))
+      .map((row) => withPatches(row, patchesByExecution.get(row.id)));
+  }, [filteredBackendExecutions, optimisticExecutions, symbol, restingOrderExecutions, liveRows, tickSize, patchesByExecution, closingRows, cancellingIds]);
 
   const trailingStopLines = useMemo(
     (): TrailingStopLine[] => resolveTrailingStopLines({
@@ -139,20 +121,17 @@ export const useChartTradingData = ({
   );
 
   useEffect(() => {
-    const overrides = optimisticOverridesRef.current;
-    if (overrides.size === 0 || !backendExecutions) return;
+    if (!backendExecutions) return;
     const rowsOfEverySymbol = [...backendExecutions, ...restingOrderExecutions];
-    const settledIds = [...overrides].filter(([id, override]) => isOverrideSettled(id, override, rowsOfEverySymbol)).map(([id]) => id);
-    for (const id of settledIds) overrides.delete(id);
-    if (settledIds.length > 0) bumpOverrideVersion();
-  }, [backendExecutions, restingOrderExecutions, bumpOverrideVersion, optimisticOverridesRef]);
+    dropSettledPatches((id, patches) => arePatchesSettled(id, patches, rowsOfEverySymbol));
+  }, [backendExecutions, restingOrderExecutions, dropSettledPatches]);
 
   useOrderFlashesFromSocket({
     isEnabled: hasTradingEnabled,
     executions: filteredBackendExecutions,
     orderFlashMapRef,
-    closingSnapshotsRef,
-    setClosingVersion,
+    keepClosingRow: rowKeeping.keepClosingRow,
+    releaseClosingRow: rowKeeping.releaseClosingRow,
   });
 
   useUnconfirmedEntriesExpiry({
@@ -174,9 +153,7 @@ export const useChartTradingData = ({
     setOptimisticExecutions,
     orderLoadingMapRef,
     orderFlashMapRef,
-    closingSnapshotsRef,
-    setClosingVersion,
-    optimisticOverridesRef,
+    ...rowKeeping,
     applyOptimistic,
     clearOptimistic,
     blockOrderId,

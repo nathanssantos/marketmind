@@ -22,10 +22,10 @@ interface QuickTradeState {
   hydrate: (tradingPrefs: Record<string, unknown>) => void;
   pendingPrefill: TicketPrefill | null;
   prefillFromDrawing: (payload: TicketPrefill) => void;
-  consumePrefill: () => TicketPrefill | null;
+  forgetPrefill: () => void;
 }
 
-export const useQuickTradeStore = create<QuickTradeState>((set, get) => ({
+export const useQuickTradeStore = create<QuickTradeState>((set) => ({
   sizePercent: DEFAULT_TICKET_SIZE_PERCENT,
   setSizePercent: (pct) => {
     set({ sizePercent: pct });
@@ -37,9 +37,5 @@ export const useQuickTradeStore = create<QuickTradeState>((set, get) => ({
   },
   pendingPrefill: null,
   prefillFromDrawing: (payload) => set({ pendingPrefill: payload }),
-  consumePrefill: () => {
-    const current = get().pendingPrefill;
-    if (current) set({ pendingPrefill: null });
-    return current;
-  },
+  forgetPrefill: () => set({ pendingPrefill: null }),
 }));

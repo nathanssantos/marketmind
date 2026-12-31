@@ -2,6 +2,7 @@ import type { TimeInterval, Kline, MarketType } from '@marketmind/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CHART_INITIAL_LOAD, CHART_PAGE_SIZE } from '../constants/defaults';
 import { trpc } from '../utils/trpc';
+import { useOnChange } from './useOnChange';
 
 interface UseKlinePaginationProps {
   symbol: string;
@@ -68,11 +69,14 @@ export const useKlinePagination = ({
     { enabled: enabled && !!symbol && !!interval, staleTime: 0 },
   );
 
+  useOnChange([symbol, interval, marketType], () => {
+    setOlderKlines([]);
+    setHasMore(true);
+  });
+
   useEffect(() => {
     seriesRef.current += 1;
     void utils.kline.list.invalidate({ symbol, interval, marketType });
-    setOlderKlines([]);
-    setHasMore(true);
     loadingRef.current = false;
   }, [symbol, interval, marketType, utils.kline.list]);
 

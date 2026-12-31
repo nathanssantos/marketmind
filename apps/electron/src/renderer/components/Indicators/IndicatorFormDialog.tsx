@@ -3,7 +3,8 @@ import type { IndicatorParamValue, UserIndicator } from '@marketmind/trading-cor
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
 import type { DialogControlProps } from '@marketmind/types';
 import { Field, FormDialog, Input } from '@renderer/components/ui';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useOnChange } from '@renderer/hooks/useOnChange';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ParamFields } from './fields/ParamFields';
 import { SelectField } from './fields/SelectField';
@@ -39,9 +40,9 @@ export const IndicatorFormDialog = ({ isOpen, onClose, indicator, isLoading, onS
   const label = form.label.trim();
   const definition = INDICATOR_CATALOG[catalogType];
 
-  useEffect(() => {
+  useOnChange([isOpen, indicator], () => {
     if (isOpen) setForm(indicatorFormOf(indicator));
-  }, [isOpen, indicator]);
+  });
 
   const changeParam = (key: string, value: IndicatorParamValue): void => setForm((previous) => withParam(previous, key, value));
 

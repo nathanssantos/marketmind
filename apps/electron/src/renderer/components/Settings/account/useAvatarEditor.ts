@@ -2,7 +2,7 @@ import { useAvatarImage } from '@renderer/hooks/useAvatarImage';
 import { useBackendAuth } from '@renderer/hooks/useBackendAuth';
 import { useReportedAction } from '@renderer/hooks/useReportedAction';
 import { useToast } from '@renderer/hooks/useToast';
-import { useEffect, useState } from 'react';
+import { useEditableValue } from '@renderer/hooks/useEditableValue';
 import { useTranslation } from 'react-i18next';
 import { AVATAR_MAX_KB, avatarFileProblem, fileToBase64 } from './avatarFile';
 
@@ -24,11 +24,7 @@ export const useAvatarEditor = (): AvatarEditor => {
   const report = useReportedAction();
   const { avatarSrc, refetchAvatar } = useAvatarImage(currentUser?.hasAvatar);
   const savedColor = currentUser?.avatarColor ?? null;
-  const [color, setColor] = useState(savedColor);
-
-  useEffect(() => {
-    setColor(savedColor);
-  }, [savedColor]);
+  const [color, setColor] = useEditableValue(savedColor);
 
   const pickColor = async (picked: string): Promise<void> => {
     setColor(picked);

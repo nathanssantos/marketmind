@@ -1,6 +1,5 @@
 import type { Kline, MarketType } from '@marketmind/types';
 import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
-import type { NativeEvaluatorContext } from '@renderer/lib/indicators/nativeEvaluators';
 import { buildChartLiveDataKey, useChartLiveDataStore, type ChartLiveIndicatorEntry } from '@renderer/store/chartLiveDataStore';
 import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
@@ -8,7 +7,7 @@ import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { buildBatches, runBatch, type IndicatorBatch } from './indicatorBatches';
 import { followInstancesOfPanel } from './instancesOfPanel';
 
@@ -24,7 +23,6 @@ interface LiveDataTarget {
 
 export interface UseGenericChartIndicatorsProps {
   klines: Kline[];
-  externalContext: NativeEvaluatorContext;
   managerRef: RefObject<CanvasManager | null>;
   liveDataTarget: LiveDataTarget | null;
   klineSource?: KlineSource;
@@ -57,15 +55,8 @@ const syncLiveData = (
 
 const seriesSignature = (klines: Kline[]): string => `${klines.length}:${klines[0]?.openTime}:${klines.at(-1)?.openTime}`;
 
-const contextSignature = ({ marketEvents, liquidityHeatmap, intervalMinutes }: NativeEvaluatorContext): string => {
-  const buckets = liquidityHeatmap?.buckets.length ?? 0;
-  const liquidations = liquidityHeatmap?.liquidations.length ?? 0;
-  return `e${marketEvents?.length ?? 0}|h${buckets}|l${liquidations}|i${intervalMinutes ?? 0}`;
-};
-
 export const useGenericChartIndicators = ({
   klines,
-  externalContext,
   managerRef,
   liveDataTarget,
   klineSource,
@@ -74,7 +65,6 @@ export const useGenericChartIndicators = ({
   perfMonitor.recordComponentRender('useGenericChartIndicators');
   const instancesRef = useRef<IndicatorInstance[]>([]);
   const batchesRef = useRef<IndicatorBatch[]>([]);
-  const contextRef = useLatestRef(externalContext);
   const liveTargetRef = useLatestRef(liveDataTarget);
   const latestKlinesRef = useRef(klines);
   const outputsRef = useRef<Map<string, IndicatorOutputs>>(new Map());
@@ -96,7 +86,7 @@ export const useGenericChartIndicators = ({
       outputs.clear();
       if (latestKlines.length > 0) {
         for (const batch of batchesRef.current) {
-          const result = runBatch(latestKlines, batch, contextRef.current);
+          const result = runBatch(latestKlines, batch);
           for (const id of batch.instanceIds) outputs.set(id, result);
         }
       }
@@ -104,7 +94,7 @@ export const useGenericChartIndicators = ({
       managerRef.current?.markDirty('klines');
       if (liveTargetRef.current) syncLiveData(liveTargetRef.current, instancesRef.current, outputs, latestKlines);
     });
-  }, [managerRef, contextRef, liveTargetRef]);
+  }, [managerRef, liveTargetRef]);
 
   useEffect(
     () => followInstancesOfPanel(panelId, (instances) => {
@@ -116,11 +106,10 @@ export const useGenericChartIndicators = ({
   );
 
   const klinesSignature = useMemo(() => seriesSignature(klines), [klines]);
-  const externalSignature = contextSignature(externalContext);
 
   useEffect(() => {
     queueCompute();
-  }, [klinesSignature, externalSignature, queueCompute]);
+  }, [klinesSignature, queueCompute]);
 
   useEffect(() => {
     if (!klineSource) return;

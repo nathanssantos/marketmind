@@ -1,5 +1,5 @@
 import { useQueryClient, type Query } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { findOpenOrderLists, listsOrder } from '../services/openOrderLists';
 
 const LONGEST_HIDDEN_MS = 30_000;
@@ -11,8 +11,7 @@ interface HiddenOrder {
 }
 
 export interface HiddenOrderIds {
-  hiddenOrderIdsRef: RefObject<Set<string>>;
-  hiddenVersion: number;
+  hiddenOrderIds: ReadonlySet<string>;
   hideOrder: (orderId: string) => void;
   showOrder: (orderId: string) => void;
 }
@@ -20,16 +19,14 @@ export interface HiddenOrderIds {
 export const useHiddenOrderIds = (): HiddenOrderIds => {
   const queryClient = useQueryClient();
   const hiddenOrdersRef = useRef(new Map<string, HiddenOrder>());
-  const hiddenOrderIdsRef = useRef(new Set<string>());
-  const [hiddenVersion, setHiddenVersion] = useState(0);
+  const [hiddenOrderIds, setHiddenOrderIds] = useState<ReadonlySet<string>>(new Set());
 
   const showOrder = useCallback((orderId: string): void => {
     const hidden = hiddenOrdersRef.current.get(orderId);
     if (!hidden) return;
     clearTimeout(hidden.timer);
     hiddenOrdersRef.current.delete(orderId);
-    hiddenOrderIdsRef.current.delete(orderId);
-    setHiddenVersion((version) => version + 1);
+    setHiddenOrderIds((current) => new Set([...current].filter((id) => id !== orderId)));
   }, []);
 
   const hideOrder = useCallback((orderId: string): void => {
@@ -39,8 +36,7 @@ export const useHiddenOrderIds = (): HiddenOrderIds => {
       listsWithoutIt: new Set(),
       timer: setTimeout(() => showOrder(orderId), LONGEST_HIDDEN_MS),
     });
-    hiddenOrderIdsRef.current.add(orderId);
-    setHiddenVersion((version) => version + 1);
+    setHiddenOrderIds((current) => new Set(current).add(orderId));
   }, [queryClient, showOrder]);
 
   useEffect(() => queryClient.getQueryCache().subscribe((event) => {
@@ -67,5 +63,5 @@ export const useHiddenOrderIds = (): HiddenOrderIds => {
     return () => hiddenOrders.forEach(({ timer }) => clearTimeout(timer));
   }, []);
 
-  return { hiddenOrderIdsRef, hiddenVersion, hideOrder, showOrder };
+  return { hiddenOrderIds, hideOrder, showOrder };
 };

@@ -1,34 +1,17 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { useLatestRef } from './useLatestRef';
 
-export function useDebounceCallback<T extends (...args: never[]) => void>(
-  callback: T,
-  delay: number
-): T {
-  const timeoutRef = useRef<NodeJS.Timeout | undefined>(undefined);
-  const callbackRef = useRef(callback);
+export const useDebounceCallback = <Args extends unknown[]>(
+  callback: (...args: Args) => void,
+  delay: number,
+): ((...args: Args) => void) => {
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const callbackRef = useLatestRef(callback);
 
-  useEffect(() => {
-    callbackRef.current = callback;
-  }, [callback]);
+  useEffect(() => () => clearTimeout(timeoutRef.current), []);
 
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-    };
-  }, []);
-
-  return useCallback(
-    ((...args: Parameters<T>) => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
-      }
-
-      timeoutRef.current = setTimeout(() => {
-        callbackRef.current(...args);
-      }, delay);
-    }) as T,
-    [delay]
-  );
-}
+  return useCallback((...args: Args): void => {
+    clearTimeout(timeoutRef.current);
+    timeoutRef.current = setTimeout(() => callbackRef.current(...args), delay);
+  }, [delay, callbackRef]);
+};

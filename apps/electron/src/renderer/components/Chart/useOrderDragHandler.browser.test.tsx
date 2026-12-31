@@ -90,7 +90,7 @@ describe('useOrderDragHandler', () => {
     expect(hook.result.current.isDragging).toBe(false);
     expect(hook.result.current.draggedOrder).toBeNull();
     expect(hook.result.current.dragType).toBeNull();
-    expect(hook.result.current.previewPrice).toBeNull();
+    expect(hook.result.current.getPreviewPrice()).toBeNull();
   });
 
   test('handleMouseDown starts entry drag on a pending order', () => {

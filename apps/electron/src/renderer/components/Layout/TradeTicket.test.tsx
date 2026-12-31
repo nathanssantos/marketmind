@@ -126,7 +126,7 @@ const setDefaults = (overrides: Defaults = {}) => {
     setSizePercent: setSizePercentMock,
     pendingPrefill: prefill,
     prefillFromDrawing: vi.fn(),
-    consumePrefill: () => prefill,
+    forgetPrefill: () => prefill,
   });
   usePricesForSymbolsMock.mockReturnValue({ BTCUSDT: price, AAPL: price });
   createOrderMock.mockResolvedValue({ orderId: '1', openExecutions: [] });

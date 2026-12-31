@@ -1,7 +1,8 @@
 import { Box, HStack, Text, VStack } from '@chakra-ui/react';
 import { Button, ProgressBar, ProgressRoot } from '@renderer/components/ui';
+import { useOnChange } from '@renderer/hooks/useOnChange';
 import { TIME_MS, type BacktestProgressPayload } from '@marketmind/types';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface BacktestProgressProps {
@@ -11,6 +12,24 @@ interface BacktestProgressProps {
 
 const ETA_SMOOTHING_KEEP = 0.7;
 const ETA_SMOOTHING_NEW = 0.3;
+
+interface Estimate {
+  percent: number;
+  etaMs: number | null;
+}
+
+const NOTHING_YET: Estimate = { percent: 0, etaMs: null };
+
+const smoothed = (previousMs: number | null, latestMs: number | null): number | null => {
+  if (latestMs === null || previousMs === null) return latestMs ?? previousMs;
+  return ETA_SMOOTHING_KEEP * previousMs + ETA_SMOOTHING_NEW * latestMs;
+};
+
+const estimateAfter = (previous: Estimate, progress: BacktestProgressPayload | null): Estimate => {
+  if (!progress) return previous;
+  const percent = Math.floor((progress.processed / Math.max(progress.total, 1)) * 100);
+  return { percent: Math.max(percent, previous.percent), etaMs: smoothed(previous.etaMs, progress.etaMs) };
+};
 
 const formatDuration = (ms: number): { hours: number; minutes: number; seconds: number } => {
   const safe = Math.max(ms, 0);
@@ -38,28 +57,16 @@ const formatElapsed = (ms: number, t: ReturnType<typeof useTranslation>['t']): s
 export const BacktestProgress = ({ progress, onCancel }: BacktestProgressProps) => {
   const { t } = useTranslation();
 
-  const lastProgressRef = useRef(0);
-  const smoothedEtaRef = useRef<number | null>(null);
-  const [, forceTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [shown, setShown] = useState(() => estimateAfter(NOTHING_YET, progress));
+  useOnChange([progress], () => setShown((previous) => estimateAfter(previous, progress)));
 
   useEffect(() => {
-    const interval = setInterval(() => forceTick((n) => n + 1), 1_000);
+    const interval = setInterval(() => setNow(Date.now()), TIME_MS.SECOND);
     return () => clearInterval(interval);
   }, []);
 
-  const rawPct = progress
-    ? Math.floor((progress.processed / Math.max(progress.total, 1)) * 100)
-    : 0;
-  const monotonicPct = Math.max(rawPct, lastProgressRef.current);
-  lastProgressRef.current = monotonicPct;
-
-  if (progress?.etaMs != null) {
-    smoothedEtaRef.current = smoothedEtaRef.current == null
-      ? progress.etaMs
-      : ETA_SMOOTHING_KEEP * smoothedEtaRef.current + ETA_SMOOTHING_NEW * progress.etaMs;
-  }
-
-  const elapsedMs = progress ? Date.now() - progress.startedAt : 0;
+  const elapsedMs = progress ? now - progress.startedAt : 0;
 
   const phaseLabel = progress
     ? t(`backtest.progress.phase.${progress.phase}`)
@@ -67,16 +74,16 @@ export const BacktestProgress = ({ progress, onCancel }: BacktestProgressProps) 
 
   const etaText = progress?.etaMs == null
     ? t('backtest.progress.etaCalculating')
-    : formatEta(smoothedEtaRef.current ?? progress.etaMs, t);
+    : formatEta(shown.etaMs ?? progress.etaMs, t);
 
   return (
     <VStack align="stretch" gap={4} py={4}>
       <VStack align="stretch" gap={2}>
         <HStack justify="space-between">
           <Text fontSize="sm" fontWeight="medium">{phaseLabel}</Text>
-          <Text fontSize="xs" color="fg.muted">{monotonicPct}%</Text>
+          <Text fontSize="xs" color="fg.muted">{shown.percent}%</Text>
         </HStack>
-        <ProgressRoot value={monotonicPct} max={100} size="md" colorPalette="blue">
+        <ProgressRoot value={shown.percent} max={100} size="md" colorPalette="blue">
           <ProgressBar />
         </ProgressRoot>
       </VStack>

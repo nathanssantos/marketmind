@@ -1,5 +1,4 @@
 import type { Order } from '@marketmind/types';
-import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { RefObject } from 'react';
 import { useCallback } from 'react';
@@ -35,8 +34,6 @@ export interface UseChartPlacementHandlersProps {
   tsPlacementSetPreview: (price: number | null) => void;
   cursorManager: CursorManager;
   getSlTpButtonAtPosition: (x: number, y: number) => ExitButton | null;
-  applyOptimistic: (id: string, patches: OptimisticOverride['patches'], previousValues: OptimisticOverride['previousValues']) => void;
-  orderLoadingMapRef: RefObject<Map<string, number>>;
   handleUpdateOrder: (id: string, updates: Partial<Order>) => void;
   updateTsConfig: { mutate: (input: UpdateTsConfigInput) => void };
   warning: (title: string, description?: string) => void;
@@ -61,8 +58,6 @@ export const useChartPlacementHandlers = ({
   tsPlacementSetPreview,
   cursorManager,
   getSlTpButtonAtPosition,
-  applyOptimistic,
-  orderLoadingMapRef,
   handleUpdateOrder,
   updateTsConfig,
   warning,
@@ -94,11 +89,8 @@ export const useChartPlacementHandlers = ({
 
   const placeExit = useCallback((executionId: string, exitType: ExitType, price: number): void => {
     slTpPlacement.deactivate();
-    const execution = allExecutions.find(({ id }) => id === executionId);
-    applyOptimistic(executionId, { [exitType]: price.toString() }, { [exitType]: execution?.[exitType] });
-    orderLoadingMapRef.current.set(executionId, Date.now());
     handleUpdateOrder(executionId, { [exitType]: price });
-  }, [slTpPlacement, allExecutions, applyOptimistic, orderLoadingMapRef, handleUpdateOrder]);
+  }, [slTpPlacement, handleUpdateOrder]);
 
   const placeTrailingStop = useCallback((price: number): void => {
     tsPlacementDeactivate();

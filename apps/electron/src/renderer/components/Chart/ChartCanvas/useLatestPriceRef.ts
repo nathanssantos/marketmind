@@ -5,7 +5,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import type { RefObject } from 'react';
 import { useEffect, useRef } from 'react';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 
 interface UseLatestPriceRefProps {
   symbol?: string;

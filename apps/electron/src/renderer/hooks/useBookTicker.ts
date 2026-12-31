@@ -4,8 +4,6 @@ import { useLiveStream } from './useLiveStream';
 
 type BookTicker = Parameters<ServerToClientEvents['bookTicker:update']>[0];
 
-const QUOTE_POLICY = { throttleMs: 250 };
-
 const hasSamePrices = (next: BookTicker, published: BookTicker): boolean =>
   next.symbol === published.symbol && next.bidPrice === published.bidPrice && next.askPrice === published.askPrice;
 
@@ -14,7 +12,6 @@ export const useBookTicker = (symbol: string): { bidPrice: number; askPrice: num
 
   const ticker = useLiveStream('bookTicker:update', {
     enabled: !!symbol,
-    policyOverride: QUOTE_POLICY,
     accepts: (payload) => payload.symbol === symbol,
     isSamePayload: hasSamePrices,
   });

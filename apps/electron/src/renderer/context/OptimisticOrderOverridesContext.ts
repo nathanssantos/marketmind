@@ -1,29 +1,14 @@
-import { createContext, useContext, type RefObject } from 'react';
+import { createContext, useContext } from 'react';
 import type { BackendExecution } from '@renderer/components/Chart/orderLineTypes';
 
 export type ExecutionPatches = Partial<Pick<BackendExecution, 'stopLoss' | 'takeProfit' | 'entryPrice' | 'status'>>;
 
-export interface OptimisticOverride {
-  patches: ExecutionPatches;
-  previousValues: ExecutionPatches;
-}
-
 export interface OptimisticOrderOverrides {
-  optimisticOverridesRef: RefObject<Map<string, OptimisticOverride>>;
-  overrideVersion: number;
-  bumpOverrideVersion: () => void;
-  applyOptimistic: (
-    id: string,
-    patches: OptimisticOverride['patches'],
-    previousValues: OptimisticOverride['previousValues'],
-  ) => void;
-  clearOptimistic: (
-    id: string,
-    expectedPatches?: OptimisticOverride['patches'],
-    confirmedPatches?: OptimisticOverride['patches'],
-  ) => void;
-  pendingCancelOrderIdsRef: RefObject<Set<string>>;
-  pendingCancelVersion: number;
+  patchesByExecution: ReadonlyMap<string, ExecutionPatches>;
+  dropSettledPatches: (isSettled: (id: string, patches: ExecutionPatches) => boolean) => void;
+  applyOptimistic: (id: string, patches: ExecutionPatches) => void;
+  clearOptimistic: (id: string, expectedPatches?: ExecutionPatches, confirmedPatches?: ExecutionPatches) => void;
+  hiddenOrderIds: ReadonlySet<string>;
   blockOrderId: (orderId: string) => void;
   unblockOrderId: (orderId: string) => void;
 }

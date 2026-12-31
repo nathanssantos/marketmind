@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLatestRef } from './useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 
 export const useEscapeKey = (onEscape: () => void): void => {
   const onEscapeRef = useLatestRef(onEscape);

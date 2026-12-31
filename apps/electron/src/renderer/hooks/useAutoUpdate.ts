@@ -26,17 +26,14 @@ interface AutoUpdate {
 
 export const useAutoUpdate = (): AutoUpdate => {
   const { update } = usePlatform();
-  const [status, setStatus] = useState<UpdateStatus>('idle');
+  const [status, setStatus] = useState<UpdateStatus>(() => (update.isSupported() ? 'idle' : 'not-available'));
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [progress, setProgress] = useState<UpdateProgress | null>(null);
   const [error, setError] = useState<UpdateError | null>(null);
   const [currentVersion, setCurrentVersion] = useState<string>('');
 
   useEffect(() => {
-    if (!update.isSupported()) {
-      setStatus('not-available');
-      return;
-    }
+    if (!update.isSupported()) return;
 
     const loadUpdateInfo = async () => {
       const info = await update.getInfo();

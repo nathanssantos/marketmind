@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { priceScaleLeftOf } from './chartScaleEdges';
 import { isViewportAtEnd } from './startViewport';
 import { useCanvasManager } from './useCanvasManager';
-import { useLatestRef } from './useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { useViewportFollowsKlines } from './useViewportFollowsKlines';
 
 const LEFT_EDGE_CHECK_INTERVAL_MS = 50;

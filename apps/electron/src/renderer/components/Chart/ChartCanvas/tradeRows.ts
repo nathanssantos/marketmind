@@ -1,5 +1,5 @@
 import type { FibonacciProjectionData, MarketType } from '@marketmind/types';
-import type { OptimisticOverride } from '@renderer/context/OptimisticOrderOverridesContext';
+import type { ExecutionPatches } from '@renderer/context/OptimisticOrderOverridesContext';
 import type { OrphanOrderEntry } from '@renderer/hooks/orphanOrdersClassifier';
 import type { trpc } from '@renderer/utils/trpc';
 import type { BackendExecution } from '../orderLineTypes';
@@ -9,10 +9,10 @@ type ActiveExecutionsCache = ReturnType<typeof trpc.useUtils>['autoTrading']['ge
 
 export type ActiveExecutionRow = NonNullable<ReturnType<ActiveExecutionsCache['getData']>>[number];
 
-type OverriddenField = keyof OptimisticOverride['patches'];
-type OverridableRow = Pick<BackendExecution, 'id' | OverriddenField>;
+type PatchedField = keyof ExecutionPatches;
+type OverridableRow = Pick<BackendExecution, 'id' | PatchedField>;
 
-const OVERRIDDEN_FIELDS: OverriddenField[] = ['stopLoss', 'takeProfit', 'entryPrice', 'status'];
+const PATCHED_FIELDS: PatchedField[] = ['stopLoss', 'takeProfit', 'entryPrice', 'status'];
 
 export const executionOfRow = (row: ActiveExecutionRow): BackendExecution => ({
   id: row.id,
@@ -52,22 +52,21 @@ export const executionOfRestingOrder = (order: OrphanOrderEntry, marketType: Mar
   entryOrderType: order.type as BackendExecution['entryOrderType'],
 });
 
-export const withOverride = (row: BackendExecution, override: OptimisticOverride | undefined): BackendExecution => {
-  if (!override) return row;
-  const { entryPrice, ...patches } = override.patches;
-  return { ...row, ...patches, ...(entryPrice && row.status === 'pending' && { entryPrice }) };
+export const withPatches = (row: BackendExecution, patches: ExecutionPatches | undefined): BackendExecution => {
+  if (!patches) return row;
+  const { entryPrice, ...exitsAndStatus } = patches;
+  return { ...row, ...exitsAndStatus, ...(entryPrice && row.status === 'pending' && { entryPrice }) };
 };
 
-export const isHiddenByOverride = (override: OptimisticOverride | undefined): boolean =>
-  override?.patches.status === 'cancelled' || override?.patches.status === 'closed';
+export const isHiddenByPatch = (patches: ExecutionPatches | undefined): boolean => patches?.status === 'cancelled';
 
 const isPatchConfirmed = (patched: string | null | undefined, stored: string | null): boolean => {
   if (patched === null || patched === undefined) return stored === null;
   return stored === patched || Number(stored) === Number(patched);
 };
 
-export const isOverrideSettled = (id: string, { patches }: OptimisticOverride, rows: OverridableRow[]): boolean => {
+export const arePatchesSettled = (id: string, patches: ExecutionPatches, rows: OverridableRow[]): boolean => {
   const row = rows.find((candidate) => candidate.id === id);
   if (!row) return parseCloseTarget(id).kind !== 'exchange';
-  return OVERRIDDEN_FIELDS.every((field) => !(field in patches) || isPatchConfirmed(patches[field], row[field]));
+  return PATCHED_FIELDS.every((field) => !(field in patches) || isPatchConfirmed(patches[field], row[field]));
 };

@@ -47,7 +47,6 @@ export interface OrderDragHandler {
   isDragging: boolean;
   draggedOrder: Order | null;
   dragType: DragType | null;
-  previewPrice: number | null;
   getPreviewPrice: () => number | null;
   getPositionEntries: () => Order[];
 }
@@ -177,7 +176,6 @@ export const useOrderDragHandler = (config: OrderDragConfig): OrderDragHandler =
     isDragging: draggedOrder !== null,
     draggedOrder,
     dragType,
-    previewPrice: previewPriceRef.current,
     getPreviewPrice: () => previewPriceRef.current,
     getPositionEntries: () => (draggedOrder ? entriesOfPosition(draggedOrder) : []),
   };

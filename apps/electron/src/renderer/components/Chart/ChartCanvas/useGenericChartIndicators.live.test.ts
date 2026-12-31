@@ -30,7 +30,7 @@ const renderIndicators = () => {
   const isRecentlyPanning = vi.fn(() => false);
   const managerRef = { current: { markDirty, isRecentlyPanning } as unknown as CanvasManager };
   const { result } = renderHook(() => 
-    useGenericChartIndicators({ klines, externalContext: {}, managerRef, liveDataTarget: null, klineSource, panelId: 'panel' }),
+    useGenericChartIndicators({ klines, managerRef, liveDataTarget: null, klineSource, panelId: 'panel' }),
   );
   const pushPrice = (close: number): void => {
     shown = [...klines.slice(0, -1), klineOf(3, close)];

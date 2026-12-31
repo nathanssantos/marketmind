@@ -50,11 +50,11 @@ const backendThatRefusesTheCancel: BackendLink = () => ({ op }) =>
 const useEntryOnTheChart = () => {
   const { data: openAlgoOrders } = trpc.futuresTrading.getOpenAlgoOrders.useQuery({ walletId: WALLET_ID, symbol: SYMBOL });
   const { data: activeExecutions } = trpc.autoTrading.getActiveExecutions.useQuery({ walletId: WALLET_ID });
-  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
+  const { hiddenOrderIds } = useOptimisticOrderOverrides();
   const trading = useBackendTradingMutations();
   const futures = useBackendFuturesTrading(WALLET_ID, SYMBOL);
   const isListed = (openAlgoOrders as unknown as Array<{ orderId: string }> | undefined)?.some(({ orderId }) => orderId === ORDER_ID) ?? false;
-  return { isListed, isLoaded: !!activeExecutions, hiddenOrders: pendingCancelOrderIdsRef, trading, futures };
+  return { isListed, isLoaded: !!activeExecutions, hiddenOrderIds, trading, futures };
 };
 
 const renderEntryOnTheChart = async () => {
@@ -90,7 +90,7 @@ describe('entry whose cancel or move was refused', () => {
     });
 
     await waitFor(() => expect(chart.current.isListed).toBe(true));
-    expect([...chart.current.hiddenOrders.current]).toEqual([]);
+    expect([...chart.current.hiddenOrderIds]).toEqual([]);
   });
 });
 

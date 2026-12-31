@@ -32,7 +32,7 @@ vi.mock('@renderer/store/quickTradeStore', async (importOriginal) => ({
       setSizePercent: vi.fn(),
       pendingPrefill: null,
       prefillFromDrawing: vi.fn(),
-      consumePrefill: () => null,
+      forgetPrefill: () => null,
     };
     return typeof selector === 'function' ? selector(state) : state;
   },

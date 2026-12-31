@@ -170,7 +170,6 @@ const ChartCanvasInternal = ({
   );
   const { outputsRef } = useGenericChartIndicators({
     klines,
-    externalContext: { marketEvents, liquidityHeatmap: heatmapDataRef.current },
     managerRef,
     liveDataTarget,
     klineSource,
@@ -257,7 +256,6 @@ const ChartCanvasInternal = ({
     manager, canvasRef, allExecutions, backendWalletId, symbol,
     slTpPlacement, tsPlacementActive, tsPlacementDeactivate, tsPlacementSetPreview,
     cursorManager, getSlTpButtonAtPosition: orderLines.getSlTpButtonAtPosition,
-    applyOptimistic: tradingData.applyOptimistic, orderLoadingMapRef,
     handleUpdateOrder, updateTsConfig, warning,
     handleCanvasMouseMove, handleCanvasMouseDown,
   });

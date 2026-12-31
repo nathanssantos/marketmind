@@ -5,7 +5,8 @@ import { useDrawingStore } from '@renderer/store/drawingStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { Drawing } from '@marketmind/chart-studies';
 import type { DialogControlProps } from '@marketmind/types';
-import { useCallback, useEffect, useState } from 'react';
+import { useEditableValue } from '@renderer/hooks/useEditableValue';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface DrawingPropertiesDialogProps extends DialogControlProps {
@@ -56,11 +57,7 @@ interface HorizontalLinePropertiesProps {
 
 const HorizontalLineProperties = ({ drawing, manager, onClose }: HorizontalLinePropertiesProps) => {
   const { t } = useTranslation();
-  const [priceInput, setPriceInput] = useState(String(drawing.price));
-
-  useEffect(() => {
-    setPriceInput(String(drawing.price));
-  }, [drawing.price]);
+  const [priceInput, setPriceInput] = useEditableValue(String(drawing.price));
 
   const commit = useCallback(() => {
     const parsed = parseFloat(priceInput);
@@ -71,7 +68,7 @@ const HorizontalLineProperties = ({ drawing, manager, onClose }: HorizontalLineP
     if (parsed === drawing.price) return;
     useDrawingStore.getState().updateDrawing(drawing.id, { price: parsed });
     manager?.markDirty('overlays');
-  }, [priceInput, drawing.id, drawing.price, manager]);
+  }, [priceInput, setPriceInput, drawing.id, drawing.price, manager]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {

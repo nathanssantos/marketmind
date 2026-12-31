@@ -159,6 +159,7 @@ class PerfMonitor {
   private socketDispatches = new Map<string, SocketDispatchState>();
   private liveStreams = new Map<string, LiveStreamState>();
   private dialogMounts = new Map<string, DialogMountState>();
+  private dialogOpenedAt = new Map<string, number>();
   private subscribers = new Set<() => void>();
   private lastNotify = 0;
   private cachedSnapshot: PerfSnapshot = EMPTY_PERF_SNAPSHOT;
@@ -239,6 +240,19 @@ class PerfMonitor {
     countOccurrence(this.storeWakes, slice ? `${storeName}.${slice}` : storeName);
   }
 
+  markDialogOpening(name: string): void {
+    if (this.enabled && !this.dialogOpenedAt.has(name)) this.dialogOpenedAt.set(name, performance.now());
+  }
+
+  recordDialogOpened(name: string): void {
+    const openedAt = this.dialogOpenedAt.get(name);
+    if (openedAt !== undefined) this.recordDialogMount(name, performance.now() - openedAt);
+  }
+
+  forgetDialogOpening(name: string): void {
+    this.dialogOpenedAt.delete(name);
+  }
+
   recordDialogMount(name: string, mountMs: number): void {
     if (!this.enabled) return;
     const state = this.dialogMounts.get(name) ?? { opens: 0, lastMs: 0, sumMs: 0, maxMs: 0 };
@@ -297,6 +311,7 @@ class PerfMonitor {
     this.storeWakes.clear();
     this.socketDispatches.clear();
     this.dialogMounts.clear();
+    this.dialogOpenedAt.clear();
     this.snapshotDirty = true;
     this.notifyAll();
   }

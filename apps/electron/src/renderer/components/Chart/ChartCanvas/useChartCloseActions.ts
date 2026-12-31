@@ -18,8 +18,10 @@ interface UseChartCloseActionsProps extends Pick<
   | 'manager'
   | 'backendWalletId'
   | 'allExecutions'
-  | 'closingSnapshotsRef'
-  | 'setClosingVersion'
+  | 'keepClosingRow'
+  | 'releaseClosingRow'
+  | 'keepCancellingRow'
+  | 'releaseCancellingRow'
   | 'applyOptimistic'
   | 'clearOptimistic'
   | 'blockOrderId'
@@ -41,8 +43,10 @@ export const useChartCloseActions = ({
   manager,
   backendWalletId,
   allExecutions,
-  closingSnapshotsRef,
-  setClosingVersion,
+  keepClosingRow,
+  releaseClosingRow,
+  keepCancellingRow,
+  releaseCancellingRow,
   applyOptimistic,
   clearOptimistic,
   blockOrderId,
@@ -58,7 +62,8 @@ export const useChartCloseActions = ({
 
   const cancelPendingOrder = useCallback(async (id: string, requestCancel: () => Promise<unknown>): Promise<void> => {
     flash(id);
-    applyOptimistic(id, CANCELLED, { status: 'pending' });
+    keepCancellingRow(id);
+    applyOptimistic(id, CANCELLED);
     markBusy(id);
     manager?.markDirty('overlays');
     try {
@@ -69,11 +74,12 @@ export const useChartCloseActions = ({
       toastError(t('trading.order.cancelFailed'), cancelFailureReason(error, t));
     } finally {
       afterFlash(() => {
+        releaseCancellingRow(id);
         markSettled(id);
         manager?.markDirty('overlays');
       });
     }
-  }, [flash, applyOptimistic, clearOptimistic, markBusy, markSettled, manager, toastError, t]);
+  }, [keepCancellingRow, releaseCancellingRow, flash, applyOptimistic, clearOptimistic, markBusy, markSettled, manager, toastError, t]);
 
   const handleOrderCloseRequest = useCallback((orderId: string | null): void => {
     const target = parseCloseTarget(orderId);
@@ -112,8 +118,7 @@ export const useChartCloseActions = ({
     const removed = { [type]: null };
     for (const id of executionIds) flash(`${id}-${type === 'stopLoss' ? 'sl' : 'tp'}`);
     for (const id of executionIds) {
-      const execution = allExecutions.find((candidate) => candidate.id === id);
-      applyOptimistic(id, removed, { [type]: execution?.[type] });
+      applyOptimistic(id, removed);
       markBusy(id);
     }
     manager?.markDirty('overlays');
@@ -134,12 +139,11 @@ export const useChartCloseActions = ({
         manager?.markDirty('overlays');
       });
     }
-  }, [allExecutions, applyOptimistic, clearOptimistic, cancelProtectionOrder, flash, markBusy, markSettled, manager, toastError, t]);
+  }, [applyOptimistic, clearOptimistic, cancelProtectionOrder, flash, markBusy, markSettled, manager, toastError, t]);
 
   const closePosition = useCallback(async (execution: BackendExecution): Promise<void> => {
     flash(execution.id);
-    closingSnapshotsRef.current.set(execution.id, execution);
-    setClosingVersion((version) => version + 1);
+    keepClosingRow(execution);
     markBusy(execution.id);
     manager?.markDirty('overlays');
 
@@ -151,13 +155,12 @@ export const useChartCloseActions = ({
       toastError(t('trading.order.closeFailed'), error instanceof Error ? error.message : undefined);
     } finally {
       afterFlash(() => {
-        closingSnapshotsRef.current.delete(execution.id);
-        setClosingVersion((version) => version + 1);
+        releaseClosingRow(execution.id);
         markSettled(execution.id);
         manager?.markDirty('overlays');
       });
     }
-  }, [closeExecution, closingSnapshotsRef, setClosingVersion, flash, markBusy, markSettled, manager, toastError, t]);
+  }, [closeExecution, keepClosingRow, releaseClosingRow, flash, markBusy, markSettled, manager, toastError, t]);
 
   const handleConfirmCloseOrder = useCallback(async (orderToClose: string | null): Promise<void> => {
     const target = parseCloseTarget(orderToClose);

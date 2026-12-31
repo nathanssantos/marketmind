@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
 import { INDICATOR_CATALOG, type IndicatorDefinition, type IndicatorParamValue } from '@marketmind/trading-core';
-import { getNativeEvaluator, type NativeEvaluatorContext } from '@renderer/lib/indicators/nativeEvaluators';
+import { getNativeEvaluator } from '@renderer/lib/indicators/nativeEvaluators';
 import type { IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 
@@ -44,9 +44,9 @@ export const buildBatches = (instances: IndicatorInstance[]): IndicatorBatch[] =
   return [...batches.values()];
 };
 
-export const runBatch = (klines: Kline[], { scriptId, params }: IndicatorBatch, context: NativeEvaluatorContext): IndicatorOutputs => {
+export const runBatch = (klines: Kline[], { scriptId, params }: IndicatorBatch): IndicatorOutputs => {
   try {
-    return getNativeEvaluator(scriptId)?.(klines, params, context) ?? {};
+    return getNativeEvaluator(scriptId)?.(klines, params) ?? {};
   } catch (error) {
     console.error(`[useGenericChartIndicators] batch failed: ${scriptId}`, error);
     return {};

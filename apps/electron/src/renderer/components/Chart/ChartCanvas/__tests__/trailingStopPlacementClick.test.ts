@@ -42,8 +42,6 @@ const clickAtPrice = (price: number, allExecutions: BackendExecution[]): void =>
       tsPlacementSetPreview: vi.fn(),
       cursorManager: { setCursor: vi.fn(), getCursor: vi.fn() } as never,
       getSlTpButtonAtPosition: () => null,
-      applyOptimistic: vi.fn(),
-      orderLoadingMapRef: { current: new Map() },
       handleUpdateOrder: vi.fn(),
       updateTsConfig: { mutate: updateTrailingConfig },
       warning,

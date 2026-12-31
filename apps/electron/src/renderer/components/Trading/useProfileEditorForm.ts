@@ -8,7 +8,8 @@ import {
 } from '@renderer/hooks/useProfileEditor';
 import { useTradingProfiles } from '@renderer/hooks/useTradingProfiles';
 import { trpc } from '@renderer/utils/trpc';
-import { useCallback, useEffect, useState } from 'react';
+import { useOnChange } from '@renderer/hooks/useOnChange';
+import { useCallback, useState } from 'react';
 import { extractConfigOverrides, type ProfileOverrideActions, type ProfileOverrides } from './profileOverrides';
 import { useProfileOverrides } from './useProfileOverrides';
 
@@ -83,23 +84,24 @@ export const useProfileEditorForm = (
     staleTime: TEMPLATE_STALE_MS,
   });
 
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
-  const [configOverrides, setConfigOverrides] = useState<ProfileOverrides>({});
+  const storedDraft = (): ProfileDraft => (profile
+    ? draftOfProfile(profile)
+    : {
+        ...EMPTY_DRAFT,
+        enabledSetupTypes: availableSetups.map(({ id }) => id),
+        confluenceConditions: defaultConfluenceTemplate ?? [],
+      });
+  const storedOverrides = (): ProfileOverrides => (profile ? extractConfigOverrides(profile) : {});
+  const [draft, setDraft] = useState(storedDraft);
+  const [configOverrides, setConfigOverrides] = useState(storedOverrides);
+  useOnChange([profile, isOpen, defaultConfluenceTemplate, availableSetups], () => {
+    setDraft(storedDraft());
+    setConfigOverrides(storedOverrides());
+  });
   const overrideActions = useProfileOverrides(configOverrides, setConfigOverrides);
 
   const { name, enabledSetupTypes, confluenceConditions } = draft;
   const isEditing = profile !== null;
-
-  useEffect(() => {
-    setConfigOverrides(profile ? extractConfigOverrides(profile) : {});
-    setDraft(profile
-      ? draftOfProfile(profile)
-      : {
-          ...EMPTY_DRAFT,
-          enabledSetupTypes: availableSetups.map(({ id }) => id),
-          confluenceConditions: defaultConfluenceTemplate ?? [],
-        });
-  }, [profile, isOpen, defaultConfluenceTemplate, availableSetups]);
 
   const changeDraft = useCallback((changes: Partial<ProfileDraft>) => {
     setDraft((current) => ({ ...current, ...changes }));

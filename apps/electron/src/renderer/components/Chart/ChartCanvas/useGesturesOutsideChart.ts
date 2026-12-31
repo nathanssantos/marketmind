@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import {
   LEFT_BUTTON_HELD,
   LEFT_MOUSE_BUTTON,

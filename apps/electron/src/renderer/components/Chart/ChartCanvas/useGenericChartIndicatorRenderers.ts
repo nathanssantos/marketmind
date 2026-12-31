@@ -6,7 +6,7 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { drawPanelBackground } from '../utils/oscillatorRendering';
 import { followInstancesOfPanel } from './instancesOfPanel';
 import { getCustomRenderer, getRenderer, type GenericRenderer, type GenericRendererExternal } from './renderers';
@@ -84,6 +84,10 @@ export const useGenericChartIndicatorRenderers = ({
     }),
     [manager, panelId],
   );
+
+  useEffect(() => {
+    manager?.markDirty('klines');
+  }, [manager, external?.marketEvents]);
 
   const drawAll = useCallback((target: CanvasManager, drawables: DrawableIndicator[]): void => {
     const context = { manager: target, colors: colorsRef.current, external: externalRef.current };

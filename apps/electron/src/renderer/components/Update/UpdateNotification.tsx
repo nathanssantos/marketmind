@@ -3,7 +3,8 @@ import { Button, ProgressBar, ProgressRoot } from '@renderer/components/ui';
 import { useAutoUpdate } from '@renderer/hooks/useAutoUpdate';
 import { BYTES_PER_MB } from '@shared/constants/units';
 import type { UpdateProgress } from '@shared/types/platformBridge';
-import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useOnChange } from '@renderer/hooks/useOnChange';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 const toMegabytes = (bytes: number): string => (bytes / BYTES_PER_MB).toFixed(2);
@@ -70,9 +71,7 @@ export const UpdateNotification = (): ReactElement | null => {
   const { status, updateInfo, progress, error, currentVersion, downloadUpdate, installUpdate } = useAutoUpdate();
   const [isDismissed, setIsDismissed] = useState(false);
 
-  useEffect(() => {
-    setIsDismissed(false);
-  }, [status]);
+  useOnChange([status], () => setIsDismissed(false));
 
   const dismissButton = (label: string): ReactElement => (
     <Button size="sm" variant="ghost" onClick={() => setIsDismissed(true)}>

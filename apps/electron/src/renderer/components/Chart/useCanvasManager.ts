@@ -3,7 +3,7 @@ import { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { startViewportOf } from './startViewport';
-import { useLatestRef } from './useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 
 const resizeOncePerFrame = (canvas: HTMLCanvasElement, manager: CanvasManager): (() => void) => {
   let resizeFrame: number | null = null;

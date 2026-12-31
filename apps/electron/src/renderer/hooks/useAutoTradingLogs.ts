@@ -1,30 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { AutoTradingLogEntryPayload } from '@marketmind/types';
 import { trpc } from '../utils/trpc';
+import { useEditableValue } from './useEditableValue';
 import { useLiveStream } from './useLiveStream';
 import { useWalletStreamSubscription } from './socket';
 
 export type FrontendLogEntry = AutoTradingLogEntryPayload;
 
 const MAX_LOGS = 500;
+const NO_LOGS: FrontendLogEntry[] = [];
 
 export const useAutoTradingLogs = (
   walletId: string,
   enabled = true,
 ): { logs: FrontendLogEntry[]; clearLogs: () => void } => {
-  const logsRef = useRef<FrontendLogEntry[]>([]);
-  const [logs, setLogs] = useState<FrontendLogEntry[]>([]);
-
   const { data: initialLogs } = trpc.autoTrading.getRecentLogs.useQuery(
     { walletId, limit: 100 },
     { enabled: !!walletId && enabled },
   );
 
+  const logsRef = useRef<FrontendLogEntry[]>([]);
+  const [logs, setLogs] = useEditableValue(initialLogs ?? NO_LOGS);
+
   useEffect(() => {
-    if (initialLogs) {
-      logsRef.current = initialLogs;
-      setLogs(initialLogs);
-    }
+    logsRef.current = initialLogs ?? NO_LOGS;
   }, [initialLogs]);
 
   useWalletStreamSubscription('autoTradingLogs', enabled && walletId ? walletId : undefined);
@@ -41,12 +40,12 @@ export const useAutoTradingLogs = (
   useEffect(() => {
     if (latestThrottled === null) return;
     setLogs(logsRef.current);
-  }, [latestThrottled]);
+  }, [latestThrottled, setLogs]);
 
   const clearLogs = useCallback(() => {
     logsRef.current = [];
     setLogs([]);
-  }, []);
+  }, [setLogs]);
 
   return { logs, clearLogs };
 };

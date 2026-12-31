@@ -115,8 +115,8 @@ const useChart = (symbol: string) => {
   });
   trpc.trading.getTradeExecutions.useQuery({ walletId: WALLET_ID, status: 'open', limit: 500 });
   const { createOrder, cancelOrder } = useBackendTradingMutations();
-  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
-  return { ...data, ...actions, createOrder, cancelOrder, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
+  const { hiddenOrderIds, patchesByExecution } = useOptimisticOrderOverrides();
+  return { ...data, ...actions, createOrder, cancelOrder, hiddenOrderIds: () => [...hiddenOrderIds], patchesByExecution };
 };
 
 type Chart = ReturnType<typeof useChart>;
@@ -368,7 +368,7 @@ describe('an entry after it was moved', () => {
 
     expect(line('resting')?.entryPrice).toBe('91.2');
     expect(chart().backendExecutions?.[0]).toMatchObject({ entryPrice: '91.2', entryOrderId: orderIdAfter });
-    expect(chart().optimisticOverridesRef.current.size).toBe(0);
+    expect(chart().patchesByExecution.size).toBe(0);
   });
 
   it('shows the price it filled at, before and after the answer of the move', async () => {

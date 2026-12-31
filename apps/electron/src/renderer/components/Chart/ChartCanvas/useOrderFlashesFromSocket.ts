@@ -1,17 +1,16 @@
 import type { PositionClosedPayload } from '@marketmind/types';
 import { useSocketEvent } from '@renderer/hooks/socket';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import type { RefObject } from 'react';
 import type { BackendExecution } from '../orderLineTypes';
+import type { KeptRows } from './useKeptRows';
 
 const CLOSED_POSITION_LINGER_MS = 800;
 const FLASHING_FIELDS = ['stopLoss', 'takeProfit', 'entryPrice', 'status'] as const;
 
-interface UseOrderFlashesFromSocketProps {
+interface UseOrderFlashesFromSocketProps extends Pick<KeptRows, 'keepClosingRow' | 'releaseClosingRow'> {
   isEnabled: boolean;
   executions: BackendExecution[];
   orderFlashMapRef: RefObject<Map<string, number>>;
-  closingSnapshotsRef: RefObject<Map<string, BackendExecution>>;
-  setClosingVersion: Dispatch<SetStateAction<number>>;
 }
 
 type ExecutionUpdate = Partial<BackendExecution> & { id: string };
@@ -23,8 +22,8 @@ export const useOrderFlashesFromSocket = ({
   isEnabled,
   executions,
   orderFlashMapRef,
-  closingSnapshotsRef,
-  setClosingVersion,
+  keepClosingRow,
+  releaseClosingRow,
 }: UseOrderFlashesFromSocketProps): void => {
   const flash = (id: string): void => {
     orderFlashMapRef.current.set(id, performance.now());
@@ -33,13 +32,9 @@ export const useOrderFlashesFromSocket = ({
   useSocketEvent('position:closed', ({ positionId }: PositionClosedPayload) => {
     const execution = executions.find(({ id }) => id === positionId);
     if (!execution) return;
-    closingSnapshotsRef.current.set(execution.id, execution);
+    keepClosingRow(execution);
     flash(execution.id);
-    setClosingVersion((version) => version + 1);
-    setTimeout(() => {
-      closingSnapshotsRef.current.delete(execution.id);
-      setClosingVersion((version) => version + 1);
-    }, CLOSED_POSITION_LINGER_MS);
+    setTimeout(() => releaseClosingRow(execution.id), CLOSED_POSITION_LINGER_MS);
   }, isEnabled);
 
   useSocketEvent('position:update', (payload) => {

@@ -3,7 +3,8 @@ import type { PatternDefinition } from '@marketmind/trading-core';
 import type { DialogControlProps, Kline } from '@marketmind/types';
 import { FormDialog } from '@renderer/components/ui';
 import type { UserPattern } from '@renderer/hooks/useUserPatterns';
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useOnChange } from '@renderer/hooks/useOnChange';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PatternConstraintsSection } from './PatternConstraintsSection';
 import { PatternIdentityFields } from './PatternIdentityFields';
@@ -32,9 +33,9 @@ export const PatternConfigDialog = ({
   const initialForm = useMemo(() => patternFormOf(isEditing ? pattern?.definition : undefined), [isEditing, pattern]);
   const [form, setForm] = useState(initialForm);
 
-  useEffect(() => {
+  useOnChange([isOpen, initialForm], () => {
     if (isOpen) setForm(initialForm);
-  }, [isOpen, initialForm]);
+  });
 
   const changeForm = (patch: Partial<PatternForm>): void => setForm((previous) => ({ ...previous, ...patch }));
   const canSave = canSavePattern(form);

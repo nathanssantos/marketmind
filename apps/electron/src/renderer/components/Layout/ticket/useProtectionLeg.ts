@@ -1,5 +1,5 @@
 import { formatChartPrice } from '@renderer/utils/formatters';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { isPositive, percentFromEntry, priceFromPercent, type OrderSide } from './ticketOrder';
 
 const PERCENT_DECIMALS = 2;
@@ -41,11 +41,11 @@ export const useProtectionLeg = (entry: number | null, side: OrderSide): Protect
     if (entry !== null && isPositive(target)) setPercent(percentText(entry, target, nextSide));
   };
 
-  const prefill = useCallback((target: string, plannedEntry: number, plannedSide: OrderSide): void => {
+  const prefill = (target: string, plannedEntry: number, plannedSide: OrderSide): void => {
     setEnabled(true);
     setPrice(target);
     setPercent(percentText(plannedEntry, parseFloat(target), plannedSide));
-  }, []);
+  };
 
   const clear = (): void => {
     setEnabled(false);

@@ -14,7 +14,7 @@ import { trpc } from '@renderer/utils/trpc';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLatestRef } from '../useLatestRef';
+import { useLatestRef } from '@renderer/hooks/useLatestRef';
 import { isDrawingInViewport } from './isDrawingInViewport';
 import { computePositionRisk } from './renderers/positionRiskMath';
 import type { DrawingFrame } from './renderers/drawingToRender';

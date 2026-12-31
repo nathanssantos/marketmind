@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSignedInUiPreferences } from '../../hooks/useSignedInUiPreferences';
 import { trpc } from '../../utils/trpc';
 import { exposeColorModeForE2E } from '../../utils/e2eBridge';
@@ -41,8 +41,7 @@ interface ColorModeProviderProps {
 
 export const ColorModeProvider = ({ children }: ColorModeProviderProps) => {
   const [colorMode, setColorModeState] = useState<ColorMode>(getInitialColorModeFromDocument);
-  const [mounted, setMounted] = useState(false);
-  const isHydratedRef = useRef(false);
+  const [isHydrated, setIsHydrated] = useState(false);
   const utils = trpc.useUtils();
 
   const { isAuthenticated, preferences } = useSignedInUiPreferences();
@@ -53,27 +52,19 @@ export const ColorModeProvider = ({ children }: ColorModeProviderProps) => {
     },
   });
 
-  useEffect(() => {
-    if (preferences && !isHydratedRef.current) {
-      const storedMode = preferences[COLOR_MODE_KEY];
-      if (isColorMode(storedMode)) setColorModeState(storedMode);
-      isHydratedRef.current = true;
-    }
-  }, [preferences]);
+  if (preferences && !isHydrated) {
+    const storedMode = preferences[COLOR_MODE_KEY];
+    setIsHydrated(true);
+    if (isColorMode(storedMode)) setColorModeState(storedMode);
+  }
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-
     const root = document.documentElement;
     root.classList.remove('light', 'dark');
     root.classList.add(colorMode);
     root.style.colorScheme = colorMode;
     root.setAttribute('data-theme', colorMode);
-  }, [colorMode, mounted]);
+  }, [colorMode]);
 
   const setColorModeAndSync = useCallback((newMode: ColorMode) => {
     setColorModeState(newMode);

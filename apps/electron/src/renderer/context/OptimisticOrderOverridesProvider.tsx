@@ -3,7 +3,6 @@ import {
   OptimisticOrderOverridesContext,
   type ExecutionPatches,
   type OptimisticOrderOverrides,
-  type OptimisticOverride,
 } from './OptimisticOrderOverridesContext';
 import { useHiddenOrderIds } from './useHiddenOrderIds';
 
@@ -22,8 +21,8 @@ const patchesLeftAfter = (patches: ExecutionPatches, settled: ExecutionPatches):
 };
 
 export function OptimisticOrderOverridesProvider({ children }: Readonly<OptimisticOrderOverridesProviderProps>): ReactElement {
-  const optimisticOverridesRef = useRef<Map<string, OptimisticOverride>>(new Map());
-  const [overrideVersion, setOverrideVersion] = useState(0);
+  const [patchesByExecution, setPatchesByExecution] = useState<ReadonlyMap<string, ExecutionPatches>>(new Map());
+  const { hiddenOrderIds, hideOrder, showOrder } = useHiddenOrderIds();
   const expiryTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
@@ -31,59 +30,45 @@ export function OptimisticOrderOverridesProvider({ children }: Readonly<Optimist
     return () => expiryTimers.forEach((timer) => clearTimeout(timer));
   }, []);
 
-  const {
-    hiddenOrderIdsRef: pendingCancelOrderIdsRef,
-    hiddenVersion: pendingCancelVersion,
-    hideOrder: blockOrderId,
-    showOrder: unblockOrderId,
-  } = useHiddenOrderIds();
-
-  const bumpOverrideVersion = useCallback(() => {
-    setOverrideVersion((v) => v + 1);
+  const dropSettledPatches = useCallback<OptimisticOrderOverrides['dropSettledPatches']>((isSettled) => {
+    setPatchesByExecution((current) => {
+      const left = [...current].filter(([id, patches]) => !isSettled(id, patches));
+      return left.length === current.size ? current : new Map(left);
+    });
   }, []);
 
-  const applyOptimistic = useCallback<OptimisticOrderOverrides['applyOptimistic']>(
-    (id, patches, previousValues) => {
-      const existing = optimisticOverridesRef.current.get(id);
-      optimisticOverridesRef.current.set(id, {
-        patches: existing ? { ...existing.patches, ...patches } : patches,
-        previousValues: existing ? existing.previousValues : previousValues,
-      });
-      clearTimeout(expiryTimersRef.current.get(id));
-      expiryTimersRef.current.set(id, setTimeout(() => {
-        expiryTimersRef.current.delete(id);
-        if (optimisticOverridesRef.current.delete(id)) setOverrideVersion((v) => v + 1);
-      }, LONGEST_OVERRIDE_MS));
-      setOverrideVersion((v) => v + 1);
-    },
-    [],
-  );
+  const applyOptimistic = useCallback<OptimisticOrderOverrides['applyOptimistic']>((id, patches) => {
+    setPatchesByExecution((current) => new Map(current).set(id, { ...current.get(id), ...patches }));
+    clearTimeout(expiryTimersRef.current.get(id));
+    expiryTimersRef.current.set(id, setTimeout(() => {
+      expiryTimersRef.current.delete(id);
+      dropSettledPatches((expiredId) => expiredId === id);
+    }, LONGEST_OVERRIDE_MS));
+  }, [dropSettledPatches]);
 
-  const clearOptimistic = useCallback<OptimisticOrderOverrides['clearOptimistic']>(
-    (id, expectedPatches, confirmedPatches) => {
-      const current = optimisticOverridesRef.current.get(id);
-      if (!current) return;
-      const patches = { ...confirmedPatches, ...patchesLeftAfter(current.patches, expectedPatches ?? current.patches) };
-      if (Object.keys(patches).length > 0) optimisticOverridesRef.current.set(id, { ...current, patches });
-      else optimisticOverridesRef.current.delete(id);
-      setOverrideVersion((v) => v + 1);
-    },
-    [],
-  );
+  const clearOptimistic = useCallback<OptimisticOrderOverrides['clearOptimistic']>((id, expectedPatches, confirmedPatches) => {
+    setPatchesByExecution((current) => {
+      const applied = current.get(id);
+      if (!applied) return current;
+      const patches = { ...confirmedPatches, ...patchesLeftAfter(applied, expectedPatches ?? applied) };
+      const next = new Map(current);
+      if (Object.keys(patches).length > 0) next.set(id, patches);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
 
   const value = useMemo<OptimisticOrderOverrides>(
     () => ({
-      optimisticOverridesRef,
-      overrideVersion,
-      bumpOverrideVersion,
+      patchesByExecution,
+      dropSettledPatches,
       applyOptimistic,
       clearOptimistic,
-      pendingCancelOrderIdsRef,
-      pendingCancelVersion,
-      blockOrderId,
-      unblockOrderId,
+      hiddenOrderIds,
+      blockOrderId: hideOrder,
+      unblockOrderId: showOrder,
     }),
-    [overrideVersion, bumpOverrideVersion, applyOptimistic, clearOptimistic, pendingCancelOrderIdsRef, pendingCancelVersion, blockOrderId, unblockOrderId],
+    [patchesByExecution, dropSettledPatches, applyOptimistic, clearOptimistic, hiddenOrderIds, hideOrder, showOrder],
   );
 
   return (

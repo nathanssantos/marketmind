@@ -112,8 +112,8 @@ const useChart = (marketType: 'FUTURES' | 'SPOT' = 'FUTURES') => {
   });
   const { cancelOrder } = useBackendTradingMutations();
   const { cancelAllOrders } = useBackendFuturesTrading(WALLET_ID, SYMBOL);
-  const { pendingCancelOrderIdsRef } = useOptimisticOrderOverrides();
-  return { ...data, ...actions, cancelOrder, cancelAllOrders, hiddenOrderIds: () => [...pendingCancelOrderIdsRef.current] };
+  const { hiddenOrderIds } = useOptimisticOrderOverrides();
+  return { ...data, ...actions, cancelOrder, cancelAllOrders, hiddenOrderIds: () => [...hiddenOrderIds] };
 };
 
 const EVERY_LINE = [OPEN_TRADE_ID, SECOND_OPEN_TRADE_ID, RESTING_TRADE_ID, OTHER_RESTING_TRADE_ID, LIMIT_LINE, CONDITIONAL_LINE];
