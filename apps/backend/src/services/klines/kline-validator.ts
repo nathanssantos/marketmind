@@ -1,5 +1,4 @@
-import type { MarketType } from '@marketmind/types';
-import type { klines } from '../../db/schema';
+import type { StoredKline } from './stored-klines';
 
 const MIN_VOLUME_FOR_VALIDITY = 0.01;
 const MIN_RANGE_RATIO = 0.05;
@@ -7,53 +6,58 @@ const MIN_VOLUME_THRESHOLD = 0.0001;
 const SPIKE_THRESHOLD_PERCENT = 0.15;
 const VOLUME_ANOMALY_RATIO = 0.01;
 const RANGE_ANOMALY_RATIO = 0.05;
-const BINANCE_SPOT_API = 'https://api.binance.com/api/v3/klines';
-const BINANCE_FUTURES_API = 'https://fapi.binance.com/fapi/v1/klines';
+const SAME_PRICE_TOLERANCE = 0.00001;
 
 export const OHLC_TOLERANCE = 0.001;
 export const VOLUME_TOLERANCE = 0.9;
 
-export interface OHLCData {
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-  volume: string;
-}
+const PRICE_FIELDS = ['open', 'high', 'low', 'close'] as const;
+
+export type OHLCField = (typeof PRICE_FIELDS)[number] | 'volume';
+
+export type OHLCData = Record<OHLCField, string>;
+
+type OHLCNumbers = Record<OHLCField, number>;
 
 export interface OHLCComparisonResult {
   hasMismatch: boolean;
-  mismatchFields: string[];
-  ws: { open: number; high: number; low: number; close: number; volume: number };
-  rest: { open: number; high: number; low: number; close: number; volume: number };
+  mismatchFields: OHLCField[];
+  ws: OHLCNumbers;
+  rest: OHLCNumbers;
 }
 
+const numbersOf = ({ open, high, low, close, volume }: OHLCData): OHLCNumbers => ({
+  open: parseFloat(open),
+  high: parseFloat(high),
+  low: parseFloat(low),
+  close: parseFloat(close),
+  volume: parseFloat(volume),
+});
+
+const differingFields = (candle: OHLCNumbers, reference: OHLCNumbers): OHLCField[] => {
+  const prices = PRICE_FIELDS.filter((field) => Math.abs(candle[field] - reference[field]) / reference[field] > OHLC_TOLERANCE);
+  return candle.volume < reference.volume * VOLUME_TOLERANCE ? ['volume', ...prices] : prices;
+};
+
 export const compareOHLC = (wsData: OHLCData, restData: OHLCData): OHLCComparisonResult => {
-  const ws = {
-    open: parseFloat(wsData.open),
-    high: parseFloat(wsData.high),
-    low: parseFloat(wsData.low),
-    close: parseFloat(wsData.close),
-    volume: parseFloat(wsData.volume),
-  };
-
-  const rest = {
-    open: parseFloat(restData.open),
-    high: parseFloat(restData.high),
-    low: parseFloat(restData.low),
-    close: parseFloat(restData.close),
-    volume: parseFloat(restData.volume),
-  };
-
-  const mismatchFields: string[] = [];
-
-  if (ws.volume < rest.volume * VOLUME_TOLERANCE) mismatchFields.push('volume');
-  if (Math.abs(ws.open - rest.open) / rest.open > OHLC_TOLERANCE) mismatchFields.push('open');
-  if (Math.abs(ws.high - rest.high) / rest.high > OHLC_TOLERANCE) mismatchFields.push('high');
-  if (Math.abs(ws.low - rest.low) / rest.low > OHLC_TOLERANCE) mismatchFields.push('low');
-  if (Math.abs(ws.close - rest.close) / rest.close > OHLC_TOLERANCE) mismatchFields.push('close');
-
+  const ws = numbersOf(wsData);
+  const rest = numbersOf(restData);
+  const mismatchFields = differingFields(ws, rest);
   return { hasMismatch: mismatchFields.length > 0, mismatchFields, ws, rest };
+};
+
+export interface StoredKlineMismatch {
+  field: OHLCField;
+  dbValue: number;
+  apiValue: number;
+}
+
+export const mismatchesWithExchange = (stored: OHLCData, exchange: OHLCData): StoredKlineMismatch[] => {
+  const dbValues = numbersOf(stored);
+  const apiValues = numbersOf(exchange);
+  return differingFields(dbValues, apiValues)
+    .filter((field) => apiValues[field] > 0)
+    .map((field) => ({ field, dbValue: dbValues[field], apiValue: apiValues[field] }));
 };
 
 export interface ValidationResult {
@@ -67,254 +71,105 @@ export interface CorruptedKline {
   reason: string;
 }
 
-interface OHLCMismatch {
-  field: 'open' | 'high' | 'low' | 'close' | 'volume';
-  dbValue: number;
-  apiValue: number;
-  diffPercent: number;
-}
+type VolumeAndRange = Pick<OHLCData, 'volume' | 'high' | 'low'>;
 
-export interface ValidationAgainstAPIResult {
-  isValid: boolean;
-  mismatches: OHLCMismatch[];
-}
+const rangeOf = ({ high, low }: VolumeAndRange): number => parseFloat(high) - parseFloat(low);
 
-type DbKline = typeof klines.$inferSelect;
+const suspicious = (reason: string): ValidationResult => ({ isValid: false, reason, shouldFetchFromAPI: true });
 
-interface BinanceKlineResponse {
-  openTime: number;
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-  volume: string;
-  closeTime: number;
-  quoteVolume: string;
-  trades: number;
-  takerBuyBaseVolume: string;
-  takerBuyQuoteVolume: string;
-}
+const describeLowRatio = (ratio: number): string => `${(ratio * 100).toFixed(2)}% < ${MIN_RANGE_RATIO * 100}%`;
 
-export class KlineValidator {
-  static isKlineDataSuspicious(
-    newData: { volume: string; high: string; low: string },
-    existingData?: { volume: string; high: string; low: string }
-  ): ValidationResult {
-    const newVolume = parseFloat(newData.volume);
-    const newRange = parseFloat(newData.high) - parseFloat(newData.low);
+export const validateStreamedKline = (newData: VolumeAndRange, existingData?: VolumeAndRange): ValidationResult => {
+  const newVolume = parseFloat(newData.volume);
+  if (newVolume < MIN_VOLUME_FOR_VALIDITY) return suspicious(`Low volume: ${newVolume} < ${MIN_VOLUME_FOR_VALIDITY}`);
+  if (!existingData) return { isValid: true };
 
-    if (newVolume < MIN_VOLUME_FOR_VALIDITY) {
-      return {
-        isValid: false,
-        reason: `Low volume: ${newVolume} < ${MIN_VOLUME_FOR_VALIDITY}`,
-        shouldFetchFromAPI: true,
-      };
-    }
+  const existingVolume = parseFloat(existingData.volume);
+  const volumeRatio = newVolume / existingVolume;
+  if (existingVolume > 0 && volumeRatio < MIN_RANGE_RATIO) return suspicious(`Volume ratio too low: ${describeLowRatio(volumeRatio)}`);
 
-    if (existingData) {
-      const existingVolume = parseFloat(existingData.volume);
-      const existingRange = parseFloat(existingData.high) - parseFloat(existingData.low);
+  const existingRange = rangeOf(existingData);
+  const rangeRatio = rangeOf(newData) / existingRange;
+  if (existingRange > 0 && rangeRatio < MIN_RANGE_RATIO) return suspicious(`Range ratio too low: ${describeLowRatio(rangeRatio)}`);
 
-      if (existingVolume > 0 && newVolume / existingVolume < MIN_RANGE_RATIO) {
-        return {
-          isValid: false,
-          reason: `Volume ratio too low: ${(newVolume / existingVolume * 100).toFixed(2)}% < ${MIN_RANGE_RATIO * 100}%`,
-          shouldFetchFromAPI: true,
-        };
-      }
+  return { isValid: true };
+};
 
-      if (existingRange > 0 && newRange / existingRange < MIN_RANGE_RATIO) {
-        return {
-          isValid: false,
-          reason: `Range ratio too low: ${(newRange / existingRange * 100).toFixed(2)}% < ${MIN_RANGE_RATIO * 100}%`,
-          shouldFetchFromAPI: true,
-        };
-      }
-    }
+const corruptionReasonOf = ({ open, high, low, close, volume }: OHLCNumbers): string | null => {
+  if ([open, high, low, close, volume].some(isNaN)) return 'NaN values';
+  if (Math.min(open, high, low, close) <= 0) return 'Zero or negative prices';
+  if (volume < MIN_VOLUME_THRESHOLD) return `Zero or negligible volume: ${volume}`;
+  if (low > high) return 'Low > High';
+  if (open > high || open < low) return 'Open outside High/Low range';
+  if (close > high || close < low) return 'Close outside High/Low range';
+  return high === low ? 'Flat candle (O=H=L=C) - likely corrupted' : null;
+};
 
-    return { isValid: true };
+export const corruptionOf = (kline: StoredKline): CorruptedKline | null => {
+  const reason = corruptionReasonOf(numbersOf(kline));
+  return reason === null ? null : { openTime: kline.openTime, reason };
+};
+
+export const staleCorruptionOf = (
+  kline: StoredKline,
+  prevKline: StoredKline | null,
+  nextKline: StoredKline | null,
+): CorruptedKline | null => {
+  const { open, high, low, close } = numbersOf(kline);
+  const neighbor = prevKline ?? nextKline;
+  const highEqualsOpen = Math.abs(high - open) < SAME_PRICE_TOLERANCE;
+  const lowEqualsOpen = Math.abs(low - open) < SAME_PRICE_TOLERANCE;
+  const stale = (evidence: string): CorruptedKline => ({ openTime: kline.openTime, reason: `Stale candle: ${evidence}` });
+
+  if (highEqualsOpen && lowEqualsOpen) return high === low && high === close ? stale('All OHLC values equal (incomplete data)') : null;
+  if (!neighbor) return null;
+  if (highEqualsOpen && parseFloat(neighbor.high) > high) return stale('High equals Open (likely incomplete data)');
+  if (lowEqualsOpen && parseFloat(neighbor.low) < low) return stale('Low equals Open (likely incomplete data)');
+  return null;
+};
+
+const averageOf = (values: number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+const activityAnomalyOf = (kline: StoredKline, neighbors: StoredKline[]): string | null => {
+  const describe = (value: number, average: number): string =>
+    `${value.toFixed(2)} vs avg ${average.toFixed(2)} (${((value / average) * 100).toFixed(2)}%)`;
+
+  const volume = parseFloat(kline.volume);
+  const averageVolume = averageOf(neighbors.map((neighbor) => parseFloat(neighbor.volume)));
+  if (averageVolume > 0 && volume / averageVolume < VOLUME_ANOMALY_RATIO) {
+    return `Anomalous low volume: ${describe(volume, averageVolume)}`;
   }
 
-  static isKlineCorrupted(kline: DbKline): CorruptedKline | null {
-    const open = parseFloat(kline.open);
-    const high = parseFloat(kline.high);
-    const low = parseFloat(kline.low);
-    const close = parseFloat(kline.close);
-    const volume = parseFloat(kline.volume);
+  const range = rangeOf(kline);
+  const averageRange = averageOf(neighbors.map(rangeOf));
+  return averageRange > 0 && range / averageRange < RANGE_ANOMALY_RATIO
+    ? `Anomalous small range: ${describe(range, averageRange)}`
+    : null;
+};
 
-    if (isNaN(open) || isNaN(high) || isNaN(low) || isNaN(close) || isNaN(volume)) {
-      return { openTime: kline.openTime, reason: 'NaN values' };
-    }
+const priceSpikeOf = (kline: StoredKline, neighbors: StoredKline[]): string | null => {
+  const { high, low, close } = numbersOf(kline);
+  const neighborPrices = neighbors.map(numbersOf).flatMap((neighbor) => [neighbor.close, neighbor.high, neighbor.low]);
+  const averagePrice = averageOf(neighborPrices);
+  const highestPrice = Math.max(...neighborPrices);
+  const lowestPrice = Math.min(...neighborPrices);
+  const describe = (deviation: number): string => `${(deviation * 100).toFixed(1)}%`;
 
-    if (open <= 0 || high <= 0 || low <= 0 || close <= 0) {
-      return { openTime: kline.openTime, reason: 'Zero or negative prices' };
-    }
+  const closeDeviation = Math.abs(close - averagePrice) / averagePrice;
+  if (closeDeviation > SPIKE_THRESHOLD_PERCENT) return `Close price spike: ${describe(closeDeviation)} deviation`;
+  const highDeviation = (high - highestPrice) / highestPrice;
+  if (highDeviation > SPIKE_THRESHOLD_PERCENT) return `High price spike: ${describe(highDeviation)} above neighbors`;
+  const lowDeviation = (lowestPrice - low) / lowestPrice;
+  return lowDeviation > SPIKE_THRESHOLD_PERCENT ? `Low price spike: ${describe(lowDeviation)} below neighbors` : null;
+};
 
-    if (volume < MIN_VOLUME_THRESHOLD) {
-      return { openTime: kline.openTime, reason: `Zero or negligible volume: ${volume}` };
-    }
-
-    if (low > high) {
-      return { openTime: kline.openTime, reason: 'Low > High' };
-    }
-
-    if (open > high || open < low) {
-      return { openTime: kline.openTime, reason: 'Open outside High/Low range' };
-    }
-
-    if (close > high || close < low) {
-      return { openTime: kline.openTime, reason: 'Close outside High/Low range' };
-    }
-
-    if (open === high && high === low && low === close) {
-      return { openTime: kline.openTime, reason: 'Flat candle (O=H=L=C) - likely corrupted' };
-    }
-
-    return null;
-  }
-
-  static isKlineStaleCorrupted(
-    kline: DbKline,
-    prevKline: DbKline | null,
-    nextKline: DbKline | null
-  ): CorruptedKline | null {
-    const open = parseFloat(kline.open);
-    const high = parseFloat(kline.high);
-    const low = parseFloat(kline.low);
-    const close = parseFloat(kline.close);
-
-    const highEqualsOpen = Math.abs(high - open) < 0.00001;
-    const lowEqualsOpen = Math.abs(low - open) < 0.00001;
-
-    if (highEqualsOpen && !lowEqualsOpen) {
-      const hasNeighborWithHigherHigh =
-        (prevKline && parseFloat(prevKline.high) > high) ??
-        (nextKline && parseFloat(nextKline.high) > high);
-
-      if (hasNeighborWithHigherHigh) {
-        return { openTime: kline.openTime, reason: 'Stale candle: High equals Open (likely incomplete data)' };
-      }
-    }
-
-    if (lowEqualsOpen && !highEqualsOpen) {
-      const hasNeighborWithLowerLow =
-        (prevKline && parseFloat(prevKline.low) < low) ??
-        (nextKline && parseFloat(nextKline.low) < low);
-
-      if (hasNeighborWithLowerLow) {
-        return { openTime: kline.openTime, reason: 'Stale candle: Low equals Open (likely incomplete data)' };
-      }
-    }
-
-    if (highEqualsOpen && lowEqualsOpen && high === low && high === close) {
-      return { openTime: kline.openTime, reason: 'Stale candle: All OHLC values equal (incomplete data)' };
-    }
-
-    return null;
-  }
-
-  static isKlineSpikeCorrupted(
-    kline: DbKline,
-    prevKline: DbKline | null,
-    nextKline: DbKline | null
-  ): CorruptedKline | null {
-    if (!prevKline && !nextKline) return null;
-
-    const close = parseFloat(kline.close);
-    const high = parseFloat(kline.high);
-    const low = parseFloat(kline.low);
-    const volume = parseFloat(kline.volume);
-    const range = high - low;
-
-    const neighborPrices: number[] = [];
-    const neighborVolumes: number[] = [];
-    const neighborRanges: number[] = [];
-
-    if (prevKline) {
-      neighborPrices.push(parseFloat(prevKline.close), parseFloat(prevKline.high), parseFloat(prevKline.low));
-      neighborVolumes.push(parseFloat(prevKline.volume));
-      neighborRanges.push(parseFloat(prevKline.high) - parseFloat(prevKline.low));
-    }
-    if (nextKline) {
-      neighborPrices.push(parseFloat(nextKline.close), parseFloat(nextKline.high), parseFloat(nextKline.low));
-      neighborVolumes.push(parseFloat(nextKline.volume));
-      neighborRanges.push(parseFloat(nextKline.high) - parseFloat(nextKline.low));
-    }
-
-    const avgNeighborVolume = neighborVolumes.reduce((a, b) => a + b, 0) / neighborVolumes.length;
-    if (avgNeighborVolume > 0 && volume / avgNeighborVolume < VOLUME_ANOMALY_RATIO) {
-      return {
-        openTime: kline.openTime,
-        reason: `Anomalous low volume: ${volume.toFixed(2)} vs avg ${avgNeighborVolume.toFixed(2)} (${((volume / avgNeighborVolume) * 100).toFixed(2)}%)`,
-      };
-    }
-
-    const avgNeighborRange = neighborRanges.reduce((a, b) => a + b, 0) / neighborRanges.length;
-    if (avgNeighborRange > 0 && range / avgNeighborRange < RANGE_ANOMALY_RATIO) {
-      return {
-        openTime: kline.openTime,
-        reason: `Anomalous small range: ${range.toFixed(2)} vs avg ${avgNeighborRange.toFixed(2)} (${((range / avgNeighborRange) * 100).toFixed(2)}%)`,
-      };
-    }
-
-    const avgNeighborPrice = neighborPrices.reduce((a, b) => a + b, 0) / neighborPrices.length;
-    const maxNeighborHigh = Math.max(...neighborPrices);
-    const minNeighborLow = Math.min(...neighborPrices);
-
-    const closeDeviation = Math.abs(close - avgNeighborPrice) / avgNeighborPrice;
-    if (closeDeviation > SPIKE_THRESHOLD_PERCENT) {
-      return { openTime: kline.openTime, reason: `Close price spike: ${(closeDeviation * 100).toFixed(1)}% deviation` };
-    }
-
-    const highDeviation = (high - maxNeighborHigh) / maxNeighborHigh;
-    if (highDeviation > SPIKE_THRESHOLD_PERCENT) {
-      return { openTime: kline.openTime, reason: `High price spike: ${(highDeviation * 100).toFixed(1)}% above neighbors` };
-    }
-
-    const lowDeviation = (minNeighborLow - low) / minNeighborLow;
-    if (lowDeviation > SPIKE_THRESHOLD_PERCENT) {
-      return { openTime: kline.openTime, reason: `Low price spike: ${(lowDeviation * 100).toFixed(1)}% below neighbors` };
-    }
-
-    return null;
-  }
-
-  static async fetchBinanceKlinesBatch(
-    symbol: string,
-    interval: string,
-    startTime: number,
-    endTime: number,
-    marketType: MarketType
-  ): Promise<Map<number, BinanceKlineResponse>> {
-    const baseUrl = marketType === 'FUTURES' ? BINANCE_FUTURES_API : BINANCE_SPOT_API;
-    const url = `${baseUrl}?symbol=${symbol.toUpperCase()}&interval=${interval}&startTime=${startTime}&endTime=${endTime}&limit=1000`;
-
-    try {
-      const response = await fetch(url);
-      if (!response.ok) return new Map();
-
-      const data = await response.json();
-      const klineMap = new Map<number, BinanceKlineResponse>();
-
-      for (const k of data) {
-        klineMap.set(k[0] as number, {
-          openTime: k[0],
-          open: k[1],
-          high: k[2],
-          low: k[3],
-          close: k[4],
-          volume: k[5],
-          closeTime: k[6],
-          quoteVolume: k[7],
-          trades: k[8],
-          takerBuyBaseVolume: k[9],
-          takerBuyQuoteVolume: k[10],
-        });
-      }
-
-      return klineMap;
-    } catch {
-      return new Map();
-    }
-  }
-}
+export const spikeCorruptionOf = (
+  kline: StoredKline,
+  prevKline: StoredKline | null,
+  nextKline: StoredKline | null,
+): CorruptedKline | null => {
+  const neighbors = [prevKline, nextKline].filter((neighbor) => neighbor !== null);
+  if (neighbors.length === 0) return null;
+  const reason = activityAnomalyOf(kline, neighbors) ?? priceSpikeOf(kline, neighbors);
+  return reason === null ? null : { openTime: kline.openTime, reason };
+};

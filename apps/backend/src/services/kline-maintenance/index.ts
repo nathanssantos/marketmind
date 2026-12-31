@@ -1,236 +1,81 @@
 import type { Interval, MarketType } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
-import { COOLDOWN_GAP_CHECK, COOLDOWN_CORRUPTION_CHECK, TIME_MS } from '../../constants';
-import { db } from '../../db';
-import { pairMaintenanceLog } from '../../db/schema';
+import { COOLDOWN_CORRUPTION_CHECK, COOLDOWN_GAP_CHECK, TIME_MS } from '../../constants';
 import { logger, serializeError } from '../../logging/logger';
-import {
-  MaintenanceLogBuffer,
-  outputMaintenanceResults,
-  type CorruptionFixEntry,
-} from '../auto-trading/watcher-batch-logger';
+import { MaintenanceLogBuffer, outputMaintenanceResults } from '../auto-trading/watcher-batch-logger';
 import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { getActivePairsWithSubscriptions } from './active-pairs';
 import { detectAndFixCorruptedKlines, detectAndFixMisalignedKlines } from './corruption-detection';
-import { detectGaps, fillGap } from './gap-detection';
-import { shouldCheckGaps, shouldCheckCorruption, updateMaintenanceLog } from './maintenance-log';
+import { detectGaps, fillGaps } from './gap-detection';
+import { findMaintenanceLog, recordCorruptionCheck, recordGapCheck, shouldCheckCorruption, shouldCheckGaps } from './maintenance-log';
 import { checkAfterReconnection } from './reconnection-validator';
-import type { ActivePair, GapInfo, KlineMaintenanceStartOptions } from './types';
+import type { ActivePair, KlineMaintenanceStartOptions } from './types';
 
 const GAP_CHECK_INTERVAL = 2 * TIME_MS.HOUR;
 
-class KlineMaintenance {
+interface MaintenanceStatusEntry {
+  symbol: string;
+  interval: string;
+  marketType: string;
+  lastGapCheck: Date | null;
+  lastCorruptionCheck: Date | null;
+  gapsFound: number;
+  corruptedFixed: number;
+  updatedAt: Date;
+}
+
+const checkGaps = async (pair: ActivePair, logBuffer: MaintenanceLogBuffer): Promise<void> => {
+  const gaps = await detectGaps(pair);
+  const candlesFilled = await fillGaps(gaps, true);
+  await recordGapCheck(pair, gaps.length);
+  if (gaps.length === 0) return;
+  logBuffer.addGapFill({ ...pair, gapsFound: gaps.length, candlesFilled, status: candlesFilled > 0 ? 'success' : 'partial' });
+};
+
+const checkCorruption = async (pair: ActivePair, logBuffer: MaintenanceLogBuffer): Promise<void> => {
+  const { corruptedFound, fixed } = await detectAndFixCorruptedKlines(pair, true);
+  await recordCorruptionCheck(pair, fixed);
+  if (corruptedFound === 0) return;
+  const statusWhenIncomplete = fixed > 0 ? 'partial' : 'error';
+  logBuffer.addCorruptionFix({ ...pair, corruptedFound, fixed, status: fixed === corruptedFound ? 'success' : statusWhenIncomplete });
+};
+
+export class KlineMaintenance {
   private checkInterval: NodeJS.Timeout | null = null;
   private isRunning = false;
   private gapCheckCooldownMs = COOLDOWN_GAP_CHECK;
   private corruptionCheckCooldownMs = COOLDOWN_CORRUPTION_CHECK;
   private gapsOnly = false;
 
-  async start(options: KlineMaintenanceStartOptions = {}): Promise<void> {
+  async start({ gapsOnly = false, skipStartupSync, delayMs }: KlineMaintenanceStartOptions = {}): Promise<void> {
     if (this.checkInterval) return;
-    this.gapsOnly = options.gapsOnly ?? false;
+    this.gapsOnly = gapsOnly;
+    this.checkInterval = setInterval(() => void this.checkAndFillGaps(), GAP_CHECK_INTERVAL);
 
-    this.checkInterval = setInterval(() => {
-      void this.checkAndFillGaps();
-    }, GAP_CHECK_INTERVAL);
-
-    if (options.skipStartupSync) {
-      if (options.delayMs) {
-        setTimeout(() => void this.runStartupSync(), options.delayMs);
-      }
-      return;
-    }
-
-    await this.runStartupSync();
-  }
-
-  private async runStartupSync(): Promise<void> {
-    const logBuffer = new MaintenanceLogBuffer('startup');
-
-    const [gapResults] = await Promise.all([
-      this.checkAllStoredPairs(logBuffer),
-      this.gapsOnly ? Promise.resolve({ pairsChecked: 0 }) : this.checkCorruptionOnStartup(logBuffer),
-    ]);
-
-    logBuffer.setPairsChecked(gapResults.pairsChecked);
-
-    outputMaintenanceResults(logBuffer.toResult());
-
-    await this.checkAndFillGaps();
-  }
-
-  private async checkCorruptionOnStartup(logBuffer?: MaintenanceLogBuffer): Promise<{ pairsChecked: number }> {
-    try {
-      const activePairs = await this.getActivePairs();
-
-      if (activePairs.length === 0) return { pairsChecked: 0 };
-
-      for (const pair of activePairs) {
-        try {
-          const { corruptedFound, fixed } = await detectAndFixCorruptedKlines(pair, true);
-
-          await updateMaintenanceLog(pair, { corruptedFixed: fixed, checkType: 'corruption' });
-
-          if (logBuffer && corruptedFound > 0) {
-            const entry: CorruptionFixEntry = {
-              symbol: pair.symbol,
-              interval: pair.interval,
-              marketType: pair.marketType,
-              corruptedFound,
-              fixed,
-              status: fixed === corruptedFound ? 'success' : fixed > 0 ? 'partial' : 'error',
-            };
-            logBuffer.addCorruptionFix(entry);
-          }
-        } catch (error) {
-          logger.error({ pair, error }, 'Error checking corruption for pair on startup');
-        }
-      }
-
-      return { pairsChecked: activePairs.length };
-    } catch (error) {
-      logger.error({ error: serializeError(error) }, 'Error in startup corruption check');
-      return { pairsChecked: 0 };
-    }
+    if (!skipStartupSync) await this.runStartupSync();
+    else if (delayMs) setTimeout(() => void this.runStartupSync(), delayMs);
   }
 
   stop(): void {
-    if (this.checkInterval) {
-      clearInterval(this.checkInterval);
-      this.checkInterval = null;
-    }
+    if (!this.checkInterval) return;
+    clearInterval(this.checkInterval);
+    this.checkInterval = null;
   }
 
   isPeriodicScheduled(): boolean {
     return this.checkInterval !== null;
   }
 
-  private async checkAllStoredPairs(logBuffer?: MaintenanceLogBuffer): Promise<{ pairsChecked: number }> {
-    try {
-      const activePairs = await getActivePairsWithSubscriptions();
-
-      for (const activePair of activePairs) {
-        try {
-          if (!(await shouldCheckGaps(activePair, this.gapCheckCooldownMs))) {
-            if (logBuffer) {
-              logBuffer.addGapFill({
-                symbol: activePair.symbol,
-                interval: activePair.interval,
-                marketType: activePair.marketType,
-                gapsFound: 0,
-                candlesFilled: 0,
-                status: 'skipped',
-                reason: 'Cooldown active',
-              });
-            }
-            continue;
-          }
-
-          const gaps = await detectGaps(activePair);
-          let totalFilled = 0;
-
-          const GAP_BATCH_SIZE = 3;
-          for (let i = 0; i < gaps.length; i += GAP_BATCH_SIZE) {
-            const batch = gaps.slice(i, i + GAP_BATCH_SIZE);
-            const results = await Promise.all(batch.map(gap => fillGap(gap, true).catch(() => 0)));
-            totalFilled += results.reduce((sum, n) => sum + n, 0);
-          }
-
-          await updateMaintenanceLog(activePair, { gapsFound: gaps.length, checkType: 'gap' });
-
-          if (logBuffer && (gaps.length > 0 || totalFilled > 0)) {
-            logBuffer.addGapFill({
-              symbol: activePair.symbol,
-              interval: activePair.interval,
-              marketType: activePair.marketType,
-              gapsFound: gaps.length,
-              candlesFilled: totalFilled,
-              status: totalFilled > 0 ? 'success' : gaps.length > 0 ? 'partial' : 'success',
-            });
-          }
-        } catch (error) {
-          logger.error({ activePair, error }, 'Error checking gaps for active pair');
-          if (logBuffer) {
-            logBuffer.addGapFill({
-              symbol: activePair.symbol,
-              interval: activePair.interval,
-              marketType: activePair.marketType,
-              gapsFound: 0,
-              candlesFilled: 0,
-              status: 'error',
-              reason: error instanceof Error ? error.message : 'Unknown error',
-            });
-          }
-        }
-      }
-
-      return { pairsChecked: activePairs.length };
-    } catch (error) {
-      logger.error({ error: serializeError(error) }, 'Error in initial gap check');
-      return { pairsChecked: 0 };
-    }
-  }
-
   async checkAndFillGaps(): Promise<void> {
     if (this.isRunning) return;
-
     this.isRunning = true;
 
     try {
-      const activePairs = await this.getActivePairs();
+      const activePairs = await getActivePairsWithSubscriptions();
       if (activePairs.length === 0) return;
 
       const logBuffer = new MaintenanceLogBuffer('periodic');
       logBuffer.setPairsChecked(activePairs.length);
-
-      for (const pair of activePairs) {
-        try {
-          if (await shouldCheckGaps(pair, this.gapCheckCooldownMs)) {
-            const gaps = await detectGaps(pair);
-            let totalFilled = 0;
-
-            const GAP_BATCH_SIZE = 3;
-            for (let i = 0; i < gaps.length; i += GAP_BATCH_SIZE) {
-              const batch = gaps.slice(i, i + GAP_BATCH_SIZE);
-              const results = await Promise.all(batch.map(gap => fillGap(gap, true).catch(() => 0)));
-              totalFilled += results.reduce((sum, n) => sum + n, 0);
-            }
-
-            await updateMaintenanceLog(pair, { gapsFound: gaps.length, checkType: 'gap' });
-
-            if (gaps.length > 0 || totalFilled > 0) {
-              logBuffer.addGapFill({
-                symbol: pair.symbol,
-                interval: pair.interval,
-                marketType: pair.marketType,
-                gapsFound: gaps.length,
-                candlesFilled: totalFilled,
-                status: totalFilled > 0 ? 'success' : gaps.length > 0 ? 'partial' : 'success',
-              });
-            }
-          }
-
-          if (!this.gapsOnly && await shouldCheckCorruption(pair, this.corruptionCheckCooldownMs)) {
-            const { corruptedFound, fixed } = await detectAndFixCorruptedKlines(pair, true);
-
-            await updateMaintenanceLog(pair, { corruptedFixed: fixed, checkType: 'corruption' });
-
-            if (corruptedFound > 0) {
-              logBuffer.addCorruptionFix({
-                symbol: pair.symbol,
-                interval: pair.interval,
-                marketType: pair.marketType,
-                corruptedFound,
-                fixed,
-                status: fixed === corruptedFound ? 'success' : fixed > 0 ? 'partial' : 'error',
-              });
-            }
-          }
-        } catch (error) {
-          logger.error({ pair, error }, 'Error checking gaps for pair');
-        }
-      }
-
+      for (const pair of activePairs) await this.checkPairIfDue(pair, logBuffer);
       outputMaintenanceResults(logBuffer.toResult());
     } catch (error) {
       logger.error({ error: serializeError(error) }, 'Error in gap check cycle');
@@ -239,42 +84,27 @@ class KlineMaintenance {
     }
   }
 
-  private async getActivePairs(): Promise<ActivePair[]> {
-    return getActivePairsWithSubscriptions();
-  }
-
   async forceCheckSymbol(symbol: string, interval: Interval, marketType: MarketType = 'FUTURES'): Promise<{ gapsFilled: number; corruptedFixed: number }> {
     const pair: ActivePair = { symbol, interval, marketType };
 
     if (isCustomSymbol(symbol)) {
-      logger.debug({ symbol, interval, marketType },
-        '[KlineMaintenance] forceCheckSymbol skipped — custom symbol uses CustomSymbolService backfill');
+      logger.debug(pair, '[KlineMaintenance] forceCheckSymbol skipped — custom symbol uses CustomSymbolService backfill');
       return { gapsFilled: 0, corruptedFixed: 0 };
     }
 
     const misalignedDeleted = await detectAndFixMisalignedKlines(pair);
-
     const gaps = await detectGaps(pair);
-    let gapsFilled = misalignedDeleted;
-
-    const GAP_BATCH_SIZE = 3;
-    for (let i = 0; i < gaps.length; i += GAP_BATCH_SIZE) {
-      const batch = gaps.slice(i, i + GAP_BATCH_SIZE);
-      const results = await Promise.all(batch.map(gap => fillGap(gap).catch(() => 0)));
-      gapsFilled += results.reduce((sum, n) => sum + n, 0);
-    }
-
+    const candlesFilled = await fillGaps(gaps);
     const { fixed: corruptedFixed } = await detectAndFixCorruptedKlines(pair, true);
 
-    await updateMaintenanceLog(pair, { gapsFound: gaps.length + misalignedDeleted, checkType: 'gap' });
-    await updateMaintenanceLog(pair, { corruptedFixed, checkType: 'corruption' });
+    await recordGapCheck(pair, gaps.length + misalignedDeleted);
+    await recordCorruptionCheck(pair, corruptedFixed);
 
-    return { gapsFilled, corruptedFixed };
+    return { gapsFilled: misalignedDeleted + candlesFilled, corruptedFixed };
   }
 
   async checkAfterReconnection(): Promise<{ checked: number; fixed: number }> {
-    const activePairs = await this.getActivePairs();
-    return checkAfterReconnection(activePairs);
+    return checkAfterReconnection(await getActivePairsWithSubscriptions());
   }
 
   getCooldowns(): { gapCheckMs: number; corruptionCheckMs: number } {
@@ -288,50 +118,93 @@ class KlineMaintenance {
   }
 
   async repairAll(): Promise<{ pairsChecked: number; gapsFilled: number; corruptedFixed: number }> {
-    const activePairs = await this.getActivePairs();
-    let totalGapsFilled = 0;
-    let totalCorruptedFixed = 0;
+    const activePairs = await getActivePairsWithSubscriptions();
+    const totals = { pairsChecked: activePairs.length, gapsFilled: 0, corruptedFixed: 0 };
 
     for (const pair of activePairs) {
       try {
-        const result = await this.forceCheckSymbol(pair.symbol, pair.interval, pair.marketType);
-        totalGapsFilled += result.gapsFilled;
-        totalCorruptedFixed += result.corruptedFixed;
+        const { gapsFilled, corruptedFixed } = await this.forceCheckSymbol(pair.symbol, pair.interval, pair.marketType);
+        totals.gapsFilled += gapsFilled;
+        totals.corruptedFixed += corruptedFixed;
       } catch (error) {
         logger.error({ pair, error }, '[repairAll] Error repairing pair');
       }
     }
 
-    return { pairsChecked: activePairs.length, gapsFilled: totalGapsFilled, corruptedFixed: totalCorruptedFixed };
+    return totals;
   }
 
-  async getStatusEntries(): Promise<{ symbol: string; interval: string; marketType: string; lastGapCheck: Date | null; lastCorruptionCheck: Date | null; gapsFound: number; corruptedFixed: number; updatedAt: Date }[]> {
-    const activePairs = await this.getActivePairs();
-    if (activePairs.length === 0) return [];
+  async getStatusEntries(): Promise<MaintenanceStatusEntry[]> {
+    const activePairs = await getActivePairsWithSubscriptions();
+    const entries = await Promise.all(activePairs.map(async (pair): Promise<MaintenanceStatusEntry> => {
+      const log = await findMaintenanceLog(pair);
+      return {
+        ...pair,
+        lastGapCheck: log?.lastGapCheck ?? null,
+        lastCorruptionCheck: log?.lastCorruptionCheck ?? null,
+        gapsFound: log?.gapsFound ?? 0,
+        corruptedFixed: log?.corruptedFixed ?? 0,
+        updatedAt: log?.updatedAt ?? new Date(0),
+      };
+    }));
+    return entries.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+  }
 
-    const results = await Promise.all(
-      activePairs.map(async (pair) => {
-        const log = await db.query.pairMaintenanceLog.findFirst({
-          where: and(
-            eq(pairMaintenanceLog.symbol, pair.symbol),
-            eq(pairMaintenanceLog.interval, pair.interval),
-            eq(pairMaintenanceLog.marketType, pair.marketType)
-          ),
-        });
-        return {
-          symbol: pair.symbol,
-          interval: pair.interval,
-          marketType: pair.marketType,
-          lastGapCheck: log?.lastGapCheck ?? null,
-          lastCorruptionCheck: log?.lastCorruptionCheck ?? null,
-          gapsFound: log?.gapsFound ?? 0,
-          corruptedFixed: log?.corruptedFixed ?? 0,
-          updatedAt: log?.updatedAt ?? new Date(0),
-        };
-      })
-    );
+  private async runStartupSync(): Promise<void> {
+    const logBuffer = new MaintenanceLogBuffer('startup');
 
-    return results.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    const [pairsChecked] = await Promise.all([
+      this.checkGapsOnStartup(logBuffer),
+      this.gapsOnly ? Promise.resolve() : this.checkCorruptionOnStartup(logBuffer),
+    ]);
+
+    logBuffer.setPairsChecked(pairsChecked);
+    outputMaintenanceResults(logBuffer.toResult());
+
+    await this.checkAndFillGaps();
+  }
+
+  private async checkCorruptionOnStartup(logBuffer: MaintenanceLogBuffer): Promise<void> {
+    try {
+      for (const pair of await getActivePairsWithSubscriptions()) {
+        try {
+          await checkCorruption(pair, logBuffer);
+        } catch (error) {
+          logger.error({ pair, error }, 'Error checking corruption for pair on startup');
+        }
+      }
+    } catch (error) {
+      logger.error({ error: serializeError(error) }, 'Error in startup corruption check');
+    }
+  }
+
+  private async checkGapsOnStartup(logBuffer: MaintenanceLogBuffer): Promise<number> {
+    try {
+      const activePairs = await getActivePairsWithSubscriptions();
+      for (const activePair of activePairs) {
+        try {
+          if (await shouldCheckGaps(activePair, this.gapCheckCooldownMs)) await checkGaps(activePair, logBuffer);
+          else logBuffer.addGapFill({ ...activePair, gapsFound: 0, candlesFilled: 0, status: 'skipped', reason: 'Cooldown active' });
+        } catch (error) {
+          logger.error({ activePair, error }, 'Error checking gaps for active pair');
+          const reason = error instanceof Error ? error.message : 'Unknown error';
+          logBuffer.addGapFill({ ...activePair, gapsFound: 0, candlesFilled: 0, status: 'error', reason });
+        }
+      }
+      return activePairs.length;
+    } catch (error) {
+      logger.error({ error: serializeError(error) }, 'Error in initial gap check');
+      return 0;
+    }
+  }
+
+  private async checkPairIfDue(pair: ActivePair, logBuffer: MaintenanceLogBuffer): Promise<void> {
+    try {
+      if (await shouldCheckGaps(pair, this.gapCheckCooldownMs)) await checkGaps(pair, logBuffer);
+      if (!this.gapsOnly && await shouldCheckCorruption(pair, this.corruptionCheckCooldownMs)) await checkCorruption(pair, logBuffer);
+    } catch (error) {
+      logger.error({ pair, error }, 'Error checking gaps for pair');
+    }
   }
 }
 
@@ -341,6 +214,3 @@ export const getKlineMaintenance = (): KlineMaintenance => {
   klineMaintenanceInstance ??= new KlineMaintenance();
   return klineMaintenanceInstance;
 };
-
-export { KlineMaintenance };
-export type { ActivePair, GapInfo, KlineMaintenanceStartOptions };

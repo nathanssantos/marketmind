@@ -1,9 +1,10 @@
 import type { MarketType } from '@marketmind/types';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { KlineValidator, compareOHLC, OHLC_TOLERANCE, VOLUME_TOLERANCE } from '../../services/klines/kline-validator';
+import { fetchBinanceKlinesBatch } from '../../services/klines/binance-klines';
+import { compareOHLC, corruptionOf, OHLC_TOLERANCE, spikeCorruptionOf, staleCorruptionOf, validateStreamedKline, VOLUME_TOLERANCE } from '../../services/klines/kline-validator';
 
-describe('KlineValidator', () => {
-  describe('isKlineDataSuspicious', () => {
+describe('kline validation', () => {
+  describe('validateStreamedKline', () => {
     it('should detect low volume', () => {
       const kline = {
         volume: '0.005',
@@ -11,7 +12,7 @@ describe('KlineValidator', () => {
         low: '99',
       };
 
-      const result = KlineValidator.isKlineDataSuspicious(kline);
+      const result = validateStreamedKline(kline);
       expect(result.isValid).toBe(false);
       expect(result.shouldFetchFromAPI).toBe(true);
       expect(result.reason).toContain('Low volume');
@@ -24,7 +25,7 @@ describe('KlineValidator', () => {
         low: '95',
       };
 
-      const result = KlineValidator.isKlineDataSuspicious(kline);
+      const result = validateStreamedKline(kline);
       expect(result.isValid).toBe(true);
     });
 
@@ -41,7 +42,7 @@ describe('KlineValidator', () => {
         low: '98',
       };
 
-      const result = KlineValidator.isKlineDataSuspicious(newKline, existingKline);
+      const result = validateStreamedKline(newKline, existingKline);
       expect(result.isValid).toBe(false);
       expect(result.shouldFetchFromAPI).toBe(true);
       expect(result.reason).toContain('Volume ratio too low');
@@ -60,7 +61,7 @@ describe('KlineValidator', () => {
         low: '90',
       };
 
-      const result = KlineValidator.isKlineDataSuspicious(newKline, existingKline);
+      const result = validateStreamedKline(newKline, existingKline);
       expect(result.isValid).toBe(false);
       expect(result.shouldFetchFromAPI).toBe(true);
       expect(result.reason).toContain('Range ratio too low');
@@ -79,7 +80,7 @@ describe('KlineValidator', () => {
         low: '100',
       };
 
-      const result = KlineValidator.isKlineDataSuspicious(newKline, existingKline);
+      const result = validateStreamedKline(newKline, existingKline);
       expect(result.isValid).toBe(true);
     });
 
@@ -90,12 +91,12 @@ describe('KlineValidator', () => {
         low: '95',
       };
 
-      const result = KlineValidator.isKlineDataSuspicious(kline);
+      const result = validateStreamedKline(kline);
       expect(result.isValid).toBe(true);
     });
   });
 
-  describe('isKlineCorrupted', () => {
+  describe('corruptionOf', () => {
     const createValidKline = () => ({
       openTime: new Date('2024-01-01'),
       open: '100',
@@ -120,7 +121,7 @@ describe('KlineValidator', () => {
         high: 'NaN',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('NaN values');
     });
@@ -131,7 +132,7 @@ describe('KlineValidator', () => {
         open: '0',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('Zero or negative prices');
     });
@@ -142,7 +143,7 @@ describe('KlineValidator', () => {
         volume: '0.00001',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('Zero or negligible volume');
     });
@@ -154,7 +155,7 @@ describe('KlineValidator', () => {
         high: '100',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toBe('Low > High');
     });
@@ -167,7 +168,7 @@ describe('KlineValidator', () => {
         low: '95',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toBe('Open outside High/Low range');
     });
@@ -180,7 +181,7 @@ describe('KlineValidator', () => {
         low: '95',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toBe('Close outside High/Low range');
     });
@@ -194,19 +195,19 @@ describe('KlineValidator', () => {
         close: '100',
       };
 
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('Flat candle');
     });
 
     it('should pass valid kline', () => {
       const kline = createValidKline();
-      const result = KlineValidator.isKlineCorrupted(kline);
+      const result = corruptionOf(kline);
       expect(result).toBeNull();
     });
   });
 
-  describe('isKlineSpikeCorrupted', () => {
+  describe('spikeCorruptionOf', () => {
     const createKline = (close: string, high: string, low: string, volume: string) => ({
       openTime: new Date('2024-01-01'),
       open: close,
@@ -227,7 +228,7 @@ describe('KlineValidator', () => {
 
     it('should return null when no neighbors', () => {
       const kline = createKline('100', '105', '95', '1000');
-      const result = KlineValidator.isKlineSpikeCorrupted(kline, null, null);
+      const result = spikeCorruptionOf(kline, null, null);
       expect(result).toBeNull();
     });
 
@@ -236,7 +237,7 @@ describe('KlineValidator', () => {
       const curr = createKline('101', '103', '99', '5');
       const next = createKline('102', '104', '100', '1000');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, next);
+      const result = spikeCorruptionOf(curr, prev, next);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('Anomalous low volume');
     });
@@ -246,7 +247,7 @@ describe('KlineValidator', () => {
       const curr = createKline('100.5', '100.6', '100.4', '1000');
       const next = createKline('101', '111', '91', '1000');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, next);
+      const result = spikeCorruptionOf(curr, prev, next);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('Anomalous small range');
     });
@@ -256,7 +257,7 @@ describe('KlineValidator', () => {
       const curr = createKline('150', '155', '145', '1000');
       const next = createKline('101', '103', '99', '1000');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, next);
+      const result = spikeCorruptionOf(curr, prev, next);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('price spike');
     });
@@ -266,7 +267,7 @@ describe('KlineValidator', () => {
       const curr = createKline('101', '180', '99', '1000');
       const next = createKline('102', '104', '100', '1000');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, next);
+      const result = spikeCorruptionOf(curr, prev, next);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('price spike');
     });
@@ -276,7 +277,7 @@ describe('KlineValidator', () => {
       const curr = createKline('99', '101', '50', '1000');
       const next = createKline('98', '100', '96', '1000');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, next);
+      const result = spikeCorruptionOf(curr, prev, next);
       expect(result).not.toBeNull();
       expect(result?.reason).toContain('price spike');
     });
@@ -286,7 +287,7 @@ describe('KlineValidator', () => {
       const curr = createKline('101', '103', '99', '1100');
       const next = createKline('102', '104', '100', '1000');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, next);
+      const result = spikeCorruptionOf(curr, prev, next);
       expect(result).toBeNull();
     });
 
@@ -294,7 +295,7 @@ describe('KlineValidator', () => {
       const prev = createKline('100', '102', '98', '1000');
       const curr = createKline('101', '103', '99', '1100');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, prev, null);
+      const result = spikeCorruptionOf(curr, prev, null);
       expect(result).toBeNull();
     });
 
@@ -302,7 +303,7 @@ describe('KlineValidator', () => {
       const curr = createKline('100', '102', '98', '1000');
       const next = createKline('101', '103', '99', '1100');
 
-      const result = KlineValidator.isKlineSpikeCorrupted(curr, null, next);
+      const result = spikeCorruptionOf(curr, null, next);
       expect(result).toBeNull();
     });
   });
@@ -460,12 +461,12 @@ const createDbKline = (overrides: Partial<{
   ...overrides,
 });
 
-describe('KlineValidator.isKlineStaleCorrupted', () => {
+describe('staleCorruptionOf', () => {
   it('should detect stale candle when high equals open and prev neighbor has higher high', () => {
     const kline = createDbKline({ open: '100', high: '100', low: '95', close: '97' });
     const prevKline = createDbKline({ open: '98', high: '110', low: '96', close: '99' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, prevKline, null);
+    const result = staleCorruptionOf(kline, prevKline, null);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('High equals Open');
   });
@@ -474,7 +475,7 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const kline = createDbKline({ open: '100', high: '100', low: '95', close: '97' });
     const nextKline = createDbKline({ open: '101', high: '115', low: '99', close: '110' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, null, nextKline);
+    const result = staleCorruptionOf(kline, null, nextKline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('High equals Open');
   });
@@ -484,7 +485,7 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const prevKline = createDbKline({ open: '90', high: '95', low: '88', close: '92' });
     const nextKline = createDbKline({ open: '91', high: '96', low: '89', close: '93' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, prevKline, nextKline);
+    const result = staleCorruptionOf(kline, prevKline, nextKline);
     expect(result).toBeNull();
   });
 
@@ -492,7 +493,7 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const kline = createDbKline({ open: '100', high: '108', low: '100', close: '105' });
     const prevKline = createDbKline({ open: '98', high: '106', low: '90', close: '99' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, prevKline, null);
+    const result = staleCorruptionOf(kline, prevKline, null);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('Low equals Open');
   });
@@ -501,7 +502,7 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const kline = createDbKline({ open: '100', high: '108', low: '100', close: '105' });
     const nextKline = createDbKline({ open: '99', high: '107', low: '88', close: '96' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, null, nextKline);
+    const result = staleCorruptionOf(kline, null, nextKline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('Low equals Open');
   });
@@ -511,14 +512,14 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const prevKline = createDbKline({ open: '102', high: '110', low: '101', close: '106' });
     const nextKline = createDbKline({ open: '103', high: '111', low: '102', close: '107' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, prevKline, nextKline);
+    const result = staleCorruptionOf(kline, prevKline, nextKline);
     expect(result).toBeNull();
   });
 
   it('should detect stale candle when all OHLC values are equal', () => {
     const kline = createDbKline({ open: '100', high: '100', low: '100', close: '100' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, null, null);
+    const result = staleCorruptionOf(kline, null, null);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('All OHLC values equal');
   });
@@ -527,21 +528,21 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const kline = createDbKline({ open: '100', high: '105', low: '95', close: '102' });
     const prevKline = createDbKline({ open: '98', high: '103', low: '93', close: '100' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, prevKline, null);
+    const result = staleCorruptionOf(kline, prevKline, null);
     expect(result).toBeNull();
   });
 
   it('should return null when high equals open but no neighbor provided', () => {
     const kline = createDbKline({ open: '100', high: '100', low: '95', close: '97' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, null, null);
+    const result = staleCorruptionOf(kline, null, null);
     expect(result).toBeNull();
   });
 
   it('should return null when low equals open but no neighbor provided', () => {
     const kline = createDbKline({ open: '100', high: '108', low: '100', close: '105' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, null, null);
+    const result = staleCorruptionOf(kline, null, null);
     expect(result).toBeNull();
   });
 
@@ -549,83 +550,83 @@ describe('KlineValidator.isKlineStaleCorrupted', () => {
     const kline = createDbKline({ open: '100', high: '100', low: '100', close: '100' });
     const prevKline = createDbKline({ open: '90', high: '95', low: '85', close: '92' });
 
-    const result = KlineValidator.isKlineStaleCorrupted(kline, prevKline, null);
+    const result = staleCorruptionOf(kline, prevKline, null);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('All OHLC values equal');
   });
 });
 
-describe('KlineValidator.isKlineCorrupted - additional branch coverage', () => {
+describe('corruptionOf - additional branch coverage', () => {
   it('should detect NaN in open specifically', () => {
     const kline = createDbKline({ open: 'invalid' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('NaN values');
   });
 
   it('should detect NaN in low specifically', () => {
     const kline = createDbKline({ low: 'notanumber' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('NaN values');
   });
 
   it('should detect NaN in close specifically', () => {
     const kline = createDbKline({ close: 'abc' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('NaN values');
   });
 
   it('should detect NaN in volume specifically', () => {
     const kline = createDbKline({ volume: 'xyz' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('NaN values');
   });
 
   it('should detect negative price in high', () => {
     const kline = createDbKline({ open: '100', high: '-5', low: '-10', close: '-7' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('Zero or negative prices');
   });
 
   it('should detect negative price in low', () => {
     const kline = createDbKline({ open: '100', high: '105', low: '-1', close: '102' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('Zero or negative prices');
   });
 
   it('should detect negative price in close', () => {
     const kline = createDbKline({ open: '100', high: '105', low: '95', close: '-1' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toContain('Zero or negative prices');
   });
 
   it('should detect open below low', () => {
     const kline = createDbKline({ open: '90', high: '105', low: '95', close: '102' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toBe('Open outside High/Low range');
   });
 
   it('should detect close above high', () => {
     const kline = createDbKline({ open: '100', high: '105', low: '95', close: '110' });
-    const result = KlineValidator.isKlineCorrupted(kline);
+    const result = corruptionOf(kline);
     expect(result).not.toBeNull();
     expect(result?.reason).toBe('Close outside High/Low range');
   });
 });
 
-describe('KlineValidator.isKlineDataSuspicious - additional branch coverage', () => {
+describe('validateStreamedKline - additional branch coverage', () => {
   it('should pass when existing data has zero range but valid new data', () => {
     const newKline = { volume: '100', high: '105', low: '95' };
     const existingKline = { volume: '100', high: '100', low: '100' };
 
-    const result = KlineValidator.isKlineDataSuspicious(newKline, existingKline);
+    const result = validateStreamedKline(newKline, existingKline);
     expect(result.isValid).toBe(true);
   });
 
@@ -633,7 +634,7 @@ describe('KlineValidator.isKlineDataSuspicious - additional branch coverage', ()
     const newKline = { volume: '100', high: '105', low: '95' };
     const existingKline = { volume: '200', high: '110', low: '90' };
 
-    const result = KlineValidator.isKlineDataSuspicious(newKline, existingKline);
+    const result = validateStreamedKline(newKline, existingKline);
     expect(result.isValid).toBe(true);
   });
 
@@ -641,12 +642,12 @@ describe('KlineValidator.isKlineDataSuspicious - additional branch coverage', ()
     const newKline = { volume: '100', high: '106', low: '94' };
     const existingKline = { volume: '100', high: '110', low: '90' };
 
-    const result = KlineValidator.isKlineDataSuspicious(newKline, existingKline);
+    const result = validateStreamedKline(newKline, existingKline);
     expect(result.isValid).toBe(true);
   });
 });
 
-describe('KlineValidator.fetchBinanceKlinesBatch', () => {
+describe('fetchBinanceKlinesBatch', () => {
   let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
@@ -663,14 +664,14 @@ describe('KlineValidator.fetchBinanceKlinesBatch', () => {
       json: async () => [],
     } as Response);
 
-    const result = await KlineValidator.fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
+    const result = await fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
     expect(result.size).toBe(0);
   });
 
   it('should return empty map when fetch throws', async () => {
     fetchSpy.mockRejectedValueOnce(new Error('Network error'));
 
-    const result = await KlineValidator.fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
+    const result = await fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
     expect(result.size).toBe(0);
   });
 
@@ -683,7 +684,7 @@ describe('KlineValidator.fetchBinanceKlinesBatch', () => {
       ],
     } as Response);
 
-    const result = await KlineValidator.fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
+    const result = await fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
     expect(result.size).toBe(2);
     expect(result.get(1000)?.open).toBe('100');
     expect(result.get(2000)?.open).toBe('101');
@@ -695,7 +696,7 @@ describe('KlineValidator.fetchBinanceKlinesBatch', () => {
       json: async () => [],
     } as Response);
 
-    await KlineValidator.fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'FUTURES');
+    await fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'FUTURES');
 
     const calledUrl = fetchSpy.mock.calls[0]?.[0] as string;
     expect(calledUrl).toContain('fapi.binance.com');
@@ -707,7 +708,7 @@ describe('KlineValidator.fetchBinanceKlinesBatch', () => {
       json: async () => [],
     } as Response);
 
-    await KlineValidator.fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
+    await fetchBinanceKlinesBatch('BTCUSDT', '4h', 1000, 2000, 'SPOT');
 
     const calledUrl = fetchSpy.mock.calls[0]?.[0] as string;
     expect(calledUrl).toContain('api.binance.com');

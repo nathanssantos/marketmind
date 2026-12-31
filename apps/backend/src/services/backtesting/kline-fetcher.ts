@@ -35,14 +35,15 @@ const backfill = async ({ symbol, interval, marketType, startTime, endTime, isIn
   const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
   const customSymbols = getCustomSymbolService();
   if (customSymbols?.isCustomSymbol(symbol)) {
-    await customSymbols.backfillKlines(symbol, interval, marketType, startTime, endTime);
+    await customSymbols.backfillKlines(symbol, interval, { from: startTime, to: endTime });
     logger.debug({ symbol, interval }, '[KlineFetcher] Custom symbol backfill complete');
     return;
   }
 
   const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / getIntervalMs(interval));
-  const smartBackfill = isInteractiveBrokers ? smartBackfillIBKlines : smartBackfillKlines;
-  const { downloaded, totalInDb } = await smartBackfill(symbol, interval, expectedKlines, marketType);
+  const { downloaded, totalInDb } = isInteractiveBrokers
+    ? await smartBackfillIBKlines(symbol, interval, expectedKlines)
+    : await smartBackfillKlines(symbol, interval, expectedKlines, marketType);
   logger.debug({ symbol, interval, exchange: isInteractiveBrokers ? 'IB' : 'Binance', downloaded, totalInDb }, '[KlineFetcher] Backfill complete');
 };
 

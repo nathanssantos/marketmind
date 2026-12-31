@@ -1,40 +1,27 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { CHART_INITIAL_KLINES, TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { pairMaintenanceLog } from '../../db/schema';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { protectedProcedure } from '../../trpc';
-import { intervalSchema, marketTypeSchema } from './shared';
-import { CHART_INITIAL_KLINES } from '../../constants';
+import { klineSeriesSchema } from './shared';
+
+const MIN_COOLDOWN_MINUTES = 30;
+const cooldownMsSchema = z.number().min(MIN_COOLDOWN_MINUTES * TIME_MS.MINUTE).max(TIME_MS.DAY);
 
 export const maintenanceProcedures = {
   backfill: protectedProcedure
     .input(
-      z.object({
-        symbol: z.string(),
-        interval: intervalSchema,
-        marketType: marketTypeSchema,
+      klineSeriesSchema.extend({
         periodsBack: z.number().min(1).default(CHART_INITIAL_KLINES),
       })
     )
     .mutation(async ({ input }) => {
-      const marketType = input.marketType;
-
-      const result = await prefetchKlines({
-        symbol: input.symbol,
-        interval: input.interval,
-        targetCount: input.periodsBack,
-        marketType,
-      });
-
-      return {
-        success: result.success,
-        downloaded: result.downloaded,
-        totalInDb: result.totalInDb,
-        gaps: result.gaps,
-        alreadyComplete: result.alreadyComplete,
-      };
+      const { symbol, interval, marketType, periodsBack: targetCount } = input;
+      const { success, downloaded, totalInDb, gaps, alreadyComplete } = await prefetchKlines({ symbol, interval, targetCount, marketType });
+      return { success, downloaded, totalInDb, gaps, alreadyComplete };
     }),
 
   repairAll: protectedProcedure
@@ -57,8 +44,8 @@ export const maintenanceProcedures = {
   setCooldowns: protectedProcedure
     .input(
       z.object({
-        gapCheckMs: z.number().min(30 * 60 * 1000).max(24 * 60 * 60 * 1000),
-        corruptionCheckMs: z.number().min(30 * 60 * 1000).max(24 * 60 * 60 * 1000),
+        gapCheckMs: cooldownMsSchema,
+        corruptionCheckMs: cooldownMsSchema,
       })
     )
     .mutation(({ input }) => {

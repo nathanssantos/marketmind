@@ -1,146 +1,70 @@
-import type { MarketType } from '@marketmind/types';
-import { INTERVAL_MS, type Interval, type Kline, type TimeInterval } from '@marketmind/types';
-import { and, asc, eq, gte } from 'drizzle-orm';
+import { INTERVAL_MS, type Interval, type Kline } from '@marketmind/types';
+import { and, asc, gte } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines as klinesTable } from '../../db/schema';
-import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
-import type { IBConnectionManager } from '../../exchange/interactive-brokers/connection-manager';
 import { IB_OPTIMAL_DURATION } from '../../exchange/interactive-brokers/constants';
-import { hasCandleClosed } from '../../utils/candle-close';
+import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
 import { logger } from '../../logging/logger';
+import { hasCandleClosed } from '../../utils/candle-close';
+import { serializeError } from '../../utils/errors';
 import type { SmartBackfillResult } from '../binance/binance-historical';
+import type { CandleSeriesKey } from './candle-series-key';
+import { inSeries } from './stored-klines';
 
-const sharedConnectionManager: IBConnectionManager | null = null;
+const DEFAULT_DURATION = '1 M';
+const ENOUGH_KLINES_RATIO = 0.8;
+const INSERT_BATCH_SIZE = 500;
 
-const getIBDuration = (interval: string): string =>
-  (IB_OPTIMAL_DURATION as Record<string, string>)[interval] ?? '1 M';
+const DURATION_BY_INTERVAL = new Map<string, string>(Object.entries(IB_OPTIMAL_DURATION));
+const MS_BY_INTERVAL = new Map<string, number>(Object.entries(INTERVAL_MS));
 
-const getIntervalMs = (interval: string): number =>
-  INTERVAL_MS[interval as TimeInterval] ?? INTERVAL_MS['1h'];
-
-export const smartBackfillIBKlines = async (
-  symbol: string,
-  interval: Interval,
-  targetCount: number,
-  _marketType: MarketType = 'SPOT'
-): Promise<SmartBackfillResult> => {
-  const intervalMs = getIntervalMs(interval);
-  const now = Date.now();
-  const targetStartTime = now - intervalMs * targetCount;
-
-  const existingKlines = await db
+const countKlinesSince = async (series: CandleSeriesKey, from: Date): Promise<number> => {
+  const rows = await db
     .select({ openTime: klinesTable.openTime })
     .from(klinesTable)
-    .where(
-      and(
-        eq(klinesTable.symbol, symbol),
-        eq(klinesTable.interval, interval),
-        eq(klinesTable.marketType, 'SPOT'),
-        gte(klinesTable.openTime, new Date(targetStartTime))
-      )
-    )
+    .where(and(...inSeries(series), gte(klinesTable.openTime, from)))
     .orderBy(asc(klinesTable.openTime));
+  return rows.length;
+};
 
-  if (existingKlines.length >= targetCount * 0.8) {
-    return {
-      totalInDb: existingKlines.length,
-      downloaded: 0,
-      gaps: 0,
-      alreadyComplete: true,
-    };
+const storeIBKlines = async (ibKlines: Kline[], { symbol, interval, marketType }: CandleSeriesKey): Promise<number> => {
+  const rows = ibKlines.map(({ openTime, closeTime, open, high, low, close, volume, quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume }) => ({
+    symbol, interval, marketType,
+    openTime: new Date(openTime),
+    closeTime: new Date(closeTime),
+    open, high, low, close, volume, quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume,
+  }));
+
+  for (let index = 0; index < rows.length; index += INSERT_BATCH_SIZE) {
+    await db.insert(klinesTable).values(rows.slice(index, index + INSERT_BATCH_SIZE)).onConflictDoNothing();
   }
+  return rows.length;
+};
 
-  let downloaded = 0;
+export const smartBackfillIBKlines = async (symbol: string, interval: Interval, targetCount: number): Promise<SmartBackfillResult> => {
+  const series: CandleSeriesKey = { symbol, interval, marketType: 'SPOT' };
+  const targetStart = new Date(Date.now() - (MS_BY_INTERVAL.get(interval) ?? INTERVAL_MS['1h']) * targetCount);
+  const hasEnough = (count: number): boolean => count >= targetCount * ENOUGH_KLINES_RATIO;
+
+  const storedCount = await countKlinesSince(series, targetStart);
+  if (hasEnough(storedCount)) return { totalInDb: storedCount, downloaded: 0, gaps: 0, alreadyComplete: true };
 
   try {
-    const klineStream = new IBKlineStream(sharedConnectionManager ?? undefined);
-    const duration = getIBDuration(interval);
-
+    const duration = DURATION_BY_INTERVAL.get(interval) ?? DEFAULT_DURATION;
     logger.info({ symbol, interval, duration }, '[IB Backfill] Fetching historical data from IB Gateway');
 
     const requestedAt = Date.now();
-    const ibKlines = await klineStream.getHistoricalData(
-      symbol,
-      interval,
-      duration,
-      undefined,
-      false
-    );
-
+    const ibKlines = await new IBKlineStream().getHistoricalData(symbol, interval, duration, undefined, false);
+    let downloaded = 0;
     if (ibKlines.length > 0) {
-      downloaded = await storeIBKlines(ibKlines.filter((kline) => hasCandleClosed(kline.closeTime, requestedAt)), symbol, interval);
+      downloaded = await storeIBKlines(ibKlines.filter(({ closeTime }) => hasCandleClosed(closeTime, requestedAt)), series);
       logger.info({ symbol, interval, downloaded }, '[IB Backfill] Stored klines from IB Gateway');
     }
 
-    const updatedRows = await db
-      .select({ openTime: klinesTable.openTime })
-      .from(klinesTable)
-      .where(
-        and(
-          eq(klinesTable.symbol, symbol),
-          eq(klinesTable.interval, interval),
-          eq(klinesTable.marketType, 'SPOT'),
-          gte(klinesTable.openTime, new Date(targetStartTime))
-        )
-      );
-    const updatedCount = updatedRows.length;
-
-    return {
-      totalInDb: updatedCount,
-      downloaded,
-      gaps: 0,
-      alreadyComplete: updatedCount >= targetCount * 0.8,
-    };
+    const updatedCount = await countKlinesSince(series, targetStart);
+    return { totalInDb: updatedCount, downloaded, gaps: 0, alreadyComplete: hasEnough(updatedCount) };
   } catch (error) {
-    logger.warn(
-      { symbol, interval, error: error instanceof Error ? error.message : String(error) },
-      '[IB Backfill] Failed to fetch from IB Gateway, using existing DB data only'
-    );
-
-    return {
-      totalInDb: existingKlines.length,
-      downloaded: 0,
-      gaps: 0,
-      alreadyComplete: existingKlines.length > 0,
-    };
+    logger.warn({ symbol, interval, error: serializeError(error) }, '[IB Backfill] Failed to fetch from IB Gateway, using existing DB data only');
+    return { totalInDb: storedCount, downloaded: 0, gaps: 0, alreadyComplete: storedCount > 0 };
   }
-};
-
-const storeIBKlines = async (
-  ibKlines: Kline[],
-  symbol: string,
-  interval: string
-): Promise<number> => {
-  if (ibKlines.length === 0) return 0;
-
-  const values = ibKlines.map((k) => ({
-    symbol,
-    interval,
-    marketType: 'SPOT' as const,
-    openTime: new Date(k.openTime),
-    closeTime: new Date(k.closeTime),
-    open: k.open,
-    high: k.high,
-    low: k.low,
-    close: k.close,
-    volume: k.volume,
-    quoteVolume: (k.quoteVolume ?? '0'),
-    trades: k.trades ?? 0,
-    takerBuyBaseVolume: (k.takerBuyBaseVolume ?? '0'),
-    takerBuyQuoteVolume: (k.takerBuyQuoteVolume ?? '0'),
-  }));
-
-  const BATCH_SIZE = 500;
-  let inserted = 0;
-
-  for (let i = 0; i < values.length; i += BATCH_SIZE) {
-    const batch = values.slice(i, i + BATCH_SIZE);
-    await db
-      .insert(klinesTable)
-      .values(batch)
-      .onConflictDoNothing();
-    inserted += batch.length;
-  }
-
-  return inserted;
 };

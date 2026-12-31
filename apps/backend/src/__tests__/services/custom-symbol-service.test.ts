@@ -123,7 +123,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX');
-    await service.backfillKlines('TESTIDX', '1h', 'SPOT');
+    await service.backfillKlines('TESTIDX', '1h');
 
     const updated = await db.query.customSymbolComponents.findFirst({
       where: and(
@@ -177,7 +177,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX2');
-    await service.backfillKlines('TESTIDX2', '1h', 'FUTURES');
+    await service.backfillKlines('TESTIDX2', '1h');
 
     // Synthetic klines for the index were produced — proves the renormalization
     // branch was taken (otherwise no component had klines for all timestamps and
@@ -220,7 +220,7 @@ describe('CustomSymbolService — backfillKlines', () => {
     // No klines seeded for EMPTYUSDT in any market type
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX3');
-    await service.backfillKlines('TESTIDX3', '1h', 'FUTURES');
+    await service.backfillKlines('TESTIDX3', '1h');
 
     const indexKlines = await db.query.klines.findMany({
       where: eq(klinesTable.symbol, 'TESTIDX3'),
@@ -253,7 +253,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX4');
-    await service.backfillKlines('TESTIDX4', '1h', 'SPOT');
+    await service.backfillKlines('TESTIDX4', '1h');
 
     expect(vi.mocked(smartBackfillKlines)).toHaveBeenCalledWith('BTCUSDT', '1h', expect.any(Number), 'FUTURES');
 
@@ -293,7 +293,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX5');
-    await service.backfillKlines('TESTIDX5', '1h', 'FUTURES');
+    await service.backfillKlines('TESTIDX5', '1h');
 
     expect(vi.mocked(smartBackfillKlines)).toHaveBeenCalledTimes(2);
     expect(vi.mocked(smartBackfillKlines).mock.calls[0]?.[3]).toBe('FUTURES');
@@ -327,7 +327,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX6');
-    await service.backfillKlines('TESTIDX6', '1h', 'FUTURES');
+    await service.backfillKlines('TESTIDX6', '1h');
 
     const indexKlines = await db.query.klines.findMany({
       where: and(eq(klinesTable.symbol, 'TESTIDX6'), eq(klinesTable.interval, '1h')),
@@ -337,7 +337,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
   it('returns early without writes when the customSymbol is not loaded', async () => {
     const service = new CustomSymbolService();
-    await service.backfillKlines('NOTLOADED', '1h', 'FUTURES');
+    await service.backfillKlines('NOTLOADED', '1h');
     expect(vi.mocked(smartBackfillKlines)).not.toHaveBeenCalled();
   });
 
@@ -372,7 +372,7 @@ describe('CustomSymbolService — backfillKlines', () => {
 
     const service = new CustomSymbolService();
     await service.hotLoad('TESTIDX7');
-    await service.backfillKlines('TESTIDX7', '1h', 'FUTURES');
+    await service.backfillKlines('TESTIDX7', '1h');
 
     const indexKlines = await db.query.klines.findMany({
       where: and(eq(klinesTable.symbol, 'TESTIDX7'), eq(klinesTable.interval, '1h')),

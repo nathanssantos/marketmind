@@ -78,18 +78,20 @@ vi.mock('../../services/custom-symbols/custom-symbol-registry', () => ({
   isCustomSymbol: mockIsCustomSymbol,
 }));
 
-const mockIsKlineCorrupted = vi.fn();
-const mockIsKlineStaleCorrupted = vi.fn();
-const mockIsKlineSpikeCorrupted = vi.fn();
+const mockCorruptionOf = vi.fn();
+const mockStaleCorruptionOf = vi.fn();
+const mockSpikeCorruptionOf = vi.fn();
 const mockFetchBinanceKlinesBatch = vi.fn();
 
-vi.mock('../../services/klines/kline-validator', () => ({
-  KlineValidator: {
-    isKlineCorrupted: mockIsKlineCorrupted,
-    isKlineStaleCorrupted: mockIsKlineStaleCorrupted,
-    isKlineSpikeCorrupted: mockIsKlineSpikeCorrupted,
-    fetchBinanceKlinesBatch: mockFetchBinanceKlinesBatch,
-  },
+vi.mock('../../services/klines/kline-validator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/klines/kline-validator')>()),
+  corruptionOf: mockCorruptionOf,
+  staleCorruptionOf: mockStaleCorruptionOf,
+  spikeCorruptionOf: mockSpikeCorruptionOf,
+}));
+
+vi.mock('../../services/klines/binance-klines', () => ({
+  fetchBinanceKlinesBatch: mockFetchBinanceKlinesBatch,
 }));
 
 vi.mock('../../logging/logger', () => ({
@@ -225,9 +227,9 @@ const setupDefaultMocks = () => {
   mockDbQueryKlinesFindFirst.mockResolvedValue(null);
   mockFetchHistoricalKlinesFromAPI.mockResolvedValue([]);
   mockFetchFuturesKlinesFromAPI.mockResolvedValue([]);
-  mockIsKlineCorrupted.mockReturnValue(null);
-  mockIsKlineStaleCorrupted.mockReturnValue(null);
-  mockIsKlineSpikeCorrupted.mockReturnValue(null);
+  mockCorruptionOf.mockReturnValue(null);
+  mockStaleCorruptionOf.mockReturnValue(null);
+  mockSpikeCorruptionOf.mockReturnValue(null);
   mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
   mockIsCustomSymbol.mockReturnValue(false);
 
@@ -675,7 +677,7 @@ describe('KlineMaintenance', () => {
   });
 
   describe('corruption detection and fixing', () => {
-    it('should detect corrupted klines using KlineValidator.isKlineCorrupted', async () => {
+    it('should detect corrupted klines using corruptionOf', async () => {
       const now = Date.now();
       mockDbQueryActiveWatchersFindMany.mockResolvedValue([
         { symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' },
@@ -694,7 +696,7 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([corruptedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero or negative prices' });
+      mockCorruptionOf.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero or negative prices' });
 
       const fixedKline = {
         openTime: corruptedKline.openTime.getTime(),
@@ -715,7 +717,7 @@ describe('KlineMaintenance', () => {
 
       await maintenance.checkAndFillGaps();
 
-      expect(mockIsKlineCorrupted).toHaveBeenCalled();
+      expect(mockCorruptionOf).toHaveBeenCalled();
       expect(mockFetchBinanceKlinesBatch).toHaveBeenCalled();
       expect(mockDbUpdate).toHaveBeenCalled();
     });
@@ -731,9 +733,9 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValueOnce(null).mockReturnValueOnce({ openTime: klines[1]!.openTime, reason: 'Stale candle' }).mockReturnValueOnce(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValueOnce(null).mockReturnValueOnce({ openTime: klines[1]!.openTime, reason: 'Stale candle' }).mockReturnValueOnce(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const fixedKline = {
         openTime: klines[1]!.openTime.getTime(),
@@ -771,9 +773,9 @@ describe('KlineMaintenance', () => {
       ];
       mockDbQueryKlinesFindMany.mockResolvedValue(klines);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf
         .mockReturnValueOnce(null)
         .mockReturnValueOnce({ openTime: klines[1]!.openTime, reason: 'Close price spike' })
         .mockReturnValueOnce(null);
@@ -795,7 +797,7 @@ describe('KlineMaintenance', () => {
       mockFetchBinanceKlinesBatch.mockResolvedValue(apiMap);
 
       const result = await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
-      expect(mockIsKlineSpikeCorrupted).toHaveBeenCalled();
+      expect(mockSpikeCorruptionOf).toHaveBeenCalled();
       expect(result).toBeDefined();
     });
 
@@ -805,9 +807,9 @@ describe('KlineMaintenance', () => {
         createDbKline({ openTime: new Date(Date.now() - HOUR_MS) }),
       ]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const result = await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
       expect(result.corruptedFixed).toBe(0);
@@ -1196,7 +1198,7 @@ describe('KlineMaintenance', () => {
         close: '0',
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([corruptedKline]);
-      mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero prices' });
+      mockCorruptionOf.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero prices' });
 
       const fixedKline = createApiKline(corruptedKline.openTime.getTime());
       const apiMap = new Map();
@@ -1222,7 +1224,7 @@ describe('KlineMaintenance', () => {
         closeTime: new Date(now - HOUR_MS - 1),
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([kline1, kline2]);
-      mockIsKlineCorrupted
+      mockCorruptionOf
         .mockReturnValueOnce({ openTime: kline1.openTime, reason: 'Zero prices' })
         .mockReturnValueOnce({ openTime: kline2.openTime, reason: 'Zero prices' });
 
@@ -1245,7 +1247,7 @@ describe('KlineMaintenance', () => {
         closeTime: new Date(now - HOUR_MS - 1),
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([corruptedKline]);
-      mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero prices' });
+      mockCorruptionOf.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero prices' });
 
       mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
 
@@ -1274,7 +1276,7 @@ describe('KlineMaintenance', () => {
     });
   });
 
-  describe('updateMaintenanceLog - branch coverage', () => {
+  describe('maintenance log', () => {
     it('should set lastGapCheck and gapsFound when checkType is gap with gapsFound defined', async () => {
       mockDbQueryPairMaintenanceLogFindFirst.mockResolvedValue(null);
       mockDbQueryKlinesFindMany.mockResolvedValue([]);
@@ -1419,7 +1421,7 @@ describe('KlineMaintenance', () => {
         closeTime: new Date(now - HOUR_MS - 1),
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([kline1, kline2]);
-      mockIsKlineCorrupted
+      mockCorruptionOf
         .mockReturnValueOnce({ openTime: kline1.openTime, reason: 'Zero' })
         .mockReturnValueOnce({ openTime: kline2.openTime, reason: 'Zero' });
 
@@ -1445,7 +1447,7 @@ describe('KlineMaintenance', () => {
         closeTime: new Date(now - HOUR_MS - 1),
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([corruptedKline]);
-      mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero' });
+      mockCorruptionOf.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero' });
       mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
 
       await maintenance.checkAndFillGaps();
@@ -1709,9 +1711,9 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([closedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const apiKline = {
         openTime: closedKline.openTime.getTime(),
@@ -1750,9 +1752,9 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([closedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
       mockFetchBinanceKlinesBatch.mockResolvedValue(new Map());
 
       const result = await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
@@ -1773,11 +1775,11 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([kline1, kline2]);
 
-      mockIsKlineCorrupted
+      mockCorruptionOf
         .mockReturnValueOnce({ openTime: kline1.openTime, reason: 'Zero prices' })
         .mockReturnValueOnce(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const apiMap = new Map();
       apiMap.set(kline1.openTime.getTime(), createApiKline(kline1.openTime.getTime()));
@@ -1799,9 +1801,9 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([closedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const apiKline = {
         openTime: closedKline.openTime.getTime(),
@@ -1844,9 +1846,9 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([closedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const apiKline = {
         openTime: closedKline.openTime.getTime(),
@@ -1889,9 +1891,9 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([closedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const apiKline = {
         openTime: closedKline.openTime.getTime(),
@@ -1925,7 +1927,7 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([corruptedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero prices' });
+      mockCorruptionOf.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero prices' });
 
       const validationMap = new Map();
       mockFetchBinanceKlinesBatch.mockResolvedValue(validationMap);
@@ -1949,7 +1951,7 @@ describe('KlineMaintenance', () => {
         closeTime: new Date(now - HOUR_MS - 1),
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([corruptedKline]);
-      mockIsKlineCorrupted.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero' });
+      mockCorruptionOf.mockReturnValue({ openTime: corruptedKline.openTime, reason: 'Zero' });
 
       const fixedKline = createApiKline(corruptedKline.openTime.getTime());
       const apiMap = new Map();
@@ -1971,9 +1973,9 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([notClosedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue(null);
-      mockIsKlineStaleCorrupted.mockReturnValue(null);
-      mockIsKlineSpikeCorrupted.mockReturnValue(null);
+      mockCorruptionOf.mockReturnValue(null);
+      mockStaleCorruptionOf.mockReturnValue(null);
+      mockSpikeCorruptionOf.mockReturnValue(null);
 
       const result = await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
       expect(result.corruptedFixed).toBe(0);
@@ -1989,7 +1991,7 @@ describe('KlineMaintenance', () => {
       });
       mockDbQueryKlinesFindMany.mockResolvedValue([closedKline]);
 
-      mockIsKlineCorrupted.mockReturnValue({ openTime: closedKline.openTime, reason: 'Zero prices' });
+      mockCorruptionOf.mockReturnValue({ openTime: closedKline.openTime, reason: 'Zero prices' });
 
       const apiMap = new Map();
       apiMap.set(closedKline.openTime.getTime(), createApiKline(closedKline.openTime.getTime()));

@@ -3,69 +3,45 @@ import { db } from '../../db';
 import { pairMaintenanceLog } from '../../db/schema';
 import type { ActivePair } from './types';
 
-export const shouldCheckGaps = async (pair: ActivePair, cooldownMs: number): Promise<boolean> => {
-  const log = await db.query.pairMaintenanceLog.findFirst({
+type MaintenanceLog = typeof pairMaintenanceLog.$inferSelect;
+
+export const findMaintenanceLog = ({ symbol, interval, marketType }: ActivePair): Promise<MaintenanceLog | undefined> =>
+  db.query.pairMaintenanceLog.findFirst({
     where: and(
-      eq(pairMaintenanceLog.symbol, pair.symbol),
-      eq(pairMaintenanceLog.interval, pair.interval),
-      eq(pairMaintenanceLog.marketType, pair.marketType)
+      eq(pairMaintenanceLog.symbol, symbol),
+      eq(pairMaintenanceLog.interval, interval),
+      eq(pairMaintenanceLog.marketType, marketType)
     ),
   });
 
-  if (!log?.lastGapCheck) return true;
+const hasCooledDown = (lastCheck: Date | null | undefined, cooldownMs: number): boolean =>
+  !lastCheck || Date.now() - lastCheck.getTime() >= cooldownMs;
 
-  const elapsed = Date.now() - log.lastGapCheck.getTime();
-  return elapsed >= cooldownMs;
-};
+export const shouldCheckGaps = async (pair: ActivePair, cooldownMs: number): Promise<boolean> =>
+  hasCooledDown((await findMaintenanceLog(pair))?.lastGapCheck, cooldownMs);
 
-export const shouldCheckCorruption = async (pair: ActivePair, cooldownMs: number): Promise<boolean> => {
-  const log = await db.query.pairMaintenanceLog.findFirst({
-    where: and(
-      eq(pairMaintenanceLog.symbol, pair.symbol),
-      eq(pairMaintenanceLog.interval, pair.interval),
-      eq(pairMaintenanceLog.marketType, pair.marketType)
-    ),
-  });
+export const shouldCheckCorruption = async (pair: ActivePair, cooldownMs: number): Promise<boolean> =>
+  hasCooledDown((await findMaintenanceLog(pair))?.lastCorruptionCheck, cooldownMs);
 
-  if (!log?.lastCorruptionCheck) return true;
-
-  const elapsed = Date.now() - log.lastCorruptionCheck.getTime();
-  return elapsed >= cooldownMs;
-};
-
-export const updateMaintenanceLog = async (
-  pair: ActivePair,
-  updates: { gapsFound?: number; corruptedFixed?: number; checkType: 'gap' | 'corruption' }
+const saveMaintenanceLog = async (
+  { symbol, interval, marketType }: ActivePair,
+  changes: Partial<Pick<MaintenanceLog, 'earliestKlineDate' | 'lastGapCheck' | 'lastCorruptionCheck' | 'gapsFound' | 'corruptedFixed'>>,
 ): Promise<void> => {
-  const now = new Date();
-  const setClause: Record<string, unknown> = { updatedAt: now };
-
-  if (updates.checkType === 'gap') {
-    setClause['lastGapCheck'] = now;
-    if (updates.gapsFound !== undefined) {
-      setClause['gapsFound'] = updates.gapsFound;
-    }
-  } else {
-    setClause['lastCorruptionCheck'] = now;
-    if (updates.corruptedFixed !== undefined) {
-      setClause['corruptedFixed'] = updates.corruptedFixed;
-    }
-  }
-
+  const changesNow = { ...changes, updatedAt: new Date() };
   await db
     .insert(pairMaintenanceLog)
-    .values({
-      symbol: pair.symbol,
-      interval: pair.interval,
-      marketType: pair.marketType,
-      lastGapCheck: updates.checkType === 'gap' ? now : undefined,
-      lastCorruptionCheck: updates.checkType === 'corruption' ? now : undefined,
-      gapsFound: updates.gapsFound ?? 0,
-      corruptedFixed: updates.corruptedFixed ?? 0,
-      updatedAt: now,
-    })
+    .values({ symbol, interval, marketType, ...changesNow })
     .onConflictDoUpdate({
       target: [pairMaintenanceLog.symbol, pairMaintenanceLog.interval, pairMaintenanceLog.marketType],
-      set: setClause,
+      set: changesNow,
     });
 };
+
+export const recordGapCheck = (pair: ActivePair, gapsFound: number): Promise<void> =>
+  saveMaintenanceLog(pair, { lastGapCheck: new Date(), gapsFound });
+
+export const recordCorruptionCheck = (pair: ActivePair, corruptedFixed: number): Promise<void> =>
+  saveMaintenanceLog(pair, { lastCorruptionCheck: new Date(), corruptedFixed });
+
+export const recordEarliestKline = (pair: ActivePair, earliestKlineDate: Date): Promise<void> =>
+  saveMaintenanceLog(pair, { earliestKlineDate });
