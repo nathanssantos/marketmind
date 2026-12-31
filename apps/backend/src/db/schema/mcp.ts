@@ -20,10 +20,10 @@ export const mcpTradingAudit = pgTable(
     durationMs: integer('duration_ms'),
     ts: timestamp('ts', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userTsIdx: index('mcp_trading_audit_user_ts_idx').on(t.userId, t.ts),
-    idempotencyIdx: index('mcp_trading_audit_idempotency_idx').on(t.userId, t.idempotencyKey),
-  }),
+  (t) => [
+    index('mcp_trading_audit_user_ts_idx').on(t.userId, t.ts),
+    index('mcp_trading_audit_idempotency_idx').on(t.userId, t.idempotencyKey),
+  ],
 );
 
 export type McpTradingAudit = typeof mcpTradingAudit.$inferSelect;

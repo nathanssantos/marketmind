@@ -22,9 +22,9 @@ export const userLayoutsHistory = pgTable(
     data: text().notNull(),
     snapshotAt: timestamp('snapshot_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userSnapshotIdx: index('user_layouts_history_user_snapshot_idx').on(t.userId, t.snapshotAt),
-  }),
+  (t) => [
+    index('user_layouts_history_user_snapshot_idx').on(t.userId, t.snapshotAt),
+  ],
 );
 
 export const userLayoutsAudit = pgTable(
@@ -40,9 +40,9 @@ export const userLayoutsAudit = pgTable(
     clientVersion: varchar('client_version', { length: 20 }),
     ts: timestamp('ts', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userTsIdx: index('user_layouts_audit_user_ts_idx').on(t.userId, t.ts),
-  }),
+  (t) => [
+    index('user_layouts_audit_user_ts_idx').on(t.userId, t.ts),
+  ],
 );
 
 export type UserLayout = typeof userLayouts.$inferSelect;

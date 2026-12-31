@@ -15,9 +15,9 @@ export const userIndicators = pgTable(
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userIdx: index('user_indicators_user_id_idx').on(t.userId),
-  }),
+  (t) => [
+    index('user_indicators_user_id_idx').on(t.userId),
+  ],
 );
 
 export type UserIndicator = typeof userIndicators.$inferSelect;

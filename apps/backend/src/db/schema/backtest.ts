@@ -19,9 +19,9 @@ export const backtestRuns = pgTable(
     durationMs: integer('duration_ms').notNull(),
     createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   },
-  (t) => ({
-    userCreatedIdx: index('backtest_runs_user_created_idx').on(t.userId, t.createdAt),
-  }),
+  (t) => [
+    index('backtest_runs_user_created_idx').on(t.userId, t.createdAt),
+  ],
 );
 
 export type BacktestRunRow = typeof backtestRuns.$inferSelect;
