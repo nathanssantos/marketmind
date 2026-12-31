@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { WalkForwardOptimizer, type WalkForwardConfig } from '../WalkForwardOptimizer';
+import { createWindows, DEGRADATION_THRESHOLD, type WalkForwardConfig } from '../walk-forward';
 import type { Kline } from '@marketmind/types';
 
 const createMockKlines = (count: number, startTime: number): Kline[] => {
@@ -19,10 +19,10 @@ const createMockKlines = (count: number, startTime: number): Kline[] => {
   }));
 };
 
-describe('WalkForwardOptimizer', () => {
+describe('walk-forward', () => {
   describe('createWindows', () => {
     it('should return empty array when klines array is empty', () => {
-      const windows = WalkForwardOptimizer.createWindows([]);
+      const windows = createWindows([]);
       expect(windows).toEqual([]);
     });
 
@@ -31,7 +31,7 @@ describe('WalkForwardOptimizer', () => {
       const klines = createMockKlines(30, startTime);
 
       expect(() =>
-        WalkForwardOptimizer.createWindows(klines, {
+        createWindows(klines, {
           trainingWindowMonths: 6,
           testingWindowMonths: 2,
           stepMonths: 2,
@@ -45,7 +45,7 @@ describe('WalkForwardOptimizer', () => {
       const klines = createMockKlines(300, startTime);
 
       expect(() =>
-        WalkForwardOptimizer.createWindows(klines, {
+        createWindows(klines, {
           trainingWindowMonths: 6,
           testingWindowMonths: 2,
           stepMonths: 2,
@@ -58,7 +58,7 @@ describe('WalkForwardOptimizer', () => {
       const startTime = new Date('2022-01-01').getTime();
       const klines = createMockKlines(1000, startTime);
 
-      const windows = WalkForwardOptimizer.createWindows(klines, {
+      const windows = createWindows(klines, {
         trainingWindowMonths: 6,
         testingWindowMonths: 2,
         stepMonths: 2,
@@ -80,7 +80,7 @@ describe('WalkForwardOptimizer', () => {
       const startTime = new Date('2022-01-01').getTime();
       const klines = createMockKlines(1000, startTime);
 
-      const windows = WalkForwardOptimizer.createWindows(klines, {
+      const windows = createWindows(klines, {
         trainingWindowMonths: 6,
         testingWindowMonths: 2,
         stepMonths: 2,
@@ -102,7 +102,7 @@ describe('WalkForwardOptimizer', () => {
       const startTime = new Date('2022-01-01').getTime();
       const klines = createMockKlines(1000, startTime);
 
-      const windows = WalkForwardOptimizer.createWindows(klines, {
+      const windows = createWindows(klines, {
         trainingWindowMonths: 6,
         testingWindowMonths: 2,
         stepMonths: 2,
@@ -118,7 +118,7 @@ describe('WalkForwardOptimizer', () => {
       const startTime = new Date('2022-01-01').getTime();
       const klines = createMockKlines(1000, startTime);
 
-      const windows = WalkForwardOptimizer.createWindows(klines);
+      const windows = createWindows(klines);
 
       expect(windows.length).toBeGreaterThanOrEqual(3);
     });
@@ -128,7 +128,7 @@ describe('WalkForwardOptimizer', () => {
       const klines = createMockKlines(1000, startTime);
 
       const stepMonths = 3;
-      const windows = WalkForwardOptimizer.createWindows(klines, {
+      const windows = createWindows(klines, {
         trainingWindowMonths: 6,
         testingWindowMonths: 2,
         stepMonths,
@@ -159,7 +159,7 @@ describe('WalkForwardOptimizer', () => {
         minWindowCount: 1,
       };
 
-      const windows = WalkForwardOptimizer.createWindows(klines, config);
+      const windows = createWindows(klines, config);
       expect(windows.length).toBeGreaterThanOrEqual(1);
     });
 
@@ -167,14 +167,14 @@ describe('WalkForwardOptimizer', () => {
       const startTime = new Date('2021-01-01').getTime();
       const klines = createMockKlines(1500, startTime);
 
-      const smallStep = WalkForwardOptimizer.createWindows(klines, {
+      const smallStep = createWindows(klines, {
         trainingWindowMonths: 6,
         testingWindowMonths: 2,
         stepMonths: 1,
         minWindowCount: 3,
       });
 
-      const largeStep = WalkForwardOptimizer.createWindows(klines, {
+      const largeStep = createWindows(klines, {
         trainingWindowMonths: 6,
         testingWindowMonths: 2,
         stepMonths: 4,
@@ -188,7 +188,7 @@ describe('WalkForwardOptimizer', () => {
       const startTime = new Date('2022-01-01').getTime();
       const klines = createMockKlines(1000, startTime);
 
-      const windows = WalkForwardOptimizer.createWindows(klines);
+      const windows = createWindows(klines);
 
       for (const window of windows) {
         expect(window.optimizationResult).toBeNull();
@@ -199,7 +199,7 @@ describe('WalkForwardOptimizer', () => {
 
   describe('degradation threshold', () => {
     it('should use 30% as degradation threshold', () => {
-      expect(WalkForwardOptimizer['DEGRADATION_THRESHOLD']).toBe(0.3);
+      expect(DEGRADATION_THRESHOLD).toBe(0.3);
     });
   });
 });

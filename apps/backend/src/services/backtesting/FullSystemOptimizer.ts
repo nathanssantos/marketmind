@@ -1,457 +1,245 @@
 import type {
   BacktestConfig,
   BacktestMetrics,
-  Kline,
   FullSystemOptimizationConfig,
+  Kline,
   OptimizationResult as FullOptimizationResult,
   OptimizationResultEntry,
-  WalkForwardResult as WFResult,
   PyramidingConfig,
   TrailingStopOptimizationConfig,
+  WalkForwardResult,
 } from '@marketmind/types';
-import { BacktestEngine } from './BacktestEngine';
-import { WalkForwardOptimizer, type WalkForwardConfig } from './WalkForwardOptimizer';
-import { ParameterGenerator } from './ParameterGenerator';
+import { generateShortId } from '../../utils/id';
 import { DEFAULT_PYRAMIDING_CONFIG } from '../pyramiding/pyramiding';
 import { DEFAULT_TRAILING_STOP_CONFIG } from '../trailing-stop/trailing-stop';
-import { generateShortId } from '../../utils/id';
+import { BacktestEngine } from './BacktestEngine';
+import { FULL_SYSTEM_SCORE, VALIDATION_WINDOWS, type FullSystemPreset } from './constants';
+import { chunk } from './parameter-grid';
+import { clampToUnit } from './statistics';
+import { DEGRADATION_THRESHOLD, runWalkForward, type WalkForwardMetrics } from './walk-forward';
 
-export interface FullSystemCombination {
-  mlThreshold: number;
-  pyramiding: Partial<PyramidingConfig>;
-  trailingStop: Partial<TrailingStopOptimizationConfig>;
+export type FullSystemCombination = OptimizationResultEntry['params'];
+
+export type WalkForwardValidation = Omit<WalkForwardResult, 'outOfSampleMetrics'> & {
+  outOfSampleMetrics: BacktestMetrics | WalkForwardMetrics;
+};
+
+export type FullSystemResult = Omit<FullOptimizationResult, 'walkForwardResults'> & {
+  walkForwardResults?: WalkForwardValidation[];
+};
+
+export interface FullSystemOptions {
+  parallelWorkers?: number;
+  minTrades?: number;
+  onProgress?: (current: number, total: number, currentBest?: OptimizationResultEntry) => void;
+  earlyStopDegradationCount?: number;
+  minSharpeRatio?: number;
+  earlyStopEnabled?: boolean;
 }
 
-export interface FullSystemPreset {
-  name: 'quick' | 'balanced' | 'thorough';
-  mlThresholds: number[];
-  pyramiding: {
-    profitThreshold: number[];
-    scaleFactor: number[];
-    maxEntries: number[];
-  };
-  trailingStop: {
-    minTrailingDistancePercent: number[];
-  };
-  walkForward: boolean;
-  topResultsForValidation: number;
+interface Dataset {
+  baseConfig: BacktestConfig;
+  klines: Kline[];
 }
 
-export const OPTIMIZATION_PRESETS: Record<string, FullSystemPreset> = {
-  quick: {
-    name: 'quick',
-    mlThresholds: [0.05, 0.07],
-    pyramiding: {
-      profitThreshold: [0.01],
-      scaleFactor: [0.8],
-      maxEntries: [3, 5],
+interface Evaluation {
+  entry: OptimizationResultEntry | null;
+  isPruned?: boolean;
+}
+
+interface Search {
+  results: OptimizationResultEntry[];
+  completed: number;
+  pruned: number;
+  best?: OptimizationResultEntry;
+  runsSinceBest: number;
+  isStoppedEarly: boolean;
+}
+
+const scoreOf = ({ sharpeRatio = 0, profitFactor, maxDrawdownPercent, winRate }: BacktestMetrics): number =>
+  clampToUnit(sharpeRatio / FULL_SYSTEM_SCORE.FULL_SCORE_SHARPE) * FULL_SYSTEM_SCORE.SHARPE_WEIGHT
+  + clampToUnit((profitFactor - 1) / 2) * FULL_SYSTEM_SCORE.PROFIT_FACTOR_WEIGHT
+  + Math.max(0, 1 - maxDrawdownPercent / 100) * FULL_SYSTEM_SCORE.DRAWDOWN_WEIGHT
+  + (winRate / 100) * FULL_SYSTEM_SCORE.WIN_RATE_WEIGHT;
+
+const recordEvaluation = (search: Search, { entry, isPruned }: Evaluation): void => {
+  search.completed++;
+  if (isPruned) search.pruned++;
+  if (entry) search.results.push(entry);
+  const isBest = entry !== null && (!search.best || scoreOf(entry.metrics) > scoreOf(search.best.metrics));
+  if (isBest) search.best = entry;
+  search.runsSinceBest = isBest ? 0 : search.runsSinceBest + 1;
+};
+
+const logSearchEnd = ({ completed, pruned, runsSinceBest, isStoppedEarly }: Search, combinationCount: number): void => {
+  if (pruned > 0) console.log(`[FullSystemOptimizer] Pruned ${pruned} combinations with a low Sharpe ratio`);
+  if (isStoppedEarly) {
+    console.log(`[FullSystemOptimizer] Stopped early at ${completed}/${combinationCount}: ${runsSinceBest} runs without improvement`);
+  }
+};
+
+const distinct = <Config extends Partial<PyramidingConfig> | Partial<TrailingStopOptimizationConfig>>(configs: Config[]): Config[] => [
+  ...new Map(configs.map((config) => [JSON.stringify(config), config])).values(),
+];
+
+const withSystemParams = (baseConfig: BacktestConfig, { mlThreshold, pyramiding, trailingStop }: FullSystemCombination): BacktestConfig => {
+  const { profitThreshold, scaleFactor, maxEntries } = { ...DEFAULT_PYRAMIDING_CONFIG, ...pyramiding };
+  const { minTrailingDistancePercent } = { ...DEFAULT_TRAILING_STOP_CONFIG, ...trailingStop };
+  return {
+    ...baseConfig,
+    minConfidence: mlThreshold * 100,
+    strategyParams: {
+      ...baseConfig.strategyParams,
+      pyramidProfitThreshold: profitThreshold,
+      pyramidScaleFactor: scaleFactor,
+      pyramidMaxEntries: maxEntries,
+      trailingMinDistance: minTrailingDistancePercent,
     },
-    trailingStop: {
-      minTrailingDistancePercent: [0.002],
-    },
-    walkForward: false,
-    topResultsForValidation: 0,
-  },
-  balanced: {
-    name: 'balanced',
-    mlThresholds: [0.03, 0.05, 0.07, 0.10],
-    pyramiding: {
-      profitThreshold: [0.005, 0.01, 0.015],
-      scaleFactor: [0.7, 0.8, 0.9],
-      maxEntries: [3, 5],
-    },
-    trailingStop: {
-      minTrailingDistancePercent: [0.001, 0.002],
-    },
-    walkForward: true,
-    topResultsForValidation: 10,
-  },
-  thorough: {
-    name: 'thorough',
-    mlThresholds: [0.02, 0.03, 0.05, 0.07, 0.10, 0.15],
-    pyramiding: {
-      profitThreshold: [0.003, 0.005, 0.01, 0.015, 0.02],
-      scaleFactor: [0.6, 0.7, 0.8, 0.9, 1.0],
-      maxEntries: [2, 3, 4, 5],
-    },
-    trailingStop: {
-      minTrailingDistancePercent: [0.001, 0.0015, 0.002, 0.003],
-    },
-    walkForward: true,
-    topResultsForValidation: 20,
-  },
+  };
+};
+
+const validateWithWalkForward = async ({ baseConfig, klines }: Dataset, { params, metrics }: OptimizationResultEntry): Promise<WalkForwardValidation> => {
+  const validated = {
+    windowIndex: 0,
+    trainingStart: baseConfig.startDate,
+    trainingEnd: baseConfig.endDate,
+    testingStart: baseConfig.startDate,
+    testingEnd: baseConfig.endDate,
+    inSampleMetrics: metrics,
+  };
+  try {
+    const { aggregatedMetrics, isRobust } = await runWalkForward(klines, withSystemParams(baseConfig, params), [], VALIDATION_WINDOWS);
+    return {
+      ...validated,
+      outOfSampleMetrics: aggregatedMetrics,
+      degradationPercent: aggregatedMetrics.degradation * 100,
+      isRobust,
+    };
+  } catch (error) {
+    console.error('[FullSystemOptimizer] Walk-forward validation error:', error);
+    return { ...validated, outOfSampleMetrics: metrics, degradationPercent: 100, isRobust: false };
+  }
 };
 
 export class FullSystemOptimizer {
-  private engine: BacktestEngine;
+  private readonly engine = new BacktestEngine();
 
-  constructor() {
-    this.engine = new BacktestEngine();
-  }
+  generateCombinations({ mlThresholds, pyramiding, trailingStop }: FullSystemPreset): FullSystemCombination[] {
+    const pyramidingConfigs = pyramiding.profitThreshold.flatMap((profitThreshold) =>
+      pyramiding.scaleFactor.flatMap((scaleFactor) =>
+        pyramiding.maxEntries.map((maxEntries) => ({ profitThreshold, scaleFactor, maxEntries }))));
+    const trailingConfigs = trailingStop.minTrailingDistancePercent.map((minTrailingDistancePercent) => ({ minTrailingDistancePercent }));
 
-  generateCombinations(preset: FullSystemPreset): FullSystemCombination[] {
-    const combinations: FullSystemCombination[] = [];
-
-    for (const mlThreshold of preset.mlThresholds) {
-      for (const profitThreshold of preset.pyramiding.profitThreshold) {
-        for (const scaleFactor of preset.pyramiding.scaleFactor) {
-          for (const maxEntries of preset.pyramiding.maxEntries) {
-            for (const minTrailingDistancePercent of preset.trailingStop.minTrailingDistancePercent) {
-              combinations.push({
-                mlThreshold,
-                pyramiding: { profitThreshold, scaleFactor, maxEntries },
-                trailingStop: { minTrailingDistancePercent },
-              });
-            }
-          }
-        }
-      }
-    }
-
-    return combinations;
+    return mlThresholds.flatMap((mlThreshold) =>
+      pyramidingConfigs.flatMap((pyramidingConfig) =>
+        trailingConfigs.map((trailingConfig) => ({ mlThreshold, pyramiding: pyramidingConfig, trailingStop: trailingConfig }))));
   }
 
   async optimize(
     baseConfig: BacktestConfig,
     klines: Kline[],
     preset: FullSystemPreset,
-    options: {
-      parallelWorkers?: number;
-      minTrades?: number;
-      onProgress?: (current: number, total: number, currentBest?: OptimizationResultEntry) => void;
-      earlyStopDegradationCount?: number;
-      minSharpeRatio?: number;
-      earlyStopEnabled?: boolean;
-    } = {}
-  ): Promise<FullOptimizationResult> {
-    const {
-      parallelWorkers = 1,
-      minTrades = 10,
-      onProgress,
-      earlyStopDegradationCount = 50,
-      minSharpeRatio = -0.5,
-      earlyStopEnabled = true,
-    } = options;
-
-    const id = generateShortId();
-    const startTime = new Date().toISOString();
-
+    options: FullSystemOptions = {},
+  ): Promise<FullSystemResult> {
+    const { minTrades = 10 } = options;
+    const startedAt = Date.now();
     const combinations = this.generateCombinations(preset);
-    const totalCombinations = combinations.length;
-
-    console.log(`[FullSystemOptimizer] Generated ${totalCombinations} combinations`);
+    console.log(`[FullSystemOptimizer] Generated ${combinations.length} combinations`);
     console.log(`[FullSystemOptimizer] Using preset: ${preset.name}`);
     console.log(`[FullSystemOptimizer] Walk-forward validation: ${preset.walkForward ? 'enabled' : 'disabled'}`);
 
-    const results: OptimizationResultEntry[] = [];
-    let completed = 0;
-    let currentBest: OptimizationResultEntry | undefined;
-    let consecutiveNonImprovements = 0;
-    let earlyStopped = false;
-    let prunedCount = 0;
+    const dataset = { baseConfig, klines };
+    const search = await this.search(dataset, combinations, options);
+    logSearchEnd(search, combinations.length);
+    const results = [...search.results].sort((a, b) => scoreOf(b.metrics) - scoreOf(a.metrics));
+    for (const [index, result] of results.entries()) result.rank = index + 1;
+    const walkForwardResults = preset.walkForward && preset.topResultsForValidation > 0
+      ? await this.validateTopResults(dataset, results.slice(0, preset.topResultsForValidation))
+      : undefined;
 
-    const runBacktest = async (combination: FullSystemCombination): Promise<OptimizationResultEntry | null> => {
-      try {
-        const config = this.applySystemParams(baseConfig, combination);
-        const result = await this.engine.run(config, klines);
-
-        if (result.status === 'FAILED' || result.metrics.totalTrades < minTrades) {
-          return null;
-        }
-
-        if ((result.metrics.sharpeRatio ?? 0) < minSharpeRatio) {
-          prunedCount++;
-          return null;
-        }
-
-        const entry: OptimizationResultEntry = {
-          id: generateShortId(),
-          params: {
-            mlThreshold: combination.mlThreshold,
-            pyramiding: combination.pyramiding,
-            trailingStop: combination.trailingStop,
-          },
-          metrics: result.metrics,
-        };
-
-        return entry;
-      } catch (error) {
-        console.error('[FullSystemOptimizer] Error running backtest:', error);
-        return null;
-      }
-    };
-
-    if (parallelWorkers > 1) {
-      const chunks = ParameterGenerator.chunk(combinations, parallelWorkers);
-
-      for (const chunk of chunks) {
-        if (earlyStopped) break;
-
-        const batchResults = await Promise.all(chunk.map(runBacktest));
-
-        for (const result of batchResults) {
-          completed++;
-          if (result) {
-            results.push(result);
-            if (!currentBest || this.compareResults(result, currentBest) > 0) {
-              currentBest = result;
-              consecutiveNonImprovements = 0;
-            } else {
-              consecutiveNonImprovements++;
-            }
-          } else {
-            consecutiveNonImprovements++;
-          }
-
-          if (earlyStopEnabled && consecutiveNonImprovements >= earlyStopDegradationCount) {
-            console.log(`[FullSystemOptimizer] Early stopping: ${consecutiveNonImprovements} consecutive non-improvements`);
-            earlyStopped = true;
-            break;
-          }
-
-          if (onProgress) {
-            onProgress(completed, totalCombinations, currentBest);
-          }
-        }
-      }
-    } else {
-      for (const combination of combinations) {
-        if (earlyStopped) break;
-
-        const result = await runBacktest(combination);
-        completed++;
-        if (result) {
-          results.push(result);
-          if (!currentBest || this.compareResults(result, currentBest) > 0) {
-            currentBest = result;
-            consecutiveNonImprovements = 0;
-          } else {
-            consecutiveNonImprovements++;
-          }
-        } else {
-          consecutiveNonImprovements++;
-        }
-
-        if (earlyStopEnabled && consecutiveNonImprovements >= earlyStopDegradationCount) {
-          console.log(`[FullSystemOptimizer] Early stopping: ${consecutiveNonImprovements} consecutive non-improvements`);
-          earlyStopped = true;
-        }
-
-        if (onProgress) {
-          onProgress(completed, totalCombinations, currentBest);
-        }
-      }
-    }
-
-    if (prunedCount > 0) {
-      console.log(`[FullSystemOptimizer] Pruned ${prunedCount} combinations with Sharpe < ${minSharpeRatio}`);
-    }
-    if (earlyStopped) {
-      console.log(`[FullSystemOptimizer] Completed ${completed}/${totalCombinations} (early stopped)`);
-    }
-
-    const sortedResults = this.sortResults(results);
-
-    for (let i = 0; i < sortedResults.length; i++) {
-      sortedResults[i]!.rank = i + 1;
-    }
-
-    let walkForwardResults: WFResult[] | undefined;
-
-    if (preset.walkForward && preset.topResultsForValidation > 0) {
-      const topResults = sortedResults.slice(0, preset.topResultsForValidation);
-      walkForwardResults = await this.validateWithWalkForward(baseConfig, klines, topResults);
-
-      for (let i = 0; i < topResults.length; i++) {
-        const wfResult = walkForwardResults[i];
-        if (wfResult) {
-          topResults[i]!.walkForwardValidated = wfResult.isRobust;
-          topResults[i]!.degradationPercent = wfResult.degradationPercent;
-        }
-      }
-    }
-
-    const endTime = new Date().toISOString();
-    const duration = new Date(endTime).getTime() - new Date(startTime).getTime();
-
-    const optimizationConfig: FullSystemOptimizationConfig = {
-      symbol: baseConfig.symbol,
-      interval: baseConfig.interval,
-      startDate: baseConfig.startDate,
-      endDate: baseConfig.endDate,
-      initialCapital: baseConfig.initialCapital,
-      mlThresholds: preset.mlThresholds,
-      pyramidingConfigs: this.extractPyramidingConfigs(combinations),
-      trailingStopConfigs: this.extractTrailingStopConfigs(combinations),
-      walkForward: {
-        trainingMonths: 6,
-        testingMonths: 2,
-        stepMonths: 2,
-        minWindows: 3,
-      },
-      minTrades,
-      maxDegradation: 0.3,
-      topResultsForValidation: preset.topResultsForValidation,
-    };
-
+    const endedAt = Date.now();
     return {
-      id,
-      config: optimizationConfig,
-      totalCombinations,
-      completedCombinations: completed,
-      results: sortedResults,
-      bestResult: sortedResults[0],
+      id: generateShortId(),
+      config: this.describeRun(baseConfig, preset, combinations, minTrades),
+      totalCombinations: combinations.length,
+      completedCombinations: search.completed,
+      results,
+      bestResult: results[0],
       walkForwardResults,
       status: 'COMPLETED',
-      startTime,
-      endTime,
-      duration,
+      startTime: new Date(startedAt).toISOString(),
+      endTime: new Date(endedAt).toISOString(),
+      duration: endedAt - startedAt,
     };
   }
 
-  private applySystemParams(
-    baseConfig: BacktestConfig,
-    combination: FullSystemCombination
-  ): BacktestConfig {
-    const pyramidingConfig = { ...DEFAULT_PYRAMIDING_CONFIG, ...combination.pyramiding };
-    const trailingConfig = { ...DEFAULT_TRAILING_STOP_CONFIG, ...combination.trailingStop };
+  private async search(dataset: Dataset, combinations: FullSystemCombination[], options: FullSystemOptions): Promise<Search> {
+    const { parallelWorkers = 1, onProgress, earlyStopDegradationCount = 50, earlyStopEnabled = true } = options;
+    const search: Search = { results: [], completed: 0, pruned: 0, runsSinceBest: 0, isStoppedEarly: false };
 
-    return {
-      ...baseConfig,
-      minConfidence: combination.mlThreshold * 100,
-      strategyParams: {
-        ...baseConfig.strategyParams,
-        pyramidProfitThreshold: pyramidingConfig.profitThreshold,
-        pyramidScaleFactor: pyramidingConfig.scaleFactor,
-        pyramidMaxEntries: pyramidingConfig.maxEntries,
-        trailingMinDistance: trailingConfig.minTrailingDistancePercent,
-      },
-    };
+    for (const batch of chunk(combinations, Math.max(1, parallelWorkers))) {
+      const evaluations = await Promise.all(batch.map((combination) => this.evaluate(dataset, combination, options)));
+      for (const evaluation of evaluations) {
+        recordEvaluation(search, evaluation);
+        onProgress?.(search.completed, combinations.length, search.best);
+        search.isStoppedEarly = earlyStopEnabled && search.runsSinceBest >= earlyStopDegradationCount;
+        if (search.isStoppedEarly) return search;
+      }
+    }
+    return search;
   }
 
-  private async validateWithWalkForward(
-    baseConfig: BacktestConfig,
-    klines: Kline[],
-    topResults: OptimizationResultEntry[]
-  ): Promise<WFResult[]> {
-    const wfResults: WFResult[] = [];
+  private async evaluate(
+    { baseConfig, klines }: Dataset,
+    params: FullSystemCombination,
+    { minTrades = 10, minSharpeRatio = -0.5 }: FullSystemOptions,
+  ): Promise<Evaluation> {
+    try {
+      const { status, metrics } = await this.engine.run(withSystemParams(baseConfig, params), klines);
+      if (status === 'FAILED' || metrics.totalTrades < minTrades) return { entry: null };
+      if ((metrics.sharpeRatio ?? 0) < minSharpeRatio) return { entry: null, isPruned: true };
+      return { entry: { id: generateShortId(), params, metrics } };
+    } catch (error) {
+      console.error('[FullSystemOptimizer] Error running backtest:', error);
+      return { entry: null };
+    }
+  }
 
-    const wfConfig: WalkForwardConfig = {
-      trainingWindowMonths: 6,
-      testingWindowMonths: 2,
-      stepMonths: 2,
-      minWindowCount: 3,
-    };
-
+  private async validateTopResults(dataset: Dataset, topResults: OptimizationResultEntry[]): Promise<WalkForwardValidation[]> {
+    const validations: WalkForwardValidation[] = [];
     for (const result of topResults) {
-      try {
-        const combination: FullSystemCombination = {
-          mlThreshold: result.params.mlThreshold,
-          pyramiding: result.params.pyramiding,
-          trailingStop: result.params.trailingStop,
-        };
-
-        const config = this.applySystemParams(baseConfig, combination);
-
-        const wfResult = await WalkForwardOptimizer.run(klines, config, [], wfConfig);
-
-        wfResults.push({
-          windowIndex: 0,
-          trainingStart: baseConfig.startDate,
-          trainingEnd: baseConfig.endDate,
-          testingStart: baseConfig.startDate,
-          testingEnd: baseConfig.endDate,
-          inSampleMetrics: result.metrics,
-          outOfSampleMetrics: wfResult.aggregatedMetrics as unknown as BacktestMetrics,
-          degradationPercent: wfResult.aggregatedMetrics.degradation * 100,
-          isRobust: wfResult.isRobust,
-        });
-      } catch (error) {
-        console.error('[FullSystemOptimizer] Walk-forward validation error:', error);
-        wfResults.push({
-          windowIndex: 0,
-          trainingStart: baseConfig.startDate,
-          trainingEnd: baseConfig.endDate,
-          testingStart: baseConfig.startDate,
-          testingEnd: baseConfig.endDate,
-          inSampleMetrics: result.metrics,
-          outOfSampleMetrics: result.metrics,
-          degradationPercent: 100,
-          isRobust: false,
-        });
-      }
+      const validation = await validateWithWalkForward(dataset, result);
+      result.walkForwardValidated = validation.isRobust;
+      result.degradationPercent = validation.degradationPercent;
+      validations.push(validation);
     }
-
-    return wfResults;
+    return validations;
   }
 
-  private compareResults(a: OptimizationResultEntry, b: OptimizationResultEntry): number {
-    const aScore = this.calculateScore(a.metrics);
-    const bScore = this.calculateScore(b.metrics);
-    return aScore - bScore;
-  }
-
-  private calculateScore(metrics: BacktestMetrics): number {
-    const sharpeWeight = 0.35;
-    const profitFactorWeight = 0.25;
-    const drawdownWeight = 0.20;
-    const winRateWeight = 0.20;
-
-    const normalizedSharpe = Math.max(0, Math.min((metrics.sharpeRatio ?? 0) / 3, 1));
-    const normalizedPF = Math.max(0, Math.min((metrics.profitFactor - 1) / 2, 1));
-    const normalizedDD = Math.max(0, 1 - metrics.maxDrawdownPercent / 100);
-    const normalizedWR = metrics.winRate / 100;
-
-    return (
-      normalizedSharpe * sharpeWeight +
-      normalizedPF * profitFactorWeight +
-      normalizedDD * drawdownWeight +
-      normalizedWR * winRateWeight
-    );
-  }
-
-  private sortResults(results: OptimizationResultEntry[]): OptimizationResultEntry[] {
-    return [...results].sort((a, b) => this.compareResults(b, a));
-  }
-
-  private extractPyramidingConfigs(combinations: FullSystemCombination[]): Partial<PyramidingConfig>[] {
-    const seen = new Set<string>();
-    const configs: Partial<PyramidingConfig>[] = [];
-
-    for (const c of combinations) {
-      const key = JSON.stringify(c.pyramiding);
-      if (!seen.has(key)) {
-        seen.add(key);
-        configs.push(c.pyramiding);
-      }
-    }
-
-    return configs;
-  }
-
-  private extractTrailingStopConfigs(combinations: FullSystemCombination[]): Partial<TrailingStopOptimizationConfig>[] {
-    const seen = new Set<string>();
-    const configs: Partial<TrailingStopOptimizationConfig>[] = [];
-
-    for (const c of combinations) {
-      const key = JSON.stringify(c.trailingStop);
-      if (!seen.has(key)) {
-        seen.add(key);
-        configs.push(c.trailingStop);
-      }
-    }
-
-    return configs;
+  private describeRun(
+    { symbol, interval, startDate, endDate, initialCapital }: BacktestConfig,
+    { mlThresholds, topResultsForValidation }: FullSystemPreset,
+    combinations: FullSystemCombination[],
+    minTrades: number,
+  ): FullSystemOptimizationConfig {
+    const { trainingWindowMonths, testingWindowMonths, stepMonths, minWindowCount } = VALIDATION_WINDOWS;
+    return {
+      symbol,
+      interval,
+      startDate,
+      endDate,
+      initialCapital,
+      mlThresholds,
+      pyramidingConfigs: distinct(combinations.map(({ pyramiding }) => pyramiding)),
+      trailingStopConfigs: distinct(combinations.map(({ trailingStop }) => trailingStop)),
+      walkForward: { trainingMonths: trainingWindowMonths, testingMonths: testingWindowMonths, stepMonths, minWindows: minWindowCount },
+      minTrades,
+      maxDegradation: DEGRADATION_THRESHOLD,
+      topResultsForValidation,
+    };
   }
 
   countCombinations(preset: FullSystemPreset): number {
-    return (
-      preset.mlThresholds.length *
-      preset.pyramiding.profitThreshold.length *
-      preset.pyramiding.scaleFactor.length *
-      preset.pyramiding.maxEntries.length *
-      preset.trailingStop.minTrailingDistancePercent.length
-    );
+    return this.generateCombinations(preset).length;
   }
 }
-

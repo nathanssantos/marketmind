@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs/promises';
 import { ResultManager, type SavedBacktestResult, type OptimizationSummary } from '../ResultManager';
-import type { BacktestResult, BacktestMetrics, Interval } from '@marketmind/types';
+import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
 
 vi.mock('fs/promises');
 
@@ -31,6 +31,15 @@ const createMockMetrics = (): BacktestMetrics => ({
   avgLossDuration: 18,
 });
 
+const BACKTEST_CONFIG: BacktestConfig = {
+  symbol: 'BTCUSDT',
+  interval: '1d',
+  startDate: '2024-01-01',
+  endDate: '2024-03-01',
+  initialCapital: 10000,
+  setupTypes: ['test-setup'],
+};
+
 const createMockBacktestResult = (): BacktestResult => ({
   id: 'test-result',
   status: 'COMPLETED',
@@ -57,19 +66,12 @@ const createMockBacktestResult = (): BacktestResult => ({
   ],
   metrics: createMockMetrics(),
   equityCurve: [],
-  config: {
-    symbol: 'BTCUSDT',
-    interval: '1d' as Interval,
-    startDate: '2024-01-01',
-    endDate: '2024-03-01',
-    initialCapital: 10000,
-    setupTypes: ['test-setup'],
-  },
+  config: BACKTEST_CONFIG,
 });
 
 describe('ResultManager', () => {
   let resultManager: ResultManager;
-  const testBaseDir = '/tmp/test-results';
+  const testBaseDir = '/test-results';
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -88,7 +90,7 @@ describe('ResultManager', () => {
         'test-strategy',
         'BTCUSDT',
         '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+        BACKTEST_CONFIG,
         createMockBacktestResult()
       );
 
@@ -107,7 +109,7 @@ describe('ResultManager', () => {
         'test-strategy',
         'BTCUSDT',
         '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+        BACKTEST_CONFIG,
         createMockBacktestResult()
       );
 
@@ -140,7 +142,7 @@ describe('ResultManager', () => {
         'test-strategy',
         'BTCUSDT',
         '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+        BACKTEST_CONFIG,
         results,
         statistics
       );
@@ -162,7 +164,7 @@ describe('ResultManager', () => {
         'test-strategy',
         'BTCUSDT',
         '1d',
-        { startDate: '2024-01-01', endDate: '2024-03-01' },
+        BACKTEST_CONFIG,
         results,
         { average: { winRate: 55, totalPnlPercent: 15, profitFactor: 1.8, sharpeRatio: 1.5 } }
       );
@@ -184,7 +186,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: {},
+        config: BACKTEST_CONFIG,
         result: createMockBacktestResult(),
         metrics: createMockMetrics(),
       };
@@ -210,7 +212,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: createMockBacktestResult(),
         metrics: createMockMetrics(),
       };
@@ -314,7 +316,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: { ...createMockMetrics(), winRate: 60, totalPnlPercent: 20 },
         },
@@ -325,7 +327,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: { ...createMockMetrics(), winRate: 50, totalPnlPercent: 10 },
         },
@@ -334,9 +336,9 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(2);
-      expect(comparison[0]!.strategy).toBe('strategy-a');
-      expect(comparison[0]!.winRate).toBe(60);
-      expect(comparison[1]!.winRate).toBe(50);
+      expect(comparison[0]).toMatchObject({ strategy: 'strategy-a' });
+      expect(comparison[0]).toMatchObject({ winRate: 60 });
+      expect(comparison[1]).toMatchObject({ winRate: 50 });
     });
 
     it('should compare optimization results', () => {
@@ -360,9 +362,9 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(1);
-      expect(comparison[0]!.type).toBe('optimization');
-      expect(comparison[0]!.combinations).toBe(100);
-      expect(comparison[0]!.avgWinRate).toBe(55);
+      expect(comparison[0]).toMatchObject({ type: 'optimization' });
+      expect(comparison[0]).toMatchObject({ combinations: 100 });
+      expect(comparison[0]).toMatchObject({ avgWinRate: 55 });
     });
 
     it('should handle mixed results', () => {
@@ -374,7 +376,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: createMockMetrics(),
         },
@@ -397,8 +399,8 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(2);
-      expect(comparison[0]!.type).toBe('validation');
-      expect(comparison[1]!.type).toBe('optimization');
+      expect(comparison[0]).toMatchObject({ type: 'validation' });
+      expect(comparison[1]).toMatchObject({ type: 'optimization' });
     });
   });
 
@@ -420,7 +422,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: {
           ...createMockBacktestResult(),
           trades: [
@@ -465,7 +467,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: {
           ...createMockBacktestResult(),
           trades: [
@@ -512,7 +514,7 @@ describe('ResultManager', () => {
         symbol: 'BTCUSDT',
         interval: '1d',
         period: { start: '2024-01-01', end: '2024-03-01' },
-        config: { initialCapital: 10000 },
+        config: BACKTEST_CONFIG,
         result: createMockBacktestResult(),
         metrics: metricsNoSharpe,
       };
@@ -602,11 +604,7 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(1);
-      const first = comparison[0]!;
-      expect(first.type).toBe('optimization');
-      expect(first.bestWinRate).toBe(0);
-      expect(first.bestProfitFactor).toBe(0);
-      expect(first.bestPnl).toBe(0);
+      expect(comparison[0]).toMatchObject({ type: 'optimization', bestWinRate: 0, bestProfitFactor: 0, bestPnl: 0 });
     });
 
     it('should handle validation result with sharpeRatio of 0', () => {
@@ -620,7 +618,7 @@ describe('ResultManager', () => {
           symbol: 'BTCUSDT',
           interval: '1d',
           period: { start: '2024-01-01', end: '2024-03-01' },
-          config: {},
+          config: BACKTEST_CONFIG,
           result: createMockBacktestResult(),
           metrics: metricsNoSharpe,
         },
@@ -629,7 +627,7 @@ describe('ResultManager', () => {
       const comparison = resultManager.compareResults(results);
 
       expect(comparison).toHaveLength(1);
-      expect(comparison[0]!.sharpeRatio).toBe(0);
+      expect(comparison[0]).toMatchObject({ sharpeRatio: 0 });
     });
   });
 });

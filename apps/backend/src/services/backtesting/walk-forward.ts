@@ -1,19 +1,14 @@
 import type { Kline, BacktestConfig, BacktestResult } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
 import { BacktestEngine } from './BacktestEngine';
+import { combineRanges, type ParameterRange } from './parameter-grid';
+import { clampToUnit, mean } from './statistics';
 
 export interface WalkForwardConfig {
   trainingWindowMonths: number;
   testingWindowMonths: number;
   stepMonths: number;
   minWindowCount: number;
-}
-
-export interface ParameterRange {
-  name: string;
-  min: number;
-  max: number;
-  step: number;
 }
 
 export interface OptimizationResult {
@@ -36,319 +31,171 @@ export interface WalkForwardWindow {
   testResult: BacktestResult | null;
 }
 
+export interface WalkForwardMetrics {
+  avgInSampleSharpe: number;
+  avgOutOfSampleSharpe: number;
+  degradation: number;
+  totalTrades: number;
+  overallWinRate: number;
+  overallProfitFactor: number;
+  overallMaxDrawdown: number;
+}
+
+export interface WalkForwardSummary {
+  aggregatedMetrics: WalkForwardMetrics;
+  degradation: number;
+  isRobust: boolean;
+}
+
 export interface WalkForwardResult {
   windows: WalkForwardWindow[];
-  aggregatedMetrics: {
-    avgInSampleSharpe: number;
-    avgOutOfSampleSharpe: number;
-    degradation: number;
-    totalTrades: number;
-    overallWinRate: number;
-    overallProfitFactor: number;
-    overallMaxDrawdown: number;
-  };
+  aggregatedMetrics: WalkForwardMetrics;
   isRobust: boolean;
   degradationThreshold: number;
 }
 
-export class WalkForwardOptimizer {
-  private static readonly DEFAULT_CONFIG: WalkForwardConfig = {
-    trainingWindowMonths: 6,
-    testingWindowMonths: 2,
-    stepMonths: 2,
-    minWindowCount: 3,
+export const DEGRADATION_THRESHOLD = 0.3;
+
+const DEFAULT_CONFIG: WalkForwardConfig = {
+  trainingWindowMonths: 6,
+  testingWindowMonths: 2,
+  stepMonths: 2,
+  minWindowCount: 3,
+};
+
+const SCORE = {
+  SHARPE_WEIGHT: 0.4,
+  PROFIT_FACTOR_WEIGHT: 0.3,
+  DRAWDOWN_WEIGHT: 0.3,
+  FULL_SCORE_SHARPE: 3,
+} as const;
+
+const klinesBetween = (klines: Kline[], start: number, end: number): Kline[] =>
+  klines.filter(({ openTime }) => openTime >= start && openTime < end);
+
+const windowStartingAt = (klines: Kline[], trainingStart: number, config: WalkForwardConfig): Omit<WalkForwardWindow, 'windowIndex'> => {
+  const testingStart = trainingStart + config.trainingWindowMonths * TIME_MS.MONTH;
+  const testingEnd = testingStart + config.testingWindowMonths * TIME_MS.MONTH;
+  return {
+    trainingStart,
+    trainingEnd: testingStart,
+    testingStart,
+    testingEnd,
+    trainingKlines: klinesBetween(klines, trainingStart, testingStart),
+    testingKlines: klinesBetween(klines, testingStart, testingEnd),
+    optimizationResult: null,
+    testResult: null,
   };
+};
 
-  private static readonly DEGRADATION_THRESHOLD = 0.3;
+export const createWindows = (klines: Kline[], config: WalkForwardConfig = DEFAULT_CONFIG): WalkForwardWindow[] => {
+  const first = klines[0];
+  const last = klines.at(-1);
+  if (!first || !last) return [];
 
-  static createWindows(
-    klines: Kline[],
-    config: WalkForwardConfig = this.DEFAULT_CONFIG
-  ): WalkForwardWindow[] {
-    const { trainingWindowMonths, testingWindowMonths, stepMonths, minWindowCount } = config;
+  const windowDuration = config.trainingWindowMonths * TIME_MS.MONTH + config.testingWindowMonths * TIME_MS.MONTH;
+  if (last.openTime - first.openTime < windowDuration) throw new Error('Insufficient data for walk-forward analysis');
 
-    const trainingWindowMs = trainingWindowMonths * TIME_MS.MONTH;
-    const testingWindowMs = testingWindowMonths * TIME_MS.MONTH;
-    const stepMs = stepMonths * TIME_MS.MONTH;
-
-    if (klines.length === 0) return [];
-
-    const firstKline = klines[0];
-    const lastKline = klines[klines.length - 1];
-
-    if (!firstKline || !lastKline) return [];
-
-    const startTime = firstKline.openTime;
-    const endTime = lastKline.openTime;
-    const totalDuration = endTime - startTime;
-
-    const totalWindowDuration = trainingWindowMs + testingWindowMs;
-
-    if (totalDuration < totalWindowDuration) {
-      throw new Error('Insufficient data for walk-forward analysis');
-    }
-
-    const windows: WalkForwardWindow[] = [];
-    let windowIndex = 0;
-    let currentStart = startTime;
-
-    while (currentStart + totalWindowDuration <= endTime) {
-      const trainingStart = currentStart;
-      const trainingEnd = trainingStart + trainingWindowMs;
-      const testingStart = trainingEnd;
-      const testingEnd = testingStart + testingWindowMs;
-
-      const trainingKlines = klines.filter(
-        (k) => k.openTime >= trainingStart && k.openTime < trainingEnd
-      );
-      const testingKlines = klines.filter(
-        (k) => k.openTime >= testingStart && k.openTime < testingEnd
-      );
-
-      if (trainingKlines.length === 0 || testingKlines.length === 0) {
-        currentStart += stepMs;
-        continue;
-      }
-
-      windows.push({
-        windowIndex,
-        trainingStart,
-        trainingEnd,
-        testingStart,
-        testingEnd,
-        trainingKlines,
-        testingKlines,
-        optimizationResult: null,
-        testResult: null,
-      });
-
-      windowIndex++;
-      currentStart += stepMs;
-    }
-
-    if (windows.length < minWindowCount) {
-      throw new Error(
-        `Insufficient windows (${windows.length}). Minimum required: ${minWindowCount}`
-      );
-    }
-
-    return windows;
+  const windows: WalkForwardWindow[] = [];
+  for (let start = first.openTime; start + windowDuration <= last.openTime; start += config.stepMonths * TIME_MS.MONTH) {
+    const window = windowStartingAt(klines, start, config);
+    if (window.trainingKlines.length > 0 && window.testingKlines.length > 0) windows.push({ windowIndex: windows.length, ...window });
   }
 
-  static async optimizeWindow(
-    window: WalkForwardWindow,
-    baseConfig: BacktestConfig,
-    parameterRanges: ParameterRange[]
-  ): Promise<OptimizationResult> {
-    const parameterCombinations = this.generateParameterCombinations(parameterRanges);
+  if (windows.length < config.minWindowCount) {
+    throw new Error(`Insufficient windows (${windows.length}). Minimum required: ${config.minWindowCount}`);
+  }
+  return windows;
+};
 
-    let bestResult: OptimizationResult | null = null;
+const scoreOf = ({ metrics: { sharpeRatio = 0, profitFactor, maxDrawdown } }: BacktestResult): number =>
+  clampToUnit(sharpeRatio / SCORE.FULL_SCORE_SHARPE) * SCORE.SHARPE_WEIGHT
+  + clampToUnit((profitFactor - 1) / 2) * SCORE.PROFIT_FACTOR_WEIGHT
+  + Math.max(0, 1 - maxDrawdown) * SCORE.DRAWDOWN_WEIGHT;
 
-    const engine = new BacktestEngine();
+export const optimizeWindow = async (
+  window: WalkForwardWindow,
+  baseConfig: BacktestConfig,
+  parameterRanges: ParameterRange[],
+): Promise<OptimizationResult> => {
+  const engine = new BacktestEngine();
+  const period = { startDate: new Date(window.trainingStart).toISOString(), endDate: new Date(window.trainingEnd).toISOString() };
 
-    for (const params of parameterCombinations) {
-      const config = this.applyParameters(baseConfig, params);
+  let best: OptimizationResult | null = null;
+  for (const parameters of combineRanges(parameterRanges)) {
+    const result = await engine.run({ ...baseConfig, ...parameters, ...period }, window.trainingKlines);
+    if (result.status === 'FAILED') continue;
 
-      const trainingConfig: BacktestConfig = {
-        ...config,
-        startDate: new Date(window.trainingStart).toISOString(),
-        endDate: new Date(window.trainingEnd).toISOString(),
-      };
-
-      const result = await engine.run(trainingConfig, window.trainingKlines);
-
-      if (result.status === 'FAILED') continue;
-
-      const score = this.calculateScore(result);
-
-      if (!bestResult || score > bestResult.score) {
-        bestResult = {
-          parameters: params,
-          score,
-          sharpeRatio: result.metrics.sharpeRatio ?? 0,
-          profitFactor: result.metrics.profitFactor,
-          maxDrawdown: result.metrics.maxDrawdown,
-        };
-      }
-    }
-
-    if (!bestResult) {
-      throw new Error('Optimization failed: no valid results');
-    }
-
-    return bestResult;
+    const score = scoreOf(result);
+    if (best && score <= best.score) continue;
+    const { sharpeRatio = 0, profitFactor, maxDrawdown } = result.metrics;
+    best = { parameters, score, sharpeRatio, profitFactor, maxDrawdown };
   }
 
-  static async testWindow(
-    window: WalkForwardWindow,
-    baseConfig: BacktestConfig,
-    optimizedParams: Record<string, number>
-  ): Promise<BacktestResult> {
-    const config = this.applyParameters(baseConfig, optimizedParams);
+  if (!best) throw new Error('Optimization failed: no valid results');
+  return best;
+};
 
-    const testingConfig: BacktestConfig = {
-      ...config,
-      startDate: new Date(window.testingStart).toISOString(),
-      endDate: new Date(window.testingEnd).toISOString(),
-    };
+export const testWindow = (
+  window: WalkForwardWindow,
+  baseConfig: BacktestConfig,
+  optimizedParams: Record<string, number>,
+): Promise<BacktestResult> => {
+  const period = { startDate: new Date(window.testingStart).toISOString(), endDate: new Date(window.testingEnd).toISOString() };
+  return new BacktestEngine().run({ ...baseConfig, ...optimizedParams, ...period }, window.testingKlines);
+};
 
-    const engine = new BacktestEngine();
-    return engine.run(testingConfig, window.testingKlines);
-  }
+const averageSharpe = (ratios: (number | undefined)[]): number =>
+  mean(ratios.map((ratio) => ratio ?? 0).filter((ratio) => !isNaN(ratio)));
 
-  static async run(
-    klines: Kline[],
-    baseConfig: BacktestConfig,
-    parameterRanges: ParameterRange[],
-    wfConfig: WalkForwardConfig = this.DEFAULT_CONFIG
-  ): Promise<WalkForwardResult> {
-    const windows = this.createWindows(klines, wfConfig);
+const degradationOf = (inSampleSharpe: number, outOfSampleSharpe: number): number => {
+  if (inSampleSharpe > 0) return (inSampleSharpe - outOfSampleSharpe) / inSampleSharpe;
+  return outOfSampleSharpe > 0 ? -1 : 0;
+};
 
-    for (const window of windows) {
-      const optimizationResult = await this.optimizeWindow(window, baseConfig, parameterRanges);
-      window.optimizationResult = optimizationResult;
+const sumOver = (results: BacktestResult[], valueOf: (pnls: number[]) => number): number =>
+  results.reduce((sum, { trades }) => sum + valueOf(trades.map(({ pnl }) => pnl ?? 0)), 0);
 
-      const testResult = await this.testWindow(window, baseConfig, optimizationResult.parameters);
-      window.testResult = testResult;
-    }
+const totalOf = (values: number[]): number => values.reduce((sum, value) => sum + value, 0);
 
-    const aggregatedMetrics = this.calculateAggregatedMetrics(windows);
+export const summarizeWindows = (windows: WalkForwardWindow[]): WalkForwardSummary => {
+  const avgInSampleSharpe = averageSharpe(windows.map(({ optimizationResult }) => optimizationResult?.sharpeRatio));
+  const avgOutOfSampleSharpe = averageSharpe(windows.map(({ testResult }) => testResult?.metrics.sharpeRatio));
+  const degradation = degradationOf(avgInSampleSharpe, avgOutOfSampleSharpe);
 
-    const degradation = this.calculateDegradation(windows);
-    const isRobust = degradation <= this.DEGRADATION_THRESHOLD;
+  const tests = windows.map(({ testResult }) => testResult).filter((result) => result !== null);
+  const totalTrades = sumOver(tests, (pnls) => pnls.length);
+  const totalWins = sumOver(tests, (pnls) => pnls.filter((pnl) => pnl > 0).length);
+  const grossProfit = sumOver(tests, (pnls) => totalOf(pnls.filter((pnl) => pnl > 0)));
+  const grossLoss = Math.abs(sumOver(tests, (pnls) => totalOf(pnls.filter((pnl) => pnl <= 0))));
 
-    return {
-      windows,
-      aggregatedMetrics,
-      isRobust,
-      degradationThreshold: this.DEGRADATION_THRESHOLD,
-    };
-  }
-
-  private static generateParameterCombinations(
-    ranges: ParameterRange[]
-  ): Record<string, number>[] {
-    if (ranges.length === 0) return [{}];
-
-    const combinations: Record<string, number>[] = [];
-
-    const generate = (index: number, current: Record<string, number>) => {
-      if (index === ranges.length) {
-        combinations.push({ ...current });
-        return;
-      }
-
-      const range = ranges[index];
-      if (!range) return;
-      for (let value = range.min; value <= range.max; value += range.step) {
-        current[range.name] = value;
-        generate(index + 1, current);
-      }
-    };
-
-    generate(0, {});
-    return combinations;
-  }
-
-  private static applyParameters(
-    baseConfig: BacktestConfig,
-    params: Record<string, number>
-  ): BacktestConfig {
-    return {
-      ...baseConfig,
-      ...params,
-    };
-  }
-
-  private static calculateScore(result: BacktestResult): number {
-    const { sharpeRatio, profitFactor, maxDrawdown } = result.metrics;
-
-    const sharpeWeight = 0.4;
-    const profitFactorWeight = 0.3;
-    const drawdownWeight = 0.3;
-
-    const normalizedSharpe = Math.max(0, Math.min((sharpeRatio ?? 0) / 3, 1));
-    const normalizedPF = Math.max(0, Math.min((profitFactor - 1) / 2, 1));
-    const normalizedDD = Math.max(0, 1 - maxDrawdown);
-
-    return (
-      normalizedSharpe * sharpeWeight +
-      normalizedPF * profitFactorWeight +
-      normalizedDD * drawdownWeight
-    );
-  }
-
-  private static calculateAggregatedMetrics(windows: WalkForwardWindow[]) {
-    const inSampleSharpes = windows
-      .map((w) => w.optimizationResult?.sharpeRatio ?? 0)
-      .filter((s) => !isNaN(s));
-
-    const outOfSampleSharpes = windows
-      .map((w) => w.testResult?.metrics.sharpeRatio ?? 0)
-      .filter((s) => !isNaN(s));
-
-    const avgInSampleSharpe =
-      inSampleSharpes.reduce((sum, s) => sum + s, 0) / inSampleSharpes.length || 0;
-    const avgOutOfSampleSharpe =
-      outOfSampleSharpes.reduce((sum, s) => sum + s, 0) / outOfSampleSharpes.length || 0;
-
-    const degradation =
-      avgInSampleSharpe > 0 ? (avgInSampleSharpe - avgOutOfSampleSharpe) / avgInSampleSharpe : 0;
-
-    const allTestResults = windows.map((w) => w.testResult).filter((r) => r !== null);
-
-    const totalTrades = allTestResults.reduce((sum, r) => sum + r.trades.length, 0);
-
-    const totalWins = allTestResults.reduce(
-      (sum, r) => sum + r.trades.filter((t) => (t.pnl ?? 0) > 0).length,
-      0
-    );
-    const overallWinRate = totalTrades > 0 ? totalWins / totalTrades : 0;
-
-    const totalGross = allTestResults.reduce(
-      (sum, r) => sum + r.trades.filter((t) => (t.pnl ?? 0) > 0).reduce((s, t) => s + (t.pnl ?? 0), 0),
-      0
-    );
-    const totalLoss = Math.abs(
-      allTestResults.reduce(
-        (sum, r) => sum + r.trades.filter((t) => (t.pnl ?? 0) <= 0).reduce((s, t) => s + (t.pnl ?? 0), 0),
-        0
-      )
-    );
-    const overallProfitFactor = totalLoss > 0 ? totalGross / totalLoss : 0;
-
-    const overallMaxDrawdown = Math.max(...allTestResults.map((r) => r.metrics.maxDrawdown));
-
-    return {
+  return {
+    aggregatedMetrics: {
       avgInSampleSharpe,
       avgOutOfSampleSharpe,
-      degradation,
+      degradation: avgInSampleSharpe > 0 ? degradation : 0,
       totalTrades,
-      overallWinRate,
-      overallProfitFactor,
-      overallMaxDrawdown,
-    };
+      overallWinRate: totalTrades > 0 ? totalWins / totalTrades : 0,
+      overallProfitFactor: grossLoss > 0 ? grossProfit / grossLoss : 0,
+      overallMaxDrawdown: Math.max(...tests.map(({ metrics }) => metrics.maxDrawdown)),
+    },
+    degradation,
+    isRobust: degradation <= DEGRADATION_THRESHOLD,
+  };
+};
+
+export const runWalkForward = async (
+  klines: Kline[],
+  baseConfig: BacktestConfig,
+  parameterRanges: ParameterRange[],
+  config: WalkForwardConfig = DEFAULT_CONFIG,
+): Promise<WalkForwardResult> => {
+  const windows = createWindows(klines, config);
+  for (const window of windows) {
+    window.optimizationResult = await optimizeWindow(window, baseConfig, parameterRanges);
+    window.testResult = await testWindow(window, baseConfig, window.optimizationResult.parameters);
   }
 
-  private static calculateDegradation(windows: WalkForwardWindow[]): number {
-    const inSampleSharpes = windows
-      .map((w) => w.optimizationResult?.sharpeRatio ?? 0)
-      .filter((s) => !isNaN(s));
-
-    const outOfSampleSharpes = windows
-      .map((w) => w.testResult?.metrics.sharpeRatio ?? 0)
-      .filter((s) => !isNaN(s));
-
-    const avgInSample =
-      inSampleSharpes.reduce((sum, s) => sum + s, 0) / inSampleSharpes.length || 0;
-    const avgOutOfSample =
-      outOfSampleSharpes.reduce((sum, s) => sum + s, 0) / outOfSampleSharpes.length || 0;
-
-    if (avgInSample <= 0) {
-      if (avgOutOfSample > 0) return -1;
-      return 0;
-    }
-
-    return (avgInSample - avgOutOfSample) / avgInSample;
-  }
-}
+  const { aggregatedMetrics, isRobust } = summarizeWindows(windows);
+  return { windows, aggregatedMetrics, isRobust, degradationThreshold: DEGRADATION_THRESHOLD };
+};

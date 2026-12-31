@@ -2,7 +2,8 @@ import type { Kline, TimeInterval } from '@marketmind/types';
 import chalk from 'chalk';
 import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
-import { ParameterSensitivityAnalyzer, type ParameterRange, type SensitivityAnalysis } from '../../services/backtesting/ParameterSensitivityAnalyzer';
+import type { ParameterRange } from '../../services/backtesting/parameter-grid';
+import { analyzeSensitivity, detectOverOptimization, findOptimalPlateau, type SensitivityAnalysis } from '../../services/backtesting/parameter-sensitivity';
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import {
@@ -143,7 +144,7 @@ export async function sensitivityCommand(options: SensitivityOptions): Promise<v
 
     const startTime = Date.now();
 
-    const result = await ParameterSensitivityAnalyzer.analyze(
+    const result = await analyzeSensitivity(
       {
         baseConfig: baseConfig,
         parametersToTest: parameterRanges,
@@ -249,14 +250,14 @@ function displayParameterAnalysis(
   console.log(chalk.gray(`  Avg Deviation:     ${(analysis.avgDeviation * 100).toFixed(1)}%`));
   console.log(chalk.gray(`  Recommended Range: [${analysis.recommendedRange.min.toFixed(2)}, ${analysis.recommendedRange.max.toFixed(2)}]`));
 
-  const overOptCheck = ParameterSensitivityAnalyzer.detectOverOptimization(analysis);
+  const overOptCheck = detectOverOptimization(analysis);
   if (overOptCheck.isOverOptimized) {
     console.log(chalk.red(`  ! OVER-OPTIMIZED: ${overOptCheck.reason}`));
   } else {
     console.log(chalk.green(`  ✓ ${overOptCheck.reason}`));
   }
 
-  const plateau = ParameterSensitivityAnalyzer.findOptimalPlateau(analysis);
+  const plateau = findOptimalPlateau(analysis);
   if (plateau) {
     console.log(chalk.gray(`  Optimal Plateau:   [${plateau.start.toFixed(2)}, ${plateau.end.toFixed(2)}] (avg ${metric}: ${plateau.avgMetric.toFixed(2)})`));
   }

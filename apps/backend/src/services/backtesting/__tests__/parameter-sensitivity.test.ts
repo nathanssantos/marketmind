@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  ParameterSensitivityAnalyzer,
+  analyzeSensitivity,
+  detectOverOptimization,
+  findOptimalPlateau,
   type ParameterTestConfig,
   type SensitivityAnalysis,
-} from '../ParameterSensitivityAnalyzer';
+} from '../parameter-sensitivity';
 import type { BacktestConfig, BacktestResult, Interval } from '@marketmind/types';
 
 const createMockBacktestResult = (sharpeRatio: number, totalPnlPercent: number): BacktestResult => ({
@@ -51,8 +53,8 @@ const createBaseConfig = (): BacktestConfig => ({
   setupTypes: ['test-setup'],
 });
 
-describe('ParameterSensitivityAnalyzer', () => {
-  describe('analyze', () => {
+describe('parameter sensitivity', () => {
+  describe('analyzeSensitivity', () => {
     it('should run sensitivity analysis for single parameter', async () => {
       const config: ParameterTestConfig = {
         baseConfig: createBaseConfig(),
@@ -66,7 +68,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         return createMockBacktestResult(1 + callCount * 0.1, 10 + callCount);
       });
 
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.allTests).toHaveLength(3);
       expect(result.parameterAnalyses).toHaveLength(1);
@@ -92,7 +94,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         return createMockBacktestResult(sl + tp * 0.1, sl * tp);
       });
 
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.allTests).toHaveLength(4);
       expect(result.parameterAnalyses).toHaveLength(2);
@@ -113,7 +115,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         return createMockBacktestResult(sharpeValues[index++] ?? 0, 10);
       });
 
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.bestParameters.param).toBe(3);
       expect(result.worstParameters.param).toBe(1);
@@ -138,8 +140,8 @@ describe('ParameterSensitivityAnalyzer', () => {
 
       const mockRunner = vi.fn(async () => createMockBacktestResult(1.5, 10));
 
-      const resultOne = await ParameterSensitivityAnalyzer.analyze(configOne, mockRunner);
-      const resultThree = await ParameterSensitivityAnalyzer.analyze(configThree, mockRunner);
+      const resultOne = await analyzeSensitivity(configOne, mockRunner);
+      const resultThree = await analyzeSensitivity(configThree, mockRunner);
 
       expect(resultOne.heatmap).toBeUndefined();
       expect(resultThree.heatmap).toBeUndefined();
@@ -161,7 +163,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         };
 
         const mockRunner = vi.fn(async () => createMockBacktestResult(1.5, 10));
-        const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+        const result = await analyzeSensitivity(config, mockRunner);
 
         expect(result.allTests[0]?.metricValue).toBeDefined();
       }
@@ -177,7 +179,7 @@ describe('ParameterSensitivityAnalyzer', () => {
       };
 
       const mockRunner = vi.fn(async () => createMockBacktestResult(1.5, 10));
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.parameterAnalyses[0]?.sensitivity).toBe('LOW');
       expect(result.robustnessScore).toBe(100);
@@ -194,7 +196,7 @@ describe('ParameterSensitivityAnalyzer', () => {
       let index = 0;
       const mockRunner = vi.fn(async () => createMockBacktestResult(values[index++] ?? 1, 10));
 
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(['HIGH', 'CRITICAL']).toContain(result.parameterAnalyses[0]?.sensitivity);
     });
@@ -217,7 +219,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 2, max: 4 },
       };
 
-      const plateau = ParameterSensitivityAnalyzer.findOptimalPlateau(analysis, 3);
+      const plateau = findOptimalPlateau(analysis, 3);
 
       expect(plateau).not.toBeNull();
       expect(plateau?.start).toBeGreaterThanOrEqual(1);
@@ -238,7 +240,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 1, max: 2 },
       };
 
-      const plateau = ParameterSensitivityAnalyzer.findOptimalPlateau(analysis, 3);
+      const plateau = findOptimalPlateau(analysis, 3);
       expect(plateau).toBeNull();
     });
 
@@ -258,7 +260,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 1, max: 3 },
       };
 
-      const plateau = ParameterSensitivityAnalyzer.findOptimalPlateau(analysis, 3);
+      const plateau = findOptimalPlateau(analysis, 3);
 
       expect(plateau).not.toBeNull();
       expect(plateau?.end).toBeLessThanOrEqual(4);
@@ -276,7 +278,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 1, max: 2 },
       };
 
-      const result = ParameterSensitivityAnalyzer.detectOverOptimization(analysis);
+      const result = detectOverOptimization(analysis);
 
       expect(result.isOverOptimized).toBe(true);
       expect(result.reason).toContain('critical sensitivity');
@@ -292,7 +294,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 2, max: 4 },
       };
 
-      const result = ParameterSensitivityAnalyzer.detectOverOptimization(analysis);
+      const result = detectOverOptimization(analysis);
 
       expect(result.isOverOptimized).toBe(true);
       expect(result.reason).toContain('high average deviation');
@@ -314,7 +316,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 10, max: 26 },
       };
 
-      const result = ParameterSensitivityAnalyzer.detectOverOptimization(analysis);
+      const result = detectOverOptimization(analysis);
 
       expect(result.isOverOptimized).toBe(true);
       expect(result.reason).toContain('stable performance');
@@ -336,7 +338,7 @@ describe('ParameterSensitivityAnalyzer', () => {
         recommendedRange: { min: 10, max: 18 },
       };
 
-      const result = ParameterSensitivityAnalyzer.detectOverOptimization(analysis);
+      const result = detectOverOptimization(analysis);
 
       expect(result.isOverOptimized).toBe(false);
       expect(result.reason).toContain('acceptable robustness');
@@ -355,7 +357,7 @@ describe('ParameterSensitivityAnalyzer', () => {
       };
 
       const mockRunner = vi.fn(async () => createMockBacktestResult(1.5, 10));
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.robustnessScore).toBe(100);
     });
@@ -371,7 +373,7 @@ describe('ParameterSensitivityAnalyzer', () => {
       let index = 0;
       const mockRunner = vi.fn(async () => createMockBacktestResult(values[index++] ?? 1, 10));
 
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.robustnessScore).toBeLessThan(100);
     });
@@ -386,7 +388,7 @@ describe('ParameterSensitivityAnalyzer', () => {
       };
 
       const mockRunner = vi.fn(async () => createMockBacktestResult(1.5, 10));
-      const result = await ParameterSensitivityAnalyzer.analyze(config, mockRunner);
+      const result = await analyzeSensitivity(config, mockRunner);
 
       expect(result.allTests).toHaveLength(1);
       expect(result.parameterAnalyses).toHaveLength(0);

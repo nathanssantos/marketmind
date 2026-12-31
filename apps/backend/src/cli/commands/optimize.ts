@@ -4,7 +4,7 @@ import type { BacktestConfig, Interval } from '@marketmind/types';
 // @ts-expect-error - cli-progress doesn't have types
 import cliProgress from 'cli-progress';
 import { BacktestOptimizer } from '../../services/backtesting/BacktestOptimizer';
-import { ParameterGenerator } from '../../services/backtesting/ParameterGenerator';
+import { countCombinations, parseNumberList, validateGrid } from '../../services/backtesting/parameter-grid';
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
@@ -137,12 +137,12 @@ export async function optimizeCommand(options: OptimizeOptions) {
     for (const paramStr of options.param) {
       const [name, valuesStr] = paramStr.split('=');
       if (!name || !valuesStr) continue;
-      parameterGrid[name] = ParameterGenerator.parseArray(valuesStr);
+      parameterGrid[name] = parseNumberList(valuesStr);
     }
 
-    ParameterGenerator.validate(parameterGrid);
+    validateGrid(parameterGrid);
 
-    const totalCombinations = ParameterGenerator.countCombinations(parameterGrid);
+    const totalCombinations = countCombinations(parameterGrid);
 
     const paramSummary = Object.entries(parameterGrid)
       .map(([key, values]) => `${key}=[${values.join(',')}]`)

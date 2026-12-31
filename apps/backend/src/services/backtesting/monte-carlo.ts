@@ -1,4 +1,5 @@
 import type { BacktestTrade } from '@marketmind/types';
+import { ascending, mean, median, percentile, standardDeviation } from './statistics';
 
 export interface MonteCarloConfig {
   numSimulations: number;
@@ -15,6 +16,11 @@ export interface SimulationRun {
   trades: BacktestTrade[];
 }
 
+interface Interval {
+  lower: number;
+  upper: number;
+}
+
 export interface MonteCarloResult {
   simulations: SimulationRun[];
   statistics: {
@@ -29,10 +35,10 @@ export interface MonteCarloResult {
     medianTotalReturn: number;
   };
   confidenceIntervals: {
-    finalEquity: { lower: number; upper: number };
-    maxDrawdown: { lower: number; upper: number };
-    sharpeRatio: { lower: number; upper: number };
-    totalReturn: { lower: number; upper: number };
+    finalEquity: Interval;
+    maxDrawdown: Interval;
+    sharpeRatio: Interval;
+    totalReturn: Interval;
   };
   probabilities: {
     profitableProbability: number;
@@ -48,230 +54,133 @@ export interface MonteCarloResult {
   medianCase: SimulationRun;
 }
 
-export class MonteCarloSimulator {
-  private static readonly DEFAULT_CONFIG: MonteCarloConfig = {
-    numSimulations: 1000,
-    confidenceLevel: 0.95,
+const DEFAULT_CONFIG: MonteCarloConfig = {
+  numSimulations: 1000,
+  confidenceLevel: 0.95,
+};
+
+const TRADING_DAYS_PER_YEAR = 252;
+const SHARE = { TENTH: 0.1, FIFTH: 0.2, THREE_TENTHS: 0.3, HALF: 0.5 } as const;
+
+const pnlOf = ({ pnl }: BacktestTrade): number => pnl ?? 0;
+
+const shuffle = (trades: BacktestTrade[]): BacktestTrade[] => {
+  const shuffled = [...trades];
+  for (let index = shuffled.length - 1; index > 0; index--) {
+    const target = Math.floor(Math.random() * (index + 1));
+    const [current, swapped] = [shuffled[index], shuffled[target]];
+    if (!current || !swapped) continue;
+    shuffled[index] = swapped;
+    shuffled[target] = current;
+  }
+  return shuffled;
+};
+
+const sharpeRatioOf = (trades: BacktestTrade[], initialCapital: number): number => {
+  const returns = trades.map((trade) => pnlOf(trade) / initialCapital);
+  const deviation = standardDeviation(returns);
+  return deviation === 0 ? 0 : (mean(returns) / deviation) * Math.sqrt(TRADING_DAYS_PER_YEAR);
+};
+
+const profitFactorOf = (trades: BacktestTrade[]): number => {
+  const pnls = trades.map(pnlOf);
+  const grossProfit = pnls.filter((pnl) => pnl > 0).reduce((sum, pnl) => sum + pnl, 0);
+  const grossLoss = Math.abs(pnls.filter((pnl) => pnl <= 0).reduce((sum, pnl) => sum + pnl, 0));
+  return grossLoss > 0 ? grossProfit / grossLoss : 0;
+};
+
+const simulateRun = (trades: BacktestTrade[], initialCapital: number, runIndex: number): SimulationRun => {
+  let equity = initialCapital;
+  let peak = initialCapital;
+  let maxDrawdown = 0;
+  for (const trade of trades) {
+    equity += pnlOf(trade);
+    peak = Math.max(peak, equity);
+    maxDrawdown = Math.max(maxDrawdown, (peak - equity) / peak);
+  }
+
+  return {
+    runIndex,
+    finalEquity: equity,
+    maxDrawdown,
+    sharpeRatio: sharpeRatioOf(trades, initialCapital),
+    profitFactor: profitFactorOf(trades),
+    totalReturn: (equity - initialCapital) / initialCapital,
+    trades,
+  };
+};
+
+const statisticsOf = (simulations: SimulationRun[]): MonteCarloResult['statistics'] => {
+  const finalEquities = simulations.map(({ finalEquity }) => finalEquity);
+  const maxDrawdowns = simulations.map(({ maxDrawdown }) => maxDrawdown);
+  const sharpeRatios = simulations.map(({ sharpeRatio }) => sharpeRatio);
+  const totalReturns = simulations.map(({ totalReturn }) => totalReturn);
+
+  return {
+    meanFinalEquity: mean(finalEquities),
+    medianFinalEquity: median(finalEquities),
+    stdDevFinalEquity: standardDeviation(finalEquities),
+    meanMaxDrawdown: mean(maxDrawdowns),
+    medianMaxDrawdown: median(maxDrawdowns),
+    meanSharpeRatio: mean(sharpeRatios),
+    medianSharpeRatio: median(sharpeRatios),
+    meanTotalReturn: mean(totalReturns),
+    medianTotalReturn: median(totalReturns),
+  };
+};
+
+const confidenceIntervalsOf = (simulations: SimulationRun[], confidenceLevel: number): MonteCarloResult['confidenceIntervals'] => {
+  const tail = (1 - confidenceLevel) / 2;
+  const intervalOf = (values: number[]): Interval => {
+    const sorted = ascending(values);
+    return { lower: percentile(sorted, tail), upper: percentile(sorted, 1 - tail) };
   };
 
-  static simulate(
-    trades: BacktestTrade[],
-    initialCapital: number,
-    config: MonteCarloConfig = this.DEFAULT_CONFIG
-  ): MonteCarloResult {
-    if (trades.length === 0) {
-      throw new Error('No trades to simulate');
-    }
+  return {
+    finalEquity: intervalOf(simulations.map(({ finalEquity }) => finalEquity)),
+    maxDrawdown: intervalOf(simulations.map(({ maxDrawdown }) => maxDrawdown)),
+    sharpeRatio: intervalOf(simulations.map(({ sharpeRatio }) => sharpeRatio)),
+    totalReturn: intervalOf(simulations.map(({ totalReturn }) => totalReturn)),
+  };
+};
 
-    const simulations: SimulationRun[] = [];
+const probabilitiesOf = (simulations: SimulationRun[]): MonteCarloResult['probabilities'] => {
+  const probabilityOf = (happened: (run: SimulationRun) => boolean): number => simulations.filter(happened).length / simulations.length;
+  const drawdownAbove = (share: number): number => probabilityOf(({ maxDrawdown }) => maxDrawdown > share);
+  const returnAbove = (share: number): number => probabilityOf(({ totalReturn }) => totalReturn > share);
 
-    for (let i = 0; i < config.numSimulations; i++) {
-      const shuffledTrades = this.shuffleTrades([...trades]);
-      const run = this.runSimulation(shuffledTrades, initialCapital, i);
-      simulations.push(run);
-    }
+  return {
+    profitableProbability: returnAbove(0),
+    drawdownExceeds10Percent: drawdownAbove(SHARE.TENTH),
+    drawdownExceeds20Percent: drawdownAbove(SHARE.FIFTH),
+    drawdownExceeds30Percent: drawdownAbove(SHARE.THREE_TENTHS),
+    returnExceeds10Percent: returnAbove(SHARE.TENTH),
+    returnExceeds20Percent: returnAbove(SHARE.FIFTH),
+    returnExceeds50Percent: returnAbove(SHARE.HALF),
+  };
+};
 
-    const statistics = this.calculateStatistics(simulations);
-    const confidenceIntervals = this.calculateConfidenceIntervals(simulations, config.confidenceLevel);
-    const probabilities = this.calculateProbabilities(simulations);
+export const simulateMonteCarlo = (
+  trades: BacktestTrade[],
+  initialCapital: number,
+  { numSimulations, confidenceLevel }: MonteCarloConfig = DEFAULT_CONFIG,
+): MonteCarloResult => {
+  if (trades.length === 0) throw new Error('No trades to simulate');
 
-    const sortedByEquity = [...simulations].sort((a, b) => a.finalEquity - b.finalEquity);
-    const worstCase = sortedByEquity[0];
-    const bestCase = sortedByEquity[sortedByEquity.length - 1];
-    const medianCase = sortedByEquity[Math.floor(sortedByEquity.length / 2)];
+  const simulations = Array.from({ length: numSimulations }, (_, runIndex) => simulateRun(shuffle(trades), initialCapital, runIndex));
+  const byEquity = [...simulations].sort((a, b) => a.finalEquity - b.finalEquity);
+  const worstCase = byEquity[0];
+  const bestCase = byEquity.at(-1);
+  const medianCase = byEquity[Math.floor(byEquity.length / 2)];
+  if (!worstCase || !bestCase || !medianCase) throw new Error('Insufficient simulation data');
 
-    if (!worstCase || !bestCase || !medianCase) {
-      throw new Error('Insufficient simulation data');
-    }
-
-    return {
-      simulations,
-      statistics,
-      confidenceIntervals,
-      probabilities,
-      worstCase,
-      bestCase,
-      medianCase,
-    };
-  }
-
-  private static shuffleTrades(trades: BacktestTrade[]): BacktestTrade[] {
-    const shuffled = [...trades];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const temp = shuffled[i];
-      const swapItem = shuffled[j];
-      if (temp && swapItem) {
-        shuffled[i] = swapItem;
-        shuffled[j] = temp;
-      }
-    }
-    return shuffled;
-  }
-
-  private static runSimulation(
-    trades: BacktestTrade[],
-    initialCapital: number,
-    runIndex: number
-  ): SimulationRun {
-    let equity = initialCapital;
-    let peak = initialCapital;
-    let maxDrawdown = 0;
-
-    const equityCurve: number[] = [initialCapital];
-
-    trades.forEach((trade) => {
-      equity += trade.pnl ?? 0;
-      equityCurve.push(equity);
-
-      if (equity > peak) {
-        peak = equity;
-      }
-
-      const drawdown = (peak - equity) / peak;
-      if (drawdown > maxDrawdown) {
-        maxDrawdown = drawdown;
-      }
-    });
-
-    const totalReturn = (equity - initialCapital) / initialCapital;
-
-    const sharpeRatio = this.calculateSharpeRatio(trades, initialCapital);
-    const profitFactor = this.calculateProfitFactor(trades);
-
-    return {
-      runIndex,
-      finalEquity: equity,
-      maxDrawdown,
-      sharpeRatio,
-      profitFactor,
-      totalReturn,
-      trades,
-    };
-  }
-
-  private static calculateSharpeRatio(trades: BacktestTrade[], initialCapital: number): number {
-    if (trades.length === 0) return 0;
-
-    const returns = trades.map((t) => (t.pnl ?? 0) / initialCapital);
-    const meanReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length;
-
-    const variance =
-      returns.reduce((sum, r) => sum + Math.pow(r - meanReturn, 2), 0) / returns.length;
-    const stdDev = Math.sqrt(variance);
-
-    if (stdDev === 0) return 0;
-
-    return (meanReturn / stdDev) * Math.sqrt(252);
-  }
-
-  private static calculateProfitFactor(trades: BacktestTrade[]): number {
-    const grossProfit = trades.filter((t) => (t.pnl ?? 0) > 0).reduce((sum, t) => sum + (t.pnl ?? 0), 0);
-    const grossLoss = Math.abs(trades.filter((t) => (t.pnl ?? 0) <= 0).reduce((sum, t) => sum + (t.pnl ?? 0), 0));
-
-    return grossLoss > 0 ? grossProfit / grossLoss : 0;
-  }
-
-  private static calculateStatistics(simulations: SimulationRun[]) {
-    const finalEquities = simulations.map((s) => s.finalEquity);
-    const maxDrawdowns = simulations.map((s) => s.maxDrawdown);
-    const sharpeRatios = simulations.map((s) => s.sharpeRatio);
-    const totalReturns = simulations.map((s) => s.totalReturn);
-
-    return {
-      meanFinalEquity: this.mean(finalEquities),
-      medianFinalEquity: this.median(finalEquities),
-      stdDevFinalEquity: this.stdDev(finalEquities),
-      meanMaxDrawdown: this.mean(maxDrawdowns),
-      medianMaxDrawdown: this.median(maxDrawdowns),
-      meanSharpeRatio: this.mean(sharpeRatios),
-      medianSharpeRatio: this.median(sharpeRatios),
-      meanTotalReturn: this.mean(totalReturns),
-      medianTotalReturn: this.median(totalReturns),
-    };
-  }
-
-  private static calculateConfidenceIntervals(
-    simulations: SimulationRun[],
-    confidenceLevel: number
-  ) {
-    const alpha = 1 - confidenceLevel;
-    const lowerPercentile = alpha / 2;
-    const upperPercentile = 1 - alpha / 2;
-
-    const finalEquities = simulations.map((s) => s.finalEquity).sort((a, b) => a - b);
-    const maxDrawdowns = simulations.map((s) => s.maxDrawdown).sort((a, b) => a - b);
-    const sharpeRatios = simulations.map((s) => s.sharpeRatio).sort((a, b) => a - b);
-    const totalReturns = simulations.map((s) => s.totalReturn).sort((a, b) => a - b);
-
-    return {
-      finalEquity: {
-        lower: this.percentile(finalEquities, lowerPercentile),
-        upper: this.percentile(finalEquities, upperPercentile),
-      },
-      maxDrawdown: {
-        lower: this.percentile(maxDrawdowns, lowerPercentile),
-        upper: this.percentile(maxDrawdowns, upperPercentile),
-      },
-      sharpeRatio: {
-        lower: this.percentile(sharpeRatios, lowerPercentile),
-        upper: this.percentile(sharpeRatios, upperPercentile),
-      },
-      totalReturn: {
-        lower: this.percentile(totalReturns, lowerPercentile),
-        upper: this.percentile(totalReturns, upperPercentile),
-      },
-    };
-  }
-
-  private static calculateProbabilities(simulations: SimulationRun[]) {
-    const total = simulations.length;
-
-    return {
-      profitableProbability:
-        simulations.filter((s) => s.totalReturn > 0).length / total,
-      drawdownExceeds10Percent:
-        simulations.filter((s) => s.maxDrawdown > 0.1).length / total,
-      drawdownExceeds20Percent:
-        simulations.filter((s) => s.maxDrawdown > 0.2).length / total,
-      drawdownExceeds30Percent:
-        simulations.filter((s) => s.maxDrawdown > 0.3).length / total,
-      returnExceeds10Percent:
-        simulations.filter((s) => s.totalReturn > 0.1).length / total,
-      returnExceeds20Percent:
-        simulations.filter((s) => s.totalReturn > 0.2).length / total,
-      returnExceeds50Percent:
-        simulations.filter((s) => s.totalReturn > 0.5).length / total,
-    };
-  }
-
-  private static mean(values: number[]): number {
-    if (values.length === 0) return 0;
-    return values.reduce((sum, v) => sum + v, 0) / values.length;
-  }
-
-  private static median(values: number[]): number {
-    if (values.length === 0) return 0;
-    const sorted = [...values].sort((a, b) => a - b);
-    const mid = Math.floor(sorted.length / 2);
-    const midValue = sorted[mid];
-    const prevMidValue = sorted[mid - 1];
-    if (sorted.length % 2 === 0 && midValue !== undefined && prevMidValue !== undefined) {
-      return (prevMidValue + midValue) / 2;
-    }
-    return midValue ?? 0;
-  }
-
-  private static stdDev(values: number[]): number {
-    if (values.length === 0) return 0;
-    const avg = this.mean(values);
-    const variance = values.reduce((sum, v) => sum + Math.pow(v - avg, 2), 0) / values.length;
-    return Math.sqrt(variance);
-  }
-
-  private static percentile(sortedValues: number[], percentile: number): number {
-    if (sortedValues.length === 0) return 0;
-    const index = Math.floor(sortedValues.length * percentile);
-    return sortedValues[Math.min(index, sortedValues.length - 1)] ?? 0;
-  }
-}
+  return {
+    simulations,
+    statistics: statisticsOf(simulations),
+    confidenceIntervals: confidenceIntervalsOf(simulations, confidenceLevel),
+    probabilities: probabilitiesOf(simulations),
+    worstCase,
+    bestCase,
+    medianCase,
+  };
+};

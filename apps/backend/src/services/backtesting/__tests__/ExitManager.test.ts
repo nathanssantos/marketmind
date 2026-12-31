@@ -28,11 +28,6 @@ describe('ExitManager', () => {
       const manager = new ExitManager({});
       expect(manager).toBeDefined();
     });
-
-    it('should create with market type config', () => {
-      const manager = new ExitManager({ marketType: 'FUTURES' });
-      expect(manager).toBeDefined();
-    });
   });
 
   describe('checkStopLossAndTakeProfit', () => {

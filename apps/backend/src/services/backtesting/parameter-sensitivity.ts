@@ -1,16 +1,15 @@
-import type { BacktestConfig, BacktestResult } from '@marketmind/types';
+import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
+import { combineRanges, type ParameterRange } from './parameter-grid';
+import { mean, standardDeviation } from './statistics';
 
-export interface ParameterRange {
-  name: string;
-  min: number;
-  max: number;
-  step: number;
-}
+export type SensitivityMetric = 'sharpeRatio' | 'totalReturn' | 'profitFactor' | 'winRate';
+
+type SensitivityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 
 export interface ParameterTestConfig {
   baseConfig: BacktestConfig;
   parametersToTest: ParameterRange[];
-  metric: 'sharpeRatio' | 'totalReturn' | 'profitFactor' | 'winRate';
+  metric: SensitivityMetric;
 }
 
 export interface ParameterTestResult {
@@ -26,7 +25,7 @@ export interface SensitivityAnalysis {
     metricValue: number;
     percentageChange: number;
   }[];
-  sensitivity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  sensitivity: SensitivityLevel;
   maxDeviation: number;
   avgDeviation: number;
   recommendedRange: {
@@ -41,292 +40,140 @@ export interface SensitivityResult {
   bestParameters: Record<string, number>;
   worstParameters: Record<string, number>;
   robustnessScore: number;
-  heatmap?: {
-    param1Value: number;
-    param2Value: number;
-    metricValue: number;
-  }[];
+  heatmap?: HeatmapCell[];
 }
 
-export class ParameterSensitivityAnalyzer {
-  private static readonly SENSITIVITY_THRESHOLDS = {
-    LOW: 0.1,
-    MEDIUM: 0.25,
-    HIGH: 0.5,
-    CRITICAL: 1.0,
+export interface HeatmapCell {
+  param1Value: number;
+  param2Value: number;
+  metricValue: number;
+}
+
+export interface ParameterPlateau {
+  start: number;
+  end: number;
+  avgMetric: number;
+}
+
+const SENSITIVITY_THRESHOLDS = { MEDIUM: 0.25, HIGH: 0.5, CRITICAL: 1 } as const;
+const ROBUSTNESS_SCORES: Record<SensitivityLevel, number> = { LOW: 100, MEDIUM: 70, HIGH: 40, CRITICAL: 0 };
+const RECOMMENDED_DEVIATION = 0.2;
+const STABLE_DEVIATION = 0.15;
+const HIGH_AVERAGE_DEVIATION = 0.4;
+const MIN_STABLE_SHARE = 0.3;
+
+const METRIC_VALUES: Record<SensitivityMetric, (metrics: BacktestMetrics) => number> = {
+  sharpeRatio: ({ sharpeRatio }) => sharpeRatio ?? 0,
+  totalReturn: ({ totalPnlPercent }) => totalPnlPercent,
+  profitFactor: ({ profitFactor }) => profitFactor,
+  winRate: ({ winRate }) => winRate,
+};
+
+const classifySensitivity = (maxDeviation: number): SensitivityLevel => {
+  if (maxDeviation >= SENSITIVITY_THRESHOLDS.CRITICAL) return 'CRITICAL';
+  if (maxDeviation >= SENSITIVITY_THRESHOLDS.HIGH) return 'HIGH';
+  if (maxDeviation >= SENSITIVITY_THRESHOLDS.MEDIUM) return 'MEDIUM';
+  return 'LOW';
+};
+
+const analyzeParameter = ({ name, min, max }: ParameterRange, allTests: ParameterTestResult[]): SensitivityAnalysis => {
+  const tests = allTests
+    .map(({ parameters, metricValue }) => ({ parameterValue: parameters[name] ?? 0, metricValue }))
+    .sort((a, b) => a.parameterValue - b.parameterValue);
+  const averageMetric = mean(tests.map(({ metricValue }) => metricValue));
+  const results = tests.map((test) => ({
+    ...test,
+    percentageChange: averageMetric === 0 ? 0 : (test.metricValue - averageMetric) / Math.abs(averageMetric),
+  }));
+
+  const deviations = results.map(({ percentageChange }) => Math.abs(percentageChange));
+  const maxDeviation = Math.max(...deviations);
+  const stableValues = results
+    .filter(({ percentageChange }) => Math.abs(percentageChange) < RECOMMENDED_DEVIATION)
+    .map(({ parameterValue }) => parameterValue);
+
+  return {
+    parameterName: name,
+    results,
+    sensitivity: classifySensitivity(maxDeviation),
+    maxDeviation,
+    avgDeviation: mean(deviations),
+    recommendedRange: stableValues.length > 0 ? { min: Math.min(...stableValues), max: Math.max(...stableValues) } : { min, max },
   };
+};
 
-  static async analyze(
-    config: ParameterTestConfig,
-    backtestRunner: (config: BacktestConfig) => Promise<BacktestResult>
-  ): Promise<SensitivityResult> {
-    const allTests: ParameterTestResult[] = [];
+const heatmapOf = (allTests: ParameterTestResult[], parameters: ParameterRange[]): HeatmapCell[] | undefined => {
+  const [first, second] = parameters;
+  if (!first || !second || parameters.length !== 2) return undefined;
+  return allTests.map(({ parameters: values, metricValue }) => ({
+    param1Value: values[first.name] ?? 0,
+    param2Value: values[second.name] ?? 0,
+    metricValue,
+  }));
+};
 
-    const parameterCombinations = this.generateParameterCombinations(config.parametersToTest);
+export const analyzeSensitivity = async (
+  { baseConfig, parametersToTest, metric }: ParameterTestConfig,
+  runBacktest: (config: BacktestConfig) => Promise<BacktestResult>,
+): Promise<SensitivityResult> => {
+  const allTests: ParameterTestResult[] = [];
+  for (const parameters of combineRanges(parametersToTest)) {
+    const result = await runBacktest({ ...baseConfig, ...parameters });
+    allTests.push({ parameters, result, metricValue: METRIC_VALUES[metric](result.metrics) });
+  }
 
-    for (const params of parameterCombinations) {
-      const testConfig = this.applyParameters(config.baseConfig, params);
-      const result = await backtestRunner(testConfig);
-      const metricValue = this.extractMetric(result, config.metric);
+  const byMetric = [...allTests].sort((a, b) => b.metricValue - a.metricValue);
+  const best = byMetric[0];
+  const worst = byMetric.at(-1);
+  if (!best || !worst) throw new Error('No test results available');
 
-      allTests.push({
-        parameters: params,
-        result,
-        metricValue,
-      });
+  const parameterAnalyses = parametersToTest.map((range) => analyzeParameter(range, allTests));
+  return {
+    allTests,
+    parameterAnalyses,
+    bestParameters: best.parameters,
+    worstParameters: worst.parameters,
+    robustnessScore: mean(parameterAnalyses.map(({ sensitivity }) => ROBUSTNESS_SCORES[sensitivity])),
+    heatmap: heatmapOf(allTests, parametersToTest),
+  };
+};
+
+export const findOptimalPlateau = ({ results }: SensitivityAnalysis, minPlateauSize = 3): ParameterPlateau | null => {
+  let best: ParameterPlateau | null = null;
+  let bestScore = -Infinity;
+
+  for (let start = 0; start <= results.length - minPlateauSize; start++) {
+    for (let end = start + minPlateauSize; end <= results.length; end++) {
+      const plateau = results.slice(start, end);
+      const [first, last] = [plateau[0], plateau.at(-1)];
+      const metricValues = plateau.map(({ metricValue }) => metricValue);
+      const avgMetric = mean(metricValues);
+      const score = avgMetric - standardDeviation(metricValues) * 2;
+      if (!first || !last || score <= bestScore) continue;
+      bestScore = score;
+      best = { start: first.parameterValue, end: last.parameterValue, avgMetric };
     }
+  }
 
-    const parameterAnalyses = config.parametersToTest.map((paramRange) =>
-      this.analyzeParameter(paramRange, allTests, config.metric)
-    );
+  return best;
+};
 
-    const sortedByMetric = [...allTests].sort((a, b) => b.metricValue - a.metricValue);
-    const bestTest = sortedByMetric[0];
-    const worstTest = sortedByMetric[sortedByMetric.length - 1];
-    if (!bestTest || !worstTest) {
-      throw new Error('No test results available');
-    }
-    const bestParameters = bestTest.parameters;
-    const worstParameters = worstTest.parameters;
-
-    const robustnessScore = this.calculateRobustnessScore(parameterAnalyses);
-
-    let heatmap;
-    if (config.parametersToTest.length === 2) {
-      heatmap = this.generateHeatmap(allTests, config.parametersToTest);
-    }
-
+export const detectOverOptimization = (
+  { parameterName, sensitivity, avgDeviation, results }: SensitivityAnalysis,
+): { isOverOptimized: boolean; reason: string } => {
+  if (sensitivity === 'CRITICAL') {
     return {
-      allTests,
-      parameterAnalyses,
-      bestParameters,
-      worstParameters,
-      robustnessScore,
-      heatmap,
+      isOverOptimized: true,
+      reason: `Parameter ${parameterName} shows critical sensitivity (>${SENSITIVITY_THRESHOLDS.CRITICAL * 100}% deviation)`,
     };
   }
-
-  private static generateParameterCombinations(
-    ranges: ParameterRange[]
-  ): Record<string, number>[] {
-    if (ranges.length === 0) return [{}];
-
-    const combinations: Record<string, number>[] = [];
-
-    const generate = (index: number, current: Record<string, number>) => {
-      if (index === ranges.length) {
-        combinations.push({ ...current });
-        return;
-      }
-
-      const range = ranges[index];
-      if (!range) return;
-      for (let value = range.min; value <= range.max; value += range.step) {
-        current[range.name] = value;
-        generate(index + 1, current);
-      }
-    };
-
-    generate(0, {});
-    return combinations;
+  if (sensitivity === 'HIGH' && avgDeviation > HIGH_AVERAGE_DEVIATION) {
+    return { isOverOptimized: true, reason: `Parameter ${parameterName} shows high average deviation (${(avgDeviation * 100).toFixed(1)}%)` };
   }
 
-  private static applyParameters(
-    baseConfig: BacktestConfig,
-    parameters: Record<string, number>
-  ): BacktestConfig {
-    return {
-      ...baseConfig,
-      ...parameters,
-    };
+  const stableShare = results.filter(({ percentageChange }) => Math.abs(percentageChange) < STABLE_DEVIATION).length / results.length;
+  if (stableShare < MIN_STABLE_SHARE) {
+    return { isOverOptimized: true, reason: `Only ${(stableShare * 100).toFixed(1)}% of parameter values show stable performance` };
   }
-
-  private static extractMetric(
-    result: BacktestResult,
-    metric: 'sharpeRatio' | 'totalReturn' | 'profitFactor' | 'winRate'
-  ): number {
-    switch (metric) {
-      case 'sharpeRatio':
-        return result.metrics.sharpeRatio ?? 0;
-      case 'totalReturn':
-        return result.metrics.totalPnlPercent;
-      case 'profitFactor':
-        return result.metrics.profitFactor;
-      case 'winRate':
-        return result.metrics.winRate;
-    }
-  }
-
-  private static analyzeParameter(
-    paramRange: ParameterRange,
-    allTests: ParameterTestResult[],
-    _metric: string
-  ): SensitivityAnalysis {
-    const parameterTests = allTests
-      .filter((test) => test.parameters[paramRange.name] !== undefined)
-      .map((test) => ({
-        parameterValue: test.parameters[paramRange.name],
-        metricValue: test.metricValue,
-      }))
-      .sort((a, b) => (a.parameterValue ?? 0) - (b.parameterValue ?? 0));
-
-    if (parameterTests.length === 0) {
-      return {
-        parameterName: paramRange.name,
-        results: [],
-        sensitivity: 'LOW',
-        maxDeviation: 0,
-        avgDeviation: 0,
-        recommendedRange: { min: paramRange.min, max: paramRange.max },
-      };
-    }
-
-    const avgMetric =
-      parameterTests.reduce((sum, t) => sum + t.metricValue, 0) / parameterTests.length;
-
-    const results = parameterTests.map((test) => ({
-      parameterValue: test.parameterValue ?? 0,
-      metricValue: test.metricValue,
-      percentageChange: avgMetric !== 0 ? (test.metricValue - avgMetric) / Math.abs(avgMetric) : 0,
-    }));
-
-    const deviations = results.map((r) => Math.abs(r.percentageChange));
-    const maxDeviation = Math.max(...deviations);
-    const avgDeviation = deviations.reduce((sum, d) => sum + d, 0) / deviations.length;
-
-    const sensitivity = this.classifySensitivity(maxDeviation);
-
-    const stableResults = results.filter((r) => Math.abs(r.percentageChange) < 0.2);
-    const stableValues = stableResults.map((r) => r.parameterValue);
-    const recommendedRange =
-      stableResults.length > 0
-        ? {
-            min: Math.min(...stableValues),
-            max: Math.max(...stableValues),
-          }
-        : { min: paramRange.min, max: paramRange.max };
-
-    return {
-      parameterName: paramRange.name,
-      results,
-      sensitivity,
-      maxDeviation,
-      avgDeviation,
-      recommendedRange,
-    };
-  }
-
-  private static classifySensitivity(maxDeviation: number): 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL' {
-    if (maxDeviation >= this.SENSITIVITY_THRESHOLDS.CRITICAL) return 'CRITICAL';
-    if (maxDeviation >= this.SENSITIVITY_THRESHOLDS.HIGH) return 'HIGH';
-    if (maxDeviation >= this.SENSITIVITY_THRESHOLDS.MEDIUM) return 'MEDIUM';
-    return 'LOW';
-  }
-
-  private static calculateRobustnessScore(analyses: SensitivityAnalysis[]): number {
-    if (analyses.length === 0) return 0;
-
-    const scores = analyses.map((analysis) => {
-      switch (analysis.sensitivity) {
-        case 'LOW':
-          return 100;
-        case 'MEDIUM':
-          return 70;
-        case 'HIGH':
-          return 40;
-        case 'CRITICAL':
-          return 0;
-      }
-    });
-
-    return scores.reduce((sum: number, score) => sum + score, 0) / scores.length;
-  }
-
-  private static generateHeatmap(
-    allTests: ParameterTestResult[],
-    parameters: ParameterRange[]
-  ): { param1Value: number; param2Value: number; metricValue: number }[] | undefined {
-    if (parameters.length !== 2) return undefined;
-
-    const [param1, param2] = parameters;
-    if (!param1 || !param2) return undefined;
-
-    return allTests.map((test) => ({
-      param1Value: test.parameters[param1.name] ?? 0,
-      param2Value: test.parameters[param2.name] ?? 0,
-      metricValue: test.metricValue,
-    }));
-  }
-
-  static findOptimalPlateau(
-    analysis: SensitivityAnalysis,
-    minPlateauSize = 3
-  ): { start: number; end: number; avgMetric: number } | null {
-    if (analysis.results.length < minPlateauSize) return null;
-
-    let bestPlateau: { start: number; end: number; avgMetric: number } | null = null;
-    let bestScore = -Infinity;
-
-    for (let i = 0; i <= analysis.results.length - minPlateauSize; i++) {
-      for (let j = i + minPlateauSize - 1; j < analysis.results.length; j++) {
-        const plateau = analysis.results.slice(i, j + 1);
-        const avgMetric = plateau.reduce((sum, r) => sum + r.metricValue, 0) / plateau.length;
-        const variance =
-          plateau.reduce((sum, r) => sum + Math.pow(r.metricValue - avgMetric, 2), 0) /
-          plateau.length;
-        const stdDev = Math.sqrt(variance);
-
-        const score = avgMetric - stdDev * 2;
-
-        if (score > bestScore) {
-          bestScore = score;
-          const first = plateau[0];
-          const last = plateau[plateau.length - 1];
-          if (first && last) {
-            bestPlateau = {
-              start: first.parameterValue,
-              end: last.parameterValue,
-              avgMetric,
-            };
-          }
-        }
-      }
-    }
-
-    return bestPlateau;
-  }
-
-  static detectOverOptimization(analysis: SensitivityAnalysis): {
-    isOverOptimized: boolean;
-    reason: string;
-  } {
-    if (analysis.sensitivity === 'CRITICAL') {
-      return {
-        isOverOptimized: true,
-        reason: `Parameter ${analysis.parameterName} shows critical sensitivity (>${this.SENSITIVITY_THRESHOLDS.CRITICAL * 100}% deviation)`,
-      };
-    }
-
-    if (analysis.sensitivity === 'HIGH' && analysis.avgDeviation > 0.4) {
-      return {
-        isOverOptimized: true,
-        reason: `Parameter ${analysis.parameterName} shows high average deviation (${(analysis.avgDeviation * 100).toFixed(1)}%)`,
-      };
-    }
-
-    const stableResults = analysis.results.filter((r) => Math.abs(r.percentageChange) < 0.15);
-    const stabilityRatio = stableResults.length / analysis.results.length;
-
-    if (stabilityRatio < 0.3) {
-      return {
-        isOverOptimized: true,
-        reason: `Only ${(stabilityRatio * 100).toFixed(1)}% of parameter values show stable performance`,
-      };
-    }
-
-    return {
-      isOverOptimized: false,
-      reason: 'Parameter shows acceptable robustness',
-    };
-  }
-}
+  return { isOverOptimized: false, reason: 'Parameter shows acceptable robustness' };
+};

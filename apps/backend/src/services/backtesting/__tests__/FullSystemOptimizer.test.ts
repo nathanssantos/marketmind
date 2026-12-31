@@ -1,9 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
-import {
-  FullSystemOptimizer,
-  OPTIMIZATION_PRESETS,
-  type FullSystemPreset,
-} from '../FullSystemOptimizer';
+import { OPTIMIZATION_PRESETS, type FullSystemPreset } from '../constants';
+import { FullSystemOptimizer } from '../FullSystemOptimizer';
 
 describe('FullSystemOptimizer', () => {
   let optimizer: FullSystemOptimizer;

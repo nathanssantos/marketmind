@@ -321,11 +321,6 @@ describe('FilterManager', () => {
       manager.incrementRiskReward();
       expect(manager.stats.skippedRiskReward).toBe(1);
     });
-
-    it('should increment limitExpired', () => {
-      manager.incrementLimitExpired();
-      expect(manager.stats.skippedLimitExpired).toBe(1);
-    });
   });
 
   describe('getSkipStats', () => {

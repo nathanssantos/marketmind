@@ -2,94 +2,65 @@ export type ParameterGrid = Record<string, number[]>;
 
 export type ParameterCombination = Record<string, number>;
 
-export class ParameterGenerator {
-  static generateGrid(grid: ParameterGrid): ParameterCombination[] {
-    const keys = Object.keys(grid);
-    const values = Object.values(grid);
-
-    if (keys.length === 0) {
-      return [];
-    }
-
-    const combinations = this.cartesianProduct(values);
-
-    return combinations.map((combo) => {
-      const obj: ParameterCombination = {};
-      keys.forEach((key, index) => {
-        obj[key] = combo[index]!;
-      });
-      return obj;
-    });
-  }
-
-  static range(start: number, end: number, step = 1): number[] {
-    const result: number[] = [];
-    const epsilon = step * 1e-9;
-    for (let i = start; i <= end + epsilon; i += step) {
-      result.push(Math.round(i * 1000) / 1000);
-    }
-    return result;
-  }
-
-  static parseArray(str: string): number[] {
-    return str.split(',').map((s) => parseFloat(s.trim())).filter((n) => !isNaN(n));
-  }
-
-  static countCombinations(grid: ParameterGrid): number {
-    return Object.values(grid).reduce((total, values) => total * values.length, 1);
-  }
-
-  private static cartesianProduct(arrays: number[][]): number[][] {
-    if (arrays.length === 0) {
-      return [];
-    }
-
-    if (arrays.length === 1) {
-      return arrays[0]!.map((x) => [x]);
-    }
-
-    const [first, ...rest] = arrays;
-    const restProduct = this.cartesianProduct(rest);
-
-    return first!.flatMap((x) => restProduct.map((combo) => [x, ...combo]));
-  }
-
-  static chunk<T>(array: T[], chunkSize: number): T[][] {
-    const chunks: T[][] = [];
-    for (let i = 0; i < array.length; i += chunkSize) {
-      chunks.push(array.slice(i, i + chunkSize));
-    }
-    return chunks;
-  }
-
-  static validate(grid: ParameterGrid): void {
-    const keys = Object.keys(grid);
-
-    if (keys.length === 0) {
-      throw new Error('Parameter grid is empty');
-    }
-
-    for (const [key, values] of Object.entries(grid)) {
-      if (!Array.isArray(values)) {
-        throw new Error(`Parameter "${key}" must be an array`);
-      }
-
-      if (values.length === 0) {
-        throw new Error(`Parameter "${key}" has no values`);
-      }
-
-      for (const value of values) {
-        if (typeof value !== 'number' || isNaN(value)) {
-          throw new Error(`Parameter "${key}" contains invalid value: ${value}`);
-        }
-      }
-    }
-
-    const totalCombinations = this.countCombinations(grid);
-    if (totalCombinations > 1000) {
-      console.warn(
-        `[Warning] Grid search will generate ${totalCombinations} combinations. This may take a long time.`
-      );
-    }
-  }
+export interface ParameterRange {
+  name: string;
+  min: number;
+  max: number;
+  step: number;
 }
+
+const LARGE_GRID = 1000;
+const STEP_TOLERANCE = 1e-9;
+
+const combinationsOf = (entries: [string, number[]][]): ParameterCombination[] =>
+  entries.reduce<ParameterCombination[]>(
+    (combinations, [name, values]) => combinations.flatMap((combination) => values.map((value) => ({ ...combination, [name]: value }))),
+    [{}],
+  );
+
+const valuesInRange = ({ min, max, step }: ParameterRange): number[] => {
+  const values: number[] = [];
+  for (let value = min; value <= max; value += step) values.push(value);
+  return values;
+};
+
+export const generateGrid = (grid: ParameterGrid): ParameterCombination[] => {
+  const entries = Object.entries(grid);
+  return entries.length === 0 ? [] : combinationsOf(entries);
+};
+
+export const combineRanges = (ranges: ParameterRange[]): ParameterCombination[] =>
+  combinationsOf(ranges.map((range) => [range.name, valuesInRange(range)]));
+
+export const steppedValues = (start: number, end: number, step = 1): number[] =>
+  valuesInRange({ name: '', min: start, max: end + step * STEP_TOLERANCE, step }).map((value) => Math.round(value * 1000) / 1000);
+
+export const parseNumberList = (list: string): number[] =>
+  list.split(',').map((item) => parseFloat(item.trim())).filter((value) => !isNaN(value));
+
+export const countCombinations = (grid: ParameterGrid): number =>
+  Object.values(grid).reduce((total, values) => total * values.length, 1);
+
+export const chunk = <Item>(items: Item[], size: number): Item[][] => {
+  const chunks: Item[][] = [];
+  for (let start = 0; start < items.length; start += size) chunks.push(items.slice(start, start + size));
+  return chunks;
+};
+
+const validateValues = (name: string, values: unknown): void => {
+  if (!Array.isArray(values)) throw new Error(`Parameter "${name}" must be an array`);
+  if (values.length === 0) throw new Error(`Parameter "${name}" has no values`);
+
+  const candidates: unknown[] = values;
+  const invalid = candidates.findIndex((value) => typeof value !== 'number' || isNaN(value));
+  if (invalid !== -1) throw new Error(`Parameter "${name}" contains invalid value: ${String(candidates[invalid])}`);
+};
+
+export const validateGrid = (grid: ParameterGrid): void => {
+  const entries = Object.entries(grid);
+  if (entries.length === 0) throw new Error('Parameter grid is empty');
+  for (const [name, values] of entries) validateValues(name, values);
+
+  const total = countCombinations(grid);
+  if (total > LARGE_GRID) console.warn(`[Warning] Grid search will generate ${total} combinations. This may take a long time.`);
+};

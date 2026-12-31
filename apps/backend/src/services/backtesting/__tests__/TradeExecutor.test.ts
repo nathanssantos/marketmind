@@ -16,18 +16,16 @@ vi.mock('../../../utils/id', () => ({
   generateShortId: vi.fn(() => 'test-trade-id'),
 }));
 
-vi.mock('../PositionSizer', () => ({
-  PositionSizer: {
-    calculatePositionSize: vi.fn(() => ({
-      positionSize: 0.1,
-      positionValue: 5000,
-      rationale: 'Test position size',
-    })),
-  },
+vi.mock('../position-sizer', () => ({
+  calculatePositionSize: vi.fn(() => ({
+    positionSize: 0.1,
+    positionValue: 5000,
+    rationale: 'Test position size',
+  })),
 }));
 
 import { TradeExecutor, type TradeExecutorConfig } from '../TradeExecutor';
-import { PositionSizer } from '../PositionSizer';
+import { calculatePositionSize } from '../position-sizer';
 
 const createMockKline = (options: {
   openTime: number;
@@ -160,7 +158,6 @@ describe('TradeExecutor', () => {
   describe('resolveEntryPrice', () => {
     it('should return close price of entry kline', () => {
       const executor = new TradeExecutor({});
-      const setup = createMockSetup('LONG');
       const entryKline = createMockKline({
         openTime: Date.now(),
         open: '50000',
@@ -169,11 +166,7 @@ describe('TradeExecutor', () => {
         close: '50500',
       });
 
-      const result = executor.resolveEntryPrice(setup, entryKline, [], 0, 0);
-
-      expect(result.entryPrice).toBe(50500);
-      expect(result.actualEntryKlineIndex).toBe(0);
-      expect(result.skipped).toBeNull();
+      expect(executor.resolveEntryPrice(entryKline)).toBe(50500);
     });
   });
 
@@ -229,16 +222,16 @@ describe('TradeExecutor', () => {
       expect(result.positionValue).toBe(1000);
     });
 
-    it('should use PositionSizer for other methods', () => {
+    it('should use the position sizer for other methods', () => {
       const executor = new TradeExecutor({ positionSizingMethod: 'risk-based' });
 
       const result = executor.calculatePositionSize(10000, 50000, 49000, [], 0);
 
-      expect(PositionSizer.calculatePositionSize).toHaveBeenCalled();
+      expect(calculatePositionSize).toHaveBeenCalled();
       expect(result.positionSize).toBe(0.1);
     });
 
-    it('should pass rolling stats to PositionSizer for kelly method', () => {
+    it('should pass rolling stats to the position sizer for kelly method', () => {
       const executor = new TradeExecutor({ positionSizingMethod: 'kelly' });
       const trades = [
         createMockTrade(10),
@@ -249,7 +242,7 @@ describe('TradeExecutor', () => {
 
       executor.calculatePositionSize(10000, 50000, 49000, trades, 4);
 
-      expect(PositionSizer.calculatePositionSize).toHaveBeenCalledWith(
+      expect(calculatePositionSize).toHaveBeenCalledWith(
         10000,
         50000,
         49000,

@@ -2,108 +2,50 @@ import type { Kline } from '@marketmind/types';
 import type { KlineIndex } from './types';
 
 export class GranularPriceIndex implements KlineIndex {
-  private index: Map<number, Kline>;
-  private sortedTimestamps: number[];
+  private readonly klines: Kline[];
+  private readonly byOpenTime: Map<number, Kline>;
   public readonly size: number;
   public readonly firstTimestamp: number;
   public readonly lastTimestamp: number;
 
   constructor(klines: Kline[]) {
-    this.index = new Map();
-    this.sortedTimestamps = [];
-
-    for (const kline of klines) {
-      const ts = kline.openTime;
-      this.index.set(ts, kline);
-      this.sortedTimestamps.push(ts);
-    }
-
-    this.sortedTimestamps.sort((a, b) => a - b);
-    this.size = this.sortedTimestamps.length;
-    this.firstTimestamp = this.sortedTimestamps[0] ?? 0;
-    this.lastTimestamp = this.sortedTimestamps[this.sortedTimestamps.length - 1] ?? 0;
+    this.byOpenTime = new Map(klines.map((kline) => [kline.openTime, kline]));
+    this.klines = [...this.byOpenTime.values()].sort((a, b) => a.openTime - b.openTime);
+    this.size = this.klines.length;
+    this.firstTimestamp = this.klines[0]?.openTime ?? 0;
+    this.lastTimestamp = this.klines.at(-1)?.openTime ?? 0;
   }
 
   get(timestamp: number): Kline | undefined {
-    return this.index.get(timestamp);
+    return this.byOpenTime.get(timestamp);
   }
 
   getRange(startTs: number, endTs: number): Kline[] {
-    const result: Kline[] = [];
-
-    const startIdx = this.findStartIndex(startTs);
-    if (startIdx === -1) return result;
-
-    for (let i = startIdx; i < this.sortedTimestamps.length; i++) {
-      const ts = this.sortedTimestamps[i]!;
-      if (ts > endTs) break;
-
-      const kline = this.index.get(ts);
-      if (kline) result.push(kline);
-    }
-
-    return result;
+    return [...this.iterate(startTs, endTs)];
   }
 
   *iterate(startTs: number, endTs: number): Generator<Kline> {
-    const startIdx = this.findStartIndex(startTs);
-    if (startIdx === -1) return;
-
-    for (let i = startIdx; i < this.sortedTimestamps.length; i++) {
-      const ts = this.sortedTimestamps[i]!;
-      if (ts > endTs) break;
-
-      const kline = this.index.get(ts);
-      if (kline) yield kline;
+    for (let index = this.countBefore(startTs); index < this.klines.length; index++) {
+      const kline = this.klines[index];
+      if (!kline || kline.openTime > endTs) return;
+      yield kline;
     }
-  }
-
-  private findStartIndex(targetTs: number): number {
-    if (this.size === 0) return -1;
-
-    let left = 0;
-    let right = this.sortedTimestamps.length - 1;
-
-    while (left < right) {
-      const mid = Math.floor((left + right) / 2);
-      if (this.sortedTimestamps[mid]! < targetTs) {
-        left = mid + 1;
-      } else {
-        right = mid;
-      }
-    }
-
-    if (this.sortedTimestamps[left]! >= targetTs) {
-      return left;
-    }
-
-    return -1;
   }
 
   getKlineBefore(timestamp: number): Kline | undefined {
-    if (this.size === 0) return undefined;
+    return this.klines[this.countBefore(timestamp) - 1];
+  }
 
-    let left = 0;
-    let right = this.sortedTimestamps.length - 1;
-
-    while (left < right) {
-      const mid = Math.floor((left + right + 1) / 2);
-      if (this.sortedTimestamps[mid]! < timestamp) {
-        left = mid;
-      } else {
-        right = mid - 1;
-      }
+  private countBefore(timestamp: number): number {
+    let low = 0;
+    let high = this.klines.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if ((this.klines[middle]?.openTime ?? Infinity) < timestamp) low = middle + 1;
+      else high = middle;
     }
-
-    const ts = this.sortedTimestamps[left];
-    if (ts !== undefined && ts < timestamp) {
-      return this.index.get(ts);
-    }
-
-    return undefined;
+    return low;
   }
 }
 
-export const createGranularPriceIndex = (klines: Kline[]): GranularPriceIndex => {
-  return new GranularPriceIndex(klines);
-};
+export const createGranularPriceIndex = (klines: Kline[]): GranularPriceIndex => new GranularPriceIndex(klines);

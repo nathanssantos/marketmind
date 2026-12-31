@@ -83,7 +83,7 @@ export function generateTrendingKlines(
 
 function getIntervalMs(interval: string): number {
   const value = parseInt(interval);
-  const unit = interval.replace(/[0-9]/g, '');
+  const unit = interval.replace(/\d/g, '');
 
   const multipliers: Record<string, number> = {
     'm': 60 * 1000,
