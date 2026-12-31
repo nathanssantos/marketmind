@@ -7,11 +7,17 @@ export const INTERVAL_MS_MAP = INTERVAL_MS;
 export const DEFAULT_TIMEFRAME = '1h' as const;
 
 export const WALLET_TRAILING_DEFAULTS = {
-  activationLong: 0.9,
+  activationLong: TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentLong,
   activationShort: TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort,
-  distanceLong: 0.4,
-  distanceShort: 0.3,
-  stopOffset: 0,
+  distanceLong: TRAILING_STOP_USER_DEFAULTS.trailingDistancePercentLong,
+  distanceShort: TRAILING_STOP_USER_DEFAULTS.trailingDistancePercentShort,
+  stopOffset: TRAILING_STOP_USER_DEFAULTS.trailingStopOffsetPercent,
+} as const;
+
+export const TRAILING_PERCENT_RANGES = {
+  activation: { min: 50, max: 200 },
+  distance: { min: 10, max: 80 },
+  stopOffset: { min: 0, max: 10 },
 } as const;
 
 export const CHART_INITIAL_LOAD = 10_000;

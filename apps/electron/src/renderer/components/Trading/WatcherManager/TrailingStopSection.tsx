@@ -4,6 +4,7 @@ import { FormSection, Slider, Switch } from '@renderer/components/ui';
 import type { TimeInterval } from '@marketmind/types';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TRAILING_PERCENT_RANGES } from '@renderer/constants/defaults';
 
 type ActivationMode = 'auto' | 'manual';
 
@@ -118,12 +119,11 @@ const ModeSetting = <Mode extends string>({ mode, options, activeColor, onChange
 interface RatioSettingProps extends RowTextProps {
   ratio: number;
   onChange: (ratio: number) => void;
-  minPercent: number;
-  maxPercent: number;
+  percentRange: { min: number; max: number };
   color: string;
 }
 
-const RatioSetting = ({ ratio, onChange, minPercent, maxPercent, color, ...text }: RatioSettingProps): ReactElement => {
+const RatioSetting = ({ ratio, onChange, percentRange, color, ...text }: RatioSettingProps): ReactElement => {
   const percent = ratio * 100;
 
   return (
@@ -137,8 +137,7 @@ const RatioSetting = ({ ratio, onChange, minPercent, maxPercent, color, ...text 
       <Slider
         value={[percent]}
         onValueChange={([changed = percent]) => onChange(changed / 100)}
-        min={minPercent}
-        max={maxPercent}
+        {...percentRange}
         step={0.1}
       />
     </Box>
@@ -225,8 +224,7 @@ export const TrailingStopSection = ({
           compact={compact}
           ratio={trailingActivationPercentLong}
           onChange={onTrailingActivationPercentLongChange}
-          minPercent={50}
-          maxPercent={200}
+          percentRange={TRAILING_PERCENT_RANGES.activation}
           color="trading.long"
         />
       )}
@@ -238,8 +236,7 @@ export const TrailingStopSection = ({
           compact={compact}
           ratio={trailingActivationPercentShort}
           onChange={onTrailingActivationPercentShortChange}
-          minPercent={50}
-          maxPercent={200}
+          percentRange={TRAILING_PERCENT_RANGES.activation}
           color="trading.short"
         />
       )}
@@ -266,8 +263,7 @@ export const TrailingStopSection = ({
           compact={compact}
           ratio={trailingStopOffsetPercent}
           onChange={onTrailingStopOffsetPercentChange}
-          minPercent={0}
-          maxPercent={10}
+          percentRange={TRAILING_PERCENT_RANGES.stopOffset}
           color="trading.info"
         />
       )}
@@ -278,8 +274,7 @@ export const TrailingStopSection = ({
         compact={compact}
         ratio={trailingDistancePercentLong}
         onChange={onTrailingDistancePercentLongChange}
-        minPercent={10}
-        maxPercent={80}
+        percentRange={TRAILING_PERCENT_RANGES.distance}
         color="trading.long"
       />
 
@@ -289,8 +284,7 @@ export const TrailingStopSection = ({
         compact={compact}
         ratio={trailingDistancePercentShort}
         onChange={onTrailingDistancePercentShortChange}
-        minPercent={10}
-        maxPercent={80}
+        percentRange={TRAILING_PERCENT_RANGES.distance}
         color="trading.short"
       />
 

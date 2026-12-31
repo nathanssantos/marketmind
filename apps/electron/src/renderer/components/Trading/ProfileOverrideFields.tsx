@@ -55,6 +55,27 @@ export const OverrideSelect = ({ actions, name, label, fallback, options, size =
   </OverrideRow>
 );
 
+interface PercentSliderProps {
+  percent: number;
+  shownPercent: number | string;
+  onChange: (percent: number) => void;
+  min: number;
+  max: number;
+}
+
+const PercentSlider = ({ percent, shownPercent, onChange, min, max }: PercentSliderProps): ReactElement => (
+  <Stack gap={1}>
+    <Slider
+      value={[percent]}
+      onValueChange={([changed = percent]) => onChange(changed)}
+      min={min}
+      max={max}
+      step={FINE_STEP}
+    />
+    <Text fontSize="xs" color="fg.muted" textAlign="right">{shownPercent}%</Text>
+  </Stack>
+);
+
 interface OverrideSliderProps extends OverrideFieldProps {
   fallback: number;
   min: number;
@@ -74,20 +95,35 @@ export const OverrideSlider = ({
   decimals,
 }: OverrideSliderProps): ReactElement => (
   <OverrideRow label={label} isActive={actions.isActive(name)} onToggle={actions.toggleOverride(name, fallback)}>
-    <Stack gap={1}>
-      <Slider
-        value={[value]}
-        onValueChange={([changed]) => actions.setOverride(name, changed)}
-        min={min}
-        max={max}
-        step={FINE_STEP}
-      />
-      <Text fontSize="xs" color="fg.muted" textAlign="right">
-        {decimals === undefined ? value : value.toFixed(decimals)}%
-      </Text>
-    </Stack>
+    <PercentSlider
+      percent={value}
+      shownPercent={decimals === undefined ? value : value.toFixed(decimals)}
+      onChange={(changed) => actions.setOverride(name, changed)}
+      min={min}
+      max={max}
+    />
   </OverrideRow>
 );
+
+interface RatioOverrideSliderProps extends OverrideFieldProps {
+  fallbackRatio: number;
+  percentRange: { min: number; max: number };
+}
+
+export const RatioOverrideSlider = ({ actions, name, label, fallbackRatio, percentRange }: RatioOverrideSliderProps): ReactElement => {
+  const percent = numberOverride(actions.overrides, name, fallbackRatio) * 100;
+
+  return (
+    <OverrideRow label={label} isActive={actions.isActive(name)} onToggle={actions.toggleOverride(name, fallbackRatio)}>
+      <PercentSlider
+        percent={percent}
+        shownPercent={percent.toFixed(1)}
+        onChange={(changed) => actions.setOverride(name, changed / 100)}
+        {...percentRange}
+      />
+    </OverrideRow>
+  );
+};
 
 interface OverrideSwitchProps extends OverrideFieldProps {
   children?: ReactNode;

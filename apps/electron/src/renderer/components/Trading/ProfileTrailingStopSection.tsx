@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TRAILING_PERCENT_RANGES, WALLET_TRAILING_DEFAULTS } from '@renderer/constants/defaults';
 import { ACTIVATION_MODE_OPTIONS, TRAILING_DISTANCE_MODE_OPTIONS, TRAILING_KEYS, TRAILING_MODE_OPTIONS } from './profileEditorConstants';
-import { OverrideSelect, OverrideSlider, OverrideSwitch } from './ProfileOverrideFields';
+import { OverrideSelect, OverrideSwitch, RatioOverrideSlider } from './ProfileOverrideFields';
 import type { ProfileOverrideActions } from './profileOverrides';
 import { ProfileSection } from './ProfileSection';
 
@@ -26,37 +27,33 @@ export const ProfileTrailingStopSection = ({ actions }: ProfileTrailingStopSecti
         fallback="local"
         options={TRAILING_MODE_OPTIONS}
       />
-      <OverrideSlider
+      <RatioOverrideSlider
         actions={actions}
         name="trailingActivationPercentLong"
         label={t('watcherManager.trailingStop.activationLong')}
-        fallback={50}
-        min={5}
-        max={100}
+        fallbackRatio={WALLET_TRAILING_DEFAULTS.activationLong}
+        percentRange={TRAILING_PERCENT_RANGES.activation}
       />
-      <OverrideSlider
+      <RatioOverrideSlider
         actions={actions}
         name="trailingActivationPercentShort"
         label={t('watcherManager.trailingStop.activationShort')}
-        fallback={50}
-        min={5}
-        max={100}
+        fallbackRatio={WALLET_TRAILING_DEFAULTS.activationShort}
+        percentRange={TRAILING_PERCENT_RANGES.activation}
       />
-      <OverrideSlider
+      <RatioOverrideSlider
         actions={actions}
         name="trailingDistancePercentLong"
         label={t('watcherManager.trailingStop.trailingDistanceLong')}
-        fallback={70}
-        min={10}
-        max={95}
+        fallbackRatio={WALLET_TRAILING_DEFAULTS.distanceLong}
+        percentRange={TRAILING_PERCENT_RANGES.distance}
       />
-      <OverrideSlider
+      <RatioOverrideSlider
         actions={actions}
         name="trailingDistancePercentShort"
         label={t('watcherManager.trailingStop.trailingDistanceShort')}
-        fallback={70}
-        min={10}
-        max={95}
+        fallbackRatio={WALLET_TRAILING_DEFAULTS.distanceShort}
+        percentRange={TRAILING_PERCENT_RANGES.distance}
       />
       <OverrideSelect
         actions={actions}
@@ -65,14 +62,12 @@ export const ProfileTrailingStopSection = ({ actions }: ProfileTrailingStopSecti
         fallback="auto"
         options={TRAILING_DISTANCE_MODE_OPTIONS}
       />
-      <OverrideSlider
+      <RatioOverrideSlider
         actions={actions}
         name="trailingStopOffsetPercent"
         label={t('watcherManager.trailingStop.stopOffsetPercent')}
-        fallback={0.3}
-        min={0.05}
-        max={2}
-        decimals={2}
+        fallbackRatio={WALLET_TRAILING_DEFAULTS.stopOffset}
+        percentRange={TRAILING_PERCENT_RANGES.stopOffset}
       />
       <OverrideSelect
         actions={actions}
