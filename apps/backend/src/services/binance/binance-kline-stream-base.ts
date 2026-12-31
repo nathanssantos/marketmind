@@ -1,4 +1,4 @@
-import type { MarketType } from '@marketmind/types';
+import type { KlineUpdatePayload, MarketType } from '@marketmind/types';
 import { WebsocketClient } from 'binance';
 import { WEBSOCKET_CONFIG } from '../../constants';
 import { serializeError } from '../../utils/errors';
@@ -8,25 +8,6 @@ import { logger } from '../../logging/logger';
 import { priceCache } from '../market-data/price-cache';
 import { getWebSocketService } from '../websocket';
 import { type ReconnectionGuard, parseKlineMessage, persistKline } from '../klines/kline-stream-persistence';
-
-export interface KlineUpdate {
-  symbol: string;
-  interval: string;
-  marketType: MarketType;
-  openTime: number;
-  closeTime: number;
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-  volume: string;
-  quoteVolume: string;
-  trades: number;
-  takerBuyBaseVolume: string;
-  takerBuyQuoteVolume: string;
-  isClosed: boolean;
-  timestamp: number;
-}
 
 interface KlineStreamSubscription {
   symbol: string;
@@ -39,7 +20,7 @@ interface KlineStreamSubscription {
   lastReconnectAt: number;
 }
 
-export type KlineCloseHandler = (update: KlineUpdate) => void;
+export type KlineCloseHandler = (update: KlineUpdatePayload) => void;
 
 export interface KlineStreamTarget {
   symbol: string;
@@ -77,7 +58,7 @@ export abstract class BinanceKlineStreamBase {
     return () => this.klineCloseHandlers.delete(handler);
   }
 
-  private announceClosedKline(update: KlineUpdate): void {
+  private announceClosedKline(update: KlineUpdatePayload): void {
     for (const handler of this.klineCloseHandlers) {
       try {
         handler(update);
@@ -333,7 +314,7 @@ export abstract class BinanceKlineStreamBase {
     }
   }
 
-  private async processKlineUpdate(update: KlineUpdate): Promise<void> {
+  private async processKlineUpdate(update: KlineUpdatePayload): Promise<void> {
     try {
       this.recordMessageReceived(update.symbol, update.interval);
       priceCache.updateFromWebSocket(update.symbol, update.marketType, parseFloat(update.close));

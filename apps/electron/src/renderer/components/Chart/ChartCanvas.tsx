@@ -5,7 +5,7 @@ import { PointTooltip } from '@renderer/components/ui';
 import { useChartColors } from '@renderer/hooks/useChartColors';
 import { useEventRefreshScheduler } from '@renderer/hooks/useEventRefreshScheduler';
 import { useIndicatorVisibility } from '@renderer/hooks/useIndicatorVisibility';
-import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
+import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
 import { useLiquidityHeatmap } from '@renderer/hooks/useLiquidityHeatmap';
 import { useMarketEvents } from '@renderer/hooks/useMarketEvents';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';

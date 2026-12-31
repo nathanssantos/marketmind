@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BinanceKlineStreamService, BinanceFuturesKlineStreamService, type KlineUpdate } from '../../services/binance/binance-kline-stream';
+import { BinanceKlineStreamService, BinanceFuturesKlineStreamService } from '../../services/binance/binance-kline-stream';
 import { logger } from '../../logging/logger';
 
 const mockOn = vi.fn();
@@ -1069,32 +1069,5 @@ describe('kline stream watchdog across a suspended process', () => {
       expect.objectContaining({ marketType: 'FUTURES', watchdogGapMs: SUSPENDED_FOR_MS + WATCHDOG_TICK_MS }),
       expect.any(String),
     );
-  });
-});
-
-describe('KlineUpdate type', () => {
-  it('should have correct structure', () => {
-    const update: KlineUpdate = {
-      symbol: 'BTCUSDT',
-      interval: '1h',
-      marketType: 'SPOT',
-      openTime: 1700000000000,
-      closeTime: 1700003599999,
-      open: '50000',
-      high: '50500',
-      low: '49500',
-      close: '50200',
-      volume: '1000',
-      quoteVolume: '50000000',
-      trades: 5000,
-      takerBuyBaseVolume: '500',
-      takerBuyQuoteVolume: '25000000',
-      isClosed: true,
-      timestamp: Date.now(),
-    };
-
-    expect(update.symbol).toBe('BTCUSDT');
-    expect(update.interval).toBe('1h');
-    expect(update.isClosed).toBe(true);
   });
 });

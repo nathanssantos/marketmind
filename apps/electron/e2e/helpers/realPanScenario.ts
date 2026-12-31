@@ -138,7 +138,7 @@ export const startRealisticEmitter = async (
           const now = Date.now();
           const openTime = Math.floor(now / intervalMs) * intervalMs;
           bridge.emit('kline:update', {
-            symbol, interval,
+            symbol, interval, marketType: 'FUTURES',
             openTime, closeTime: openTime + intervalMs - 1,
             open: '80000', high: Math.max(80000, bidPrice).toFixed(2), low: '79900',
             close: bidPrice.toFixed(2), volume: '10', quoteVolume: '800000',

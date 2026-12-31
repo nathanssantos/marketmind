@@ -20,6 +20,7 @@ const mkStreamHealthPayload = (status: 'healthy' | 'degraded', reason?: string) 
 const mkKlineUpdatePayload = () => ({
   symbol: SYMBOL,
   interval: INTERVAL,
+  marketType: 'FUTURES' as const,
   openTime: Date.now(),
   closeTime: Date.now() + 60_000,
   open: '50000',
@@ -27,6 +28,10 @@ const mkKlineUpdatePayload = () => ({
   low: '49500',
   close: '50200',
   volume: '10',
+  quoteVolume: '500000',
+  trades: 5,
+  takerBuyBaseVolume: '5',
+  takerBuyQuoteVolume: '250000',
   isClosed: false,
   timestamp: Date.now(),
 });

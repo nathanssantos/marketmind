@@ -46,7 +46,7 @@ const renderStream = () => {
 };
 
 const currentKlines = (hook: ReturnType<typeof renderStream>['hook']): Kline[] =>
-  hook.result.current.klineSource.klinesRef.current;
+  hook.result.current.klineSource.getKlines();
 
 const emitStreamUpdate = (openTime: number, close: string): void => {
   act(() => {

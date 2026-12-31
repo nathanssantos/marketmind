@@ -1,5 +1,5 @@
 import type { Kline, MarketType } from '@marketmind/types';
-import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
+import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
 import type { NativeEvaluatorContext } from '@renderer/lib/indicators/nativeEvaluators';
 import { buildChartLiveDataKey, useChartLiveDataStore, type ChartLiveIndicatorEntry } from '@renderer/store/chartLiveDataStore';
 import type { IndicatorInstance } from '@renderer/store/indicatorStore';
@@ -125,7 +125,7 @@ export const useGenericChartIndicators = ({
   useEffect(() => {
     if (!klineSource) return;
     return klineSource.subscribe(() => {
-      latestKlinesRef.current = klineSource.klinesRef.current;
+      latestKlinesRef.current = klineSource.getKlines();
     });
   }, [klineSource]);
 

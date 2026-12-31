@@ -14,6 +14,7 @@ interface ChartPanelContentProps {
 }
 
 export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: ChartPanelContentProps) => {
+  const interval = panelConfig.timeframe as TimeInterval;
   const {
     allKlines: paginatedKlines,
     hasMore,
@@ -23,7 +24,7 @@ export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: Char
     refetch,
   } = useKlinePagination({
     symbol,
-    interval: panelConfig.timeframe as TimeInterval,
+    interval,
     marketType,
     enabled: !!symbol,
   });
@@ -35,7 +36,7 @@ export const ChartPanelContent = memo(({ symbol, marketType, panelConfig }: Char
 
   const { displayKlines, klineSource } = useKlineLiveStream({
     symbol,
-    timeframe: panelConfig.timeframe,
+    timeframe: interval,
     marketType,
     baseKlines: marketData?.klines,
     enabled: !!marketData,

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Kline, MarketType } from '@marketmind/types';
+import type { Kline } from '@marketmind/types';
 
 vi.mock('../useKlineStream', () => ({
   useKlineStream: vi.fn(),
@@ -50,21 +50,6 @@ describe('useKlineLiveStream', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-
-  const _renderLiveStream = (overrides = {}) => {
-    const baseKlines = makeBaseKlines(10);
-    return renderHook(() =>
-      useKlineLiveStream({
-        symbol: 'BTCUSDT',
-        timeframe: '1h',
-        marketType: 'FUTURES' as MarketType,
-        baseKlines,
-        enabled: true,
-        refetchKlines: mockRefetch,
-        ...overrides,
-      })
-    );
-  };
 
   it('should return baseKlines when no live updates', () => {
     const baseKlines = makeBaseKlines(5);
@@ -253,6 +238,30 @@ describe('useKlineLiveStream', () => {
     rerender({ symbol: 'ETHUSDT' });
 
     expect(result.current.displayKlines).toBe(baseKlines);
+  });
+
+  it('never shows a live candle of the previous symbol', async () => {
+    const btcKlines = makeBaseKlines(5);
+    const ethKlines = btcKlines.map((kline) => ({ ...kline, close: '7' }));
+    const shown: Record<string, Set<string>> = { BTCUSDT: new Set(), ETHUSDT: new Set() };
+    const { rerender } = renderHook(
+      ({ symbol, baseKlines }: { symbol: string; baseKlines: Kline[] }) => {
+        const { displayKlines } = useKlineLiveStream({
+          symbol, timeframe: '1h', marketType: 'FUTURES', baseKlines, enabled: true, refetchKlines: mockRefetch,
+        });
+        shown[symbol]?.add(displayKlines.at(-1)?.close ?? '');
+      },
+      { initialProps: { symbol: 'BTCUSDT', baseKlines: btcKlines } },
+    );
+    await act(async () => {
+      klineUpdateHandler?.({ ...btcKlines.at(-1), close: '112', isClosed: true });
+      await vi.runOnlyPendingTimersAsync();
+    });
+
+    rerender({ symbol: 'ETHUSDT', baseKlines: ethKlines });
+
+    expect([...shown['BTCUSDT'] ?? []]).toEqual(['100', '112']);
+    expect([...shown['ETHUSDT'] ?? []]).toEqual(['7']);
   });
 
   it('should trigger refetch when gap is detected', async () => {

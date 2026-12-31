@@ -1,4 +1,4 @@
-import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
+import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { exposeCanvasManagerForE2E, exposeIsPanningForE2E } from '@renderer/utils/e2eBridge';
@@ -18,7 +18,7 @@ export const useChartCanvasSync = ({ manager, klineSource, isPanning, colors, is
   useEffect(() => {
     if (!manager || !klineSource) return;
     return klineSource.subscribe(() => {
-      manager.setKlines(klineSource.klinesRef.current);
+      manager.setKlines(klineSource.getKlines());
       manager.markDirty('klines');
     });
   }, [manager, klineSource]);

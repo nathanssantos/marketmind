@@ -1,4 +1,4 @@
-import { INTERVAL_MS, type TimeInterval } from '@marketmind/types';
+import { INTERVAL_MS, type KlineUpdatePayload, type TimeInterval } from '@marketmind/types';
 import { logger } from '../../logging/logger';
 import { persistKline, ReconnectionGuard } from '../klines/kline-stream-persistence';
 import { getWebSocketService } from '../websocket';
@@ -21,10 +21,10 @@ interface LiveKline {
 
 const formatPrice = (price: number): string => (Number.isFinite(price) ? price.toFixed(INDEX_PRICE_DECIMALS) : '0');
 
-const updateOf = ({ symbol, interval, openTime, closeTime, open, high, low, close }: LiveKline) => ({
+const updateOf = ({ symbol, interval, openTime, closeTime, open, high, low, close }: LiveKline): Omit<KlineUpdatePayload, 'isClosed'> => ({
   symbol,
   interval,
-  marketType: 'SPOT' as const,
+  marketType: 'SPOT',
   openTime,
   closeTime,
   open: formatPrice(open),
@@ -32,6 +32,10 @@ const updateOf = ({ symbol, interval, openTime, closeTime, open, high, low, clos
   low: formatPrice(low),
   close: formatPrice(close),
   volume: '0',
+  quoteVolume: '0',
+  trades: 0,
+  takerBuyBaseVolume: '0',
+  takerBuyQuoteVolume: '0',
   timestamp: Date.now(),
 });
 
@@ -46,11 +50,7 @@ const reconnectionGuard = new ReconnectionGuard();
 
 const persistClosed = async (kline: LiveKline): Promise<void> => {
   try {
-    await persistKline(
-      { ...updateOf(kline), quoteVolume: '0', trades: 0, takerBuyBaseVolume: '0', takerBuyQuoteVolume: '0', isClosed: true },
-      reconnectionGuard,
-      'SPOT',
-    );
+    await persistKline({ ...updateOf(kline), isClosed: true }, reconnectionGuard, 'SPOT');
   } catch (error) {
     logger.warn({ symbol: kline.symbol, interval: kline.interval, error }, 'Failed to persist custom kline bucket');
   }

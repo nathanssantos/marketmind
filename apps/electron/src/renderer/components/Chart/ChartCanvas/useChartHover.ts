@@ -1,5 +1,5 @@
 import type { Kline } from '@marketmind/types';
-import type { KlineSource } from '@renderer/hooks/useKlineLiveStream';
+import type { KlineSource } from '@renderer/hooks/klineFeed/LiveKlineSeries';
 import { makeChartKey, useChartHoverStore } from '@renderer/store/chartHoverStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { RefObject } from 'react';
@@ -43,7 +43,7 @@ export const useChartHover = ({ symbol, timeframe, klines, klineSource, isPannin
 
   useEffect(() => {
     if (!klineSource) return;
-    return klineSource.subscribe(() => shareCurrentKline(chartKey, klineSource.klinesRef.current.at(-1) ?? null));
+    return klineSource.subscribe(() => shareCurrentKline(chartKey, klineSource.getKlines().at(-1) ?? null));
   }, [klineSource, chartKey, shareCurrentKline]);
 
   useEffect(() => {

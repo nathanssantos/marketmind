@@ -3,7 +3,6 @@ import { getWsKeyForProductGroup, type KlineInterval } from 'binance';
 import { ReconnectionGuard } from '../klines/kline-stream-persistence';
 import { BinanceKlineStreamBase, klineTopicOf, type KlineStreamTarget } from './binance-kline-stream-base';
 
-export type { KlineUpdate } from './binance-kline-stream-base';
 
 const KLINE_STREAM_NAME = 'kline';
 

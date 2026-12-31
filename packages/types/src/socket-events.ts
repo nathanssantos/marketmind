@@ -2,6 +2,7 @@ import type { PositionSide } from './direction';
 import type { AggTrade, BookTickerUpdate, DepthUpdate, MarkPriceUpdate, OrderFlowSnapshot } from './orderFlow';
 import type { LiquidityHeatmapBucket, LiquidityHeatmapSnapshot } from './liquidityHeatmap';
 import type { MarketType } from './futures';
+import type { Kline } from './kline';
 import type { NoticeTranslation } from './notices';
 import type { RiskAlertLevel, RiskAlertType } from './trading-config';
 
@@ -72,17 +73,10 @@ interface PriceUpdatePayload {
   timestamp: number;
 }
 
-export interface KlineUpdatePayload {
+export interface KlineUpdatePayload extends Kline {
   symbol: string;
   interval: string;
-  marketType?: MarketType;
-  openTime: number;
-  closeTime: number;
-  open: string;
-  high: string;
-  low: string;
-  close: string;
-  volume: string;
+  marketType: MarketType;
   isClosed: boolean;
   timestamp: number;
 }

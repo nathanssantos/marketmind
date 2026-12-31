@@ -43,7 +43,7 @@ export const useKlineStream = ({ symbol, interval, onKlineUpdate, enabled = true
       if (
         kline.symbol === symbol &&
         kline.interval === interval &&
-        (kline.marketType === marketType || !kline.marketType)
+        kline.marketType === marketType
       ) {
         onKlineUpdateRef.current(kline);
       }

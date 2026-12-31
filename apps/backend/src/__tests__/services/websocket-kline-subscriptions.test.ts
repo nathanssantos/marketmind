@@ -129,7 +129,7 @@ describe('kline stream holders over the websocket', () => {
   const klineOf = (target: KlineSubscribePayload, close: string): KlineUpdatePayload => ({
     symbol: target.symbol,
     interval: target.interval,
-    marketType: target.marketType,
+    marketType: target.marketType ?? 'FUTURES',
     openTime: KLINE_OPEN_TIME,
     closeTime: KLINE_CLOSE_TIME,
     open: '50000',
@@ -137,6 +137,10 @@ describe('kline stream holders over the websocket', () => {
     low: '49500',
     close,
     volume: '1000',
+    quoteVolume: '50000000',
+    trades: 5000,
+    takerBuyBaseVolume: '500',
+    takerBuyQuoteVolume: '25000000',
     isClosed: false,
     timestamp: KLINE_OPEN_TIME,
   });

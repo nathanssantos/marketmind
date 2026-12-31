@@ -1,11 +1,10 @@
-import type { TimeInterval, MarketType } from '@marketmind/types';
+import type { KlineUpdatePayload, MarketType, TimeInterval } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
 import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 import { binanceApiCache, binanceRateLimiter } from '../binance/binance-api-cache';
-import type { KlineUpdate } from '../binance/binance-kline-stream';
 import { isCustomSymbol } from '../custom-symbols/custom-symbol-registry';
 import { BINANCE_KLINES_URL, readBinanceKlines, type BinanceKline } from './binance-klines';
 import { compareOHLC, validateStreamedKline } from './kline-validator';
@@ -43,7 +42,7 @@ export class ReconnectionGuard {
   }
 }
 
-const fetchClosedKline = async ({ symbol, interval, openTime }: KlineUpdate, marketType: MarketType): Promise<BinanceKline | null> => {
+const fetchClosedKline = async ({ symbol, interval, openTime }: KlineUpdatePayload, marketType: MarketType): Promise<BinanceKline | null> => {
   try {
     if (binanceApiCache.isBanned() || binanceRateLimiter.isOverLimit()) return null;
 
@@ -74,7 +73,7 @@ const fetchClosedKline = async ({ symbol, interval, openTime }: KlineUpdate, mar
   }
 };
 
-export const parseKlineMessage = (data: unknown, marketType: MarketType): KlineUpdate | null => {
+export const parseKlineMessage = (data: unknown, marketType: MarketType): KlineUpdatePayload | null => {
   if (typeof data !== 'object' || data === null) return null;
 
   const message = data as Record<string, unknown>;
@@ -104,7 +103,7 @@ export const parseKlineMessage = (data: unknown, marketType: MarketType): KlineU
 };
 
 const chooseKlineToStore = async (
-  update: KlineUpdate,
+  update: KlineUpdatePayload,
   marketType: MarketType,
   existing: StoredKline | undefined,
 ): Promise<BinanceKline | null> => {
@@ -129,7 +128,7 @@ const chooseKlineToStore = async (
   return null;
 };
 
-const storeClosedKline = async (update: KlineUpdate, marketType: MarketType): Promise<void> => {
+const storeClosedKline = async (update: KlineUpdatePayload, marketType: MarketType): Promise<void> => {
   const series = { symbol: update.symbol, interval: update.interval as TimeInterval, marketType };
   const openTime = new Date(update.openTime);
   const isThisKline = and(...inSeries(series), eq(klines.openTime, openTime));
@@ -146,7 +145,7 @@ const storeClosedKline = async (update: KlineUpdate, marketType: MarketType): Pr
   else await db.insert(klines).values(row);
 };
 
-export const persistKline = async (update: KlineUpdate, reconnectionGuard: ReconnectionGuard, marketType: MarketType): Promise<void> => {
+export const persistKline = async (update: KlineUpdatePayload, reconnectionGuard: ReconnectionGuard, marketType: MarketType): Promise<void> => {
   const { symbol, interval } = update;
   try {
     if (!update.isClosed) {
