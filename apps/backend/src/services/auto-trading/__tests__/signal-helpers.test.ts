@@ -36,7 +36,8 @@ vi.mock('../../indicator-engine', () => ({
   detectSetups: vi.fn(() => Promise.resolve([])),
 }));
 
-import { getIntervalMs, emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
+import { getIntervalMs } from '../interval-ms';
+import { emitLogsToWebSocket, runSetupDetection } from '../processing/signal-helpers';
 import { getWebSocketService } from '../../websocket';
 import { detectSetups } from '../../indicator-engine';
 import type { ActiveWatcher } from '../types';

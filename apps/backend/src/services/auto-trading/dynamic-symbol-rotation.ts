@@ -1,34 +1,21 @@
 import type { MarketType } from '@marketmind/types';
-import { and, desc, eq } from 'drizzle-orm';
-import { INTERVAL_MS, TIME_MS, ROTATION_FILTERS, BTC_KLINE_QUERY, ADX_TREND } from '../../constants';
+import { and, eq } from 'drizzle-orm';
+import { INTERVAL_MS, TIME_MS, ROTATION_FILTERS } from '../../constants';
 import { db } from '../../db';
-import { activeWatchers, klines } from '../../db/schema';
-import { checkAdxCondition } from '../filters/adx-filter';
-import { getEma21Direction } from '../filters/btc-correlation-filter';
-import { mapDbKlinesReversed } from '../../utils/kline-mapper';
-import { getAltcoinSeasonIndexService, type SeasonType } from '../market-data/altcoin-season-index';
-import { getBTCDominanceDataService } from '../market-data/btc-dominance-data';
+import { activeWatchers } from '../../db/schema';
 import { tradeExecutionQueries } from '../database/tradeExecutionQueries';
 import { logger } from '../../logging/logger';
 import { getMinNotionalFilterService, type OrderBudget } from './min-notional-filter';
 import { getOpportunityScoringService, type SymbolScore } from './opportunity-scoring';
-import { getOrderBookAnalyzerService, type OrderBookAnalysis } from '../market-data/order-book-analyzer';
+import { adjustScoresToTheDirection, adjustScoresToTheMarket, type RotationMarket } from './rotation/score-adjustments';
 import { outputRotationResults, RotationLogBuffer } from './watcher-batch-logger';
 
 export const getIntervalMs = (interval: string): number => {
-  const ms = INTERVAL_MS[interval as keyof typeof INTERVAL_MS];
+  const ms = (INTERVAL_MS as Partial<Record<string, number>>)[interval];
   if (!ms) {
     logger.warn({ interval }, '[DynamicRotation] Invalid interval, using 1h fallback');
   }
   return ms ?? TIME_MS.HOUR;
-};
-
-const fetchBtcKlines = async (interval: string, marketType: MarketType) => {
-  return db.query.klines.findMany({
-    where: and(eq(klines.symbol, BTC_KLINE_QUERY.SYMBOL), eq(klines.interval, interval), eq(klines.marketType, marketType)),
-    orderBy: [desc(klines.openTime)],
-    limit: BTC_KLINE_QUERY.LIMIT,
-  });
 };
 
 export interface RotationConfig {
@@ -49,8 +36,7 @@ export interface RotationConfig {
   directionMode?: 'auto' | 'long_only' | 'short_only';
 }
 
-
-export interface RotationResult {
+export interface RotationResult extends Partial<RotationMarket> {
   added: string[];
   removed: string[];
   kept: string[];
@@ -60,15 +46,118 @@ export interface RotationResult {
   skippedInsufficientCapital: string[];
   skippedTrend: string[];
   directionMode?: 'auto' | 'long_only' | 'short_only';
-  btcTrend?: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  btcDominance?: number;
-  btcAdx?: number;
-  isChoppyMarket?: boolean;
-  altcoinSeasonType?: SeasonType;
-  altcoinSeasonIndex?: number;
-  btcOrderBook?: OrderBookAnalysis;
   timestamp: Date;
 }
+
+interface Ranking {
+  config: Pick<RotationConfig, 'limit' | 'excludedSymbols'>;
+  rankBySymbol: ReadonlyMap<string, number>;
+  previousRankBySymbol: ReadonlyMap<string, number>;
+  symbolsInTrade: ReadonlySet<string>;
+}
+
+const CANDIDATES_PER_SLOT = { WITH_BUDGET: 4, WITHOUT_BUDGET: 2 } as const;
+
+const readAffordableScores = async (walletId: string, config: RotationConfig): Promise<{ scores: SymbolScore[]; skippedInsufficientCapital: string[] }> => {
+  const { limit, marketType, orderBudget, excludedSymbols: symbolsLeftOut } = config;
+  const candidatesPerSlot = orderBudget ? CANDIDATES_PER_SLOT.WITH_BUDGET : CANDIDATES_PER_SLOT.WITHOUT_BUDGET;
+  const allScores = await getOpportunityScoringService().getSymbolScores(marketType, limit * candidatesPerSlot);
+
+  logger.info({
+    walletId,
+    targetLimit: limit,
+    fetchedSymbols: allScores.length,
+    hasOrderBudget: !!orderBudget,
+    useBtcCorrelationFilter: config.useBtcCorrelationFilter,
+    walletBalance: orderBudget?.walletBalance,
+  }, '[DynamicRotation] Starting rotation');
+
+  const scores = allScores
+    .filter((s) => !symbolsLeftOut.includes(s.symbol))
+    .map((s) => ({ ...s }));
+  if (!orderBudget) return { scores, skippedInsufficientCapital: [] };
+
+  const { eligibleSymbols, excludedSymbols } =
+    await getMinNotionalFilterService().affordableSymbols({ symbols: scores.map((s) => s.symbol), ...orderBudget, marketType });
+  const eligibleSet = new Set(eligibleSymbols);
+  const affordableScores = scores.filter((s) => eligibleSet.has(s.symbol));
+
+  logger.info({
+    eligibleSymbolsCount: eligibleSymbols.length,
+    excludedByCapital: excludedSymbols.length,
+    remainingScores: affordableScores.length,
+  }, '[DynamicRotation] Capital filter applied');
+
+  return { scores: affordableScores, skippedInsufficientCapital: excludedSymbols };
+};
+
+const readWatchedSymbols = async (walletId: string, { interval, marketType }: RotationConfig): Promise<Set<string>> => {
+  const currentWatchers = await db
+    .select()
+    .from(activeWatchers)
+    .where(
+      and(
+        eq(activeWatchers.walletId, walletId),
+        eq(activeWatchers.isManual, false),
+        eq(activeWatchers.interval, interval),
+        eq(activeWatchers.marketType, marketType)
+      )
+    );
+  return new Set(currentWatchers.map((w) => w.symbol));
+};
+
+const previousRankOf = (symbol: string, { config, previousRankBySymbol, symbolsInTrade }: Ranking): number | undefined =>
+  previousRankBySymbol.get(symbol) ?? (symbolsInTrade.has(symbol) ? config.limit : undefined);
+
+const hasLeftTheRanking = (symbol: string, ranking: Ranking): boolean => {
+  const { config, rankBySymbol } = ranking;
+  const currentRank = rankBySymbol.get(symbol);
+  const previousRank = previousRankOf(symbol, ranking);
+
+  if (config.excludedSymbols.includes(symbol)) return true;
+  if ((currentRank && currentRank <= config.limit) || !previousRank) return false;
+  if (!currentRank) return rankBySymbol.size > 0;
+  return currentRank - previousRank >= ROTATION_FILTERS.HYSTERESIS_THRESHOLD;
+};
+
+const splitWatched = (currentSymbols: ReadonlySet<string>, ranking: Ranking): Pick<RotationResult, 'removed' | 'kept' | 'keptForTheirTrade'> => {
+  const { config: { limit }, rankBySymbol, symbolsInTrade } = ranking;
+  const symbols = [...currentSymbols];
+  const leaving = new Set(symbols.filter((symbol) => hasLeftTheRanking(symbol, ranking)));
+  const removed = symbols.filter((symbol) => leaving.has(symbol) && !symbolsInTrade.has(symbol));
+  const kept = symbols.filter((symbol) => !leaving.has(symbol) || symbolsInTrade.has(symbol));
+  const keptForTheirTrade = kept.filter((symbol) => leaving.has(symbol));
+  if (kept.length <= limit) return { removed, kept, keptForTheirTrade };
+
+  const rankOf = (symbol: string): number => (symbolsInTrade.has(symbol) ? 0 : rankBySymbol.get(symbol) ?? Infinity);
+  kept.sort((a, b) => rankOf(a) - rankOf(b));
+  const excess = kept.slice(limit);
+  return {
+    removed: [...removed, ...excess.filter((symbol) => !symbolsInTrade.has(symbol))],
+    kept: [...kept.slice(0, limit), ...excess.filter((symbol) => symbolsInTrade.has(symbol))],
+    keptForTheirTrade,
+  };
+};
+
+const rankingToRemember = (currentSymbols: ReadonlySet<string>, ranking: Ranking): Map<string, number> => {
+  const { config: { limit }, rankBySymbol, symbolsInTrade } = ranking;
+  const unrankedRank = rankBySymbol.size + 1;
+  const remembered = new Map(rankBySymbol);
+  for (const symbol of currentSymbols) {
+    const rank = rankBySymbol.get(symbol) ?? unrankedRank;
+    const previousRank = previousRankOf(symbol, ranking);
+    const keepsPreviousRank = symbolsInTrade.has(symbol) && previousRank && rank > limit;
+    remembered.set(symbol, keepsPreviousRank ? Math.min(previousRank, rank) : rank);
+  }
+  return remembered;
+};
+
+const warnAboutNoSymbolLeft = (context: { walletId: string; marketType: MarketType; currentWatchersCount: number; keptCount: number; btcTrend: RotationMarket['btcTrend'] }): void => {
+  logger.warn(
+    { ...context, symbolsAfterCapitalFilter: 0, filterReason: 'capital requirements' },
+    '[DynamicRotation] ! All symbols filtered by capital requirements - keeping existing watchers'
+  );
+};
 
 export class DynamicSymbolRotationService {
   private previousRankings = new Map<string, Map<string, number>>();
@@ -79,355 +168,8 @@ export class DynamicSymbolRotationService {
     _userId: string,
     config: RotationConfig
   ): Promise<RotationResult> {
-    const logBuffer = new RotationLogBuffer(walletId, config.interval);
-
     try {
-      const scoringService = getOpportunityScoringService();
-      const minNotionalFilter = getMinNotionalFilterService();
-
-      const fetchMultiplier = config.orderBudget ? 4 : 2;
-      const scores = await scoringService.getSymbolScores(config.marketType, config.limit * fetchMultiplier);
-
-      logger.info({
-        walletId,
-        targetLimit: config.limit,
-        fetchedSymbols: scores.length,
-        hasOrderBudget: !!config.orderBudget,
-        useBtcCorrelationFilter: config.useBtcCorrelationFilter,
-        walletBalance: config.orderBudget?.walletBalance,
-      }, '[DynamicRotation] Starting rotation');
-
-      let filteredScores = scores
-        .filter((s) => !config.excludedSymbols.includes(s.symbol))
-        .map(s => ({ ...s }));
-
-      const skippedInsufficientCapital: string[] = [];
-
-      if (config.orderBudget) {
-        const allSymbols = filteredScores.map(s => s.symbol);
-        const { eligibleSymbols, excludedSymbols } =
-          await minNotionalFilter.affordableSymbols({ symbols: allSymbols, ...config.orderBudget, marketType: config.marketType });
-
-        skippedInsufficientCapital.push(...excludedSymbols);
-
-        const eligibleSet = new Set(eligibleSymbols);
-        filteredScores = filteredScores.filter(s => eligibleSet.has(s.symbol));
-
-        logger.info({
-          eligibleSymbolsCount: eligibleSymbols.length,
-          excludedByCapital: excludedSymbols.length,
-          remainingScores: filteredScores.length,
-        }, '[DynamicRotation] Capital filter applied');
-      }
-
-      const skippedTrend: string[] = [];
-      let btcTrend: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = 'NEUTRAL';
-      let btcDominance: number | undefined;
-      let btcAdx: number | undefined;
-      let isChoppyMarket = false;
-      let altcoinSeasonType: SeasonType | undefined;
-      let altcoinSeasonIndex: number | undefined;
-      let btcOrderBook: OrderBookAnalysis | undefined;
-
-      const symbolsAfterCapitalFilter = filteredScores.length;
-
-      let btcKlinesData: ReturnType<typeof mapDbKlinesReversed> | null = null;
-
-      const needsBtcKlines = config.useBtcCorrelationFilter ?? config.useAdxTrendStrength;
-      if (needsBtcKlines) {
-        const btcDbKlines = await fetchBtcKlines(config.interval, config.marketType);
-        if (btcDbKlines.length >= ROTATION_FILTERS.MIN_BTC_KLINES) {
-          btcKlinesData = mapDbKlinesReversed(btcDbKlines);
-        }
-      }
-
-      if (config.useBtcCorrelationFilter && btcKlinesData) {
-        const btcEma21Trend = await getEma21Direction(btcKlinesData);
-        btcTrend = btcEma21Trend.direction;
-
-        logger.info({
-          btcTrend,
-          btcPrice: btcEma21Trend.price?.toFixed(2),
-          btcEma21: btcEma21Trend.ema21?.toFixed(2),
-        }, '[DynamicRotation] BTC Correlation Filter - Trend');
-      }
-
-      if (config.useBtcDominanceCheck) {
-        const dominanceService = getBTCDominanceDataService();
-        const dominanceData = await dominanceService.getBTCDominance();
-        btcDominance = dominanceData?.btcDominance;
-        const threshold = config.btcDominanceThreshold ?? ROTATION_FILTERS.BTC_DOMINANCE_THRESHOLD;
-
-        if (btcDominance && btcDominance > threshold) {
-          for (const score of filteredScores) {
-            score.compositeScore *= score.symbol === BTC_KLINE_QUERY.SYMBOL
-              ? ROTATION_FILTERS.BTC_DOMINANCE_BTC_BONUS
-              : ROTATION_FILTERS.BTC_DOMINANCE_ALT_PENALTY;
-          }
-
-          logger.info({
-            btcDominance: btcDominance.toFixed(1),
-            threshold,
-          }, '[DynamicRotation] BTC Dominance high - adjusting scores');
-        }
-      }
-
-      if (config.useAdxTrendStrength && btcKlinesData && btcKlinesData.length >= ADX_TREND.MIN_KLINES_REQUIRED) {
-        const adxResult = await checkAdxCondition(btcKlinesData, 'LONG');
-        btcAdx = adxResult.adx ?? undefined;
-        const adxThreshold = config.adxMinThreshold ?? ADX_TREND.CHOPPY_MARKET_THRESHOLD;
-
-        if (btcAdx !== undefined && btcAdx < adxThreshold) {
-          isChoppyMarket = true;
-          for (const score of filteredScores) {
-            score.compositeScore *= ROTATION_FILTERS.CHOPPY_MARKET_PENALTY;
-          }
-
-          logger.info({
-            btcAdx: btcAdx.toFixed(2),
-            adxThreshold,
-            isChoppyMarket: true,
-          }, '[DynamicRotation] Market is choppy (low ADX) - penalizing scores');
-        } else {
-          logger.info({
-            btcAdx: btcAdx?.toFixed(2),
-            adxThreshold,
-            isChoppyMarket: false,
-          }, '[DynamicRotation] ADX Trend Strength check passed');
-        }
-      }
-
-      if (config.useAltcoinSeasonIndex) {
-        const altSeasonService = getAltcoinSeasonIndexService();
-        const seasonResult = await altSeasonService.getAltcoinSeasonIndex({
-          marketType: config.marketType,
-        });
-
-        altcoinSeasonType = seasonResult.seasonType;
-        altcoinSeasonIndex = seasonResult.altSeasonIndex;
-
-        if (seasonResult.seasonType === 'BTC_SEASON') {
-          for (const score of filteredScores) {
-            score.compositeScore *= score.symbol === BTC_KLINE_QUERY.SYMBOL
-              ? ROTATION_FILTERS.BTC_SEASON_BTC_BONUS
-              : ROTATION_FILTERS.BTC_SEASON_ALT_PENALTY;
-          }
-
-          logger.info({
-            seasonType: 'BTC_SEASON',
-            altSeasonIndex: altcoinSeasonIndex.toFixed(1),
-          }, '[DynamicRotation] BTC Season - adjusting scores');
-        } else if (seasonResult.seasonType === 'ALT_SEASON') {
-          for (const score of filteredScores) {
-            if (score.symbol === BTC_KLINE_QUERY.SYMBOL) {
-              score.compositeScore *= ROTATION_FILTERS.ALT_SEASON_BTC_PENALTY;
-            }
-          }
-
-          logger.info({
-            seasonType: 'ALT_SEASON',
-            altSeasonIndex: altcoinSeasonIndex.toFixed(1),
-          }, '[DynamicRotation] Alt Season - penalizing BTC score');
-        } else {
-          logger.info({
-            seasonType: 'NEUTRAL',
-            altSeasonIndex: altcoinSeasonIndex.toFixed(1),
-          }, '[DynamicRotation] Neutral season - no adjustments');
-        }
-      }
-
-      if (config.useOrderBookAnalysis) {
-        const orderBookService = getOrderBookAnalyzerService();
-        btcOrderBook = await orderBookService.getOrderBookAnalysis(BTC_KLINE_QUERY.SYMBOL, config.marketType);
-        const minRatio = config.minImbalanceRatio ?? ROTATION_FILTERS.MIN_ORDER_BOOK_IMBALANCE;
-
-        if (btcOrderBook.pressure === 'SELLING' && btcOrderBook.imbalanceRatio < minRatio) {
-          for (const score of filteredScores) {
-            score.compositeScore *= ROTATION_FILTERS.SELLING_PRESSURE_PENALTY;
-          }
-
-          logger.info({
-            pressure: btcOrderBook.pressure,
-            imbalanceRatio: btcOrderBook.imbalanceRatio.toFixed(2),
-            minRatio,
-          }, '[DynamicRotation] Strong selling pressure - penalizing scores');
-        } else if (btcOrderBook.askWalls.length > btcOrderBook.bidWalls.length * ROTATION_FILTERS.ASK_WALL_RATIO_THRESHOLD) {
-          for (const score of filteredScores) {
-            score.compositeScore *= ROTATION_FILTERS.ASK_WALL_PENALTY;
-          }
-
-          logger.info({
-            askWalls: btcOrderBook.askWalls.length,
-            bidWalls: btcOrderBook.bidWalls.length,
-          }, '[DynamicRotation] Significant ask walls detected - penalizing scores');
-        } else {
-          logger.info({
-            pressure: btcOrderBook.pressure,
-            imbalanceRatio: btcOrderBook.imbalanceRatio.toFixed(2),
-            bidWalls: btcOrderBook.bidWalls.length,
-            askWalls: btcOrderBook.askWalls.length,
-          }, '[DynamicRotation] Order book analysis - no adjustments needed');
-        }
-      }
-
-      const directionMode = config.directionMode ?? 'auto';
-      if (directionMode === 'long_only') {
-        for (const score of filteredScores) {
-          score.compositeScore *= score.rawData.priceChange24h > 0
-            ? ROTATION_FILTERS.DIRECTION_BONUS
-            : score.rawData.priceChange24h < 0
-              ? ROTATION_FILTERS.DIRECTION_PENALTY
-              : 1;
-        }
-      } else if (directionMode === 'short_only') {
-        for (const score of filteredScores) {
-          score.compositeScore *= score.rawData.priceChange24h < 0
-            ? ROTATION_FILTERS.DIRECTION_BONUS
-            : score.rawData.priceChange24h > 0
-              ? ROTATION_FILTERS.DIRECTION_PENALTY
-              : 1;
-        }
-      }
-
-      filteredScores.sort((a, b) => b.compositeScore - a.compositeScore);
-      const optimalSymbols = filteredScores.slice(0, config.limit).map((s) => s.symbol);
-
-      const currentWatchers = await db
-        .select()
-        .from(activeWatchers)
-        .where(
-          and(
-            eq(activeWatchers.walletId, walletId),
-            eq(activeWatchers.isManual, false),
-            eq(activeWatchers.interval, config.interval),
-            eq(activeWatchers.marketType, config.marketType)
-          )
-        );
-
-      const currentSymbols = new Set(currentWatchers.map((w) => w.symbol));
-      const symbolsInTrade = new Set(
-        currentSymbols.size > 0 ? await tradeExecutionQueries.listSymbolsInAutomaticTrades(walletId, config.marketType) : []
-      );
-
-      const walletPreviousRankings = this.previousRankings.get(walletId) ?? new Map();
-      const currentRankings = new Map(
-        filteredScores.map((s, i) => [s.symbol, i + 1])
-      );
-
-      const toRemove: string[] = [];
-      const toAdd: string[] = [];
-      const kept: string[] = [];
-      const keptForTheirTrade: string[] = [];
-      const skippedInsufficientKlines: string[] = [];
-
-      const previousRankOf = (symbol: string): number | undefined =>
-        walletPreviousRankings.get(symbol) ?? (symbolsInTrade.has(symbol) ? config.limit : undefined);
-
-      const leavesTheRanking = (symbol: string): boolean => {
-        const currentRank = currentRankings.get(symbol);
-        const previousRank = previousRankOf(symbol);
-
-        if (config.excludedSymbols.includes(symbol)) return true;
-        if ((currentRank && currentRank <= config.limit) || !previousRank) return false;
-        if (!currentRank) return filteredScores.length > 0;
-        return currentRank - previousRank >= ROTATION_FILTERS.HYSTERESIS_THRESHOLD;
-      };
-
-      for (const symbol of currentSymbols) {
-        const leaves = leavesTheRanking(symbol);
-        if (leaves && !symbolsInTrade.has(symbol)) {
-          toRemove.push(symbol);
-          continue;
-        }
-        kept.push(symbol);
-        if (leaves) keptForTheirTrade.push(symbol);
-      }
-
-      if (kept.length > config.limit) {
-        const rankOf = (symbol: string): number => (symbolsInTrade.has(symbol) ? 0 : currentRankings.get(symbol) ?? Infinity);
-        const excess = kept.sort((a, b) => rankOf(a) - rankOf(b)).splice(config.limit);
-        for (const symbol of excess) (symbolsInTrade.has(symbol) ? kept : toRemove).push(symbol);
-      }
-
-      if (filteredScores.length === 0 && currentSymbols.size > 0) {
-        const filterReason = symbolsAfterCapitalFilter === 0
-          ? 'capital requirements'
-          : 'unknown';
-        logger.warn({
-          walletId,
-          marketType: config.marketType,
-          currentWatchersCount: currentSymbols.size,
-          keptCount: kept.length,
-          symbolsAfterCapitalFilter,
-          btcTrend,
-          filterReason,
-        }, `[DynamicRotation] ! All symbols filtered by ${filterReason} - keeping existing watchers`);
-      }
-
-      const targetCount = config.limit;
-      const slotsAvailable = Math.max(0, targetCount - kept.length);
-
-      for (const symbol of optimalSymbols) {
-        if (toAdd.length >= slotsAvailable) break;
-        if (!currentSymbols.has(symbol) && !kept.includes(symbol)) {
-          toAdd.push(symbol);
-        }
-      }
-
-      const unrankedRank = filteredScores.length + 1;
-      for (const symbol of currentSymbols) {
-        if (!currentRankings.has(symbol)) {
-          currentRankings.set(symbol, unrankedRank);
-        }
-        const previousRank = previousRankOf(symbol);
-        const rank = currentRankings.get(symbol)!;
-        if (symbolsInTrade.has(symbol) && previousRank && rank > config.limit) {
-          currentRankings.set(symbol, Math.min(previousRank, rank));
-        }
-      }
-      this.previousRankings.set(walletId, currentRankings);
-
-      const result: RotationResult = {
-        added: toAdd,
-        removed: toRemove,
-        kept,
-        keptForTheirTrade,
-        targetLimit: config.limit,
-        skippedInsufficientKlines,
-        skippedInsufficientCapital,
-        skippedTrend,
-        directionMode,
-        btcTrend,
-        btcDominance,
-        btcAdx,
-        isChoppyMarket,
-        altcoinSeasonType,
-        altcoinSeasonIndex,
-        btcOrderBook,
-        timestamp: new Date(),
-      };
-
-      this.addToHistory(walletId, result);
-
-      logBuffer.setContext({
-        marketType: config.marketType,
-        targetCount,
-        slotsAvailable,
-        currentSymbols: Array.from(currentSymbols),
-        optimalSymbols: optimalSymbols.slice(0, 10),
-      });
-
-      logBuffer.setResult({
-        added: toAdd,
-        removed: toRemove,
-        kept: kept.length,
-        skippedInsufficientKlines,
-        skippedInsufficientCapital,
-      });
-
-      outputRotationResults(logBuffer.toResult());
-
-      return result;
+      return await this.rotate(walletId, config);
     } catch (error) {
       logger.error({ error, walletId }, '[DynamicRotation] Error during rotation');
       return {
@@ -444,6 +186,75 @@ export class DynamicSymbolRotationService {
         timestamp: new Date(),
       };
     }
+  }
+
+  private async rotate(walletId: string, config: RotationConfig): Promise<RotationResult> {
+    const { limit, marketType } = config;
+    const logBuffer = new RotationLogBuffer(walletId, config.interval);
+    const { scores, skippedInsufficientCapital } = await readAffordableScores(walletId, config);
+
+    const market = await adjustScoresToTheMarket(scores, config);
+    const directionMode = adjustScoresToTheDirection(scores, config.directionMode);
+
+    scores.sort((a, b) => b.compositeScore - a.compositeScore);
+    const optimalSymbols = scores.slice(0, limit).map((s) => s.symbol);
+
+    const currentSymbols = await readWatchedSymbols(walletId, config);
+    const symbolsInTrade = new Set(
+      currentSymbols.size > 0 ? await tradeExecutionQueries.listSymbolsInAutomaticTrades(walletId, marketType) : []
+    );
+
+    const ranking: Ranking = {
+      config,
+      rankBySymbol: new Map(scores.map((s, i) => [s.symbol, i + 1])),
+      previousRankBySymbol: this.previousRankings.get(walletId) ?? new Map<string, number>(),
+      symbolsInTrade,
+    };
+    const { removed, kept, keptForTheirTrade } = splitWatched(currentSymbols, ranking);
+
+    if (scores.length === 0 && currentSymbols.size > 0) {
+      warnAboutNoSymbolLeft({ walletId, marketType, currentWatchersCount: currentSymbols.size, keptCount: kept.length, btcTrend: market.btcTrend });
+    }
+
+    const slotsAvailable = Math.max(0, limit - kept.length);
+    const added = optimalSymbols.filter((symbol) => !currentSymbols.has(symbol) && !kept.includes(symbol)).slice(0, slotsAvailable);
+    this.previousRankings.set(walletId, rankingToRemember(currentSymbols, ranking));
+
+    const result: RotationResult = {
+      added,
+      removed,
+      kept,
+      keptForTheirTrade,
+      targetLimit: limit,
+      skippedInsufficientKlines: [],
+      skippedInsufficientCapital,
+      skippedTrend: [],
+      directionMode,
+      ...market,
+      timestamp: new Date(),
+    };
+
+    this.addToHistory(walletId, result);
+
+    logBuffer.setContext({
+      marketType,
+      targetCount: limit,
+      slotsAvailable,
+      currentSymbols: Array.from(currentSymbols),
+      optimalSymbols: optimalSymbols.slice(0, 10),
+    });
+
+    logBuffer.setResult({
+      added,
+      removed,
+      kept: kept.length,
+      skippedInsufficientKlines: [],
+      skippedInsufficientCapital,
+    });
+
+    outputRotationResults(logBuffer.toResult());
+
+    return result;
   }
 
   private addToHistory(walletId: string, result: RotationResult): void {

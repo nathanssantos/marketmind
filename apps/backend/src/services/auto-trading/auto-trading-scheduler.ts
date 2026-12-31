@@ -93,7 +93,7 @@ export class AutoTradingScheduler {
     return this.signalProcessor.openSuggestedTrade(request);
   }
 
-  getConfigCacheStats() {
+  getConfigCacheStats(): ReturnType<WatcherManager['getConfigCacheStats']> {
     return this.watcherManager.getConfigCacheStats();
   }
 
@@ -158,15 +158,15 @@ export class AutoTradingScheduler {
     await watchersForgotten;
   }
 
-  getWatcherStatus(walletId: string) {
+  getWatcherStatus(walletId: string): ReturnType<WatcherManager['getWatcherStatus']> {
     return this.watcherManager.getWatcherStatus(walletId);
   }
 
-  getActiveWatchers() {
+  getActiveWatchers(): ReturnType<WatcherManager['getActiveWatchers']> {
     return this.watcherManager.getActiveWatchers();
   }
 
-  getWatcherStatusFromDb(walletId: string) {
+  getWatcherStatusFromDb(walletId: string): ReturnType<WatcherManager['getWatcherStatusFromDb']> {
     return this.watcherManager.getWatcherStatusFromDb(walletId);
   }
 
@@ -220,7 +220,7 @@ export class AutoTradingScheduler {
     return this.rotationManager.getRotationProfileId(walletId);
   }
 
-  getRotationCycles(walletId: string) {
+  getRotationCycles(walletId: string): ReturnType<RotationManager['getRotationCycles']> {
     return this.rotationManager.getRotationCycles(walletId);
   }
 }

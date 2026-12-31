@@ -103,8 +103,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -127,8 +125,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -145,8 +141,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -163,8 +157,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -181,8 +173,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 
@@ -199,8 +189,6 @@ describe('live-order-executor — leverage respect', () => {
       dynamicSize: { quantity: 0.1, sizePercent: 100 },
       executionId: 'exec-1',
       setupId: 'setup-1',
-      orderType: 'MARKET',
-      useLimit: false,
       logBuffer,
     });
 

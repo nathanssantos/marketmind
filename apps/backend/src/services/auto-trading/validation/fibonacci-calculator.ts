@@ -1,28 +1,28 @@
 import { calculateFibonacciProjection, calculateTimeframeLookback } from '@marketmind/trading-core';
-import type { FibLevel, Kline, PositionSide, TimeInterval } from '@marketmind/types';
+import type { FibLevel, FibonacciProjectionData, Kline, PositionSide, TimeInterval } from '@marketmind/types';
 import { FILTER_THRESHOLDS } from '@marketmind/types';
-import { TIME_MS, UNIT_MS } from '../../../constants';
 import { PineIndicatorService } from '../../pine/PineIndicatorService';
 import { log } from '../utils';
 
-export const getIntervalMs = (interval: string): number => {
-  const match = /^(\d+)([mhdw])$/.exec(interval);
-  if (!match?.[1] || !match[2]) return 4 * TIME_MS.HOUR;
-  const unitMs = UNIT_MS[match[2]];
-  if (!unitMs) return 4 * TIME_MS.HOUR;
-  return parseInt(match[1]) * unitMs;
+const { ADX_MIN, ADX_STRONG, ADX_VERY_STRONG } = FILTER_THRESHOLDS;
+const MIN_KLINES_FOR_ADX = 35;
+const SAME_LEVEL_TOLERANCE = 0.001;
+const FIB_TARGET = { VERY_STRONG_TREND: 2, STRONG_TREND: 1.618, TREND: 1.382, WEAK_TREND: 1.272 } as const;
+
+const targetLevelAt = (adx: number): number => {
+  if (adx >= ADX_VERY_STRONG) return FIB_TARGET.VERY_STRONG_TREND;
+  if (adx >= ADX_STRONG) return FIB_TARGET.STRONG_TREND;
+  return adx >= ADX_MIN ? FIB_TARGET.TREND : FIB_TARGET.WEAK_TREND;
 };
 
 export const getAdxBasedFibonacciLevel = async (klines: Kline[], _direction: PositionSide): Promise<number> => {
-  const { ADX_MIN, ADX_STRONG, ADX_VERY_STRONG } = FILTER_THRESHOLDS;
-  const MIN_KLINES_FOR_ADX = 35;
 
   if (klines.length < MIN_KLINES_FOR_ADX) {
     log('! Insufficient klines for ADX calculation, using default level', {
       klinesCount: klines.length,
       required: MIN_KLINES_FOR_ADX,
     });
-    return 1.272;
+    return FIB_TARGET.WEAK_TREND;
   }
 
   const pineService = new PineIndicatorService();
@@ -32,15 +32,10 @@ export const getAdxBasedFibonacciLevel = async (klines: Kline[], _direction: Pos
 
   if (adx == null) {
     log('! ADX calculation returned null, using default level');
-    return 1.272;
+    return FIB_TARGET.WEAK_TREND;
   }
 
-  let targetLevel: number;
-
-  if (adx >= ADX_VERY_STRONG) targetLevel = 2.0;
-  else if (adx >= ADX_STRONG) targetLevel = 1.618;
-  else if (adx >= ADX_MIN) targetLevel = 1.382;
-  else targetLevel = 1.272;
+  const targetLevel = targetLevelAt(adx);
 
   log('> ADX-based Fibonacci level selected', {
     adx: adx.toFixed(2),
@@ -50,6 +45,12 @@ export const getAdxBasedFibonacciLevel = async (klines: Kline[], _direction: Pos
 
   return targetLevel;
 };
+
+const describeSwing = ({ swingHigh, swingLow, range }: Partial<FibonacciProjectionData>): Record<string, number | undefined> => ({
+  swingHigh: swingHigh?.price,
+  swingLow: swingLow?.price,
+  range,
+});
 
 export const calculateFibonacciTakeProfit = async (
   klines: Kline[],
@@ -69,15 +70,13 @@ export const calculateFibonacciTakeProfit = async (
       currentIndex,
       direction,
       hasProjection: !!projection,
-      levelsCount: projection?.levels?.length ?? 0,
+      levelsCount: projection?.levels.length ?? 0,
     });
     return null;
   }
 
   log('Fibonacci projection', {
-    swingHigh: projection.swingHigh?.price,
-    swingLow: projection.swingLow?.price,
-    range: projection.range,
+    ...describeSwing(projection),
     direction,
     lookback,
     interval,
@@ -89,7 +88,7 @@ export const calculateFibonacciTakeProfit = async (
     : parseFloat(fibonacciTargetLevel);
 
   const targetLevelData = projection.levels.find(
-    (l) => Math.abs(l.level - targetLevel) < 0.001
+    (l) => Math.abs(l.level - targetLevel) < SAME_LEVEL_TOLERANCE
   );
 
   if (targetLevelData) {
@@ -105,6 +104,6 @@ export const calculateFibonacciTakeProfit = async (
     availableLevels: projection.levels.map(l => l.level),
   });
 
-  const level1618 = projection.levels.find((l) => Math.abs(l.level - 1.618) < 0.001);
+  const level1618 = projection.levels.find((l) => Math.abs(l.level - FIB_TARGET.STRONG_TREND) < SAME_LEVEL_TOLERANCE);
   return level1618?.price ?? null;
 };

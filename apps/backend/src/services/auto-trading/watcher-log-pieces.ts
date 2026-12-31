@@ -31,3 +31,8 @@ export const dirDisplay = (direction: string): string => {
   const color: ColorName = direction === DIRECTION.LONG ? 'green' : 'red';
   return colorize(`${icon}${direction}`, color);
 };
+
+export const whenAny = (count: number, text: string, color: ColorName): string => (count > 0 ? colorize(text, color) : '');
+
+export const section = (title: string, color: ColorName, rows: string[]): string[] =>
+  rows.length > 0 ? ['', colorize(title, color), ...rows] : [];

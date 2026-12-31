@@ -206,7 +206,8 @@ vi.mock('../../../env', () => ({
 }));
 
 import { SignalProcessor, type SignalProcessorConfig } from '../processing/signal-processor';
-import { getIntervalMs, emitLogsToWebSocket } from '../processing/signal-helpers';
+import { getIntervalMs } from '../interval-ms';
+import { emitLogsToWebSocket } from '../processing/signal-helpers';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
 import { WatcherLogBuffer } from '../watcher-batch-logger';
 

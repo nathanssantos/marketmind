@@ -1,5 +1,6 @@
 import type { EntryChoices } from './execution/order-executor';
 import type { ExchangeId, Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
+import type { AutoTradingConfig } from '../../db/schema';
 import type { RotationConfig } from './dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
 
@@ -66,7 +67,7 @@ export interface BtcStreamManagerDeps {
 }
 
 export interface WatcherManagerDeps {
-  getCachedConfig: (walletId: string, userId?: string) => Promise<unknown>;
+  getCachedConfig: (walletId: string, userId?: string) => Promise<Pick<AutoTradingConfig, 'isEnabled' | 'enabledSetupTypes'> | null>;
   queueWatcherProcessing: (watcherId: string) => void;
   ensureBtcKlineStream: (walletId: string, userId: string, interval: string, marketType: MarketType) => Promise<void>;
   cleanupBtcKlineStreamIfNeeded: (interval: string, marketType: MarketType) => Promise<void>;

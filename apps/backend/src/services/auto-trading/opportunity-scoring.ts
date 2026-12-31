@@ -55,6 +55,18 @@ interface CacheEntry<T> {
   timestamp: number;
 }
 
+const NEUTRAL_SCORE = 50;
+const POINTS_PER_PROFIT_FACTOR = 50;
+const MARKET_CAP_TIERS = [
+  { upToRank: 10, score: 100 },
+  { upToRank: 25, score: 90 },
+  { upToRank: 50, score: 80 },
+  { upToRank: 75, score: 70 },
+];
+const VOLATILITY_SCORING = { optimalRange: { min: 0.2, max: 0.6 }, lowestScore: 30, pointsLostPerExcess: 150 };
+const PRICE_CHANGE_LIMITS = { STILL: 0.5, MOVING: 3, STRONG: 8, STRETCHED: 15 } as const;
+const PRICE_CHANGE_SCORES = { STILL: 30, MOVING_FROM: 70, STRETCHED: 90, OVEREXTENDED: 70 } as const;
+
 export class OpportunityScoringService {
   private scoreCache = new Map<MarketType, CacheEntry<SymbolScore[]>>();
   private cacheTTL = 10 * TIME_MS.MINUTE;
@@ -126,10 +138,10 @@ export class OpportunityScoringService {
       );
       const priceChangeScore = this.calculatePriceChangeScore(coin.priceChangePercent24h);
       const setupFrequencyScore = Math.min(100, setupCount * 10);
-      const winRateScore = performance?.winRate ?? 50;
+      const winRateScore = performance?.winRate ?? NEUTRAL_SCORE;
       const profitFactorScore = performance?.profitFactor != null
-        ? Math.min(100, performance.profitFactor * 50)
-        : 50;
+        ? Math.min(100, performance.profitFactor * POINTS_PER_PROFIT_FACTOR)
+        : NEUTRAL_SCORE;
 
       const compositeScore =
         marketCapScore * this.weights.marketCapRank +
@@ -169,42 +181,39 @@ export class OpportunityScoringService {
   }
 
   private calculateMarketCapScore(rank: number): number {
-    if (rank <= 10) return 100;
-    if (rank <= 25) return 90;
-    if (rank <= 50) return 80;
-    if (rank <= 75) return 70;
-    return Math.max(50, 100 - rank * 0.5);
+    const tier = MARKET_CAP_TIERS.find(({ upToRank }) => rank <= upToRank);
+    return tier?.score ?? Math.max(NEUTRAL_SCORE, 100 - rank * 0.5);
   }
 
   private normalizeScore(value: number, max: number): number {
-    if (max === 0) return 50;
+    if (max === 0) return NEUTRAL_SCORE;
     return (value / max) * 100;
   }
 
   private calculateVolatilityScore(volatility: number, maxVolatility: number): number {
     const normalizedVol = maxVolatility > 0 ? volatility / maxVolatility : 0;
-    const optimalRange = { min: 0.2, max: 0.6 };
+    const { optimalRange, lowestScore, pointsLostPerExcess } = VOLATILITY_SCORING;
 
     if (normalizedVol >= optimalRange.min && normalizedVol <= optimalRange.max) {
       return 100;
     }
 
     if (normalizedVol < optimalRange.min) {
-      return 50 + (normalizedVol / optimalRange.min) * 50;
+      return NEUTRAL_SCORE + (normalizedVol / optimalRange.min) * (100 - NEUTRAL_SCORE);
     }
 
     const excess = normalizedVol - optimalRange.max;
-    return Math.max(30, 100 - excess * 150);
+    return Math.max(lowestScore, 100 - excess * pointsLostPerExcess);
   }
 
   private calculatePriceChangeScore(priceChangePercent: number): number {
     const absChange = Math.abs(priceChangePercent);
 
-    if (absChange < 0.5) return 30;
-    if (absChange <= 3) return 70 + absChange * 10;
-    if (absChange <= 8) return 100;
-    if (absChange <= 15) return 90;
-    return 70;
+    const { STILL, MOVING, STRONG, STRETCHED } = PRICE_CHANGE_LIMITS;
+    if (absChange < STILL) return PRICE_CHANGE_SCORES.STILL;
+    if (absChange <= MOVING) return PRICE_CHANGE_SCORES.MOVING_FROM + absChange * 10;
+    if (absChange <= STRONG) return 100;
+    return absChange <= STRETCHED ? PRICE_CHANGE_SCORES.STRETCHED : PRICE_CHANGE_SCORES.OVEREXTENDED;
   }
 
   private calculateVolatilities(coins: TopCoin[], tickerData: Map<string, Ticker24hr>): number[] {
@@ -219,7 +228,7 @@ export class OpportunityScoringService {
   }
 
   private async getSetupCounts(symbols: string[]): Promise<Map<string, number>> {
-    const sevenDaysAgo = new Date(Date.now() - 7 * TIME_MS.DAY);
+    const sevenDaysAgo = new Date(Date.now() - TIME_MS.WEEK);
 
     try {
       const results = await db

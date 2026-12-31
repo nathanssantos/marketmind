@@ -34,6 +34,8 @@ export interface ProtectionOrderResult {
   triggerPrice?: string;
 }
 
+export type CreatedProtectionOrder = { triggerPrice: string } & ({ algoId: string; orderId?: undefined; isAlgoOrder: true } | { algoId?: undefined; orderId: string; isAlgoOrder: false });
+
 export interface CancelProtectionOrderParams {
   wallet: Wallet;
   symbol: string;
@@ -106,7 +108,7 @@ interface ProtectionOrderKind {
 const STOP_LOSS_ORDER: ProtectionOrderKind = { label: 'SL', futuresType: 'STOP_MARKET', spotType: 'STOP_LOSS_LIMIT' };
 const TAKE_PROFIT_ORDER: ProtectionOrderKind = { label: 'TP', futuresType: 'TAKE_PROFIT_MARKET', spotType: 'TAKE_PROFIT_LIMIT' };
 
-async function createProtectionOrder(params: ProtectionOrderParams, { label, futuresType, spotType }: ProtectionOrderKind): Promise<ProtectionOrderResult> {
+async function createProtectionOrder(params: ProtectionOrderParams, { label, futuresType, spotType }: ProtectionOrderKind): Promise<CreatedProtectionOrder> {
   const { wallet, symbol, side, quantity, triggerPrice, marketType } = params;
   const closeSide = side === 'LONG' ? 'SELL' : 'BUY';
   const { stepSize, tickSize } = await getSymbolFilters(symbol, marketType);
@@ -149,11 +151,11 @@ async function createProtectionOrder(params: ProtectionOrderParams, { label, fut
   return { orderId: order.orderId, isAlgoOrder: false, triggerPrice: sentPrice };
 }
 
-export async function createStopLossOrder(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
+export async function createStopLossOrder(params: ProtectionOrderParams): Promise<CreatedProtectionOrder> {
   return createProtectionOrder(params, STOP_LOSS_ORDER);
 }
 
-export async function createTakeProfitOrder(params: ProtectionOrderParams): Promise<ProtectionOrderResult> {
+export async function createTakeProfitOrder(params: ProtectionOrderParams): Promise<CreatedProtectionOrder> {
   return createProtectionOrder(params, TAKE_PROFIT_ORDER);
 }
 

@@ -1,10 +1,11 @@
 import { cooldownEndsAt, entryRetryCooldownEndsAt, isCoolingDown } from '@marketmind/risk';
-import { TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
+import { TIME_MS, TRADING_DEFAULTS, type TimeInterval } from '@marketmind/types';
 import { and, desc, eq, isNotNull, lt } from 'drizzle-orm';
 import { db } from '../../db';
 import type { TradeCooldown } from '../../db/schema';
 import { tradeCooldowns, tradeExecutions } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
+import { firstRowOf } from '../../utils/first-row';
 import { logger } from '../../logging/logger';
 import type { CooldownSettings } from './profile-applicator';
 
@@ -67,6 +68,11 @@ const DRAWDOWN_COOLDOWN_THRESHOLDS = [
   { threshold: 30, multiplier: 5.0 },
 ];
 
+const LONGEST_LOSS_STREAK = 5;
+const WIN_STREAK = { SHORT: 3, LONG: 5 } as const;
+const WIN_DISCOUNT = { SHORT: 0.9, LONG: 0.8 } as const;
+const DEFAULT_CLEANUP_MINUTES = 60;
+
 export class CooldownService {
   calculateAdaptiveCooldown(
     config: CooldownConfig,
@@ -92,15 +98,15 @@ export class CooldownService {
     }
     const ddAdjustment = ddMultiplier * drawdownMultiplier;
 
-    const lossKey = Math.min(conditions.consecutiveLosses, 5);
+    const lossKey = Math.min(conditions.consecutiveLosses, LONGEST_LOSS_STREAK);
     const lossMultiplier = LOSS_STREAK_COOLDOWN_MULTIPLIERS[lossKey] ?? 1.0;
     const lossAdjustment = lossMultiplier * lossStreakMultiplier;
 
     let winDiscount = 1.0;
-    if (conditions.consecutiveWins >= 3) {
-      winDiscount = 0.9;
-    } else if (conditions.consecutiveWins >= 5) {
-      winDiscount = 0.8;
+    if (conditions.consecutiveWins >= WIN_STREAK.SHORT) {
+      winDiscount = WIN_DISCOUNT.SHORT;
+    } else if (conditions.consecutiveWins >= WIN_STREAK.LONG) {
+      winDiscount = WIN_DISCOUNT.LONG;
     }
 
     const totalMultiplier = volAdjustment * ddAdjustment * lossAdjustment * winDiscount;
@@ -112,7 +118,7 @@ export class CooldownService {
       `Vol: ${conditions.volatilityLevel} (×${volAdjustment.toFixed(2)})`,
       `DD: ${conditions.drawdownPercent.toFixed(1)}% (×${ddAdjustment.toFixed(2)})`,
       conditions.consecutiveLosses > 0 ? `Losses: ${conditions.consecutiveLosses} (×${lossAdjustment.toFixed(2)})` : null,
-      conditions.consecutiveWins >= 3 ? `Wins: ${conditions.consecutiveWins} (×${winDiscount.toFixed(2)})` : null,
+      conditions.consecutiveWins >= WIN_STREAK.SHORT ? `Wins: ${conditions.consecutiveWins} (×${winDiscount.toFixed(2)})` : null,
       `Final: ${finalMinutes}m`,
     ].filter(Boolean).join(' | ');
 
@@ -141,7 +147,7 @@ export class CooldownService {
     });
 
     if (existing) {
-      const [updated] = await db
+      const updatedRows = await db
         .update(tradeCooldowns)
         .set({
           lastExecutionId: executionId,
@@ -153,10 +159,10 @@ export class CooldownService {
         .where(eq(tradeCooldowns.id, existing.id))
         .returning();
 
-      return updated!;
+      return firstRowOf(updatedRows);
     }
 
-    const [created] = await db
+    const createdRows = await db
       .insert(tradeCooldowns)
       .values({
         strategyId,
@@ -171,7 +177,7 @@ export class CooldownService {
       })
       .returning();
 
-    return created!;
+    return firstRowOf(createdRows);
   }
 
   async checkCooldown(key: CooldownKey, { useCooldown, cooldownMinutes }: CooldownSettings = {}): Promise<CooldownCheck> {
@@ -252,14 +258,14 @@ export class CooldownService {
     }
   }
 
-  startCleanupScheduler(intervalMinutes = 60): ReturnType<typeof setInterval> {
+  startCleanupScheduler(intervalMinutes = DEFAULT_CLEANUP_MINUTES): ReturnType<typeof setInterval> {
     const cleanup = (): void => {
       void this.cleanupExpired();
     };
 
     void this.cleanupExpired();
 
-    return setInterval(cleanup, intervalMinutes * 60 * 1000);
+    return setInterval(cleanup, intervalMinutes * TIME_MS.MINUTE);
   }
 }
 

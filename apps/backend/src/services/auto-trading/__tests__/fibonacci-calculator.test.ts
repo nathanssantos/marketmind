@@ -37,10 +37,10 @@ vi.mock('../utils', () => ({
 }));
 
 import {
-  getIntervalMs,
   getAdxBasedFibonacciLevel,
   calculateFibonacciTakeProfit,
 } from '../validation/fibonacci-calculator';
+import { getIntervalMs } from '../interval-ms';
 import { calculateFibonacciProjection, calculateTimeframeLookback } from '@marketmind/trading-core';
 
 const mockedCalculateFibonacciProjection = vi.mocked(calculateFibonacciProjection);

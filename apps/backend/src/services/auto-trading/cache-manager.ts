@@ -27,7 +27,8 @@ const newestStoredKlines = async ({ symbol, interval, marketType }: StoredSeries
     limit,
   });
 
-  return rows.reverse().map((k) => ({
+  rows.reverse();
+  return rows.map((k) => ({
     symbol: k.symbol,
     interval: k.interval as Interval,
     openTime: k.openTime.getTime(),

@@ -28,6 +28,8 @@ import { loadRotationSettings, type RotationSettings, type SymbolSelectionSettin
 const MIN_ROTATION_PREPARATION_TIME_MS = AUTO_TRADING_ROTATION.MIN_PREPARATION_TIME_MS;
 const SHORTEST_ROTATION_INTERVAL: RotationSettings['dynamicSymbolRotationInterval'] = '1h';
 
+const walletIdOf = (rotationStateKey: string): string => rotationStateKey.slice(0, rotationStateKey.indexOf(':'));
+
 const getLastCloseUntil = (interval: string, timestamp: number): number =>
   getCandleCloseTime(interval, timestamp) - getIntervalMs(interval);
 
@@ -101,7 +103,7 @@ export class RotationManager {
   }
 
   private async rotateDueWallets(hour: number): Promise<string[]> {
-    const walletIds = new Set([...this.rotationStates.keys()].map((stateKey) => stateKey.split(':')[0]!));
+    const walletIds = new Set([...this.rotationStates.keys()].map(walletIdOf));
     const addedWatcherIds: string[] = [];
 
     for (const walletId of walletIds) {

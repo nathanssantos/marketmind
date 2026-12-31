@@ -77,8 +77,8 @@ const placeAttachedProtection = async (request: EntryProtectionRequest): Promise
   if (request.stopLoss) {
     try {
       const stopLoss = await createStopLossOrder({ ...params, triggerPrice: parseFloat(request.stopLoss) });
-      result.stopLossAlgoId = stopLoss.isAlgoOrder ? stopLoss.algoId ?? null : null;
-      result.stopLossOrderId = stopLoss.isAlgoOrder ? null : stopLoss.orderId ?? null;
+      result.stopLossAlgoId = stopLoss.isAlgoOrder ? stopLoss.algoId : null;
+      result.stopLossOrderId = stopLoss.isAlgoOrder ? null : stopLoss.orderId;
       result.stopLossIsAlgo = stopLoss.isAlgoOrder;
     } catch (error) {
       result.errors.push(legFailure('STOP_LOSS', error));
@@ -88,8 +88,8 @@ const placeAttachedProtection = async (request: EntryProtectionRequest): Promise
   if (request.takeProfit) {
     try {
       const takeProfit = await createTakeProfitOrder({ ...params, triggerPrice: parseFloat(request.takeProfit) });
-      result.takeProfitAlgoId = takeProfit.isAlgoOrder ? takeProfit.algoId ?? null : null;
-      result.takeProfitOrderId = takeProfit.isAlgoOrder ? null : takeProfit.orderId ?? null;
+      result.takeProfitAlgoId = takeProfit.isAlgoOrder ? takeProfit.algoId : null;
+      result.takeProfitOrderId = takeProfit.isAlgoOrder ? null : takeProfit.orderId;
       result.takeProfitIsAlgo = takeProfit.isAlgoOrder;
     } catch (error) {
       result.errors.push(legFailure('TAKE_PROFIT', error));
