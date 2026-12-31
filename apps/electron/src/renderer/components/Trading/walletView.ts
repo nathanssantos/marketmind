@@ -1,7 +1,7 @@
 import type { MarketType } from '@marketmind/types';
 import type { BackendWallet } from '@renderer/hooks/useBackendWallet';
 import { walletAmountsOf, type WalletAmounts } from '@renderer/utils/walletAmounts';
-import type { WalletWithKey } from './CreateWalletDialog';
+import type { WalletWithKey } from './useCreateWalletForm';
 
 export interface WalletView extends WalletAmounts {
   id: string;

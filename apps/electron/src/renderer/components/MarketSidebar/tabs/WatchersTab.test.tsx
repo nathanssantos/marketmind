@@ -1,5 +1,5 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ColorModeContext } from '@renderer/components/ui/color-mode-context';
 
@@ -60,5 +60,22 @@ describe('WatchersTab', () => {
 
     expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText('ETHUSDT')).toBeInTheDocument();
+  });
+
+  it('saves the auto-trade size of the slider', async () => {
+    renderTab({ config: { positionSizePercent: '5', maxPositionSize: '15' } });
+    const slider = screen.getByRole('slider', { hidden: true });
+    fireEvent.focus(slider);
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+
+    await waitFor(() => expect(saveConfig).toHaveBeenCalledWith({ walletId: 'wallet-1', positionSizePercent: expect.any(String) }));
+  });
+
+  it('stops every watcher', () => {
+    const stopAllWatchers = vi.fn().mockResolvedValue(undefined);
+    renderTab({ stopAllWatchers, watcherStatus: { active: true, watchers: 3, activeWatchers: WATCHERS, persistedWatchers: 0 } });
+    fireEvent.click(screen.getByText('marketSidebar.watchers.stopAll'));
+
+    expect(stopAllWatchers).toHaveBeenCalledTimes(1);
   });
 });

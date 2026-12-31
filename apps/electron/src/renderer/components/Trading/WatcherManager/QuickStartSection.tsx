@@ -1,93 +1,39 @@
-import { Box, Flex, Stack, Text } from '@chakra-ui/react';
-import type { MarketType, TimeInterval } from '@marketmind/types';
-import { Button, type DirectionMode } from '@renderer/components/ui';
-import { TimeframeSelector } from '@renderer/components/Chart/TimeframeSelector';
-import { DirectionBadge, type BtcTrendStatus } from '@renderer/components/Trading/DirectionBadge';
+import { Flex, Stack, Text } from '@chakra-ui/react';
+import { Button } from '@renderer/components/ui';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuPlay } from 'react-icons/lu';
-import { MarketTypeToggle } from '../MarketTypeToggle';
-import { WatcherCountInput } from '../WatcherCountInput';
+import { QuickStartControls } from '../QuickStartControls';
+import { QuickStartHeading } from '../QuickStartHeading';
+import type { QuickStart } from '../useQuickStart';
 
-export interface QuickStartSectionProps {
-  directionMode?: DirectionMode;
-  marketType: MarketType;
-  timeframe: TimeInterval;
-  count: number;
-  effectiveMax: number;
-  filteredSymbolsCount: number;
-  isLoadingFiltered: boolean;
+interface QuickStartSectionProps {
+  quickStart: QuickStart;
   isStarting: boolean;
-  btcTrendStatus?: BtcTrendStatus;
-  showBtcTrend: boolean;
-  capitalTooltip: string;
-  onMarketTypeChange: (type: MarketType) => void;
-  onTimeframeChange: (timeframe: TimeInterval) => void;
-  onCountChange: (count: number) => void;
-  onQuickStart: () => void;
 }
 
-export const QuickStartSection = ({
-  directionMode = 'auto',
-  marketType,
-  timeframe,
-  count,
-  effectiveMax,
-  filteredSymbolsCount,
-  isLoadingFiltered,
-  isStarting,
-  btcTrendStatus,
-  showBtcTrend,
-  capitalTooltip,
-  onMarketTypeChange,
-  onTimeframeChange,
-  onCountChange,
-  onQuickStart,
-}: QuickStartSectionProps): ReactElement => {
+export const QuickStartSection = ({ quickStart, isStarting }: QuickStartSectionProps): ReactElement => {
   const { t } = useTranslation();
 
   return (
     <Stack gap={3}>
-      <Flex justify="space-between" align="center">
-        <Text fontSize="sm" fontWeight="medium">
-          {t('tradingProfiles.dynamicSelection.quickStartTitle')}
-        </Text>
-        <DirectionBadge
-          directionMode={directionMode}
-          btcTrendStatus={btcTrendStatus}
-          showBtcTrend={showBtcTrend}
-        />
-      </Flex>
+      <QuickStartHeading quickStart={quickStart} fontWeight="medium" />
       <Flex gap={3} align="center">
-        <MarketTypeToggle size="sm" value={marketType} onChange={onMarketTypeChange} />
-        <Box>
-          <TimeframeSelector
-            selectedTimeframe={timeframe}
-            onTimeframeChange={onTimeframeChange}
-          />
-        </Box>
-        <WatcherCountInput
-          size="sm"
-          count={count}
-          onChange={onCountChange}
-          max={effectiveMax}
-          isLoadingMax={isLoadingFiltered}
-          tooltip={capitalTooltip}
-        />
+        <QuickStartControls quickStart={quickStart} size="sm" />
         <Text fontSize="sm" color="fg.muted" flex={1}>
-          {effectiveMax === 0
+          {quickStart.effectiveMax === 0
             ? t('tradingProfiles.dynamicSelection.insufficientCapital')
             : t('tradingProfiles.dynamicSelection.quickStartDescription')}
         </Text>
         <Button
           size="sm"
           colorPalette="green"
-          onClick={onQuickStart}
+          onClick={() => { void quickStart.start(); }}
           loading={isStarting}
-          disabled={isLoadingFiltered || filteredSymbolsCount === 0 || effectiveMax === 0}
+          disabled={!quickStart.canStart}
         >
           <LuPlay />
-          {t('tradingProfiles.dynamicSelection.quickStartButton', { count: Math.min(count, effectiveMax) })}
+          {t('tradingProfiles.dynamicSelection.quickStartButton', { count: quickStart.countToStart })}
         </Button>
       </Flex>
     </Stack>

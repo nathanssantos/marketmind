@@ -1,31 +1,24 @@
 import type { MarketType } from '@marketmind/types';
-import { Flex, Text, VStack } from '@chakra-ui/react';
-import { Button } from '@renderer/components/ui';
+import { VStack } from '@chakra-ui/react';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useTicketAssetProfile } from '@renderer/hooks/useTicketAssetProfile';
-import { useToast } from '@renderer/hooks/useToast';
-import { useTradingPref } from '@renderer/store/preferencesStore';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { formatChartPrice } from '@renderer/utils/formatters';
 import { memo, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmOrderDialog } from './ConfirmOrderDialog';
+import { DrawingSourceNote } from './DrawingSourceNote';
 import { OrderTypeRow } from './OrderTypeRow';
-import { ProtectionField } from './ProtectionField';
+import { ProtectionFields } from './ProtectionFields';
 import { SideSelector } from './SideSelector';
 import { SizePresetsRow, SizeSlider, type TicketHandle } from './SizeControls';
 import { SubmitOrderButton } from './SubmitOrderButton';
 import { TicketFooter } from './TicketFooter';
 import { TicketSummary } from './TicketSummary';
-import { isPositive, priceFromPercent, type DisplayedOrderType, type OrderSide, type PendingOrder } from './ticketOrder';
-import { usePlaceOrder } from './usePlaceOrder';
+import { isPositive, priceAfterStep, type DisplayedOrderType, type OrderSide } from './ticketOrder';
 import { useTicketDraft } from './useTicketDraft';
 import { useTicketOrder } from './useTicketOrder';
-
-const PROTECTION_OCO_PREF_KEY = 'ticketProtectionOco';
-const SKIP_MARKET_CONFIRM_PREF_KEY = 'ticketSkipMarketConfirm';
-const DEFAULT_SL_PERCENT = 2;
-const DEFAULT_TP_PERCENT = 3;
+import { useTicketSubmission } from './useTicketSubmission';
 
 interface TradeTicketActionsProps extends TicketHandle {
   symbol: string;
@@ -35,72 +28,22 @@ interface TradeTicketActionsProps extends TicketHandle {
 export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...handle }: TradeTicketActionsProps) => {
   if (perfMonitor.isEnabled()) perfMonitor.recordComponentRender('TradeTicket');
   const { t } = useTranslation();
-  const { warning, error: toastError } = useToast();
   const { activeWallet } = useActiveWallet();
   const profile = useTicketAssetProfile(marketType);
   const draft = useTicketDraft(symbol);
   const order = useTicketOrder(symbol, profile, draft);
-  const { pendingOrder, askToConfirm, dismiss, send, isSending } = usePlaceOrder({
-    symbol,
-    marketType: profile.marketType,
-    onSent: draft.forgetDrawing,
-  });
-  const [isOco, setIsOco] = useTradingPref<boolean>(PROTECTION_OCO_PREF_KEY, true);
-  const [skipsMarketConfirm] = useTradingPref<boolean>(SKIP_MARKET_CONFIRM_PREF_KEY, false);
+  const { isOco, setIsOco, submit, pendingOrder, confirm, dismiss, isSending } = useTicketSubmission({ symbol, profile, draft, order });
 
-  const { side, orderType, limitPrice, referencePrice, hasReferencePrice, stopLoss, takeProfit, drawingSource } = draft;
-  const { reducesPosition, displayedType, tickSize, blockReason } = order;
-
-  const protectionToSend = (): Pick<PendingOrder, 'stopLoss' | 'takeProfit' | 'protectionMode'> => {
-    if (reducesPosition || !(stopLoss.isEnabled || takeProfit.isEnabled)) return {};
-    return {
-      ...(stopLoss.isEnabled ? { stopLoss: parseFloat(stopLoss.price).toString() } : {}),
-      ...(takeProfit.isEnabled ? { takeProfit: parseFloat(takeProfit.price).toString() } : {}),
-      protectionMode: isOco ? 'OCO' : 'INDEPENDENT',
-    };
-  };
-
-  const placeOrder = (): void => {
-    if (!activeWallet?.id) {
-      warning(t('trading.ticket.noWallet'));
-      return;
-    }
-    if (blockReason) {
-      toastError(blockReason);
-      return;
-    }
-    const orderToSend: PendingOrder = {
-      side,
-      price: referencePrice,
-      quantity: order.quantity,
-      orderType,
-      displayedType,
-      effect: order.effect,
-      ...protectionToSend(),
-    };
-    if (orderType === 'MARKET' && skipsMarketConfirm) {
-      void send(orderToSend);
-      return;
-    }
-    askToConfirm(orderToSend);
-  };
-
-  const stepWithArrows = (event: KeyboardEvent<HTMLInputElement>, price: string, onChange: (price: string) => void): void => {
-    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
-    if (!isPositive(tickSize)) return;
-    event.preventDefault();
-    const base = parseFloat(price) || referencePrice;
-    if (!isPositive(base)) return;
-    onChange(formatChartPrice(event.key === 'ArrowUp' ? base + tickSize : base - tickSize));
-  };
+  const { side, limitPrice, referencePrice, stopLoss, takeProfit } = draft;
+  const { displayedType, tickSize } = order;
 
   const priceKeyHandler = (price: string, onChange: (price: string) => void) => (event: KeyboardEvent<HTMLInputElement>): void => {
-    stepWithArrows(event, price, onChange);
-    if (event.key === 'Enter') placeOrder();
+    if (event.key === 'Enter') submit();
+    if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || !isPositive(tickSize)) return;
+    event.preventDefault();
+    const stepped = priceAfterStep(price, event.key === 'ArrowUp' ? tickSize : -tickSize, referencePrice);
+    if (stepped !== null) onChange(formatChartPrice(stepped));
   };
-
-  const suggestedPrice = (percent: number): string =>
-    hasReferencePrice ? formatChartPrice(priceFromPercent(referencePrice, percent, side)) : '';
 
   const sideLabels: Record<OrderSide, string> = profile.isFutures
     ? { BUY: t('chart.quickTrade.sideLong'), SELL: t('chart.quickTrade.sideShort') }
@@ -125,7 +68,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...han
         />
 
         <OrderTypeRow
-          orderType={orderType}
+          orderType={draft.orderType}
           labels={{ MARKET: orderTypeLabels.MARKET, LIMIT: displayedType === 'STOP' ? orderTypeLabels.STOP : orderTypeLabels.LIMIT }}
           onOrderTypeChange={draft.changeOrderType}
           limitPrice={limitPrice}
@@ -134,49 +77,20 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...han
           onLimitPriceKeyDown={priceKeyHandler(limitPrice, draft.setLimitPrice)}
         />
 
-        <VStack gap={1} align="stretch">
-          <ProtectionField
-            testId="trade-ticket-sl"
-            label={t('chart.quickTrade.stopLoss')}
-            leg={stopLoss}
-            placeholder={suggestedPrice(-DEFAULT_SL_PERCENT)}
-            invalid={order.isStopLossInvalid}
-            dimmed={reducesPosition}
-            onPriceKeyDown={priceKeyHandler(stopLoss.price, stopLoss.changePrice)}
-          />
-          <ProtectionField
-            testId="trade-ticket-tp"
-            label={t('chart.quickTrade.takeProfit')}
-            leg={takeProfit}
-            placeholder={suggestedPrice(DEFAULT_TP_PERCENT)}
-            invalid={order.isTakeProfitInvalid}
-            dimmed={reducesPosition}
-            onPriceKeyDown={priceKeyHandler(takeProfit.price, takeProfit.changePrice)}
-          />
-          {reducesPosition && (
-            <Text fontSize="2xs" color="fg.muted" px={0.5}>{t('chart.quickTrade.reduceNote')}</Text>
-          )}
-        </VStack>
+        <ProtectionFields draft={draft} order={order} priceKeyHandler={priceKeyHandler} />
 
         <TicketSummary profile={profile} draft={draft} order={order} />
 
-        {drawingSource && (
-          <Flex align="center" justify="space-between" px={1} py={0.5} bg="bg.muted" borderRadius="sm" gap={2}>
-            <Text fontSize="2xs" color="fg.muted">
-              {t('chart.quickTrade.fromDrawing', { tool: drawingSource === 'LONG' ? t('chart.tools.longPosition') : t('chart.tools.shortPosition') })}
-            </Text>
-            <Button size="2xs" fontSize="2xs" h="16px" variant="ghost" color="fg.muted" onClick={draft.clearDrawing}>{t('common.clear')}</Button>
-          </Flex>
-        )}
+        {draft.drawingSource && <DrawingSourceNote source={draft.drawingSource} onClear={draft.clearDrawing} />}
 
         <SubmitOrderButton
           order={order}
           side={side}
           sideWord={sideLabels[side]}
-          price={hasReferencePrice ? referencePrice : null}
+          price={draft.hasReferencePrice ? referencePrice : null}
           isPaperWallet={activeWallet ? activeWallet.walletType === 'paper' : null}
           isSending={isSending}
-          onSubmit={placeOrder}
+          onSubmit={submit}
         />
 
         <TicketFooter symbol={symbol} isFutures={profile.isFutures} />
@@ -191,7 +105,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...han
           sideLabels={sideLabels}
           orderTypeLabels={orderTypeLabels}
           isSending={isSending}
-          onConfirm={() => { void send(pendingOrder); }}
+          onConfirm={() => confirm(pendingOrder)}
           onClose={dismiss}
         />
       )}

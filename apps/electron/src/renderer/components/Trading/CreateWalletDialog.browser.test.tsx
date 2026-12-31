@@ -77,7 +77,7 @@ describe('CreateWalletDialog selects', () => {
   it('closes only the list on a click elsewhere in the dialog, then lets the footer close the dialog', async () => {
     await page.viewport(DESKTOP_VIEWPORT.width, DESKTOP_VIEWPORT.height);
     const { dialog, onClose } = await renderDialog();
-    const trigger = triggerOfField('trading.wallets.exchange');
+    const trigger = triggerOfField('trading.wallets.marketType');
 
     await userEvent.click(trigger);
     await screen.findByRole('listbox');

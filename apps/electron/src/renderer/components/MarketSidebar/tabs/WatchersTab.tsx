@@ -1,168 +1,113 @@
-import { Badge, Button, Callout, DirectionModeSelector, EmptyState, IconButton, LoadingSpinner, Slider, TooltipWrapper, type DirectionMode } from '@renderer/components/ui';
-import { Box, Flex, Stack, Text } from '@chakra-ui/react';
+import { Button, Callout, DirectionModeSelector, EmptyState, LoadingSpinner } from '@renderer/components/ui';
+import { Flex, Stack } from '@chakra-ui/react';
 import { MM } from '@marketmind/tokens';
+import { StartWatchersDialog } from '@renderer/components/Trading/StartWatchersDialog';
 import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
+import { useDisclosure } from '@renderer/hooks';
+import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
 import { useBackendAuth } from '@renderer/hooks/useBackendAuth';
 import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
-import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
-import { useDisclosure } from '@renderer/hooks';
 import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
-import { useUIStore } from '@renderer/store/uiStore';
 import { getAutoTradeSizeLimit } from '@renderer/utils/autoTradeSizeLimit';
-import { memo, useEffect, useState, type ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuOctagonX, LuPlay, LuSlidersHorizontal } from 'react-icons/lu';
-import { StartWatchersDialog } from '@renderer/components/Trading/StartWatchersDialog';
+import { LuOctagonX, LuPlay } from 'react-icons/lu';
+import { AutoTradeSizeSlider } from './AutoTradeSizeSlider';
 import { SuggestionsSection } from './SuggestionsSection';
+import { WatchersHeader } from './WatchersHeader';
 import { WatchersTable } from './WatchersTable';
 
-const DEFAULT_SIZE_PERCENT = 10;
+interface WalletWatchersProps {
+  walletId: string;
+  backend: ReturnType<typeof useBackendAutoTrading>;
+  onStartWatchers: () => void;
+}
 
-const WatchersTabComponent = () => {
+const WalletWatchers = ({ walletId, backend, onStartWatchers }: WalletWatchersProps): ReactElement => {
   const { t } = useTranslation();
   const globalActions = useGlobalActionsOptional();
-  const startWatchers = useDisclosure();
-  const openTradingProfilesDialog = () => useUIStore.getState().setTradingProfilesDialogOpen(true);
-
-  const { currentUser } = useBackendAuth();
-  const { activeWallet } = useActiveWallet();
-  const activeWalletId = activeWallet?.id;
-
-  const { watcherStatus, isLoadingWatcherStatus, stopAllWatchers, isStoppingAllWatchers, config } = useBackendAutoTrading(activeWalletId ?? '');
-  const saveConfig = useSaveAutoTradingConfig();
-
+  const { watcherStatus, isLoadingWatcherStatus, stopAllWatchers, isStoppingAllWatchers, config } = backend;
+  const { mutate: saveConfig, isPending: isSavingConfig } = useSaveAutoTradingConfig();
   const activeWatchers = watcherStatus?.activeWatchers ?? [];
-  const directionMode: DirectionMode = config?.directionMode ?? 'auto';
 
-  const autoTradeSizeLimit = getAutoTradeSizeLimit(config?.maxPositionSize);
-  const [autoTradePercent, setAutoTradePercent] = useState(DEFAULT_SIZE_PERCENT);
+  return (
+    <>
+      <DirectionModeSelector
+        value={config?.directionMode ?? 'auto'}
+        onChange={(directionMode) => saveConfig({ walletId, directionMode })}
+        disabled={isSavingConfig}
+        size="2xs"
+      />
 
-  useEffect(() => {
-    setAutoTradePercent(Math.min(Number(config?.positionSizePercent ?? DEFAULT_SIZE_PERCENT), autoTradeSizeLimit));
-  }, [config?.positionSizePercent, autoTradeSizeLimit]);
+      <AutoTradeSizeSlider
+        storedPercent={config?.positionSizePercent}
+        limitPercent={getAutoTradeSizeLimit(config?.maxPositionSize)}
+        onSave={(percent) => saveConfig({ walletId, positionSizePercent: percent.toString() })}
+      />
 
-  const handleDirectionModeChange = (mode: DirectionMode) => {
-    if (!activeWalletId) return;
-    saveConfig.mutate({ walletId: activeWalletId, directionMode: mode });
-  };
+      {isLoadingWatcherStatus && <LoadingSpinner />}
 
-  const handleAutoTradePercentSave = (value: number) => {
-    if (!activeWalletId) return;
-    saveConfig.mutate({ walletId: activeWalletId, positionSizePercent: value.toString() });
-  };
-
-  const renderWatchers = (): ReactElement => {
-    if (!activeWalletId) {
-      return (
-        <Callout tone="warning" compact>
-          {t('trading.portfolio.noWallet')}
-        </Callout>
-      );
-    }
-
-    if (isLoadingWatcherStatus) return <LoadingSpinner />;
-
-    if (activeWatchers.length === 0) {
-      return (
+      {!isLoadingWatcherStatus && activeWatchers.length === 0 && (
         <EmptyState
           size="sm"
           dashed
           title={t('marketSidebar.watchers.empty')}
           action={{
             label: t('marketSidebar.watchers.startWatchers'),
-            onClick: () => startWatchers.open(),
+            onClick: onStartWatchers,
             icon: <LuPlay />,
           }}
         />
-      );
-    }
+      )}
 
-    return (
-      <>
-        <WatchersTable
-          watchers={activeWatchers}
-          onNavigateToSymbol={globalActions?.navigateToSymbol}
-        />
+      {!isLoadingWatcherStatus && activeWatchers.length > 0 && (
+        <>
+          <WatchersTable
+            watchers={activeWatchers}
+            onNavigateToSymbol={globalActions?.navigateToSymbol}
+          />
 
-        <Flex gap={2} mt={2}>
-          <Button
-            size="xs"
-            colorPalette="red"
-            variant="outline"
-            onClick={() => void stopAllWatchers()}
-            loading={isStoppingAllWatchers}
-            flex={1}
-          >
-            <LuOctagonX />
-            {t('marketSidebar.watchers.stopAll')}
-          </Button>
-        </Flex>
-      </>
-    );
-  };
+          <Flex gap={2} mt={2}>
+            <Button
+              size="xs"
+              colorPalette="red"
+              variant="outline"
+              onClick={() => void stopAllWatchers()}
+              loading={isStoppingAllWatchers}
+              flex={1}
+            >
+              <LuOctagonX />
+              {t('marketSidebar.watchers.stopAll')}
+            </Button>
+          </Flex>
+        </>
+      )}
+    </>
+  );
+};
+
+const WatchersTabComponent = () => {
+  const { t } = useTranslation();
+  const startWatchers = useDisclosure();
+  const { currentUser } = useBackendAuth();
+  const { activeWallet } = useActiveWallet();
+  const walletId = activeWallet?.id;
+  const backend = useBackendAutoTrading(walletId ?? '');
 
   return (
     <Stack gap={MM.spacing.section.gap}>
-      <Flex justify="space-between" align="center">
-        <Flex align="center" gap={2}>
-          <Text fontSize="sm" fontWeight="bold">
-            {t('marketSidebar.watchers.title')}
-          </Text>
-          <Badge colorPalette="blue" size="xs">
-            {watcherStatus?.watchers ?? 0}
-          </Badge>
-        </Flex>
-        <Flex gap={1}>
-          <TooltipWrapper label={t('tradingProfiles.modalTitle')} showArrow placement="top">
-            <IconButton
-              size="2xs"
-              variant="ghost"
-              aria-label={t('tradingProfiles.modalTitle')}
-              onClick={openTradingProfilesDialog}
-              data-testid="trigger-trading-profiles"
-            >
-              <LuSlidersHorizontal />
-            </IconButton>
-          </TooltipWrapper>
-          <TooltipWrapper label={t('marketSidebar.watchers.startWatchers')} showArrow placement="top">
-            <IconButton
-              size="2xs"
-              aria-label={t('marketSidebar.watchers.startWatchers')}
-              onClick={() => startWatchers.open()}
-              colorPalette="green"
-              variant="solid"
-              data-testid="trigger-start-watchers"
-            >
-              <LuPlay />
-            </IconButton>
-          </TooltipWrapper>
-        </Flex>
-      </Flex>
+      <WatchersHeader runningCount={backend.watcherStatus?.watchers ?? 0} onStartWatchers={startWatchers.open} />
 
-      {activeWalletId && (
-        <DirectionModeSelector value={directionMode} onChange={handleDirectionModeChange} disabled={saveConfig.isPending} size="2xs" />
+      {walletId ? (
+        <>
+          <WalletWatchers walletId={walletId} backend={backend} onStartWatchers={startWatchers.open} />
+          <SuggestionsSection walletId={walletId} userId={currentUser?.id.toString()} />
+        </>
+      ) : (
+        <Callout tone="warning" compact>
+          {t('trading.portfolio.noWallet')}
+        </Callout>
       )}
-
-      {activeWalletId && (
-        <Box>
-          <Flex justify="space-between" align="center" mb={2}>
-            <Text fontSize="xs" fontWeight="medium">{t('watcherManager.positionSize.sizePercent')}</Text>
-            <Text fontSize="xs" color="fg.muted">{autoTradePercent}%</Text>
-          </Flex>
-          <Slider
-            value={[autoTradePercent]}
-            onValueChange={(values) => setAutoTradePercent(values[0] ?? autoTradePercent)}
-            onValueChangeEnd={(values) => handleAutoTradePercentSave(values[0] ?? autoTradePercent)}
-            min={0.3}
-            max={autoTradeSizeLimit}
-            step={0.1}
-          />
-        </Box>
-      )}
-
-      {renderWatchers()}
-
-      {activeWalletId && <SuggestionsSection walletId={activeWalletId} userId={currentUser?.id.toString()} />}
 
       <StartWatchersDialog isOpen={startWatchers.isOpen} onClose={startWatchers.close} />
     </Stack>

@@ -1,102 +1,38 @@
-import { Box, Flex, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, Stack, Text } from '@chakra-ui/react';
+import type { DialogControlProps } from '@marketmind/types';
 import { Button, Callout, DialogShell, type DirectionMode } from '@renderer/components/ui';
-import type { DialogControlProps, MarketType, TimeInterval } from '@marketmind/types';
-import { DEFAULT_TIMEFRAME } from '@renderer/constants/defaults';
-import { TimeframeSelector } from '@renderer/components/Chart/TimeframeSelector';
-import { useBackendAutoTrading, useCapitalLimits } from '@renderer/hooks/useBackendAutoTrading';
+import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
 import { useActiveWallet } from '@renderer/hooks/useActiveWallet';
+import { useBackendAutoTrading } from '@renderer/hooks/useBackendAutoTrading';
 import { useSaveAutoTradingConfig } from '@renderer/hooks/useSaveAutoTradingConfig';
 import { trpc } from '@renderer/utils/trpc';
-import { memo, useState, type ReactElement, type ReactNode } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LuArrowUpDown, LuPlay, LuSettings, LuTrendingDown, LuTrendingUp } from 'react-icons/lu';
-import { useGlobalActionsOptional } from '@renderer/context/GlobalActionsContext';
-import { DirectionBadge } from './DirectionBadge';
-import { MarketTypeToggle } from './MarketTypeToggle';
-import { useQuickStartSymbols } from './useQuickStartSymbols';
-import { QUICK_START_COUNT } from './WatcherManager/constants';
-import { WatcherCountInput } from './WatcherCountInput';
-
-interface DirectionButtonsProps {
-  value: DirectionMode;
-  onChange: (mode: DirectionMode) => void;
-  disabled: boolean;
-}
-
-const DIRECTIONS: { mode: DirectionMode; labelKey: string; icon: ReactNode; selectedPalette: string }[] = [
-  { mode: 'short_only', labelKey: 'shortOnly', icon: <LuTrendingDown />, selectedPalette: 'red' },
-  { mode: 'auto', labelKey: 'auto', icon: <LuArrowUpDown />, selectedPalette: 'gray' },
-  { mode: 'long_only', labelKey: 'longOnly', icon: <LuTrendingUp />, selectedPalette: 'green' },
-];
-
-const DirectionButtons = ({ value, onChange, disabled }: DirectionButtonsProps): ReactElement => {
-  const { t } = useTranslation();
-
-  return (
-    <HStack gap={1}>
-      {DIRECTIONS.map(({ mode, labelKey, icon, selectedPalette }) => {
-        const isSelected = value === mode;
-        return (
-          <Button
-            key={mode}
-            size="xs"
-            variant={isSelected ? 'solid' : 'outline'}
-            colorPalette={isSelected ? selectedPalette : 'gray'}
-            onClick={() => onChange(isSelected ? 'auto' : mode)}
-            disabled={disabled}
-            flex={1}
-          >
-            {icon}
-            {t(`settings.algorithmicAutoTrading.directionMode.${labelKey}`)}
-          </Button>
-        );
-      })}
-    </HStack>
-  );
-};
+import { LuPlay, LuSettings } from 'react-icons/lu';
+import { DirectionButtons } from './DirectionButtons';
+import { QuickStartControls } from './QuickStartControls';
+import { QuickStartHeading } from './QuickStartHeading';
+import { useQuickStart } from './useQuickStart';
 
 export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps) => {
   const { t } = useTranslation();
   const globalActions = useGlobalActionsOptional();
-
   const { activeWallet } = useActiveWallet();
   const walletId = activeWallet?.id ?? '';
 
-  const [marketType, setMarketType] = useState<MarketType>('FUTURES');
-  const [timeframe, setTimeframe] = useState<TimeInterval>(DEFAULT_TIMEFRAME);
-  const [count, setCount] = useState(QUICK_START_COUNT);
-
   const { startWatchersBulk, isStartingWatchersBulk } = useBackendAutoTrading(walletId);
-  const { formatCapitalTooltip } = useCapitalLimits(walletId, marketType);
-
-  const { data: config } = trpc.autoTrading.getConfig.useQuery(
-    { walletId },
-    { enabled: !!walletId }
-  );
+  const { data: config } = trpc.autoTrading.getConfig.useQuery({ walletId }, { enabled: !!walletId });
   const updateConfig = useSaveAutoTradingConfig();
+  const quickStart = useQuickStart({ walletId, config, startWatchersBulk });
 
-  const handleDirectionModeChange = (mode: DirectionMode): void => {
-    if (!walletId) return;
-    updateConfig.mutate({ walletId, directionMode: mode });
-  };
+  const saveDirectionMode = (directionMode: DirectionMode): void => updateConfig.mutate({ walletId, directionMode });
 
-  const followsBtcTrend = config?.useBtcCorrelationFilter ?? false;
-  const { symbols, effectiveMax, isLoading, btcTrendStatus } = useQuickStartSymbols({
-    walletId,
-    marketType,
-    timeframe,
-    count,
-    config,
-    followsBtcTrend,
-  });
-
-  const handleQuickStart = async (): Promise<void> => {
-    if (!walletId || symbols.length === 0) return;
-    await startWatchersBulk(symbols, timeframe, undefined, marketType, count);
+  const startAndClose = async (): Promise<void> => {
+    await quickStart.start();
     onClose();
   };
 
-  const handleOpenSettings = (): void => {
+  const openSettings = (): void => {
     globalActions?.openSettings();
     onClose();
   };
@@ -125,7 +61,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
       title={t('marketSidebar.watchers.startWatchers')}
       footer={
         <>
-          <Button variant="ghost" onClick={handleOpenSettings} size="xs">
+          <Button variant="ghost" onClick={openSettings} size="xs">
             <LuSettings />
             {t('header.settings')}
           </Button>
@@ -135,56 +71,33 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
           </Button>
           <Button
             colorPalette="green"
-            onClick={() => void handleQuickStart()}
+            onClick={() => void startAndClose()}
             loading={isStartingWatchersBulk}
-            disabled={isLoading || symbols.length === 0 || effectiveMax === 0}
+            disabled={!quickStart.canStart}
             size="xs"
           >
             <LuPlay />
-            {t('tradingProfiles.dynamicSelection.quickStartButton', { count: Math.min(count, effectiveMax) })}
+            {t('tradingProfiles.dynamicSelection.quickStartButton', { count: quickStart.countToStart })}
           </Button>
         </>
       }
     >
       <Stack gap={3}>
-        <Flex justify="space-between" align="center">
-          <Text fontSize="sm" fontWeight="semibold">
-            {t('tradingProfiles.dynamicSelection.quickStartTitle')}
-          </Text>
-          <DirectionBadge
-            directionMode={config?.directionMode ?? 'auto'}
-            btcTrendStatus={btcTrendStatus}
-            showBtcTrend={followsBtcTrend}
-          />
-        </Flex>
+        <QuickStartHeading quickStart={quickStart} fontWeight="semibold" />
 
         <Stack gap={3}>
           <Flex gap={3} align="center" wrap="wrap">
-            <MarketTypeToggle size="xs" value={marketType} onChange={setMarketType} />
-            <Box>
-              <TimeframeSelector
-                selectedTimeframe={timeframe}
-                onTimeframeChange={setTimeframe}
-              />
-            </Box>
-            <WatcherCountInput
-              size="xs"
-              count={count}
-              onChange={setCount}
-              max={effectiveMax}
-              isLoadingMax={isLoading}
-              tooltip={formatCapitalTooltip()}
-            />
+            <QuickStartControls quickStart={quickStart} size="xs" />
           </Flex>
 
           <DirectionButtons
-            value={config?.directionMode ?? 'auto'}
-            onChange={handleDirectionModeChange}
+            value={quickStart.directionMode}
+            onChange={saveDirectionMode}
             disabled={updateConfig.isPending}
           />
 
           <Text fontSize="xs" color="fg.muted">
-            {effectiveMax === 0
+            {quickStart.effectiveMax === 0
               ? t('tradingProfiles.dynamicSelection.insufficientCapital')
               : t('tradingProfiles.dynamicSelection.quickStartDescription')}
           </Text>

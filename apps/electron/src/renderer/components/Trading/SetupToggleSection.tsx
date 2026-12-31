@@ -1,151 +1,32 @@
 import { Badge, CollapsibleSection, Input, LoadingSpinner, Switch } from '@renderer/components/ui';
 import { Box, Flex, SimpleGrid, Stack, Text } from '@chakra-ui/react';
-import { memo, useCallback, useMemo, useState, type ReactElement } from 'react';
+import { memo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
-import { useSaveAutoTradingConfig } from '../../hooks/useSaveAutoTradingConfig';
-import { useStrategyList } from '../../hooks/useSetupDetection';
-import { trpc } from '../../utils/trpc';
 import { TestedTimeframesBadge } from './TestedTimeframesBadge';
-
-interface SetupOption {
-  value: string;
-  title: string;
-  testedTimeframes: string[] | undefined;
-}
+import { useSetupToggles, type SetupOption } from './useSetupToggles';
 
 const LONGEST_LIST_WITHOUT_SEARCH = 8;
 
-export const SetupToggleSection = memo(() => {
+const matchingSetups = (setups: SetupOption[], search: string): SetupOption[] => {
+  if (!search.trim()) return setups;
+  const wanted = search.toLowerCase();
+  return setups.filter(({ id, name }) => name.toLowerCase().includes(wanted) || id.toLowerCase().includes(wanted));
+};
+
+const CenteredNote = ({ text }: { text: string }): ReactElement => (
+  <Box p={4} textAlign="center">
+    <Text fontSize="sm" color="fg.muted">
+      {text}
+    </Text>
+  </Box>
+);
+
+const WalletSetupToggles = ({ walletId }: { walletId: string }): ReactElement => {
   const { t } = useTranslation();
-  const { activeWallet } = useActiveWallet();
-  const walletId = activeWallet?.id;
-
-  const { data: config, isLoading: isLoadingConfig } = trpc.autoTrading.getConfig.useQuery(
-    { walletId: walletId ?? '' },
-    { enabled: !!walletId }
-  );
-
-  const updateConfigMutation = useSaveAutoTradingConfig();
-
-  const { data: strategies, isLoading: isLoadingStrategies } = useStrategyList({
-    excludeStatuses: ['unprofitable', 'deprecated'],
-  });
-
-  const setupList = useMemo<SetupOption[]>(() => {
-    return (strategies ?? [])
-      .filter((strategy) => strategy.enabled)
-      .map((strategy) => ({
-        value: strategy.id,
-        title: strategy.name,
-        testedTimeframes: strategy.testedTimeframes,
-      }));
-  }, [strategies]);
-
-  const enabledStrategies = useMemo(() => config?.enabledSetupTypes ?? [], [config?.enabledSetupTypes]);
-
+  const { setups, isEnabled, enabledCount, areAllEnabled, toggle, toggleAll, isLoading, isSaving } = useSetupToggles(walletId);
   const [search, setSearch] = useState('');
-
-  const filteredSetups = useMemo(() => {
-    if (!search.trim()) return setupList;
-    const q = search.toLowerCase();
-    return setupList.filter((s) => s.title.toLowerCase().includes(q) || s.value.toLowerCase().includes(q));
-  }, [setupList, search]);
-
-  const toggleSetup = useCallback(
-    (strategyId: string): void => {
-      if (!walletId) return;
-
-      const isEnabled = enabledStrategies.includes(strategyId);
-      const newEnabledStrategies = isEnabled
-        ? enabledStrategies.filter((id) => id !== strategyId)
-        : [...enabledStrategies, strategyId];
-
-      updateConfigMutation.mutate({
-        walletId,
-        enabledSetupTypes: newEnabledStrategies,
-      });
-    },
-    [walletId, enabledStrategies, updateConfigMutation]
-  );
-
-  const toggleAll = useCallback((): void => {
-    if (!walletId) return;
-
-    const allEnabled = setupList.every((s) => enabledStrategies.includes(s.value));
-    const newEnabledStrategies = allEnabled ? [] : setupList.map((s) => s.value);
-
-    updateConfigMutation.mutate({
-      walletId,
-      enabledSetupTypes: newEnabledStrategies,
-    });
-  }, [walletId, setupList, enabledStrategies, updateConfigMutation]);
-
-  const isLoading = isLoadingConfig || isLoadingStrategies;
-  const allEnabled =
-    setupList.length > 0 && setupList.every((s) => enabledStrategies.includes(s.value));
-  const enabledCount = setupList.filter((s) => enabledStrategies.includes(s.value)).length;
-
-  if (!walletId) {
-    return (
-      <Box p={4} textAlign="center">
-        <Text fontSize="sm" color="fg.muted">
-          {t('tradingProfiles.noWallet')}
-        </Text>
-      </Box>
-    );
-  }
-
-  const countBadge = (
-    <Badge colorPalette={enabledCount === setupList.length ? 'green' : 'gray'} size="sm">
-      {enabledCount}/{setupList.length}
-    </Badge>
-  );
-
-  const renderSetups = (): ReactElement => {
-    if (isLoading) {
-      return (
-        <Box p={4}>
-          <LoadingSpinner />
-        </Box>
-      );
-    }
-
-    if (filteredSetups.length === 0) {
-      return (
-        <Box p={4} textAlign="center">
-          <Text fontSize="sm" color="fg.muted">
-            {search ? t('common.noResults') : t('setupConfig.noStrategiesAvailable')}
-          </Text>
-        </Box>
-      );
-    }
-
-    return (
-      <SimpleGrid columns={{ base: 1, md: 2 }} gap={1}>
-        {filteredSetups.map((setup) => (
-          <Box
-            key={setup.value}
-            px={2}
-            py={1}
-            borderRadius="md"
-            _hover={{ bg: 'bg.muted' }}
-          >
-            <Switch
-              checked={enabledStrategies.includes(setup.value)}
-              onCheckedChange={() => toggleSetup(setup.value)}
-              disabled={updateConfigMutation.isPending}
-            >
-              <Flex align="center" gap={2}>
-                <Text fontSize="sm">{setup.title}</Text>
-                <TestedTimeframesBadge timeframes={setup.testedTimeframes} />
-              </Flex>
-            </Switch>
-          </Box>
-        ))}
-      </SimpleGrid>
-    );
-  };
+  const shownSetups = matchingSetups(setups, search);
 
   return (
     <CollapsibleSection
@@ -153,16 +34,20 @@ export const SetupToggleSection = memo(() => {
       description={t('setupConfig.enabledSetupsDescription')}
       defaultOpen={false}
       size="lg"
-      badge={countBadge}
+      badge={
+        <Badge colorPalette={enabledCount === setups.length ? 'green' : 'gray'} size="sm">
+          {enabledCount}/{setups.length}
+        </Badge>
+      }
     >
       <Stack gap={3}>
-        <Switch checked={allEnabled} onCheckedChange={toggleAll} disabled={updateConfigMutation.isPending}>
+        <Switch checked={areAllEnabled} onCheckedChange={toggleAll} disabled={isSaving}>
           <Text fontWeight="semibold" fontSize="sm">
             {t('setupConfig.toggleAll')}
           </Text>
         </Switch>
 
-        {setupList.length > LONGEST_LIST_WITHOUT_SEARCH && (
+        {setups.length > LONGEST_LIST_WITHOUT_SEARCH && (
           <Input
             placeholder={t('common.search')}
             value={search}
@@ -171,10 +56,47 @@ export const SetupToggleSection = memo(() => {
           />
         )}
 
-        {renderSetups()}
+        {isLoading && (
+          <Box p={4}>
+            <LoadingSpinner />
+          </Box>
+        )}
+
+        {!isLoading && shownSetups.length === 0 && (
+          <CenteredNote text={search ? t('common.noResults') : t('setupConfig.noStrategiesAvailable')} />
+        )}
+
+        {!isLoading && shownSetups.length > 0 && (
+          <SimpleGrid columns={{ base: 1, md: 2 }} gap={1}>
+            {shownSetups.map(({ id, name, testedTimeframes }) => (
+              <Box
+                key={id}
+                px={2}
+                py={1}
+                borderRadius="md"
+                _hover={{ bg: 'bg.muted' }}
+              >
+                <Switch checked={isEnabled(id)} onCheckedChange={() => toggle(id)} disabled={isSaving}>
+                  <Flex align="center" gap={2}>
+                    <Text fontSize="sm">{name}</Text>
+                    <TestedTimeframesBadge timeframes={testedTimeframes} />
+                  </Flex>
+                </Switch>
+              </Box>
+            ))}
+          </SimpleGrid>
+        )}
       </Stack>
     </CollapsibleSection>
   );
+};
+
+export const SetupToggleSection = memo(() => {
+  const { t } = useTranslation();
+  const { activeWallet } = useActiveWallet();
+
+  if (!activeWallet?.id) return <CenteredNote text={t('tradingProfiles.noWallet')} />;
+  return <WalletSetupToggles walletId={activeWallet.id} />;
 });
 
 SetupToggleSection.displayName = 'SetupToggleSection';

@@ -9,85 +9,74 @@ import {
 import type { DialogControlProps } from '@marketmind/types';
 import { useReportedAction } from '@renderer/hooks/useReportedAction';
 import { trpc } from '@renderer/utils/trpc';
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
+import { parseImportedProfile } from './importedProfile';
 import { SetupBadges } from './SetupBadges';
 
 const SETUPS_PREVIEWED = 6;
 
-interface ParsedProfile {
-  name?: string;
-  enabledSetupTypes?: string[];
-  [key: string]: unknown;
-}
+const ImportPreview = ({ setups }: { setups: string[] }): ReactElement => {
+  const { t } = useTranslation();
 
-export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps) => {
+  return (
+    <Callout tone="success" title={t('tradingProfiles.import.preview')} compact>
+      <Stack gap={1.5} mt={1}>
+        <Box fontSize="2xs">
+          {t('tradingProfiles.import.strategiesCount', { count: setups.length })}
+        </Box>
+        <SetupBadges setups={setups} limit={SETUPS_PREVIEWED} size="xs" />
+      </Stack>
+    </Callout>
+  );
+};
+
+export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps): ReactElement => {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
   const report = useReportedAction();
 
-  const [jsonInput, setJsonInput] = useState('');
+  const [json, setJson] = useState('');
   const [profileName, setProfileName] = useState('');
-  const [parseError, setParseError] = useState('');
-  const [parsedData, setParsedData] = useState<ParsedProfile | null>(null);
+  const importedProfile = parseImportedProfile(json);
+  const parseError = json.trim() && !importedProfile ? t('tradingProfiles.import.invalidJson') : '';
+
+  const close = (): void => {
+    setJson('');
+    setProfileName('');
+    onClose();
+  };
 
   const importMutation = trpc.tradingProfiles.importFromBacktest.useMutation({
     onSuccess: () => {
       void utils.tradingProfiles.list.invalidate();
-      handleClose();
+      close();
     },
   });
 
-  const handleJsonChange = (value: string) => {
-    setJsonInput(value);
-    setParseError('');
-    setParsedData(null);
-
-    if (!value.trim()) return;
-
-    try {
-      const parsed = JSON.parse(value) as ParsedProfile;
-      if (!parsed.enabledSetupTypes || !Array.isArray(parsed.enabledSetupTypes)) {
-        setParseError(t('tradingProfiles.import.invalidJson'));
-        return;
-      }
-      setParsedData(parsed);
-      if (parsed.name && !profileName) setProfileName(parsed.name);
-    } catch {
-      setParseError(t('tradingProfiles.import.invalidJson'));
-    }
+  const changeJson = (value: string): void => {
+    setJson(value);
+    setProfileName((typed) => typed || (parseImportedProfile(value)?.name ?? ''));
   };
 
-  const handleClose = () => {
-    setJsonInput('');
-    setProfileName('');
-    setParseError('');
-    setParsedData(null);
-    onClose();
-  };
-
-  const handleImport = () => {
-    if (!parsedData || !profileName.trim()) return;
-    const { name: _name, ...configFields } = parsedData;
+  const importProfile = (): void => {
+    const name = profileName.trim();
+    if (!importedProfile || !name) return;
     void report(async () => {
-      await importMutation.mutateAsync({
-        name: profileName.trim(),
-        enabledSetupTypes: parsedData.enabledSetupTypes ?? [],
-        ...configFields,
-      });
+      await importMutation.mutateAsync({ ...importedProfile, name });
     }, t('tradingProfiles.import.importFailed'));
   };
 
   return (
     <DialogShell
       isOpen={isOpen}
-      onClose={handleClose}
+      onClose={close}
       size="lg"
       title={t('tradingProfiles.import.title')}
       description={t('tradingProfiles.import.description')}
-      onSubmit={handleImport}
+      onSubmit={importProfile}
       submitLabel={t('tradingProfiles.import.importButton')}
-      submitDisabled={!parsedData || !profileName.trim()}
+      submitDisabled={!importedProfile || !profileName.trim()}
       isLoading={importMutation.isPending}
     >
       <Stack gap={3}>
@@ -106,8 +95,8 @@ export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps) => 
           errorText={parseError}
         >
           <Textarea
-            value={jsonInput}
-            onChange={(e) => handleJsonChange(e.target.value)}
+            value={json}
+            onChange={(e) => changeJson(e.target.value)}
             rows={8}
             fontFamily="mono"
             fontSize="xs"
@@ -116,20 +105,7 @@ export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps) => 
           />
         </Field>
 
-        {parsedData && (
-          <Callout tone="success" title={t('tradingProfiles.import.preview')} compact>
-            <Stack gap={1.5} mt={1}>
-              <Box fontSize="2xs">
-                {t('tradingProfiles.import.strategiesCount', {
-                  count: parsedData.enabledSetupTypes?.length ?? 0,
-                })}
-              </Box>
-              {parsedData.enabledSetupTypes && (
-                <SetupBadges setups={parsedData.enabledSetupTypes} limit={SETUPS_PREVIEWED} size="xs" />
-              )}
-            </Stack>
-          </Callout>
-        )}
+        {importedProfile && <ImportPreview setups={importedProfile.enabledSetupTypes} />}
       </Stack>
     </DialogShell>
   );

@@ -1,6 +1,8 @@
 import { Box, Grid, Stack, Text } from '@chakra-ui/react';
 import { FormSection, Separator } from '@renderer/components/ui';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FILTER_GROUPS, type FilterSwitch } from './filterGroups';
 import { FilterToggle } from './FilterToggle';
 import { SliderWithValue } from './SliderWithValue';
 import type { WatcherConfig } from './types';
@@ -13,222 +15,104 @@ export interface FiltersSectionProps {
   onConfluenceMinScoreChange: (value: number) => void;
 }
 
-export const FiltersSection = ({
-  config,
-  onFilterToggle,
-  isPending,
-  confluenceMinScore,
-  onConfluenceMinScoreChange,
-}: FiltersSectionProps) => {
+const FILTER_TEXTS = 'settings.algorithmicAutoTrading.filters';
+
+const DIRECTION_EXCEPTIONS = [
+  { field: 'enableLongInBearMarket', textKey: 'direction.enableLongInBear' },
+  { field: 'enableShortInBullMarket', textKey: 'direction.enableShortInBull' },
+] as const;
+
+type FilterDetailsProps = Omit<FiltersSectionProps, 'config'> & { config: WatcherConfig };
+
+const DirectionExceptions = ({ config, onFilterToggle, isPending }: FilterDetailsProps): ReactElement => {
   const { t } = useTranslation();
 
   return (
-    <FormSection
-      title={t('settings.algorithmicAutoTrading.filters.title')}
-      description={t('settings.algorithmicAutoTrading.filters.description')}
-    >
-          <Stack gap={4}>
+    <Grid templateColumns="repeat(2, 1fr)" gap={3}>
+      {DIRECTION_EXCEPTIONS.map(({ field, textKey }) => (
+        <FilterToggle
+          key={field}
+          label={t(`${FILTER_TEXTS}.${textKey}`)}
+          description={t(`${FILTER_TEXTS}.${textKey}Description`)}
+          checked={config[field] ?? false}
+          onChange={(value) => onFilterToggle(field, value)}
+          disabled={isPending}
+        />
+      ))}
+    </Grid>
+  );
+};
+
+const ConfluenceMinScore = ({ confluenceMinScore, onConfluenceMinScoreChange }: FilterDetailsProps): ReactElement => {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <Text fontSize="sm" fontWeight="medium" mb={1}>
+        {t(`${FILTER_TEXTS}.confluence.minScore`)}
+      </Text>
+      <Text fontSize="xs" color="fg.muted" mb={2}>
+        {t(`${FILTER_TEXTS}.confluence.minScoreDescription`)}
+      </Text>
+      <SliderWithValue
+        value={confluenceMinScore}
+        onChange={onConfluenceMinScoreChange}
+        min={0}
+        max={100}
+        step={1}
+        shownValue={`${confluenceMinScore}`}
+        valueWidth="40px"
+      />
+    </>
+  );
+};
+
+export const FiltersSection = (props: FiltersSectionProps): ReactElement => {
+  const { t } = useTranslation();
+  const { config, onFilterToggle, isPending } = props;
+
+  const detailsOf = ({ field }: FilterSwitch): ReactNode => {
+    if (!config?.[field]) return null;
+    if (field === 'useDirectionFilter') return <DirectionExceptions {...props} config={config} />;
+    if (field === 'useConfluenceScoring') return <ConfluenceMinScore {...props} config={config} />;
+    return null;
+  };
+
+  return (
+    <FormSection title={t(`${FILTER_TEXTS}.title`)} description={t(`${FILTER_TEXTS}.description`)}>
+      <Stack gap={4}>
+        {FILTER_GROUPS.map(({ titleKey, filters }) => (
+          <Fragment key={titleKey ?? 'general'}>
+            {titleKey && (
+              <>
+                <Separator />
+                <Text fontSize="sm" fontWeight="semibold" color="fg.muted">
+                  {t(`${FILTER_TEXTS}.${titleKey}`)}
+                </Text>
+              </>
+            )}
             <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.mtf.title')}
-                description={t('settings.algorithmicAutoTrading.filters.mtf.description')}
-                checked={config?.useMtfFilter ?? false}
-                onChange={(value) => onFilterToggle('useMtfFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.btcCorrelation.title')}
-                description={t('settings.algorithmicAutoTrading.filters.btcCorrelation.description')}
-                checked={config?.useBtcCorrelationFilter ?? false}
-                onChange={(value) => onFilterToggle('useBtcCorrelationFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.marketRegime.title')}
-                description={t('settings.algorithmicAutoTrading.filters.marketRegime.description')}
-                checked={config?.useMarketRegimeFilter ?? false}
-                onChange={(value) => onFilterToggle('useMarketRegimeFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.trend.title')}
-                description={t('settings.algorithmicAutoTrading.filters.trend.description')}
-                checked={config?.useTrendFilter ?? false}
-                onChange={(value) => onFilterToggle('useTrendFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.direction.title')}
-                description={t('settings.algorithmicAutoTrading.filters.direction.description')}
-                checked={config?.useDirectionFilter ?? false}
-                onChange={(value) => onFilterToggle('useDirectionFilter', value)}
-                disabled={isPending}
-              />
-              {config?.useDirectionFilter && (
-                <Box gridColumn="span 2">
-                  <Grid templateColumns="repeat(2, 1fr)" gap={3}>
+              {filters.map((filter) => {
+                const { field, textKey, isFuturesOnly } = filter;
+                const details = detailsOf(filter);
+                return (
+                  <Fragment key={field}>
                     <FilterToggle
-                      label={t('settings.algorithmicAutoTrading.filters.direction.enableLongInBear')}
-                      description={t('settings.algorithmicAutoTrading.filters.direction.enableLongInBearDescription')}
-                      checked={config.enableLongInBearMarket ?? false}
-                      onChange={(v) => onFilterToggle('enableLongInBearMarket', v)}
+                      label={t(`${FILTER_TEXTS}.${textKey}.title`)}
+                      description={t(`${FILTER_TEXTS}.${textKey}.description`)}
+                      checked={config?.[field] ?? false}
+                      onChange={(value) => onFilterToggle(field, value)}
                       disabled={isPending}
+                      tag={isFuturesOnly ? t('common.futuresOnly') : undefined}
                     />
-                    <FilterToggle
-                      label={t('settings.algorithmicAutoTrading.filters.direction.enableShortInBull')}
-                      description={t('settings.algorithmicAutoTrading.filters.direction.enableShortInBullDescription')}
-                      checked={config.enableShortInBullMarket ?? false}
-                      onChange={(v) => onFilterToggle('enableShortInBullMarket', v)}
-                      disabled={isPending}
-                    />
-                  </Grid>
-                </Box>
-              )}
+                    {details && <Box gridColumn="span 2">{details}</Box>}
+                  </Fragment>
+                );
+              })}
             </Grid>
-
-            <Separator />
-
-            <Text fontSize="sm" fontWeight="semibold" color="fg.muted">
-              {t('settings.algorithmicAutoTrading.filters.timingFilters')}
-            </Text>
-            <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.momentumTiming.title')}
-                description={t('settings.algorithmicAutoTrading.filters.momentumTiming.description')}
-                checked={config?.useMomentumTimingFilter ?? false}
-                onChange={(value) => onFilterToggle('useMomentumTimingFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.stochastic.title')}
-                description={t('settings.algorithmicAutoTrading.filters.stochastic.description')}
-                checked={config?.useStochasticFilter ?? false}
-                onChange={(value) => onFilterToggle('useStochasticFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.stochasticRecovery.title')}
-                description={t('settings.algorithmicAutoTrading.filters.stochasticRecovery.description')}
-                checked={config?.useStochasticRecoveryFilter ?? false}
-                onChange={(value) => onFilterToggle('useStochasticRecoveryFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.stochasticHtf.title')}
-                description={t('settings.algorithmicAutoTrading.filters.stochasticHtf.description')}
-                checked={config?.useStochasticHtfFilter ?? false}
-                onChange={(value) => onFilterToggle('useStochasticHtfFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.stochasticRecoveryHtf.title')}
-                description={t('settings.algorithmicAutoTrading.filters.stochasticRecoveryHtf.description')}
-                checked={config?.useStochasticRecoveryHtfFilter ?? false}
-                onChange={(value) => onFilterToggle('useStochasticRecoveryHtfFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.adx.title')}
-                description={t('settings.algorithmicAutoTrading.filters.adx.description')}
-                checked={config?.useAdxFilter ?? false}
-                onChange={(value) => onFilterToggle('useAdxFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.volume.title')}
-                description={t('settings.algorithmicAutoTrading.filters.volume.description')}
-                checked={config?.useVolumeFilter ?? false}
-                onChange={(value) => onFilterToggle('useVolumeFilter', value)}
-                disabled={isPending}
-              />
-            </Grid>
-
-            <Separator />
-
-            <Text fontSize="sm" fontWeight="semibold" color="fg.muted">
-              {t('settings.algorithmicAutoTrading.filters.marketFilters')}
-            </Text>
-            <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.funding.title')}
-                description={t('settings.algorithmicAutoTrading.filters.funding.description')}
-                checked={config?.useFundingFilter ?? false}
-                onChange={(value) => onFilterToggle('useFundingFilter', value)}
-                disabled={isPending}
-                tag={t('common.futuresOnly')}
-                tagColorPalette="purple"
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.confluence.title')}
-                description={t('settings.algorithmicAutoTrading.filters.confluence.description')}
-                checked={config?.useConfluenceScoring ?? false}
-                onChange={(value) => onFilterToggle('useConfluenceScoring', value)}
-                disabled={isPending}
-              />
-              {config?.useConfluenceScoring && (
-                <Box gridColumn="span 2">
-                  <Text fontSize="sm" fontWeight="medium" mb={1}>
-                    {t('settings.algorithmicAutoTrading.filters.confluence.minScore')}
-                  </Text>
-                  <Text fontSize="xs" color="fg.muted" mb={2}>
-                    {t('settings.algorithmicAutoTrading.filters.confluence.minScoreDescription')}
-                  </Text>
-                  <SliderWithValue
-                    value={confluenceMinScore}
-                    onChange={onConfluenceMinScoreChange}
-                    min={0}
-                    max={100}
-                    step={1}
-                    shownValue={`${confluenceMinScore}`}
-                    valueWidth="40px"
-                  />
-                </Box>
-              )}
-            </Grid>
-
-            <Separator />
-
-            <Text fontSize="sm" fontWeight="semibold" color="fg.muted">
-              {t('settings.algorithmicAutoTrading.filters.volatilityFilters')}
-            </Text>
-            <Grid templateColumns="repeat(2, 1fr)" gap={4}>
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.choppiness.title')}
-                description={t('settings.algorithmicAutoTrading.filters.choppiness.description')}
-                checked={config?.useChoppinessFilter ?? false}
-                onChange={(value) => onFilterToggle('useChoppinessFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.session.title')}
-                description={t('settings.algorithmicAutoTrading.filters.session.description')}
-                checked={config?.useSessionFilter ?? false}
-                onChange={(value) => onFilterToggle('useSessionFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.bollingerSqueeze.title')}
-                description={t('settings.algorithmicAutoTrading.filters.bollingerSqueeze.description')}
-                checked={config?.useBollingerSqueezeFilter ?? false}
-                onChange={(value) => onFilterToggle('useBollingerSqueezeFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.vwap.title')}
-                description={t('settings.algorithmicAutoTrading.filters.vwap.description')}
-                checked={config?.useVwapFilter ?? false}
-                onChange={(value) => onFilterToggle('useVwapFilter', value)}
-                disabled={isPending}
-              />
-              <FilterToggle
-                label={t('settings.algorithmicAutoTrading.filters.supertrend.title')}
-                description={t('settings.algorithmicAutoTrading.filters.supertrend.description')}
-                checked={config?.useSuperTrendFilter ?? false}
-                onChange={(value) => onFilterToggle('useSuperTrendFilter', value)}
-                disabled={isPending}
-              />
-            </Grid>
-          </Stack>
+          </Fragment>
+        ))}
+      </Stack>
     </FormSection>
   );
 };
