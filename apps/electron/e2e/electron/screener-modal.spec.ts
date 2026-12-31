@@ -86,7 +86,6 @@ test.describe('Screener modal — inside packaged Electron app', () => {
     const dialog = launched.window.getByRole('dialog', { name: 'Market Screener' });
     await expect(dialog).toBeVisible();
 
-    await expect(dialog.locator('button').filter({ hasText: 'Crypto' }).first()).toBeVisible();
     await expect(dialog.locator('button').filter({ hasText: 'Futures' }).first()).toBeVisible();
     await expect(dialog.locator('button').filter({ hasText: '30m' }).first()).toBeVisible();
 
@@ -124,8 +123,6 @@ test.describe('Screener modal — inside packaged Electron app', () => {
     await openToolsItem(launched.window, 'screener');
     const dialog = launched.window.getByRole('dialog', { name: 'Market Screener' });
     await expect(dialog).toBeVisible();
-
-    await expect(dialog.locator('button').filter({ hasText: 'Crypto' }).first()).toBeVisible();
 
     await launched.window.keyboard.press('Escape');
     await expect(launched.window.getByRole('dialog', { name: 'Market Screener' })).toHaveCount(0);

@@ -79,10 +79,9 @@ test.describe('Wallet Selector with existing wallet E2E', () => {
     await expect(walletButton).toContainText('E2E Paper Wallet');
   });
 
-  test('opens popover with Crypto section on click', async ({ page }) => {
+  test('opens the wallet list on click', async ({ page }) => {
     await page.getByRole('button', { name: 'Active Wallet' }).click();
     const popover = page.locator('[data-scope="popover"][data-part="content"]');
-    await expect(popover.getByText('Crypto', { exact: true })).toBeVisible();
     await expect(popover.getByText('E2E Paper Wallet')).toBeVisible();
   });
 });

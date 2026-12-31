@@ -273,10 +273,9 @@ test.describe('Screener modal — full flow coverage', () => {
     await expect(page.getByRole('dialog', { name: SCREENER_DIALOG_NAME })).toHaveCount(0);
   });
 
-  test('default header values match store defaults: Crypto / Futures / 30m', async ({ page }) => {
+  test('default header values match store defaults: Futures / 30m', async ({ page }) => {
     await openModal(page);
     const dialog = page.getByRole('dialog', { name: SCREENER_DIALOG_NAME });
-    await expect(dialog.locator('button').filter({ hasText: 'Crypto' }).first()).toBeVisible();
     await expect(dialog.locator('button').filter({ hasText: 'Futures' }).first()).toBeVisible();
     await expect(dialog.locator('button').filter({ hasText: '30m' }).first()).toBeVisible();
   });
