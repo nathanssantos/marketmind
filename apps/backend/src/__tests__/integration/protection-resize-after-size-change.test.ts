@@ -7,7 +7,7 @@ import { createAndExecuteTrade } from '../../services/auto-trading/execution/tra
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import type { UserStreamContext } from '../../services/user-stream/types';
-import type { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import type { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeSpotExchange } from '../helpers/fake-spot-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -49,8 +49,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getSpotClient: () => spot.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),

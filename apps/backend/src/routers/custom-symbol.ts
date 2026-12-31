@@ -8,8 +8,8 @@ import {
   fetchBinancePrice,
   fetchMarketCaps,
   getCustomSymbolService,
-} from '../services/custom-symbol-service';
-import { logger } from '../services/logger';
+} from '../services/custom-symbols/custom-symbol-service';
+import { logger } from '../logging/logger';
 import { protectedProcedure, router } from '../trpc';
 import { conflict, internalServerError, notFound, preconditionFailed } from '../utils/trpc-errors';
 

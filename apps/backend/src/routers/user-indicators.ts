@@ -5,7 +5,7 @@ import { badRequest, notFound } from '../utils/trpc-errors';
 import { z } from 'zod';
 import { db } from '../db';
 import { userIndicators } from '../db/schema';
-import { seedDefaultUserIndicators } from '../services/user-indicators';
+import { seedDefaultUserIndicators } from '../services/account/user-indicators';
 import { protectedProcedure, router } from '../trpc';
 import { generateEntityId } from '../utils/id';
 import { parseIndicatorParams, stringifyIndicatorParams } from '../utils/profile-transformers';

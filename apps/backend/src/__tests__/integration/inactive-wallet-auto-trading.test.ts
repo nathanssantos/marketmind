@@ -3,12 +3,12 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeWatchers, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
 import { executeLiveOrder } from '../../services/auto-trading/execution/live-order-executor';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
-import { getDynamicSymbolRotationService } from '../../services/dynamic-symbol-rotation';
-import { encryptApiKey } from '../../services/encryption';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
+import { getDynamicSymbolRotationService } from '../../services/auto-trading/dynamic-symbol-rotation';
+import { encryptApiKey } from '../../services/account/encryption';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { positionMonitorService } from '../../services/position-monitor';
 import { generateEntityId } from '../../utils/id';
@@ -39,13 +39,13 @@ vi.mock('binance', async () => {
   };
 });
 
-vi.mock('../../services/binance-exchange-info', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-exchange-info')>()),
+vi.mock('../../services/binance/binance-exchange-info', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-exchange-info')>()),
   getAvailableSymbols: async () => [SYMBOL],
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { stepSize: 0.001, tickSize: 0.1, minNotional: 5 }]]),
   }),
@@ -55,15 +55,15 @@ vi.mock('../../services/exchange-stream-factory', () => ({
   getKlineStreamService: async () => ({ subscribe: async () => undefined, unsubscribe: () => undefined }),
 }));
 
-vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/kline-prefetch')>()),
+vi.mock('../../services/klines/kline-prefetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/klines/kline-prefetch')>()),
   prefetchKlines: async () => ({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
   prefetchKlinesAsync: () => undefined,
   checkKlineAvailability: async () => ({ hasSufficient: true, totalAvailable: 1, required: 1, apiExhausted: false }),
 }));
 
-vi.mock('../../services/protection-orders', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/protection-orders')>()),
+vi.mock('../../services/protection/protection-orders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/protection/protection-orders')>()),
   createStopLossOrder: async () => ({ algoId: 'stop-1' }),
   createTakeProfitOrder: async () => ({ algoId: 'target-1' }),
 }));

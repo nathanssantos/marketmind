@@ -3,7 +3,7 @@ import path from 'node:path';
 import { db } from '../../src/db';
 import { wallets } from '../../src/db/schema';
 import { eq } from 'drizzle-orm';
-import { isPaperWallet } from '../../src/services/binance-client';
+import { isPaperWallet } from '../../src/services/binance/binance-client';
 import { syncWalletIncome } from '../../src/services/income-events';
 
 const WINDOW_MS = 30 * 24 * 60 * 60 * 1000;

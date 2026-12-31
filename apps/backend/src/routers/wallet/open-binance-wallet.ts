@@ -7,8 +7,8 @@ import {
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
   getWalletType,
-} from '../../services/binance-client';
-import { decryptApiKey, encryptApiKey } from '../../services/encryption';
+} from '../../services/binance/binance-client';
+import { decryptApiKey, encryptApiKey } from '../../services/account/encryption';
 import { spotWalletBalanceIn, type SpotWalletBalance } from '../../services/spot/spot-wallet-balance';
 import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';

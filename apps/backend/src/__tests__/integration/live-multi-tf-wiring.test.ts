@@ -11,7 +11,7 @@ import {
 } from '../../services/auto-trading/processing/signal-helpers';
 import { fetchKlinesFromDbWithBackfill } from '../../services/backtesting/kline-fetcher';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 
 vi.mock('../../services/backtesting/kline-fetcher', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../services/backtesting/kline-fetcher')>();

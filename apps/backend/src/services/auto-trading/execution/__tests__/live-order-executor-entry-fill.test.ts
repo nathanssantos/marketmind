@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   handleFailedProtection: vi.fn(),
 }));
 
-vi.mock('../../../auto-trading', () => ({
+vi.mock('../../auto-trading', () => ({
   autoTradingService: {
     setFuturesLeverage: vi.fn(),
     setFuturesMarginType: vi.fn(),

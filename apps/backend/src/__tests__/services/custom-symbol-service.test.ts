@@ -7,10 +7,10 @@ import {
   teardownTestDatabase,
 } from '../helpers/test-db';
 import { customSymbolComponents, customSymbols, klines as klinesTable } from '../../db/schema';
-import { smartBackfillKlines } from '../../services/binance-historical';
+import { smartBackfillKlines } from '../../services/binance/binance-historical';
 
-vi.mock('../../services/binance-historical', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-historical')>()),
+vi.mock('../../services/binance/binance-historical', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-historical')>()),
   smartBackfillKlines: vi.fn().mockResolvedValue({
     totalInDb: 0,
     downloaded: 0,
@@ -30,8 +30,8 @@ vi.mock('../../services/binance-spot-stream', () => ({
   },
 }));
 
-vi.mock('../../services/custom-symbol-helpers', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/custom-symbol-helpers')>();
+vi.mock('../../services/custom-symbols/custom-symbol-helpers', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/custom-symbols/custom-symbol-helpers')>();
   return {
     ...actual,
     fetchBinancePrice: vi.fn().mockResolvedValue(0),
@@ -39,7 +39,7 @@ vi.mock('../../services/custom-symbol-helpers', async (importOriginal) => {
   };
 });
 
-const { CustomSymbolService } = await import('../../services/custom-symbol-service');
+const { CustomSymbolService } = await import('../../services/custom-symbols/custom-symbol-service');
 
 const makeKline = (
   symbol: string,

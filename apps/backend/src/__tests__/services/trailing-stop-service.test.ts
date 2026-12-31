@@ -47,7 +47,7 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -60,7 +60,7 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: vi.fn(() => null),
 }));
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   updateStopLossOrder: vi.fn().mockResolvedValue({ algoId: null }),
 }));
 
@@ -86,7 +86,7 @@ import {
   resolveTrailingStopConfig,
   TrailingStopService,
   type TrailingStopInput,
-} from '../../services/trailing-stop';
+} from '../../services/trailing-stop/trailing-stop';
 import type { AutoTradingConfig, SymbolTrailingStopOverride } from '../../db/schema';
 
 const makeSymbolOverride = (overrides: Partial<SymbolTrailingStopOverride> = {}): SymbolTrailingStopOverride => ({

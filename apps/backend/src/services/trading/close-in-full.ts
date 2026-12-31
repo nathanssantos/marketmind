@@ -7,14 +7,14 @@ import { db } from '../../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
 import { formatQuantityForBinance, roundToDecimals } from '../../utils/formatters';
 import { internalServerError } from '../../utils/trpc-errors';
-import { findFuturesOrderByClientId } from '../binance-futures-orders';
-import { isReduceOnlyRejected } from '../binance-errors';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { convertStoredEntryFee, quoteAssetOfFuturesSymbol } from '../commission-in-quote-asset';
-import { logger, serializeError } from '../logger';
+import { findFuturesOrderByClientId } from '../binance/binance-futures-orders';
+import { isReduceOnlyRejected } from '../binance/binance-errors';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { convertStoredEntryFee, quoteAssetOfFuturesSymbol } from '../wallets/commission-in-quote-asset';
+import { logger, serializeError } from '../../logging/logger';
 import { buildLeftoverClosedNotification, buildLeftoverNotClosedNotification } from '../user-stream/emit-position-toast';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
-import { closeExecutionAndBroadcast } from '../wallet-broadcast';
+import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import { bookEntriesAtClosedQuantity, holdsSide, splitQuantity } from './position-to-close';
 import { recordExitOrder } from './exit-order-record';
@@ -212,7 +212,7 @@ const bookTheRest = async ({ close, orders, entries, entryFees }: RestToBook): P
 };
 
 const fitProtectionToTheRest = async ({ wallet, symbol }: FuturesClose, entries: ReducedEntry[]): Promise<void> => {
-  const { binanceFuturesUserStreamService } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
   for (const { execution } of entries) {
     if (execution.stopLoss || execution.takeProfit) binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(execution.id, wallet.id, symbol);
   }

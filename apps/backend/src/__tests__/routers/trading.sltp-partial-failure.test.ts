@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrderParams } from '../../exchange';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { appRouter } from '../../trpc/router';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -30,8 +30,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),

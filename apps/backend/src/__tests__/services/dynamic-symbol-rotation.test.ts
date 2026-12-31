@@ -4,8 +4,8 @@ import {
     DynamicSymbolRotationService,
     getIntervalMs,
     type RotationConfig,
-} from '../../services/dynamic-symbol-rotation';
-import { logger } from '../../services/logger';
+} from '../../services/auto-trading/dynamic-symbol-rotation';
+import { logger } from '../../logging/logger';
 
 vi.mock('../../db', () => ({
   db: {
@@ -13,7 +13,7 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../../services/opportunity-scoring', () => ({
+vi.mock('../../services/auto-trading/opportunity-scoring', () => ({
   getOpportunityScoringService: vi.fn(() => ({
     getSymbolScores: vi.fn().mockResolvedValue([
       { symbol: 'BTCUSDT', compositeScore: 95 },
@@ -40,11 +40,11 @@ vi.mock('../../services/opportunity-scoring', () => ({
   })),
 }));
 
-vi.mock('../../services/kline-prefetch', () => ({
+vi.mock('../../services/klines/kline-prefetch', () => ({
   checkKlineAvailability: vi.fn().mockResolvedValue({ hasSufficient: true }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -53,7 +53,7 @@ vi.mock('../../services/logger', () => ({
   },
 }));
 
-vi.mock('../../services/watcher-batch-logger', () => {
+vi.mock('../../services/auto-trading/watcher-batch-logger', () => {
   return {
     outputRotationResults: vi.fn(),
     RotationLogBuffer: class {

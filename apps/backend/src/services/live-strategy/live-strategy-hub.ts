@@ -1,7 +1,7 @@
 import { countOpenTimesBetween, type Kline, type TimeInterval } from '@marketmind/types';
 import type { StrategyPlots } from '../pine/strategy-plots';
 import type { PineStrategy } from '../pine/types';
-import { candleSeriesId, type CandleSeriesKey } from '../candle-series-key';
+import { candleSeriesId, type CandleSeriesKey } from '../klines/candle-series-key';
 import { LIVE_STRATEGY } from './constants';
 import { LiveCandleSeries } from './live-candle-series';
 import { LivePineStrategy } from './live-pine-strategy';

@@ -4,20 +4,20 @@ import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpe
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: vi.fn(() => ({
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
 }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
 
-import { createBinanceFuturesClient } from '../../services/binance-futures-client';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { createBinanceFuturesClient } from '../../services/binance/binance-futures-client';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 type ListenKeyResponse = Awaited<ReturnType<USDMClient['getFuturesUserDataListenKey']>>;
 type ConnectResult = Awaited<ReturnType<WebsocketClient['connect']>>;

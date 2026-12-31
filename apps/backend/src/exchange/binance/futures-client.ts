@@ -40,9 +40,9 @@ import {
   setMarginType as binanceSetMarginType,
   submitFuturesAlgoOrder,
   submitFuturesOrder,
-} from '../../services/binance-futures-client';
-import { createBinanceFuturesClientFromCredentials } from '../../services/binance-client';
-import { guardBinanceCall } from '../../services/binance-api-cache';
+} from '../../services/binance/binance-futures-client';
+import { createBinanceFuturesClientFromCredentials } from '../../services/binance/binance-client';
+import { guardBinanceCall } from '../../services/binance/binance-api-cache';
 
 const MARGIN_MODIFY_TYPE_MAP: Record<string, '0' | '1'> = {
   ADD: '1',

@@ -1,7 +1,7 @@
 import { alignToIntervalStart, INTERVAL_MS } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
-import { binanceFuturesKlineStreamService } from '../../services/binance-kline-stream';
+import { binanceFuturesKlineStreamService } from '../../services/binance/binance-kline-stream';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser } from '../helpers/test-fixtures';

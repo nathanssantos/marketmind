@@ -9,17 +9,17 @@ import {
   tradeExecutions,
   tradingProfiles,
 } from '../../../db/schema';
-import { applyProfileOverrides, type EffectiveAutoTradingConfig } from '../../profile-applicator';
+import { applyProfileOverrides, type EffectiveAutoTradingConfig } from '../profile-applicator';
 import { isDirectionAllowed, isSideAllowedOnMarket } from '../../../utils/trading-validation';
-import { cooldownService } from '../../cooldown';
-import type { FiboLevel } from '../../fibonacci-pyramid-evaluator';
-import { pyramidingService } from '../../pyramiding';
-import { riskManagerService } from '../../risk-manager';
-import { walletLockService } from '../../wallet-lock';
-import { buildFilterConfigFromDb } from '../../../utils/filters/filter-registry';
+import { cooldownService } from '../cooldown';
+import type { FiboLevel } from '../../pyramiding/fibonacci-pyramid-evaluator';
+import { pyramidingService } from '../../pyramiding/pyramiding';
+import { riskManagerService } from '../../executions/risk-manager';
+import { walletLockService } from '../../wallets/wallet-lock';
+import { buildFilterConfigFromDb } from '../../filters/filter-registry';
 import type { FilterValidator} from './filter-validator';
 import { type FilterValidatorConfig, type FilterValidatorDeps } from './filter-validator';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { minRewardToRiskOf } from './entry-levels';
 import { calculateFibonacciTakeProfit } from './fibonacci-calculator';

@@ -1,6 +1,6 @@
 import { db } from '../../src/db/index.js';
 import { wallets } from '../../src/db/schema/index.js';
-import { createBinanceFuturesClient, getAccountInfo, getPositions } from '../../src/services/binance-futures-client.js';
+import { createBinanceFuturesClient, getAccountInfo, getPositions } from '../../src/services/binance/binance-futures-client.js';
 
 async function main() {
   const allWallets = await db.select().from(wallets);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serializeError } from '../../services/logger';
+import { serializeError } from '../../logging/logger';
 
 describe('serializeError', () => {
   it('formats a plain Error', () => {

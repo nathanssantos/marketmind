@@ -3,19 +3,19 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: vi.fn(() => ({
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
 }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 const WALLET_SUBSCRIPTION_SWEEP_MS = 60_000;
 const LISTEN_KEY = 'listen-key-1';

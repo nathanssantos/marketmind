@@ -1,7 +1,7 @@
 import type { Interval, Kline, TradingSetup } from '@marketmind/types';
-import { evaluateEntryFilters, type EntryFilterCheck } from '../../../utils/filters';
+import { evaluateEntryFilters, type EntryFilterCheck } from '../../filters';
 import type { PineStrategy } from '../../pine/types';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher, FilterValidatorConfig, FilterValidatorDeps, FilterValidationResult } from '../types';
 import { checkEntryConditions } from './entry-conditions';
 

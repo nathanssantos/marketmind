@@ -1,7 +1,7 @@
 import { getTableColumns } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { type AutoTradingConfig, type TradingProfileRow, tradingProfiles } from '../../db/schema';
-import { applyProfileOverrides } from '../profile-applicator';
+import { applyProfileOverrides } from '../auto-trading/profile-applicator';
 
 const COLUMNS_THAT_ARE_NOT_SETTINGS = ['id', 'userId', 'name', 'description', 'isDefault', 'confluenceConditions', 'createdAt', 'updatedAt'];
 

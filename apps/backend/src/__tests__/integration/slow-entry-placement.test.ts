@@ -2,7 +2,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -13,10 +13,10 @@ const resizeRuns: Array<Promise<unknown>> = [];
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -43,7 +43,7 @@ vi.mock('../../services/user-stream/debounced-sltp-update', async (importOrigina
   };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { SIZE_INCREASE_COALESCE_MS } from '../../services/user-stream/debounced-sltp-update';
 import { runEntryPlacement } from '../../services/user-stream/entry-placement';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';

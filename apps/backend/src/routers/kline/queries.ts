@@ -5,10 +5,10 @@ import { CHART_INITIAL_KLINES } from '../../constants';
 import { db } from '../../db';
 import { customSymbols, klines } from '../../db/schema';
 import { symbolSearch } from '../../exchange/interactive-brokers/symbol-search';
-import { aggregateYearlyKlines } from '../../services/binance-historical';
-import { getCustomSymbolService } from '../../services/custom-symbol-service';
-import { prefetchKlines } from '../../services/kline-prefetch';
-import { logger } from '../../services/logger';
+import { aggregateYearlyKlines } from '../../services/binance/binance-historical';
+import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
+import { logger } from '../../logging/logger';
 
 const isCustomSymbol = (symbol: string): boolean =>
   getCustomSymbolService()?.isCustomSymbolSync(symbol) ?? false;

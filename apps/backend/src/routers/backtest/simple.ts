@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { DEFAULT_ENABLED_SETUPS } from '../../constants';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { BacktestProgressReporter } from '../../services/backtesting/BacktestProgressReporter';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { protectedProcedure } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PyramidingService,
-} from '../../services/pyramiding';
+} from '../../services/pyramiding/pyramiding';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 import { tradeExecutions, autoTradingConfig } from '../../db/schema';
@@ -15,7 +15,7 @@ vi.mock('../../services/position-monitor', () => ({
   },
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     validateQuantityAgainstMinQty: vi.fn(() =>
       Promise.resolve({ isValid: true, minQty: 0.001, minValue: 5, reason: null })
@@ -23,8 +23,8 @@ vi.mock('../../services/min-notional-filter', () => ({
   })),
 }));
 
-vi.mock('../../services/dynamic-pyramid-evaluator', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../services/dynamic-pyramid-evaluator')>();
+vi.mock('../../services/pyramiding/dynamic-pyramid-evaluator', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/pyramiding/dynamic-pyramid-evaluator')>();
   return {
     ...original,
     evaluateDynamicConditions: vi.fn(() => ({
@@ -40,8 +40,8 @@ vi.mock('../../services/dynamic-pyramid-evaluator', async (importOriginal) => {
   };
 });
 
-vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../services/fibonacci-pyramid-evaluator')>();
+vi.mock('../../services/pyramiding/fibonacci-pyramid-evaluator', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../services/pyramiding/fibonacci-pyramid-evaluator')>();
   return {
     ...original,
     evaluateFiboPyramidTrigger: vi.fn(() => ({
@@ -56,9 +56,9 @@ vi.mock('../../services/fibonacci-pyramid-evaluator', async (importOriginal) => 
 });
 
 import { positionMonitorService } from '../../services/position-monitor';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
-import { evaluateDynamicConditions } from '../../services/dynamic-pyramid-evaluator';
-import { evaluateFiboPyramidTrigger } from '../../services/fibonacci-pyramid-evaluator';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
+import { evaluateDynamicConditions } from '../../services/pyramiding/dynamic-pyramid-evaluator';
+import { evaluateFiboPyramidTrigger } from '../../services/pyramiding/fibonacci-pyramid-evaluator';
 
 const mockedGetCurrentPrice = vi.mocked(positionMonitorService.getCurrentPrice);
 const mockedEvaluateDynamic = vi.mocked(evaluateDynamicConditions);

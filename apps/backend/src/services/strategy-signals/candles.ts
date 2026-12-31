@@ -1,7 +1,7 @@
 import { alignToIntervalStart, getNextOpenTime, INTERVAL_MS, type Kline, type TimeInterval } from '@marketmind/types';
-import { candleSeriesId, type CandleSeriesKey } from '../candle-series-key';
-import { fetchCandlesBetween, readNewestStoredCandles } from '../candle-source';
-import { prefetchKlines } from '../kline-prefetch';
+import { candleSeriesId, type CandleSeriesKey } from '../klines/candle-series-key';
+import { fetchCandlesBetween, readNewestStoredCandles } from '../klines/candle-source';
+import { prefetchKlines } from '../klines/kline-prefetch';
 import { historyCandlesOf } from './constants';
 
 export interface CandleSeries extends CandleSeriesKey {

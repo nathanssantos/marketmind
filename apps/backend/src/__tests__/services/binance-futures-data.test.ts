@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BinanceFuturesDataService, getBinanceFuturesDataService } from '../../services/binance-futures-data';
+import { BinanceFuturesDataService, getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

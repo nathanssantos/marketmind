@@ -5,8 +5,8 @@ import { generateSpotClientOrderId, readSpotSymbolRules, sendSpotExitPair, sendS
 const client = vi.hoisted(() => ({ submitNewOrder: vi.fn(), submitNewOrderList: vi.fn() }));
 const filters = vi.hoisted(() => new Map<string, { minNotional: number; minQty: number; stepSize: number; tickSize: number }>());
 
-vi.mock('../../services/binance-client', () => ({ createBinanceClient: () => client }));
-vi.mock('../../services/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }) }));
+vi.mock('../../services/binance/binance-client', () => ({ createBinanceClient: () => client }));
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }) }));
 
 const wallet = {} as Wallet;
 const SYMBOL = 'TINYUSDT';

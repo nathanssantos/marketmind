@@ -4,7 +4,7 @@ import { setupTestDatabase, teardownTestDatabase, cleanupTables } from '../helpe
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock('../../services/binance-kline-stream', () => ({
   },
 }));
 
-vi.mock('../../services/kline-prefetch', () => ({
+vi.mock('../../services/klines/kline-prefetch', () => ({
   checkKlineAvailability: vi.fn().mockResolvedValue({
     hasSufficient: true,
     totalAvailable: 5000,

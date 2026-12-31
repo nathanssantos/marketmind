@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CooldownService, type CooldownConfig, type MarketConditions } from '../../services/cooldown';
+import { CooldownService, type CooldownConfig, type MarketConditions } from '../../services/auto-trading/cooldown';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 import { tradeCooldowns, tradeExecutions } from '../../db/schema';

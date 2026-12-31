@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { OCOOrderService } from '../oco-orders';
+import { OCOOrderService } from '../protection/oco-orders';
 
 vi.mock('../../db', () => ({
   db: {
@@ -15,7 +15,7 @@ vi.mock('../binance', () => ({
   createBinanceClient: vi.fn(),
 }));
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -24,7 +24,7 @@ vi.mock('../logger', () => ({
   },
 }));
 
-vi.mock('../binance-client', () => ({
+vi.mock('../binance/binance-client', () => ({
   createBinanceClient: vi.fn(),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
 }));

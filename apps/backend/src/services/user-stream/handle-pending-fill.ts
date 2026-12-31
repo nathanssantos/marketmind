@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type TradeExecution } from '../../db/schema';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { addFeeOfFilledOrder, storedFeeOf } from './entry-fill-fee';

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { priceCache } from '../../services/price-cache';
+import { priceCache } from '../../services/market-data/price-cache';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';

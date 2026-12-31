@@ -37,18 +37,18 @@ const symbolFilters = vi.hoisted(
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => rendererSocket }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({ getSymbolFilters: async () => symbolFilters }),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
 vi.mock('../../exchange', async (importOriginal) => {
-  const futures = await import('../../services/binance-futures-client');
+  const futures = await import('../../services/binance/binance-futures-client');
   return {
     ...(await importOriginal<typeof import('../../exchange')>()),
     getFuturesClient: () => ({
@@ -59,7 +59,7 @@ vi.mock('../../exchange', async (importOriginal) => {
   };
 });
 
-const { closeExecutionAndBroadcast } = await import('../../services/wallet-broadcast');
+const { closeExecutionAndBroadcast } = await import('../../services/wallets/wallet-broadcast');
 
 const ALREADY_CLOSED_NOTICE = {
   type: 'info',

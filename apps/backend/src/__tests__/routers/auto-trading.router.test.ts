@@ -6,11 +6,11 @@ import { createAuthenticatedUser, createTestWallet, createTestTradingProfile, cr
 import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpers/test-caller';
 import { autoTradingConfig, tradeExecutions, setupDetections, activeWatchers } from '../../db/schema';
 import { eq } from 'drizzle-orm';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
 import { generateEntityId } from '../../utils/id';
 import { SETUP_EXECUTION_IS_PAPER_ONLY } from '../../utils/trading-validation';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../../services/binance-kline-stream', () => ({
   },
 }));
 
-vi.mock('../../services/kline-prefetch', () => ({
+vi.mock('../../services/klines/kline-prefetch', () => ({
   checkKlineAvailability: vi.fn().mockResolvedValue({
     hasSufficient: true,
     totalAvailable: 5000,
@@ -40,13 +40,13 @@ vi.mock('../../services/kline-prefetch', () => ({
   prefetchKlinesAsync: vi.fn(),
 }));
 
-vi.mock('../../services/symbol-mapping', () => ({
+vi.mock('../../services/market-data/symbol-mapping', () => ({
   getValidBinanceSymbols: vi.fn().mockResolvedValue(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT']),
   mapAndValidateSymbols: vi.fn().mockResolvedValue(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT']),
   getAvailableSymbolsSet: vi.fn().mockResolvedValue(new Set(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT'])),
 }));
 
-vi.mock('../../services/market-cap-data', () => ({
+vi.mock('../../services/market-data/market-cap-data', () => ({
   getMarketCapDataService: vi.fn(() => ({
     getTopCoinsByMarketCap: vi.fn().mockResolvedValue([
       { symbol: 'BTCUSDT', marketCap: 1000000000000 },
@@ -56,7 +56,7 @@ vi.mock('../../services/market-cap-data', () => ({
   })),
 }));
 
-vi.mock('../../services/opportunity-scoring', () => ({
+vi.mock('../../services/auto-trading/opportunity-scoring', () => ({
   getOpportunityScoringService: vi.fn(() => ({
     getSymbolScores: vi.fn().mockResolvedValue([
       { symbol: 'BTCUSDT', score: 85, breakdown: {} },
@@ -65,7 +65,7 @@ vi.mock('../../services/opportunity-scoring', () => ({
   })),
 }));
 
-vi.mock('../../services/binance-exchange-info', () => ({
+vi.mock('../../services/binance/binance-exchange-info', () => ({
   getTopSymbolsByVolume: vi.fn().mockResolvedValue(['BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT']),
   get24hrTickerData: vi.fn().mockResolvedValue(new Map()),
 }));

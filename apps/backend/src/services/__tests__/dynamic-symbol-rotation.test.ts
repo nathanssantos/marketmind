@@ -5,7 +5,7 @@ import {
   DynamicSymbolRotationService,
   getDynamicSymbolRotationService,
   type RotationConfig,
-} from '../../services/dynamic-symbol-rotation';
+} from '../auto-trading/dynamic-symbol-rotation';
 
 vi.mock('../../db', () => ({
   db: {
@@ -33,13 +33,13 @@ const createMockScores = () => [
 
 const mockGetSymbolScores = vi.fn().mockResolvedValue(createMockScores());
 
-vi.mock('../../services/opportunity-scoring', () => ({
+vi.mock('../auto-trading/opportunity-scoring', () => ({
   getOpportunityScoringService: vi.fn(() => ({
     getSymbolScores: mockGetSymbolScores,
   })),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     affordableSymbols: vi.fn().mockResolvedValue({
       eligibleSymbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
@@ -49,7 +49,7 @@ vi.mock('../../services/min-notional-filter', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -58,7 +58,7 @@ vi.mock('../../services/logger', () => ({
   },
 }));
 
-vi.mock('../../services/watcher-batch-logger', () => ({
+vi.mock('../auto-trading/watcher-batch-logger', () => ({
   outputRotationResults: vi.fn(),
   RotationLogBuffer: class {
     setContext = vi.fn();
@@ -67,7 +67,7 @@ vi.mock('../../services/watcher-batch-logger', () => ({
   },
 }));
 
-vi.mock('../../utils/filters/btc-correlation-filter', () => ({
+vi.mock('../filters/btc-correlation-filter', () => ({
   getEma21Direction: vi.fn().mockReturnValue({
     direction: 'BULLISH',
     price: 45000,
@@ -75,7 +75,7 @@ vi.mock('../../utils/filters/btc-correlation-filter', () => ({
   }),
 }));
 
-vi.mock('../../utils/filters/adx-filter', () => ({
+vi.mock('../filters/adx-filter', () => ({
   checkAdxCondition: vi.fn().mockReturnValue({
     isAllowed: true,
     adx: 25,
@@ -103,13 +103,13 @@ vi.mock('../../utils/kline-mapper', () => ({
   ),
 }));
 
-vi.mock('../../services/btc-dominance-data', () => ({
+vi.mock('../market-data/btc-dominance-data', () => ({
   getBTCDominanceDataService: vi.fn(() => ({
     getBTCDominance: vi.fn().mockResolvedValue({ btcDominance: 55 }),
   })),
 }));
 
-vi.mock('../../services/altcoin-season-index', () => ({
+vi.mock('../market-data/altcoin-season-index', () => ({
   getAltcoinSeasonIndexService: vi.fn(() => ({
     getAltcoinSeasonIndex: vi.fn().mockResolvedValue({
       seasonType: 'NEUTRAL',
@@ -118,7 +118,7 @@ vi.mock('../../services/altcoin-season-index', () => ({
   })),
 }));
 
-vi.mock('../../services/order-book-analyzer', () => ({
+vi.mock('../market-data/order-book-analyzer', () => ({
   getOrderBookAnalyzerService: vi.fn(() => ({
     getOrderBookAnalysis: vi.fn().mockResolvedValue({
       symbol: 'BTCUSDT',

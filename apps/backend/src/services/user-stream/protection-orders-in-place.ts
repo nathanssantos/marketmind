@@ -1,9 +1,9 @@
 import type { Wallet } from '../../db/schema';
 import { getFuturesClient } from '../../exchange';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
-import { logger, serializeError } from '../logger';
-import { getMinNotionalFilterService } from '../min-notional-filter';
-import type { ProtectionOrderResult } from '../protection-orders';
+import { logger, serializeError } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
+import type { ProtectionOrderResult } from '../protection/protection-orders';
 
 export interface LinkedOrder {
   algoId: string | null;

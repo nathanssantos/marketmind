@@ -1,6 +1,6 @@
-import { getPosition } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
-import { takeIntendedEntry } from '../position-sync-helpers';
+import { getPosition } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
+import { takeIntendedEntry } from '../position-sync/position-sync-helpers';
 import { isAutomaticEntryInProgress } from '../trading/automatic-entry-claims';
 import { isIntendedEntry } from '../trading/intended-entry';
 import type { UserStreamContext } from './types';

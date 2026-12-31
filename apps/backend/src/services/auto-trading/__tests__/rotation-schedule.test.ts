@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RotationResult } from '../../dynamic-symbol-rotation';
+import type { RotationResult } from '../dynamic-symbol-rotation';
 import { RotationManager } from '../rotation/rotation-manager';
 import type { RotationSettings, RotationTarget } from '../rotation/rotation-settings';
 import type { ActiveWatcher, RotationManagerDeps } from '../types';
@@ -10,10 +10,10 @@ const { executeRotation, loadRotationSettings, prefetchKlines } = vi.hoisted(() 
 
 vi.mock('../../../db', () => ({ db: { select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }) } }));
 vi.mock('../rotation/rotation-settings', () => ({ loadRotationSettings }));
-vi.mock('../../kline-prefetch', () => ({ prefetchKlines }));
+vi.mock('../../klines/kline-prefetch', () => ({ prefetchKlines }));
 vi.mock('../../kline-maintenance', () => ({ getKlineMaintenance: () => ({ forceCheckSymbol: async () => ({ gapsFilled: 0, corruptedFixed: 0 }) }) }));
-vi.mock('../../dynamic-symbol-rotation', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../dynamic-symbol-rotation')>()),
+vi.mock('../dynamic-symbol-rotation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../dynamic-symbol-rotation')>()),
   getDynamicSymbolRotationService: () => ({ executeRotation }),
 }));
 vi.mock('../utils', async (importOriginal) => ({ ...(await importOriginal<typeof import('../utils')>()), log: vi.fn() }));

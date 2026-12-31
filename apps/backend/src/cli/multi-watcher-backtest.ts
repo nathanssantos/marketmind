@@ -4,7 +4,7 @@ import { TRADING_DEFAULTS } from '@marketmind/types';
 import { db } from '../db';
 import { activeWatchers, autoTradingConfig, tradingProfiles } from '../db/schema';
 import { MultiWatcherBacktestEngine } from '../services/backtesting/MultiWatcherBacktestEngine';
-import { applyProfileOverrides } from '../services/profile-applicator';
+import { applyProfileOverrides } from '../services/auto-trading/profile-applicator';
 import { parseEnabledSetupTypes } from '../utils/profile-transformers';
 import type { MultiWatcherBacktestConfig, WatcherConfig } from '@marketmind/types';
 

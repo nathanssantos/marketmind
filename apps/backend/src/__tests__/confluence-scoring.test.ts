@@ -6,7 +6,7 @@ import type {
   MarketRegimeResult,
   MtfFilterResult,
   VolumeFilterResult,
-} from '../utils/filters';
+} from '../services/filters';
 
 const createPassingMtfResult = (): MtfFilterResult => ({
   isAllowed: true,

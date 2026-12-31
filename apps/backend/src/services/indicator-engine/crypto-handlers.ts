@@ -9,8 +9,8 @@ import {
   type OpenInterestData,
 } from '@marketmind/trading-core';
 
-import { getBinanceFuturesDataService } from '../binance-futures-data';
-import { getBTCDominanceDataService } from '../btc-dominance-data';
+import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
+import { getBTCDominanceDataService } from '../market-data/btc-dominance-data';
 
 import type { CryptoData, CryptoHandlerMap } from './types';
 import { MAX_CRYPTO_CACHE_SIZE, toNumber } from './types';

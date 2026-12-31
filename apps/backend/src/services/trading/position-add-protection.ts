@@ -68,7 +68,7 @@ export const applyTicketProtectionToPositionAdd = async (add: TicketProtectionOf
   if (add.protectionMode === 'INDEPENDENT') return placeIndependentProtectionOfAdd(add);
 
   const { wallet, symbol, positionId, stopLoss, takeProfit } = add;
-  const { binanceFuturesUserStreamService: ctx } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService: ctx } = await import('../binance/binance-futures-user-stream');
   await ctx.withPyramidLock(wallet.id, symbol, () => moveProtectionToTheTicket({ ctx, walletId: wallet.id, symbol, positionId, stopLoss, takeProfit }));
   return [];
 };

@@ -7,7 +7,7 @@ import {
   getAccountInfo,
   getAllTradeFeesForPosition,
   isPaperWallet,
-} from '../../src/services/binance-futures-client';
+} from '../../src/services/binance/binance-futures-client';
 import { calculatePnl } from '@marketmind/utils';
 
 // One-shot reconciliation:

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Wallet } from '../../db/schema';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock('../../services/logger', () => ({
   serializeError: (e: unknown) => e,
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: (encrypted: string) => encrypted === 'encrypted-key' ? 'real-api-key' : encrypted,
 }));
 
@@ -71,7 +71,7 @@ const {
   getOpenOrders,
   getSymbolLeverageBrackets,
   __resetSymbolConfigCache,
-} = await import('../../services/binance-futures-client');
+} = await import('../../services/binance/binance-futures-client');
 
 describe('BinanceFuturesClient Service', () => {
   beforeEach(() => {

@@ -14,7 +14,7 @@ import { listenWithFallback } from './server/listen';
 import { RENDERER_CONNECT_SRC, registerRendererStatic } from './server/renderer-static';
 import { BACKEND_HEALTH_SERVICE, readBackendRuntime, removeBackendRuntime, writeBackendRuntime } from './server/runtime-file';
 import { BACKEND_RUNTIME_FILE } from './utils/runtime-dirs';
-import { logger } from './services/logger';
+import { logger } from './logging/logger';
 import { initializeWebSocket } from './services/websocket';
 import { createContext, setWebSocketService } from './trpc/context';
 import { appRouter } from './trpc/router';
@@ -169,7 +169,7 @@ const start = async (): Promise<void> => {
     // the symbol doesn't exist on the exchange. Demo mode skips this since
     // it doesn't start trading services at all.
     if (!env.DEMO_MODE) {
-      const { startCustomSymbolService } = await import('./services/custom-symbol-service');
+      const { startCustomSymbolService } = await import('./services/custom-symbols/custom-symbol-service');
       await startCustomSymbolService();
       logger.trace('> Custom symbol service started');
     }
@@ -191,8 +191,8 @@ const start = async (): Promise<void> => {
       { binancePriceStreamService },
       { binanceKlineStreamService, binanceFuturesKlineStreamService },
     ] = await Promise.all([
-      import('./services/binance-price-stream'),
-      import('./services/binance-kline-stream'),
+      import('./services/binance/binance-price-stream'),
+      import('./services/binance/binance-kline-stream'),
     ]);
 
     binancePriceStreamService.start();
@@ -212,7 +212,7 @@ const start = async (): Promise<void> => {
       // clock drifts ahead of Binance; this awaits one `/time` poll so the
       // first authed call already carries the correct offset, then refreshes
       // on an interval. See services/binance-time-sync.ts.
-      const { startBinanceTimeSync } = await import('./services/binance-time-sync');
+      const { startBinanceTimeSync } = await import('./services/binance/binance-time-sync');
       await startBinanceTimeSync();
 
       const [
@@ -222,9 +222,9 @@ const start = async (): Promise<void> => {
         { positionSyncService },
       ] = await Promise.all([
         import('./services/position-monitor'),
-        import('./services/binance-user-stream'),
-        import('./services/binance-futures-user-stream'),
-        import('./services/position-sync'),
+        import('./services/binance/binance-user-stream'),
+        import('./services/binance/binance-futures-user-stream'),
+        import('./services/position-sync/position-sync'),
       ]);
 
       positionMonitorService.start();
@@ -238,22 +238,22 @@ const start = async (): Promise<void> => {
       const { startConfirmingEntriesInDoubt } = await import('./services/trading/confirm-entry-in-doubt');
       startConfirmingEntriesInDoubt();
 
-      const { autoTradingScheduler } = await import('./services/auto-trading-scheduler');
+      const { autoTradingScheduler } = await import('./services/auto-trading/auto-trading-scheduler');
       await autoTradingScheduler.restoreWatchersFromDb();
 
-      const { cooldownService } = await import('./services/cooldown');
+      const { cooldownService } = await import('./services/auto-trading/cooldown');
       cooldownService.startCleanupScheduler(60);
 
-      const { startCleanupScheduler } = await import('./services/cleanup');
+      const { startCleanupScheduler } = await import('./services/account/cleanup');
       startCleanupScheduler();
 
-      const { fundingRateService } = await import('./services/funding-rate-service');
+      const { fundingRateService } = await import('./services/market-data/funding-rate-service');
       fundingRateService.start();
 
       const { getKlineMaintenance } = await import('./services/kline-maintenance');
       await getKlineMaintenance().start({ skipStartupSync: true, delayMs: STARTUP_CONFIG.KLINE_MAINTENANCE_DELAY_MS, gapsOnly: true });
 
-      const { orderSyncService } = await import('./services/order-sync');
+      const { orderSyncService } = await import('./services/order-sync/order-sync');
       await orderSyncService.start({ autoCancelOrphans: false, autoFixMismatches: true, delayFirstSync: STARTUP_CONFIG.ORDER_SYNC_DELAY_MS });
 
       setTimeout(() => {
@@ -290,14 +290,14 @@ const start = async (): Promise<void> => {
       const { startStrategySignalAlerts } = await import('./services/strategy-signals');
       startStrategySignalAlerts();
 
-      const { indicatorSchedulerService } = await import('./services/indicator-scheduler');
+      const { indicatorSchedulerService } = await import('./services/market-data/indicator-scheduler');
       await indicatorSchedulerService.start();
 
-      const { binanceBookTickerStreamService } = await import('./services/binance-book-ticker-stream');
-      const { binanceMarkPriceStreamService } = await import('./services/binance-mark-price-stream');
-      const { binanceAggTradeStreamService } = await import('./services/binance-agg-trade-stream');
-      const { binanceDepthStreamService } = await import('./services/binance-depth-stream');
-      const { createBinanceFuturesClientForPrices } = await import('./services/binance-client');
+      const { binanceBookTickerStreamService } = await import('./services/binance/binance-book-ticker-stream');
+      const { binanceMarkPriceStreamService } = await import('./services/binance/binance-mark-price-stream');
+      const { binanceAggTradeStreamService } = await import('./services/binance/binance-agg-trade-stream');
+      const { binanceDepthStreamService } = await import('./services/binance/binance-depth-stream');
+      const { createBinanceFuturesClientForPrices } = await import('./services/binance/binance-client');
 
       binanceBookTickerStreamService.start();
       binanceMarkPriceStreamService.start();
@@ -311,10 +311,10 @@ const start = async (): Promise<void> => {
         : ['BTCUSDT'];
       for (const s of symbols) binanceDepthStreamService.subscribe(s.toLowerCase());
 
-      const { binanceLiquidationStreamService } = await import('./services/binance-liquidation-stream');
+      const { binanceLiquidationStreamService } = await import('./services/binance/binance-liquidation-stream');
       binanceLiquidationStreamService.start();
 
-      const { liquidityHeatmapAggregator } = await import('./services/liquidity-heatmap-aggregator');
+      const { liquidityHeatmapAggregator } = await import('./services/market-data/liquidity-heatmap-aggregator');
       liquidityHeatmapAggregator.start(binanceDepthStreamService, binanceLiquidationStreamService, symbols);
 
       logger.info(`> Backend server running on http://localhost:${port}`);

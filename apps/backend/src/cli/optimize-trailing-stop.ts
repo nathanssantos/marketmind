@@ -3,7 +3,7 @@ import { and, eq, gte, lte, asc } from 'drizzle-orm';
 import type { Interval, Kline, MarketType } from '@marketmind/types';
 import { db } from '../db';
 import { klines as klinesTable } from '../db/schema';
-import { backfillHistoricalKlines } from '../services/binance-historical';
+import { backfillHistoricalKlines } from '../services/binance/binance-historical';
 import { mapDbKlineToApi } from '../utils/kline-mapper';
 import {
   createSafeLogger,

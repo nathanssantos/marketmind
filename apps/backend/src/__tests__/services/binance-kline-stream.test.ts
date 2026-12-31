@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BinanceKlineStreamService, BinanceFuturesKlineStreamService, type KlineUpdate } from '../../services/binance-kline-stream';
-import { logger } from '../../services/logger';
+import { BinanceKlineStreamService, BinanceFuturesKlineStreamService, type KlineUpdate } from '../../services/binance/binance-kline-stream';
+import { logger } from '../../logging/logger';
 
 const mockOn = vi.fn();
 const mockCloseAll = vi.fn();
@@ -22,7 +22,7 @@ vi.mock('binance', async (importOriginal) => {
   };
 });
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -39,8 +39,8 @@ vi.mock('../../services/websocket', () => ({
 
 const { onReconnectMock } = vi.hoisted(() => ({ onReconnectMock: vi.fn() }));
 
-vi.mock('../../services/kline-stream-persistence', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/kline-stream-persistence')>();
+vi.mock('../../services/klines/kline-stream-persistence', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/klines/kline-stream-persistence')>();
   class ReconnectionGuardStub {
     onReconnect = onReconnectMock;
     shouldPersistKline(): boolean {

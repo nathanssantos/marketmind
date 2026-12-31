@@ -86,7 +86,7 @@ vi.mock('../../../constants', async (importOriginal) => {
   return { ...actual, AUTO_TRADING_BATCH: { ...actual.AUTO_TRADING_BATCH, WATCHER_BATCH_SIZE: 5 } };
 });
 
-vi.mock('../../binance-historical', () => ({
+vi.mock('../../binance/binance-historical', () => ({
   fetchFuturesKlinesFromAPI: vi.fn().mockResolvedValue([]),
   fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
 }));
@@ -123,7 +123,7 @@ vi.mock('drizzle-orm', () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val })),
 }));
 
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: mockPrefetchKlines,
   prefetchKlinesAsync: mockPrefetchKlinesAsync,
   meetsKlineRequirementWithTolerance: mockMeetsKlineRequirement,
@@ -133,7 +133,7 @@ vi.mock('../../indicator-engine', () => ({
   detectSetups: mockDetectSetups,
 }));
 
-vi.mock('../../watcher-batch-logger', () => {
+vi.mock('../watcher-batch-logger', () => {
   class MockWatcherLogBuffer {
     addFilterCheck = vi.fn();
     addValidationCheck = vi.fn();
@@ -169,7 +169,7 @@ vi.mock('../../watcher-batch-logger', () => {
   };
 });
 
-vi.mock('../../auto-trading-log-buffer', () => ({
+vi.mock('../auto-trading-log-buffer', () => ({
   autoTradingLogBuffer: { addLog: mockAddLog },
 }));
 
@@ -190,8 +190,8 @@ vi.mock('../../../utils/trading-validation', () => ({
   isDirectionAllowed: vi.fn(() => true),
 }));
 
-vi.mock('../../profile-applicator', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../profile-applicator')>()),
+vi.mock('../profile-applicator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../profile-applicator')>()),
   applyProfileOverrides: vi.fn(
     (config: Record<string, unknown>) => config
   ),
@@ -208,7 +208,7 @@ vi.mock('../../../env', () => ({
 import { SignalProcessor, type SignalProcessorConfig } from '../processing/signal-processor';
 import { getIntervalMs, emitLogsToWebSocket } from '../processing/signal-helpers';
 import type { ActiveWatcher, SignalProcessorDeps } from '../types';
-import { WatcherLogBuffer } from '../../watcher-batch-logger';
+import { WatcherLogBuffer } from '../watcher-batch-logger';
 
 
 const HOUR_MS = 3_600_000;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../services/logger', () => ({
+vi.mock('../logging/logger', () => ({
   logger: { error: vi.fn() },
 }));
 

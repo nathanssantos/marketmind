@@ -4,15 +4,15 @@ import { badRequest } from '../../utils/trpc-errors';
 import { ALGO_ORDER_DEFAULTS } from '../../constants/algo-orders';
 import type { DatabaseType } from '../../db/client';
 import { orders, tradeExecutions } from '../../db/schema';
-import { autoTradingService } from '../../services/auto-trading';
+import { autoTradingService } from '../../services/auto-trading/auto-trading';
 import {
   createBinanceFuturesClient,
   getOrderFill,
   submitFuturesAlgoOrder,
-} from '../../services/binance-futures-client';
-import { sumCommissionsAsPaid } from '../../services/commission-in-quote-asset';
+} from '../../services/binance/binance-futures-client';
+import { sumCommissionsAsPaid } from '../../services/wallets/commission-in-quote-asset';
 import type { walletQueries } from '../../services/database/walletQueries';
-import { logger, serializeError } from '../../services/logger';
+import { logger, serializeError } from '../../logging/logger';
 import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';

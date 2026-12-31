@@ -6,7 +6,7 @@ import {
   roundQuantity,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
-} from '../services/pyramiding';
+} from '../services/pyramiding/pyramiding';
 
 const createExecution = (overrides: Partial<ExecutionLike> = {}): ExecutionLike => ({
   entryPrice: '100',

@@ -2,13 +2,13 @@ import type { Kline, MarketType } from '@marketmind/types';
 import { getRoundTripFee } from '@marketmind/types';
 import { resolveTrailingDistances } from '@marketmind/trading-core';
 import { placeTrailingStop, resolveTrailingOffset } from '@marketmind/utils';
-import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop';
+import { DEFAULT_TRAILING_STOP_CONFIG } from '../../trailing-stop/trailing-stop';
 import {
   computeTrailingStopCore,
   hasReachedTPProgressThreshold,
   type TrailingStopCoreInput,
   type TrailingStopCoreConfig,
-} from '../../trailing-stop-core';
+} from '../../trailing-stop/trailing-stop-core';
 import type { GranularPriceIndex } from './GranularPriceIndex';
 import type {
   BacktestTradeSetup,

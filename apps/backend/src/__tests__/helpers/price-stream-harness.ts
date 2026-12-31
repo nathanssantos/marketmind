@@ -1,6 +1,6 @@
 import { WebsocketClient, getWsKeyForProductGroup } from 'binance';
 import { vi } from 'vitest';
-import { BinancePriceStreamService } from '../../services/binance-price-stream';
+import { BinancePriceStreamService } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 
 export type SdkStreamMarket = Parameters<typeof getWsKeyForProductGroup>[0];

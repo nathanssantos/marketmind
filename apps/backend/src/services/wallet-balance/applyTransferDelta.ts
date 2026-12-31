@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { incomeEvents, wallets } from '../../db/schema';
-import { logger, serializeError } from '../logger';
+import { logger, serializeError } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import { nextSyntheticTranId } from '../income-events/syntheticTranId';
 

@@ -63,7 +63,7 @@ const mockGetPosition = vi.fn().mockResolvedValue(null);
 const mockCancelFuturesAlgoOrder = vi.fn().mockResolvedValue({ status: 'CANCELLED' });
 const mockCancelAlgoOrderOnTheClient = vi.fn().mockResolvedValue({ code: '200', msg: 'success' });
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     cancelOrder: vi.fn().mockResolvedValue({ status: 'CANCELED' }),
     getOrder: vi.fn().mockResolvedValue({ status: 'CANCELED', origQty: '0.5', executedQty: '0', avgPrice: '0' }),
@@ -91,7 +91,7 @@ const mockCreateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, alg
 const mockUpdateStopLossOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999003', isAlgoOrder: true });
 const mockUpdateTakeProfitOrder = vi.fn().mockResolvedValue({ orderId: null, algoId: '999004', isAlgoOrder: true });
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
   cancelAllOpenProtectionOrdersOnExchange: (...args: unknown[]) => mockCancelAllOpenProtectionOrdersOnExchange(...args),
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
@@ -100,19 +100,19 @@ vi.mock('../../services/protection-orders', () => ({
   updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
 }));
 
-vi.mock('../../services/position-sync', () => ({
+vi.mock('../../services/position-sync/position-sync', () => ({
   positionSyncService: {
     syncWallet: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: {
     invalidateExecutionCache: vi.fn(),
   },
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: vi.fn((encrypted) => `decrypted_${encrypted}`),
 }));
 
@@ -164,7 +164,7 @@ vi.mock('../../services/user-stream/debounced-sltp-update', async (importOrigina
   return { ...actual, executeDebouncedSlTpUpdate: vi.fn(actual.executeDebouncedSlTpUpdate) };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate, handleConditionalOrderReject, handleMarginCall } from '../../services/user-stream/handle-account-events';

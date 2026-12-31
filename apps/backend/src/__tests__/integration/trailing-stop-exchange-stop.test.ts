@@ -3,10 +3,10 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { klines, priceCache, tradeExecutions } from '../../db/schema';
-import { BinanceIpBannedError } from '../../services/binance-api-cache';
-import { trailingStopService } from '../../services/trailing-stop';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
-import { MISSING_STOP_SETTLE_MS } from '../../services/trailing-stop-missing-order';
+import { BinanceIpBannedError } from '../../services/binance/binance-api-cache';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
+import { MISSING_STOP_SETTLE_MS } from '../../services/trailing-stop/trailing-stop-missing-order';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -54,8 +54,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: TICK_SIZE }]]),
   }),

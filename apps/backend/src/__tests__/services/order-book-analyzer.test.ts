@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OrderBookAnalyzerService, getOrderBookAnalyzerService } from '../../services/order-book-analyzer';
+import { OrderBookAnalyzerService, getOrderBookAnalyzerService } from '../../services/market-data/order-book-analyzer';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

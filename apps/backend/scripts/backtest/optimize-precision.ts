@@ -32,7 +32,7 @@ const originalConsoleError = silenceConsole();
 const { BacktestEngine } = await import('../../src/services/backtesting/BacktestEngine.js');
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
-const { smartBackfillKlines } = await import('../../src/services/binance-historical.js');
+const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES } = await import('../../src/constants/index.js');
 
 const STRATEGIES_DIR = resolve(__dirname, '../../strategies/builtin');

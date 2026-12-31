@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { protectedProcedure, router } from '../trpc';
 import {
   fetchAllFees,
-} from '../services/fee-service';
+} from '../services/wallets/fee-service';
 import { walletQueries } from '../services/database/walletQueries';
 
 export const feesRouter = router({

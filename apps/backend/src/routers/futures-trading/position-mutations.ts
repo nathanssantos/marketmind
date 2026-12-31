@@ -12,29 +12,29 @@ import { z } from 'zod';
 import { TRADING_CONFIG } from '../../constants';
 import type { db as dbType } from '../../db';
 import { orders, positions, tradeExecutions, wallets, type Wallet } from '../../db/schema';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
-import { isReduceOnlyRejected } from '../../services/binance-errors';
+import { mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
+import { isReduceOnlyRejected } from '../../services/binance/binance-errors';
 import {
   createBinanceFuturesClient,
   getPosition,
   isPaperWallet,
   submitFuturesOrder,
-} from '../../services/binance-futures-client';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
+} from '../../services/binance/binance-futures-client';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger, serializeError } from '../../services/logger';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
-import { closeTradesOfGonePosition } from '../../services/position-already-closed';
-import { positionSyncService } from '../../services/position-sync';
+import { logger, serializeError } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
+import { closeTradesOfGonePosition } from '../../services/position-sync/position-already-closed';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { closeInFull, sideOf, type FuturesCloseResult } from '../../services/trading/close-in-full';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
 import { holdsSide, readPositionToClose, readStepSizeToClose } from '../../services/trading/position-to-close';
 import { cancelOpenOrdersOfTheApp, isSymbolFlatOnExchange, readFinalExecutedQuantity } from '../../services/trading/reverse-live-position';
 import { SubmitOutcomeUnreadError } from '../../services/trading/submit-outcome-recovery';
 import { cancelOrdersAfterClose, readOrdersToCancelAfterClose } from '../../services/user-stream/orders-after-close';
-import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallet-broadcast';
-import { syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
-import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/write-op-mutex';
+import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../../services/wallets/wallet-broadcast';
+import { syncLiveWalletSnapshot } from '../../services/wallets/wallet-snapshot';
+import { closeAfterAShortWait, takeTurn, withWriteLock } from '../../services/executions/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';

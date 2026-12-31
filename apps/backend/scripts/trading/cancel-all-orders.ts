@@ -1,8 +1,8 @@
 import { db } from '../../src/db/index.js';
 import { tradeExecutions, wallets } from '../../src/db/schema.js';
 import { and, eq } from 'drizzle-orm';
-import { createBinanceFuturesClient, isPaperWallet, cancelAllSymbolOrders } from '../../src/services/binance-futures-client.js';
-import { cancelAllOpenProtectionOrdersOnExchange } from '../../src/services/protection-orders.js';
+import { createBinanceFuturesClient, isPaperWallet, cancelAllSymbolOrders } from '../../src/services/binance/binance-futures-client.js';
+import { cancelAllOpenProtectionOrdersOnExchange } from '../../src/services/protection/protection-orders.js';
 import { guardedCall, checkBan } from '../utils/binance-script-guard.js';
 
 async function main() {

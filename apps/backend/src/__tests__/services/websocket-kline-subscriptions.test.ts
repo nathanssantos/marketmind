@@ -10,7 +10,7 @@ import {
 } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectSocketIoTestClient, type SocketIoTestClient } from '../helpers/socket-io-test-client';
-import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance-kline-stream';
+import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance/binance-kline-stream';
 import { WebSocketService } from '../../services/websocket';
 
 const { mockOn, mockCloseAll, mockUnsubscribe } = vi.hoisted(() => ({
@@ -33,31 +33,31 @@ vi.mock('binance', async (importOriginal) => {
   };
 });
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
-vi.mock('../../services/auth', () => ({
+vi.mock('../../services/account/auth', () => ({
   validateSession: async (id: string) => ({ session: { id, expiresAt: new Date(Date.now() + SESSION_MS) }, user: { id: 'user-1' } }),
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { subscribeSymbol: vi.fn() },
 }));
 
-vi.mock('../../services/binance-agg-trade-stream', () => ({
+vi.mock('../../services/binance/binance-agg-trade-stream', () => ({
   binanceAggTradeStreamService: { subscribe: vi.fn() },
 }));
 
-vi.mock('../../services/binance-book-ticker-stream', () => ({
+vi.mock('../../services/binance/binance-book-ticker-stream', () => ({
   binanceBookTickerStreamService: { subscribe: vi.fn() },
 }));
 
-vi.mock('../../services/binance-mark-price-stream', () => ({
+vi.mock('../../services/binance/binance-mark-price-stream', () => ({
   binanceMarkPriceStreamService: { subscribe: vi.fn() },
 }));
 
-vi.mock('../../services/binance-depth-stream', () => ({
+vi.mock('../../services/binance/binance-depth-stream', () => ({
   binanceDepthStreamService: { subscribe: vi.fn() },
 }));
 

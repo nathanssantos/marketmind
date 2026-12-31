@@ -3,7 +3,7 @@ import { calculateTieredCommission, type IBAccountType } from '../exchange/inter
 import { marketHoursService } from '../exchange/interactive-brokers/market-hours';
 import { shortableChecker } from '../exchange/interactive-brokers/shortable-checker';
 import type { ShortabilityInfo } from '../exchange/interactive-brokers/types';
-import { logger, serializeError } from '../services/logger';
+import { logger, serializeError } from '../logging/logger';
 import { protectedProcedure, router } from '../trpc';
 
 const DEFAULT_IB_ACCOUNT_TYPE: IBAccountType = 'PRO';

@@ -31,7 +31,7 @@ const mockGetPosition = vi.fn().mockResolvedValue(null);
 const mockCancelFuturesAlgoOrder = vi.fn().mockResolvedValue(undefined);
 const mockCancelFuturesOrder = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   getAllTradeFeesForPosition: (...args: unknown[]) => mockGetAllTradeFeesForPosition(...args),
   getOrderEntryFee: (...args: unknown[]) => mockGetOrderEntryFee(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
@@ -39,12 +39,12 @@ vi.mock('../../binance-futures-client', () => ({
   cancelFuturesOrder: (...args: unknown[]) => mockCancelFuturesOrder(...args),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-vi.mock('../../binance-event-logger', () => ({
+vi.mock('../../binance/binance-event-logger', () => ({
   logHandlerAction: vi.fn(),
   logHandlerError: vi.fn(),
 }));
@@ -55,7 +55,7 @@ vi.mock('../../income-events/syncFromBinance', () => ({
 }));
 
 const mockInvalidateExecutionCache = vi.fn();
-vi.mock('../../binance-price-stream', () => ({
+vi.mock('../../binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: (...args: unknown[]) => mockInvalidateExecutionCache(...args) },
 }));
 

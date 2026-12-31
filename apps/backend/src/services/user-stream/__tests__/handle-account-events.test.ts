@@ -29,19 +29,19 @@ vi.mock('../../../db/schema', () => ({
   wallets: { id: 'id' },
 }));
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../binance-price-stream', () => ({
+vi.mock('../../binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));

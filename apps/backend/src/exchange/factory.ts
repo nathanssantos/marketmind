@@ -1,6 +1,6 @@
 import type { Wallet } from '../db/schema';
-import { decryptApiKey } from '../services/encryption';
-import { getWalletType } from '../services/binance-client';
+import { decryptApiKey } from '../services/account/encryption';
+import { getWalletType } from '../services/binance/binance-client';
 import type { ExchangeCredentials, ExchangeId } from './types';
 import type { IExchangeFuturesClient } from './futures-client';
 import type { IExchangeSpotClient } from './spot-client';

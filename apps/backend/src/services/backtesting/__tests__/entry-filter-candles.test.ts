@@ -10,7 +10,7 @@ vi.mock('../kline-fetcher', async () => {
     getIntervalMs: (interval: keyof typeof intervals) => intervals[interval],
   };
 });
-vi.mock('../../kline-prefetch', () => ({ prefetchKlines: prefetch }));
+vi.mock('../../klines/kline-prefetch', () => ({ prefetchKlines: prefetch }));
 
 import { EntryFilterCandles } from '../entry-filter-candles';
 

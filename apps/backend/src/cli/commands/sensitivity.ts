@@ -4,7 +4,7 @@ import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { ParameterSensitivityAnalyzer, type ParameterRange, type SensitivityAnalysis } from '../../services/backtesting/ParameterSensitivityAnalyzer';
 import { ResultManager } from '../../services/backtesting/ResultManager';
-import { fetchHistoricalKlinesFromAPI } from '../../services/binance-historical';
+import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import {
     validateDateRange,
     validateInterval,

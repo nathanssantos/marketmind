@@ -1,11 +1,11 @@
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions } from '../../db/schema';
-import { getOrderEntryFee, getPosition } from '../binance-futures-client';
-import { logHandlerAction } from '../binance-event-logger';
-import { logger, serializeError } from '../logger';
-import { binancePriceStreamService } from '../binance-price-stream';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { getOrderEntryFee, getPosition } from '../binance/binance-futures-client';
+import { logHandlerAction } from '../binance/binance-event-logger';
+import { logger, serializeError } from '../../logging/logger';
+import { binancePriceStreamService } from '../binance/binance-price-stream';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { getWebSocketService } from '../websocket';
 import { takeReportOfEntryInDoubt } from '../trading/entry-in-doubt';
 import type { UserStreamContext, FuturesAlgoOrderUpdate } from './types';

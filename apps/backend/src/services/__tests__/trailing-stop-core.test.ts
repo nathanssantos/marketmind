@@ -24,7 +24,7 @@ import {
   computeTrailingStopCore,
   type TrailingStopCoreInput,
   type TrailingStopCoreConfig,
-} from '../trailing-stop-core';
+} from '../trailing-stop/trailing-stop-core';
 
 const makeFibProjection = (
   swingLow: number,

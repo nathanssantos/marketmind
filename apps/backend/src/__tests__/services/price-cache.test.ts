@@ -1,7 +1,7 @@
 import type { MarketType } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   createBinanceClientForPrices: vi.fn(() => ({
     getSymbolPriceTicker: vi.fn(),
   })),

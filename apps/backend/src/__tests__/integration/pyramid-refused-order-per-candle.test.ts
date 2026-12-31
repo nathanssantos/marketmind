@@ -3,7 +3,7 @@ import type { TradingSetup } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABSOLUTE_MINIMUM_KLINES } from '../../constants';
 import { autoTradingConfig, klines, tradeExecutions, type Wallet } from '../../db/schema';
-import '../../services/auto-trading-scheduler';
+import '../../services/auto-trading/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
 import { SignalProcessor } from '../../services/auto-trading/processing/signal-processor';
 import { createWatcherId, type ActiveWatcher, type SignalProcessorDeps } from '../../services/auto-trading/types';
@@ -28,8 +28,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Wallet) => exchange.clientFor(wallet),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.01 }]]),
     validateQuantityAgainstMinQty: async () => ({ isValid: true, minQty: 0.001, minValue: 5 }),

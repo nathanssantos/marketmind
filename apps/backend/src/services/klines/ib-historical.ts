@@ -1,0 +1,146 @@
+import type { MarketType } from '@marketmind/types';
+import { INTERVAL_MS, type Interval, type Kline, type TimeInterval } from '@marketmind/types';
+import { and, asc, eq, gte } from 'drizzle-orm';
+import { db } from '../../db';
+import { klines as klinesTable } from '../../db/schema';
+import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
+import type { IBConnectionManager } from '../../exchange/interactive-brokers/connection-manager';
+import { IB_OPTIMAL_DURATION } from '../../exchange/interactive-brokers/constants';
+import { hasCandleClosed } from '../../utils/candle-close';
+import { logger } from '../../logging/logger';
+import type { SmartBackfillResult } from '../binance/binance-historical';
+
+let sharedConnectionManager: IBConnectionManager | null = null;
+
+const getIBDuration = (interval: string): string =>
+  (IB_OPTIMAL_DURATION as Record<string, string>)[interval] ?? '1 M';
+
+const getIntervalMs = (interval: string): number =>
+  INTERVAL_MS[interval as TimeInterval] ?? INTERVAL_MS['1h'];
+
+export const smartBackfillIBKlines = async (
+  symbol: string,
+  interval: Interval,
+  targetCount: number,
+  _marketType: MarketType = 'SPOT'
+): Promise<SmartBackfillResult> => {
+  const intervalMs = getIntervalMs(interval);
+  const now = Date.now();
+  const targetStartTime = now - intervalMs * targetCount;
+
+  const existingKlines = await db
+    .select({ openTime: klinesTable.openTime })
+    .from(klinesTable)
+    .where(
+      and(
+        eq(klinesTable.symbol, symbol),
+        eq(klinesTable.interval, interval),
+        eq(klinesTable.marketType, 'SPOT'),
+        gte(klinesTable.openTime, new Date(targetStartTime))
+      )
+    )
+    .orderBy(asc(klinesTable.openTime));
+
+  if (existingKlines.length >= targetCount * 0.8) {
+    return {
+      totalInDb: existingKlines.length,
+      downloaded: 0,
+      gaps: 0,
+      alreadyComplete: true,
+    };
+  }
+
+  let downloaded = 0;
+
+  try {
+    const klineStream = new IBKlineStream(sharedConnectionManager ?? undefined);
+    const duration = getIBDuration(interval);
+
+    logger.info({ symbol, interval, duration }, '[IB Backfill] Fetching historical data from IB Gateway');
+
+    const requestedAt = Date.now();
+    const ibKlines = await klineStream.getHistoricalData(
+      symbol,
+      interval,
+      duration,
+      undefined,
+      false
+    );
+
+    if (ibKlines.length > 0) {
+      downloaded = await storeIBKlines(ibKlines.filter((kline) => hasCandleClosed(kline.closeTime, requestedAt)), symbol, interval);
+      logger.info({ symbol, interval, downloaded }, '[IB Backfill] Stored klines from IB Gateway');
+    }
+
+    const updatedRows = await db
+      .select({ openTime: klinesTable.openTime })
+      .from(klinesTable)
+      .where(
+        and(
+          eq(klinesTable.symbol, symbol),
+          eq(klinesTable.interval, interval),
+          eq(klinesTable.marketType, 'SPOT'),
+          gte(klinesTable.openTime, new Date(targetStartTime))
+        )
+      );
+    const updatedCount = updatedRows.length;
+
+    return {
+      totalInDb: updatedCount,
+      downloaded,
+      gaps: 0,
+      alreadyComplete: updatedCount >= targetCount * 0.8,
+    };
+  } catch (error) {
+    logger.warn(
+      { symbol, interval, error: error instanceof Error ? error.message : String(error) },
+      '[IB Backfill] Failed to fetch from IB Gateway, using existing DB data only'
+    );
+
+    return {
+      totalInDb: existingKlines.length,
+      downloaded: 0,
+      gaps: 0,
+      alreadyComplete: existingKlines.length > 0,
+    };
+  }
+};
+
+const storeIBKlines = async (
+  ibKlines: Kline[],
+  symbol: string,
+  interval: string
+): Promise<number> => {
+  if (ibKlines.length === 0) return 0;
+
+  const values = ibKlines.map((k) => ({
+    symbol,
+    interval,
+    marketType: 'SPOT' as const,
+    openTime: new Date(k.openTime),
+    closeTime: new Date(k.closeTime),
+    open: String(k.open),
+    high: String(k.high),
+    low: String(k.low),
+    close: String(k.close),
+    volume: String(k.volume),
+    quoteVolume: String(k.quoteVolume ?? '0'),
+    trades: k.trades ?? 0,
+    takerBuyBaseVolume: String(k.takerBuyBaseVolume ?? '0'),
+    takerBuyQuoteVolume: String(k.takerBuyQuoteVolume ?? '0'),
+  }));
+
+  const BATCH_SIZE = 500;
+  let inserted = 0;
+
+  for (let i = 0; i < values.length; i += BATCH_SIZE) {
+    const batch = values.slice(i, i + BATCH_SIZE);
+    await db
+      .insert(klinesTable)
+      .values(batch)
+      .onConflictDoNothing();
+    inserted += batch.length;
+  }
+
+  return inserted;
+};

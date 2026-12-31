@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Wallet } from '../../db/schema';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock('../../services/logger', () => ({
   serializeError: vi.fn((e) => ({ message: e?.message })),
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: vi.fn((key) => key),
 }));
 
@@ -38,7 +38,7 @@ import {
   fetchSpotFees,
   fetchAllFees,
   type CachedFees,
-} from '../../services/fee-service';
+} from '../../services/wallets/fee-service';
 
 describe('FeeService', () => {
   const createMockWallet = (overrides: Partial<Wallet> = {}): Wallet => ({

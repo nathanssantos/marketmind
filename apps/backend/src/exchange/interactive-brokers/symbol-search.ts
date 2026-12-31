@@ -3,7 +3,7 @@ import type { ContractDescription } from '@stoqey/ib';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { IBSymbolSearchResult } from './types';
-import { logger, serializeError } from '../../services/logger';
+import { logger, serializeError } from '../../logging/logger';
 
 interface SymbolSearchOptions {
   secType?: SecType;

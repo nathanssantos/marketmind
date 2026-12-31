@@ -2,13 +2,13 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { klines, priceCache as storedPrices, tradeExecutions, wallets } from '../../db/schema';
-import { prefetchKlines } from '../../services/kline-prefetch';
-import { logger } from '../../services/logger';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
+import { logger } from '../../logging/logger';
 import { positionMonitorService } from '../../services/position-monitor';
-import { priceCache as livePrices } from '../../services/price-cache';
-import { trailingStopService } from '../../services/trailing-stop';
-import { trailingStopKlineHolds } from '../../services/trailing-stop-kline-holds';
-import { runTrailingStopPass } from '../../services/trailing-stop-pass';
+import { priceCache as livePrices } from '../../services/market-data/price-cache';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { trailingStopKlineHolds } from '../../services/trailing-stop/trailing-stop-kline-holds';
+import { runTrailingStopPass } from '../../services/trailing-stop/trailing-stop-pass';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
@@ -35,7 +35,7 @@ vi.mock('../../services/kline-maintenance', () => ({
   getKlineMaintenance: () => ({ forceCheckSymbol }),
 }));
 
-vi.mock('../../services/kline-prefetch', () => ({
+vi.mock('../../services/klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn().mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
 }));
 

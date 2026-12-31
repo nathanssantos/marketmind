@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkSessionCondition } from '../utils/filters/session-filter';
+import { checkSessionCondition } from '../services/filters/session-filter';
 
 const utcTimestamp = (hour: number, minute = 0): number => {
   const date = new Date();

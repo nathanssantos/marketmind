@@ -6,15 +6,15 @@ import { z } from 'zod';
 import { ALGO_ORDER_DEFAULTS, DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
 import type { DatabaseType } from '../../db/client';
 import { orders, tradeExecutions, type NewTradeExecution, type Wallet } from '../../db/schema';
-import { isPaperWallet } from '../../services/binance-client';
+import { isPaperWallet } from '../../services/binance/binance-client';
 import { getFuturesClient } from '../../exchange';
 import { createMarketClient } from '../../services/market-client-factory';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { placeSpotOrder, quantityHeldAt } from '../../services/spot/place-spot-order';
-import { broadcastStoredExecution } from '../../services/stored-execution-broadcast';
+import { broadcastStoredExecution } from '../../services/executions/stored-execution-broadcast';
 import { getWebSocketService } from '../../services/websocket';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { calculateQtyFromPercent } from '../../services/trading/order-quantity';
 import { cancelsNotConfirmed } from '../../services/trading/cancel-all-live-orders';
@@ -27,13 +27,13 @@ import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from '..
 import { cancelPaperOrders, placePaperOrder } from '../../services/trading/paper-order-engine';
 import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
-import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
-import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
+import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
+import { takeTurn, withWriteLock } from '../../services/executions/write-op-mutex';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';
 import { badRequest } from '../../utils/trpc-errors';
 import { assertNotLiveSpot } from '../../utils/trading-validation';
-import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
+import { errorOfTheExchange } from '../../services/binance/binance-error-handler';
 
 interface ProtectionOrderIds {
   stopLossAlgoId: string | null;
@@ -60,7 +60,7 @@ interface FuturesOrderSetup {
 const ORDER_WITHOUT_FUTURES_SETUP: FuturesOrderSetup = { leverage: UNREAD_LEVERAGE, markPrice: null };
 
 const prepareFuturesOrder = async ({ wallet, symbol, needsMarkPrice }: { wallet: Wallet; symbol: string; needsMarkPrice: boolean }): Promise<FuturesOrderSetup> => {
-  const { createBinanceFuturesClient, getConfiguredLeverage, setMarginType } = await import('../../services/binance-futures-client');
+  const { createBinanceFuturesClient, getConfiguredLeverage, setMarginType } = await import('../../services/binance/binance-futures-client');
   const client = createBinanceFuturesClient(wallet);
   const [, leverage, markPrice] = await Promise.allSettled([
     setMarginType(client, symbol, 'CROSSED').catch(() => {

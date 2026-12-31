@@ -10,7 +10,7 @@ import { io, type Socket } from 'socket.io-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessions, type User } from '../../db/schema';
 import { authRouter } from '../../routers/auth';
-import * as auth from '../../services/auth';
+import * as auth from '../../services/account/auth';
 import type { WebSocketService } from '../../services/websocket';
 import { initializeWebSocket } from '../../services/websocket';
 import { router } from '../../trpc';

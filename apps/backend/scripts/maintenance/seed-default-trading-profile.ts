@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { db } from '../../src/db';
 import { users } from '../../src/db/schema';
-import { seedDefaultTradingProfile } from '../../src/services/user-indicators';
+import { seedDefaultTradingProfile } from '../../src/services/account/user-indicators';
 
 const main = async (): Promise<void> => {
   const allUsers = await db.select({ id: users.id, email: users.email }).from(users);

@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { KlineValidator, compareOHLC, OHLC_TOLERANCE, VOLUME_TOLERANCE } from '../../services/kline-validator';
+import { KlineValidator, compareOHLC, OHLC_TOLERANCE, VOLUME_TOLERANCE } from '../../services/klines/kline-validator';
 
 describe('KlineValidator', () => {
   describe('isKlineDataSuspicious', () => {

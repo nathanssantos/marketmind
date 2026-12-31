@@ -2,7 +2,7 @@ import type { PositionSide } from '@marketmind/types';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type TradeExecution } from '../../db/schema';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { isFuturesClientOrderIdIssuedByTheApp } from '../trading/submit-outcome-recovery';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId, PENDING_GRACE_PERIOD_MS } from './audit-types';

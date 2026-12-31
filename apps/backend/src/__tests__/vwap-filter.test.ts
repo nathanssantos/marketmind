@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVwapCondition } from '../utils/filters/vwap-filter';
+import { checkVwapCondition } from '../services/filters/vwap-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,

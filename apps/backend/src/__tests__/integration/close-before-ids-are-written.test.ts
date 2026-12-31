@@ -25,8 +25,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
@@ -34,15 +34,15 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: async () => ({ fetched: 0, inserted: 0, linked: 0 }),
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 

@@ -9,7 +9,7 @@ import {
   type EntryFilterCheck,
   type EntryFilterConfig,
   type EntryFilterInput,
-} from '../../utils/filters';
+} from '../filters';
 
 const SIGNALS_LOGGED = 3;
 

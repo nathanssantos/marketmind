@@ -3,8 +3,8 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type Wallet } from '../../db/schema';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
-import { encryptApiKey } from '../../services/encryption';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
+import { encryptApiKey } from '../../services/account/encryption';
 import type { FuturesAccountUpdate, FuturesOrderUpdate } from '../../services/user-stream/types';
 import { fakeFuturesAccount, type MarketOrderPlan } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -15,10 +15,10 @@ const notifications = vi.hoisted(() => ({ sent: [] as Array<{ title: string; mes
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -39,8 +39,8 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { positionSyncService } from '../../services/position-sync';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { EXCHANGE_SETTLEMENT } from '../../services/trading/reverse-live-position';
 import { executeDebouncedSlTpUpdate, RESIZE_DEBOUNCE_MS } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';

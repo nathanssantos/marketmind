@@ -54,7 +54,7 @@ const mockFetchHistoricalKlinesFromAPI = vi.fn();
 const mockFetchFuturesKlinesFromAPI = vi.fn();
 const mockGetIntervalMilliseconds = vi.fn();
 
-vi.mock('../../services/binance-historical', () => ({
+vi.mock('../../services/binance/binance-historical', () => ({
   fetchHistoricalKlinesFromAPI: mockFetchHistoricalKlinesFromAPI,
   fetchFuturesKlinesFromAPI: mockFetchFuturesKlinesFromAPI,
   getIntervalMilliseconds: mockGetIntervalMilliseconds,
@@ -63,7 +63,7 @@ vi.mock('../../services/binance-historical', () => ({
 const mockSpotGetActiveSubscriptions = vi.fn();
 const mockFuturesGetActiveSubscriptions = vi.fn();
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     getActiveSubscriptions: mockSpotGetActiveSubscriptions,
   },
@@ -74,7 +74,7 @@ vi.mock('../../services/binance-kline-stream', () => ({
 
 const mockIsCustomSymbolSync = vi.fn().mockReturnValue(false);
 
-vi.mock('../../services/custom-symbol-service', () => ({
+vi.mock('../../services/custom-symbols/custom-symbol-service', () => ({
   getCustomSymbolService: () => ({ isCustomSymbolSync: mockIsCustomSymbolSync }),
 }));
 
@@ -83,7 +83,7 @@ const mockIsKlineStaleCorrupted = vi.fn();
 const mockIsKlineSpikeCorrupted = vi.fn();
 const mockFetchBinanceKlinesBatch = vi.fn();
 
-vi.mock('../../services/kline-validator', () => ({
+vi.mock('../../services/klines/kline-validator', () => ({
   KlineValidator: {
     isKlineCorrupted: mockIsKlineCorrupted,
     isKlineStaleCorrupted: mockIsKlineStaleCorrupted,
@@ -92,7 +92,7 @@ vi.mock('../../services/kline-validator', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -103,7 +103,7 @@ vi.mock('../../services/logger', () => ({
   serializeError: (error: unknown) => error instanceof Error ? error.message : String(error),
 }));
 
-vi.mock('../../services/watcher-batch-logger', () => {
+vi.mock('../../services/auto-trading/watcher-batch-logger', () => {
   class MockMaintenanceLogBuffer {
     private _type: string;
     gapFills: unknown[] = [];
@@ -1588,7 +1588,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([createApiKline(baseTime + HOUR_MS)]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(createDbKline({ openTime: new Date(baseTime) }));
 
-      const { logger: mockLogger } = await import('../../services/logger');
+      const { logger: mockLogger } = await import('../../logging/logger');
 
       await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
 
@@ -1668,7 +1668,7 @@ describe('KlineMaintenance', () => {
       mockFetchFuturesKlinesFromAPI.mockResolvedValue([createApiKline(baseTime + HOUR_MS)]);
       mockDbQueryKlinesFindFirst.mockResolvedValue(createDbKline({ openTime: new Date(baseTime) }));
 
-      const { logger: mockLogger } = await import('../../services/logger');
+      const { logger: mockLogger } = await import('../../logging/logger');
 
       await maintenance.forceCheckSymbol('BTCUSDT', '1h', 'FUTURES');
 

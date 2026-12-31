@@ -1,6 +1,6 @@
 import type { Interval, MarketType } from '@marketmind/types';
 import { getKlineMaintenance } from '../../kline-maintenance';
-import { prefetchKlines } from '../../kline-prefetch';
+import { prefetchKlines } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY } from '../../live-strategy/constants';
 import { serializeError } from '../../../utils/errors';
 import type { BtcStreamManagerDeps } from '../types';
@@ -45,7 +45,7 @@ export class BtcStreamManager {
       log('! [BTC Correlation] Maintenance check failed for BTCUSDT', { error: serializeError(error) });
     }
 
-    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance-kline-stream');
+    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance/binance-kline-stream');
     if (marketType === 'FUTURES') {
       binanceFuturesKlineStreamService.subscribe('BTCUSDT', interval);
     } else {
@@ -72,7 +72,7 @@ export class BtcStreamManager {
 
     if (hasBtcWatcher) return;
 
-    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance-kline-stream');
+    const { binanceKlineStreamService, binanceFuturesKlineStreamService } = await import('../../binance/binance-kline-stream');
     if (marketType === 'FUTURES') {
       binanceFuturesKlineStreamService.unsubscribe('BTCUSDT', interval);
     } else {

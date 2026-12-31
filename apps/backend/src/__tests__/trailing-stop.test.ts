@@ -10,7 +10,7 @@ import {
     shouldUpdateStopLoss,
     TrailingStopService,
     type TrailingStopInput,
-} from '../services/trailing-stop';
+} from '../services/trailing-stop/trailing-stop';
 
 describe('Trailing Stop Pure Functions', () => {
   describe('calculateProfitPercent', () => {

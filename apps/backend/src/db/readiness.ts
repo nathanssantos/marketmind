@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { STARTUP_CONFIG } from '../constants';
 import { env } from '../env';
-import { logger } from '../services/logger';
+import { logger } from '../logging/logger';
 import { db } from './client';
 
 const DEFAULT_POSTGRES_PORT = '5432';

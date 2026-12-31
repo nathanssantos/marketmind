@@ -16,13 +16,13 @@ vi.mock('pinets', () => ({
   },
 }));
 
-vi.mock('../../binance-historical', () => ({
+vi.mock('../../binance/binance-historical', () => ({
   fetchFuturesKlinesFromAPI: vi.fn(),
   fetchHistoricalKlinesFromAPI: vi.fn(),
   smartBackfillKlines: vi.fn().mockResolvedValue({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: false }),
 }));
 
-vi.mock('../../ib-historical', () => ({
+vi.mock('../../klines/ib-historical', () => ({
   smartBackfillIBKlines: vi.fn().mockResolvedValue({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: false }),
 }));
 

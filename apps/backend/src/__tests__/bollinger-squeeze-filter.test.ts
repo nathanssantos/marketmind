@@ -1,6 +1,6 @@
 import type { TimeInterval } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
-import { checkBollingerSqueezeCondition } from '../utils/filters/bollinger-squeeze-filter';
+import { checkBollingerSqueezeCondition } from '../services/filters/bollinger-squeeze-filter';
 import { candlesOf, randomWalk } from './helpers/candles';
 
 const swinging = (count: number, amplitude: number): number[] =>

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -31,13 +31,13 @@ vi.mock('drizzle-orm', () => ({
 
 const mockGetCurrentFundingRate = vi.fn();
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getCurrentFundingRate: mockGetCurrentFundingRate,
   })),
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
 }));
 
@@ -53,7 +53,7 @@ vi.mock('@marketmind/types', async (importOriginal) => {
   };
 });
 
-const { fundingRateService } = await import('../../services/funding-rate-service');
+const { fundingRateService } = await import('../../services/market-data/funding-rate-service');
 
 describe('FundingRateService', () => {
   beforeEach(() => {

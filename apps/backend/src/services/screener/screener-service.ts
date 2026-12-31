@@ -5,10 +5,10 @@ import { SCREENER } from '../../constants/screener';
 import { db } from '../../db/client';
 import { klines as klinesTable } from '../../db/schema';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
-import { getMarketCapDataService, type TopCoin } from '../market-cap-data';
-import { get24hrTickerData, type Ticker24hr } from '../binance-exchange-info';
-import { smartBackfillKlines } from '../binance-historical';
-import { smartBackfillIBKlines } from '../ib-historical';
+import { getMarketCapDataService, type TopCoin } from '../market-data/market-cap-data';
+import { get24hrTickerData, type Ticker24hr } from '../binance/binance-exchange-info';
+import { smartBackfillKlines } from '../binance/binance-historical';
+import { smartBackfillIBKlines } from '../klines/ib-historical';
 import {
   IndicatorEngine,
   isTickerBasedIndicator,

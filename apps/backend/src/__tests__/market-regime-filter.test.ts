@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkMarketRegime, getSetupStrategyType } from '../utils/filters';
+import { checkMarketRegime, getSetupStrategyType } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (close: number, high: number, low: number, index: number): Kline => ({

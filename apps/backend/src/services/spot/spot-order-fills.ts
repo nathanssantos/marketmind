@@ -1,8 +1,8 @@
 import type { MainClient, RawAccountTrade, SpotOrder } from 'binance';
 import { roundToDecimals } from '../../utils/formatters';
-import { guardBinanceCall } from '../binance-api-cache';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { sumCommissionsInQuoteAsset, type PaidCommission } from '../commission-in-quote-asset';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { sumCommissionsInQuoteAsset, type PaidCommission } from '../wallets/commission-in-quote-asset';
 
 const FILL_READS = { MAX_ATTEMPTS: 4, RETRY_DELAY_MS: 300 } as const;
 

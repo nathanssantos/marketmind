@@ -1,7 +1,7 @@
 import type { inferAsyncReturnType } from '@trpc/server';
 import type { CreateFastifyContextOptions } from '@trpc/server/adapters/fastify';
 import { db } from '../db/client';
-import { validateSession } from '../services/auth';
+import { validateSession } from '../services/account/auth';
 import type { WebSocketService } from '../services/websocket';
 
 interface RequestWithCookies {

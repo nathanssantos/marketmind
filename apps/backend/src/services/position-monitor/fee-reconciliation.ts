@@ -3,8 +3,8 @@ import type { TradeExecution, Wallet } from '../../db/schema';
 import { getFuturesClient } from '../../exchange';
 import { calculateGrossPnl, roundToDecimals } from '../../utils/formatters';
 import { serializeError } from '../../utils/errors';
-import { feeInQuoteAsset } from '../commission-in-quote-asset';
-import { logger } from '../logger';
+import { feeInQuoteAsset } from '../wallets/commission-in-quote-asset';
+import { logger } from '../../logging/logger';
 
 export interface FeeReconciliationResult {
   actualExitPrice: number;

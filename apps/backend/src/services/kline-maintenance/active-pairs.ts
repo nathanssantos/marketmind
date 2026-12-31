@@ -2,9 +2,9 @@ import type { Interval } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db';
 import { pairMaintenanceLog, tradeExecutions } from '../../db/schema';
-import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../binance-kline-stream';
-import { getCustomSymbolService } from '../custom-symbol-service';
-import { logger, serializeError } from '../logger';
+import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../binance/binance-kline-stream';
+import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
+import { logger, serializeError } from '../../logging/logger';
 import type { ActivePair } from './types';
 
 export const getActivePairsWithSubscriptions = async (): Promise<ActivePair[]> => {

@@ -1,11 +1,11 @@
 import { and, eq, gte } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
-import { binanceApiCache } from '../binance-api-cache';
-import { getAllTradeFeesForPosition } from '../binance-futures-client';
-import { isStoredWithoutConversion, quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset, type FeeAsPaid } from '../commission-in-quote-asset';
+import { binanceApiCache } from '../binance/binance-api-cache';
+import { getAllTradeFeesForPosition } from '../binance/binance-futures-client';
+import { isStoredWithoutConversion, quoteAssetOfFuturesSymbol, storedEntryFeeInQuoteAsset, type FeeAsPaid } from '../wallets/commission-in-quote-asset';
 import { recomputeExecutionAccumulatedFunding } from '../income-events/matcher';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import type { AuditContext } from './audit-types';
 import {
   FEES_DELTA_THRESHOLD,

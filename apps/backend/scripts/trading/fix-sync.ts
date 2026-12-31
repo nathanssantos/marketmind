@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../../src/db/client';
 import { tradeExecutions, wallets } from '../../src/db/schema';
-import { getWalletType } from '../../src/services/binance-client';
+import { getWalletType } from '../../src/services/binance/binance-client';
 import {
   createBinanceFuturesClient,
   getAccountInfo,
@@ -12,8 +12,8 @@ import {
   getLastClosingTrade,
   getRecentTrades,
   cancelFuturesAlgoOrder,
-} from '../../src/services/binance-futures-client';
-import { decryptApiKey } from '../../src/services/encryption';
+} from '../../src/services/binance/binance-futures-client';
+import { decryptApiKey } from '../../src/services/account/encryption';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 async function fixSync() {

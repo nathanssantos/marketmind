@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../db';
 import { tradeCooldowns } from '../../db/schema';
-import { CooldownService } from '../cooldown';
+import { CooldownService } from '../auto-trading/cooldown';
 
 vi.mock('../../db', () => ({
   db: {
@@ -17,7 +17,7 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),

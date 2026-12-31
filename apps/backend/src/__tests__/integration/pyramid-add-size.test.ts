@@ -1,9 +1,9 @@
 import type { Kline } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
-import { pyramidingService } from '../../services/pyramiding';
+import { pyramidingService } from '../../services/pyramiding/pyramiding';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 

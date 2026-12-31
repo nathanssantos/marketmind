@@ -1,5 +1,5 @@
 import type { MarketType } from '@marketmind/types';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 const LONGEST_WAIT_FOR_AN_ENTRY_MS = 30_000;
 const UNKNOWN_SUBMIT_SETTLES_AFTER_MS = 60_000;

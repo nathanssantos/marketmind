@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { orders, type TradeExecution } from '../../db/schema';
 import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { settleSpotOrder } from '../../services/spot/spot-order-turn';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
 import { fakeSpotAccount } from '../helpers/fake-spot-account';
 import { createLiveSpotWallet, readOrder, readTrades, spotFilters, type LiveSpotWallet } from '../helpers/live-spot-wallet';
@@ -12,7 +12,7 @@ import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase
 const screen = vi.hoisted(() => ({ emitRiskAlert: vi.fn(), emitNotification: vi.fn() }));
 
 vi.mock('binance', async () => (await import('../helpers/fake-spot-account')).binanceSdkWithFakeSpotAccount());
-vi.mock('../../services/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => new Proxy(screen, { get: (target, name) => Reflect.get(target, name) ?? (() => undefined) }),
 }));

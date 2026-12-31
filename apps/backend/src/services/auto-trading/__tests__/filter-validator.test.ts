@@ -1,7 +1,7 @@
 import type { Kline, TradingSetup } from '@marketmind/types';
 import { describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { FilterValidator, type FilterValidatorConfig, type FilterValidatorDeps } from '../validation/filter-validator';
 

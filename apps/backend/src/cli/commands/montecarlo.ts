@@ -4,7 +4,7 @@ import ora from 'ora';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { MonteCarloSimulator, type MonteCarloConfig } from '../../services/backtesting/MonteCarloSimulator';
 import { ResultManager } from '../../services/backtesting/ResultManager';
-import { fetchHistoricalKlinesFromAPI } from '../../services/binance-historical';
+import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
 import {
     validateCapital,

@@ -2,11 +2,11 @@ import type { USDMClient } from 'binance';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders } from '../../db/schema';
-import { guardBinanceCall } from '../binance-api-cache';
-import { binanceErrorText, isOrderNotFound } from '../binance-errors';
-import { logger, serializeError } from '../logger';
-import { readConditionalOrderOnExchange } from '../order-sync-conditional-orders';
-import { isConditionalOrderType } from '../order-sync-matching';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { binanceErrorText, isOrderNotFound } from '../binance/binance-errors';
+import { logger, serializeError } from '../../logging/logger';
+import { readConditionalOrderOnExchange } from '../order-sync/order-sync-conditional-orders';
+import { isConditionalOrderType } from '../order-sync/order-sync-matching';
 import type { TradeExecutionRecord } from './audit-types';
 
 const STATUSES_OF_AN_ENDED_ORDER: ReadonlySet<string> = new Set(['CANCELED', 'EXPIRED', 'EXPIRED_IN_MATCH', 'REJECTED']);

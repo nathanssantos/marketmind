@@ -16,7 +16,7 @@ vi.mock('../../websocket', () => ({
   getWebSocketService: vi.fn(() => null),
 }));
 
-vi.mock('../../auto-trading-log-buffer', () => ({
+vi.mock('../auto-trading-log-buffer', () => ({
   autoTradingLogBuffer: {
     addLog: vi.fn(() => ({
       id: 'log-1',
@@ -40,7 +40,7 @@ import { getIntervalMs, emitLogsToWebSocket, runSetupDetection } from '../proces
 import { getWebSocketService } from '../../websocket';
 import { detectSetups } from '../../indicator-engine';
 import type { ActiveWatcher } from '../types';
-import type { WatcherResult, WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherResult, WatcherLogBuffer } from '../watcher-batch-logger';
 
 const mockedDetectSetups = vi.mocked(detectSetups);
 

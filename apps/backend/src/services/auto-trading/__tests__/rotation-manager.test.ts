@@ -57,7 +57,7 @@ vi.mock('../../../utils/errors', () => ({
 }));
 
 const mockExecuteRotation = vi.fn();
-vi.mock('../../dynamic-symbol-rotation', () => ({
+vi.mock('../dynamic-symbol-rotation', () => ({
   getDynamicSymbolRotationService: vi.fn(() => ({
     executeRotation: mockExecuteRotation,
     getTopSymbols: vi.fn().mockResolvedValue([]),
@@ -91,7 +91,7 @@ const mockPrefetchKlines = vi.fn().mockResolvedValue({
   alreadyComplete: false,
   error: null,
 });
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: (...args: unknown[]) => mockPrefetchKlines(...args),
 }));
 
@@ -108,7 +108,7 @@ vi.mock('../utils', () => ({
 
 import { RotationManager } from '../rotation/rotation-manager';
 import type { ActiveWatcher, RotationManagerDeps } from '../types';
-import type { RotationResult } from '../../dynamic-symbol-rotation';
+import type { RotationResult } from '../dynamic-symbol-rotation';
 
 const createRotationResult = (overrides: Partial<RotationResult> = {}): RotationResult => ({
   added: [],

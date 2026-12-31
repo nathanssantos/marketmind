@@ -6,7 +6,7 @@ import cliProgress from 'cli-progress';
 import { BacktestOptimizer } from '../../services/backtesting/BacktestOptimizer';
 import { ParameterGenerator } from '../../services/backtesting/ParameterGenerator';
 import { ResultManager } from '../../services/backtesting/ResultManager';
-import { fetchHistoricalKlinesFromAPI } from '../../services/binance-historical';
+import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
 import {
     validateCapital,

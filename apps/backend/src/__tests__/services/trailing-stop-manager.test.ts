@@ -94,11 +94,11 @@ vi.mock('drizzle-orm', () => ({
   isNull: vi.fn((a: unknown) => [a, null]),
 }));
 
-vi.mock('../../services/logger', () => ({ logger: mockLogger }));
+vi.mock('../../logging/logger', () => ({ logger: mockLogger }));
 
 vi.mock('../../services/spot/spot-protection', () => ({ changeSpotProtection: vi.fn() }));
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
 }));
 
@@ -115,13 +115,13 @@ vi.mock('../../utils/formatters', async (importOriginal) => ({
   formatPrice: vi.fn((p: number) => p.toString()),
 }));
 
-import { TrailingStopService } from '../../services/trailing-stop';
-import { TrailingSettings } from '../../services/trailing-stop-settings';
+import { TrailingStopService } from '../../services/trailing-stop/trailing-stop';
+import { TrailingSettings } from '../../services/trailing-stop/trailing-stop-settings';
 import type { AutoTradingConfig, SymbolTrailingStopOverride, TradeExecution } from '../../db/schema';
 import { tradeExecutions, wallets } from '../../db/schema';
-import type { TrailingStopUpdate } from '../../services/trailing-stop';
-import { fetchPriceFromApi, getLastKlinePrice, getCurrentPrice } from '../../services/trailing-stop-price';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
+import type { TrailingStopUpdate } from '../../services/trailing-stop/trailing-stop';
+import { fetchPriceFromApi, getLastKlinePrice, getCurrentPrice } from '../../services/trailing-stop/trailing-stop-price';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
 
 const makeExecution = (overrides: Partial<TradeExecution> = {}): TradeExecution => ({
   id: 'exec-1',

@@ -1,5 +1,5 @@
 import type { Kline, PositionSide } from '@marketmind/types';
-import type { EntryFilterCheck } from '../../../utils/filters';
+import type { EntryFilterCheck } from '../../filters';
 import { parseConfluenceConditions } from '../../../utils/profile-transformers';
 import { evaluateConfluence, type EvaluateConfluenceConditionResult } from '../../confluence/evaluate-confluence';
 import { tradingProfileQueries } from '../../database/tradingProfileQueries';

@@ -2,18 +2,18 @@ import type { MarketType } from '@marketmind/types';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { priceCache as priceRows } from '../../db/schema';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { positionMonitorService } from '../../services/position-monitor';
 import { getCurrentPrice as positionMonitorPrice } from '../../services/position-monitor/price-service';
-import { priceCache as pricesInMemory } from '../../services/price-cache';
-import { getCurrentPrice as trailingStopPrice } from '../../services/trailing-stop-price';
+import { priceCache as pricesInMemory } from '../../services/market-data/price-cache';
+import { getCurrentPrice as trailingStopPrice } from '../../services/trailing-stop/trailing-stop-price';
 import { createPriceStreamHarness } from '../helpers/price-stream-harness';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 
 const REST_PRICE = vi.hoisted(() => ({ SPOT: 49_900, FUTURES: 50_050 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceClientForPrices: () => ({
     get24hrChangeStatistics: () => Promise.resolve({ lastPrice: String(REST_PRICE.SPOT) }),
   }),
@@ -22,8 +22,8 @@ vi.mock('../../services/binance-client', async (importOriginal) => ({
   }),
 }));
 
-vi.mock('../../services/binance-futures-data', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-data')>()),
+vi.mock('../../services/binance/binance-futures-data', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-data')>()),
   getBinanceFuturesDataService: () => ({
     getMarkPrice: (symbol: string) => Promise.resolve({ symbol, markPrice: REST_PRICE.FUTURES }),
   }),

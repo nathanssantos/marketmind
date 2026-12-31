@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { appendToTradingEngineLog } = vi.hoisted(() => ({ appendToTradingEngineLog: vi.fn() }));
-vi.mock('../../logging/trading-engine-log', () => ({ appendToTradingEngineLog }));
+vi.mock('../../../logging/trading-engine-log', () => ({ appendToTradingEngineLog }));
 
 vi.mock('../../../constants', () => ({
   INTERVAL_MS: {
@@ -24,7 +24,7 @@ vi.mock('../../../constants', () => ({
   },
 }));
 
-vi.mock('../../dynamic-symbol-rotation', () => ({
+vi.mock('../dynamic-symbol-rotation', () => ({
   getIntervalMs: vi.fn((interval: string): number => {
     const map: Record<string, number> = {
       '1m': 60_000,
@@ -37,7 +37,7 @@ vi.mock('../../dynamic-symbol-rotation', () => ({
   }),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));

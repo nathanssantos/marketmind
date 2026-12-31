@@ -4,9 +4,9 @@ import { incomeEvents, wallets } from '../../../db/schema';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../../helpers/test-fixtures';
 
-vi.mock('../../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../../services/binance-futures-client')>(
-    '../../../services/binance-futures-client',
+vi.mock('../../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../../services/binance/binance-futures-client')>(
+    '../../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -17,7 +17,7 @@ vi.mock('../../../services/binance-futures-client', async () => {
   };
 });
 
-const { getIncomeHistory } = await import('../../../services/binance-futures-client');
+const { getIncomeHistory } = await import('../../../services/binance/binance-futures-client');
 const { syncWalletIncome } = await import('../../../services/income-events/syncFromBinance');
 
 describe('syncWalletIncome', () => {

@@ -2,7 +2,7 @@ import type { USDMClient } from 'binance';
 import { DEAD_ALGO_ORDER_STATUSES } from '../../constants/algo-orders';
 import type { Order, TradeExecution } from '../../db/schema';
 import { conflict } from '../../utils/trpc-errors';
-import { guardBinanceCall } from '../binance-api-cache';
+import { guardBinanceCall } from '../binance/binance-api-cache';
 import {
   createBinanceFuturesClient,
   findFuturesAlgoOrderByClientId,
@@ -10,12 +10,12 @@ import {
   getConfiguredLeverage,
   getPosition,
   type FuturesAlgoOrder,
-} from '../binance-futures-client';
-import { ORDER_LOOKUP_LIMIT_MS, withinReadLimit, withinTimeLimit } from '../bounded-exchange-call';
+} from '../binance/binance-futures-client';
+import { ORDER_LOOKUP_LIMIT_MS, withinReadLimit, withinTimeLimit } from '../binance/bounded-exchange-call';
 import { walletQueries } from '../database/walletQueries';
-import { logger, serializeError } from '../logger';
-import { isConditionalOrderType } from '../order-sync-matching';
-import { findPlaceOfOrder, type PlaceOfOrder } from '../position-opening-order';
+import { logger, serializeError } from '../../logging/logger';
+import { isConditionalOrderType } from '../order-sync/order-sync-matching';
+import { findPlaceOfOrder, type PlaceOfOrder } from '../position-sync/position-opening-order';
 import { roundQuantity } from '../user-stream/entry-order-rows';
 import { handleEndedEntryOrder } from '../user-stream/handle-ended-entry-order';
 import { handleEntryPart } from '../user-stream/handle-entry-part';
@@ -107,7 +107,7 @@ const settleAbsence = async (client: USDMClient, order: Order): Promise<EntryChe
 const openWhatWasExecuted = async (order: Order, found: OrderFound, pendingExecutionId: string): Promise<void> => {
   const { walletId, symbol } = order;
   const { orderId, orderQuantity, executedQuantity, averagePrice, status } = found;
-  const { binanceFuturesUserStreamService: ctx } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService: ctx } = await import('../binance/binance-futures-user-stream');
   const report = { ctx, walletId, symbol, orderId, orderQuantity, executedQuantity, averagePrice, ...FEE_NOT_REPORTED };
   if (!WORKING_STATUSES.has(status)) return handleEndedEntryOrder({ ...report, status });
   await handleEntryPart({ ...report, pendingExecutionId, lastFilledPrice: averagePrice, filledAt: Date.now(), mayBeCountedAlready: true });

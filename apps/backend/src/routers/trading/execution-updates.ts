@@ -2,13 +2,13 @@ import type { ProtectionUpdateLeg } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { tradeExecutions } from '../../db/schema';
-import { isPaperWallet } from '../../services/binance-client';
+import { isPaperWallet } from '../../services/binance/binance-client';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { logger } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { formatPriceForBinance } from '../../utils/formatters';
 import { moveWaitingSpotEntry } from '../../services/spot/waiting-spot-orders';
-import { withProtectionTurn } from '../../services/protection-turn';
+import { withProtectionTurn } from '../../services/protection/protection-turn';
 import { moveLiveEntry } from '../../services/trading/move-live-entry';
 import { moveLegByHand, readChangeableExecution, type MovedLeg } from '../../services/trading/move-protection-by-hand';
 import { removeProtectionLeg } from '../../services/trading/remove-protection-leg';
@@ -17,7 +17,7 @@ import { finishPendingLinkWrite } from '../../services/user-stream/protection-li
 import { protectedProcedure, router } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { badRequest, internalServerError, notFound, protectionUpdateRefused } from '../../utils/trpc-errors';
-import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
+import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
 import { assertNotLiveSpot } from '../../utils/trading-validation';
 
 const RESIZED_ORDERS_NOT_SAVED = 'The new stop loss and take profit could not be saved yet. Nothing was changed. Try again in a moment.';

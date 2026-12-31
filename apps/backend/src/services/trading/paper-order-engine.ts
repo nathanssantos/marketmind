@@ -9,12 +9,12 @@ import { serializeError } from '../../utils/errors';
 import { formatPrice } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 import { badRequest } from '../../utils/trpc-errors';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { getCurrentPrice } from '../position-monitor/price-service';
-import { priceCache } from '../price-cache';
-import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../wallet-broadcast';
+import { priceCache } from '../market-data/price-cache';
+import { closeExecutionAndBroadcast, incrementWalletBalanceAndBroadcast } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
-import { withWriteLock } from '../write-op-mutex';
+import { withWriteLock } from '../executions/write-op-mutex';
 import { breakevenPriceFor } from './breakeven-price';
 
 type OrderSide = 'BUY' | 'SELL';

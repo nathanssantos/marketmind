@@ -12,7 +12,7 @@ import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase
 const screen = vi.hoisted(() => ({ emitRiskAlert: vi.fn(), emitNotification: vi.fn() }));
 
 vi.mock('binance', async () => (await import('../helpers/fake-spot-account')).binanceSdkWithFakeSpotAccount());
-vi.mock('../../services/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => new Proxy(screen, { get: (target, name) => Reflect.get(target, name) ?? (() => undefined) }),
 }));

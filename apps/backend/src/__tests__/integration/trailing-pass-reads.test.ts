@@ -2,7 +2,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TIME_MS } from '../../constants';
 import { autoTradingConfig, klines, priceCache, symbolTrailingStopOverrides } from '../../db/schema';
-import { trailingStopService } from '../../services/trailing-stop';
+import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
 import { generateEntityId } from '../../utils/id';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';

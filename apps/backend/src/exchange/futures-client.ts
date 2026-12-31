@@ -1,4 +1,4 @@
-import type { FeeAsPaid } from '../services/commission-in-quote-asset';
+import type { FeeAsPaid } from '../services/wallets/commission-in-quote-asset';
 import type { FuturesAccount, FuturesLeverage, FuturesOrder, FuturesOrderType, FuturesPosition, MarginType, PositionSide } from '@marketmind/types';
 import type { ExchangeId } from './types';
 

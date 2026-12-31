@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkAdxCondition, ADX_FILTER } from '../utils/filters';
+import { checkAdxCondition, ADX_FILTER } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (high: number, low: number, close: number, index: number): Kline => ({

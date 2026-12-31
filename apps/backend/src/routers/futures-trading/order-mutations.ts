@@ -3,7 +3,7 @@ import { badRequest } from '../../utils/trpc-errors';
 import { assertFuturesWallet } from '../../utils/trading-validation';
 import { z } from 'zod';
 import { orders, tradeExecutions } from '../../db/schema';
-import { errorOfTheExchange, mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { errorOfTheExchange, mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 import {
   cancelFuturesAlgoOrder,
   cancelFuturesOrder,
@@ -13,12 +13,12 @@ import {
   setLeverage,
   setMarginType,
   submitFuturesOrder,
-} from '../../services/binance-futures-client';
+} from '../../services/binance/binance-futures-client';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger } from '../../services/logger';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { logger } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { cancelWaitingSpotOrders } from '../../services/spot/waiting-spot-orders';
-import { isLiveBinanceSpotWallet, syncLiveWalletSnapshot } from '../../services/wallet-snapshot';
+import { isLiveBinanceSpotWallet, syncLiveWalletSnapshot } from '../../services/wallets/wallet-snapshot';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
@@ -30,7 +30,7 @@ import { cancelLiveOrder } from '../../services/trading/end-of-cancelled-order';
 import { settleCancelledOrder } from '../../services/trading/settle-cancelled-order';
 import { keepEntryInDoubt } from '../../services/trading/entry-in-doubt';
 import { refuseEntryPassedByAClose } from '../../services/trading/entry-behind-close';
-import { takeTurn, withWriteLock } from '../../services/write-op-mutex';
+import { takeTurn, withWriteLock } from '../../services/executions/write-op-mutex';
 import { handleConditionalOrder, handleMarketOrderProtection } from './order-helpers';
 
 export const orderMutationsRouter = router({

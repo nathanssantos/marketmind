@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
-import { pyramidingService } from '../../services/pyramiding';
+import { pyramidingService } from '../../services/pyramiding/pyramiding';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 

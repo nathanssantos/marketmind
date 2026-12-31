@@ -9,10 +9,10 @@ import {
   shouldUpdateStopLoss,
   TrailingStopService,
   type TrailingStopInput,
-} from '../../services/trailing-stop';
+} from '../../services/trailing-stop/trailing-stop';
 import type { TrailingStopOptimizationConfig } from '@marketmind/types';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

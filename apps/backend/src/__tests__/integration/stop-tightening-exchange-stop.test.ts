@@ -4,9 +4,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { MockInstance } from 'vitest';
 import { autoTradingConfig, tradeExecutions } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
-import { logger } from '../../services/logger';
-import { OpportunityCostManagerService } from '../../services/opportunity-cost-manager';
-import { priceCache } from '../../services/price-cache';
+import { logger } from '../../logging/logger';
+import { OpportunityCostManagerService } from '../../services/auto-trading/opportunity-cost-manager';
+import { priceCache } from '../../services/market-data/price-cache';
 import { generateEntityId } from '../../utils/id';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -76,8 +76,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: () => Promise.resolve(new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: TICK_SIZE }]])),
   }),

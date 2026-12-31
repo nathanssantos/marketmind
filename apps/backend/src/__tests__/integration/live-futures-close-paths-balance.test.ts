@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { positions, tradeExecutions, wallets, type TradeExecution, type Wallet } from '../../db/schema';
-import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/opportunity-cost-manager';
+import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/auto-trading/opportunity-cost-manager';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } from '../helpers/test-fixtures';
@@ -26,9 +26,9 @@ vi.mock('../../exchange', async () => {
   };
 });
 
-vi.mock('../../services/min-notional-filter', async () => {
-  const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>(
-    '../../services/min-notional-filter',
+vi.mock('../../services/auto-trading/min-notional-filter', async () => {
+  const actual = await vi.importActual<typeof import('../../services/auto-trading/min-notional-filter')>(
+    '../../services/auto-trading/min-notional-filter',
   );
   return {
     ...actual,
@@ -36,9 +36,9 @@ vi.mock('../../services/min-notional-filter', async () => {
   };
 });
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -48,7 +48,7 @@ vi.mock('../../services/binance-futures-client', async () => {
 });
 
 const { executeExit } = await import('../../services/position-monitor/exit-execution');
-const { opportunityCostManagerService } = await import('../../services/opportunity-cost-manager');
+const { opportunityCostManagerService } = await import('../../services/auto-trading/opportunity-cost-manager');
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_PRICE = '50000';

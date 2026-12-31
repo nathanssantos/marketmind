@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkVolumeCondition, getSetupVolumeType } from '../utils/filters';
+import { checkVolumeCondition, getSetupVolumeType } from '../services/filters';
 
 const createKline = (close: number, volume: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,

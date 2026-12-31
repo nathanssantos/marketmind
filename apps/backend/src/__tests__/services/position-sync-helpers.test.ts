@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createEmptySyncResult, createFailedSyncResult } from '../../services/position-sync-helpers';
+import { createEmptySyncResult, createFailedSyncResult } from '../../services/position-sync/position-sync-helpers';
 
 vi.mock('../../db', () => ({
   db: {
@@ -14,12 +14,12 @@ vi.mock('../../db/schema', () => ({
   tradeExecutions: {},
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-vi.mock('../../services/auto-trading', () => ({
+vi.mock('../../services/auto-trading/auto-trading', () => ({
   autoTradingService: {
     createStopLossOrder: vi.fn(),
     createTakeProfitOrder: vi.fn(),

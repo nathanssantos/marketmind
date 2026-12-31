@@ -5,7 +5,7 @@ import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpe
 import * as schema from '../../db/schema';
 import type { Interval, MarketType } from '@marketmind/types';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -18,7 +18,7 @@ vi.mock('../../services/binance-kline-stream', () => ({
   },
 }));
 
-vi.mock('../../services/binance-historical', () => ({
+vi.mock('../../services/binance/binance-historical', () => ({
   fetchFuturesKlinesFromAPI: vi.fn().mockResolvedValue([]),
   fetchHistoricalKlinesFromAPI: vi.fn().mockResolvedValue([]),
   smartBackfillKlines: vi.fn().mockResolvedValue({
@@ -40,7 +40,7 @@ vi.mock('../../services/binance-historical', () => ({
   }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -52,8 +52,8 @@ vi.mock('../../services/logger', () => ({
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
 
-import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../../services/binance-kline-stream';
-import { smartBackfillKlines } from '../../services/binance-historical';
+import { binanceKlineStreamService, binanceFuturesKlineStreamService } from '../../services/binance/binance-kline-stream';
+import { smartBackfillKlines } from '../../services/binance/binance-historical';
 
 describe('Kline Router', () => {
   let db: ReturnType<typeof getTestDatabase>;

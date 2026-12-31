@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { positions, tradeExecutions } from '../../db/schema';
-import { autoTradingService } from '../../services/auto-trading';
-import { encryptApiKey } from '../../services/encryption';
+import { autoTradingService } from '../../services/auto-trading/auto-trading';
+import { encryptApiKey } from '../../services/account/encryption';
 import { LIVE_SPOT_ORDERS_OFF } from '../../utils/trading-validation';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';

@@ -8,7 +8,7 @@ import {
   KLINE_INTERVALS,
   type ComponentState,
   type CustomSymbolState,
-} from '../../services/custom-symbol-helpers';
+} from '../../services/custom-symbols/custom-symbol-helpers';
 
 describe('computeWeights', () => {
   it('returns equal weights for EQUAL method', () => {

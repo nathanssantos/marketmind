@@ -52,7 +52,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   })),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { tickSize: 0.1, stepSize: 0.001 }]]),
   }),
@@ -70,20 +70,20 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-vi.mock('../../services/position-sync', () => ({
+vi.mock('../../services/position-sync/position-sync', () => ({
   positionSyncService: { syncWallet: vi.fn() },
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { executeDebouncedSlTpUpdate, type ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';

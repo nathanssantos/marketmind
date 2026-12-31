@@ -5,9 +5,9 @@ import { orders, type Wallet } from '../../db/schema';
 import { getFuturesClient } from '../../exchange';
 import { serializeError } from '../../utils/errors';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
-import { logger } from '../logger';
-import { getMinNotionalFilterService } from '../min-notional-filter';
-import { createStopLossOrder, createTakeProfitOrder } from '../protection-orders';
+import { logger } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
+import { createStopLossOrder, createTakeProfitOrder } from '../protection/protection-orders';
 
 export type ProtectionLeg = 'STOP_LOSS' | 'TAKE_PROFIT';
 

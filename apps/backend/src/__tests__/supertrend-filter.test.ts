@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkSupertrendCondition } from '../utils/filters/supertrend-filter';
+import { checkSupertrendCondition } from '../services/filters/supertrend-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,

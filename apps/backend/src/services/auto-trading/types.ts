@@ -1,6 +1,6 @@
 import type { EntryChoices } from './execution/order-executor';
 import type { ExchangeId, Kline, MarketType, VolumeFilterConfig } from '@marketmind/types';
-import type { RotationConfig } from '../dynamic-symbol-rotation';
+import type { RotationConfig } from './dynamic-symbol-rotation';
 import type { FilterResults } from '../../utils/confluence-scoring';
 
 export interface ActiveWatcher {

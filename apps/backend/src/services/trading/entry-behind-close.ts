@@ -1,5 +1,5 @@
 import { conflict } from '../../utils/trpc-errors';
-import { isPassedByAClose, type RequestTurn } from '../write-op-mutex';
+import { isPassedByAClose, type RequestTurn } from '../executions/write-op-mutex';
 
 const CLOSED_WHILE_THE_ORDER_WAITED = 'This position was closed while the order was waiting, so the order was not sent.';
 

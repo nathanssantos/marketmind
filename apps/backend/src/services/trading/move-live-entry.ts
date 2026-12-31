@@ -10,23 +10,23 @@ import {
   findFuturesOrderByClientId,
   submitFuturesAlgoOrder,
   submitFuturesOrder,
-} from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
-import { isConditionalOrderType } from '../order-sync-matching';
+} from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
+import { isConditionalOrderType } from '../order-sync/order-sync-matching';
 import { runEntryMove } from '../user-stream/entry-move';
 import { readPendingEntry } from '../user-stream/entry-order-rows';
 import { handleEntryPart, waitForPartsUnderWay } from '../user-stream/handle-entry-part';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
 import { getWebSocketService } from '../websocket';
-import { takeTurn, withWriteLock, type RequestTurn } from '../write-op-mutex';
+import { takeTurn, withWriteLock, type RequestTurn } from '../executions/write-op-mutex';
 import { cancelLiveConditionalEntry } from './cancel-live-conditional-entry';
 import { FEE_NOT_REPORTED, readEndedEntryOrder, storeEndOfEntryOrder } from './cancelled-live-entry';
 import { keepEntryInDoubt } from './entry-in-doubt';
 import { refuseEntryPassedByAClose } from './entry-behind-close';
 import { generateFuturesClientOrderId, SubmitOutcomeUnreadError, submitRecoveringUnknownOutcome } from './submit-outcome-recovery';
-import { errorOfTheExchange } from '../../utils/binanceErrorHandler';
+import { errorOfTheExchange } from '../binance/binance-error-handler';
 
 const ENTRY_NOT_PLACED_AGAIN = 'Failed to create new entry order';
 
@@ -69,7 +69,7 @@ const openWhatTheCancelledOrderExecuted = async ({ wallet, symbol, executionId }
   if (!ended) throw internalServerError(ENTRY_NOT_PLACED_AGAIN);
 
   if (ended.executedQuantity > 0) {
-    const { binanceFuturesUserStreamService } = await import('../binance-futures-user-stream');
+    const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
     await handleEntryPart({
       ctx: binanceFuturesUserStreamService,
       walletId: wallet.id,

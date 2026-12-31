@@ -2,7 +2,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
 import { createAuthenticatedCaller, type TestCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
@@ -32,25 +32,25 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
 import { PENDING_GRACE_PERIOD_MS } from '../../services/audit/audit-types';
-import { OrderSyncService } from '../../services/order-sync';
-import { positionSyncService } from '../../services/position-sync';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 import { ABSENCE_IS_CERTAIN_AFTER_MS, confirmEntriesInDoubt } from '../../services/trading/confirm-entry-in-doubt';
 import { SUBMIT_OUTCOME_LOOKUP } from '../../services/trading/submit-outcome-recovery';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import type { FuturesAlgoOrderUpdate } from '../../services/user-stream/types';
-import { __resetWriteOpMutexForTests } from '../../services/write-op-mutex';
+import { __resetWriteOpMutexForTests } from '../../services/executions/write-op-mutex';
 
 const SYMBOL = 'BTCUSDT';
 const QUANTITY = 0.01;

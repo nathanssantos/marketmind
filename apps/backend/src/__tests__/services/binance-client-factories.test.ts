@@ -21,7 +21,7 @@ vi.mock('binance', () => ({
   },
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: (v: string) => `decrypted:${v}`,
 }));
 
@@ -30,7 +30,7 @@ import {
   createBinanceFuturesClientForPrices,
   createBinanceFuturesClientFromCredentials,
   createBinanceSpotClientFromCredentials,
-} from '../../services/binance-client';
+} from '../../services/binance/binance-client';
 
 const creds = { apiKey: 'k', apiSecret: 's', testnet: true };
 

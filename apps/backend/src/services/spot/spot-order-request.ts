@@ -3,11 +3,11 @@ import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import type { Wallet } from '../../db/schema';
 import { formatNumberForBinance, formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { preconditionFailed } from '../../utils/trpc-errors';
-import { guardBinanceCall } from '../binance-api-cache';
-import { createBinanceClient } from '../binance-client';
-import { isOrderNotFound } from '../binance-errors';
-import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../bounded-exchange-call';
-import { getMinNotionalFilterService } from '../min-notional-filter';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { createBinanceClient } from '../binance/binance-client';
+import { isOrderNotFound } from '../binance/binance-errors';
+import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from '../binance/bounded-exchange-call';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 import { submitRecoveringUnknownOutcome } from '../trading/submit-outcome-recovery';
 
 export type SpotSide = 'BUY' | 'SELL';

@@ -5,7 +5,7 @@ import {
   closeExecutionAndBroadcast,
   emitPositionClosedEvents,
   incrementWalletBalanceAndBroadcast,
-} from '../../services/wallet-broadcast';
+} from '../../services/wallets/wallet-broadcast';
 import {
   setupTestDatabase,
   teardownTestDatabase,

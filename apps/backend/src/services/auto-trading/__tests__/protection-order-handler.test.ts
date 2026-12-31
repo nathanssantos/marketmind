@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { RetryResult } from '../../../utils/retry';
+import type { RetryResult } from '../../binance/retry';
 import type { TradingSetup } from '@marketmind/types';
 
 vi.mock('../../../constants', () => ({
@@ -29,11 +29,11 @@ vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-vi.mock('../../../utils/retry', () => ({
+vi.mock('../../binance/retry', () => ({
   withRetrySafe: vi.fn(),
 }));
 
-vi.mock('../../auto-trading', () => ({
+vi.mock('../auto-trading', () => ({
   autoTradingService: {
     createStopLossOrder: vi.fn(),
     createTakeProfitOrder: vi.fn(),
@@ -41,11 +41,11 @@ vi.mock('../../auto-trading', () => ({
   },
 }));
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   cancelProtectionOrder: vi.fn().mockResolvedValue(true),
 }));
 
-vi.mock('../../oco-orders', () => ({
+vi.mock('../../protection/oco-orders', () => ({
   ocoOrderService: { createExitOCO: vi.fn() },
 }));
 
@@ -56,10 +56,10 @@ vi.mock('../../websocket', () => ({
 vi.mock('../utils', () => ({ log: vi.fn() }));
 
 import { ProtectionOrderHandler } from '../execution/protection-order-handler';
-import { withRetrySafe } from '../../../utils/retry';
-import { autoTradingService } from '../../auto-trading';
-import { ocoOrderService } from '../../oco-orders';
-import { cancelProtectionOrder } from '../../protection-orders';
+import { withRetrySafe } from '../../binance/retry';
+import { autoTradingService } from '../auto-trading';
+import { ocoOrderService } from '../../protection/oco-orders';
+import { cancelProtectionOrder } from '../../protection/protection-orders';
 import { getWebSocketService } from '../../websocket';
 import { db } from '../../../db';
 import type { ActiveWatcher } from '../types';

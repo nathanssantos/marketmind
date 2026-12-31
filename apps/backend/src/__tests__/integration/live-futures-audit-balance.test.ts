@@ -16,9 +16,9 @@ const exchange = vi.hoisted(() => ({
   getMarkPrice: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -31,7 +31,7 @@ vi.mock('../../services/binance-futures-client', async () => {
   };
 });
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: () => ({ getMarkPrice: exchange.getMarkPrice }),
 }));
 

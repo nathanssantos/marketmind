@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { TIME_MS } from '../../constants';
 import type { TradeExecution } from '../../db/schema';
 import { tradeExecutions } from '../../db/schema';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
@@ -42,7 +42,7 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: async () => ({ fetched: 0, inserted: 0, linked: 0 }),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 const filledOrder = (order: { orderId: number; side: 'BUY' | 'SELL'; price: string; realizedProfit: string; commission: string }): FuturesOrderUpdate => ({

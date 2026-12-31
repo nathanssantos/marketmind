@@ -1,8 +1,8 @@
 import { AUTO_TRADING_LIQUIDATION } from '../../constants';
 import type { TradeExecution } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
-import { getBinanceFuturesDataService } from '../binance-futures-data';
-import { logger } from '../logger';
+import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
+import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
 import type { LiquidationRiskCheck, LiquidationRiskLevel } from './types';
 import { LIQUIDATION_THRESHOLDS } from './types';

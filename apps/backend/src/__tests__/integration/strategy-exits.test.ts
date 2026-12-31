@@ -6,7 +6,7 @@ import { closeTradesTheirStrategyLeft } from '../../services/auto-trading/proces
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import type { StrategyPlots } from '../../services/pine/strategy-plots';
 import type { PineStrategy } from '../../services/pine/types';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestTradeExecution, createTestUser, createTestWallet } from '../helpers/test-fixtures';
 

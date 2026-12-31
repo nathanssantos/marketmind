@@ -13,10 +13,10 @@ import {
 import { and, desc, eq, lte } from 'drizzle-orm';
 import { db } from '../../db';
 import { klines as klinesTable, userIndicators } from '../../db/schema';
-import { klinesClosedBy } from '../../utils/filters/external-klines';
+import { klinesClosedBy } from '../filters/external-klines';
 import { mapDbKlinesToApi } from '../../utils/kline-mapper';
 import { parseIndicatorParams } from '../../utils/profile-transformers';
-import { prefetchKlines } from '../kline-prefetch';
+import { prefetchKlines } from '../klines/kline-prefetch';
 import { PineIndicatorService } from '../pine/PineIndicatorService';
 
 const pineService = new PineIndicatorService();

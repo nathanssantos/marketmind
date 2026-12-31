@@ -2,9 +2,9 @@ import { and, asc, eq, gte } from 'drizzle-orm';
 import { API_VALIDATION_RECENT_COUNT, CORRUPTION_CHECK_KLINES, MAINTENANCE_KLINES } from '../../constants';
 import { db } from '../../db';
 import { klines } from '../../db/schema';
-import { getIntervalMilliseconds } from '../binance-historical';
-import { KlineValidator } from '../kline-validator';
-import { logger } from '../logger';
+import { getIntervalMilliseconds } from '../binance/binance-historical';
+import { KlineValidator } from '../klines/kline-validator';
+import { logger } from '../../logging/logger';
 import type { ActivePair } from './types';
 
 export const detectAndFixCorruptedKlines = async (pair: ActivePair, silent = false): Promise<{ corruptedFound: number; fixed: number }> => {

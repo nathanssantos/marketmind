@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { activeWatchers, tradingProfiles } from '../db/schema';
-import { autoTradingScheduler } from '../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../services/auto-trading/auto-trading-scheduler';
 import { protectedProcedure, router } from '../trpc';
 import { notFound } from '../utils/trpc-errors';
 import type { NewTradingProfileRow } from '../db/schema';
@@ -13,7 +13,7 @@ import {
   stringifyEnabledSetupTypes,
 } from '../utils/profile-transformers';
 import { applyProfileFieldsToUpdate } from '../utils/config-field-registry';
-import { materializeDefaultConfluence, reconcileUserProfilesConfluence } from '../services/user-indicators';
+import { materializeDefaultConfluence, reconcileUserProfilesConfluence } from '../services/account/user-indicators';
 import { tradingProfileQueries } from '../services/database/tradingProfileQueries';
 import { confluenceConditionSchema } from '@marketmind/trading-core';
 import { FIB_LEVELS } from '@marketmind/types';

@@ -1,17 +1,17 @@
 import { and, eq, isNull, ne, or } from 'drizzle-orm';
 import { db } from '../../db';
 import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import { isPaperWallet } from '../binance-client';
+import { isPaperWallet } from '../binance/binance-client';
 import { walletQueries } from '../database/walletQueries';
-import type { ProtectionOrderField } from '../execution-manager';
-import { logger, serializeError } from '../logger';
-import { reasonProtectionOrderStays } from '../protection-orders';
-import { withProtectionTurn } from '../protection-turn';
+import type { ProtectionOrderField } from '../executions/execution-manager';
+import { logger, serializeError } from '../../logging/logger';
+import { reasonProtectionOrderStays } from '../protection/protection-orders';
+import { withProtectionTurn } from '../protection/protection-turn';
 import { changeSpotProtection } from '../spot/spot-protection';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
-import { isLiveBinanceSpotWallet } from '../wallet-snapshot';
-import { withWriteLock } from '../write-op-mutex';
+import { isLiveBinanceSpotWallet } from '../wallets/wallet-snapshot';
+import { withWriteLock } from '../executions/write-op-mutex';
 
 const MAX_TRIES = 3;
 
@@ -181,7 +181,7 @@ export const removeProtectionLeg = async (request: LegRemovalRequest): Promise<L
 
   await waitForEntryPlacement(execution.id);
   const partsSeen = await readPartsOpenedFrom(execution);
-  const { binanceFuturesUserStreamService } = await import('../binance-futures-user-stream');
+  const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
   return withWriteLock(wallet.id, execution.symbol, () =>
     binanceFuturesUserStreamService.withPyramidLock(wallet.id, execution.symbol, () => removeFromRestingEntry(request, wallet, execution, partsSeen))
   );

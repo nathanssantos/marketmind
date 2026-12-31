@@ -3,13 +3,13 @@ import { and, eq } from 'drizzle-orm';
 import { COOLDOWN_GAP_CHECK, COOLDOWN_CORRUPTION_CHECK, TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { pairMaintenanceLog } from '../../db/schema';
-import { logger, serializeError } from '../logger';
+import { logger, serializeError } from '../../logging/logger';
 import {
   MaintenanceLogBuffer,
   outputMaintenanceResults,
   type CorruptionFixEntry,
-} from '../watcher-batch-logger';
-import { getCustomSymbolService } from '../custom-symbol-service';
+} from '../auto-trading/watcher-batch-logger';
+import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
 import { getActivePairsWithSubscriptions } from './active-pairs';
 import { detectAndFixCorruptedKlines, detectAndFixMisalignedKlines } from './corruption-detection';
 import { detectGaps, fillGap } from './gap-detection';

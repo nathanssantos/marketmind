@@ -1,4 +1,4 @@
-import { guardBinanceCall, binanceApiCache } from '../../src/services/binance-api-cache';
+import { guardBinanceCall, binanceApiCache } from '../../src/services/binance/binance-api-cache';
 
 const SCRIPT_MIN_DELAY_MS = 1200;
 let lastCallTime = 0;

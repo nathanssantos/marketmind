@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Wallet } from '../../db/schema';
-import { isLiveBinanceFuturesWallet } from '../wallet-snapshot';
+import { isLiveBinanceFuturesWallet } from '../wallets/wallet-snapshot';
 
 const walletWith = (overrides: Partial<Wallet>): Wallet => ({
   id: 'wallet-1',

@@ -1,12 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import type { ProtectionOrderField } from '../execution-manager';
-import { updateStopLossOrder, updateTakeProfitOrder } from '../protection-orders';
-import type { ProtectionOrderResult } from '../protection-orders';
-import { scheduleProtectionRetry } from '../protection-retry';
-import { logger, serializeError } from '../logger';
-import { isOrderNotFound } from '../binance-errors';
+import type { ProtectionOrderField } from '../executions/execution-manager';
+import { updateStopLossOrder, updateTakeProfitOrder } from '../protection/protection-orders';
+import type { ProtectionOrderResult } from '../protection/protection-orders';
+import { scheduleProtectionRetry } from '../protection/protection-retry';
+import { logger, serializeError } from '../../logging/logger';
+import { isOrderNotFound } from '../binance/binance-errors';
 import { getFuturesClient } from '../../exchange';
 import type { ProtectionLeg } from '../trading/entry-protection';
 import { getWebSocketService } from '../websocket';

@@ -2,7 +2,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { signalSuggestions } from '../db/schema';
-import { autoTradingScheduler } from '../services/auto-trading-scheduler';
+import { autoTradingScheduler } from '../services/auto-trading/auto-trading-scheduler';
 import { protectedProcedure, router } from '../trpc';
 import { badRequest, conflict, notFound } from '../utils/trpc-errors';
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { binanceApiCache } from '../../services/binance-api-cache';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
+import { binanceApiCache } from '../../services/binance/binance-api-cache';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
 import type { LegNotResized } from '../../services/user-stream/emit-position-toast';
 import {
   createProtectionResizeScheduler,

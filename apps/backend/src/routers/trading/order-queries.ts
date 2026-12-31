@@ -1,13 +1,13 @@
 import { and, desc, eq, ilike, notInArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders } from '../../db/schema';
-import { isPaperWallet } from '../../services/binance-client';
+import { isPaperWallet } from '../../services/binance/binance-client';
 import { createMarketClient } from '../../services/market-client-factory';
 import { syncSpotOrders } from '../../services/spot/sync-spot-orders';
 import { SPOT_ORDER_IN_DOUBT } from '../../services/spot/spot-trade-row';
 import { STATUSES_IN_DOUBT } from '../../services/trading/entry-in-doubt';
 import { walletQueries } from '../../services/database/walletQueries';
-import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
+import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 import { badRequest, internalServerError } from '../../utils/trpc-errors';
 

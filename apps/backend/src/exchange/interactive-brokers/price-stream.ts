@@ -8,7 +8,7 @@ import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { IBPriceData } from './types';
-import { logger, serializeError } from '../../services/logger';
+import { logger, serializeError } from '../../logging/logger';
 
 const getTickValue = (ticks: MarketDataTicks, tickType: number): number | undefined => {
   return ticks.get(tickType)?.value;

@@ -2,7 +2,7 @@ import { serializeError } from '../utils/errors';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { env } from '../env';
-import { logger } from '../services/logger';
+import { logger } from '../logging/logger';
 import * as schema from './schema';
 
 const { Pool } = pg;

@@ -2,11 +2,11 @@ import { createHmac, createPublicKey, generateKeyPairSync, verify } from 'node:c
 import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { wallets, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { startLocalSpotAccountEndpoint } from '../helpers/local-spot-account-endpoint';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
-import { BinanceUserStreamService } from '../../services/binance-user-stream';
+import { BinanceUserStreamService } from '../../services/binance/binance-user-stream';
 
 const accountReads = vi.hoisted(() => ({ refreshSpotWalletBalance: vi.fn() }));
 

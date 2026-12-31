@@ -7,12 +7,12 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: (e: unknown) => e,
 }));
 
-vi.mock('../../services/kline-validator', () => ({
+vi.mock('../../services/klines/kline-validator', () => ({
   KlineValidator: {
     isKlineCorrupted: vi.fn(() => null),
     isKlineStaleCorrupted: vi.fn(() => null),

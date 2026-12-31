@@ -2,8 +2,8 @@ import 'dotenv/config';
 import { eq, and, gte, lte } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, tradeExecutions } from '../../src/db/schema';
-import { createBinanceFuturesClient } from '../../src/services/binance-futures-client';
-import { guardBinanceCall } from '../../src/services/binance-api-cache';
+import { createBinanceFuturesClient } from '../../src/services/binance/binance-futures-client';
+import { guardBinanceCall } from '../../src/services/binance/binance-api-cache';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 

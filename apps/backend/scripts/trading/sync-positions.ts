@@ -4,14 +4,14 @@ import { and, eq } from 'drizzle-orm';
 import type { USDMClient } from 'binance';
 import { db } from '../../src/db';
 import { tradeExecutions, wallets, type TradeExecution } from '../../src/db/schema';
-import { getWalletType } from '../../src/services/binance-client';
+import { getWalletType } from '../../src/services/binance/binance-client';
 import {
   createBinanceFuturesClient,
   getLastClosingTrade,
   getOpenAlgoOrders,
   getOpenOrders,
   getPositions,
-} from '../../src/services/binance-futures-client';
+} from '../../src/services/binance/binance-futures-client';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 const FIX_FLAG = process.argv.includes('--fix');

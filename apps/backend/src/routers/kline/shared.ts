@@ -1,10 +1,10 @@
 import type { Interval, MarketType } from '@marketmind/types';
 import { z } from 'zod';
 import { TIME_MS } from '../../constants';
-import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance-kline-stream';
-import { getCustomSymbolService } from '../../services/custom-symbol-service';
+import { binanceFuturesKlineStreamService, binanceKlineStreamService } from '../../services/binance/binance-kline-stream';
+import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { KeyedCache } from '../../utils/cache';
 
 const isCustomSymbol = (symbol: string): boolean =>

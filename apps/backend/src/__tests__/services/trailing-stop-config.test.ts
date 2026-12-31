@@ -6,11 +6,11 @@ import {
   DEFAULT_TRAILING_STOP_CONFIG,
   resolveTrailingStopConfig,
   type TrailingStopInput,
-} from '../../services/trailing-stop-config';
+} from '../../services/trailing-stop/trailing-stop-config';
 import type { AutoTradingConfig, SymbolTrailingStopOverride } from '../../db/schema';
-import { computeTrailingStopCore } from '../../services/trailing-stop-core';
+import { computeTrailingStopCore } from '../../services/trailing-stop/trailing-stop-core';
 
-vi.mock('../../services/trailing-stop-core', () => ({
+vi.mock('../../services/trailing-stop/trailing-stop-core', () => ({
   computeTrailingStopCore: vi.fn((_input, _config) => ({
     newStopLoss: 100,
     reason: 'progressive_trail' as const,

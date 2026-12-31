@@ -1,8 +1,8 @@
 import type { FuturesOrder, FuturesPosition } from '@marketmind/types';
 import type { wallets, tradeExecutions } from '../../db/schema';
-import type { FuturesAlgoOrder } from '../binance-futures-client';
-import type { createBinanceFuturesClient } from '../binance-futures-client';
-import type { ReducedPosition } from '../order-sync-reduced-positions';
+import type { FuturesAlgoOrder } from '../binance/binance-futures-client';
+import type { createBinanceFuturesClient } from '../binance/binance-futures-client';
+import type { ReducedPosition } from '../order-sync/order-sync-reduced-positions';
 
 export interface AuditSummary {
   walletId: string;

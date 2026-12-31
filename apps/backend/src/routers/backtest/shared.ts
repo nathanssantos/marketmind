@@ -2,7 +2,7 @@ import { and, desc, eq, lt } from 'drizzle-orm';
 import type { BacktestResult, MultiWatcherBacktestResult } from '@marketmind/types';
 import { db } from '../../db/client';
 import { backtestRuns, type BacktestRunRow } from '../../db/schema';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 
 export type CachedBacktestResult = Partial<BacktestResult> & { id: string; status: BacktestResult['status'] };
 export type CachedMultiWatcherResult = Partial<MultiWatcherBacktestResult> & { id: string; status: BacktestResult['status'] };

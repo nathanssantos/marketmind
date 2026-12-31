@@ -1,4 +1,4 @@
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 type AuditLog = (fields: Record<string, unknown>, message: string) => void;
 

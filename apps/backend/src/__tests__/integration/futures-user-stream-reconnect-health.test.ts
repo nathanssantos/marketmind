@@ -10,15 +10,15 @@ import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtu
 const mockEmitStreamReconnected = vi.fn();
 const mockSyncWalletIncome = vi.fn();
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: vi.fn(() => ({
     getCurrentPositionMode: vi.fn().mockResolvedValue({ dualSidePosition: false }),
   })),
 }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
 
@@ -40,9 +40,9 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...actual, getWebSocketService: () => webSocketService };
 });
 
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { orderSyncService } from '../../services/order-sync';
-import { positionSyncService } from '../../services/position-sync';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { orderSyncService } from '../../services/order-sync/order-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 
 type ListenKeyResponse = Awaited<ReturnType<USDMClient['getFuturesUserDataListenKey']>>;
 type PositionSyncResult = Awaited<ReturnType<typeof positionSyncService.syncWallet>>;

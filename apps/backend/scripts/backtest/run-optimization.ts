@@ -38,7 +38,7 @@ const { GranularPriceIndex } = await import('../../src/services/backtesting/trai
 const { TrailingStopSimulator } = await import('../../src/services/backtesting/trailing-stop-backtest/TrailingStopSimulator.js');
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
-const { smartBackfillKlines } = await import('../../src/services/binance-historical.js');
+const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
 const ACTIVE_STRATEGIES = [...DEFAULT_ENABLED_SETUPS];

@@ -2,9 +2,9 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { activeWatchers, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { binanceUserStreamService } from '../../services/binance-user-stream';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { binanceUserStreamService } from '../../services/binance/binance-user-stream';
 import { recordExitOrder } from '../../services/trading/exit-order-record';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
@@ -14,8 +14,8 @@ import { createAuthenticatedUser, createTestAutoTradingConfig, createTestTradeEx
 
 vi.mock('binance', async () => (await import('../helpers/fake-binance-exchange')).binanceSdkWithFakeClients());
 
-vi.mock('../../services/binance-historical', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-historical')>()),
+vi.mock('../../services/binance/binance-historical', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-historical')>()),
   smartBackfillKlines: async () => ({ totalInDb: 0, downloaded: 0, gaps: 0, alreadyComplete: true }),
   fetchFuturesKlinesFromAPI: async () => [],
   fetchHistoricalKlinesFromAPI: async () => [],

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, wallets } from '../../db/schema';
-import { priceCache } from '../../services/price-cache';
+import { priceCache } from '../../services/market-data/price-cache';
 import { checkPaperPendingOrders } from '../../services/trading/paper-order-engine';
 import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';

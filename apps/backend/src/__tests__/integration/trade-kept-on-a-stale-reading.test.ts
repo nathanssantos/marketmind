@@ -2,8 +2,8 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orders, tradeExecutions, type TradeExecution, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
-import { logger } from '../../services/logger';
+import { encryptApiKey } from '../../services/account/encryption';
+import { logger } from '../../logging/logger';
 import type { FuturesAccountUpdate, FuturesAlgoOrderUpdate } from '../../services/user-stream/types';
 import { generateEntityId } from '../../utils/id';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -12,10 +12,10 @@ import { createAuthenticatedUser, createTestOrder, createTestWallet } from '../h
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => {
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => {
   const filters = new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]);
   return {
-    ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+    ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
     getMinNotionalFilterService: () => ({ getSymbolFilters: async () => filters }),
   };
 });
@@ -28,10 +28,10 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance-price-stream';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
+import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
-import { PositionSyncService } from '../../services/position-sync';
+import { PositionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 import { generateFuturesClientOrderId } from '../../services/trading/submit-outcome-recovery';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';

@@ -1,10 +1,10 @@
 import type { MarketType } from '@marketmind/types';
 
 import type { Wallet } from '../db/schema';
-import { createBinanceClient, createBinanceFuturesClient } from './binance-client';
-import { isOrderNotFound } from './binance-errors';
-import { cancelRegularFuturesOrder } from './binance-futures-orders';
-import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './bounded-exchange-call';
+import { createBinanceClient, createBinanceFuturesClient } from './binance/binance-client';
+import { isOrderNotFound } from './binance/binance-errors';
+import { cancelRegularFuturesOrder } from './binance/binance-futures-orders';
+import { ORDER_LOOKUP_LIMIT_MS, ORDER_REQUEST_LIMIT_MS, withinTimeLimit } from './binance/bounded-exchange-call';
 import { getSpotClient } from '../exchange';
 import type { SpotOrderParams } from '../exchange/spot-client';
 import { generateFuturesClientOrderId, submitRecoveringUnknownOutcome } from './trading/submit-outcome-recovery';

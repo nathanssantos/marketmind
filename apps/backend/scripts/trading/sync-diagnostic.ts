@@ -2,15 +2,15 @@ import 'dotenv/config';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { orders, tradeExecutions, wallets } from '../../src/db/schema';
-import { getWalletType } from '../../src/services/binance-client';
+import { getWalletType } from '../../src/services/binance/binance-client';
 import {
   createBinanceFuturesClient,
   getAccountInfo,
   getOpenAlgoOrders,
   getOpenOrders,
   getPositions,
-} from '../../src/services/binance-futures-client';
-import { getMinNotionalFilterService } from '../../src/services/min-notional-filter';
+} from '../../src/services/binance/binance-futures-client';
+import { getMinNotionalFilterService } from '../../src/services/auto-trading/min-notional-filter';
 import {
   collectPendingEntryOrderIds,
   collectProtectionAlgoOrderIds,
@@ -19,7 +19,7 @@ import {
   isAppOwnAlgoOrder,
   OPEN_ORDER_ROW_STATUS,
   protectionPriceMatchesExchange,
-} from '../../src/services/order-sync-matching';
+} from '../../src/services/order-sync/order-sync-matching';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 
 async function syncDiagnostic() {

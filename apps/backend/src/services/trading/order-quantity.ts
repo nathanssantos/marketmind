@@ -1,13 +1,13 @@
 import type { MarketType } from '@marketmind/types';
 import { TRPCError } from '@trpc/server';
 import type { WalletRecord } from '../database/walletQueries';
-import { isPaperWallet } from '../binance-client';
-import { createBinanceFuturesClient, getConfiguredLeverage, LeverageUnavailableError } from '../binance-futures-client';
-import { createBinanceClient } from '../binance-client';
-import { guardBinanceCall } from '../binance-api-cache';
-import { getMinNotionalFilterService } from '../min-notional-filter';
+import { isPaperWallet } from '../binance/binance-client';
+import { createBinanceFuturesClient, getConfiguredLeverage, LeverageUnavailableError } from '../binance/binance-futures-client';
+import { createBinanceClient } from '../binance/binance-client';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 import { formatQuantityForBinance } from '../../utils/formatters';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 export interface CalculateQtyInput {
   wallet: WalletRecord;

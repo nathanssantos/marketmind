@@ -8,7 +8,7 @@ import {
   parseConfluenceConditions,
   stringifyConfluenceConditions,
 } from '../../src/utils/profile-transformers';
-import { seedDefaultUserIndicators } from '../../src/services/user-indicators';
+import { seedDefaultUserIndicators } from '../../src/services/account/user-indicators';
 
 const buildKey = (userIndicatorId: string, timeframe: string, op: string, side: string): string =>
   `${userIndicatorId}::${timeframe}::${op}::${side}`;

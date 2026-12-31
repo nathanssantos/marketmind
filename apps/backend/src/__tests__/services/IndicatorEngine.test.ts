@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Kline, IndicatorDefinition, ComputedIndicators, IndicatorType } from '@marketmind/types';
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getFundingRate: vi.fn().mockResolvedValue([]),
     getOpenInterest: vi.fn().mockResolvedValue([]),
@@ -9,15 +9,15 @@ vi.mock('../../services/binance-futures-data', () => ({
   })),
 }));
 
-vi.mock('../../services/btc-dominance-data', () => ({
+vi.mock('../../services/market-data/btc-dominance-data', () => ({
   getBTCDominanceDataService: vi.fn(() => ({
     getBTCDominance: vi.fn().mockResolvedValue({ btcDominance: 52.5 }),
   })),
 }));
 
 import { IndicatorEngine } from '../../services/indicator-engine/IndicatorEngine';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
-import { getBTCDominanceDataService } from '../../services/btc-dominance-data';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
+import { getBTCDominanceDataService } from '../../services/market-data/btc-dominance-data';
 
 function createMockKline(overrides: Partial<Record<'open' | 'high' | 'low' | 'close' | 'volume', number>> & { index?: number } = {}): Kline {
   const idx = overrides.index ?? 0;

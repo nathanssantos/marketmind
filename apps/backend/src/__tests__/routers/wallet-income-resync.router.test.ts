@@ -5,9 +5,9 @@ import { createAuthenticatedCaller } from '../helpers/test-caller';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -21,7 +21,7 @@ vi.mock('../../services/startup-audit', async () => {
   return { ...actual, runStartupAudit: vi.fn().mockResolvedValue([]) };
 });
 
-const { getIncomeHistory } = await import('../../services/binance-futures-client');
+const { getIncomeHistory } = await import('../../services/binance/binance-futures-client');
 
 const DEPOSIT_AMOUNT = 1000;
 const WITHDRAWAL_AMOUNT = 300;

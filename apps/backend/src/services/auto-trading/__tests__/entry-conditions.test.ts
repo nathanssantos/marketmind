@@ -2,7 +2,7 @@ import type { ConfluenceCondition } from '@marketmind/trading-core';
 import { INTERVAL_MS, type Kline, type PositionSide, type TradingSetup } from '@marketmind/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { candlesOf, line } from '../../../__tests__/helpers/candles';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 
 const { findProfile, indicatorRows } = vi.hoisted(() => ({ findProfile: vi.fn(), indicatorRows: vi.fn() }));
 

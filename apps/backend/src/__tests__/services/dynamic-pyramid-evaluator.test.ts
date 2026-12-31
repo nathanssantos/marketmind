@@ -12,7 +12,7 @@ vi.mock('../../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { evaluateDynamicConditions, calculateLeverageAdjustedScaleFactor, type DynamicPyramidConfig } from '../../services/dynamic-pyramid-evaluator';
+import { evaluateDynamicConditions, calculateLeverageAdjustedScaleFactor, type DynamicPyramidConfig } from '../../services/pyramiding/dynamic-pyramid-evaluator';
 
 const createKline = (close: number, high: number, low: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,

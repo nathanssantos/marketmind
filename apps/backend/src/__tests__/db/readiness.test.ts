@@ -6,7 +6,7 @@ vi.mock('../../db/client', () => ({
   db: { execute: (...args: unknown[]) => executeMock(...args) },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { warn: (...args: unknown[]) => warnMock(...args), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 

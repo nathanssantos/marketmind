@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StrategyPerformance, TradeExecution } from '../../db/schema';
-import { StrategyPerformanceService } from '../strategy-performance';
+import { StrategyPerformanceService } from '../executions/strategy-performance';
 
 vi.mock('../../db', () => ({
   db: {
@@ -20,7 +20,7 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),

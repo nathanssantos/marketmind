@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
-import { closeAfterAShortWait, isPassedByAClose, takeTurn, withWriteLock, __resetWriteOpMutexForTests } from '../write-op-mutex';
+import { closeAfterAShortWait, isPassedByAClose, takeTurn, withWriteLock, __resetWriteOpMutexForTests } from '../executions/write-op-mutex';
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
 }));
 

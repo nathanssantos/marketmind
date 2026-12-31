@@ -12,8 +12,8 @@ import {
   tradingProfiles,
   wallets,
 } from '../../../db/schema';
-import type { CandleSeriesKey } from '../../candle-series-key';
-import { prefetchKlinesAsync } from '../../kline-prefetch';
+import type { CandleSeriesKey } from '../../klines/candle-series-key';
+import { prefetchKlinesAsync } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
 import type { PineStrategyLoader } from '../../pine/PineStrategyLoader';
 import type { StrategyPlots } from '../../pine/strategy-plots';
@@ -23,12 +23,12 @@ import {
   outputBatchResults,
   WatcherLogBuffer,
   type WatcherResult,
-} from '../../watcher-batch-logger';
+} from '../watcher-batch-logger';
 import { serializeError } from '../../../utils/errors';
 import type { AutoTradingConfig, SignalSuggestion } from '../../../db/schema';
-import { applyProfileOverrides, enabledStrategyIdsOf } from '../../profile-applicator';
-import { binanceNow } from '../../binance-time-sync';
-import { newestClosedOpenTimeOf } from '../../newest-closed-candle';
+import { applyProfileOverrides, enabledStrategyIdsOf } from '../profile-applicator';
+import { binanceNow } from '../../binance/binance-time-sync';
+import { newestClosedOpenTimeOf } from '../../klines/newest-closed-candle';
 import { type ActiveWatcher, createWatcherId, type SignalProcessorDeps } from '../types';
 import { log, yieldToEventLoop } from '../utils';
 import { closeTradesTheirStrategyLeft } from './strategy-exits';

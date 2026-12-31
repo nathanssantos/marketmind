@@ -6,8 +6,8 @@ import { CacheManager } from '../../services/auto-trading/cache-manager';
 import type { ActiveWatcher, FilterValidatorConfig } from '../../services/auto-trading/types';
 import { FilterValidator } from '../../services/auto-trading/validation/filter-validator';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
-import { logger } from '../../services/logger';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { logger } from '../../logging/logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { storedCandleChecksStarted } from '../helpers/stored-candle-checks';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 

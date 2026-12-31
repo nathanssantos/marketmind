@@ -5,10 +5,10 @@ import { ABSOLUTE_MINIMUM_KLINES, TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { klines as klinesTable } from '../../db/schema';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
-import { smartBackfillKlines } from '../binance-historical';
-import { smartBackfillIBKlines } from '../ib-historical';
+import { smartBackfillKlines } from '../binance/binance-historical';
+import { smartBackfillIBKlines } from '../klines/ib-historical';
 import { getKlineMaintenance } from '../kline-maintenance';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 const hasLocalIntegrityIssues = (klines: Kline[], intervalMs: number): boolean => {
   const TOLERANCE_MS = 1000;
@@ -49,7 +49,7 @@ export const fetchKlinesFromDbWithBackfill = async (
   });
 
   if (dbKlines.length < minRequired) {
-    const { getCustomSymbolService } = await import('../custom-symbol-service');
+    const { getCustomSymbolService } = await import('../custom-symbols/custom-symbol-service');
     const customSymbolService = getCustomSymbolService();
     const isCustom = customSymbolService?.isCustomSymbolSync(symbol) ?? false;
     const isIB = exchange === 'INTERACTIVE_BROKERS';

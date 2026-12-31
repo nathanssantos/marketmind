@@ -15,7 +15,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: (wallet: Parameters<typeof exchange.clientFor>[0]) => exchange.clientFor(wallet),
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({
     getAlgoOrder: async ({ algoId }: { algoId: number }) => ({ algoId, algoStatus: 'CANCELED', updateTime: Date.now() }),
   })),
@@ -24,11 +24,11 @@ vi.mock('../../services/binance-futures-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
 }));
 
-vi.mock('../../services/binance-futures-orders', () => ({
+vi.mock('../../services/binance/binance-futures-orders', () => ({
   getOpenOrders: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
@@ -45,14 +45,14 @@ vi.mock('../../services/websocket', () => ({
   }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: mockWarn, error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: (error: unknown) => String(error),
 }));
 
-import { OrderSyncService } from '../../services/order-sync';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import type { UserStreamContext } from '../../services/user-stream/types';
 

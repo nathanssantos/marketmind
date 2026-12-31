@@ -1,6 +1,6 @@
 import type { MarketType } from '@marketmind/types';
-import { binanceFuturesKlineStreamService, binanceKlineStreamService } from './binance-kline-stream';
-import type { BinanceKlineStreamBase } from './binance-kline-stream-base';
+import { binanceFuturesKlineStreamService, binanceKlineStreamService } from './binance/binance-kline-stream';
+import type { BinanceKlineStreamBase } from './binance/binance-kline-stream-base';
 import type { IncomingMessage, Server as HTTPServer } from 'http';
 import { and, eq, inArray } from 'drizzle-orm';
 import { Server as SocketIOServer, type Socket as IOSocket } from 'socket.io';
@@ -39,14 +39,14 @@ import { sessions, tradeExecutions, wallets } from '../db/schema';
 import { serializeError } from '../utils/errors';
 import { runAt } from '../utils/run-at';
 import { readSessionCookie } from '../utils/session-cookie';
-import { validateSession } from './auth';
-import { binancePriceStreamService } from './binance-price-stream';
-import { binanceAggTradeStreamService } from './binance-agg-trade-stream';
-import { binanceBookTickerStreamService } from './binance-book-ticker-stream';
-import { binanceMarkPriceStreamService } from './binance-mark-price-stream';
-import { binanceDepthStreamService } from './binance-depth-stream';
+import { validateSession } from './account/auth';
+import { binancePriceStreamService } from './binance/binance-price-stream';
+import { binanceAggTradeStreamService } from './binance/binance-agg-trade-stream';
+import { binanceBookTickerStreamService } from './binance/binance-book-ticker-stream';
+import { binanceMarkPriceStreamService } from './binance/binance-mark-price-stream';
+import { binanceDepthStreamService } from './binance/binance-depth-stream';
 import { orderFlowService } from './order-flow/order-flow-service';
-import { logger } from './logger';
+import { logger } from '../logging/logger';
 import type { AggTrade, BookTickerUpdate, DepthUpdate, LiquidityHeatmapBucket, MarkPriceUpdate, OrderFlowSnapshot } from '@marketmind/types';
 
 let _getCustomSymbolService: (() => { isCustomSymbolSync: (s: string) => boolean } | null) | null = null;
@@ -54,7 +54,7 @@ let _importPromise: Promise<void> | null = null;
 
 const ensureCustomSymbolImport = (): void => {
   if (_importPromise) return;
-  _importPromise = import('./custom-symbol-service').then(mod => {
+  _importPromise = import('./custom-symbols/custom-symbol-service').then(mod => {
     _getCustomSymbolService = mod.getCustomSymbolService;
   });
 };
@@ -606,7 +606,7 @@ export class WebSocketService {
 
   public async sendLiquidityHeatmapSnapshot(socket: TypedSocket, symbol: string): Promise<void> {
     try {
-      const { liquidityHeatmapAggregator } = await import('./liquidity-heatmap-aggregator');
+      const { liquidityHeatmapAggregator } = await import('./market-data/liquidity-heatmap-aggregator');
       const snapshot = await liquidityHeatmapAggregator.getSnapshot(symbol);
       if (snapshot) socket.emit(SERVER_TO_CLIENT_EVENTS.liquidityHeatmapSnapshot, snapshot);
     } catch {

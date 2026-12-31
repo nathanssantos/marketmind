@@ -1,0 +1,255 @@
+import type { FibonacciProjectionData, PositionSide } from '@marketmind/types';
+import {
+  calculateFibonacciPriceAtLevel,
+  interpolateActivationPrice,
+  resolveAutomaticTrailingActivation,
+  shouldUpdateStopLoss,
+} from '@marketmind/utils';
+import { TRAILING_STOP } from '../../constants';
+
+export { calculateFibonacciPriceAtLevel, interpolateActivationPrice, shouldUpdateStopLoss };
+
+export interface TrailingStopCoreConfig {
+  minTrailingDistancePercent?: number;
+  atrMultiplier?: number;
+  trailingDistancePercent?: number;
+  trailingDistancePercentLong?: number;
+  trailingDistancePercentShort?: number;
+  useFibonacciThresholds?: boolean;
+  activationPercentLong?: number;
+  activationPercentShort?: number;
+  forceActivated?: boolean;
+}
+
+export interface TrailingStopCoreInput {
+  entryPrice: number;
+  currentPrice: number;
+  currentStopLoss: number | null;
+  side: PositionSide;
+  takeProfit?: number | null;
+  swingPoints?: { price: number; type: 'high' | 'low' }[];
+  atr?: number;
+  highestPrice?: number;
+  lowestPrice?: number;
+  fibonacciProjection?: FibonacciProjectionData | null;
+}
+
+export type TrailingStopReason = 'swing_trail' | 'atr_trail' | 'progressive_trail';
+
+export interface TrailingStopCoreResult {
+  newStopLoss: number;
+  reason: TrailingStopReason;
+}
+
+const DEFAULT_TRAILING_DISTANCE_PERCENT = TRAILING_STOP.PEAK_PROFIT_FLOOR;
+const DEFAULT_TRAILING_DISTANCE_PERCENT_LONG = TRAILING_STOP.PEAK_PROFIT_FLOOR_LONG;
+const DEFAULT_TRAILING_DISTANCE_PERCENT_SHORT = TRAILING_STOP.PEAK_PROFIT_FLOOR_SHORT;
+
+export const calculateProfitPercent = (
+  entryPrice: number,
+  currentPrice: number,
+  isLong: boolean
+): number => {
+  return isLong
+    ? (currentPrice - entryPrice) / entryPrice
+    : (entryPrice - currentPrice) / entryPrice;
+};
+
+export const calculateProgressiveFloor = (
+  entryPrice: number,
+  highestPrice: number | undefined,
+  lowestPrice: number | undefined,
+  isLong: boolean,
+  trailingDistancePercent: number = DEFAULT_TRAILING_DISTANCE_PERCENT
+): number | null => {
+  if (isLong) {
+    if (highestPrice === undefined || highestPrice <= entryPrice) return null;
+    const peakProfit = (highestPrice - entryPrice) / entryPrice;
+    const floorProfit = peakProfit * (1 - trailingDistancePercent);
+    return entryPrice * (1 + floorProfit);
+  } else {
+    if (lowestPrice === undefined || lowestPrice >= entryPrice) return null;
+    const peakProfit = (entryPrice - lowestPrice) / entryPrice;
+    const floorProfit = peakProfit * (1 - trailingDistancePercent);
+    return entryPrice * (1 - floorProfit);
+  }
+};
+
+export const calculateATRTrailingStop = (
+  extremePrice: number,
+  atr: number,
+  isLong: boolean,
+  atrMultiplier: number
+): number => {
+  const atrDistance = atr * atrMultiplier;
+  return isLong
+    ? extremePrice - atrDistance
+    : extremePrice + atrDistance;
+};
+
+export const findBestSwingStop = (
+  swingPoints: { price: number; type: 'high' | 'low' }[],
+  currentPrice: number,
+  entryPrice: number,
+  isLong: boolean,
+  minDistancePercent: number
+): number | null => {
+  const relevantSwings = swingPoints.filter(sp =>
+    isLong ? sp.type === 'low' : sp.type === 'high'
+  );
+
+  const recentSwings = relevantSwings.slice(-5);
+
+  if (isLong) {
+    const validSwingLows = recentSwings
+      .filter(sp => sp.price < currentPrice && sp.price > entryPrice)
+      .sort((a, b) => b.price - a.price);
+
+    if (validSwingLows.length > 0) {
+      const swingLow = validSwingLows[0]!.price;
+      const buffer = swingLow * minDistancePercent;
+      return swingLow - buffer;
+    }
+  } else {
+    const validSwingHighs = recentSwings
+      .filter(sp => sp.price > currentPrice && sp.price < entryPrice)
+      .sort((a, b) => a.price - b.price);
+
+    if (validSwingHighs.length > 0) {
+      const swingHigh = validSwingHighs[0]!.price;
+      const buffer = swingHigh * minDistancePercent;
+      return swingHigh + buffer;
+    }
+  }
+
+  return null;
+};
+
+const TP_PROGRESS_THRESHOLD_LONG = TRAILING_STOP.TP_PROGRESS_THRESHOLD_LONG;
+const TP_PROGRESS_THRESHOLD_SHORT = TRAILING_STOP.TP_PROGRESS_THRESHOLD_SHORT;
+
+export const calculateTPProgress = (
+  entryPrice: number,
+  currentPrice: number,
+  takeProfit: number,
+  isLong: boolean
+): number => {
+  const totalDistance = Math.abs(takeProfit - entryPrice);
+  if (totalDistance === 0) return 0;
+  const currentDistance = isLong
+    ? currentPrice - entryPrice
+    : entryPrice - currentPrice;
+  return Math.max(0, currentDistance / totalDistance);
+};
+
+
+export const hasReachedTPProgressThreshold = (
+  entryPrice: number,
+  currentPrice: number,
+  takeProfit: number | null | undefined,
+  fibonacciProjection: FibonacciProjectionData | null | undefined,
+  isLong: boolean,
+  activationPercentLong?: number,
+  activationPercentShort?: number
+): boolean => {
+  const activationLevel = isLong
+    ? (activationPercentLong ?? TP_PROGRESS_THRESHOLD_LONG)
+    : (activationPercentShort ?? TP_PROGRESS_THRESHOLD_SHORT);
+
+  const primaryPrice = calculateFibonacciPriceAtLevel(fibonacciProjection, activationLevel, isLong);
+  if (primaryPrice !== null) {
+    return isLong ? currentPrice >= primaryPrice : currentPrice <= primaryPrice;
+  }
+
+  const interpolatedPrice = interpolateActivationPrice(fibonacciProjection, activationLevel, isLong);
+  if (interpolatedPrice !== null) {
+    return isLong ? currentPrice >= interpolatedPrice : currentPrice <= interpolatedPrice;
+  }
+
+  if (takeProfit) {
+    const progress = calculateTPProgress(entryPrice, currentPrice, takeProfit, isLong);
+    return progress >= activationLevel;
+  }
+
+  return false;
+};
+
+const selectBestCandidate = (
+  candidates: { price: number; reason: TrailingStopReason }[],
+  isLong: boolean
+): { price: number; reason: TrailingStopReason } => {
+  return isLong
+    ? candidates.reduce((best, c) => c.price > best.price ? c : best)
+    : candidates.reduce((best, c) => c.price < best.price ? c : best);
+};
+
+export const computeTrailingStopCore = (
+  input: TrailingStopCoreInput,
+  config: TrailingStopCoreConfig
+): TrailingStopCoreResult | null => {
+  const {
+    entryPrice,
+    currentPrice,
+    currentStopLoss,
+    side,
+    takeProfit,
+    swingPoints = [],
+    atr,
+    highestPrice,
+    lowestPrice,
+    fibonacciProjection,
+  } = input;
+
+  const isLong = side === 'LONG';
+  const minTrailingDistancePercent = config.minTrailingDistancePercent ?? 0.002;
+  const atrMultiplier = config.atrMultiplier ?? 2.0;
+  const defaultDistance = isLong ? DEFAULT_TRAILING_DISTANCE_PERCENT_LONG : DEFAULT_TRAILING_DISTANCE_PERCENT_SHORT;
+  const trailingDistancePercent = isLong
+    ? (config.trailingDistancePercentLong ?? config.trailingDistancePercent ?? defaultDistance)
+    : (config.trailingDistancePercentShort ?? config.trailingDistancePercent ?? defaultDistance);
+  const useFibonacciThresholds = config.useFibonacciThresholds ?? false;
+  const activationPercentLong = config.activationPercentLong;
+  const activationPercentShort = config.activationPercentShort;
+  const forceActivated = config.forceActivated ?? false;
+
+  const canUseFibonacciThresholds = useFibonacciThresholds && fibonacciProjection?.levels?.length;
+
+  if (!forceActivated) {
+    const activation = resolveAutomaticTrailingActivation({
+      side,
+      entryPrice,
+      takeProfit,
+      fibonacciProjection: canUseFibonacciThresholds ? fibonacciProjection : null,
+      activationLevel: isLong ? activationPercentLong : activationPercentShort,
+    });
+    if (activation.kind === 'never') return null;
+    if (activation.kind === 'atPrice') {
+      const hasReachedActivationPrice = isLong ? currentPrice >= activation.price : currentPrice <= activation.price;
+      if (!hasReachedActivationPrice) return null;
+    }
+  }
+
+  const candidates: { price: number; reason: TrailingStopReason }[] = [];
+
+  const progressiveFloor = calculateProgressiveFloor(entryPrice, highestPrice, lowestPrice, isLong, trailingDistancePercent);
+  if (progressiveFloor !== null) candidates.push({ price: progressiveFloor, reason: 'progressive_trail' });
+
+  const swingStop = findBestSwingStop(swingPoints, currentPrice, entryPrice, isLong, minTrailingDistancePercent);
+  if (swingStop !== null) candidates.push({ price: swingStop, reason: 'swing_trail' });
+
+  if (atr && atr > 0) {
+    const extremePrice = isLong ? highestPrice : lowestPrice;
+    if (extremePrice !== undefined) {
+      const atrStop = calculateATRTrailingStop(extremePrice, atr, isLong, atrMultiplier);
+      if (shouldUpdateStopLoss(atrStop, currentStopLoss, isLong)) {
+        candidates.push({ price: atrStop, reason: 'atr_trail' });
+      }
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  const bestCandidate = selectBestCandidate(candidates, isLong);
+  if (!shouldUpdateStopLoss(bestCandidate.price, currentStopLoss, isLong)) return null;
+  return { newStopLoss: bestCandidate.price, reason: bestCandidate.reason };
+};

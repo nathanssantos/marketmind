@@ -4,9 +4,9 @@ import { MAINTENANCE_KLINES } from '../../constants';
 import { db } from '../../db';
 import { klines, pairMaintenanceLog } from '../../db/schema';
 import { hasCandleClosed } from '../../utils/candle-close';
-import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI, getIntervalMilliseconds } from '../binance-historical';
-import { getCustomSymbolService } from '../custom-symbol-service';
-import { logger, serializeError } from '../logger';
+import { fetchFuturesKlinesFromAPI, fetchHistoricalKlinesFromAPI, getIntervalMilliseconds } from '../binance/binance-historical';
+import { getCustomSymbolService } from '../custom-symbols/custom-symbol-service';
+import { logger, serializeError } from '../../logging/logger';
 import type { ActivePair, GapInfo } from './types';
 
 const MIN_GAP_SIZE_TO_FILL = 1;

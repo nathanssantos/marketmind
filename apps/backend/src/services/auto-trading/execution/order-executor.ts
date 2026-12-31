@@ -10,7 +10,7 @@ import {
 import { serializeError } from '../../../utils/errors';
 import { isWalletActive } from '../../database/walletQueries';
 import { claimAutomaticEntry } from '../../trading/automatic-entry-claims';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { type FilterValidatorDeps, FilterValidator } from '../validation/filter-validator';
 import {

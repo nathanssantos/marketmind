@@ -13,7 +13,7 @@ import {
   getIntervalMs,
   type RotationConfig,
   type RotationResult,
-} from '../../dynamic-symbol-rotation';
+} from '../dynamic-symbol-rotation';
 import type { RotationManagerDeps, RotationPendingWatcher, WalletRotationState } from '../types';
 import { getRotationStateKey } from '../types';
 import { log, getCandleCloseTime, getRotationAnticipationMs } from '../utils';

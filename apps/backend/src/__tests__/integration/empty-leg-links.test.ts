@@ -35,22 +35,22 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
   }),
 }));
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
-import { binancePriceStreamService } from '../../services/binance-price-stream';
-import { followUpOldProtectionOrder } from '../../services/old-protection-order';
-import { OrderSyncService } from '../../services/order-sync';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
+import { binancePriceStreamService } from '../../services/binance/binance-price-stream';
+import { followUpOldProtectionOrder } from '../../services/order-sync/old-protection-order';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { runEntryPlacement } from '../../services/user-stream/entry-placement';

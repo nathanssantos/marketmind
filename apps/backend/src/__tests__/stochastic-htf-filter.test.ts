@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STOCHASTIC_HTF_MAPPING, getOneStepAboveTimeframe } from '../utils/filters';
+import { STOCHASTIC_HTF_MAPPING, getOneStepAboveTimeframe } from '../services/filters';
 
 describe('STOCHASTIC_HTF_MAPPING', () => {
   it('should map each timeframe to one step above', () => {

@@ -27,7 +27,7 @@ const { setFuturesLeverageMock, setFuturesMarginTypeMock, executeBinanceOrderMoc
   }),
 }));
 
-vi.mock('../../../auto-trading', () => ({
+vi.mock('../../auto-trading', () => ({
   autoTradingService: {
     setFuturesLeverage: setFuturesLeverageMock,
     setFuturesMarginType: setFuturesMarginTypeMock,

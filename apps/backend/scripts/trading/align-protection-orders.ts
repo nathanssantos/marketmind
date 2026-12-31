@@ -2,13 +2,13 @@ import 'dotenv/config';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../src/db/client';
 import { tradeExecutions, wallets } from '../../src/db/schema';
-import { getWalletType } from '../../src/services/binance-client';
+import { getWalletType } from '../../src/services/binance/binance-client';
 import {
   createBinanceFuturesClient,
   cancelFuturesAlgoOrder,
   getOpenAlgoOrders,
   submitFuturesAlgoOrder,
-} from '../../src/services/binance-futures-client';
+} from '../../src/services/binance/binance-futures-client';
 import type { USDMClient } from 'binance';
 import { guardedCall, checkBan } from '../utils/binance-script-guard';
 

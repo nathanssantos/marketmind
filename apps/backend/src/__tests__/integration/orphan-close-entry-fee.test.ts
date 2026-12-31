@@ -29,13 +29,13 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: () => api.apiClient,
 }));
 
 import { auditPositions } from '../../services/audit/audit-positions';
-import { positionSyncService } from '../../services/position-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 
 const closeAsOrphanThroughTheAudit = (wallet: Wallet, execution: TradeExecution): Promise<void> =>
   auditPositions({

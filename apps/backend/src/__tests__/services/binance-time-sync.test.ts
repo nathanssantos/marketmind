@@ -11,7 +11,7 @@ vi.mock('binance', () => ({
   },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: (e: unknown) => e,
 }));
@@ -22,7 +22,7 @@ import {
   refreshBinanceTimeOffset,
   startBinanceTimeSync,
   stopBinanceTimeSync,
-} from '../../services/binance-time-sync';
+} from '../../services/binance/binance-time-sync';
 
 describe('binance-time-sync', () => {
   beforeEach(() => {

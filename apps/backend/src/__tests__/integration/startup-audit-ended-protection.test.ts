@@ -19,8 +19,8 @@ const { exchange, submitOrder } = vi.hoisted(() => ({
   submitOrder: vi.fn(),
 }));
 
-vi.mock('../../services/binance-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-client')>()),
+vi.mock('../../services/binance/binance-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-client')>()),
   createBinanceFuturesClient: () => exchange,
 }));
 
@@ -29,20 +29,20 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => ({ submitOrder, cancelAlgoOrder: exchange.cancelAlgoOrder }),
 }));
 
-vi.mock('../../services/binance-time-sync', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-time-sync')>()),
+vi.mock('../../services/binance/binance-time-sync', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-time-sync')>()),
   getBinanceTimeOffset: () => 0,
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({ getSymbolFilters: async () => new Map([['BTCUSDT', { stepSize: 0.001, tickSize: 0.1 }]]) }),
 }));
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => null }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance-price-stream';
+import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
-import { PositionSyncService } from '../../services/position-sync';
+import { PositionSyncService } from '../../services/position-sync/position-sync';
 import { runStartupAudit } from '../../services/startup-audit';
 
 const SYMBOL = 'BTCUSDT';

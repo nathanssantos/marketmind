@@ -1,6 +1,6 @@
 import type { VolumeProfile } from '@marketmind/types';
-import { binanceAggTradeStreamService } from '../binance-agg-trade-stream';
-import { binanceDepthStreamService } from '../binance-depth-stream';
+import { binanceAggTradeStreamService } from '../binance/binance-agg-trade-stream';
+import { binanceDepthStreamService } from '../binance/binance-depth-stream';
 import { getWebSocketService } from '../websocket';
 import { MetricsComputer } from './metrics-computer';
 

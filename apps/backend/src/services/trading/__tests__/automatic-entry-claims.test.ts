@@ -12,7 +12,7 @@ import {
 
 const warn = vi.hoisted(() => vi.fn());
 
-vi.mock('../../logger', () => ({ logger: { warn } }));
+vi.mock('../../../logging/logger', () => ({ logger: { warn } }));
 
 const TARGET = { walletId: 'wallet', symbol: 'BTCUSDT' };
 const HALF_A_MINUTE_MS = 30_000;

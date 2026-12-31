@@ -1,5 +1,5 @@
 import type { Kline, TradingSetup } from '@marketmind/types';
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 import { PineStrategyRunner } from '../pine/PineStrategyRunner';
 import { PineStrategyLoader } from '../pine/PineStrategyLoader';
 import type { PineStrategy, PineRunOptions } from '../pine/types';

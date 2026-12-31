@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { getBinanceFuturesDataService } from '../../services/binance-futures-data';
+import { getBinanceFuturesDataService } from '../../services/binance/binance-futures-data';
 import { protectedProcedure, router } from '../../trpc';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 
 export const marketDataRouter = router({
   getMarkPrice: protectedProcedure

@@ -21,17 +21,17 @@ vi.mock('../../db/schema', () => ({
   },
 }));
 
-vi.mock('../../services/dynamic-pyramid-evaluator', () => ({
+vi.mock('../../services/pyramiding/dynamic-pyramid-evaluator', () => ({
   evaluateDynamicConditions: vi.fn(),
   calculateLeverageAdjustedScaleFactor: vi.fn(() => 0.8),
 }));
 
-vi.mock('../../services/fibonacci-pyramid-evaluator', () => ({
+vi.mock('../../services/pyramiding/fibonacci-pyramid-evaluator', () => ({
   evaluateFiboPyramidTrigger: vi.fn(),
   usedFiboLevels: vi.fn(() => []),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -44,7 +44,7 @@ vi.mock('@marketmind/logger', () => ({
   colorize: vi.fn((text: string) => text),
 }));
 
-vi.mock('../../services/pyramid-calculations', () => ({
+vi.mock('../../services/pyramiding/pyramid-calculations', () => ({
   calculateBaseSize: vi.fn(() => 1.0),
   calculateWeightedAvgPrice: vi.fn(() => 100),
   countEntries: vi.fn((entries: unknown[]) => entries.length),
@@ -56,11 +56,11 @@ vi.mock('../../services/pyramid-calculations', () => ({
 import {
   evaluateDynamicPyramid,
   evaluateFibonacciPyramid,
-} from '../../services/pyramid-mode-evaluators';
-import { evaluateDynamicConditions, calculateLeverageAdjustedScaleFactor } from '../../services/dynamic-pyramid-evaluator';
-import { evaluateFiboPyramidTrigger } from '../../services/fibonacci-pyramid-evaluator';
+} from '../../services/pyramiding/pyramid-mode-evaluators';
+import { evaluateDynamicConditions, calculateLeverageAdjustedScaleFactor } from '../../services/pyramiding/dynamic-pyramid-evaluator';
+import { evaluateFiboPyramidTrigger } from '../../services/pyramiding/fibonacci-pyramid-evaluator';
 import { db } from '../../db';
-import type { PyramidConfig, PyramidEvaluation } from '../../services/pyramid-calculations';
+import type { PyramidConfig, PyramidEvaluation } from '../../services/pyramiding/pyramid-calculations';
 
 const mockedEvaluateDynamicConditions = vi.mocked(evaluateDynamicConditions);
 const mockedEvaluateFiboPyramidTrigger = vi.mocked(evaluateFiboPyramidTrigger);

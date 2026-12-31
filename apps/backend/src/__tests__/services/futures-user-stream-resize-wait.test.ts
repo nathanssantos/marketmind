@@ -20,7 +20,7 @@ vi.mock('../../services/user-stream/debounced-sltp-update', async (importOrigina
 
 vi.mock('../../services/user-stream/unlinked-protection', () => ({ linkProtectionLeftUnlinked: async () => [] }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { ENTRY_PLACEMENT_WAIT_MS, runEntryPlacement } from '../../services/user-stream/entry-placement';
 
 describe('futures user stream protection resize wait', () => {

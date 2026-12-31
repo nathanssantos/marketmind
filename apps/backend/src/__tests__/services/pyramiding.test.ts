@@ -7,7 +7,7 @@ import {
   roundQuantity,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
-} from '../../services/pyramiding';
+} from '../../services/pyramiding/pyramiding';
 import { setupTestDatabase, teardownTestDatabase, cleanupTables, getTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 import { tradeExecutions, autoTradingConfig } from '../../db/schema';

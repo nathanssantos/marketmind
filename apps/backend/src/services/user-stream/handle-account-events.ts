@@ -2,13 +2,13 @@ import type { USDMClient } from 'binance';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
-import { logHandlerAction } from '../binance-event-logger';
-import { isSideStillFlat } from '../entry-on-the-exchange';
-import { logger, serializeError } from '../logger';
-import { closeExecutionAndBroadcast } from '../wallet-broadcast';
+import { logHandlerAction } from '../binance/binance-event-logger';
+import { isSideStillFlat } from '../position-sync/entry-on-the-exchange';
+import { logger, serializeError } from '../../logging/logger';
+import { closeExecutionAndBroadcast } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
-import { withWriteLock } from '../write-op-mutex';
-import { openPendingEntryOfFilledAlgoOrder } from '../order-sync-conditional-orders';
+import { withWriteLock } from '../executions/write-op-mutex';
+import { openPendingEntryOfFilledAlgoOrder } from '../order-sync/order-sync-conditional-orders';
 import { applyTransferDelta } from '../wallet-balance';
 import { isTransferReason } from '../../constants/income-types';
 
@@ -28,7 +28,7 @@ import type {
   FuturesAccountConfigUpdate,
   FuturesConditionalOrderReject,
 } from './types';
-import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
+import { resolveOrphanedExecutionExit } from '../executions/orphaned-execution-exit';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelStoredProtectionOrders } from './orders-after-close';
 import { endConditionalOrder } from './ended-order';

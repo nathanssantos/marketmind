@@ -97,7 +97,7 @@ vi.mock('../../services/indicator-engine', () => ({
   ]),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

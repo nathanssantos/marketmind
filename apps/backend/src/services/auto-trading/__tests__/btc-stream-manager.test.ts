@@ -7,7 +7,7 @@ vi.mock('../../kline-maintenance', () => ({
   })),
 }));
 
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn(),
 }));
 
@@ -24,7 +24,7 @@ const mockBinanceUnsubscribe = vi.fn();
 const mockFuturesSubscribe = vi.fn();
 const mockFuturesUnsubscribe = vi.fn();
 
-vi.mock('../../binance-kline-stream', () => ({
+vi.mock('../../binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: mockBinanceSubscribe,
     unsubscribe: mockBinanceUnsubscribe,
@@ -37,7 +37,7 @@ vi.mock('../../binance-kline-stream', () => ({
 
 import { BtcStreamManager } from '../processing/btc-stream-manager';
 import type { ActiveWatcher, BtcStreamManagerDeps } from '../types';
-import { prefetchKlines } from '../../kline-prefetch';
+import { prefetchKlines } from '../../klines/kline-prefetch';
 
 const createDeps = (overrides: Partial<BtcStreamManagerDeps> = {}): BtcStreamManagerDeps => ({
   getCachedConfig: vi.fn().mockResolvedValue({ useBtcCorrelationFilter: true }),

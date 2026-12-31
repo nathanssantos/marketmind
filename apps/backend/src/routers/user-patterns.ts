@@ -7,7 +7,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { userPatterns } from '../db/schema';
-import { seedDefaultUserPatterns } from '../services/user-patterns';
+import { seedDefaultUserPatterns } from '../services/account/user-patterns';
 import { protectedProcedure, router } from '../trpc';
 import { generateEntityId } from '../utils/id';
 import { badRequest, notFound } from '../utils/trpc-errors';

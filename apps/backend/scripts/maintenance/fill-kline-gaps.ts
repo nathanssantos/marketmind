@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import type { Interval, MarketType } from '@marketmind/types';
 import { INTERVAL_MS, TIME_MS } from '@marketmind/types';
-import { smartBackfillKlines } from '../../src/services/binance-historical.js';
+import { smartBackfillKlines } from '../../src/services/binance/binance-historical.js';
 
 const program = new Command();
 

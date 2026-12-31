@@ -1,6 +1,6 @@
 import { calculateLiquidationPrice, type TradingSetup } from '@marketmind/types';
 import type { NewTradeExecution } from '../../../db/schema';
-import type { EffectiveAutoTradingConfig } from '../../profile-applicator';
+import type { EffectiveAutoTradingConfig } from '../profile-applicator';
 import type { ActiveWatcher } from '../types';
 
 interface AutomaticTrade {

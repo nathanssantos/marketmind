@@ -22,16 +22,16 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => ({ submitOrder }),
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({ getSymbolFilters: async () => new Map([['BTCUSDT', { stepSize: 0.001 }]]) }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: logInfo, warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-import { binancePriceStreamService, type PriceUpdate } from '../../services/binance-price-stream';
+import { binancePriceStreamService, type PriceUpdate } from '../../services/binance/binance-price-stream';
 import { positionMonitorService } from '../../services/position-monitor';
 import { handleConditionalOrderReject } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';

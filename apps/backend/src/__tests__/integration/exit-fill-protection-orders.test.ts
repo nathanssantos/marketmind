@@ -57,7 +57,7 @@ vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) 
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { handleExitFill } from '../../services/user-stream/handle-exit-fill';
 

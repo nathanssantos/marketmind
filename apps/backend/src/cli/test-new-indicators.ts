@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
-import { getAltcoinSeasonIndexService } from '../services/altcoin-season-index';
-import { checkAdxCondition } from '../utils/filters/adx-filter';
+import { getAltcoinSeasonIndexService } from '../services/market-data/altcoin-season-index';
+import { checkAdxCondition } from '../services/filters/adx-filter';
 import type { Kline } from '@marketmind/types';
 
 const generateMockKlines = (count: number): Kline[] => {

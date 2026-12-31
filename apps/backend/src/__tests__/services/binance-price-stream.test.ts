@@ -15,7 +15,7 @@ vi.mock('binance', () => ({
   getWsKeyForProductGroup: (market: string) => market,
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -61,11 +61,11 @@ const mockCustomSymbolBridge = {
   getComponentSymbols: vi.fn(() => [] as Array<{ symbol: string; marketType: 'SPOT' | 'FUTURES' }>),
 };
 
-vi.mock('../../services/custom-symbol-service', () => ({
+vi.mock('../../services/custom-symbols/custom-symbol-service', () => ({
   getCustomSymbolService: vi.fn(() => mockCustomSymbolBridge),
 }));
 
-const { BinancePriceStreamService } = await import('../../services/binance-price-stream');
+const { BinancePriceStreamService } = await import('../../services/binance/binance-price-stream');
 
 describe('BinancePriceStreamService', () => {
   let service: InstanceType<typeof BinancePriceStreamService>;
@@ -454,7 +454,7 @@ describe('BinancePriceStreamService', () => {
 
 describe('PriceUpdate type', () => {
   it('should have correct structure', async () => {
-    const { BinancePriceStreamService } = await import('../../services/binance-price-stream');
+    const { BinancePriceStreamService } = await import('../../services/binance/binance-price-stream');
     expect(BinancePriceStreamService).toBeDefined();
 
     const update = {

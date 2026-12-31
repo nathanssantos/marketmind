@@ -4,9 +4,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { orders, tradeExecutions, wallets } from '../../db/schema';
 import type { Wallet } from '../../db/schema';
 import { KEY_CHECK_TIMEOUT_MS } from '../../routers/wallet/exchange-key-check';
-import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../../services/binance-api-cache';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { encryptApiKey } from '../../services/encryption';
+import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../../services/binance/binance-api-cache';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { encryptApiKey } from '../../services/account/encryption';
 import { appRouter } from '../../trpc/router';
 import { fakeBinance } from '../helpers/fake-binance-exchange';
 import { createAuthenticatedCaller } from '../helpers/test-caller';

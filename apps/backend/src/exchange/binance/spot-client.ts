@@ -10,8 +10,8 @@ import type {
   SpotTradeFees,
 } from '../spot-client';
 import type { ExchangeCredentials, ExchangeId } from '../types';
-import { createBinanceSpotClientFromCredentials } from '../../services/binance-client';
-import { guardBinanceCall } from '../../services/binance-api-cache';
+import { createBinanceSpotClientFromCredentials } from '../../services/binance/binance-client';
+import { guardBinanceCall } from '../../services/binance/binance-api-cache';
 
 export class BinanceSpotExchangeClient implements IExchangeSpotClient {
   readonly exchangeId: ExchangeId = 'BINANCE';

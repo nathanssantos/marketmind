@@ -8,9 +8,9 @@ import {
   getOpenOrders,
   getOpenAlgoOrders,
   getAccountInfo,
-} from './binance-futures-client';
-import { logger } from './logger';
-import { findReducedPositions } from './order-sync-reduced-positions';
+} from './binance/binance-futures-client';
+import { logger } from '../logging/logger';
+import { findReducedPositions } from './order-sync/order-sync-reduced-positions';
 
 export type { AuditSummary, AuditCheck } from './audit/audit-types';
 export { ALL_AUDIT_CHECKS } from './audit/audit-types';
@@ -217,7 +217,7 @@ export function startPeriodicAuditScheduler(
         // Surface the Binance reliability counters each tick — a climbing
         // timestampResyncs means the host clock is chronically drifting
         // (fix NTP), ipBans/networkOutages flag exchange-side trouble.
-        const { binanceApiCache } = await import('./binance-api-cache');
+        const { binanceApiCache } = await import('./binance/binance-api-cache');
         logger.info(
           { wallets: summaries.length, totalFixed, binanceStats: binanceApiCache.getStats() },
           '[startup-audit] Periodic audit complete',

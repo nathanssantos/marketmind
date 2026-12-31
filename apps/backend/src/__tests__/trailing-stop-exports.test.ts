@@ -56,7 +56,7 @@ vi.mock('drizzle-orm', () => ({
   inArray: vi.fn((a: unknown, b: unknown) => [a, b]),
 }));
 
-vi.mock('../services/trailing-stop-core', async (importOriginal) => {
+vi.mock('../services/trailing-stop/trailing-stop-core', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -64,13 +64,13 @@ vi.mock('../services/trailing-stop-core', async (importOriginal) => {
   };
 });
 
-vi.mock('../services/logger', () => ({
+vi.mock('../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
 vi.mock('../services/spot/spot-protection', () => ({ changeSpotProtection: vi.fn() }));
 
-vi.mock('../services/protection-orders', () => ({
+vi.mock('../services/protection/protection-orders', () => ({
   updateStopLossOrder: vi.fn(),
 }));
 
@@ -97,7 +97,7 @@ import {
   DEFAULT_TRAILING_STOP_CONFIG,
   resolveTrailingStopConfig,
   type TrailingStopInput,
-} from '../services/trailing-stop';
+} from '../services/trailing-stop/trailing-stop';
 import type { AutoTradingConfig, SymbolTrailingStopOverride } from '../db/schema';
 
 const makeSymbolOverride = (overrides: Partial<SymbolTrailingStopOverride> = {}): SymbolTrailingStopOverride => ({

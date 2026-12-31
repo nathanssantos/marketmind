@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -20,7 +20,7 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceLiquidationStreamService } from '../../services/binance-liquidation-stream';
+import { BinanceLiquidationStreamService } from '../../services/binance/binance-liquidation-stream';
 
 const client = (s: BinanceLiquidationStreamService) =>
    

@@ -38,9 +38,9 @@ vi.mock('../../exchange', async () => {
   };
 });
 
-vi.mock('../../services/min-notional-filter', async () => {
-  const actual = await vi.importActual<typeof import('../../services/min-notional-filter')>(
-    '../../services/min-notional-filter',
+vi.mock('../../services/auto-trading/min-notional-filter', async () => {
+  const actual = await vi.importActual<typeof import('../../services/auto-trading/min-notional-filter')>(
+    '../../services/auto-trading/min-notional-filter',
   );
   return {
     ...actual,

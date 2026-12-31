@@ -56,11 +56,11 @@ vi.mock('../../database/walletQueries', async (importOriginal) => ({
   isLiveWalletId: async (walletId: string) => walletId === 'live',
 }));
 
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn().mockResolvedValue({ success: true, totalInDb: 500 }),
 }));
 
-vi.mock('../../watcher-batch-logger', () => ({
+vi.mock('../watcher-batch-logger', () => ({
   outputStartupResults: vi.fn(),
   StartupLogBuffer: vi.fn().mockImplementation(function (this: Record<string, unknown>) {
     this.setPersistedCount = vi.fn();
@@ -1112,7 +1112,7 @@ describe('WatcherManager', () => {
     it('should restore watchers successfully from database', async () => {
       mockDbSelectForRestore([defaultPw], [defaultConfig]);
 
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockResolvedValueOnce({ success: true, totalInDb: 500 } as never);
 
       await manager.restoreWatchersFromDb();
@@ -1122,7 +1122,7 @@ describe('WatcherManager', () => {
 
     it('starts every watcher even when the candles cannot be downloaded yet', async () => {
       mockDbSelectForRestore([{ ...defaultPw, symbol: 'ETHUSDT' }, { ...defaultPw, symbol: 'BTCUSDT' }], [defaultConfig]);
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockRejectedValue(new Error('Network error'));
 
       await manager.restoreWatchersFromDb();
@@ -1133,7 +1133,7 @@ describe('WatcherManager', () => {
     it('should handle startWatcher throwing during restore', async () => {
       mockDbSelectForRestore([defaultPw], [defaultConfig]);
 
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockResolvedValueOnce({ success: true, totalInDb: 500 } as never);
 
       deps = createDeps({
@@ -1152,7 +1152,7 @@ describe('WatcherManager', () => {
         [defaultConfig]
       );
 
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockResolvedValueOnce({ success: true, totalInDb: 500 } as never);
 
       await manager.restoreWatchersFromDb();
@@ -1174,7 +1174,7 @@ describe('WatcherManager', () => {
       ];
       mockDbSelectForRestore(persistedWatchers, configs);
 
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockResolvedValue({ success: true, totalInDb: 500 } as never);
 
       await manager.restoreWatchersFromDb();
@@ -1186,10 +1186,10 @@ describe('WatcherManager', () => {
     it('should call outputStartupResults with buffer results', async () => {
       mockDbSelectForRestore([defaultPw], [defaultConfig]);
 
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockResolvedValueOnce({ success: true, totalInDb: 500 } as never);
 
-      const { outputStartupResults } = await import('../../watcher-batch-logger');
+      const { outputStartupResults } = await import('../watcher-batch-logger');
 
       await manager.restoreWatchersFromDb();
 
@@ -1199,7 +1199,7 @@ describe('WatcherManager', () => {
     it('should handle persisted watcher with profileId passed to startWatcher', async () => {
       mockDbSelectForRestore([{ ...defaultPw, profileId: 'p1' }], [defaultConfig]);
 
-      const { prefetchKlines } = await import('../../kline-prefetch');
+      const { prefetchKlines } = await import('../../klines/kline-prefetch');
       vi.mocked(prefetchKlines).mockResolvedValueOnce({ success: true, totalInDb: 500 } as never);
 
       const profileRow = {

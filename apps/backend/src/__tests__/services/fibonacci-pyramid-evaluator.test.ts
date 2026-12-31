@@ -5,7 +5,7 @@ import {
   storedFiboLevels,
   usedFiboLevels,
   type FiboPyramidConfig,
-} from '../../services/fibonacci-pyramid-evaluator';
+} from '../../services/pyramiding/fibonacci-pyramid-evaluator';
 
 const defaultFiboConfig: FiboPyramidConfig = {
   enabledLevels: ['1', '1.272', '1.618'],

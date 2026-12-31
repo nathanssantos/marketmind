@@ -3,7 +3,7 @@ import type { Contract, MarketDataTicks } from '@stoqey/ib';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { ShortabilityInfo, ShortDifficulty } from './types';
-import { logger, serializeError } from '../../services/logger';
+import { logger, serializeError } from '../../logging/logger';
 
 const SHORTABLE_GENERIC_TICK = '236';
 

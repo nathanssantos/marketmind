@@ -24,9 +24,9 @@ const rendererSocket = vi.hoisted(() => ({
   emitRiskAlert: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -43,9 +43,9 @@ vi.mock('../../services/binance-futures-client', async () => {
   };
 });
 
-vi.mock('../../services/protection-orders', async () => {
-  const actual = await vi.importActual<typeof import('../../services/protection-orders')>(
-    '../../services/protection-orders',
+vi.mock('../../services/protection/protection-orders', async () => {
+  const actual = await vi.importActual<typeof import('../../services/protection/protection-orders')>(
+    '../../services/protection/protection-orders',
   );
   return { ...actual, cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined) };
 });
@@ -54,7 +54,7 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => rendererSocket,
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
@@ -62,11 +62,11 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn().mockResolvedValue({ inserted: 0, linked: 0 }),
 }));
 
-vi.mock('../../services/auto-trading', () => ({ autoTradingService: {} }));
+vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: {} }));
 
 const { handleAccountUpdate } = await import('../../services/user-stream/handle-account-events');
 const { handleOrderUpdate } = await import('../../services/user-stream/handle-order-update');
-const { PositionSyncService } = await import('../../services/position-sync');
+const { PositionSyncService } = await import('../../services/position-sync/position-sync');
 const { closeResidualPosition, verifyAlgoFillProcessed } = await import('../../services/user-stream/position-lifecycle');
 
 const SYMBOL = 'BTCUSDT';

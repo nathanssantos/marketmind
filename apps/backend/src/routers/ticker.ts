@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { publicProcedure, router } from '../trpc';
-import { getDailyCandles } from '../services/daily-candle';
+import { getDailyCandles } from '../services/klines/daily-candle';
 
 const marketTypeSchema = z.enum(['SPOT', 'FUTURES']).default('FUTURES');
 

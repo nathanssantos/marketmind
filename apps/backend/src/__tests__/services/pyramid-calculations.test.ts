@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     validateQuantityAgainstMinQty: vi.fn().mockResolvedValue({ isValid: true }),
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -29,8 +29,8 @@ import {
   calculateInitialPositionSize,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
-} from '../../services/pyramid-calculations';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+} from '../../services/pyramiding/pyramid-calculations';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 
 const createExecution = (
   entryPrice: string,

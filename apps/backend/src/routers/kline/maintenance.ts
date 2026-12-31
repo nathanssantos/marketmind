@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '../../db';
 import { pairMaintenanceLog } from '../../db/schema';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
-import { prefetchKlines } from '../../services/kline-prefetch';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { protectedProcedure } from '../../trpc';
 import { intervalSchema, marketTypeSchema } from './shared';
 import { CHART_INITIAL_KLINES } from '../../constants';

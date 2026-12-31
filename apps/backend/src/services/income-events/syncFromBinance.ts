@@ -8,8 +8,8 @@ import {
   getIncomeHistory,
   isPaperWallet,
   type IncomeHistoryRecord,
-} from '../binance-futures-client';
-import { logger } from '../logger';
+} from '../binance/binance-futures-client';
+import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 import { INCOME_TYPES, type IncomeType } from '../../constants/income-types';
 import { insertIncomeEventsReturningKeys, type InsertIncomeEventInput } from './insertIncomeEvent';

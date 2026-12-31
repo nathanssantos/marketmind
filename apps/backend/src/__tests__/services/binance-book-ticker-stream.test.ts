@@ -4,7 +4,7 @@ const mockEmit = vi.fn();
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitBookTickerUpdate: mockEmit }),
 }));
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -24,7 +24,7 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceBookTickerStreamService } from '../../services/binance-book-ticker-stream';
+import { BinanceBookTickerStreamService } from '../../services/binance/binance-book-ticker-stream';
 
 const client = (s: BinanceBookTickerStreamService) =>
    

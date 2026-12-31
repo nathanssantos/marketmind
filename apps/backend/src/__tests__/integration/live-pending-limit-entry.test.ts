@@ -11,7 +11,7 @@ const mockBatchFetch = vi.fn();
 const mockCreateStopLossOrder = vi.fn();
 const mockCreateTakeProfitOrder = vi.fn();
 
-vi.mock('../../services/price-cache', () => ({
+vi.mock('../../services/market-data/price-cache', () => ({
   priceCache: {
     getPrice: vi.fn().mockReturnValue(null),
     updateFromWebSocket: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('../../services/price-cache', () => ({
   },
 }));
 
-vi.mock('../../services/watcher-batch-logger', () => ({
+vi.mock('../../services/auto-trading/watcher-batch-logger', () => ({
   outputPendingOrdersCheckResults: vi.fn(),
 }));
 
@@ -32,37 +32,37 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
   serializeError: vi.fn((error: unknown) => String(error)),
 }));
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
   cancelProtectionOrder: vi.fn(),
   cancelAllProtectionOrders: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   getOrderEntryFee: vi.fn().mockResolvedValue(null),
   getPosition: vi.fn().mockResolvedValue(null),
   getConfiguredLeverage: vi.fn(),
   cancelFuturesAlgoOrder: vi.fn(),
 }));
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   createBinanceClientForPrices: vi.fn(),
   createBinanceFuturesClientForPrices: vi.fn(),
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'paper'),
   silentWsLogger: {},
 }));
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(),
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 

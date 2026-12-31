@@ -3,12 +3,12 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { priceCache as priceCacheTable } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
-import { BinanceIpBannedError } from '../binance-api-cache';
-import { createBinanceClientForPrices, createBinanceFuturesClientForPrices } from '../binance-client';
-import { getBinanceFuturesDataService } from '../binance-futures-data';
-import { logger } from '../logger';
-import { priceCache } from '../price-cache';
-import { priceRowKey } from '../price-row-key';
+import { BinanceIpBannedError } from '../binance/binance-api-cache';
+import { createBinanceClientForPrices, createBinanceFuturesClientForPrices } from '../binance/binance-client';
+import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
+import { logger } from '../../logging/logger';
+import { priceCache } from '../market-data/price-cache';
+import { priceRowKey } from '../market-data/price-row-key';
 
 export interface MarketSymbol {
   symbol: string;

@@ -1,14 +1,14 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { positions } from '../../db/schema';
-import { guardBinanceBan, mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { guardBinanceBan, mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 import {
   createBinanceFuturesClient,
   getPositions as getFuturesPositions,
   isPaperWallet,
-} from '../../services/binance-futures-client';
+} from '../../services/binance/binance-futures-client';
 import { walletQueries } from '../../services/database/walletQueries';
-import { logger, serializeError } from '../../services/logger';
+import { logger, serializeError } from '../../logging/logger';
 import { protectedProcedure, router } from '../../trpc';
 
 

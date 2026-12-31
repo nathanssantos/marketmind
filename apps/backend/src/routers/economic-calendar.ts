@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { publicProcedure, router } from '../trpc';
-import { getEconomicCalendarService } from '../services/economic-calendar';
+import { getEconomicCalendarService } from '../services/market-data/economic-calendar';
 
 export const economicCalendarRouter = router({
   getEvents: publicProcedure

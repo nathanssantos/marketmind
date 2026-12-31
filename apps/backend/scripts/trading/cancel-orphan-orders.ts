@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets } from '../../src/db/schema';
-import { createBinanceFuturesClient, cancelFuturesAlgoOrder } from '../../src/services/binance-futures-client';
+import { createBinanceFuturesClient, cancelFuturesAlgoOrder } from '../../src/services/binance/binance-futures-client';
 
 const WALLET_ID = 'kP_efbmZqtTyEJ4p2LLBx';
 

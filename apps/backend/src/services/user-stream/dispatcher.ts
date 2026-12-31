@@ -1,4 +1,4 @@
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 type EventHandler<T = unknown> = (walletId: string, event: T) => void | Promise<void>;
 

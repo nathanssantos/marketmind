@@ -6,7 +6,7 @@ import { createAuthenticatedCaller, createUnauthenticatedCaller } from '../helpe
 import * as schema from '../../db/schema';
 import { generateEntityId } from '../../utils/id';
 
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({})),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
   setLeverage: vi.fn().mockResolvedValue({ leverage: 10, maxNotionalValue: '1000000', symbol: 'BTCUSDT' }),
@@ -35,7 +35,7 @@ vi.mock('../../services/binance-futures-client', () => ({
   ]),
 }));
 
-vi.mock('../../services/binance-futures-data', () => ({
+vi.mock('../../services/binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getMarkPrice: vi.fn().mockResolvedValue({ symbol: 'BTCUSDT', markPrice: 50000, indexPrice: 49990, lastFundingRate: '0.0001' }),
     getCurrentFundingRate: vi.fn().mockResolvedValue({ symbol: 'BTCUSDT', fundingRate: '0.0001', fundingTime: Date.now() }),
@@ -48,7 +48,7 @@ const mockCustomSymbolBridge = {
   getComponentSymbols: vi.fn(() => []),
 };
 
-vi.mock('../../services/custom-symbol-service', () => ({
+vi.mock('../../services/custom-symbols/custom-symbol-service', () => ({
   getCustomSymbolService: vi.fn(() => mockCustomSymbolBridge),
   startCustomSymbolService: vi.fn(),
 }));

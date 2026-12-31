@@ -1,8 +1,8 @@
 import { STRATEGY_SIGNAL_RULES } from '@marketmind/trading-core';
 import { getNextOpenTime, type StrategySignalInterval } from '@marketmind/types';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type * as BinanceHistorical from '../../services/binance-historical';
-import type * as KlinePrefetch from '../../services/kline-prefetch';
+import type * as BinanceHistorical from '../../services/binance/binance-historical';
+import type * as KlinePrefetch from '../../services/klines/kline-prefetch';
 import type * as Websocket from '../../services/websocket';
 
 const mocks = vi.hoisted(() => ({
@@ -13,12 +13,12 @@ const mocks = vi.hoisted(() => ({
   connectedUsers: new Set<string>(),
 }));
 
-vi.mock('../../services/binance-historical', async (importOriginal) => ({
+vi.mock('../../services/binance/binance-historical', async (importOriginal) => ({
   ...(await importOriginal<typeof BinanceHistorical>()),
   fetchFuturesKlinesFromAPI: mocks.fetchFutures,
   fetchHistoricalKlinesFromAPI: mocks.fetchSpot,
 }));
-vi.mock('../../services/kline-prefetch', async (importOriginal) => ({
+vi.mock('../../services/klines/kline-prefetch', async (importOriginal) => ({
   ...(await importOriginal<typeof KlinePrefetch>()),
   prefetchKlines: mocks.prefetch,
 }));

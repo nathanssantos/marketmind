@@ -4,7 +4,7 @@ import { PineStrategyRunner } from '../pine/PineStrategyRunner';
 import { toSignalCandle } from '../pine/pine-klines';
 import { isExitSignalFor, maxHoldCandlesOf } from '../pine/strategy-exit';
 import type { PineDetectionResult, PineStrategy } from '../pine/types';
-import { candleSeriesId } from '../candle-series-key';
+import { candleSeriesId } from '../klines/candle-series-key';
 import type { CandleSeries, LoadedCandles } from './candles';
 
 const runner = new PineStrategyRunner();

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HELD_CANDLES_REPAIR_MIN_INTERVAL_MS } from '../../constants';
 import { getKlineStreamService } from '../../services/exchange-stream-factory';
-import { prefetchKlines } from '../../services/kline-prefetch';
-import { logger } from '../../services/logger';
-import { TrailingStopKlineHolds } from '../../services/trailing-stop-kline-holds';
-import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from '../../services/trailing-stop-klines';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
+import { logger } from '../../logging/logger';
+import { TrailingStopKlineHolds } from '../../services/trailing-stop/trailing-stop-kline-holds';
+import { TRAILING_STOP_KLINES_READ, type TrailingKlineStream } from '../../services/trailing-stop/trailing-stop-klines';
 import { storedCandleChecksStarted } from '../helpers/stored-candle-checks';
 
 const { binanceStream, interactiveBrokersStream, forceCheckSymbol } = vi.hoisted(() => ({
@@ -23,11 +23,11 @@ vi.mock('../../services/kline-maintenance', () => ({
   getKlineMaintenance: () => ({ forceCheckSymbol }),
 }));
 
-vi.mock('../../services/kline-prefetch', () => ({
+vi.mock('../../services/klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn().mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 

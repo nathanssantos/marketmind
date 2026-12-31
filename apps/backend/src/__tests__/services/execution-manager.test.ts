@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { detectExitReason, isClosingSide } from '../../services/execution-manager';
+import { detectExitReason, isClosingSide } from '../../services/executions/execution-manager';
 
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   cancelProtectionOrder: vi.fn().mockResolvedValue(true),
 }));
 

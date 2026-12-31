@@ -1,8 +1,8 @@
 import type { Interval } from '@marketmind/types';
 import { AUTO_TRADING_ROTATION, INTERVAL_MS, TIME_MS } from '../../constants';
-import { getIntervalMs } from '../dynamic-symbol-rotation';
-import { logger, serializeError } from '../logger';
-import { appendToTradingEngineLog } from '../logging/trading-engine-log';
+import { getIntervalMs } from './dynamic-symbol-rotation';
+import { logger, serializeError } from '../../logging/logger';
+import { appendToTradingEngineLog } from '../../logging/trading-engine-log';
 
 export const log = (message: string, data?: Record<string, unknown>): void => {
   const timestamp = new Date().toISOString();

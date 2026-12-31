@@ -4,7 +4,7 @@ import ora from 'ora';
 import cliProgress from 'cli-progress';
 import type { BacktestConfig, Interval } from '@marketmind/types';
 import { FullSystemOptimizer, OPTIMIZATION_PRESETS } from '../../services/backtesting/FullSystemOptimizer';
-import { fetchHistoricalKlinesFromAPI } from '../../services/binance-historical';
+import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
 import { BacktestLogger, LogLevel } from '../utils/logger';
 import {
   validateCapital,

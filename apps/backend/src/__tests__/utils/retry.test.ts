@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { withRetry } from '../../utils/retry';
+import { withRetry } from '../../services/binance/retry';
 
 const opts = { maxRetries: 2, initialDelayMs: 1, maxDelayMs: 2 };
 

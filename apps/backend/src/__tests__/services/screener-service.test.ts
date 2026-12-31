@@ -30,21 +30,21 @@ vi.mock('../../utils/kline-mapper', () => ({
   mapDbKlinesReversed: vi.fn((rows: unknown[]) => rows),
 }));
 
-vi.mock('../../services/market-cap-data', () => ({
+vi.mock('../../services/market-data/market-cap-data', () => ({
   getMarketCapDataService: vi.fn(() => ({
     getTopCoinsByMarketCap: vi.fn().mockResolvedValue([]),
   })),
 }));
 
-vi.mock('../../services/binance-exchange-info', () => ({
+vi.mock('../../services/binance/binance-exchange-info', () => ({
   get24hrTickerData: vi.fn().mockResolvedValue(new Map()),
 }));
 
-vi.mock('../../services/binance-historical', () => ({
+vi.mock('../../services/binance/binance-historical', () => ({
   smartBackfillKlines: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../services/ib-historical', () => ({
+vi.mock('../../services/klines/ib-historical', () => ({
   smartBackfillIBKlines: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -75,7 +75,7 @@ vi.mock('../../services/screener/filter-evaluator', () => ({
   getLookbackBars: vi.fn().mockReturnValue(0),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -85,10 +85,10 @@ vi.mock('../../services/logger', () => ({
 }));
 
 import { db } from '../../db/client';
-import { getMarketCapDataService, type TopCoin } from '../../services/market-cap-data';
-import { get24hrTickerData, type Ticker24hr } from '../../services/binance-exchange-info';
-import { smartBackfillKlines } from '../../services/binance-historical';
-import { smartBackfillIBKlines } from '../../services/ib-historical';
+import { getMarketCapDataService, type TopCoin } from '../../services/market-data/market-cap-data';
+import { get24hrTickerData, type Ticker24hr } from '../../services/binance/binance-exchange-info';
+import { smartBackfillKlines } from '../../services/binance/binance-historical';
+import { smartBackfillIBKlines } from '../../services/klines/ib-historical';
 const evaluateIndicator = mockEvaluateScreenerIndicator;
 const evaluateIndicators = mockEvaluateScreenerIndicators;
 const getPreviousValue = mockGetScreenerPreviousValue;

@@ -3,7 +3,7 @@ import { calculateTotalFees } from '@marketmind/types';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 import { createFakeFuturesStreamApi } from '../helpers/fake-futures-stream-api';
@@ -49,7 +49,7 @@ const sent = {
 
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => sent }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 type Kline = [openTime: number, open: string, high: string, low: string, close: string];

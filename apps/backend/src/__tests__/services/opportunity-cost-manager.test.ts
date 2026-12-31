@@ -7,7 +7,7 @@ import { generateEntityId } from '../../utils/id';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createAuthenticatedUser, createTestWallet } from '../helpers/test-fixtures';
 
-vi.mock('../../services/price-cache', () => ({
+vi.mock('../../services/market-data/price-cache', () => ({
   priceCache: {
     fetchPrice: vi.fn().mockResolvedValue(50000),
   },
@@ -23,11 +23,11 @@ vi.mock('../../services/websocket', () => ({
   })),
 }));
 
-import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/opportunity-cost-manager';
-import { OpportunityCostManagerService } from '../../services/opportunity-cost-manager';
-import { calculatePriceMovementPercent, calculateProfitPercent } from '../../services/opportunity-cost-types';
-import { logger } from '../../services/logger';
-import { priceCache } from '../../services/price-cache';
+import type { OpportunityCostConfig, StaleTradeCheck } from '../../services/auto-trading/opportunity-cost-manager';
+import { OpportunityCostManagerService } from '../../services/auto-trading/opportunity-cost-manager';
+import { calculatePriceMovementPercent, calculateProfitPercent } from '../../services/auto-trading/opportunity-cost-types';
+import { logger } from '../../logging/logger';
+import { priceCache } from '../../services/market-data/price-cache';
 
 describe('OpportunityCostManagerService', () => {
   beforeAll(async () => {

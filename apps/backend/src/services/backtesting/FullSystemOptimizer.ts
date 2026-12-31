@@ -12,8 +12,8 @@ import type {
 import { BacktestEngine } from './BacktestEngine';
 import { WalkForwardOptimizer, type WalkForwardConfig } from './WalkForwardOptimizer';
 import { ParameterGenerator } from './ParameterGenerator';
-import { DEFAULT_PYRAMIDING_CONFIG } from '../pyramiding';
-import { DEFAULT_TRAILING_STOP_CONFIG } from '../trailing-stop';
+import { DEFAULT_PYRAMIDING_CONFIG } from '../pyramiding/pyramiding';
+import { DEFAULT_TRAILING_STOP_CONFIG } from '../trailing-stop/trailing-stop';
 import { generateShortId } from '../../utils/id';
 
 export interface FullSystemCombination {

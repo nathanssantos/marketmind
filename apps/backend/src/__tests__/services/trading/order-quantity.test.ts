@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../services/min-notional-filter', () => ({
+vi.mock('../../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () =>
       new Map<string, { stepSize: number; minNotional: number }>([
@@ -10,7 +10,7 @@ vi.mock('../../../services/min-notional-filter', () => ({
   }),
 }));
 
-vi.mock('../../../services/binance-api-cache', () => ({
+vi.mock('../../../services/binance/binance-api-cache', () => ({
   guardBinanceCall: <T>(fn: () => Promise<T> | T) => Promise.resolve(fn()),
 }));
 
@@ -25,7 +25,7 @@ class MockLeverageUnavailableError extends Error {
   }
 }
 
-vi.mock('../../../services/binance-futures-client', () => ({
+vi.mock('../../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: () => ({
     getAccountInformationV3: mockGetAccountInformationV3,
   }),
@@ -33,7 +33,7 @@ vi.mock('../../../services/binance-futures-client', () => ({
   LeverageUnavailableError: MockLeverageUnavailableError,
 }));
 
-vi.mock('../../../services/binance-client', () => ({
+vi.mock('../../../services/binance/binance-client', () => ({
   isPaperWallet: (w: { walletType?: string; apiKeyEncrypted?: string }) =>
     w.walletType === 'paper' || w.apiKeyEncrypted === 'paper-trading',
   createBinanceClient: () => ({

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { PNL_CONTRIBUTING_TYPES } from '../../constants/income-types';
 import { db } from '../../db';
 import { incomeEvents, tradeExecutions, type Wallet } from '../../db/schema';
-import { isPaperWallet } from '../binance-client';
+import { isPaperWallet } from '../binance/binance-client';
 import { CLOCK_DIFFERENCE_MS } from './matcher';
 import type { EquityStep } from './maxDrawdown';
 

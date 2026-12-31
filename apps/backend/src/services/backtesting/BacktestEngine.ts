@@ -16,7 +16,7 @@ import { generateEntityId } from '../../utils/id';
 import { PineStrategyLoader } from '../pine/PineStrategyLoader';
 import { createStrategyLibrary } from '../pine/strategy-library';
 import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
-import { applyFilterDefaults } from '../../utils/filters/filter-registry';
+import { applyFilterDefaults } from '../filters/filter-registry';
 import type { BacktestProgressReporter } from './BacktestProgressReporter';
 import { EntryFilterCandles } from './entry-filter-candles';
 import { ExitManager } from './ExitManager';

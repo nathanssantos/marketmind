@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => ({ emitDepthUpdate: vi.fn() }),
 }));
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, silly: () => {} },
 }));
 vi.mock('binance', () => {
@@ -23,7 +23,7 @@ vi.mock('binance', () => {
   return { WebsocketClient: FakeWebsocketClient };
 });
 
-import { BinanceDepthStreamService } from '../../services/binance-depth-stream';
+import { BinanceDepthStreamService } from '../../services/binance/binance-depth-stream';
 
 // Minimal REST client stub for the snapshot path (not exercised here).
 const fakeRest = { getOrderBook: vi.fn().mockResolvedValue({ lastUpdateId: 1, bids: [], asks: [] }) };

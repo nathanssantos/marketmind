@@ -3,10 +3,10 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { wallets, type Wallet } from '../../db/schema';
 import { roundToDecimals } from '../../utils/formatters';
-import { guardBinanceCall } from '../binance-api-cache';
-import { createBinanceClient } from '../binance-client';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { tellTheScreen } from '../stored-execution-broadcast';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { createBinanceClient } from '../binance/binance-client';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { tellTheScreen } from '../executions/stored-execution-broadcast';
 
 export interface CoinsOfTheAccount {
   free: number | string;

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { PositionSyncService } from '../position-sync';
+import { PositionSyncService } from '../position-sync/position-sync';
 
 const mockDbSelect = vi.fn(() => ({
   from: vi.fn().mockReturnThis(),
@@ -15,7 +15,7 @@ const mockDbInsert = vi.fn(() => ({
   values: vi.fn((entry: Record<string, unknown>) => ({ returning: vi.fn().mockResolvedValue([entry]) })),
 }));
 
-vi.mock('../position-sync-pending-entries', () => ({
+vi.mock('../position-sync/position-sync-pending-entries', () => ({
   PendingEntryWaits: class {
     startSync = vi.fn();
     endSync = vi.fn();
@@ -41,7 +41,7 @@ const mockIsPaperWallet = vi.fn((wallet) => wallet.walletType === 'paper');
 const mockClosePosition = vi.fn().mockResolvedValue({});
 const mockGetAllTradeFeesForPosition = vi.fn().mockResolvedValue(null);
 
-vi.mock('../binance-futures-client', () => ({
+vi.mock('../binance/binance-futures-client', () => ({
   createBinanceFuturesClient: (wallet: unknown) => mockCreateBinanceFuturesClient(wallet),
   isPaperWallet: (wallet: { walletType: string }) => mockIsPaperWallet(wallet),
   getPositions: (client: unknown) => mockGetPositions(client),
@@ -51,7 +51,7 @@ vi.mock('../binance-futures-client', () => ({
 
 vi.mock('../trading/intended-entry', () => ({ findIntentOfPosition: async () => ({ state: 'NONE' }), openIntendedEntry: vi.fn() }));
 
-vi.mock('../entry-on-the-exchange', () => ({
+vi.mock('../position-sync/entry-on-the-exchange', () => ({
   isSideStillFlat: vi.fn().mockResolvedValue(true),
   closeEntryAsRead: vi.fn(async (entryAsRead: unknown) => {
     mockDbUpdate();
@@ -61,13 +61,13 @@ vi.mock('../entry-on-the-exchange', () => ({
 
 const mockGetMarkPrice = vi.fn().mockResolvedValue({ markPrice: 50000 });
 
-vi.mock('../binance-futures-data', () => ({
+vi.mock('../binance/binance-futures-data', () => ({
   getBinanceFuturesDataService: vi.fn(() => ({
     getMarkPrice: (symbol: string) => mockGetMarkPrice(symbol),
   })),
 }));
 
-vi.mock('../logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     error: vi.fn(),
@@ -79,7 +79,7 @@ vi.mock('../logger', () => ({
 
 const mockOutputPositionSyncResults = vi.fn();
 
-vi.mock('../watcher-batch-logger', () => ({
+vi.mock('../auto-trading/watcher-batch-logger', () => ({
   outputPositionSyncResults: (result: unknown) => mockOutputPositionSyncResults(result),
 }));
 
@@ -97,15 +97,15 @@ vi.mock('../websocket', () => ({
   getWebSocketService: () => mockWebSocketService,
 }));
 
-vi.mock('../protection-orders', () => ({
+vi.mock('../protection/protection-orders', () => ({
   cancelAllProtectionOrders: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../wallet-snapshot', () => ({
+vi.mock('../wallets/wallet-snapshot', () => ({
   syncAndBroadcastLiveWalletSnapshot: vi.fn().mockResolvedValue({ totalWalletBalance: '10000', currentBalance: '10000' }),
 }));
 
-vi.mock('../auto-trading', () => ({
+vi.mock('../auto-trading/auto-trading', () => ({
   autoTradingService: {
     createStopLossOrder: vi.fn().mockResolvedValue({ orderId: 999, isAlgoOrder: false }),
     createTakeProfitOrder: vi.fn().mockResolvedValue({ orderId: 1000, isAlgoOrder: false }),

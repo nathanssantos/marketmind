@@ -1,6 +1,6 @@
 import type { FibonacciProjectionData, PositionSide } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
-import { computeTrailingStopCore, type TrailingStopCoreConfig } from '../trailing-stop-core';
+import { computeTrailingStopCore, type TrailingStopCoreConfig } from '../trailing-stop/trailing-stop-core';
 
 const TICK = 0.01;
 const ENTRY_PRICE = 100;

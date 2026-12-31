@@ -1,4 +1,4 @@
-import { logger } from '../logger';
+import { logger } from '../../logging/logger';
 
 const ENTRY_MOVE_WAIT_MS = 60_000;
 

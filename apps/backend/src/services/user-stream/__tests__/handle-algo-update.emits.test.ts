@@ -19,20 +19,20 @@ vi.mock('../../../db/schema', () => ({
   tradeExecutions: {},
 }));
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   cancelFuturesAlgoOrder: vi.fn().mockResolvedValue(undefined),
   cancelFuturesOrder: vi.fn().mockResolvedValue(undefined),
   getOrderEntryFee: vi.fn().mockResolvedValue(null),
   getPosition: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
 const mockInvalidateExecutionCache = vi.fn();
-vi.mock('../../binance-price-stream', () => ({
+vi.mock('../../binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: (...args: unknown[]) => mockInvalidateExecutionCache(...args) },
 }));
 

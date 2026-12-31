@@ -9,11 +9,11 @@ import {
 import { db } from '../../../db';
 import { tradeExecutions, type Wallet } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
-import { withRetrySafe } from '../../../utils/retry';
-import { autoTradingService } from '../../auto-trading';
-import { logger } from '../../logger';
-import { ocoOrderService } from '../../oco-orders';
-import { cancelProtectionOrder } from '../../protection-orders';
+import { withRetrySafe } from '../../binance/retry';
+import { autoTradingService } from '../auto-trading';
+import { logger } from '../../../logging/logger';
+import { ocoOrderService } from '../../protection/oco-orders';
+import { cancelProtectionOrder } from '../../protection/protection-orders';
 import { getWebSocketService } from '../../websocket';
 import type { ActiveWatcher } from '../types';
 import { log } from '../utils';

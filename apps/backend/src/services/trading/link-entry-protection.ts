@@ -1,5 +1,5 @@
 import type { TradeExecution, Wallet } from '../../db/schema';
-import type { ProtectionOrderField } from '../execution-manager';
+import type { ProtectionOrderField } from '../executions/execution-manager';
 import { placedLegOf } from '../user-stream/placed-protection-leg';
 import { linkPlacedLegs } from '../user-stream/protection-link-write';
 import type { EntryProtectionResult } from './entry-protection';

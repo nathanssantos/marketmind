@@ -8,17 +8,17 @@ import {
 } from '../../../db/schema';
 import { isLiveWalletId, isWalletActive } from '../../database/walletQueries';
 import { serializeError } from '../../../utils/errors';
-import { candleSeriesId, type CandleSeriesKey } from '../../candle-series-key';
-import { newestClosedOpenTimeOf } from '../../newest-closed-candle';
-import type { KlineCloseHandler } from '../../binance-kline-stream-base';
+import { candleSeriesId, type CandleSeriesKey } from '../../klines/candle-series-key';
+import { newestClosedOpenTimeOf } from '../../klines/newest-closed-candle';
+import type { KlineCloseHandler } from '../../binance/binance-kline-stream-base';
 import type { KlineStreamSubscriber } from '../../exchange-stream-factory';
-import { prefetchKlines } from '../../kline-prefetch';
+import { prefetchKlines } from '../../klines/kline-prefetch';
 import { LIVE_STRATEGY, liveStrategyHub } from '../../live-strategy';
-import { enabledStrategyIdsOf } from '../../profile-applicator';
+import { enabledStrategyIdsOf } from '../profile-applicator';
 import {
   outputStartupResults,
   StartupLogBuffer,
-} from '../../watcher-batch-logger';
+} from '../watcher-batch-logger';
 import { type ActiveWatcher, createWatcherId, type WatcherManagerDeps } from '../types';
 import { log } from '../utils';
 import { msUntilCheckAfterClose, runAfterEachClose } from './candle-close-timer';

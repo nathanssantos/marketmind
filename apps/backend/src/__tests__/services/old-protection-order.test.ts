@@ -1,9 +1,9 @@
 import type { AppNotificationPayload } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Wallet } from '../../db/schema';
-import { binanceApiCache } from '../../services/binance-api-cache';
-import { logger } from '../../services/logger';
-import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection-retry';
+import { binanceApiCache } from '../../services/binance/binance-api-cache';
+import { logger } from '../../logging/logger';
+import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
 
 const SYMBOL = 'BTCUSDT';
@@ -45,14 +45,14 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
 }));
 
-import { updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection-orders';
+import { updateStopLossOrder, updateTakeProfitOrder } from '../../services/protection/protection-orders';
 
 const wallet = { id: 'wallet-futures', userId: 'user-1', walletType: 'live', marketType: 'FUTURES', exchange: 'BINANCE' } as Wallet;
 

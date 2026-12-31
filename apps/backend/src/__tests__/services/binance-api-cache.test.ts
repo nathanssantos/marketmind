@@ -4,10 +4,10 @@ import {
   BinanceNetworkOutageError,
   guardBinanceCall,
   binanceApiCache,
-} from '../../services/binance-api-cache';
+} from '../../services/binance/binance-api-cache';
 
 const mockRefreshOffset = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../services/binance-time-sync', () => ({
+vi.mock('../../services/binance/binance-time-sync', () => ({
   refreshBinanceTimeOffset: () => mockRefreshOffset(),
 }));
 

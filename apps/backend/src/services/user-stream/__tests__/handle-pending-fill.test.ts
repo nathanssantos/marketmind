@@ -58,7 +58,7 @@ vi.mock('../../../db/schema', () => ({
 const mockGetOrderEntryFee = vi.fn().mockResolvedValue(null);
 const mockGetPosition = vi.fn().mockResolvedValue(null);
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   getOrderEntryFee: (...args: unknown[]) => mockGetOrderEntryFee(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
 }));
@@ -72,7 +72,7 @@ vi.mock('../../../exchange', () => ({
   getFuturesClient: vi.fn(),
 }));
 
-vi.mock('../../min-notional-filter', () => ({
+vi.mock('../../auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(),
 }));
 
@@ -85,12 +85,12 @@ vi.mock('../../trading/entry-protection', async (importOriginal) => {
   };
 });
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   createStopLossOrder: (...args: unknown[]) => mockCreateStopLossOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTakeProfitOrder(...args),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));

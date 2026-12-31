@@ -8,8 +8,8 @@ const streams = vi.hoisted(() => ({
   socket: { hasOrderFlowViewers: vi.fn(), emitOrderFlowMetrics: vi.fn() },
 }));
 
-vi.mock('../../binance-agg-trade-stream', () => ({ binanceAggTradeStreamService: streams.trades }));
-vi.mock('../../binance-depth-stream', () => ({ binanceDepthStreamService: streams.depth }));
+vi.mock('../../binance/binance-agg-trade-stream', () => ({ binanceAggTradeStreamService: streams.trades }));
+vi.mock('../../binance/binance-depth-stream', () => ({ binanceDepthStreamService: streams.depth }));
 vi.mock('../../websocket', () => ({ getWebSocketService: () => streams.socket }));
 
 import { OrderFlowService } from '../order-flow-service';

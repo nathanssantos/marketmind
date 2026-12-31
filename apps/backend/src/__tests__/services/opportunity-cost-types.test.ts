@@ -3,7 +3,7 @@ import {
   parseNumeric,
   calculatePriceMovementPercent,
   calculateProfitPercent,
-} from '../../services/opportunity-cost-types';
+} from '../../services/auto-trading/opportunity-cost-types';
 
 describe('parseNumeric', () => {
   it('parses a valid numeric string', () => {

@@ -1,8 +1,8 @@
 import { generateNewOrderId, getOrderIdPrefix } from 'binance';
 import { serializeError } from '../../utils/errors';
-import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../binance-api-cache';
-import { binanceErrorCode, binanceErrorText } from '../binance-errors';
-import { logger } from '../logger';
+import { binanceApiCache, BinanceIpBannedError, BinanceNetworkOutageError } from '../binance/binance-api-cache';
+import { binanceErrorCode, binanceErrorText } from '../binance/binance-errors';
+import { logger } from '../../logging/logger';
 
 const FUTURES_ORDER_ID_NETWORK = 'usdm';
 const BROKER_ID_MARKER = 'x-';

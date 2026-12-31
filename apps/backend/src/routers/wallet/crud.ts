@@ -3,12 +3,12 @@ import { ACTIVE_TRADE_STATUSES, DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmi
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
-import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import { getWalletType } from '../../services/binance-client';
-import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { binanceUserStreamService } from '../../services/binance-user-stream';
+import { autoTradingScheduler } from '../../services/auto-trading/auto-trading-scheduler';
+import { getWalletType } from '../../services/binance/binance-client';
+import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { binanceUserStreamService } from '../../services/binance/binance-user-stream';
 import { walletQueries } from '../../services/database/walletQueries';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
 import { generateEntityId } from '../../utils/id';

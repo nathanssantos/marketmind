@@ -5,7 +5,7 @@ import { BACKTEST_DEFAULTS } from '../../constants';
 import { db } from '../../db';
 import { autoTradingConfig, activeWatchers, tradingProfiles } from '../../db/schema';
 import { parseEnabledSetupTypes } from '../../utils/profile-transformers';
-import { applyProfileOverrides } from '../profile-applicator';
+import { applyProfileOverrides } from '../auto-trading/profile-applicator';
 
 interface DateRangeOptions {
   startDate: string;

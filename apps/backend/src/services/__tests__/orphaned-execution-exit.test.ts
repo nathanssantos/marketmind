@@ -4,11 +4,11 @@ import type { TradeExecution } from '../../db/schema';
 
 const exchange = vi.hoisted(() => ({ getAllTradeFeesForPosition: vi.fn() }));
 
-vi.mock('../binance-futures-client', () => ({
+vi.mock('../binance/binance-futures-client', () => ({
   getAllTradeFeesForPosition: exchange.getAllTradeFeesForPosition,
 }));
 
-const { resolveOrphanedExecutionExit } = await import('../orphaned-execution-exit');
+const { resolveOrphanedExecutionExit } = await import('../executions/orphaned-execution-exit');
 
 const OPENED_AT = new Date('2026-01-15T12:00:00.000Z');
 const ENTRY_PRICE = 50000;

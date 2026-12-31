@@ -16,7 +16,7 @@ vi.mock('binance', async () => ({
     }
   },
 }));
-vi.mock('../../services/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({ getMinNotionalFilterService: () => ({ getSymbolFilters: async () => spotFilters }) }));
 vi.mock('../../services/websocket', () => ({ getWebSocketService: () => null }));
 
 const { SYMBOL } = fakeSpotAccount;

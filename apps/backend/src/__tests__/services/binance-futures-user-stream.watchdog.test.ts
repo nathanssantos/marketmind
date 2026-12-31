@@ -43,28 +43,28 @@ vi.mock('binance', async (importOriginal) => ({
 }));
 
 const mockGetCurrentPositionMode = vi.fn().mockResolvedValue({ dualSidePosition: false });
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(() => ({ getCurrentPositionMode: mockGetCurrentPositionMode })),
   isPaperWallet: vi.fn(() => false),
   getWalletType: vi.fn(() => 'live'),
   getPosition: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock('../../services/encryption', () => ({
+vi.mock('../../services/account/encryption', () => ({
   decryptApiKey: vi.fn((s: string) => s),
 }));
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   silentWsLogger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
 const mockSyncWallet = vi.fn().mockResolvedValue({ changes: { orphanedPositions: [], unknownPositions: [], updatedPositions: [], balanceUpdated: false } });
-vi.mock('../../services/position-sync', () => ({
+vi.mock('../../services/position-sync/position-sync', () => ({
   positionSyncService: { syncWallet: (...args: unknown[]) => mockSyncWallet(...args) },
 }));
 
@@ -93,7 +93,7 @@ const FAKE_WALLET = {
   walletType: 'live',
 };
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 describe('BinanceFuturesUserStreamService — watchdog', () => {
   let service: BinanceFuturesUserStreamService;

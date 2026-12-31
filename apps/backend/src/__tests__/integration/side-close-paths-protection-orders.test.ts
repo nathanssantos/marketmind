@@ -38,7 +38,7 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
   syncWalletIncome: vi.fn(async () => ({ fetched: 0, inserted: 0, linked: 0 })),
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
 import { handleUntrackedReduceFill } from '../../services/user-stream/handle-untracked-fill';
 import { verifyAlgoFillProcessed } from '../../services/user-stream/position-lifecycle';

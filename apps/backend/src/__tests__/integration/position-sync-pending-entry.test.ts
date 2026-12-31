@@ -258,8 +258,8 @@ const rendererSocket = vi.hoisted(() => ({
 
 const log = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() }));
 
-vi.mock('../../services/binance-futures-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/binance-futures-client')>()),
+vi.mock('../../services/binance/binance-futures-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/binance/binance-futures-client')>()),
   createBinanceFuturesClient: () => exchange.apiClient,
 }));
 
@@ -268,7 +268,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.protectionClient,
 }));
 
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { tickSize: 0.1, stepSize: 0.001 }]]),
   }),
@@ -278,19 +278,19 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => rendererSocket,
 }));
 
-vi.mock('../../services/logger', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/logger')>()),
+vi.mock('../../logging/logger', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../logging/logger')>()),
   logger: log,
 }));
 
-vi.mock('../../services/binance-price-stream', () => ({
+vi.mock('../../services/binance/binance-price-stream', () => ({
   binancePriceStreamService: { invalidateExecutionCache: vi.fn() },
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { OrderSyncService } from '../../services/order-sync';
-import { PositionSyncService } from '../../services/position-sync';
-import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY, PendingEntryWaits, type WalletSync } from '../../services/position-sync-pending-entries';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { OrderSyncService } from '../../services/order-sync/order-sync';
+import { PositionSyncService } from '../../services/position-sync/position-sync';
+import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY, PendingEntryWaits, type WalletSync } from '../../services/position-sync/position-sync-pending-entries';
 import { runStartupAudit } from '../../services/startup-audit';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';

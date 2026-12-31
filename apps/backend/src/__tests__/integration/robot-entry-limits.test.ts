@@ -8,11 +8,11 @@ import type { ActiveWatcher } from '../../services/auto-trading/types';
 import { validateExecutionChecks } from '../../services/auto-trading/validation/execution-validator';
 import type { FilterValidator } from '../../services/auto-trading/validation/filter-validator';
 import * as walletDrawdown from '../../services/income-events/walletDrawdown';
-import { getMinNotionalFilterService } from '../../services/min-notional-filter';
+import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
 import { positionMonitorService } from '../../services/position-monitor';
-import { applyProfileOverrides } from '../../services/profile-applicator';
-import { pyramidingService } from '../../services/pyramiding';
-import { riskManagerService } from '../../services/risk-manager';
+import { applyProfileOverrides } from '../../services/auto-trading/profile-applicator';
+import { pyramidingService } from '../../services/pyramiding/pyramiding';
+import { riskManagerService } from '../../services/executions/risk-manager';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestUser, createTestWallet } from '../helpers/test-fixtures';
 

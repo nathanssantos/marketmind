@@ -8,7 +8,7 @@ import {
   resolveFibonacciTarget,
   validateMinNotional,
   validateMinProfit,
-} from '../../utils/trade-validation';
+} from '../trade-validation';
 import { PositionSizer } from './PositionSizer';
 
 export interface TradeExecutorConfig {

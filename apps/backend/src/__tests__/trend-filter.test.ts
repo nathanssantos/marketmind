@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkTrendCondition, TREND_FILTER } from '../utils/filters';
+import { checkTrendCondition, TREND_FILTER } from '../services/filters';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,

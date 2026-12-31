@@ -8,19 +8,19 @@ import { generateEntityId } from '../../utils/id';
 
 const { placeStop } = vi.hoisted(() => ({ placeStop: vi.fn() }));
 
-vi.mock('../../services/encryption', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/encryption')>()),
+vi.mock('../../services/account/encryption', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/account/encryption')>()),
   decryptApiKey: vi.fn((encrypted: string) => encrypted),
 }));
-vi.mock('../../services/auto-trading', () => ({ autoTradingService: { createStopLossOrder: placeStop, createTakeProfitOrder: vi.fn() } }));
+vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: { createStopLossOrder: placeStop, createTakeProfitOrder: vi.fn() } }));
 
 import { handleMarketOrderProtection } from '../../routers/futures-trading/order-helpers';
 import { auditFees } from '../../services/audit/audit-fees-balance-pnl';
 import type { AuditContext } from '../../services/audit/audit-types';
-import { createBinanceFuturesClient } from '../../services/binance-futures-client';
-import { forgetCommissionPrices } from '../../services/commission-in-quote-asset';
-import { logger } from '../../services/logger';
-import { resolveOrphanedExecutionExit } from '../../services/orphaned-execution-exit';
+import { createBinanceFuturesClient } from '../../services/binance/binance-futures-client';
+import { forgetCommissionPrices } from '../../services/wallets/commission-in-quote-asset';
+import { logger } from '../../logging/logger';
+import { resolveOrphanedExecutionExit } from '../../services/executions/orphaned-execution-exit';
 import { fetchActualFeesFromExchange, fetchMissingEntryFee } from '../../services/position-monitor/fee-reconciliation';
 
 const SYMBOL = 'BTCUSDT';

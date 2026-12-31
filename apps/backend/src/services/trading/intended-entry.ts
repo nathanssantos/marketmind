@@ -3,10 +3,10 @@ import { and, desc, eq, ne } from 'drizzle-orm';
 import { TIME_MS } from '../../constants';
 import { db } from '../../db';
 import { tradeExecutions, type NewTradeExecution, type TradeExecution, type Wallet } from '../../db/schema';
-import { guardBinanceCall } from '../binance-api-cache';
-import { toFuturesOrder } from '../binance-futures-orders';
-import { logger, serializeError } from '../logger';
-import { findOpeningTrade, type AdoptedPosition } from '../position-opening-order';
+import { guardBinanceCall } from '../binance/binance-api-cache';
+import { toFuturesOrder } from '../binance/binance-futures-orders';
+import { logger, serializeError } from '../../logging/logger';
+import { findOpeningTrade, type AdoptedPosition } from '../position-sync/position-opening-order';
 import { recordOrder } from './order-record';
 
 const ENTRY_BEING_SENT = 'submitting';

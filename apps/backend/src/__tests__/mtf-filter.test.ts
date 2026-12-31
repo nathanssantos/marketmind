@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkMtfCondition, getHigherTimeframe } from '../utils/filters';
+import { checkMtfCondition, getHigherTimeframe } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (close: number, index: number): Kline => ({

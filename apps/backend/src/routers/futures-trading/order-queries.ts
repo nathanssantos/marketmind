@@ -2,16 +2,16 @@ import type { MarketType } from '@marketmind/types';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, type Wallet } from '../../db/schema';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 import {
   createBinanceFuturesClient,
   getOpenAlgoOrders,
   isPaperWallet,
-} from '../../services/binance-futures-client';
-import { getCustomSymbolService } from '../../services/custom-symbol-service';
+} from '../../services/binance/binance-futures-client';
+import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
 import { walletQueries } from '../../services/database/walletQueries';
 import { WORKING_ORDER_STATUSES } from '../../services/spot/spot-trade-row';
-import { isLiveBinanceSpotWallet } from '../../services/wallet-snapshot';
+import { isLiveBinanceSpotWallet } from '../../services/wallets/wallet-snapshot';
 import { protectedProcedure, router } from '../../trpc';
 
 const isCustomSymbol = (symbol: string | undefined): boolean =>

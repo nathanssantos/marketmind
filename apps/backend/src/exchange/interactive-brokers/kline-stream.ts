@@ -6,7 +6,7 @@ import type { IExchangeKlineStream, KlineUpdate } from '../kline-stream';
 import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
-import { logger, serializeError } from '../../services/logger';
+import { logger, serializeError } from '../../logging/logger';
 
 type KlineUpdateHandler = (update: KlineUpdate) => void;
 

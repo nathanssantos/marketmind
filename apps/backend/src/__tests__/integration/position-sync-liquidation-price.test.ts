@@ -15,9 +15,9 @@ const rendererSocket = vi.hoisted(() => ({
   emitPositionClosed: vi.fn(),
 }));
 
-vi.mock('../../services/binance-futures-client', async () => {
-  const actual = await vi.importActual<typeof import('../../services/binance-futures-client')>(
-    '../../services/binance-futures-client',
+vi.mock('../../services/binance/binance-futures-client', async () => {
+  const actual = await vi.importActual<typeof import('../../services/binance/binance-futures-client')>(
+    '../../services/binance/binance-futures-client',
   );
   return {
     ...actual,
@@ -30,9 +30,9 @@ vi.mock('../../services/websocket', () => ({
   getWebSocketService: () => rendererSocket,
 }));
 
-vi.mock('../../services/auto-trading', () => ({ autoTradingService: {} }));
+vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: {} }));
 
-const { PositionSyncService, refreshStoredLiquidationPrice } = await import('../../services/position-sync');
+const { PositionSyncService, refreshStoredLiquidationPrice } = await import('../../services/position-sync/position-sync');
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_PRICE = '50000';

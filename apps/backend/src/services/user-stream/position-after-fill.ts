@@ -1,7 +1,7 @@
 import type { USDMClient } from 'binance';
 import { roundToDecimals } from '../../utils/formatters';
-import { getPosition } from '../binance-futures-client';
-import { logger, serializeError } from '../logger';
+import { getPosition } from '../binance/binance-futures-client';
+import { logger, serializeError } from '../../logging/logger';
 import { sizeOnSide, stopWaitingForReport, type PositionReport, type TrackedFill } from './fill-reports';
 import type { ExitFillOnSide, EntryOnSide } from './exit-fill-shares';
 

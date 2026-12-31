@@ -69,7 +69,7 @@ const mockCalculateVolatilityAdj = vi.fn(() => ({
   atrPercent: 2.0,
   rationale: 'Normal volatility',
 }));
-vi.mock('../../utils/trade-validation', () => ({
+vi.mock('../../services/trade-validation', () => ({
   calculateVolatilityAdjustment: (...args: Parameters<typeof mockCalculateVolatilityAdj>) => mockCalculateVolatilityAdj(...args),
   validateMinNotional: (...args: Parameters<typeof mockValidateMinNotional>) => mockValidateMinNotional(...args),
   VOLATILITY_DEFAULTS: { ATR_PERIOD: 14, HIGH_VOLATILITY_THRESHOLD: 5, REDUCTION_FACTOR: 0.7 },
@@ -102,12 +102,12 @@ vi.mock('../../../services/binance-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'PAPER'),
 }));
 
-vi.mock('../../services/binance-client', () => ({
+vi.mock('../../services/binance/binance-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'PAPER'),
 }));
 
 const mockGetSymbolFilters = vi.fn().mockResolvedValue(new Map());
-vi.mock('../../services/min-notional-filter', () => ({
+vi.mock('../../services/auto-trading/min-notional-filter', () => ({
   getMinNotionalFilterService: vi.fn(() => ({
     getSymbolFilters: mockGetSymbolFilters,
   })),
@@ -115,12 +115,12 @@ vi.mock('../../services/min-notional-filter', () => ({
 
 const mockCreateSLOrder = vi.fn();
 const mockCreateTPOrder = vi.fn();
-vi.mock('../../services/protection-orders', () => ({
+vi.mock('../../services/protection/protection-orders', () => ({
   createStopLossOrder: (...args: unknown[]) => mockCreateSLOrder(...args),
   createTakeProfitOrder: (...args: unknown[]) => mockCreateTPOrder(...args),
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -130,7 +130,7 @@ vi.mock('../../services/logger', () => ({
   },
 }));
 
-import { AutoTradingService } from '../../services/auto-trading';
+import { AutoTradingService } from '../../services/auto-trading/auto-trading';
 import type { AutoTradingConfig } from '../../db/schema';
 
 const createMockConfig = (overrides: Partial<Record<string, unknown>> = {}): AutoTradingConfig => ({

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/logging/trading-engine-log', () => ({ appendToTradingEngineLog: vi.fn() }));
+vi.mock('../../logging/trading-engine-log', () => ({ appendToTradingEngineLog: vi.fn() }));
 
-vi.mock('../../services/price-cache', () => ({
+vi.mock('../../services/market-data/price-cache', () => ({
   priceCache: {
     getStats: vi.fn(() => ({
       size: 0,
@@ -37,7 +37,7 @@ import type {
   WatcherResult,
 } from '@marketmind/logger';
 import { stripAnsi } from '@marketmind/logger';
-import type { ConfigCacheStats } from '../../services/watcher-batch-logger';
+import type { ConfigCacheStats } from '../../services/auto-trading/watcher-batch-logger';
 import {
   createBatchResult,
   formatBatchResults,
@@ -53,9 +53,9 @@ import {
   outputReconnectionValidationResults,
   outputRotationResults,
   outputStartupResults,
-} from '../../services/watcher-batch-logger';
-import { appendToTradingEngineLog } from '../../services/logging/trading-engine-log';
-import { priceCache } from '../../services/price-cache';
+} from '../../services/auto-trading/watcher-batch-logger';
+import { appendToTradingEngineLog } from '../../logging/trading-engine-log';
+import { priceCache } from '../../services/market-data/price-cache';
 
 const makeLogEntry = (overrides: Partial<LogEntry> = {}): LogEntry => ({
   timestamp: new Date('2025-01-15T10:00:00Z'),

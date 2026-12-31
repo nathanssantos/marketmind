@@ -13,7 +13,7 @@ vi.mock('../services/pine/PineIndicatorService', () => ({
   },
 }));
 
-import { checkChoppinessCondition, CHOPPINESS_FILTER } from '../utils/filters/choppiness-filter';
+import { checkChoppinessCondition, CHOPPINESS_FILTER } from '../services/filters/choppiness-filter';
 
 const createKline = (close: number, index: number): Kline => ({
   openTime: Date.now() + index * 60000,

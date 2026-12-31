@@ -34,17 +34,17 @@ vi.mock('drizzle-orm', () => ({
   inArray: vi.fn((...args: unknown[]) => args),
 }));
 
-vi.mock('../../services/market-cap-data', () => ({
+vi.mock('../../services/market-data/market-cap-data', () => ({
   getMarketCapDataService: vi.fn(() => ({
     getTopCoinsByMarketCap: mockGetTopCoinsByMarketCap,
   })),
 }));
 
-vi.mock('../../services/binance-exchange-info', () => ({
+vi.mock('../../services/binance/binance-exchange-info', () => ({
   get24hrTickerData: mockGet24hrTickerData,
 }));
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),
@@ -55,12 +55,12 @@ vi.mock('../../services/logger', () => ({
 }));
 
 import { db } from '../../db';
-import type { TopCoin } from '../../services/market-cap-data';
+import type { TopCoin } from '../../services/market-data/market-cap-data';
 import {
   OpportunityScoringService,
   getOpportunityScoringService,
   type ScoringWeights,
-} from '../../services/opportunity-scoring';
+} from '../../services/auto-trading/opportunity-scoring';
 
 const createTopCoin = (overrides: Partial<TopCoin> = {}): TopCoin => ({
   binanceSymbol: 'BTCUSDT',

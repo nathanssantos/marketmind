@@ -37,11 +37,11 @@ import {
   validateTwoFactorCode,
   verifyEmailToken,
   verifyPassword,
-} from '../services/auth';
+} from '../services/account/auth';
 import { getWebSocketService } from '../services/websocket';
-import { sendPasswordResetEmail, sendTwoFactorCode, sendVerificationEmail } from '../services/email';
-import { seedDefaultTradingProfile, seedDefaultUserIndicators } from '../services/user-indicators';
-import { seedDefaultUserPatterns } from '../services/user-patterns';
+import { sendPasswordResetEmail, sendTwoFactorCode, sendVerificationEmail } from '../services/account/email';
+import { seedDefaultTradingProfile, seedDefaultUserIndicators } from '../services/account/user-indicators';
+import { seedDefaultUserPatterns } from '../services/account/user-patterns';
 import {
   checkEmailVerificationRateLimit,
   checkLoginRateLimit,

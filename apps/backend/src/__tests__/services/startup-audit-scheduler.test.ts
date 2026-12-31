@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../db', () => ({
   db: { select: vi.fn() },
 }));
-vi.mock('../../services/binance-futures-client', () => ({
+vi.mock('../../services/binance/binance-futures-client', () => ({
   createBinanceFuturesClient: vi.fn(),
   isPaperWallet: vi.fn(),
   getPositions: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock('../../services/binance-futures-client', () => ({
   getOpenAlgoOrders: vi.fn(),
   getAccountInfo: vi.fn(),
 }));
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

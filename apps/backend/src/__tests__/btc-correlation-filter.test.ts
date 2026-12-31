@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkBtcCorrelation, isBtcPair, BTC_CORRELATION_FILTER } from '../utils/filters';
+import { checkBtcCorrelation, isBtcPair, BTC_CORRELATION_FILTER } from '../services/filters';
 import type { Kline } from '@marketmind/types';
 
 const createKline = (close: number, index: number): Kline => ({

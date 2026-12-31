@@ -3,11 +3,11 @@ import { and, asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { klines } from '../../db/schema';
 import { IBKlineStream } from '../../exchange/interactive-brokers/kline-stream';
-import { smartBackfillIBKlines } from '../../services/ib-historical';
+import { smartBackfillIBKlines } from '../../services/klines/ib-historical';
 import { getKlineMaintenance } from '../../services/kline-maintenance';
 import { fillGap } from '../../services/kline-maintenance/gap-detection';
 import { checkAfterReconnection } from '../../services/kline-maintenance/reconnection-validator';
-import { prefetchKlines } from '../../services/kline-prefetch';
+import { prefetchKlines } from '../../services/klines/kline-prefetch';
 import { cleanupTables, getTestDatabase, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 
 vi.mock('binance', async () => {

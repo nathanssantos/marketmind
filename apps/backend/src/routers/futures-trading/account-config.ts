@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { preconditionFailed } from '../../utils/trpc-errors';
-import { binanceApiCache, guardBinanceCall } from '../../services/binance-api-cache';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { binanceApiCache, guardBinanceCall } from '../../services/binance/binance-api-cache';
+import { mapBinanceErrorToTRPC } from '../../services/binance/binance-error-handler';
 import {
   createBinanceFuturesClient,
   getConfiguredLeverage,
@@ -10,8 +10,8 @@ import {
   LeverageUnavailableError,
   setLeverage,
   setMarginType,
-} from '../../services/binance-futures-client';
-import { getCustomSymbolService } from '../../services/custom-symbol-service';
+} from '../../services/binance/binance-futures-client';
+import { getCustomSymbolService } from '../../services/custom-symbols/custom-symbol-service';
 import { walletQueries } from '../../services/database/walletQueries';
 import { protectedProcedure, router } from '../../trpc';
 import { assertFuturesWallet } from '../../utils/trading-validation';

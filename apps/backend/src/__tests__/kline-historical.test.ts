@@ -1,6 +1,6 @@
 import type { Interval } from '@marketmind/types';
 import { describe, expect, it, vi } from 'vitest';
-import { getIntervalMilliseconds } from '../services/binance-historical';
+import { getIntervalMilliseconds } from '../services/binance/binance-historical';
 
 vi.mock('binance-api-node', () => ({
   default: vi.fn(() => ({

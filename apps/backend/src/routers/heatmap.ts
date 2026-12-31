@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { heatmapAlwaysCollectSymbols } from '../db/schema';
-import { liquidityHeatmapAggregator } from '../services/liquidity-heatmap-aggregator';
+import { liquidityHeatmapAggregator } from '../services/market-data/liquidity-heatmap-aggregator';
 import { protectedProcedure, router } from '../trpc';
 
 export const heatmapRouter = router({

@@ -21,12 +21,12 @@ vi.mock('../../../db/schema', () => ({
   tradeExecutions: {},
 }));
 
-vi.mock('../../execution-manager', () => ({
+vi.mock('../../executions/execution-manager', () => ({
   detectExitReason: vi.fn(() => null),
   isClosingSide: vi.fn(() => false),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn() },
   serializeError: vi.fn((e: unknown) => String(e)),
 }));

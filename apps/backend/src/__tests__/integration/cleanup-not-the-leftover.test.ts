@@ -29,7 +29,7 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 
 const openAlgoOrderIds = async (): Promise<string[]> => (await exchange.client.getOpenAlgoOrders(SYMBOL)).map((order) => order.algoId);
 

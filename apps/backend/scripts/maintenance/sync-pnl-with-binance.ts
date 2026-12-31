@@ -2,8 +2,8 @@ import 'dotenv/config';
 import { eq, and, gte, lte, ne } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, tradeExecutions } from '../../src/db/schema';
-import { createBinanceFuturesClient } from '../../src/services/binance-futures-client';
-import { guardBinanceCall } from '../../src/services/binance-api-cache';
+import { createBinanceFuturesClient } from '../../src/services/binance/binance-futures-client';
+import { guardBinanceCall } from '../../src/services/binance/binance-api-cache';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 const APPLY = process.argv.includes('--apply');
@@ -125,7 +125,7 @@ async function main() {
     and(eq(tradeExecutions.walletId, WALLET_ID), ne(tradeExecutions.status, 'closed'), ne(tradeExecutions.status, 'cancelled')),
   );
   // Get current Binance positions
-  const { getPositions } = await import('../../src/services/binance-futures-client');
+  const { getPositions } = await import('../../src/services/binance/binance-futures-client');
   const positions = await getPositions(client);
   const livePositionSymbols = new Set(
     positions.filter((p) => Math.abs(parseFloat(String(p.positionAmt))) > 0).map((p) => p.symbol),

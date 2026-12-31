@@ -5,9 +5,9 @@ import {
   fetchFuturesKlinesFromAPI,
   getIntervalMilliseconds,
   smartBackfillKlines,
-} from '../../services/binance-historical';
+} from '../../services/binance/binance-historical';
 
-vi.mock('../../services/logger', () => ({
+vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
     warn: vi.fn(),

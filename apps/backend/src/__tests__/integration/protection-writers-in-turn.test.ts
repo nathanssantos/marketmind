@@ -10,8 +10,8 @@ import { createAuthenticatedUser, createTestTradeExecution, createTestWallet } f
 const exchange = createFakeFuturesExchange();
 const turns = vi.hoisted(() => ({ onAsked: (): void => undefined }));
 
-vi.mock('../../services/protection-turn', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/protection-turn')>();
+vi.mock('../../services/protection/protection-turn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/protection/protection-turn')>();
   return {
     ...actual,
     withProtectionTurn: <T>(executionId: string, work: () => Promise<T>): Promise<T> => {
@@ -27,8 +27,8 @@ vi.mock('../../exchange', async (importOriginal) => ({
   getFuturesClient: () => exchange.client,
 }));
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([['BTCUSDT', { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.001 }]]),
   }),
@@ -41,11 +41,11 @@ vi.mock('../../services/websocket', () => {
   return { getWebSocketService: () => webSocketService };
 });
 
-import { binanceFuturesUserStreamService as stream } from '../../services/binance-futures-user-stream';
-import { cancelAllProtectionOrders } from '../../services/protection-orders';
-import { applyStopLossUpdate } from '../../services/trailing-stop-apply';
+import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
+import { cancelAllProtectionOrders } from '../../services/protection/protection-orders';
+import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
 import type { ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
-import { closeExecutionAndBroadcast } from '../../services/wallet-broadcast';
+import { closeExecutionAndBroadcast } from '../../services/wallets/wallet-broadcast';
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_PRICE = '100';

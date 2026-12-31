@@ -3,7 +3,7 @@ import { USDMClient, type WebsocketClient } from 'binance';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoTradingConfig, orders, tradeExecutions, type Wallet } from '../../db/schema';
-import { encryptApiKey } from '../../services/encryption';
+import { encryptApiKey } from '../../services/account/encryption';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
 import type { FuturesOrderUpdate } from '../../services/user-stream/types';
 import { fakeFuturesAccount } from '../helpers/fake-futures-account';
@@ -16,8 +16,8 @@ const riskAlerts = vi.fn();
 
 vi.mock('binance', async () => (await import('../helpers/fake-futures-account')).binanceSdkWithFakeFuturesAccount());
 
-vi.mock('../../services/min-notional-filter', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../services/min-notional-filter')>()),
+vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/auto-trading/min-notional-filter')>()),
   getMinNotionalFilterService: () => ({
     getSymbolFilters: async () => new Map([[SYMBOL, { minNotional: 5, minQty: 0.001, stepSize: 0.001, tickSize: 0.1 }]]),
     validateQuantityAgainstMinQty: async () => ({ isValid: true, minQty: 0.001, minValue: 5 }),
@@ -34,18 +34,18 @@ vi.mock('../../services/websocket', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('../../services/websocket')>()), getWebSocketService: () => webSocketService };
 });
 
-import '../../services/auto-trading-scheduler';
+import '../../services/auto-trading/auto-trading-scheduler';
 import { OrderExecutor } from '../../services/auto-trading/execution/order-executor';
-import { BinanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
-import { logger } from '../../services/logger';
+import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
+import { logger } from '../../logging/logger';
 import { positionMonitorService } from '../../services/position-monitor';
-import { positionSyncService } from '../../services/position-sync';
+import { positionSyncService } from '../../services/position-sync/position-sync';
 import { automaticEntryOfOrderStored, claimAutomaticEntry, forgetAutomaticEntries } from '../../services/trading/automatic-entry-claims';
 import { sendAutomaticEntry } from '../../services/trading/automatic-entry-record';
-import { takeTurn } from '../../services/write-op-mutex';
+import { takeTurn } from '../../services/executions/write-op-mutex';
 import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
-import { WatcherLogBuffer } from '../../services/watcher-batch-logger';
+import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 
 const PRICE = fakeFuturesAccount.MARK_PRICE;
 const STOP_LOSS = 49_000;

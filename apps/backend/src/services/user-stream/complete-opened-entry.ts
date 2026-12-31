@@ -1,10 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type TradeExecution } from '../../db/schema';
-import { getPosition } from '../binance-futures-client';
-import { logHandlerAction } from '../binance-event-logger';
+import { getPosition } from '../binance/binance-futures-client';
+import { logHandlerAction } from '../binance/binance-event-logger';
 import { getWebSocketService } from '../websocket';
-import { withinReadLimit } from '../bounded-exchange-call';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
 import { emitPositionOpenedToast } from './emit-position-toast';
 import type { FilledOrderFeeLookup } from './entry-fill-fee';
 import { placeProtectionOfOpenedEntry } from './opened-entry-protection';

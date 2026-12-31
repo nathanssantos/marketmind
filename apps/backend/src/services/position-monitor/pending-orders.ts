@@ -4,8 +4,8 @@ import { db } from '../../db';
 import { tradeExecutions, wallets } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import { formatPrice } from '../../utils/formatters';
-import { priceCache } from '../price-cache';
-import { outputPendingOrdersCheckResults } from '../watcher-batch-logger';
+import { priceCache } from '../market-data/price-cache';
+import { outputPendingOrdersCheckResults } from '../auto-trading/watcher-batch-logger';
 import { getWebSocketService } from '../websocket';
 import { getCurrentPrice } from './price-service';
 

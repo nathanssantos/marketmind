@@ -2,8 +2,8 @@ import { eq } from 'drizzle-orm';
 import { db } from '../../db';
 import { tradeExecutions, type Wallet } from '../../db/schema';
 import { getFuturesClient, type OrderEntryFeeResult } from '../../exchange';
-import { logger } from '../logger';
-import { broadcastStoredExecution } from '../stored-execution-broadcast';
+import { logger } from '../../logging/logger';
+import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 
 const ENTRY_FILL_LOOKUP = {
   MAX_ATTEMPTS: 2,

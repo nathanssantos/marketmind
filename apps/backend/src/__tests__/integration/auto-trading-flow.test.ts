@@ -5,7 +5,7 @@ import { generateEntityId } from '../../utils/id';
 import { getTestDatabase, cleanupTables, setupTestDatabase, teardownTestDatabase } from '../helpers/test-db';
 import { createTestTradingProfile, createTestUser, createTestWallet, DEFAULT_PYRAMID_CONFIG, DEFAULT_TRAILING_STOP_USER_CONFIG, DEFAULT_VOLUME_FILTER_CONFIG, DEFAULT_ADDITIONAL_FILTERS_CONFIG } from '../helpers/test-fixtures';
 
-vi.mock('../../services/binance-kline-stream', () => ({
+vi.mock('../../services/binance/binance-kline-stream', () => ({
   binanceKlineStreamService: {
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
@@ -150,7 +150,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
 
   describe('AutoTradingService', () => {
     it('should calculate position size correctly with fixed sizing', async () => {
-      const { AutoTradingService } = await import('../../services/auto-trading');
+      const { AutoTradingService } = await import('../../services/auto-trading/auto-trading');
       const service = new AutoTradingService();
 
       const config = {
@@ -245,7 +245,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
     });
 
     it('should validate risk limits correctly', async () => {
-      const { AutoTradingService } = await import('../../services/auto-trading');
+      const { AutoTradingService } = await import('../../services/auto-trading/auto-trading');
       const service = new AutoTradingService();
 
       const config = {
@@ -358,7 +358,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
     });
 
     it('should calculate fee viability correctly', async () => {
-      const { AutoTradingService } = await import('../../services/auto-trading');
+      const { AutoTradingService } = await import('../../services/auto-trading/auto-trading');
       const service = new AutoTradingService();
 
       const viableResult = service.calculateFeeViability(
@@ -393,7 +393,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         enabledSetupTypes: JSON.stringify(['larry-williams-9.1']),
       });
 
-      const { cooldownService } = await import('../../services/cooldown');
+      const { cooldownService } = await import('../../services/auto-trading/cooldown');
 
       const checkBefore = await cooldownService.checkCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id });
       expect(checkBefore.inCooldown).toBe(false);
@@ -435,7 +435,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         marketType: 'SPOT',
       });
 
-      const { pyramidingService } = await import('../../services/pyramiding');
+      const { pyramidingService } = await import('../../services/pyramiding/pyramiding');
 
       const evalResult = await pyramidingService.evaluatePyramid(
         user.id,
@@ -473,7 +473,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .where(eq(schema.autoTradingConfig.id, configId))
         .limit(1);
 
-      const { riskManagerService } = await import('../../services/risk-manager');
+      const { riskManagerService } = await import('../../services/executions/risk-manager');
 
       const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
@@ -523,7 +523,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         .where(eq(schema.autoTradingConfig.id, configId))
         .limit(1);
 
-      const { riskManagerService } = await import('../../services/risk-manager');
+      const { riskManagerService } = await import('../../services/executions/risk-manager');
 
       const validationResult = await riskManagerService.validateNewPosition({ walletId: wallet.id, config: config!, entry: { side: 'LONG', entryPrice: 50000, quantity: 0.01 } });
 
@@ -1060,7 +1060,7 @@ describe('Auto-Trading Flow Integration Tests', () => {
         marketType: 'SPOT',
       });
 
-      const { cooldownService } = await import('../../services/cooldown');
+      const { cooldownService } = await import('../../services/auto-trading/cooldown');
 
       await cooldownService.setCooldown({ strategyId: 'larry-williams-9.1', symbol: 'BTCUSDT', interval: '4h', walletId: wallet.id, executionId: exec1Id, cooldownMinutes: 15, reason: 'Trade executed' });
 

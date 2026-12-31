@@ -1,6 +1,6 @@
 import type { Kline } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
-import { checkMomentumTiming, MOMENTUM_TIMING_FILTER } from '../utils/filters';
+import { checkMomentumTiming, MOMENTUM_TIMING_FILTER } from '../services/filters';
 
 const createKline = (
   open: number,

@@ -181,7 +181,7 @@ vi.mock('../../../utils/errors', () => ({
   serializeError: vi.fn((e: unknown) => String(e)),
 }));
 
-vi.mock('../../auto-trading', () => ({
+vi.mock('../auto-trading', () => ({
   autoTradingService: mockAutoTradingService,
 }));
 
@@ -189,7 +189,7 @@ vi.mock('../../../exchange', () => ({
   getFuturesClient: (...args: unknown[]) => ({ getPosition: async () => null, ...mockGetFuturesClient(...args) }),
 }));
 
-vi.mock('../../cooldown', () => ({
+vi.mock('../cooldown', () => ({
   cooldownService: mockCooldownService,
 }));
 
@@ -197,11 +197,11 @@ vi.mock('../../position-monitor', () => ({
   positionMonitorService: mockPositionMonitorService,
 }));
 
-vi.mock('../../pyramiding', () => ({
+vi.mock('../../pyramiding/pyramiding', () => ({
   pyramidingService: mockPyramidingService,
 }));
 
-vi.mock('../../risk-manager', () => ({
+vi.mock('../../executions/risk-manager', () => ({
   riskManagerService: mockRiskManagerService,
 }));
 
@@ -211,7 +211,7 @@ vi.mock('../../database/walletQueries', async (importOriginal) => ({
   isAutoTradingEnabled: async () => true,
 }));
 
-vi.mock('../../wallet-lock', () => ({
+vi.mock('../../wallets/wallet-lock', () => ({
   walletLockService: { acquire: vi.fn().mockResolvedValue(mockRelease) },
 }));
 
@@ -227,7 +227,7 @@ vi.mock('../execution/protection-order-handler', () => ({
   protectionOrderHandler: mockProtectionOrderHandler,
 }));
 
-vi.mock('../../protection-orders', () => ({
+vi.mock('../../protection/protection-orders', () => ({
   cancelProtectionOrder: (...args: unknown[]) => mockCancelProtectionOrder(...args),
   updateStopLossOrder: (...args: unknown[]) => mockUpdateStopLossOrder(...args),
   updateTakeProfitOrder: (...args: unknown[]) => mockUpdateTakeProfitOrder(...args),
@@ -241,12 +241,12 @@ vi.mock('../../trading/automatic-entry-record', () => ({
 
 vi.mock('../../trading/intended-entry', () => ({ storeIntendedEntry: vi.fn(), forgetIntendedEntry: vi.fn() }));
 
-vi.mock('../../binance-futures-client', () => ({
+vi.mock('../../binance/binance-futures-client', () => ({
   createBinanceFuturesClient: (...args: unknown[]) => mockCreateBinanceFuturesClient(...args),
   getPosition: (...args: unknown[]) => mockGetPosition(...args),
 }));
 
-vi.mock('../../logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: mockLogger,
 }));
 
@@ -259,7 +259,7 @@ vi.mock('../validation/filter-validator', () => {
 
 import { OrderExecutor, type OrderExecutorDeps } from '../execution/order-executor';
 import { calculateFibonacciProjection } from '@marketmind/trading-core';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 import type { ActiveWatcher } from '../types';
 import { tradeExecutions, type AutoTradingConfig } from '../../../db/schema';
 

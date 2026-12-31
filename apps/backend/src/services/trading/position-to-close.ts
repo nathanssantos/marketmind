@@ -1,9 +1,9 @@
 import type { FuturesPosition, PositionSide } from '@marketmind/types';
-import { mapBinanceErrorToTRPC } from '../../utils/binanceErrorHandler';
+import { mapBinanceErrorToTRPC } from '../binance/binance-error-handler';
 import { roundToDecimals } from '../../utils/formatters';
-import { withinReadLimit } from '../bounded-exchange-call';
-import { logger, serializeError } from '../logger';
-import { getMinNotionalFilterService } from '../min-notional-filter';
+import { withinReadLimit } from '../binance/bounded-exchange-call';
+import { logger, serializeError } from '../../logging/logger';
+import { getMinNotionalFilterService } from '../auto-trading/min-notional-filter';
 
 interface PositionRead {
   symbol: string;

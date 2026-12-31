@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { MultiWatcherBacktestEngine } from '../../services/backtesting/MultiWatcherBacktestEngine';
 import { BacktestProgressReporter } from '../../services/backtesting/BacktestProgressReporter';
 import { buildMultiWatcherConfigFromWatchers, loadMultiWatcherConfigFromAutoTrading } from '../../services/backtesting/configLoader';
-import { logger } from '../../services/logger';
+import { logger } from '../../logging/logger';
 import { protectedProcedure } from '../../trpc';
 import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';

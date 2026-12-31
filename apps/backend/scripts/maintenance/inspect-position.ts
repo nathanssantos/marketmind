@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { eq, and } from 'drizzle-orm';
 import { db } from '../../src/db';
 import { wallets, tradeExecutions } from '../../src/db/schema';
-import { createBinanceFuturesClient, getPositions } from '../../src/services/binance-futures-client';
+import { createBinanceFuturesClient, getPositions } from '../../src/services/binance/binance-futures-client';
 
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 

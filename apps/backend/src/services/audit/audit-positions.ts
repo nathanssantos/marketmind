@@ -1,11 +1,11 @@
 import type { PositionSide } from '@marketmind/types';
 import { db } from '../../db';
 import { tradeExecutions } from '../../db/schema';
-import { closeEntryAsRead, isSideStillFlat } from '../entry-on-the-exchange';
-import { logger } from '../logger';
-import { resolveOrphanedExecutionExit } from '../orphaned-execution-exit';
-import { assignProtectionOrders } from '../order-sync-matching';
-import { findEntriesExplainingPosition } from '../position-sync-pending-entries';
+import { closeEntryAsRead, isSideStillFlat } from '../position-sync/entry-on-the-exchange';
+import { logger } from '../../logging/logger';
+import { resolveOrphanedExecutionExit } from '../executions/orphaned-execution-exit';
+import { assignProtectionOrders } from '../order-sync/order-sync-matching';
+import { findEntriesExplainingPosition } from '../position-sync/position-sync-pending-entries';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import type { AuditContext } from './audit-types';
 import { generateExecutionId } from './audit-types';

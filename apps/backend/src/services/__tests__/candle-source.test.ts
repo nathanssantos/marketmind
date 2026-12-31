@@ -1,16 +1,16 @@
 import { TIME_MS, type Kline } from '@marketmind/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CandleSeriesKey } from '../candle-series-key';
+import type { CandleSeriesKey } from '../klines/candle-series-key';
 
 const { findMany, fetchCandles, binanceNow } = vi.hoisted(() => ({ findMany: vi.fn(), fetchCandles: vi.fn(), binanceNow: vi.fn() }));
 
 vi.mock('../../db', () => ({ db: { query: { klines: { findMany } } } }));
-vi.mock('../binance-historical', () => ({ fetchFuturesKlinesFromAPI: fetchCandles, fetchHistoricalKlinesFromAPI: fetchCandles }));
-vi.mock('../binance-time-sync', () => ({ binanceNow }));
-vi.mock('../custom-symbol-service', () => ({ getCustomSymbolService: () => null }));
+vi.mock('../binance/binance-historical', () => ({ fetchFuturesKlinesFromAPI: fetchCandles, fetchHistoricalKlinesFromAPI: fetchCandles }));
+vi.mock('../binance/binance-time-sync', () => ({ binanceNow }));
+vi.mock('../custom-symbols/custom-symbol-service', () => ({ getCustomSymbolService: () => null }));
 
-import { readClosedCandles } from '../candle-source';
-import { newestClosedOpenTimeOf } from '../newest-closed-candle';
+import { readClosedCandles } from '../klines/candle-source';
+import { newestClosedOpenTimeOf } from '../klines/newest-closed-candle';
 
 const FIRST_OPEN_TIME = Date.UTC(2026, 0, 1);
 const SERIES: CandleSeriesKey = { symbol: 'BTCUSDT', interval: '1h', marketType: 'FUTURES' };

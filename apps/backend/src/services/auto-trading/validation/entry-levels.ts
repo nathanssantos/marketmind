@@ -2,7 +2,7 @@ import { checkEntryLevels, type EntryLevelsRefusal } from '@marketmind/risk';
 import type { PositionSide, TradingSetup } from '@marketmind/types';
 import { BACKTEST_DEFAULTS } from '../../../constants';
 import type { AutoTradingConfig } from '../../../db/schema';
-import type { WatcherLogBuffer } from '../../watcher-batch-logger';
+import type { WatcherLogBuffer } from '../watcher-batch-logger';
 
 type MinRewardToRisk = Pick<AutoTradingConfig, 'minRiskRewardRatioLong' | 'minRiskRewardRatioShort'>;
 

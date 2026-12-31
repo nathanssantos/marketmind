@@ -41,7 +41,7 @@ vi.mock('../../../constants', async (importOriginal) => ({
   KLINE_FILL_MAX_WAIT_MS: 5_000,
 }));
 
-vi.mock('../../kline-prefetch', () => ({
+vi.mock('../../klines/kline-prefetch', () => ({
   prefetchKlines: vi.fn().mockResolvedValue({ success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true }),
 }));
 
@@ -49,10 +49,10 @@ vi.mock('../../kline-maintenance', () => ({
   getKlineMaintenance: () => ({ forceCheckSymbol: vi.fn().mockReturnValue(new Promise(() => {})) }),
 }));
 
-vi.mock('../../logger', () => ({ logger: { warn: vi.fn() } }));
+vi.mock('../../../logging/logger', () => ({ logger: { warn: vi.fn() } }));
 
-import { prefetchKlines } from '../../kline-prefetch';
-import { logger } from '../../logger';
+import { prefetchKlines } from '../../klines/kline-prefetch';
+import { logger } from '../../../logging/logger';
 import { CacheManager } from '../cache-manager';
 import { db } from '../../../db';
 
