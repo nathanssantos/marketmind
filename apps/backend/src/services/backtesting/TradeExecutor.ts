@@ -1,5 +1,4 @@
-import type { Kline, MarketType, PositionSide, TradingSetup } from '@marketmind/types';
-import { getDefaultFee } from '@marketmind/types';
+import type { Kline, PositionSide, TradingSetup } from '@marketmind/types';
 import type { FibonacciTargetLevel } from '@marketmind/fibonacci';
 import { checkEntryLevels } from '@marketmind/risk';
 import { BACKTEST_DEFAULTS } from '../../constants';
@@ -10,20 +9,12 @@ import {
   validateMinNotional,
   validateMinProfit,
 } from '../trade-validation';
-import { calculatePositionSize } from './position-sizer';
 
-const ROLLING_TRADES = 30;
 const DETAILED_TRADES = 3;
-const DEFAULT_KELLY_FRACTION = 0.25;
-const DEFAULT_FIXED_SIZE_PERCENT = 10;
 
 export interface TradeExecutorConfig {
-  positionSizingMethod?: 'fixed-fractional' | 'risk-based' | 'kelly' | 'volatility';
-  maxPositionSize?: number;
-  riskPerTrade?: number;
-  kellyFraction?: number;
-  commission?: number;
-  marketType?: MarketType;
+  positionSizePercent: number;
+  commission: number;
   minProfitPercent?: number;
   minRiskRewardRatio?: number;
   minRiskRewardRatioLong?: number;
@@ -34,12 +25,6 @@ export interface TradeExecutorConfig {
   fibonacciTargetLevel?: FibonacciTargetLevel;
   fibonacciTargetLevelLong?: FibonacciTargetLevel;
   fibonacciTargetLevelShort?: FibonacciTargetLevel;
-}
-
-export interface TradeStats {
-  winRate: number;
-  avgWinPercent: number;
-  avgLossPercent: number;
 }
 
 export interface TradeResult {
@@ -72,11 +57,7 @@ interface Levels {
 export interface PositionSizeResult {
   positionSize: number;
   positionValue: number;
-  rationale?: string;
 }
-
-const averagePnlPercent = (trades: TradeResult[]): number =>
-  trades.reduce((sum, { pnlPercent }) => sum + pnlPercent, 0) / trades.length;
 
 const movedInFavor = (price: number, percent: number, direction: PositionSide): number =>
   price * (1 + (direction === 'LONG' ? percent : -percent) / 100);
@@ -86,19 +67,6 @@ const distancePercent = (price: number, level: number | undefined): string =>
 
 export class TradeExecutor {
   constructor(private readonly config: TradeExecutorConfig) {}
-
-  calculateRollingStats(trades: TradeResult[], lookback = ROLLING_TRADES): TradeStats | null {
-    const recentTrades = trades.slice(-lookback);
-    const winners = recentTrades.filter(({ pnlPercent }) => pnlPercent > 0);
-    const losers = recentTrades.filter(({ pnlPercent }) => pnlPercent < 0);
-    if (winners.length === 0 || losers.length === 0) return null;
-
-    return {
-      winRate: winners.length / recentTrades.length,
-      avgWinPercent: averagePnlPercent(winners),
-      avgLossPercent: Math.abs(averagePnlPercent(losers)),
-    };
-  }
 
   resolveEntryPrice(signalKline: Kline): number {
     return parseFloat(signalKline.close);
@@ -138,30 +106,9 @@ export class TradeExecutor {
     }).price;
   }
 
-  calculatePositionSize(
-    equity: number,
-    entryPrice: number,
-    stopLoss: number | undefined,
-    trades: TradeResult[],
-    tradesCount: number
-  ): PositionSizeResult {
-    const { positionSizingMethod: method = 'fixed-fractional', maxPositionSize, riskPerTrade = 2, kellyFraction = DEFAULT_KELLY_FRACTION } = this.config;
-
-    if (method === 'fixed-fractional') {
-      const positionSize = (equity * ((maxPositionSize ?? DEFAULT_FIXED_SIZE_PERCENT) / 100)) / entryPrice;
-      return { positionSize, positionValue: positionSize * entryPrice };
-    }
-
-    const { positionSize, positionValue, rationale } = calculatePositionSize(equity, entryPrice, stopLoss, {
-      method,
-      riskPerTrade,
-      kellyFraction,
-      ...this.calculateRollingStats(trades),
-      minPositionPercent: 1,
-      maxPositionPercent: maxPositionSize ?? 100,
-    });
-    if (this.config.minProfitPercent !== undefined && tradesCount < DETAILED_TRADES) console.log(`[TradeExecutor] ${rationale}`);
-    return { positionSize, positionValue, rationale };
+  calculatePositionSize(equity: number, entryPrice: number): PositionSizeResult {
+    const positionSize = (equity * (this.config.positionSizePercent / 100)) / entryPrice;
+    return { positionSize, positionValue: positionSize * entryPrice };
   }
 
   async applyVolatilityAdjustment(
@@ -262,7 +209,7 @@ export class TradeExecutor {
       : entryPrice - exitPrice;
 
     const pnl = priceDiff * positionSize;
-    const commissionRate = this.config.commission ?? getDefaultFee(this.config.marketType ?? 'FUTURES');
+    const { commission: commissionRate } = this.config;
     const entryCommission = positionSize * entryPrice * commissionRate;
     const exitCommission = positionSize * exitPrice * commissionRate;
     const commission = entryCommission + exitCommission;

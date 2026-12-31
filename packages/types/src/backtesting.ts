@@ -75,6 +75,9 @@ export interface BacktestConfig {
   confluenceMinScore?: number;
 
   positionSizePercent?: number;
+  maxConcurrentPositions?: number;
+  maxTotalExposure?: number;
+  dailyLossLimit?: number;
 
   marketType?: MarketType;
   useBnbDiscount?: boolean;
