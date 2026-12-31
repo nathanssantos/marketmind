@@ -4,7 +4,7 @@ import { serializeError } from '../../utils/errors';
 import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
 import { logger } from '../../logging/logger';
 import { getWebSocketService } from '../websocket';
-import type { LiquidationRiskCheck, LiquidationRiskLevel } from './types';
+import type { LiquidationAlertLevel, LiquidationRiskCheck, LiquidationRiskLevel } from './types';
 import { LIQUIDATION_THRESHOLDS } from './types';
 
 const lastLiquidationAlerts = new Map<string, { level: LiquidationRiskLevel; timestamp: number }>();
@@ -28,25 +28,21 @@ const cleanupOldLiquidationAlerts = (): void => {
   }
 };
 
-const emitLiquidationAlert = async (walletId: string, risk: LiquidationRiskCheck): Promise<void> => {
-  const alertKey = `${risk.executionId}-${risk.riskLevel}`;
+const emitLiquidationAlert = (walletId: string, risk: LiquidationRiskCheck, riskLevel: LiquidationAlertLevel): void => {
+  const alertKey = `${risk.executionId}-${riskLevel}`;
   const lastAlert = lastLiquidationAlerts.get(alertKey);
   const now = Date.now();
 
   if (lastAlert && (now - lastAlert.timestamp) < LIQUIDATION_ALERT_COOLDOWN_MS) return;
 
   cleanupOldLiquidationAlerts();
-  lastLiquidationAlerts.set(alertKey, { level: risk.riskLevel, timestamp: now });
+  lastLiquidationAlerts.set(alertKey, { level: riskLevel, timestamp: now });
 
   const wsService = getWebSocketService();
   if (!wsService) return;
 
   const distancePercentFormatted = (risk.distancePercent * 100).toFixed(2);
-  const message = risk.riskLevel === 'critical'
-    ? `! CRITICAL: ${risk.symbol} ${risk.side} position ${distancePercentFormatted}% from liquidation!`
-    : risk.riskLevel === 'danger'
-      ? `! DANGER: ${risk.symbol} ${risk.side} position ${distancePercentFormatted}% from liquidation`
-      : `! WARNING: ${risk.symbol} ${risk.side} position ${distancePercentFormatted}% from liquidation`;
+  const message = `! ${riskLevel.toUpperCase()}: ${risk.symbol} ${risk.side} position ${distancePercentFormatted}% from liquidation${riskLevel === 'critical' ? '!' : ''}`;
 
   wsService.emitLiquidationWarning(walletId, {
     symbol: risk.symbol,
@@ -54,12 +50,12 @@ const emitLiquidationAlert = async (walletId: string, risk: LiquidationRiskCheck
     markPrice: risk.markPrice,
     liquidationPrice: risk.liquidationPrice,
     distancePercent: risk.distancePercent,
-    riskLevel: risk.riskLevel as 'warning' | 'danger' | 'critical',
+    riskLevel,
   });
 
   wsService.emitRiskAlert(walletId, {
     type: 'LIQUIDATION_RISK',
-    level: risk.riskLevel as 'warning' | 'danger' | 'critical',
+    level: riskLevel,
     positionId: risk.executionId,
     symbol: risk.symbol,
     message,
@@ -79,8 +75,37 @@ const emitLiquidationAlert = async (walletId: string, risk: LiquidationRiskCheck
     markPrice: risk.markPrice,
     liquidationPrice: risk.liquidationPrice,
     distancePercent: distancePercentFormatted,
-    riskLevel: risk.riskLevel,
-  }, `[LIQUIDATION RISK] ${risk.riskLevel.toUpperCase()} - Position approaching liquidation`);
+    riskLevel,
+  }, `[LIQUIDATION RISK] ${riskLevel.toUpperCase()} - Position approaching liquidation`);
+};
+
+const riskLevelAt = (distancePercent: number): LiquidationRiskLevel => {
+  if (distancePercent <= LIQUIDATION_THRESHOLDS.CRITICAL) return 'critical';
+  if (distancePercent <= LIQUIDATION_THRESHOLDS.DANGER) return 'danger';
+  return distancePercent <= LIQUIDATION_THRESHOLDS.WARNING ? 'warning' : 'safe';
+};
+
+const riskOf = ({ id: executionId, symbol, side, liquidationPrice: storedPrice }: TradeExecution, markPrice: number): LiquidationRiskCheck | null => {
+  if (!storedPrice) return null;
+
+  const liquidationPrice = parseFloat(storedPrice);
+  if (liquidationPrice <= 0) return null;
+
+  const distance = side === 'LONG' ? markPrice - liquidationPrice : liquidationPrice - markPrice;
+  const distancePercent = distance / markPrice;
+  return { executionId, symbol, side, markPrice, liquidationPrice, distancePercent, riskLevel: riskLevelAt(distancePercent) };
+};
+
+const checkRisksAtMarkPrice = (executions: TradeExecution[], markPrice: number): LiquidationRiskCheck[] => {
+  const risks: LiquidationRiskCheck[] = [];
+  for (const execution of executions) {
+    const risk = riskOf(execution, markPrice);
+    if (!risk) continue;
+
+    risks.push(risk);
+    if (risk.riskLevel !== 'safe') emitLiquidationAlert(execution.walletId, risk, risk.riskLevel);
+  }
+  return risks;
 };
 
 export const checkLiquidationRisk = async (futuresExecutions: TradeExecution[]): Promise<LiquidationRiskCheck[]> => {
@@ -97,43 +122,7 @@ export const checkLiquidationRisk = async (futuresExecutions: TradeExecution[]):
       const markPriceData = await getBinanceFuturesDataService().getMarkPrice(symbol);
       if (!markPriceData) continue;
 
-      const markPrice = markPriceData.markPrice;
-
-      for (const execution of executionsForSymbol) {
-        if (!execution.liquidationPrice) continue;
-
-        const liquidationPrice = parseFloat(execution.liquidationPrice);
-        if (liquidationPrice <= 0) continue;
-
-        const distancePercent = execution.side === 'LONG'
-          ? (markPrice - liquidationPrice) / markPrice
-          : (liquidationPrice - markPrice) / markPrice;
-
-        let riskLevel: LiquidationRiskLevel = 'safe';
-        if (distancePercent <= LIQUIDATION_THRESHOLDS.CRITICAL) {
-          riskLevel = 'critical';
-        } else if (distancePercent <= LIQUIDATION_THRESHOLDS.DANGER) {
-          riskLevel = 'danger';
-        } else if (distancePercent <= LIQUIDATION_THRESHOLDS.WARNING) {
-          riskLevel = 'warning';
-        }
-
-        const result: LiquidationRiskCheck = {
-          executionId: execution.id,
-          symbol,
-          side: execution.side,
-          markPrice,
-          liquidationPrice,
-          distancePercent,
-          riskLevel,
-        };
-
-        results.push(result);
-
-        if (riskLevel !== 'safe') {
-          await emitLiquidationAlert(execution.walletId, result);
-        }
-      }
+      results.push(...checkRisksAtMarkPrice(executionsForSymbol, markPriceData.markPrice));
     } catch (error) {
       logger.error({
         symbol,
