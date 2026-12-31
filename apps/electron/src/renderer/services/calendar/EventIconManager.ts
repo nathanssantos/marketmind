@@ -3,15 +3,7 @@ import { CHART_CONFIG } from '@shared/constants';
 
 const FLAG_IMAGE_URL = 'https://flagcdn.com/24x18';
 
-const imageUrlOf = ({ type, value }: EventIcon): string | null => {
-  if (type === 'flag') return `${FLAG_IMAGE_URL}/${value.toLowerCase()}.png`;
-  return type === 'image' ? value : null;
-};
-
-const TEXT_ICON_FONTS: Partial<Record<EventIcon['type'], string>> = {
-  emoji: 'Arial',
-  icon: 'monospace',
-};
+const EMOJI_FONT = 'Arial';
 
 export class EventIconManager {
   private readonly loadedImages = new Map<string, HTMLImageElement>();
@@ -24,16 +16,15 @@ export class EventIconManager {
     y: number,
     size: number = CHART_CONFIG.EVENT_ICON_SIZE,
   ): boolean {
-    const font = TEXT_ICON_FONTS[icon.type];
-    if (font) {
-      ctx.font = `${size}px ${font}`;
+    if (icon.type === 'emoji') {
+      ctx.font = `${size}px ${EMOJI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(icon.value, x, y);
       return true;
     }
 
-    const image = this.getImage(icon);
+    const image = this.getFlag(icon.value);
     if (!image) return false;
 
     const drawWidth = size * (image.width / image.height);
@@ -41,9 +32,8 @@ export class EventIconManager {
     return true;
   }
 
-  private getImage(icon: EventIcon): HTMLImageElement | null {
-    const url = imageUrlOf(icon);
-    if (!url) return null;
+  private getFlag(country: string): HTMLImageElement | null {
+    const url = `${FLAG_IMAGE_URL}/${country.toLowerCase()}.png`;
     const image = this.loadedImages.get(url);
     if (image) return image;
     this.requestImage(url);

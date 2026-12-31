@@ -2,10 +2,9 @@ import type { MarketSession } from '@marketmind/types';
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 
-type SharedTrading = Omit<MarketSession, 'id' | 'name' | 'shortName' | 'enabled' | 'color'>;
+type SharedTrading = Omit<MarketSession, 'id' | 'shortName' | 'enabled' | 'color'>;
 
 const NEW_YORK_TRADING: SharedTrading = {
-  country: 'US',
   timezone: 'America/New_York',
   openTime: { hour: 9, minute: 30 },
   closeTime: { hour: 16, minute: 0 },
@@ -14,14 +13,9 @@ const NEW_YORK_TRADING: SharedTrading = {
 };
 
 const MAINLAND_CHINA_TRADING: SharedTrading = {
-  country: 'CN',
   timezone: 'Asia/Shanghai',
   openTime: { hour: 9, minute: 30 },
   closeTime: { hour: 15, minute: 0 },
-  lunchBreak: {
-    start: { hour: 11, minute: 30 },
-    end: { hour: 13, minute: 0 },
-  },
   tradingDays: EVERY_DAY,
   icon: { type: 'flag', value: 'cn' },
 };
@@ -29,7 +23,6 @@ const MAINLAND_CHINA_TRADING: SharedTrading = {
 export const MARKET_SESSIONS: MarketSession[] = [
   {
     id: 'nyse',
-    name: 'New York Stock Exchange',
     shortName: 'NYSE',
     ...NEW_YORK_TRADING,
     enabled: true,
@@ -37,7 +30,6 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'nasdaq',
-    name: 'NASDAQ',
     shortName: 'NASDAQ',
     ...NEW_YORK_TRADING,
     enabled: false,
@@ -45,16 +37,10 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'tse',
-    name: 'Tokyo Stock Exchange',
     shortName: 'TSE',
-    country: 'JP',
     timezone: 'Asia/Tokyo',
     openTime: { hour: 9, minute: 0 },
     closeTime: { hour: 15, minute: 0 },
-    lunchBreak: {
-      start: { hour: 11, minute: 30 },
-      end: { hour: 12, minute: 30 },
-    },
     tradingDays: EVERY_DAY,
     icon: { type: 'flag', value: 'jp' },
     enabled: true,
@@ -62,7 +48,6 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'sse',
-    name: 'Shanghai Stock Exchange',
     shortName: 'SSE',
     ...MAINLAND_CHINA_TRADING,
     enabled: true,
@@ -70,7 +55,6 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'szse',
-    name: 'Shenzhen Stock Exchange',
     shortName: 'SZSE',
     ...MAINLAND_CHINA_TRADING,
     enabled: false,
@@ -78,16 +62,10 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'hkex',
-    name: 'Hong Kong Stock Exchange',
     shortName: 'HKEX',
-    country: 'HK',
     timezone: 'Asia/Hong_Kong',
     openTime: { hour: 9, minute: 30 },
     closeTime: { hour: 16, minute: 0 },
-    lunchBreak: {
-      start: { hour: 12, minute: 0 },
-      end: { hour: 13, minute: 0 },
-    },
     tradingDays: EVERY_DAY,
     icon: { type: 'flag', value: 'hk' },
     enabled: false,
@@ -95,9 +73,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'lse',
-    name: 'London Stock Exchange',
     shortName: 'LSE',
-    country: 'GB',
     timezone: 'Europe/London',
     openTime: { hour: 8, minute: 0 },
     closeTime: { hour: 16, minute: 30 },
@@ -108,9 +84,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'euronext',
-    name: 'Euronext Paris',
     shortName: 'ENX',
-    country: 'FR',
     timezone: 'Europe/Paris',
     openTime: { hour: 9, minute: 0 },
     closeTime: { hour: 17, minute: 30 },
@@ -121,9 +95,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'xetra',
-    name: 'Deutsche Börse Xetra',
     shortName: 'XETRA',
-    country: 'DE',
     timezone: 'Europe/Berlin',
     openTime: { hour: 9, minute: 0 },
     closeTime: { hour: 17, minute: 30 },
@@ -134,9 +106,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'asx',
-    name: 'Australian Securities Exchange',
     shortName: 'ASX',
-    country: 'AU',
     timezone: 'Australia/Sydney',
     openTime: { hour: 10, minute: 0 },
     closeTime: { hour: 16, minute: 0 },
@@ -147,9 +117,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'bse',
-    name: 'BSE India',
     shortName: 'BSE',
-    country: 'IN',
     timezone: 'Asia/Kolkata',
     openTime: { hour: 9, minute: 15 },
     closeTime: { hour: 15, minute: 30 },
@@ -160,9 +128,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'krx',
-    name: 'Korea Exchange',
     shortName: 'KRX',
-    country: 'KR',
     timezone: 'Asia/Seoul',
     openTime: { hour: 9, minute: 0 },
     closeTime: { hour: 15, minute: 30 },
@@ -173,9 +139,7 @@ export const MARKET_SESSIONS: MarketSession[] = [
   },
   {
     id: 'b3',
-    name: 'B3 Brasil Bolsa Balcão',
     shortName: 'B3',
-    country: 'BR',
     timezone: 'America/Sao_Paulo',
     openTime: { hour: 10, minute: 0 },
     closeTime: { hour: 17, minute: 0 },

@@ -1,9 +1,7 @@
-type MarketEventType = 'market_open' | 'market_close' | 'economic_event' | 'earnings' | 'dividend' | 'custom';
-
-type EventIconType = 'flag' | 'emoji' | 'image' | 'icon';
+type MarketEventType = 'market_open' | 'market_close' | 'economic_event';
 
 export interface EventIcon {
-  type: EventIconType;
+  type: 'flag' | 'emoji';
   value: string;
 }
 
@@ -13,27 +11,17 @@ export interface MarketEvent {
   id: string;
   type: MarketEventType;
   timestamp: number;
-  endTimestamp?: number;
-  title: string;
-  description?: string;
   icon: EventIcon;
   priority: EventPriority;
-  source: string;
-  metadata?: Record<string, unknown>;
+  sessionId?: string;
 }
 
 export interface MarketSession {
   id: string;
-  name: string;
   shortName: string;
-  country: string;
   timezone: string;
   openTime: { hour: number; minute: number };
   closeTime: { hour: number; minute: number };
-  lunchBreak?: {
-    start: { hour: number; minute: number };
-    end: { hour: number; minute: number };
-  };
   tradingDays: number[];
   icon: EventIcon;
   enabled: boolean;

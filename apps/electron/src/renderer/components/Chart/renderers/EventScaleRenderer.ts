@@ -4,110 +4,55 @@ import { getEventIconManager } from '@renderer/services/calendar';
 import { CHART_CONFIG } from '@shared/constants';
 import { averageKlineIntervalMs } from '../klineInterval';
 
-export interface EventScaleRendererOptions {
+const ICON_SPACING = 4;
+const PRIORITY_RANK: Record<MarketEvent['priority'], number> = { critical: 3, high: 2, medium: 1, low: 0 };
+
+interface EventScale {
+  events: MarketEvent[];
+  rowY: number;
+  chartWidth: number;
   backgroundColor: string;
   borderColor: string;
 }
 
-interface EventHitbox {
-  event: MarketEvent;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export const drawEventScale = (
+  ctx: CanvasRenderingContext2D,
+  manager: CanvasManager,
+  { events, rowY, chartWidth, backgroundColor, borderColor }: EventScale,
+): void => {
+  if (events.length === 0) return;
 
-export interface EventScaleRendererReturn {
-  render: (ctx: CanvasRenderingContext2D, manager: CanvasManager, events: MarketEvent[], eventRowY: number, chartWidth: number) => void;
-  getEventAtPosition: (x: number, y: number) => MarketEvent | null;
-}
+  const klines = manager.getKlines();
+  if (klines.length === 0) return;
 
-export const createEventScaleRenderer = (options: EventScaleRendererOptions): EventScaleRendererReturn => {
-  const { backgroundColor, borderColor } = options;
+  const intervalMs = averageKlineIntervalMs(klines) ?? TIME_MS.MINUTE;
+
+  ctx.save();
+
+  ctx.fillStyle = backgroundColor;
+  ctx.fillRect(0, rowY, chartWidth, CHART_CONFIG.EVENT_ROW_HEIGHT);
+
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, rowY);
+  ctx.lineTo(chartWidth, rowY);
+  ctx.stroke();
+
+  const iconSize = CHART_CONFIG.EVENT_ICON_SIZE;
+  const iconY = rowY + CHART_CONFIG.EVENT_ROW_HEIGHT / 2;
   const iconManager = getEventIconManager();
-  let hitboxes: EventHitbox[] = [];
+  const visibleIcons = events
+    .map(({ icon, priority, timestamp }) => ({ icon, priority, x: manager.indexToCenterX(manager.timestampToIndex(timestamp, intervalMs)) }))
+    .filter(({ x }) => x >= 0 && x <= chartWidth)
+    .toSorted((a, b) => a.x - b.x || PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]);
 
-  const render = (
-    ctx: CanvasRenderingContext2D,
-    manager: CanvasManager,
-    events: MarketEvent[],
-    eventRowY: number,
-    chartWidth: number,
-  ): void => {
-    hitboxes = [];
+  let lastDrawnX = -Infinity;
 
-    if (events.length === 0) return;
+  for (const { icon, x } of visibleIcons) {
+    if (x - lastDrawnX < iconSize + ICON_SPACING) continue;
+    if (iconManager.drawIcon(ctx, icon, x, iconY, iconSize)) lastDrawnX = x;
+  }
 
-    const klines = manager.getKlines();
-    if (klines.length === 0) return;
-
-    const intervalMs = averageKlineIntervalMs(klines) ?? TIME_MS.MINUTE;
-
-    ctx.save();
-
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(0, eventRowY, chartWidth, CHART_CONFIG.EVENT_ROW_HEIGHT);
-
-    ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, eventRowY);
-    ctx.lineTo(chartWidth, eventRowY);
-    ctx.stroke();
-
-    const iconSize = CHART_CONFIG.EVENT_ICON_SIZE;
-    const iconY = eventRowY + CHART_CONFIG.EVENT_ROW_HEIGHT / 2;
-    const minIconSpacing = iconSize + 4;
-
-    const visibleEvents: { event: MarketEvent; x: number }[] = [];
-
-    for (const event of events) {
-      const eventIndex = manager.timestampToIndex(event.timestamp, intervalMs);
-      const x = manager.indexToCenterX(eventIndex);
-
-      if (x < 0 || x > chartWidth) continue;
-
-      visibleEvents.push({ event, x });
-    }
-
-    const priorityOrder: Record<string, number> = { critical: 3, high: 2, medium: 1, low: 0 };
-    visibleEvents.sort((a, b) => a.x - b.x || (priorityOrder[b.event.priority] ?? 0) - (priorityOrder[a.event.priority] ?? 0));
-
-    let lastDrawnX = -Infinity;
-
-    for (const { event, x } of visibleEvents) {
-      if (x - lastDrawnX < minIconSpacing) continue;
-
-      const drawn = iconManager.drawIcon(ctx, event.icon, x, iconY, iconSize);
-
-      if (drawn) {
-        lastDrawnX = x;
-        hitboxes.push({
-          event,
-          x: x - iconSize / 2,
-          y: eventRowY,
-          width: iconSize,
-          height: CHART_CONFIG.EVENT_ROW_HEIGHT,
-        });
-      }
-    }
-
-    ctx.restore();
-  };
-
-  const getEventAtPosition = (x: number, y: number): MarketEvent | null => {
-    for (const hitbox of hitboxes) {
-      if (
-        x >= hitbox.x &&
-        x <= hitbox.x + hitbox.width &&
-        y >= hitbox.y &&
-        y <= hitbox.y + hitbox.height
-      ) {
-        return hitbox.event;
-      }
-    }
-    return null;
-  };
-
-  return { render, getEventAtPosition };
+  ctx.restore();
 };

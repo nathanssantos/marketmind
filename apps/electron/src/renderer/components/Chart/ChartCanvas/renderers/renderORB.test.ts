@@ -78,7 +78,9 @@ describe('opening range on the chart', () => {
     openTime: OPEN_AT + index * CANDLE_MS, closeTime: OPEN_AT + (index + 1) * CANDLE_MS - 1, open: '95', high: String(high), low: String(low), close: '95',
     volume: '1', quoteVolume: '1', trades: 1, takerBuyBaseVolume: '1', takerBuyQuoteVolume: '1',
   });
-  const event = (type: 'market_open' | 'market_close', timestamp: number) => ({ id: `${type}-${timestamp}`, type, timestamp, metadata: { sessionId } }) as unknown as MarketEvent;
+  const event = (type: 'market_open' | 'market_close', timestamp: number): MarketEvent => ({
+    id: `${type}-${timestamp}`, type, timestamp, sessionId, icon: { type: 'flag', value: 'us' }, priority: 'medium',
+  });
 
   const paintedBands = (klines: Kline[], marketEvents: MarketEvent[]) => {
     const fillRect = vi.fn();

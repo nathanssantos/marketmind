@@ -37,21 +37,18 @@ const daysBetween = (startTime: number, endTime: number): Date[] => {
 };
 
 const SESSION_BOUNDARIES = [
-  { key: 'open', type: 'market_open', title: 'Open', description: 'market opens', timeOf: (session: MarketSession) => session.openTime },
-  { key: 'close', type: 'market_close', title: 'Close', description: 'market closes', timeOf: (session: MarketSession) => session.closeTime },
+  { key: 'open', type: 'market_open', timeOf: (session: MarketSession) => session.openTime },
+  { key: 'close', type: 'market_close', timeOf: (session: MarketSession) => session.closeTime },
 ] as const;
 
 const sessionEventsOfDay = (session: MarketSession, day: Date): MarketEvent[] =>
-  SESSION_BOUNDARIES.map(({ key, type, title, description, timeOf }) => ({
+  SESSION_BOUNDARIES.map(({ key, type, timeOf }) => ({
     id: `${session.id}-${key}-${toDateKey(day)}`,
     type,
     timestamp: timestampInTimezone(day, timeOf(session), session.timezone),
-    title: `${session.shortName} ${title}`,
-    description: `${session.name} ${description}`,
     icon: session.icon,
     priority: 'medium',
-    source: 'static-market-sessions',
-    metadata: { sessionId: session.id, country: session.country, timezone: session.timezone },
+    sessionId: session.id,
   }));
 
 export const listMarketSessionEvents = (startTime: number, endTime: number): MarketEvent[] => {
