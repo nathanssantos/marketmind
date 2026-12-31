@@ -688,6 +688,5 @@ Borders (`border` token) intentionally fall below 3:1 against `bg.panel` — the
 - Component library barrel: `apps/electron/src/renderer/components/ui/index.ts`
 - Component library docs: `apps/electron/src/renderer/components/ui/README.md`
 - Compact-style design language: `docs/V1_POST_RELEASE_PLAN.md` § Design language
-- Extraction migration plan: `packages/ui/MIGRATION.md` ← v1.1
 - Standardization plan (legacy, superseded): `docs/UI_COMPONENTS_STANDARDIZATION_PLAN.md`
 - CLAUDE.md: AI assistant context with UI standards section

@@ -1,6 +1,6 @@
 # `@marketmind/ui`
 
-Tier-1 + Tier-2 UI primitives shared across the MarketMind renderer and any future surface (landing site, docs site, dev tools). Extracted from `apps/electron/src/renderer/components/ui/` per `docs/UI_EXTRACTION_PLAN.md` and the v1.6 cycle.
+Tier-1 + Tier-2 UI primitives shared across the MarketMind renderer and any future surface (landing site, docs site, dev tools). Extracted from `apps/electron/src/renderer/components/ui/`.
 
 ## Why this package exists
 
@@ -117,16 +117,14 @@ import {
    - **Tier 1** if it's a pure Chakra wrapper or composed only from other Tier-1 primitives.
    - **Tier 2** if it consumes `@marketmind/tokens` (MM constants, getPnLColor).
    - **Tier 3** (stays app-side) if it imports `useTranslation`, `useColorMode`, the renderer's stores, tRPC, or anything from `@/renderer/...` outside the ui directory.
-2. Drop the file into `packages/ui-core/src/<name>.tsx`.
-3. Export from `packages/ui-core/src/index.ts` — group with its tier.
+2. Drop the file into `packages/ui/src/<name>.tsx`.
+3. Export from `packages/ui/src/index.ts` — group with its tier.
 4. Re-export from `apps/electron/src/renderer/components/ui/index.ts` so app-site imports stay `@renderer/components/ui`.
 5. Tests go in `apps/electron/src/renderer/components/ui/<name>.test.tsx` (the renderer has the vitest infra; tests import the primitive from `@marketmind/ui`).
 6. JSDoc the public exports — IDE hover should surface the rules + accepted prop values.
 
 ## Related
 
-- `docs/UI_EXTRACTION_PLAN.md` — the original audit + sequencing.
 - `docs/UI_CREATION_FLOWS.md` — pattern for creation-dialog triggers (`useDisclosure` + `<CreateActionButton>` + `<DialogShell>`).
 - `docs/I18N_DIALOG_KEYS.md` — i18n key shape convention for dialogs.
-- `docs/V1_6_PLAN.md` — full v1.6 cycle plan including Tracks E (shared infra), A (modal sweep), B (this extraction), C (this docs).
 - `@marketmind/tokens` — the design tokens this package consumes.

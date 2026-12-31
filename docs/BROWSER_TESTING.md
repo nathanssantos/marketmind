@@ -105,7 +105,7 @@ The harness relies on renderer-side "bridges" installed only when `VITE_E2E_BYPA
 | `window.__connectionStore` | `utils/e2eBridge.ts` | `setWsConnected` — force WS state when no backend is running |
 | `window.__canvasManager` | `utils/e2eBridge.ts` (via `exposeCanvasManagerForE2E` in `ChartCanvas` effect) | Read viewport from E2E (`drawing-pan.spec.ts`) |
 | `window.__isPanning` | `utils/e2eBridge.ts` (via `exposeIsPanningForE2E` in `ChartCanvas` effect) | Regression guard for pan-stuck bugs |
-| `window.__socket` | `services/socketService.ts` (via `exposeSocketForE2E` on connect/disconnect) | Direct socket inspection |
+| `window.__socket` | `services/socketBus.ts` (via `exposeSocketForE2E` on connect/disconnect) | Direct socket inspection |
 | `window.__socketTestBridge` | `utils/e2eBridge.ts` (paired with `exposeSocketForE2E`) | `emitSocketEvent` — simulate any backend event in E2E |
 | `window.__queryClient` | `components/TrpcProvider.tsx` effect | `updateLatestKline`, `appendKline` |
 
@@ -181,7 +181,7 @@ pnpm --filter @marketmind/electron test:e2e
 
 ### Socket test bridge (simulate any backend event)
 
-The frontend connects to the backend via `socket.io-client`. In E2E mode there is no backend running, so `socketService.ts` exposes the socket instance on `window.__socket` + a helper bridge on `window.__socketTestBridge` that lets tests invoke the real listeners directly.
+The frontend connects to the backend via `socket.io-client`. In E2E mode there is no backend running, so `socketBus.ts` exposes the socket instance on `window.__socket` + a helper bridge on `window.__socketTestBridge` that lets tests invoke the real listeners directly.
 
 Playwright helpers in `apps/electron/e2e/helpers/socketBridge.ts`:
 
