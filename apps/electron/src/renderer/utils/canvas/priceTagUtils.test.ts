@@ -7,15 +7,15 @@ describe('getReadableTextColor', () => {
   it('returns black for light backgrounds', () => {
     expect(getReadableTextColor('#ffffff')).toBe('#000000');
     expect(getReadableTextColor('#cccccc')).toBe('#000000');
-    expect(getReadableTextColor('#ffff00')).toBe('#000000'); // saturated yellow
-    expect(getReadableTextColor('#00ffff')).toBe('#000000'); // saturated cyan
-    expect(getReadableTextColor('#00ff00')).toBe('#000000'); // pure green has high luminance
+    expect(getReadableTextColor('#ffff00')).toBe('#000000');
+    expect(getReadableTextColor('#00ffff')).toBe('#000000');
+    expect(getReadableTextColor('#00ff00')).toBe('#000000');
   });
 
   it('returns white for dark / mid backgrounds', () => {
     expect(getReadableTextColor('#000000')).toBe('#ffffff');
     expect(getReadableTextColor('#333333')).toBe('#ffffff');
-    expect(getReadableTextColor('#ff0000')).toBe('#ffffff'); // saturated red
+    expect(getReadableTextColor('#ff0000')).toBe('#ffffff');
     expect(getReadableTextColor('#0000ff')).toBe('#ffffff');
   });
 
@@ -56,7 +56,6 @@ describe('drawPriceTag — dynamic text color', () => {
 
   it('uses dark text on a light fill when textColor is omitted', () => {
     drawPriceTag(ctx, '12345.67', 100, 500, '#ffffff');
-    // Last fillStyle assignment is the text color
     expect(ctx.fillStyle).toBe('#000000');
   });
 

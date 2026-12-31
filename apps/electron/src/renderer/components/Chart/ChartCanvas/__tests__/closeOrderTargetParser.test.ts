@@ -93,7 +93,6 @@ describe('parseCloseTarget', () => {
     });
 
     it('does not match exchange- without the order/algo subprefix as execution', () => {
-      // 'exchange-' alone matches the exchange branch — exchangeOrderId becomes ''
       expect(parseCloseTarget('exchange-order-')).toEqual({
         kind: 'exchange',
         isAlgo: false,

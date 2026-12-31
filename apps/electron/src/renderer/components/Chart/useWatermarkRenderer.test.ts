@@ -374,7 +374,7 @@ describe('useWatermarkRenderer', () => {
       result.current.render();
 
       const calls = (mockCtx.fillText as ReturnType<typeof vi.fn>).mock.calls;
-      expect(calls.length).toBe(2);
+      expect(calls).toHaveLength(2);
 
       const fontSizes = mockCtx.font.split(' ');
       const lastFontSize = parseInt(fontSizes[1] || '');

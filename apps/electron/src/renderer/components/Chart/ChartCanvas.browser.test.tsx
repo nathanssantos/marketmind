@@ -1,5 +1,3 @@
-import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen } from '@marketmind/types';
-
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { Kline, Viewport } from '../../../shared/types';
 import { CanvasManager } from '../../utils/canvas/CanvasManager';

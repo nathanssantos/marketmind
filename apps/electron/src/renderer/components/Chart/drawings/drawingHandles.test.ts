@@ -103,14 +103,6 @@ describe('getHandlePoints', () => {
   });
 
   it('preserves the source `index` and `price` exactly — no reverse-map drift', () => {
-    // Regression: `findDrawingHandleSnap` used to reverse-map the
-    // matched handle's pixel through `manager.xToIndex(x)`, which
-    // adds a +0.5 bar offset (centerX → indexToCenterX maps integer
-    // N to N*pxPerBar + pxPerBar/2, and xToIndex reverses to N+0.5).
-    // Two lines stacked on the same candle high ended up with
-    // startIndex=10 and startIndex=10.5 — visibly half a bar apart.
-    // `getHandlePoints` now ships the source field verbatim so the
-    // snap can copy it without losing precision.
     const line: LineDrawing = { ...baseDrawing, type: 'line', startIndex: 10, startPrice: 50_100, endIndex: 20, endPrice: 50_200 };
     const pts = getHandlePoints(line, mapper);
     expect(pts[0]?.index).toBe(10);

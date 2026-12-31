@@ -36,7 +36,7 @@ const mountManager = (): { canvas: HTMLCanvasElement; manager: CanvasManager } =
   canvas.style.width = '1000px';
   canvas.style.height = '600px';
   document.body.appendChild(canvas);
-  const manager = new CanvasManager(canvas, { ...viewport }, 40);
+  const manager = new CanvasManager(canvas, { ...viewport });
   return { canvas, manager };
 };
 
