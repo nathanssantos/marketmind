@@ -246,7 +246,17 @@ describe('TradeTicket — side selector and action button', () => {
     renderTicket();
 
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('Loading leverage…');
+    expect(submit()).toHaveAccessibleDescription('Loading leverage…');
+  });
+
+  it('shows the reason in a tooltip over the button, and only there', async () => {
+    setDefaults({ isReady: false, notReadyReason: 'Loading leverage…' });
+    renderTicket();
+    expect(screen.queryByText('Loading leverage…')).toBeNull();
+
+    await userEvent.hover(screen.getByTestId('trade-ticket-submit-area'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Loading leverage…');
   });
 
   it('explains that the size is below the symbol step when the quantity rounds to zero', () => {
@@ -254,7 +264,7 @@ describe('TradeTicket — side selector and action button', () => {
     renderTicket();
 
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('chart.quickTrade.reason.sizeBelowStep');
+    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.reason.sizeBelowStep');
   });
 
   it('disables the button when the order is below the minimum notional', () => {
@@ -262,16 +272,15 @@ describe('TradeTicket — side selector and action button', () => {
     renderTicket();
 
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('chart.quickTrade.reason.belowMinNotional');
+    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.reason.belowMinNotional');
   });
 
-  it('warns and does not open the confirmation without a wallet', async () => {
+  it('does not send an order without a wallet', () => {
     setDefaults({ wallet: null });
-    const user = userEvent.setup();
     renderTicket();
 
     expect(submit()).toBeDisabled();
-    await user.click(submit());
+    fireEvent.click(submit());
     expect(createOrderMock).not.toHaveBeenCalled();
   });
 });
@@ -347,7 +356,7 @@ describe('TradeTicket — SL and TP', () => {
     fireEvent.change(screen.getByTestId('trade-ticket-sl-input'), { target: { value: '51000' } });
 
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('chart.quickTrade.slInvalid');
+    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.slInvalid');
   });
 
   it('sends SL, TP and OCO by default and shows risk and R:R', async () => {
@@ -460,7 +469,7 @@ describe('TradeTicket — asset type matrix', () => {
     expect(sideButton('buy')).toHaveTextContent('trading.ticket.buy');
     fireEvent.click(sideButton('sell'));
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.nothingToSell');
+    expect(submit()).toHaveAccessibleDescription('trading.spot.nothingToSell');
   });
 
   it('live stocks: blocks both sides and says that orders are turned off', () => {
@@ -470,7 +479,7 @@ describe('TradeTicket — asset type matrix', () => {
     for (const side of ['buy', 'sell'] as const) {
       fireEvent.click(sideButton(side));
       expect(submit()).toBeDisabled();
-      expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.liveOrdersOff');
+      expect(submit()).toHaveAccessibleDescription('trading.spot.liveOrdersOff');
     }
   });
 
@@ -479,7 +488,7 @@ describe('TradeTicket — asset type matrix', () => {
     renderTicket({ marketType: 'SPOT' });
 
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('trading.spot.liveOrdersOff');
+    expect(submit()).toHaveAccessibleDescription('trading.spot.liveOrdersOff');
   });
 
   it('live spot: buys and sells', () => {
@@ -546,7 +555,7 @@ describe('TradeTicket — asset type matrix', () => {
     expect(screen.getByText('chart.quickTrade.margin')).toBeInTheDocument();
     expect(screen.getByText('chart.quickTrade.liquidation')).toBeInTheDocument();
     expect(sideButton('buy')).toHaveTextContent('chart.quickTrade.sideBuyLong');
-    expect(screen.getByText('futures.cancelOrders')).toBeInTheDocument();
+    expect(screen.getByText('chart.quickTrade.cancelOrders')).toBeInTheDocument();
   });
 
   it('stocks: shows the market session, hides leverage and uses the IB commission as the fee', async () => {
@@ -556,7 +565,7 @@ describe('TradeTicket — asset type matrix', () => {
 
     expect(screen.getByTestId('trade-ticket-market-session')).toHaveTextContent('marketStatus.open');
     expect(screen.queryByTestId('leverage-popover-AAPL')).not.toBeInTheDocument();
-    expect(screen.queryByText('futures.cancelOrders')).not.toBeInTheDocument();
+    expect(screen.queryByText('chart.quickTrade.cancelOrders')).not.toBeInTheDocument();
     await user.click(submit());
     const dialog = await confirmDialog();
     expect(within(dialog).getByText(/1\.00 USD/)).toBeInTheDocument();
@@ -568,7 +577,7 @@ describe('TradeTicket — asset type matrix', () => {
 
     expect(screen.getByTestId('trade-ticket-market-session')).toHaveTextContent('marketStatus.closed');
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('chart.quickTrade.reason.marketClosed');
+    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.reason.marketClosed');
   });
 
   it('stocks: Short is blocked when the symbol is not shortable', () => {
@@ -578,7 +587,7 @@ describe('TradeTicket — asset type matrix', () => {
     fireEvent.click(sideButton('sell'));
 
     expect(submit()).toBeDisabled();
-    expect(screen.getByTestId('trade-ticket-disabled-reason')).toHaveTextContent('chart.quickTrade.reason.notShortable');
+    expect(submit()).toHaveAccessibleDescription('chart.quickTrade.reason.notShortable');
   });
 
   it('stocks: Short is allowed when the symbol is shortable', () => {
@@ -637,7 +646,7 @@ describe('TradeTicket — size controls and secondary actions', () => {
     const user = userEvent.setup();
     renderTicket();
 
-    await user.click(screen.getByText('futures.cancelOrders'));
+    await user.click(screen.getByText('chart.quickTrade.cancelOrders'));
     const dialog = await confirmDialog();
     await user.click(within(dialog).getByRole('button', { name: 'futures.cancelOrders' }));
 
