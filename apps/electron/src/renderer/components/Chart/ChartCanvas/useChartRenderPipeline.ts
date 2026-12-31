@@ -6,7 +6,7 @@ import type { useOrderDragHandler } from '../useOrderDragHandler';
 import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode';
 import type { UseChartBaseRenderersResult } from './useChartBaseRenderers';
 import type { UseGenericChartIndicatorRenderersResult } from './useGenericChartIndicatorRenderers';
-import type { ChartColors } from '@renderer/hooks/useChartColors';
+import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { clearPriceTagBuffer } from '../utils/priceTagBuffer';
 import { useLatestRef } from '../useLatestRef';
 import { renderDragPreview, renderSlTpPreview, renderTsPreview, renderOrderPreview } from './chartPreviewRenderers';
@@ -15,7 +15,7 @@ import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 export interface UseChartRenderPipelineProps {
   manager: CanvasManager | null;
   chartType: string;
-  colors: ChartColors;
+  colors: ChartThemeColors;
   allExecutions: BackendExecution[];
   baseRenderers: UseChartBaseRenderersResult;
   genericRenderers: UseGenericChartIndicatorRenderersResult;

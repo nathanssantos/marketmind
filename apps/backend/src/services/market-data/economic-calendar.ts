@@ -137,10 +137,6 @@ export class EconomicCalendarService {
   private setCache(from: string, to: string, data: EconomicEvent[]): void {
     this.cache = { data, from, to, timestamp: Date.now() };
   }
-
-  clearCache(): void {
-    this.cache = null;
-  }
 }
 
 let economicCalendarService: EconomicCalendarService | null = null;

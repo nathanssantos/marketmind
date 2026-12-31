@@ -1,15 +1,10 @@
-import type { VerticalLineDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { VerticalLineDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, resolveDrawingIndex } from '@marketmind/chart-studies';
 import { applyDrawingStyle } from '@renderer/utils/canvas/canvasHelpers';
 import { LINE_DASHES } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderVerticalLine = (
-  ctx: CanvasRenderingContext2D,
-  drawing: VerticalLineDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartHeight: number,
-): void => {
+export const renderVerticalLine = ({ ctx, drawing, mapper, isSelected, chartHeight }: DrawingToRender<VerticalLineDrawing>): void => {
   const x = mapper.indexToCenterX(resolveDrawingIndex(drawing.index, drawing.time, mapper));
   ctx.save();
   applyDrawingStyle(ctx, drawing, isSelected, DRAWING_COLORS.verticalLine);

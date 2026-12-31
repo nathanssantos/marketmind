@@ -1,17 +1,13 @@
-import type { ArrowDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { ArrowDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS } from '@marketmind/chart-studies';
 import { applyDrawingStyle, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import type { DrawingToRender } from './drawingToRender';
 
 const ARROWHEAD_LENGTH = 12;
 const ARROWHEAD_HALF_SPREAD = 6;
 const ARROWHEAD_ANGLE = Math.PI / ARROWHEAD_HALF_SPREAD;
 
-export const renderArrow = (
-  ctx: CanvasRenderingContext2D,
-  drawing: ArrowDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderArrow = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<ArrowDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
 
   const color = isSelected ? DRAWING_COLORS.selected : (drawing.color ?? DRAWING_COLORS.arrow);

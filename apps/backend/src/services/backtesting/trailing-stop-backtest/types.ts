@@ -4,8 +4,6 @@ export type LogLevel = 'silent' | 'summary' | 'verbose';
 
 export interface OutputConfig {
   logLevel: LogLevel;
-  progressIntervalPercent: number;
-  progressIntervalSeconds: number;
   outputFile: string;
   maxConsoleLines: number;
 }
@@ -67,16 +65,6 @@ export interface TrailingSimulationResult {
     timeToActivation: number | null;
     totalBarsInTrade: number;
   };
-}
-
-export interface BacktestProgress {
-  currentCombination: number;
-  totalCombinations: number;
-  percentComplete: number;
-  elapsedMs: number;
-  estimatedRemainingMs: number;
-  bestPnlSoFar: number;
-  bestSharpeSoFar: number;
 }
 
 export interface KlineIndex {

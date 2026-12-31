@@ -1,16 +1,11 @@
 import { createContext, useContext } from 'react';
-import type { ChartType, MarketType } from '@marketmind/types';
-import type { Timeframe } from '../components/Chart/TimeframeSelector';
+import type { MarketType } from '@marketmind/types';
 import type { SettingsTab } from '../components/Settings/constants';
 
 export interface GlobalActions {
   openSettings: (tab?: SettingsTab) => void;
   openSymbolSelector: () => void;
   navigateToSymbol: (symbol: string, marketType?: MarketType) => void;
-  closeAll: () => void;
-  setTimeframe: (tf: Timeframe) => void;
-  setChartType: (type: ChartType) => void;
-  setMarketType: (marketType: MarketType) => void;
 }
 
 export const GlobalActionsContext = createContext<GlobalActions | null>(null);

@@ -19,9 +19,6 @@ interface CachedListRead<Entry> extends FuturesRead<Entry[]> {
   cacheKey: string;
 }
 
-export const withTimeRange = (path: string, startTime: number | undefined, endTime: number | undefined): string =>
-  [path, startTime ? `startTime=${startTime}` : '', endTime ? `endTime=${endTime}` : ''].filter(Boolean).join('&');
-
 const readList = async <Entry>({ fetchWithRetry, path, read, subject, context }: FuturesRead<Entry[]>): Promise<Entry[] | null> => {
   try {
     const response = await fetchWithRetry(`${FUTURES_BASE_URL}${path}`);

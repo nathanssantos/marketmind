@@ -1,7 +1,8 @@
-import type { GannFanDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { GannFanDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, DEFAULT_LINE_WIDTH, GANN_ANGLES } from '@marketmind/chart-studies';
 import { extendRayToEdge, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { CANVAS_FONTS } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
 const LABEL_OFFSET = 4;
 const LABEL_DISTANCE = 30;
@@ -30,14 +31,7 @@ const drawAngleLabel = (
   ctx.fillText(ratio, x + LABEL_OFFSET, y - LABEL_OFFSET);
 };
 
-export const renderGannFan = (
-  ctx: CanvasRenderingContext2D,
-  drawing: GannFanDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-  chartHeight: number,
-): void => {
+export const renderGannFan = ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }: DrawingToRender<GannFanDrawing>): void => {
   const { x1: originX, y1: originY, x2: referenceX, y2: referenceY } = mapTwoPointCoords(drawing, mapper);
 
   const dx = referenceX - originX;

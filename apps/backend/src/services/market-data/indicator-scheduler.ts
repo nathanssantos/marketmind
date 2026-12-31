@@ -104,10 +104,6 @@ class IndicatorSchedulerService {
       this.isSaving = false;
     }
   }
-
-  isActive(): boolean {
-    return this.isRunning;
-  }
 }
 
 export const indicatorSchedulerService = new IndicatorSchedulerService();

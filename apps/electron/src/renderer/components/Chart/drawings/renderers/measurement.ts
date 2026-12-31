@@ -2,7 +2,6 @@ import { formatChartPrice } from '@renderer/utils/formatters';
 import { formatSignedPercent } from '../../signedPercent';
 
 export const MEASUREMENT_FONT = '11px monospace';
-export const MEASUREMENT_BACKGROUND = 'rgba(0, 0, 0, 0.7)';
 export const MEASUREMENT_PADDING = 4;
 
 interface MeasuredRange {

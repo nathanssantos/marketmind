@@ -1,13 +1,9 @@
-import type { LineDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { LineDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS } from '@marketmind/chart-studies';
 import { applyDrawingStyle, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderLine = (
-  ctx: CanvasRenderingContext2D,
-  drawing: LineDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderLine = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<LineDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
 
   ctx.save();

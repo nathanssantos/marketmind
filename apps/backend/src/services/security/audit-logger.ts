@@ -41,7 +41,6 @@ export interface SecurityEventMetadata {
   email?: string;
   reason?: string;
   walletId?: string;
-  apiKeyId?: string;
   [key: string]: unknown;
 }
 

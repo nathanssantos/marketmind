@@ -28,63 +28,6 @@ describe('BinanceFuturesDataService', () => {
     vi.clearAllMocks();
   });
 
-  describe('getFundingRate', () => {
-    it('should fetch funding rate data', async () => {
-      const mockData = [
-        { symbol: 'BTCUSDT', fundingTime: 1700000000000, fundingRate: '0.0001', markPrice: '50000' },
-        { symbol: 'BTCUSDT', fundingTime: 1700003600000, fundingRate: '0.00015', markPrice: '50100' },
-      ];
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      });
-
-      const result = await service.getFundingRate('BTCUSDT');
-
-      expect(result).toHaveLength(2);
-      expect(result[0]!.rate).toBe(0.01);
-      expect((result[0] as unknown as { markPrice: number }).markPrice).toBe(50000);
-      expect(result[0]!.timestamp).toBe(1700000000000);
-    });
-
-    it('should return cached data on second call', async () => {
-      const mockData = [
-        { symbol: 'BTCUSDT', fundingTime: 1700000000000, fundingRate: '0.0001', markPrice: '50000' },
-      ];
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      });
-
-      await service.getFundingRate('BTCUSDT');
-      const result = await service.getFundingRate('BTCUSDT');
-
-      expect(mockFetch).toHaveBeenCalledTimes(1);
-      expect(result).toHaveLength(1);
-    });
-
-    it('should return empty array on failed request', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-      });
-
-      const result = await service.getFundingRate('BTCUSDT');
-      expect(result).toEqual([]);
-    });
-
-    it('should return empty array on fetch error', async () => {
-      mockFetch.mockRejectedValueOnce(new Error('Network error'));
-      mockFetch.mockRejectedValueOnce(new Error('Network error'));
-      mockFetch.mockRejectedValueOnce(new Error('Network error'));
-
-      const result = await service.getFundingRate('BTCUSDT');
-      expect(result).toEqual([]);
-    });
-  });
-
   describe('getCurrentFundingRate', () => {
     it('should fetch current funding rate', async () => {
       const mockData = {
@@ -154,6 +97,32 @@ describe('BinanceFuturesDataService', () => {
       const result = await service.getOpenInterest('BTCUSDT');
       expect(result).toEqual([]);
     });
+
+    it('should return cached data on second call', async () => {
+      const mockData = [
+        { symbol: 'BTCUSDT', sumOpenInterest: '100000', sumOpenInterestValue: '5000000000', timestamp: 1700000000000 },
+      ];
+
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.resolve(mockData),
+      });
+
+      await service.getOpenInterest('BTCUSDT');
+      const result = await service.getOpenInterest('BTCUSDT');
+
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(result).toHaveLength(1);
+    });
+
+    it('should return empty array on fetch error', async () => {
+      mockFetch.mockRejectedValueOnce(new Error('Network error'));
+      mockFetch.mockRejectedValueOnce(new Error('Network error'));
+      mockFetch.mockRejectedValueOnce(new Error('Network error'));
+
+      const result = await service.getOpenInterest('BTCUSDT');
+      expect(result).toEqual([]);
+    });
   });
 
   describe('getCurrentOpenInterest', () => {
@@ -184,55 +153,6 @@ describe('BinanceFuturesDataService', () => {
 
       const result = await service.getCurrentOpenInterest('BTCUSDT');
       expect(result).toBeNull();
-    });
-  });
-
-  describe('getLiquidations', () => {
-    it('should fetch and group liquidation data', async () => {
-      const mockData = [
-        { symbol: 'BTCUSDT', price: '50000', origQty: '1', executedQty: '1', averagePrice: '50000', status: 'FILLED', timeInForce: 'IOC', type: 'LIMIT', side: 'SELL', time: 1700000000000 },
-        { symbol: 'BTCUSDT', price: '50000', origQty: '0.5', executedQty: '0.5', averagePrice: '50000', status: 'FILLED', timeInForce: 'IOC', type: 'LIMIT', side: 'BUY', time: 1700000000000 },
-      ];
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(mockData),
-      });
-
-      const result = await service.getLiquidations('BTCUSDT');
-
-      expect(result).toHaveLength(1);
-      expect(result[0]!.longLiquidations).toBe(50000);
-      expect(result[0]!.shortLiquidations).toBe(25000);
-      expect(result[0]!.totalLiquidations).toBe(75000);
-    });
-
-    it('should support time range filters', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve([]),
-      });
-
-      await service.getLiquidations('BTCUSDT', 1700000000000, 1700007200000);
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('startTime=1700000000000'),
-        expect.any(Object)
-      );
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining('endTime=1700007200000'),
-        expect.any(Object)
-      );
-    });
-
-    it('should return empty array on failed request', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-      });
-
-      const result = await service.getLiquidations('BTCUSDT');
-      expect(result).toEqual([]);
     });
   });
 
@@ -380,18 +300,18 @@ describe('BinanceFuturesDataService', () => {
 
   describe('Cache Management', () => {
     it('should clear cache', async () => {
-      const mockData = [{ symbol: 'BTCUSDT', fundingTime: 1700000000000, fundingRate: '0.0001', markPrice: '50000' }];
+      const mockData = [{ symbol: 'BTCUSDT', sumOpenInterest: '100000', sumOpenInterestValue: '5000000000', timestamp: 1700000000000 }];
 
       mockFetch.mockResolvedValue({
         ok: true,
         json: () => Promise.resolve(mockData),
       });
 
-      await service.getFundingRate('BTCUSDT');
+      await service.getOpenInterest('BTCUSDT');
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
       service.clearCache();
-      await service.getFundingRate('BTCUSDT');
+      await service.getOpenInterest('BTCUSDT');
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
   });

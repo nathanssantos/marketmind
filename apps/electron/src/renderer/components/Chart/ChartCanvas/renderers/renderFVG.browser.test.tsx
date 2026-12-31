@@ -266,27 +266,6 @@ describe('renderFVG — real browser', () => {
     expect(scanAlpha(ctx2d, CANVAS_W, CANVAS_H)).toBe(0);
   });
 
-  test('falls back to default bullish color when colors.fvg is missing', () => {
-    const klines: Kline[] = [
-      makeKline(0, 100, 101, 99, 100),
-      makeKline(1, 100, 101, 99, 100),
-      makeKline(2, 100, 101, 99, 100),
-      makeKline(3, 100, 100, 99, 100),
-      makeKline(4, 110, 111, 109, 110),
-      makeKline(5, 120, 121, 120, 121),
-    ];
-    manager.setKlines(klines);
-
-    const midX = manager.indexToX(4) + 20;
-    const midY = (manager.priceToY(120) + manager.priceToY(100)) / 2;
-
-    renderFVG({ manager, colors: {} as ChartThemeColors }, {} as never);
-
-    const inside = sampleCell(ctx2d, midX, midY);
-    expect(inside.a).toBeGreaterThan(0);
-    expect(inside.g).toBeGreaterThan(inside.r);
-  });
-
   test('respects clip to chart area when viewport is panned', () => {
     const klines: Kline[] = [
       makeKline(0, 100, 101, 99, 100),

@@ -1,33 +1,17 @@
 import { createWriteStream, type WriteStream } from 'fs';
-import { TIME_MS } from '../../../constants';
-import type { BacktestProgress, LogLevel, OutputConfig } from './types';
+import type { LogLevel, OutputConfig } from './types';
 
 const DEFAULT_CONFIG: OutputConfig = {
   logLevel: 'summary',
-  progressIntervalPercent: 5,
-  progressIntervalSeconds: 30,
   outputFile: '',
   maxConsoleLines: 1000,
 };
 
 const CLOCK_IN_ISO_DATE = { START: 11, END: 19 } as const;
-const COMBINATION_COUNT_WIDTH = 5;
-
-const formatDuration = (ms: number): string => {
-  const hours = Math.floor(ms / TIME_MS.HOUR);
-  const minutes = Math.floor((ms % TIME_MS.HOUR) / TIME_MS.MINUTE);
-  const seconds = Math.floor((ms % TIME_MS.MINUTE) / TIME_MS.SECOND);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-};
-
-const withSign = (value: number): string => `${value >= 0 ? '+' : ''}${value.toFixed(1)}%`;
 
 export class SafeLogger {
   private readonly config: OutputConfig;
   private lineCount = 0;
-  private lastProgressTime = 0;
-  private lastProgressPercent = 0;
   private fileStream: WriteStream | null = null;
   private truncated = false;
 
@@ -89,68 +73,11 @@ export class SafeLogger {
     console.error(formatted);
   }
 
-  progress(progress: BacktestProgress): void {
-    const now = Date.now();
-    const percentDiff = progress.percentComplete - this.lastProgressPercent;
-    const timeDiff = (now - this.lastProgressTime) / 1000;
-
-    const shouldReport =
-      percentDiff >= this.config.progressIntervalPercent ||
-      timeDiff >= this.config.progressIntervalSeconds ||
-      progress.percentComplete === 100 ||
-      this.lastProgressTime === 0;
-
-    if (!shouldReport) return;
-
-    this.lastProgressTime = now;
-    this.lastProgressPercent = progress.percentComplete;
-
-    const eta = progress.estimatedRemainingMs > 0
-      ? formatDuration(progress.estimatedRemainingMs)
-      : '--';
-
-    const message = [
-      `Progress: ${progress.percentComplete.toFixed(0).padStart(3)}%`,
-      `(${progress.currentCombination.toString().padStart(COMBINATION_COUNT_WIDTH)}/${progress.totalCombinations})`,
-      `| ETA: ${eta}`,
-      `| Best PnL: ${withSign(progress.bestPnlSoFar)}`,
-    ].join(' ');
-
-    this.log(message, 'summary');
-  }
-
-  summary(results: {
-    totalCombinations: number;
-    elapsedMs: number;
-    top3: { pnl: number; sharpe: number; maxDrawdown: number; score: number }[];
-    outputFile?: string;
-  }): void {
-    const duration = formatDuration(results.elapsedMs);
-
-    this.log(`Completed: ${results.totalCombinations} combinations | Total time: ${duration}`, 'summary');
-
-    if (results.outputFile) {
-      this.log(`Results saved to: ${results.outputFile}`, 'summary');
-    }
-
-    if (results.top3.length > 0) {
-      this.log('Top 3 by composite score:', 'summary');
-      results.top3.forEach((r, i) => {
-        this.log(
-          `  ${i + 1}. PnL: ${withSign(r.pnl)} | Sharpe: ${r.sharpe.toFixed(2)} | DD: ${r.maxDrawdown.toFixed(1)}% | Score: ${r.score.toFixed(3)}`,
-          'summary'
-        );
-      });
-    }
-  }
-
   startRun(config: { totalCombinations: number; symbol: string; period: string }): void {
     this.log(`Starting optimization: ${config.totalCombinations} combinations`, 'summary');
     this.log(`Symbol: ${config.symbol} | Period: ${config.period}`, 'summary');
     this.lineCount = 2;
     this.truncated = false;
-    this.lastProgressTime = 0;
-    this.lastProgressPercent = 0;
   }
 
   close(): void {

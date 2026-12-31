@@ -1,15 +1,11 @@
-import type { EllipseDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { EllipseDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
 import { applyDrawingStyle, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { hexToRgba } from '@renderer/utils/canvas/cssColor';
 import { FILL_OPACITY } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderEllipse = (
-  ctx: CanvasRenderingContext2D,
-  drawing: EllipseDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderEllipse = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<EllipseDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
   const cx = (x1 + x2) / 2;
   const cy = (y1 + y2) / 2;

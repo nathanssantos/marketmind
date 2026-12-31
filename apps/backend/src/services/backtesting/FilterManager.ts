@@ -19,7 +19,6 @@ export interface FilterConfig extends EntryFilterConfig {
   dailyLossLimit?: number;
   maxConcurrentPositions?: number;
   maxTotalExposure?: number;
-  maxPositionsPerStrategy?: number;
   useFvgFilter?: boolean;
   fvgFilterProximityPercent?: number;
 }

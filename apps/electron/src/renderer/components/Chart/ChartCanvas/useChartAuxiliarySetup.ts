@@ -13,14 +13,14 @@ import { useDrawingsRenderer, type UseDrawingsRendererResult } from '../drawings
 import { useBackendDrawings } from '@renderer/hooks/useBackendDrawings';
 import type { CanvasManager, DirtyFlags } from '@renderer/utils/canvas/CanvasManager';
 import type { BackendExecution } from '../orderLineTypes';
-import type { ChartColors } from '@renderer/hooks/useChartColors';
+import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 
 export interface UseChartAuxiliarySetupProps {
   manager: CanvasManager | null;
   klines: Kline[];
   symbol: string;
   timeframe: string;
-  colors: ChartColors;
+  colors: ChartThemeColors;
   hasTradingEnabled: boolean;
   allExecutions: BackendExecution[];
   draggableOrders: Order[];
@@ -137,8 +137,7 @@ export const useChartAuxiliarySetup = ({
     symbol,
     interval: timeframe,
     klines,
-    colors: { bullish: colors.bullish, bearish: colors.bearish, crosshair: colors.crosshair },
-    themeColors: colors,
+    colors,
     pendingDrawingRef: drawingInteraction.pendingDrawingRef,
     lastSnapRef: drawingInteraction.lastSnapRef,
   });

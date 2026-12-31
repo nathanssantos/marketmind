@@ -1,7 +1,7 @@
 import { calculateLiquidityLevels, candleColumnsOf, type LiquidityLevel } from '@marketmind/trading-core';
 import type { Kline } from '@marketmind/types';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import { CHART_CONFIG, INDICATOR_COLORS } from '@shared/constants';
+import { CHART_CONFIG } from '@shared/constants';
 import { dashPattern } from '../../dashPattern';
 import { saveAndClipToPriceArea } from './priceArea';
 import type { GenericRenderer } from './types';
@@ -30,12 +30,8 @@ const drawLevel = (
   lineEndX: number,
 ): void => {
   const isResistance = type === 'resistance';
-  const color = isResistance
-    ? (colors?.resistance ?? INDICATOR_COLORS.LIQUIDITY_RESISTANCE)
-    : (colors?.support ?? INDICATOR_COLORS.LIQUIDITY_SUPPORT);
-  const labelBackground = isResistance
-    ? (colors?.resistanceBg ?? INDICATOR_COLORS.LIQUIDITY_RESISTANCE_BG)
-    : (colors?.supportBg ?? INDICATOR_COLORS.LIQUIDITY_SUPPORT_BG);
+  const color = isResistance ? colors.resistance : colors.support;
+  const labelBackground = isResistance ? colors.resistanceBg : colors.supportBg;
 
   ctx.strokeStyle = color;
   ctx.lineWidth = Math.max(1, touches * LINE_WIDTH_PER_TOUCH);

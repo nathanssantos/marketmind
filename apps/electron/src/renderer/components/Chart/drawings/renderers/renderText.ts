@@ -1,14 +1,10 @@
-import type { TextDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { TextDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, TEXT_LINE_HEIGHT, resolveDrawingIndex } from '@marketmind/chart-studies';
+import type { DrawingToRender } from './drawingToRender';
 
 const UNDERLINE_OFFSET = 2;
 
-export const renderText = (
-  ctx: CanvasRenderingContext2D,
-  drawing: TextDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderText = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<TextDrawing>): void => {
   if (!drawing.text) return;
 
   const x = mapper.indexToCenterX(resolveDrawingIndex(drawing.index, drawing.time, mapper));

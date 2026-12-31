@@ -5,11 +5,6 @@ import { firstVisibleIndex, saveAndClipToPriceArea, visibleEndIndex } from './pr
 import type { GenericRenderer } from './types';
 import { numberParam, textParam } from './types';
 
-const DEFAULT_TENKAN_COLOR = '#2962ff';
-const DEFAULT_KIJUN_COLOR = '#b71c1c';
-const DEFAULT_CHIKOU_COLOR = '#7c4dff';
-const DEFAULT_SENKOU_A_FILL = 'rgba(38, 166, 154, 0.2)';
-const DEFAULT_SENKOU_B_FILL = 'rgba(239, 83, 80, 0.2)';
 const DEFAULT_LINE_WIDTH = 1;
 
 interface Cloud {
@@ -60,13 +55,13 @@ export const renderIchimoku: GenericRenderer = ({ manager, colors }, input) => {
   const cloud: Cloud = {
     senkouA,
     senkouB,
-    aboveFill: textParam(input, 'senkouAFill') ?? theme?.senkouAFill ?? DEFAULT_SENKOU_A_FILL,
-    belowFill: textParam(input, 'senkouBFill') ?? theme?.senkouBFill ?? DEFAULT_SENKOU_B_FILL,
+    aboveFill: textParam(input, 'senkouAFill') ?? theme.senkouAFill,
+    belowFill: textParam(input, 'senkouBFill') ?? theme.senkouBFill,
   };
   const lines = [
-    { series: tenkan, color: textParam(input, 'tenkanColor') ?? theme?.tenkan ?? DEFAULT_TENKAN_COLOR },
-    { series: kijun, color: textParam(input, 'kijunColor') ?? theme?.kijun ?? DEFAULT_KIJUN_COLOR },
-    { series: chikou, color: textParam(input, 'chikouColor') ?? theme?.chikou ?? DEFAULT_CHIKOU_COLOR },
+    { series: tenkan, color: textParam(input, 'tenkanColor') ?? theme.tenkan },
+    { series: kijun, color: textParam(input, 'kijunColor') ?? theme.kijun },
+    { series: chikou, color: textParam(input, 'chikouColor') ?? theme.chikou },
   ];
 
   saveAndClipToPriceArea(canvasCtx, dimensions);

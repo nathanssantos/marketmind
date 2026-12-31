@@ -1,27 +1,18 @@
-import type { AreaDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { AreaDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, showsPart } from '@marketmind/chart-studies';
 import { mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { hexToRgba } from '@renderer/utils/canvas/cssColor';
-import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { FILL_OPACITY } from '@shared/constants';
-import { MEASUREMENT_BACKGROUND, MEASUREMENT_FONT, MEASUREMENT_PADDING, measurementLabelOf } from './measurement';
+import { MEASUREMENT_FONT, MEASUREMENT_PADDING, measurementLabelOf } from './measurement';
+import type { DrawingToRender } from './drawingToRender';
 
-const AREA_FILL_COLOR = 'rgba(100, 116, 139, 0.1)';
 const LABEL_HEIGHT = 18;
 const LABEL_OFFSET_Y = 20;
 const LABEL_TEXT_OFFSET_Y = 18;
 const BORDER_DASH = [4, 4] as const;
 const BORDER_WIDTH = 1;
 
-export const renderArea = (
-  ctx: CanvasRenderingContext2D,
-  drawing: AreaDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  colors: { crosshair: string; bullish: string; bearish: string },
-  themeColors?: ChartThemeColors,
-  barsLabel = 'bars',
-): void => {
+export const renderArea = ({ ctx, drawing, mapper, isSelected, colors, barsLabel }: DrawingToRender<AreaDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
 
   const left = Math.min(x1, x2);
@@ -34,7 +25,7 @@ export const renderArea = (
   if (showsPart(drawing, 'fill')) {
     ctx.fillStyle = drawing.color
       ? hexToRgba(drawing.color, FILL_OPACITY.AREA)
-      : themeColors?.drawing?.areaFill ?? AREA_FILL_COLOR;
+      : colors.drawing.areaFill;
     ctx.fillRect(left, top, w, h);
   }
   if (showsPart(drawing, 'border')) {
@@ -54,7 +45,7 @@ export const renderArea = (
   const label = measurementLabelOf(drawing, barsLabel);
 
   const textWidth = ctx.measureText(label).width;
-  ctx.fillStyle = themeColors?.drawing?.labelBg ?? MEASUREMENT_BACKGROUND;
+  ctx.fillStyle = colors.drawing.labelBg;
   ctx.fillRect(left, top - LABEL_OFFSET_Y, textWidth + MEASUREMENT_PADDING * 2, LABEL_HEIGHT);
   ctx.fillStyle = isPositive ? colors.bullish : colors.bearish;
   ctx.fillText(label, left + MEASUREMENT_PADDING, top - LABEL_TEXT_OFFSET_Y);

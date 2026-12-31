@@ -117,10 +117,6 @@ export class IndicatorHistoryService {
       return { current: null, history: [], change24h: null };
     }
   }
-
-  clearCache(): void {
-    this.cache.clear();
-  }
 }
 
 let indicatorHistoryService: IndicatorHistoryService | null = null;

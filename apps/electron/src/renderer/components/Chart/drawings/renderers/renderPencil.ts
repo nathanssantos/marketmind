@@ -1,14 +1,10 @@
-import type { PencilDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { PencilDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS } from '@marketmind/chart-studies';
 import { applyDrawingStyle } from '@renderer/utils/canvas/canvasHelpers';
 import { strokeFreehandPath } from './strokeFreehandPath';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderPencil = (
-  ctx: CanvasRenderingContext2D,
-  drawing: PencilDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderPencil = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<PencilDrawing>): void => {
   if (drawing.points.length < 2) return;
 
   ctx.save();

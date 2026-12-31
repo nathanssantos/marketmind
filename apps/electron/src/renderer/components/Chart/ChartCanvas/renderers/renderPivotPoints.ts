@@ -5,8 +5,6 @@ import { firstVisibleIndex, saveAndClipToPriceArea, visibleEndIndex } from './pr
 import type { GenericRenderer } from './types';
 import { textParam } from './types';
 
-const DEFAULT_HIGH_COLOR = '#ef4444';
-const DEFAULT_LOW_COLOR = '#22c55e';
 const DOT_RADIUS = 4;
 const DOT_OFFSET_X = 3;
 const LEVEL_LINE_DASH = [4, 4];
@@ -48,8 +46,8 @@ export const renderPivotPoints: GenericRenderer = ({ manager, colors }, input) =
   const { pivotHigh, pivotLow } = input.values;
   if (!canvasCtx || !dimensions || (!pivotHigh && !pivotLow)) return;
 
-  const highColor = textParam(input, 'highColor') ?? colors.pivotPoints?.resistance ?? DEFAULT_HIGH_COLOR;
-  const lowColor = textParam(input, 'lowColor') ?? colors.pivotPoints?.support ?? DEFAULT_LOW_COLOR;
+  const highColor = textParam(input, 'highColor') ?? colors.pivotPoints.resistance;
+  const lowColor = textParam(input, 'lowColor') ?? colors.pivotPoints.support;
 
   saveAndClipToPriceArea(canvasCtx, dimensions);
   drawPivots(canvasCtx, manager, pivotHigh, highColor);

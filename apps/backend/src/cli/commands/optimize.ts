@@ -5,7 +5,7 @@ import { countCombinations, parseNumberList, validateGrid, type ParameterGrid } 
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchCandles, readBacktestConfig, saveWithSpinner, type BacktestOptions } from '../utils/backtest-options';
 import { exitWithFailure } from '../utils/failure';
-import { BacktestLogger, LogLevel } from '../utils/logger';
+import { BacktestLogger } from '../utils/logger';
 import { startProgressBar } from '../utils/progress-bar';
 import { firstMet, printLines, printTitle } from '../utils/report';
 import { validateStrategy } from '../utils/strategies';
@@ -199,7 +199,7 @@ const optimize = async (options: OptimizeOptions, logger: BacktestLogger): Promi
 };
 
 export const optimizeCommand = async (options: OptimizeOptions): Promise<void> => {
-  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+  const logger = new BacktestLogger();
   try {
     await optimize(options, logger);
   } catch (error) {

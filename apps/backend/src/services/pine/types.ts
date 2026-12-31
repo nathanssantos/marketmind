@@ -12,7 +12,6 @@ export interface PineStrategyMetadata {
   parameters: Record<string, PineParameterMeta>;
   filters: PineStrategyFilters;
   recommendedTimeframes?: PineRecommendedTimeframes;
-  backtestSummary?: Record<string, unknown>;
   requiresTimeframes: string[];
   testedTimeframes: string[];
 }

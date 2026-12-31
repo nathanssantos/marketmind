@@ -1,3 +1,4 @@
+import type { GlobalActions } from '@/renderer/context/GlobalActionsContext';
 import { GlobalActionsProvider } from '@/renderer/context/GlobalActionsProvider';
 import { useDisclosure } from '@/renderer/hooks';
 import { useBacktestDialogStore } from '@/renderer/store/backtestDialogStore';
@@ -71,30 +72,25 @@ const MainLayoutComponent = ({
     useScreenerStore.getState().setScreenerOpen(false);
   }, [closeSettingsDialog]);
 
-  const globalActions = useMemo(() => ({
-    openSettings: (tab?: SettingsTab) => {
+  const globalActions = useMemo<GlobalActions>(() => ({
+    openSettings: (tab) => {
       setSettingsInitialTab(tab ?? DEFAULT_SETTINGS_TAB);
       openSettingsDialog();
     },
     openSymbolSelector: () => onOpenSymbolSelector?.(),
-    navigateToSymbol: (symbol: string, marketType?: MarketType) => onNavigateToSymbol?.(symbol, marketType),
-    closeAll,
-    setTimeframe: (tf: Timeframe) => onTimeframeChange(tf),
-    setChartType: (type: ChartType) => onChartTypeChange(type),
-    setMarketType: onMarketTypeChange,
-  }), [openSettingsDialog, onOpenSymbolSelector, onNavigateToSymbol, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
+    navigateToSymbol: (symbol, marketType) => onNavigateToSymbol?.(symbol, marketType),
+  }), [openSettingsDialog, onOpenSymbolSelector, onNavigateToSymbol]);
 
   useEffect(() => {
     exposeGlobalActionsForE2E({
+      ...globalActions,
       openSettings: (tab) => globalActions.openSettings(tab as SettingsTab | undefined),
-      openSymbolSelector: globalActions.openSymbolSelector,
-      navigateToSymbol: globalActions.navigateToSymbol,
-      closeAll: globalActions.closeAll,
-      setTimeframe: (tf) => globalActions.setTimeframe(tf as Timeframe),
-      setChartType: (t) => globalActions.setChartType(t as ChartType),
-      setMarketType: (mt) => globalActions.setMarketType(mt),
+      closeAll,
+      setTimeframe: (tf) => onTimeframeChange(tf as Timeframe),
+      setChartType: (type) => onChartTypeChange(type as ChartType),
+      setMarketType: onMarketTypeChange,
     });
-  }, [globalActions]);
+  }, [globalActions, closeAll, onTimeframeChange, onChartTypeChange, onMarketTypeChange]);
 
   return (
     <GlobalActionsProvider actions={globalActions}>

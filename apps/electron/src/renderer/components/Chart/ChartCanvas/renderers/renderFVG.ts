@@ -1,7 +1,6 @@
 import { calculateFVG } from '@marketmind/trading-core';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import { INDICATOR_COLORS } from '@shared/constants';
 import { drawZoneArea } from './drawZoneArea';
 import { saveAndClipToPriceArea } from './priceArea';
 import type { GenericRenderer } from './types';
@@ -27,12 +26,8 @@ const drawGap = (ctx: CanvasRenderingContext2D, manager: CanvasManager, colors: 
     right: chartWidth,
     topY,
     bottomY,
-    fillColor: isBullish
-      ? (colors.fvg?.bullish ?? INDICATOR_COLORS.FVG_BULLISH)
-      : (colors.fvg?.bearish ?? INDICATOR_COLORS.FVG_BEARISH),
-    borderColor: isBullish
-      ? (colors.fvg?.bullishBorder ?? INDICATOR_COLORS.FVG_BULLISH_BORDER)
-      : (colors.fvg?.bearishBorder ?? INDICATOR_COLORS.FVG_BEARISH_BORDER),
+    fillColor: isBullish ? colors.fvg.bullish : colors.fvg.bearish,
+    borderColor: isBullish ? colors.fvg.bullishBorder : colors.fvg.bearishBorder,
     borderDash: GAP_BORDER_DASH,
   });
 };

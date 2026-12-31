@@ -1,9 +1,10 @@
-import type { FibonacciDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { FibonacciDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, GOLDEN_ZONE_END, GOLDEN_ZONE_START, fibonacciLinesOf, resolveDrawingIndex } from '@marketmind/chart-studies';
 import { getLevelColor as getFibLevelColor, FIBONACCI_DEFAULT_COLOR } from '@marketmind/fibonacci';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import { formatChartPrice } from '@renderer/utils/formatters';
-import { CANVAS_FONTS, INDICATOR_COLORS, LINE_DASHES } from '@shared/constants';
+import { CANVAS_FONTS, LINE_DASHES } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
 type FibonacciLine = ReturnType<typeof fibonacciLinesOf>[number];
 
@@ -18,10 +19,10 @@ const GOLDEN_EXTENSION = 1.618;
 const GOLDEN_LEVELS = new Set([GOLDEN_ZONE_END, GOLDEN_ZONE_START, GOLDEN_EXTENSION]);
 const KEY_LEVELS = new Set([0, 1]);
 
-const lineColorOf = (level: number, themeColors: ChartThemeColors): string => {
-  if (GOLDEN_LEVELS.has(level)) return themeColors.drawing?.fibGolden ?? INDICATOR_COLORS.FIBONACCI_GOLDEN;
-  if (KEY_LEVELS.has(level)) return themeColors.drawing?.fibKeyLevel ?? INDICATOR_COLORS.FIBONACCI_KEY_LEVEL;
-  return getFibLevelColor(level, themeColors.fibonacci, FIBONACCI_DEFAULT_COLOR);
+const lineColorOf = (level: number, colors: ChartThemeColors): string => {
+  if (GOLDEN_LEVELS.has(level)) return colors.drawing.fibGolden;
+  if (KEY_LEVELS.has(level)) return colors.drawing.fibKeyLevel;
+  return getFibLevelColor(level, colors.fibonacci, FIBONACCI_DEFAULT_COLOR);
 };
 
 const drawSwingPoint = (ctx: CanvasRenderingContext2D, x: number, y: number): void => {
@@ -48,15 +49,7 @@ const drawLevelLabel = (
   ctx.fillText(`${label} (${formatChartPrice(price)})`, x, isBelowItsLine ? y + LABEL_OFFSET_Y : y - LABEL_OFFSET_Y);
 };
 
-export const renderFibonacci = (
-  ctx: CanvasRenderingContext2D,
-  drawing: FibonacciDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartHeight: number,
-  chartWidth: number,
-  themeColors: ChartThemeColors,
-): void => {
+export const renderFibonacci = ({ ctx, drawing, mapper, isSelected, chartHeight, chartWidth, colors }: DrawingToRender<FibonacciDrawing>): void => {
   const lowIndex = resolveDrawingIndex(drawing.swingLowIndex, drawing.swingLowTime, mapper);
   const highIndex = resolveDrawingIndex(drawing.swingHighIndex, drawing.swingHighTime, mapper);
   const lowX = mapper.indexToCenterX(lowIndex);
@@ -84,7 +77,7 @@ export const renderFibonacci = (
     const y = mapper.priceToY(line.price);
     if (y < 0 || y > chartHeight) continue;
 
-    const color = lineColorOf(line.level, themeColors);
+    const color = lineColorOf(line.level, colors);
     ctx.strokeStyle = color;
     ctx.lineWidth = LINE_WIDTH;
     ctx.setLineDash([...LINE_DASHES.FIBONACCI]);

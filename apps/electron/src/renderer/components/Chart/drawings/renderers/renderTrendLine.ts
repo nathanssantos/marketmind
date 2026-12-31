@@ -1,15 +1,9 @@
-import type { TrendLineDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { TrendLineDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS } from '@marketmind/chart-studies';
 import { applyDrawingStyle, extendLineToEdges, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderTrendLine = (
-  ctx: CanvasRenderingContext2D,
-  drawing: TrendLineDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-  chartHeight: number,
-): void => {
+export const renderTrendLine = ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }: DrawingToRender<TrendLineDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
   const [lx, ly, rx, ry] = extendLineToEdges(x1, y1, x2, y2, chartWidth, chartHeight);
 

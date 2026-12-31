@@ -3,17 +3,13 @@ import { withRetryFetch } from './retry';
 import { DataCache } from './binance-futures-data-cache';
 import { readCachedList, readOne } from './binance-futures-read';
 import {
-  getFundingRate,
   getCurrentFundingRate,
   getOpenInterest,
   getCurrentOpenInterest,
-  getLiquidations,
   getLongShortRatio,
   getTopTraderLongShortRatio,
   type CurrentFundingRate,
   type CurrentOpenInterest,
-  type FundingRateData,
-  type LiquidationData,
   type LongShortPeriod,
   type LongShortRatioEntry,
   type OpenInterestData,
@@ -54,10 +50,6 @@ const readMarkPrice = (raw: RawMarkPrice): MarkPrice => ({
 export class BinanceFuturesDataService {
   private dataCache = new DataCache();
 
-  async getFundingRate(symbol: string): Promise<FundingRateData[]> {
-    return getFundingRate(this.dataCache, fetchWithRetry, symbol);
-  }
-
   async getCurrentFundingRate(symbol: string): Promise<CurrentFundingRate | null> {
     return getCurrentFundingRate(fetchWithRetry, symbol);
   }
@@ -68,10 +60,6 @@ export class BinanceFuturesDataService {
 
   async getCurrentOpenInterest(symbol: string): Promise<CurrentOpenInterest | null> {
     return getCurrentOpenInterest(this.dataCache, fetchWithRetry, symbol);
-  }
-
-  async getLiquidations(symbol: string, startTime?: number, endTime?: number): Promise<LiquidationData[]> {
-    return getLiquidations(this.dataCache, fetchWithRetry, symbol, startTime, endTime);
   }
 
   async getLongShortRatio(symbol: string, period: LongShortPeriod = '1h'): Promise<LongShortRatioEntry[]> {

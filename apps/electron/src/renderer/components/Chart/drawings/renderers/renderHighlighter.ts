@@ -1,17 +1,13 @@
-import type { HighlighterDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { HighlighterDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, DEFAULT_LINE_WIDTH } from '@marketmind/chart-studies';
 import { strokeFreehandPath } from './strokeFreehandPath';
+import type { DrawingToRender } from './drawingToRender';
 
 const HIGHLIGHTER_WIDTH_RATIO = 6;
 const HIGHLIGHTER_ALPHA = 0.35;
 const SELECTED_WIDTH_BOOST = 2;
 
-export const renderHighlighter = (
-  ctx: CanvasRenderingContext2D,
-  drawing: HighlighterDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-): void => {
+export const renderHighlighter = ({ ctx, drawing, mapper, isSelected }: DrawingToRender<HighlighterDrawing>): void => {
   if (drawing.points.length < 2) return;
 
   const baseWidth = (drawing.lineWidth ?? DEFAULT_LINE_WIDTH) * HIGHLIGHTER_WIDTH_RATIO;

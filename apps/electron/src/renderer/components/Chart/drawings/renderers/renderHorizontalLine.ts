@@ -4,17 +4,12 @@ import { applyDrawingStyle } from '@renderer/utils/canvas/canvasHelpers';
 import { drawPriceTag } from '@renderer/utils/canvas/priceTagUtils';
 import { LINE_DASHES } from '@shared/constants';
 import { formatDrawingPrice } from './drawingPriceFormat';
+import type { DrawingToRender } from './drawingToRender';
 
 const PRICE_TAG_WIDTH = 64;
 const TAG_DECIMALS_BELOW_ONE = 8;
 
-export const renderHorizontalLine = (
-  ctx: CanvasRenderingContext2D,
-  drawing: HorizontalLineDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-): void => {
+export const renderHorizontalLine = ({ ctx, drawing, mapper, isSelected, chartWidth }: DrawingToRender<HorizontalLineDrawing>): void => {
   const y = mapper.priceToY(drawing.price);
 
   ctx.save();

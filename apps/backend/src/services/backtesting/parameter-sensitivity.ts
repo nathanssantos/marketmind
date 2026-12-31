@@ -41,13 +41,6 @@ export interface SensitivityResult {
   bestParameters: Record<string, number>;
   worstParameters: Record<string, number>;
   robustnessScore: number;
-  heatmap?: HeatmapCell[];
-}
-
-interface HeatmapCell {
-  param1Value: number;
-  param2Value: number;
-  metricValue: number;
 }
 
 export interface ParameterPlateau {
@@ -103,16 +96,6 @@ const analyzeParameter = ({ name, min, max }: ParameterRange, allTests: Paramete
   };
 };
 
-const heatmapOf = (allTests: ParameterTestResult[], parameters: ParameterRange[]): HeatmapCell[] | undefined => {
-  const [first, second] = parameters;
-  if (!first || !second || parameters.length !== 2) return undefined;
-  return allTests.map(({ parameters: values, metricValue }) => ({
-    param1Value: values[first.name] ?? 0,
-    param2Value: values[second.name] ?? 0,
-    metricValue,
-  }));
-};
-
 export const analyzeSensitivity = async (
   { baseConfig, parametersToTest, metric }: ParameterTestConfig,
   runBacktest: (config: BacktestConfig) => Promise<BacktestResult>,
@@ -135,7 +118,6 @@ export const analyzeSensitivity = async (
     bestParameters: best.parameters,
     worstParameters: worst.parameters,
     robustnessScore: mean(parameterAnalyses.map(({ sensitivity }) => ROBUSTNESS_SCORES[sensitivity])),
-    heatmap: heatmapOf(allTests, parametersToTest),
   };
 };
 

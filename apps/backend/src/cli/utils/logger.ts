@@ -1,14 +1,6 @@
 import chalk from 'chalk';
 import type { BacktestMetrics, BacktestTrade } from '@marketmind/types';
 
-export enum LogLevel {
-  ERROR = 1,
-  WARN = 2,
-  INFO = 3,
-  VERBOSE = 4,
-  DEBUG = 5,
-}
-
 type Paint = (text: string) => string;
 
 const colorBySign = (value: number): Paint => {
@@ -35,12 +27,6 @@ const LABEL_WIDTH = 22;
 const labelled = (label: string, value: string): string => `  ${label.padEnd(LABEL_WIDTH)}${value}`;
 
 export class BacktestLogger {
-  constructor(private readonly level: LogLevel = LogLevel.INFO) {}
-
-  private shouldLog(level: LogLevel): boolean {
-    return this.level >= level;
-  }
-
   private timestamp(): string {
     const now = new Date();
     const hours = String(now.getHours()).padStart(2, '0');
@@ -50,44 +36,22 @@ export class BacktestLogger {
   }
 
   error(message: string, ...args: unknown[]): void {
-    if (this.shouldLog(LogLevel.ERROR)) {
-      console.error(chalk.red(`[${this.timestamp()}] ✗ ${message}`), ...args);
-    }
+    console.error(chalk.red(`[${this.timestamp()}] ✗ ${message}`), ...args);
   }
 
   warn(message: string, ...args: unknown[]): void {
-    if (this.shouldLog(LogLevel.WARN)) {
-      console.warn(chalk.yellow(`[${this.timestamp()}] ! ${message}`), ...args);
-    }
+    console.warn(chalk.yellow(`[${this.timestamp()}] ! ${message}`), ...args);
   }
 
   info(message: string, ...args: unknown[]): void {
-    if (this.shouldLog(LogLevel.INFO)) {
-      console.log(chalk.cyan(`[${this.timestamp()}] ${message}`), ...args);
-    }
+    console.log(chalk.cyan(`[${this.timestamp()}] ${message}`), ...args);
   }
 
   success(message: string, ...args: unknown[]): void {
-    if (this.shouldLog(LogLevel.INFO)) {
-      console.log(chalk.green(`[${this.timestamp()}] ✓ ${message}`), ...args);
-    }
-  }
-
-  verbose(message: string, ...args: unknown[]): void {
-    if (this.shouldLog(LogLevel.VERBOSE)) {
-      console.log(chalk.gray(`[${this.timestamp()}] ${message}`), ...args);
-    }
-  }
-
-  debug(message: string, ...args: unknown[]): void {
-    if (this.shouldLog(LogLevel.DEBUG)) {
-      console.log(chalk.magenta(`[${this.timestamp()}] [DEBUG] ${message}`), ...args);
-    }
+    console.log(chalk.green(`[${this.timestamp()}] ✓ ${message}`), ...args);
   }
 
   header(title: string, details?: Record<string, string>): void {
-    if (!this.shouldLog(LogLevel.INFO)) return;
-
     console.log('');
     console.log(chalk.cyan(`--- ${title} ---`));
 
@@ -101,13 +65,10 @@ export class BacktestLogger {
   }
 
   separator(): void {
-    if (!this.shouldLog(LogLevel.INFO)) return;
     console.log(chalk.gray('---'));
   }
 
   metrics(metrics: BacktestMetrics): void {
-    if (!this.shouldLog(LogLevel.INFO)) return;
-
     this.header('BACKTEST RESULTS');
 
     const avgTradeHours = (metrics.avgTradeDuration / 60).toFixed(1);
@@ -132,8 +93,6 @@ export class BacktestLogger {
   }
 
   trades(trades: BacktestTrade[], limit = 5): void {
-    if (!this.shouldLog(LogLevel.VERBOSE)) return;
-
     const displayTrades = trades.slice(0, limit);
 
     console.log(chalk.cyan(`\n  trades (showing ${displayTrades.length} of ${trades.length}):`));
@@ -168,8 +127,6 @@ export class BacktestLogger {
     }[],
     top = 10,
   ): void {
-    if (!this.shouldLog(LogLevel.INFO)) return;
-
     this.header('TOP OPTIMIZATION RESULTS');
 
     const displayResults = results.slice(0, top);
@@ -208,31 +165,4 @@ export class BacktestLogger {
       console.log('');
     }
   }
-
-  comparison(results: { name: string; metrics: BacktestMetrics }[]): void {
-    if (!this.shouldLog(LogLevel.INFO)) return;
-
-    this.header('BACKTEST COMPARISON');
-
-    for (const result of results) {
-      const { name, metrics } = result;
-
-      const winRateColor = colorByGrade(metrics.winRate, WIN_RATE_GRADES);
-      const pnlColor = metrics.totalPnlPercent > 0 ? chalk.green : chalk.red;
-      const pfColor = colorByGrade(metrics.profitFactor, PROFIT_FACTOR_GRADES);
-
-      console.log(
-        `  ${chalk.white(name.padEnd(16))} ` +
-        `${chalk.white(metrics.totalTrades.toString().padStart(4))} trades ` +
-        `WR=${winRateColor(metrics.winRate.toFixed(1).padStart(5))}% ` +
-        `PnL=${pnlColor(withPlus(metrics.totalPnlPercent))}% ` +
-        `PF=${pfColor(metrics.profitFactor.toFixed(2))} ` +
-        `Sharpe=${chalk.white(metrics.sharpeRatio?.toFixed(2) ?? 'N/A')} ` +
-        `DD=${chalk.red(metrics.maxDrawdownPercent.toFixed(2))}%`
-      );
-    }
-
-    console.log('');
-  }
 }
-

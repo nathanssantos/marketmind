@@ -1,4 +1,3 @@
-import { INDICATOR_COLORS } from '@shared/constants';
 import { firstVisibleIndex, saveAndClipToPriceArea } from './priceArea';
 import type { GenericRenderer } from './types';
 import { numberParam } from './types';
@@ -62,7 +61,7 @@ export const renderVolumeProfile: GenericRenderer = ({ manager, colors }, input)
     canvasCtx.fillStyle = colors.bearish;
     canvasCtx.fillRect(x + buyWidth, y - barHeight / 2, barWidth - buyWidth, barHeight);
 
-    if (isPointOfControl) strokeAcross(canvasCtx, y, chartWidth, colors.orderFlow?.pocLine ?? INDICATOR_COLORS.POC_LINE);
+    if (isPointOfControl) strokeAcross(canvasCtx, y, chartWidth, colors.orderFlow.pocLine);
   }
   canvasCtx.globalAlpha = 1;
   canvasCtx.restore();

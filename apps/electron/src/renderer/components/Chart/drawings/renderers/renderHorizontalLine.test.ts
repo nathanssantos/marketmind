@@ -1,3 +1,4 @@
+import { getChartColors } from '@marketmind/tokens';
 import { describe, expect, it, vi } from 'vitest';
 import type { CoordinateMapper, HorizontalLineDrawing } from '@marketmind/chart-studies';
 
@@ -61,10 +62,23 @@ const makeMockCtx = () => ({
   lineWidth: 0,
 });
 
+const renderAt800px = (ctx: ReturnType<typeof makeMockCtx>, isSelected: boolean): void =>
+  renderHorizontalLine({
+    ctx: ctx as unknown as CanvasRenderingContext2D,
+    drawing: baseDrawing,
+    mapper,
+    isSelected,
+    chartWidth: 800,
+    chartHeight: 600,
+    colors: getChartColors('dark'),
+    barsLabel: 'bars',
+    getRiskContext: () => null,
+  });
+
 describe('renderHorizontalLine', () => {
   it('strokes a line from left edge (0) to chartWidth at priceToY(price)', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, false, 800);
+    renderAt800px(ctx, false);
     expect(ctx.moveTo).toHaveBeenCalledWith(0, 750);
     expect(ctx.lineTo).toHaveBeenCalledWith(800, 750);
     expect(ctx.stroke).toHaveBeenCalled();
@@ -72,13 +86,13 @@ describe('renderHorizontalLine', () => {
 
   it('does NOT call drawPriceTag — the tag renders separately outside the clip', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, false, 800);
+    renderAt800px(ctx, false);
     expect(drawPriceTag).not.toHaveBeenCalled();
   });
 
   it('leaves the grip handle to the shared handles', () => {
     const ctx = makeMockCtx();
-    renderHorizontalLine(ctx as unknown as CanvasRenderingContext2D, baseDrawing, mapper, true, 800);
+    renderAt800px(ctx, true);
     expect(ctx.arc).not.toHaveBeenCalled();
   });
 });

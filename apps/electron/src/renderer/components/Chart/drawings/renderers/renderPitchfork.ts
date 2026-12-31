@@ -1,15 +1,9 @@
-import type { PitchforkDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { PitchforkDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, resolveDrawingIndex } from '@marketmind/chart-studies';
 import { applyDrawingStyle, extendLineToEdges, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
+import type { DrawingToRender } from './drawingToRender';
 
-export const renderPitchfork = (
-  ctx: CanvasRenderingContext2D,
-  drawing: PitchforkDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-  chartHeight: number,
-): void => {
+export const renderPitchfork = ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }: DrawingToRender<PitchforkDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
   const x3 = mapper.indexToCenterX(resolveDrawingIndex(drawing.widthIndex, drawing.widthTime, mapper));
   const y3 = mapper.priceToY(drawing.widthPrice);

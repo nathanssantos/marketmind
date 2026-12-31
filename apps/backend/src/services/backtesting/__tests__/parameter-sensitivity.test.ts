@@ -98,8 +98,6 @@ describe('parameter sensitivity', () => {
 
       expect(result.allTests).toHaveLength(4);
       expect(result.parameterAnalyses).toHaveLength(2);
-      expect(result.heatmap).toBeDefined();
-      expect(result.heatmap).toHaveLength(4);
     });
 
     it('should identify best and worst parameters', async () => {
@@ -119,32 +117,6 @@ describe('parameter sensitivity', () => {
 
       expect(result.bestParameters.param).toBe(3);
       expect(result.worstParameters.param).toBe(1);
-    });
-
-    it('should generate heatmap only for two parameters', async () => {
-      const configOne: ParameterTestConfig = {
-        baseConfig: createBaseConfig(),
-        parametersToTest: [{ name: 'param', min: 1, max: 2, step: 1 }],
-        metric: 'sharpeRatio',
-      };
-
-      const configThree: ParameterTestConfig = {
-        baseConfig: createBaseConfig(),
-        parametersToTest: [
-          { name: 'a', min: 1, max: 2, step: 1 },
-          { name: 'b', min: 1, max: 2, step: 1 },
-          { name: 'c', min: 1, max: 2, step: 1 },
-        ],
-        metric: 'sharpeRatio',
-      };
-
-      const mockRunner = vi.fn(async () => createMockBacktestResult(1.5, 10));
-
-      const resultOne = await analyzeSensitivity(configOne, mockRunner);
-      const resultThree = await analyzeSensitivity(configThree, mockRunner);
-
-      expect(resultOne.heatmap).toBeUndefined();
-      expect(resultThree.heatmap).toBeUndefined();
     });
 
     it('should support different metrics', async () => {

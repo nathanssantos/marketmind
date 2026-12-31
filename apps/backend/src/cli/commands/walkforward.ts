@@ -16,7 +16,7 @@ import {
 } from '../../services/backtesting/walk-forward';
 import { fetchCandles, readBacktestConfig, saveWithSpinner, type BacktestOptions } from '../utils/backtest-options';
 import { exitWithFailure } from '../utils/failure';
-import { BacktestLogger, LogLevel } from '../utils/logger';
+import { BacktestLogger } from '../utils/logger';
 import { describeRanges, parameterNameOf, parseParameterRange } from '../utils/parameter-ranges';
 import { startProgressBar } from '../utils/progress-bar';
 import { firstMet, printLines, printTitle } from '../utils/report';
@@ -258,7 +258,7 @@ const analyze = async (options: WalkForwardOptions, logger: BacktestLogger): Pro
 };
 
 export const walkforwardCommand = async (options: WalkForwardOptions): Promise<void> => {
-  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+  const logger = new BacktestLogger();
   try {
     await analyze(options, logger);
   } catch (error) {

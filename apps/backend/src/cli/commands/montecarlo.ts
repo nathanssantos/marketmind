@@ -5,7 +5,7 @@ import { simulateMonteCarlo, type MonteCarloConfig, type MonteCarloResult, type 
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchCandles, readBacktestConfig, saveWithSpinner, type BacktestOptions } from '../utils/backtest-options';
 import { exitWithFailure } from '../utils/failure';
-import { BacktestLogger, LogLevel } from '../utils/logger';
+import { BacktestLogger } from '../utils/logger';
 import { firstMet, printTitle } from '../utils/report';
 import { startSpinner } from '../utils/spinner';
 import { validateStrategy } from '../utils/strategies';
@@ -238,7 +238,7 @@ const analyze = async (options: MonteCarloOptions, logger: BacktestLogger): Prom
 };
 
 export const montecarloCommand = async (options: MonteCarloOptions): Promise<void> => {
-  const logger = new BacktestLogger(options.verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+  const logger = new BacktestLogger();
   try {
     await analyze(options, logger);
   } catch (error) {

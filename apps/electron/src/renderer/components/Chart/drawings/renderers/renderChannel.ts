@@ -1,20 +1,14 @@
-import type { ChannelDrawing, CoordinateMapper } from '@marketmind/chart-studies';
+import type { ChannelDrawing } from '@marketmind/chart-studies';
 import { DRAWING_COLORS, showsPart, resolveDrawingIndex } from '@marketmind/chart-studies';
 import { applyDrawingStyle, extendLineToEdges, mapTwoPointCoords } from '@renderer/utils/canvas/canvasHelpers';
 import { hexToRgba } from '@renderer/utils/canvas/cssColor';
 import { FILL_OPACITY, LINE_DASHES } from '@shared/constants';
+import type { DrawingToRender } from './drawingToRender';
 
 const MIDDLE_LINE_WIDTH_RATIO = 0.6;
 const MIDDLE_LINE_ALPHA = 0.5;
 
-export const renderChannel = (
-  ctx: CanvasRenderingContext2D,
-  drawing: ChannelDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-  chartHeight: number,
-): void => {
+export const renderChannel = ({ ctx, drawing, mapper, isSelected, chartWidth, chartHeight }: DrawingToRender<ChannelDrawing>): void => {
   const { x1, y1, x2, y2 } = mapTwoPointCoords(drawing, mapper);
   const wx = mapper.indexToCenterX(resolveDrawingIndex(drawing.widthIndex, drawing.widthTime, mapper));
   const wy = mapper.priceToY(drawing.widthPrice);

@@ -6,7 +6,7 @@ import {
   type SavedResult,
 } from '../../services/backtesting/ResultManager';
 import { exitWithFailure } from '../utils/failure';
-import { BacktestLogger, LogLevel } from '../utils/logger';
+import { BacktestLogger } from '../utils/logger';
 import { validateFilePath, ValidationError } from '../utils/validators';
 
 export interface CompareOptions {
@@ -109,7 +109,7 @@ const loadResults = async (files: string[], manager: ResultManager, logger: Back
 };
 
 export const compareCommand = async (files: string[], { verbose }: CompareOptions): Promise<void> => {
-  const logger = new BacktestLogger(verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+  const logger = new BacktestLogger();
 
   try {
     if (files.length === 0) throw new ValidationError('No result files specified. Usage: compare <file1> <file2> ...');

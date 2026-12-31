@@ -1,57 +1,7 @@
-import type { FibonacciTargetLevel } from '@marketmind/fibonacci';
 import type { MarketType } from '@marketmind/types';
+import type { RouterOutputs } from '@renderer/services/trpc';
 
-export interface WatcherConfig {
-  tpCalculationMode?: 'default' | 'fibonacci' | null;
-  fibonacciTargetLevel?: FibonacciTargetLevel | null;
-  useDynamicSymbolSelection?: boolean | null;
-  enableAutoRotation?: boolean | null;
-  leverage?: number | null;
-  marginType?: 'ISOLATED' | 'CROSSED' | null;
-  useMtfFilter?: boolean | null;
-  useBtcCorrelationFilter?: boolean | null;
-  useMarketRegimeFilter?: boolean | null;
-  useTrendFilter?: boolean | null;
-  useDirectionFilter?: boolean | null;
-  directionMode?: 'auto' | 'long_only' | 'short_only' | null;
-  useMomentumTimingFilter?: boolean | null;
-  useStochasticFilter?: boolean | null;
-  useStochasticRecoveryFilter?: boolean | null;
-  useStochasticHtfFilter?: boolean | null;
-  useStochasticRecoveryHtfFilter?: boolean | null;
-  useAdxFilter?: boolean | null;
-  useVolumeFilter?: boolean | null;
-  useFundingFilter?: boolean | null;
-  useConfluenceScoring?: boolean | null;
-  useChoppinessFilter?: boolean | null;
-  useSessionFilter?: boolean | null;
-  useBollingerSqueezeFilter?: boolean | null;
-  useVwapFilter?: boolean | null;
-  useSuperTrendFilter?: boolean | null;
-  opportunityCostEnabled?: boolean | null;
-  maxHoldingPeriodBars?: number | null;
-  stalePriceThresholdPercent?: string | null;
-  staleTradeAction?: 'ALERT_ONLY' | 'TIGHTEN_STOP' | 'AUTO_CLOSE' | null;
-  timeBasedStopTighteningEnabled?: boolean | null;
-  timeTightenAfterBars?: number | null;
-  timeTightenPercentPerBar?: string | null;
-  pyramidingEnabled?: boolean | null;
-  pyramidingMode?: 'static' | 'dynamic' | 'fibonacci' | null;
-  maxPyramidEntries?: number | null;
-  pyramidScaleFactor?: string | null;
-  pyramidUseAdx?: boolean | null;
-  pyramidAdxThreshold?: number | null;
-  pyramidUseAtr?: boolean | null;
-  pyramidUseRsi?: boolean | null;
-  leverageAwarePyramid?: boolean | null;
-  pyramidFiboLevels?: string | null;
-  enableLongInBearMarket?: boolean | null;
-  enableShortInBullMarket?: boolean | null;
-  confluenceMinScore?: number | null;
-  maxDrawdownEnabled?: boolean | null;
-  maxDrawdownPercent?: string | null;
-  positionMode?: 'ONE_WAY' | 'HEDGE' | null;
-}
+export type WatcherConfig = Partial<RouterOutputs['autoTrading']['getConfig']>;
 
 export interface ActiveWatcher {
   watcherId: string;

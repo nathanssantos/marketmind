@@ -17,7 +17,8 @@ import { useTranslation } from 'react-i18next';
 import { useLatestRef } from '../useLatestRef';
 import { isDrawingInViewport } from './isDrawingInViewport';
 import { computePositionRisk } from './renderers/positionRiskMath';
-import { renderDrawing, type DrawingFrame } from './renderers/renderDrawing';
+import type { DrawingFrame } from './renderers/drawingToRender';
+import { renderDrawing } from './renderers/renderDrawing';
 import { renderHorizontalLineTag } from './renderers/renderHorizontalLine';
 import type { TicketButtonRef } from './renderers/renderPosition';
 import { renderSnapIndicator } from './renderers/renderSnapIndicator';
@@ -28,8 +29,7 @@ interface UseDrawingsRendererProps {
   symbol: string;
   interval: string;
   klines: Kline[];
-  colors: DrawingFrame['colors'];
-  themeColors: ChartThemeColors;
+  colors: ChartThemeColors;
   pendingDrawingRef: RefObject<Drawing | null>;
   lastSnapRef: RefObject<OHLCSnapIndicator | null>;
 }
@@ -81,7 +81,6 @@ export const useDrawingsRenderer = ({
   interval,
   klines,
   colors,
-  themeColors,
   pendingDrawingRef,
   lastSnapRef,
 }: UseDrawingsRendererProps): UseDrawingsRendererResult => {
@@ -125,7 +124,7 @@ export const useDrawingsRenderer = ({
     ctx.rect(0, 0, chartWidth, chartHeight);
     ctx.clip();
 
-    const frame: DrawingFrame = { ctx, mapper, chartWidth, chartHeight, colors, themeColors, barsLabel, getRiskContext };
+    const frame: DrawingFrame = { ctx, mapper, chartWidth, chartHeight, colors, barsLabel, getRiskContext };
 
     ticketButtonsRef.current = [];
     for (const drawing of visibleDrawings) {
@@ -140,8 +139,8 @@ export const useDrawingsRenderer = ({
     for (const drawing of visibleDrawings) {
       if (drawing.type === 'horizontalLine') renderHorizontalLineTag(ctx, drawing, mapper, chartWidth, chartHeight);
     }
-    if (snapIndicator) renderSnapIndicator(ctx, snapIndicator, themeColors);
-  }, [manager, symbol, interval, colors, themeColors, barsLabel, getRiskContext, klinesRef, pendingDrawingRef, lastSnapRef]);
+    if (snapIndicator) renderSnapIndicator(ctx, snapIndicator, colors);
+  }, [manager, symbol, interval, colors, barsLabel, getRiskContext, klinesRef, pendingDrawingRef, lastSnapRef]);
 
   const getClickedTicketButton = useCallback(
     (x: number, y: number) => ticketButtonsRef.current.find(({ rect }) => contains(rect, x, y)) ?? null,

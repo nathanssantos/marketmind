@@ -3,7 +3,7 @@ import { readFile } from 'fs/promises';
 import path from 'path';
 import { ResultManager, type SavedBacktestResult, type SavedResult } from '../../services/backtesting/ResultManager';
 import { exitWithFailure } from '../utils/failure';
-import { BacktestLogger, LogLevel } from '../utils/logger';
+import { BacktestLogger } from '../utils/logger';
 import { startSpinner } from '../utils/spinner';
 import { validateFilePath, ValidationError } from '../utils/validators';
 
@@ -33,7 +33,7 @@ const printPreview = async (outputPath: string): Promise<void> => {
 };
 
 export const exportCommand = async (inputFile: string, { output, verbose }: ExportOptions): Promise<void> => {
-  const logger = new BacktestLogger(verbose ? LogLevel.VERBOSE : LogLevel.INFO);
+  const logger = new BacktestLogger();
 
   try {
     if (!inputFile) throw new ValidationError('No input file specified. Usage: export <input-file> --output <output-file>');

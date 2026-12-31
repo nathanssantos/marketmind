@@ -1,45 +1,10 @@
-import { TIME_MS } from '../../constants';
 import type { DataCache } from './binance-futures-data-cache';
-import { type FetchFutures, readCachedList, readOne, withTimeRange } from './binance-futures-read';
-
-export interface FundingRateData {
-  timestamp: number;
-  rate: number;
-  symbol?: string;
-}
+import { type FetchFutures, readCachedList, readOne } from './binance-futures-read';
 
 export interface OpenInterestData {
   timestamp: number;
   value: number;
   symbol?: string;
-}
-
-export interface LiquidationData {
-  timestamp: number;
-  longLiquidations: number;
-  shortLiquidations: number;
-  totalLiquidations: number;
-  symbol?: string;
-}
-
-interface BinanceFundingRateResponse {
-  symbol: string;
-  fundingTime: number;
-  fundingRate: string;
-  markPrice: string;
-}
-
-interface BinanceLiquidationResponse {
-  symbol: string;
-  price: string;
-  origQty: string;
-  executedQty: string;
-  averagePrice: string;
-  status: string;
-  timeInForce: string;
-  type: string;
-  side: 'BUY' | 'SELL';
-  time: number;
 }
 
 interface BinanceOpenInterestHistResponse {
@@ -67,24 +32,6 @@ interface BinanceLongShortResponse {
   longShortRatio: string;
   timestamp: number;
 }
-
-const readFundingRates = (body: unknown): FundingRateData[] =>
-  (body as BinanceFundingRateResponse[]).map((item) => ({
-    timestamp: item.fundingTime,
-    rate: parseFloat(item.fundingRate) * 100,
-    markPrice: parseFloat(item.markPrice),
-  }));
-
-export const getFundingRate = (cache: DataCache, fetchWithRetry: FetchFutures, symbol: string): Promise<FundingRateData[]> =>
-  readCachedList({
-    cache,
-    fetchWithRetry,
-    cacheKey: `funding:${symbol}`,
-    path: `/fapi/v1/fundingRate?symbol=${symbol}&limit=100`,
-    read: readFundingRates,
-    subject: 'funding rate',
-    context: { symbol },
-  });
 
 export interface CurrentFundingRate {
   rate: number;
@@ -153,45 +100,6 @@ export const getCurrentOpenInterest = async (cache: DataCache, fetchWithRetry: F
   if (current) cache.setCache(cacheKey, current);
   return current;
 };
-
-const sumLiquidationsByMinute = (body: unknown): LiquidationData[] => {
-  const grouped = new Map<number, { long: number; short: number }>();
-
-  for (const liq of body as BinanceLiquidationResponse[]) {
-    const timeKey = Math.floor(liq.time / TIME_MS.MINUTE) * TIME_MS.MINUTE;
-    const qty = parseFloat(liq.executedQty) * parseFloat(liq.averagePrice);
-    const existing = grouped.get(timeKey) ?? { long: 0, short: 0 };
-    if (liq.side === 'SELL') existing.long += qty;
-    else existing.short += qty;
-    grouped.set(timeKey, existing);
-  }
-
-  return Array.from(grouped.entries())
-    .map(([timestamp, values]) => ({
-      timestamp,
-      longLiquidations: values.long,
-      shortLiquidations: values.short,
-      totalLiquidations: values.long + values.short,
-    }))
-    .sort((a, b) => a.timestamp - b.timestamp);
-};
-
-export const getLiquidations = (
-  cache: DataCache,
-  fetchWithRetry: FetchFutures,
-  symbol: string,
-  startTime?: number,
-  endTime?: number
-): Promise<LiquidationData[]> =>
-  readCachedList({
-    cache,
-    fetchWithRetry,
-    cacheKey: `liq:${symbol}:${startTime}:${endTime}`,
-    path: withTimeRange(`/fapi/v1/allForceOrders?symbol=${symbol}&limit=100`, startTime, endTime),
-    read: sumLiquidationsByMinute,
-    subject: 'liquidations',
-    context: { symbol },
-  });
 
 export type LongShortPeriod = '5m' | '15m' | '30m' | '1h' | '2h' | '4h' | '6h' | '12h' | '1d';
 

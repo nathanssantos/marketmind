@@ -3,15 +3,13 @@ import { semanticTokenColors } from './semanticTokens';
 export type ColorMode = 'light' | 'dark';
 
 interface TokenTree {
-  readonly [name: string]: string | readonly string[] | TokenTree;
+  readonly [name: string]: string | TokenTree;
 }
 
 type Resolved<Tree> = {
   -readonly [Name in keyof Tree]: Tree[Name] extends string
     ? string
-    : Tree[Name] extends readonly string[]
-      ? string[]
-      : Resolved<Tree[Name]>;
+    : Resolved<Tree[Name]>;
 };
 
 const CHART_COLOR_TOKENS = {
@@ -24,62 +22,7 @@ const CHART_COLOR_TOKENS = {
   axisLabel: 'chart.axis.label',
   axisLine: 'chart.axis.line',
   crosshair: 'chart.crosshair',
-  currentPriceLine: 'chart.currentPrice.line',
-  currentPriceLabel: {
-    bg: 'chart.currentPrice.label.bg',
-    text: 'chart.currentPrice.label.text',
-  },
   lineDefault: 'chart.line.default',
-  line: 'chart.line.default',
-  ma: [
-    'chart.ma.1',
-    'chart.ma.2',
-    'chart.ma.3',
-    'chart.ma.4',
-    'chart.ma.5',
-    'chart.ma.6',
-    'chart.ma.7',
-    'chart.ma.8',
-  ],
-  stochastic: {
-    k: 'chart.stochastic.k',
-    d: 'chart.stochastic.d',
-    zone: 'chart.stochastic.zone',
-  },
-  rsi: {
-    line: 'chart.rsi.line',
-    zone: 'chart.rsi.zone',
-  },
-  bollingerBands: {
-    upper: 'chart.bollingerBands.upper',
-    middle: 'chart.bollingerBands.middle',
-    lower: 'chart.bollingerBands.lower',
-    fill: 'chart.bollingerBands.fill',
-  },
-  atr: {
-    line: 'chart.atr.line',
-  },
-  macd: {
-    macdLine: 'chart.macd.macdLine',
-    signalLine: 'chart.macd.signalLine',
-    histogramPositive: 'chart.macd.histogramPositive',
-    histogramNegative: 'chart.macd.histogramNegative',
-    zeroLine: 'chart.macd.zeroLine',
-  },
-  adx: {
-    adxLine: 'chart.adx.adxLine',
-    plusDI: 'chart.adx.plusDI',
-    minusDI: 'chart.adx.minusDI',
-    threshold: 'chart.adx.threshold',
-  },
-  williamsR: {
-    line: 'chart.williamsR.line',
-    zone: 'chart.williamsR.zone',
-  },
-  cci: {
-    line: 'chart.cci.line',
-    zone: 'chart.cci.zone',
-  },
   ichimoku: {
     tenkan: 'chart.ichimoku.tenkan',
     kijun: 'chart.ichimoku.kijun',
@@ -87,100 +30,7 @@ const CHART_COLOR_TOKENS = {
     senkouBFill: 'chart.ichimoku.senkouBFill',
     chikou: 'chart.ichimoku.chikou',
   },
-  supertrend: {
-    up: 'chart.supertrend.up',
-    down: 'chart.supertrend.down',
-  },
-  parabolicSar: {
-    bullish: 'chart.parabolicSar.bullish',
-    bearish: 'chart.parabolicSar.bearish',
-  },
-  keltner: {
-    upper: 'chart.keltner.upper',
-    middle: 'chart.keltner.middle',
-    lower: 'chart.keltner.lower',
-    fill: 'chart.keltner.fill',
-  },
-  donchian: {
-    upper: 'chart.donchian.upper',
-    middle: 'chart.donchian.middle',
-    lower: 'chart.donchian.lower',
-    fill: 'chart.donchian.fill',
-  },
-  obv: {
-    line: 'chart.obv.line',
-    sma: 'chart.obv.sma',
-  },
-  cmf: {
-    positive: 'chart.cmf.positive',
-    negative: 'chart.cmf.negative',
-  },
-  stochRsi: {
-    k: 'chart.stochRsi.k',
-    d: 'chart.stochRsi.d',
-  },
-  klinger: {
-    kvoLine: 'chart.klinger.kvoLine',
-    signalLine: 'chart.klinger.signalLine',
-    zeroLine: 'chart.klinger.zeroLine',
-  },
-  elderRay: {
-    bullPower: 'chart.elderRay.bullPower',
-    bearPower: 'chart.elderRay.bearPower',
-  },
-  aroon: {
-    upLine: 'chart.aroon.upLine',
-    downLine: 'chart.aroon.downLine',
-    zone: 'chart.aroon.zone',
-  },
-  vortex: {
-    viPlusLine: 'chart.vortex.viPlusLine',
-    viMinusLine: 'chart.vortex.viMinusLine',
-  },
-  mfi: {
-    line: 'chart.mfi.line',
-    zone: 'chart.mfi.zone',
-  },
-  roc: {
-    line: 'chart.roc.line',
-  },
-  ao: {
-    positive: 'chart.ao.positive',
-    negative: 'chart.ao.negative',
-  },
-  tsi: {
-    tsiLine: 'chart.tsi.tsiLine',
-    signalLine: 'chart.tsi.signalLine',
-  },
-  ppo: {
-    ppoLine: 'chart.ppo.ppoLine',
-    signalLine: 'chart.ppo.signalLine',
-    histogramPositive: 'chart.ppo.histogramPositive',
-    histogramNegative: 'chart.ppo.histogramNegative',
-    zeroLine: 'chart.ppo.zeroLine',
-  },
-  cmo: {
-    line: 'chart.cmo.line',
-    zone: 'chart.cmo.zone',
-  },
-  ultimateOsc: {
-    line: 'chart.ultimateOsc.line',
-    zone: 'chart.ultimateOsc.zone',
-  },
-  dema: {
-    line: 'chart.dema.line',
-  },
-  tema: {
-    line: 'chart.tema.line',
-  },
-  wma: {
-    line: 'chart.wma.line',
-  },
-  hma: {
-    line: 'chart.hma.line',
-  },
   pivotPoints: {
-    pivot: 'chart.pivotPoints.pivot',
     support: 'chart.pivotPoints.support',
     resistance: 'chart.pivotPoints.resistance',
   },
@@ -215,42 +65,17 @@ const CHART_COLOR_TOKENS = {
     resistanceBg: 'chart.liquidityLevels.resistanceBg',
   },
   orderFlow: {
-    cvdLine: 'chart.orderFlow.cvdLine',
-    imbalanceLine: 'chart.orderFlow.imbalanceLine',
     pocLine: 'chart.orderFlow.pocLine',
-    valueAreaFill: 'chart.orderFlow.valueAreaFill',
-  },
-  vwap: {
-    daily: 'chart.vwap.daily',
-    weekly: 'chart.vwap.weekly',
-    monthly: 'chart.vwap.monthly',
-  },
-  atrTrailing: {
-    long: 'chart.atr.long',
-    short: 'chart.atr.short',
   },
   drawing: {
-    fibonacci: 'chart.drawing.fibonacci',
     fibGolden: 'chart.drawing.fibGolden',
     fibKeyLevel: 'chart.drawing.fibKeyLevel',
-    buyZone: 'chart.drawing.buyZone',
-    dangerZone: 'chart.drawing.dangerZone',
-    selected: 'chart.drawing.selected',
     labelBg: 'chart.drawing.labelBg',
     areaFill: 'chart.drawing.areaFill',
     snapIndicator: 'chart.drawing.snapIndicator',
     snapLabel: 'chart.drawing.snapLabel',
   },
-  indicatorZone: 'chart.indicator.zone',
-  panel: {
-    background: 'chart.panel.background',
-    scaleLabel: 'chart.panel.scaleLabel',
-    label: 'chart.panel.label',
-  },
 } as const satisfies TokenTree;
-
-const WATERMARK: Record<ColorMode, string> = { light: 'rgba(0, 0, 0, 0.03)', dark: 'rgba(255, 255, 255, 0.03)' };
-const HIGHLIGHTED: Record<ColorMode, string> = { light: '#ffc107', dark: '#ffeb3b' };
 
 export interface ChartPalette {
   bullish: string;
@@ -259,7 +84,7 @@ export interface ChartPalette {
   grid: string;
 }
 
-export type ChartColors = Resolved<typeof CHART_COLOR_TOKENS> & { watermark: string; highlighted: string };
+export type ChartColors = Resolved<typeof CHART_COLOR_TOKENS>;
 
 const resolveTokenValue = (token: unknown, colorMode: ColorMode): string => {
   if (!token || typeof token !== 'object' || !('value' in token)) return '';
@@ -273,17 +98,12 @@ const resolve = (key: string, colorMode: ColorMode): string =>
 
 const resolveTree = <Tree extends TokenTree>(tree: Tree, colorMode: ColorMode): Resolved<Tree> =>
   Object.fromEntries(
-    Object.entries(tree).map(([name, entry]) => {
-      if (typeof entry === 'string') return [name, resolve(entry, colorMode)];
-      if (Array.isArray(entry)) return [name, entry.map((key: string) => resolve(key, colorMode))];
-      return [name, resolveTree(entry as TokenTree, colorMode)];
-    }),
+    Object.entries(tree).map(([name, entry]) =>
+      [name, typeof entry === 'string' ? resolve(entry, colorMode) : resolveTree(entry, colorMode)]),
   ) as Resolved<Tree>;
 
 export const getChartColors = (colorMode: ColorMode, palette?: ChartPalette): ChartColors => ({
   ...resolveTree(CHART_COLOR_TOKENS, colorMode),
-  watermark: WATERMARK[colorMode],
-  highlighted: HIGHLIGHTED[colorMode],
   ...(palette && { bullish: palette.bullish, bearish: palette.bearish, background: palette.background, grid: palette.grid }),
 });
 

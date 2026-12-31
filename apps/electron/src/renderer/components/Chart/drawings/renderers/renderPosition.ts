@@ -1,7 +1,8 @@
-import type { CoordinateMapper, LongPositionDrawing, ShortPositionDrawing } from '@marketmind/chart-studies';
+import type { LongPositionDrawing, ShortPositionDrawing } from '@marketmind/chart-studies';
 import { resolveDrawingIndex } from '@marketmind/chart-studies';
 import { formatSignedPercent, resultPercentAt } from '../../signedPercent';
 import { formatDrawingPrice } from './drawingPriceFormat';
+import type { DrawingToRender } from './drawingToRender';
 
 const ENTRY_COLOR = '#2196F3';
 const PROFIT_COLOR = 'rgba(34, 197, 94, 0.15)';
@@ -187,15 +188,8 @@ const drawSelectionOutline = (
 const isProfitAt = (price: number, { type, entryPrice }: PositionDrawing): boolean =>
   type === 'longPosition' ? price > entryPrice : price < entryPrice;
 
-export const renderPosition = (
-  ctx: CanvasRenderingContext2D,
-  drawing: PositionDrawing,
-  mapper: CoordinateMapper,
-  isSelected: boolean,
-  chartWidth: number,
-  ticketButtonRef?: TicketButtonRef,
-  risk: PositionRiskContext | null = null,
-): void => {
+export const renderPosition = ({ ctx, drawing, mapper, isSelected, chartWidth, ticketButton: ticketButtonRef, getRiskContext }: DrawingToRender<PositionDrawing>): void => {
+  const risk = getRiskContext(drawing.entryPrice, drawing.stopLossPrice);
   const isLong = drawing.type === 'longPosition';
   const { entryPrice, stopLossPrice, takeProfitPrice, entryIndex, entryTime } = drawing;
   const color = drawing.color ?? ENTRY_COLOR;
