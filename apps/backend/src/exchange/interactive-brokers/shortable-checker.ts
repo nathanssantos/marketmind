@@ -1,8 +1,9 @@
-import { SecType } from '@stoqey/ib';
-import type { Contract, MarketDataTicks } from '@stoqey/ib';
+import { TickType } from '@stoqey/ib/dist/api/market/tickType';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { ShortabilityInfo, ShortDifficulty } from './types';
+import { createStockContract } from './stock-contract';
+import { getTickValue } from './tick-value';
 import { logger, serializeError } from '../../logging/logger';
 
 const SHORTABLE_GENERIC_TICK = '236';
@@ -12,11 +13,9 @@ const SHORTABILITY_THRESHOLDS = {
   HARD_TO_BORROW: 2.5,
 } as const;
 
-const TICK_TYPE_SHORTABLE = 46;
-
-const getTickValue = (ticks: MarketDataTicks, tickType: number): number | undefined => {
-  return ticks.get(tickType)?.value;
-};
+const SHARES_PER_HARD_POINT = 1000;
+const SHARES_PER_EASY_POINT = 10_000;
+const CHECK_TIMEOUT_MS = 10_000;
 
 const classifyShortability = (shortableValue: number): ShortDifficulty => {
   if (shortableValue <= SHORTABILITY_THRESHOLDS.UNAVAILABLE) {
@@ -33,9 +32,9 @@ const estimateSharesAvailable = (shortableValue: number): number => {
     return 0;
   }
   if (shortableValue <= SHORTABILITY_THRESHOLDS.HARD_TO_BORROW) {
-    return Math.floor((shortableValue - 1.5) * 1000);
+    return Math.floor((shortableValue - SHORTABILITY_THRESHOLDS.UNAVAILABLE) * SHARES_PER_HARD_POINT);
   }
-  return 1000 + Math.floor((shortableValue - 2.5) * 10000);
+  return SHARES_PER_HARD_POINT + Math.floor((shortableValue - SHORTABILITY_THRESHOLDS.HARD_TO_BORROW) * SHARES_PER_EASY_POINT);
 };
 
 class ShortableChecker {
@@ -45,15 +44,6 @@ class ShortableChecker {
 
   constructor(connectionManager?: IBConnectionManager) {
     this.connectionManager = connectionManager ?? getDefaultConnectionManager();
-  }
-
-  private createContract(symbol: string): Contract {
-    return {
-      symbol: symbol.toUpperCase(),
-      secType: SecType.STK,
-      exchange: 'SMART',
-      currency: 'USD',
-    };
   }
 
   async checkShortability(symbol: string): Promise<ShortabilityInfo> {
@@ -68,12 +58,12 @@ class ShortableChecker {
       await this.connectionManager.connect();
     }
 
-    const contract = this.createContract(upperSymbol);
+    const contract = createStockContract(upperSymbol);
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         reject(new Error(`Timeout checking shortability for ${upperSymbol}`));
-      }, 10_000);
+      }, CHECK_TIMEOUT_MS);
 
       const observable = this.connectionManager.client.getMarketData(
         contract,
@@ -85,7 +75,7 @@ class ShortableChecker {
       const subscription = observable.subscribe({
         next: (marketDataUpdate) => {
           const ticks = marketDataUpdate.all;
-          const shortableValue = getTickValue(ticks, TICK_TYPE_SHORTABLE) ?? 0;
+          const shortableValue = getTickValue(ticks, TickType.SHORTABLE) ?? 0;
 
           const difficulty = classifyShortability(shortableValue);
           const sharesAvailable = estimateSharesAvailable(shortableValue);
@@ -105,7 +95,7 @@ class ShortableChecker {
           subscription.unsubscribe();
           resolve(info);
         },
-        error: (err) => {
+        error: (err: Error) => {
           clearTimeout(timeout);
           reject(err);
         },

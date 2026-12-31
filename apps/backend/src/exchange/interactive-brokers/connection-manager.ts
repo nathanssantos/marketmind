@@ -1,5 +1,5 @@
 import { IBApiNext, ConnectionState } from '@stoqey/ib';
-import type { Subscription} from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { BehaviorSubject, firstValueFrom, filter, timeout, take } from 'rxjs';
 import {
   IB_DEFAULT_HOST,
@@ -9,6 +9,11 @@ import {
   IB_RECONNECT_DELAY_MS,
 } from './constants';
 import type { IBConnectionConfig, IBConnectionState } from './types';
+
+const CONNECTION_LOST_CODE = 1100;
+const RESTORED_WITH_DATA_LOST_CODE = 1101;
+const RESTORED_WITH_DATA_KEPT_CODE = 1102;
+const CONNECTION_CODES: ReadonlySet<number> = new Set([CONNECTION_LOST_CODE, RESTORED_WITH_DATA_LOST_CODE, RESTORED_WITH_DATA_KEPT_CODE]);
 
 export class IBConnectionManager {
   private api: IBApiNext | null = null;
@@ -34,7 +39,7 @@ export class IBConnectionManager {
     return this.stateSubject.getValue();
   }
 
-  get stateObservable() {
+  get stateObservable(): Observable<IBConnectionState> {
     return this.stateSubject.asObservable();
   }
 
@@ -84,10 +89,8 @@ export class IBConnectionManager {
     }
   }
 
-  async disconnect(): Promise<void> {
-    if (!this.api) {
-      return;
-    }
+  disconnect(): Promise<void> {
+    if (!this.api) return Promise.resolve();
 
     this.connectionSubscription?.unsubscribe();
     this.errorSubscription?.unsubscribe();
@@ -104,6 +107,7 @@ export class IBConnectionManager {
       connectionTime: undefined,
       serverVersion: undefined,
     });
+    return Promise.resolve();
   }
 
   async reconnect(): Promise<void> {
@@ -152,8 +156,7 @@ export class IBConnectionManager {
 
     this.errorSubscription = this.api.error.subscribe({
       next: (error) => {
-        const errorCode = Number(error.code);
-        const isConnectionError = errorCode >= 1100 && errorCode <= 1102;
+        const isConnectionError = CONNECTION_CODES.has(error.code);
         if (isConnectionError) {
           this.updateState({
             connected: false,

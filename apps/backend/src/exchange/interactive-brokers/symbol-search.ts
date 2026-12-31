@@ -70,14 +70,12 @@ class IBSymbolSearch {
       const contract = desc.contract;
       if (!contract) continue;
 
-      if (options.secType && contract.secType !== options.secType) {
-        continue;
-      }
+      if (contract.secType !== options.secType) continue;
 
       const result: IBSymbolSearchResult = {
         conId: contract.conId ?? 0,
         symbol: contract.symbol ?? '',
-        secType: String(contract.secType ?? SecType.STK),
+        secType: contract.secType,
         primaryExchange: contract.primaryExch ?? contract.exchange ?? '',
         currency: contract.currency ?? 'USD',
         description: contract.description,

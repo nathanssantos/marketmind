@@ -1,11 +1,12 @@
-import { SecType, WhatToShow, BarSizeSetting } from '@stoqey/ib';
-import type { Contract, Bar } from '@stoqey/ib';
-import { INTERVAL_MS, type Kline, type TimeInterval } from '@marketmind/types';
+import { WhatToShow, BarSizeSetting } from '@stoqey/ib';
+import type { Bar } from '@stoqey/ib';
+import { INTERVAL_MS, TIME_MS, type Kline } from '@marketmind/types';
 import type { Subscription } from 'rxjs';
 import type { IExchangeKlineStream, KlineUpdate } from '../kline-stream';
 import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
+import { createStockContract } from './stock-contract';
 import { logger, serializeError } from '../../logging/logger';
 
 type KlineUpdateHandler = (update: KlineUpdate) => void;
@@ -33,38 +34,26 @@ const mapIntervalToBarSize = (interval: string): BarSizeSetting => {
   return mapping[interval] ?? BarSizeSetting.MINUTES_ONE;
 };
 
+const TIME_AT_THE_OPEN = '09:30:00';
+const DAY_PATTERN = /^(\d{4})(\d{2})(\d{2})/;
+
 const getNYTimezoneOffset = (date: Date): string => {
-  const utcStr = date.toLocaleString('en-US', { timeZone: 'UTC', hour12: false });
-  const nyStr = date.toLocaleString('en-US', { timeZone: 'America/New_York', hour12: false });
-  const utcDate = new Date(utcStr);
-  const nyDate = new Date(nyStr);
-  const diffMs = nyDate.getTime() - utcDate.getTime();
-  const diffHours = Math.round(diffMs / 3_600_000);
+  const wallClockIn = (timeZone: string): number =>
+    new Date(date.toLocaleString('en-US', { timeZone, hour12: false })).getTime();
+  const diffHours = Math.round((wallClockIn('America/New_York') - wallClockIn('UTC')) / TIME_MS.HOUR);
   const sign = diffHours >= 0 ? '+' : '-';
   return `${sign}${String(Math.abs(diffHours)).padStart(2, '0')}:00`;
 };
 
 const parseIBDateTime = (ibTime: string): number => {
-  const refDate = new Date();
-  const offset = getNYTimezoneOffset(refDate);
-
-  if (ibTime.includes(' ')) {
-    const [datePart, timePart] = ibTime.split(' ');
-    if (!datePart) return Date.now();
-    const year = datePart.slice(0, 4);
-    const month = datePart.slice(4, 6);
-    const day = datePart.slice(6, 8);
-    const timeStr = timePart ?? '09:30:00';
-    return new Date(`${year}-${month}-${day}T${timeStr}${offset}`).getTime();
-  }
-  const year = ibTime.slice(0, 4);
-  const month = ibTime.slice(4, 6);
-  const day = ibTime.slice(6, 8);
-  return new Date(`${year}-${month}-${day}T09:30:00${offset}`).getTime();
+  const [datePart = '', timePart = TIME_AT_THE_OPEN] = ibTime.split(' ');
+  if (ibTime.includes(' ') && !datePart) return Date.now();
+  const isoDay = datePart.replace(DAY_PATTERN, '$1-$2-$3');
+  return new Date(`${isoDay}T${timePart}${getNYTimezoneOffset(new Date())}`).getTime();
 };
 
 const getIntervalMs = (interval: string): number =>
-  INTERVAL_MS[interval as TimeInterval] ?? INTERVAL_MS['1m'];
+  (INTERVAL_MS as Partial<Record<string, number>>)[interval] ?? TIME_MS.MINUTE;
 
 const mapIBBarToKline = (bar: Bar, interval: string): Kline => {
   const openTime = parseIBDateTime(bar.time ?? '');
@@ -100,15 +89,6 @@ export class IBKlineStream implements IExchangeKlineStream {
     return `${symbol}:${interval}`;
   }
 
-  private createContract(symbol: string): Contract {
-    return {
-      symbol: symbol.toUpperCase(),
-      secType: SecType.STK,
-      exchange: 'SMART',
-      currency: 'USD',
-    };
-  }
-
   start(): void {
     if (this.isRunning) return;
     this.isRunning = true;
@@ -141,7 +121,7 @@ export class IBKlineStream implements IExchangeKlineStream {
 
   private createSubscription(symbol: string, interval: string): void {
     const key = this.getSubscriptionKey(symbol, interval);
-    const contract = this.createContract(symbol);
+    const contract = createStockContract(symbol);
     const barSize = mapIntervalToBarSize(interval);
 
     const observable = this.connectionManager.client.getHistoricalDataUpdates(
@@ -215,7 +195,7 @@ export class IBKlineStream implements IExchangeKlineStream {
       await this.connectionManager.connect();
     }
 
-    const contract = this.createContract(symbol);
+    const contract = createStockContract(symbol);
     const barSize = mapIntervalToBarSize(interval);
 
     const bars = await this.connectionManager.client.getHistoricalData(

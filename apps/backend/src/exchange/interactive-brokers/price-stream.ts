@@ -1,6 +1,4 @@
-import { SecType } from '@stoqey/ib';
 import { TickType } from '@stoqey/ib/dist/api/market/tickType';
-import type { Contract, MarketDataTicks } from '@stoqey/ib';
 import type { MarketType } from '@marketmind/types';
 import type { Subscription } from 'rxjs';
 import type { IExchangePriceStream, PriceUpdate } from '../price-stream';
@@ -8,11 +6,9 @@ import type { ExchangeId } from '../types';
 import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import type { IBPriceData } from './types';
+import { createStockContract } from './stock-contract';
+import { getTickValue } from './tick-value';
 import { logger, serializeError } from '../../logging/logger';
-
-const getTickValue = (ticks: MarketDataTicks, tickType: number): number | undefined => {
-  return ticks.get(tickType)?.value;
-};
 
 type PriceUpdateHandler = (update: PriceUpdate) => void;
 
@@ -34,15 +30,6 @@ export class IBPriceStream implements IExchangePriceStream {
 
   constructor(connectionManager?: IBConnectionManager) {
     this.connectionManager = connectionManager ?? getDefaultConnectionManager();
-  }
-
-  private createContract(symbol: string): Contract {
-    return {
-      symbol: symbol.toUpperCase(),
-      secType: SecType.STK,
-      exchange: 'SMART',
-      currency: 'USD',
-    };
   }
 
   start(): void {
@@ -77,7 +64,7 @@ export class IBPriceStream implements IExchangePriceStream {
   }
 
   private createSubscription(symbol: string, marketType: MarketType): void {
-    const contract = this.createContract(symbol);
+    const contract = createStockContract(symbol);
 
     const observable = this.connectionManager.client.getMarketData(
       contract,
