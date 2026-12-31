@@ -2,6 +2,7 @@ import type { Drawing } from '@marketmind/chart-studies';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { getDrawingClipboard, setDrawingClipboard, useDrawingStore } from '@renderer/store/drawingStore';
 import { useEffect, useId } from 'react';
+import { useIsLastFocusedChart } from '@renderer/hooks/useIsLastFocusedChart';
 import { useKeyboardShortcut } from '@renderer/hooks/useKeyboardShortcut';
 import type { BackendExecution } from '../useOrderLinesRenderer';
 import type { useOrderDragHandler } from '../useOrderDragHandler';
@@ -10,6 +11,7 @@ import type { useSlTpPlacementMode } from '@renderer/hooks/useSlTpPlacementMode'
 export interface UseChartKeyboardShortcutsProps {
   manager: CanvasManager | null;
   symbol?: string;
+  panelId?: string;
   timeframe: string;
   slTpPlacement: ReturnType<typeof useSlTpPlacementMode>;
   tsPlacementActive: boolean;
@@ -21,6 +23,7 @@ export interface UseChartKeyboardShortcutsProps {
 export const useChartKeyboardShortcuts = ({
   manager,
   symbol,
+  panelId,
   timeframe,
   slTpPlacement,
   tsPlacementActive,
@@ -29,6 +32,7 @@ export const useChartKeyboardShortcuts = ({
   allExecutions,
 }: UseChartKeyboardShortcutsProps): void => {
   const chartId = useId();
+  const isLastFocusedChart = useIsLastFocusedChart(panelId);
 
   useKeyboardShortcut({
     id: 'trading.cancelSlTpPlacement',
@@ -82,6 +86,7 @@ export const useChartKeyboardShortcuts = ({
   };
 
   const deleteSelectedDrawing = {
+    owner: chartId,
     scope: 'when-condition',
     group: 'drawing',
     description: 'Delete selected drawing',
@@ -100,6 +105,7 @@ export const useChartKeyboardShortcuts = ({
 
   useKeyboardShortcut(symbol ? {
     id: 'drawing.copy',
+    owner: chartId,
     keys: 'Mod+C',
     scope: 'when-condition',
     group: 'drawing',
@@ -111,12 +117,13 @@ export const useChartKeyboardShortcuts = ({
 
   useKeyboardShortcut(symbol ? {
     id: 'drawing.paste',
+    owner: chartId,
     keys: 'Mod+V',
     scope: 'when-condition',
     group: 'drawing',
     description: 'Paste drawing',
     descriptionKey: 'shortcuts.drawing.paste',
-    when: () => getDrawingClipboard() !== null,
+    when: () => getDrawingClipboard() !== null && isLastFocusedChart(),
     action: () => {
       const source = getDrawingClipboard();
       if (!source) return;

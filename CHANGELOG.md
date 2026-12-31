@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
 - **The ticket says why the order button is off in a tooltip** — pass the mouse over the button. Before, a line below it moved the ticket.
 - **Shorter names in the ticket** — Cancel Orders is now Cancel, and Grid Orders is now Grid.
+- **A drawing can lose its border or its background** — select a rectangle, ellipse, area, price range or channel and use the two new buttons in its toolbar. One of the two always stays. A drawing without background lets the click through and is selected by its border.
+- **The background of the area and the price range follows the colour you choose** — before, only the border did.
 - **A spot wallet can use the key of the futures wallet** — in Create New Wallet, choose Live Trading and Spot, then the wallet that has the key. It works the other way too. One key opens one wallet for each market.
 
 ### Removed
@@ -22,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Drawings stay on their bars** — a drawing moved to other bars when it was coloured, dragged or pasted after older bars loaded, when it went past the last bar, or when it was older than the loaded bars. The pencil also lost its shape after a reload.
+- **A point lands on the bar under the mouse** — without the magnet it could land one bar to the right.
+- **Undo works on drawings as expected** — a drag is one step, and undo covers the first colour and a pasted drawing.
+- **Drawing shortcuts work on every chart of the layout** — undo, redo, delete, copy and paste answered on one chart only.
+- **Easier to select a drawing** — a line inside a rectangle can be selected, rays and channels along their whole length, and the empty corner of an ellipse is not clickable. The first point of a pitchfork can be dragged.
+- **The last change to a drawing is saved when you leave the chart** — and a drawing deleted right after it was made does not come back.
+- **A text drawing shows its line breaks.**
 - **A new live spot wallet needs a key that can trade spot** — before, the wallet was created and Binance refused the first order. The message says which option to turn on.
 - **The API Secret field takes a private key of several lines** — the line breaks lost when pasting are put back.
 - **Funding and results go to the trade that held the position** — an entry order that was cancelled could receive them, because it has no closing date. The trade then closed without its funding, and the daily results counted it twice. The app moves what was stored on the wrong order at the next sync.
