@@ -80,14 +80,14 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
     updateConfig.mutate({ walletId, directionMode: mode });
   };
 
-  const useTrendFilter = config?.useTrendFilter ?? false;
+  const followsBtcTrend = config?.useBtcCorrelationFilter ?? false;
   const { symbols, effectiveMax, isLoading, skippedTrendCount, btcTrendStatus } = useQuickStartSymbols({
     walletId,
     marketType,
     timeframe,
     count,
     config,
-    followsBtcTrend: useTrendFilter,
+    followsBtcTrend,
   });
 
   const handleQuickStart = async (): Promise<void> => {
@@ -154,7 +154,7 @@ export const StartWatchersDialog = memo(({ isOpen, onClose }: DialogControlProps
           <DirectionBadge
             directionMode={config?.directionMode ?? 'auto'}
             btcTrendStatus={btcTrendStatus}
-            showBtcTrend={useTrendFilter || config?.useBtcCorrelationFilter === true}
+            showBtcTrend={followsBtcTrend}
             skippedTrendCount={skippedTrendCount}
           />
         </Flex>
