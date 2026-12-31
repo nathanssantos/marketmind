@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.mcp.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2024",
+      "DOM"
+    ],
+    "declaration": true
+  }
+}

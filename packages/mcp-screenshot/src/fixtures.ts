@@ -534,7 +534,7 @@ export const VISUAL_REVIEW_FIXTURES: Fixture[] = [
         createdAt: '2026-04-25T10:00:00.000Z',
         expiresAt: '2026-05-25T10:00:00.000Z',
         userAgent: 'Chrome on macOS',
-        ip: '192.168.1.10',
+        ip: '203.0.113.10',
         isCurrent: true,
       },
     ],

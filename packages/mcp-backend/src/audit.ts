@@ -1,7 +1,10 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const AUDIT_LOG_PATH = process.env.MM_MCP_AUDIT_LOG_PATH ?? path.resolve('apps/backend/logs/mcp-audit.jsonl');
+export const DEFAULT_AUDIT_ROWS = 50;
+export const MOST_AUDIT_ROWS = 500;
+
+export const auditLogPath = process.env.MM_MCP_AUDIT_LOG_PATH ?? path.resolve('apps/backend/logs/mcp-audit.jsonl');
 
 interface AuditEntry {
   ts: string;
@@ -13,37 +16,45 @@ interface AuditEntry {
   message?: string;
 }
 
-const ensureDir = async (filepath: string): Promise<void> => {
-  const dir = path.dirname(filepath);
-  await mkdir(dir, { recursive: true });
-};
+export interface AuditQuery {
+  event?: string;
+  since?: string;
+  limit?: number;
+}
 
 export const writeAudit = async (entry: Omit<AuditEntry, 'ts'>): Promise<void> => {
-  await ensureDir(AUDIT_LOG_PATH);
-  const line = `${JSON.stringify({ ts: new Date().toISOString(), ...entry })  }\n`;
-  await appendFile(AUDIT_LOG_PATH, line, 'utf8');
+  await mkdir(path.dirname(auditLogPath), { recursive: true });
+  await appendFile(auditLogPath, `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}\n`, 'utf8');
 };
 
-export const tailAudit = async (opts: { event?: string; since?: string; limit?: number }): Promise<AuditEntry[]> => {
-  const limit = Math.min(Math.max(opts.limit ?? 50, 1), 500);
-  let raw: string;
+interface AuditedCall {
+  event: string;
+  tool: string;
+  args: unknown;
+}
+
+export const audited = async <Result>(call: AuditedCall, run: () => Promise<Result>): Promise<Result> => {
+  const startedAt = Date.now();
+  const result = await run();
+  await writeAudit({ ...call, result: 'ok', durationMs: Date.now() - startedAt });
+  return result;
+};
+
+const parseEntry = (line: string): AuditEntry | null => {
   try {
-    raw = await readFile(AUDIT_LOG_PATH, 'utf8');
+    return JSON.parse(line) as AuditEntry;
   } catch {
-    return [];
+    return null;
   }
-  const lines = raw.trim().split('\n').filter(Boolean);
-  const entries: AuditEntry[] = [];
-  const sinceTs = opts.since ? new Date(opts.since).toISOString() : undefined;
-  for (let i = lines.length - 1; i >= 0 && entries.length < limit; i--) {
-    try {
-      const entry = JSON.parse(lines[i]!) as AuditEntry;
-      if (opts.event && entry.event !== opts.event) continue;
-      if (sinceTs && entry.ts < sinceTs) continue;
-      entries.push(entry);
-    } catch { }
-  }
-  return entries.reverse();
 };
 
-export const getAuditPath = (): string => AUDIT_LOG_PATH;
+export const tailAudit = async ({ event, since, limit = DEFAULT_AUDIT_ROWS }: AuditQuery): Promise<AuditEntry[]> => {
+  const text = await readFile(auditLogPath, 'utf8').catch(() => '');
+  const earliest = since ? new Date(since).toISOString() : '';
+  return text
+    .split('\n')
+    .map(parseEntry)
+    .filter((entry) => entry !== null)
+    .filter((entry) => (!event || entry.event === event) && entry.ts >= earliest)
+    .slice(-limit);
+};

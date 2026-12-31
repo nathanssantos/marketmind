@@ -77,9 +77,9 @@ The wallet type decides where orders go. A paper wallet simulates them. A testne
 - **Secure Storage**: API keys encrypted with AES-256 on your computer
 
 #### AI Agent Bridge (MCP)
-Five Model Context Protocol servers expose **57 tools** to any MCP client (Claude Code, ChatGPT desktop, custom agents). Install with one command (`pnpm mcp:install`) and drive the app from your AI assistant.
-- **`@marketmind/mcp-screenshot`** (6 tools) — Playwright + headless Chromium captures of any tab/modal/sidebar in light + dark, with side-by-side HTML gallery output.
-- **`@marketmind/mcp-app`** (19 tools) — drives the live dev app: navigation, symbol/timeframe/chart-type, theme, sidebars, allowlisted toolbar/store dispatch, escape hatches (`click`/`fill`/`waitFor`).
+Five Model Context Protocol servers expose **53 tools** to any MCP client (Claude Code, ChatGPT desktop, custom agents). Install with one command (`pnpm mcp:install`) and drive the app from your AI assistant.
+- **`@marketmind/mcp-screenshot`** (6 tools) — Playwright + headless Chromium captures of the main screen, any tab and any dialog in light + dark, with side-by-side HTML gallery output.
+- **`@marketmind/mcp-app`** (16 tools) — drives the live dev app: navigation, symbol/timeframe/chart-type, theme, allowlisted store dispatch, escape hatches (`click`/`fill`/`waitFor`).
 - **`@marketmind/mcp-backend`** (14 tools) — read-only DB layer with per-table query tools, SELECT/CTE-only `db.exec`, tRPC bridge, audit log.
 - **`@marketmind/mcp-strategy`** (8 tools) — Pine strategy CRUD + backtest proxies (run/diff/getResult).
 - **`@marketmind/mcp-trading`** (10 tools) — paper-wallet order execution behind a per-wallet toggle, a 30 writes/hour limit and an audit log.

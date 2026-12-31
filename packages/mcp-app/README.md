@@ -1,6 +1,6 @@
 # @marketmind/mcp-app
 
-MCP server that drives the live MarketMind dev app via Playwright. Lets agents open settings/modals, navigate to symbols, change timeframe/chart type/market type, toggle sidebars, inspect Zustand stores, and dispatch allowlisted store actions — all without you having to click anything yourself.
+MCP server that drives the live MarketMind dev app via Playwright. Lets agents open settings/modals, navigate to symbols, change timeframe/chart type/market type, inspect Zustand stores, and dispatch allowlisted store actions — all without you having to click anything yourself.
 
 This is the **renderer-control** layer of the MCP architecture (Phase 5.3). For pixel-level verification use `@marketmind/mcp-screenshot`; for DB/tRPC access use `@marketmind/mcp-backend`.
 
@@ -8,9 +8,8 @@ This is the **renderer-control** layer of the MCP architecture (Phase 5.3). For 
 
 ### Navigation
 - `app.openSettings({ tab? })`
-- `app.closeSettings()`
-- `app.closeAll()` — closes settings, modals, dialogs, all sidebars
-- `app.openModal({ modalId })` — `settings | orders | backtest | screener | analytics`
+- `app.closeAll()` — closes Settings and every other dialog
+- `app.openModal({ modalId })` — `settings | orders | backtest | screener | analytics | createWallet | tradingProfiles | importProfile | addWatcher | startWatchers`
 
 ### Symbol / chart
 - `app.navigateToSymbol({ symbol, marketType? })`
@@ -20,9 +19,7 @@ This is the **renderer-control** layer of the MCP architecture (Phase 5.3). For 
 
 ### UI state
 - `app.applyTheme({ theme })` — `light` or `dark`
-- `app.toggleSidebar({ sidebarId, open? })` — pass `open` to force a value
 - `app.toggleIndicator({ instanceId })`
-- `app.dispatchToolbar({ action })` — allowlisted toolbar actions
 
 ### Escape hatches
 - `app.click({ selector })`
@@ -37,19 +34,12 @@ This is the **renderer-control** layer of the MCP architecture (Phase 5.3). For 
 ### Health
 - `__health` — returns `{ ok, baseUrl, tools }`
 
-## Allowlists
+## Allowlist
 
-`dispatchToolbar` accepts:
-```
-toggleTrading, toggleAutoTrading,
-toggleMarketSidebar, toggleOrderFlowSidebar,
-openScreener, openBacktest, openAnalytics, openOrders, openSettings
-```
-
-`dispatchStore` accepts only the {store, action} pairs in `STORE_DISPATCH_ALLOWLIST` (see `src/types.ts`):
-- `uiStore`: `setOrdersDialogOpen`, `setAnalyticsOpen`, `setMarketSidebarOpen`, `setOrderFlowSidebarOpen`
+`dispatchStore` accepts only the {store, action} pairs in `STORE_DISPATCH_ALLOWLIST` (see `packages/agent-kit/src/app/contract.ts`):
+- `uiStore`: `setOrdersDialogOpen`, `setAnalyticsOpen`, `setWalletsDialogOpen`, `setTradingProfilesDialogOpen`
 - `screenerStore`: `setScreenerOpen`, `toggleScreener`, `setActivePresetId`
-- `backtestModalStore`: `openBacktest`, `closeBacktest`, `toggleBacktest`
+- `backtestDialogStore`: `openBacktest`, `closeBacktest`, `toggleBacktest`
 - `preferencesStore`: `set` (any category/key — preferences are user-controlled anyway)
 
 Anything else is rejected with a structured error.

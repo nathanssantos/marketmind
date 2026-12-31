@@ -1,146 +1,121 @@
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const BUILTIN_DIR = process.env.MM_MCP_STRATEGY_BUILTIN_DIR
-  ?? path.resolve('apps/backend/strategies/builtin');
-const USER_DIR = process.env.MM_MCP_STRATEGY_USER_DIR
-  ?? path.resolve('apps/backend/strategies/user');
+export const strategyDirs = {
+  builtin: process.env.MM_MCP_STRATEGY_BUILTIN_DIR ?? path.resolve('apps/backend/strategies/builtin'),
+  user: process.env.MM_MCP_STRATEGY_USER_DIR ?? path.resolve('apps/backend/strategies/user'),
+};
 
-interface StrategyMeta {
-  id: string;
-  name: string;
+type StrategySource = keyof typeof strategyDirs;
+
+const SOURCES: StrategySource[] = ['builtin', 'user'];
+const PINE_EXTENSION = '.pine';
+const VERSION_DIRECTIVE = '//@version=5';
+const HEADER_LINE = /^\/\/\s*@(\w+)\s+(\S.*)$/;
+const STRATEGY_ID = /^[a-z0-9-]+$/;
+const TEXT_KEYS = new Set(['id', 'name', 'version', 'description', 'author', 'strategyType', 'momentumType', 'timeframes']);
+const LIST_KEY = 'tags';
+
+interface StrategyHeader {
+  id?: string;
+  name?: string;
   version?: string;
   description?: string;
   author?: string;
   tags?: string[];
   strategyType?: string;
   momentumType?: string;
-  source: 'builtin' | 'user';
+  timeframes?: string;
+}
+
+interface StrategySummary extends StrategyHeader {
+  id: string;
+  name: string;
+  source: StrategySource;
   filename: string;
 }
 
-const METADATA_KEYS = ['id', 'name', 'version', 'description', 'author', 'tags', 'strategyType', 'momentumType'] as const;
+const splitList = (text: string): string[] =>
+  text
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
 
-const parsePineHeader = (source: string): Partial<StrategyMeta> => {
-  const meta: Partial<StrategyMeta> = {};
-  const lines = source.split('\n');
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith('//')) {
-      if (trimmed.startsWith('//@version')) continue;
-      if (trimmed.length === 0) continue;
-      if (!trimmed.startsWith('// @')) break;
-    }
-    const match = /^\/\/\s*@(\w+)\s+(.*)$/.exec(trimmed);
-    if (!match) continue;
-    const [, key, rawValue] = match;
-    if (!key || rawValue === undefined) continue;
-    if (!METADATA_KEYS.includes(key as (typeof METADATA_KEYS)[number])) continue;
-    if (key === 'tags') {
-      meta.tags = rawValue.split(',').map((t) => t.trim()).filter(Boolean);
-    } else {
-      (meta as Record<string, unknown>)[key] = rawValue.trim();
-    }
-  }
-  return meta;
+export const parseHeader = (pine: string): StrategyHeader => {
+  const lines = pine.split('\n').map((line) => line.trim());
+  const firstCodeLine = lines.findIndex((line) => line !== '' && !line.startsWith('//'));
+  const headerLines = firstCodeLine === -1 ? lines : lines.slice(0, firstCodeLine);
+  const entries = headerLines.flatMap((line): [string, string | string[]][] => {
+    const [, key = '', value = ''] = HEADER_LINE.exec(line) ?? [];
+    if (key === LIST_KEY) return [[key, splitList(value)]];
+    return TEXT_KEYS.has(key) ? [[key, value]] : [];
+  });
+  return Object.fromEntries(entries);
 };
 
-const listDir = async (dir: string, source: 'builtin' | 'user'): Promise<StrategyMeta[]> => {
-  let entries: string[];
+const summaryOf = async (source: StrategySource, filename: string): Promise<StrategySummary> => {
+  const header = parseHeader(await readFile(path.join(strategyDirs[source], filename), 'utf8'));
+  const id = header.id ?? path.basename(filename, PINE_EXTENSION);
+  return { ...header, id, name: header.name ?? id, source, filename };
+};
+
+const listSource = async (source: StrategySource): Promise<StrategySummary[]> => {
+  const filenames = await readdir(strategyDirs[source]).catch(() => []);
+  return Promise.all(filenames.filter((filename) => filename.endsWith(PINE_EXTENSION)).map((filename) => summaryOf(source, filename)));
+};
+
+export const listStrategies = async (): Promise<StrategySummary[]> => {
+  const summaries = await Promise.all(SOURCES.map(listSource));
+  return summaries.flat().sort((a, b) => a.id.localeCompare(b.id));
+};
+
+const isMissingFile = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
+const readIfPresent = async (file: string): Promise<string | null> => {
   try {
-    entries = await readdir(dir);
-  } catch {
-    return [];
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    if (isMissingFile(error)) return null;
+    throw error;
   }
-  const files = entries.filter((f) => f.endsWith('.pine'));
-  const out: StrategyMeta[] = [];
-  for (const filename of files) {
-    const filepath = path.join(dir, filename);
-    try {
-      const src = await readFile(filepath, 'utf8');
-      const header = parsePineHeader(src);
-      const id = header.id ?? filename.replace(/\.pine$/, '');
-      out.push({
-        id,
-        name: header.name ?? id,
-        version: header.version,
-        description: header.description,
-        author: header.author,
-        tags: header.tags,
-        strategyType: header.strategyType,
-        momentumType: header.momentumType,
-        source,
-        filename,
-      });
-    } catch {
-    }
+};
+
+const strategyFile = (source: StrategySource, id: string): string => {
+  if (!STRATEGY_ID.test(id)) throw new Error(`invalid id (use lowercase, digits, hyphens): ${id}`);
+  return path.join(strategyDirs[source], `${id}${PINE_EXTENSION}`);
+};
+
+export const exportStrategy = async (id: string): Promise<{ id: string; source: StrategySource; filename: string; pine: string }> => {
+  for (const source of SOURCES) {
+    const file = strategyFile(source, id);
+    const pine = await readIfPresent(file);
+    if (pine !== null) return { id, source, filename: path.basename(file), pine };
   }
-  return out;
+  throw new Error(`strategy not found: ${id}`);
 };
 
-export const listStrategies = async (): Promise<StrategyMeta[]> => {
-  const [builtin, user] = await Promise.all([
-    listDir(BUILTIN_DIR, 'builtin'),
-    listDir(USER_DIR, 'user'),
-  ]);
-  return [...builtin, ...user].sort((a, b) => a.id.localeCompare(b.id));
+export const headerProblem = (pine: string, expectedId: string): string | null => {
+  const { id, name } = parseHeader(pine);
+  if (!id) return 'missing `// @id` header';
+  if (id !== expectedId) return `header @id (${id}) does not match requested id (${expectedId})`;
+  if (!name) return 'missing `// @name` header';
+  return pine.includes(VERSION_DIRECTIVE) ? null : `missing \`${VERSION_DIRECTIVE}\` directive`;
 };
 
-const findStrategyFile = async (id: string): Promise<{ filepath: string; source: 'builtin' | 'user' } | null> => {
-  const candidates = [
-    { dir: BUILTIN_DIR, source: 'builtin' as const },
-    { dir: USER_DIR, source: 'user' as const },
-  ];
-  for (const { dir, source } of candidates) {
-    const filename = `${id}.pine`;
-    const filepath = path.join(dir, filename);
-    try {
-      await stat(filepath);
-      return { filepath, source };
-    } catch {
-    }
+export interface NewStrategy {
+  id: string;
+  pine: string;
+  overwrite: boolean;
+}
+
+export const createUserStrategy = async ({ id, pine, overwrite }: NewStrategy): Promise<{ filepath: string }> => {
+  const filepath = strategyFile('user', id);
+  const problem = headerProblem(pine, id);
+  if (problem) throw new Error(`pine validation failed: ${problem}`);
+  if (!overwrite && (await readIfPresent(filepath)) !== null) {
+    throw new Error(`strategy already exists at ${filepath} — pass overwrite=true to replace`);
   }
-  return null;
+  await mkdir(strategyDirs.user, { recursive: true });
+  await writeFile(filepath, pine, 'utf8');
+  return { filepath };
 };
-
-export const exportStrategy = async (id: string): Promise<{ id: string; source: string; filename: string; pine: string }> => {
-  const found = await findStrategyFile(id);
-  if (!found) throw new Error(`strategy not found: ${id}`);
-  const pine = await readFile(found.filepath, 'utf8');
-  return {
-    id,
-    source: found.source,
-    filename: path.basename(found.filepath),
-    pine,
-  };
-};
-
-const validatePineSource = (source: string, expectedId: string): { ok: boolean; reason?: string } => {
-  const header = parsePineHeader(source);
-  if (!header.id) return { ok: false, reason: 'missing `// @id` header' };
-  if (header.id !== expectedId) return { ok: false, reason: `header @id (${header.id}) does not match requested id (${expectedId})` };
-  if (!header.name) return { ok: false, reason: 'missing `// @name` header' };
-  if (!source.includes('//@version=5')) return { ok: false, reason: 'missing `//@version=5` directive' };
-  return { ok: true };
-};
-
-export const createUserStrategy = async (id: string, source: string, overwrite = false): Promise<{ ok: true; filepath: string }> => {
-  if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`invalid id (use lowercase, digits, hyphens): ${id}`);
-  const validation = validatePineSource(source, id);
-  if (!validation.ok) throw new Error(`pine validation failed: ${validation.reason}`);
-  const filepath = path.join(USER_DIR, `${id}.pine`);
-  if (!overwrite) {
-    try {
-      await stat(filepath);
-      throw new Error(`strategy already exists at ${filepath} — pass overwrite=true to replace`);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-    }
-  }
-  const { mkdir } = await import('node:fs/promises');
-  await mkdir(USER_DIR, { recursive: true });
-  await writeFile(filepath, source, 'utf8');
-  return { ok: true, filepath };
-};
-
-export const getStrategyDirs = (): { builtin: string; user: string } => ({ builtin: BUILTIN_DIR, user: USER_DIR });

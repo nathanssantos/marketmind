@@ -4,8 +4,8 @@ MarketMind ships four Model Context Protocol servers that expose its dev surface
 
 | Server | Package | Surface |
 | --- | --- | --- |
-| `marketmind-screenshot` | `@marketmind/mcp-screenshot` | Capture any tab/modal/sidebar in light + dark via headless Chromium. |
-| `marketmind-app` | `@marketmind/mcp-app` | Drive the live dev app — open settings/modals, navigate symbols, toggle sidebars, inspect Zustand stores, dispatch allowlisted store actions. |
+| `marketmind-screenshot` | `@marketmind/mcp-screenshot` | Capture the main screen, any tab and any dialog in light + dark via headless Chromium. |
+| `marketmind-app` | `@marketmind/mcp-app` | Drive the live dev app — open settings/modals, navigate symbols, inspect Zustand stores, dispatch allowlisted store actions. |
 | `marketmind-backend` | `@marketmind/mcp-backend` | Read-only DB access (per-table query tools + SELECT-only escape hatch) and tRPC bridge against the running backend. |
 | `marketmind-strategy` | `@marketmind/mcp-strategy` | List/export/create Pine strategies and run backtests through the live backend. |
 
@@ -56,19 +56,19 @@ Per-tool input/output schemas live in each package's README:
 | --- | --- |
 | `screenshot.tab` | Capture a Settings tab |
 | `screenshot.modal` | Capture a modal (settings/orders/backtest/screener/analytics) |
-| `screenshot.sidebar` | Capture a sidebar (trading/autoTrading/market/orderFlow) |
+| `screenshot.mainScreen` | Close every dialog and capture the main screen |
 | `screenshot.fullPage` | Capture the current page state |
 | `screenshot.gallery` | Batch capture across surfaces × themes; emits an HTML index |
 | `__health` | Server heartbeat |
 
-### marketmind-app — 19 tools
+### marketmind-app — 16 tools
 
 | Group | Tools |
 | --- | --- |
-| Navigation | `app.openSettings`, `app.closeSettings`, `app.closeAll`, `app.openModal` |
+| Navigation | `app.openSettings`, `app.closeAll`, `app.openModal` |
 | Symbol/chart | `app.navigateToSymbol`, `app.setTimeframe`, `app.setChartType`, `app.setMarketType` |
-| UI state | `app.applyTheme`, `app.toggleSidebar`, `app.toggleIndicator` |
-| Dispatch | `app.dispatchToolbar` (allowlisted), `app.dispatchStore` (allowlisted) |
+| UI state | `app.applyTheme`, `app.toggleIndicator` |
+| Dispatch | `app.dispatchStore` (allowlisted) |
 | Escape | `app.click`, `app.fill`, `app.waitFor`, `app.takeScreenshot` |
 | Inspection | `app.inspectStore` |
 | Health | `__health` |
@@ -117,7 +117,7 @@ Per-tool input/output schemas live in each package's README:
         apps/backend/strategies/{builtin,user}/*.pine
 ```
 
-Each server is a separate Node process; they don't talk to each other. An agent using multiple servers in a single conversation gets the union of their tools.
+Each server is a separate Node process; they don't talk to each other. They share `packages/agent-kit`: the tool server, the tRPC client, the browser session and the functions that drive the app. An agent using multiple servers in a single conversation gets the union of their tools.
 
 ## Out of scope for v1.1
 

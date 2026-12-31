@@ -193,6 +193,8 @@ export default tseslint.config(
       'max-lines': 'off',
       '@typescript-eslint/no-magic-numbers': 'off',
       'sonarjs/cognitive-complexity': 'off',
+      'sonarjs/no-os-command-from-path': 'off',
     },
   },
+  { files: ['scripts/visual/**'], languageOptions: { globals: globals.browser } },
 );

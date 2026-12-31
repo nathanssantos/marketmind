@@ -1,7 +1,7 @@
 {
   "name": "@marketmind/mcp-screenshot",
   "version": "1.0.0",
-  "description": "MCP server that drives a Playwright browser against the MarketMind dev server and captures screenshots of any tab/modal/sidebar.",
+  "description": "MCP server that drives a Playwright browser against the MarketMind dev server and captures screenshots of the main screen, any tab and any dialog.",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -20,8 +20,9 @@
     }
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.1",
-    "playwright": "^1.63.0"
+    "@marketmind/agent-kit": "workspace:*",
+    "playwright": "^1.63.0",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@types/node": "^24.13.6",

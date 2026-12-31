@@ -39,12 +39,12 @@ For a full QA sweep:
 screenshot.gallery {
   tabs: "all",
   modals: "all",
-  sidebars: "all",
+  mainScreen: true,
   themes: ["dark", "light"]
 }
 ```
 
-Expect ~80 captures and a few minutes of runtime.
+Expect 38 captures and about a minute of runtime.
 
 ---
 
@@ -90,22 +90,23 @@ trpc.call {
 ## "Compare two parameter sets for the same strategy"
 
 ```
-strategy.diff {
+strategy.run {
   strategyId: "breakout-retest",
-  fixture: {
-    symbol: "BTCUSDT",
-    interval: "1h",
-    startTime: "2026-01-01T00:00:00Z",
-    endTime: "2026-04-01T00:00:00Z",
-    exchange: "BINANCE",
-    assetClass: "CRYPTO"
-  },
-  paramsA: { lookbackPeriod: 30, emaPeriod: 20 },
-  paramsB: { lookbackPeriod: 50, emaPeriod: 30 }
+  symbol: "BTCUSDT",
+  interval: "1h",
+  startDate: "2026-01-01T00:00:00Z",
+  endDate: "2026-04-01T00:00:00Z",
+  strategyParams: { lookbackPeriod: 30, emaPeriod: 20 }
 }
 ```
 
-Returns both BacktestResults with a flat `metrics` summary per side — feed those into a chart or just print the deltas.
+Run it again with the other set, wait until `strategy.getResult` says `COMPLETED` for both, and compare:
+
+```
+strategy.diff { backtestIdA: "first-id", backtestIdB: "second-id" }
+```
+
+Returns the settings and the metrics of both backtests side by side.
 
 ---
 

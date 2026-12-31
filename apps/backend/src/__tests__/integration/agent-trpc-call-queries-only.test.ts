@@ -28,13 +28,13 @@ import { createContext } from '../../trpc/context';
 import { appRouter } from '../../trpc/router';
 
 const LOOPBACK_HOST = '127.0.0.1';
-const AGENT_BRIDGE_MODULE = new URL('../../../../../packages/mcp-backend/src/trpc.ts', import.meta.url).href;
+const AGENT_BRIDGE_MODULE = new URL('../../../../../packages/agent-kit/src/trpc.ts', import.meta.url).href;
 
-type CallProcedure = (path: string, input: unknown) => Promise<unknown>;
+type RunQuery = (path: string, input: unknown) => Promise<unknown>;
 
 describe('trpc.call of the agent bridge against the real tRPC server', () => {
   let server: FastifyInstance;
-  let callProcedure: CallProcedure;
+  let runQuery: RunQuery;
   let walletId: string;
   let livePositionId: string;
 
@@ -65,7 +65,8 @@ describe('trpc.call of the agent bridge against the real tRPC server', () => {
 
     vi.stubEnv('MM_MCP_TRPC_URL', `${address}/trpc`);
     vi.stubEnv('MM_MCP_SESSION_COOKIE', `session=${session.id}`);
-    ({ callProcedure } = (await import(AGENT_BRIDGE_MODULE)) as { callProcedure: CallProcedure });
+    const { createTrpcClient } = (await import(AGENT_BRIDGE_MODULE)) as { createTrpcClient: () => { query: RunQuery } };
+    ({ query: runQuery } = createTrpcClient());
   });
 
   afterAll(async () => {
@@ -76,7 +77,7 @@ describe('trpc.call of the agent bridge against the real tRPC server', () => {
   });
 
   it('refuses to close a live position, because that is a mutation', async () => {
-    await expect(callProcedure('trading.closePosition', { id: livePositionId })).rejects.toThrow(
+    await expect(runQuery('trading.closePosition', { id: livePositionId })).rejects.toThrow(
       /Unsupported GET-request to mutation procedure/,
     );
 
@@ -86,10 +87,10 @@ describe('trpc.call of the agent bridge against the real tRPC server', () => {
   });
 
   it('answers a query with its input', async () => {
-    await expect(callProcedure('wallet.getById', { id: walletId })).resolves.toMatchObject({ id: walletId });
+    await expect(runQuery('wallet.getById', { id: walletId })).resolves.toMatchObject({ id: walletId });
   });
 
   it('answers a query without an input', async () => {
-    await expect(callProcedure('wallet.list', undefined)).resolves.toMatchObject([{ id: walletId }]);
+    await expect(runQuery('wallet.list', undefined)).resolves.toMatchObject([{ id: walletId }]);
   });
 });

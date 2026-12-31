@@ -1,65 +1,42 @@
 import type { BrowserContext } from 'playwright';
 import { type Fixture, VISUAL_REVIEW_FIXTURES } from './fixtures.js';
 
-export const installVisualFixtures = async (
-  context: BrowserContext,
-  extra: Fixture[] = [],
-): Promise<void> => {
-  const merged = [...VISUAL_REVIEW_FIXTURES, ...extra];
+export const installVisualFixtures = async (context: BrowserContext): Promise<void> => {
   await context.addInitScript((entries: Fixture[]) => {
-    const map = new Map<string, unknown>(entries.map((e) => [e.path, e.value]));
+    const TRPC_PREFIX = '/trpc/';
+    const answers = new Map<string, unknown>(entries.map(({ path, value }) => [path, value]));
+    const klinesBySeries = (answers.get('_klineMap') ?? {}) as Record<string, unknown>;
 
-    const unwrap = (value: unknown): unknown =>
-      value && typeof value === 'object' && 'json' in (value as Record<string, unknown>)
-        ? (value as { json: unknown }).json
-        : value;
+    const urlOf = (input: RequestInfo | URL): URL => {
+      const address = input instanceof Request ? input.url : input;
+      return new URL(address, window.location.origin);
+    };
+
+    const inputsOf = (url: URL, init?: RequestInit): Record<string, unknown> => {
+      const body = typeof init?.body === 'string' ? init.body : null;
+      try {
+        return JSON.parse(body ?? url.searchParams.get('input') ?? '{}') as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    };
+
+    const unwrap = (value: unknown): unknown => (value && typeof value === 'object' && 'json' in value ? value.json : value);
+
+    const answerTo = (path: string, input: unknown): unknown => {
+      if (path !== 'kline.list' || !input) return answers.get(path) ?? null;
+      const { symbol, interval } = input as { symbol: string; interval: string };
+      return klinesBySeries[`${symbol}:${interval}`] ?? [];
+    };
 
     const originalFetch = window.fetch.bind(window);
-    window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const rawUrl = typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
-      if (!rawUrl.includes('/trpc/')) {
-        return originalFetch(input, init);
-      }
-      const url = new URL(rawUrl, window.location.origin);
-      const pathPart = url.pathname.replace(/^.*\/trpc\//, '');
-      const paths = pathPart.split(',');
-
-      let inputs: Record<string, unknown> = {};
-      const method = (init?.method ?? 'GET').toUpperCase();
-      if (method === 'GET') {
-        const raw = url.searchParams.get('input');
-        if (raw) {
-          try { inputs = JSON.parse(raw) as Record<string, unknown>; }
-          catch { inputs = {}; }
-        }
-      } else if (init?.body) {
-        try { inputs = JSON.parse(String(init.body)) as Record<string, unknown>; }
-        catch { inputs = {}; }
-      }
-
-      const klineMap = map.get('_klineMap') as Record<string, unknown> | undefined;
-
-      const body = paths.map((path, i) => {
-        const input = unwrap(inputs[String(i)]) as Record<string, unknown> | undefined;
-        if (path === 'kline.list' && klineMap && input) {
-          const sym = input.symbol as string | undefined;
-          const intv = input.interval as string | undefined;
-          const key = `${sym}:${intv}`;
-          const series = klineMap[key];
-          return { result: { data: series ?? [] } };
-        }
-        const data = map.has(path) ? map.get(path) : null;
-        return { result: { data } };
-      });
-
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    window.fetch = (input, init) => {
+      const url = urlOf(input);
+      const [, procedures] = url.pathname.split(TRPC_PREFIX);
+      if (procedures === undefined) return originalFetch(input, init);
+      const inputs = inputsOf(url, init);
+      const body = procedures.split(',').map((path, index) => ({ result: { data: answerTo(path, unwrap(inputs[String(index)])) } }));
+      return Promise.resolve(Response.json(body));
     };
-  }, merged);
+  }, VISUAL_REVIEW_FIXTURES);
 };

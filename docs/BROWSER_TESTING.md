@@ -422,7 +422,7 @@ Key rules:
 
 ## Layer 5 — Visual gallery + diff
 
-A scripted Playwright run captures a screenshot for every "surface" the app exposes (every modal, every Settings tab, each sidebar, light + dark themes), then `pixelmatch` compares against the committed baseline at `apps/electron/screenshots/baseline/`. CI gates on the diff via `.github/workflows/visual-regression.yml` with `maxDiffPixels=40000` (~3.1%, tuned to absorb font-render noise).
+A scripted Playwright run captures a screenshot for every "surface" the app exposes (the main screen, every dialog, every Settings tab, in light + dark), then `pixelmatch` compares against the committed baseline at `apps/electron/screenshots/baseline/`. CI gates on the diff via `.github/workflows/visual-regression.yml` with `maxDiffPixels=40000` (~3.1%, tuned to absorb font-render noise).
 
 ### Run
 
@@ -437,26 +437,20 @@ node scripts/visual/diff.mjs <session>
 
 ### Surface contract
 
-`packages/mcp-screenshot/src/types.ts` declares three lists (`SettingsTabId[]`, `ModalId[]`, `SidebarId[]`) that drive the gallery. **These MUST stay in sync with the actual app surfaces.** Whenever a Settings tab is renamed/removed (e.g. `wallets` graduating to its own dialog), the gallery's testid clicks time out and the workflow fails on every PR until the lists are updated.
+`packages/agent-kit/src/app/contract.ts` lists what the agent servers know about the app: `SETTINGS_TABS`, `MODALS`, `STORES` and the store actions they may dispatch. The gallery and `mcp-app` both read it.
 
-The contract is enforced at unit-test time by [`apps/electron/src/renderer/services/__tests__/galleryContract.test.ts`](../apps/electron/src/renderer/services/__tests__/galleryContract.test.ts) — it cross-references the gallery's `SETTINGS_TABS` with the app's `SETTINGS_TABS` from `Settings/constants.ts` and fails the build if either side has drifted.
+[`galleryContract.test.ts`](../apps/electron/src/renderer/services/__tests__/galleryContract.test.ts) compares it with the app and names what differs: a Settings tab missing on one side, a store the app no longer exposes, a store action that no longer exists.
 
-**When you add or remove a Settings tab:**
-1. Update `apps/electron/src/renderer/components/Settings/constants.ts` (the actual app)
-2. Update `packages/mcp-screenshot/src/types.ts` `SettingsTabId` + `SETTINGS_TABS`
-3. The contract test passes automatically — if it fails, the message names the missing tab(s)
+**When you add or remove a Settings tab**, change `apps/electron/src/renderer/components/Settings/constants.ts` and `SETTINGS_TABS` in the contract.
 
-**When you graduate a Settings tab into a standalone dialog** (the v1.6 "Settings is for prefs, not records" rule):
-1. Remove the tab id from `SettingsTabId` + `SETTINGS_TABS`
-2. Add a `ModalId` for the new dialog (e.g. `tradingProfiles`)
-3. Add a `useUIStore` flag — `is<Name>Open` + `set<Name>Open(open: boolean)` — and render the dialog in `MainLayout` controlled by that flag
-4. Update `packages/mcp-screenshot/src/capture.ts` `openModalById` to call the store flag rather than chasing a Settings-tab-then-click-trigger flow
-
-The store-flag pattern is what `WalletsDialog` and `TradingProfilesDialog` use; they're rendered once at `MainLayout` level and opened from anywhere via `useUIStore.getState().setWalletsDialogOpen(true)`. The gallery does the exact same thing via `__uiStore.getState().setWalletsDialogOpen(true)` — no testid-chase required.
+**When you add a dialog:**
+1. Add a `useUIStore` flag — `is<Name>Open` + `set<Name>Open(open: boolean)` — and render the dialog in `MainLayout` controlled by that flag
+2. Add its id to `MODALS` in the contract
+3. Add how to open it to `MODAL_OPENERS` in `packages/agent-kit/src/app/drive.ts`, through the store action
 
 ### Why testid-chase doesn't scale
 
-The previous gallery flow (still used for `addWatcher` / `startWatchers`) opens a Settings tab, then `await page.locator('[data-testid="..."]').click({ timeout: 5000 })`. That works ONLY when:
+Some dialogs (`addWatcher`, `startWatchers`, `createWallet`, `importProfile`) still open by a click on a button found by its `data-testid`. That works ONLY when:
 - The testid still exists in the renderer (testid renames silently break the gallery)
 - The element is mounted + visible at the time of the click (Settings dialog has lazy-loaded tabs via `React.lazy`)
 - The clicked element actually opens the modal you want

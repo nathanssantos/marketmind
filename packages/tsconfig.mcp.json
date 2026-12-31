@@ -18,6 +18,7 @@
   ],
   "exclude": [
     "${configDir}/node_modules",
-    "${configDir}/dist"
+    "${configDir}/dist",
+    "${configDir}/src/**/__tests__/**"
   ]
 }

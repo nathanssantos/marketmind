@@ -1,69 +1,47 @@
-import { callProcedure } from './trpc.js';
+import { messageOf } from '@marketmind/agent-kit';
+import { createTrpcClient } from '@marketmind/agent-kit/trpc';
 
-type AuditStatus = 'success' | 'failure' | 'denied' | 'rate_limited';
+export const trpc = createTrpcClient();
 
-export const assertWriteAllowed = async (walletId: string, tool: string): Promise<void> => {
-  await callProcedure('mcp.assertWriteAllowed', { walletId, tool });
-};
-
-export interface AuditOptions {
-  walletId?: string | null;
-  inputJson?: string | null;
-  resultJson?: string | null;
-  errorMessage?: string | null;
-  idempotencyKey?: string | null;
-  durationMs?: number | null;
-}
-
-export const audited = async <T>(
-  tool: string,
-  options: AuditOptions,
-  fn: () => Promise<T>,
-): Promise<T> => {
-  const started = Date.now();
-  try {
-    const result = await fn();
-    void recordAuditSafe({
-      tool,
-      status: 'success',
-      walletId: options.walletId ?? null,
-      inputJson: options.inputJson ?? null,
-      resultJson: typeof result === 'string' ? result : (() => {
-        try { return JSON.stringify(result); } catch { return null; }
-      })(),
-      idempotencyKey: options.idempotencyKey ?? null,
-      durationMs: Date.now() - started,
-    });
-    return result;
-  } catch (err) {
-    void recordAuditSafe({
-      tool,
-      status: 'failure',
-      walletId: options.walletId ?? null,
-      inputJson: options.inputJson ?? null,
-      errorMessage: err instanceof Error ? err.message : String(err),
-      idempotencyKey: options.idempotencyKey ?? null,
-      durationMs: Date.now() - started,
-    });
-    throw err;
-  }
-};
-
-interface RecordAuditPayload {
+interface AuditRow {
   tool: string;
-  status: AuditStatus;
-  walletId: string | null;
-  inputJson: string | null;
-  resultJson?: string | null;
-  errorMessage?: string | null;
-  idempotencyKey: string | null;
+  status: 'success' | 'failure';
+  walletId: string;
+  inputJson: string;
+  resultJson?: string;
+  errorMessage?: string;
+  idempotencyKey?: string;
   durationMs: number;
 }
 
-const recordAuditSafe = async (payload: RecordAuditPayload): Promise<void> => {
+const recordAudit = async (row: AuditRow): Promise<void> => {
   try {
-    await callProcedure('mcp.recordAudit', payload);
-  } catch (err) {
-    process.stderr.write(`[mcp-trading] failed to write audit row: ${err instanceof Error ? err.message : String(err)}\n`);
+    await trpc.mutate('mcp.recordAudit', row);
+  } catch (error) {
+    process.stderr.write(`[mcp-trading] failed to write audit row: ${messageOf(error)}\n`);
+  }
+};
+
+export interface WalletCall {
+  walletId: string;
+  idempotencyKey?: string;
+}
+
+export const audited = async (tool: string, input: WalletCall, run: () => Promise<unknown>): Promise<unknown> => {
+  const startedAt = Date.now();
+  const describe = (): Pick<AuditRow, 'tool' | 'walletId' | 'inputJson' | 'idempotencyKey' | 'durationMs'> => ({
+    tool,
+    walletId: input.walletId,
+    inputJson: JSON.stringify(input),
+    ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+    durationMs: Date.now() - startedAt,
+  });
+  try {
+    const result = await run();
+    void recordAudit({ ...describe(), status: 'success', resultJson: JSON.stringify(result) });
+    return result;
+  } catch (error) {
+    void recordAudit({ ...describe(), status: 'failure', errorMessage: messageOf(error) });
+    throw error;
   }
 };
