@@ -52,7 +52,6 @@ export class UpdateManager {
       this.window.webContents.send('update:available', {
         version: info.version,
         releaseNotes: info.releaseNotes,
-        releaseDate: info.releaseDate,
       });
     });
 
@@ -87,7 +86,6 @@ export class UpdateManager {
       log.error('Update error:', error);
       this.window.webContents.send('update:error', {
         message: error.message,
-        stack: error.stack,
       });
     });
   }
@@ -171,10 +169,9 @@ export class UpdateManager {
     for (const stopListening of this.stopListeners.splice(0)) stopListening();
   }
 
-  getUpdateInfo(): { currentVersion: string; platform: string } {
+  getUpdateInfo(): { currentVersion: string } {
     return {
       currentVersion: app.getVersion(),
-      platform: process.platform,
     };
   }
 }

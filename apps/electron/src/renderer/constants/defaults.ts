@@ -1,8 +1,6 @@
-import { INTERVAL_MS, TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
+import { TRAILING_STOP_USER_DEFAULTS } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants/chartConfig';
 import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
-
-export const INTERVAL_MS_MAP = INTERVAL_MS;
 
 export const DEFAULT_TIMEFRAME = '1h' as const;
 

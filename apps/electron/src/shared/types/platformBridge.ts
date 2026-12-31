@@ -1,7 +1,6 @@
 export interface UpdateInfo {
   version: string;
   releaseNotes?: string;
-  releaseDate?: string;
 }
 
 export interface UpdateProgress {
@@ -13,12 +12,10 @@ export interface UpdateProgress {
 
 export interface UpdateError {
   message: string;
-  stack?: string;
 }
 
 export interface InstalledAppInfo {
   currentVersion: string;
-  platform: string;
 }
 
 export interface NotificationOptions {

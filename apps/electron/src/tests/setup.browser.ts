@@ -32,7 +32,7 @@ window.electron = {
     checkForUpdates: vi.fn().mockResolvedValue({ success: true }),
     downloadUpdate: vi.fn().mockResolvedValue({ success: true }),
     installUpdate: vi.fn().mockResolvedValue({ success: true }),
-    getInfo: vi.fn().mockResolvedValue({ currentVersion: packageJson.version, platform: 'test' }),
+    getInfo: vi.fn().mockResolvedValue({ currentVersion: packageJson.version }),
     startAutoCheck: vi.fn().mockResolvedValue({ success: true }),
     stopAutoCheck: vi.fn().mockResolvedValue({ success: true }),
     ...noUpdateEvents,

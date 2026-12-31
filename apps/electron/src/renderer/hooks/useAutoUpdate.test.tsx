@@ -7,7 +7,7 @@ import { useAutoUpdate } from './useAutoUpdate';
 
 const createMockUpdateAdapter = (): UpdateAdapter => ({
   isSupported: vi.fn().mockReturnValue(true),
-  getInfo: vi.fn().mockResolvedValue({ currentVersion: '1.0.0', platform: 'darwin' }),
+  getInfo: vi.fn().mockResolvedValue({ currentVersion: '1.0.0' }),
   onChecking: vi.fn(),
   onAvailable: vi.fn(),
   onNotAvailable: vi.fn(),

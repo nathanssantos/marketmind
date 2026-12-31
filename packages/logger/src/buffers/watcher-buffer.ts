@@ -130,8 +130,7 @@ export class WatcherLogBuffer {
   toResult(
     status: 'success' | 'skipped' | 'pending' | 'error',
     reason?: string,
-    klinesCount?: number,
-    isRecentlyRotated?: boolean
+    klinesCount?: number
   ): WatcherResult {
     return {
       watcherId: this.watcherId,
@@ -150,7 +149,6 @@ export class WatcherLogBuffer {
       tradesExecuted: this.tradesExecuted,
       durationMs: Date.now() - this.startTime,
       logs: this.logs,
-      isRecentlyRotated,
     };
   }
 }

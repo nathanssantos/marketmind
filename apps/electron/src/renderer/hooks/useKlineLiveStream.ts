@@ -1,4 +1,5 @@
 import {
+  INTERVAL_MS,
   TIME_MS,
   alignToIntervalStart,
   countOpenTimesBetween,
@@ -14,7 +15,6 @@ import {
 } from '@marketmind/types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  INTERVAL_MS_MAP,
   KLINE_ROLLOVER_GRACE_MS,
   KLINE_ROLLOVER_MAX_SYNTHETIC_BARS,
   KLINE_STREAM_SILENCE_MAX_MS,
@@ -65,7 +65,7 @@ interface UseKlineLiveStreamReturn {
 
 const MIN_REFETCH_INTERVAL_MS = 30_000;
 
-const getIntervalMs = (timeframe: string): number => INTERVAL_MS_MAP[timeframe as TimeInterval] || TIME_MS.MINUTE;
+const getIntervalMs = (timeframe: string): number => INTERVAL_MS[timeframe as TimeInterval] || TIME_MS.MINUTE;
 
 const notifyEverySubscriber = (subscribers: Set<() => void>): void => {
   for (const notify of subscribers) {

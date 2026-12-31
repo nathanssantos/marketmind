@@ -107,7 +107,7 @@ export const createWebUpdateAdapter = (): UpdateAdapter => ({
     }
   },
 
-  getInfo: () => Promise.resolve({ currentVersion: getAppVersion(), platform: 'web' }),
+  getInfo: () => Promise.resolve({ currentVersion: getAppVersion() }),
 
   startAutoCheck: () => Promise.resolve({ success: true }),
 
