@@ -21,8 +21,7 @@
   },
   "dependencies": {
     "@chakra-ui/react": "^3.37.0",
-    "@marketmind/fibonacci": "workspace:*",
-    "@marketmind/types": "workspace:*"
+    "@marketmind/fibonacci": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^6.0.3"

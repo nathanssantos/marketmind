@@ -5,7 +5,7 @@ import { useIsCustomSymbol } from '@renderer/hooks/useIsCustomSymbol';
 import { useTradingMarketType } from '@renderer/hooks/useTradingMarketType';
 import { useLayoutStore } from '@renderer/store/layoutStore';
 
-export const TicketPanel = () => {
+const TicketPanel = () => {
   const symbol = useLayoutStore((s) => s.getActiveTab()?.symbol ?? 'BTCUSDT');
   const chartMarketType = useLayoutStore((s) => s.getActiveTab()?.marketType);
   const marketType = useTradingMarketType(chartMarketType);

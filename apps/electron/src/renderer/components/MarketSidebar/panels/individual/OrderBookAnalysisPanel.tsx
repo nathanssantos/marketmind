@@ -10,7 +10,7 @@ const REFRESH_MS = 60 * 1000;
 const pressureLabel = (pressure: string): string =>
   pressure === 'BUYING' ? 'Buying Pressure' : pressure === 'SELLING' ? 'Selling Pressure' : 'Neutral';
 
-export const OrderBookAnalysisPanel = () => {
+const OrderBookAnalysisPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getOrderBookAnalysis.useQuery(
     { symbol: 'BTCUSDT', marketType: 'FUTURES' },

@@ -13,7 +13,7 @@ const REFRESH_MS = 5 * 60 * 1000;
 const rateTone = (rate: number | null): string =>
   rate !== null && rate > 0 ? 'trading.profit' : rate !== null && rate < 0 ? 'trading.loss' : 'fg.muted';
 
-export const FundingRatesPanel = () => {
+const FundingRatesPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getBatchFundingRates.useQuery(
     { symbols: POPULAR_FUNDING_SYMBOLS },

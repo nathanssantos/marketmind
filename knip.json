@@ -12,7 +12,6 @@
     "apps/backend": {
       "entry": [
         "src/index.ts",
-        "types.ts",
         "scripts/**/*.{ts,mjs}",
         "src/cli/*.ts",
         "src/**/*.test.ts",
@@ -21,6 +20,9 @@
       "project": [
         "src/**/*.ts",
         "scripts/**/*.{ts,mjs}"
+      ],
+      "ignoreDependencies": [
+        "pino-pretty"
       ]
     },
     "apps/electron": {
@@ -56,6 +58,35 @@
       "project": [
         "src/**/*.{ts,tsx}"
       ]
+    },
+    "packages/logger": {
+      "entry": [
+        "src/index.ts",
+        "src/**/*.test.{ts,tsx}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "includeEntryExports": true,
+      "ignoreDependencies": [
+        "pino-pretty"
+      ]
+    },
+    "packages/risk": {
+      "entry": [
+        "src/index.ts",
+        "src/**/*.test.{ts,tsx}"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "includeEntryExports": true,
+      "ignoreDependencies": [
+        "@stryker-mutator/api"
+      ]
     }
-  }
+  },
+  "ignoreBinaries": [
+    "caffeinate"
+  ]
 }

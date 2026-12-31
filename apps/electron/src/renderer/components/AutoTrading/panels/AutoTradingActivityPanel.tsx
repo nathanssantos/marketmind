@@ -6,7 +6,7 @@ import { LogsTab } from '@renderer/components/MarketSidebar/tabs/LogsTab';
  * Wraps the existing `<LogsTab>` (auto-trading activity / logs) for
  * standalone placement on the grid.
  */
-export const AutoTradingActivityPanel = () => (
+const AutoTradingActivityPanel = () => (
   <Box h="100%" display="flex" flexDirection="column" minH={0} p={1.5}>
     <LogsTab />
   </Box>

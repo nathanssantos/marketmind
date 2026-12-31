@@ -171,7 +171,7 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
                   onClick={() => setDialog({ kind: 'create' })}
                 >
                   <LuPlus />
-                  {t('chart.patterns.new', { defaultValue: 'New' })}
+                  {t('chart.patterns.new')}
                 </Button>
               </HStack>
             }
@@ -182,7 +182,7 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
             </Text>
           ) : isLoading ? (
             <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
-              {t('common.loading', { defaultValue: '…' })}
+              {t('common.loading')}
             </Text>
           ) : groups.length === 0 ? (
             <Text fontSize="xs" color="fg.muted" py={2} textAlign="center">
@@ -208,9 +208,9 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
                     }
                     trailing={
                       <HStack gap={0.5}>
-                        <TooltipWrapper label={t('common.edit', { defaultValue: 'Edit' })}>
+                        <TooltipWrapper label={t('common.edit')}>
                           <IconButton
-                            aria-label={t('common.edit', { defaultValue: 'Edit' })}
+                            aria-label={t('common.edit')}
                             size="2xs"
                             variant="ghost"
                             onClick={() => setDialog({ kind: 'edit', pattern: p })}
@@ -218,9 +218,9 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
                             <LuPencil />
                           </IconButton>
                         </TooltipWrapper>
-                        <TooltipWrapper label={t('common.duplicate', { defaultValue: 'Duplicate' })}>
+                        <TooltipWrapper label={t('common.duplicate')}>
                           <IconButton
-                            aria-label={t('common.duplicate', { defaultValue: 'Duplicate' })}
+                            aria-label={t('common.duplicate')}
                             size="2xs"
                             variant="ghost"
                             onClick={() => { void handleDuplicate(p); }}
@@ -229,9 +229,9 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
                           </IconButton>
                         </TooltipWrapper>
                         {p.isCustom ? (
-                          <TooltipWrapper label={t('common.delete', { defaultValue: 'Delete' })}>
+                          <TooltipWrapper label={t('common.delete')}>
                             <IconButton
-                              aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                              aria-label={t('common.delete')}
                               size="2xs"
                               variant="ghost"
                               colorPalette="red"
@@ -264,11 +264,8 @@ export const PatternTogglePopover = memo(({ triggerVariant = 'labeled', popoverP
         isOpen={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         onConfirm={() => { void handleConfirmDelete(); }}
-        title={t('chart.patterns.deleteTitle', { defaultValue: 'Delete pattern' })}
-        description={t('chart.patterns.deleteDescription', {
-          defaultValue: 'Permanently delete "{{label}}"? This cannot be undone.',
-          label: confirmDelete?.label ?? '',
-        })}
+        title={t('chart.patterns.deleteTitle')}
+        description={t('chart.patterns.deleteDescription', { label: confirmDelete?.label ?? '' })}
         isDestructive
         isLoading={remove.isPending}
       />

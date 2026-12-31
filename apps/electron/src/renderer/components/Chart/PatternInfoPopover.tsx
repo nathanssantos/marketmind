@@ -104,7 +104,7 @@ export const PatternInfoPopover = ({
                 ) : null}
               </HStack>
             </Stack>
-            <CloseButton size="2xs" onClick={onClose} aria-label={t('common.close', { defaultValue: 'Close' })} />
+            <CloseButton size="2xs" onClick={onClose} aria-label={t('common.close')} />
           </Flex>
           {description ? (
             <Text fontSize="xs" color="fg.muted" lineHeight="1.4">
@@ -120,7 +120,7 @@ export const PatternInfoPopover = ({
             <Flex justify="flex-end" pt={1}>
               <Button size="2xs" variant="outline" onClick={onEdit}>
                 <LuPencil />
-                {t('chart.patterns.edit', { defaultValue: 'Edit pattern' })}
+                {t('chart.patterns.edit')}
               </Button>
             </Flex>
           ) : null}

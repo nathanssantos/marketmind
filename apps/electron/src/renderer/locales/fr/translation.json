@@ -44,12 +44,6 @@
     "dismiss": "Ignorer",
     "next": "Suivant",
     "previous": "Précédent",
-    "selectAiModel": "Sélectionner le modèle IA",
-    "selectAi": "Sélectionner l'IA",
-    "selectModel": "Sélectionner le modèle",
-    "openChat": "Ouvrir le chat",
-    "deleteConversation": "Supprimer la conversation",
-    "conversationHistory": "Historique des conversations",
     "long": "Achat",
     "short": "Vente",
     "entry": "Entrée",
@@ -73,7 +67,8 @@
     "clear": "Effacer",
     "minimize": "Réduire",
     "maximize": "Agrandir",
-    "restore": "Restaurer"
+    "restore": "Restaurer",
+    "create": "Créer"
   },
   "app": {
     "title": "MarketMind",
@@ -170,8 +165,6 @@
       "notifications": "Notifications",
       "chart": "Graphique",
       "autoTrading": "Auto-Trading",
-      "aiTrading": "Auto-Trading IA",
-      "context": "Contexte",
       "data": "Données",
       "about": "À propos",
       "indicators": "Indicateurs"
@@ -308,26 +301,6 @@
         "title": "Plus d'options de notification bientôt",
         "description": "Les notifications par e-mail et bureau sont sur la feuille de route."
       }
-    },
-    "contextConfig": {
-      "title": "Configuration du Contexte de Marché",
-      "description": "Configurer les sources de données et les plages de temps pour l'analyse de contexte de trading avec IA",
-      "dataSources": "Sources de Données",
-      "timeRanges": "Plages de Temps",
-      "fearGreed": "Indice de Peur et Cupidité",
-      "fearGreedDesc": "Mesurer le sentiment du marché (échelle 0-100)",
-      "btcDominance": "Dominance BTC",
-      "btcDominanceDesc": "Pourcentage de capitalisation boursière de Bitcoin",
-      "fundingRate": "Taux de Funding",
-      "fundingRateDesc": "Données de taux de funding des contrats à terme perpétuels",
-      "openInterest": "Open Interest",
-      "openInterestDesc": "Total des positions ouvertes sur les marchés à terme",
-      "newsLookback": "Période de Rétrospective des Nouvelles (heures)",
-      "newsLookbackDesc": "Combien d'heures de nouvelles analyser",
-      "eventsLookforward": "Période de Prévision des Événements (jours)",
-      "eventsLookforwardDesc": "Combien de jours à l'avance vérifier les événements du calendrier",
-      "updateSuccess": "Configuration mise à jour avec succès",
-      "updateError": "Échec de la mise à jour de la configuration"
     },
     "autoUpdate": {
       "title": "Mises à jour de l'application",
@@ -678,25 +651,6 @@
       "resetDescription": "Tous les indicateurs personnalisés seront supprimés et l'ensemble par défaut sera restauré."
     }
   },
-  "context": {
-    "marketContext": "Contexte de Marché",
-    "refresh": "Actualiser le Contexte",
-    "sentiment": "Sentiment",
-    "fearGreed": "Peur et Cupidité",
-    "btcDominance": "Dominance BTC",
-    "fundingRate": "Taux de Funding",
-    "openInterest": "Open Interest",
-    "volatility": "Volatilité",
-    "news": "Actualités",
-    "articles": "articles",
-    "detectedSetups": "Setups Détectés",
-    "noContext": "Cliquez sur actualiser pour charger le contexte du marché",
-    "sentiments": {
-      "bullish": "Haussier",
-      "bearish": "Baissier",
-      "neutral": "Neutre"
-    }
-  },
   "chart": {
     "streamHealth": {
       "degradedTitle": "Flux d'échange dégradé",
@@ -777,11 +731,7 @@
         "previewMatches": "Correspondances dans les {{n}} dernières barres : {{count}}",
         "previewInvalid": "Aperçu indisponible — corrigez les erreurs ci-dessus pour voir les correspondances."
       },
-      "sentiment": {
-        "bullish": "Haussier",
-        "bearish": "Baissier",
-        "neutral": "Neutre"
-      }
+      "create": "Nouveau modèle"
     },
     "controls": {
       "timeframe": "Période",
@@ -800,9 +750,6 @@
       "riskWarningThresholdPct": "Seuil d'avertissement de risque (% du solde)",
       "riskWarningThresholdPctHelper": "Sur l'outil de dessin long/short, affiche un ⚠ à côté du Risque % projeté lorsque le SL coûterait plus que ce pourcentage du solde (frais taker aller-retour inclus). 2% est un plafond courant.",
       "marketEvents": "Événements du Marché",
-      "autoPatterns": "Détection Automatique de Motifs",
-      "detectPatterns": "Détecter les Motifs Maintenant",
-      "patternExtensions": "Étendre les Motifs Au-delà de la Dernière Bougie",
       "flip": "Flip chart (invert Y axis)"
     },
     "tools": {
@@ -910,25 +857,9 @@
         "priceStructure": "Structure de Prix",
         "crypto": "Métriques Crypto",
         "orderFlow": "Flux d'Ordres"
-      },
-      "names": {
-        "volume": "Volume",
-        "rsi": "RSI",
-        "stochastic": "Stochastique Lent",
-        "atr": "ATR",
-        "bollingerBands": "Bandes de Bollinger",
-        "vwap": "VWAP",
-        "sma": "SMA",
-        "ema": "EMA",
-        "fibRetracement": "Retracement de Fib.",
-        "fairValueGap": "Fair Value Gap"
       }
     },
     "contextMenu": {
-      "deletePattern": "Supprimer le Motif",
-      "hidePatterns": "Masquer les Motifs Détectés",
-      "showPatterns": "Afficher les Motifs Détectés",
-      "deleteAllPatterns": "Supprimer Tous les Motifs Détectés",
       "clearAllDrawings": "Effacer Tous les Dessins"
     },
     "drawingToolbar": {
@@ -963,18 +894,6 @@
       "horizontalLine": {
         "title": "Ligne Horizontale",
         "price": "Prix"
-      }
-    }
-  },
-  "onboarding": {
-    "steps": {
-      "aiProvider": {
-        "title": "Choisissez votre fournisseur IA",
-        "description": "MarketMind prend en charge plusieurs fournisseurs IA : OpenAI (GPT-4), Anthropic (Claude) et Google (Gemini). Configurez vos clés API dans les paramètres pour commencer."
-      },
-      "chat": {
-        "title": "Discutez avec l'IA",
-        "description": "Posez des questions sur les modèles de graphiques, les tendances et les signaux de trading. L'IA a accès à vos données de graphique et peut fournir une analyse technique et des informations."
       }
     }
   },

@@ -13,7 +13,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 5 * 60 * 1000;
 
-export const AltcoinSeasonPanel = () => {
+const AltcoinSeasonPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getAltcoinSeasonIndex.useQuery(
     undefined,

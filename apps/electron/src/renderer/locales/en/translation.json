@@ -67,7 +67,8 @@
     "price": "Price",
     "quantity": "Quantity",
     "options": "Options",
-    "clear": "Clear"
+    "clear": "Clear",
+    "create": "Create"
   },
   "app": {
     "title": "MarketMind",
@@ -706,7 +707,31 @@
         "reversal-multi": "Reversal — multi bar",
         "continuation": "Continuation",
         "indecision": "Indecision"
-      }
+      },
+      "edit": "Edit pattern",
+      "create": "New pattern",
+      "dialog": {
+        "identity": "Identity",
+        "label": "Label",
+        "category": "Category",
+        "sentiment": "Sentiment",
+        "bars": "Bars",
+        "description": "Description (optional)",
+        "params": "Parameters",
+        "addParam": "Add parameter",
+        "paramsEmpty": "No parameters. Add one to expose a tunable in the popover.",
+        "paramKey": "Key",
+        "paramLabel": "Label",
+        "paramDefault": "Default",
+        "constraints": "Constraints",
+        "addConstraint": "Add constraint",
+        "constraintsHint": "All constraints AND-ed. Reference bars as b0 (newest), b1, b2, … and parameters as params.<key>. Available: open / high / low / close / volume / body / range / upperWick / lowerWick / topBody / bottomBody / midBody / direction.",
+        "previewInvalid": "Preview unavailable — fix the errors above to see matches.",
+        "previewMatches": "Matches in last {{n}} bars: {{count}}"
+      },
+      "new": "New",
+      "deleteTitle": "Delete pattern",
+      "deleteDescription": "Permanently delete \"{{label}}\"? This cannot be undone."
     },
     "toolsMenu": {
       "title": "Tools",

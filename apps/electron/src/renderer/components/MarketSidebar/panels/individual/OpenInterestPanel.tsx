@@ -13,7 +13,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 5 * 60 * 1000;
 
-export const OpenInterestPanel = () => {
+const OpenInterestPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getOpenInterest.useQuery(
     { symbol: 'BTCUSDT' },

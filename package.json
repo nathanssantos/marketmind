@@ -64,10 +64,7 @@
     "mcp:ensure-build": "node scripts/ensure-mcp-build.mjs",
     "postinstall": "node scripts/ensure-mcp-build.mjs",
     "refactor:audit:files": "bash scripts/audit/files.sh",
-    "refactor:audit:types": "bash scripts/audit/types.sh",
-    "refactor:audit:indicators": "bash scripts/audit/indicators.sh",
-    "refactor:analyze-comments": "node scripts/analyze-comments.mjs",
-    "refactor:remove-comments": "node scripts/remove-comments.mjs"
+    "refactor:audit:indicators": "bash scripts/audit/indicators.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -80,7 +77,6 @@
     "knip": "^6.59.0",
     "pixelmatch": "^7.2.0",
     "pngjs": "^7.0.0",
-    "prettier": "^3.9.9",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.79.0"

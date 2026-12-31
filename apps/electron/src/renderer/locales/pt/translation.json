@@ -44,12 +44,6 @@
     "dismiss": "Dispensar",
     "next": "Próximo",
     "previous": "Anterior",
-    "selectAiModel": "Selecionar Modelo de IA",
-    "selectAi": "Selecionar IA",
-    "selectModel": "Selecionar Modelo",
-    "openChat": "Abrir chat",
-    "deleteConversation": "Excluir conversa",
-    "conversationHistory": "Histórico de conversas",
     "long": "Compra",
     "short": "Venda",
     "entry": "Entrada",
@@ -73,7 +67,8 @@
     "clear": "Limpar",
     "minimize": "Minimizar",
     "maximize": "Maximizar",
-    "restore": "Restaurar"
+    "restore": "Restaurar",
+    "create": "Criar"
   },
   "app": {
     "title": "MarketMind",
@@ -170,8 +165,6 @@
       "notifications": "Notificações",
       "chart": "Gráfico",
       "autoTrading": "Auto-Trading",
-      "aiTrading": "Auto-Trading IA",
-      "context": "Contexto",
       "data": "Dados",
       "about": "Sobre",
       "indicators": "Indicadores"
@@ -308,26 +301,6 @@
         "title": "Mais opções de notificação em breve",
         "description": "Notificações por email e desktop estão no roadmap."
       }
-    },
-    "contextConfig": {
-      "title": "Configuração de Contexto de Mercado",
-      "description": "Configure fontes de dados e períodos de tempo para análise de contexto de trading com IA",
-      "dataSources": "Fontes de Dados",
-      "timeRanges": "Períodos de Tempo",
-      "fearGreed": "Índice de Medo e Ganância",
-      "fearGreedDesc": "Medir sentimento do mercado (escala 0-100)",
-      "btcDominance": "Dominância BTC",
-      "btcDominanceDesc": "Porcentagem de capitalização de mercado do Bitcoin",
-      "fundingRate": "Taxa de Funding",
-      "fundingRateDesc": "Dados de taxa de funding de futuros perpétuos",
-      "openInterest": "Open Interest",
-      "openInterestDesc": "Total de posições abertas nos mercados futuros",
-      "newsLookback": "Período de Retrospectiva de Notícias (horas)",
-      "newsLookbackDesc": "Quantas horas de notícias analisar",
-      "eventsLookforward": "Período de Previsão de Eventos (dias)",
-      "eventsLookforwardDesc": "Quantos dias à frente verificar eventos do calendário",
-      "updateSuccess": "Configuração atualizada com sucesso",
-      "updateError": "Falha ao atualizar configuração"
     },
     "autoUpdate": {
       "title": "Atualizações do aplicativo",
@@ -758,11 +731,7 @@
         "previewMatches": "Correspondências nas últimas {{n}} barras: {{count}}",
         "previewInvalid": "Pré-visualização indisponível — corrija os erros acima para ver correspondências."
       },
-      "sentiment": {
-        "bullish": "Alta",
-        "bearish": "Baixa",
-        "neutral": "Neutro"
-      }
+      "create": "Novo padrão"
     },
     "controls": {
       "timeframe": "Período",
@@ -781,9 +750,6 @@
       "riskWarningThresholdPct": "Limite de aviso de risco (% do saldo)",
       "riskWarningThresholdPctHelper": "Na ferramenta de desenho long/short, exibe um ⚠ ao lado do Risco % projetado quando o SL custaria mais que esse percentual do saldo (incluindo taxas taker de ida e volta). 2% é um teto comum.",
       "marketEvents": "Eventos de Mercado",
-      "autoPatterns": "Detecção Automática de Padrões",
-      "detectPatterns": "Detectar Padrões Agora",
-      "patternExtensions": "Estender Padrões Além da Última Vela",
       "flip": "Flip chart (invert Y axis)"
     },
     "tools": {
@@ -891,25 +857,9 @@
         "priceStructure": "Estrutura de Preço",
         "crypto": "Métricas Crypto",
         "orderFlow": "Fluxo de Ordens"
-      },
-      "names": {
-        "volume": "Volume",
-        "rsi": "RSI",
-        "stochastic": "Estocástico Lento",
-        "atr": "ATR",
-        "bollingerBands": "Bandas de Bollinger",
-        "vwap": "VWAP",
-        "sma": "SMA",
-        "ema": "EMA",
-        "fibRetracement": "Retração de Fib.",
-        "fairValueGap": "Fair Value Gap"
       }
     },
     "contextMenu": {
-      "deletePattern": "Deletar Padrão",
-      "hidePatterns": "Ocultar Padrões Detectados",
-      "showPatterns": "Mostrar Padrões Detectados",
-      "deleteAllPatterns": "Remover Todos os Padrões Detectados",
       "clearAllDrawings": "Limpar Todos os Desenhos"
     },
     "drawingToolbar": {
@@ -944,18 +894,6 @@
       "horizontalLine": {
         "title": "Linha Horizontal",
         "price": "Preço"
-      }
-    }
-  },
-  "onboarding": {
-    "steps": {
-      "aiProvider": {
-        "title": "Escolha seu Provedor de IA",
-        "description": "O MarketMind suporta múltiplos provedores de IA: OpenAI (GPT-4), Anthropic (Claude) e Google (Gemini). Configure suas chaves de API nas configurações para começar."
-      },
-      "chat": {
-        "title": "Converse com a IA",
-        "description": "Faça perguntas sobre padrões de gráficos, tendências e sinais de negociação. A IA tem acesso aos dados do seu gráfico e pode fornecer análise técnica e insights."
       }
     }
   },

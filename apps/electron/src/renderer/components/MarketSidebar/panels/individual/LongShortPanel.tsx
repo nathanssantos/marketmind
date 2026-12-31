@@ -12,7 +12,7 @@ import { MarketIndicatorPanelShell } from './MarketIndicatorPanelShell';
 
 const REFRESH_MS = 5 * 60 * 1000;
 
-export const LongShortPanel = () => {
+const LongShortPanel = () => {
   const { t } = useTranslation();
   const { data, isLoading } = trpc.autoTrading.getLongShortRatio.useQuery(
     { symbol: 'BTCUSDT', period: '1h' },

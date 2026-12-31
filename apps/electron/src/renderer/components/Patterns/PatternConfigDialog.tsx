@@ -223,17 +223,17 @@ export const PatternConfigDialog = ({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title={mode === 'edit' ? t('chart.patterns.edit', { defaultValue: 'Edit pattern' }) : t('chart.patterns.create', { defaultValue: 'New pattern' })}
+      title={mode === 'edit' ? t('chart.patterns.edit') : t('chart.patterns.create')}
       size="lg"
       onSubmit={handleSubmit}
       submitDisabled={submitDisabled}
       isLoading={isLoading}
-      submitLabel={mode === 'edit' ? t('common.save', { defaultValue: 'Save' }) : t('common.create', { defaultValue: 'Create' })}
+      submitLabel={mode === 'edit' ? t('common.save') : t('common.create')}
     >
       <VStack align="stretch" gap={4}>
         <Stack gap={3}>
-          <Text fontSize="sm" fontWeight="semibold">{t('chart.patterns.dialog.identity', { defaultValue: 'Identity' })}</Text>
-          <Field label={t('chart.patterns.dialog.label', { defaultValue: 'Label' })} required>
+          <Text fontSize="sm" fontWeight="semibold">{t('chart.patterns.dialog.identity')}</Text>
+          <Field label={t('chart.patterns.dialog.label')} required>
             <Input
               value={form.label}
               onChange={(e) => setForm((p) => ({ ...p, label: e.target.value }))}
@@ -241,21 +241,21 @@ export const PatternConfigDialog = ({
             />
           </Field>
           <HStack gap={3} align="flex-start">
-            <Field label={t('chart.patterns.dialog.category', { defaultValue: 'Category' })}>
+            <Field label={t('chart.patterns.dialog.category')}>
               <Select
                 value={form.category}
                 onChange={(v) => setForm((p) => ({ ...p, category: v as PatternCategory }))}
                 options={CATEGORIES}
               />
             </Field>
-            <Field label={t('chart.patterns.dialog.sentiment', { defaultValue: 'Sentiment' })}>
+            <Field label={t('chart.patterns.dialog.sentiment')}>
               <Select
                 value={form.sentiment}
                 onChange={(v) => setForm((p) => ({ ...p, sentiment: v as PatternSentiment }))}
                 options={SENTIMENTS}
               />
             </Field>
-            <Field label={t('chart.patterns.dialog.bars', { defaultValue: 'Bars' })}>
+            <Field label={t('chart.patterns.dialog.bars')}>
               <Select
                 value={String(form.bars)}
                 onChange={(v) => setForm((p) => ({ ...p, bars: (Number(v) as 1 | 2 | 3 | 4 | 5) }))}
@@ -263,7 +263,7 @@ export const PatternConfigDialog = ({
               />
             </Field>
           </HStack>
-          <Field label={t('chart.patterns.dialog.description', { defaultValue: 'Description (optional)' })}>
+          <Field label={t('chart.patterns.dialog.description')}>
             <Textarea
               value={form.description}
               onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
@@ -275,26 +275,26 @@ export const PatternConfigDialog = ({
 
         <Stack gap={2}>
           <Flex justify="space-between" align="center">
-            <Text fontSize="sm" fontWeight="semibold">{t('chart.patterns.dialog.params', { defaultValue: 'Parameters' })}</Text>
+            <Text fontSize="sm" fontWeight="semibold">{t('chart.patterns.dialog.params')}</Text>
             <Button size="2xs" variant="outline" onClick={addParam}>
               <LuPlus />
-              {t('chart.patterns.dialog.addParam', { defaultValue: 'Add parameter' })}
+              {t('chart.patterns.dialog.addParam')}
             </Button>
           </Flex>
           {form.params.length === 0 ? (
             <Text fontSize="xs" color="fg.muted">
-              {t('chart.patterns.dialog.paramsEmpty', { defaultValue: 'No parameters. Add one to expose a tunable in the popover.' })}
+              {t('chart.patterns.dialog.paramsEmpty')}
             </Text>
           ) : (
             form.params.map((p, i) => (
               <HStack key={i} gap={2} align="flex-start">
-                <Field label={t('chart.patterns.dialog.paramKey', { defaultValue: 'Key' })}>
+                <Field label={t('chart.patterns.dialog.paramKey')}>
                   <Input value={p.key} onChange={(e) => setParam(i, { key: e.target.value })} placeholder="wickRatio" />
                 </Field>
-                <Field label={t('chart.patterns.dialog.paramLabel', { defaultValue: 'Label' })}>
+                <Field label={t('chart.patterns.dialog.paramLabel')}>
                   <Input value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} placeholder="Min lower wick / body" />
                 </Field>
-                <Field label={t('chart.patterns.dialog.paramDefault', { defaultValue: 'Default' })}>
+                <Field label={t('chart.patterns.dialog.paramDefault')}>
                   <NumberInput
                     value={String(p.default)}
                     onChange={(e) => setParam(i, { default: Number(e.target.value) || 0 })}
@@ -312,25 +312,22 @@ export const PatternConfigDialog = ({
 
         <Stack gap={2}>
           <Flex justify="space-between" align="center">
-            <Text fontSize="sm" fontWeight="semibold">{t('chart.patterns.dialog.constraints', { defaultValue: 'Constraints' })}</Text>
+            <Text fontSize="sm" fontWeight="semibold">{t('chart.patterns.dialog.constraints')}</Text>
             <Button size="2xs" variant="outline" onClick={addConstraint}>
               <LuPlus />
-              {t('chart.patterns.dialog.addConstraint', { defaultValue: 'Add constraint' })}
+              {t('chart.patterns.dialog.addConstraint')}
             </Button>
           </Flex>
           <Text fontSize="xs" color="fg.muted">
-            {t('chart.patterns.dialog.constraintsHint', { defaultValue: 'All constraints AND-ed. Reference bars as b0 (newest), b1, b2, … and parameters as params.<key>. Available: open / high / low / close / volume / body / range / upperWick / lowerWick / topBody / bottomBody / midBody / direction.' })}
+            {t('chart.patterns.dialog.constraintsHint')}
           </Text>
           {previewKlines && previewKlines.length >= 2 ? (
             <Box bg="bg.muted" borderRadius="sm" px={2} py={1}>
               <Text fontSize="2xs" color="fg.muted">
                 {previewMatchCount === null
-                  ? t('chart.patterns.dialog.previewInvalid', { defaultValue: 'Preview unavailable — fix the errors above to see matches.' })
-                  : t('chart.patterns.dialog.previewMatches', {
-                      defaultValue: 'Matches in last {{n}} bars: {{count}}',
-                      n: Math.min(previewKlines.length, PREVIEW_BAR_COUNT),
-                      count: previewMatchCount,
-                    })}
+                  ? t('chart.patterns.dialog.previewInvalid')
+                  : t('chart.patterns.dialog.previewMatches', { n: Math.min(previewKlines.length, PREVIEW_BAR_COUNT),
+                      count: previewMatchCount })}
               </Text>
             </Box>
           ) : null}

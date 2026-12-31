@@ -8,7 +8,7 @@ import { OrderFlowMetrics } from '../OrderFlowMetrics';
  * panels use to track the active symbol-tab) and feeds it into the
  * existing `<OrderFlowMetrics>` component.
  */
-export const OrderFlowMetricsPanel = () => {
+const OrderFlowMetricsPanel = () => {
   const symbol = useLayoutStore((s) => s.getActiveTab()?.symbol ?? 'BTCUSDT');
   return (
     <Box h="100%" overflowY="auto" p={1.5}>
