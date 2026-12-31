@@ -2,7 +2,9 @@ import { calculatePositionSize } from '@marketmind/risk';
 import {
   calculateTotalFees,
   FILTER_DEFAULTS,
+  type BacktestEquityPoint,
   type BacktestTrade,
+  type ConflictStats,
   type Kline,
   type MarketType,
   type MultiWatcherBacktestConfig,
@@ -20,7 +22,6 @@ import type { PineStrategy } from '../pine/types';
 import { SetupDetectionService } from '../setup-detection/SetupDetectionService';
 import { loadCandles, loadRequiredTimeframes, type BacktestSeries, type CandlesByTimeframe } from './backtest-candles';
 import { loadBacktestStrategies } from './backtest-strategies';
-import type { BacktestProgressReporter } from './BacktestProgressReporter';
 import { EntryFilterCandles } from './entry-filter-candles';
 import { FilterManager } from './FilterManager';
 import { calculateBacktestMetrics } from './metrics-calculator';
@@ -31,6 +32,7 @@ const MIN_EVENTS_BETWEEN_LOGS = 1000;
 const LOGS_PER_RUN = 10;
 const MAX_POSITION_SIZE_PERCENT = 10;
 const DAILY_LOSS_LIMIT_PERCENT = 5;
+const CONFLICT_CHECKS = ['oppositeDirection', 'watcherLimit'];
 
 interface WatcherState {
   config: WatcherConfig;
@@ -46,12 +48,19 @@ interface SetupEvent {
   watcher: WatcherState;
   setup: TradingSetup;
   klineIndex: number;
+  signalClosedAt: number;
 }
 
 interface Exit {
   price: number;
   time: number;
   reason: Extract<BacktestTrade['exitReason'], 'STOP_LOSS' | 'TAKE_PROFIT' | 'END_OF_PERIOD'>;
+}
+
+interface PositionExit {
+  watcher: WatcherState;
+  position: SharedPosition;
+  exit: Exit;
 }
 
 type ClosedTrade = BacktestTrade & Required<Pick<BacktestTrade, 'pnl' | 'netPnl' | 'pnlPercent'>>;
@@ -96,6 +105,9 @@ export class MultiWatcherBacktestEngine {
   private readonly watchers = new Map<string, WatcherState>();
   private readonly higherTimeframes = new Map<string, CandlesByTimeframe>();
   private readonly timeline: TimelineEvent[] = [];
+  private readonly conflictStats: ConflictStats = { totalConflicts: 0, resolvedBy: {}, conflictsPerWatcher: {} };
+  private readonly equityCurve: BacktestEquityPoint[];
+  private readonly deepestDrawdown: Drawdown = { amount: 0, percent: 0 };
 
   constructor(config: MultiWatcherBacktestConfig) {
     this.config = applyFilterDefaults(config, FILTER_DEFAULTS);
@@ -109,30 +121,24 @@ export class MultiWatcherBacktestEngine {
       cooldownMinutes: this.config.cooldownMinutes,
       minRiskRewardRatio: this.config.minRiskRewardRatio ?? BACKTEST_DEFAULTS.MIN_RISK_REWARD_RATIO,
     });
+    this.equityCurve = [{ time: this.config.startDate, equity: this.config.initialCapital, drawdown: 0, drawdownPercent: 0 }];
   }
 
-  async run(reporter?: BacktestProgressReporter): Promise<MultiWatcherBacktestResult> {
+  async run(): Promise<MultiWatcherBacktestResult> {
     const { startDate, endDate, initialCapital, watchers } = this.config;
     const startedAt = Date.now();
     console.log(`[MultiWatcherBacktest] Starting backtest of ${watchers.length} watchers from ${startDate} to ${endDate}`);
 
-    reporter?.setPhase('fetchingKlines', 1);
     await this.initializeWatchers();
-    reporter?.tick(1);
-
-    reporter?.setPhase('detectingSetups', 1);
     const events = this.setupEventsByTime();
-    reporter?.tick(1);
     console.log('[MultiWatcherBacktest] Unified timeline events:', events.length);
 
-    reporter?.setPhase('simulating', events.length);
-    const drawdown = await this.simulate(events, reporter);
+    await this.simulate(events);
+    this.closePositionsReachedBy(Infinity);
     this.closeRemainingPositions();
 
-    reporter?.setPhase('computingMetrics', 1);
     const trades = this.closedTrades();
-    const metrics = calculateBacktestMetrics(trades, initialCapital, drawdown.amount, drawdown.percent);
-    reporter?.tick(1);
+    const metrics = calculateBacktestMetrics(trades, initialCapital, this.deepestDrawdown.amount, this.deepestDrawdown.percent);
 
     const endedAt = Date.now();
     console.log('[MultiWatcherBacktest] Completed in', endedAt - startedAt, 'ms');
@@ -144,14 +150,14 @@ export class MultiWatcherBacktestEngine {
       config: this.config,
       trades,
       metrics,
-      equityCurve: [{ time: startDate, equity: initialCapital, drawdown: 0, drawdownPercent: 0 }],
+      equityCurve: this.equityCurve,
       startTime: new Date(startedAt).toISOString(),
       endTime: new Date(endedAt).toISOString(),
       duration: endedAt - startedAt,
       status: 'COMPLETED',
       watcherStats: this.watcherStats(),
       timeline: this.timeline,
-      conflictStats: { totalConflicts: 0, resolvedBy: {}, conflictsPerWatcher: {} },
+      conflictStats: this.conflictStats,
     };
   }
 
@@ -201,37 +207,33 @@ export class MultiWatcherBacktestEngine {
 
   private setupEventsByTime(): SetupEvent[] {
     return Array.from(this.watchers.values())
-      .flatMap((watcher) => watcher.setups.map((setup) => ({ watcher, setup, klineIndex: watcher.indexByOpenTime.get(setup.openTime) ?? -1 })))
-      .sort((a, b) => a.setup.openTime - b.setup.openTime);
+      .flatMap((watcher) => watcher.setups.map((setup): SetupEvent => {
+        const klineIndex = watcher.indexByOpenTime.get(setup.openTime) ?? -1;
+        return { watcher, setup, klineIndex, signalClosedAt: watcher.klines[klineIndex]?.closeTime ?? setup.openTime };
+      }))
+      .sort((a, b) => a.signalClosedAt - b.signalClosedAt);
   }
 
-  private async simulate(events: SetupEvent[], reporter?: BacktestProgressReporter): Promise<Drawdown> {
+  private async simulate(events: SetupEvent[]): Promise<void> {
     const eventsBetweenLogs = Math.max(MIN_EVENTS_BETWEEN_LOGS, Math.floor(events.length / LOGS_PER_RUN));
-    const deepest: Drawdown = { amount: 0, percent: 0 };
 
     for (const [index, event] of events.entries()) {
       await this.simulateSetup(event);
 
       const processed = index + 1;
-      reporter?.tick(processed);
       if (processed % eventsBetweenLogs === 0) {
         console.log(`[MultiWatcherBacktest] Progress: ${((processed / events.length) * 100).toFixed(0)}% (${processed}/${events.length} events)`);
       }
-
-      const amount = this.portfolio.getMaxDrawdown();
-      if (amount > deepest.amount) Object.assign(deepest, { amount, percent: this.portfolio.getMaxDrawdownPercent() });
     }
-
-    return deepest;
   }
 
-  private async simulateSetup({ watcher, setup, klineIndex }: SetupEvent): Promise<void> {
+  private async simulateSetup({ watcher, setup, klineIndex, signalClosedAt }: SetupEvent): Promise<void> {
     const { config: { symbol, interval }, stats } = watcher;
     const { type: setupType, direction, entryPrice, confidence, openTime } = setup;
     stats.totalSetups++;
     this.addToTimeline('setup', symbol, interval, openTime, { setupType, direction, entryPrice, confidence });
 
-    this.closePositionsReachedBy(openTime, klineIndex);
+    this.closePositionsReachedBy(signalClosedAt);
 
     if (!await this.passesEntryFilters(watcher, setup, klineIndex)) {
       stats.tradesSkipped++;
@@ -245,6 +247,7 @@ export class MultiWatcherBacktestEngine {
     if (!passed) {
       stats.tradesSkipped++;
       addSkips(stats, failedCheck ?? 'unknown');
+      if (failedCheck && CONFLICT_CHECKS.includes(failedCheck)) this.countConflict(watcherIdOf(symbol, interval), failedCheck);
       return;
     }
 
@@ -252,6 +255,13 @@ export class MultiWatcherBacktestEngine {
     const position = this.portfolio.openPosition({ ...setup, takeProfit }, symbol, interval, quantity, openTime);
     stats.tradesExecuted++;
     this.addToTimeline('entry', symbol, interval, openTime, { positionId: position.id, setupType, direction, entryPrice, quantity, positionValue });
+  }
+
+  private countConflict(watcherId: string, failedCheck: string): void {
+    const { resolvedBy, conflictsPerWatcher } = this.conflictStats;
+    this.conflictStats.totalConflicts++;
+    resolvedBy[failedCheck] = (resolvedBy[failedCheck] ?? 0) + 1;
+    conflictsPerWatcher[watcherId] = (conflictsPerWatcher[watcherId] ?? 0) + 1;
   }
 
   private passesEntryFilters({ config, klines, marketType, filterManager, stats }: WatcherState, setup: TradingSetup, setupIndex: number): Promise<boolean> {
@@ -281,28 +291,34 @@ export class MultiWatcherBacktestEngine {
     return isAhead ? price : undefined;
   }
 
-  private closePositionsReachedBy(currentTime: number, currentIndex: number): void {
-    for (const position of this.portfolio.getOpenPositions()) {
-      const watcher = this.watchers.get(watcherIdOf(position.watcherSymbol, position.watcherInterval));
-      const entryIndex = watcher?.indexByOpenTime.get(position.entryTime);
-      if (!watcher || entryIndex === undefined) continue;
-
-      const exit = watcher.klines
-        .slice(entryIndex + 1, currentIndex + 1)
-        .filter(({ openTime }) => openTime <= currentTime)
-        .map((kline) => exitOf(position, kline))
-        .find((reached) => reached !== null);
-      if (exit) this.closePosition(watcher, position, exit);
-    }
+  private closePositionsReachedBy(time: number): void {
+    this.closeAll(({ klines, indexByOpenTime }, position) => {
+      const entryIndex = indexByOpenTime.get(position.entryTime);
+      if (entryIndex === undefined) return null;
+      for (const kline of klines.slice(entryIndex + 1)) {
+        if (kline.closeTime > time) return null;
+        const exit = exitOf(position, kline);
+        if (exit) return exit;
+      }
+      return null;
+    });
   }
 
   private closeRemainingPositions(): void {
-    for (const position of this.portfolio.getOpenPositions()) {
+    this.closeAll(({ klines }) => {
+      const lastKline = klines.at(-1);
+      return lastKline ? { price: parseFloat(lastKline.close), time: lastKline.closeTime, reason: 'END_OF_PERIOD' } : null;
+    });
+  }
+
+  private closeAll(exitFor: (watcher: WatcherState, position: SharedPosition) => Exit | null): void {
+    const exits = this.portfolio.getOpenPositions().flatMap((position): PositionExit[] => {
       const watcher = this.watchers.get(watcherIdOf(position.watcherSymbol, position.watcherInterval));
-      const lastKline = watcher?.klines.at(-1);
-      if (!watcher || !lastKline) continue;
-      this.closePosition(watcher, position, { price: parseFloat(lastKline.close), time: lastKline.closeTime, reason: 'END_OF_PERIOD' });
-    }
+      const exit = watcher ? exitFor(watcher, position) : null;
+      return watcher && exit ? [{ watcher, position, exit }] : [];
+    });
+    exits.sort((a, b) => a.exit.time - b.exit.time);
+    for (const { watcher, position, exit } of exits) this.closePosition(watcher, position, exit);
   }
 
   private closePosition({ config, stats }: WatcherState, position: SharedPosition, exit: Exit): void {
@@ -313,6 +329,7 @@ export class MultiWatcherBacktestEngine {
     });
     const trade = this.portfolio.closePosition(position.id, exit.price, exit.time, exit.reason, totalFees);
     if (!trade) return;
+    this.recordEquity(exit.time);
 
     const { pnl, netPnl } = trade;
     stats.pnl += netPnl;
@@ -326,6 +343,13 @@ export class MultiWatcherBacktestEngine {
       pnl,
       netPnl,
     });
+  }
+
+  private recordEquity(time: number): void {
+    const drawdown = this.portfolio.getMaxDrawdown();
+    const drawdownPercent = this.portfolio.getMaxDrawdownPercent();
+    this.equityCurve.push({ time: new Date(time).toISOString(), equity: this.portfolio.getEquity(), drawdown, drawdownPercent });
+    if (drawdown > this.deepestDrawdown.amount) Object.assign(this.deepestDrawdown, { amount: drawdown, percent: drawdownPercent });
   }
 
   private addToTimeline(type: TimelineEvent['type'], watcherSymbol: string, watcherInterval: string, timestamp: number, details: TimelineEvent['details']): void {

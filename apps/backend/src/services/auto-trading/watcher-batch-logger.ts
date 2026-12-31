@@ -6,10 +6,10 @@ import {
     stripAnsi,
     WatcherLogBuffer,
     type BatchResult,
-      type MaintenanceResult,
+    type MaintenanceResult,
     type RestoredWatcherInfo,
     type RotationResult,
-      type WatcherResult,
+    type WatcherResult,
 } from '@marketmind/logger';
 import type { PendingOrdersCheckResult, PositionSyncResult, ReconnectionValidationResult } from '@marketmind/logger';
 import { logger, serializeError } from '../../logging/logger';

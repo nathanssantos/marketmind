@@ -1,4 +1,5 @@
 import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
+import { withParameters } from './backtest-parameters';
 import { combineRanges, type ParameterRange } from './parameter-grid';
 import { mean, standardDeviation } from './statistics';
 
@@ -12,7 +13,7 @@ export interface ParameterTestConfig {
   metric: SensitivityMetric;
 }
 
-export interface ParameterTestResult {
+interface ParameterTestResult {
   parameters: Record<string, number>;
   result: BacktestResult;
   metricValue: number;
@@ -43,7 +44,7 @@ export interface SensitivityResult {
   heatmap?: HeatmapCell[];
 }
 
-export interface HeatmapCell {
+interface HeatmapCell {
   param1Value: number;
   param2Value: number;
   metricValue: number;
@@ -118,7 +119,7 @@ export const analyzeSensitivity = async (
 ): Promise<SensitivityResult> => {
   const allTests: ParameterTestResult[] = [];
   for (const parameters of combineRanges(parametersToTest)) {
-    const result = await runBacktest({ ...baseConfig, ...parameters });
+    const result = await runBacktest(withParameters(baseConfig, parameters));
     allTests.push({ parameters, result, metricValue: METRIC_VALUES[metric](result.metrics) });
   }
 

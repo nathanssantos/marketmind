@@ -24,12 +24,6 @@ vi.mock('../../../constants', () => ({
     DAY: 86_400_000,
     WEEK: 604_800_000,
   },
-  UNIT_MS: {
-    m: 60_000,
-    h: 3_600_000,
-    d: 86_400_000,
-    w: 604_800_000,
-  },
 }));
 
 vi.mock('../utils', () => ({
@@ -40,7 +34,6 @@ import {
   getAdxBasedFibonacciLevel,
   calculateFibonacciTakeProfit,
 } from '../validation/fibonacci-calculator';
-import { getIntervalMs } from '../interval-ms';
 import { calculateFibonacciProjection, calculateTimeframeLookback } from '@marketmind/trading-core';
 
 const mockedCalculateFibonacciProjection = vi.mocked(calculateFibonacciProjection);
@@ -70,37 +63,6 @@ const createKline = (close: number, index: number): Kline => ({
 
 const createKlines = (count: number): Kline[] =>
   Array.from({ length: count }, (_, i) => createKline(100 + i, i));
-
-describe('getIntervalMs', () => {
-  it('should parse minute intervals', () => {
-    expect(getIntervalMs('1m')).toBe(60_000);
-    expect(getIntervalMs('5m')).toBe(300_000);
-    expect(getIntervalMs('15m')).toBe(900_000);
-  });
-
-  it('should parse hour intervals', () => {
-    expect(getIntervalMs('1h')).toBe(3_600_000);
-    expect(getIntervalMs('4h')).toBe(14_400_000);
-  });
-
-  it('should parse day intervals', () => {
-    expect(getIntervalMs('1d')).toBe(86_400_000);
-  });
-
-  it('should parse week intervals', () => {
-    expect(getIntervalMs('1w')).toBe(604_800_000);
-  });
-
-  it('should return 4h default for invalid format', () => {
-    expect(getIntervalMs('invalid')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('')).toBe(4 * 3_600_000);
-    expect(getIntervalMs('abc123')).toBe(4 * 3_600_000);
-  });
-
-  it('should return 4h default for unknown unit', () => {
-    expect(getIntervalMs('5x')).toBe(4 * 3_600_000);
-  });
-});
 
 describe('getAdxBasedFibonacciLevel', () => {
   beforeEach(() => {

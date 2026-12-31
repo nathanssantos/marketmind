@@ -85,7 +85,14 @@ const publishClosedBucket = (symbol: string, state: SymbolState): void => {
   if (state.unpersisted.length >= LIQUIDITY_HEATMAP.PERSIST_BATCH_SIZE) void persistBuckets(symbol, state);
 };
 
-class LiquidityHeatmapAggregator {
+const persistAll = async (states: [symbol: string, state: SymbolState][]): Promise<void> => {
+  await Promise.all(states.map(([symbol, state]) => {
+    closeBucket(state);
+    return persistBuckets(symbol, state);
+  }));
+};
+
+export class LiquidityHeatmapAggregator {
   private symbols = new Map<string, SymbolState>();
   private allowedSymbols = new Set<string>();
   private depthService: BinanceDepthStreamService | null = null;
@@ -118,14 +125,15 @@ class LiquidityHeatmapAggregator {
     this.symbols.delete(key);
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     this.unsubscribeLiquidation?.();
     this.unsubscribeLiquidation = null;
     if (this.sampleTimer) clearInterval(this.sampleTimer);
     this.sampleTimer = null;
-    void this.persistAll();
-    this.symbols.clear();
     this.depthService = null;
+    const states = [...this.symbols];
+    this.symbols.clear();
+    await persistAll(states);
     logger.info('Liquidity heatmap aggregator stopped');
   }
 
@@ -193,13 +201,6 @@ class LiquidityHeatmapAggregator {
 
     accumulateBook(book, state.openBucket, state.priceBinSize);
     emitBucket(symbol, toHeatmapBucket(state.openBucket), state);
-  }
-
-  private async persistAll(): Promise<void> {
-    for (const [symbol, state] of this.symbols) {
-      closeBucket(state);
-      if (state.unpersisted.length > 0) await persistBuckets(symbol, state);
-    }
   }
 }
 

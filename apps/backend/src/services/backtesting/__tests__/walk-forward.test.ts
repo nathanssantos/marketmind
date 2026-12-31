@@ -1,6 +1,12 @@
-import { describe, it, expect } from 'vitest';
-import { createWindows, DEGRADATION_THRESHOLD, type WalkForwardConfig } from '../walk-forward';
-import type { Kline } from '@marketmind/types';
+import type { BacktestConfig, Kline } from '@marketmind/types';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { createMockBacktestConfig } from './helpers/mockData';
+import { createMockBacktestResult } from './helpers/mockResult';
+
+const { run } = vi.hoisted(() => ({ run: vi.fn() }));
+vi.mock('../BacktestEngine', () => ({ BacktestEngine: class { run = run; } }));
+
+import { createWindows, DEGRADATION_THRESHOLD, optimizeWindow, summarizeWindows, testWindow, type WalkForwardConfig } from '../walk-forward';
 
 const createMockKlines = (count: number, startTime: number): Kline[] => {
   const DAY_MS = 24 * 60 * 60 * 1000;
@@ -200,6 +206,43 @@ describe('walk-forward', () => {
   describe('degradation threshold', () => {
     it('should use 30% as degradation threshold', () => {
       expect(DEGRADATION_THRESHOLD).toBe(0.3);
+    });
+  });
+
+  describe('running a window', () => {
+    const windowOf = () => {
+      const [window] = createWindows(createMockKlines(1000, new Date('2022-01-01').getTime()));
+      if (!window) throw new Error('no window');
+      return window;
+    };
+
+    beforeEach(() => { run.mockReset(); });
+
+    it('prefers the parameters with the smaller drawdown percent when the rest is equal', async () => {
+      run.mockImplementation(({ minConfidence }: BacktestConfig) =>
+        Promise.resolve(createMockBacktestResult({ maxDrawdown: minConfidence === 50 ? 900 : 300, maxDrawdownPercent: minConfidence === 50 ? 45 : 15 })));
+
+      const best = await optimizeWindow(windowOf(), createMockBacktestConfig(), [{ name: 'minConfidence', min: 50, max: 60, step: 10 }]);
+
+      expect(best.parameters).toEqual({ minConfidence: 60 });
+      expect(best.maxDrawdown).toBe(0.15);
+    });
+
+    it('warms the test up with the training candles and trades from the start of the test', async () => {
+      const window = windowOf();
+      run.mockResolvedValue(createMockBacktestResult({}));
+
+      await testWindow(window, createMockBacktestConfig(), { rsiPeriod: 7 });
+
+      const [config, klines] = run.mock.calls[0] as [BacktestConfig, Kline[]];
+      expect(config).toMatchObject({ startDate: new Date(window.testingStart).toISOString(), strategyParams: { rsiPeriod: 7 } });
+      expect(klines).toEqual([...window.trainingKlines, ...window.testingKlines]);
+    });
+
+    it('reports the deepest drawdown of the tests as a share of the equity', () => {
+      const window = windowOf();
+      const testResults = [12, 30].map((maxDrawdownPercent) => ({ ...window, testResult: createMockBacktestResult({ maxDrawdown: 3000, maxDrawdownPercent }) }));
+      expect(summarizeWindows(testResults).aggregatedMetrics.overallMaxDrawdown).toBe(0.3);
     });
   });
 });

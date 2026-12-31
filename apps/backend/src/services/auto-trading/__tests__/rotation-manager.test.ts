@@ -62,10 +62,6 @@ vi.mock('../dynamic-symbol-rotation', () => ({
     executeRotation: mockExecuteRotation,
     getTopSymbols: vi.fn().mockResolvedValue([]),
   })),
-  getIntervalMs: vi.fn((interval: string) => {
-    const map: Record<string, number> = { '1h': 3_600_000, '4h': 14_400_000, '15m': 900_000 };
-    return map[interval] ?? 3_600_000;
-  }),
 }));
 
 const storedSettings = {

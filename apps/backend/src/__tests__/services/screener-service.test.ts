@@ -178,6 +178,9 @@ const setupMarketData = (coins: TopCoin[], tickers: Map<string, Ticker24hr> = ne
   vi.mocked(get24hrTickerData).mockResolvedValue(tickers);
 };
 
+const requestedIds = (): string[] =>
+  (vi.mocked(evaluateIndicators).mock.calls[0]?.[0] as { id: string }[]).map(({ id }) => id);
+
 describe('ScreenerService', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -250,7 +253,6 @@ describe('ScreenerService', () => {
       expect(evaluateIndicators).toHaveBeenCalledWith(
         expect.any(Array),
         expect.any(Array),
-        expect.any(Object),
         expect.objectContaining({
           priceChange: ticker.priceChange,
           priceChangePercent: ticker.priceChangePercent,
@@ -276,15 +278,14 @@ describe('ScreenerService', () => {
       await service.runScreener(makeConfig({ filters: conditions }));
 
       expect(evaluateIndicators).toHaveBeenCalledWith(
+        expect.arrayContaining([expect.objectContaining({ id: 'RSI', params: { period: 21 } })]),
         expect.any(Array),
-        expect.any(Array),
-        expect.objectContaining({ RSI: { period: 21 } }),
         expect.anything(),
         expect.anything(),
       );
     });
 
-    it('should merge compareIndicator params', async () => {
+    it('should pass the params of the indicator a filter compares with', async () => {
       const conditions: ScreenerFilterCondition[] = [
         makeCondition({
           indicator: 'EMA',
@@ -302,9 +303,11 @@ describe('ScreenerService', () => {
       await service.runScreener(makeConfig({ filters: conditions }));
 
       expect(evaluateIndicators).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'EMA', params: { period: 9 } }),
+          expect.objectContaining({ id: 'SMA', params: { period: 20 } }),
+        ]),
         expect.any(Array),
-        expect.any(Array),
-        expect.objectContaining({ EMA: { period: 9 }, SMA: { period: 20 } }),
         expect.anything(),
         expect.anything(),
       );
@@ -320,7 +323,7 @@ describe('ScreenerService', () => {
       const service = new ScreenerService();
       await service.runScreener(makeConfig());
 
-      const ids = vi.mocked(evaluateIndicators).mock.calls[0]![0];
+      const ids = requestedIds();
       expect(ids).toContain('RSI');
       expect(ids).toContain('ADX');
       expect(ids).toContain('ATR_PERCENT');
@@ -339,7 +342,7 @@ describe('ScreenerService', () => {
       const service = new ScreenerService();
       await service.runScreener(makeConfig({ filters: conditions }));
 
-      const ids = vi.mocked(evaluateIndicators).mock.calls[0]![0] as string[];
+      const ids = requestedIds();
       expect(ids).toContain('CCI');
       expect(ids).toContain('MFI');
       expect(ids).toContain('STOCHASTIC_K');
@@ -673,9 +676,8 @@ describe('ScreenerService', () => {
       }));
 
       expect(evaluateIndicators).toHaveBeenCalledWith(
-        expect.arrayContaining(['EMA', 'SMA']),
+        expect.arrayContaining([expect.objectContaining({ id: 'EMA' }), expect.objectContaining({ id: 'SMA' })]),
         expect.any(Array),
-        { EMA: { period: 9 }, SMA: { period: 20 } },
         expect.anything(),
         expect.anything(),
       );
@@ -1083,7 +1085,6 @@ describe('ScreenerService', () => {
       expect(evaluateIndicators).toHaveBeenCalledWith(
         expect.any(Array),
         [],
-        expect.any(Object),
         expect.anything(),
         expect.anything(),
       );

@@ -1,20 +1,14 @@
-import { FILTER_DEFAULTS, TRADING_DEFAULTS } from '@marketmind/types';
+import { FILTER_DEFAULTS, TRADING_DEFAULTS, type Interval, type Kline } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { fmt, formatEta, log, pct, splitByDirection, type DirectionMetrics } from './backtest-utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 dotenvConfig({ path: resolve(__dirname, '../../.env') });
-
-import { writeSync } from 'fs';
-
-const log = (...args: any[]): void => {
-  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
-  writeSync(1, msg);
-};
 
 process.env['LOG_LEVEL'] = 'silent';
 process.env['NODE_ENV'] = 'production';
@@ -26,9 +20,12 @@ console.error = () => {};
 console.debug = () => {};
 
 const { BacktestEngine } = await import('../../src/services/backtesting/BacktestEngine.js');
+const { loadBacktestStrategies } = await import('../../src/services/backtesting/backtest-strategies.js');
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
 const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
+const { getIntervalMs } = await import('../../src/utils/interval-ms.js');
+const { OUTPUT_DIR: RUNS_DIR } = await import('../../src/utils/runtime-dirs.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES } = await import('../../src/constants/index.js');
 
 const parseArg = (name: string): string | undefined => {
@@ -38,27 +35,15 @@ const parseArg = (name: string): string | undefined => {
 };
 
 const SYMBOLS = (parseArg('symbols') ?? 'BTCUSDT,ETHUSDT,SOLUSDT').split(',').map(s => s.trim());
-const TIMEFRAME = parseArg('timeframe') ?? '1h';
-const INTERVAL_MS = TIMEFRAME === '1h' ? 3600000 : 60000 * parseInt(TIMEFRAME, 10);
+const TIMEFRAME = (parseArg('timeframe') ?? '1h') as Interval;
+const INTERVAL_MS = getIntervalMs(TIMEFRAME);
 
 const START_DATE = parseArg('start') ?? '2023-02-18';
 const END_DATE = parseArg('end') ?? '2026-02-18';
 const STRATEGY_FILTER = parseArg('strategy');
 
-const STRATEGIES_DIR = resolve(__dirname, '../../strategies/builtin');
-
-const OUTPUT_DIR = process.env.OUTPUT_DIR || '/tmp/strategy-ranking';
+const OUTPUT_DIR = process.env.OUTPUT_DIR || resolve(RUNS_DIR, 'strategy-ranking');
 const PROGRESS_FILE = `${OUTPUT_DIR}/progress.json`;
-
-const fmt = (num: number, decimals = 2): string => num.toFixed(decimals);
-const pct = (num: number): string => `${num >= 0 ? '+' : ''}${fmt(num)}%`;
-
-const formatEta = (ms: number): string => {
-  if (ms <= 0) return '0m';
-  const hours = Math.floor(ms / 3600000);
-  const minutes = Math.floor((ms % 3600000) / 60000);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
 
 const PRODUCTION_CONFIG = {
   startDate: START_DATE,
@@ -99,13 +84,6 @@ const PRODUCTION_CONFIG = {
   simulateLiquidation: true,
   silent: true,
 };
-
-interface DirectionMetrics {
-  trades: number;
-  winRate: number;
-  pnlPercent: number;
-  avgTradePercent: number;
-}
 
 interface StrategyResult {
   strategyId: string;
@@ -163,10 +141,11 @@ const saveProgress = (data: ProgressData): void => {
   writeFileSync(PROGRESS_FILE, JSON.stringify(data, null, 2));
 };
 
-const klineCache = new Map<string, any[]>();
+const klineCache = new Map<string, Kline[]>();
 
-const prefetchKlines = async (symbol: string): Promise<any[]> => {
-  if (klineCache.has(symbol)) return klineCache.get(symbol)!;
+const prefetchKlines = async (symbol: string): Promise<Kline[]> => {
+  const cached = klineCache.get(symbol);
+  if (cached) return cached;
 
   log(`  [Prefetch] ${symbol}/${TIMEFRAME}...`);
 
@@ -176,8 +155,8 @@ const prefetchKlines = async (symbol: string): Promise<any[]> => {
 
   let dbKlines = await klineQueries.findMany({
     symbol,
-    interval: TIMEFRAME as any,
-    marketType: 'FUTURES' as any,
+    interval: TIMEFRAME,
+    marketType: 'FUTURES',
     startTime,
     endTime,
   });
@@ -185,12 +164,12 @@ const prefetchKlines = async (symbol: string): Promise<any[]> => {
   if (dbKlines.length < ABSOLUTE_MINIMUM_KLINES) {
     log(`    DB has ${dbKlines.length} klines, backfilling...`);
     const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / INTERVAL_MS);
-    await smartBackfillKlines(symbol, TIMEFRAME as any, expectedKlines, 'FUTURES' as any);
+    await smartBackfillKlines(symbol, TIMEFRAME, expectedKlines, 'FUTURES');
 
     dbKlines = await klineQueries.findMany({
       symbol,
-      interval: TIMEFRAME as any,
-      marketType: 'FUTURES' as any,
+      interval: TIMEFRAME,
+      marketType: 'FUTURES',
       startTime,
       endTime,
     });
@@ -211,41 +190,15 @@ const prefetchKlines = async (symbol: string): Promise<any[]> => {
   return mapped;
 };
 
-const splitByDirection = (trades: any[]): { long: DirectionMetrics; short: DirectionMetrics } => {
-  const longTrades = trades.filter((t: any) => t.side === 'LONG');
-  const shortTrades = trades.filter((t: any) => t.side === 'SHORT');
-
-  const longWins = longTrades.filter((t: any) => (t.pnlPercent ?? 0) > 0).length;
-  const shortWins = shortTrades.filter((t: any) => (t.pnlPercent ?? 0) > 0).length;
-
-  const longPnl = longTrades.reduce((sum: number, t: any) => sum + (t.pnlPercent ?? 0), 0);
-  const shortPnl = shortTrades.reduce((sum: number, t: any) => sum + (t.pnlPercent ?? 0), 0);
-
-  return {
-    long: {
-      trades: longTrades.length,
-      winRate: longTrades.length > 0 ? (longWins / longTrades.length) * 100 : 0,
-      pnlPercent: longPnl,
-      avgTradePercent: longTrades.length > 0 ? longPnl / longTrades.length : 0,
-    },
-    short: {
-      trades: shortTrades.length,
-      winRate: shortTrades.length > 0 ? (shortWins / shortTrades.length) * 100 : 0,
-      pnlPercent: shortPnl,
-      avgTradePercent: shortTrades.length > 0 ? shortPnl / shortTrades.length : 0,
-    },
-  };
-};
-
-const loadAllStrategyIds = (): string[] => {
-  const files = readdirSync(STRATEGIES_DIR).filter(f => f.endsWith('.json')).sort();
-  return files.map(f => f.replace('.json', ''));
+const loadAllStrategyIds = async (): Promise<string[]> => {
+  const strategies = await loadBacktestStrategies({});
+  return strategies.map(({ metadata }) => metadata.id).sort();
 };
 
 const runStrategyBacktest = async (
   strategyId: string,
   symbol: string,
-  klines: any[]
+  klines: Kline[]
 ): Promise<StrategyResult | null> => {
   try {
     const engine = new BacktestEngine();
@@ -256,7 +209,7 @@ const runStrategyBacktest = async (
       interval: TIMEFRAME,
     };
     const result = await engine.run(config, klines);
-    const dirs = splitByDirection(result.trades || []);
+    const dirs = splitByDirection(result.trades);
 
     return {
       strategyId,
@@ -457,12 +410,12 @@ const generateReport = (results: StrategyResult[]): void => {
 
 const main = async (): Promise<void> => {
   const startTime = Date.now();
-  const rawStrategies = loadAllStrategyIds();
+  const rawStrategies = await loadAllStrategyIds();
   const allStrategies = STRATEGY_FILTER
     ? rawStrategies.filter((id) => id === STRATEGY_FILTER)
     : rawStrategies;
   if (STRATEGY_FILTER && allStrategies.length === 0) {
-    log(`No strategy named '${STRATEGY_FILTER}' found in ${STRATEGIES_DIR}.`);
+    log(`No strategy named '${STRATEGY_FILTER}' found.`);
     log(`Available: ${rawStrategies.slice(0, 10).join(', ')}…`);
     process.exit(1);
   }
@@ -516,7 +469,7 @@ const main = async (): Promise<void> => {
         continue;
       }
 
-      const klines = klineCache.get(symbol)!;
+      const klines = klineCache.get(symbol) ?? [];
       const result = await runStrategyBacktest(strategyId, symbol, klines);
 
       if (result) {

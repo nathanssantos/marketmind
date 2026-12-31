@@ -10,7 +10,7 @@ import {
 import { getIndicatorCatalog } from '../../constants/indicator-metadata';
 import { PineIndicatorService, type MultiIndicatorType, type SingleIndicatorType } from '../pine/PineIndicatorService';
 import { calculateReturnsCorrelation } from './returns-correlation';
-import type { ScreenerExtraData, ScreenerTickerData } from './types';
+import type { ScreenerExtraData, ScreenerIndicatorRequest, ScreenerTickerData } from './types';
 
 type IndicatorParams = Record<string, number>;
 
@@ -112,14 +112,13 @@ export const evaluateScreenerIndicator = async (
 };
 
 export const evaluateScreenerIndicators = async (
-  ids: ScreenerIndicatorId[],
+  requests: ScreenerIndicatorRequest[],
   klines: Kline[],
-  paramsById: Record<string, IndicatorParams | undefined>,
   ticker?: ScreenerTickerData,
   extra?: ScreenerExtraData,
 ): Promise<Record<string, IndicatorValue>> => {
   const values: Record<string, IndicatorValue> = {};
-  for (const id of ids) values[id] = await evaluateScreenerIndicator(id, klines, paramsById[id], ticker, extra);
+  for (const { key, id, params } of requests) values[key] = await evaluateScreenerIndicator(id, klines, params, ticker, extra);
   return values;
 };
 

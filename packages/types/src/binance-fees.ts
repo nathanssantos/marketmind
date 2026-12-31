@@ -21,7 +21,7 @@ export const getDefaultFee = (
   return orderType === 'MAKER' ? fees.maker : fees.taker;
 };
 
-const applyBnbDiscount = (fee: number): number => {
+export const applyBnbDiscount = (fee: number): number => {
   return fee * (1 - BINANCE_FEES.BNB_DISCOUNT);
 };
 

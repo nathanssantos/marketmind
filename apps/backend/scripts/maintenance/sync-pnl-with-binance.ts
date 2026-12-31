@@ -8,16 +8,6 @@ import { guardBinanceCall } from '../../src/services/binance/binance-api-cache';
 const WALLET_ID = process.argv[2] ?? 'kP_efbmZqtTyEJ4p2LLBx';
 const APPLY = process.argv.includes('--apply');
 
-interface IncomeEntry {
-  symbol?: string;
-  incomeType: string;
-  income: string;
-  asset: string;
-  time: number;
-  tranId?: number;
-  tradeId?: number;
-}
-
 async function main() {
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, WALLET_ID)).limit(1);
   if (!wallet) {
@@ -36,9 +26,9 @@ async function main() {
   console.log(`Wallet: ${WALLET_ID}\n`);
 
   console.log('=== BINANCE INCOME (today) ===');
-  const incomes = (await guardBinanceCall(() =>
+  const incomes = await guardBinanceCall(() =>
     client.getIncomeHistory({ startTime, endTime, limit: 1000 } as never),
-  )) as IncomeEntry[];
+  );
 
   const totalsByType: Record<string, number> = {};
   const realizedPnlBySymbol: Record<string, number> = {};

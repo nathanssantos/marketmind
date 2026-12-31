@@ -166,22 +166,6 @@ export const simpleBacktestInputSchema = z.object({
 
 export type SimpleBacktestInput = z.infer<typeof simpleBacktestInputSchema>;
 
-const watcherInputSchema = z.object({
-  symbol: z.string().min(1),
-  interval: z.string().min(1),
-  setupTypes: z.array(z.string()).optional(),
-  marketType: z.enum(['SPOT', 'FUTURES']).optional(),
-  profileId: z.string().optional(),
-});
-
-export const multiWatcherBacktestInputSchema = simpleBacktestInputSchema
-  .omit({ symbol: true, interval: true })
-  .extend({
-    walletId: z.string().optional(),
-    watchers: z.array(watcherInputSchema).optional(),
-    useSharedExposure: z.boolean().optional(),
-  });
-
 export const DEFAULT_ENABLED_SETUP_IDS = [
   '7day-momentum-crypto',
   'breakout-retest',

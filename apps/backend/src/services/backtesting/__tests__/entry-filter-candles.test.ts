@@ -3,13 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { candlesOf } from '../../../__tests__/helpers/candles';
 
 const { fetchKlines, prefetch } = vi.hoisted(() => ({ fetchKlines: vi.fn(), prefetch: vi.fn() }));
-vi.mock('../kline-fetcher', async () => {
-  const { INTERVAL_MS: intervals } = await vi.importActual<typeof import('@marketmind/types')>('@marketmind/types');
-  return {
-    fetchKlinesFromDbWithBackfill: fetchKlines,
-    getIntervalMs: (interval: keyof typeof intervals) => intervals[interval],
-  };
-});
+vi.mock('../kline-fetcher', () => ({ fetchKlinesFromDbWithBackfill: fetchKlines }));
 vi.mock('../../klines/kline-prefetch', () => ({ prefetchKlines: prefetch }));
 
 import { EntryFilterCandles } from '../entry-filter-candles';

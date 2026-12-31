@@ -13,7 +13,7 @@ export const VOLUME_TOLERANCE = 0.9;
 
 const PRICE_FIELDS = ['open', 'high', 'low', 'close'] as const;
 
-export type OHLCField = (typeof PRICE_FIELDS)[number] | 'volume';
+type OHLCField = (typeof PRICE_FIELDS)[number] | 'volume';
 
 export type OHLCData = Record<OHLCField, string>;
 
@@ -116,15 +116,15 @@ export const staleCorruptionOf = (
   nextKline: StoredKline | null,
 ): CorruptedKline | null => {
   const { open, high, low, close } = numbersOf(kline);
-  const neighbor = prevKline ?? nextKline;
+  const neighbors = [prevKline, nextKline].filter((neighbor) => neighbor !== null);
   const highEqualsOpen = Math.abs(high - open) < SAME_PRICE_TOLERANCE;
   const lowEqualsOpen = Math.abs(low - open) < SAME_PRICE_TOLERANCE;
   const stale = (evidence: string): CorruptedKline => ({ openTime: kline.openTime, reason: `Stale candle: ${evidence}` });
 
   if (highEqualsOpen && lowEqualsOpen) return high === low && high === close ? stale('All OHLC values equal (incomplete data)') : null;
-  if (!neighbor) return null;
-  if (highEqualsOpen && parseFloat(neighbor.high) > high) return stale('High equals Open (likely incomplete data)');
-  if (lowEqualsOpen && parseFloat(neighbor.low) < low) return stale('Low equals Open (likely incomplete data)');
+  if (neighbors.length === 0) return null;
+  if (highEqualsOpen && neighbors.every((neighbor) => parseFloat(neighbor.high) > high)) return stale('High equals Open (likely incomplete data)');
+  if (lowEqualsOpen && neighbors.every((neighbor) => parseFloat(neighbor.low) < low)) return stale('Low equals Open (likely incomplete data)');
   return null;
 };
 

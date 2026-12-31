@@ -129,10 +129,6 @@ export class OrderBookAnalyzerService {
   clearCache(): void {
     this.cache.clear();
   }
-
-  setCacheTTL(ttl: number): void {
-    this.cache.setTTL(ttl);
-  }
 }
 
 let orderBookAnalyzerService: OrderBookAnalyzerService | null = null;

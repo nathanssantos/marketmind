@@ -12,8 +12,10 @@ backtesting/
 ├── entry-filter-candles.ts     # BTC and higher timeframe candles for the entry filters
 ├── TradeExecutor.ts            # Trade execution and position sizing
 ├── ExitManager.ts              # Exit logic and stop/take-profit handling
-├── IndicatorCache.ts           # Performance optimization for indicators
-├── configLoader.ts             # Configuration loading from database
+├── SharedPortfolioManager.ts   # Equity, positions and conflicts shared by the watchers
+├── walk-forward.ts             # Training and test windows (also monte-carlo.ts, parameter-sensitivity.ts)
+├── configured-watchers.ts      # Watchers of an auto-trading config, read from the database
+├── ResultManager.ts            # Saves the results under output/
 └── README.md                   # This file
 ```
 
@@ -159,21 +161,18 @@ const result = await engine.run({
 
 ```typescript
 import { MultiWatcherBacktestEngine } from './services/backtesting/MultiWatcherBacktestEngine';
-import { buildMultiWatcherConfigFromWatchers } from './services/backtesting/configLoader';
 
-const config = buildMultiWatcherConfigFromWatchers(
-  [
+const config = {
+  watchers: [
     { symbol: 'BTCUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['connors-rsi2-original'] },
     { symbol: 'ETHUSDT', interval: '4h', marketType: 'FUTURES', setupTypes: ['momentum-breakout-2025'] },
   ],
-  {
-    startDate: '2025-01-01',
-    endDate: '2025-12-31',
-    initialCapital: 10000,
-    useMtfFilter: false,
-    useBtcCorrelationFilter: false,
-  }
-);
+  startDate: '2025-01-01',
+  endDate: '2025-12-31',
+  initialCapital: 10000,
+  useMtfFilter: false,
+  useBtcCorrelationFilter: false,
+};
 
 const engine = new MultiWatcherBacktestEngine();
 const result = await engine.run(config);
@@ -181,31 +180,7 @@ const result = await engine.run(config);
 
 ## Configuration Loading
 
-### From Auto-Trading Config
-
-```typescript
-import { loadMultiWatcherConfigFromAutoTrading } from './services/backtesting/configLoader';
-
-const config = await loadMultiWatcherConfigFromAutoTrading(walletId, {
-  startDate: '2025-01-01',
-  endDate: '2025-12-31',
-  initialCapital: 10000,
-});
-```
-
-### Manual Configuration
-
-```typescript
-import { buildMultiWatcherConfigFromWatchers } from './services/backtesting/configLoader';
-import { FILTER_DEFAULTS } from '@marketmind/types';
-
-const config = buildMultiWatcherConfigFromWatchers(watchers, {
-  startDate: '2025-01-01',
-  endDate: '2025-12-31',
-  initialCapital: 10000,
-  // All filters default to FILTER_DEFAULTS values
-});
-```
+`loadWatchers(config)` in `configured-watchers.ts` turns the active watchers of an auto-trading config into the `watchers` of the engine, with the profile of each one applied. `pnpm backtest:mw` uses it.
 
 ## Performance Tips
 
@@ -222,7 +197,7 @@ const config = buildMultiWatcherConfigFromWatchers(watchers, {
    - Start with 6-12 months before running multi-year backtests
 
 4. **Use specific strategies:**
-   - Test 2-3 strategies at a time rather than all 106
+   - Test 2-3 strategies at a time rather than all 19
 
 ## Output Structure
 
@@ -260,7 +235,6 @@ console.log(FILTER_DEFAULTS.positionSizePercent); // 10
 This ensures consistency between:
 - BacktestEngine
 - MultiWatcherBacktestEngine
-- configLoader
 - Auto-trading configuration
 - Database schema defaults
 

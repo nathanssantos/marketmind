@@ -1,8 +1,9 @@
-import { INTERVAL_MS, type ExchangeId, type Interval, type Kline, type MarketType } from '@marketmind/types';
+import type { ExchangeId, Interval, Kline, MarketType } from '@marketmind/types';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
-import { ABSOLUTE_MINIMUM_KLINES, TIME_MS } from '../../constants';
+import { ABSOLUTE_MINIMUM_KLINES } from '../../constants';
 import { db } from '../../db';
 import { klines as klinesTable } from '../../db/schema';
+import { getIntervalMs } from '../../utils/interval-ms';
 import { mapDbKlinesReversed } from '../../utils/kline-mapper';
 import { smartBackfillKlines } from '../binance/binance-historical';
 import { smartBackfillIBKlines } from '../klines/ib-historical';
@@ -10,17 +11,12 @@ import { getKlineMaintenance } from '../kline-maintenance';
 import { logger } from '../../logging/logger';
 
 const GAP_TOLERANCE_MS = 1000;
-const DEFAULT_INTERVAL_MS = 4 * TIME_MS.HOUR;
-
-const INTERVAL_DURATIONS: Partial<Record<string, number>> = INTERVAL_MS;
 
 const hasGaps = (klines: Kline[], intervalMs: number): boolean =>
   klines.some(({ openTime }, index) => {
     const next = klines[index + 1];
     return next !== undefined && Math.abs(next.openTime - openTime - intervalMs) > GAP_TOLERANCE_MS;
   });
-
-export const getIntervalMs = (interval: string): number => INTERVAL_DURATIONS[interval] ?? DEFAULT_INTERVAL_MS;
 
 interface BackfillRequest {
   symbol: string;

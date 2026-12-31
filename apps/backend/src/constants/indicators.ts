@@ -31,6 +31,7 @@ export const ADX_TREND = {
 
 export const INDICATOR_HISTORY = {
   DEFAULT_DAYS: 31,
+  RETENTION_DAYS: 90,
   MAX_RECORDS: 1000,
 } as const;
 

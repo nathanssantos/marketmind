@@ -40,6 +40,7 @@ const { TrailingStopSimulator } = await import('../../src/services/backtesting/t
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
 const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
+const { OUTPUT_DIR: RUNS_DIR } = await import('../../src/utils/runtime-dirs.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES, DEFAULT_ENABLED_SETUPS } = await import('../../src/constants/index.js');
 
 const ACTIVE_STRATEGIES = [...DEFAULT_ENABLED_SETUPS];
@@ -216,7 +217,7 @@ interface ProgressData {
 
 const TOP_N = 2;
 
-const OUTPUT_DIR = process.env.OUTPUT_DIR || `/tmp/prod-parity-optimization-run`;
+const OUTPUT_DIR = process.env.OUTPUT_DIR || resolve(RUNS_DIR, 'production-optimization');
 const PROGRESS_FILE = `${OUTPUT_DIR}/progress.json`;
 const MAX_RETRIES = 1;
 
@@ -890,7 +891,6 @@ const simulateTrailingStop = ({ baseConfigId, combo, tradeSetups, granularIndex,
   const { name, ...distances } = combo;
   const sharedSettings = {
     atrMultiplier: TRAILING_STOP_CONFIG.ATR_MULTIPLIER,
-    breakevenProfitThreshold: TRAILING_STOP_CONFIG.BREAKEVEN_THRESHOLD,
     stopOffsetPercent: combo.stopOffset,
   };
   const simulator = new TrailingStopSimulator({
@@ -1048,7 +1048,7 @@ const generateReports = (
   summary += 'PRODUCTION BASELINE\n';
   summary += `${'-'.repeat(80)  }\n`;
   summary += `  Fib Long: ${PRODUCTION_BASE.fibonacciTargetLevelLong} | Fib Short: ${PRODUCTION_BASE.fibonacciTargetLevelShort}\n`;
-  summary += `  Entry Progress: ${PRODUCTION_BASE.maxFibonacciEntryProgressPercent}% | R:R Long: ${PRODUCTION_BASE.minRiskRewardRatioLong} | R:R Short: ${PRODUCTION_BASE.minRiskRewardRatioShort}\n`;
+  summary += `  Entry Progress Long: ${PRODUCTION_BASE.maxFibonacciEntryProgressPercentLong}% | Entry Progress Short: ${PRODUCTION_BASE.maxFibonacciEntryProgressPercentShort}% | R:R Long: ${PRODUCTION_BASE.minRiskRewardRatioLong} | R:R Short: ${PRODUCTION_BASE.minRiskRewardRatioShort}\n`;
   summary += `  Trailing LONG Activation: ${TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentLong * 100}%\n`;
   summary += `  Trailing SHORT Activation: ${TRAILING_STOP_USER_DEFAULTS.trailingActivationPercentShort * 100}%\n`;
   summary += `  Avg PnL: ${pct(baselineAvgPnl)} | Avg Sharpe: ${fmt(baselineAvgSharpe)}\n\n`;
@@ -1457,7 +1457,7 @@ const main = async (): Promise<void> => {
   log(`Timeframes: ${TIMEFRAMES.join(', ')}`);
   log(`Strategies: ${ACTIVE_STRATEGIES.length} (portfolio mode)`);
   log(`Output: ${OUTPUT_DIR}`);
-  log(`Production defaults: FibL=${PRODUCTION_BASE.fibonacciTargetLevelLong} FibS=${PRODUCTION_BASE.fibonacciTargetLevelShort} Entry=${PRODUCTION_BASE.maxFibonacciEntryProgressPercent}% RRL=${PRODUCTION_BASE.minRiskRewardRatioLong} RRS=${PRODUCTION_BASE.minRiskRewardRatioShort}`);
+  log(`Production defaults: FibL=${PRODUCTION_BASE.fibonacciTargetLevelLong} FibS=${PRODUCTION_BASE.fibonacciTargetLevelShort} EntryL=${PRODUCTION_BASE.maxFibonacciEntryProgressPercentLong}% EntryS=${PRODUCTION_BASE.maxFibonacciEntryProgressPercentShort}% RRL=${PRODUCTION_BASE.minRiskRewardRatioLong} RRS=${PRODUCTION_BASE.minRiskRewardRatioShort}`);
 
   mkdirSync(OUTPUT_DIR, { recursive: true });
 

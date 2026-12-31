@@ -1,5 +1,5 @@
 import { and, desc, eq, lt } from 'drizzle-orm';
-import type { BacktestResult, MultiWatcherBacktestResult } from '@marketmind/types';
+import type { BacktestResult } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
 import { db } from '../../db/client';
 import { backtestRuns, type BacktestRunRow } from '../../db/schema';
@@ -7,14 +7,18 @@ import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
 
 export type CachedBacktestResult = Partial<BacktestResult> & { id: string; status: BacktestResult['status'] };
-export type CachedMultiWatcherResult = Partial<MultiWatcherBacktestResult> & { id: string; status: BacktestResult['status'] };
 
 const MAX_CACHE_SIZE = 100;
 const HISTORY_RETENTION_DAYS = 90;
 const HISTORY_RETENTION_MS = HISTORY_RETENTION_DAYS * TIME_MS.DAY;
 
-export const backtestResults = new Map<string, { createdAt: number; data: CachedBacktestResult }>();
-export const multiWatcherResults = new Map<string, { createdAt: number; data: CachedMultiWatcherResult }>();
+interface CachedRun {
+  createdAt: number;
+  userId: string;
+  data: CachedBacktestResult;
+}
+
+export const backtestResults = new Map<string, CachedRun>();
 
 export const inFlightRuns = new Map<string, Promise<void>>();
 
@@ -24,10 +28,13 @@ const evictOldestIfNeeded = (): void => {
   if (oldest) backtestResults.delete(oldest[0]);
 };
 
-export const setCacheEntry = (id: string, data: CachedBacktestResult): void => {
+export const cacheRun = (userId: string, data: CachedBacktestResult): void => {
   evictOldestIfNeeded();
-  backtestResults.set(id, { createdAt: Date.now(), data });
+  backtestResults.set(data.id, { createdAt: Date.now(), userId, data });
 };
+
+export const cachedRunsOf = (userId: string): CachedBacktestResult[] =>
+  Array.from(backtestResults.values()).filter((run) => run.userId === userId).map(({ data }) => data);
 
 const safeStringify = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
@@ -116,8 +123,8 @@ export const findRunForUser = async (
   id: string,
   userId: string,
 ): Promise<CachedBacktestResult | undefined> => {
-  const cached = backtestResults.get(id)?.data;
-  if (cached) return cached;
+  const cached = backtestResults.get(id);
+  if (cached?.userId === userId) return cached.data;
 
   const row = await db.query.backtestRuns.findFirst({
     where: and(eq(backtestRuns.id, id), eq(backtestRuns.userId, userId)),
@@ -135,6 +142,6 @@ export const listRunsForUser = async (userId: string): Promise<CachedBacktestRes
   const dbCached = dbRows.map(rowToCached);
   const dbIds = new Set(dbCached.map((r) => r.id));
 
-  const onlyCached = Array.from(backtestResults.values(), ({ data }) => data).filter(({ id }) => !dbIds.has(id));
+  const onlyCached = cachedRunsOf(userId).filter(({ id }) => !dbIds.has(id));
   return [...onlyCached, ...dbCached];
 };

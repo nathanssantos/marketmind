@@ -16,7 +16,6 @@ const ENOUGH_KLINES_RATIO = 0.8;
 const INSERT_BATCH_SIZE = 500;
 
 const DURATION_BY_INTERVAL = new Map<string, string>(Object.entries(IB_OPTIMAL_DURATION));
-const MS_BY_INTERVAL = new Map<string, number>(Object.entries(INTERVAL_MS));
 
 const countKlinesSince = async (series: CandleSeriesKey, from: Date): Promise<number> => {
   const rows = await db
@@ -43,7 +42,7 @@ const storeIBKlines = async (ibKlines: Kline[], { symbol, interval, marketType }
 
 export const smartBackfillIBKlines = async (symbol: string, interval: Interval, targetCount: number): Promise<SmartBackfillResult> => {
   const series: CandleSeriesKey = { symbol, interval, marketType: 'SPOT' };
-  const targetStart = new Date(Date.now() - (MS_BY_INTERVAL.get(interval) ?? INTERVAL_MS['1h']) * targetCount);
+  const targetStart = new Date(Date.now() - INTERVAL_MS[interval] * targetCount);
   const hasEnough = (count: number): boolean => count >= targetCount * ENOUGH_KLINES_RATIO;
 
   const storedCount = await countKlinesSince(series, targetStart);

@@ -2,10 +2,8 @@ import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vites
 import { db } from '../../db';
 import {
     DynamicSymbolRotationService,
-    getIntervalMs,
     type RotationConfig,
 } from '../../services/auto-trading/dynamic-symbol-rotation';
-import { logger } from '../../logging/logger';
 
 vi.mock('../../db', () => ({
   db: {
@@ -243,23 +241,5 @@ describe('DynamicSymbolRotationService', () => {
       expect(total).toBeLessThanOrEqual(5);
     });
 
-  });
-
-  describe('getIntervalMs', () => {
-    it('should return correct milliseconds for valid intervals', () => {
-      expect(getIntervalMs('1h')).toBe(60 * 60 * 1000);
-      expect(getIntervalMs('4h')).toBe(4 * 60 * 60 * 1000);
-      expect(getIntervalMs('1d')).toBe(24 * 60 * 60 * 1000);
-    });
-
-    it('should return 1h fallback and warn for invalid intervals', () => {
-      const result = getIntervalMs('invalid');
-
-      expect(result).toBe(60 * 60 * 1000);
-      expect(logger.warn).toHaveBeenCalledWith(
-        { interval: 'invalid' },
-        '[DynamicRotation] Invalid interval, using 1h fallback'
-      );
-    });
   });
 });

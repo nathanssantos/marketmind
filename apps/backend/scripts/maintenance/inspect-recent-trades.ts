@@ -23,16 +23,6 @@ interface UserTrade {
   buyer: boolean;
 }
 
-interface IncomeEntry {
-  symbol?: string;
-  incomeType: string;
-  income: string;
-  asset: string;
-  time: number;
-  tradeId?: number;
-  info?: string;
-}
-
 async function main() {
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, WALLET_ID)).limit(1);
   if (!wallet) { console.error('No wallet'); process.exit(1); }
@@ -59,9 +49,9 @@ async function main() {
   console.log(`\nTotal: ${trades.length} fills, gross PnL=${totalRealized.toFixed(4)}, commission=${totalCommission.toFixed(4)}`);
 
   console.log(`\n=== Income events ===`);
-  const incomes = (await guardBinanceCall(() =>
+  const incomes = await guardBinanceCall(() =>
     client.getIncomeHistory({ symbol: SYMBOL, startTime, endTime, limit: 1000 } as never),
-  )) as IncomeEntry[];
+  );
   for (const inc of incomes) {
     console.log(
       `${new Date(inc.time).toISOString()} ${inc.incomeType} amount=${inc.income} ${inc.asset} info=${inc.info ?? '-'}`,

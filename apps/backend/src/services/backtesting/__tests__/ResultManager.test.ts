@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs/promises';
+import { ensureDir } from '../../../utils/runtime-dirs';
 import { ResultManager, type SavedBacktestResult, type OptimizationSummary } from '../ResultManager';
 import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
 
 vi.mock('fs/promises');
+vi.mock('../../../utils/runtime-dirs', () => ({ OUTPUT_DIR: '/data/output', ensureDir: vi.fn((dir: string) => dir) }));
 
 const createMockMetrics = (): BacktestMetrics => ({
   totalTrades: 50,
@@ -75,11 +77,28 @@ describe('ResultManager', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(ensureDir).mockImplementation((dir) => dir);
     resultManager = new ResultManager(testBaseDir);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each(['validations', 'optimizations', 'walkforward', 'montecarlo', 'sensitivity'])('creates the %s folder inside the output folder of the backend', async (folder) => {
+    const manager = new ResultManager();
+    const run = ['ema', 'BTCUSDT', '1d'] as const;
+    const average = { winRate: 0, totalPnlPercent: 0, profitFactor: 0, sharpeRatio: 0 };
+    const saves: Record<string, () => Promise<string>> = {
+      validations: () => manager.saveValidation(...run, BACKTEST_CONFIG, createMockBacktestResult()),
+      optimizations: () => manager.saveOptimization(...run, BACKTEST_CONFIG, [], { average }),
+      walkforward: () => manager.saveWalkForward(...run, {}),
+      montecarlo: () => manager.saveMonteCarlo(...run, {}),
+      sensitivity: () => manager.saveSensitivity(...run, {}),
+    };
+
+    expect(await saves[folder]?.()).toMatch(new RegExp(`^/data/output/${folder}/ema_BTCUSDT_1d`));
+    expect(ensureDir).toHaveBeenCalledWith(`/data/output/${folder}`);
   });
 
   describe('saveValidation', () => {
@@ -219,6 +238,7 @@ describe('ResultManager', () => {
 
       await resultManager.exportToCSV(savedResult, '/path/to/output.csv');
 
+      expect(ensureDir).toHaveBeenCalledWith('/path/to');
       const writtenContent = vi.mocked(fs.writeFile).mock.calls[0]?.[1] as string;
 
       expect(writtenContent).toContain('Trade,Type,Entry Date');
@@ -265,7 +285,6 @@ describe('ResultManager', () => {
 
   describe('saveWalkForward', () => {
     it('should save walk-forward result and create directory', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
       const result = { windows: [], aggregatedMetrics: {} };
@@ -273,14 +292,13 @@ describe('ResultManager', () => {
 
       expect(filepath).toContain('walkforward');
       expect(filepath).toContain('_wf_');
-      expect(fs.mkdir).toHaveBeenCalled();
+      expect(ensureDir).toHaveBeenCalledOnce();
       expect(fs.writeFile).toHaveBeenCalled();
     });
   });
 
   describe('saveMonteCarlo', () => {
     it('should save Monte Carlo result and create directory', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
       const result = { simulations: [], statistics: {} };
@@ -288,13 +306,12 @@ describe('ResultManager', () => {
 
       expect(filepath).toContain('montecarlo');
       expect(filepath).toContain('_mc_');
-      expect(fs.mkdir).toHaveBeenCalled();
+      expect(ensureDir).toHaveBeenCalledOnce();
     });
   });
 
   describe('saveSensitivity', () => {
     it('should save sensitivity result and create directory', async () => {
-      vi.mocked(fs.mkdir).mockResolvedValue(undefined);
       vi.mocked(fs.writeFile).mockResolvedValue(undefined);
 
       const result = { parameterAnalyses: [], robustnessScore: 80 };
@@ -302,7 +319,7 @@ describe('ResultManager', () => {
 
       expect(filepath).toContain('sensitivity');
       expect(filepath).toContain('_sensitivity_');
-      expect(fs.mkdir).toHaveBeenCalled();
+      expect(ensureDir).toHaveBeenCalledOnce();
     });
   });
 

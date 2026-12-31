@@ -30,7 +30,7 @@
     "start": "caffeinate -dims node dist/index.js",
     "start:allow-sleep": "node dist/index.js",
     "clean": "rm -rf dist",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc -p tsconfig.scripts.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "pretest": "bash scripts/ensure-docker.sh",

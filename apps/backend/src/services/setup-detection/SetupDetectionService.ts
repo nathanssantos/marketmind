@@ -53,7 +53,7 @@ export class SetupDetectionService {
 
     for (const [strategyId, pineStrategy] of this.pineStrategies) {
       const results = await this.pineRunner.detectSignals(pineStrategy, klines, this.runOptions);
-      const exitSignals = results[0]?.exitSignals;
+      const exitSignals = results.find((result) => result.exitSignals)?.exitSignals;
       if (exitSignals) exitSignalsMap.set(strategyId, exitSignals);
 
       for (const { setup, triggerKlineIndex = -1 } of results) {

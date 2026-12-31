@@ -1,4 +1,4 @@
-import type { Kline } from '@marketmind/types';
+import type { Kline, ScreenerIndicatorId } from '@marketmind/types';
 
 export interface ScreenerTickerData {
   priceChange: number;
@@ -6,6 +6,12 @@ export interface ScreenerTickerData {
   lastPrice: number;
   volume: number;
   quoteVolume: number;
+}
+
+export interface ScreenerIndicatorRequest {
+  key: string;
+  id: ScreenerIndicatorId;
+  params?: Record<string, number>;
 }
 
 export interface ScreenerExtraData {

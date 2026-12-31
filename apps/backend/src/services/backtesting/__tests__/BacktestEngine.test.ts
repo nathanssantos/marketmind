@@ -234,21 +234,6 @@ describe('BacktestEngine', () => {
         }
       }
     });
-
-    it('should accept max position size parameter', async () => {
-      const klines = generateTrendingKlines(200, 50000, 'up', 0.002, '1h');
-      const initialCapital = 10000;
-      const maxPositionSize = 5;
-      const config = createMockBacktestConfig({
-        initialCapital,
-        maxPositionSize,
-      });
-
-      const result = await engine.run(config, klines);
-
-      expect(result.status).toBe('COMPLETED');
-
-    });
   });
 
   describe('run() - Strategy Configuration', () => {

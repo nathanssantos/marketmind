@@ -162,7 +162,6 @@ vi.mock('../../../constants', () => ({
     MIN_RISK_REWARD_RATIO_SHORT: 1.0,
   },
   TIME_MS: { HOUR: 3_600_000, MINUTE: 60_000, SECOND: 1000 },
-  UNIT_MS: { m: 60_000, h: 3_600_000, d: 86_400_000, w: 604_800_000 },
   AUTO_TRADING_RETRY: {
     MAX_RETRIES: 3,
     INITIAL_DELAY_MS: 1000,

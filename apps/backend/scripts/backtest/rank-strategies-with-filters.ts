@@ -1,20 +1,14 @@
-import { FILTER_DEFAULTS, TRADING_DEFAULTS } from '@marketmind/types';
+import { FILTER_DEFAULTS, TRADING_DEFAULTS, type Kline } from '@marketmind/types';
 import { config as dotenvConfig } from 'dotenv';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { fmt, formatEta, log, pct } from './backtest-utils.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 dotenvConfig({ path: resolve(__dirname, '../../.env') });
-
-import { writeSync } from 'fs';
-
-const log = (...args: any[]): void => {
-  const msg = `${args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ')  }\n`;
-  writeSync(1, msg);
-};
 
 process.env['LOG_LEVEL'] = 'silent';
 process.env['NODE_ENV'] = 'production';
@@ -26,9 +20,11 @@ console.error = () => {};
 console.debug = () => {};
 
 const { BacktestEngine } = await import('../../src/services/backtesting/BacktestEngine.js');
+const { loadBacktestStrategies } = await import('../../src/services/backtesting/backtest-strategies.js');
 const { klineQueries } = await import('../../src/services/database/klineQueries.js');
 const { mapDbKlinesToApi } = await import('../../src/utils/kline-mapper.js');
 const { smartBackfillKlines } = await import('../../src/services/binance/binance-historical.js');
+const { OUTPUT_DIR: RUNS_DIR } = await import('../../src/utils/runtime-dirs.js');
 const { BACKTEST_ENGINE, ABSOLUTE_MINIMUM_KLINES } = await import('../../src/constants/index.js');
 
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
@@ -38,20 +34,8 @@ const INTERVAL_MS = 3600000;
 const START_DATE = '2023-02-18';
 const END_DATE = '2026-02-18';
 
-const STRATEGIES_DIR = resolve(__dirname, '../../strategies/builtin');
-
-const OUTPUT_DIR = process.env.OUTPUT_DIR || '/tmp/strategy-filter-ranking';
+const OUTPUT_DIR = process.env.OUTPUT_DIR || resolve(RUNS_DIR, 'strategy-filter-ranking');
 const PROGRESS_FILE = `${OUTPUT_DIR}/progress.json`;
-
-const fmt = (num: number, decimals = 2): string => num.toFixed(decimals);
-const pct = (num: number): string => `${num >= 0 ? '+' : ''}${fmt(num)}%`;
-
-const formatEta = (ms: number): string => {
-  if (ms <= 0) return '0m';
-  const hours = Math.floor(ms / 3600000);
-  const minutes = Math.floor((ms % 3600000) / 60000);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-};
 
 const BASE_CONFIG = {
   startDate: START_DATE,
@@ -203,6 +187,7 @@ const FILTER_PRESETS: FilterPreset[] = [
 ];
 
 interface PresetResult {
+  strategyId: string;
   presetId: string;
   symbol: string;
   totalTrades: number;
@@ -255,10 +240,11 @@ const saveProgress = (data: ProgressData): void => {
   writeFileSync(PROGRESS_FILE, JSON.stringify(data, null, 2));
 };
 
-const klineCache = new Map<string, any[]>();
+const klineCache = new Map<string, Kline[]>();
 
-const prefetchKlines = async (symbol: string): Promise<any[]> => {
-  if (klineCache.has(symbol)) return klineCache.get(symbol)!;
+const prefetchKlines = async (symbol: string): Promise<Kline[]> => {
+  const cached = klineCache.get(symbol);
+  if (cached) return cached;
 
   log(`  [Prefetch] ${symbol}/${TIMEFRAME}...`);
 
@@ -268,8 +254,8 @@ const prefetchKlines = async (symbol: string): Promise<any[]> => {
 
   let dbKlines = await klineQueries.findMany({
     symbol,
-    interval: TIMEFRAME as any,
-    marketType: 'FUTURES' as any,
+    interval: TIMEFRAME,
+    marketType: 'FUTURES',
     startTime,
     endTime,
   });
@@ -277,12 +263,12 @@ const prefetchKlines = async (symbol: string): Promise<any[]> => {
   if (dbKlines.length < ABSOLUTE_MINIMUM_KLINES) {
     log(`    DB has ${dbKlines.length} klines, backfilling...`);
     const expectedKlines = Math.ceil((endTime.getTime() - startTime.getTime()) / INTERVAL_MS);
-    await smartBackfillKlines(symbol, TIMEFRAME as any, expectedKlines, 'FUTURES' as any);
+    await smartBackfillKlines(symbol, TIMEFRAME, expectedKlines, 'FUTURES');
 
     dbKlines = await klineQueries.findMany({
       symbol,
-      interval: TIMEFRAME as any,
-      marketType: 'FUTURES' as any,
+      interval: TIMEFRAME,
+      marketType: 'FUTURES',
       startTime,
       endTime,
     });
@@ -296,9 +282,9 @@ const prefetchKlines = async (symbol: string): Promise<any[]> => {
   return mapped;
 };
 
-const loadAllStrategyIds = (): string[] => {
-  const files = readdirSync(STRATEGIES_DIR).filter(f => f.endsWith('.json')).sort();
-  return files.map(f => f.replace('.json', ''));
+const loadAllStrategyIds = async (): Promise<string[]> => {
+  const strategies = await loadBacktestStrategies({});
+  return strategies.map(({ metadata }) => metadata.id).sort();
 };
 
 const runBacktest = async (
@@ -306,7 +292,7 @@ const runBacktest = async (
   symbol: string,
   presetId: string,
   preset: FilterPreset,
-  klines: any[]
+  klines: Kline[]
 ): Promise<PresetResult | null> => {
   try {
     const engine = new BacktestEngine();
@@ -320,6 +306,7 @@ const runBacktest = async (
     const result = await engine.run(config, klines);
 
     return {
+      strategyId,
       presetId,
       symbol,
       totalTrades: result.metrics.totalTrades,
@@ -474,7 +461,7 @@ const generateReport = (allResults: Map<string, PresetResult[]>): void => {
 
 const main = async (): Promise<void> => {
   const startTime = Date.now();
-  const allStrategies = loadAllStrategyIds();
+  const allStrategies = await loadAllStrategyIds();
 
   const totalTasks = allStrategies.length * SYMBOLS.length * FILTER_PRESETS.length;
 
@@ -529,11 +516,11 @@ const main = async (): Promise<void> => {
           continue;
         }
 
-        const klines = klineCache.get(symbol)!;
+        const klines = klineCache.get(symbol) ?? [];
         const result = await runBacktest(strategyId, symbol, preset.id, preset, klines);
 
         if (result) {
-          results.push(result as any);
+          results.push(result);
         }
 
         completedSet.add(taskKey);
@@ -560,27 +547,7 @@ const main = async (): Promise<void> => {
 
   const resultsByStrategy = new Map<string, PresetResult[]>();
   for (const strategyId of allStrategies) {
-    resultsByStrategy.set(strategyId, []);
-  }
-
-  const rawResults = results as unknown as Array<PresetResult & { strategyId?: string }>;
-  const progressResults = progress.results as unknown as Array<any>;
-  const completedEntries = [...completedSet];
-
-  for (const taskKey of completedEntries) {
-    const parts = taskKey.split(':');
-    if (parts.length < 3) continue;
-    const sid = parts.slice(0, -2).join(':');
-    const presetId = parts[parts.length - 2]!;
-    const symbol = parts[parts.length - 1]!;
-
-    const matchingResults = (progress.results as any[]).filter(
-      (r: any) => r.presetId === presetId && r.symbol === symbol
-    );
-    const r = matchingResults[matchingResults.length - 1];
-    if (r && resultsByStrategy.has(sid)) {
-      resultsByStrategy.get(sid)!.push({ ...r });
-    }
+    resultsByStrategy.set(strategyId, results.filter((result) => result.strategyId === strategyId));
   }
 
   generateReport(resultsByStrategy);

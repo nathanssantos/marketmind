@@ -123,6 +123,7 @@ export class BinanceApiCache {
 
   constructor() {
     this.cleanupInterval = setInterval(() => this.cleanup(), TIME_MS.MINUTE);
+    this.cleanupInterval.unref();
   }
 
   getStats(): BinanceApiStats {

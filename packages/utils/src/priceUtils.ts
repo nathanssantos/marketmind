@@ -27,8 +27,6 @@ const floorToStep = (quantity: number, stepSize: number): string => {
 
 export const parseDecimal = (value: string | number): number => (typeof value === 'string' ? parseFloat(value) : value);
 
-export const parsePrice = parseDecimal;
-
 export const roundTradingPrice = (price: number): string =>
   price.toFixed(PRICE_DECIMALS_FROM.find((band) => price >= band.price)?.decimals ?? FINEST_DECIMALS);
 

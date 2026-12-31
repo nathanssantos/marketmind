@@ -7,7 +7,7 @@ import { registerHttpPlugins } from './server/http-plugins';
 import { listenWithFallback } from './server/listen';
 import { registerRendererStatic } from './server/renderer-static';
 import { readBackendRuntime, removeBackendRuntime, writeBackendRuntime } from './server/runtime-file';
-import { logDemoServerReady, logServerReady, startPriceStreams, startTradingServices } from './server/start-services';
+import { logDemoServerReady, logServerReady, startPriceStreams, startTradingServices, stopTradingServices } from './server/start-services';
 import { registerApiDescription, registerStatusRoutes } from './server/status-routes';
 import { registerTrpc } from './server/trpc-plugin';
 import { BACKEND_RUNTIME_FILE } from './utils/runtime-dirs';
@@ -83,6 +83,7 @@ const start = async (): Promise<void> => {
 const shutdown = async (reason: string): Promise<void> => {
   logger.info(`> Shutting down (${reason})`);
   if (!env.MM_EMBEDDED) removeBackendRuntime(BACKEND_RUNTIME_FILE);
+  await stopTradingServices();
   await fastify.close();
   process.exit(0);
 };

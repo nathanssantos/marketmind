@@ -3,7 +3,7 @@ import { TRADING_DEFAULTS } from '@marketmind/types';
 import type { MultiWatcherBacktestConfig, MultiWatcherBacktestResult, WatcherConfig } from '@marketmind/types';
 import { db } from '../db';
 import { autoTradingConfig, type AutoTradingConfig } from '../db/schema';
-import { loadWatchers } from '../services/backtesting/configLoader';
+import { loadWatchers } from '../services/backtesting/configured-watchers';
 import { MultiWatcherBacktestEngine } from '../services/backtesting/MultiWatcherBacktestEngine';
 import { parseEnabledSetupTypes } from '../utils/profile-transformers';
 

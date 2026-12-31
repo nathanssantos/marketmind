@@ -75,6 +75,9 @@ export interface BacktestConfig {
   confluenceMinScore?: number;
 
   positionSizePercent?: number;
+  maxConcurrentPositions?: number;
+  maxTotalExposure?: number;
+  dailyLossLimit?: number;
 
   marketType?: MarketType;
   useBnbDiscount?: boolean;
@@ -194,7 +197,7 @@ export interface BacktestMetrics {
   avgLossDuration: number;
 }
 
-interface BacktestEquityPoint {
+export interface BacktestEquityPoint {
   time: string;
   equity: number;
   drawdown: number;
@@ -214,14 +217,6 @@ export interface BacktestResult {
   error?: string;
   setupDetections?: TradingSetup[];
   klines?: Kline[];
-}
-
-export interface PyramidingConfig {
-  profitThreshold: number;
-  minDistance: number;
-  maxEntries: number;
-  scaleFactor: number;
-  mlConfidenceBoost: number;
 }
 
 type VolatilityLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'VERY_HIGH' | 'EXTREME';
@@ -250,75 +245,6 @@ export interface TrailingStopOptimizationConfig {
   forceActivated?: boolean;
 }
 
-interface TimeframeThreshold {
-  minProbability: number;
-  minConfidence: number;
-}
-
-export interface FullSystemOptimizationConfig {
-  symbol: string;
-  interval: string;
-  startDate: string;
-  endDate: string;
-  initialCapital: number;
-
-  mlThresholds: number[];
-  pyramidingConfigs: Partial<PyramidingConfig>[];
-  trailingStopConfigs: Partial<TrailingStopOptimizationConfig>[];
-
-  walkForward: {
-    trainingMonths: number;
-    testingMonths: number;
-    stepMonths: number;
-    minWindows: number;
-  };
-
-  minTrades: number;
-  maxDegradation: number;
-  topResultsForValidation: number;
-}
-
-export interface OptimizationResult {
-  id: string;
-  config: FullSystemOptimizationConfig;
-  totalCombinations: number;
-  completedCombinations: number;
-  results: OptimizationResultEntry[];
-  bestResult?: OptimizationResultEntry;
-  walkForwardResults?: WalkForwardResult[];
-  calibratedThresholds?: Record<string, TimeframeThreshold>;
-  startTime: string;
-  endTime?: string;
-  duration?: number;
-  status: 'RUNNING' | 'COMPLETED' | 'FAILED';
-  error?: string;
-}
-
-export interface OptimizationResultEntry {
-  id: string;
-  params: {
-    mlThreshold: number;
-    pyramiding: Partial<PyramidingConfig>;
-    trailingStop: Partial<TrailingStopOptimizationConfig>;
-  };
-  metrics: BacktestMetrics;
-  walkForwardValidated?: boolean;
-  degradationPercent?: number;
-  rank?: number;
-}
-
-export interface WalkForwardResult {
-  windowIndex: number;
-  trainingStart: string;
-  trainingEnd: string;
-  testingStart: string;
-  testingEnd: string;
-  inSampleMetrics: BacktestMetrics;
-  outOfSampleMetrics: BacktestMetrics;
-  degradationPercent: number;
-  isRobust: boolean;
-}
-
 export interface WatcherConfig {
   symbol: string;
   interval: string;
@@ -329,8 +255,6 @@ export interface WatcherConfig {
 
 export interface MultiWatcherBacktestConfig extends Omit<BacktestConfig, 'symbol' | 'interval'> {
   watchers: WatcherConfig[];
-  positionSizePercent?: number;
-  maxConcurrentPositions?: number;
   useSharedExposure?: boolean;
 }
 
@@ -355,7 +279,7 @@ export interface TimelineEvent {
   details: Record<string, unknown>;
 }
 
-interface ConflictStats {
+export interface ConflictStats {
   totalConflicts: number;
   resolvedBy: Record<string, number>;
   conflictsPerWatcher: Record<string, number>;

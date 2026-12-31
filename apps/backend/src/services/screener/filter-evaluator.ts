@@ -1,5 +1,6 @@
 import type { ScreenerFilterCondition, ScreenerOperator } from '@marketmind/types';
 import { SCREENER } from '../../constants/screener';
+import { indicatorValueKey } from './indicator-value-key';
 
 type IndicatorValues = Partial<Record<string, number | null>>;
 
@@ -37,8 +38,11 @@ const COMPARISONS: Record<ScreenerOperator, (comparison: Comparison) => boolean>
 const CROSS_OPERATORS = new Set<ScreenerOperator>(['CROSSES_ABOVE', 'CROSSES_BELOW']);
 const PREVIOUS_VALUE_OPERATORS = new Set<ScreenerOperator>([...CROSS_OPERATORS, 'INCREASING', 'DECREASING']);
 
-const thresholdOf = ({ operator, compareIndicator, value }: ScreenerFilterCondition, indicatorValues: IndicatorValues): number | null => {
-  if (compareIndicator && operator !== 'BETWEEN') return indicatorValues[compareIndicator] ?? null;
+const thresholdOf = (
+  { operator, compareIndicator, compareIndicatorParams, value }: ScreenerFilterCondition,
+  indicatorValues: IndicatorValues,
+): number | null => {
+  if (compareIndicator && operator !== 'BETWEEN') return indicatorValues[indicatorValueKey(compareIndicator, compareIndicatorParams)] ?? null;
   return value ?? null;
 };
 
@@ -47,14 +51,15 @@ export const evaluateFilter = (
   indicatorValues: IndicatorValues,
   previousValues: IndicatorValues = {},
 ): FilterEvalResult => {
-  const value = indicatorValues[condition.indicator] ?? null;
+  const valueKey = indicatorValueKey(condition.indicator, condition.indicatorParams);
+  const value = indicatorValues[valueKey] ?? null;
   if (value === null) return { passed: false, actualValue: null };
 
   const passed = COMPARISONS[condition.operator]({
     value,
     threshold: thresholdOf(condition, indicatorValues),
     upperThreshold: condition.valueMax ?? null,
-    previous: previousValues[condition.indicator] ?? null,
+    previous: previousValues[valueKey] ?? null,
   });
   return { passed, actualValue: value };
 };

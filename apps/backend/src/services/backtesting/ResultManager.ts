@@ -1,6 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
+import { ensureDir, OUTPUT_DIR } from '../../utils/runtime-dirs';
 
 interface SavedRun {
   timestamp: string;
@@ -68,8 +69,6 @@ export interface ComparedOptimization extends ComparedRun {
   avgPnl: number;
 }
 
-const DEFAULT_RESULTS_DIR = '/Users/nathan/Documents/dev/marketmind/apps/backend/results';
-
 const isOptimization = (result: SavedResult): result is OptimizationSummary => result.type !== 'validation';
 
 const csvOf = (rows: (string | number)[][]): string => rows.map((row) => `${row.join(',')}\n`).join('');
@@ -79,7 +78,7 @@ const sideOf = ({ side, type }: { side?: string; type?: string }): string => sid
 const percent = (value: number): string => `${value.toFixed(2)}%`;
 
 export class ResultManager {
-  constructor(private readonly baseDir = DEFAULT_RESULTS_DIR) {}
+  constructor(private readonly baseDir = OUTPUT_DIR) {}
 
   async saveValidation(
     strategy: string,
@@ -145,6 +144,7 @@ export class ResultManager {
       '',
     ]);
 
+    ensureDir(path.dirname(outputPath));
     await fs.writeFile(outputPath, csvOf([
       ['Trade', 'Type', 'Entry Date', 'Entry Price', 'Exit Date', 'Exit Price', 'Reason', 'PnL ($)', 'PnL (%)', 'Commission', 'Net PnL', 'Equity'],
       ...trades,
@@ -172,6 +172,7 @@ export class ResultManager {
       (metrics.sharpeRatio ?? 0).toFixed(2),
     ]);
 
+    ensureDir(path.dirname(outputPath));
     await fs.writeFile(outputPath, csvOf([
       ['Rank', ...Object.keys(topResults[0]?.params ?? {}), 'Trades', 'Win Rate (%)', 'Profit Factor', 'Total PnL (%)', 'Max DD (%)', 'Sharpe Ratio'],
       ...rankedResults,
@@ -186,15 +187,15 @@ export class ResultManager {
   }
 
   async saveWalkForward(strategy: string, symbol: string, interval: string, result: unknown): Promise<string> {
-    return this.writeInOwnDirectory('walkforward', `${strategy}_${symbol}_${interval}_wf`, result);
+    return this.write('walkforward', `${strategy}_${symbol}_${interval}_wf`, result);
   }
 
   async saveMonteCarlo(strategy: string, symbol: string, interval: string, result: unknown): Promise<string> {
-    return this.writeInOwnDirectory('montecarlo', `${strategy}_${symbol}_${interval}_mc`, result);
+    return this.write('montecarlo', `${strategy}_${symbol}_${interval}_mc`, result);
   }
 
   async saveSensitivity(strategy: string, symbol: string, interval: string, result: unknown): Promise<string> {
-    return this.writeInOwnDirectory('sensitivity', `${strategy}_${symbol}_${interval}_sensitivity`, result);
+    return this.write('sensitivity', `${strategy}_${symbol}_${interval}_sensitivity`, result);
   }
 
   compareResults(results: SavedResult[]): (ComparedValidation | ComparedOptimization)[] {
@@ -230,14 +231,9 @@ export class ResultManager {
     });
   }
 
-  private async writeInOwnDirectory(directory: string, name: string, content: unknown): Promise<string> {
-    await fs.mkdir(path.join(this.baseDir, directory), { recursive: true });
-    return this.write(directory, name, content);
-  }
-
   private async write(directory: string, name: string, content: unknown): Promise<string> {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const filepath = path.join(this.baseDir, directory, `${name}_${timestamp}.json`);
+    const filepath = path.join(ensureDir(path.join(this.baseDir, directory)), `${name}_${timestamp}.json`);
     await fs.writeFile(filepath, JSON.stringify(content, null, 2), 'utf-8');
     return filepath;
   }

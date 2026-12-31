@@ -67,7 +67,7 @@ export class BacktestSimulation {
     });
     this.tradeExecutor = new TradeExecutor({
       commission: this.rules.commission,
-      marketType: config.marketType,
+      positionSizePercent: this.rules.positionSizePercent,
       minProfitPercent: this.rules.minProfitPercent,
       minRiskRewardRatio: this.rules.minRiskRewardRatio,
       minRiskRewardRatioLong: this.rules.minRiskRewardRatioLong,
@@ -160,7 +160,7 @@ export class BacktestSimulation {
   private async sizeEntry(setup: TradingSetup, klineIndex: number, price: number): Promise<Entry> {
     const tradesCount = this.trades.length;
     const { stopLoss, takeProfit } = this.tradeExecutor.resolveStopLossAndTakeProfit(setup, price, tradesCount);
-    const planned = this.tradeExecutor.calculatePositionSize(this.equity, price, stopLoss, this.trades, tradesCount);
+    const planned = this.tradeExecutor.calculatePositionSize(this.equity, price);
     const adjusted = await this.tradeExecutor.applyVolatilityAdjustment(planned.positionSize, price, this.input.klines, klineIndex, tradesCount);
     return { setup, klineIndex, price, stopLoss, takeProfit, quantity: adjusted.positionSize, value: adjusted.positionValue };
   }

@@ -43,7 +43,6 @@ export default defineConfig({
         'src/exchange/',
         'src/services/auto-trading/auto-trading-scheduler.ts',
         'src/services/backtesting/MultiWatcherBacktestEngine.ts',
-        'src/services/backtesting/FullSystemOptimizer.ts',
         'src/services/websocket.ts',
         '**/index.ts',
         'src/db/client.ts',

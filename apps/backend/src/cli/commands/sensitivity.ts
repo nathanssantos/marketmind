@@ -12,31 +12,16 @@ import {
 } from '../../services/backtesting/parameter-sensitivity';
 import { ResultManager } from '../../services/backtesting/ResultManager';
 import { fetchHistoricalKlinesFromAPI } from '../../services/binance/binance-historical';
+import { readBacktestConfig, type BacktestOptions } from '../utils/backtest-options';
+import { describeRanges, parameterNameOf, parseParameterRange } from '../utils/parameter-ranges';
+import { printTitle } from '../utils/report';
 import { startSpinner } from '../utils/spinner';
-import {
-  validateDateRange,
-  validateInterval,
-  validateNumeric,
-  validatePercentage,
-  validateSymbol,
-  ValidationError,
-} from '../utils/validators';
+import { validateStrategy } from '../utils/strategies';
+import { ValidationError } from '../utils/validators';
 
-export interface SensitivityOptions {
-  strategy: string;
-  symbol: string;
-  interval: string;
-  start: string;
-  end: string;
-  capital: string;
+export interface SensitivityOptions extends BacktestOptions {
   param: string[];
-  minConfidence?: string;
-  maxPosition?: string;
-  commission: string;
-  useAlgorithmicLevels: boolean;
-  withTrend: boolean;
   metric: string;
-  verbose: boolean;
 }
 
 const METRICS: readonly SensitivityMetric[] = ['sharpeRatio', 'totalReturn', 'profitFactor', 'winRate'];
@@ -47,62 +32,30 @@ const ACCEPTABLE_SCORE = 60;
 
 const LEVEL_COLORS = { LOW: 'green', MEDIUM: 'yellow', HIGH: 'magenta', CRITICAL: 'red' } as const;
 
-const printTitle = (title: string): void => {
-  console.log(chalk.cyan.bold(title));
-  console.log('');
-};
-
 const parseMetric = (name: string): SensitivityMetric => {
   const metric = METRICS.find((known) => known === name);
   if (!metric) throw new ValidationError(`Invalid metric: ${name}. Must be one of: ${METRICS.join(', ')}`);
   return metric;
 };
 
-const parseRange = (param: string): ParameterRange => {
-  const [name, list] = param.split('=');
-  if (!name || !list) throw new ValidationError(`Invalid parameter format: ${param}. Expected format: name=val1,val2,val3`);
-
-  const values = list.split(',').map(Number);
-  const [first, second] = values;
-  if (first === undefined || second === undefined || values.length < MIN_VALUES_PER_PARAMETER) {
-    throw new ValidationError(`Parameter ${name} must have at least ${MIN_VALUES_PER_PARAMETER} values for sensitivity analysis`);
-  }
-  return { name, min: Math.min(...values), max: Math.max(...values), step: second - first };
-};
-
 const countRuns = (ranges: ParameterRange[]): number =>
   ranges.reduce((total, { min, max, step }) => total * (Math.floor((max - min) / step) + 1), 1);
 
-const readOptions = (options: SensitivityOptions) => {
-  const symbol = validateSymbol(options.symbol);
-  const interval = validateInterval(options.interval);
-  const { startDate, endDate } = validateDateRange(options.start, options.end);
-  const config: BacktestConfig & { maxPositionSize: number } = {
-    symbol,
-    interval,
-    startDate,
-    endDate,
-    initialCapital: validateNumeric(options.capital, 'Capital', 100, 1000000),
-    maxPositionSize: validatePercentage(options.maxPosition ?? '', 'Max position'),
-    commission: validatePercentage(options.commission, 'Commission') / 100,
-    minConfidence: options.minConfidence ? validatePercentage(options.minConfidence, 'Min confidence', 0, 100) : undefined,
-    setupTypes: [options.strategy],
-    useAlgorithmicLevels: options.useAlgorithmicLevels,
-    useTrendFilter: options.withTrend,
-  };
-  return { config, metric: parseMetric(options.metric), ranges: options.param.map(parseRange) };
-};
+const readOptions = (options: SensitivityOptions) => ({
+  config: readBacktestConfig(options),
+  metric: parseMetric(options.metric),
+  ranges: options.param.map((param) => parseParameterRange(param, { minValues: MIN_VALUES_PER_PARAMETER, analysis: 'sensitivity analysis' })),
+});
 
 const printConfiguration = (config: BacktestConfig, { strategy, metric, ranges }: { strategy: string; metric: SensitivityMetric; ranges: ParameterRange[] }): void => {
   const totalRuns = countRuns(ranges);
-  const parameters = ranges.map(({ name, min, step, max }) => `${name}=[${min}:${step}:${max}]`).join(' ');
   console.log(chalk.gray('Configuration:'));
   console.log(chalk.gray(`  Strategy:        ${strategy.toUpperCase()}`));
   console.log(chalk.gray(`  Symbol:          ${config.symbol}`));
   console.log(chalk.gray(`  Interval:        ${config.interval}`));
   console.log(chalk.gray(`  Period:          ${config.startDate} -> ${config.endDate}`));
   console.log(chalk.gray(`  Capital:         $${config.initialCapital.toLocaleString()}`));
-  console.log(chalk.gray(`  Parameters:      ${parameters}`));
+  console.log(chalk.gray(`  Parameters:      ${describeRanges(ranges)}`));
   console.log(chalk.gray(`  Combinations:    ${totalRuns}`));
   console.log(chalk.gray(`  Metric:          ${metric}`));
   console.log('');
@@ -246,6 +199,7 @@ const printResult = (result: SensitivityResult, metric: SensitivityMetric, verbo
 };
 
 const analyze = async (options: SensitivityOptions): Promise<void> => {
+  await validateStrategy(options.strategy, options.param.map(parameterNameOf));
   const { config, metric, ranges } = readOptions(options);
   printConfiguration(config, { strategy: options.strategy, metric, ranges });
 

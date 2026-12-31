@@ -179,11 +179,6 @@ describe('OrderBookAnalyzerService', () => {
 
       expect(result1.timestamp.getTime()).not.toBe(result2.timestamp.getTime());
     });
-
-    it('should allow setting custom cache TTL', () => {
-      service.setCacheTTL(5000);
-      expect(service).toBeDefined();
-    });
   });
 
   describe('singleton pattern', () => {

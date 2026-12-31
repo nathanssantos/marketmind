@@ -1,6 +1,6 @@
 import { WhatToShow, BarSizeSetting } from '@stoqey/ib';
 import type { Bar } from '@stoqey/ib';
-import { INTERVAL_MS, TIME_MS, type Kline } from '@marketmind/types';
+import { TIME_MS, type Kline } from '@marketmind/types';
 import type { Subscription } from 'rxjs';
 import type { IExchangeKlineStream, KlineUpdate } from '../kline-stream';
 import type { ExchangeId } from '../types';
@@ -8,6 +8,7 @@ import type { IBConnectionManager} from './connection-manager';
 import { getDefaultConnectionManager } from './connection-manager';
 import { createStockContract } from './stock-contract';
 import { logger, serializeError } from '../../logging/logger';
+import { getIntervalMs } from '../../utils/interval-ms';
 
 type KlineUpdateHandler = (update: KlineUpdate) => void;
 
@@ -51,9 +52,6 @@ const parseIBDateTime = (ibTime: string): number => {
   const isoDay = datePart.replace(DAY_PATTERN, '$1-$2-$3');
   return new Date(`${isoDay}T${timePart}${getNYTimezoneOffset(new Date())}`).getTime();
 };
-
-const getIntervalMs = (interval: string): number =>
-  (INTERVAL_MS as Partial<Record<string, number>>)[interval] ?? TIME_MS.MINUTE;
 
 const mapIBBarToKline = (bar: Bar, interval: string): Kline => {
   const openTime = parseIBDateTime(bar.time ?? '');

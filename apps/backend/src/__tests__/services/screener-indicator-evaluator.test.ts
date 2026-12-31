@@ -45,46 +45,29 @@ describe('IndicatorEvaluator', () => {
       expect(value).toBeLessThanOrEqual(100);
     });
 
-    it('should compute ADX', async () => {
-      const value = await evaluateIndicator('ADX', klines, { period: 14 });
+    it.each([
+      ['ADX', 14],
+      ['BOLLINGER_WIDTH', 20],
+    ] as const)('should compute %s as zero or more', async (indicator, period) => {
+      const value = await evaluateIndicator(indicator, klines, { period });
       expect(value).not.toBeNull();
       expect(value).toBeGreaterThanOrEqual(0);
     });
 
-    it('should compute EMA', async () => {
-      const value = await evaluateIndicator('EMA', klines, { period: 21 });
+    it.each([
+      ['EMA', 21],
+      ['SMA', 20],
+      ['ATR', 14],
+      ['ATR_PERCENT', 14],
+      ['VOLUME_RATIO', 20],
+    ] as const)('should compute a positive %s', async (indicator, period) => {
+      const value = await evaluateIndicator(indicator, klines, { period });
       expect(value).not.toBeNull();
       expect(value).toBeGreaterThan(0);
     });
 
-    it('should compute SMA', async () => {
-      const value = await evaluateIndicator('SMA', klines, { period: 20 });
-      expect(value).not.toBeNull();
-      expect(value).toBeGreaterThan(0);
-    });
-
-    it('should compute MACD_HISTOGRAM', async () => {
-      const value = await evaluateIndicator('MACD_HISTOGRAM', klines);
-      expect(value).not.toBeNull();
-      expect(typeof value).toBe('number');
-    });
-
-    it('should compute BOLLINGER_WIDTH', async () => {
-      const value = await evaluateIndicator('BOLLINGER_WIDTH', klines, { period: 20 });
-      expect(value).not.toBeNull();
-      expect(value).toBeGreaterThanOrEqual(0);
-    });
-
-    it('should compute ATR', async () => {
-      const value = await evaluateIndicator('ATR', klines, { period: 14 });
-      expect(value).not.toBeNull();
-      expect(value).toBeGreaterThan(0);
-    });
-
-    it('should compute ATR_PERCENT', async () => {
-      const value = await evaluateIndicator('ATR_PERCENT', klines, { period: 14 });
-      expect(value).not.toBeNull();
-      expect(value).toBeGreaterThan(0);
+    it.each(['MACD_HISTOGRAM', 'MACD_SIGNAL', 'OBV', 'VWAP'] as const)('should compute %s with its default settings', async (indicator) => {
+      expect(await evaluateIndicator(indicator, klines)).toEqual(expect.any(Number));
     });
 
     it('should compute STOCHASTIC_K', async () => {
@@ -94,19 +77,13 @@ describe('IndicatorEvaluator', () => {
       expect(value).toBeLessThanOrEqual(100);
     });
 
-    it('should compute CCI', async () => {
-      const value = await evaluateIndicator('CCI', klines, { period: 20 });
-      expect(value).not.toBeNull();
-    });
-
-    it('should compute MFI', async () => {
-      const value = await evaluateIndicator('MFI', klines, { period: 14 });
-      expect(value).not.toBeNull();
-    });
-
-    it('should compute ROC', async () => {
-      const value = await evaluateIndicator('ROC', klines, { period: 12 });
-      expect(value).not.toBeNull();
+    it.each([
+      ['CCI', 20],
+      ['MFI', 14],
+      ['ROC', 12],
+      ['CHOPPINESS', 14],
+    ] as const)('should compute %s', async (indicator, period) => {
+      expect(await evaluateIndicator(indicator, klines, { period })).not.toBeNull();
     });
 
     it('should compute WILLIAMS_R', async () => {
@@ -116,11 +93,6 @@ describe('IndicatorEvaluator', () => {
       expect(value).toBeGreaterThanOrEqual(-100);
     });
 
-    it('should compute CHOPPINESS', async () => {
-      const value = await evaluateIndicator('CHOPPINESS', klines, { period: 14 });
-      expect(value).not.toBeNull();
-    });
-
     it('should compute TSI', async () => {
       const value = await evaluateIndicator('TSI', klines);
       expect(value).not.toBeNull();
@@ -128,12 +100,6 @@ describe('IndicatorEvaluator', () => {
 
     it('should compute PRICE_CLOSE', async () => {
       const value = await evaluateIndicator('PRICE_CLOSE', klines);
-      expect(value).not.toBeNull();
-      expect(value).toBeGreaterThan(0);
-    });
-
-    it('should compute VOLUME_RATIO', async () => {
-      const value = await evaluateIndicator('VOLUME_RATIO', klines, { period: 20 });
       expect(value).not.toBeNull();
       expect(value).toBeGreaterThan(0);
     });
@@ -169,12 +135,6 @@ describe('IndicatorEvaluator', () => {
       expect(value!).toBeLessThanOrEqual(1);
     });
 
-    it('should compute MACD_SIGNAL', async () => {
-      const value = await evaluateIndicator('MACD_SIGNAL', klines);
-      expect(value).not.toBeNull();
-      expect(typeof value).toBe('number');
-    });
-
     it('should compute BOLLINGER_UPPER', async () => {
       const value = await evaluateIndicator('BOLLINGER_UPPER', klines, { period: 20, stdDev: 2 });
       expect(value).not.toBeNull();
@@ -202,18 +162,6 @@ describe('IndicatorEvaluator', () => {
 
     it('should compute SUPERTREND', async () => {
       const value = await evaluateIndicator('SUPERTREND', klines, { period: 10, multiplier: 3 });
-      expect(value).not.toBeNull();
-      expect(typeof value).toBe('number');
-    });
-
-    it('should compute OBV', async () => {
-      const value = await evaluateIndicator('OBV', klines);
-      expect(value).not.toBeNull();
-      expect(typeof value).toBe('number');
-    });
-
-    it('should compute VWAP', async () => {
-      const value = await evaluateIndicator('VWAP', klines);
       expect(value).not.toBeNull();
       expect(typeof value).toBe('number');
     });
@@ -348,9 +296,13 @@ describe('IndicatorEvaluator', () => {
   describe('evaluateIndicators', () => {
     it('should evaluate multiple indicators at once', async () => {
       const result = await evaluateIndicators(
-        ['RSI', 'ADX', 'EMA', 'PRICE_CLOSE'],
+        [
+          { key: 'RSI', id: 'RSI', params: { period: 14 } },
+          { key: 'ADX', id: 'ADX', params: { period: 14 } },
+          { key: 'EMA', id: 'EMA', params: { period: 21 } },
+          { key: 'PRICE_CLOSE', id: 'PRICE_CLOSE' },
+        ],
         klines,
-        { RSI: { period: 14 }, ADX: { period: 14 }, EMA: { period: 21 } },
       );
       expect(result['RSI']).not.toBeNull();
       expect(result['ADX']).not.toBeNull();
@@ -358,11 +310,10 @@ describe('IndicatorEvaluator', () => {
       expect(result['PRICE_CLOSE']).not.toBeNull();
     });
 
-    it('should use empty params when paramsMap entry is missing for an indicator', async () => {
+    it('should use the default params when a request has none', async () => {
       const result = await evaluateIndicators(
-        ['RSI', 'PRICE_CLOSE'],
+        [{ key: 'RSI', id: 'RSI' }, { key: 'PRICE_CLOSE', id: 'PRICE_CLOSE' }],
         klines,
-        {},
       );
       expect(result['RSI']).not.toBeNull();
       expect(result['PRICE_CLOSE']).not.toBeNull();
@@ -372,9 +323,13 @@ describe('IndicatorEvaluator', () => {
       const ticker: TickerData = { priceChange: 10, priceChangePercent: 5, lastPrice: 200, volume: 90000, quoteVolume: 18000000 };
       const extra: ExtraData = { fundingRate: 0.001, marketCapRank: 5 };
       const result = await evaluateIndicators(
-        ['PRICE_CHANGE_24H', 'FUNDING_RATE', 'MARKET_CAP_RANK', 'RSI'],
+        [
+          { key: 'PRICE_CHANGE_24H', id: 'PRICE_CHANGE_24H' },
+          { key: 'FUNDING_RATE', id: 'FUNDING_RATE' },
+          { key: 'MARKET_CAP_RANK', id: 'MARKET_CAP_RANK' },
+          { key: 'RSI', id: 'RSI', params: { period: 14 } },
+        ],
         klines,
-        { RSI: { period: 14 } },
         ticker,
         extra,
       );

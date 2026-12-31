@@ -8,9 +8,9 @@ import {
 import { db } from '../../../db';
 import { activeWatchers as activeWatchersTable } from '../../../db/schema';
 import { serializeError } from '../../../utils/errors';
+import { getIntervalMs } from '../../../utils/interval-ms';
 import {
   getDynamicSymbolRotationService,
-  getIntervalMs,
   type RotationConfig,
   type RotationResult,
 } from '../dynamic-symbol-rotation';

@@ -1,7 +1,8 @@
 import type { BacktestConfig, Interval, Kline, MarketType } from '@marketmind/types';
 import { EXTERNAL_KLINES_NEEDED, type EntryFilterSources } from '../filters';
 import { prefetchKlines } from '../klines/kline-prefetch';
-import { fetchKlinesFromDbWithBackfill, getIntervalMs } from './kline-fetcher';
+import { getIntervalMs } from '../../utils/interval-ms';
+import { fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 
 const BTC_SYMBOL = 'BTCUSDT';
 

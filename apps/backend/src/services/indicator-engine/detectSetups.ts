@@ -8,7 +8,7 @@ import { PineStrategyRunner } from '../pine/PineStrategyRunner';
 import { detectionOf, type StrategyPlots } from '../pine/strategy-plots';
 import type { PineDetectionResult, PineStrategy } from '../pine/types';
 
-export interface DetectSetupsConfig {
+interface DetectSetupsConfig {
   minConfidence: number;
   minRiskReward: number;
   directionMode?: 'long_only' | 'short_only';
