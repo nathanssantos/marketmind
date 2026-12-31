@@ -3,7 +3,7 @@ import { RecordRow } from '@renderer/components/ui';
 import { formatSignedPercent, formatWalletCurrency, formatWalletCurrencyWithSign } from '@renderer/utils/currencyFormatter';
 import type { ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { EquityChartPoint, SeriesStyle } from './equityCurve';
+import { finiteOrZero, type EquityChartPoint, type SeriesStyle } from './equityCurve';
 
 interface EquityTooltipProps {
   active?: boolean;
@@ -26,18 +26,18 @@ export const EquityTooltip = ({ active, payload, currency, equityColor, breakeve
       </Text>
       <Stack gap={0.5} fontSize="2xs">
         <Text style={{ color: equityColor }}>
-          {t('trading.wallets.equity')}: {formatWalletCurrency(point.equity, currency)}
+          {t('trading.wallets.equity')}: {formatWalletCurrency(finiteOrZero(point.equity), currency)}
         </Text>
         <Text style={{ color: breakevenColor }}>
-          {t('analytics.breakeven')}: {formatWalletCurrency(point.breakeven, currency)}
+          {t('analytics.breakeven')}: {formatWalletCurrency(finiteOrZero(point.breakeven), currency)}
         </Text>
         <Text color={point.realProfit >= 0 ? 'trading.profit' : 'trading.loss'}>
-          {t('analytics.realProfit')}: {formatWalletCurrencyWithSign(point.realProfit, currency)} (
+          {t('analytics.realProfit')}: {formatWalletCurrencyWithSign(finiteOrZero(point.realProfit), currency)} (
           {formatSignedPercent(point.realProfitPercent)})
         </Text>
         {shownSeries.map(({ series, label, color }) => (
           <Text key={series} style={{ color }}>
-            {label}: {formatWalletCurrencyWithSign(point[series], currency)}
+            {label}: {formatWalletCurrencyWithSign(finiteOrZero(point[series]), currency)}
           </Text>
         ))}
       </Stack>

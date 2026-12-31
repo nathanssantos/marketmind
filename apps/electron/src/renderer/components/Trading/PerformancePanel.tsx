@@ -197,17 +197,17 @@ export const PerformancePanel = ({ walletId, currency = DEFAULT_CURRENCY }: Perf
 
       <Grid templateColumns="repeat(3, 1fr)" gap={2}>
         <Metric
-          label={t('trading.analytics.daily.dayWinRate')}
+          label={t('trading.analytics.performance.dayWinRate')}
           value={`${daily.dayWinRate.toFixed(1)}%`}
           subtext={`${daily.winningDays}W / ${daily.losingDays}L / ${daily.breakevenDays}B`}
         />
         <Metric
-          label={t('trading.analytics.daily.avgProfitPerDay')}
+          label={t('trading.analytics.performance.avgProfitPerDay')}
           value={formatCurrency(daily.avgProfitPerDay)}
           valueColor={pnlColor(daily.avgProfitPerDay)}
         />
         <Metric
-          label={t('trading.analytics.daily.avgLossPerDay')}
+          label={t('trading.analytics.performance.avgLossPerDay')}
           value={formatCurrency(-daily.avgLossPerDay)}
           valueColor={pnlColor(-daily.avgLossPerDay)}
         />

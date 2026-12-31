@@ -21,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { toChartPoint, type EquitySeries, type SeriesStyle } from './equityCurve';
+import { finiteOrZero, toChartPoint, type EquitySeries, type SeriesStyle } from './equityCurve';
 import { EquityTooltip } from './EquityTooltip';
 
 const HIDDEN_SERIES_OPACITY = 0.4;
@@ -142,10 +142,10 @@ export const EquityCurveChart = memo(({ walletId, currency }: EquityCurveChartPr
 
       <HStack gap={6} fontSize="xs" px={1}>
         <SummaryItem label={t('analytics.realProfit')} color={lastPoint.realProfit >= 0 ? 'trading.profit' : 'trading.loss'}>
-          {formatWalletCurrencyWithSign(lastPoint.realProfit, currency)} ({formatSignedPercent(lastPoint.realProfitPercent)})
+          {formatWalletCurrencyWithSign(finiteOrZero(lastPoint.realProfit), currency)} ({formatSignedPercent(lastPoint.realProfitPercent)})
         </SummaryItem>
-        <SummaryItem label={t('analytics.breakeven')}>{formatWalletCurrency(lastPoint.breakeven, currency)}</SummaryItem>
-        <SummaryItem label={t('trading.wallets.equity')}>{formatWalletCurrency(lastPoint.equity, currency)}</SummaryItem>
+        <SummaryItem label={t('analytics.breakeven')}>{formatWalletCurrency(finiteOrZero(lastPoint.breakeven), currency)}</SummaryItem>
+        <SummaryItem label={t('trading.wallets.equity')}>{formatWalletCurrency(finiteOrZero(lastPoint.equity), currency)}</SummaryItem>
       </HStack>
 
       <Box h="320px" minW={0}>
