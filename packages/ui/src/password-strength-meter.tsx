@@ -18,11 +18,6 @@ export interface PasswordStrengthMeterLabels {
 export interface PasswordStrengthMeterProps {
   password: string;
   visible?: boolean;
-  /**
-   * Pre-resolved localized strings. The renderer's `usePasswordStrengthMeterLabels`
-   * hook builds this from `react-i18next`; ui-core stays locale-agnostic so the
-   * package can ship without an i18n dependency.
-   */
   labels: PasswordStrengthMeterLabels;
 }
 

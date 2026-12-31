@@ -2,9 +2,11 @@ import type { ButtonProps as ChakraButtonProps } from '@chakra-ui/react';
 import { Button as ChakraButton } from '@chakra-ui/react';
 import { forwardRef } from 'react';
 
-export interface ButtonProps extends ChakraButtonProps {}
+export type ButtonProps = ChakraButtonProps;
 
-const SIZE_CSS: Record<string, Record<string, string>> = {
+type SizeName = '2xs' | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+
+const SIZE_CSS: Record<SizeName, Record<string, string>> = {
   '2xs': {
     paddingInline: '8px !important',
     paddingBlock: '2px !important',
@@ -43,10 +45,11 @@ const SIZE_CSS: Record<string, Record<string, string>> = {
   },
 };
 
+const isSizeName = (size: unknown): size is SizeName => typeof size === 'string' && size in SIZE_CSS;
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ size = 'md', css, ...props }, ref) => {
-    const sizeKey = typeof size === 'string' ? size : 'md';
-    const sizeCss = SIZE_CSS[sizeKey] ?? SIZE_CSS['md']!;
+    const sizeCss = SIZE_CSS[isSizeName(size) ? size : 'md'];
     return <ChakraButton ref={ref} size={size} {...props} css={[sizeCss, css]} />;
   },
 );

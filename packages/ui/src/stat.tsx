@@ -1,7 +1,8 @@
 import { Box, type BoxProps, HStack, Text } from '@chakra-ui/react';
 import type { ReactNode } from 'react';
+import type { WithoutCssProp } from './without-css-prop';
 
-interface StatProps extends BoxProps {
+interface StatProps extends WithoutCssProp<BoxProps> {
     label: string;
     value: ReactNode;
     helpText?: ReactNode;
@@ -10,7 +11,6 @@ interface StatProps extends BoxProps {
 
 export const Stat = ({ label, value, helpText, valueColor, ...rest }: StatProps) => {
     return (
-        // @ts-expect-error Chakra v3 accentColor BoxProps spread type conflict
         <Box {...rest}>
             <Text fontSize="sm" color="fg.muted" mb={1}>
                 {label}
