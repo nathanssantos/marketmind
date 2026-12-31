@@ -40,6 +40,8 @@ const startSubscriptionBound = (): { passed: Promise<undefined>; clear: () => vo
   return { passed, clear: () => clearTimeout(timer) };
 };
 
+const wsKeyOf = (socket: unknown): string | undefined => (socket as { wsKey?: string } | undefined)?.wsKey;
+
 export class BinanceFuturesUserStreamService implements UserStreamContext {
   connections = new Map<string, { wsClient: WebsocketClient; apiClient: USDMClient }>();
   private walletsBeingSubscribed = new Set<string>();
@@ -212,65 +214,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }
 
       const walletType = getWalletType(wallet);
-
-      const apiKey = decryptApiKey(wallet.apiKeyEncrypted);
-      const apiSecret = decryptApiKey(wallet.apiSecretEncrypted);
-
-      const restCalls = new AbortController();
-      const wsClient = new WebsocketClient(
-        { api_key: apiKey, api_secret: apiSecret, beautify: true, testnet: walletType === 'testnet', requestOptions: { signal: restCalls.signal } },
-        silentWsLogger
-      );
-      this.restCallsOfClient.set(wsClient, restCalls);
-
-      const whileInUse = <StreamEvent>(listener: (event: StreamEvent) => void) => (event: StreamEvent): void => {
-        if (this.releasedClients.has(wsClient)) {
-          wsClient.closeAll(true);
-          return;
-        }
-        listener(event);
-      };
-
-      wsClient.on('message', whileInUse((data) => {
-        this.handleUserDataMessage(wallet.id, data);
-      }));
-
-      wsClient.on('exception', whileInUse((error) => {
-        logger.error(
-          {
-            walletId: wallet.id,
-            error: serializeError(error),
-          },
-          '[FuturesUserStream] WebSocket exception'
-        );
-      }));
-
-      wsClient.on('open', whileInUse((ctx) => {
-        this.health.endSilence(wallet.id);
-        logger.warn({ walletId: wallet.id, wsKey: (ctx as { wsKey?: string } | undefined)?.wsKey }, '[FuturesUserStream] Socket open');
-      }));
-
-      wsClient.on('reconnecting', whileInUse(() => {
-        this.health.noteConnectionLoss(wallet.id);
-        logger.warn({ walletId: wallet.id }, '[FuturesUserStream] SDK reconnecting');
-      }));
-
-      wsClient.on('close', whileInUse((ctx) => {
-        logger.warn({ walletId: wallet.id, wsKey: (ctx as { wsKey?: string } | undefined)?.wsKey }, '[FuturesUserStream] Socket close');
-      }));
-
-      wsClient.on('response', whileInUse((response) => {
-        logger.warn({ walletId: wallet.id, response: JSON.stringify(response).slice(0, LOGGED_RESPONSE_LENGTH) }, '[FuturesUserStream] SDK response');
-      }));
-
-      wsClient.on('reconnected', whileInUse(() => {
-        const reason = this.health.takeReconnectReason(wallet.id);
-        this.health.endSilence(wallet.id);
-        const down = this.health.endConnectionLoss(wallet.id);
-        logger.info({ walletId: wallet.id }, '[FuturesUserStream] Reconnected - triggering full sync');
-
-        void this.settleAfterReconnect(wallet.id, { source: 'user', reason, ...(down ? { down } : {}) });
-      }));
+      const wsClient = this.createStreamClient(wallet);
+      this.listenToStreamEvents(wsClient, wallet.id);
 
       const wsKey: WsKey = walletType === 'testnet' ? 'usdmTestnetPrivate' : 'usdmPrivate';
       if (!(await this.openUserDataStream(wsClient, wsKey, bound.passed))) {
@@ -299,6 +244,67 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       bound.clear();
       this.walletsBeingSubscribed.delete(wallet.id);
     }
+  }
+
+  private createStreamClient(wallet: Wallet): WebsocketClient {
+    const restCalls = new AbortController();
+    const wsClient = new WebsocketClient(
+      {
+        api_key: decryptApiKey(wallet.apiKeyEncrypted),
+        api_secret: decryptApiKey(wallet.apiSecretEncrypted),
+        beautify: true,
+        testnet: getWalletType(wallet) === 'testnet',
+        requestOptions: { signal: restCalls.signal },
+      },
+      silentWsLogger
+    );
+    this.restCallsOfClient.set(wsClient, restCalls);
+    return wsClient;
+  }
+
+  private listenToStreamEvents(wsClient: WebsocketClient, walletId: string): void {
+    const whileInUse = <StreamEvent>(listener: (event: StreamEvent) => void) => (event: StreamEvent): void => {
+      if (this.releasedClients.has(wsClient)) {
+        wsClient.closeAll(true);
+        return;
+      }
+      listener(event);
+    };
+
+    wsClient.on('message', whileInUse((data) => {
+      this.handleUserDataMessage(walletId, data);
+    }));
+
+    wsClient.on('exception', whileInUse((error) => {
+      logger.error({ walletId, error: serializeError(error) }, '[FuturesUserStream] WebSocket exception');
+    }));
+
+    wsClient.on('open', whileInUse((socket) => {
+      this.health.endSilence(walletId);
+      logger.warn({ walletId, wsKey: wsKeyOf(socket) }, '[FuturesUserStream] Socket open');
+    }));
+
+    wsClient.on('reconnecting', whileInUse(() => {
+      this.health.noteConnectionLoss(walletId);
+      logger.warn({ walletId }, '[FuturesUserStream] SDK reconnecting');
+    }));
+
+    wsClient.on('close', whileInUse((socket) => {
+      logger.warn({ walletId, wsKey: wsKeyOf(socket) }, '[FuturesUserStream] Socket close');
+    }));
+
+    wsClient.on('response', whileInUse((response) => {
+      logger.warn({ walletId, response: JSON.stringify(response).slice(0, LOGGED_RESPONSE_LENGTH) }, '[FuturesUserStream] SDK response');
+    }));
+
+    wsClient.on('reconnected', whileInUse(() => {
+      const reason = this.health.takeReconnectReason(walletId);
+      this.health.endSilence(walletId);
+      const down = this.health.endConnectionLoss(walletId);
+      logger.info({ walletId }, '[FuturesUserStream] Reconnected - triggering full sync');
+
+      void this.settleAfterReconnect(walletId, { source: 'user', reason, ...(down ? { down } : {}) });
+    }));
   }
 
   private async openUserDataStream(wsClient: WebsocketClient, wsKey: WsKey, boundPassed: Promise<undefined>): Promise<boolean> {

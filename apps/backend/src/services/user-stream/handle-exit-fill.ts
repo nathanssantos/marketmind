@@ -7,7 +7,6 @@ import { logHandlerAction, logHandlerError } from '../binance/binance-event-logg
 import { logger, serializeError } from '../../logging/logger';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
 import { executionWhileOpen } from '../executions/futures-executions';
-import { emitPositionClosedEvents } from '../wallets/wallet-broadcast';
 import { getWebSocketService } from '../websocket';
 import type { UserStreamContext } from './types';
 import { convertStoredEntryFee, feeInQuoteAsset, quoteAssetOfFuturesSymbol } from '../wallets/commission-in-quote-asset';
@@ -18,8 +17,10 @@ import { readPositionAfterFill, type PositionAfterFill } from './position-after-
 import { filledTheWholeEntry } from './exit-order-memory';
 import { sellLeftover } from './leftover-sale';
 import { cancelStoredProtectionOrders } from './orders-after-close';
-import { emitPositionClosedToast, emitPositionPartialCloseToast } from './emit-position-toast';
+import { announceTradeClosed } from './announce-trade-closed';
+import { emitPositionPartialCloseToast } from './emit-position-toast';
 import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
+import { NO_PROTECTION_ORDERS } from '../executions/no-protection-orders';
 
 type OpenTrade = TradeExecution;
 
@@ -170,10 +171,7 @@ const closeEntry = async (exit: FullExit): Promise<ClosedExit | null> => {
       closedAt,
       exitSource,
       exitReason,
-      stopLossAlgoId: null,
-      stopLossOrderId: null,
-      takeProfitAlgoId: null,
-      takeProfitOrderId: null,
+      ...NO_PROTECTION_ORDERS,
       updatedAt: new Date(),
     })
     .where(executionWhileOpen(execution.id))
@@ -223,21 +221,7 @@ const bookFullResult = async (exit: FullResult): Promise<void> => {
   const pnl = parseFloat(result?.pnl ?? '0');
   const pnlPercent = parseFloat(result?.pnlPercent ?? '0');
   const reasonShown = bookedAs.exitReason ?? 'TAKE_PROFIT';
-  emitPositionClosedEvents({ walletId, execution, symbol, exitPrice, pnl, pnlPercent, exitReason: reasonShown });
-
-  const wsService = getWebSocketService();
-  if (wsService) {
-    emitPositionClosedToast(wsService, walletId, {
-      executionId: execution.id,
-      symbol,
-      side: execution.side,
-      exitPrice,
-      pnl,
-      pnlPercent,
-      exitReason: reasonShown,
-      source: bookedAs.toastSource,
-    });
-  }
+  announceTradeClosed({ walletId, execution, exitPrice, pnl, pnlPercent, exitReason: reasonShown, source: bookedAs.toastSource });
 
   logger.info(
     { executionId: execution.id, symbol, exitPrice: exitPrice.toFixed(2), pnl: pnl.toFixed(2), pnlPercent: pnlPercent.toFixed(2), exitReason: reasonShown },

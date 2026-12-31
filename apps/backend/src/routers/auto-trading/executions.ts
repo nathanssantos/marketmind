@@ -11,6 +11,7 @@ import { closeExecutionAndBroadcast } from '../../services/wallets/wallet-broadc
 import { protectedProcedure, router } from '../../trpc';
 import { badRequest, notFound } from '../../utils/trpc-errors';
 import { log, signedPercent } from './log';
+import { NO_PROTECTION_ORDERS } from '../../services/executions/no-protection-orders';
 
 const readOwnExecution = async (db: DatabaseType, { id, userId }: Pick<TradeExecution, 'id' | 'userId'>): Promise<TradeExecution> => {
   const [execution] = await db
@@ -52,10 +53,7 @@ export const autoTradingExecutionsRouter = router({
           status: 'cancelled',
           closedAt: new Date(),
           updatedAt: new Date(),
-          stopLossAlgoId: null,
-          stopLossOrderId: null,
-          takeProfitAlgoId: null,
-          takeProfitOrderId: null,
+          ...NO_PROTECTION_ORDERS,
           entryOrderId: null,
         })
         .where(eq(tradeExecutions.id, input.executionId));

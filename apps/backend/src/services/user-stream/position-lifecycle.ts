@@ -10,17 +10,16 @@ import { readSizeLeftOfEntry } from '../position-sync/entry-on-the-exchange';
 import { logger, serializeError } from '../../logging/logger';
 import { positionSyncService } from '../position-sync/position-sync';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
-import { getWebSocketService } from '../websocket';
 import type { AlgoFillCheck, UserStreamContext } from './types';
 import { executionWhileOpen, futuresExecutionsOfSymbol } from '../executions/futures-executions';
-import { emitPositionClosedEvents } from '../wallets/wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallets/wallet-snapshot';
-import { emitPositionClosedToast } from './emit-position-toast';
+import { announceTradeClosed } from './announce-trade-closed';
 import { readOpenOrdersByOrigin } from './app-placed-orders';
 import { cancelExchangeOrder, storedProtectionOrdersOf } from './cancel-exchange-orders';
 import { cancelStoredProtectionOrders } from './orders-after-close';
 import { closeOrphanedSiblings } from './orphaned-siblings';
 import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
+import { NO_PROTECTION_ORDERS } from '../executions/no-protection-orders';
 
 const FILL_NOT_FOUND_RETRY_MS = 10 * TIME_MS.SECOND;
 const SECOND_CLEANUP_DELAY_MS = 3 * TIME_MS.SECOND;
@@ -45,10 +44,85 @@ const readEntryFeeOnTheExchange = async (apiClient: USDMClient, { symbol, entryO
   }
 };
 
-export async function verifyAlgoFillProcessed(ctx: UserStreamContext, { walletId, executionId, symbol, side, openedAt, exitReason }: AlgoFillCheck): Promise<void> {
+type ClosingTrade = NonNullable<Awaited<ReturnType<typeof getLastClosingTrade>>>;
+
+const resultOfClosingTrade = async (apiClient: USDMClient, execution: TradeExecution, { price: exitPrice, commission: exitFee }: ClosingTrade) => {
+  const storedEntryFee = await convertStoredEntryFee(apiClient, execution);
+  const entryFee = storedEntryFee === 0 ? await readEntryFeeOnTheExchange(apiClient, execution) : storedEntryFee;
+  const { netPnl, pnlPercent } = calculatePnl({
+    entryPrice: parseFloat(execution.entryPrice),
+    exitPrice,
+    quantity: parseFloat(execution.quantity),
+    side: execution.side,
+    marketType: 'FUTURES',
+    leverage: execution.leverage ?? 1,
+    accumulatedFunding: parseFloat(execution.accumulatedFunding ?? '0'),
+    entryFee,
+    exitFee,
+  });
+  return { exitPrice, entryFee, exitFee, pnl: netPnl + parseFloat(execution.partialClosePnl ?? '0'), pnlPercent };
+};
+
+type ResultOfClosingTrade = Awaited<ReturnType<typeof resultOfClosingTrade>>;
+
+const storeVerifiedClose = async (execution: TradeExecution, exitReason: string, { exitPrice, entryFee, exitFee, pnl, pnlPercent }: ResultOfClosingTrade): Promise<boolean> => {
+  const closed = await db
+    .update(tradeExecutions)
+    .set({
+      status: 'closed',
+      exitPrice: exitPrice.toString(),
+      closedAt: new Date(),
+      pnl: pnl.toString(),
+      pnlPercent: pnlPercent.toString(),
+      fees: (entryFee + exitFee).toString(),
+      entryFee: entryFee.toString(),
+      ...(execution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(execution.symbol) } : {}),
+      exitFee: exitFee.toString(),
+      exitSource: 'ALGO_VERIFICATION',
+      exitReason,
+      ...NO_PROTECTION_ORDERS,
+      trailingStopAlgoId: null,
+      updatedAt: new Date(),
+    })
+    .where(executionWhileOpen(execution.id))
+    .returning({ id: tradeExecutions.id });
+  return closed.length > 0;
+};
+
+const cleanUpAfterVerifiedClose = (ctx: UserStreamContext, { id: executionId, walletId, symbol }: TradeExecution): void => {
+  const cancelPendingEntries = () => ctx.cancelPendingEntryOrders(walletId, symbol, executionId);
+  void cancelPendingEntries();
+  setTimeout(() => {
+    void Promise.resolve(ctx.closeResidualPosition(walletId, symbol, executionId)).then(cancelPendingEntries);
+  }, SECOND_CLEANUP_DELAY_MS);
+};
+
+const closeWithTheClosingTrade = async (ctx: UserStreamContext, apiClient: USDMClient, { execution, closingTrade, exitReason }: { execution: TradeExecution; closingTrade: ClosingTrade; exitReason: string }): Promise<void> => {
+  const { id: executionId, walletId, symbol } = execution;
+  const result = await resultOfClosingTrade(apiClient, execution, closingTrade);
+  if (!(await storeVerifiedClose(execution, exitReason, result))) {
+    logger.info({ executionId }, '[FuturesUserStream] Position already closed by ORDER_TRADE_UPDATE - verification no-op');
+    return;
+  }
+
+  cancelOrdersLinkedDuringTheClose(execution);
+  void cancelStoredProtectionOrders(apiClient, execution);
+  await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
+  binancePriceStreamService.invalidateExecutionCache(symbol);
+
+  const { exitPrice, pnl, pnlPercent } = result;
+  announceTradeClosed({ walletId, execution, exitPrice, pnl, pnlPercent, exitReason, source: 'ALGO_VERIFY' });
+  logger.warn(
+    { executionId, symbol, exitPrice: exitPrice.toFixed(4), pnl: pnl.toFixed(2), pnlPercent: pnlPercent.toFixed(2), exitReason },
+    '[FuturesUserStream] ! Position closed via ALGO_VERIFICATION (ORDER_TRADE_UPDATE was missed)'
+  );
+  cleanUpAfterVerifiedClose(ctx, execution);
+};
+
+export async function verifyAlgoFillProcessed(ctx: UserStreamContext, check: AlgoFillCheck): Promise<void> {
+  const { walletId, executionId, symbol, side, openedAt, exitReason } = check;
   try {
     const [execution] = await db.select().from(tradeExecutions).where(executionWhileOpen(executionId)).limit(1);
-
     if (!execution) return;
 
     logger.warn(
@@ -72,119 +146,15 @@ export async function verifyAlgoFillProcessed(ctx: UserStreamContext, { walletId
     }
 
     const closingTrade = isStillHeld === null ? null : await getLastClosingTrade(apiClient, symbol, side, openedAt);
-
     if (!closingTrade) {
       logger.warn({ walletId, executionId, symbol }, '[FuturesUserStream] No closing trade found yet - scheduling retry');
       setTimeout(() => {
-        void ctx.verifyAlgoFillProcessed({ walletId, executionId, symbol, side, openedAt, exitReason });
+        void ctx.verifyAlgoFillProcessed(check);
       }, FILL_NOT_FOUND_RETRY_MS);
       return;
     }
 
-    const exitPrice = closingTrade.price;
-    const exitFee = closingTrade.commission;
-    const entryPrice = parseFloat(execution.entryPrice);
-    const quantity = parseFloat(execution.quantity);
-    const leverage = execution.leverage ?? 1;
-    const storedEntryFee = await convertStoredEntryFee(apiClient, execution);
-    const entryFee = storedEntryFee === 0 ? await readEntryFeeOnTheExchange(apiClient, execution) : storedEntryFee;
-
-    const accumulatedFunding = parseFloat(execution.accumulatedFunding ?? '0');
-
-    const pnlResult = calculatePnl({
-      entryPrice,
-      exitPrice,
-      quantity,
-      side,
-      marketType: 'FUTURES',
-      leverage,
-      accumulatedFunding,
-      entryFee,
-      exitFee,
-    });
-    const partialClosePnl = parseFloat(execution.partialClosePnl ?? '0');
-    const pnl = pnlResult.netPnl + partialClosePnl;
-    const pnlPercent = pnlResult.pnlPercent;
-    const totalFees = entryFee + exitFee;
-
-    const closeResult = await db
-      .update(tradeExecutions)
-      .set({
-        status: 'closed',
-        exitPrice: exitPrice.toString(),
-        closedAt: new Date(),
-        pnl: pnl.toString(),
-        pnlPercent: pnlPercent.toString(),
-        fees: totalFees.toString(),
-        entryFee: entryFee.toString(),
-        ...(execution.commissionAsset ? { commissionAsset: quoteAssetOfFuturesSymbol(symbol) } : {}),
-        exitFee: exitFee.toString(),
-        exitSource: 'ALGO_VERIFICATION',
-        exitReason,
-        stopLossAlgoId: null,
-        stopLossOrderId: null,
-        takeProfitAlgoId: null,
-        takeProfitOrderId: null,
-        trailingStopAlgoId: null,
-        updatedAt: new Date(),
-      })
-      .where(executionWhileOpen(executionId))
-      .returning({ id: tradeExecutions.id });
-
-    if (closeResult.length === 0) {
-      logger.info({ executionId }, '[FuturesUserStream] Position already closed by ORDER_TRADE_UPDATE - verification no-op');
-      return;
-    }
-
-    cancelOrdersLinkedDuringTheClose(execution);
-    void cancelStoredProtectionOrders(apiClient, execution);
-
-    await syncAndBroadcastLiveWalletSnapshot({ db }, { id: walletId, userId: execution.userId }, apiClient);
-
-    binancePriceStreamService.invalidateExecutionCache(symbol);
-
-    emitPositionClosedEvents({
-      walletId,
-      execution,
-      symbol,
-      exitPrice,
-      pnl,
-      pnlPercent,
-      exitReason,
-    });
-
-    const wsService = getWebSocketService();
-    if (wsService) {
-      emitPositionClosedToast(wsService, walletId, {
-        executionId,
-        symbol,
-        side: execution.side,
-        exitPrice,
-        pnl,
-        pnlPercent,
-        exitReason,
-        source: 'ALGO_VERIFY',
-      });
-    }
-
-    logger.warn(
-      {
-        executionId,
-        symbol,
-        exitPrice: exitPrice.toFixed(4),
-        pnl: pnl.toFixed(2),
-        pnlPercent: pnlPercent.toFixed(2),
-        exitReason,
-      },
-      '[FuturesUserStream] ! Position closed via ALGO_VERIFICATION (ORDER_TRADE_UPDATE was missed)'
-    );
-
-    void ctx.cancelPendingEntryOrders(walletId, symbol, executionId);
-
-    setTimeout(() => {
-      void Promise.resolve(ctx.closeResidualPosition(walletId, symbol, executionId))
-        .then(() => ctx.cancelPendingEntryOrders(walletId, symbol, executionId));
-    }, SECOND_CLEANUP_DELAY_MS);
+    await closeWithTheClosingTrade(ctx, apiClient, { execution, closingTrade, exitReason });
   } catch (error) {
     logger.error(
       { executionId, symbol, error: serializeError(error) },

@@ -1,8 +1,5 @@
 import { roundQuantity } from '@marketmind/risk';
 import type { Kline, PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
-import { db } from '../../db';
-import { tradeExecutions } from '../../db/schema';
 import {
   evaluateDynamicConditions,
   type DynamicPyramidConfig,
@@ -19,9 +16,11 @@ import {
   countEntries,
   logPyramidDecision,
   oldestEntry,
+  refusePyramid,
   type PyramidConfig,
   type PyramidEvaluation,
 } from './pyramid-calculations';
+import { openEntriesOfPosition } from './open-entries';
 import { profitPercentOf, sixDecimals } from './pyramid-math';
 import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
 
@@ -64,9 +63,9 @@ export const evaluateDynamicPyramid = async ({ evaluateStatic, userId, walletId,
     });
 
     return {
-      canPyramid: false, reason: dynamicEval.reason, suggestedSize: 0,
-      currentEntries: 0, maxEntries: config.maxEntries, profitPercent: 0,
-      exposurePercent: 0, adxValue: dynamicEval.adxValue, mode: 'dynamic',
+      ...refusePyramid({ reason: dynamicEval.reason, maxEntries: config.maxEntries }),
+      adxValue: dynamicEval.adxValue,
+      mode: 'dynamic',
       adjustedScaleFactor: dynamicEval.adjustedScaleFactor,
       adjustedMinDistance: dynamicEval.adjustedMinDistance,
     };
@@ -113,35 +112,25 @@ interface FibonacciPyramidCheck {
 }
 
 export const evaluateFibonacciPyramid = async ({ userId, walletId, symbol, direction, currentPrice, stopLoss, config }: FibonacciPyramidCheck): Promise<PyramidEvaluation> => {
-  const openExecutions = await db
-    .select()
-    .from(tradeExecutions)
-    .where(
-      and(
-        eq(tradeExecutions.userId, userId),
-        eq(tradeExecutions.walletId, walletId),
-        eq(tradeExecutions.symbol, symbol),
-        eq(tradeExecutions.side, direction),
-        eq(tradeExecutions.status, 'open')
-      )
-    );
+  const { maxEntries } = config;
+  const openExecutions = await openEntriesOfPosition({ userId, walletId, symbol, direction });
 
   const firstEntry = oldestEntry(openExecutions);
   if (!firstEntry) {
-    return { canPyramid: false, reason: 'No existing position to pyramid into', suggestedSize: 0, currentEntries: 0, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
+    return { ...refusePyramid({ reason: 'No existing position to pyramid into', maxEntries }), mode: 'fibonacci' };
   }
 
   const currentEntries = countEntries(openExecutions);
 
   if (currentEntries >= config.maxEntries) {
-    return { canPyramid: false, reason: `Maximum entries reached (${config.maxEntries})`, suggestedSize: 0, currentEntries, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
+    return { ...refusePyramid({ reason: `Maximum entries reached (${maxEntries})`, currentEntries, maxEntries }), mode: 'fibonacci' };
   }
 
   const avgEntryPrice = calculateWeightedAvgPrice(openExecutions);
   const effectiveStopLoss = stopLoss ?? parseFloat(openExecutions[0]?.stopLoss ?? '0');
 
   if (effectiveStopLoss === 0) {
-    return { canPyramid: false, reason: 'Stop loss required for Fibonacci pyramid mode', suggestedSize: 0, currentEntries, maxEntries: config.maxEntries, profitPercent: 0, exposurePercent: 0, mode: 'fibonacci' };
+    return { ...refusePyramid({ reason: 'Stop loss required for Fibonacci pyramid mode', currentEntries, maxEntries }), mode: 'fibonacci' };
   }
 
   const fiboConfig: FiboPyramidConfig = {
@@ -169,12 +158,7 @@ export const evaluateFibonacciPyramid = async ({ userId, walletId, symbol, direc
       'Next Level': fiboEval.nextLevel ?? 'N/A', 'Enabled Levels': config.fiboLevels.join(', '),
     });
 
-    return {
-      canPyramid: false, reason: fiboEval.reason, suggestedSize: 0,
-      currentEntries, maxEntries: config.maxEntries,
-      profitPercent, exposurePercent: 0, mode: 'fibonacci',
-      fiboTriggerLevel: fiboEval.nextLevel,
-    };
+    return { ...refusePyramid({ reason: fiboEval.reason, currentEntries, maxEntries, profitPercent }), mode: 'fibonacci', fiboTriggerLevel: fiboEval.nextLevel };
   }
 
   const scaleFactor = pyramidScaleFactor(config);

@@ -65,6 +65,17 @@ export const DEFAULT_PYRAMIDING_CONFIG: PyramidConfig = {
   leverageAware: true,
 };
 
+type PyramidRefusal = Pick<PyramidEvaluation, 'reason' | 'maxEntries'> & Partial<Pick<PyramidEvaluation, 'currentEntries' | 'profitPercent'>>;
+
+export const refusePyramid = ({ reason, maxEntries, currentEntries = 0, profitPercent = 0 }: PyramidRefusal): PyramidEvaluation => ({
+  canPyramid: false,
+  reason,
+  suggestedSize: 0,
+  currentEntries,
+  maxEntries,
+  profitPercent,
+  exposurePercent: 0,
+});
 
 export const calculateWeightedAvgPrice = (executions: ExecutionLike[]): number => {
   let totalValue = 0;

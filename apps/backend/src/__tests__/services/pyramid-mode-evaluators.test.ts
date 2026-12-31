@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Kline } from '@marketmind/types';
+import type * as PyramidCalculations from '../../services/pyramiding/pyramid-calculations';
 
 vi.mock('../../db', () => ({
   db: {
@@ -44,7 +45,8 @@ vi.mock('@marketmind/logger', () => ({
   colorize: vi.fn((text: string) => text),
 }));
 
-vi.mock('../../services/pyramiding/pyramid-calculations', () => ({
+vi.mock('../../services/pyramiding/pyramid-calculations', async (importOriginal) => ({
+  refusePyramid: (await importOriginal<typeof PyramidCalculations>()).refusePyramid,
   calculateBaseSize: vi.fn(() => 1.0),
   calculateWeightedAvgPrice: vi.fn(() => 100),
   countEntries: vi.fn((entries: unknown[]) => entries.length),

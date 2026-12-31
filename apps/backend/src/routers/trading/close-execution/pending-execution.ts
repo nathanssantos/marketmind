@@ -8,6 +8,7 @@ import { settleCancelledLiveEntry } from '../../../services/trading/cancelled-li
 import { isLiveBinanceSpotWallet } from '../../../services/wallets/wallet-snapshot';
 import { notFound } from '../../../utils/trpc-errors';
 import { cancelFuturesExecutionOrders, cancelSpotExecutionOrders } from '../cancel-execution-helpers';
+import { NO_PROTECTION_ORDERS } from '../../../services/executions/no-protection-orders';
 
 const CONDITIONAL_ENTRY_TYPES: ReadonlySet<string> = new Set(['STOP_MARKET', 'TAKE_PROFIT_MARKET']);
 
@@ -62,10 +63,7 @@ export const cancelRowStillHoldingItsOrder = async (
       ...changes,
       status: 'cancelled',
       updatedAt: new Date(),
-      stopLossAlgoId: null,
-      stopLossOrderId: null,
-      takeProfitAlgoId: null,
-      takeProfitOrderId: null,
+      ...NO_PROTECTION_ORDERS,
       entryOrderId: null,
     })
     .where(

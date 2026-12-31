@@ -1,9 +1,6 @@
 import { calculateDynamicExposure, roundQuantity } from '@marketmind/risk';
 import type { Kline, MarketType, PositionSide } from '@marketmind/types';
-import { and, eq } from 'drizzle-orm';
-import { db } from '../../db';
-import type { AutoTradingConfig } from '../../db/schema';
-import { tradeExecutions } from '../../db/schema';
+import type { AutoTradingConfig, TradeExecution } from '../../db/schema';
 import { serializeError } from '../../utils/errors';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
 import { logger } from '../../logging/logger';
@@ -18,6 +15,7 @@ import {
     DEFAULT_PYRAMIDING_CONFIG,
     logPyramidDecision,
     newestEntry,
+    refusePyramid,
     type PyramidConfig,
     type PyramidEvaluation,
 } from './pyramid-calculations';
@@ -28,6 +26,7 @@ import {
 } from './pyramid-mode-evaluators';
 import { profitPercentOf, sixDecimals } from './pyramid-math';
 import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
+import { openEntriesOfPosition, openTradesOfWallet } from './open-entries';
 import { positionMonitorService } from '../position-monitor';
 
 interface RobotEntryTarget {
@@ -51,6 +50,22 @@ export interface PyramidRequest extends RobotEntryTarget {
   stopLoss: number | null;
 }
 
+const distanceFromNewestEntry = (openEntries: TradeExecution[], currentPrice: number): number => {
+  const newest = newestEntry(openEntries);
+  if (!newest) return Infinity;
+  const lastEntryPrice = parseFloat(newest.lastEntryPrice ?? newest.entryPrice);
+  return Math.abs(currentPrice - lastEntryPrice) / lastEntryPrice;
+};
+
+const readCurrentPrice = async (symbol: string, marketType: MarketType): Promise<number | null> => {
+  try {
+    return await positionMonitorService.getCurrentPrice(symbol, marketType);
+  } catch (error) {
+    logger.warn({ symbol, marketType, error: serializeError(error) }, 'Failed to get current price for pyramiding, using entry price');
+    return null;
+  }
+};
+
 export class PyramidingService {
   private config: PyramidConfig;
 
@@ -68,123 +83,55 @@ export class PyramidingService {
 
   async evaluatePyramid({ userId, walletId, symbol, direction, currentPrice, config }: PyramidCheck): Promise<PyramidEvaluation> {
     const pyramidConfig = { ...this.config, ...config };
+    const { maxEntries, profitThreshold, minDistance } = pyramidConfig;
+    const openEntries = await openEntriesOfPosition({ userId, walletId, symbol, direction });
+    if (openEntries.length === 0) return refusePyramid({ reason: 'No existing position to pyramid into', maxEntries });
 
-    const openExecutions = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.userId, userId),
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.side, direction),
-          eq(tradeExecutions.status, 'open')
-        )
-      );
-
-    if (openExecutions.length === 0) {
-      return {
-        canPyramid: false,
-        reason: 'No existing position to pyramid into',
-        suggestedSize: 0,
-        currentEntries: 0,
-        maxEntries: pyramidConfig.maxEntries,
-        profitPercent: 0,
-        exposurePercent: 0,
-      };
+    const currentEntries = countEntries(openEntries);
+    if (currentEntries >= maxEntries) {
+      logger.trace({ symbol, direction, currentEntries, maxEntries }, '[Pyramiding] Rejected: maximum entries reached');
+      return refusePyramid({ reason: `Maximum entries reached (${maxEntries})`, currentEntries, maxEntries });
     }
 
-    const currentEntries = countEntries(openExecutions);
-
-    if (currentEntries >= pyramidConfig.maxEntries) {
-      logger.trace({
-        symbol, direction,
-        currentEntries,
-        maxEntries: pyramidConfig.maxEntries,
-      }, '[Pyramiding] Rejected: maximum entries reached');
-      return {
-        canPyramid: false,
-        reason: `Maximum entries reached (${pyramidConfig.maxEntries})`,
-        suggestedSize: 0,
-        currentEntries,
-        maxEntries: pyramidConfig.maxEntries,
-        profitPercent: 0,
-        exposurePercent: 0,
-      };
-    }
-
-    const avgEntryPrice = calculateWeightedAvgPrice(openExecutions);
+    const avgEntryPrice = calculateWeightedAvgPrice(openEntries);
     const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);
-
-    if (profitPercent < pyramidConfig.profitThreshold) {
-      logger.trace({
-        symbol, direction,
-        currentProfit: (profitPercent * 100).toFixed(2),
-        requiredProfit: (pyramidConfig.profitThreshold * 100).toFixed(2),
-      }, '[Pyramiding] Rejected: insufficient profit');
-      return {
-        canPyramid: false,
-        reason: `Position not in sufficient profit (${(profitPercent * 100).toFixed(2)}% < ${(pyramidConfig.profitThreshold * 100).toFixed(2)}%)`,
-        suggestedSize: 0,
-        currentEntries,
-        maxEntries: pyramidConfig.maxEntries,
-        profitPercent,
-        exposurePercent: 0,
-      };
+    if (profitPercent < profitThreshold) {
+      const currentProfit = (profitPercent * 100).toFixed(2);
+      const requiredProfit = (profitThreshold * 100).toFixed(2);
+      logger.trace({ symbol, direction, currentProfit, requiredProfit }, '[Pyramiding] Rejected: insufficient profit');
+      return refusePyramid({
+        reason: `Position not in sufficient profit (${currentProfit}% < ${requiredProfit}%)`, currentEntries, maxEntries, profitPercent,
+      });
     }
 
-    const lastEntry = newestEntry(openExecutions);
-
-    if (lastEntry) {
-      const lastEntryPrice = parseFloat(lastEntry.lastEntryPrice ?? lastEntry.entryPrice);
-      const distanceFromLast = Math.abs(currentPrice - lastEntryPrice) / lastEntryPrice;
-
-      if (distanceFromLast < pyramidConfig.minDistance) {
-        return {
-          canPyramid: false,
-          reason: `Too close to last entry (${(distanceFromLast * 100).toFixed(2)}% < ${(pyramidConfig.minDistance * 100).toFixed(2)}%)`,
-          suggestedSize: 0,
-          currentEntries,
-          maxEntries: pyramidConfig.maxEntries,
-          profitPercent,
-          exposurePercent: 0,
-        };
-      }
+    const distanceFromLast = distanceFromNewestEntry(openEntries, currentPrice);
+    if (distanceFromLast < minDistance) {
+      return refusePyramid({
+        reason: `Too close to last entry (${(distanceFromLast * 100).toFixed(2)}% < ${(minDistance * 100).toFixed(2)}%)`, currentEntries, maxEntries, profitPercent,
+      });
     }
 
-    const scaledSize = pyramidEntrySize(openExecutions, pyramidConfig);
-
-    const result = {
-      canPyramid: true,
-      reason: 'Position eligible for pyramid entry',
-      suggestedSize: roundQuantity(scaledSize),
-      currentEntries,
-      maxEntries: pyramidConfig.maxEntries,
-      profitPercent,
-      exposurePercent: 0,
-    };
-
+    const suggestedSize = roundQuantity(pyramidEntrySize(openEntries, pyramidConfig));
     logPyramidDecision('APPROVED', symbol, direction, {
       Mode: 'static',
-      'Entry #': `${currentEntries + 1}/${pyramidConfig.maxEntries}`,
+      'Entry #': `${currentEntries + 1}/${maxEntries}`,
       'Avg Entry': avgEntryPrice.toFixed(4),
       'Current Price': currentPrice.toFixed(4),
       'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
-      'Base Size': sixDecimals(calculateBaseSize(openExecutions)),
+      'Base Size': sixDecimals(calculateBaseSize(openEntries)),
       'Scale Factor': pyramidScaleFactor(pyramidConfig).toFixed(2),
-      'Pyramid Size': sixDecimals(result.suggestedSize),
+      'Pyramid Size': sixDecimals(suggestedSize),
     });
-
     logger.info({
       symbol, direction,
       entryNumber: currentEntries + 1,
-      suggestedSize: result.suggestedSize,
+      suggestedSize,
       profitPercent: (profitPercent * 100).toFixed(2),
       avgEntryPrice: sixDecimals(avgEntryPrice),
       currentPrice,
     }, '[Pyramiding] Entry approved');
 
-    return result;
+    return { canPyramid: true, reason: 'Position eligible for pyramid entry', suggestedSize, currentEntries, maxEntries, profitPercent, exposurePercent: 0 };
   }
 
   async calculateDynamicPositionSize({
@@ -198,42 +145,14 @@ export class PyramidingService {
     activeWatchersCount,
     marketType = 'FUTURES',
   }: PositionSizeRequest): Promise<{ quantity: number; sizePercent: number; reason: string }> {
-    const openExecutions = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.userId, userId),
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.side, direction),
-          eq(tradeExecutions.status, 'open')
-        )
-      );
+    const openExecutions = await openEntriesOfPosition({ userId, walletId, symbol, direction });
+    const allOpenPositions = await openTradesOfWallet({ userId, walletId });
 
-    const allOpenPositions = await db
-      .select()
-      .from(tradeExecutions)
-      .where(
-        and(
-          eq(tradeExecutions.userId, userId),
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.status, 'open')
-        )
-      );
-
-    const configMaxPositionSize = parseFloat(tradingConfig.maxPositionSize);
-    const configPositionSizePercent = parseFloat(tradingConfig.positionSizePercent);
-
-    const { exposurePerWatcher, maxTotalExposure } = calculateDynamicExposure(
-      walletBalance,
-      {
-        positionSizePercent: configPositionSizePercent,
-        maxPositionSizePercent: configMaxPositionSize,
-        maxConcurrentPositions: tradingConfig.maxConcurrentPositions,
-      }
-    );
-    const maxPositionSizePercent = exposurePerWatcher;
+    const { exposurePerWatcher: maxPositionSizePercent, maxTotalExposure } = calculateDynamicExposure(walletBalance, {
+      positionSizePercent: parseFloat(tradingConfig.positionSizePercent),
+      maxPositionSizePercent: parseFloat(tradingConfig.maxPositionSize),
+      maxConcurrentPositions: tradingConfig.maxConcurrentPositions,
+    });
 
     const totalWalletExposure = calculateTotalExposure(allOpenPositions);
     const remainingBalance = Math.max(0, walletBalance - totalWalletExposure);
@@ -257,18 +176,7 @@ export class PyramidingService {
     }
 
     const avgEntryPrice = calculateWeightedAvgPrice(openExecutions);
-    let currentPrice: number;
-
-    try {
-      currentPrice = await positionMonitorService.getCurrentPrice(symbol, marketType);
-    } catch (error) {
-      logger.warn({
-        symbol, marketType,
-        error: serializeError(error),
-      }, 'Failed to get current price for pyramiding, using entry price');
-      currentPrice = entryPrice;
-    }
-
+    const currentPrice = await readCurrentPrice(symbol, marketType) ?? entryPrice;
     const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);
 
     const pyramidConfig = this.buildPyramidConfigFromDb(tradingConfig);
@@ -321,16 +229,7 @@ export class PyramidingService {
     const pyramidConfig = this.buildPyramidConfigFromDb(tradingConfig);
 
     if (!tradingConfig.pyramidingEnabled) {
-      return {
-        canPyramid: false,
-        reason: 'Pyramiding is disabled',
-        suggestedSize: 0,
-        currentEntries: 0,
-        maxEntries: pyramidConfig.maxEntries,
-        profitPercent: 0,
-        exposurePercent: 0,
-        mode: pyramidConfig.mode,
-      };
+      return { ...refusePyramid({ reason: 'Pyramiding is disabled', maxEntries: pyramidConfig.maxEntries }), mode: pyramidConfig.mode };
     }
 
     switch (pyramidConfig.mode) {

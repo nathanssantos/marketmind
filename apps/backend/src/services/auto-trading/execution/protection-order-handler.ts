@@ -147,6 +147,87 @@ const placeExitOco = async ({ wallet, watcher, setup, takeProfit, quantity }: En
   }
 };
 
+const refusalOnTheNotice = ({ watcher, setup, stopLossRefusal }: FailedProtection) =>
+  ({ symbol: watcher.symbol, side: setup.direction, reason: stopLossRefusal ?? serializeError(null) });
+
+const emitClosedWithoutStopAlert = (failed: FailedProtection, exitPrice: number): void => {
+  const { watcher: { walletId, symbol }, setup, actualEntryPrice } = failed;
+  const refusal = refusalOnTheNotice(failed);
+  getWebSocketService()?.emitRiskAlert(walletId, {
+    type: RISK_ALERT_TYPES.ORDER_REJECTED,
+    level: RISK_ALERT_LEVELS.WARNING,
+    symbol,
+    message: `Position ${symbol} was closed due to failed SL creation. Entry: ${actualEntryPrice}, Exit: ${exitPrice}`,
+    translation: exitPrice > 0
+      ? { key: 'entryClosedWithoutStop', params: { ...refusal, exitPrice: String(exitPrice) } }
+      : { key: 'entryClosedWithoutStopNoPrice', params: refusal },
+    data: {
+      reason: 'sl_creation_failed_compensation',
+      side: setup.direction,
+      entryPrice: actualEntryPrice.toString(),
+      exitPrice: exitPrice.toString(),
+    },
+    timestamp: Date.now(),
+  });
+};
+
+const emitUnprotectedPositionAlert = (failed: FailedProtection): void => {
+  const { watcher: { walletId, symbol, marketType }, setup, actualEntryPrice, actualQuantity, executionId } = failed;
+  getWebSocketService()?.emitRiskAlert(walletId, {
+    type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
+    level: RISK_ALERT_LEVELS.CRITICAL,
+    symbol,
+    message: `CRITICAL: Position ${symbol} ${setup.direction} is UNPROTECTED. SL creation failed and compensation failed. MANUAL INTERVENTION REQUIRED!`,
+    positionId: executionId,
+    translation: { key: 'positionUnprotected', params: refusalOnTheNotice(failed) },
+    data: {
+      reason: 'sl_creation_failed_compensation_failed',
+      side: setup.direction,
+      quantity: actualQuantity.toString(),
+      entryPrice: actualEntryPrice.toString(),
+      marketType,
+      executionId,
+    },
+    timestamp: Date.now(),
+  });
+};
+
+const storeEntryClosedWithoutStop = async (failed: FailedProtection, exitPrice: number): Promise<void> => {
+  const { watcher, setup, effectiveTakeProfit, actualEntryPrice, actualQuantity, executionId, setupId, entryOrderId } = failed;
+  const { userId, walletId, symbol, marketType, interval } = watcher;
+  const result = exitPrice > 0
+    ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice, quantity: actualQuantity, side: setup.direction, marketType })
+    : null;
+
+  try {
+    await db.insert(tradeExecutions).values({
+      id: executionId,
+      userId,
+      walletId,
+      setupId,
+      setupType: setup.type,
+      symbol,
+      side: setup.direction,
+      entryPrice: actualEntryPrice.toString(),
+      quantity: toStoredAmount(actualQuantity),
+      stopLoss: setup.stopLoss?.toString(),
+      takeProfit: effectiveTakeProfit?.toString(),
+      openedAt: new Date(),
+      closedAt: new Date(),
+      status: 'cancelled',
+      exitReason: EXIT_REASON.SL_CREATION_FAILED,
+      exitPrice: exitPrice.toString(),
+      pnl: result ? toStoredAmount(result.netPnl) : undefined,
+      fees: result ? toStoredAmount(result.totalFees) : undefined,
+      marketType,
+      entryInterval: interval,
+      entryOrderId,
+    });
+  } catch (writeError) {
+    logger.error({ walletId, symbol, executionId, entryOrderId, error: serializeError(writeError) }, '[ProtectionOrderHandler] Entry closed on the exchange was not stored');
+  }
+};
+
 export class ProtectionOrderHandler {
   async placeProtectionOrders(
     watcher: ActiveWatcher,
@@ -217,19 +298,8 @@ export class ProtectionOrderHandler {
     });
   }
 
-  async handleFailedProtection({
-    watcher,
-    setup,
-    effectiveTakeProfit,
-    wallet,
-    actualEntryPrice,
-    actualQuantity,
-    executionId,
-    setupId,
-    entryOrderId,
-    stopLossRefusal,
-    placedTarget,
-  }: FailedProtection): Promise<{ shouldReturn: boolean }> {
+  async handleFailedProtection(failed: FailedProtection): Promise<{ shouldReturn: boolean }> {
+    const { watcher, setup, wallet, actualEntryPrice, actualQuantity, executionId } = failed;
     log('! CRITICAL: SL creation failed - attempting to close entry position', {
       executionId,
       symbol: watcher.symbol,
@@ -239,106 +309,21 @@ export class ProtectionOrderHandler {
       marketType: watcher.marketType,
     });
 
-    const refusal = { symbol: watcher.symbol, side: setup.direction, reason: stopLossRefusal ?? serializeError(null) };
-
     try {
       const closeSide = setup.direction === 'LONG' ? 'SELL' : 'BUY';
-      const closeResult = await autoTradingService.closePosition(
-        wallet,
-        watcher.symbol,
-        actualQuantity,
-        closeSide,
-        watcher.marketType
-      );
-
-      if (closeResult) {
-        log('✓ Compensation successful - position closed', {
-          closeOrderId: closeResult.orderId,
-          avgPrice: closeResult.avgPrice,
-          entryPrice: actualEntryPrice,
-        });
-        await this.cancelTargetOfClosedEntry({ wallet, watcher, placedTarget });
-
-        const wsServiceCompensation = getWebSocketService();
-        wsServiceCompensation?.emitRiskAlert(watcher.walletId, {
-          type: RISK_ALERT_TYPES.ORDER_REJECTED,
-          level: RISK_ALERT_LEVELS.WARNING,
-          symbol: watcher.symbol,
-          message: `Position ${watcher.symbol} was closed due to failed SL creation. Entry: ${actualEntryPrice}, Exit: ${closeResult.avgPrice}`,
-          translation: closeResult.avgPrice > 0
-            ? { key: 'entryClosedWithoutStop', params: { ...refusal, exitPrice: String(closeResult.avgPrice) } }
-            : { key: 'entryClosedWithoutStopNoPrice', params: refusal },
-          data: {
-            reason: 'sl_creation_failed_compensation',
-            side: setup.direction,
-            entryPrice: actualEntryPrice.toString(),
-            exitPrice: closeResult.avgPrice.toString(),
-          },
-          timestamp: Date.now(),
-        });
-
-        const result = closeResult.avgPrice > 0
-          ? calculatePnl({ entryPrice: actualEntryPrice, exitPrice: closeResult.avgPrice, quantity: actualQuantity, side: setup.direction, marketType: watcher.marketType })
-          : null;
-
-        try {
-          await db.insert(tradeExecutions).values({
-            id: executionId,
-            userId: watcher.userId,
-            walletId: watcher.walletId,
-            setupId,
-            setupType: setup.type,
-            symbol: watcher.symbol,
-            side: setup.direction,
-            entryPrice: actualEntryPrice.toString(),
-            quantity: toStoredAmount(actualQuantity),
-            stopLoss: setup.stopLoss?.toString(),
-            takeProfit: effectiveTakeProfit?.toString(),
-            openedAt: new Date(),
-            closedAt: new Date(),
-            status: 'cancelled',
-            exitReason: EXIT_REASON.SL_CREATION_FAILED,
-            exitPrice: closeResult.avgPrice.toString(),
-            pnl: result ? toStoredAmount(result.netPnl) : undefined,
-            fees: result ? toStoredAmount(result.totalFees) : undefined,
-            marketType: watcher.marketType,
-            entryInterval: watcher.interval,
-            entryOrderId,
-          });
-        } catch (writeError) {
-          logger.error(
-            { walletId: watcher.walletId, symbol: watcher.symbol, executionId, entryOrderId, error: serializeError(writeError) },
-            '[ProtectionOrderHandler] Entry closed on the exchange was not stored',
-          );
-        }
-
+      const closeOrder = await autoTradingService.closePosition(wallet, watcher.symbol, actualQuantity, closeSide, watcher.marketType);
+      if (closeOrder) {
+        log('✓ Compensation successful - position closed', { closeOrderId: closeOrder.orderId, avgPrice: closeOrder.avgPrice, entryPrice: actualEntryPrice });
+        await this.cancelTargetOfClosedEntry(failed);
+        emitClosedWithoutStopAlert(failed, closeOrder.avgPrice);
+        await storeEntryClosedWithoutStop(failed, closeOrder.avgPrice);
         return { shouldReturn: true };
       }
     } catch (closeError) {
-      log('✗ CRITICAL: Failed to close unprotected position', {
-        error: serializeError(closeError),
-      });
+      log('✗ CRITICAL: Failed to close unprotected position', { error: serializeError(closeError) });
     }
 
-    const wsServiceAlert = getWebSocketService();
-    wsServiceAlert?.emitRiskAlert(watcher.walletId, {
-      type: RISK_ALERT_TYPES.UNPROTECTED_POSITION,
-      level: RISK_ALERT_LEVELS.CRITICAL,
-      symbol: watcher.symbol,
-      message: `CRITICAL: Position ${watcher.symbol} ${setup.direction} is UNPROTECTED. SL creation failed and compensation failed. MANUAL INTERVENTION REQUIRED!`,
-      positionId: executionId,
-      translation: { key: 'positionUnprotected', params: refusal },
-      data: {
-        reason: 'sl_creation_failed_compensation_failed',
-        side: setup.direction,
-        quantity: actualQuantity.toString(),
-        entryPrice: actualEntryPrice.toString(),
-        marketType: watcher.marketType,
-        executionId,
-      },
-      timestamp: Date.now(),
-    });
-
+    emitUnprotectedPositionAlert(failed);
     return { shouldReturn: false };
   }
 

@@ -5,6 +5,7 @@ import { closeEntryAsRead } from '../position-sync/entry-on-the-exchange';
 import { logger } from '../../logging/logger';
 import { cancelOrdersLinkedDuringTheClose } from '../user-stream/protection-link-write';
 import { getWebSocketService } from '../websocket';
+import { NO_PROTECTION_ORDERS } from '../executions/no-protection-orders';
 
 interface WalletBroadcastResult {
   currentBalance: string;
@@ -136,10 +137,7 @@ export const closingColumnsOf = (patch: CloseExecutionPatch): Partial<NewTradeEx
   ...(patch.partialClosePnl !== undefined
     ? { partialClosePnl: patch.partialClosePnl.toString() }
     : {}),
-  stopLossAlgoId: null,
-  stopLossOrderId: null,
-  takeProfitAlgoId: null,
-  takeProfitOrderId: null,
+  ...NO_PROTECTION_ORDERS,
   closedAt: new Date(),
   updatedAt: new Date(),
 });

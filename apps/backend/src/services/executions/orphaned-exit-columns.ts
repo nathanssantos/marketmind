@@ -1,5 +1,6 @@
 import type { NewTradeExecution } from '../../db/schema';
 import type { OrphanedExecutionExit } from './orphaned-execution-exit';
+import { NO_PROTECTION_ORDERS } from './no-protection-orders';
 
 interface ExitOrigin {
   exitSource: 'SYNC' | 'AUDIT';
@@ -20,10 +21,7 @@ export const closingColumnsOfOrphan = (exit: OrphanedExecutionExit, { exitSource
   entryFee: whenPositive(exit.entryFee),
   commissionAsset: exit.entryFeeAsset,
   exitFee: whenPositive(exit.exitFee),
-  stopLossAlgoId: null,
-  stopLossOrderId: null,
-  takeProfitAlgoId: null,
-  takeProfitOrderId: null,
+  ...NO_PROTECTION_ORDERS,
   closedAt: new Date(),
   updatedAt: new Date(),
 });

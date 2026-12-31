@@ -9,12 +9,11 @@ import { getAllTradeFeesForPosition } from '../binance/binance-futures-client';
 import { binancePriceStreamService } from '../binance/binance-price-stream';
 import { executionWhileOpen } from '../executions/futures-executions';
 import { convertStoredEntryFee, quoteAssetOfFuturesSymbol } from '../wallets/commission-in-quote-asset';
-import { emitPositionClosedEvents } from '../wallets/wallet-broadcast';
 import { syncAndBroadcastLiveWalletSnapshot } from '../wallets/wallet-snapshot';
-import { getWebSocketService } from '../websocket';
-import { emitPositionClosedToast } from './emit-position-toast';
+import { announceTradeClosed } from './announce-trade-closed';
 import { cancelStoredProtectionOrders } from './orders-after-close';
 import { cancelOrdersLinkedDuringTheClose } from './protection-link-write';
+import { NO_PROTECTION_ORDERS } from '../executions/no-protection-orders';
 
 const EXIT_REASON_OF_AN_ORPHAN = 'STOP_LOSS';
 
@@ -82,10 +81,7 @@ const closeOrphan = async ({ apiClient, walletId, symbol }: FlatSymbol, orphan: 
       exitFee: (totalFees - entryFee).toString(),
       exitSource: 'EXCHANGE_SYNC',
       exitReason: EXIT_REASON_OF_AN_ORPHAN,
-      stopLossAlgoId: null,
-      stopLossOrderId: null,
-      takeProfitAlgoId: null,
-      takeProfitOrderId: null,
+      ...NO_PROTECTION_ORDERS,
       updatedAt: new Date(),
     })
     .where(executionWhileOpen(orphan.id))
@@ -94,21 +90,7 @@ const closeOrphan = async ({ apiClient, walletId, symbol }: FlatSymbol, orphan: 
 
   cancelOrdersLinkedDuringTheClose(orphan);
   binancePriceStreamService.invalidateExecutionCache(symbol);
-  emitPositionClosedEvents({ walletId, execution: orphan, symbol, exitPrice, pnl, pnlPercent, exitReason: EXIT_REASON_OF_AN_ORPHAN });
-
-  const wsService = getWebSocketService();
-  if (wsService) {
-    emitPositionClosedToast(wsService, walletId, {
-      executionId: orphan.id,
-      symbol,
-      side: orphan.side,
-      exitPrice,
-      pnl,
-      pnlPercent,
-      exitReason: EXIT_REASON_OF_AN_ORPHAN,
-      source: 'ORPHAN_CLEANUP',
-    });
-  }
+  announceTradeClosed({ walletId, execution: orphan, exitPrice, pnl, pnlPercent, exitReason: EXIT_REASON_OF_AN_ORPHAN, source: 'ORPHAN_CLEANUP' });
 
   logger.info(
     { executionId: orphan.id, symbol, exitPrice: exitPrice.toFixed(2), pnl: pnl.toFixed(2) },
