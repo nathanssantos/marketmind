@@ -10,11 +10,23 @@ import { TRADING_DEFAULTS, FILTER_DEFAULTS } from '@marketmind/types';
 import {
   ENABLED_SETUPS,
   DEFAULT_BACKTEST_PARAMS,
-  formatCurrency,
+  VOLUME_FILTER_CONFIG,
   formatPercent,
-  calculateDirectionalMetrics,
   parseCliArgs,
 } from './shared-backtest-config';
+import {
+  byPnl,
+  comparedRunOf,
+  countColumn,
+  dollars,
+  dollarsColumn,
+  percentColumn,
+  printBanner,
+  printTable,
+  profitFactorColumn,
+  profitFactorText,
+  signedDollars,
+} from './utils/comparison-report';
 
 interface TestConfig {
   name: string;
@@ -36,6 +48,8 @@ interface TestResult {
   longTrades: number;
   shortTrades: number;
 }
+
+const BASELINE_NAME = 'Baseline (no filters)';
 
 const FILTER_KEYS = [
   'useMtfFilter',
@@ -63,81 +77,38 @@ const FILTER_NAMES: Record<typeof FILTER_KEYS[number], string> = {
   useBtcCorrelationFilter: 'BtcCorr',
 };
 
-const createAllFiltersOff = (): Partial<MultiWatcherBacktestConfig> => {
-  const config: Partial<MultiWatcherBacktestConfig> = {};
-  for (const key of FILTER_KEYS) {
-    (config as Record<string, boolean>)[key] = false;
-  }
-  return config;
-};
+const ALL_FILTERS_OFF: Partial<MultiWatcherBacktestConfig> = Object.fromEntries(FILTER_KEYS.map((key) => [key, false]));
 
-const generateAllPairCombinations = (): TestConfig[] => {
-  const configs: TestConfig[] = [];
-  const allFiltersOff = createAllFiltersOff();
+const FIBONACCI_TARGET = {
+  tpCalculationMode: 'fibonacci',
+  fibonacciTargetLevelLong: '1.618',
+  fibonacciTargetLevelShort: '1.272',
+} as const;
 
-  configs.push({
-    name: 'Baseline (no filters)',
-    config: { ...allFiltersOff, tpCalculationMode: 'default' },
-    filters: [],
-  });
-
-  configs.push({
-    name: 'Baseline + Fib',
+const testConfigOf = (enabledFilters: (typeof FILTER_KEYS)[number][], { withFibonacci }: { withFibonacci: boolean }): TestConfig => {
+  const filters = [...enabledFilters.map((key) => FILTER_NAMES[key]), ...(withFibonacci ? ['Fib'] : [])];
+  return {
+    name: filters.join(' + '),
     config: {
-      ...allFiltersOff,
-      tpCalculationMode: 'fibonacci',
-      fibonacciTargetLevelLong: '1.618',
-      fibonacciTargetLevelShort: '1.272',
+      ...ALL_FILTERS_OFF,
+      ...Object.fromEntries(enabledFilters.map((key) => [key, true])),
+      ...(withFibonacci ? FIBONACCI_TARGET : { tpCalculationMode: 'default' }),
     },
-    filters: ['Fib'],
-  });
-
-  for (const [i, key1] of FILTER_KEYS.entries()) {
-    const name1 = FILTER_NAMES[key1];
-
-    configs.push({
-      name: `${name1} + Fib`,
-      config: {
-        ...allFiltersOff,
-        [key1]: true,
-        tpCalculationMode: 'fibonacci',
-        fibonacciTargetLevelLong: '1.618',
-        fibonacciTargetLevelShort: '1.272',
-      },
-      filters: [name1, 'Fib'],
-    });
-
-    for (const key2 of FILTER_KEYS.slice(i + 1)) {
-      const name2 = FILTER_NAMES[key2];
-
-      configs.push({
-        name: `${name1} + ${name2}`,
-        config: {
-          ...allFiltersOff,
-          [key1]: true,
-          [key2]: true,
-          tpCalculationMode: 'default',
-        },
-        filters: [name1, name2],
-      });
-
-      configs.push({
-        name: `${name1} + ${name2} + Fib`,
-        config: {
-          ...allFiltersOff,
-          [key1]: true,
-          [key2]: true,
-          tpCalculationMode: 'fibonacci',
-          fibonacciTargetLevelLong: '1.618',
-          fibonacciTargetLevelShort: '1.272',
-        },
-        filters: [name1, name2, 'Fib'],
-      });
-    }
-  }
-
-  return configs;
+    filters,
+  };
 };
+
+const generateAllPairCombinations = (): TestConfig[] => [
+  { ...testConfigOf([], { withFibonacci: false }), name: BASELINE_NAME },
+  { ...testConfigOf([], { withFibonacci: true }), name: 'Baseline + Fib' },
+  ...FILTER_KEYS.flatMap((first, index) => [
+    testConfigOf([first], { withFibonacci: true }),
+    ...FILTER_KEYS.slice(index + 1).flatMap((second) => [
+      testConfigOf([first, second], { withFibonacci: false }),
+      testConfigOf([first, second], { withFibonacci: true }),
+    ]),
+  ]),
+];
 
 const printProgress = (current: number, total: number, startTime: number) => {
   const percent = (current / total) * 100;
@@ -183,16 +154,7 @@ async function runOptimization() {
     useCooldown: true,
     cooldownMinutes: DEFAULT_BACKTEST_PARAMS.cooldownMinutes,
     trendFilterPeriod: FILTER_DEFAULTS.trendFilterPeriod,
-    volumeFilterConfig: {
-      longConfig: {
-        useObvCheck: FILTER_DEFAULTS.useObvCheckLong,
-        obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackLong,
-      },
-      shortConfig: {
-        useObvCheck: FILTER_DEFAULTS.useObvCheckShort,
-        obvLookback: FILTER_DEFAULTS.volumeFilterObvLookbackShort,
-      },
-    },
+    volumeFilterConfig: VOLUME_FILTER_CONFIG,
   };
 
   const results: TestResult[] = [];
@@ -210,26 +172,15 @@ async function runOptimization() {
       silent: true,
     });
 
-    const result = await engine.run();
-
-    const longTrades = result.trades.filter(t => t.side === 'LONG');
-    const shortTrades = result.trades.filter(t => t.side === 'SHORT');
-    const longMetrics = calculateDirectionalMetrics(longTrades);
-    const shortMetrics = calculateDirectionalMetrics(shortTrades);
-
+    const { long, short, avgTradeDuration: _duration, ...run } = comparedRunOf(await engine.run());
     results.push({
       name: testConfig.name,
       filters: testConfig.filters,
-      pnl: result.metrics.totalPnl,
-      pnlPct: result.metrics.totalPnlPercent,
-      trades: result.metrics.totalTrades,
-      winRate: result.metrics.winRate,
-      profitFactor: result.metrics.profitFactor,
-      maxDrawdown: result.metrics.maxDrawdownPercent,
-      longPnl: longMetrics.pnl,
-      shortPnl: shortMetrics.pnl,
-      longTrades: longMetrics.trades,
-      shortTrades: shortMetrics.trades,
+      ...run,
+      longPnl: long.pnl,
+      shortPnl: short.pnl,
+      longTrades: long.trades,
+      shortTrades: short.trades,
     });
   }
 
@@ -241,7 +192,7 @@ async function runOptimization() {
   const outputDir = ensureDir(OUTPUT_DIR);
 
   const outputFile = `${outputDir}/all-pairs-optimization-${symbol}-${interval}-${new Date().toISOString().split('T')[0]}.json`;
-  const sortedResults = [...results].sort((a, b) => b.pnl - a.pnl);
+  const sortedResults = results.toSorted(byPnl);
 
   fs.writeFileSync(outputFile, JSON.stringify({
     config: { symbol, interval, startDate, endDate },
@@ -255,76 +206,52 @@ async function runOptimization() {
 
 const PLACE_MARKERS = ['>', '#2', '#2', '#3', '#3'];
 
+const rankLabel = (rank: number): string => `#${rank}`;
+
 const markerOfPlace = (index: number): string => PLACE_MARKERS[index] ?? '  ';
 
-function printResults(results: TestResult[]) {
-  const baseline = results.find(r => r.name === 'Baseline (no filters)');
-  if (!baseline) throw new Error('The run without filters is missing, so there is nothing to compare with');
+const printAgainstBaseline = (title: string, result: TestResult | undefined, baseline: TestResult): void => {
+  if (!result) return;
+  console.log(title);
+  console.log(`   P&L: ${dollars(result.pnl)} | WR: ${formatPercent(result.winRate)} | PF: ${profitFactorText(result.profitFactor)}`);
+  console.log(`   vs Baseline: ${signedDollars(result.pnl - baseline.pnl)}`);
+};
 
-  console.log('═'.repeat(140));
-  console.log('> ALL PAIR COMBINATIONS SORTED BY P&L');
-  console.log(`${'═'.repeat(140)  }\n`);
-
-  console.log('Rank  Combination                                      P&L          P&L%    Trades   WinRate    PF    MaxDD    LONG P&L    SHORT P&L   vs Base');
-  console.log('─'.repeat(140));
-
-  const sortedResults = [...results].sort((a, b) => b.pnl - a.pnl);
-
-  for (const [i, r] of sortedResults.entries()) {
-    const rank = `#${i + 1}`.padEnd(5);
-    const nameStr = r.name.substring(0, 45).padEnd(45);
-    const pnlStr = `$${formatCurrency(r.pnl)}`.padStart(12);
-    const pnlPctStr = formatPercent(r.pnlPct).padStart(8);
-    const tradesStr = String(r.trades).padStart(6);
-    const wrStr = formatPercent(r.winRate).padStart(8);
-    const pfStr = r.profitFactor === Infinity ? '    ∞' : r.profitFactor.toFixed(2).padStart(5);
-    const ddStr = formatPercent(r.maxDrawdown).padStart(7);
-    const longPnlStr = `$${formatCurrency(r.longPnl)}`.padStart(11);
-    const shortPnlStr = `$${formatCurrency(r.shortPnl)}`.padStart(11);
-    const diffPnl = r.pnl - baseline.pnl;
-    const diffStr = `${diffPnl >= 0 ? '+' : ''}$${formatCurrency(diffPnl)}`.padStart(10);
-
-
-    console.log(`${markerOfPlace(i)}${rank}${nameStr} ${pnlStr} ${pnlPctStr} ${tradesStr} ${wrStr} ${pfStr} ${ddStr} ${longPnlStr} ${shortPnlStr} ${diffStr}`);
-  }
-
-  console.log('─'.repeat(140));
-
-  const trendAdxResult = sortedResults.find(r => r.filters.includes('TrendEMA') && r.filters.includes('ADX') && !r.filters.includes('Fib'));
-  const trendAdxFibResult = sortedResults.find(r => r.filters.includes('TrendEMA') && r.filters.includes('ADX') && r.filters.includes('Fib'));
-
-  console.log(`\n${  '═'.repeat(80)}`);
-  console.log('> TRENDEMA + ADX ANALYSIS');
-  console.log(`${'═'.repeat(80)  }\n`);
-
-  if (trendAdxResult) {
-    console.log(`> TrendEMA + ADX (no Fib):`);
-    console.log(`   P&L: $${formatCurrency(trendAdxResult.pnl)} | WR: ${formatPercent(trendAdxResult.winRate)} | PF: ${trendAdxResult.profitFactor.toFixed(2)}`);
-    console.log(`   vs Baseline: ${trendAdxResult.pnl - baseline.pnl >= 0 ? '+' : ''}$${formatCurrency(trendAdxResult.pnl - baseline.pnl)}`);
-  }
-
-  if (trendAdxFibResult) {
-    console.log(`\n> TrendEMA + ADX (with Fib):`);
-    console.log(`   P&L: $${formatCurrency(trendAdxFibResult.pnl)} | WR: ${formatPercent(trendAdxFibResult.winRate)} | PF: ${trendAdxFibResult.profitFactor.toFixed(2)}`);
-    console.log(`   vs Baseline: ${trendAdxFibResult.pnl - baseline.pnl >= 0 ? '+' : ''}$${formatCurrency(trendAdxFibResult.pnl - baseline.pnl)}`);
-  }
-
-  const best = sortedResults[0] ?? baseline;
-  console.log(`\n${  '═'.repeat(80)}`);
-  console.log('> BEST COMBINATION');
-  console.log(`${'═'.repeat(80)  }\n`);
-
+const printBestCombination = (best: TestResult, baseline: TestResult): void => {
+  printBanner('BEST COMBINATION', 80);
   console.log(`   ${best.name}`);
-  console.log(`   P&L: $${formatCurrency(best.pnl)} (${formatPercent(best.pnlPct)})`);
-  console.log(`   vs Baseline: ${best.pnl - baseline.pnl >= 0 ? '+' : ''}$${formatCurrency(best.pnl - baseline.pnl)}`);
-  console.log(`   WR: ${formatPercent(best.winRate)} | PF: ${best.profitFactor.toFixed(2)} | MaxDD: ${formatPercent(best.maxDrawdown)}`);
-  console.log(`   LONG: $${formatCurrency(best.longPnl)} (${best.longTrades}) | SHORT: $${formatCurrency(best.shortPnl)} (${best.shortTrades})`);
+  console.log(`   P&L: ${dollars(best.pnl)} (${formatPercent(best.pnlPct)})`);
+  console.log(`   vs Baseline: ${signedDollars(best.pnl - baseline.pnl)}`);
+  console.log(`   WR: ${formatPercent(best.winRate)} | PF: ${profitFactorText(best.profitFactor)} | MaxDD: ${formatPercent(best.maxDrawdown)}`);
+  console.log(`   LONG: ${dollars(best.longPnl)} (${best.longTrades}) | SHORT: ${dollars(best.shortPnl)} (${best.shortTrades})`);
+};
 
-  const top10 = sortedResults.slice(0, 10);
+const printResults = (results: TestResult[]): void => {
+  const baseline = results.find(({ name }) => name === BASELINE_NAME);
+  if (!baseline) throw new Error('The run without filters is missing, so there is nothing to compare with');
+  const ranked = results.toSorted(byPnl);
+
+  printBanner('ALL PAIR COMBINATIONS SORTED BY P&L', 140);
+  printTable({
+    header: 'Rank  Combination                                      P&L          P&L%    Trades   WinRate    PF    MaxDD    LONG P&L    SHORT P&L   vs Base',
+    width: 140,
+    rows: ranked.map(({ name, pnl, pnlPct, trades, winRate, profitFactor, maxDrawdown, longPnl, shortPnl }, index) => [
+      markerOfPlace(index) + rankLabel(index + 1).padEnd(5) + name.slice(0, 45).padEnd(45),
+      dollarsColumn(pnl), percentColumn(pnlPct), countColumn(trades), percentColumn(winRate), profitFactorColumn(profitFactor, 5),
+      percentColumn(maxDrawdown, 7), dollarsColumn(longPnl, 11), dollarsColumn(shortPnl, 11), signedDollars(pnl - baseline.pnl).padStart(10),
+    ].join(' ')),
+  });
+
+  const trendAndAdx = ranked.filter(({ filters }) => filters.includes('TrendEMA') && filters.includes('ADX'));
+  printBanner('TRENDEMA + ADX ANALYSIS', 80);
+  printAgainstBaseline('> TrendEMA + ADX (no Fib):', trendAndAdx.find(({ filters }) => !filters.includes('Fib')), baseline);
+  printAgainstBaseline('\n> TrendEMA + ADX (with Fib):', trendAndAdx.find(({ filters }) => filters.includes('Fib')), baseline);
+  printBestCombination(ranked[0] ?? baseline, baseline);
+
   console.log('\n> TOP 10 COMBINATIONS:');
-  for (const [i, r] of top10.entries()) {
-    console.log(`   ${i + 1}. ${r.name}: $${formatCurrency(r.pnl)} (${formatPercent(r.winRate)} WR)`);
+  for (const [index, { name, pnl, winRate }] of ranked.slice(0, 10).entries()) {
+    console.log(`   ${index + 1}. ${name}: ${dollars(pnl)} (${formatPercent(winRate)} WR)`);
   }
-}
+};
 
 runOptimization().catch(console.error);
