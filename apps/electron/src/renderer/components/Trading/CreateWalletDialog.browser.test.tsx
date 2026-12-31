@@ -153,8 +153,8 @@ describe('CreateWalletDialog with the key of another wallet', () => {
 
   it('sends one request for two clicks in a row and shows why it was refused', async () => {
     await page.viewport(DESKTOP_VIEWPORT.width, DESKTOP_VIEWPORT.height);
-    let refuse: (reason: Error) => void = () => undefined;
-    const pending = vi.fn(() => new Promise<void>((_resolve, reject) => { refuse = reject; }));
+    const answer = Promise.withResolvers<void>();
+    const pending = vi.fn(() => answer.promise);
     const { onClose } = renderDialogWithKeys([FUTURES_WALLET], pending);
     await pick('trading.wallets.walletType', 'trading.wallets.live');
     await pick('trading.wallets.marketType', 'trading.wallets.marketSpot');
@@ -166,7 +166,7 @@ describe('CreateWalletDialog with the key of another wallet', () => {
     button.click();
 
     expect(pending).toHaveBeenCalledTimes(1);
-    refuse(new Error('This API key is not allowed to trade spot.'));
+    answer.reject(new Error('This API key is not allowed to trade spot.'));
     expect(await screen.findByText('This API key is not allowed to trade spot.')).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();
   });

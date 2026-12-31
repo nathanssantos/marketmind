@@ -1,7 +1,7 @@
 import { Flex, Stack, Text } from '@chakra-ui/react';
 import { Callout, Field, FormDialog, Input, Link, NumberInput, Select } from '@renderer/components/ui';
 import { CURRENCY_SYMBOLS, DEFAULT_CURRENCY, SELECTABLE_CURRENCIES, type DialogControlProps, type MarketType, type WalletCurrency, type ExchangeId } from '@marketmind/types';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuExternalLink } from 'react-icons/lu';
 
@@ -15,6 +15,9 @@ type IBConnectionType = 'gateway' | 'tws';
 
 const DEFAULT_MARKET_TYPE: MarketType = 'FUTURES';
 const IB_GATEWAY_PLACEHOLDER = 'ib-gateway';
+const IB_PAPER_GATEWAY_PORT = '4002';
+const IB_LIVE_GATEWAY_PORT = '4001';
+const DEFAULT_INITIAL_BALANCE = '10000';
 const NEW_KEY = 'new-key';
 const NO_WALLETS_WITH_KEY: WalletWithKey[] = [];
 
@@ -46,19 +49,19 @@ interface CreateWalletDialogProps extends DialogControlProps {
   isCreating?: boolean;
 }
 
-export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, onCreateWithKeyOf, walletsWithKey = NO_WALLETS_WITH_KEY, isCreating = false }: CreateWalletDialogProps) => {
+export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, onCreateWithKeyOf, walletsWithKey = NO_WALLETS_WITH_KEY, isCreating = false }: CreateWalletDialogProps): ReactElement => {
   const { t } = useTranslation();
   const [exchange, setExchange] = useState<ExchangeId>('BINANCE');
   const [walletType, setWalletType] = useState<WalletType>('paper');
   const [marketType, setMarketType] = useState<MarketType>(DEFAULT_MARKET_TYPE);
   const [name, setName] = useState('');
-  const [initialBalance, setInitialBalance] = useState('10000');
+  const [initialBalance, setInitialBalance] = useState(DEFAULT_INITIAL_BALANCE);
   const [currency, setCurrency] = useState<WalletCurrency>(DEFAULT_CURRENCY);
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
   const [keySource, setKeySource] = useState(NEW_KEY);
   const [ibConnectionType, setIbConnectionType] = useState<IBConnectionType>('gateway');
-  const [ibPort, setIbPort] = useState('4002');
+  const [ibPort, setIbPort] = useState(IB_PAPER_GATEWAY_PORT);
   const [error, setError] = useState<string | null>(null);
 
   const isBinance = exchange === 'BINANCE';
@@ -69,7 +72,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
     : NO_WALLETS_WITH_KEY;
   const keyOwner = keyOwners.find(({ id }) => id === keySource);
 
-  const submitRealWallet = async (submit: () => Promise<void>) => {
+  const submitRealWallet = async (submit: () => Promise<void>): Promise<void> => {
     if (isSubmitting.current) return;
     isSubmitting.current = true;
     try {
@@ -83,7 +86,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (): Promise<void> => {
     if (!name.trim()) return;
     setError(null);
 
@@ -113,16 +116,16 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
         name: name.trim(),
         apiKey: isIB ? IB_GATEWAY_PLACEHOLDER : apiKey.trim(),
         apiSecret: isIB ? IB_GATEWAY_PLACEHOLDER : apiSecret.trim(),
-        walletType: walletType === 'live' ? 'live' : 'testnet',
+        walletType,
         marketType: isIB ? 'SPOT' : marketType,
         exchange,
       }));
     }
   };
 
-  const resetForm = () => {
+  const resetForm = (): void => {
     setName('');
-    setInitialBalance('10000');
+    setInitialBalance(DEFAULT_INITIAL_BALANCE);
     setCurrency(DEFAULT_CURRENCY);
     setApiKey('');
     setApiSecret('');
@@ -131,22 +134,21 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
     setMarketType(DEFAULT_MARKET_TYPE);
     setExchange('BINANCE');
     setIbConnectionType('gateway');
-    setIbPort('4002');
+    setIbPort(IB_PAPER_GATEWAY_PORT);
     setError(null);
   };
 
-  const handleClose = () => {
+  const handleClose = (): void => {
     resetForm();
     onClose();
   };
 
-  const isValid = name.trim() && (
-    isIB
-      ? ibPort.trim().length > 0
-      : walletType === 'paper'
-        ? parseFloat(initialBalance) > 0
-        : keyOwner !== undefined || (apiKey.trim() && apiSecret.trim())
-  );
+  const isComplete = (): boolean => {
+    if (!name.trim()) return false;
+    if (isIB) return ibPort.trim().length > 0;
+    if (walletType === 'paper') return parseFloat(initialBalance) > 0;
+    return keyOwner !== undefined || (apiKey.trim() !== '' && apiSecret.trim() !== '');
+  };
 
   return (
     <FormDialog
@@ -156,7 +158,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
       onSubmit={() => { void handleSubmit(); }}
       submitLabel={t('trading.wallets.create')}
       submitColorPalette={walletType === 'live' ? 'red' : 'blue'}
-      submitDisabled={!isValid}
+      submitDisabled={!isComplete()}
       isLoading={isCreating}
     >
       <Stack gap={3}>
@@ -265,7 +267,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
                 size="xs"
                 value={ibPort}
                 onChange={(e) => setIbPort(e.target.value)}
-                placeholder={walletType === 'paper' ? '4002' : '4001'}
+                placeholder={walletType === 'paper' ? IB_PAPER_GATEWAY_PORT : IB_LIVE_GATEWAY_PORT}
               />
             </Field>
           </>
