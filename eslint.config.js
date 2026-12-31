@@ -20,7 +20,7 @@ const NESTING_LIMIT = 4;
 const FILE_LINE_LIMIT = 500;
 
 const SELF_EXPLANATORY_NUMBERS = [-1, 0, 1, 2, 3, 4, 10, 100, 1000, 0.5];
-const NUMERIC_TABLES = [
+const DATA_TABLES = [
   '**/constants/**',
   '**/constants.ts',
   '**/seed/**',
@@ -28,6 +28,7 @@ const NUMERIC_TABLES = [
   'apps/electron/src/renderer/components/Chart/liquidityLUTs.ts',
   'apps/electron/src/renderer/utils/canvas/canvasIcons.ts',
   'packages/fibonacci/src/levels.ts',
+  'packages/types/src/{intervals,trading-config,trading-constants}.ts',
   'packages/mcp-screenshot/src/fixtures.ts',
   'packages/tokens/src/**',
   'packages/trading-core/src/indicators/{catalog,defaults}.ts',
@@ -84,6 +85,7 @@ export default tseslint.config(
       'sonarjs/prefer-regexp-exec': 'off',
       'sonarjs/no-unused-vars': 'off',
       'sonarjs/void-use': 'off',
+      'sonarjs/function-return-type': 'off',
       'sonarjs/todo-tag': 'off',
     },
   },
@@ -146,7 +148,7 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
     },
   },
-  { files: NUMERIC_TABLES, rules: { '@typescript-eslint/no-magic-numbers': 'off' } },
+  { files: DATA_TABLES, rules: { '@typescript-eslint/no-magic-numbers': 'off', 'max-lines': 'off' } },
   layer(
     ['packages/*/src/**/*.{ts,tsx}'],
     '(^|/)apps/',
