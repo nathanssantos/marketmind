@@ -1,4 +1,5 @@
 import type { BacktestConfig, BacktestMetrics, BacktestResult } from '@marketmind/types';
+import { withParameters } from './backtest-parameters';
 import { combineRanges, type ParameterRange } from './parameter-grid';
 import { mean, standardDeviation } from './statistics';
 
@@ -118,7 +119,7 @@ export const analyzeSensitivity = async (
 ): Promise<SensitivityResult> => {
   const allTests: ParameterTestResult[] = [];
   for (const parameters of combineRanges(parametersToTest)) {
-    const result = await runBacktest({ ...baseConfig, ...parameters });
+    const result = await runBacktest(withParameters(baseConfig, parameters));
     allTests.push({ parameters, result, metricValue: METRIC_VALUES[metric](result.metrics) });
   }
 

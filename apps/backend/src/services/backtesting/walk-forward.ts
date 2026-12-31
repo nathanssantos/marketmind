@@ -1,6 +1,7 @@
 import type { Kline, BacktestConfig, BacktestResult } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
 import { BacktestEngine } from './BacktestEngine';
+import { withParameters } from './backtest-parameters';
 import { combineRanges, type ParameterRange } from './parameter-grid';
 import { clampToUnit, mean } from './statistics';
 
@@ -127,7 +128,7 @@ export const optimizeWindow = async (
 
   let best: OptimizationResult | null = null;
   for (const parameters of combineRanges(parameterRanges)) {
-    const result = await engine.run({ ...baseConfig, ...parameters, ...period }, window.trainingKlines);
+    const result = await engine.run({ ...withParameters(baseConfig, parameters), ...period }, window.trainingKlines);
     if (result.status === 'FAILED') continue;
 
     const score = scoreOf(result);
@@ -146,7 +147,7 @@ export const testWindow = (
   optimizedParams: Record<string, number>,
 ): Promise<BacktestResult> => {
   const period = { startDate: new Date(window.testingStart).toISOString(), endDate: new Date(window.testingEnd).toISOString() };
-  return new BacktestEngine().run({ ...baseConfig, ...optimizedParams, ...period }, [...window.trainingKlines, ...window.testingKlines]);
+  return new BacktestEngine().run({ ...withParameters(baseConfig, optimizedParams), ...period }, [...window.trainingKlines, ...window.testingKlines]);
 };
 
 const averageSharpe = (ratios: (number | undefined)[]): number =>

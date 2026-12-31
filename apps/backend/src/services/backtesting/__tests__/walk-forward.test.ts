@@ -235,7 +235,7 @@ describe('walk-forward', () => {
       await testWindow(window, createMockBacktestConfig(), { rsiPeriod: 7 });
 
       const [config, klines] = run.mock.calls[0] as [BacktestConfig, Kline[]];
-      expect(config).toMatchObject({ startDate: new Date(window.testingStart).toISOString() });
+      expect(config).toMatchObject({ startDate: new Date(window.testingStart).toISOString(), strategyParams: { rsiPeriod: 7 } });
       expect(klines).toEqual([...window.trainingKlines, ...window.testingKlines]);
     });
 

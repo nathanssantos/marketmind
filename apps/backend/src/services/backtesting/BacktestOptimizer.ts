@@ -1,5 +1,6 @@
 import type { BacktestConfig, BacktestMetrics, BacktestResult, Kline } from '@marketmind/types';
 import { BacktestEngine } from './BacktestEngine';
+import { withParameters } from './backtest-parameters';
 import { chunk, generateGrid, validateGrid, type ParameterCombination } from './parameter-grid';
 import { mean } from './statistics';
 
@@ -33,32 +34,7 @@ export interface ResultCriteria {
   minTrades?: number;
 }
 
-const BACKTEST_CONFIG_FIELDS = new Set([
-  'stopLossPercent',
-  'takeProfitPercent',
-  'minConfidence',
-  'maxPositionSize',
-  'commission',
-  'maxConcurrentPositions',
-  'maxTotalExposure',
-  'trailingATRMultiplier',
-  'breakEvenAfterR',
-]);
-
 const LOWER_IS_BETTER = new Set<keyof BacktestMetrics>(['maxDrawdown', 'maxDrawdownPercent', 'totalCommission']);
-
-const withParams = (baseConfig: BacktestConfig, params: ParameterCombination): BacktestConfig => {
-  const entries = Object.entries(params);
-  const configParams = entries
-    .filter(([name]) => BACKTEST_CONFIG_FIELDS.has(name))
-    .map(([name, value]): [string, number] => [name, name === 'maxTotalExposure' ? value / 100 : value]);
-  const strategyParams = entries.filter(([name]) => !BACKTEST_CONFIG_FIELDS.has(name));
-  return {
-    ...baseConfig,
-    ...Object.fromEntries(configParams),
-    strategyParams: strategyParams.length > 0 ? Object.fromEntries(strategyParams) : undefined,
-  };
-};
 
 const sortResults = (results: OptimizationResult[], sortBy: keyof BacktestMetrics): OptimizationResult[] => {
   const direction = LOWER_IS_BETTER.has(sortBy) ? 1 : -1;
@@ -101,7 +77,7 @@ export class BacktestOptimizer {
 
   private async runSingle(baseConfig: BacktestConfig, params: ParameterCombination, klines?: Kline[]): Promise<OptimizationResult | null> {
     try {
-      const config = withParams(baseConfig, params);
+      const config = withParameters(baseConfig, params);
       const result = await this.engine.run(config, klines);
       return { params, config, result, metrics: result.metrics };
     } catch (error) {
