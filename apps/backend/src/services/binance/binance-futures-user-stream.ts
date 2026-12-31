@@ -2,59 +2,35 @@ import type { PositionSide, StreamReconnectedPayload } from '@marketmind/types';
 import type { USDMClient} from 'binance';
 import { WebsocketClient } from 'binance';
 import type { WsKey } from 'binance/lib/util/websockets/websocket-util';
-import { and, eq, ne } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '../../db';
-import { tradeExecutions, wallets, type Wallet } from '../../db/schema';
+import { wallets, type Wallet } from '../../db/schema';
 import { silentWsLogger } from './binance-client';
 import { guardBinanceCall } from './binance-api-cache';
-import { createBinanceFuturesClient, isPaperWallet, getWalletType, getPosition } from './binance-futures-client';
+import { createBinanceFuturesClient, isPaperWallet, getWalletType } from './binance-futures-client';
 import { decryptApiKey } from '../account/encryption';
 import { logBinanceEvent } from './binance-event-logger';
 import { logger, serializeError } from '../../logging/logger';
-import { withinReadLimit } from './bounded-exchange-call';
-import { mergeSizes, type PositionSize } from '../user-stream/merged-size';
-import { cancelSizesToConfirm, confirmSizeLater } from '../user-stream/size-to-confirm';
-import { positionSyncService } from '../position-sync/position-sync';
-import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
+import { cancelSizesToConfirm } from '../user-stream/size-to-confirm';
 import { getWebSocketService } from '../websocket';
-import type {
-  FuturesAccountUpdate,
-  FuturesOrderUpdate,
-  FuturesMarginCall,
-  FuturesAccountConfigUpdate,
-  FuturesAlgoOrderUpdate,
-  FuturesConditionalOrderReject,
-  PositionMergeOptions,
-  PositionSyncOptions,
-  ProtectionResize,
-  UserStreamContext,
-} from '../user-stream/types';
-import { handleOrderUpdate as handleOrderUpdateFn } from '../user-stream/handle-order-update';
-import { handleAlgoOrderUpdate as handleAlgoOrderUpdateFn } from '../user-stream/handle-algo-update';
+import type { PositionMergeOptions, PositionSyncOptions, UserStreamContext } from '../user-stream/types';
+import { dispatchUserEvent } from '../user-stream/dispatch-user-event';
+import { mergeIntoPosition } from '../user-stream/merge-into-position';
+import { PyramidLock } from '../user-stream/pyramid-lock';
+import { syncAfterReconnect } from '../user-stream/sync-after-reconnect';
+import { syncPositionWithExchange } from '../user-stream/sync-position-from-exchange';
+import { UserStreamHealth, type WalletHealthSnapshot, type WalletHealthState } from '../user-stream/user-stream-health';
+import { asStreamMessage, textIn } from './stream-message';
 import { verifyAlgoFillProcessed as verifyAlgoFillProcessedFn, closeResidualPosition as closeResidualPositionFn } from '../user-stream/position-lifecycle';
-import { handleAccountUpdate as handleAccountUpdateFn, handleMarginCall as handleMarginCallFn, handleConfigUpdate as handleConfigUpdateFn, handleConditionalOrderReject as handleConditionalOrderRejectFn } from '../user-stream/handle-account-events';
 import { cancelPendingEntryOrders as cancelPendingEntryOrdersFn } from '../user-stream/cancel-pending-entries';
 import { withProtectionTurn } from '../protection/protection-turn';
 import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate, type ProtectionResizeOptions, type ProtectionResizeRun } from '../user-stream/debounced-sltp-update';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
 import { linkProtectionLeftUnlinked } from '../user-stream/unlinked-protection';
-import { emitPositionPyramidedToast } from '../user-stream/emit-position-toast';
-
-interface WalletHealthState {
-  lastMessageAt: number;
-  lastReconnectAt: number;
-  healthStatus: 'healthy' | 'degraded';
-  listenKeyExpired: boolean;
-  connectionLostAt: number | null;
-}
-
-const RESIZES_PROTECTION: Record<ProtectionResize, (quantityChanged: boolean) => boolean> = {
-  ON_ANY_CHANGE: () => true,
-  ON_QUANTITY_CHANGE: (quantityChanged) => quantityChanged,
-  NEVER: () => false,
-};
 
 const SUBSCRIPTION_BOUND_MS = 30_000;
+const SUBSCRIPTION_SWEEP_INTERVAL_MS = 60_000;
+const LOGGED_RESPONSE_LENGTH = 500;
 
 const startSubscriptionBound = (): { passed: Promise<undefined>; clear: () => void } => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -71,10 +47,9 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private restCallsOfClient = new WeakMap<WebsocketClient, AbortController>();
   private isRunning = false;
   private walletSubscriptionInterval: ReturnType<typeof setInterval> | null = null;
-  private healthCheckInterval: ReturnType<typeof setInterval> | null = null;
   private walletHealth = new Map<string, WalletHealthState>();
-  private pyramidQueues = new Map<string, { resolve: () => void; timer: ReturnType<typeof setTimeout> }[]>();
-  private pyramidActive = new Set<string>();
+  private readonly health = new UserStreamHealth(this.walletHealth);
+  private readonly pyramidLock = new PyramidLock();
   private protectionResizeScheduler = createProtectionResizeScheduler(
     (...resize) => this.resizeProtection(...resize),
     (executionId) => waitForEntryPlacement(executionId),
@@ -82,10 +57,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   recentAlgoEntrySymbols = new Map<string, number>();
   private walletCache = new Map<string, { wallet: Wallet; cachedAt: number }>();
 
-  private static readonly PYRAMID_LOCK_TIMEOUT_MS = 30_000;
   private static readonly WALLET_CACHE_TTL_MS = 60_000;
-  private static readonly HEALTH_CHECK_INTERVAL_MS = 60_000;
-  private static readonly STALE_THRESHOLD_MS = 1_800_000;
 
   async getCachedWallet(walletId: string): Promise<Wallet | null> {
     const cached = this.walletCache.get(walletId);
@@ -99,47 +71,14 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     this.walletCache.delete(walletId);
   }
 
-  async withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T> {
-    const key = `${walletId}:${symbol}`;
-
-    if (this.pyramidActive.has(key)) {
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(() => {
-          const queue = this.pyramidQueues.get(key);
-          if (queue) {
-            const idx = queue.findIndex(item => item.resolve === resolve);
-            if (idx !== -1) queue.splice(idx, 1);
-            if (queue.length === 0) this.pyramidQueues.delete(key);
-          }
-          resolve();
-        }, BinanceFuturesUserStreamService.PYRAMID_LOCK_TIMEOUT_MS);
-
-        const queue = this.pyramidQueues.get(key) ?? [];
-        queue.push({ resolve, timer });
-        this.pyramidQueues.set(key, queue);
-      });
-    }
-
-    this.pyramidActive.add(key);
-    try {
-      return await fn();
-    } finally {
-      this.pyramidActive.delete(key);
-      const queue = this.pyramidQueues.get(key);
-      if (queue && queue.length > 0) {
-        const next = queue.shift()!;
-        clearTimeout(next.timer);
-        if (queue.length === 0) this.pyramidQueues.delete(key);
-        next.resolve();
-      }
-    }
+  withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T> {
+    return this.pyramidLock.run(`${walletId}:${symbol}`, fn);
   }
 
   shutdown(): void {
     this.protectionResizeScheduler.cancelAll();
     cancelSizesToConfirm();
-    this.pyramidQueues.clear();
-    this.pyramidActive.clear();
+    this.pyramidLock.clear();
     this.walletCache.clear();
   }
 
@@ -164,171 +103,22 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     addedPrice: number,
     deleteExecId?: string,
     logContext?: string,
-    { announcedQuantity = addedQty, trackedFill, mayBeCountedAlready = false }: PositionMergeOptions = {}
+    options: PositionMergeOptions = {}
   ): Promise<boolean> {
-    const [freshExec] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, existingExecId)).limit(1);
-    if (!freshExec) return false;
-
-    let onTheExchange: PositionSize | null = null;
-    let pyramidLiquidationPrice: string | undefined;
-    const pyramidConn = this.connections.get(walletId);
-    if (pyramidConn) {
-      try {
-        const pos = await withinReadLimit(getPosition(pyramidConn.apiClient, symbol));
-        if (pos) {
-          const lp = parseFloat(pos.liquidationPrice);
-          if (Number.isFinite(lp)) pyramidLiquidationPrice = lp.toString();
-          const quantity = Math.abs(parseFloat(pos.positionAmt || '0'));
-          const entryPrice = parseFloat(pos.entryPrice || '0');
-          if (quantity > 0 && entryPrice > 0) onTheExchange = { quantity, entryPrice };
-        }
-      } catch (error) {
-        logger.warn({ executionId: freshExec.id, symbol, error: serializeError(error) }, '[FuturesUserStream] Position not read during a merge');
-      }
-    }
-
-    const merged = await db.transaction(async (transaction) => {
-      const [current] = await transaction.select().from(tradeExecutions).where(eq(tradeExecutions.id, freshExec.id)).for('update');
-      if (current?.status !== 'open') return null;
-
-      if (deleteExecId) {
-        const deleted = await transaction
-          .delete(tradeExecutions)
-          .where(and(eq(tradeExecutions.id, deleteExecId), eq(tradeExecutions.status, 'pending')))
-          .returning({ id: tradeExecutions.id });
-        if (deleted.length === 0) return null;
-      }
-
-      const otherEntries = await transaction.select({ id: tradeExecutions.id }).from(tradeExecutions).where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.side, current.side),
-          eq(tradeExecutions.status, 'open'),
-          eq(tradeExecutions.marketType, 'FUTURES'),
-          ne(tradeExecutions.id, current.id),
-        )
-      );
-      const storedQuantity = parseFloat(current.quantity);
-      const size = mergeSizes({
-        stored: { quantity: storedQuantity, entryPrice: parseFloat(current.entryPrice) },
-        added: { quantity: addedQty, entryPrice: addedPrice },
-        onTheExchange,
-        isTheOnlyEntry: otherEntries.length === 0,
-        trackedFill,
-        mayBeCountedAlready,
-      });
-      const [stored] = await transaction.update(tradeExecutions).set({
-        entryPrice: size.entryPrice.toString(),
-        quantity: size.quantity.toString(),
-        ...(pyramidLiquidationPrice === undefined ? {} : { liquidationPrice: pyramidLiquidationPrice }),
-        updatedAt: new Date(),
-      }).where(eq(tradeExecutions.id, current.id)).returning();
-      return stored ? { ...size, storedQuantity, stored } : null;
+    return mergeIntoPosition(this, {
+      ...options,
+      walletId,
+      symbol,
+      executionId: existingExecId,
+      addedQuantity: addedQty,
+      addedPrice,
+      deleteExecId,
+      logContext,
     });
-    if (!merged) {
-      logger.warn({ executionId: freshExec.id, symbol, deleteExecId }, '[FuturesUserStream] Entry no longer pending or position no longer open - not merged');
-      return false;
-    }
-
-    const { quantity: newQty, entryPrice: newAvgPrice, isConfirmed, storedQuantity, stored } = merged;
-    if (!isConfirmed) {
-      confirmSizeLater({
-        ctx: this,
-        walletId,
-        symbol,
-        executionId: freshExec.id,
-        storedQuantity,
-        addedQuantity: addedQty,
-        addedPrice,
-        announcedQuantity,
-        trackedFill,
-      });
-    }
-
-    const hasProtection = stored.stopLoss ?? stored.takeProfit;
-    if (hasProtection && isConfirmed) this.scheduleDebouncedSlTpUpdate(freshExec.id, walletId, symbol, { sizeIncreased: true });
-
-    broadcastStoredExecution(stored);
-    const wsService = getWebSocketService();
-    if (wsService) {
-      if (deleteExecId) {
-        wsService.emitPositionUpdate(walletId, { id: deleteExecId, status: 'merged' });
-      }
-
-      if (announcedQuantity > 0 && isConfirmed) {
-        emitPositionPyramidedToast(wsService, walletId, {
-          executionId: freshExec.id,
-          symbol,
-          side: freshExec.side,
-          addedQuantity: announcedQuantity,
-          addedPrice,
-          newAvgEntryPrice: newAvgPrice,
-          newQuantity: newQty,
-        });
-      }
-    }
-
-    logger.info({ executionId: freshExec.id, symbol, newAvgPrice, newQty, deleteExecId, isConfirmed }, `[FuturesUserStream] ${logContext ?? 'Pyramided into existing position'} + emitted WS`);
-    return true;
   }
 
   async syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options: PositionSyncOptions = {}): Promise<boolean> {
-    const connection = this.connections.get(walletId);
-    if (!connection) return false;
-
-    try {
-      const exchangePos = await withinReadLimit(getPosition(connection.apiClient, symbol));
-      if (!exchangePos) return false;
-
-      const exchangeQty = Math.abs(parseFloat(exchangePos.positionAmt));
-      const exchangePrice = parseFloat(exchangePos.entryPrice);
-      if (exchangeQty === 0) return false;
-
-      const [freshExec] = await db.select().from(tradeExecutions).where(eq(tradeExecutions.id, executionId)).limit(1);
-      if (freshExec?.status !== 'open') return false;
-
-      const currentQty = parseFloat(freshExec.quantity);
-      const currentPrice = parseFloat(freshExec.entryPrice);
-
-      const otherOpenExecs = await db.select().from(tradeExecutions).where(
-        and(
-          eq(tradeExecutions.walletId, walletId),
-          eq(tradeExecutions.symbol, symbol),
-          eq(tradeExecutions.status, 'open'),
-        )
-      );
-
-      if (otherOpenExecs.length > 1) {
-        logger.info({ executionId, symbol, openCount: otherOpenExecs.length }, `[FuturesUserStream] ${logContext} — multiple open executions, skipping exchange sync to avoid qty overwrite`);
-        return false;
-      }
-
-      const quantityChanged = Math.abs(currentQty - exchangeQty) >= 1e-6;
-      if (!quantityChanged && Math.abs(currentPrice - exchangePrice) < 1e-8) {
-        logger.trace({ executionId, symbol }, `[FuturesUserStream] ${logContext} — already in sync`);
-        return false;
-      }
-
-      const lp = parseFloat(exchangePos.liquidationPrice);
-
-      const [stored] = await db.update(tradeExecutions).set({
-        quantity: exchangeQty.toString(),
-        entryPrice: exchangePrice.toString(),
-        ...(Number.isFinite(lp) ? { liquidationPrice: lp.toString() } : {}),
-        updatedAt: new Date(),
-      }).where(eq(tradeExecutions.id, executionId)).returning();
-      if (stored) broadcastStoredExecution(stored);
-
-      const resizesProtection = RESIZES_PROTECTION[options.protectionResize ?? 'ON_ANY_CHANGE'](quantityChanged);
-      if ((freshExec.stopLoss || freshExec.takeProfit) && resizesProtection) this.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol, { sizeIncreased: exchangeQty > currentQty });
-
-      logger.info({ executionId, symbol, oldQty: currentQty, newQty: exchangeQty, oldPrice: currentPrice, newPrice: exchangePrice }, `[FuturesUserStream] ${logContext}`);
-      return true;
-    } catch (e) {
-      logger.warn({ symbol, executionId, error: serializeError(e) }, `[FuturesUserStream] ${logContext} — exchange sync failed`);
-      return false;
-    }
+    return syncPositionWithExchange(this, { ...options, walletId, symbol, executionId, logContext });
   }
 
   async cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void> {
@@ -352,9 +142,9 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
     this.walletSubscriptionInterval = setInterval(() => {
       void this.subscribeAllActiveWallets();
-    }, 60000);
+    }, SUBSCRIPTION_SWEEP_INTERVAL_MS);
 
-    this.startHealthWatchdog();
+    this.health.startWatchdog();
   }
 
   stop(): void {
@@ -365,7 +155,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       this.walletSubscriptionInterval = null;
     }
 
-    this.stopHealthWatchdog();
+    this.health.stopWatchdog();
 
     for (const [walletId, connection] of this.connections) {
       this.releaseClient(connection.wsClient);
@@ -375,83 +165,6 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
     this.shutdown();
     logger.info('[FuturesUserStream] Service stopped');
-  }
-
-  private startHealthWatchdog(): void {
-    if (this.healthCheckInterval) return;
-    this.healthCheckInterval = setInterval(
-      () => { this.checkUserStreamHealth(); },
-      BinanceFuturesUserStreamService.HEALTH_CHECK_INTERVAL_MS,
-    );
-  }
-
-  private stopHealthWatchdog(): void {
-    if (this.healthCheckInterval) {
-      clearInterval(this.healthCheckInterval);
-      this.healthCheckInterval = null;
-    }
-  }
-
-  private checkUserStreamHealth(): void {
-    const now = Date.now();
-    for (const [walletId, health] of this.walletHealth) {
-      const silenceMs = now - health.lastMessageAt;
-
-      if (silenceMs > BinanceFuturesUserStreamService.STALE_THRESHOLD_MS && health.healthStatus === 'healthy') {
-        health.healthStatus = 'degraded';
-        logger.warn(
-          { walletId, silenceMs, lastMessageAt: new Date(health.lastMessageAt).toISOString() },
-          '[FuturesUserStream] User stream silent — marking degraded (UI only; SDK heartbeat owns reconnect)',
-        );
-      } else if (silenceMs <= BinanceFuturesUserStreamService.STALE_THRESHOLD_MS && health.healthStatus === 'degraded') {
-        health.healthStatus = 'healthy';
-        logger.info({ walletId }, '[FuturesUserStream] User stream recovered');
-      }
-    }
-  }
-
-  private endStreamSilence(walletId: string): void {
-    const health = this.walletHealth.get(walletId);
-    if (!health) return;
-    health.lastMessageAt = Date.now();
-    health.healthStatus = 'healthy';
-  }
-
-  private endConnectionLoss(walletId: string): StreamReconnectedPayload['down'] {
-    const health = this.walletHealth.get(walletId);
-    const from = health?.connectionLostAt ?? null;
-    if (!health || from === null) return undefined;
-    health.connectionLostAt = null;
-    return { from, to: Date.now() };
-  }
-
-  private markListenKeyExpired(walletId: string): void {
-    const health = this.walletHealth.get(walletId);
-    if (health) health.listenKeyExpired = true;
-  }
-
-  private takeReconnectReason(walletId: string): 'listenkey_expired' | 'reconnected' {
-    const health = this.walletHealth.get(walletId);
-    if (!health?.listenKeyExpired) return 'reconnected';
-    health.listenKeyExpired = false;
-    return 'listenkey_expired';
-  }
-
-  private recordUserStreamActivity(walletId: string): void {
-    const existing = this.walletHealth.get(walletId);
-    if (!existing) return;
-    const wasDegraded = existing.healthStatus === 'degraded';
-    const silenceMs = Date.now() - existing.lastMessageAt;
-    existing.lastMessageAt = Date.now();
-    if (wasDegraded) {
-      existing.healthStatus = 'healthy';
-      logger.info({ walletId, silenceMs }, '[FuturesUserStream] User stream recovered on message receipt');
-      const wsService = getWebSocketService();
-      wsService?.emitStreamReconnected(walletId, {
-        source: 'user',
-        reason: 'recovered_message',
-      });
-    }
   }
 
   private async subscribeAllActiveWallets(): Promise<void> {
@@ -551,17 +264,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }));
 
       wsClient.on('open', whileInUse((ctx) => {
-        this.endStreamSilence(wallet.id);
+        this.health.endSilence(wallet.id);
         logger.warn({ walletId: wallet.id, wsKey: (ctx as { wsKey?: string } | undefined)?.wsKey }, '[FuturesUserStream] Socket open');
       }));
 
       wsClient.on('reconnecting', whileInUse(() => {
-        const health = this.walletHealth.get(wallet.id);
-        if (health) {
-          health.healthStatus = 'degraded';
-          health.lastReconnectAt = Date.now();
-          health.connectionLostAt ??= Date.now();
-        }
+        this.health.noteConnectionLoss(wallet.id);
         logger.warn({ walletId: wallet.id }, '[FuturesUserStream] SDK reconnecting');
       }));
 
@@ -570,85 +278,16 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }));
 
       wsClient.on('response', whileInUse((response) => {
-        logger.warn({ walletId: wallet.id, response: JSON.stringify(response).slice(0, 500) }, '[FuturesUserStream] SDK response');
+        logger.warn({ walletId: wallet.id, response: JSON.stringify(response).slice(0, LOGGED_RESPONSE_LENGTH) }, '[FuturesUserStream] SDK response');
       }));
 
       wsClient.on('reconnected', whileInUse(() => {
-        const reason = this.takeReconnectReason(wallet.id);
-        this.endStreamSilence(wallet.id);
-        const down = this.endConnectionLoss(wallet.id);
+        const reason = this.health.takeReconnectReason(wallet.id);
+        this.health.endSilence(wallet.id);
+        const down = this.health.endConnectionLoss(wallet.id);
         logger.info({ walletId: wallet.id }, '[FuturesUserStream] Reconnected - triggering full sync');
 
-        void (async () => {
-          try {
-            this.invalidateWalletCache(wallet.id);
-            const currentWallet = await this.getCachedWallet(wallet.id);
-            if (currentWallet) {
-              const syncResult = await positionSyncService.syncWallet(currentWallet);
-              logger.info(
-                {
-                  walletId: wallet.id,
-                  orphanedPositions: syncResult.changes.orphanedPositions.length,
-                  unknownPositions: syncResult.changes.unknownPositions.length,
-                  updatedPositions: syncResult.changes.updatedPositions.length,
-                  balanceUpdated: syncResult.changes.balanceUpdated,
-                },
-                '[FuturesUserStream] Post-reconnect sync completed'
-              );
-
-              try {
-                const { orderSyncService } = await import('../order-sync/order-sync');
-                const orderResult = await orderSyncService.syncWallet(currentWallet);
-                if (orderResult.synced) {
-                  logger.info(
-                    { walletId: wallet.id, orphanOrders: orderResult.orphanOrders.length, fixedOrders: orderResult.fixedOrders.length },
-                    '[FuturesUserStream] Post-reconnect order sync completed',
-                  );
-                }
-              } catch (orderSyncError) {
-                logger.error(
-                  { walletId: wallet.id, error: serializeError(orderSyncError) },
-                  '[FuturesUserStream] Post-reconnect order sync failed',
-                );
-              }
-
-              try {
-                const { syncWalletIncome } = await import('../income-events/syncFromBinance');
-                const incomeResult = await syncWalletIncome(currentWallet);
-                if (incomeResult.inserted > 0 || incomeResult.linked > 0) {
-                  logger.info(
-                    {
-                      walletId: wallet.id,
-                      fetched: incomeResult.fetched,
-                      inserted: incomeResult.inserted,
-                      linked: incomeResult.linked,
-                    },
-                    '[FuturesUserStream] Post-reconnect income recovery completed',
-                  );
-                }
-              } catch (incomeError) {
-                logger.error(
-                  { walletId: wallet.id, error: serializeError(incomeError) },
-                  '[FuturesUserStream] Post-reconnect income recovery failed',
-                );
-              }
-            }
-          } catch (syncError) {
-            logger.error(
-              {
-                walletId: wallet.id,
-                error: serializeError(syncError),
-              },
-              '[FuturesUserStream] Post-reconnect sync failed'
-            );
-          }
-
-          getWebSocketService()?.emitStreamReconnected(wallet.id, {
-            source: 'user',
-            reason,
-            ...(down ? { down } : {}),
-          });
-        })();
+        void this.settleAfterReconnect(wallet.id, { source: 'user', reason, ...(down ? { down } : {}) });
       }));
 
       const wsKey: WsKey = walletType === 'testnet' ? 'usdmTestnetPrivate' : 'usdmPrivate';
@@ -661,13 +300,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
       }
 
       this.connections.set(wallet.id, { wsClient, apiClient });
-      this.walletHealth.set(wallet.id, {
-        lastMessageAt: Date.now(),
-        lastReconnectAt: 0,
-        healthStatus: 'healthy',
-        listenKeyExpired: false,
-        connectionLostAt: null,
-      });
+      this.health.track(wallet.id);
 
       logger.warn({ walletId: wallet.id, walletType }, '[FuturesUserStream] Subscribed successfully');
 
@@ -703,6 +336,11 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     return false;
   }
 
+  private async settleAfterReconnect(walletId: string, reconnected: StreamReconnectedPayload): Promise<void> {
+    await syncAfterReconnect(this, walletId);
+    getWebSocketService()?.emitStreamReconnected(walletId, reconnected);
+  }
+
   private releaseClient(wsClient: WebsocketClient): void {
     this.releasedClients.add(wsClient);
     wsClient.closeAll(true);
@@ -721,13 +359,11 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
   private handleUserDataMessage(walletId: string, data: unknown): void {
     try {
-      this.recordUserStreamActivity(walletId);
-      if (typeof data !== 'object' || data === null) {
-        return;
-      }
+      this.health.noteMessage(walletId);
+      const message = asStreamMessage(data);
+      if (!message) return;
 
-      const message = data as Record<string, unknown>;
-      const eventType = message['e'] as string;
+      const eventType = textIn(message, 'e') ?? '';
 
       if (!this.firstMessageLoggedFor.has(walletId)) {
         this.firstMessageLoggedFor.add(walletId);
@@ -736,37 +372,12 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
 
       logBinanceEvent(walletId, 'usdm', message);
 
-      switch (eventType) {
-        case 'ORDER_TRADE_UPDATE':
-          void handleOrderUpdateFn(this, walletId, message as unknown as FuturesOrderUpdate);
-          break;
-        case 'ACCOUNT_UPDATE':
-          void handleAccountUpdateFn(this, walletId, message as unknown as FuturesAccountUpdate);
-          break;
-        case 'MARGIN_CALL':
-          void handleMarginCallFn(this, walletId, message as unknown as FuturesMarginCall);
-          break;
-        case 'ACCOUNT_CONFIG_UPDATE':
-          handleConfigUpdateFn(this, walletId, message as unknown as FuturesAccountConfigUpdate);
-          break;
-        case 'ALGO_UPDATE':
-          void handleAlgoOrderUpdateFn(this, walletId, message as unknown as FuturesAlgoOrderUpdate);
-          break;
-        case 'CONDITIONAL_ORDER_TRIGGER_REJECT':
-          void handleConditionalOrderRejectFn(this, walletId, message as unknown as FuturesConditionalOrderReject);
-          break;
-        case 'listenKeyExpired':
-          logger.warn({ walletId }, '[FuturesUserStream] Listen key expired - the SDK reconnects with a fresh one');
-          this.markListenKeyExpired(walletId);
-          break;
-        case 'TRADE_LITE':
-        case 'STRATEGY_UPDATE':
-        case 'GRID_UPDATE':
-          logger.trace({ walletId, eventType }, '[FuturesUserStream] Known non-essential event — ignored');
-          break;
-        default:
-          logger.warn({ walletId, eventType }, '[FuturesUserStream] Unhandled event type');
+      if (eventType === 'listenKeyExpired') {
+        logger.warn({ walletId }, '[FuturesUserStream] Listen key expired - the SDK reconnects with a fresh one');
+        this.health.markListenKeyExpired(walletId);
+        return;
       }
+      dispatchUserEvent({ ctx: this, walletId, eventType, message });
     } catch (error) {
       logger.error(
         {
@@ -792,14 +403,8 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     return this.connections.has(walletId);
   }
 
-  getHealthSnapshot(): { walletId: string; healthStatus: 'healthy' | 'degraded'; silenceMs: number; lastReconnectAt: number }[] {
-    const now = Date.now();
-    return Array.from(this.walletHealth.entries()).map(([walletId, state]) => ({
-      walletId,
-      healthStatus: state.healthStatus,
-      silenceMs: now - state.lastMessageAt,
-      lastReconnectAt: state.lastReconnectAt,
-    }));
+  getHealthSnapshot(): WalletHealthSnapshot[] {
+    return this.health.snapshot();
   }
 }
 
