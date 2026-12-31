@@ -480,6 +480,27 @@ describe('staleCorruptionOf', () => {
     expect(result?.reason).toContain('High equals Open');
   });
 
+  describe('when the price moved away from a good candle on one side only', () => {
+    const falling = { open: '100', high: '100', low: '95', close: '97' };
+    const rising = { open: '100', high: '108', low: '100', close: '105' };
+    const above = createDbKline({ open: '120', high: '125', low: '118', close: '121' });
+    const below = createDbKline({ open: '80', high: '82', low: '75', close: '78' });
+
+    it.each([
+      ['a falling candle after a gap down', falling, above, below],
+      ['a falling candle before a gap up', falling, below, above],
+      ['a rising candle after a gap up', rising, below, above],
+      ['a rising candle before a gap down', rising, above, below],
+    ])('keeps %s', (_case, candle, previous, next) => {
+      expect(staleCorruptionOf(createDbKline(candle), previous, next)).toBeNull();
+    });
+
+    it('flags the candle when both neighbours reached past its open', () => {
+      expect(staleCorruptionOf(createDbKline(falling), above, above)?.reason).toContain('High equals Open');
+      expect(staleCorruptionOf(createDbKline(rising), below, below)?.reason).toContain('Low equals Open');
+    });
+  });
+
   it('should not flag stale high when no neighbor has higher high', () => {
     const kline = createDbKline({ open: '100', high: '100', low: '95', close: '97' });
     const prevKline = createDbKline({ open: '90', high: '95', low: '88', close: '92' });
