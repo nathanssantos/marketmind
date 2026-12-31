@@ -1,7 +1,9 @@
-import { TIME_MS } from '../../constants';
 import { binanceApiCache } from '../binance/binance-api-cache';
 
-export const PROTECTION_RETRY_DELAYS_MS = [5 * TIME_MS.SECOND, 30 * TIME_MS.SECOND, 2 * TIME_MS.MINUTE] as const;
+const FIRST_RETRY_MS = 5_000;
+const SECOND_RETRY_MS = 30_000;
+const LAST_RETRY_MS = 120_000;
+export const PROTECTION_RETRY_DELAYS_MS = [FIRST_RETRY_MS, SECOND_RETRY_MS, LAST_RETRY_MS] as const;
 
 export interface PendingProtectionRetry {
   cancel: () => void;

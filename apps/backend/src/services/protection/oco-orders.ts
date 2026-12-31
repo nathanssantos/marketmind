@@ -15,16 +15,16 @@ export interface OCOOrderParams {
 }
 
 export interface OCOOrderResult {
-  orderListId: string;
+  orderListId: number;
   contingencyType: string;
   listStatusType: string;
   listOrderStatus: string;
-  orders: {
-    orderId: string;
+  orders?: {
+    orderId: number;
     symbol: string;
   }[];
   orderReports: {
-    orderId: string;
+    orderId: number;
     clientOrderId: string;
     type: string;
     side: string;
@@ -39,6 +39,22 @@ export interface ExitOCOResult {
   stopLossOrderId: string;
   takeProfitOrderId: string;
 }
+
+const submitOCO = async (wallet: Wallet, { symbol, side, quantity, price, stopPrice, stopLimitPrice }: OCOOrderParams): Promise<OCOOrderResult> => {
+  const client = createBinanceClient(wallet);
+  return guardBinanceCall<OCOOrderResult>(() => client.submitNewOCO({
+    symbol,
+    side,
+    quantity,
+    price,
+    stopPrice,
+    stopLimitPrice,
+    stopLimitTimeInForce: 'GTC',
+  }));
+};
+
+const STOP_LIMIT_BELOW = 0.995;
+const STOP_LIMIT_ABOVE = 1.005;
 
 export class OCOOrderService {
   private enabled = false;
@@ -73,22 +89,17 @@ export class OCOOrderService {
     }
 
     const orderSide = side === 'LONG' ? 'SELL' : 'BUY';
-    const slLimitPrice = stopLoss * (orderSide === 'SELL' ? 0.995 : 1.005);
+    const slLimitPrice = stopLoss * (orderSide === 'SELL' ? STOP_LIMIT_BELOW : STOP_LIMIT_ABOVE);
 
     try {
-      const client = createBinanceClient(wallet);
-
-      const result = await guardBinanceCall(() => client.submitNewOCO({
+      const ocoResult = await submitOCO(wallet, {
         symbol,
         side: orderSide,
         quantity,
         price: takeProfit,
         stopPrice: stopLoss,
         stopLimitPrice: slLimitPrice,
-        stopLimitTimeInForce: 'GTC',
-      }));
-
-      const ocoResult = result as unknown as OCOOrderResult;
+      });
 
       const stopLossOrder = ocoResult.orderReports.find(o => o.type === 'STOP_LOSS_LIMIT');
       const takeProfitOrder = ocoResult.orderReports.find(o => o.type === 'LIMIT_MAKER' || o.type === 'LIMIT');
@@ -168,19 +179,7 @@ export class OCOOrderService {
     }
 
     try {
-      const client = createBinanceClient(wallet);
-
-      const result = await guardBinanceCall(() => client.submitNewOCO({
-        symbol: params.symbol,
-        side: params.side,
-        quantity: params.quantity,
-        price: params.price,
-        stopPrice: params.stopPrice,
-        stopLimitPrice: params.stopLimitPrice,
-        stopLimitTimeInForce: 'GTC',
-      }));
-
-      const ocoResult = result as unknown as OCOOrderResult;
+      const ocoResult = await submitOCO(wallet, params);
 
       logger.info({
         symbol: params.symbol,
@@ -213,7 +212,7 @@ export class OCOOrderService {
         quantity: 0,
         price: takeProfit,
         stopPrice: stopLoss,
-        stopLimitPrice: stopLoss * 0.995,
+        stopLimitPrice: stopLoss * STOP_LIMIT_BELOW,
       };
     }
 
@@ -223,7 +222,7 @@ export class OCOOrderService {
       quantity: 0,
       price: takeProfit,
       stopPrice: stopLoss,
-      stopLimitPrice: stopLoss * 1.005,
+      stopLimitPrice: stopLoss * STOP_LIMIT_ABOVE,
     };
   }
 }

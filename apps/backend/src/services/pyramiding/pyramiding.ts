@@ -1,5 +1,4 @@
-import { roundQuantity } from '@marketmind/risk';
-import { calculateDynamicExposure } from '@marketmind/risk';
+import { calculateDynamicExposure, roundQuantity } from '@marketmind/risk';
 import type { Kline, MarketType, PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
@@ -19,6 +18,7 @@ import {
     DEFAULT_PYRAMIDING_CONFIG,
     getExposureSummary,
     logPyramidDecision,
+    newestEntry,
     type PyramidConfig,
     type PyramidEvaluation,
 } from './pyramid-calculations';
@@ -26,6 +26,7 @@ import {
     evaluateDynamicPyramid,
     evaluateFibonacciPyramid,
 } from './pyramid-mode-evaluators';
+import { profitPercentOf, sixDecimals } from './pyramid-math';
 import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
 import { positionMonitorService } from '../position-monitor';
 
@@ -120,9 +121,7 @@ export class PyramidingService {
     }
 
     const avgEntryPrice = calculateWeightedAvgPrice(openExecutions);
-    const profitPercent = direction === 'LONG'
-      ? (currentPrice - avgEntryPrice) / avgEntryPrice
-      : (avgEntryPrice - currentPrice) / avgEntryPrice;
+    const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);
 
     if (profitPercent < pyramidConfig.profitThreshold) {
       logger.trace({
@@ -141,9 +140,7 @@ export class PyramidingService {
       };
     }
 
-    const lastEntry = openExecutions.sort((a, b) =>
-      new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime()
-    )[0];
+    const lastEntry = newestEntry(openExecutions);
 
     if (lastEntry) {
       const lastEntryPrice = parseFloat(lastEntry.lastEntryPrice ?? lastEntry.entryPrice);
@@ -180,9 +177,9 @@ export class PyramidingService {
       'Avg Entry': avgEntryPrice.toFixed(4),
       'Current Price': currentPrice.toFixed(4),
       'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
-      'Base Size': calculateBaseSize(openExecutions).toFixed(6),
+      'Base Size': sixDecimals(calculateBaseSize(openExecutions)),
       'Scale Factor': pyramidScaleFactor(pyramidConfig).toFixed(2),
-      'Pyramid Size': result.suggestedSize.toFixed(6),
+      'Pyramid Size': sixDecimals(result.suggestedSize),
     });
 
     logger.info({
@@ -190,7 +187,7 @@ export class PyramidingService {
       entryNumber: currentEntries + 1,
       suggestedSize: result.suggestedSize,
       profitPercent: (profitPercent * 100).toFixed(2),
-      avgEntryPrice: avgEntryPrice.toFixed(6),
+      avgEntryPrice: sixDecimals(avgEntryPrice),
       currentPrice,
     }, '[Pyramiding] Entry approved');
 
@@ -280,9 +277,7 @@ export class PyramidingService {
       currentPrice = entryPrice;
     }
 
-    const profitPercent = direction === 'LONG'
-      ? (currentPrice - avgEntryPrice) / avgEntryPrice
-      : (avgEntryPrice - currentPrice) / avgEntryPrice;
+    const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);
 
     const pyramidConfig = this.buildPyramidConfigFromDb(tradingConfig);
 
@@ -325,7 +320,7 @@ export class PyramidingService {
     executions: TradeExecution[],
     currentPrice: number,
     walletBalance: number
-  ) {
+  ): ReturnType<typeof getExposureSummary> {
     return getExposureSummary(executions, currentPrice, walletBalance);
   }
 
@@ -371,7 +366,7 @@ export class PyramidingService {
     let fiboLevels: FiboLevel[] = ['1', '1.272', '1.618'];
     try {
       if (tradingConfig.pyramidFiboLevels) {
-        const parsed = JSON.parse(tradingConfig.pyramidFiboLevels);
+        const parsed: unknown = JSON.parse(tradingConfig.pyramidFiboLevels);
         if (Array.isArray(parsed)) {
           fiboLevels = parsed as FiboLevel[];
         }

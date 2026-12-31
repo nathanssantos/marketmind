@@ -22,6 +22,7 @@ import {
   type PyramidConfig,
   type PyramidEvaluation,
 } from './pyramid-calculations';
+import { profitPercentOf, sixDecimals } from './pyramid-math';
 import { pyramidEntrySize, pyramidScaleFactor } from './pyramid-entry-size';
 
 export const evaluateDynamicPyramid = async (
@@ -51,9 +52,9 @@ export const evaluateDynamicPyramid = async (
       'ADX Threshold': config.adxThreshold,
       RSI: dynamicEval.rsiValue?.toFixed(2) ?? 'N/A',
       'RSI Range': `${config.rsiLowerBound}-${config.rsiUpperBound}`,
-      ATR: dynamicEval.atrValue?.toFixed(6) ?? 'N/A',
-      'Adj Scale': dynamicEval.adjustedScaleFactor?.toFixed(3) ?? 'N/A',
-      'Adj Distance': dynamicEval.adjustedMinDistance?.toFixed(4) ?? 'N/A',
+      ATR: dynamicEval.atrValue === null ? 'N/A' : sixDecimals(dynamicEval.atrValue),
+      'Adj Scale': dynamicEval.adjustedScaleFactor.toFixed(3),
+      'Adj Distance': dynamicEval.adjustedMinDistance.toFixed(4),
     });
 
     return {
@@ -79,11 +80,11 @@ export const evaluateDynamicPyramid = async (
       'Profit %': `${(staticEval.profitPercent * 100).toFixed(2)}%`,
       ADX: dynamicEval.adxValue?.toFixed(2) ?? 'N/A',
       RSI: dynamicEval.rsiValue?.toFixed(2) ?? 'N/A',
-      ATR: dynamicEval.atrValue?.toFixed(6) ?? 'N/A',
+      ATR: dynamicEval.atrValue === null ? 'N/A' : sixDecimals(dynamicEval.atrValue),
       'Base Scale': config.scaleFactor.toFixed(2),
       'Adj Scale': dynamicEval.adjustedScaleFactor.toFixed(3),
       'Adj Distance': `${(dynamicEval.adjustedMinDistance * 100).toFixed(2)}%`,
-      'Pyramid Size': staticEval.suggestedSize.toFixed(6),
+      'Pyramid Size': sixDecimals(staticEval.suggestedSize),
       Leverage: config.leverage,
     });
   }
@@ -138,9 +139,7 @@ export const evaluateFibonacciPyramid = async (
 
   const fiboEval = evaluateFiboPyramidTrigger(usedFiboLevels(firstEntry.usedFibonacciLevels), direction, avgEntryPrice, effectiveStopLoss, currentPrice, fiboConfig);
 
-  const profitPercent = direction === 'LONG'
-    ? (currentPrice - avgEntryPrice) / avgEntryPrice
-    : (avgEntryPrice - currentPrice) / avgEntryPrice;
+  const profitPercent = profitPercentOf(direction, avgEntryPrice, currentPrice);
 
   if (!fiboEval.canPyramid) {
     logPyramidDecision('REJECTED', symbol, direction, {
@@ -167,8 +166,8 @@ export const evaluateFibonacciPyramid = async (
     'Entry #': `${currentEntries + 1}/${config.maxEntries}`,
     'Avg Entry': avgEntryPrice.toFixed(4), 'Current Price': currentPrice.toFixed(4),
     'Profit %': `${(profitPercent * 100).toFixed(2)}%`,
-    'Base Size': calculateBaseSize(openExecutions).toFixed(6), 'Scale Factor': scaleFactor.toFixed(2),
-    'Pyramid Size': roundQuantity(scaledSize).toFixed(6),
+    'Base Size': sixDecimals(calculateBaseSize(openExecutions)), 'Scale Factor': scaleFactor.toFixed(2),
+    'Pyramid Size': sixDecimals(roundQuantity(scaledSize)),
     Leverage: config.leverage, 'Next Level': fiboEval.nextLevel ?? 'N/A',
   });
 
