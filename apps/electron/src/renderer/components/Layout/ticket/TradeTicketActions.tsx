@@ -28,7 +28,6 @@ const SKIP_MARKET_CONFIRM_PREF_KEY = 'ticketSkipMarketConfirm';
 const DEFAULT_SL_PERCENT = 2;
 const DEFAULT_TP_PERCENT = 3;
 
-const FUTURES_SIDE_WORDS: Record<OrderSide, string> = { BUY: 'Long', SELL: 'Short' };
 
 interface TradeTicketActionsProps extends TicketHandle {
   symbol: string;
@@ -106,7 +105,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...han
     hasReferencePrice ? formatChartPrice(priceFromPercent(referencePrice, percent, side)) : '';
 
   const sideLabels: Record<OrderSide, string> = profile.isFutures
-    ? { BUY: t('chart.quickTrade.sideBuyLong'), SELL: t('chart.quickTrade.sideSellShort') }
+    ? { BUY: t('chart.quickTrade.sideLong'), SELL: t('chart.quickTrade.sideShort') }
     : { BUY: t('trading.ticket.buy'), SELL: t('trading.ticket.sell') };
   const orderTypeLabels: Record<DisplayedOrderType, string> = {
     MARKET: t('chart.quickTrade.orderTypeMarket'),
@@ -177,7 +176,7 @@ export const TradeTicketActions = memo(({ symbol, marketType = 'FUTURES', ...han
         <SubmitOrderButton
           order={order}
           side={side}
-          sideWord={profile.isFutures ? FUTURES_SIDE_WORDS[side] : sideLabels[side]}
+          sideWord={sideLabels[side]}
           price={hasReferencePrice ? referencePrice : null}
           isPaperWallet={activeWallet ? activeWallet.walletType === 'paper' : null}
           isSending={isSending}

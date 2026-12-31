@@ -75,6 +75,7 @@ import { TradeTicketActions } from './ticket/TradeTicketActions';
 const PANEL_PADDING_PX = 6;
 const TICKET_PANEL_WIDTH_PX = 432;
 const NARROW_TICKET_PANEL_WIDTH_PX = 300;
+const TWO_LINE_TICKET_PANEL_WIDTH_PX = 190;
 
 const panelHeightPx = (rows: number): number => rows * DEFAULT_ROW_HEIGHT + (rows - 1) * GRID_MARGIN[1];
 
@@ -98,10 +99,18 @@ describe('TradeTicket panel height', () => {
     expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
   });
 
-  it.each([TICKET_PANEL_WIDTH_PX, NARROW_TICKET_PANEL_WIDTH_PX])('keeps its three actions on one line in a panel of %i px', (width) => {
-    const container = showTicket(width);
+  const showActions = (width: number): DOMRect[] =>
+    [...showTicket(width).querySelectorAll('[data-testid="trade-ticket-actions"] button')].map((action) => action.getBoundingClientRect());
 
-    const actions = [...container.querySelectorAll('[data-testid="trade-ticket-actions"] button')].map((action) => action.getBoundingClientRect());
+  it('keeps its actions together on the left when they take two lines', () => {
+    const [cancel, grid, trailing] = showActions(TWO_LINE_TICKET_PANEL_WIDTH_PX) as [DOMRect, DOMRect, DOMRect];
+    expect(trailing.top).toBeGreaterThanOrEqual(cancel.bottom);
+    expect(trailing.left).toBe(cancel.left);
+    expect(grid.left - cancel.right).toBeLessThanOrEqual(PANEL_PADDING_PX);
+  });
+
+  it.each([TICKET_PANEL_WIDTH_PX, NARROW_TICKET_PANEL_WIDTH_PX])('keeps its three actions on one line in a panel of %i px', (width) => {
+    const actions = showActions(width);
     expect(actions).toHaveLength(3);
     expect(Math.max(...actions.map(({ top }) => top))).toBeLessThan(Math.min(...actions.map(({ bottom }) => bottom)));
   });

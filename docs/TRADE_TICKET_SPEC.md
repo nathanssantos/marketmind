@@ -11,7 +11,7 @@
 │ 10%  25%  50%  75%  100%                    5x ▾ │  size + leverage (futures only)
 │ ●────────────────────────────  −  10%  +          │
 ├──────────────────────────────────────────────────┤
-│ [  Buy / Long  ] [  Sell / Short ]   OCO ◉       │  side + OCO
+│ [     Long     ] [     Short     ]   OCO ◉       │  side + OCO
 ├──────────────────────────────────────────────────┤
 │ [ Market ] [ Limit ]  [ 84,747.30 ]              │  type + price (price only for Limit)
 │ ◉ SL [ 83,070 ]  -1.98%   ◉ TP [ 87,309 ]  +3.02%│  protection with % from entry

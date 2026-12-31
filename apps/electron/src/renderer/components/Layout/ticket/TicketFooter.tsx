@@ -63,7 +63,7 @@ export const TicketFooter = ({ symbol, isFutures }: { symbol: string; isFutures:
   const { t } = useTranslation();
 
   return (
-    <Flex wrap="wrap" align="center" justify="space-between" data-testid="trade-ticket-actions">
+    <Flex wrap="wrap" align="center" columnGap={1} data-testid="trade-ticket-actions">
       {isFutures && <CancelOrdersAction symbol={symbol} />}
       <GridOrderPopover triggerElement={<TicketAction icon={<LuGrid3X3 />} label={t('chart.quickTrade.gridOrders')} />} />
       <TrailingStopPopover symbol={symbol} triggerElement={<TicketAction icon={<LuShield />} label={t('chart.quickTrade.trailingStop')} />} />
