@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The coloured band of a pane indicator shows its centre** — RSI, stochastic and the others draw a dashed line at the middle value, like the band borders. It follows the limits you set.
 - **The ticket says why the order button is off in a tooltip** — pass the mouse over the button. Before, a line below it moved the ticket.
 - **Shorter names in the ticket** — Cancel Orders is now Cancel, and Grid Orders is now Grid.
+- **A spot wallet can use the key of the futures wallet** — in Create New Wallet, choose Live Trading and Spot, then the wallet that has the key. It works the other way too. One key opens one wallet for each market.
 
 ### Removed
 
@@ -20,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A new live spot wallet needs a key that can trade spot** — before, the wallet was created and Binance refused the first order. The message says which option to turn on.
+- **The API Secret field takes a private key of several lines** — the line breaks lost when pasting are put back.
 - **Funding and results go to the trade that held the position** — an entry order that was cancelled could receive them, because it has no closing date. The trade then closed without its funding, and the daily results counted it twice. The app moves what was stored on the wrong order at the next sync.
 - **Funding that arrives after a close enters the result of the trade** — before, only the weekly check added it.
 - **The stop and target labels on the chart show the net result** — the percent takes off the fees and the funding already paid, so it matches the result after the close.

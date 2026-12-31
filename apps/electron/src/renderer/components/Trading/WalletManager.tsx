@@ -41,6 +41,7 @@ export const WalletManager = () => {
     deleteWallet,
     createPaperWallet,
     createWallet,
+    createWalletWithKeyOf,
     syncBalance,
     syncTransfers,
     fullResyncIncome,
@@ -91,6 +92,14 @@ export const WalletManager = () => {
     }));
   }, [backendWalletsData]);
 
+  const walletsWithKey = useMemo(
+    () => backendWalletsData.flatMap(({ id, name, walletType, marketType, exchange }) =>
+      walletType && walletType !== 'paper' && marketType && (exchange ?? DEFAULT_EXCHANGE) === 'BINANCE'
+        ? [{ id, name, walletType, marketType }]
+        : []),
+    [backendWalletsData],
+  );
+
   const activeWalletId = wallets[0]?.id ?? null;
   const [syncingWalletId, setSyncingWalletId] = useState<string | null>(null);
 
@@ -119,6 +128,10 @@ export const WalletManager = () => {
     exchange: ExchangeId;
   }) => {
     await createWallet(params);
+  };
+
+  const handleAddWalletWithKeyOf = async (params: { sourceWalletId: string; name: string; marketType: MarketType }) => {
+    await createWalletWithKeyOf(params);
   };
 
   const [walletPendingDeletion, setWalletPendingDeletion] = useState<ExtendedWallet | null>(null);
@@ -249,6 +262,8 @@ export const WalletManager = () => {
         onClose={createDialog.close}
         onCreate={(params) => { void handleAddPaperWallet(params); }}
         onCreateReal={handleAddRealWallet}
+        onCreateWithKeyOf={handleAddWalletWithKeyOf}
+        walletsWithKey={walletsWithKey}
         isCreating={isCreatingPaper || isCreating}
       />
 

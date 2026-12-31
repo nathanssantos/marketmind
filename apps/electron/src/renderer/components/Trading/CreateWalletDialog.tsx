@@ -1,7 +1,7 @@
 import { Flex, Stack, Text } from '@chakra-ui/react';
 import { Callout, Field, FormDialog, Input, Link, NumberInput, Select } from '@renderer/components/ui';
 import { CURRENCY_SYMBOLS, DEFAULT_CURRENCY, SELECTABLE_CURRENCIES, type DialogControlProps, type MarketType, type WalletCurrency, type ExchangeId } from '@marketmind/types';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuExternalLink } from 'react-icons/lu';
 
@@ -15,6 +15,15 @@ type IBConnectionType = 'gateway' | 'tws';
 
 const DEFAULT_MARKET_TYPE: MarketType = 'FUTURES';
 const IB_GATEWAY_PLACEHOLDER = 'ib-gateway';
+const NEW_KEY = 'new-key';
+const NO_WALLETS_WITH_KEY: WalletWithKey[] = [];
+
+export interface WalletWithKey {
+  id: string;
+  name: string;
+  walletType: 'testnet' | 'live';
+  marketType: MarketType;
+}
 
 interface CreateWalletDialogProps extends DialogControlProps {
   onCreate: (params: {
@@ -32,10 +41,12 @@ interface CreateWalletDialogProps extends DialogControlProps {
     marketType: MarketType;
     exchange: ExchangeId;
   }) => Promise<void>;
+  onCreateWithKeyOf?: (params: { sourceWalletId: string; name: string; marketType: MarketType }) => Promise<void>;
+  walletsWithKey?: WalletWithKey[];
   isCreating?: boolean;
 }
 
-export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, isCreating = false }: CreateWalletDialogProps) => {
+export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, onCreateWithKeyOf, walletsWithKey = NO_WALLETS_WITH_KEY, isCreating = false }: CreateWalletDialogProps) => {
   const { t } = useTranslation();
   const [exchange, setExchange] = useState<ExchangeId>('BINANCE');
   const [walletType, setWalletType] = useState<WalletType>('paper');
@@ -45,12 +56,32 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
   const [currency, setCurrency] = useState<WalletCurrency>(DEFAULT_CURRENCY);
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
+  const [keySource, setKeySource] = useState(NEW_KEY);
   const [ibConnectionType, setIbConnectionType] = useState<IBConnectionType>('gateway');
   const [ibPort, setIbPort] = useState('4002');
   const [error, setError] = useState<string | null>(null);
 
   const isBinance = exchange === 'BINANCE';
   const isIB = exchange === 'INTERACTIVE_BROKERS';
+  const isSubmitting = useRef(false);
+  const keyOwners = isBinance && onCreateWithKeyOf
+    ? walletsWithKey.filter((wallet) => wallet.walletType === walletType && wallet.marketType !== marketType)
+    : NO_WALLETS_WITH_KEY;
+  const keyOwner = keyOwners.find(({ id }) => id === keySource);
+
+  const submitRealWallet = async (submit: () => Promise<void>) => {
+    if (isSubmitting.current) return;
+    isSubmitting.current = true;
+    try {
+      await submit();
+      resetForm();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('trading.wallets.createFailed'));
+    } finally {
+      isSubmitting.current = false;
+    }
+  };
 
   const handleSubmit = async () => {
     if (!name.trim()) return;
@@ -63,6 +94,11 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
       resetForm();
       onClose();
     } else {
+      if (keyOwner && onCreateWithKeyOf) {
+        await submitRealWallet(() => onCreateWithKeyOf({ sourceWalletId: keyOwner.id, name: name.trim(), marketType }));
+        return;
+      }
+
       if (isBinance && (!apiKey.trim() || !apiSecret.trim())) {
         setError(t('trading.wallets.apiKeysRequired'));
         return;
@@ -73,20 +109,14 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
         return;
       }
 
-      try {
-        await onCreateReal({
-          name: name.trim(),
-          apiKey: isIB ? IB_GATEWAY_PLACEHOLDER : apiKey.trim(),
-          apiSecret: isIB ? IB_GATEWAY_PLACEHOLDER : apiSecret.trim(),
-          walletType: walletType === 'live' ? 'live' : 'testnet',
-          marketType: isIB ? 'SPOT' : marketType,
-          exchange,
-        });
-        resetForm();
-        onClose();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : t('trading.wallets.createFailed'));
-      }
+      await submitRealWallet(() => onCreateReal({
+        name: name.trim(),
+        apiKey: isIB ? IB_GATEWAY_PLACEHOLDER : apiKey.trim(),
+        apiSecret: isIB ? IB_GATEWAY_PLACEHOLDER : apiSecret.trim(),
+        walletType: walletType === 'live' ? 'live' : 'testnet',
+        marketType: isIB ? 'SPOT' : marketType,
+        exchange,
+      }));
     }
   };
 
@@ -96,6 +126,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
     setCurrency(DEFAULT_CURRENCY);
     setApiKey('');
     setApiSecret('');
+    setKeySource(NEW_KEY);
     setWalletType('paper');
     setMarketType(DEFAULT_MARKET_TYPE);
     setExchange('BINANCE');
@@ -114,7 +145,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
       ? ibPort.trim().length > 0
       : walletType === 'paper'
         ? parseFloat(initialBalance) > 0
-        : apiKey.trim() && apiSecret.trim()
+        : keyOwner !== undefined || (apiKey.trim() && apiSecret.trim())
   );
 
   return (
@@ -263,7 +294,21 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, is
           </>
         )}
 
-        {isBinance && walletType !== 'paper' && (
+        {keyOwners.length > 0 && (
+          <Field label={t('trading.wallets.keySource')}>
+            <Select
+              size="xs"
+              value={keyOwner?.id ?? NEW_KEY}
+              onChange={setKeySource}
+              options={[
+                { value: NEW_KEY, label: t('trading.wallets.newKey') },
+                ...keyOwners.map((wallet) => ({ value: wallet.id, label: t('trading.wallets.sameKeyAs', { name: wallet.name }) })),
+              ]}
+            />
+          </Field>
+        )}
+
+        {isBinance && walletType !== 'paper' && !keyOwner && (
           <>
             <Field label="API Key">
               <Input

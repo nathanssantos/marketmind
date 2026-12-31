@@ -1,26 +1,20 @@
 import type { DatabaseType } from '../../db/client';
 import { ACTIVE_TRADE_STATUSES, DEFAULT_CURRENCY, EXCHANGE_IDS } from '@marketmind/types';
-import { TRPCError } from '@trpc/server';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { orders, positions, tradeExecutions, wallets } from '../../db/schema';
 import { autoTradingScheduler } from '../../services/auto-trading-scheduler';
-import {
-  createBinanceFuturesClientFromCredentials,
-  createBinanceSpotClientFromCredentials,
-  getWalletType,
-} from '../../services/binance-client';
+import { getWalletType } from '../../services/binance-client';
 import { binanceFuturesUserStreamService } from '../../services/binance-futures-user-stream';
 import { binanceUserStreamService } from '../../services/binance-user-stream';
+import { walletQueries } from '../../services/database/walletQueries';
 import { encryptApiKey } from '../../services/encryption';
-import { spotWalletBalanceIn, type SpotWalletBalance } from '../../services/spot/spot-wallet-balance';
 import { getWebSocketService } from '../../services/websocket';
 import { protectedProcedure, router } from '../../trpc';
-import { serializeError } from '../../utils/errors';
 import { generateEntityId } from '../../utils/id';
 import { badRequest, notFound, preconditionFailed, refused } from '../../utils/trpc-errors';
-import { assertBinanceFuturesAccountIsSupported } from './binance-futures-account-requirements';
 import { doesExchangeRefuseKeyOf } from './exchange-key-check';
+import { openBinanceWallet, openBinanceWalletWithKeyOf } from './open-binance-wallet';
 import { WALLET_SAFE_COLUMNS } from './shared';
 
 const IB_CURRENCY = 'USD';
@@ -176,78 +170,20 @@ export const walletCrudRouter = router({
     )
     .mutation(async ({ input, ctx }) => {
       if (input.exchange === 'INTERACTIVE_BROKERS') return createInteractiveBrokersWallet(ctx, input);
-      try {
-        let initialBalance = 0;
-        let storedBalance: SpotWalletBalance | undefined;
+      return openBinanceWallet(ctx, input);
+    }),
 
-        const credentials = {
-          apiKey: input.apiKey,
-          apiSecret: input.apiSecret,
-          testnet: input.walletType === 'testnet',
-        };
-
-        if (input.marketType === 'FUTURES') {
-          const client = createBinanceFuturesClientFromCredentials(credentials);
-          await assertBinanceFuturesAccountIsSupported({
-            futures: client,
-            liveKeyPermissions: credentials.testnet ? null : createBinanceSpotClientFromCredentials(credentials),
-          });
-          const accountInfo = await client.getAccountInformationV3();
-
-          if (!accountInfo) throw badRequest('Invalid Binance Futures API credentials');
-
-          const usdtAsset = accountInfo.assets?.find((a) => a.asset === 'USDT');
-          initialBalance = usdtAsset?.marginBalance ? parseFloat(String(usdtAsset.marginBalance)) : 0;
-        } else {
-          const client = createBinanceSpotClientFromCredentials(credentials);
-          const accountInfo = await client.getAccountInformation();
-
-          if (!accountInfo) throw badRequest('Invalid Binance API credentials');
-
-          const spotBalance = spotWalletBalanceIn(accountInfo.balances);
-          initialBalance = parseFloat(spotBalance.totalWalletBalance);
-          storedBalance = spotBalance;
-        }
-
-        const apiKeyEncrypted = encryptApiKey(input.apiKey);
-        const apiSecretEncrypted = encryptApiKey(input.apiSecret);
-
-        const walletId = generateEntityId();
-
-        await ctx.db.insert(wallets).values({
-          id: walletId,
-          userId: ctx.user.id,
-          name: input.name,
-          walletType: input.walletType,
-          marketType: input.marketType,
-          exchange: input.exchange,
-          apiKeyEncrypted,
-          apiSecretEncrypted,
-          initialBalance: initialBalance.toString(),
-          currentBalance: initialBalance.toString(),
-          ...storedBalance,
-          currency: DEFAULT_CURRENCY,
-          isActive: true,
-        });
-
-        return {
-          id: walletId,
-          name: input.name,
-          walletType: input.walletType,
-          marketType: input.marketType,
-          exchange: input.exchange,
-          initialBalance: initialBalance.toString(),
-          currentBalance: storedBalance?.currentBalance ?? initialBalance.toString(),
-          currency: DEFAULT_CURRENCY,
-        };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-
-        throw badRequest(
-          `Failed to connect to Binance ${input.marketType} ${input.walletType}: ${serializeError(error)}`,
-          error,
-        );
-      }
+  createWithKeyOf: protectedProcedure
+    .input(
+      z.object({
+        sourceWalletId: z.string(),
+        name: z.string().min(1).max(255),
+        marketType: z.enum(['SPOT', 'FUTURES']),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const source = await walletQueries.getByIdAndUser(input.sourceWalletId, ctx.user.id);
+      return openBinanceWalletWithKeyOf(ctx, { source, name: input.name, marketType: input.marketType });
     }),
 
   update: protectedProcedure
