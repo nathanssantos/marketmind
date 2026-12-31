@@ -33,10 +33,10 @@ export const readProtectionDisappearance = async ({ client, algoId, seenOpenByTh
 }): Promise<ProtectionDisappearance> => {
   try {
     const order = await guardBinanceCall(() => client.getAlgoOrder({ algoId: Number(algoId) }));
-    const status = String(order.algoStatus);
+    const status = order.algoStatus;
     if (STATUSES_OF_AN_OPEN_ORDER.has(status)) return 'NOT_CONFIRMED';
     if (!STATUSES_OF_AN_ORDER_TAKEN_OFF.has(status)) return 'TRIGGERED';
-    return Number(order.updateTime) < exchangeTimeWhenTheAppStarted() ? 'WHILE_THE_APP_WAS_CLOSED' : 'WHILE_THE_APP_WAS_OPEN';
+    return order.updateTime < exchangeTimeWhenTheAppStarted() ? 'WHILE_THE_APP_WAS_CLOSED' : 'WHILE_THE_APP_WAS_OPEN';
   } catch (error) {
     if (isOrderNotFound(error) || binanceErrorText(error).includes(ORDER_TOO_OLD_TO_READ)) {
       return seenOpenByThisProcess ? 'WHILE_THE_APP_WAS_OPEN' : 'WHILE_THE_APP_WAS_CLOSED';

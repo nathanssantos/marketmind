@@ -32,7 +32,8 @@ vi.mock('../../services/websocket', () => ({
 
 vi.mock('../../services/auto-trading/auto-trading', () => ({ autoTradingService: {} }));
 
-const { PositionSyncService, refreshStoredLiquidationPrice } = await import('../../services/position-sync/position-sync');
+const { PositionSyncService } = await import('../../services/position-sync/position-sync');
+const { refreshStoredLiquidationPrice } = await import('../../services/position-sync/entry-correction');
 
 const SYMBOL = 'BTCUSDT';
 const ENTRY_PRICE = '50000';

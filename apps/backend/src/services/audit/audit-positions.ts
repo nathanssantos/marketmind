@@ -6,6 +6,7 @@ import type { FuturesAlgoOrder } from '../binance/binance-futures-client';
 import { closeEntryAsRead, isSideStillFlat } from '../position-sync/entry-on-the-exchange';
 import { logger } from '../../logging/logger';
 import { resolveOrphanedExecutionExit } from '../executions/orphaned-execution-exit';
+import { closingColumnsOfOrphan } from '../executions/orphaned-exit-columns';
 import { assignProtectionOrders } from '../order-sync/order-sync-matching';
 import { findEntriesExplainingPosition } from '../position-sync/position-sync-pending-entries';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
@@ -13,14 +14,13 @@ import type { AuditContext, ExchangePosition, TradeExecutionRecord } from './aud
 import { generateExecutionId } from './audit-types';
 import { readTicketOrderIds } from './ticket-orders';
 
-const whenPositive = (amount: number): string | null => (amount > 0 ? amount.toString() : null);
-
 const closeOrphanedExecution = async (ctx: AuditContext, dbExec: TradeExecutionRecord): Promise<void> => {
   const { wallet, dryRun, summary, client } = ctx;
   const orphan = { walletId: wallet.id, symbol: dbExec.symbol, executionId: dbExec.id };
   logger.info(orphan, '[startup-audit] Open execution with no position on the exchange');
 
-  const { exitPrice, pnl, pnlPercent, totalFees, entryFee, entryFeeAsset, exitFee } = await resolveOrphanedExecutionExit(client, dbExec);
+  const exit = await resolveOrphanedExecutionExit(client, dbExec);
+  const { exitPrice, pnl } = exit;
   const exitReason = exitPrice > 0 ? 'AUDIT_SYNC' : 'SYNC_INCOMPLETE';
 
   if (!(await isSideStillFlat(client, dbExec))) {
@@ -29,24 +29,7 @@ const closeOrphanedExecution = async (ctx: AuditContext, dbExec: TradeExecutionR
   }
 
   if (!dryRun) {
-    const closedNow = await closeEntryAsRead(dbExec, {
-      status: 'closed',
-      exitSource: 'AUDIT',
-      exitReason,
-      exitPrice: whenPositive(exitPrice),
-      pnl: pnl !== 0 ? pnl.toString() : null,
-      pnlPercent: pnlPercent !== 0 ? pnlPercent.toString() : null,
-      fees: whenPositive(totalFees),
-      entryFee: whenPositive(entryFee),
-      commissionAsset: entryFeeAsset,
-      exitFee: whenPositive(exitFee),
-      stopLossAlgoId: null,
-      stopLossOrderId: null,
-      takeProfitAlgoId: null,
-      takeProfitOrderId: null,
-      closedAt: new Date(),
-      updatedAt: new Date(),
-    });
+    const closedNow = await closeEntryAsRead(dbExec, closingColumnsOfOrphan(exit, { exitSource: 'AUDIT', exitReason }));
 
     if (!closedNow) {
       logger.info(orphan, '[startup-audit] Orphaned execution was closed or changed by another path meanwhile — left as it is');

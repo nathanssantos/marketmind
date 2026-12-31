@@ -1,4 +1,4 @@
-interface OrphanOrder {
+export interface OrphanOrder {
   algoId: string;
   symbol: string;
   type: string;
@@ -8,7 +8,7 @@ interface OrphanOrder {
   hasPositionOnExchange: boolean;
 }
 
-interface MismatchedOrder {
+export interface MismatchedOrder {
   executionId: string;
   symbol: string;
   field: 'stopLoss' | 'takeProfit';
