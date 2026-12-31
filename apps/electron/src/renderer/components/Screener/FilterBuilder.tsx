@@ -4,6 +4,7 @@ import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LuChevronDown, LuChevronUp, LuPlus } from 'react-icons/lu';
 import { Button } from '@renderer/components/ui';
+import { createUniqueId } from '@renderer/utils/uniqueId';
 import { FilterRow } from './FilterRow';
 
 const MAX_FILTERS = 10;
@@ -24,7 +25,7 @@ export const FilterBuilder = memo(({ filters, indicators, onAdd, onUpdate, onRem
     const defaultIndicator = indicators[0];
     if (!defaultIndicator) return;
     onAdd({
-      id: `filter_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      id: `filter_${createUniqueId()}`,
       indicator: defaultIndicator.id,
       indicatorParams: defaultIndicator.defaultParams,
       operator: 'ABOVE',
