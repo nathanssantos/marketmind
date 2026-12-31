@@ -6,7 +6,7 @@ import { logger } from '../../logging/logger';
 import { broadcastStoredExecution } from '../executions/stored-execution-broadcast';
 import { completeOpenedEntry, feeLookupOf, type EntryFillFeeReport } from './complete-opened-entry';
 import { bookFilledOrderFee, readFeeToBook, storedFeeOf, type CountedFee } from './entry-fill-fee';
-import { quantityNotOpenedYet, readOpenFuturesExecution, readPendingEntry, roundQuantity } from './entry-order-rows';
+import { quantityNotOpenedYet, readOpenFuturesExecution, readPendingEntry, withoutFloatNoise } from './entry-order-rows';
 import type { TrackedFill } from './fill-reports';
 import { applyTicketProtectionOfFilledAdd } from './filled-add-protection';
 
@@ -121,7 +121,7 @@ const openPart = (part: EntryPart): Promise<{ executionId: string; pending: Trad
     const partToOpen: PartToOpen = {
       quantity,
       price: quantity === executedQuantity ? averagePrice : lastFilledPrice,
-      stillResting: roundQuantity(orderQuantity - executedQuantity).toString(),
+      stillResting: withoutFloatNoise(orderQuantity - executedQuantity).toString(),
     };
     const existingOpen = await readOpenFuturesExecution(walletId, symbol);
     if (existingOpen && existingOpen.side !== pending.side) {

@@ -8,7 +8,7 @@ import {
   Switch,
   useColorMode,
 } from '@renderer/components/ui';
-import { DEFAULT_ADVANCED_CONFIG } from '@/renderer/constants/defaults';
+import { DEFAULT_CHART_APPEARANCE } from '@/renderer/constants/defaults';
 import { PALETTE_IDS, getPalette } from '@/renderer/constants/chartPalettes';
 import { useDebounceCallback } from '@/renderer/hooks/useDebounceCallback';
 import { useChartPref, useTradingPref, useUIPref } from '@/renderer/store/preferencesStore';
@@ -16,11 +16,11 @@ import { useUIStore } from '@/renderer/store/uiStore';
 import { Box, Flex, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
 import { LuRefreshCw } from 'react-icons/lu';
-import type { AdvancedControlsConfig } from '../Chart/AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
 interface ChartSettingsTabProps {
-  config: AdvancedControlsConfig;
-  onConfigChange: (config: AdvancedControlsConfig) => void;
+  config: ChartAppearanceConfig;
+  onConfigChange: (config: ChartAppearanceConfig) => void;
 }
 
 export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabProps) => {
@@ -42,7 +42,7 @@ export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabPro
 
   const debouncedConfigChange = useDebounceCallback(onConfigChange, 300);
 
-  const handleChange = (key: keyof AdvancedControlsConfig, value: string) => {
+  const handleChange = (key: keyof ChartAppearanceConfig, value: string) => {
     const numValue = parseFloat(value);
     if (isNaN(numValue)) return;
     debouncedConfigChange({ ...config, [key]: numValue });
@@ -52,7 +52,7 @@ export const ChartSettingsTab = ({ config, onConfigChange }: ChartSettingsTabPro
     onConfigChange({ ...config, currentPriceLineStyle: value as 'solid' | 'dashed' | 'dotted' });
   };
 
-  const handleReset = () => onConfigChange(DEFAULT_ADVANCED_CONFIG);
+  const handleReset = () => onConfigChange(DEFAULT_CHART_APPEARANCE);
 
   return (
     <Stack gap={5}>

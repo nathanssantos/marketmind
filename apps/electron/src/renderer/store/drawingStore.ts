@@ -1,6 +1,6 @@
 import type { Drawing, DrawingType } from '@marketmind/chart-studies';
 import { create } from 'zustand';
-import { duplicateDrawing, type DuplicateOptions } from '@renderer/components/Chart/drawings/duplicateDrawing';
+import { duplicateDrawing, type DuplicateOptions } from '@marketmind/chart-studies';
 
 export const compositeKey = (symbol: string, interval: string) => `${symbol}:${interval}`;
 

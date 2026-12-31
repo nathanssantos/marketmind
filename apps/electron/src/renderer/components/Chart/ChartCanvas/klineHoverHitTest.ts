@@ -1,5 +1,5 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { AdvancedControlsConfig } from '../AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import type { Kline } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
 import { getKlineClose, getKlineHigh, getKlineLow, getKlineOpen, getKlineVolume } from '@marketmind/types';
@@ -9,7 +9,7 @@ export interface KlineHoverHitTestParams {
   mouseX: number;
   mouseY: number;
   klines: Kline[];
-  advancedConfig?: AdvancedControlsConfig;
+  advancedConfig?: ChartAppearanceConfig;
   showVolume: boolean;
   setHoveredKline: (kline: Kline | null, klineIndex?: number) => void;
 }

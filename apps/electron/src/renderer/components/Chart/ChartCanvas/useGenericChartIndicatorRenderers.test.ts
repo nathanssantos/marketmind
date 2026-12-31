@@ -33,7 +33,7 @@ import { useGenericChartIndicatorRenderers } from './useGenericChartIndicatorRen
 import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indicatorStore';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
-import type { IndicatorOutputs } from './useGenericChartIndicators';
+import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 
 const mockManager = (panels?: Record<string, { y: number; height: number }>): CanvasManager => ({
   getContext: vi.fn(() => ({

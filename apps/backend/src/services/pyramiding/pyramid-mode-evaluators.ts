@@ -1,3 +1,4 @@
+import { roundQuantity } from '@marketmind/risk';
 import type { Kline, PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db';
@@ -18,7 +19,6 @@ import {
   countEntries,
   logPyramidDecision,
   oldestEntry,
-  roundQuantity,
   type PyramidConfig,
   type PyramidEvaluation,
 } from './pyramid-calculations';

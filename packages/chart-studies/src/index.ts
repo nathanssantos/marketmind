@@ -51,6 +51,7 @@ export {
   resolveDrawingIndices,
   translateDrawing,
 } from './anchors';
+export { duplicateDrawing, type DuplicateOptions } from './duplicateDrawing';
 export type { AnchorHandle, AnchorPoint } from './anchors';
 export {
   GOLDEN_ZONE_END,

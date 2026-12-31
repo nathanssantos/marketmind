@@ -1,5 +1,6 @@
-import type { Drawing, KlineWithTime } from '@marketmind/chart-studies';
-import { resolveDrawingIndices, translateDrawing } from '@marketmind/chart-studies';
+import { resolveDrawingIndices, translateDrawing } from './anchors';
+import type { KlineWithTime } from './klineTimeline';
+import type { Drawing } from './types';
 
 export interface DuplicateOptions {
   offsetIndex?: number;

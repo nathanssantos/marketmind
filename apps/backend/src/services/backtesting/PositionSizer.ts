@@ -1,8 +1,8 @@
+import { roundQuantity } from '@marketmind/risk';
 import {
   calculateKellyPercentage,
   calculateOptimalKellyFraction as coreCalculateOptimalKellyFraction,
   calculateAdaptiveSize as coreCalculateAdaptiveSize,
-  roundQuantity,
   type AdaptiveConditions,
 } from '@marketmind/trading-core';
 import { POSITION_SIZING_CONFIG } from '@marketmind/types';

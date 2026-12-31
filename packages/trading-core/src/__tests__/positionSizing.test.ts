@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateKellyPercentage, calculateOptimalKellyFraction, roundQuantity, calculateAdaptiveSize } from '../positionSizing';
+import { calculateKellyPercentage, calculateOptimalKellyFraction, calculateAdaptiveSize } from '../positionSizing';
 
 describe('Kelly Criterion', () => {
   describe('calculateKellyPercentage', () => {
@@ -25,25 +25,6 @@ describe('Kelly Criterion', () => {
       const low = calculateOptimalKellyFraction(0.5, 1.5, 5);
       const high = calculateOptimalKellyFraction(0.5, 1.5, 25);
       expect(high).toBeLessThan(low);
-    });
-  });
-});
-
-describe('Simple Position Sizing', () => {
-  describe('roundQuantity', () => {
-    it('should round small quantities to 5 decimals', () => {
-      const result = roundQuantity(0.123456789);
-      expect(result).toBe(0.12345);
-    });
-
-    it('should round medium quantities to 3 decimals', () => {
-      const result = roundQuantity(5.123456);
-      expect(result).toBe(5.123);
-    });
-
-    it('should round large quantities to 2 decimals', () => {
-      const result = roundQuantity(100.126);
-      expect(result).toBe(100.12);
     });
   });
 });

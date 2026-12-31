@@ -3,12 +3,12 @@ import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { CHART_CONFIG } from '@shared/constants';
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
 import { useCallback, useEffect, useRef } from 'react';
-import type { AdvancedControlsConfig } from '../AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
 export interface UseChartPanelHeightsProps {
   manager: CanvasManager | null;
   showEventRow: boolean;
-  advancedConfig?: AdvancedControlsConfig;
+  advancedConfig?: ChartAppearanceConfig;
   /**
    * v1.5 — when false, collapse every indicator pane to 0 height
    * (Layers popover indicators toggle). Default true so existing

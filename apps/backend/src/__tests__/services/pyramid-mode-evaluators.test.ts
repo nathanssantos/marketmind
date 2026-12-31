@@ -50,7 +50,6 @@ vi.mock('../../services/pyramiding/pyramid-calculations', () => ({
   countEntries: vi.fn((entries: unknown[]) => entries.length),
   logPyramidDecision: vi.fn(),
   oldestEntry: vi.fn((entries: unknown[]) => entries[0]),
-  roundQuantity: vi.fn((q: number) => Math.floor(q * 100000) / 100000),
 }));
 
 import {

@@ -1,3 +1,4 @@
+import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 import type { Kline, MarketType } from '@marketmind/types';
 import type { IndicatorParamValue } from '@marketmind/trading-core';
 import { INDICATOR_CATALOG } from '@marketmind/trading-core';
@@ -10,8 +11,6 @@ import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-type IndicatorOutputSeries = (number | null)[];
-export type IndicatorOutputs = Record<string, IndicatorOutputSeries>;
 
 export interface UseGenericChartIndicatorsResult {
   outputsRef: MutableRefObject<Map<string, IndicatorOutputs>>;

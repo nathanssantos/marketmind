@@ -19,7 +19,7 @@ import { CHART_CONFIG } from '@shared/constants';
 import { getKlineClose } from '@marketmind/types';
 import type { ReactElement } from 'react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AdvancedControlsConfig } from './AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import { perfMonitor } from '@renderer/utils/canvas/perfMonitor';
 import { ChartNavigation } from './ChartNavigation';
@@ -85,7 +85,7 @@ export interface ChartCanvasProps {
   initialViewport?: Viewport;
   onViewportChange?: (viewport: Viewport) => void;
   chartType?: 'kline' | 'line';
-  advancedConfig?: AdvancedControlsConfig;
+  advancedConfig?: ChartAppearanceConfig;
   timeframe?: string;
   onNearLeftEdge?: () => void;
   isLoadingMore?: boolean;

@@ -92,7 +92,7 @@ export const openPendingEntryOfFilledOrder = async (filledOrder: FilledEntryOrde
     const pendingExecution = await readPendingExecutionOfEntryOrder(walletId, orderId);
     if (!pendingExecution) return 'NOTHING_TO_OPEN';
 
-    const [{ binanceFuturesUserStreamService }, { handlePendingFill }, { quantityNotOpenedYet, roundQuantity }] = await Promise.all([
+    const [{ binanceFuturesUserStreamService }, { handlePendingFill }, { quantityNotOpenedYet, withoutFloatNoise }] = await Promise.all([
       import('../binance/binance-futures-user-stream'),
       import('../user-stream/handle-pending-fill'),
       import('../user-stream/entry-order-rows'),
@@ -121,7 +121,7 @@ export const openPendingEntryOfFilledOrder = async (filledOrder: FilledEntryOrde
       return 'LEFT_PENDING';
     }
 
-    const quantityMissingOnOpenRows = Math.max(0, roundQuantity(quantityOnExchange - (quantityOnOpenRows ?? 0)));
+    const quantityMissingOnOpenRows = Math.max(0, withoutFloatNoise(quantityOnExchange - (quantityOnOpenRows ?? 0)));
     await handlePendingFill({
       ctx: binanceFuturesUserStreamService,
       walletId,

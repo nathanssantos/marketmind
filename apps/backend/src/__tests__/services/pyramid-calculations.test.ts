@@ -23,7 +23,6 @@ import {
   calculateWeightedAvgPrice,
   calculateTotalExposure,
   calculateBaseSize,
-  roundQuantity,
   logPyramidDecision,
   getExposureSummary,
   calculateInitialPositionSize,
@@ -122,35 +121,6 @@ describe('calculateBaseSize', () => {
   it('should return quantity for single execution', () => {
     const executions = [createExecution('100', '5')];
     expect(calculateBaseSize(executions)).toBe(5);
-  });
-});
-
-describe('roundQuantity', () => {
-  it('should round to 5 decimal places for qty < 1', () => {
-    expect(roundQuantity(0.123456789)).toBe(0.12345);
-  });
-
-  it('should round to 3 decimal places for qty >= 1 and < 10', () => {
-    expect(roundQuantity(5.6789)).toBe(5.678);
-  });
-
-  it('should round to 2 decimal places for qty >= 10', () => {
-    expect(roundQuantity(15.789)).toBe(15.78);
-  });
-
-  it('should floor (not round up)', () => {
-    expect(roundQuantity(0.99999)).toBe(0.99999);
-    expect(roundQuantity(9.9999)).toBe(9.999);
-    expect(roundQuantity(99.999)).toBe(99.99);
-  });
-
-  it('should handle zero', () => {
-    expect(roundQuantity(0)).toBe(0);
-  });
-
-  it('should handle boundary values', () => {
-    expect(roundQuantity(1.0)).toBe(1.0);
-    expect(roundQuantity(10.0)).toBe(10.0);
   });
 });
 

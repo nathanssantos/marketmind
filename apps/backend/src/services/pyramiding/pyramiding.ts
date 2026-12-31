@@ -1,3 +1,4 @@
+import { roundQuantity } from '@marketmind/risk';
 import { calculateDynamicExposure } from '@marketmind/risk';
 import type { Kline, MarketType, PositionSide } from '@marketmind/types';
 import { and, eq } from 'drizzle-orm';
@@ -18,7 +19,6 @@ import {
     DEFAULT_PYRAMIDING_CONFIG,
     getExposureSummary,
     logPyramidDecision,
-    roundQuantity,
     type PyramidConfig,
     type PyramidEvaluation,
 } from './pyramid-calculations';
@@ -405,7 +405,6 @@ export {
   calculateWeightedAvgPrice,
   calculateTotalExposure,
   calculateBaseSize,
-  roundQuantity,
   DEFAULT_PYRAMIDING_CONFIG,
 } from './pyramid-calculations';
 export type { ExecutionLike, PyramidEvaluation, PyramidConfig } from './pyramid-calculations';

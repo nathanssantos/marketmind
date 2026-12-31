@@ -1,3 +1,4 @@
+import { roundQuantity } from '@marketmind/risk';
 import type { MarketType } from '@marketmind/types';
 import type { TradeExecution } from '../../db/schema';
 import type { FiboLevel } from './fibonacci-pyramid-evaluator';
@@ -98,16 +99,6 @@ export const calculateBaseSize = (executions: ExecutionLike[]): number => {
   if (!first) return 0;
   const openQuantity = parseFloat(first.quantity);
   return first.firstEntryQuantity ? Math.min(parseFloat(first.firstEntryQuantity), openQuantity) : openQuantity;
-};
-
-export const roundQuantity = (quantity: number): number => {
-  if (quantity < 1) {
-    return Math.floor(quantity * 100000) / 100000;
-  }
-  if (quantity < 10) {
-    return Math.floor(quantity * 1000) / 1000;
-  }
-  return Math.floor(quantity * 100) / 100;
 };
 
 export const logPyramidDecision = (

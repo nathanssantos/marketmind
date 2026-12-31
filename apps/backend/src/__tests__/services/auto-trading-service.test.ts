@@ -174,43 +174,6 @@ describe('AutoTradingService', () => {
     mockGetSymbolFilters.mockResolvedValue(new Map());
   });
 
-  describe('roundQuantity (private)', () => {
-    it('should round quantities less than 1 to 5 decimal places', () => {
-      const result = (service as any).roundQuantity(0.123456);
-      expect(result).toBe(0.12345);
-    });
-
-    it('should round quantities between 1 and 10 to 3 decimal places', () => {
-      const result = (service as any).roundQuantity(5.6789);
-      expect(result).toBe(5.678);
-    });
-
-    it('should round quantities 10 and above to 2 decimal places', () => {
-      const result = (service as any).roundQuantity(123.4567);
-      expect(result).toBe(123.45);
-    });
-
-    it('should floor rather than round up', () => {
-      const result = (service as any).roundQuantity(0.99999);
-      expect(result).toBe(0.99999);
-    });
-
-    it('should handle very small quantities', () => {
-      const result = (service as any).roundQuantity(0.00001);
-      expect(result).toBe(0.00001);
-    });
-
-    it('should handle exactly 1', () => {
-      const result = (service as any).roundQuantity(1.0);
-      expect(result).toBe(1.0);
-    });
-
-    it('should handle exactly 10', () => {
-      const result = (service as any).roundQuantity(10.0);
-      expect(result).toBe(10.0);
-    });
-  });
-
   describe('validateRiskLimits', () => {
     it('should return valid when all limits are within range', () => {
       const config = createMockConfig();

@@ -5,7 +5,7 @@ import { KeyboardShortcutDispatcher } from './components/KeyboardShortcutDispatc
 import { KeyboardShortcutHelpDialog } from './components/Help/KeyboardShortcutHelpDialog';
 import { PreferencesHydrator } from './components/PreferencesHydrator';
 import { useGlobalKeyboardShortcuts } from './hooks/useGlobalKeyboardShortcuts';
-import type { AdvancedControlsConfig } from './components/Chart/AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
 import { PinnedControlsProvider } from './components/Chart/PinnedControlsContext';
 import type { Timeframe } from './components/Chart/TimeframeSelector';
@@ -78,7 +78,7 @@ function AppContent(): ReactElement {
 
   const [chartType] = useChartPref<ChartType>('chartType', 'kline');
   const [timeframe] = useChartPref<Timeframe>('timeframe', DEFAULT_TIMEFRAME);
-  const [advancedConfig, setAdvancedConfig] = useChartPref<AdvancedControlsConfig>('advancedConfig', {
+  const [advancedConfig, setAdvancedConfig] = useChartPref<ChartAppearanceConfig>('advancedConfig', {
     rightMargin: CHART_CONFIG.CHART_RIGHT_MARGIN,
     volumeHeightRatio: CHART_CONFIG.VOLUME_HEIGHT_RATIO,
     klineSpacing: CHART_CONFIG.KLINE_SPACING,

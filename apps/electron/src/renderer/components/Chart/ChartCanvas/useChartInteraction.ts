@@ -1,5 +1,5 @@
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
-import type { AdvancedControlsConfig } from '../AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import type { Kline, Order } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants';
 import { useCallback, useEffect, useRef } from 'react';
@@ -13,7 +13,7 @@ export interface UseChartInteractionProps {
   manager: CanvasManager | null;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   klines: Kline[];
-  advancedConfig?: AdvancedControlsConfig;
+  advancedConfig?: ChartAppearanceConfig;
   showVolume: boolean;
   isPanning: boolean;
   shiftPressed: boolean;

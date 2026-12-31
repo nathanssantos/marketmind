@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateATRPercent, getVolatilityProfile } from './profile';
+import { calculateATRPercent, getVolatilityProfile } from '../profile';
 
 describe('volatility-profile', () => {
   describe('calculateATRPercent', () => {

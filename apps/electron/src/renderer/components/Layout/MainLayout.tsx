@@ -8,7 +8,7 @@ import { perfMonitor } from '@/renderer/utils/canvas/perfMonitor';
 import { exposeGlobalActionsForE2E } from '@/renderer/utils/e2eBridge';
 import { Box, Flex } from '@chakra-ui/react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AdvancedControlsConfig } from '../Chart/AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import type { Timeframe } from '../Chart/TimeframeSelector';
 import type { ChartType, MarketType } from '@marketmind/types';
 import { AnalyticsDialog } from '../Analytics';
@@ -29,8 +29,8 @@ import { Toolbar } from './Toolbar';
 
 interface MainLayoutProps {
   onOpenSymbolSelector?: () => void;
-  advancedConfig: AdvancedControlsConfig;
-  onAdvancedConfigChange: (config: AdvancedControlsConfig) => void;
+  advancedConfig: ChartAppearanceConfig;
+  onAdvancedConfigChange: (config: ChartAppearanceConfig) => void;
   symbol: string;
   marketType?: MarketType;
   onMarketTypeChange?: (marketType: MarketType) => void;

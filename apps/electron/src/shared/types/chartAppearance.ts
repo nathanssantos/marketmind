@@ -1,4 +1,4 @@
-export interface AdvancedControlsConfig {
+export interface ChartAppearanceConfig {
   rightMargin: number;
   volumeHeightRatio: number;
 

@@ -1,6 +1,6 @@
 import { INTERVAL_MS } from '@marketmind/types';
 import { CHART_CONFIG } from '@shared/constants/chartConfig';
-import type { AdvancedControlsConfig } from '../components/Chart/AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
 export const INTERVAL_MS_MAP = INTERVAL_MS;
 
@@ -9,7 +9,7 @@ export const DEFAULT_TIMEFRAME = '1h' as const;
 export const CHART_INITIAL_LOAD = 10_000;
 export const CHART_PAGE_SIZE = 5_000;
 
-export const DEFAULT_ADVANCED_CONFIG: AdvancedControlsConfig = {
+export const DEFAULT_CHART_APPEARANCE: ChartAppearanceConfig = {
   rightMargin: CHART_CONFIG.CHART_RIGHT_MARGIN,
   volumeHeightRatio: CHART_CONFIG.VOLUME_HEIGHT_RATIO,
   klineSpacing: CHART_CONFIG.KLINE_SPACING,

@@ -1,6 +1,6 @@
 import type { Kline, MarketType } from '@marketmind/types';
 import { create } from 'zustand';
-import type { IndicatorOutputs } from '@renderer/components/Chart/ChartCanvas/useGenericChartIndicators';
+import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 
 export interface ChartLiveIndicatorEntry {
   catalogType: string;

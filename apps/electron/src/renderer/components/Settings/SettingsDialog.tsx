@@ -4,7 +4,7 @@ import { useDialogMount } from '@renderer/hooks/useDialogMount';
 import type { DialogControlProps } from '@marketmind/types';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AdvancedControlsConfig } from '../Chart/AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 
 // v1.3 D.2 — lazy-load every tab body so opening the Settings dialog
 // only mounts the tab the user actually views (was: 13 tabs mounted on
@@ -28,8 +28,8 @@ import {
 
 interface SettingsDialogProps extends DialogControlProps {
   initialTab?: SettingsTab;
-  advancedConfig: AdvancedControlsConfig;
-  onAdvancedConfigChange: (config: AdvancedControlsConfig) => void;
+  advancedConfig: ChartAppearanceConfig;
+  onAdvancedConfigChange: (config: ChartAppearanceConfig) => void;
 }
 
 export const SettingsDialog = ({

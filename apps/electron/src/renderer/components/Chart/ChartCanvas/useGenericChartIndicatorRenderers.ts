@@ -5,7 +5,7 @@ import { useIndicatorStore, type IndicatorInstance } from '@renderer/store/indic
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type { IndicatorOutputs } from './useGenericChartIndicators';
+import type { IndicatorOutputs } from '@shared/types/indicatorOutputs';
 import type { GenericRenderer as GenericRendererFn, GenericRendererExternal } from './renderers';
 import { getCustomRenderer, getRenderer } from './renderers';
 import { drawPanelBackground } from '../utils/oscillatorRendering';

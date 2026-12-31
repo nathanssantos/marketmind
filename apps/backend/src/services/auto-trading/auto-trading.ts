@@ -1,3 +1,4 @@
+import { roundQuantity } from '@marketmind/risk';
 import type { MarketType, PositionSide } from '@marketmind/types';
 import { getRoundTripFee } from '@marketmind/types';
 import { and, eq, sql } from 'drizzle-orm';
@@ -125,7 +126,7 @@ export class AutoTradingService {
     const riskAmount = adjustedQuantity * Math.abs(entryPrice - stopLoss);
 
     return {
-      quantity: this.roundQuantity(adjustedQuantity),
+      quantity: roundQuantity(adjustedQuantity),
       notionalValue,
       riskAmount,
     };
@@ -256,12 +257,6 @@ export class AutoTradingService {
       logger.error({ error }, 'Error calculating strategy statistics');
       return null;
     }
-  }
-
-  private roundQuantity(quantity: number): number {
-    if (quantity < 1) return Math.floor(quantity * 100000) / 100000;
-    if (quantity < 10) return Math.floor(quantity * 1000) / 1000;
-    return Math.floor(quantity * 100) / 100;
   }
 
   validateRiskLimits(

@@ -2,7 +2,7 @@ import type { ChartThemeColors } from '@renderer/hooks/useChartColors';
 import type { CanvasManager } from '@renderer/utils/canvas/CanvasManager';
 import type { MarketType } from '@marketmind/types';
 import type { MutableRefObject } from 'react';
-import type { AdvancedControlsConfig } from '../AdvancedControls';
+import type { ChartAppearanceConfig } from '@shared/types/chartAppearance';
 import { useGridRenderer } from '../useGridRenderer';
 import { useKlineRenderer } from '../useKlineRenderer';
 import { useLineChartRenderer } from '../useLineChartRenderer';
@@ -14,7 +14,7 @@ export interface UseChartBaseRenderersProps {
   manager: CanvasManager | null;
   colors: ChartThemeColors;
   chartType: string;
-  advancedConfig?: AdvancedControlsConfig;
+  advancedConfig?: ChartAppearanceConfig;
   showGrid: boolean;
   showCurrentPriceLine: boolean;
   showCrosshair: boolean;

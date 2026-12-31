@@ -16,7 +16,7 @@ import { walletQueries } from '../database/walletQueries';
 import { logger, serializeError } from '../../logging/logger';
 import { isConditionalOrderType } from '../order-sync/order-sync-matching';
 import { findPlaceOfOrder, type PlaceOfOrder } from '../position-sync/position-opening-order';
-import { roundQuantity } from '../user-stream/entry-order-rows';
+import { withoutFloatNoise } from '../user-stream/entry-order-rows';
 import { handleEndedEntryOrder } from '../user-stream/handle-ended-entry-order';
 import { handleEntryPart } from '../user-stream/handle-entry-part';
 import { cancelPendingEntryOrder } from '../user-stream/pending-entry-order-cancel';
@@ -117,7 +117,7 @@ const isOver = ({ status, placedByTheTrigger }: OrderFound): boolean => !!placed
 
 const quantityToOpen = ({ status, orderQuantity, executedQuantity }: OrderFound, isHeld: boolean): number | null => {
   if (executedQuantity > 0 && isHeld) return orderQuantity;
-  return WORKING_STATUSES.has(status) ? roundQuantity(orderQuantity - executedQuantity) : null;
+  return WORKING_STATUSES.has(status) ? withoutFloatNoise(orderQuantity - executedQuantity) : null;
 };
 
 const readHeldPosition = async (client: USDMClient, order: Order): Promise<{ positionAmt: number; positionSide: string } | null> => {

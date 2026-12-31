@@ -3,7 +3,6 @@ import {
   calculateWeightedAvgPrice,
   calculateTotalExposure,
   calculateBaseSize,
-  roundQuantity,
   DEFAULT_PYRAMIDING_CONFIG,
   type ExecutionLike,
 } from '../services/pyramiding/pyramiding';
@@ -95,29 +94,6 @@ describe('Pyramiding Pure Functions', () => {
     it('should handle single execution', () => {
       const executions = [createExecution({ quantity: '0.25' })];
       expect(calculateBaseSize(executions)).toBe(0.25);
-    });
-  });
-
-  describe('roundQuantity', () => {
-    it('should round small quantities to 5 decimal places', () => {
-      expect(roundQuantity(0.123456789)).toBe(0.12345);
-      expect(roundQuantity(0.999999)).toBe(0.99999);
-    });
-
-    it('should round medium quantities to 3 decimal places', () => {
-      expect(roundQuantity(1.23456)).toBe(1.234);
-      expect(roundQuantity(9.9999)).toBe(9.999);
-    });
-
-    it('should round large quantities to 2 decimal places', () => {
-      expect(roundQuantity(10.12345)).toBe(10.12);
-      expect(roundQuantity(100.999)).toBe(100.99);
-    });
-
-    it('should floor, not round', () => {
-      expect(roundQuantity(0.999999999)).toBe(0.99999);
-      expect(roundQuantity(5.9999)).toBe(5.999);
-      expect(roundQuantity(99.999)).toBe(99.99);
     });
   });
 

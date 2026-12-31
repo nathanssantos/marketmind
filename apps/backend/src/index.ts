@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import Fastify, { type FastifyBaseLogger } from 'fastify';
+import { APP_VERSION } from './constants/app-version';
 import { STARTUP_CONFIG } from './constants';
 import { db } from './db/client';
 import { ensureDatabaseExists } from './db/bootstrap';
@@ -140,7 +141,7 @@ const start = async (): Promise<void> => {
       status: 'ok',
       service: BACKEND_HEALTH_SERVICE,
       timestamp: new Date().toISOString(),
-      version: process.env['npm_package_version'] ?? '0.31.0',
+      version: APP_VERSION,
     }));
 
     fastify.get('/ready', async () => ({
@@ -153,7 +154,7 @@ const start = async (): Promise<void> => {
     } else {
       fastify.get('/', async () => ({
         name: 'MarketMind API',
-        version: process.env['npm_package_version'] ?? '0.31.0',
+        version: APP_VERSION,
         endpoints: {
           health: '/health',
           ready: '/ready',
