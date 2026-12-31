@@ -14,8 +14,8 @@ export const popularSymbolsOf = ({ isStocks }: Pick<SymbolMarket, 'isStocks'>): 
 export const baseAssetOf = (symbol: string, isStocks: boolean): string =>
   (isStocks ? symbol : symbol.replace(CRYPTO_QUOTE, ''));
 
-const listedNames = ({ isFutures, isStocks }: SymbolMarket): Map<string, SymbolInfo> =>
-  new Map(popularSymbolsOf({ isStocks: isStocks && !isFutures }).map((info) => [info.symbol, info]));
+const listedNames = ({ isStocks }: SymbolMarket): Map<string, SymbolInfo> =>
+  new Map(popularSymbolsOf({ isStocks }).map((info) => [info.symbol, info]));
 
 const infoFromTicker = (symbol: string, isStocks: boolean): SymbolInfo => {
   const baseAsset = baseAssetOf(symbol, isStocks);
