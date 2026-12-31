@@ -12,7 +12,6 @@ export const BINANCE_FEES = {
   MIN_NOTIONAL_VALUE: 10,
 } as const;
 
-
 export const getDefaultFee = (
   marketType: MarketType,
   orderType: FeeOrderType = 'TAKER'
@@ -26,6 +25,8 @@ export const getDefaultFee = (
 const applyBnbDiscount = (fee: number): number => {
   return fee * (1 - BINANCE_FEES.BNB_DISCOUNT);
 };
+
+export const HIGHEST_VIP_LEVEL = 9;
 
 const BINANCE_SPOT_VIP_LEVELS = [
   { level: 0, commissionBps: 100, maker: 0.001, taker: 0.001 },
@@ -53,14 +54,6 @@ const BINANCE_FUTURES_VIP_LEVELS = [
   { level: 9, maker: 0, taker: 0.00017 },
 ] as const;
 
-/**
- * Reverse-lookup VIP level from observed Futures commission rates.
- * Tolerance is 1e-6 (one ten-thousandth of a basis point) to absorb
- * floating-point noise from Binance's API. Returns null when no row
- * matches — caller can decide whether to surface "unknown" or fall
- * back to VIP 0. Used as a fallback for `account.feeTier` when the
- * /fapi/v3/account endpoint omits the field.
- */
 export const getFuturesVIPLevelFromRates = (
   makerRate: number,
   takerRate: number,
@@ -77,7 +70,7 @@ export const getFeeRateForVipLevel = (
   vipLevel = 0,
   orderType: FeeOrderType = 'TAKER'
 ): number => {
-  const clampedLevel = Math.max(0, Math.min(9, vipLevel));
+  const clampedLevel = Math.max(0, Math.min(HIGHEST_VIP_LEVEL, vipLevel));
   if (marketType === 'FUTURES') {
     const vip = BINANCE_FUTURES_VIP_LEVELS[clampedLevel] ?? BINANCE_FUTURES_VIP_LEVELS[0];
     return orderType === 'MAKER' ? vip.maker : vip.taker;

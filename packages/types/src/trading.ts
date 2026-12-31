@@ -26,9 +26,7 @@ export type OrderStatus =
 
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK';
 
-
-const WALLET_CURRENCIES = ['USD', 'USDT', 'BRL', 'EUR', 'BTC', 'ETH'] as const;
-export type WalletCurrency = (typeof WALLET_CURRENCIES)[number];
+export type WalletCurrency = 'USD' | 'USDT' | 'BRL' | 'EUR' | 'BTC' | 'ETH';
 
 export const CURRENCY_SYMBOLS: Record<WalletCurrency, string> = {
   USD: '$',
@@ -96,12 +94,8 @@ export interface Order {
   isAutoTrade?: boolean;
   mlConfidence?: number;
   marketType?: MarketType;
-  /** Binance's break-even price (`bep` from ACCOUNT_UPDATE), accounting for
-   *  entry fees already paid. When present, the chart's BE line uses this
-   *  authoritative value instead of computing from a flat round-trip rate. */
   breakevenPrice?: number;
 }
-
 
 interface Balance {
   asset: string;

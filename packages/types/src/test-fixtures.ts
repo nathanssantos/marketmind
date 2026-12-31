@@ -1,8 +1,6 @@
-import type { TimeInterval } from './kline';
-
 export interface TestKline {
   symbol: string;
-  interval: TimeInterval | string;
+  interval: string;
   openTime: number;
   closeTime: number;
   open: number;

@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import { HIGHEST_VIP_LEVEL } from './binance-fees';
+import { TIME_MS } from './intervals';
+
+const MAX_LEVERAGE = 125;
+const SMALLEST_POSITION_SIZE_PERCENT = 0.1;
+const LAST_HOUR_OF_DAY = 23;
+
+const hourOfDaySchema = z.number().int().min(0).max(LAST_HOUR_OF_DAY);
 
 const FIBONACCI_TARGET_LEVEL_VALUES = [
   'auto',
@@ -92,8 +100,8 @@ export const simpleBacktestInputSchema = z.object({
   choppinessThresholdLow: z.number().min(0).max(100).optional(),
   choppinessPeriod: z.number().int().min(1).optional(),
   useSessionFilter: z.boolean().optional(),
-  sessionStartUtc: z.number().int().min(0).max(23).optional(),
-  sessionEndUtc: z.number().int().min(0).max(23).optional(),
+  sessionStartUtc: hourOfDaySchema.optional(),
+  sessionEndUtc: hourOfDaySchema.optional(),
   useBollingerSqueezeFilter: z.boolean().optional(),
   bollingerSqueezeThreshold: z.number().min(0).optional(),
   bollingerSqueezePeriod: z.number().int().min(1).optional(),
@@ -116,24 +124,18 @@ export const simpleBacktestInputSchema = z.object({
   useFvgFilter: z.boolean().optional(),
   fvgFilterProximityPercent: z.number().min(0).optional(),
 
-  positionSizePercent: z.number().min(0.1).max(100).optional(),
+  positionSizePercent: z.number().min(SMALLEST_POSITION_SIZE_PERCENT).max(100).optional(),
 
   marketType: z.enum(['SPOT', 'FUTURES']).optional(),
   useBnbDiscount: z.boolean().optional(),
-  vipLevel: z.number().int().min(0).max(9).optional(),
-  leverage: z.number().min(1).max(125).optional(),
+  vipLevel: z.number().int().min(0).max(HIGHEST_VIP_LEVEL).optional(),
+  leverage: z.number().min(1).max(MAX_LEVERAGE).optional(),
   marginType: z.enum(['ISOLATED', 'CROSSED']).optional(),
   simulateFundingRates: z.boolean().optional(),
   simulateLiquidation: z.boolean().optional(),
 
   strategyParams: z.record(z.string(), z.number()).optional(),
 
-  /**
-   * Cap on simultaneously-open positions. When omitted, BacktestEngine
-   * applies `FilterManager.maxConcurrentPositions = 10`. Set to 1 to
-   * match `MultiWatcherBacktestEngine`'s single-watcher portfolio model
-   * (one position at a time on the same watcher).
-   */
   maxConcurrentPositions: z.number().int().min(1).max(100).optional(),
 
   usePartialExits: z.boolean().optional(),
@@ -180,7 +182,6 @@ export const multiWatcherBacktestInputSchema = simpleBacktestInputSchema
     useSharedExposure: z.boolean().optional(),
   });
 
-
 export const DEFAULT_ENABLED_SETUP_IDS = [
   '7day-momentum-crypto',
   'breakout-retest',
@@ -188,11 +189,10 @@ export const DEFAULT_ENABLED_SETUP_IDS = [
   'momentum-breakout-2025',
 ] as const;
 
-
 export const getDefaultBacktestInput = (): SimpleBacktestInput => ({
   symbol: 'BTCUSDT',
   interval: '1h',
-  startDate: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+  startDate: new Date(Date.now() - TIME_MS.YEAR).toISOString().slice(0, 10),
   endDate: new Date().toISOString().slice(0, 10),
   initialCapital: 10_000,
   marketType: 'FUTURES',

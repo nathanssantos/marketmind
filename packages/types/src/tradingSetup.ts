@@ -1,9 +1,7 @@
 import type { PositionSide } from './direction';
 import type { TriggerCandleSnapshot, TriggerIndicatorValues } from './strategyVisualization';
 
-type BuiltinSetupType = 'bear-trap' | 'mean-reversion' | 'stochastic-double-touch';
-
-export type SetupType = BuiltinSetupType | string;
+export type SetupType = string;
 
 export type SetupDirection = PositionSide;
 

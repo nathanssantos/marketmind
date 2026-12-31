@@ -1,5 +1,3 @@
-// --- Indicator constants (formerly in indicator-constants.ts) ---
-
 export const INDICATOR_PERIODS = {
   RSI_DEFAULT: 14,
   ADX_DEFAULT: 14,
@@ -37,8 +35,6 @@ export const FILTER_THRESHOLDS = {
   VOLUME_CONFIRMATION_MULTIPLIER: 1.2,
   VERY_HIGH_VOLATILITY_ATR: 4.0,
 } as const;
-
-// --- fvg.ts ---
 
 export interface FairValueGap {
   index: number;

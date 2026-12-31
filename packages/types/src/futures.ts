@@ -145,14 +145,10 @@ export interface MaintenanceMarginBracket {
   cum: number;
 }
 
-/**
- * Binance USDT-M default maintenance-margin brackets (paper-wallet table).
- * Real per-symbol brackets come from `/fapi/v1/leverageBracket`; this is the
- * fallback when live brackets are unavailable (paper wallets, pre-trade
- * estimates before the symbol's brackets are fetched).
- */
+const SMALLEST_DEFAULT_BRACKET: MaintenanceMarginBracket = { notionalFloor: 0, notionalCap: 50_000, maintMarginRatio: 0.004, cum: 0 };
+
 const DEFAULT_MAINTENANCE_MARGIN_BRACKETS: MaintenanceMarginBracket[] = [
-  { notionalFloor: 0, notionalCap: 50_000, maintMarginRatio: 0.004, cum: 0 },
+  SMALLEST_DEFAULT_BRACKET,
   { notionalFloor: 50_000, notionalCap: 250_000, maintMarginRatio: 0.005, cum: 50 },
   { notionalFloor: 250_000, notionalCap: 1_000_000, maintMarginRatio: 0.01, cum: 1_300 },
 ];
@@ -161,12 +157,8 @@ const selectMaintenanceMarginBracket = (
   notional: number,
   brackets: MaintenanceMarginBracket[] = DEFAULT_MAINTENANCE_MARGIN_BRACKETS
 ): MaintenanceMarginBracket => {
-  const sorted = [...brackets].sort((a, b) => a.notionalFloor - b.notionalFloor);
-  let selected = sorted[0] ?? DEFAULT_MAINTENANCE_MARGIN_BRACKETS[0]!;
-  for (const bracket of sorted) {
-    if (notional >= bracket.notionalFloor) selected = bracket;
-  }
-  return selected;
+  const smallestFirst = brackets.toSorted((first, second) => first.notionalFloor - second.notionalFloor);
+  return smallestFirst.findLast(({ notionalFloor }) => notional >= notionalFloor) ?? smallestFirst[0] ?? SMALLEST_DEFAULT_BRACKET;
 };
 
 export interface LiquidationPriceParams {
@@ -174,22 +166,10 @@ export interface LiquidationPriceParams {
   quantity: number;
   leverage: number;
   side: PositionSide;
-  /** Per-symbol brackets; defaults to the Binance USDT-M default table. */
   brackets?: MaintenanceMarginBracket[];
-  /** Isolated margin allocated to the position; defaults to notional / leverage. */
   walletBalance?: number;
 }
 
-/**
- * Binance USDT-M isolated-margin liquidation price.
- *
- * Liquidation happens when margin balance == maintenance margin:
- *   isolatedMargin + unrealizedPnL = notional_at_liq * MMR - cum
- * Solving for the liquidation price yields:
- *   LONG:  (isolatedMargin - qty*EP + cum) / (qty * (MMR - 1))
- *   SHORT: (isolatedMargin + qty*EP + cum) / (qty * (MMR + 1))
- * where MMR / cum are the maintenance-margin bracket selected by notional.
- */
 export const calculateLiquidationPrice = (params: LiquidationPriceParams): number => {
   const { entryPrice, quantity, leverage, side, brackets, walletBalance } = params;
   if (entryPrice <= 0 || quantity <= 0 || leverage <= 0) return 0;

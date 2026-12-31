@@ -61,7 +61,7 @@ type PriceSource = 'open' | 'high' | 'low' | 'close' | 'volume';
 
 export interface IndicatorDefinition {
   type: IndicatorType;
-  params: Record<string, number | string>; // string for "$paramName" references
+  params: Record<string, number | string>;
   source?: PriceSource;
 }
 

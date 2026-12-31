@@ -5,133 +5,129 @@ import type { TradingSetup } from './tradingSetup';
 import type { TrailingDistanceMode } from './trading-config';
 
 interface DirectionalVolumeConfig {
-  breakoutMultiplier?: number; // Volume ratio required for breakout setups
-  pullbackMultiplier?: number; // Volume ratio required for pullback setups
-  useObvCheck?: boolean; // Check OBV trend alignment
-  obvLookback?: number; // OBV trend lookback period
-}
-
-export interface VolumeFilterConfig {
-  breakoutMultiplier?: number; // Volume ratio for breakout setups (default: 1.5) - fallback for both directions
-  pullbackMultiplier?: number; // Volume ratio for pullback setups (default: 1.0) - fallback for both directions
+  breakoutMultiplier?: number;
+  pullbackMultiplier?: number;
   useObvCheck?: boolean;
   obvLookback?: number;
-  longConfig?: DirectionalVolumeConfig; // LONG-specific overrides
-  shortConfig?: DirectionalVolumeConfig; // SHORT-specific overrides
+}
+
+type FibonacciTargetLevel = 'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236';
+
+export interface VolumeFilterConfig {
+  breakoutMultiplier?: number;
+  pullbackMultiplier?: number;
+  useObvCheck?: boolean;
+  obvLookback?: number;
+  longConfig?: DirectionalVolumeConfig;
+  shortConfig?: DirectionalVolumeConfig;
 }
 
 export interface BacktestConfig {
   symbol: string;
-  interval: string; // e.g., '1h', '4h', '1d'
-  startDate: string; // ISO date
-  endDate: string; // ISO date
+  interval: string;
+  startDate: string;
+  endDate: string;
   initialCapital: number;
-  exchange?: 'BINANCE' | 'INTERACTIVE_BROKERS'; // Exchange for data/trading (default: BINANCE)
-  assetClass?: 'CRYPTO' | 'STOCKS'; // Asset class (default: CRYPTO)
-  minProfitPercent?: number; // Min expected profit % per trade after fees (filters out low R:R setups)
-  minRiskRewardRatio?: number; // Min risk/reward ratio to enter trade (default: 1.0, fallback for both directions)
-  minRiskRewardRatioLong?: number; // Min R:R for LONG positions (default: 1.0)
-  minRiskRewardRatioShort?: number; // Min R:R for SHORT positions (default: 0.8, lower due to shorter targets)
-  setupTypes?: string[]; // Which setups to trade (empty = all)
-  minConfidence?: number; // Minimum confidence to enter trade
-  useAlgorithmicLevels?: boolean; // Use setup's calculated SL/TP instead of fixed percentages
-  stopLossPercent?: number; // SL as % of entry (ignored if useAlgorithmicLevels = true)
-  takeProfitPercent?: number; // TP as % of entry (ignored if useAlgorithmicLevels = true)
-  commission?: number; // Trading fee % (default 0.1% spot, 0.04% futures)
-  slippagePercent?: number; // Slippage % for market orders - SL (default 0.05%)
-  useStochasticFilter?: boolean; // Slow Stochastic: LONG only when K < 20 (oversold), SHORT only when K > 80 (overbought)
-  useStochasticRecoveryFilter?: boolean; // Stochastic Recovery: LONG if K went below 20 and hasn't crossed 50 yet, SHORT if K went above 80 and hasn't crossed 50 yet
-  useStochasticHtfFilter?: boolean; // HTF Slow Stochastic: same as Slow Stochastic but on one timeframe above
-  useStochasticRecoveryHtfFilter?: boolean; // HTF Stochastic Recovery: same as Stochastic Recovery but on one timeframe above
-  useMomentumTimingFilter?: boolean; // RSI + MFI: LONG when RSI > 40 and rising with MFI > 30, SHORT when RSI < 60 and falling with MFI < 70
-  useAdxFilter?: boolean; // Only allow LONG when +DI > -DI, SHORT when -DI > +DI (ADX >= 20)
+  exchange?: 'BINANCE' | 'INTERACTIVE_BROKERS';
+  assetClass?: 'CRYPTO' | 'STOCKS';
+  minProfitPercent?: number;
+  minRiskRewardRatio?: number;
+  minRiskRewardRatioLong?: number;
+  minRiskRewardRatioShort?: number;
+  setupTypes?: string[];
+  minConfidence?: number;
+  useAlgorithmicLevels?: boolean;
+  stopLossPercent?: number;
+  takeProfitPercent?: number;
+  commission?: number;
+  slippagePercent?: number;
+  useStochasticFilter?: boolean;
+  useStochasticRecoveryFilter?: boolean;
+  useStochasticHtfFilter?: boolean;
+  useStochasticRecoveryHtfFilter?: boolean;
+  useMomentumTimingFilter?: boolean;
+  useAdxFilter?: boolean;
 
-  useMtfFilter?: boolean; // Use Multi-Timeframe filter (HTF EMA50/EMA200)
-  useBtcCorrelationFilter?: boolean; // Block altcoin trades against BTC trend
-  useMarketRegimeFilter?: boolean; // Block trades in wrong market regime
-  useDirectionFilter?: boolean; // Block trades against market direction (bull/bear)
-  enableLongInBearMarket?: boolean; // Allow LONG trades in bear market (price below EMA200)
-  enableShortInBullMarket?: boolean; // Allow SHORT trades in bull market (price above EMA200)
-  useVolumeFilter?: boolean; // Require volume confirmation
+  useMtfFilter?: boolean;
+  useBtcCorrelationFilter?: boolean;
+  useMarketRegimeFilter?: boolean;
+  useDirectionFilter?: boolean;
+  enableLongInBearMarket?: boolean;
+  enableShortInBullMarket?: boolean;
+  useVolumeFilter?: boolean;
   volumeFilterConfig?: VolumeFilterConfig;
-  useFundingFilter?: boolean; // Block trades with extreme funding rates
-  useChoppinessFilter?: boolean; // Block trades in choppy/ranging markets (Choppiness Index > threshold)
-  choppinessThresholdHigh?: number; // Choppiness Index above this = choppy (default: 61.8)
-  choppinessThresholdLow?: number; // Choppiness Index below this = trending (default: 38.2)
-  choppinessPeriod?: number; // Choppiness Index lookback period (default: 14)
-  useSuperTrendFilter?: boolean; // Only LONG when SuperTrend is bullish, SHORT when bearish
-  superTrendPeriod?: number; // SuperTrend ATR period (default: 10)
-  superTrendMultiplier?: number; // SuperTrend ATR multiplier (default: 3.0)
-  useBollingerSqueezeFilter?: boolean; // Block trades during Bollinger Band squeeze (low volatility)
+  useFundingFilter?: boolean;
+  useChoppinessFilter?: boolean;
+  choppinessThresholdHigh?: number;
+  choppinessThresholdLow?: number;
+  choppinessPeriod?: number;
+  useSuperTrendFilter?: boolean;
+  superTrendPeriod?: number;
+  superTrendMultiplier?: number;
+  useBollingerSqueezeFilter?: boolean;
   bollingerSqueezeThreshold?: number;
-  bollingerSqueezePeriod?: number; // Bollinger Bands period (default: 20)
-  bollingerSqueezeStdDev?: number; // Bollinger Bands standard deviation (default: 2.0)
-  useVwapFilter?: boolean; // Only LONG above VWAP, SHORT below VWAP
-  useFvgFilter?: boolean; // Only enter trades near unfilled Fair Value Gaps (S/R zones)
-  fvgFilterProximityPercent?: number; // % proximity tolerance for FVG zones (default: 0.5%)
-  useConfluenceScoring?: boolean; // Use confluence scoring system
-  confluenceMinScore?: number; // Minimum confluence score to allow trade (default: 60)
+  bollingerSqueezePeriod?: number;
+  bollingerSqueezeStdDev?: number;
+  useVwapFilter?: boolean;
+  useFvgFilter?: boolean;
+  fvgFilterProximityPercent?: number;
+  useConfluenceScoring?: boolean;
+  confluenceMinScore?: number;
 
-  positionSizePercent?: number; // Position size as percentage of available capital (default: 10%)
+  positionSizePercent?: number;
 
-  marketType?: MarketType; // Market type (default: FUTURES)
-  useBnbDiscount?: boolean; // Apply 25% BNB discount to fees (default: false)
-  vipLevel?: number; // Binance VIP level 0-9 for fee calculation (default: 0)
-  leverage?: number; // Futures leverage 1-125 (default: 1)
-  marginType?: 'ISOLATED' | 'CROSSED'; // Futures margin type (default: ISOLATED)
-  simulateFundingRates?: boolean; // Simulate funding rate payments every 8h
-  simulateLiquidation?: boolean; // Simulate position liquidation
+  marketType?: MarketType;
+  useBnbDiscount?: boolean;
+  vipLevel?: number;
+  leverage?: number;
+  marginType?: 'ISOLATED' | 'CROSSED';
+  simulateFundingRates?: boolean;
+  simulateLiquidation?: boolean;
 
   strategyParams?: Record<string, number>;
 
-  usePartialExits?: boolean; // Enable scaled exits at profit targets
-  partialExitLevels?: { percentage: number; rMultiple: number }[]; // Exit levels
-  lockProfitsAfterFirstExit?: boolean; // Move stop to break-even after first partial exit
+  usePartialExits?: boolean;
+  partialExitLevels?: { percentage: number; rMultiple: number }[];
+  lockProfitsAfterFirstExit?: boolean;
 
-  useMarketContextFilter?: boolean; // Use historical market context (Fear/Greed, Funding Rate) same as auto-trading
+  useMarketContextFilter?: boolean;
   marketContextConfig?: {
     fearGreed?: {
       enabled?: boolean;
-      thresholdLow?: number; // default: 20 (extreme fear)
-      thresholdHigh?: number; // default: 80 (extreme greed)
+      thresholdLow?: number;
+      thresholdHigh?: number;
       action?: 'block' | 'reduce_size' | 'warn_only';
-      sizeReduction?: number; // default: 50 (%)
+      sizeReduction?: number;
     };
     fundingRate?: {
       enabled?: boolean;
-      threshold?: number; // default: 0.05 (%)
+      threshold?: number;
       action?: 'block' | 'penalize' | 'warn_only';
-      penalty?: number; // default: 20 (confidence points)
+      penalty?: number;
     };
   };
 
-  useCooldown?: boolean; // Simulate cooldown between trades (same as auto-trading)
-  cooldownMinutes?: number; // Minutes of cooldown per strategy-symbol-interval (default: 15)
+  useCooldown?: boolean;
+  cooldownMinutes?: number;
 
-  onlyLong?: boolean; // Only allow LONG positions (buy only, no shorts) - legacy, prefer directionMode
-  directionMode?: 'long_only' | 'short_only'; // Direction filter (overrides onlyLong if set)
-  trendFilterPeriod?: number; // EMA period for trend filter (default: 21 to match auto-trading)
-  useTrendFilter?: boolean; // Enable trend filter (EMA21 alignment)
+  onlyLong?: boolean;
+  directionMode?: 'long_only' | 'short_only';
+  trendFilterPeriod?: number;
+  useTrendFilter?: boolean;
 
-  tpCalculationMode?: 'default' | 'fibonacci'; // TP calculation mode (default: 'default')
-  fibonacciTpLevel?: number; // Fibonacci level to use for TP (default: uses primaryLevel from projection, e.g., 0.618, 1.0, 1.618)
-  fibonacciTargetLevel?: 'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236'; // Named Fibonacci target level (fallback for both directions)
-  fibonacciTargetLevelLong?: 'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236'; // Fibonacci target for LONG positions (default: '2')
-  fibonacciTargetLevelShort?: 'auto' | '1' | '1.272' | '1.382' | '1.618' | '2' | '2.618' | '3' | '3.618' | '4.236'; // Fibonacci target for SHORT positions (default: '1.272')
+  tpCalculationMode?: 'default' | 'fibonacci';
+  fibonacciTpLevel?: number;
+  fibonacciTargetLevel?: FibonacciTargetLevel;
+  fibonacciTargetLevelLong?: FibonacciTargetLevel;
+  fibonacciTargetLevelShort?: FibonacciTargetLevel;
 
-  maxFibonacciEntryProgressPercentLong?: number; // Max % progress for LONG entries (default: 127.2)
-  maxFibonacciEntryProgressPercentShort?: number; // Max % progress for SHORT entries (default: 127.2)
-  fibonacciSwingRange?: 'extended' | 'nearest'; // Swing range for Fibonacci projection (default: 'nearest')
-  initialStopMode?: 'fibo_target' | 'nearest_swing'; // Stop placement mode (default: 'fibo_target')
+  maxFibonacciEntryProgressPercentLong?: number;
+  maxFibonacciEntryProgressPercentShort?: number;
+  fibonacciSwingRange?: 'extended' | 'nearest';
+  initialStopMode?: 'fibo_target' | 'nearest_swing';
 
-  silent?: boolean; // Suppress verbose logging in strategy interpreters (useful for batch backtests/optimization)
+  silent?: boolean;
 
-  /**
-   * Override path to Pine strategy `.pine` files. When omitted, engines
-   * load from `apps/backend/strategies/builtin`. Used by integration
-   * tests to load synthetic strategies from a tmp directory without
-   * polluting the production set.
-   */
   pineStrategiesDir?: string;
 }
 
@@ -140,9 +136,9 @@ export interface BacktestTrade {
   setupId?: string;
   setupType?: string;
   setupConfidence?: number;
-  entryTime: string; // ISO date
+  entryTime: string;
   entryPrice: number;
-  exitTime?: string; // ISO date
+  exitTime?: string;
   exitPrice?: number;
   side: PositionSide;
   quantity: number;
@@ -168,22 +164,22 @@ export interface BacktestMetrics {
   totalTrades: number;
   winningTrades: number;
   losingTrades: number;
-  winRate: number; // % (based on gross PnL - trade quality)
+  winRate: number;
 
-  totalPnl: number; // Net PnL (after fees)
+  totalPnl: number;
   totalPnlPercent: number;
   avgPnl: number;
   avgPnlPercent: number;
 
-  grossWinRate: number; // % (same as winRate, for clarity)
-  grossProfitFactor: number; // Total gross wins / Total gross losses
-  totalGrossPnl: number; // Gross PnL (before fees)
+  grossWinRate: number;
+  grossProfitFactor: number;
+  totalGrossPnl: number;
 
   avgWin: number;
   avgLoss: number;
   largestWin: number;
   largestLoss: number;
-  profitFactor: number; // Total gross wins / Total gross losses (same as grossProfitFactor)
+  profitFactor: number;
 
   maxDrawdown: number;
   maxDrawdownPercent: number;
@@ -193,13 +189,13 @@ export interface BacktestMetrics {
 
   totalCommission: number;
 
-  avgTradeDuration: number; // in minutes
+  avgTradeDuration: number;
   avgWinDuration: number;
   avgLossDuration: number;
 }
 
 export interface BacktestEquityPoint {
-  time: string; // ISO date
+  time: string;
   equity: number;
   drawdown: number;
   drawdownPercent: number;
@@ -213,13 +209,12 @@ export interface BacktestResult {
   equityCurve: BacktestEquityPoint[];
   startTime: string;
   endTime: string;
-  duration: number; // execution time in ms
+  duration: number;
   status: 'RUNNING' | 'COMPLETED' | 'FAILED';
   error?: string;
   setupDetections?: TradingSetup[];
   klines?: Kline[];
 }
-
 
 export interface PyramidingConfig {
   profitThreshold: number;

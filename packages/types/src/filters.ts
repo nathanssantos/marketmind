@@ -3,15 +3,13 @@ export interface BaseFilterResult {
   reason: string;
 }
 
-type TrendDirection = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
+export type HtfTrend = 'BULLISH' | 'BEARISH' | 'NEUTRAL';
 type TrendStrength = 'STRONG' | 'MODERATE' | 'WEAK';
 type RsiMomentum = 'RISING' | 'FALLING' | 'NEUTRAL';
 
-type BtcTrend = TrendDirection;
-export type HtfTrend = TrendDirection;
 
 interface BtcCorrelationResult extends BaseFilterResult {
-  btcTrend: BtcTrend;
+  btcTrend: HtfTrend;
   btcStrength: TrendStrength;
   btcEma21: number | null;
   btcPrice: number | null;
@@ -35,8 +33,7 @@ export interface MtfFilterResult extends BaseFilterResult {
 }
 
 type MarketRegime = 'TRENDING' | 'WEAK_TREND' | 'RANGING' | 'VOLATILE';
-type StrategyType = 'TREND_FOLLOWING' | 'MEAN_REVERSION' | 'ANY';
-export type SetupStrategyType = StrategyType;
+export type SetupStrategyType = 'TREND_FOLLOWING' | 'MEAN_REVERSION' | 'ANY';
 export type SetupMomentumType = 'BREAKOUT' | 'PULLBACK' | 'REVERSAL' | 'ANY';
 type MarketVolatilityLevel = 'LOW' | 'NORMAL' | 'HIGH' | 'EXTREME';
 
@@ -48,7 +45,7 @@ interface MarketRegimeResult extends BaseFilterResult {
   atr: number | null;
   atrPercentile: number | null;
   volatilityLevel: MarketVolatilityLevel;
-  recommendedStrategy: StrategyType;
+  recommendedStrategy: SetupStrategyType;
 }
 
 type FundingLevel = 'NORMAL' | 'WARNING' | 'EXTREME';

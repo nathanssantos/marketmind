@@ -100,8 +100,6 @@ export interface StreamHealthPayload {
 }
 
 export interface StreamReconnectedPayload {
-  // 'user' = Binance Futures user-stream (orders/positions/balance);
-  // others can be added later (e.g. 'kline').
   source: 'user';
   reason: 'recovered_message' | 'forced_reconnect' | 'listenkey_expired' | 'reconnected';
   down?: { from: number; to: number };
