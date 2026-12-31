@@ -59,10 +59,10 @@ export const useScheduledRefresh = (walletId: string | undefined): ((...subjects
     if (pending.timer || pending.subjects.size === 0) return;
     const { walletId: walletAtSchedule, refreshOf: refreshAtSchedule } = latestRef.current;
     pending.timer = setTimeout(() => {
-      if (!walletAtSchedule) return;
       const subjects = pending.subjects;
       pending.subjects = new Set();
       pending.timer = null;
+      if (!walletAtSchedule) return;
       subjects.forEach((subject) => refreshAtSchedule[subject]());
     }, delayMs);
   }, []);

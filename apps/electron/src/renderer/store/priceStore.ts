@@ -97,9 +97,8 @@ export const usePriceStore = create<PriceState>()(immer((set, get) => ({
     const now = Date.now();
     const current = get().prices[symbol];
     if (current && current.timestamp >= now && current.price === price) return;
+    if (!current && Object.keys(get().prices).length >= MAX_PRICE_SYMBOLS) get().cleanupStaleSymbols();
     set((state) => {
-      const symbolCount = Object.keys(state.prices).length;
-      if (!current && symbolCount >= MAX_PRICE_SYMBOLS) get().cleanupStaleSymbols();
       state.prices[symbol] = { price, timestamp: now, source };
     });
     fanout(symbol, price);
