@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { trailingStopService } from '../../services/trailing-stop/trailing-stop';
-import { trailingStopKlineHolds } from '../../services/trailing-stop/trailing-stop-kline-holds';
-import type { TrailingKlineStream } from '../../services/trailing-stop/trailing-stop-klines';
-import { runTrailingStopPass } from '../../services/trailing-stop/trailing-stop-pass';
+import { trailingStopService } from '../trailing-stop';
+import { trailingStopKlineHolds } from '../trailing-stop-kline-holds';
+import type { TrailingKlineStream } from '../trailing-stop-klines';
+import { runTrailingStopPass } from '../trailing-stop-pass';
 
-vi.mock('../../services/trailing-stop/trailing-stop', () => ({
+vi.mock('../trailing-stop', () => ({
   trailingStopService: { klineStreamsRead: vi.fn(), updateTrailingStops: vi.fn() },
 }));
 
-vi.mock('../../services/trailing-stop/trailing-stop-kline-holds', () => ({
+vi.mock('../trailing-stop-kline-holds', () => ({
   trailingStopKlineHolds: { reconcile: vi.fn() },
 }));
 
-vi.mock('../../logging/logger', () => ({
+vi.mock('../../../logging/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), trace: vi.fn(), debug: vi.fn() },
 }));
 
