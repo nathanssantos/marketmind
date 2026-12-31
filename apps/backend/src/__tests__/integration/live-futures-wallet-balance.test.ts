@@ -332,7 +332,6 @@ describe('live futures wallet balance after a position closes', () => {
         [
           wallet.id,
           {
-            walletId: wallet.id,
             currentBalance: EXCHANGE_BALANCE_AFTER_FULL_CLOSE,
             totalWalletBalance: EXCHANGE_BALANCE_AFTER_FULL_CLOSE,
           },

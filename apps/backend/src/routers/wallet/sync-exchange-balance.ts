@@ -91,6 +91,6 @@ export const syncExchangeBalance = async (db: DatabaseType, wallet: Wallet): Pro
 
   if (wallet.marketType === 'FUTURES') await storeLiquidationPrices(db, wallet);
 
-  getWebSocketService()?.emitWalletUpdate(wallet.id, { id: wallet.id, name: wallet.name, ...balance });
+  getWebSocketService()?.emitWalletUpdate(wallet.id, balance);
   return { ...balance, debug };
 };

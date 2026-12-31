@@ -2,7 +2,7 @@ import type { FuturesOrder } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { ALGO_ORDER_DEFAULTS } from '../../constants/algo-orders';
 import type { DatabaseType } from '../../db/client';
-import { orders, tradeExecutions, type NewOrder, type NewTradeExecution, type TradeExecution, type Wallet } from '../../db/schema';
+import { orders, tradeExecutions, type NewOrder, type NewTradeExecution, type Order, type TradeExecution, type Wallet } from '../../db/schema';
 import type { FuturesAlgoOrder } from '../../exchange';
 import { logger } from '../../logging/logger';
 import { getMinNotionalFilterService } from '../../services/auto-trading/min-notional-filter';
@@ -21,6 +21,7 @@ import { orderStepsOf, type OrderSteps } from '../../services/trading/order-step
 import { oppositeOf, toPositionSide } from '../../services/trading/paper-fill';
 import { syncLiveWalletSnapshot, type WalletSnapshot } from '../../services/wallets/wallet-snapshot';
 import { getWebSocketService } from '../../services/websocket';
+import { firstRowOf } from '../../utils/first-row';
 import { formatPriceForBinance, formatQuantityForBinance } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 import { badRequest } from '../../utils/trpc-errors';
@@ -69,8 +70,8 @@ type WaitingEntry = Pick<NewTradeExecution, 'entryPrice' | 'limitEntryPrice' | '
 const isConditional = (live: LiveFuturesOrder): live is ConditionalFuturesOrder =>
   live.order.type === 'STOP_MARKET' || live.order.type === 'TAKE_PROFIT_MARKET';
 
-const storeOrder = async ({ db, userId, order }: LiveFuturesOrder, answer: StoredAnswer): Promise<void> => {
-  await db.insert(orders).values({
+const storeOrder = async ({ db, userId, order }: LiveFuturesOrder, answer: StoredAnswer): Promise<Order> =>
+  firstRowOf(await db.insert(orders).values({
     ...answer,
     userId,
     walletId: order.walletId,
@@ -79,8 +80,7 @@ const storeOrder = async ({ db, userId, order }: LiveFuturesOrder, answer: Store
     marketType: 'FUTURES',
     stopLossIntent: order.stopLoss,
     takeProfitIntent: order.takeProfit,
-  });
-};
+  }).returning());
 
 const findOppositeId = ({ db, order: { walletId, symbol, side } }: LiveFuturesOrder): Promise<string | undefined> =>
   findOpenExecutionId(db, { walletId, symbol, side: oppositeOf(toPositionSide(side)), marketType: 'FUTURES' });
@@ -201,7 +201,7 @@ const placeRegular = async (live: LiveFuturesOrder): Promise<PlacedFuturesOrder>
   const { db, userId, wallet, client, order, leverage } = live;
   const placed = await submitRegular(live);
   const { orderId, symbol, side, type, status, price, origQty, executedQty } = placed;
-  await storeOrder(live, {
+  const stored = await storeOrder(live, {
     orderId,
     symbol,
     side,
@@ -220,7 +220,7 @@ const placeRegular = async (live: LiveFuturesOrder): Promise<PlacedFuturesOrder>
   if (order.type === 'MARKET') await protectMarketOrder({ db, userId, wallet, order, placed, leverage });
 
   const answer = { orderId, symbol, side, type, status, price, quantity: origQty, executedQty };
-  getWebSocketService()?.emitOrderCreated(order.walletId, answer);
+  getWebSocketService()?.emitOrderCreated(order.walletId, stored);
 
   const walletSnapshot = await syncLiveWalletSnapshot({ db }, wallet, client);
   return { ...answer, openExecutions: await listOpenExecutions(db, { walletId: order.walletId, userId }), walletSnapshot };

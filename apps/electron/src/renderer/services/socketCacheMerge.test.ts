@@ -17,8 +17,7 @@ interface Exec {
 }
 
 interface Ord {
-  id?: string;
-  orderId?: string;
+  orderId: string;
   status?: string;
   price?: string;
 }
@@ -29,13 +28,8 @@ describe('mergePositionUpdate', () => {
     { id: 'b', status: 'open', quantity: '1' },
   ];
 
-  it('returns empty array when prev is undefined', () => {
-    expect(mergePositionUpdate(undefined, { id: 'x', status: 'open' })).toEqual([]);
-  });
-
-  it('returns same reference when payload has no id', () => {
-    const next = mergePositionUpdate(base, { status: 'open' } as Partial<Exec> & { id?: string });
-    expect(next).toBe(base);
+  it('leaves a list that was never read unread', () => {
+    expect(mergePositionUpdate(undefined, { id: 'x', status: 'open' })).toBeUndefined();
   });
 
   it('returns same reference when id not found', () => {
@@ -51,20 +45,20 @@ describe('mergePositionUpdate', () => {
   it('patches the matched execution and returns a new array', () => {
     const next = mergePositionUpdate(base, { id: 'a', status: 'open', quantity: '0.5' });
     expect(next).not.toBe(base);
-    expect(next[0]).toEqual({ id: 'a', status: 'open', quantity: '0.5' });
-    expect(next[1]).toBe(base[1]);
+    expect(next?.[0]).toEqual({ id: 'a', status: 'open', quantity: '0.5' });
+    expect(next?.[1]).toBe(base[1]);
   });
 
   it('preserves untouched fields', () => {
     const next = mergePositionUpdate(base, { id: 'b', pnl: '12.34' });
-    expect(next[1]).toEqual({ id: 'b', status: 'open', quantity: '1', pnl: '12.34' });
+    expect(next?.[1]).toEqual({ id: 'b', status: 'open', quantity: '1', pnl: '12.34' });
   });
 
   it('handles partial-fill quantity patch (the most common live event)', () => {
     const pending: Exec[] = [{ id: 'a', status: 'pending', quantity: '0' }];
     const next = mergePositionUpdate(pending, { id: 'a', quantity: '0.25' });
-    expect(next[0]?.quantity).toBe('0.25');
-    expect(next[0]?.status).toBe('pending');
+    expect(next?.[0]?.quantity).toBe('0.25');
+    expect(next?.[0]?.status).toBe('pending');
   });
 });
 
@@ -86,7 +80,7 @@ describe('mergePositionClosed', () => {
 
   it('marks open execution as closed and merges pnl', () => {
     const next = mergePositionClosed(base, { positionId: 'a', pnl: 12.5, pnlPercent: 1.2, exitReason: 'STOP_LOSS' });
-    expect(next[0]).toEqual({
+    expect(next?.[0]).toEqual({
       id: 'a',
       status: 'closed',
       quantity: '1',
@@ -98,37 +92,25 @@ describe('mergePositionClosed', () => {
 
   it('omits pnl/pnlPercent when not provided', () => {
     const next = mergePositionClosed(base, { positionId: 'a' });
-    expect(next[0]?.status).toBe('closed');
-    expect(next[0]?.pnl).toBeUndefined();
+    expect(next?.[0]?.status).toBe('closed');
+    expect(next?.[0]?.pnl).toBeUndefined();
   });
 });
 
 describe('mergeOrderCreated', () => {
   const base: Ord[] = [{ orderId: '1', status: 'NEW' }];
 
-  it('returns single-item array when prev is undefined', () => {
-    const order = { orderId: '2', status: 'NEW' as const };
-    expect(mergeOrderCreated(undefined, order)).toEqual([order]);
+  it('leaves a list that was never read unread', () => {
+    expect(mergeOrderCreated(undefined, { orderId: '2', status: 'NEW' })).toBeUndefined();
   });
 
   it('inserts new order at head', () => {
     const next = mergeOrderCreated(base, { orderId: '2', status: 'NEW' });
-    expect(next.map((o) => o.orderId)).toEqual(['2', '1']);
+    expect(next?.map((o) => o.orderId)).toEqual(['2', '1']);
   });
 
   it('idempotent — duplicate orderId is dropped', () => {
     const next = mergeOrderCreated(base, { orderId: '1', status: 'NEW' });
-    expect(next).toBe(base);
-  });
-
-  it('falls back to id when orderId missing', () => {
-    const local: Ord[] = [{ id: 'paper-1', status: 'NEW' }];
-    const next = mergeOrderCreated(local, { id: 'paper-2', status: 'NEW' });
-    expect(next).toHaveLength(2);
-  });
-
-  it('returns prev when payload has no key at all', () => {
-    const next = mergeOrderCreated(base, { status: 'NEW' });
     expect(next).toBe(base);
   });
 });
@@ -149,8 +131,8 @@ describe('mergeOrderUpdate', () => {
 
   it('patches matched order', () => {
     const next = mergeOrderUpdate(base, { orderId: '1', status: 'FILLED', price: '101' });
-    expect(next[0]).toEqual({ orderId: '1', status: 'FILLED', price: '101' });
-    expect(next[1]).toBe(base[1]);
+    expect(next?.[0]).toEqual({ orderId: '1', status: 'FILLED', price: '101' });
+    expect(next?.[1]).toBe(base[1]);
   });
 });
 
@@ -162,15 +144,15 @@ describe('mergeOrderCancelled', () => {
 
   it('removes order by orderId', () => {
     const next = mergeOrderCancelled(base, '1');
-    expect(next.map((o) => o.orderId)).toEqual(['2']);
+    expect(next?.map((o) => o.orderId)).toEqual(['2']);
   });
 
   it('returns same reference when orderId not found', () => {
     expect(mergeOrderCancelled(base, 'z')).toBe(base);
   });
 
-  it('handles undefined cache', () => {
-    expect(mergeOrderCancelled(undefined, '1')).toEqual([]);
+  it('leaves a list that was never read unread', () => {
+    expect(mergeOrderCancelled(undefined, '1')).toBeUndefined();
   });
 });
 
@@ -186,11 +168,11 @@ describe('mergeWalletBalanceUpdate', () => {
   ];
 
   it('returns prev unchanged when prev is undefined', () => {
-    expect(mergeWalletBalanceUpdate(undefined, 'w1', { balances: [{ a: 'USDT', wb: '6000' }] })).toBeUndefined();
+    expect(mergeWalletBalanceUpdate(undefined, { walletId: 'w1', balances: [{ a: 'USDT', wb: '6000' }] })).toBeUndefined();
   });
 
   it('patches the matching wallet currentBalance from USDT wb', () => {
-    const next = mergeWalletBalanceUpdate(base, 'w1', { balances: [{ a: 'USDT', wb: '5500.50' }] });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'w1', balances: [{ a: 'USDT', wb: '5500.50' }] });
     expect(next).not.toBe(base);
     expect(next![0]!.currentBalance).toBe('5500.50');
     expect(next![0]!.totalWalletBalance).toBe('5500.50');
@@ -198,33 +180,33 @@ describe('mergeWalletBalanceUpdate', () => {
   });
 
   it('falls back to cw (cross wallet) when wb missing', () => {
-    const next = mergeWalletBalanceUpdate(base, 'w1', { balances: [{ a: 'USDT', wb: '', cw: '5500.50' }] });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'w1', balances: [{ a: 'USDT', wb: '', cw: '5500.50' }] });
     expect(next![0]!.currentBalance).toBe('5500.50');
   });
 
   it('accepts a flat patch with currentBalance/totalWalletBalance (paper synthesizer path)', () => {
-    const next = mergeWalletBalanceUpdate(base, 'w1', { currentBalance: '4250.00' });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'w1', currentBalance: '4250.00' });
     expect(next![0]!.currentBalance).toBe('4250.00');
   });
 
   it('keeps the free and the total balance apart when both arrive', () => {
-    const next = mergeWalletBalanceUpdate(base, 'w1', { currentBalance: '4000.00', totalWalletBalance: '4500.00' });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'w1', currentBalance: '4000.00', totalWalletBalance: '4500.00' });
     expect(next![0]).toMatchObject({ currentBalance: '4000.00', totalWalletBalance: '4500.00' });
-    expect(mergeWalletBalanceUpdate(next, 'w1', { currentBalance: '4000.00', totalWalletBalance: '4500.00' })).toBe(next);
+    expect(mergeWalletBalanceUpdate(next, { walletId: 'w1', currentBalance: '4000.00', totalWalletBalance: '4500.00' })).toBe(next);
   });
 
   it('returns same reference when balance unchanged', () => {
-    const next = mergeWalletBalanceUpdate(base, 'w1', { balances: [{ a: 'USDT', wb: '5000.00' }] });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'w1', balances: [{ a: 'USDT', wb: '5000.00' }] });
     expect(next).toBe(base);
   });
 
   it('returns same reference when wallet not in cache', () => {
-    const next = mergeWalletBalanceUpdate(base, 'unknown', { balances: [{ a: 'USDT', wb: '99' }] });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'unknown', balances: [{ a: 'USDT', wb: '99' }] });
     expect(next).toBe(base);
   });
 
   it('returns same reference when payload has no usable balance', () => {
-    const next = mergeWalletBalanceUpdate(base, 'w1', { balances: [{ a: 'BNB', wb: '5' }] });
+    const next = mergeWalletBalanceUpdate(base, { walletId: 'w1', balances: [{ a: 'BNB', wb: '5' }] });
     expect(next).toBe(base);
   });
 
@@ -236,7 +218,7 @@ describe('mergeWalletBalanceUpdate', () => {
     const ext: ExtWallet[] = [
       { id: 'w1', name: 'Live', exchange: 'BINANCE', currentBalance: '5000', totalWalletBalance: '5000' },
     ];
-    const next = mergeWalletBalanceUpdate(ext, 'w1', { balances: [{ a: 'USDT', wb: '5500' }] });
+    const next = mergeWalletBalanceUpdate(ext, { walletId: 'w1', balances: [{ a: 'USDT', wb: '5500' }] });
     expect(next![0]!.name).toBe('Live');
     expect(next![0]!.exchange).toBe('BINANCE');
     expect(next![0]!.currentBalance).toBe('5500');

@@ -85,11 +85,6 @@ export const applyTransferDelta = async (input: TransferDeltaInput): Promise<Tra
     const wsService = getWebSocketService();
     if (wsService) {
       wsService.emitWalletUpdate(walletId, {
-        reason,
-        asset,
-        delta: deltaAmount,
-        newBalance: resolvedBalance,
-        eventTime,
         currentBalance: stored?.currentBalance,
         totalWalletBalance: stored?.totalWalletBalance,
       });

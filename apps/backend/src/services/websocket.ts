@@ -1,4 +1,4 @@
-import type { TradeExecution } from '../db/schema';
+import type { Order, TradeExecution } from '../db/schema';
 import type { IncomingMessage, Server as HTTPServer } from 'http';
 import { inArray } from 'drizzle-orm';
 import { Server as SocketIOServer, type Socket as IOSocket } from 'socket.io';
@@ -21,7 +21,9 @@ import {
   type PositionClosedPayload,
   type RiskAlertPayload,
   type RiskAlertType,
+  type OrderUpdatePayload,
   type ServerToClientEvents,
+  type WalletUpdatePayload,
   type SetupDetectedPayload,
   type SignalSuggestionPayload,
   type StreamHealthPayload,
@@ -276,11 +278,11 @@ export class WebSocketService {
     }
   }
 
-  public emitOrderUpdate(walletId: string, order: unknown): void {
-    this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderUpdate, order);
+  public emitOrderUpdate(walletId: string, update: OrderUpdatePayload): void {
+    this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderUpdate, update);
   }
 
-  public emitOrderCreated(walletId: string, order: unknown): void {
+  public emitOrderCreated(walletId: string, order: Order): void {
     this.io.to(ROOMS.orders(walletId)).emit(SERVER_TO_CLIENT_EVENTS.orderCreated, order);
   }
 
@@ -292,8 +294,8 @@ export class WebSocketService {
     this.io.to(ROOMS.positions(walletId)).emit(SERVER_TO_CLIENT_EVENTS.positionUpdate, position);
   }
 
-  public emitWalletUpdate(walletId: string, wallet: object): void {
-    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, { ...wallet, walletId });
+  public emitWalletUpdate(walletId: string, update: Omit<WalletUpdatePayload, 'walletId'>): void {
+    this.io.to(ROOMS.wallet(walletId)).emit(SERVER_TO_CLIENT_EVENTS.walletUpdate, { ...update, walletId });
   }
 
   public emitPriceUpdate(symbol: string, price: number, timestamp: number): void {

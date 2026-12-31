@@ -91,7 +91,7 @@ export async function handleAccountUpdate(
 
     const wsService = getWebSocketService();
     if (wsService) {
-      wsService.emitWalletUpdate(walletId, { reason, balances, positions: positionUpdates });
+      wsService.emitWalletUpdate(walletId, { balances });
     }
 
     if (positionUpdates.length > 0 && !!ctx.connections.get(walletId)) {

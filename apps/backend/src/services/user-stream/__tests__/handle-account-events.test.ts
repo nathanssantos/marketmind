@@ -147,9 +147,7 @@ describe('handleAccountUpdate', () => {
 
     await handleAccountUpdate(ctx, 'wallet-1', event);
 
-    expect(mockEmitWalletUpdate).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
-      reason: 'DEPOSIT',
-    }));
+    expect(mockEmitWalletUpdate).toHaveBeenCalledWith('wallet-1', { balances: [expect.objectContaining({ a: 'USDT', wb: '5000' })] });
   });
 
   it('routes DEPOSIT/WITHDRAW/TRANSFER reasons through applyTransferDelta (not direct update)', async () => {

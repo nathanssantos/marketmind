@@ -1,3 +1,5 @@
+import type { WalletUpdatePayload } from '@marketmind/types';
+
 interface ExecutionLike {
   id: string;
   status?: string | null;
@@ -5,9 +7,7 @@ interface ExecutionLike {
 }
 
 interface OrderLike {
-  id?: string;
-  orderId?: string;
-  status?: string;
+  orderId: string;
 }
 
 const hasChange = <T extends object>(
@@ -36,20 +36,16 @@ const applyChanges = <T extends object>(existing: T, patch: Partial<T>): T =>
   hasChange(existing, patch) ? { ...existing, ...patch } : existing;
 
 export const mergePositionUpdate = <T extends ExecutionLike>(
-  prev: T[] | undefined,
-  payload: Partial<T> & { id?: string },
-): T[] => {
-  if (!prev) return [];
-  if (!payload.id) return prev;
-  return patchRow(prev, (e) => e.id === payload.id, (existing) => applyChanges(existing, payload));
-};
+  rows: T[] | undefined,
+  update: Partial<T> & { id: string },
+): T[] | undefined =>
+  rows && patchRow(rows, ({ id }) => id === update.id, (existing) => applyChanges(existing, update));
 
 export const mergePositionClosed = <T extends ExecutionLike>(
   prev: T[] | undefined,
   payload: { positionId: string; pnl?: number; pnlPercent?: number; exitReason?: string; exitPrice?: number },
-): T[] => {
-  if (!prev) return [];
-  return patchRow(prev, (e) => e.id === payload.positionId, (existing) => {
+): T[] | undefined =>
+  prev && patchRow(prev, (e) => e.id === payload.positionId, (existing) => {
     if (existing.status === 'closed') return existing;
     return {
       ...existing,
@@ -60,39 +56,15 @@ export const mergePositionClosed = <T extends ExecutionLike>(
       ...(payload.exitPrice !== undefined ? { exitPrice: String(payload.exitPrice) } : {}),
     };
   });
-};
 
-export const mergeOrderCreated = <T extends OrderLike>(
-  prev: T[] | undefined,
-  payload: T,
-): T[] => {
-  if (!prev) return [payload];
-  const key = payload.orderId ?? payload.id;
-  if (!key) return prev;
-  const exists = prev.some((o) => (o.orderId ?? o.id) === key);
-  if (exists) return prev;
-  return [payload, ...prev];
-};
+export const mergeOrderCreated = <T extends OrderLike>(rows: T[] | undefined, created: T): T[] | undefined =>
+  (rows?.some(({ orderId }) => orderId === created.orderId) ? rows : rows && [created, ...rows]);
 
-export const mergeOrderUpdate = <T extends OrderLike>(
-  prev: T[] | undefined,
-  payload: Partial<T> & { orderId?: string; id?: string },
-): T[] => {
-  if (!prev) return [];
-  const key = payload.orderId ?? payload.id;
-  if (!key) return prev;
-  return patchRow(prev, (o) => (o.orderId ?? o.id) === key, (existing) => applyChanges(existing, payload));
-};
+export const mergeOrderUpdate = <T extends OrderLike>(rows: T[] | undefined, update: Partial<T> & OrderLike): T[] | undefined =>
+  rows && patchRow(rows, ({ orderId }) => orderId === update.orderId, (existing) => applyChanges(existing, update));
 
-export const mergeOrderCancelled = <T extends OrderLike>(
-  prev: T[] | undefined,
-  orderId: string,
-): T[] => {
-  if (!prev) return [];
-  const idx = prev.findIndex((o) => (o.orderId ?? o.id) === orderId);
-  if (idx < 0) return prev;
-  return prev.filter((_, index) => index !== idx);
-};
+export const mergeOrderCancelled = <T extends OrderLike>(rows: T[] | undefined, cancelledId: string): T[] | undefined =>
+  (rows?.some(({ orderId }) => orderId === cancelledId) ? rows.filter(({ orderId }) => orderId !== cancelledId) : rows);
 
 interface WalletLike {
   id: string;
@@ -100,17 +72,8 @@ interface WalletLike {
   totalWalletBalance?: string | null;
 }
 
-interface WalletUpdatePayload {
-  reason?: string;
-  balances?: { a: string; wb: string; cw?: string; bc?: string }[];
-  currentBalance?: string;
-  totalWalletBalance?: string;
-  walletId?: string;
-}
-
 export const mergeWalletBalanceUpdate = <T extends WalletLike>(
   prev: T[] | undefined,
-  walletId: string,
   payload: WalletUpdatePayload,
 ): T[] | undefined => {
   if (!prev) return prev;
@@ -120,7 +83,7 @@ export const mergeWalletBalanceUpdate = <T extends WalletLike>(
   if (!newBalance) return prev;
   const isReportedByTheStream = [usdt?.wb, usdt?.cw].some(Boolean);
   const newTotal = isReportedByTheStream || !payload.totalWalletBalance ? newBalance : payload.totalWalletBalance;
-  return patchRow(prev, (wallet) => wallet.id === walletId, (wallet) => {
+  return patchRow(prev, (wallet) => wallet.id === payload.walletId, (wallet) => {
     if (wallet.currentBalance === newBalance && wallet.totalWalletBalance === newTotal) return wallet;
     return { ...wallet, currentBalance: newBalance, totalWalletBalance: newTotal };
   });

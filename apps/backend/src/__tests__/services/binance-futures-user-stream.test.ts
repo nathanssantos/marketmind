@@ -515,7 +515,7 @@ describe('BinanceFuturesUserStreamService', () => {
       service.stop();
     });
 
-    it('should emit wallet update with position data from account update', async () => {
+    it('tells the screen the balance of an account update', async () => {
       const { user } = await createAuthenticatedUser();
       const wallet = await createTestWallet({
         userId: user.id,
@@ -543,15 +543,7 @@ describe('BinanceFuturesUserStreamService', () => {
 
       await deliver(event);
 
-      expect(mockEmitWalletUpdate).toHaveBeenCalledWith(
-        wallet.id,
-        expect.objectContaining({
-          reason: 'ORDER',
-          positions: expect.arrayContaining([
-            expect.objectContaining({ s: 'BTCUSDT' }),
-          ]),
-        })
-      );
+      expect(mockEmitWalletUpdate).toHaveBeenCalledWith(wallet.id, { balances: [expect.objectContaining({ a: 'USDT', wb: '10000' })] });
 
       service.stop();
     });

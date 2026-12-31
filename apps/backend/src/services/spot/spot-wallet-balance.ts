@@ -34,7 +34,7 @@ export const spotWalletBalanceIn = (balances: AccountBalance[] | undefined): Spo
 
 export const storeSpotWalletBalance = async (walletId: string, balance: SpotWalletBalance): Promise<void> => {
   await db.update(wallets).set({ ...balance, updatedAt: new Date() }).where(eq(wallets.id, walletId));
-  tellTheScreen(walletId, (socket) => socket.emitWalletUpdate(walletId, { ...balance }));
+  tellTheScreen(walletId, (socket) => socket.emitWalletUpdate(walletId, balance));
 };
 
 export const refreshSpotWalletBalance = async (wallet: Wallet): Promise<SpotWalletBalance> => {

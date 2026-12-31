@@ -74,15 +74,7 @@ const announceOpenedEntry = (
 
   const { id: executionId, walletId, symbol, side } = opened;
   wsService.emitPositionUpdate(walletId, opened);
-  wsService.emitOrderUpdate(walletId, {
-    id: executionId,
-    orderId: String(orderId),
-    symbol,
-    side,
-    status: 'open',
-    entryPrice: fillPrice.toString(),
-    quantity: fillQty.toString(),
-  });
+  wsService.emitOrderUpdate(walletId, { orderId: String(orderId), avgPrice: fillPrice.toString() });
 
   emitPositionOpenedToast(wsService, walletId, {
     executionId,

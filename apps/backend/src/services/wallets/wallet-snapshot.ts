@@ -50,7 +50,7 @@ export const syncAndBroadcastLiveWalletSnapshot = async (
 ): Promise<WalletSnapshot | null> => {
   const snapshot = await syncLiveWalletSnapshot(ctx, wallet, client);
   if (!snapshot) return null;
-  getWebSocketService()?.emitWalletUpdate(wallet.id, { walletId: wallet.id, ...snapshot });
+  getWebSocketService()?.emitWalletUpdate(wallet.id, snapshot);
   return snapshot;
 };
 

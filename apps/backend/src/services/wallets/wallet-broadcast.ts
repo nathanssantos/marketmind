@@ -41,7 +41,6 @@ export const incrementWalletBalanceAndBroadcast = async (
   const wsService = getWebSocketService();
   if (wsService && updated.currentBalance) {
     wsService.emitWalletUpdate(walletId, {
-      walletId,
       currentBalance: updated.currentBalance,
       totalWalletBalance: updated.totalWalletBalance,
     });
@@ -68,19 +67,8 @@ export const emitPositionClosedEvents = (opts: PositionClosedEventOptions): void
   if (!wsService) return;
 
   const symbol = opts.symbol ?? opts.execution.symbol;
-  const exitPriceStr = opts.exitPrice.toString();
-  const pnlStr = opts.pnl.toString();
-  const pnlPercentStr = opts.pnlPercent.toString();
 
-  wsService.emitOrderUpdate(opts.walletId, {
-    id: opts.execution.id,
-    symbol,
-    status: 'closed',
-    exitPrice: exitPriceStr,
-    pnl: pnlStr,
-    pnlPercent: pnlPercentStr,
-    exitReason: opts.exitReason,
-  });
+  wsService.emitOrderUpdate(opts.walletId, { id: opts.execution.id, status: 'closed' });
 
   wsService.emitPositionClosed(opts.walletId, {
     positionId: opts.execution.id,

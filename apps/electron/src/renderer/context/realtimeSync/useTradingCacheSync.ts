@@ -9,10 +9,11 @@ import {
   mergeWalletBalanceUpdate,
 } from '../../services/socketCacheMerge';
 import { removeNoticesOfPosition } from '../../utils/positionNotice';
+import type { RouterOutputs } from '../../services/trpc';
 import { trpc } from '../../utils/trpc';
 import type { RefreshSubject } from './useScheduledRefresh';
 
-type OrderRow = Record<string, unknown> & { orderId?: string; id?: string };
+type OrderRow = RouterOutputs['trading']['getOrders'][number];
 
 const LISTED_ORDERS = 100;
 
@@ -44,47 +45,38 @@ export const useTradingCacheSync = (
   };
 
   useSocketEvent('position:update', (raw) => {
-    const row = raw as CachedExecution | undefined;
-    if (row?.status === 'closed') {
+    const row = raw as CachedExecution;
+    if (row.status === 'closed') {
       closePosition(closingOf(row));
       return;
     }
-    if (row && walletId) patchExecutionInAllCaches(queryClient, walletId, row);
+    if (walletId) patchExecutionInAllCaches(queryClient, walletId, row);
     scheduleRefresh('positions');
   }, hasWallet);
 
   useSocketEvent('position:closed', (closing: PositionClosedPayload) => closePosition(closing), hasWallet);
 
-  const updateOrders = (
-    merge: (orders: Parameters<typeof mergeOrderCancelled>[0]) => ReturnType<typeof mergeOrderCancelled>,
-  ): void => {
-    if (!walletId) return;
-    utils.trading.getOrders.setData({ walletId, limit: LISTED_ORDERS }, (orders) => merge(orders) as typeof orders);
+  const updateOrders = (merge: (orders: OrderRow[] | undefined) => OrderRow[] | undefined): void => {
+    if (walletId) utils.trading.getOrders.setData({ walletId, limit: LISTED_ORDERS }, merge);
   };
 
-  useSocketEvent('order:update', (raw) => {
-    const row = raw as OrderRow | undefined;
-    if (row && (row.orderId ?? row.id)) updateOrders((orders) => mergeOrderUpdate(orders, row));
+  useSocketEvent('order:update', (update) => {
+    if ('orderId' in update) updateOrders((orders) => mergeOrderUpdate(orders, update as Partial<OrderRow> & Pick<OrderRow, 'orderId'>));
     scheduleRefresh('orders', 'wallet', 'positions');
   }, hasWallet);
 
-  useSocketEvent('order:created', (raw) => {
-    const row = raw as OrderRow | undefined;
-    if (row && (row.orderId ?? row.id)) updateOrders((orders) => mergeOrderCreated(orders, row));
+  useSocketEvent('order:created', (created) => {
+    updateOrders((orders) => mergeOrderCreated(orders, created as OrderRow));
     scheduleRefresh('orders');
   }, hasWallet);
 
-  useSocketEvent('order:cancelled', (raw) => {
-    const orderId = (raw as Pick<OrderRow, 'orderId'> | undefined)?.orderId;
-    if (orderId) updateOrders((orders) => mergeOrderCancelled(orders, orderId));
+  useSocketEvent('order:cancelled', ({ orderId }) => {
+    updateOrders((orders) => mergeOrderCancelled(orders, orderId));
     scheduleRefresh('orders', 'wallet', 'positions');
   }, hasWallet);
 
-  useSocketEvent('wallet:update', (raw) => {
-    const payload = (raw as Parameters<typeof mergeWalletBalanceUpdate>[2] | undefined) ?? {};
-    const updatedWalletId = payload.walletId ?? walletId;
-    if (!updatedWalletId) return;
-    utils.wallet.list.setData(undefined, (wallets) => mergeWalletBalanceUpdate(wallets, updatedWalletId, payload));
-    if (updatedWalletId === walletId) scheduleRefresh('wallet');
+  useSocketEvent('wallet:update', (update) => {
+    utils.wallet.list.setData(undefined, (wallets) => mergeWalletBalanceUpdate(wallets, update));
+    if (update.walletId === walletId) scheduleRefresh('wallet');
   }, true);
 };

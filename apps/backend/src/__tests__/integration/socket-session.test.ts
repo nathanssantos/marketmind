@@ -140,7 +140,7 @@ describe('the session behind a socket', () => {
   };
 
   const emitToEveryPrivateRoomOf = ({ walletId, user }: Account): void => {
-    service.emitOrderUpdate(walletId, {});
+    service.emitOrderUpdate(walletId, { orderId: walletId });
     service.emitPositionUpdate(walletId, { id: walletId });
     service.emitWalletUpdate(walletId, {});
     service.emitSetupDetected(user.id, {} as never);

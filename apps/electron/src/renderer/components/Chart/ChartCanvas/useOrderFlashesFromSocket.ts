@@ -47,11 +47,4 @@ export const useOrderFlashesFromSocket = ({
     const isShown = executions.some(({ id }) => id === payload.id);
     if (isShown && FLASHING_FIELDS.some((field) => payload[field] !== undefined)) flash(payload.id);
   }, isEnabled);
-
-  useSocketEvent('order:update', (payload) => {
-    if (!isExecutionUpdate(payload)) return;
-    const execution = executions.find(({ id }) => id === payload.id);
-    if (execution?.status !== 'pending') return;
-    if (payload.entryPrice !== undefined && payload.entryPrice !== execution.entryPrice) flash(payload.id);
-  }, isEnabled);
 };

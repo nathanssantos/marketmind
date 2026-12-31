@@ -67,6 +67,32 @@ export const SERVER_TO_CLIENT_EVENTS = {
   backtestFailed: 'backtest:failed',
 } as const;
 
+export interface OrderPatchPayload {
+  orderId: string;
+  symbol?: string;
+  side?: string;
+  type?: string;
+  status?: string;
+  price?: string | null;
+  avgPrice?: string | null;
+  origQty?: string | null;
+  executedQty?: string | null;
+}
+
+export interface EndedTradePayload {
+  id: string;
+  status: 'cancelled' | 'closed';
+}
+
+export type OrderUpdatePayload = OrderPatchPayload | EndedTradePayload;
+
+export interface WalletUpdatePayload {
+  walletId: string;
+  currentBalance?: string | null;
+  totalWalletBalance?: string | null;
+  balances?: { a: string; wb: string; cw?: string }[];
+}
+
 interface PriceUpdatePayload {
   symbol: string;
   price: number;
@@ -271,12 +297,12 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  [SERVER_TO_CLIENT_EVENTS.orderUpdate]: (order: unknown) => void;
-  [SERVER_TO_CLIENT_EVENTS.orderCreated]: (order: unknown) => void;
+  [SERVER_TO_CLIENT_EVENTS.orderUpdate]: (update: OrderUpdatePayload) => void;
+  [SERVER_TO_CLIENT_EVENTS.orderCreated]: (order: OrderPatchPayload) => void;
   [SERVER_TO_CLIENT_EVENTS.orderCancelled]: (data: { orderId: string }) => void;
   [SERVER_TO_CLIENT_EVENTS.positionUpdate]: (position: unknown) => void;
   [SERVER_TO_CLIENT_EVENTS.positionClosed]: (data: PositionClosedPayload) => void;
-  [SERVER_TO_CLIENT_EVENTS.walletUpdate]: (wallet: unknown) => void;
+  [SERVER_TO_CLIENT_EVENTS.walletUpdate]: (update: WalletUpdatePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.priceUpdate]: (data: PriceUpdatePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.klineUpdate]: (data: KlineUpdatePayload) => void;
   [SERVER_TO_CLIENT_EVENTS.streamHealth]: (data: StreamHealthPayload) => void;

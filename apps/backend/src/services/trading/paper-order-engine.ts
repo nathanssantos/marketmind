@@ -2,9 +2,10 @@ import type { EntryOrderType, MarketType, PositionSide, ProtectionMode } from '@
 import { and, eq, inArray } from 'drizzle-orm';
 import { PAPER_TRADING } from '../../constants/paper-trading';
 import { db } from '../../db';
-import { orders, tradeExecutions, wallets, type TradeExecution } from '../../db/schema';
+import { orders, tradeExecutions, wallets, type Order, type TradeExecution } from '../../db/schema';
 import { logger } from '../../logging/logger';
 import { serializeError } from '../../utils/errors';
+import { firstRowOf } from '../../utils/first-row';
 import { formatPrice } from '../../utils/formatters';
 import { generateEntityId } from '../../utils/id';
 import { isPositive } from '../../utils/is-positive';
@@ -15,7 +16,6 @@ import { getWebSocketService } from '../websocket';
 import { applyPaperFill, findOpenExecutions, formatQuantity, isAboveZero, oppositeOf, toPositionSide, totalQuantity, type OrderSide } from './paper-fill';
 
 type TriggerKind = 'LIMIT' | 'STOP' | 'TAKE_PROFIT';
-type OrderRow = typeof orders.$inferSelect;
 
 export interface PaperOrderRequest {
   userId: string;
@@ -281,7 +281,7 @@ export const placePaperOrder = async (request: PaperOrderRequest): Promise<Paper
     marketType,
   };
 
-  await db.insert(orders).values({
+  const stored = firstRowOf(await db.insert(orders).values({
     orderId,
     userId: request.userId,
     walletId,
@@ -302,18 +302,18 @@ export const placePaperOrder = async (request: PaperOrderRequest): Promise<Paper
     stopLossIntent: protection.stopLoss,
     takeProfitIntent: protection.takeProfit,
     protectionMode: protection.protectionMode,
-  });
+  }).returning());
 
   const placed: PlacedPaperOrder = { request, orderId, placedAt, quantity, price, leverage: request.leverage ?? PAPER_TRADING.DEFAULT_LEVERAGE, protection };
   if (!triggerKind) await fillAtMarket(placed);
   else if (!reduceOnly) await storePendingEntry(placed, triggerKind);
 
-  getWebSocketService()?.emitOrderCreated(walletId, { ...result, origQty: request.quantity });
+  getWebSocketService()?.emitOrderCreated(walletId, stored);
 
   return result;
 };
 
-const settlePendingOrder = async (order: OrderRow, status: 'FILLED' | 'CANCELED' | 'EXPIRED'): Promise<void> => {
+const settlePendingOrder = async (order: Order, status: 'FILLED' | 'CANCELED' | 'EXPIRED'): Promise<void> => {
   const executedQty = status === 'FILLED' ? order.origQty : '0';
   await db
     .update(orders)
@@ -323,7 +323,7 @@ const settlePendingOrder = async (order: OrderRow, status: 'FILLED' | 'CANCELED'
   getWebSocketService()?.emitOrderUpdate(order.walletId, { orderId: order.orderId, symbol: order.symbol, status, executedQty });
 };
 
-const readTrigger = ({ type, price, origQty }: OrderRow): { triggerKind: TriggerKind; triggerPrice: number; quantity: number } | null => {
+const readTrigger = ({ type, price, origQty }: Order): { triggerKind: TriggerKind; triggerPrice: number; quantity: number } | null => {
   const triggerKind = TRIGGER_KIND_BY_ORDER_TYPE[type];
   const triggerPrice = parseFloat(price ?? '0');
   const quantity = parseFloat(origQty ?? '0');
@@ -331,7 +331,7 @@ const readTrigger = ({ type, price, origQty }: OrderRow): { triggerKind: Trigger
 };
 
 const statusWhenItCannotFill = async (
-  { walletId, symbol, side, reduceOnly }: OrderRow,
+  { walletId, symbol, side, reduceOnly }: Order,
   marketType: MarketType,
   pendingExecution: TradeExecution | undefined,
 ): Promise<'CANCELED' | 'EXPIRED' | null> => {
@@ -340,7 +340,7 @@ const statusWhenItCannotFill = async (
   return reducible.length === 0 ? 'EXPIRED' : null;
 };
 
-const placeProtectionOfTheTicket = async (order: OrderRow, marketType: MarketType, quantity: number): Promise<void> => {
+const placeProtectionOfTheTicket = async (order: Order, marketType: MarketType, quantity: number): Promise<void> => {
   if (order.protectionMode !== 'INDEPENDENT' || (!order.stopLossIntent && !order.takeProfitIntent)) return;
 
   await placeIndependentProtection({
@@ -355,7 +355,7 @@ const placeProtectionOfTheTicket = async (order: OrderRow, marketType: MarketTyp
   });
 };
 
-const announceFilledOrder = (order: OrderRow, fillPrice: number, executionId: string): void => {
+const announceFilledOrder = (order: Order, fillPrice: number, executionId: string): void => {
   const sideLabel = order.side === 'BUY' ? 'Buy' : 'Sell';
   getWebSocketService()?.emitTradeNotification(order.walletId, {
     type: 'LIMIT_FILLED',
@@ -445,7 +445,7 @@ export const checkPaperPendingOrders = async (): Promise<void> => {
   }
 };
 
-export const cancelPaperOrders = async (cancellation: PaperOrderCancellation): Promise<OrderRow[]> => {
+export const cancelPaperOrders = async (cancellation: PaperOrderCancellation): Promise<Order[]> => {
   const cancelledOrders = await db
     .update(orders)
     .set({ status: 'CANCELED', updateTime: Date.now() })

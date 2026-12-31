@@ -166,13 +166,7 @@ describe('handleManualOrderFill', () => {
     expect(mockDbInsert).toHaveBeenCalled();
     expect(mockInvalidateExecutionCache).toHaveBeenCalledWith('BTCUSDT');
     expect(mockEmitPositionUpdate).toHaveBeenCalledWith('wallet-1', insertedExec);
-    expect(mockEmitOrderUpdate).toHaveBeenCalledWith('wallet-1', expect.objectContaining({
-      id: 'generated-id',
-      orderId: '12345',
-      symbol: 'BTCUSDT',
-      side: 'LONG',
-      status: 'open',
-    }));
+    expect(mockEmitOrderUpdate).toHaveBeenCalledWith('wallet-1', { orderId: '12345', avgPrice: expect.any(String) });
   });
 
   it('skips execution creation when same-side open exec already exists (race with position-sync)', async () => {
