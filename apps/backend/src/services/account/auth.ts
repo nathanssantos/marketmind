@@ -52,6 +52,11 @@ export const createUser = async (email: string, password: string): Promise<strin
   return userId;
 };
 
+export const findUserByEmail = async (email: string): Promise<User | undefined> => {
+  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return user;
+};
+
 export const verifyPassword = async (userId: string, password: string): Promise<boolean> => {
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) return false;
