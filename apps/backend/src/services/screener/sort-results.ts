@@ -23,5 +23,6 @@ export const sortResults = (
     const valueOf = SORT_VALUES[sortBy];
     return valueOf(left) - valueOf(right);
   };
-  return [...results].sort(sortDirection === 'asc' ? ascending : (left, right) => ascending(right, left));
+  const sign = sortDirection === 'asc' ? 1 : -1;
+  return [...results].sort((left, right) => sign * ascending(left, right));
 };

@@ -202,7 +202,7 @@ const fetchMarketData = async (config: ScreenerConfig, limit: number, { isIntera
   return {
     symbols,
     coins: new Map(topCoins.map((coin) => [coin.binanceSymbol, coin])),
-    tickers: symbols.length > 0 ? await get24hrTickerData(symbols, marketType) : new Map(),
+    tickers: symbols.length > 0 ? await get24hrTickerData(symbols, marketType) : new Map<string, Ticker24hr>(),
     btcKlines,
   };
 };
