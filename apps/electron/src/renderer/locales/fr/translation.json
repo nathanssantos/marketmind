@@ -140,21 +140,6 @@
     "opens": "Ouvre",
     "closes": "Ferme"
   },
-  "marginInfo": {
-    "title": "Info Marge",
-    "used": "utilisé",
-    "buyingPower": "Pouvoir d'Achat",
-    "equity": "Capitaux Propres",
-    "marginUsed": "Marge Utilisée",
-    "availableMargin": "Marge Disponible",
-    "initialMargin": "Marge Initiale (Reg-T)",
-    "maintenanceMargin": "Marge de Maintien",
-    "initialMarginTooltip": "Marge requise pour ouvrir une position (50% pour les actions)",
-    "maintenanceMarginTooltip": "Capitaux propres minimum pour maintenir la position (25% pour les actions)",
-    "orderImpact": "Impact de l'Ordre",
-    "requiredInitial": "Initial Requis",
-    "newBuyingPower": "Nouveau Pouvoir d'Achat"
-  },
   "settings": {
     "title": "Paramètres",
     "dialogDescription": "Compte, sécurité, notifications et valeurs par défaut par fonctionnalité.",
@@ -950,10 +935,6 @@
       "ibInfo": "Interactive Brokers",
       "ibDescription": "Nécessite IB Gateway ou TWS en cours d'exécution localement.",
       "downloadGateway": "Télécharger IB Gateway",
-      "connectionType": "Type de Connexion",
-      "ibGateway": "IB Gateway (Recommandé)",
-      "ibTws": "Trader Workstation (TWS)",
-      "port": "Port",
       "testnetInfo": "Binance Testnet",
       "testnetDescription": "Utilisez testnet pour pratiquer avec des fonds fictifs.",
       "liveWarning": "Avertissement : Argent Réel",
@@ -1461,7 +1442,8 @@
       "importButton": "Importer",
       "nameLabel": "Nom du profil",
       "strategiesCount": "{{count}} stratégies",
-      "openImport": "Importer"
+      "openImport": "Importer",
+      "importFailed": "Impossible d'importer le profil"
     }
   },
   "watcherManager": {
@@ -2125,6 +2107,8 @@
       "falling": "en baisse (barre actuelle < précédente)"
     },
     "tier": {
+      "requiredShort": "req",
+      "preferredShort": "pref",
       "required": "Required",
       "preferred": "Preferred"
     },

@@ -11,12 +11,9 @@ const CURRENCY_SELECT_OPTIONS = SELECTABLE_CURRENCIES.map((c) => ({
 }));
 
 type WalletType = 'paper' | 'testnet' | 'live';
-type IBConnectionType = 'gateway' | 'tws';
 
 const DEFAULT_MARKET_TYPE: MarketType = 'FUTURES';
 const IB_GATEWAY_PLACEHOLDER = 'ib-gateway';
-const IB_PAPER_GATEWAY_PORT = '4002';
-const IB_LIVE_GATEWAY_PORT = '4001';
 const DEFAULT_INITIAL_BALANCE = '10000';
 const NEW_KEY = 'new-key';
 const NO_WALLETS_WITH_KEY: WalletWithKey[] = [];
@@ -60,8 +57,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
   const [keySource, setKeySource] = useState(NEW_KEY);
-  const [ibConnectionType, setIbConnectionType] = useState<IBConnectionType>('gateway');
-  const [ibPort, setIbPort] = useState(IB_PAPER_GATEWAY_PORT);
   const [error, setError] = useState<string | null>(null);
 
   const isBinance = exchange === 'BINANCE';
@@ -133,8 +128,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
     setWalletType('paper');
     setMarketType(DEFAULT_MARKET_TYPE);
     setExchange('BINANCE');
-    setIbConnectionType('gateway');
-    setIbPort(IB_PAPER_GATEWAY_PORT);
     setError(null);
   };
 
@@ -145,7 +138,7 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
 
   const isComplete = (): boolean => {
     if (!name.trim()) return false;
-    if (isIB) return ibPort.trim().length > 0;
+    if (isIB) return true;
     if (walletType === 'paper') return parseFloat(initialBalance) > 0;
     return keyOwner !== undefined || (apiKey.trim() !== '' && apiSecret.trim() !== '');
   };
@@ -247,31 +240,6 @@ export const CreateWalletDialog = ({ isOpen, onClose, onCreate, onCreateReal, on
             placeholder={t('trading.wallets.namePlaceholder')}
           />
         </Field>
-
-        {isIB && (
-          <>
-            <Field label={t('trading.wallets.connectionType')}>
-              <Select
-                size="xs"
-                value={ibConnectionType}
-                onChange={(value) => setIbConnectionType(value as IBConnectionType)}
-                options={[
-                  { value: 'gateway', label: t('trading.wallets.ibGateway') },
-                  { value: 'tws', label: t('trading.wallets.ibTws') },
-                ]}
-              />
-            </Field>
-
-            <Field label={t('trading.wallets.port')}>
-              <Input
-                size="xs"
-                value={ibPort}
-                onChange={(e) => setIbPort(e.target.value)}
-                placeholder={walletType === 'paper' ? IB_PAPER_GATEWAY_PORT : IB_LIVE_GATEWAY_PORT}
-              />
-            </Field>
-          </>
-        )}
 
         {walletType === 'paper' && (
           <>

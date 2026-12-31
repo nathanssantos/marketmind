@@ -140,21 +140,6 @@
     "opens": "Opens",
     "closes": "Closes"
   },
-  "marginInfo": {
-    "title": "Margin Info",
-    "used": "used",
-    "buyingPower": "Buying Power",
-    "equity": "Equity",
-    "marginUsed": "Margin Used",
-    "availableMargin": "Available Margin",
-    "initialMargin": "Initial Margin (Reg-T)",
-    "maintenanceMargin": "Maintenance Margin",
-    "initialMarginTooltip": "Required margin to open a position (50% for stocks)",
-    "maintenanceMarginTooltip": "Minimum equity to maintain position (25% for stocks)",
-    "orderImpact": "Order Impact",
-    "requiredInitial": "Required Initial",
-    "newBuyingPower": "New Buying Power"
-  },
   "settings": {
     "title": "Settings",
     "dialogDescription": "Account, security, notifications, and per-feature defaults.",
@@ -948,10 +933,6 @@
       "ibInfo": "Interactive Brokers",
       "ibDescription": "Requires IB Gateway or TWS running locally.",
       "downloadGateway": "Download IB Gateway",
-      "connectionType": "Connection Type",
-      "ibGateway": "IB Gateway (Recommended)",
-      "ibTws": "Trader Workstation (TWS)",
-      "port": "Port",
       "walletType": "Wallet Type",
       "paper": "Paper Trading",
       "testnet": "Binance Testnet",
@@ -1461,7 +1442,8 @@
       "importButton": "Import",
       "nameLabel": "Profile name",
       "strategiesCount": "{{count}} strategies",
-      "openImport": "Import"
+      "openImport": "Import",
+      "importFailed": "Could not import the profile"
     }
   },
   "watcherManager": {
@@ -2125,6 +2107,8 @@
       "falling": "falling (current bar < previous)"
     },
     "tier": {
+      "requiredShort": "req",
+      "preferredShort": "pref",
       "required": "Required",
       "preferred": "Preferred"
     },

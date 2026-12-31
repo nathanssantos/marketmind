@@ -7,13 +7,11 @@ import { useActiveWallet } from '../../hooks/useActiveWallet';
 import { useBackendAnalytics } from '../../hooks/useBackendAnalytics';
 import { useDialogMount } from '../../hooks/useDialogMount';
 import { useUIStore } from '../../store/uiStore';
-import { MarginInfoPanel } from '../MarginInfoPanel';
 import { PerformancePanel } from '../Trading/PerformancePanel';
 import { PerformanceCalendar } from './PerformanceCalendar';
 import { LongShortPanel } from './LongShortPanel';
 import { BestWorstTradeSection } from './BestWorstTradePanel';
 import { BreakdownTable } from './BreakdownTable';
-import { MOCK_MARGIN_REQUIREMENTS } from './mockMarginRequirements';
 
 const EquityCurveChart = lazy(() =>
   import('./EquityCurveChart').then((m) => ({ default: m.EquityCurveChart })),
@@ -21,7 +19,7 @@ const EquityCurveChart = lazy(() =>
 
 export const AnalyticsDialog = memo(() => {
   const { t } = useTranslation();
-  const { activeWallet, isIB: isIBWallet } = useActiveWallet();
+  const { activeWallet } = useActiveWallet();
   const activeWalletId = activeWallet?.id;
   const activeWalletCurrency = activeWallet?.currency ?? 'USDT';
 
@@ -108,7 +106,6 @@ export const AnalyticsDialog = memo(() => {
             rows={symbolRows}
             currency={activeWalletCurrency}
           />
-          {isIBWallet && <MarginInfoPanel requirements={MOCK_MARGIN_REQUIREMENTS} />}
         </Stack>
       ) : (
         <EmptyState

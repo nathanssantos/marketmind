@@ -7,6 +7,7 @@ import {
   Textarea,
 } from '@renderer/components/ui';
 import type { DialogControlProps } from '@marketmind/types';
+import { useReportedAction } from '@renderer/hooks/useReportedAction';
 import { trpc } from '@renderer/utils/trpc';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ interface ParsedProfile {
 export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps) => {
   const { t } = useTranslation();
   const utils = trpc.useUtils();
+  const report = useReportedAction();
 
   const [jsonInput, setJsonInput] = useState('');
   const [profileName, setProfileName] = useState('');
@@ -67,11 +69,13 @@ export const ImportProfileDialog = ({ isOpen, onClose }: DialogControlProps) => 
   const handleImport = () => {
     if (!parsedData || !profileName.trim()) return;
     const { name: _name, ...configFields } = parsedData;
-    void importMutation.mutateAsync({
-      name: profileName.trim(),
-      enabledSetupTypes: parsedData.enabledSetupTypes ?? [],
-      ...configFields,
-    });
+    void report(async () => {
+      await importMutation.mutateAsync({
+        name: profileName.trim(),
+        enabledSetupTypes: parsedData.enabledSetupTypes ?? [],
+        ...configFields,
+      });
+    }, t('tradingProfiles.import.importFailed'));
   };
 
   return (
