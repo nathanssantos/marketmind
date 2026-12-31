@@ -9,7 +9,7 @@ Useful scripts for repository management and development.
 ```
 
 **Fully automated setup that:**
-- ✅ Checks for Node.js 20+ and pnpm 9+
+- ✅ Checks for Node.js 26 (24 also works) and pnpm 11+
 - ✅ Installs monorepo dependencies
 - ✅ Creates .env files (frontend + backend)
 - ✅ Automatically generates security keys

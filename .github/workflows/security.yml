@@ -9,7 +9,7 @@ on:
     - cron: '0 6 * * *'
 
 env:
-  NODE_VERSION: '24'
+  NODE_VERSION: '26'
 
 jobs:
   dependency-audit:

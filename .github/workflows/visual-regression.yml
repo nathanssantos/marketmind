@@ -9,7 +9,7 @@ on:
       - 'apps/electron/screenshots/baseline/**'
 
 env:
-  NODE_VERSION: '24'
+  NODE_VERSION: '26'
   VITE_E2E_BYPASS_AUTH: 'true'
   MM_MCP_BASE_URL: 'http://localhost:5174'
   # Lock viewport / DPR for visual regression so the baseline PNGs stay

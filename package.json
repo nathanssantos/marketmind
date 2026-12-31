@@ -23,7 +23,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.0.0",
+    "node": "^24.0.0 || >=26.0.0",
     "pnpm": ">=11.0.0"
   },
   "scripts": {
@@ -64,15 +64,19 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@typescript-eslint/eslint-plugin": "^8.70.1",
-    "@typescript-eslint/parser": "^8.70.1",
     "eslint": "^10.11.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "eslint-plugin-sonarjs": "^4.2.3",
     "globals": "^17.12.0",
+    "jscpd": "^5.5.0",
+    "knip": "^6.59.0",
     "pixelmatch": "^7.2.0",
     "pngjs": "^7.0.0",
     "prettier": "^3.9.9",
     "tsx": "^4.23.15",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0"
   },
   "packageManager": "pnpm@11.20.0+sha512.9a6f330a95b66446ea088faf1521405a8a01f07fde7124cc9958dfed52d4bb436737e65b08f85f37b46fcba375092558ac51262b816844b22f63406ed166bfee"
 }
