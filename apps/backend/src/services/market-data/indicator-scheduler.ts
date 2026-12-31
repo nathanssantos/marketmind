@@ -91,6 +91,8 @@ class IndicatorSchedulerService {
         askWalls: orderBook.askWalls.length,
       });
 
+      await historyService.pruneOldValues();
+
       logger.trace({
         adx: adxSaved,
         altcoinSeason: altSeason.altSeasonIndex.toFixed(1),

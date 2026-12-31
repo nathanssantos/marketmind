@@ -1,4 +1,4 @@
-import { desc, eq, gte, and } from 'drizzle-orm';
+import { and, desc, eq, gte, lt } from 'drizzle-orm';
 import { TIME_MS } from '@marketmind/types';
 import { INDICATOR_CACHE, INDICATOR_HISTORY } from '../../constants';
 import { db } from '../../db';
@@ -44,6 +44,15 @@ export class IndicatorHistoryService {
       }, '[IndicatorHistory] Value saved');
     } catch (error) {
       logger.error({ error, indicatorType }, '[IndicatorHistory] Failed to save value');
+    }
+  }
+
+  async pruneOldValues(): Promise<void> {
+    const cutoff = new Date(Date.now() - INDICATOR_HISTORY.RETENTION_DAYS * TIME_MS.DAY);
+    try {
+      await db.delete(indicatorHistory).where(lt(indicatorHistory.recordedAt, cutoff));
+    } catch (error) {
+      logger.error({ error }, '[IndicatorHistory] Failed to prune old values');
     }
   }
 
