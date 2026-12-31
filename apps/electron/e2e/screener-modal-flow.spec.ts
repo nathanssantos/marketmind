@@ -273,6 +273,7 @@ test.describe('Screener modal — full flow coverage', () => {
     await closeModalViaEscape(page);
     await openModal(page);
     await closeModalViaEscape(page);
+    await expect(page.getByRole('dialog', { name: SCREENER_DIALOG_NAME })).toHaveCount(0);
   });
 
   test('default header values match store defaults: Crypto / Futures / 30m', async ({ page }) => {

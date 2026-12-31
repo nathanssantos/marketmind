@@ -6,6 +6,7 @@ import { emitSocketEvent, setWsConnected, waitForSocket } from './helpers/socket
 
 const SYMBOL = 'BTCUSDT';
 const INTERVAL = '1h';
+const FRAMES_BETWEEN_KLINES = 12;
 
 const mkStreamHealthPayload = (status: 'healthy' | 'degraded', reason?: string) => ({
   symbol: SYMBOL,
@@ -64,7 +65,7 @@ test.describe('Stream health dot — backend degradation surfaces in chart heade
 
     for (let i = 0; i < 5; i++) {
       await emitSocketEvent(page, 'kline:update', mkKlineUpdatePayload());
-      await page.waitForTimeout(200);
+      await waitForFrames(page, FRAMES_BETWEEN_KLINES);
     }
     await expect(dot).toBeVisible();
 

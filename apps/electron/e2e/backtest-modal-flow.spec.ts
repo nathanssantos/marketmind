@@ -346,7 +346,7 @@ test.describe('Backtest modal — full flow coverage', () => {
     const showExpLabel = dialog.getByText('Show experimental', { exact: true });
     await showExpLabel.scrollIntoViewIfNeeded();
     const showExpRow = showExpLabel.locator('xpath=..');
-    await showExpRow.locator('input[type="checkbox"]').click({ force: true });
+    await showExpRow.locator('[data-part="control"]').click();
 
     await expect.poll(
       () => getTrpcHitCount(page, 'setupDetection.listStrategies'),

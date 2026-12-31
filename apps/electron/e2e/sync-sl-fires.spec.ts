@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { generateKlines } from './helpers/klineFixtures';
 import { installTrpcMock, getTrpcHitCount } from './helpers/trpcMock';
-import { waitForChartReady, waitForE2EBridge } from './helpers/chartTestSetup';
+import { waitForChartReady, waitForE2EBridge, waitForFrames } from './helpers/chartTestSetup';
 import { emitSocketEvent, setWsConnected, waitForSocket } from './helpers/socketBridge';
+
+const SETTLED_FRAMES = 18;
+const FRAMES_AFTER_DISCONNECT = 6;
 
 test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug A regression)', () => {
   test.beforeEach(async ({ page }) => {
@@ -74,7 +77,7 @@ test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug
   });
 
   test('socket disconnect → reconnect triggers full trading-query refetch (recovery path)', async ({ page }) => {
-    await page.waitForTimeout(300);
+    await waitForFrames(page, SETTLED_FRAMES);
     const baseline = {
       tradeExecs: await getTrpcHitCount(page, 'trading.getTradeExecutions'),
       orders: await getTrpcHitCount(page, 'trading.getOrders'),
@@ -83,7 +86,7 @@ test.describe('sync — SL fills propagate to Portfolio via WS invalidation (Bug
 
     await setWsConnected(page, false);
     await emitSocketEvent(page, 'disconnect', 'transport close');
-    await page.waitForTimeout(100);
+    await waitForFrames(page, FRAMES_AFTER_DISCONNECT);
     await setWsConnected(page, true);
     await emitSocketEvent(page, 'connect', null);
 

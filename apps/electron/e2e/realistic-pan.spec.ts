@@ -8,6 +8,7 @@ import {
   refreshPerfFlag,
   resetPerfMonitor,
   waitForChartReady,
+  waitForFrames,
 } from './helpers/chartTestSetup';
 import {
   buildLayout,
@@ -53,6 +54,8 @@ const SCENARIOS: ScenarioLayout[] = [
 
 const PAN_DURATION_MS = 3000;
 const QUERIES_SETTLE_MS = 1500;
+const STREAM_WARMUP_FRAMES = 30;
+const PAN_TAIL_FRAMES = 18;
 
 test.describe('Realistic pan: long pan with all streams firing', () => {
   test.setTimeout(60_000);
@@ -75,13 +78,13 @@ test.describe('Realistic pan: long pan with all streams firing', () => {
 
       const emitter = await startRealisticEmitter(page, ['BTCUSDT']);
 
-      await page.waitForTimeout(500);
+      await waitForFrames(page, STREAM_WARMUP_FRAMES);
 
       await resetPerfMonitor(page);
 
       await realChartPan(page, PAN_DURATION_MS);
 
-      await page.waitForTimeout(300);
+      await waitForFrames(page, PAN_TAIL_FRAMES);
 
       const snap = await readPerfSnapshot(page);
       const stats = await emitter.stop();

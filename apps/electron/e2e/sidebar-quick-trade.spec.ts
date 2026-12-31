@@ -17,18 +17,6 @@ const WALLET_FIXTURE = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
-const POSITION_FIXTURE = {
-  id: 'pos-1',
-  walletId: WALLET_FIXTURE.id,
-  symbol: 'BTCUSDT',
-  side: 'LONG',
-  status: 'open',
-  entryPrice: '50000',
-  quantity: '0.1',
-  marketType: 'FUTURES',
-  setupType: null,
-};
-
 const buildBoletaOverrides = (positions: unknown[] = []): Record<string, () => unknown> => ({
   'wallet.list': () => [WALLET_FIXTURE],
   'wallet.listActive': () => [WALLET_FIXTURE],

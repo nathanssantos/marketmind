@@ -52,8 +52,8 @@ test.describe('Settings → Security — AI Agent Trading toggle (V1_5 C.1)', ()
     await expect(w1Toggle).toBeVisible();
     await expect(w2Toggle).toBeVisible();
 
-    expect(await w1Toggle.locator('input').isChecked()).toBe(false);
-    expect(await w2Toggle.locator('input').isChecked()).toBe(true);
+    await expect(w1Toggle.locator('input')).not.toBeChecked();
+    await expect(w2Toggle.locator('input')).toBeChecked();
   });
 
   test('enabling fires a confirm dialog before mutating', async ({ page }) => {

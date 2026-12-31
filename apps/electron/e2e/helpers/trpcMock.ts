@@ -124,34 +124,17 @@ const composeResolverMap = (options: TrpcMockOptions = {}): TrpcResolverMap => {
   };
 };
 
-interface SerializedResolver {
-  path: string;
-  isFn: boolean;
-  value: unknown;
-  fnSrc: string | null;
-}
+const klineListSource = (klines: unknown[]): string =>
+  `(input) => { const data = ${JSON.stringify(klines)}; const limit = input && input.limit; return typeof limit === 'number' ? data.slice(-limit) : data; }`;
 
-const serializeResolverMap = (
-  resolverMap: TrpcResolverMap,
-  inlineData: { klineList?: unknown[] } = {},
-): SerializedResolver[] =>
-  Object.entries(resolverMap).map(([path, resolver]) => {
-    if (path === 'kline.list' && Array.isArray(inlineData.klineList)) {
-      const inlinedJson = JSON.stringify(inlineData.klineList);
-      return {
-        path,
-        isFn: true,
-        value: null,
-        fnSrc: `(input) => { const data = ${inlinedJson}; const limit = input && input.limit; return typeof limit === 'number' ? data.slice(-limit) : data; }`,
-      };
-    }
-    return {
-      path,
-      isFn: typeof resolver === 'function',
-      value: typeof resolver === 'function' ? null : resolver,
-      fnSrc: typeof resolver === 'function' ? (resolver as TrpcResolver).toString() : null,
-    };
-  });
+const resolverSource = (resolver: TrpcResolverMap[string]): string =>
+  typeof resolver === 'function' ? `(${resolver.toString()})` : `() => (${JSON.stringify(resolver) ?? 'undefined'})`;
+
+const resolversScript = (resolverMap: TrpcResolverMap, klines: unknown[]): string => {
+  const sources = Object.entries(resolverMap).map(([path, resolver]) =>
+    `${JSON.stringify(path)}: ${path === 'kline.list' ? klineListSource(klines) : resolverSource(resolver)}`);
+  return `window.__mmTrpcResolvers = {\n${sources.join(',\n')}\n};`;
+};
 
 export const installTrpcMock = async (page: Page, options: TrpcMockOptions = {}): Promise<void> => {
   const resolverMap = composeResolverMap(options);
@@ -171,7 +154,7 @@ export const installTrpcMock = async (page: Page, options: TrpcMockOptions = {})
     const pathPart = url.pathname.replace(/^.*\/trpc\//, '');
     const paths = pathPart.split(',');
 
-    let inputs: Record<string, unknown> = {};
+    let inputs: Record<string, unknown>;
     if (request.method() === 'GET') {
       inputs = parseBatchInput(url.searchParams.get('input'));
     } else {
@@ -211,23 +194,9 @@ export const installTrpcMockOnContext = async (
 ): Promise<void> => {
   const resolverMap = composeResolverMap(options);
   const klineRaw = (options.klines ?? []).map(toRawKline);
-  const entries = serializeResolverMap(resolverMap, { klineList: klineRaw });
-
-  await context.addInitScript((serialized: SerializedResolver[]) => {
-    const map = new Map<string, (input: unknown) => unknown>();
-    for (const e of serialized) {
-      if (e.isFn && e.fnSrc) {
-        try {
-           
-          const fn = new Function(`return (${e.fnSrc})`)() as (input: unknown) => unknown;
-          map.set(e.path, fn);
-        } catch {
-          map.set(e.path, () => e.value);
-        }
-      } else {
-        map.set(e.path, () => e.value);
-      }
-    }
+  await context.addInitScript({ content: resolversScript(resolverMap, klineRaw) });
+  await context.addInitScript(() => {
+    const resolvers = (window as unknown as { __mmTrpcResolvers: Partial<Record<string, (input: unknown) => unknown>> }).__mmTrpcResolvers;
 
     const counters = new Map<string, number>();
     (window as unknown as { __mmTrpcCounters: Map<string, number> }).__mmTrpcCounters = counters;
@@ -241,11 +210,7 @@ export const installTrpcMockOnContext = async (
 
     const originalFetch = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-      const rawUrl = typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url;
+      const rawUrl = input instanceof Request ? input.url : input.toString();
       if (!rawUrl.includes('/trpc/')) {
         return originalFetch(input, init);
       }
@@ -269,7 +234,7 @@ export const installTrpcMockOnContext = async (
       for (const p of paths) counters.set(p, (counters.get(p) ?? 0) + 1);
 
       const body = paths.map((path, i) => {
-        const resolver = map.get(path);
+        const resolver = resolvers[path];
         const inputValue = unwrap(inputs[String(i)]);
         const data = resolver ? resolver(inputValue) : null;
         return { result: { data } };
@@ -280,5 +245,5 @@ export const installTrpcMockOnContext = async (
         headers: { 'Content-Type': 'application/json' },
       });
     };
-  }, entries);
+  });
 };

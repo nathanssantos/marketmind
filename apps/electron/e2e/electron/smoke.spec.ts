@@ -45,10 +45,7 @@ test.describe('Electron smoke', () => {
 
   test('perf overlay is reachable via window.__mmPerf', async () => {
     await launched.window.evaluate(() => {
-      try {
-        localStorage.setItem('chart.perf', '1');
-      } catch {
-      }
+      localStorage.setItem('chart.perf', '1');
       const mm = (window as unknown as { __mmPerf?: { refreshFlag: () => void } }).__mmPerf;
       mm?.refreshFlag();
     });

@@ -77,7 +77,8 @@ export const enablePerfOverlay = async (page: Page): Promise<void> => {
   await page.addInitScript(() => {
     try {
       localStorage.setItem('chart.perf', '1');
-    } catch {
+    } catch (error) {
+      console.warn('[e2e] The perf overlay flag was not stored', error);
     }
   });
 };
@@ -184,6 +185,7 @@ export const waitForChartReady = async (page: Page, timeoutMs = 10_000): Promise
             if (img[i]! > 0) return true;
           }
         } catch {
+          continue;
         }
       }
       return false;
