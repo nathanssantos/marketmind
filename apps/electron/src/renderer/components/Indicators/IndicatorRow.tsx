@@ -32,7 +32,7 @@ export const IndicatorRow = ({ indicator, isDuplicating, onEdit, onDuplicate, on
       px={3}
       py={2}
       borderWidth="1px"
-      borderColor="border.subtle"
+      borderColor="border"
       rounded="md"
       gap={3}
     >

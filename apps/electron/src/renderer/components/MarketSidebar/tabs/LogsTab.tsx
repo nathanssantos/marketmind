@@ -14,7 +14,7 @@ const THIN_SCROLLBAR = {
   '&::-webkit-scrollbar': { width: '6px' },
   '&::-webkit-scrollbar-track': { background: 'transparent' },
   '&::-webkit-scrollbar-thumb': {
-    background: 'var(--chakra-colors-gray-600)',
+    background: 'var(--chakra-colors-border)',
     borderRadius: '3px',
   },
 };

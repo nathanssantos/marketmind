@@ -28,7 +28,7 @@ const PaletteOption = ({ id, isSelected, onSelect }: PaletteOptionProps): ReactE
       bg={palette.background}
       onClick={onSelect}
       transition="border-color 0.15s"
-      _hover={{ borderColor: isSelected ? 'blue.400' : 'gray.500' }}
+      _hover={{ borderColor: isSelected ? 'accent.solid' : 'border' }}
       data-testid={`chart-palette-${id}`}
     >
       <Flex gap={1} mb={1} justify="center">
@@ -39,7 +39,7 @@ const PaletteOption = ({ id, isSelected, onSelect }: PaletteOptionProps): ReactE
       <HStack gap={0} justify="center">
         {PREVIEW_GRID_CELLS.map((cell) => <Box key={cell} flex={1} h="1px" bg={palette.grid} />)}
       </HStack>
-      <Text fontSize="2xs" textAlign="center" mt={1} color={colorMode === 'dark' ? 'gray.300' : 'gray.600'}>
+      <Text fontSize="2xs" textAlign="center" mt={1} color="fg.muted">
         {palette.name}
       </Text>
     </Box>

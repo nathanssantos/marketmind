@@ -24,7 +24,7 @@ export const SeriesLegendChip = ({ label, color, active, onClick }: SeriesLegend
     opacity={active ? 1 : HIDDEN_SERIES_OPACITY}
     bg={active ? 'bg.muted' : 'transparent'}
     border="1px solid"
-    borderColor={active ? 'border.muted' : 'transparent'}
+    borderColor={active ? 'border' : 'transparent'}
     transition="opacity 0.15s, background 0.15s"
     _hover={{ opacity: active ? 1 : HIDDEN_SERIES_HOVER_OPACITY }}
   >

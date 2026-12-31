@@ -19,7 +19,6 @@ export const AuthLayout = ({ children, title, subtitle, footer }: AuthLayoutProp
       minH="100vh"
       align="center"
       justify="center"
-      bg="bg.canvas"
       p={4}
     >
       <Box w="full" maxW="400px">
@@ -32,7 +31,7 @@ export const AuthLayout = ({ children, title, subtitle, footer }: AuthLayoutProp
           bg="bg.panel"
           borderRadius="xl"
           borderWidth="1px"
-          borderColor="border.default"
+          borderColor="border"
           p={8}
         >
           <VStack gap={1} mb={6} align="start">

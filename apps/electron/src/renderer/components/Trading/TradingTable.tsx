@@ -30,7 +30,7 @@ const STICKY_STYLES = {
   zIndex: 1,
   bg: 'bg.panel',
   borderRight: '1px solid',
-  borderColor: 'border.muted',
+  borderColor: 'border',
 };
 
 const JUSTIFY_OF: Record<CellAlign, string> = { left: 'flex-start', center: 'center', right: 'flex-end' };

@@ -2,13 +2,15 @@ import { createSystem, defaultConfig, defineConfig } from '@chakra-ui/react';
 import { badgeRecipe } from './recipes';
 import { semanticTokenColors } from './semanticTokens';
 
+const { fg, border, ...otherColors } = semanticTokenColors;
+
 const config = defineConfig({
   theme: {
     recipes: {
       badge: badgeRecipe,
     },
     semanticTokens: {
-      colors: semanticTokenColors,
+      colors: { ...otherColors, fg: { DEFAULT: fg }, border: { DEFAULT: border } },
     },
   },
   globalCss: {

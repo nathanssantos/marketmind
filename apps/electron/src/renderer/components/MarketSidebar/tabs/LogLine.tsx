@@ -29,7 +29,7 @@ export const LogLine = memo(({ entry, fontSize }: LogLineProps) => {
       fontFamily="mono"
       lineHeight="1.4"
       py="1px"
-      _hover={{ bg: 'whiteAlpha.50' }}
+      _hover={{ bg: 'bg.muted' }}
     >
       <Text color="fg.muted" flexShrink={0}>{time}</Text>
       <Text flexShrink={0}>{entry.emoji}</Text>
