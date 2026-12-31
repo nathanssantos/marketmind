@@ -1,8 +1,3 @@
-import type {
-  FundingRateData,
-  OpenInterestData,
-  LiquidationData,
-} from '@marketmind/trading-core';
 import { WEBSOCKET_CONFIG } from '../../constants';
 import { withRetryFetch } from './retry';
 import { DataCache } from './binance-futures-data-cache';
@@ -17,8 +12,11 @@ import {
   getTopTraderLongShortRatio,
   type CurrentFundingRate,
   type CurrentOpenInterest,
+  type FundingRateData,
+  type LiquidationData,
   type LongShortPeriod,
   type LongShortRatioEntry,
+  type OpenInterestData,
 } from './binance-futures-sentiment';
 
 const fetchWithRetry = async (url: string): Promise<Response> =>

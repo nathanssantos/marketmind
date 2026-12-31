@@ -1,11 +1,26 @@
-import type {
-  FundingRateData,
-  OpenInterestData,
-  LiquidationData,
-} from '@marketmind/trading-core';
 import { TIME_MS } from '../../constants';
 import type { DataCache } from './binance-futures-data-cache';
 import { type FetchFutures, readCachedList, readOne, withTimeRange } from './binance-futures-read';
+
+export interface FundingRateData {
+  timestamp: number;
+  rate: number;
+  symbol?: string;
+}
+
+export interface OpenInterestData {
+  timestamp: number;
+  value: number;
+  symbol?: string;
+}
+
+export interface LiquidationData {
+  timestamp: number;
+  longLiquidations: number;
+  shortLiquidations: number;
+  totalLiquidations: number;
+  symbol?: string;
+}
 
 interface BinanceFundingRateResponse {
   symbol: string;

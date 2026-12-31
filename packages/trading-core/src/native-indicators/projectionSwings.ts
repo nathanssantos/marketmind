@@ -1,7 +1,7 @@
 import type { Kline } from '@marketmind/types';
 import { getKlineClose } from '@marketmind/types';
-import { FRACTAL_WIDTHS_NARROWEST_FIRST } from '../constants/fractals';
 import { calculateATR } from './atr';
+import { FRACTAL_WIDTHS_NARROWEST_FIRST } from './constants';
 import { isBeyond, localExtremeIndices, priceLineOfKlines, type ExtremeSide } from './localExtremes';
 import { swingPointAt, swingPointsOf, type SwingPoint } from './swingPoints';
 

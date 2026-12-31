@@ -231,27 +231,3 @@ export const setFuturesMarginType = async (
     throw new Error(`Failed to set margin type for ${symbol}: ${errorMsg}`, { cause: error });
   }
 };
-
-export const setFuturesPositionMode = async (
-  wallet: Wallet,
-  dualSidePosition: boolean
-): Promise<void> => {
-  if (isPaperWallet(wallet)) {
-    logger.info({ dualSidePosition }, 'Paper wallet: simulating position mode setting');
-    return;
-  }
-
-  const client = getFuturesClient(wallet);
-  try {
-    await client.setPositionMode(dualSidePosition);
-    logger.info({ dualSidePosition }, 'Futures position mode set');
-  } catch (error) {
-    const errorMsg = serializeError(error);
-    if (errorMsg.includes('No need to change position side')) {
-      logger.info({ dualSidePosition }, 'Position mode already set');
-      return;
-    }
-    logger.error({ dualSidePosition, error: errorMsg }, 'Failed to set futures position mode');
-    throw new Error(`Failed to set position mode: ${errorMsg}`, { cause: error });
-  }
-};
