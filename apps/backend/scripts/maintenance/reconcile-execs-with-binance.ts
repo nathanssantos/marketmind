@@ -21,7 +21,7 @@ interface UserTrade {
   positionSide: string;
 }
 
-const FEE_TOL = 0.01; // dollars
+const FEE_TOL = 0.01;
 
 async function main() {
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, WALLET_ID)).limit(1);
@@ -38,7 +38,6 @@ async function main() {
   )) as UserTrade[];
   trades.sort((a, b) => a.time - b.time);
 
-  // Index trades by orderId for fast lookup
   const tradesByOrderId = new Map<string, UserTrade[]>();
   for (const t of trades) {
     const k = String(t.orderId);
@@ -69,20 +68,17 @@ async function main() {
   for (const exec of dbClosed) {
     if (exec.symbol !== symbol) continue;
 
-    // Entry: trades for entry_order_id
     const entryTrades = exec.entryOrderId ? (tradesByOrderId.get(exec.entryOrderId) ?? []) : [];
     const entrySide = exec.side === 'LONG' ? 'BUY' : 'SELL';
     const validEntryTrades = entryTrades.filter((t) => t.side === entrySide);
     const entryFees = validEntryTrades.reduce((s, t) => s + parseFloat(t.commission), 0);
 
-    // Exit: opposite-side trades AFTER the latest entry trade time, summing to exec.quantity
     const lastEntryTime = validEntryTrades.length > 0 ? Math.max(...validEntryTrades.map((t) => t.time)) : exec.openedAt!.getTime();
     const exitSide = exec.side === 'LONG' ? 'SELL' : 'BUY';
     const candidateExitTrades = trades.filter(
       (t) => t.side === exitSide && t.time > lastEntryTime && t.time <= (exec.closedAt!.getTime() + 60_000),
     );
 
-    // Greedy: take fills until quantity matches
     const targetQty = parseFloat(exec.quantity);
     let qtyConsumed = 0;
     const exitTrades: UserTrade[] = [];
@@ -114,10 +110,6 @@ async function main() {
     console.log(`  Bin says: pnl=${netPnl.toFixed(4)} fees=${totalFees.toFixed(4)} exit=${exitPrice.toFixed(2)}`);
     console.log(`  drift: ${drift.toFixed(4)}`);
 
-    // Recompute pnl_percent on the corrected pnl. Without an exit
-    // price (exitPrice <= 0), there's no realized return, so % is 0.
-    // With an exit price, % = ROE = (netPnl / margin) * 100 where
-    // margin = (entry × qty) / leverage.
     const leverage = exec.leverage ?? 1;
     const entryPriceNum = parseFloat(exec.entryPrice);
     const margin = (entryPriceNum * targetQty) / leverage;

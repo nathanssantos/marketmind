@@ -12,9 +12,6 @@ import type { ActivePair, GapInfo } from './types';
 const MIN_GAP_SIZE_TO_FILL = 1;
 
 export const detectGaps = async (pair: ActivePair): Promise<GapInfo[]> => {
-  // Custom symbols don't have Binance gaps to detect — their klines come
-  // from CustomSymbolService.backfillKlines, computed from constituents.
-  // Short-circuit before any DB work.
   if (isCustomSymbol(pair.symbol)) return [];
 
   const now = Date.now();
@@ -120,12 +117,6 @@ export const detectGaps = async (pair: ActivePair): Promise<GapInfo[]> => {
 };
 
 export const fillGap = async (gap: GapInfo, silent = false): Promise<number> => {
-  // Defensive: never route custom-symbol gaps through Binance. Custom
-  // symbols (POLITIFI etc.) are composite indices computed from
-  // constituents by CustomSymbolService — Binance has no idea what they
-  // are and returns 400 Bad Request. The active-pairs collector already
-  // filters them out; this is the second-layer guard in case any other
-  // call path reaches here.
   if (isCustomSymbol(gap.symbol)) {
     if (!silent) {
       logger.debug({ symbol: gap.symbol, interval: gap.interval, marketType: gap.marketType },

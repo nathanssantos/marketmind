@@ -50,7 +50,6 @@ describe('PineIndicatorService', () => {
   const klines = makeKlines(200);
 
   describe('parity with @marketmind/indicators', () => {
-
     it('RSI matches', async () => {
       const pine = await service.computeRSI(klines, 14);
       const legacy = calculateRSI(klines, 14).values;

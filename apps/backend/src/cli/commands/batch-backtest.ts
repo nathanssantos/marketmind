@@ -6,7 +6,6 @@ import { BATCH_BACKTEST_TIMEFRAMES, TRADING_DEFAULTS } from '@marketmind/types';
 import { BacktestEngine } from '../../services/backtesting/BacktestEngine';
 import { createStrategyLibrary } from '../../services/pine/strategy-library';
 
-
 const TIMEFRAMES = BATCH_BACKTEST_TIMEFRAMES;
 const SYMBOLS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'];
 

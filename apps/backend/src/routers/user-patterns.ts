@@ -149,9 +149,6 @@ export const userPatternsRouter = router({
   delete: protectedProcedure
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      // Built-ins (is_custom=false) cannot be deleted — they are seeded
-      // back on next list() anyway. Only custom user-created patterns
-      // can be removed permanently.
       const [row] = await db
         .delete(userPatterns)
         .where(and(

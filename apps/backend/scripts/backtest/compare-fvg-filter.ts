@@ -228,7 +228,6 @@ for (const c of comparisons) {
 log('─────────────────────────────────────────────────────────────────────────────────────────────────────────────');
 log('');
 
-// Summary
 const improved = comparisons.filter(c => c.sharpeChange > 0.05);
 const degraded = comparisons.filter(c => c.sharpeChange < -0.05);
 const neutral = comparisons.filter(c => Math.abs(c.sharpeChange) <= 0.05);

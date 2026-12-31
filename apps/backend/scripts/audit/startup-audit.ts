@@ -54,7 +54,6 @@ if (onlyIdx !== -1 && args[onlyIdx + 1]) {
 }
 
 const parseNumberFlag = (name: string): number | undefined => {
-  // Supports both `--name=N` and `--name N` styles.
   const eq = args.find((a) => a.startsWith(`${name}=`));
   if (eq) return Number.parseInt(eq.split('=')[1] ?? '', 10) || undefined;
   const idx = args.indexOf(name);

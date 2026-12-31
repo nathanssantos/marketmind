@@ -13,12 +13,6 @@ const HISTORY_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 export const backtestResults = new Map<string, { createdAt: number; data: CachedBacktestResult }>();
 export const multiWatcherResults = new Map<string, { createdAt: number; data: CachedMultiWatcherResult }>();
 
-/**
- * Tracks the in-flight engine.run + persistTerminalRun promise for each
- * RUNNING backtest. Lets `delete` (and tests) await the natural settle of
- * the void-IIFE so we don't race the cache write or DB persistence.
- * Entries are removed in the IIFE's `finally` block.
- */
 export const inFlightRuns = new Map<string, Promise<void>>();
 
 const evictOldestIfNeeded = () => {
@@ -80,12 +74,6 @@ const rowToCached = (row: BacktestRunRow): CachedBacktestResult => ({
   ...(row.error ? { error: row.error } : {}),
 });
 
-/**
- * Mirror a terminal backtest result (COMPLETED or FAILED) into the
- * `backtest_runs` table so RecentRunsPanel survives a server restart.
- * Best-effort — errors are logged but never propagated; the cache is
- * still authoritative for the originating request.
- */
 export const persistTerminalRun = async (
   userId: string,
   data: CachedBacktestResult,
@@ -117,11 +105,6 @@ export const persistTerminalRun = async (
   }
 };
 
-/**
- * Cache-first lookup. Falls through to the DB row scoped to the
- * calling user — caller-side authorization is the user_id check in
- * the WHERE clause.
- */
 export const findRunForUser = async (
   id: string,
   userId: string,
@@ -135,12 +118,6 @@ export const findRunForUser = async (
   return row ? rowToCached(row) : undefined;
 };
 
-/**
- * Lists terminal runs for the user from the DB plus any in-flight
- * cache entries that haven't yet been mirrored. Cache wins on
- * collision (which only happens for the just-completed-but-not-yet-
- * persisted window).
- */
 export const listRunsForUser = async (userId: string): Promise<CachedBacktestResult[]> => {
   const dbRows = await db
     .select()

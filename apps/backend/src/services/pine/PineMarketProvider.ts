@@ -1,36 +1,5 @@
 import type { Kline } from '@marketmind/types';
 
-/**
- * PineTS-compatible market data provider that resolves `request.security(...)`
- * calls against pre-loaded klines (typically fetched from our own DB +
- * smart-backfill, NOT from an external Provider like Binance live).
- *
- * Why this exists:
- *   PineTS supports two ways to source kline data:
- *     1. Array form  — `new PineTS(klines, ticker, tf)`. No secondary TF
- *        support: `request.security(...)` calls silently return NaN
- *        because PineTS has no way to fetch additional data.
- *     2. Provider form — `new PineTS(provider, ticker, tf)` where
- *        `provider.getMarketData(symbol, tf, ...)` returns klines for
- *        any requested (symbol, tf). PineTS internally calls this
- *        when a script references `request.security('SYMBOL', 'TF', ...)`.
- *
- *   For multi-TF backtests + live runtime to work, we MUST be on path #2.
- *   This class is a duck-typed Provider implementation: it has the
- *   minimum surface PineTS calls (`getMarketData`, `getSupportedTimeframes`,
- *   `getSymbolInfo`) and serves pre-loaded klines per timeframe.
- *
- * Look-ahead safety:
- *   PineTS handles the look-ahead semantics internally via the `lookahead`
- *   argument to `request.security(..., lookahead=barmerge.lookahead_off)`.
- *   This provider does NOT add any extra safety; if the strategy author
- *   omits `lookahead_off`, the script will see the HTF candle's future
- *   close on the LTF bar that's still inside it. That's a strategy bug,
- *   not a runtime bug — see the look-ahead test in PineStrategyRunner
- *   test suite for the deterministic invariant we DO enforce in the
- *   built-in adapter.
- */
-
 const PINE_TF_TO_LABEL: Record<string, string> = {
   '1': '1m',
   '3': '3m',
@@ -45,8 +14,6 @@ const PINE_TF_TO_LABEL: Record<string, string> = {
   'D': '1d',
   'W': '1w',
   'M': '1M',
-  // PineTS may pass either the normalized form ('60') or the raw form
-  // ('1h') depending on call site. Accept both as aliases.
   '1m': '1m',
   '3m': '3m',
   '5m': '5m',
@@ -61,12 +28,6 @@ const PINE_TF_TO_LABEL: Record<string, string> = {
   '1w': '1w',
 };
 
-// PineTS expects a richer Kline shape than ours — these extra fields
-// (quoteAssetVolume, numberOfTrades, takerBuyBaseAssetVolume, etc.) are
-// Binance-specific and not consumed by any indicator-level operation
-// PineTS performs internally. We zero-fill them to satisfy the IProvider
-// interface; if a strategy ever reads them, they'll see 0, which is
-// strictly safer than NaN.
 interface PineMarketKline {
   open: number;
   high: number;
@@ -99,8 +60,6 @@ const mapKline = (k: Kline): PineMarketKline => ({
 
 export class PineMarketProvider {
   private klinesByLabel = new Map<string, PineMarketKline[]>();
-  // Required by PineTS internals — it reads these fields off the provider
-  // for cache keying and config detection. Mirror BaseProvider defaults.
   readonly _configured = true;
   readonly _requiresApiKey = false;
   readonly _providerName = 'MARKETMIND';
@@ -113,16 +72,8 @@ export class PineMarketProvider {
     }
   }
 
-  /**
-   * PineTS reads this to decide whether a requested timeframe needs to
-   * be aggregated from a sub-timeframe (slow path) or can be served
-   * directly (fast path). We return the Pine-normalized form of every
-   * label we have klines for so PineTS picks the fast path.
-   */
   getSupportedTimeframes(): Set<string> {
     const out = new Set<string>();
-    // Reverse the normalization map so we expose both forms (e.g. '4h'
-    // and '240') — PineTS internally checks the normalized side.
     for (const label of this.klinesByLabel.keys()) {
       out.add(label);
       for (const [pineForm, ourLabel] of Object.entries(PINE_TF_TO_LABEL)) {
@@ -151,10 +102,6 @@ export class PineMarketProvider {
     return klines;
   }
 
-  // PineTS's ISymbolInfo has 40+ fields, most of which are stock-specific
-  // (shares_outstanding, recommendations_*, target_price_*). For crypto
-  // we only ever read ticker/tickerid/mintick/timezone — zero/empty
-  // everything else.
   async getSymbolInfo(symbol: string): Promise<{
     current_contract: string;
     description: string;
@@ -214,27 +161,20 @@ export class PineMarketProvider {
     };
   }
 
-  // Stub — PineTS calls this on the BaseProvider class; harmless default.
   normalizeCloseTime(closeTime: number): number {
     return closeTime;
   }
 
   setAggregationSubTimeframe(_tf: string | null): void {
-    // no-op
   }
 
   ensureConfigured(): void {
-    // no-op — we are always configured (data preloaded)
   }
 
   isConfigured(): boolean {
     return true;
   }
 
-  // Required by PineTS's IProvider interface. We never re-configure
-  // because data is pre-loaded at construction; this is a no-op stub
-  // so the structural type check passes.
   configure(_config: unknown): void {
-    // no-op
   }
 }

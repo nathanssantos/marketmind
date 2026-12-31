@@ -109,7 +109,7 @@ export class ResultManager {
       },
       totalCombinations: results.length,
       successfulRuns: results.length,
-      topResults: results.slice(0, 10), // Save top 10
+      topResults: results.slice(0, 10),
       statistics,
     };
 
@@ -160,7 +160,7 @@ export class ResultManager {
         (trade.pnlPercent ?? 0).toFixed(2),
         trade.commission.toFixed(4),
         (trade.netPnl ?? 0).toFixed(2),
-        '', // Equity after - not always available
+        '',
       ].join(',')  }\n`;
     });
 

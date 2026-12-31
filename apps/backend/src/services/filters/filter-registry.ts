@@ -388,7 +388,6 @@ export const FILTER_REGISTRY: FilterDef[] = [
 export const createFilterStatsInit = (): Record<string, number> =>
   Object.fromEntries(FILTER_REGISTRY.map(f => [f.statsKey, 0]));
 
-
 export const buildFilterConfigFromDb = (
   dbConfig: Record<string, unknown>,
 ): Record<string, unknown> => {

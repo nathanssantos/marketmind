@@ -18,7 +18,6 @@ import { getIntervalMs, fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 import { calculateBacktestMetrics } from './metrics-calculator';
 import { SharedPortfolioManager, type TradeResult as PortfolioTradeResult, type PortfolioConfig } from './SharedPortfolioManager';
 
-
 interface WatcherState {
   config: WatcherConfig;
   klines: Kline[];
@@ -47,22 +46,9 @@ export class MultiWatcherBacktestEngine {
     conflictsPerWatcher: {},
   };
   private readonly entryFilterCandles: EntryFilterCandles;
-  // Shared HTF cache for `@requires-tf` strategies — keyed by
-  // `${symbol}_${tf}`. Reused across watchers in the same backtest
-  // so e.g. 3 watchers on BTC/ETH/SOL all sharing a 4h HTF
-  // requirement → 3 fetches (one per symbol), not 3 × N strategies.
   private requiresTfKlinesCache = new Map<string, Kline[]>();
 
   constructor(rawConfig: MultiWatcherBacktestConfig) {
-    // Apply `FILTER_DEFAULTS` so undefined filter flags resolve the same
-    // way they do in `BacktestEngine.buildEffectiveConfig`. Previously
-    // MultiWatcher left them as undefined → treated as false → a permissive
-    // run; BacktestEngine applied defaults → trend/adx/vwap/choppiness
-    // active → a more restrictive run. Same config in CLI vs programmatic
-    // MultiWatcher diverged silently. UI always sends explicit values via
-    // `getDefaultBacktestInput()`, so this only changes behavior for
-    // programmatic callers that left flags undefined — which they
-    // shouldn't have, per the type-level defaults.
     this.config = applyFilterDefaults(
       rawConfig as unknown as Record<string, unknown>,
       FILTER_DEFAULTS,
@@ -244,10 +230,6 @@ export class MultiWatcherBacktestEngine {
   ): Promise<TradingSetup[]> {
     if (pineStrategies.length === 0) return [];
 
-    // Pre-load HTF klines for every `@requires-tf` declared by any of
-    // this watcher's strategies. Matches BacktestEngine.initializeStrategies
-    // — one DB fetch per (symbol, HTF) pair, then handed off to
-    // PineStrategyRunner via secondaryKlines.
     const requiredTfs = new Set<string>();
     for (const s of pineStrategies) {
       for (const tf of s.metadata.requiresTimeframes ?? []) requiredTfs.add(tf);
@@ -662,14 +644,6 @@ export class MultiWatcherBacktestEngine {
   }
 
   private getEffectiveTakeProfit(setup: TradingSetup): { takeProfit: number | undefined; rejected: boolean; reason?: string } {
-    // Fibo target path: ONLY usable when the setup actually carries a
-    // fibonacci projection. Pine strategies don't compute projections
-    // during detection (only enrichers like the trailing-stop path do),
-    // so for the vast majority of strategies this branch is a no-op —
-    // we then fall back to the strategy-emitted `setup.takeProfit`,
-    // mirroring `TradeExecutor.calculateTradeLevels` in the single-engine
-    // path. Pre-fix this rejected every Pine setup with
-    // `no-trend-structure` and the UI silently got 0 trades.
     if (this.config.tpCalculationMode === 'fibonacci' && setup.fibonacciProjection) {
       const fibTarget = this.getFibonacciTargetPrice(setup.fibonacciProjection, setup.direction, setup.entryPrice);
 
@@ -681,8 +655,6 @@ export class MultiWatcherBacktestEngine {
           return { takeProfit: fibTarget, rejected: false };
         }
       }
-      // Fibo target invalid/wrong-direction — fall through to strategy TP
-      // rather than rejecting outright. Same as TradeExecutor.
     }
 
     return {

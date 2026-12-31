@@ -33,31 +33,17 @@ export class PineStrategyRunner {
 
     let pine: PineTS;
     if (hasSecondary) {
-      // Multi-TF mode: route through a Provider so PineTS can resolve
-      // `request.security(...)` against our pre-loaded HTF klines.
-      // Includes the primary klines under its own label so PineTS's
-      // sub-context initialization works for both directions of TF
-      // comparison (LTF ↔ HTF).
       const provider = new PineMarketProvider({
         [primaryTimeframe]: klines,
         ...options.secondaryKlines,
       });
       pine = new PineTS(provider, 'MARKETMIND', primaryTimeframe);
     } else {
-      // Single-TF backward-compat path: array form is faster
-      // (no Provider setup roundtrip) and identical for strategies
-      // that never call `request.security`.
       const pineTSKlines = klines.map(mapKlineToPineTS);
       pine = new PineTS(pineTSKlines, 'MARKETMIND', primaryTimeframe);
     }
     await pine.ready();
 
-    // Strategy parameter overrides: when `parameterOverrides` is set, wrap
-    // the source in an `Indicator(source, inputs)` so PineTS substitutes
-    // the matching `input.int/float/bool/string` defaults at runtime. Used
-    // both for backtest config-driven sweeps (optimization) and for
-    // backtest pipeline smoke tests where the strategy's built-in
-    // thresholds are too tight for a meaningful sample size.
     const overrides = options?.parameterOverrides;
     const runnable = overrides && Object.keys(overrides).length > 0
       ? new Indicator(strategy.source, overrides)

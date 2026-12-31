@@ -75,7 +75,6 @@ async function main() {
       if (pos.takeProfitAlgoId) validAlgoIds.add(pos.takeProfitAlgoId);
     }
 
-    // ── Step 1: Cancel orphan algo orders ────────────────────────────
     const orphans = exchangeAlgos.filter(o => !validAlgoIds.has(o.algoId));
 
     if (orphans.length === 0) {
@@ -93,12 +92,11 @@ async function main() {
       }
     }
 
-    // ── Step 2: Re-place missing SL/TP for each open position ─────────
     console.log('\n  Checking SL/TP coverage for each open position...\n');
 
     const algoBySymbol = new Map<string, typeof exchangeAlgos>();
     for (const o of exchangeAlgos) {
-      if (!validAlgoIds.has(o.algoId)) continue; // skip orphans we just cancelled
+      if (!validAlgoIds.has(o.algoId)) continue;
       const list = algoBySymbol.get(o.symbol) ?? [];
       list.push(o);
       algoBySymbol.set(o.symbol, list);

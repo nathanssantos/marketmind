@@ -3,8 +3,6 @@ import { join } from 'node:path';
 import type { PineStrategy, PineStrategyMetadata } from './types';
 
 export const PINE_EXTENSION = '.pine';
-// Allow hyphens in metadata keys (`@requires-tf`, etc.). Previously
-// `\w+` matched only word chars, so hyphenated tags silently failed to parse.
 const METADATA_REGEX = /^\/\/\s*@([\w-]+)\s+(.+)$/;
 const PARAM_REGEX = /^\/\/\s*@param\s+(\w+)\s+(.+)$/;
 const INPUT_INT_REGEX = /(\w+)\s*=\s*input\.int\(\s*(\d+)/g;
@@ -70,7 +68,6 @@ const parseMetadataLine = (
       metadata.testedTimeframes = parseTimeframeList(v);
       break;
     default:
-      // Unknown metadata key — ignore silently for forward compatibility
       break;
   }
 };
@@ -131,11 +128,6 @@ export const parseMetadata = (
     .pop()!
     .replace(PINE_EXTENSION, '');
 
-  // Detect `request.security(..., 'TF', ...)` calls and union with the
-  // declared `@requires-tf` set. The metadata header is authoritative —
-  // we surface a warning to stderr if the source uses request.security
-  // for a timeframe that wasn't declared, since that means the runtime
-  // will fail with "no klines registered" when the strategy runs.
   const declaredTimeframes = metadata.requiresTimeframes ?? [];
   const detectedTimeframes = extractRequestedTimeframes(source);
   for (const detected of detectedTimeframes) {
@@ -164,11 +156,6 @@ export const parseMetadata = (
   };
 };
 
-// Matches `request.security(<symbol>, 'TF', ...)` and `request.security(<symbol>,"TF",...)`.
-// We extract the second positional argument (timeframe string literal).
-// Variable references for the TF arg are NOT extracted — strategies that
-// build TF strings dynamically must use the explicit `@requires-tf`
-// header to opt in.
 const REQUEST_SECURITY_REGEX = /request\.security\s*\(\s*[^,]+,\s*['"]([^'"]+)['"]/g;
 
 const extractRequestedTimeframes = (source: string): string[] => {

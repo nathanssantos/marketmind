@@ -65,7 +65,6 @@ export interface FilterStats {
   skippedFvg: number;
 }
 
-
 export class FilterManager {
   private config: FilterConfig;
   private closeTimes = new Map<string, number[]>();

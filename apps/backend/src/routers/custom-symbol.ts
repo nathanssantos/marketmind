@@ -220,8 +220,6 @@ export const customSymbolRouter = router({
       if (!cs) throw notFound('Custom symbol');
 
       const state = service.getDefinition(cs.symbol);
-      // Custom rare case: service-side state missing despite the DB row existing.
-      // Keep raw TRPCError because the message doesn't fit the "X not found" template.
       if (!state) throw new TRPCError({ code: 'NOT_FOUND', message: 'Custom symbol not loaded' });
 
       await service.rebalanceSymbol(state);

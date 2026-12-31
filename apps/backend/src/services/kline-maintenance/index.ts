@@ -246,10 +246,6 @@ class KlineMaintenance {
   async forceCheckSymbol(symbol: string, interval: Interval, marketType: MarketType = 'FUTURES'): Promise<{ gapsFilled: number; corruptedFixed: number }> {
     const pair: ActivePair = { symbol, interval, marketType };
 
-    // Custom-symbol short-circuit: their klines are computed by
-    // CustomSymbolService and never need the Binance gap/corruption
-    // pipeline. Mirror the guard already in detectGaps/fillGap so the
-    // misalignment + corruption passes don't run either.
     if (isCustomSymbol(symbol)) {
       logger.debug({ symbol, interval, marketType },
         '[KlineMaintenance] forceCheckSymbol skipped — custom symbol uses CustomSymbolService backfill');

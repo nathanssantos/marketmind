@@ -10,10 +10,6 @@ import type { ActivePair } from './types';
 export const getActivePairsWithSubscriptions = async (): Promise<ActivePair[]> => {
   const pairs: ActivePair[] = [];
   const seen = new Set<string>();
-  // Custom symbols (POLITIFI etc.) are composite indices computed from
-  // constituent klines via CustomSymbolService — they don't live on the
-  // exchange, so the Binance gap-filler can't touch them. Filter them out
-  // up-front so we don't even attempt detectGaps → fillGap on them.
 
   const watchers = await db.query.activeWatchers.findMany();
   for (const watcher of watchers) {

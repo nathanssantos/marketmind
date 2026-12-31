@@ -148,7 +148,6 @@ export interface Ema21TrendResult {
   ema21: number | null;
 }
 
-
 export const getEma21Direction = async (klines: Kline[]): Promise<Ema21TrendResult> => {
   if (klines.length < MIN_KLINES_REQUIRED) {
     return { direction: 'NEUTRAL', price: null, ema21: null };

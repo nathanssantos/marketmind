@@ -13,27 +13,8 @@ export interface SetupDetectionConfig {
   maxFibonacciEntryProgressPercentShort?: number;
   fibonacciSwingRange?: 'extended' | 'nearest';
   initialStopMode?: 'fibo_target' | 'nearest_swing';
-  /**
-   * Strategy-input overrides forwarded to PineTS at run time. Keys must
-   * match the `input.int/float/bool/string` variable names declared inside
-   * the Pine strategy source (e.g. `{ rsiOversold: 10, rsiOverbought: 90 }`).
-   * Used by the backtest engine to forward `BacktestConfig.strategyParams`
-   * and by the optimizer for parameter sweeps.
-   */
   strategyParams?: Record<string, number | string | boolean>;
-  /**
-   * Primary timeframe label ('1h', '15m', '4h'). Forwarded to PineTS so
-   * `request.security(...)` calls correctly compare primary vs requested
-   * TF. Defaults to '1h' for backward compat.
-   */
   primaryTimeframe?: string;
-  /**
-   * Higher-timeframe kline data for multi-TF strategies, keyed by
-   * timeframe label. The backtest engine pre-loads HTF klines and
-   * forwards them here; PineStrategyRunner routes them into the
-   * PineMarketProvider so `request.security` resolves against our
-   * own DB-backed data instead of trying to fetch live.
-   */
   secondaryKlines?: Record<string, Kline[]>;
   silent?: boolean;
 }

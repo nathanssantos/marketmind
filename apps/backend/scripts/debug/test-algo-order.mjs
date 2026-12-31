@@ -26,7 +26,6 @@ async function main() {
         api_secret: decrypt(wallet.api_secret_encrypted),
     });
 
-    // Get exchange info for formatting
     const exchangeInfo = await client.getExchangeInfo();
     const dotFilters = exchangeInfo.symbols.find(s => s.symbol === 'DOTUSDT').filters;
     const bnbFilters = exchangeInfo.symbols.find(s => s.symbol === 'BNBUSDT').filters;
@@ -46,7 +45,6 @@ async function main() {
         if (f.filterType === 'MIN_NOTIONAL') console.log('  MIN_NOTIONAL:', f);
     });
 
-    // Test creating a single algo order
     console.log('\n=== TESTING ALGO ORDER CREATION ===\n');
 
     try {
@@ -69,7 +67,6 @@ async function main() {
         }
     }
 
-    // Wait a moment and check
     await new Promise(r => setTimeout(r, 1000));
 
     console.log('\n=== CHECKING OPEN ALGO ORDERS ===\n');

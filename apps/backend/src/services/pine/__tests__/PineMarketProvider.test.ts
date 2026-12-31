@@ -29,8 +29,6 @@ describe('PineMarketProvider', () => {
     it('serves klines for a TF passed by PineTS normalized form (60, 240, D)', async () => {
       const klines = Array.from({ length: 5 }, (_, i) => makeKline(i * 3600000, 200 + i));
       const provider = new PineMarketProvider({ '1h': klines });
-      // PineTS internally normalizes '1h' to '60' before calling getMarketData.
-      // The provider must accept both labels.
       const result = await provider.getMarketData('BTCUSDT', '60');
       expect(result).toHaveLength(5);
       expect(result[0]!.close).toBe(200);
@@ -39,7 +37,6 @@ describe('PineMarketProvider', () => {
     it('throws a descriptive error when a TF is requested that is not pre-loaded', async () => {
       const klines = Array.from({ length: 5 }, (_, i) => makeKline(i * 3600000, 100 + i));
       const provider = new PineMarketProvider({ '4h': klines });
-      // No '1d' klines loaded. PineTS internally normalizes '1d' to 'D'.
       await expect(provider.getMarketData('BTCUSDT', '1d'))
         .rejects.toThrow(/no klines registered for timeframe='1d'/);
       await expect(provider.getMarketData('BTCUSDT', 'D'))
@@ -76,13 +73,9 @@ describe('PineMarketProvider', () => {
         '1d': [],
       });
       const tfs = provider.getSupportedTimeframes();
-      // Label form
       expect(tfs.has('1h')).toBe(true);
       expect(tfs.has('4h')).toBe(true);
       expect(tfs.has('1d')).toBe(true);
-      // PineTS-normalized form — PineTS internally checks this set BEFORE
-      // calling getMarketData, so both forms must be present or the
-      // fast path (`_getMarketDataNative`) is skipped.
       expect(tfs.has('60')).toBe(true);
       expect(tfs.has('240')).toBe(true);
       expect(tfs.has('D')).toBe(true);
@@ -98,11 +91,6 @@ describe('PineMarketProvider', () => {
     it('returns a complete ISymbolInfo shape with tickerid populated', async () => {
       const provider = new PineMarketProvider({});
       const info = await provider.getSymbolInfo('BTCUSDT');
-      // PineTS strategies read syminfo.tickerid via `request.security(
-      // syminfo.tickerid, '4h', close)`. If this field is missing/empty,
-      // PineTS crashes at run time with "Cannot read properties of
-      // undefined (reading 'tickerid')". The shape must have all 40+
-      // fields from ISymbolInfo or TS will reject the assignment.
       expect(info.tickerid).toBe('BTCUSDT');
       expect(info.ticker).toBe('BTCUSDT');
       expect(info.mintick).toBeGreaterThan(0);

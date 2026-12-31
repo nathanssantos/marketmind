@@ -24,7 +24,6 @@ const client = new USDMClient({
     api_secret: decrypt(wallet.api_secret_encrypted),
 });
 
-// Check specific algo order by ID
 const algoIds = [4000000386511286, 4000000386511318, 4000000386511346, 4000000386511385];
 
 console.log('=== CHECKING ALGO ORDER STATUS ===\n');
@@ -45,7 +44,6 @@ for (const algoId of algoIds) {
     }
 }
 
-// Also check historical algo orders
 console.log('\n=== HISTORICAL ALGO ORDERS (last 24h) ===\n');
 try {
     const history = await client.getHistoricalAlgoOrders({

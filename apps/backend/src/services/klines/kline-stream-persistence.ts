@@ -170,11 +170,6 @@ export const persistKline = async (
       ),
     });
 
-    // Custom-symbol baskets (POLITIFI etc.) don't exist on Binance — the
-    // REST cross-check would 404, and the suspicious-data fallback would
-    // then trip on the synthesized `volume: '0'` and SKIP the save,
-    // silently dropping every closed bar. Skip both checks; the basket is
-    // already the authoritative source for its own series.
     const isCustom = isCustomSymbol(update.symbol);
     const restData = isCustom
       ? null

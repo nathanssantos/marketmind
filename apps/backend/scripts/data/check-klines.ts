@@ -13,7 +13,6 @@ async function checkKlines() {
   
   const db = drizzle(pool);
   
-  // Get active watchers
   const watchers = await db.execute(sql`
     SELECT symbol, interval, market_type 
     FROM active_watchers 
@@ -23,7 +22,6 @@ async function checkKlines() {
   console.log('\n=== Active Watchers ===');
   console.log(watchers.rows);
   
-  // Get klines count per symbol/interval/marketType
   const klineCounts = await db.execute(sql`
     SELECT 
       symbol, 
@@ -42,7 +40,6 @@ async function checkKlines() {
     console.log(`${row.symbol} ${row.interval} ${row.market_type}: ${row.count} candles (${row.oldest} to ${row.newest})`);
   }
   
-  // Total klines
   const total = await db.execute(sql`SELECT COUNT(*) as total FROM klines`);
   console.log(`\nTotal klines in database: ${total.rows[0].total}`);
   

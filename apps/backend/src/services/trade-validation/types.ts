@@ -55,5 +55,3 @@ export interface FibonacciResolverResult {
   source: 'fibonacci' | 'fallback-1.618' | 'none';
 }
 
-
-

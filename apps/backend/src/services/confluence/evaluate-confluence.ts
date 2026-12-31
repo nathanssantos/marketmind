@@ -30,12 +30,6 @@ export interface EvaluateConfluenceInput {
   marketType: MarketType;
   conditions: ConfluenceCondition[];
   side?: PositionSide | 'BOTH';
-  /**
-   * Evaluate the confluence as of this point in time (epoch ms). When set,
-   * the kline series is truncated to closes at-or-before this timestamp
-   * and the live exchange prefetch is skipped. Used by the score-history
-   * backfill to reconstruct historical scores.
-   */
   referenceTime?: number;
   getKlines?: (interval: string) => Promise<Kline[]>;
 }

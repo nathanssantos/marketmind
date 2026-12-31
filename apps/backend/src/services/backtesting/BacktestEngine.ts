@@ -25,7 +25,6 @@ import { getIntervalMs, fetchKlinesFromDbWithBackfill } from './kline-fetcher';
 import { calculateBacktestMetrics } from './metrics-calculator';
 import { TradeExecutor, type TradeResult } from './TradeExecutor';
 
-
 export class BacktestEngine {
   async run(
     config: BacktestConfig,
@@ -44,7 +43,6 @@ export class BacktestEngine {
       reporter?.tick(1);
       const { setupDetectionService, loadedStrategies, strategyMap } = await this.initializeStrategies(config, historicalKlines);
       const effectiveConfig = this.buildEffectiveConfig(config, loadedStrategies);
-
 
       const resolvedDirectionMode = effectiveConfig.directionMode
         ?? (effectiveConfig.onlyLong ? 'long_only' as const : undefined);
@@ -211,14 +209,6 @@ export class BacktestEngine {
       }
     }
 
-    // Pre-load HTF klines for any strategy that declares `@requires-tf`.
-    // Union all unique higher-timeframes across enabled strategies, fetch
-    // each once, and pass via `secondaryKlines` so PineStrategyRunner can
-    // route them into PineMarketProvider. Without this, a multi-TF
-    // strategy's `request.security(...)` call would either fail (with
-    // the explicit "no klines registered" error) or hit our DB on every
-    // bar (catastrophically slow). One pre-load = one DB round-trip per
-    // (symbol, HTF) pair for the entire backtest.
     const requiredTfs = new Set<string>();
     for (const s of loadedStrategies) {
       for (const tf of s.metadata.requiresTimeframes ?? []) requiredTfs.add(tf);

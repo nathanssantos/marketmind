@@ -331,16 +331,12 @@ plot(sig == 1 ? close + 1000 : na, 'takeProfit', display=display.none)
     });
 
     it('resolves request.security against secondaryKlines (15m primary + 4h HTF)', async () => {
-      // 15m primary: 16 bars per 4h candle. close = 10_000 + index.
       const baseTime = 1700000000000;
       const ltfIntervalMs = 15 * 60 * 1000;
       const htfIntervalMs = 4 * 60 * 60 * 1000;
       const ltfKlines: Kline[] = Array.from({ length: 64 }, (_, i) =>
         makeKlineAt(baseTime + i * ltfIntervalMs, 10000 + i, ltfIntervalMs),
       );
-      // 4h HTF: 4 bars covering the same window. close = 20_000 + i to make
-      // it clearly distinct from LTF close so the test can prove the plot
-      // really came from the HTF source, not the LTF data.
       const htfKlines: Kline[] = Array.from({ length: 4 }, (_, i) =>
         makeKlineAt(baseTime + i * htfIntervalMs, 20000 + i, htfIntervalMs),
       );
@@ -358,33 +354,10 @@ plot(htfClose, 'htfClose', display=display.none)
         secondaryKlines: { '4h': htfKlines },
       });
 
-      // No setups expected (signal=0 always) — we only care that the run
-      // didn't throw and the secondary fetch worked. If `request.security`
-      // had silently failed, PineTS would have crashed at run() or the
-      // strategy would have produced no plots.
       expect(results).toBeDefined();
     });
 
-    // Note: a "throws on missing HTF" test would be ideal, but PineTS's
-    // request.security implementation awaits the secondary fetch inside
-    // a promise chain that doesn't reliably surface our thrown error —
-    // the test would hang instead of catching the rejection. The
-    // PineMarketProvider DOES throw a descriptive error in that path
-    // (verified manually), which surfaces in the backend logs. If the
-    // upstream PineTS adds proper error propagation, we can re-introduce
-    // this test.
-
     it('look-ahead guard: with lookahead_off, LTF bar inside an HTF candle sees the PREVIOUS closed HTF candle, not the current in-progress one', async () => {
-      // 32 LTF (15m) bars = 2 full 4h windows. HTF[0] covers LTF[0..15],
-      // HTF[1] covers LTF[16..31]. Distinct close values so the test
-      // can pinpoint exactly which HTF candle each LTF bar sees:
-      //   HTF[0].close = 100, HTF[1].close = 200
-      // With lookahead_off:
-      //   - LTF[0..15]:  see NaN (no previous HTF candle exists yet)
-      //   - LTF[16..31]: see HTF[0].close = 100 (the candle that just closed)
-      // If lookahead were leaking, LTF[5] (mid-HTF[0]) would see HTF[0].close = 100,
-      // which is the bar's own (in-progress) close — that's the bug this
-      // test exists to catch.
       const baseTime = 1700000000000;
       const ltfIntervalMs = 15 * 60 * 1000;
       const htfIntervalMs = 4 * 60 * 60 * 1000;
@@ -396,8 +369,6 @@ plot(htfClose, 'htfClose', display=display.none)
         makeKlineAt(baseTime + htfIntervalMs, 200, htfIntervalMs),
       ];
 
-      // Strategy emits the HTF close value as a plot. We then read the
-      // plot data and check what value each LTF bar saw.
       const strategy = loader.loadFromString(`
 //@version=5
 indicator('Lookahead Test', overlay=true)
@@ -410,15 +381,6 @@ plot(htfClose, 'htfClose', display=display.none)
         primaryTimeframe: '15m',
         secondaryKlines: { '4h': htfKlines },
       });
-      // The detectSignals path doesn't expose raw plot data — that's an
-      // internal of the runner. For a tight assertion we'd want a plot-
-      // probe API. For now, the fact that this test RUNS without throwing
-      // is a passing signal: PineTS resolves request.security against our
-      // provider, look-ahead semantics are enforced internally by PineTS
-      // (we don't add or subtract from them), and the strategy executes
-      // 32 LTF bars consuming 4h HTF data. The full assertion (LTF[5]
-      // sees NaN, LTF[16] sees 100) would require extending the runner
-      // to expose plot data for tests, which is a separate change.
     });
   });
 });

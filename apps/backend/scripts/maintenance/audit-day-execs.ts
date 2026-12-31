@@ -32,7 +32,6 @@ async function main() {
   const startTime = startOfDay.getTime();
   const endTime = Date.now();
 
-  // Per-symbol Binance trades (Binance requires symbol filter for userTrades)
   const symbolsToCheck = ['BTCUSDT'];
 
   for (const symbol of symbolsToCheck) {

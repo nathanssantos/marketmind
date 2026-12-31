@@ -5,7 +5,6 @@ import { getDailyCandles } from '../services/klines/daily-candle';
 const marketTypeSchema = z.enum(['SPOT', 'FUTURES']).default('FUTURES');
 
 export const tickerRouter = router({
-
   getDailyBatch: publicProcedure
     .input(
       z.object({

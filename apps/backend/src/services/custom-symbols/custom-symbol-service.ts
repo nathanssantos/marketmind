@@ -56,10 +56,6 @@ export class CustomSymbolService {
   private definitions = new Map<string, CustomSymbolState>();
   private customSymbolSet = new Set<string>();
   private priceObserverRegistered = false;
-  // Per-(symbol, interval) live kline bucket state. Filled lazily as
-  // component price ticks arrive. Used to emit `kline:update` events to
-  // the renderer (mirrors the Binance kline-stream emission contract)
-  // and to persist a final bar when the bucket closes.
   private klineBuckets = new Map<string, CustomKlineBucketState>();
 
   async start(): Promise<void> {
@@ -159,16 +155,6 @@ export class CustomSymbolService {
           logger.warn({ symbol: c.symbol, error: err }, 'Failed to fetch base price');
         }
       } else {
-        // basePrice is the long-lived normalization anchor stored in DB and
-        // is never re-fetched (otherwise historical bars baked with the old
-        // anchor would silently change meaning). currentPrice must be a
-        // *live* fetch — falling back to basePrice produces a basket value
-        // of `baseValue * Σweights` (≈ 91.74 for POLITIFI with capped
-        // weights summing to 0.9174), and the first per-component stream
-        // tick then swings the index wildly because the other components
-        // still report ratio = currentPrice/basePrice = 1.0. Live fetch
-        // here keeps the boot-time index continuous with the last
-        // historical bar.
         try {
           c.currentPrice = await fetchBinancePrice(c.symbol);
         } catch (err) {
@@ -259,14 +245,6 @@ export class CustomSymbolService {
     }
   }
 
-  // Per-tick: drive every watched interval's live kline bucket forward,
-  // emit `kline:update` so the renderer's chart hook (`useKlineStream`)
-  // updates the open candle in real time, and persist the closed bar to
-  // DB on bucket roll. This is the live-stream analogue of
-  // `backfillKlines` (which produces historical bars) and replaces the
-  // old behavior where custom symbols only emitted price ticks — that
-  // left the chart's last candle and timer stuck because the canvas
-  // pipeline only re-renders on `kline:update`, not `price:update`.
   private applyTickToKlineBuckets(symbol: string, price: number, timestamp: number): void {
     const wsService = getWebSocketService();
 
@@ -280,9 +258,6 @@ export class CustomSymbolService {
       const existing = this.klineBuckets.get(key);
 
       if (existing && existing.openTime !== bucketStart) {
-        // Boundary crossed — finalize previous bucket: emit closed
-        // kline:update and persist to DB so the chart can refetch
-        // history + the next session sees the bar.
         this.emitKline(existing, true);
         void this.persistClosedBucket(existing);
         this.klineBuckets.delete(key);

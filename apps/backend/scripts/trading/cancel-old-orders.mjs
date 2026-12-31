@@ -26,7 +26,6 @@ async function main() {
         api_secret: decrypt(wallet.api_secret_encrypted),
     });
 
-    // List all algo orders
     console.log('\n=== ALL OPEN ALGO ORDERS ON BINANCE ===\n');
     const algoOrders = await client.getOpenAlgoOrders({ algoType: 'CONDITIONAL' });
     console.log('Total:', algoOrders.total);
@@ -36,12 +35,11 @@ async function main() {
             console.log(`${o.symbol} ${o.side} ${o.orderType} @ ${o.triggerPrice} qty=${o.quantity} algoId=${o.algoId}`);
         });
 
-        // Cancel old orders (the ones with old SL/TP values)
         const oldAlgoIds = [
-            4000000386587110, // old DOTUSDT SL
-            4000000386605270, // old DOTUSDT TP
-            4000000386632400, // old BNBUSDT SL
-            4000000386633560, // old BNBUSDT TP
+            4000000386587110,
+            4000000386605270,
+            4000000386632400,
+            4000000386633560,
         ];
 
         console.log('\n=== CANCELLING OLD ORDERS ===\n');
@@ -56,7 +54,6 @@ async function main() {
             }
         }
 
-        // Verify
         console.log('\n=== REMAINING ALGO ORDERS ===\n');
         const remaining = await client.getOpenAlgoOrders({ algoType: 'CONDITIONAL' });
         console.log('Total:', remaining.total);

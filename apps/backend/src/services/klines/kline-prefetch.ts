@@ -50,13 +50,6 @@ export const prefetchKlines = async (options: PrefetchOptions): Promise<Prefetch
     return { success: true, downloaded: 0, totalInDb: 0, gaps: 0, alreadyComplete: true };
   }
 
-  // Defensive: if the service hasn't started yet (rare — startup races
-  // a renderer that connected before custom-symbol-service finished
-  // loading), check the DB directly. Without this guard, a kline request
-  // for POLITIFI / similar composite symbol falls through to a direct
-  // Binance API call and 400's because the symbol doesn't exist on the
-  // exchange. Service-not-loaded is a transient state; the query is
-  // cheap and only fires before the service is ready.
   if (!customSymbolService) {
     const { db } = await import('../../db');
     const { customSymbols } = await import('../../db/schema');
@@ -177,8 +170,6 @@ export interface KlineAvailabilityResult {
   required: number;
   apiExhausted: boolean;
 }
-
-
 
 export const checkKlineAvailability = async (
   symbol: string,
