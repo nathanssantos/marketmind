@@ -25,7 +25,7 @@ describe('User Indicators Router', () => {
 
       const result = await caller.userIndicators.list();
 
-      expect(result.length).toBe(DEFAULT_USER_INDICATOR_SEEDS.length);
+      expect(result).toHaveLength(DEFAULT_USER_INDICATOR_SEEDS.length);
       const labels = result.map((i) => i.label).sort();
       const expected = DEFAULT_USER_INDICATOR_SEEDS.map((s) => s.label).sort();
       expect(labels).toEqual(expected);
@@ -39,7 +39,7 @@ describe('User Indicators Router', () => {
       const first = await caller.userIndicators.list();
       const second = await caller.userIndicators.list();
 
-      expect(second.length).toBe(first.length);
+      expect(second).toHaveLength(first.length);
       expect(second.map((i) => i.id).sort()).toEqual(first.map((i) => i.id).sort());
     });
 
@@ -222,12 +222,12 @@ describe('User Indicators Router', () => {
 
       const before = await caller.userIndicators.list();
       for (const ind of before) await caller.userIndicators.delete({ id: ind.id });
-      expect((await caller.userIndicators.list()).length).toBe(DEFAULT_USER_INDICATOR_SEEDS.length);
+      expect(await caller.userIndicators.list()).toHaveLength(DEFAULT_USER_INDICATOR_SEEDS.length);
 
       await caller.userIndicators.create({ catalogType: 'ema', label: 'Extra', params: { period: 7 } });
 
       const result = await caller.userIndicators.reset();
-      expect(result.length).toBe(DEFAULT_USER_INDICATOR_SEEDS.length);
+      expect(result).toHaveLength(DEFAULT_USER_INDICATOR_SEEDS.length);
       expect(result.every((i) => !i.isCustom)).toBe(true);
     });
   });

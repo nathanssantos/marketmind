@@ -82,7 +82,7 @@ describe('emitLogsToWebSocket', () => {
   it('does nothing when websocket service is null', () => {
     vi.mocked(getWebSocketService).mockReturnValue(null);
 
-    emitLogsToWebSocket([], new Map());
+    expect(() => emitLogsToWebSocket([], new Map())).not.toThrow();
   });
 
   it('does nothing when watcher not found in map', () => {

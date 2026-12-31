@@ -62,52 +62,15 @@ describe('Auth Router Integration', () => {
       ).rejects.toThrow(TRPCError);
     });
 
-    it('should reject registration with short password', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
+    it.each([
+      ['a short password', { email: 'test@example.com', password: 'short' }],
+      ['a password that lacks a symbol', { email: 'nosymbol@example.com', password: 'NoSymbol123' }],
+      ['a password that is on the common-passwords list', { email: 'common@example.com', password: 'Password123' }],
+      ['an invalid email', { email: 'invalid-email', password: 'Test123!@#' }],
+    ])('should reject registration with %s', async (_case, account) => {
+      const caller = createTestCaller(createTestContext());
 
-      await expect(
-        caller.auth.register({
-          email: 'test@example.com',
-          password: 'short',
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject registration when password lacks a symbol', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
-
-      await expect(
-        caller.auth.register({
-          email: 'nosymbol@example.com',
-          password: 'NoSymbol123',
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject registration when password is on the common-passwords list', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
-
-      await expect(
-        caller.auth.register({
-          email: 'common@example.com',
-          password: 'Password123',
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should reject registration with invalid email', async () => {
-      const ctx = createTestContext();
-      const caller = createTestCaller(ctx);
-
-      await expect(
-        caller.auth.register({
-          email: 'invalid-email',
-          password: 'Test123!@#',
-        })
-      ).rejects.toThrow();
+      await expect(caller.auth.register(account)).rejects.toThrow();
     });
   });
 
@@ -682,32 +645,16 @@ describe('Auth Router Integration', () => {
       expect(me?.avatarColor).toBe('#abcdef');
     });
 
-    it('rejects 3-digit short hex', async () => {
-      const { user } = await createTestUser({ email: 'short@example.com' });
+    it.each([
+      ['3-digit short hex', '#FFF'],
+      ['color name', 'red'],
+      ['invalid hex characters', '#GGGGGG'],
+      ['missing hash prefix', 'FFFFFF'],
+    ])('rejects %s', async (_case, avatarColor) => {
+      const { user } = await createTestUser({ email: 'colour@example.com' });
       const session = await createTestSession({ userId: user.id });
       const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: '#FFF' })).rejects.toThrow();
-    });
-
-    it('rejects color name', async () => {
-      const { user } = await createTestUser({ email: 'name@example.com' });
-      const session = await createTestSession({ userId: user.id });
-      const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: 'red' })).rejects.toThrow();
-    });
-
-    it('rejects invalid hex characters', async () => {
-      const { user } = await createTestUser({ email: 'invalid@example.com' });
-      const session = await createTestSession({ userId: user.id });
-      const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: '#GGGGGG' })).rejects.toThrow();
-    });
-
-    it('rejects missing hash prefix', async () => {
-      const { user } = await createTestUser({ email: 'nohash@example.com' });
-      const session = await createTestSession({ userId: user.id });
-      const caller = createAuthenticatedCaller(user, session);
-      await expect(caller.auth.updateProfile({ avatarColor: 'FFFFFF' })).rejects.toThrow();
+      await expect(caller.auth.updateProfile({ avatarColor })).rejects.toThrow();
     });
   });
 

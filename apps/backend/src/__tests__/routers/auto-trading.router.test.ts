@@ -560,7 +560,7 @@ describe('Auto-Trading Router', () => {
 
       const executions = await caller.autoTrading.getActiveExecutions({ walletId: wallet.id });
 
-      expect(executions.length).toBe(2);
+      expect(executions).toHaveLength(2);
     });
   });
 
@@ -606,13 +606,13 @@ describe('Auto-Trading Router', () => {
       ]);
 
       const allExecutions = await caller.autoTrading.getExecutionHistory({ walletId: wallet.id });
-      expect(allExecutions.length).toBe(2);
+      expect(allExecutions).toHaveLength(2);
 
       const closedExecutions = await caller.autoTrading.getExecutionHistory({
         walletId: wallet.id,
         status: 'closed',
       });
-      expect(closedExecutions.length).toBe(1);
+      expect(closedExecutions).toHaveLength(1);
       expect(closedExecutions[0]!.symbol).toBe('ETHUSDT');
     });
   });
@@ -833,7 +833,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet.id));
 
-      expect(watchers.length).toBe(1);
+      expect(watchers).toHaveLength(1);
       expect(watchers[0]!.symbol).toBe('BTCUSDT');
       expect(watchers[0]!.interval).toBe('1h');
     });
@@ -925,7 +925,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet.id));
 
-      expect(watchers.length).toBe(0);
+      expect(watchers).toHaveLength(0);
     });
 
     it('should not affect other users watchers', async () => {
@@ -957,7 +957,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet2.id));
 
-      expect(user2Watchers.length).toBe(1);
+      expect(user2Watchers).toHaveLength(1);
     });
   });
 
@@ -1086,7 +1086,7 @@ describe('Auto-Trading Router', () => {
         .from(activeWatchers)
         .where(eq(activeWatchers.walletId, wallet.id));
 
-      expect(watchers.length).toBe(0);
+      expect(watchers).toHaveLength(0);
 
       const [config] = await db
         .select()

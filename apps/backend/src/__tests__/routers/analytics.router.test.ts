@@ -625,7 +625,7 @@ describe('Analytics Router', () => {
         walletId: wallet.id,
       });
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
 
       const setup91 = result.find((s) => s.setupType === 'larry-williams-9-1');
       const setup92 = result.find((s) => s.setupType === 'larry-williams-9-2');
@@ -693,7 +693,7 @@ describe('Analytics Router', () => {
         walletId: wallet.id,
       });
 
-      expect(result.length).toBe(1);
+      expect(result).toHaveLength(1);
       expect(result[0]!.balance).toBe(10000);
       expect(result[0]!.pnl).toBe(0);
     });
@@ -750,7 +750,7 @@ describe('Analytics Router', () => {
         walletId: wallet.id,
       });
 
-      expect(result.length).toBe(4);
+      expect(result).toHaveLength(4);
       expect(result[0]!.balance).toBe(10000);
       expect(result[1]!.balance).toBe(10100);
       expect(result[2]!.balance).toBe(10050);

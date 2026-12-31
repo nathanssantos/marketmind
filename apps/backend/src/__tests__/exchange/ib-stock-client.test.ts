@@ -43,7 +43,7 @@ describe('IB Stock Client', () => {
 
       const fees = await client.getTradeFees();
 
-      expect(fees.length).toBe(1);
+      expect(fees).toHaveLength(1);
       expect(fees[0]?.symbol).toBe('DEFAULT');
       expect(fees[0]?.makerCommission).toBe(IB_COMMISSION_RATES.TIERED.TIER_1.rate);
       expect(fees[0]?.takerCommission).toBe(IB_COMMISSION_RATES.TIERED.TIER_1.rate);

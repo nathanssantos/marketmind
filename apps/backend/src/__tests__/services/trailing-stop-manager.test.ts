@@ -682,7 +682,7 @@ describe('TrailingStopService - Manager Methods', () => {
       });
       setupUpdateChain();
 
-      await processSymbolGroup(service)('BTCUSDT', [exec]);
+      await expect(processSymbolGroup(service)('BTCUSDT', [exec])).resolves.toBeInstanceOf(Array);
     });
 
     it('should warn and continue when fibonacci data is invalid JSON', async () => {
@@ -721,7 +721,7 @@ describe('TrailingStopService - Manager Methods', () => {
       });
       setupUpdateChain();
 
-      await processSymbolGroup(service)('BTCUSDT', [exec]);
+      await expect(processSymbolGroup(service)('BTCUSDT', [exec])).resolves.toBeInstanceOf(Array);
     });
   });
 
@@ -820,7 +820,7 @@ describe('TrailingStopService - Manager Methods', () => {
         highestPriceSinceTrailingActivation: '110',
       });
 
-      candidateAt(exec, 115);
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should update lowest price for SHORT when current price is below stored extreme', () => {
@@ -833,7 +833,7 @@ describe('TrailingStopService - Manager Methods', () => {
         lowestPriceSinceTrailingActivation: '95',
       });
 
-      candidateAt(exec, 90);
+      expect(() => candidateAt(exec, 90)).not.toThrow();
     });
 
     it('should pass take profit from execution to trailing stop computation', () => {
@@ -844,7 +844,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[0]!.openTime - 3600000),
       });
 
-      candidateAt(exec, 115);
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should handle execution without take profit', () => {
@@ -855,7 +855,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[0]!.openTime - 3600000),
       });
 
-      candidateAt(exec, 115);
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should handle execution without current stop loss', () => {
@@ -865,7 +865,7 @@ describe('TrailingStopService - Manager Methods', () => {
         openedAt: new Date(baseKlines[0]!.openTime - 3600000),
       });
 
-      candidateAt(exec, 115);
+      expect(() => candidateAt(exec, 115)).not.toThrow();
     });
 
     it('should include currentExtremePrice in result for LONG', () => {

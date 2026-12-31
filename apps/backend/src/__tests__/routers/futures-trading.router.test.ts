@@ -344,7 +344,7 @@ describe('Futures Trading Router', () => {
 
       const positions = await caller.futuresTrading.getPositions({ walletId: wallet.id });
 
-      expect(positions.length).toBe(1);
+      expect(positions).toHaveLength(1);
       expect(positions[0]!.symbol).toBe('BTCUSDT');
       expect((positions[0] as { marketType: string }).marketType).toBe('FUTURES');
     });
@@ -624,7 +624,7 @@ describe('Futures Trading Router', () => {
 
       const openOrders = await caller.futuresTrading.getOpenOrders({ walletId: wallet.id });
 
-      expect(openOrders.length).toBe(1);
+      expect(openOrders).toHaveLength(1);
       expect(openOrders[0]!.status).toBe('NEW');
     });
 
@@ -661,7 +661,7 @@ describe('Futures Trading Router', () => {
         symbol: 'BTCUSDT',
       });
 
-      expect(btcOrders.length).toBe(1);
+      expect(btcOrders).toHaveLength(1);
       expect(btcOrders[0]!.symbol).toBe('BTCUSDT');
     });
   });

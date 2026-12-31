@@ -48,9 +48,7 @@ describe('IB Price Stream', () => {
     });
 
     it('should accept price update handler', () => {
-      const handler = vi.fn();
-      stream.onPriceUpdate(handler);
-      expect(true).toBe(true);
+      expect(() => stream.onPriceUpdate(vi.fn())).not.toThrow();
     });
   });
 

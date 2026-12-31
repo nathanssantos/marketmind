@@ -1166,7 +1166,7 @@ describe('watcher-batch-logger', () => {
       const batch = makeBatchResult();
       outputBatchResults(batch);
 
-      expect(vi.mocked(console.log).mock.calls.length).toBe(1);
+      expect(vi.mocked(console.log).mock.calls).toHaveLength(1);
     });
   });
 

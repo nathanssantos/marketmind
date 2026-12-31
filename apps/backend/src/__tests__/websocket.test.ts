@@ -18,47 +18,16 @@ describe('WebSocket Service', () => {
     });
   });
 
-  describe('Event Subscriptions', () => {
-    it('should support order subscriptions', () => {
-      const walletId = 'test-wallet-123';
-      expect(walletId).toBeDefined();
-      expect(walletId.startsWith('test-')).toBe(true);
-    });
+  describe('price updates', () => {
+    it('reach only the room of the symbol', () => {
+      const service = new WebSocketService(createServer(), []);
+      const emit = vi.fn();
+      const to = vi.spyOn(service.getIO(), 'to').mockReturnValue({ emit } as never);
 
-    it('should support position subscriptions', () => {
-      const walletId = 'test-wallet-456';
-      expect(walletId).toBeDefined();
-    });
+      service.emitPriceUpdate('ETHUSDT', 2000, 1700000000000);
 
-    it('should support price subscriptions', () => {
-      const symbol = 'BTCUSDT';
-      expect(symbol).toBeDefined();
-      expect(symbol.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe('Event Emissions', () => {
-    it('should emit order updates', () => {
-      const order = {
-        id: '1',
-        symbol: 'BTCUSDT',
-        side: 'buy',
-        quantity: 0.1,
-      };
-      
-      expect(order.id).toBe('1');
-      expect(order.symbol).toBe('BTCUSDT');
-    });
-
-    it('should emit price updates', () => {
-      const priceUpdate = {
-        symbol: 'ETHUSDT',
-        price: 2000,
-        timestamp: Date.now(),
-      };
-      
-      expect(priceUpdate.price).toBe(2000);
-      expect(priceUpdate.timestamp).toBeGreaterThan(0);
+      expect(to.mock.calls).toEqual([['prices:ETHUSDT']]);
+      expect(emit.mock.calls).toEqual([['price:update', { symbol: 'ETHUSDT', price: 2000, timestamp: 1700000000000 }]]);
     });
   });
 

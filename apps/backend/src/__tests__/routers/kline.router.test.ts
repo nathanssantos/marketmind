@@ -208,7 +208,7 @@ describe('Kline Router', () => {
         limit: 10,
       });
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
       expect(smartBackfillKlines).toHaveBeenCalledWith('BTCUSDT', '1m', 10, 'SPOT', { endTime: undefined });
     });
 
@@ -244,7 +244,7 @@ describe('Kline Router', () => {
         limit: 100,
       });
 
-      expect(result.length).toBe(2);
+      expect(result).toHaveLength(2);
     });
 
     it('should return klines sorted by openTime ascending', async () => {
@@ -263,7 +263,7 @@ describe('Kline Router', () => {
         limit: 100,
       });
 
-      expect(result.length).toBe(3);
+      expect(result).toHaveLength(3);
       expect(new Date(result[0]!.openTime).getTime()).toBeLessThan(new Date(result[1]!.openTime).getTime());
       expect(new Date(result[1]!.openTime).getTime()).toBeLessThan(new Date(result[2]!.openTime).getTime());
     });
@@ -436,7 +436,7 @@ describe('Kline Router', () => {
         marketType: 'SPOT',
       });
 
-      expect(result1.length).toBe(2);
+      expect(result1).toHaveLength(2);
       expect(result1[0]?.symbol).toBe('BTCUSDT');
       expect(result1[1]?.symbol).toBe('BTCBUSD');
 
@@ -445,7 +445,7 @@ describe('Kline Router', () => {
         marketType: 'SPOT',
       });
 
-      expect(result2.length).toBe(1);
+      expect(result2).toHaveLength(1);
       expect(result2[0]?.symbol).toBe('ETHUSDT');
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
@@ -469,7 +469,7 @@ describe('Kline Router', () => {
         marketType: 'FUTURES',
       });
 
-      expect(result.length).toBe(1);
+      expect(result).toHaveLength(1);
       expect(result[0]?.symbol).toBe('ETHUSDT');
       expect(mockFetch).toHaveBeenCalledWith('https://fapi.binance.com/fapi/v1/exchangeInfo');
     });

@@ -476,9 +476,7 @@ describe('RotationManager', () => {
     });
 
     it('should add watchers for symbols not already in DB', async () => {
-      let callCount = 0;
       mockDbSelect.mockImplementation(() => {
-        callCount++;
         const results: unknown[] = [];
         const limitMock = vi.fn().mockResolvedValue(results);
         const whereMock = vi.fn(() => ({ limit: limitMock }));

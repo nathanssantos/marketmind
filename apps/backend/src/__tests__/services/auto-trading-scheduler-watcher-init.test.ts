@@ -3,6 +3,30 @@ import { INTERVAL_MS, TIME_MS } from '../../constants';
 
 const CANDLE_CLOSE_SAFETY_BUFFER_MS = 2000;
 
+const calculatePreviousCandleOpenTime = (now: number, interval: string): number => {
+  const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
+  const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
+  return currentCandleOpenTime - intervalMs;
+};
+
+interface MockWatcher {
+  symbol: string;
+  interval: string;
+  lastProcessedCandleOpenTime: number;
+}
+
+const createMockWatcher = (symbol: string, interval: string, now: number): MockWatcher => {
+  const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
+  const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
+  const previousCandleOpenTime = currentCandleOpenTime - intervalMs;
+
+  return {
+    symbol,
+    interval,
+    lastProcessedCandleOpenTime: previousCandleOpenTime,
+  };
+};
+
 describe('AutoTradingScheduler Watcher Initialization', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -141,24 +165,6 @@ describe('AutoTradingScheduler Watcher Initialization', () => {
   });
 
   describe('Watcher state simulation', () => {
-    interface MockWatcher {
-      symbol: string;
-      interval: string;
-      lastProcessedCandleOpenTime: number;
-    }
-
-    const createMockWatcher = (symbol: string, interval: string, now: number): MockWatcher => {
-      const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
-      const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
-      const previousCandleOpenTime = currentCandleOpenTime - intervalMs;
-
-      return {
-        symbol,
-        interval,
-        lastProcessedCandleOpenTime: previousCandleOpenTime,
-      };
-    };
-
     const shouldProcessCandle = (
       cycleKlineOpenTime: number,
       lastProcessedCandleOpenTime: number | undefined
@@ -238,12 +244,6 @@ describe('AutoTradingScheduler Watcher Initialization', () => {
   });
 
   describe('All supported intervals', () => {
-    const calculatePreviousCandleOpenTime = (now: number, interval: string): number => {
-      const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
-      const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
-      return currentCandleOpenTime - intervalMs;
-    };
-
     const supportedIntervals = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h', '1d'];
 
     it.each(supportedIntervals)('should calculate correct previous candle for %s interval', (interval) => {
@@ -259,67 +259,19 @@ describe('AutoTradingScheduler Watcher Initialization', () => {
       expect(previousCandleOpenTime % intervalMs).toBe(0);
     });
 
-    it('should handle 1m interval correctly', () => {
-      const now = new Date('2024-01-15T10:45:30.000Z').getTime();
-      vi.setSystemTime(now);
+    it.each([
+      ['1m', '2024-01-15T10:45:30.000Z', '2024-01-15T10:44:00.000Z'],
+      ['5m', '2024-01-15T10:47:30.000Z', '2024-01-15T10:40:00.000Z'],
+      ['15m', '2024-01-15T10:47:30.000Z', '2024-01-15T10:30:00.000Z'],
+      ['2h', '2024-01-15T11:30:00.000Z', '2024-01-15T08:00:00.000Z'],
+      ['6h', '2024-01-15T14:30:00.000Z', '2024-01-15T06:00:00.000Z'],
+      ['8h', '2024-01-15T10:30:00.000Z', '2024-01-15T00:00:00.000Z'],
+      ['12h', '2024-01-15T14:30:00.000Z', '2024-01-15T00:00:00.000Z'],
+    ])('should handle %s interval correctly', (interval, now, previousOpen) => {
+      const nowMs = new Date(now).getTime();
+      vi.setSystemTime(nowMs);
 
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '1m');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T10:44:00.000Z').getTime());
-    });
-
-    it('should handle 5m interval correctly', () => {
-      const now = new Date('2024-01-15T10:47:30.000Z').getTime();
-      vi.setSystemTime(now);
-
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '5m');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T10:40:00.000Z').getTime());
-    });
-
-    it('should handle 15m interval correctly', () => {
-      const now = new Date('2024-01-15T10:47:30.000Z').getTime();
-      vi.setSystemTime(now);
-
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '15m');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T10:30:00.000Z').getTime());
-    });
-
-    it('should handle 2h interval correctly', () => {
-      const now = new Date('2024-01-15T11:30:00.000Z').getTime();
-      vi.setSystemTime(now);
-
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '2h');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T08:00:00.000Z').getTime());
-    });
-
-    it('should handle 6h interval correctly', () => {
-      const now = new Date('2024-01-15T14:30:00.000Z').getTime();
-      vi.setSystemTime(now);
-
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '6h');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T06:00:00.000Z').getTime());
-    });
-
-    it('should handle 8h interval correctly', () => {
-      const now = new Date('2024-01-15T10:30:00.000Z').getTime();
-      vi.setSystemTime(now);
-
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '8h');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T00:00:00.000Z').getTime());
-    });
-
-    it('should handle 12h interval correctly', () => {
-      const now = new Date('2024-01-15T14:30:00.000Z').getTime();
-      vi.setSystemTime(now);
-
-      const previousCandleOpenTime = calculatePreviousCandleOpenTime(now, '12h');
-
-      expect(previousCandleOpenTime).toBe(new Date('2024-01-15T00:00:00.000Z').getTime());
+      expect(calculatePreviousCandleOpenTime(nowMs, interval)).toBe(new Date(previousOpen).getTime());
     });
   });
 
@@ -411,12 +363,6 @@ describe('AutoTradingScheduler Watcher Initialization', () => {
   });
 
   describe('Midnight UTC edge cases', () => {
-    const calculatePreviousCandleOpenTime = (now: number, interval: string): number => {
-      const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
-      const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
-      return currentCandleOpenTime - intervalMs;
-    };
-
     it('should handle 4h interval crossing midnight', () => {
       const justAfterMidnight = new Date('2024-01-15T00:30:00.000Z').getTime();
       vi.setSystemTime(justAfterMidnight);
@@ -455,24 +401,6 @@ describe('AutoTradingScheduler Watcher Initialization', () => {
   });
 
   describe('Multiple watchers with different intervals', () => {
-    interface MockWatcher {
-      symbol: string;
-      interval: string;
-      lastProcessedCandleOpenTime: number;
-    }
-
-    const createMockWatcher = (symbol: string, interval: string, now: number): MockWatcher => {
-      const intervalMs = INTERVAL_MS[interval as keyof typeof INTERVAL_MS] ?? TIME_MS.HOUR;
-      const currentCandleOpenTime = Math.floor(now / intervalMs) * intervalMs;
-      const previousCandleOpenTime = currentCandleOpenTime - intervalMs;
-
-      return {
-        symbol,
-        interval,
-        lastProcessedCandleOpenTime: previousCandleOpenTime,
-      };
-    };
-
     it('should handle concurrent watchers with different intervals independently', () => {
       const now = new Date('2024-01-15T10:35:00.000Z').getTime();
       vi.setSystemTime(now);
@@ -543,39 +471,15 @@ describe('AutoTradingScheduler Watcher Initialization', () => {
       };
     };
 
-    it('should handle rotation at start of new candle', () => {
-      const rotationTime = new Date('2024-01-15T10:30:05.000Z').getTime();
+    it.each([
+      ['at start of new candle', 'NEWCOIN', '2024-01-15T10:30:05.000Z'],
+      ['mid-cycle', 'MIDCOIN', '2024-01-15T10:45:00.000Z'],
+      ['at end of cycle (just before close)', 'LATECOIN', '2024-01-15T10:59:55.000Z'],
+    ])('should handle rotation %s', (_moment, symbol, rotation) => {
+      const rotationTime = new Date(rotation).getTime();
       vi.setSystemTime(rotationTime);
 
-      const newWatcher = createMockWatcher('NEWCOIN', '30m', rotationTime);
-
-      expect(newWatcher.lastProcessedCandleOpenTime).toBe(new Date('2024-01-15T10:00:00.000Z').getTime());
-
-      const justClosedCandleOpenTime = new Date('2024-01-15T10:00:00.000Z').getTime();
-      const shouldProcess = justClosedCandleOpenTime !== newWatcher.lastProcessedCandleOpenTime;
-
-      expect(shouldProcess).toBe(false);
-    });
-
-    it('should handle rotation mid-cycle', () => {
-      const rotationTime = new Date('2024-01-15T10:45:00.000Z').getTime();
-      vi.setSystemTime(rotationTime);
-
-      const newWatcher = createMockWatcher('MIDCOIN', '30m', rotationTime);
-
-      expect(newWatcher.lastProcessedCandleOpenTime).toBe(new Date('2024-01-15T10:00:00.000Z').getTime());
-
-      const justClosedCandleOpenTime = new Date('2024-01-15T10:00:00.000Z').getTime();
-      const shouldProcess = justClosedCandleOpenTime !== newWatcher.lastProcessedCandleOpenTime;
-
-      expect(shouldProcess).toBe(false);
-    });
-
-    it('should handle rotation at end of cycle (just before close)', () => {
-      const rotationTime = new Date('2024-01-15T10:59:55.000Z').getTime();
-      vi.setSystemTime(rotationTime);
-
-      const newWatcher = createMockWatcher('LATECOIN', '30m', rotationTime);
+      const newWatcher = createMockWatcher(symbol, '30m', rotationTime);
 
       expect(newWatcher.lastProcessedCandleOpenTime).toBe(new Date('2024-01-15T10:00:00.000Z').getTime());
 

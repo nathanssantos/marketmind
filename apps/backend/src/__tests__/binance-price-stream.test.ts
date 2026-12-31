@@ -300,7 +300,7 @@ describe('Binance Price Stream - Pure Functions', () => {
 
       const results = messages.map(parseTradeMessage).filter(r => r !== null);
 
-      expect(results.length).toBe(2);
+      expect(results).toHaveLength(2);
       expect(results[0]?.symbol).toBe('BTCUSDT');
       expect(results[1]?.symbol).toBe('ETHUSDT');
     });

@@ -90,7 +90,7 @@ describe('Interactive Brokers Integration', () => {
       });
 
       it('should have correct number of tags', () => {
-        expect(IB_ACCOUNT_SUMMARY_TAGS.length).toBe(16);
+        expect(IB_ACCOUNT_SUMMARY_TAGS).toHaveLength(16);
       });
     });
   });

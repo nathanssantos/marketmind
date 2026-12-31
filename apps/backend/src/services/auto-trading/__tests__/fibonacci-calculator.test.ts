@@ -127,50 +127,18 @@ describe('getAdxBasedFibonacciLevel', () => {
     expect(result).toBe(1.272);
   });
 
-  it('should return 2.0 when ADX >= ADX_VERY_STRONG (45)', async () => {
+  it.each([
+    [2.0, 'when ADX >= ADX_VERY_STRONG (45)', 50, 'LONG'],
+    [1.618, 'when ADX >= ADX_STRONG (40) but < ADX_VERY_STRONG', 42, 'SHORT'],
+    [1.382, 'when ADX >= ADX_MIN (25) but < ADX_STRONG', 30, 'LONG'],
+    [1.272, 'when ADX < ADX_MIN (25)', 15, 'LONG'],
+    [2.0, 'at ADX exactly 45', 45, 'LONG'],
+    [1.618, 'at ADX exactly 40', 40, 'LONG'],
+    [1.382, 'at ADX exactly 25', 25, 'LONG'],
+  ] as const)('should return %s %s', async (level, _case, adx, direction) => {
     const klines = createKlines(50);
-    setupAdxMock([50]);
-    const result = await getAdxBasedFibonacciLevel(klines, 'LONG');
-    expect(result).toBe(2.0);
-  });
-
-  it('should return 1.618 when ADX >= ADX_STRONG (40) but < ADX_VERY_STRONG', async () => {
-    const klines = createKlines(50);
-    setupAdxMock([42]);
-    const result = await getAdxBasedFibonacciLevel(klines, 'SHORT');
-    expect(result).toBe(1.618);
-  });
-
-  it('should return 1.382 when ADX >= ADX_MIN (25) but < ADX_STRONG', async () => {
-    const klines = createKlines(50);
-    setupAdxMock([30]);
-    const result = await getAdxBasedFibonacciLevel(klines, 'LONG');
-    expect(result).toBe(1.382);
-  });
-
-  it('should return 1.272 when ADX < ADX_MIN (25)', async () => {
-    const klines = createKlines(50);
-    setupAdxMock([15]);
-    const result = await getAdxBasedFibonacciLevel(klines, 'LONG');
-    expect(result).toBe(1.272);
-  });
-
-  it('should return 2.0 at ADX exactly 45', async () => {
-    const klines = createKlines(50);
-    setupAdxMock([45]);
-    expect(await getAdxBasedFibonacciLevel(klines, 'LONG')).toBe(2.0);
-  });
-
-  it('should return 1.618 at ADX exactly 40', async () => {
-    const klines = createKlines(50);
-    setupAdxMock([40]);
-    expect(await getAdxBasedFibonacciLevel(klines, 'LONG')).toBe(1.618);
-  });
-
-  it('should return 1.382 at ADX exactly 25', async () => {
-    const klines = createKlines(50);
-    setupAdxMock([25]);
-    expect(await getAdxBasedFibonacciLevel(klines, 'LONG')).toBe(1.382);
+    setupAdxMock([adx]);
+    expect(await getAdxBasedFibonacciLevel(klines, direction)).toBe(level);
   });
 
   it('should use last ADX value from array', async () => {

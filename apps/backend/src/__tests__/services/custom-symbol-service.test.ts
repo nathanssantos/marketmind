@@ -367,7 +367,7 @@ describe('CustomSymbolService — backfillKlines', () => {
     const indexKlines = await db.query.klines.findMany({
       where: and(eq(klinesTable.symbol, 'TESTIDX7'), eq(klinesTable.interval, '1h')),
     });
-    expect(indexKlines.length).toBe(2);
+    expect(indexKlines).toHaveLength(2);
 
     const lastIndex = indexKlines.find((k) => k.openTime.getTime() === aligned);
     expect(lastIndex).toBeDefined();

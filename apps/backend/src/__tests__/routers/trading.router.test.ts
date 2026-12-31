@@ -170,7 +170,7 @@ describe('Trading Router', () => {
 
       const orders = await caller.trading.getOrders({ walletId: wallet.id });
 
-      expect(orders.length).toBe(2);
+      expect(orders).toHaveLength(2);
     });
 
     it('should filter orders by symbol', async () => {
@@ -199,7 +199,7 @@ describe('Trading Router', () => {
         symbol: 'BTCUSDT',
       });
 
-      expect(orders.length).toBe(1);
+      expect(orders).toHaveLength(1);
       expect(orders[0]!.symbol).toBe('BTCUSDT');
     });
 
@@ -223,7 +223,7 @@ describe('Trading Router', () => {
         limit: 3,
       });
 
-      expect(orders.length).toBe(3);
+      expect(orders).toHaveLength(3);
     });
   });
 
@@ -358,7 +358,7 @@ describe('Trading Router', () => {
 
       const positions = await caller.trading.getPositions({ walletId: wallet.id });
 
-      expect(positions.length).toBe(1);
+      expect(positions).toHaveLength(1);
       expect(positions[0]!.symbol).toBe('BTCUSDT');
       expect(positions[0]!.side).toBe('LONG');
     });
@@ -386,8 +386,8 @@ describe('Trading Router', () => {
         status: 'closed',
       });
 
-      expect(openPositions.length).toBe(1);
-      expect(closedPositions.length).toBe(0);
+      expect(openPositions).toHaveLength(1);
+      expect(closedPositions).toHaveLength(0);
     });
   });
 
@@ -506,7 +506,7 @@ describe('Trading Router', () => {
         walletId: wallet.id,
       });
 
-      expect(executions.length).toBe(2);
+      expect(executions).toHaveLength(2);
     });
 
     it('leaves out an automatic entry that is still being sent', async () => {
@@ -547,7 +547,7 @@ describe('Trading Router', () => {
         status: 'open',
       });
 
-      expect(openExecutions.length).toBe(1);
+      expect(openExecutions).toHaveLength(1);
       expect(openExecutions[0]!.status).toBe('open');
     });
 
