@@ -31,10 +31,7 @@ describe('saving an edited profile', () => {
 
   it('clears the size and the number of positions when their overrides are turned off', async () => {
     const form = editProfile();
-    act(() => {
-      form.current.setOverridePositionSize(false);
-      form.current.setOverrideConcurrentPositions(false);
-    });
+    act(() => form.current.changeDraft({ overridePositionSize: false, overrideConcurrentPositions: false }));
 
     await act(() => form.current.handleSubmit());
 
@@ -46,7 +43,7 @@ describe('saving an edited profile', () => {
     ['useChoppinessFilter', { useChoppinessFilter: null, choppinessThresholdHigh: null, choppinessThresholdLow: null }],
   ])('clears the values that belong to %s together with it', async (override, cleared) => {
     const form = editProfile();
-    act(() => form.current.overrideActions.tog(override, true)(false));
+    act(() => form.current.overrideActions.toggleOverride(override, true)(false));
 
     await act(() => form.current.handleSubmit());
 

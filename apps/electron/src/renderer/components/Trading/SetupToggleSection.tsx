@@ -1,6 +1,6 @@
 import { Badge, CollapsibleSection, Input, LoadingSpinner, Switch } from '@renderer/components/ui';
 import { Box, Flex, SimpleGrid, Stack, Text } from '@chakra-ui/react';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveWallet } from '../../hooks/useActiveWallet';
 import { useSaveAutoTradingConfig } from '../../hooks/useSaveAutoTradingConfig';
@@ -13,6 +13,8 @@ interface SetupOption {
   title: string;
   testedTimeframes: string[] | undefined;
 }
+
+const LONGEST_LIST_WITHOUT_SEARCH = 8;
 
 export const SetupToggleSection = memo(() => {
   const { t } = useTranslation();
@@ -100,6 +102,51 @@ export const SetupToggleSection = memo(() => {
     </Badge>
   );
 
+  const renderSetups = (): ReactElement => {
+    if (isLoading) {
+      return (
+        <Box p={4}>
+          <LoadingSpinner />
+        </Box>
+      );
+    }
+
+    if (filteredSetups.length === 0) {
+      return (
+        <Box p={4} textAlign="center">
+          <Text fontSize="sm" color="fg.muted">
+            {search ? t('common.noResults') : t('setupConfig.noStrategiesAvailable')}
+          </Text>
+        </Box>
+      );
+    }
+
+    return (
+      <SimpleGrid columns={{ base: 1, md: 2 }} gap={1}>
+        {filteredSetups.map((setup) => (
+          <Box
+            key={setup.value}
+            px={2}
+            py={1}
+            borderRadius="md"
+            _hover={{ bg: 'bg.muted' }}
+          >
+            <Switch
+              checked={enabledStrategies.includes(setup.value)}
+              onCheckedChange={() => toggleSetup(setup.value)}
+              disabled={updateConfigMutation.isPending}
+            >
+              <Flex align="center" gap={2}>
+                <Text fontSize="sm">{setup.title}</Text>
+                <TestedTimeframesBadge timeframes={setup.testedTimeframes} />
+              </Flex>
+            </Switch>
+          </Box>
+        ))}
+      </SimpleGrid>
+    );
+  };
+
   return (
     <CollapsibleSection
       title={t('setupConfig.enabledSetups')}
@@ -115,7 +162,7 @@ export const SetupToggleSection = memo(() => {
           </Text>
         </Switch>
 
-        {setupList.length > 8 && (
+        {setupList.length > LONGEST_LIST_WITHOUT_SEARCH && (
           <Input
             placeholder={t('common.search')}
             value={search}
@@ -124,40 +171,7 @@ export const SetupToggleSection = memo(() => {
           />
         )}
 
-        {isLoading ? (
-          <Box p={4}>
-            <LoadingSpinner />
-          </Box>
-        ) : filteredSetups.length === 0 ? (
-          <Box p={4} textAlign="center">
-            <Text fontSize="sm" color="fg.muted">
-              {search ? t('common.noResults') : t('setupConfig.noStrategiesAvailable')}
-            </Text>
-          </Box>
-        ) : (
-          <SimpleGrid columns={{ base: 1, md: 2 }} gap={1}>
-            {filteredSetups.map((setup) => (
-              <Box
-                key={setup.value}
-                px={2}
-                py={1}
-                borderRadius="md"
-                _hover={{ bg: 'bg.muted' }}
-              >
-                <Switch
-                  checked={enabledStrategies.includes(setup.value)}
-                  onCheckedChange={() => toggleSetup(setup.value)}
-                  disabled={updateConfigMutation.isPending}
-                >
-                  <Flex align="center" gap={2}>
-                    <Text fontSize="sm">{setup.title}</Text>
-                    <TestedTimeframesBadge timeframes={setup.testedTimeframes} />
-                  </Flex>
-                </Switch>
-              </Box>
-            ))}
-          </SimpleGrid>
-        )}
+        {renderSetups()}
       </Stack>
     </CollapsibleSection>
   );

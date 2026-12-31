@@ -1,63 +1,63 @@
 import type { TradingProfile } from '@marketmind/types';
 import { describe, expect, it } from 'vitest';
-import { extractConfigOverrides, ovBool, ovNum, ovStr } from '../profileEditorUtils';
+import { extractConfigOverrides, isOverrideOn, numberOverride, textOverride } from '../profileOverrides';
 
-describe('ovNum', () => {
+describe('numberOverride', () => {
   it('returns the value when it is a number', () => {
-    expect(ovNum({ leverage: 10 }, 'leverage', 1)).toBe(10);
+    expect(numberOverride({ leverage: 10 }, 'leverage', 1)).toBe(10);
   });
 
   it('returns the fallback when the key is missing', () => {
-    expect(ovNum({}, 'leverage', 5)).toBe(5);
+    expect(numberOverride({}, 'leverage', 5)).toBe(5);
   });
 
   it('returns the fallback when the value is a string', () => {
-    expect(ovNum({ leverage: '10' }, 'leverage', 5)).toBe(5);
+    expect(numberOverride({ leverage: '10' }, 'leverage', 5)).toBe(5);
   });
 
   it('returns the fallback when the value is null', () => {
-    expect(ovNum({ leverage: null }, 'leverage', 5)).toBe(5);
+    expect(numberOverride({ leverage: null }, 'leverage', 5)).toBe(5);
   });
 
   it('returns 0 when value is 0', () => {
-    expect(ovNum({ val: 0 }, 'val', 99)).toBe(0);
+    expect(numberOverride({ val: 0 }, 'val', 99)).toBe(0);
   });
 });
 
-describe('ovStr', () => {
+describe('textOverride', () => {
   it('returns the value when it is a string', () => {
-    expect(ovStr({ mode: 'aggressive' }, 'mode', 'default')).toBe('aggressive');
+    expect(textOverride({ mode: 'aggressive' }, 'mode', 'default')).toBe('aggressive');
   });
 
   it('returns the fallback when the key is missing', () => {
-    expect(ovStr({}, 'mode', 'conservative')).toBe('conservative');
+    expect(textOverride({}, 'mode', 'conservative')).toBe('conservative');
   });
 
   it('returns the fallback when the value is a number', () => {
-    expect(ovStr({ mode: 42 }, 'mode', 'default')).toBe('default');
+    expect(textOverride({ mode: 42 }, 'mode', 'default')).toBe('default');
   });
 
   it('returns empty string when value is empty string', () => {
-    expect(ovStr({ mode: '' }, 'mode', 'fallback')).toBe('');
+    expect(textOverride({ mode: '' }, 'mode', 'fallback')).toBe('');
   });
 });
 
-describe('ovBool', () => {
+describe('isOverrideOn', () => {
   it('returns true when value is true', () => {
-    expect(ovBool({ enabled: true }, 'enabled')).toBe(true);
+    expect(isOverrideOn({ enabled: true }, 'enabled')).toBe(true);
   });
 
   it('returns false when value is false', () => {
-    expect(ovBool({ enabled: false }, 'enabled')).toBe(false);
+    expect(isOverrideOn({ enabled: false }, 'enabled')).toBe(false);
   });
 
   it('returns false when key is missing', () => {
-    expect(ovBool({}, 'enabled')).toBe(false);
+    expect(isOverrideOn({}, 'enabled')).toBe(false);
   });
 
   it('returns false when value is truthy but not true', () => {
-    expect(ovBool({ enabled: 1 }, 'enabled')).toBe(false);
-    expect(ovBool({ enabled: 'yes' }, 'enabled')).toBe(false);
+    expect(isOverrideOn({ enabled: 1 }, 'enabled')).toBe(false);
+    expect(isOverrideOn({ enabled: 'yes' }, 'enabled')).toBe(false);
   });
 });
 
