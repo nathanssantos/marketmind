@@ -7,159 +7,105 @@ import { getMarketCapDataService } from './market-cap-data';
 
 export type SeasonType = 'ALT_SEASON' | 'BTC_SEASON' | 'NEUTRAL';
 
-export interface AltcoinSeasonResult {
+interface SymbolPerformance {
+  symbol: string;
+  performance: number;
+}
+
+interface AltcoinSeasonResult {
   seasonType: SeasonType;
   altSeasonIndex: number;
   altsOutperformingBtc: number;
   totalAltsAnalyzed: number;
   btcPerformance24h: number;
   avgAltPerformance24h: number;
-  topPerformers: { symbol: string; performance: number }[];
-  worstPerformers: { symbol: string; performance: number }[];
+  topPerformers: SymbolPerformance[];
+  worstPerformers: SymbolPerformance[];
   timestamp: Date;
 }
 
-export interface AltcoinSeasonConfig {
-  altSeasonThreshold?: number;
-  btcSeasonThreshold?: number;
-  topCoinsCount?: number;
-  marketType?: MarketType;
-}
+const BTC_SYMBOL = 'BTCUSDT';
+const TOP_COINS_COUNT = ALTCOIN_SEASON.DEFAULT_TOP_COINS;
 
-const DEFAULT_CONFIG: Required<AltcoinSeasonConfig> = {
-  altSeasonThreshold: ALTCOIN_SEASON.ALT_SEASON_THRESHOLD,
-  btcSeasonThreshold: ALTCOIN_SEASON.BTC_SEASON_THRESHOLD,
-  topCoinsCount: ALTCOIN_SEASON.DEFAULT_TOP_COINS,
-  marketType: 'FUTURES',
+const neutralResult = (): AltcoinSeasonResult => ({
+  seasonType: 'NEUTRAL',
+  altSeasonIndex: ALTCOIN_SEASON.NEUTRAL_INDEX,
+  altsOutperformingBtc: 0,
+  totalAltsAnalyzed: 0,
+  btcPerformance24h: 0,
+  avgAltPerformance24h: 0,
+  topPerformers: [],
+  worstPerformers: [],
+  timestamp: new Date(),
+});
+
+const seasonOf = (altSeasonIndex: number): SeasonType => {
+  if (altSeasonIndex >= ALTCOIN_SEASON.ALT_SEASON_THRESHOLD) return 'ALT_SEASON';
+  return altSeasonIndex <= ALTCOIN_SEASON.BTC_SEASON_THRESHOLD ? 'BTC_SEASON' : 'NEUTRAL';
 };
 
-export class AltcoinSeasonIndexService {
-  private cache = new SimpleCache<AltcoinSeasonResult>(INDICATOR_CACHE.ALTCOIN_SEASON_TTL);
+const compareWithBtc = (btcPerformance24h: number, alts: SymbolPerformance[]): AltcoinSeasonResult => {
+  const totalAltsAnalyzed = alts.length;
+  const altsOutperformingBtc = alts.filter(({ performance }) => performance > btcPerformance24h).length;
+  const altSeasonIndex = (altsOutperformingBtc / totalAltsAnalyzed) * 100;
+  const bestFirst = [...alts].sort((a, b) => b.performance - a.performance);
 
-  async getAltcoinSeasonIndex(
-    config: AltcoinSeasonConfig = {}
-  ): Promise<AltcoinSeasonResult> {
+  return {
+    seasonType: seasonOf(altSeasonIndex),
+    altSeasonIndex,
+    altsOutperformingBtc,
+    totalAltsAnalyzed,
+    btcPerformance24h,
+    avgAltPerformance24h: alts.reduce((sum, { performance }) => sum + performance, 0) / totalAltsAnalyzed,
+    topPerformers: bestFirst.slice(0, ALTCOIN_SEASON.TOP_PERFORMERS_COUNT),
+    worstPerformers: bestFirst.slice(-ALTCOIN_SEASON.TOP_PERFORMERS_COUNT).reverse(),
+    timestamp: new Date(),
+  };
+};
+
+const calculateIndex = async (marketType: MarketType): Promise<AltcoinSeasonResult> => {
+  try {
+    const topCoins = await getMarketCapDataService().getTopCoinsByMarketCap(TOP_COINS_COUNT + 1, marketType);
+    const symbols = topCoins.map(({ binanceSymbol }) => binanceSymbol);
+    const altSymbols = symbols.filter((symbol) => symbol !== BTC_SYMBOL).slice(0, TOP_COINS_COUNT);
+
+    if (!symbols.includes(BTC_SYMBOL) || altSymbols.length === 0) {
+      logger.warn('[AltcoinSeasonIndex] No BTC or alt data available');
+      return neutralResult();
+    }
+
+    const tickers = await get24hrTickerData([BTC_SYMBOL, ...altSymbols], marketType);
+    const btcTicker = tickers.get(BTC_SYMBOL);
+    if (!btcTicker) {
+      logger.warn('[AltcoinSeasonIndex] BTC ticker not available');
+      return neutralResult();
+    }
+
+    const alts = altSymbols.flatMap((symbol) => {
+      const ticker = tickers.get(symbol);
+      return ticker ? [{ symbol, performance: ticker.priceChangePercent }] : [];
+    });
+    if (alts.length === 0) return neutralResult();
+
+    const result = compareWithBtc(btcTicker.priceChangePercent, alts);
+    logger.trace(result, '[AltcoinSeasonIndex] Index calculated');
+    return result;
+  } catch (error) {
+    logger.error({ error }, '[AltcoinSeasonIndex] Error calculating index');
+    return neutralResult();
+  }
+};
+
+class AltcoinSeasonIndexService {
+  private readonly cache = new SimpleCache<AltcoinSeasonResult>(INDICATOR_CACHE.ALTCOIN_SEASON_TTL);
+
+  async getAltcoinSeasonIndex({ marketType = 'FUTURES' }: { marketType?: MarketType } = {}): Promise<AltcoinSeasonResult> {
     const cached = this.cache.get();
     if (cached) return cached;
 
-    const result = await this.calculateIndex(config);
+    const result = await calculateIndex(marketType);
     this.cache.set(result);
     return result;
-  }
-
-  private async calculateIndex(
-    config: AltcoinSeasonConfig
-  ): Promise<AltcoinSeasonResult> {
-    const {
-      altSeasonThreshold,
-      btcSeasonThreshold,
-      topCoinsCount,
-      marketType,
-    } = { ...DEFAULT_CONFIG, ...config };
-
-    try {
-      const marketCapService = getMarketCapDataService();
-      const topCoins = await marketCapService.getTopCoinsByMarketCap(topCoinsCount + 1, marketType);
-
-      const btcCoin = topCoins.find(c => c.binanceSymbol === 'BTCUSDT');
-      const altCoins = topCoins.filter(c => c.binanceSymbol !== 'BTCUSDT').slice(0, topCoinsCount);
-
-      if (!btcCoin || altCoins.length === 0) {
-        logger.warn('[AltcoinSeasonIndex] No BTC or alt data available');
-        return this.createNeutralResult();
-      }
-
-      const symbols = [btcCoin.binanceSymbol, ...altCoins.map(c => c.binanceSymbol)];
-      const tickerData = await get24hrTickerData(symbols, marketType);
-
-      const btcTicker = tickerData.get('BTCUSDT');
-      if (!btcTicker) {
-        logger.warn('[AltcoinSeasonIndex] BTC ticker not available');
-        return this.createNeutralResult();
-      }
-
-      const btcPerformance24h = btcTicker.priceChangePercent;
-
-      const altPerformances: { symbol: string; performance: number }[] = [];
-      let altsOutperformingBtc = 0;
-
-      for (const alt of altCoins) {
-        const ticker = tickerData.get(alt.binanceSymbol);
-        if (!ticker) continue;
-
-        const performance = ticker.priceChangePercent;
-        altPerformances.push({ symbol: alt.binanceSymbol, performance });
-
-        if (performance > btcPerformance24h) {
-          altsOutperformingBtc++;
-        }
-      }
-
-      const totalAltsAnalyzed = altPerformances.length;
-      if (totalAltsAnalyzed === 0) {
-        return this.createNeutralResult();
-      }
-
-      const altSeasonIndex = (altsOutperformingBtc / totalAltsAnalyzed) * 100;
-      const avgAltPerformance24h = altPerformances.reduce((sum, a) => sum + a.performance, 0) / totalAltsAnalyzed;
-
-      altPerformances.sort((a, b) => b.performance - a.performance);
-      const topPerformers = altPerformances.slice(0, ALTCOIN_SEASON.TOP_PERFORMERS_COUNT);
-      const worstPerformers = altPerformances.slice(-ALTCOIN_SEASON.TOP_PERFORMERS_COUNT).reverse();
-
-      let seasonType: SeasonType = 'NEUTRAL';
-      if (altSeasonIndex >= altSeasonThreshold) {
-        seasonType = 'ALT_SEASON';
-      } else if (altSeasonIndex <= btcSeasonThreshold) {
-        seasonType = 'BTC_SEASON';
-      }
-
-      logger.trace({
-        seasonType,
-        altSeasonIndex: altSeasonIndex.toFixed(1),
-        altsOutperformingBtc,
-        totalAltsAnalyzed,
-        btcPerformance24h: btcPerformance24h.toFixed(2),
-        avgAltPerformance24h: avgAltPerformance24h.toFixed(2),
-      }, '[AltcoinSeasonIndex] Index calculated');
-
-      return {
-        seasonType,
-        altSeasonIndex,
-        altsOutperformingBtc,
-        totalAltsAnalyzed,
-        btcPerformance24h,
-        avgAltPerformance24h,
-        topPerformers,
-        worstPerformers,
-        timestamp: new Date(),
-      };
-    } catch (error) {
-      logger.error({ error }, '[AltcoinSeasonIndex] Error calculating index');
-      return this.createNeutralResult();
-    }
-  }
-
-  private createNeutralResult(): AltcoinSeasonResult {
-    return {
-      seasonType: 'NEUTRAL',
-      altSeasonIndex: ALTCOIN_SEASON.NEUTRAL_INDEX,
-      altsOutperformingBtc: 0,
-      totalAltsAnalyzed: 0,
-      btcPerformance24h: 0,
-      avgAltPerformance24h: 0,
-      topPerformers: [],
-      worstPerformers: [],
-      timestamp: new Date(),
-    };
-  }
-
-  clearCache(): void {
-    this.cache.clear();
-  }
-
-  setCacheTTL(ttl: number): void {
-    this.cache.setTTL(ttl);
   }
 }
 

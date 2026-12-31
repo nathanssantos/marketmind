@@ -21,6 +21,26 @@ interface PriceCacheMetrics {
   websocketUpdates: number;
 }
 
+const asList = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
+
+const fetchSymbolPrice = async (symbol: string, marketType: MarketType): Promise<number> => {
+  if (marketType === 'FUTURES') {
+    const markPrice = await guardBinanceCall(() => createBinanceFuturesClientForPrices().getMarkPrice({ symbol }));
+    return parseFloat(String(markPrice.markPrice));
+  }
+  const tickers = await guardBinanceCall(() => createBinanceClientForPrices().getSymbolPriceTicker({ symbol }));
+  return parseFloat(String(asList(tickers)[0]?.price));
+};
+
+const fetchAllPrices = async (marketType: MarketType): Promise<Map<string, number>> => {
+  if (marketType === 'FUTURES') {
+    const markPrices = await guardBinanceCall(() => createBinanceFuturesClientForPrices().getMarkPrice());
+    return new Map(asList(markPrices).map(({ symbol, markPrice }) => [symbol, parseFloat(String(markPrice))]));
+  }
+  const tickers = await guardBinanceCall(() => createBinanceClientForPrices().getSymbolPriceTicker());
+  return new Map(asList(tickers).map(({ symbol, price }) => [symbol, parseFloat(String(price))]));
+};
+
 class InMemoryPriceCache {
   private prices = new Map<string, PriceCacheEntry>();
   private readonly maxAgeMs: number;
@@ -56,19 +76,8 @@ class InMemoryPriceCache {
     if (cached !== null) return cached;
 
     this.metrics.apiFetches++;
-
     try {
-      let price: number;
-      if (marketType === 'FUTURES') {
-        const client = createBinanceFuturesClientForPrices();
-        const ticker = await guardBinanceCall(() => client.getMarkPrice({ symbol }));
-        price = parseFloat(String(ticker.markPrice));
-      } else {
-        const client = createBinanceClientForPrices();
-        const ticker = await guardBinanceCall(() => client.getSymbolPriceTicker({ symbol }));
-        price = parseFloat(String(Array.isArray(ticker) ? ticker[0]?.price : ticker.price));
-      }
-
+      const price = await fetchSymbolPrice(symbol, marketType);
       if (price > 0) {
         this.updateFromWebSocket(symbol, marketType, price);
         return price;
@@ -80,85 +89,43 @@ class InMemoryPriceCache {
   }
 
   async batchFetch(symbols: SymbolKey[]): Promise<Map<string, number>> {
-    const result = new Map<string, number>();
-    const toFetch: SymbolKey[] = [];
+    const prices = new Map<string, number>();
+    const missing: SymbolKey[] = [];
 
-    for (const s of symbols) {
-      const cached = this.getPrice(s.symbol, s.marketType);
-      if (cached !== null) {
-        result.set(this.getCacheKey(s.symbol, s.marketType), cached);
-      } else {
-        toFetch.push(s);
+    for (const key of symbols) {
+      const cached = this.getPrice(key.symbol, key.marketType);
+      if (cached === null) missing.push(key);
+      else prices.set(this.getCacheKey(key.symbol, key.marketType), cached);
+    }
+
+    await Promise.all((['SPOT', 'FUTURES'] as const).map(async (marketType) => {
+      const missingSymbols = missing.filter((key) => key.marketType === marketType).map(({ symbol }) => symbol);
+      if (missingSymbols.length === 0) return;
+      for (const [symbol, price] of await this.fetchMarketPrices(missingSymbols, marketType)) {
+        prices.set(this.getCacheKey(symbol, marketType), price);
+      }
+    }));
+    return prices;
+  }
+
+  private async fetchMarketPrices(symbols: string[], marketType: MarketType): Promise<Map<string, number>> {
+    this.metrics.apiFetches++;
+    const prices = new Map<string, number>();
+    try {
+      const marketPrices = await fetchAllPrices(marketType);
+      for (const symbol of symbols) {
+        const price = marketPrices.get(symbol);
+        if (!price || price <= 0) continue;
+        this.updateFromWebSocket(symbol, marketType, price);
+        prices.set(symbol, price);
+      }
+    } catch {
+      for (const symbol of symbols) {
+        const price = await this.fetchPrice(symbol, marketType);
+        if (price !== null) prices.set(symbol, price);
       }
     }
-
-    if (toFetch.length === 0) return result;
-
-    const spotSymbols = toFetch.filter(s => s.marketType === 'SPOT').map(s => s.symbol);
-    const futuresSymbols = toFetch.filter(s => s.marketType === 'FUTURES').map(s => s.symbol);
-
-    const fetchPromises: Promise<void>[] = [];
-
-    if (spotSymbols.length > 0) {
-      fetchPromises.push(
-        (async () => {
-          this.metrics.apiFetches++;
-          try {
-            const client = createBinanceClientForPrices();
-            const tickers = await guardBinanceCall(() => client.getSymbolPriceTicker());
-            const pricesMap = new Map(
-              (Array.isArray(tickers) ? tickers : [tickers]).map(t => [t.symbol, parseFloat(String(t.price))])
-            );
-            for (const symbol of spotSymbols) {
-              const price = pricesMap.get(symbol);
-              if (price && price > 0) {
-                this.updateFromWebSocket(symbol, 'SPOT', price);
-                result.set(this.getCacheKey(symbol, 'SPOT'), price);
-              }
-            }
-          } catch {
-            for (const symbol of spotSymbols) {
-              const price = await this.fetchPrice(symbol, 'SPOT');
-              if (price !== null) {
-                result.set(this.getCacheKey(symbol, 'SPOT'), price);
-              }
-            }
-          }
-        })()
-      );
-    }
-
-    if (futuresSymbols.length > 0) {
-      fetchPromises.push(
-        (async () => {
-          this.metrics.apiFetches++;
-          try {
-            const client = createBinanceFuturesClientForPrices();
-            const markPrices = await guardBinanceCall(() => client.getMarkPrice());
-            const priceMap = new Map(
-              (Array.isArray(markPrices) ? markPrices : [markPrices]).map(p => [p.symbol, parseFloat(String(p.markPrice))])
-            );
-            for (const symbol of futuresSymbols) {
-              const price = priceMap.get(symbol);
-              if (price && price > 0) {
-                this.updateFromWebSocket(symbol, 'FUTURES', price);
-                result.set(this.getCacheKey(symbol, 'FUTURES'), price);
-              }
-            }
-          } catch {
-            for (const symbol of futuresSymbols) {
-              const price = await this.fetchPrice(symbol, 'FUTURES');
-              if (price !== null) {
-                result.set(this.getCacheKey(symbol, 'FUTURES'), price);
-              }
-            }
-          }
-        })()
-      );
-    }
-
-    await Promise.all(fetchPromises);
-    return result;
+    return prices;
   }
 
   clear(): void {

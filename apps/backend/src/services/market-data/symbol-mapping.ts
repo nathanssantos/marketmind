@@ -1,6 +1,8 @@
 import type { MarketType } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
+import { SimpleCache } from '../../utils/cache';
 import { getAvailableSymbols } from '../binance/binance-exchange-info';
+import { AVAILABLE_SYMBOLS_CACHE_MINUTES } from './constants';
 
 const COINGECKO_TO_BINANCE: Record<string, string> = {
   bitcoin: 'BTCUSDT',
@@ -108,69 +110,27 @@ const COINGECKO_TO_BINANCE: Record<string, string> = {
   tezos: 'XTZUSDT',
 };
 
-let availableSymbolsCache: { symbols: Set<string>; timestamp: number } | null = null;
-const CACHE_TTL = 5 * TIME_MS.MINUTE;
+const availableSymbolsCache = new SimpleCache<Set<string>>(AVAILABLE_SYMBOLS_CACHE_MINUTES * TIME_MS.MINUTE);
 
 const getAvailableSymbolsSet = async (marketType: MarketType): Promise<Set<string>> => {
-  const now = Date.now();
-  if (availableSymbolsCache && now - availableSymbolsCache.timestamp < CACHE_TTL) {
-    return availableSymbolsCache.symbols;
-  }
+  const cached = availableSymbolsCache.get();
+  if (cached) return cached;
 
-  const symbols = await getAvailableSymbols(marketType);
-  availableSymbolsCache = { symbols: new Set(symbols), timestamp: now };
-  return availableSymbolsCache.symbols;
+  const symbols = new Set(await getAvailableSymbols(marketType));
+  availableSymbolsCache.set(symbols);
+  return symbols;
 };
 
-const mapCoinGeckoToBinance = (coingeckoId: string): string | null => {
-  const mapped = COINGECKO_TO_BINANCE[coingeckoId.toLowerCase()];
-  if (mapped) return mapped;
+export const binanceSymbolOf = (baseAsset: string): string => `${baseAsset.toUpperCase()}USDT`;
 
-  const normalized = `${coingeckoId.replace(/-/g, '').toUpperCase()  }USDT`;
-  return normalized;
-};
-
-const mapCoinGeckoSymbolToBinance = (symbol: string): string => {
-  return `${symbol.toUpperCase()  }USDT`;
-};
-
-interface MappedSymbol {
-  coingeckoId: string;
-  coingeckoSymbol: string;
-  binanceSymbol: string;
-  isAvailable: boolean;
-}
-
-const mapAndValidateSymbols = async (
-  coins: { id: string; symbol: string }[],
-  marketType: MarketType
-): Promise<MappedSymbol[]> => {
-  const available = await getAvailableSymbolsSet(marketType);
-
-  return coins.map((coin) => {
-    const mappedFromId = mapCoinGeckoToBinance(coin.id);
-    const mappedFromSymbol = mapCoinGeckoSymbolToBinance(coin.symbol);
-
-    const binanceSymbol = available.has(mappedFromId ?? '')
-      ? mappedFromId!
-      : available.has(mappedFromSymbol)
-        ? mappedFromSymbol
-        : null;
-
-    return {
-      coingeckoId: coin.id,
-      coingeckoSymbol: coin.symbol,
-      binanceSymbol: binanceSymbol ?? mappedFromSymbol,
-      isAvailable: binanceSymbol !== null,
-    };
-  });
-};
+const binanceSymbolOfId = (coingeckoId: string): string =>
+  COINGECKO_TO_BINANCE[coingeckoId.toLowerCase()] ?? binanceSymbolOf(coingeckoId.replace(/-/g, ''));
 
 export const getValidBinanceSymbols = async (
   coins: { id: string; symbol: string }[],
   marketType: MarketType
 ): Promise<string[]> => {
-  const mapped = await mapAndValidateSymbols(coins, marketType);
-  return mapped.filter((m) => m.isAvailable).map((m) => m.binanceSymbol);
+  const available = await getAvailableSymbolsSet(marketType);
+  return coins.flatMap(({ id, symbol }) =>
+    [binanceSymbolOfId(id), binanceSymbolOf(symbol)].filter((candidate) => available.has(candidate)).slice(0, 1));
 };
-

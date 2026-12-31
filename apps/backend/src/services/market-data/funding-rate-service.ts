@@ -7,7 +7,8 @@ import { isPaperWallet } from '../binance/binance-futures-client';
 import { getBinanceFuturesDataService } from '../binance/binance-futures-data';
 import { logger } from '../../logging/logger';
 
-const CHECK_INTERVAL_MS = 5 * TIME_MS.MINUTE;
+const CHECK_INTERVAL_MINUTES = 5;
+const CHECK_INTERVAL_MS = CHECK_INTERVAL_MINUTES * TIME_MS.MINUTE;
 
 interface FundingRateCache {
   rate: number;

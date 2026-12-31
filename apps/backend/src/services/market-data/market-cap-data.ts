@@ -1,11 +1,12 @@
 import type { MarketType } from '@marketmind/types';
 import { TIME_MS } from '../../constants';
 import { logger } from '../../logging/logger';
-import { getValidBinanceSymbols } from './symbol-mapping';
+import { SimpleCache } from '../../utils/cache';
+import { readCoinGecko } from './coingecko';
+import { TOP_COINS_CACHE_MINUTES } from './constants';
+import { binanceSymbolOf, getValidBinanceSymbols } from './symbol-mapping';
 
-const COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3';
-
-export interface CoinGeckoMarketData {
+interface CoinGeckoMarketData {
   id: string;
   symbol: string;
   name: string;
@@ -15,9 +16,6 @@ export interface CoinGeckoMarketData {
   total_volume: number;
   price_change_24h: number;
   price_change_percentage_24h: number;
-  circulating_supply: number;
-  ath: number;
-  atl: number;
 }
 
 export interface TopCoin {
@@ -32,126 +30,56 @@ export interface TopCoin {
   currentPrice: number;
 }
 
-interface CacheEntry<T> {
-  data: T;
-  timestamp: number;
-}
+const TOP_COINS_PATH =
+  '/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h';
+const MIN_FETCH_INTERVAL_MS = 10_000;
 
-export class MarketCapDataService {
-  private cache: CacheEntry<TopCoin[]> | null = null;
-  private cacheTTL = 5 * TIME_MS.MINUTE;
+const fetchTopCoins = async (): Promise<CoinGeckoMarketData[] | null> => {
+  const coins = await readCoinGecko(TOP_COINS_PATH);
+  if (coins === null || Array.isArray(coins)) return coins;
+  logger.warn('Invalid CoinGecko response format - expected array');
+  return null;
+};
+
+const toTopCoin = (coin: CoinGeckoMarketData): TopCoin => ({
+  binanceSymbol: binanceSymbolOf(coin.symbol),
+  coingeckoId: coin.id,
+  name: coin.name,
+  marketCapRank: coin.market_cap_rank,
+  marketCap: coin.market_cap,
+  volume24h: coin.total_volume,
+  priceChange24h: coin.price_change_24h,
+  priceChangePercent24h: coin.price_change_percentage_24h,
+  currentPrice: coin.current_price,
+});
+
+class MarketCapDataService {
+  private readonly cache = new SimpleCache<TopCoin[]>(TOP_COINS_CACHE_MINUTES * TIME_MS.MINUTE);
   private lastFetchTimestamp = 0;
-  private minFetchInterval = 10_000;
 
-  setCacheTTL(ttl: number): void {
-    this.cacheTTL = ttl;
-  }
-
-  async getTopCoinsByMarketCap(
-    limit = 100,
-    marketType: MarketType = 'FUTURES'
-  ): Promise<TopCoin[]> {
-    const cached = this.getFromCache();
-    if (cached) {
-      return cached.slice(0, limit);
-    }
+  async getTopCoinsByMarketCap(limit = 100, marketType: MarketType = 'FUTURES'): Promise<TopCoin[]> {
+    const cached = this.cache.get();
+    if (cached) return cached.slice(0, limit);
 
     const now = Date.now();
-    if (now - this.lastFetchTimestamp < this.minFetchInterval) {
+    if (now - this.lastFetchTimestamp < MIN_FETCH_INTERVAL_MS) {
       logger.trace('Rate limiting CoinGecko fetch, returning empty');
       return [];
     }
 
-    const coins = await this.fetchFromCoinGecko();
+    const coins = await fetchTopCoins();
     if (!coins || coins.length === 0) {
       logger.warn('Failed to fetch coins from CoinGecko');
       return [];
     }
 
-    const validSymbols = await getValidBinanceSymbols(
-      coins.map((c) => ({ id: c.id, symbol: c.symbol })),
-      marketType
-    );
+    const validSymbols = new Set(await getValidBinanceSymbols(coins, marketType));
+    const topCoins = coins.map(toTopCoin).filter(({ binanceSymbol }) => validSymbols.has(binanceSymbol));
 
-    const validSymbolSet = new Set(validSymbols);
-
-    const topCoins: TopCoin[] = coins
-      .map((coin) => {
-        const binanceSymbol = `${coin.symbol.toUpperCase()  }USDT`;
-        return {
-          binanceSymbol,
-          coingeckoId: coin.id,
-          name: coin.name,
-          marketCapRank: coin.market_cap_rank,
-          marketCap: coin.market_cap,
-          volume24h: coin.total_volume,
-          priceChange24h: coin.price_change_24h,
-          priceChangePercent24h: coin.price_change_percentage_24h,
-          currentPrice: coin.current_price,
-          isAvailable: validSymbolSet.has(binanceSymbol),
-        };
-      })
-      .filter((coin) => coin.isAvailable)
-      .map(({ isAvailable: _isAvailable, ...coin }) => coin);
-
-    this.setCache(topCoins);
+    this.cache.set(topCoins);
     this.lastFetchTimestamp = now;
 
     return topCoins.slice(0, limit);
-  }
-
-  private async fetchFromCoinGecko(): Promise<CoinGeckoMarketData[] | null> {
-    try {
-      const url = new URL(`${COINGECKO_BASE_URL}/coins/markets`);
-      url.searchParams.set('vs_currency', 'usd');
-      url.searchParams.set('order', 'market_cap_desc');
-      url.searchParams.set('per_page', '250');
-      url.searchParams.set('page', '1');
-      url.searchParams.set('sparkline', 'false');
-      url.searchParams.set('price_change_percentage', '24h');
-
-      const response = await fetch(url.toString(), {
-        headers: {
-          Accept: 'application/json',
-        },
-      });
-
-      if (!response.ok) {
-        if (response.status === 429) {
-          logger.warn('CoinGecko rate limit reached for /coins/markets');
-        } else {
-          logger.warn({ status: response.status }, 'Failed to fetch from CoinGecko /coins/markets');
-        }
-        return null;
-      }
-
-      const data: CoinGeckoMarketData[] = await response.json();
-
-      if (!Array.isArray(data)) {
-        logger.warn('Invalid CoinGecko response format - expected array');
-        return null;
-      }
-
-      return data;
-    } catch (error) {
-      logger.error({ error }, 'Error fetching from CoinGecko /coins/markets');
-      return null;
-    }
-  }
-
-  private getFromCache(): TopCoin[] | null {
-    if (this.cache && Date.now() - this.cache.timestamp < this.cacheTTL) {
-      return this.cache.data;
-    }
-    return null;
-  }
-
-  private setCache(data: TopCoin[]): void {
-    this.cache = { data, timestamp: Date.now() };
-  }
-
-  clearCache(): void {
-    this.cache = null;
   }
 }
 
@@ -161,4 +89,3 @@ export const getMarketCapDataService = (): MarketCapDataService => {
   marketCapDataService ??= new MarketCapDataService();
   return marketCapDataService;
 };
-

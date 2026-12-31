@@ -64,7 +64,8 @@ const getIcon = (event: string): EconomicEvent['icon'] => {
 
 const formatValue = (value: number | null | undefined, unit: string): string | null => {
   if (value === null || value === undefined) return null;
-  return unit === '%' ? `${value}%` : `${value}${unit ? ` ${unit}` : ''}`;
+  if (unit === '%') return `${value}%`;
+  return unit ? `${value} ${unit}` : String(value);
 };
 
 const parseTimestamp = (date: string, time: string): number => {

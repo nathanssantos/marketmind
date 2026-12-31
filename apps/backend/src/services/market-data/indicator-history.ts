@@ -80,11 +80,11 @@ export class IndicatorHistoryService {
         .map((r) => ({
           value: parseFloat(r.value),
           timestamp: r.recordedAt.getTime(),
-          metadata: r.metadata ? JSON.parse(r.metadata) : undefined,
+          metadata: r.metadata ? JSON.parse(r.metadata) as Record<string, unknown> : undefined,
         }))
         .reverse();
 
-      const current = history.length > 0 ? history[history.length - 1]!.value : null;
+      const current = history.at(-1)?.value ?? null;
 
       let change24h: number | null = null;
       if (history.length > 1) {
