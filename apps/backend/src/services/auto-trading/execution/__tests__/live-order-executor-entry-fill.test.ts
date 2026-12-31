@@ -34,8 +34,6 @@ vi.mock('../protection-order-handler', () => ({
   },
 }));
 
-vi.mock('../utils', () => ({ log: vi.fn() }));
-
 vi.mock('../../../database/walletQueries', () => ({ isWalletActive: async () => true, isAutoTradingEnabled: async () => true }));
 
 import { executeLiveOrder } from '../live-order-executor';

@@ -121,7 +121,7 @@ const adjustToOrderBook = async (scores: SymbolScore[], config: RotationConfig):
 };
 
 export const adjustScoresToTheMarket = async (scores: SymbolScore[], config: RotationConfig): Promise<RotationMarket> => {
-  const needsBtcKlines = config.useBtcCorrelationFilter ?? config.useAdxTrendStrength;
+  const needsBtcKlines = config.useBtcCorrelationFilter || config.useAdxTrendStrength;
   const btcKlines = needsBtcKlines ? await readBtcKlines(config) : null;
   const canReadTrendStrength = config.useAdxTrendStrength && btcKlines && btcKlines.length >= ADX_TREND.MIN_KLINES_REQUIRED;
 

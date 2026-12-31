@@ -11,10 +11,6 @@ vi.mock('../../db', () => ({
   },
 }));
 
-vi.mock('../binance', () => ({
-  createBinanceClient: vi.fn(),
-}));
-
 vi.mock('../../logging/logger', () => ({
   logger: {
     info: vi.fn(),
@@ -27,12 +23,6 @@ vi.mock('../../logging/logger', () => ({
 vi.mock('../binance/binance-client', () => ({
   createBinanceClient: vi.fn(),
   isPaperWallet: vi.fn((wallet) => wallet.walletType === 'paper'),
-}));
-
-vi.mock('../../../env', () => ({
-  env: {
-    BINANCE_TESTNET_ENABLED: false,
-  },
 }));
 
 describe('OCOOrderService', () => {

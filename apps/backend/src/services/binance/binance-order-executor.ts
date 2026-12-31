@@ -71,7 +71,7 @@ const effectivePriceOf = ({ price, avgPrice }: ExchangeOrder): string => {
   return isPriced ? price : avgPrice ?? '0';
 };
 
-const logExecuted = (wallet: Wallet, order: ExchangeOrder, message: string): void =>
+const logExecuted = (wallet: Wallet, order: ExchangeOrder, marketType: MarketType): void =>
   logger.info({
     orderId: order.orderId,
     symbol: order.symbol,
@@ -79,18 +79,18 @@ const logExecuted = (wallet: Wallet, order: ExchangeOrder, message: string): voi
     quantity: order.origQty,
     price: order.price,
     walletType: wallet.walletType,
-    marketType: 'FUTURES',
-  }, message);
+    marketType,
+  }, 'Order executed');
 
 const sendFuturesOrder = async (wallet: Wallet, params: FuturesOrderParams): Promise<AcceptedBinanceOrder> => {
   const order: ExchangeOrder = await getFuturesClient(wallet).submitOrder(params);
-  logExecuted(wallet, order, 'Futures order executed');
+  logExecuted(wallet, order, 'FUTURES');
   return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: effectivePriceOf(order), order };
 };
 
 const sendSpotOrder = async (wallet: Wallet, params: SpotOrderParams): Promise<AcceptedBinanceOrder> => {
   const order = await getSpotClient(wallet).submitOrder(params);
-  logExecuted(wallet, order, 'Spot order executed');
+  logExecuted(wallet, order, 'SPOT');
   return { orderId: order.orderId, executedQty: order.executedQty ?? '0', price: order.price ?? '0', order };
 };
 

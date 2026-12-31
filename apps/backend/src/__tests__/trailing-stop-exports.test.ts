@@ -75,11 +75,6 @@ vi.mock('../services/protection/protection-orders', () => ({
   updateStopLossOrder: vi.fn(),
 }));
 
-vi.mock('../services/volatility-profile', () => ({
-  calculateATRPercent: vi.fn(),
-  getVolatilityProfile: vi.fn(),
-}));
-
 vi.mock('../services/websocket', () => ({
   getWebSocketService: vi.fn(() => null),
 }));

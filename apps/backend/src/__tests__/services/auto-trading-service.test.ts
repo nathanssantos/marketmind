@@ -98,10 +98,6 @@ vi.mock('../../exchange', () => ({
   })),
 }));
 
-vi.mock('../../../services/binance-client', () => ({
-  isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'PAPER'),
-}));
-
 vi.mock('../../services/binance/binance-client', () => ({
   isPaperWallet: vi.fn((wallet: { walletType: string }) => wallet.walletType === 'PAPER'),
 }));
