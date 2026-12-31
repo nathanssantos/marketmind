@@ -43,7 +43,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
 
 import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 type ProtectionType = 'STOP_MARKET' | 'TAKE_PROFIT_MARKET';
@@ -119,7 +119,7 @@ describe('a close by a resized stop or target whose id is not written to the exe
     });
     api.leaveOnExchange(SIZE_AFTER_ADD);
     await refuseWritesToExecutions();
-    await executeDebouncedSlTpUpdate({ ctx: stream, executionId: id, walletId: wallet.id, symbol: SYMBOL });
+    await resizeProtection({ ctx: stream, executionId: id, walletId: wallet.id, symbol: SYMBOL });
     await acceptWritesToExecutions();
     const [fired] = exchange.openAlgoOrders(firedType);
     if (!fired) throw new Error(`No ${firedType} on the exchange after the resize`);

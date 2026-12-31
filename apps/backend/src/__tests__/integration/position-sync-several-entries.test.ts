@@ -48,7 +48,8 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
 import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
 import { logger } from '../../logging/logger';
 import { PositionSyncService } from '../../services/position-sync/position-sync';
-import { executeDebouncedSlTpUpdate, RESIZE_DEBOUNCE_MS } from '../../services/user-stream/debounced-sltp-update';
+import { RESIZE_DEBOUNCE_MS } from '../../services/user-stream/protection-resize-scheduler';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
 type Side = 'LONG' | 'SHORT';
@@ -141,8 +142,8 @@ describe('position sync of several open entries on one side', () => {
     entriesOpened = 0;
     resizes = [];
     sync = new PositionSyncService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, wallet, symbol) => {
+      resizes.push(resizeProtection({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -182,7 +183,7 @@ describe('position sync of several open entries on one side', () => {
     await syncPositions();
 
     expect((await readRows()).map(({ leverage, liquidationPrice }) => [leverage, parseFloat(liquidationPrice!)])).toEqual([[5, 41], [5, 41]]);
-    expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+    expect(stream.scheduleProtectionResize).not.toHaveBeenCalled();
   });
 
   describe('when the exchange holds less', () => {
@@ -302,7 +303,7 @@ describe('position sync of several open entries on one side', () => {
       await running;
 
       expect(await readEntries()).toEqual([open(older, 0.002), open(newer, 0.001)]);
-      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+      expect(stream.scheduleProtectionResize).not.toHaveBeenCalled();
       expect(openSizes('STOP_MARKET')).toEqual([0.002, 0.003]);
     });
   });
@@ -397,7 +398,7 @@ describe('position sync of several open entries on one side', () => {
       const newer = await openEntry('0.003');
       reduceSecondsAgo(2);
       await handleOrderUpdate(stream, walletId, reductionReport('0.001'));
-      const resizesOfTheStream = vi.mocked(stream.scheduleDebouncedSlTpUpdate).mock.calls.map(([executionId]) => executionId);
+      const resizesOfTheStream = vi.mocked(stream.scheduleProtectionResize).mock.calls.map(([executionId]) => executionId);
 
       await syncPositions();
       reduceSecondsAgo(60);
@@ -405,7 +406,7 @@ describe('position sync of several open entries on one side', () => {
 
       expect(await readEntries()).toEqual([open(older, 0.001), open(newer, 0.003)]);
       expect(resizesOfTheStream).toEqual([older.id]);
-      expect(stream.scheduleDebouncedSlTpUpdate).toHaveBeenCalledTimes(1);
+      expect(stream.scheduleProtectionResize).toHaveBeenCalledTimes(1);
     });
 
     it('takes it over once the user stream had its time', async () => {
@@ -464,7 +465,7 @@ describe('position sync of several open entries on one side', () => {
       await syncPositions();
 
       expect((await readEntries()).filter(({ status }) => status === 'open')).toEqual([open(older, 0.002), open(newer, 0.003)]);
-      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+      expect(stream.scheduleProtectionResize).not.toHaveBeenCalled();
     });
   });
 
@@ -476,7 +477,7 @@ describe('position sync of several open entries on one side', () => {
     await syncPositions();
 
     expect(await readEntries()).toEqual([open(older, 0.001), open(newer, 0.003)]);
-    expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+    expect(stream.scheduleProtectionResize).not.toHaveBeenCalled();
     expect(openSizes('STOP_MARKET')).toEqual([]);
   });
 
@@ -504,7 +505,7 @@ describe('position sync of several open entries on one side', () => {
 
       expect(openSizes('STOP_MARKET')).toEqual([parseFloat(positionAmt)]);
       expect(openSizes('TAKE_PROFIT_MARKET')).toEqual([parseFloat(positionAmt)]);
-      expect(vi.mocked(stream.scheduleDebouncedSlTpUpdate).mock.calls).toEqual([[entry.id, walletId, SYMBOL, { sizeIncreased }]]);
+      expect(vi.mocked(stream.scheduleProtectionResize).mock.calls).toEqual([[entry.id, walletId, SYMBOL, { sizeIncreased }]]);
     });
 
     it.each([
@@ -530,7 +531,7 @@ describe('position sync of several open entries on one side', () => {
       await syncPositions();
 
       expect(await readEntries()).toEqual([open(entry, 0.005)]);
-      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+      expect(stream.scheduleProtectionResize).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -546,7 +547,7 @@ describe('position sync of several open entries on one side', () => {
 
       const [row] = await readRows();
       expect([parseFloat(row!.entryPrice), row!.leverage, parseFloat(row!.liquidationPrice!)]).toEqual([100, 5, 41]);
-      expect(stream.scheduleDebouncedSlTpUpdate).not.toHaveBeenCalled();
+      expect(stream.scheduleProtectionResize).not.toHaveBeenCalled();
       expect(exchange.openAlgoOrders('STOP_MARKET').map(({ algoId }) => algoId)).toEqual([entry.stopLossAlgoId]);
     });
 
@@ -603,7 +604,7 @@ describe('position sync of several open entries on one side', () => {
     });
 
     it('resizes the stop and the target of the long and of the short', async () => {
-      vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+      vi.mocked(stream.scheduleProtectionResize).mockRestore();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       await openEntry('0.005', { side: 'LONG' });
       await openEntry('0.001', { side: 'LONG' });

@@ -37,7 +37,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
 }));
 
 import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 
 const accountReportOf = (positionAmt: string, entryPrice = ENTRY_PRICE): FuturesAccountUpdate => ({
@@ -72,8 +72,8 @@ describe('LIMIT add that fills in parts', () => {
 
   const runEveryScheduledResizeAtOnce = (): (() => Promise<void>) => {
     const runs: Array<Promise<unknown>> = [];
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      runs.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, walletId, symbol) => {
+      runs.push(resizeProtection({ ctx: stream, executionId, walletId, symbol }));
     });
     return async () => {
       await Promise.all(runs);
@@ -135,7 +135,7 @@ describe('LIMIT add that fills in parts', () => {
     { change: 'only the average price changed', report: accountReportOf(SIZE_BEFORE_THE_ADD, ENTRY_PRICE_AFTER_A_PART) },
   ])('schedules no resize when $change', async ({ report }) => {
     const position = await openProtectedPosition();
-    const schedule = vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate');
+    const schedule = vi.spyOn(stream, 'scheduleProtectionResize');
 
     await handleAccountUpdate(stream, position.walletId, report);
 

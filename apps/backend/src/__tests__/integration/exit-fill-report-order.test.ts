@@ -46,7 +46,7 @@ vi.mock('../../services/auto-trading/min-notional-filter', async (importOriginal
 
 import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { positionSyncService } from '../../services/position-sync/position-sync';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -173,8 +173,8 @@ describe('exit fill and account report of the same reduction', () => {
     stream = new BinanceFuturesUserStreamService();
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, wallet, symbol) => {
+      resizes.push(resizeProtection({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });
@@ -403,7 +403,7 @@ describe('exit fill and account report of the same reduction', () => {
   });
 
   it('resizes the stop and the target through the real wait', async () => {
-    vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+    vi.mocked(stream.scheduleProtectionResize).mockRestore();
     await openEntry('0.003');
 
     await deliveries['account report first'](reports('0.002', { filled: '0.001' }));

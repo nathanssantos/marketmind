@@ -52,7 +52,7 @@ import { binancePriceStreamService } from '../../services/binance/binance-price-
 import { followUpOldProtectionOrder } from '../../services/order-sync/old-protection-order';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { runStartupAudit } from '../../services/startup-audit';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { runEntryPlacement } from '../../services/user-stream/entry-placement';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 
@@ -150,8 +150,8 @@ describe('an open order on the exchange and the trade whose stop or target is em
 
   const runEveryScheduledResizeAtOnce = () => {
     const runs: Array<Promise<unknown>> = [];
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      runs.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, walletId, symbol) => {
+      runs.push(resizeProtection({ ctx: stream, executionId, walletId, symbol }));
     });
     return async (): Promise<number> => (await Promise.all(runs)).length;
   };

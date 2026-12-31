@@ -103,7 +103,7 @@ describe('the fee of an entry fill paid in BNB', () => {
     });
     caller = createAuthenticatedCaller(user, session);
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
   });
 

@@ -318,7 +318,7 @@ describe('an entry of a live futures wallet whose answer is lost', () => {
       if (type === 'STOP_MARKET') fakeFuturesAccount.triggerConditionalEntry(TRIGGER_PRICE);
       await replaceThePositionByHand();
       await letTimePass();
-      const moveLevels = vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate');
+      const moveLevels = vi.spyOn(stream, 'scheduleProtectionResize');
 
       await confirmNow();
 

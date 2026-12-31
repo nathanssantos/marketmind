@@ -141,7 +141,7 @@ export async function verifyAlgoFillProcessed(ctx: UserStreamContext, check: Alg
     const isStillHeld = await readIfStillHeld(apiClient, execution);
     if (isStillHeld) {
       logger.warn({ walletId, executionId, symbol }, '[FuturesUserStream] Entry still held on the exchange after an algo trigger - the trade stays open');
-      if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol);
+      if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleProtectionResize(executionId, walletId, symbol);
       return;
     }
 

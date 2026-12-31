@@ -2,7 +2,7 @@ import type { TradeExecution, Wallet } from '../../db/schema';
 import { logger } from '../../logging/logger';
 import { cancelStoredProtectionOrders } from '../user-stream/orders-after-close';
 import { getWebSocketService } from '../websocket';
-import { refreshLeverageAndLiquidation, scheduleProtectionResize } from './entry-correction';
+import { refreshLeverageAndLiquidation, scheduleResizeAfterSizeChange } from './entry-correction';
 import { announceClosedEntry, closingColumnsOf } from './entry-gone-from-exchange';
 import type { SyncResult } from './position-sync-helpers';
 import { planEntriesCorrection, writeEntriesCorrection, type OpenEntriesOnSide, type ResizedEntry } from './position-sync-open-entries';
@@ -25,7 +25,7 @@ const announceResizedEntry = async ({ resized, resizedRow, result }: {
   }
 
   getWebSocketService()?.emitPositionUpdate(walletId, resizedRow);
-  await scheduleProtectionResize(resizedRow, oldQuantity);
+  await scheduleResizeAfterSizeChange(resizedRow, oldQuantity);
 };
 
 export const syncSeveralOpenEntries = async ({ wallet, result, ...onSide }: OpenEntriesOnSide & { wallet: Wallet; result: SyncResult }): Promise<void> => {

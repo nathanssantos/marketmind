@@ -65,7 +65,7 @@ const finishWithStoredSize = async (size: SizeToConfirm): Promise<void> => {
   const execution = await readOpenExecution(size.executionId);
   if (!execution) return;
 
-  if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleDebouncedSlTpUpdate(execution.id, walletId, symbol, { sizeIncreased: true });
+  if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleProtectionResize(execution.id, walletId, symbol, { sizeIncreased: true });
 
   const wsService = getWebSocketService();
   if (!wsService || !announcedQuantity || addedPrice === undefined) return;

@@ -3,7 +3,7 @@ import type { PositionSide } from '@marketmind/types';
 import type { USDMClient } from 'binance';
 import { type WebsocketClient } from 'binance';
 import type { Wallet } from '../../db/schema';
-import type { ProtectionResizeOptions } from './debounced-sltp-update';
+import type { ProtectionResizeOptions } from './protection-resize-scheduler';
 
 export interface FuturesAccountUpdate {
   e: 'ACCOUNT_UPDATE';
@@ -210,7 +210,7 @@ export interface UserStreamContext {
   withPyramidLock<T>(walletId: string, symbol: string, fn: () => Promise<T>): Promise<T>;
   mergeIntoExistingPosition(merge: PositionMerge): Promise<boolean>;
   syncPositionFromExchange(walletId: string, symbol: string, executionId: string, logContext: string, options?: PositionSyncOptions): Promise<boolean>;
-  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
+  scheduleProtectionResize(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void;
   cancelPendingEntryOrders(walletId: string, symbol: string, closedExecutionId: string): Promise<void>;
   closeResidualPosition(walletId: string, symbol: string, executionId: string): Promise<void>;
   verifyAlgoFillProcessed(check: AlgoFillCheck): Promise<void>;

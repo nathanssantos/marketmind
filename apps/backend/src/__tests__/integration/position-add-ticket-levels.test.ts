@@ -44,7 +44,8 @@ vi.mock('../../services/websocket', async (importOriginal) => {
 });
 
 import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
-import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { createProtectionResizeScheduler } from '../../services/user-stream/protection-resize-scheduler';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -66,7 +67,7 @@ const TRIGGER_PRICE = 50_200;
 const EXCHANGE_TIME = 1_700_000_000_000;
 
 type AddOrderType = 'MARKET' | 'LIMIT' | 'STOP_MARKET';
-type ScheduledUpdate = Parameters<typeof stream.scheduleDebouncedSlTpUpdate>;
+type ScheduledUpdate = Parameters<typeof stream.scheduleProtectionResize>;
 
 interface Levels {
   stopLoss?: number;
@@ -121,7 +122,7 @@ describe('an add to an open live futures position with SL/TP from the ticket and
       apiSecret: encryptApiKey('live-api-secret'),
     });
     caller = createAuthenticatedCaller(user, session);
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((...update) => {
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((...update) => {
       scheduledUpdates.push(update);
     });
     stream.connections.set(wallet.id, {
@@ -140,8 +141,8 @@ describe('an add to an open live futures position with SL/TP from the ticket and
     const updates = scheduledUpdates.splice(0);
     if (updates.length === 0) return 0;
     await new Promise<void>((resolve) => {
-      const scheduler = createProtectionResizeScheduler(async (executionId, walletId, symbol, legPrices) => {
-        const outcome = await executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol, legPrices });
+      const scheduler = createProtectionResizeScheduler(async (request) => {
+        const outcome = await resizeProtection({ ctx: stream, ...request, legs: undefined });
         resolve();
         return outcome;
       });
@@ -348,8 +349,8 @@ describe('an add to an open live futures position with SL/TP from the ticket and
 
     const createSchedulerThatLasts = () => {
       let runEnded: () => void = () => {};
-      const scheduler = createProtectionResizeScheduler(async (executionId, walletId, symbol, legPrices, legs) => {
-        const outcome = await executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol, legPrices, legs });
+      const scheduler = createProtectionResizeScheduler(async (request) => {
+        const outcome = await resizeProtection({ ctx: stream, ...request });
         runEnded();
         return outcome;
       });

@@ -23,11 +23,11 @@ interface Difference {
   newValue: number;
 }
 
-export const scheduleProtectionResize = async (resizedRow: TradeExecution, oldQuantity: number): Promise<void> => {
+export const scheduleResizeAfterSizeChange = async (resizedRow: TradeExecution, oldQuantity: number): Promise<void> => {
   const { id, walletId, symbol, quantity, stopLoss, takeProfit } = resizedRow;
   if (!stopLoss && !takeProfit) return;
   const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
-  binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(id, walletId, symbol, { sizeIncreased: parseFloat(quantity) > oldQuantity });
+  binanceFuturesUserStreamService.scheduleProtectionResize(id, walletId, symbol, { sizeIncreased: parseFloat(quantity) > oldQuantity });
 };
 
 const hasLiquidationPriceMoved = (stored: string | null, reported: string): boolean => {
@@ -163,6 +163,6 @@ export const correctOnlyEntry = async (
 
   reportDifferences(request, differences);
   getWebSocketService()?.emitPositionUpdate(entry.walletId, corrected);
-  if (newValueOf('Quantity') !== undefined) await scheduleProtectionResize(corrected, parseFloat(entry.quantity));
+  if (newValueOf('Quantity') !== undefined) await scheduleResizeAfterSizeChange(corrected, parseFloat(entry.quantity));
   return 'CHECKED';
 };

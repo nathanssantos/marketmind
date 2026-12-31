@@ -206,7 +206,7 @@ describe('protection orders on the exchange after an exit fill on a futures entr
     vi.mocked(cancelStoredProtectionOrders).mockClear();
     stream = new BinanceFuturesUserStreamService();
     postCloseWork = [vi.spyOn(stream, 'cancelPendingEntryOrders'), vi.spyOn(stream, 'closeResidualPosition')];
-    resizeOfBothLegs = vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    resizeOfBothLegs = vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
   });
 
   afterEach(() => {

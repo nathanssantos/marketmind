@@ -159,14 +159,14 @@ vi.mock('../../services/user-stream/orders-after-close', async (importOriginal) 
   return { ...actual, cancelStoredProtectionOrders: vi.fn(actual.cancelStoredProtectionOrders) };
 });
 
-vi.mock('../../services/user-stream/debounced-sltp-update', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../services/user-stream/debounced-sltp-update')>();
-  return { ...actual, executeDebouncedSlTpUpdate: vi.fn(actual.executeDebouncedSlTpUpdate) };
+vi.mock('../../services/user-stream/resize-protection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/user-stream/resize-protection')>();
+  return { ...actual, resizeProtection: vi.fn(actual.resizeProtection) };
 });
 
 import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { cancelStoredProtectionOrders } from '../../services/user-stream/orders-after-close';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate, handleConditionalOrderReject, handleMarginCall } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -182,11 +182,11 @@ const streamWorkSources: StartedWorkSource[] = [
   vi.mocked(handleMarginCall),
   vi.mocked(handleConditionalOrderReject),
   vi.mocked(handleAlgoOrderUpdate),
-  vi.mocked(executeDebouncedSlTpUpdate),
+  vi.mocked(resizeProtection),
   vi.mocked(cancelStoredProtectionOrders),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'cancelPendingEntryOrders'),
   vi.spyOn(BinanceFuturesUserStreamService.prototype, 'closeResidualPosition'),
-  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtection: () => Promise<unknown> }, 'resizeProtection'),
+  vi.spyOn(BinanceFuturesUserStreamService.prototype as unknown as { resizeProtectionInTurn: () => Promise<unknown> }, 'resizeProtectionInTurn'),
 ];
 
 const startedStreamWork = (): unknown[] =>
@@ -1406,7 +1406,7 @@ describe('BinanceFuturesUserStreamService', () => {
       vi.useRealTimers();
     });
 
-    it('should trigger scheduleDebouncedSlTpUpdate when partial close happens with existing SL/TP', async () => {
+    it('should trigger scheduleProtectionResize when partial close happens with existing SL/TP', async () => {
       const { user } = await createAuthenticatedUser();
       const db = getTestDatabase();
       const wallet = await createTestWallet({
@@ -1540,7 +1540,7 @@ describe('BinanceFuturesUserStreamService', () => {
       });
       const service = new BinanceFuturesUserStreamService();
       await service.subscribeWallet(wallet);
-      const scheduled = vi.spyOn(service, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+      const scheduled = vi.spyOn(service, 'scheduleProtectionResize').mockImplementation(() => undefined);
       return { wallet, executionId, service, scheduled };
     };
 

@@ -147,7 +147,7 @@ const writeLink = async ({ trade, field, order }: LegLink): Promise<TradeExecuti
 const resizeToTheTrade = async ({ id, walletId, symbol, quantity }: TradeExecution, order: FuturesAlgoOrder): Promise<void> => {
   if (order.closePosition || !isFuturesClientOrderIdIssuedByTheApp(order.clientAlgoId) || isSameAmount(order.quantity, quantity)) return;
   const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
-  binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(id, walletId, symbol);
+  binanceFuturesUserStreamService.scheduleProtectionResize(id, walletId, symbol);
 };
 
 export const linkOrderToEmptyLeg = async (link: LegLink): Promise<boolean> => {

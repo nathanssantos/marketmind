@@ -42,7 +42,8 @@ vi.mock('../../services/income-events/syncFromBinance', () => ({
 import { binanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
 import { positionSyncService } from '../../services/position-sync/position-sync';
 import { EXCHANGE_SETTLEMENT } from '../../services/trading/reverse-live-position';
-import { executeDebouncedSlTpUpdate, RESIZE_DEBOUNCE_MS } from '../../services/user-stream/debounced-sltp-update';
+import { RESIZE_DEBOUNCE_MS } from '../../services/user-stream/protection-resize-scheduler';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -157,8 +158,8 @@ describe('a manual close of a live futures position that fills in part', () => {
     stream.invalidateWalletCache(wallet.id);
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
     vi.spyOn(stream, 'closeResidualPosition');
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((id, walletId, symbol) => {
-      resizesDue.push(() => executeDebouncedSlTpUpdate({ ctx: stream, executionId: id, walletId, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((id, walletId, symbol) => {
+      resizesDue.push(() => resizeProtection({ ctx: stream, executionId: id, walletId, symbol }));
     });
 
     const caller = createAuthenticatedCaller(user, session);
@@ -366,7 +367,7 @@ describe('a manual close of a live futures position that fills in part', () => {
   });
 
   it.each(ROUTES)('%s fits the stop of every entry to its share of the rest', async (route) => {
-    vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+    vi.mocked(stream.scheduleProtectionResize).mockRestore();
     const secondStop = await new fakeFuturesAccount.Client().submitNewAlgoOrder({
       symbol: SYMBOL, side: 'SELL', type: 'STOP_MARKET', triggerPrice: String(SECOND_STOP_PRICE), quantity: String(QUANTITY), reduceOnly: 'true',
     });

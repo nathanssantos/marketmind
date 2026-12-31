@@ -83,7 +83,7 @@ describe('an entry order of a live futures wallet whose report is handled twice'
     });
     caller = createAuthenticatedCaller(user, session);
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => {});
     stream.connections.set(wallet.id, {
       wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient,
       apiClient: new USDMClient(),

@@ -175,7 +175,7 @@ const createUserStreamContext = (wallet: Wallet): UserStreamContext => ({
   withPyramidLock: vi.fn(),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn(),

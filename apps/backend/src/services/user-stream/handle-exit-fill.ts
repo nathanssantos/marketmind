@@ -110,7 +110,7 @@ const reduceEntry = async ({ ctx, walletId, symbol, share, entryPriceOnExchange 
     return false;
   }
 
-  if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleDebouncedSlTpUpdate(execution.id, walletId, symbol);
+  if (execution.stopLoss ?? execution.takeProfit) ctx.scheduleProtectionResize(execution.id, walletId, symbol);
   binancePriceStreamService.invalidateExecutionCache(symbol);
   return true;
 };

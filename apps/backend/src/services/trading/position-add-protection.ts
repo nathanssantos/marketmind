@@ -24,7 +24,7 @@ export interface TicketProtectionOfPositionAdd extends IndependentProtectionOfPo
 }
 
 export interface LevelsOfTheTicket extends ProtectionLevels {
-  ctx: Pick<UserStreamContext, 'scheduleDebouncedSlTpUpdate'>;
+  ctx: Pick<UserStreamContext, 'scheduleProtectionResize'>;
   walletId: string;
   symbol: string;
   positionId: string;
@@ -40,7 +40,7 @@ export const moveProtectionToTheTicket = async ({ ctx, walletId, symbol, positio
     .limit(1);
   if (!position) return;
 
-  ctx.scheduleDebouncedSlTpUpdate(positionId, walletId, symbol, {
+  ctx.scheduleProtectionResize(positionId, walletId, symbol, {
     sizeIncreased: true,
     legPrices: {
       ...(stopLoss ? { stopLoss, stopLossBefore: position.stopLoss } : {}),

@@ -53,7 +53,7 @@ vi.mock('../../logging/logger', () => ({
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { PROTECTION_RETRY_DELAYS_MS } from '../../services/protection/protection-retry';
 import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import type { UserStreamContext } from '../../services/user-stream/types';
 
 const SYMBOL = 'BTCUSDT';
@@ -97,7 +97,7 @@ const openGrownPosition = async () => {
     takeProfitAlgoId: oldTarget.algoId,
   });
   const ctx = { getCachedWallet: async () => wallet } as unknown as UserStreamContext;
-  const resize = () => executeDebouncedSlTpUpdate({ ctx, executionId: execution.id, walletId: wallet.id, symbol: SYMBOL });
+  const resize = () => resizeProtection({ ctx, executionId: execution.id, walletId: wallet.id, symbol: SYMBOL });
   return { caller: createAuthenticatedCaller(user, session), execution, oldStop, oldTarget, resize };
 };
 

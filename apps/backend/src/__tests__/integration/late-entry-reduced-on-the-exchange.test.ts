@@ -59,7 +59,7 @@ vi.mock('../../services/user-stream/handle-untracked-fill', async (importOrigina
 });
 
 import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 
@@ -149,8 +149,8 @@ describe('order that reduces a position whose entry the app is still writing', (
     stream = new BinanceFuturesUserStreamService();
     vi.spyOn(stream, 'closeResidualPosition');
     vi.spyOn(stream, 'cancelPendingEntryOrders');
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, wallet, symbol) => {
-      resizes.push(executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, wallet, symbol) => {
+      resizes.push(resizeProtection({ ctx: stream, executionId, walletId: wallet, symbol }));
     });
     const { user } = await createAuthenticatedUser();
     const wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret', initialBalance: WALLET_BALANCE });

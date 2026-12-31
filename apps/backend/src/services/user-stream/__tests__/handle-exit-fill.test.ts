@@ -133,7 +133,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
     withPyramidLock: vi.fn(),
     mergeIntoExistingPosition: vi.fn(),
     syncPositionFromExchange: vi.fn(),
-    scheduleDebouncedSlTpUpdate: vi.fn(),
+    scheduleProtectionResize: vi.fn(),
     cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
     closeResidualPosition: vi.fn().mockResolvedValue(undefined),
     verifyAlgoFillProcessed: vi.fn(),
@@ -221,7 +221,7 @@ describe('handleExitFill', () => {
       ...onlyFillOf('0.05'),
     });
 
-    expect(ctx.scheduleDebouncedSlTpUpdate).toHaveBeenCalledWith('exec-1', 'wallet-1', 'BTCUSDT');
+    expect(ctx.scheduleProtectionResize).toHaveBeenCalledWith('exec-1', 'wallet-1', 'BTCUSDT');
   });
 
   it('should perform full close when no remaining position on exchange', async () => {

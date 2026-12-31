@@ -94,7 +94,7 @@ const createUserStreamContext = (wallet: Awaited<ReturnType<typeof createTestWal
   withPyramidLock: async (_walletId, _symbol, fn) => fn(),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn(),
   closeResidualPosition: vi.fn(),
   verifyAlgoFillProcessed: vi.fn(),

@@ -560,8 +560,8 @@ describe('an add to an open futures position with SL/TP from the ticket and the 
 
     beforeEach(() => {
       stream = new BinanceFuturesUserStreamService();
-      vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
-      vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => {});
+      vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => {});
+      vi.spyOn(binanceFuturesUserStreamService, 'scheduleProtectionResize').mockImplementation(() => {});
     });
 
     afterEach(() => {

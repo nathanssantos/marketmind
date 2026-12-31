@@ -61,7 +61,7 @@ const createMockCtx = (): UserStreamContext => ({
   withPyramidLock: vi.fn(async (_walletId: string, _symbol: string, fn: () => Promise<unknown>) => fn()),
   mergeIntoExistingPosition: vi.fn(),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn(),
   closeResidualPosition: vi.fn(),
   verifyAlgoFillProcessed: vi.fn(),

@@ -80,7 +80,7 @@ describe('moving a pending entry of a live futures wallet', () => {
     });
     caller = createAuthenticatedCaller(user, session);
     stream = binanceFuturesUserStreamService;
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
     stream.connections.set(wallet.id, { wsClient: { closeAll: vi.fn() } as unknown as WebsocketClient, apiClient: new USDMClient() });
   });
 

@@ -131,7 +131,7 @@ export const mergeIntoPosition = async (ctx: UserStreamContext, merge: PositionM
   }
 
   const hasProtection = stored.stopLoss ?? stored.takeProfit;
-  if (hasProtection && isConfirmed) ctx.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol, { sizeIncreased: true });
+  if (hasProtection && isConfirmed) ctx.scheduleProtectionResize(executionId, walletId, symbol, { sizeIncreased: true });
 
   announceMerge(merge, merged, announcedQuantity);
 

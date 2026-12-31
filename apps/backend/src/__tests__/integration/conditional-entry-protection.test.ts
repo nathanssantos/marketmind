@@ -84,7 +84,7 @@ vi.mock('../../services/binance/binance-price-stream', () => ({
 }));
 
 import { BinanceFuturesUserStreamService } from '../../services/binance/binance-futures-user-stream';
-import { executeDebouncedSlTpUpdate, type ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection, type ProtectionResizeOutcome } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -331,7 +331,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     scheduledProtectionUpdates = [];
     protectionUpdatesScheduled = 0;
     protectionOrdersPlacedWhenAskedToResize = [];
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, walletId, symbol) => {
       protectionUpdatesScheduled += 1;
       protectionOrdersPlacedWhenAskedToResize.push(algoBook.length);
       scheduledProtectionUpdates.push({ executionId, walletId, symbol });
@@ -365,7 +365,7 @@ describe('protection of a conditional entry that opens on a live futures wallet'
     scheduledProtectionUpdates = [];
     const outcomes: ProtectionResizeOutcome[] = [];
     for (const update of lastPerPosition.values()) {
-      outcomes.push(await executeDebouncedSlTpUpdate({
+      outcomes.push(await resizeProtection({
         ctx: stream,
         executionId: update.executionId,
         walletId: update.walletId,

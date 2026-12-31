@@ -119,7 +119,7 @@ const reconcileEntry = async (
 
   const sizeIncreased = qtyChanged && exchangeQty > dbQty;
   const hasProtection = reconciled.stopLoss ?? reconciled.takeProfit;
-  if (sizeIncreased && hasProtection) ctx.scheduleDebouncedSlTpUpdate(reconciled.id, walletId, symbol, { sizeIncreased });
+  if (sizeIncreased && hasProtection) ctx.scheduleProtectionResize(reconciled.id, walletId, symbol, { sizeIncreased });
 };
 
 const reconcilePosition = async (account: ReportedAccount, report: PositionReport): Promise<void> => {

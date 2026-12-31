@@ -214,7 +214,7 @@ const bookTheRest = async ({ close, orders, entries, entryFees }: RestToBook): P
 const fitProtectionToTheRest = async ({ wallet, symbol }: FuturesClose, entries: ReducedEntry[]): Promise<void> => {
   const { binanceFuturesUserStreamService } = await import('../binance/binance-futures-user-stream');
   for (const { execution } of entries) {
-    if (execution.stopLoss || execution.takeProfit) binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate(execution.id, wallet.id, symbol);
+    if (execution.stopLoss || execution.takeProfit) binanceFuturesUserStreamService.scheduleProtectionResize(execution.id, wallet.id, symbol);
   }
 };
 

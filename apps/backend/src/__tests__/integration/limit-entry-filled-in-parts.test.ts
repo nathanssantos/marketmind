@@ -37,7 +37,7 @@ import { binanceFuturesUserStreamService, type BinanceFuturesUserStreamService }
 import { openPendingEntryOfFilledOrder } from '../../services/order-sync/order-sync-missed-entry-fills';
 import { positionSyncService } from '../../services/position-sync/position-sync';
 import { MAX_SYNC_CYCLES_WAITING_FOR_PENDING_ENTRY } from '../../services/position-sync/position-sync-pending-entries';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import * as entryPlacement from '../../services/user-stream/entry-placement';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -105,7 +105,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     });
     caller = createAuthenticatedCaller(user, session);
     stream = binanceFuturesUserStreamService;
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId) => {
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId) => {
       resizeAsked = executionId;
     });
     stream.connections.set(wallet.id, {
@@ -202,11 +202,11 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
   };
 
   const nextProtectionResize = (): Promise<{ running: Promise<unknown> }> => {
-    const resizing = stream as unknown as { resizeProtection: (...resize: unknown[]) => Promise<unknown> };
-    const resizeProtection = resizing.resizeProtection.bind(stream);
+    const resizing = stream as unknown as { resizeProtectionInTurn: (...resize: unknown[]) => Promise<unknown> };
+    const resizeInTurn = resizing.resizeProtectionInTurn.bind(stream);
     return new Promise((resolve) => {
-      vi.spyOn(resizing, 'resizeProtection').mockImplementationOnce((...resize) => {
-        const running = resizeProtection(...resize);
+      vi.spyOn(resizing, 'resizeProtectionInTurn').mockImplementationOnce((...resize) => {
+        const running = resizeInTurn(...resize);
         resolve({ running });
         return running;
       });
@@ -215,7 +215,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
 
   const runTheResizeAskedFor = async (): Promise<number> => {
     const submittedBefore = fakeFuturesAccount.algoOrdersSubmitted();
-    if (resizeAsked) await executeDebouncedSlTpUpdate({ ctx: stream, executionId: resizeAsked, walletId: wallet.id, symbol: SYMBOL });
+    if (resizeAsked) await resizeProtection({ ctx: stream, executionId: resizeAsked, walletId: wallet.id, symbol: SYMBOL });
     resizeAsked = null;
     return fakeFuturesAccount.algoOrdersSubmitted() - submittedBefore;
   };
@@ -490,7 +490,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
         });
 
       beforeEach(() => {
-        vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId) => {
+        vi.spyOn(binanceFuturesUserStreamService, 'scheduleProtectionResize').mockImplementation((executionId) => {
           resizeAsked = executionId;
         });
       });
@@ -611,7 +611,7 @@ describe('a LIMIT order of a live futures wallet that fills in parts', () => {
     });
 
     it('ends with one stop and one target when the account shows the next part while those of the first are being placed', async () => {
-      vi.mocked(stream.scheduleDebouncedSlTpUpdate).mockRestore();
+      vi.mocked(stream.scheduleProtectionResize).mockRestore();
       const orderId = await placeProtectedLimitOrder();
       const stopRequested = createDeferred();
       const stopReleased = createDeferred();

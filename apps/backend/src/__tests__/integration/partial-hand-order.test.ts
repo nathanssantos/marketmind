@@ -60,7 +60,7 @@ import { logger } from '../../logging/logger';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionMonitorService } from '../../services/position-monitor';
 import { runStartupAudit } from '../../services/startup-audit';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAccountUpdate } from '../../services/user-stream/handle-account-events';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
@@ -153,8 +153,8 @@ describe('a stop or target placed by hand for less than the trade', () => {
     binancePriceStreamService.invalidateExecutionCache();
     submitExitOrder.mockRejectedValue(new Error('the test exchange sells nothing'));
     resizesWaiting = [];
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId, walletId, symbol) => {
-      resizesWaiting.push(() => executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId, symbol }));
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId, walletId, symbol) => {
+      resizesWaiting.push(() => resizeProtection({ ctx: stream, executionId, walletId, symbol }));
     });
     ({ user } = await createAuthenticatedUser());
     wallet = await createTestWallet({ userId: user.id, walletType: 'live', marketType: 'FUTURES', apiKey: 'live-key', apiSecret: 'live-secret' });

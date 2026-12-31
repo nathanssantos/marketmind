@@ -136,7 +136,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     readCandles.mockImplementation(async ({ startTime }) => candleOf(startTime));
     Object.assign(api.apiClient, { getKlines: readCandles });
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation(() => undefined);
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation(() => undefined);
     vi.spyOn(stream, 'closeResidualPosition').mockResolvedValue(undefined);
     vi.spyOn(stream, 'cancelPendingEntryOrders').mockResolvedValue(undefined);
     const { user } = await createAuthenticatedUser();
@@ -187,7 +187,7 @@ describe('the fee of an exit fill paid in BNB', () => {
     const reduction = reportExit('0.4', '0.6');
     await price.asked;
     expect(parseFloat((await readTrade()).quantity)).toBe(0.6);
-    expect(vi.mocked(stream.scheduleDebouncedSlTpUpdate).mock.calls).toEqual([[entry.id, walletId, SYMBOL]]);
+    expect(vi.mocked(stream.scheduleProtectionResize).mock.calls).toEqual([[entry.id, walletId, SYMBOL]]);
     price.release();
     await reduction;
 

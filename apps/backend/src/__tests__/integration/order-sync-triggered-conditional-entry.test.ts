@@ -75,7 +75,7 @@ import { binanceFuturesUserStreamService } from '../../services/binance/binance-
 import { getBinanceTimeOffset } from '../../services/binance/binance-time-sync';
 import { logger } from '../../logging/logger';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleAlgoOrderUpdate } from '../../services/user-stream/handle-algo-update';
 
 const SYMBOL = 'BTCUSDT';
@@ -315,8 +315,8 @@ describe('order sync of a conditional entry that left the open algo orders', () 
       positionOnExchange?: { quantity: string; entryPrice: string };
     }) => {
       const { wallet, executionId } = await placeConditionalEntry('pending', ATTACHED_STOP_LOSS);
-      const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate>> = [];
-      vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((...scheduled) => {
+      const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleProtectionResize>> = [];
+      vi.spyOn(binanceFuturesUserStreamService, 'scheduleProtectionResize').mockImplementation((...scheduled) => {
         debouncedUpdates.push(scheduled);
       });
       if (recovery.streamConnected) connectUserStream(wallet.id);
@@ -328,7 +328,7 @@ describe('order sync of a conditional entry that left the open algo orders', () 
 
       await syncOnlyWallet();
       for (const [scheduledExecutionId, walletId, symbol] of debouncedUpdates) {
-        await executeDebouncedSlTpUpdate({ ctx: binanceFuturesUserStreamService, executionId: scheduledExecutionId, walletId, symbol });
+        await resizeProtection({ ctx: binanceFuturesUserStreamService, executionId: scheduledExecutionId, walletId, symbol });
       }
 
       const row = await readExecution(executionId);

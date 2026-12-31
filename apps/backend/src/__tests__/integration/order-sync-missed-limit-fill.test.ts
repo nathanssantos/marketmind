@@ -72,7 +72,7 @@ import { binanceFuturesUserStreamService } from '../../services/binance/binance-
 import { logger } from '../../logging/logger';
 import { OrderSyncService } from '../../services/order-sync/order-sync';
 import { positionSyncService } from '../../services/position-sync/position-sync';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handlePendingFill } from '../../services/user-stream/handle-pending-fill';
 
 const SYMBOL = 'BTCUSDT';
@@ -240,14 +240,14 @@ const readExecutionsOf = async (walletId: string) =>
   getTestDatabase().select().from(tradeExecutions).where(eq(tradeExecutions.walletId, walletId));
 
 const syncOrdersOf = async (wallet: TestWallet): Promise<void> => {
-  const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleDebouncedSlTpUpdate>> = [];
-  vi.spyOn(binanceFuturesUserStreamService, 'scheduleDebouncedSlTpUpdate').mockImplementation((...scheduled) => {
+  const debouncedUpdates: Array<Parameters<typeof binanceFuturesUserStreamService.scheduleProtectionResize>> = [];
+  vi.spyOn(binanceFuturesUserStreamService, 'scheduleProtectionResize').mockImplementation((...scheduled) => {
     debouncedUpdates.push(scheduled);
   });
   const results = await new OrderSyncService().runOnce({ autoCancelOrphans: false, autoFixMismatches: true });
   if (!results.some((result) => result.walletId === wallet.id && result.synced)) throw new Error('Wallet was not synced');
   for (const [executionId, walletId, symbol] of debouncedUpdates) {
-    await executeDebouncedSlTpUpdate({ ctx: binanceFuturesUserStreamService, executionId, walletId, symbol });
+    await resizeProtection({ ctx: binanceFuturesUserStreamService, executionId, walletId, symbol });
   }
 };
 

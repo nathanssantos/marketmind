@@ -143,7 +143,7 @@ const createMockCtx = (overrides: Partial<UserStreamContext> = {}): UserStreamCo
   withPyramidLock: vi.fn(async (_w, _s, fn) => fn()),
   mergeIntoExistingPosition: vi.fn().mockResolvedValue(true),
   syncPositionFromExchange: vi.fn(),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn(),

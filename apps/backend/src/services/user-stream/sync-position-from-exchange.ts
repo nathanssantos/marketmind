@@ -80,7 +80,7 @@ const settleOnReportedPosition = async (ctx: UserStreamContext, request: Positio
   await storeReportedPosition(executionId, reported, position);
 
   if ((execution.stopLoss || execution.takeProfit) && RESIZES_PROTECTION[protectionResize](quantityChanged)) {
-    ctx.scheduleDebouncedSlTpUpdate(executionId, walletId, symbol, { sizeIncreased: reported.quantity > current.quantity });
+    ctx.scheduleProtectionResize(executionId, walletId, symbol, { sizeIncreased: reported.quantity > current.quantity });
   }
 
   logger.info(

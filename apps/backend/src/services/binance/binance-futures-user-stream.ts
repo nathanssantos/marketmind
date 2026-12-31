@@ -24,7 +24,8 @@ import { asStreamMessage, textIn } from './stream-message';
 import { verifyAlgoFillProcessed as verifyAlgoFillProcessedFn, closeResidualPosition as closeResidualPositionFn } from '../user-stream/position-lifecycle';
 import { cancelPendingEntryOrders as cancelPendingEntryOrdersFn } from '../user-stream/cancel-pending-entries';
 import { withProtectionTurn } from '../protection/protection-turn';
-import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate, type ProtectionResizeOptions, type ProtectionResizeRun } from '../user-stream/debounced-sltp-update';
+import { createProtectionResizeScheduler, type ProtectionResizeOptions } from '../user-stream/protection-resize-scheduler';
+import { resizeProtection, type ProtectionResizeOutcome, type ProtectionResizeRequest } from '../user-stream/resize-protection';
 import { waitForEntryPlacement } from '../user-stream/entry-placement';
 import { linkProtectionLeftUnlinked } from '../user-stream/unlinked-protection';
 
@@ -53,7 +54,7 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
   private readonly health = new UserStreamHealth(this.walletHealth);
   private readonly pyramidLock = new PyramidLock();
   private protectionResizeScheduler = createProtectionResizeScheduler(
-    (...resize) => this.resizeProtection(...resize),
+    (request) => this.resizeProtectionInTurn(request),
     (executionId) => waitForEntryPlacement(executionId),
   );
   recentAlgoEntrySymbols = new Map<string, number>();
@@ -84,16 +85,17 @@ export class BinanceFuturesUserStreamService implements UserStreamContext {
     this.walletCache.clear();
   }
 
-  scheduleDebouncedSlTpUpdate(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void {
+  scheduleProtectionResize(executionId: string, walletId: string, symbol: string, options?: ProtectionResizeOptions): void {
     this.protectionResizeScheduler.schedule(executionId, walletId, symbol, options);
   }
 
-  private async resizeProtection(...[executionId, walletId, symbol, legPrices, legs]: Parameters<ProtectionResizeRun>): ReturnType<ProtectionResizeRun> {
+  private async resizeProtectionInTurn(request: ProtectionResizeRequest): Promise<ProtectionResizeOutcome> {
+    const { executionId, walletId, symbol } = request;
     return this.withPyramidLock(walletId, symbol, () =>
       withProtectionTurn(executionId, async () => {
         const refusals = await linkProtectionLeftUnlinked(this, executionId);
         if (refusals.length > 0) return { executionOpen: true, stopLoss: 'REFUSED', takeProfit: 'REFUSED', refusals };
-        return executeDebouncedSlTpUpdate({ ctx: this, executionId, walletId, symbol, legPrices, legs });
+        return resizeProtection({ ctx: this, ...request });
       }));
   }
 

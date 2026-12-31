@@ -5,7 +5,8 @@ import { tradeExecutions } from '../../db/schema';
 import type { FuturesAlgoOrderParams } from '../../exchange';
 import { createAndExecuteTrade } from '../../services/auto-trading/execution/trade-record-manager';
 import type { ActiveWatcher } from '../../services/auto-trading/types';
-import { createProtectionResizeScheduler, executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { createProtectionResizeScheduler } from '../../services/user-stream/protection-resize-scheduler';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import type { UserStreamContext } from '../../services/user-stream/types';
 import type { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 import { createFakeFuturesExchange } from '../helpers/fake-futures-exchange';
@@ -105,7 +106,7 @@ const userStreamContextFor = (wallet: TestWallet): UserStreamContext => ({
   withPyramidLock: async (_walletId, _symbol, fn) => fn(),
   mergeIntoExistingPosition: vi.fn().mockResolvedValue(undefined),
   syncPositionFromExchange: vi.fn().mockResolvedValue(false),
-  scheduleDebouncedSlTpUpdate: vi.fn(),
+  scheduleProtectionResize: vi.fn(),
   cancelPendingEntryOrders: vi.fn().mockResolvedValue(undefined),
   closeResidualPosition: vi.fn().mockResolvedValue(undefined),
   verifyAlgoFillProcessed: vi.fn().mockResolvedValue(undefined),
@@ -114,7 +115,7 @@ const userStreamContextFor = (wallet: TestWallet): UserStreamContext => ({
 
 const resizeLinkedProtectionTo = async (quantity: string) => {
   const position = await openProtectedPosition('live', quantity);
-  const resize = () => executeDebouncedSlTpUpdate({
+  const resize = () => resizeProtection({
     ctx: userStreamContextFor(position.wallet),
     executionId: position.execution.id,
     walletId: position.wallet.id,
@@ -327,7 +328,7 @@ describe('resizing the stop and the target after the position size changes', () 
     it('submits each leg once at that price and the new size and stores the price as sent', async () => {
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
 
-      const outcome = await executeDebouncedSlTpUpdate({
+      const outcome = await resizeProtection({
         ctx: userStreamContextFor(position.wallet),
         executionId: position.execution.id,
         walletId: position.wallet.id,
@@ -352,7 +353,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const wallet = await createTestWallet({ userId: user.id, walletType: 'live', apiKey: 'live-key', apiSecret: 'live-secret' });
       const execution = await createTestTradeExecution({ userId: user.id, walletId: wallet.id, symbol: SYMBOL, side: 'LONG', entryPrice: ENTRY_PRICE, quantity: SIZE_AFTER_ADD, status: 'open', marketType: 'FUTURES' });
 
-      const outcome = await executeDebouncedSlTpUpdate({
+      const outcome = await resizeProtection({
         ctx: userStreamContextFor(wallet),
         executionId: execution.id,
         walletId: wallet.id,
@@ -375,7 +376,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
 
-      const outcome = await executeDebouncedSlTpUpdate({
+      const outcome = await resizeProtection({
         ctx: userStreamContextFor(position.wallet),
         executionId: position.execution.id,
         walletId: position.wallet.id,
@@ -397,7 +398,7 @@ describe('resizing the stop and the target after the position size changes', () 
       socket.service = { emitNotification };
       exchange.rejectCancels(new Error('Network timeout'));
 
-      await executeDebouncedSlTpUpdate({
+      await resizeProtection({
         ctx: userStreamContextFor(position.wallet),
         executionId: position.execution.id,
         walletId: position.wallet.id,
@@ -417,7 +418,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       const keptOrders = openOrders(keptType);
 
-      await executeDebouncedSlTpUpdate({
+      await resizeProtection({
         ctx: userStreamContextFor(position.wallet),
         executionId: position.execution.id,
         walletId: position.wallet.id,
@@ -440,14 +441,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const emitNotification = vi.fn();
       socket.service = { emitNotification };
       exchange.rejectNewOrders(new Error(EXCHANGE_REJECTION), 'STOP_MARKET');
-      const scheduler = createProtectionResizeScheduler((executionId, walletId, symbol, legPrices, legs) => executeDebouncedSlTpUpdate({
-        ctx,
-        executionId,
-        walletId,
-        symbol,
-        legPrices,
-        legs,
-      }));
+      const scheduler = createProtectionResizeScheduler((request) => resizeProtection({ ctx, ...request }));
 
       scheduler.schedule(position.execution.id, position.wallet.id, SYMBOL, { sizeIncreased: true, legPrices: { stopLoss: ADD_STOP } });
       await vi.waitFor(() => expect(emitNotification).toHaveBeenCalled(), { timeout: 5000 });
@@ -472,7 +466,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       const ctx = { ...userStreamContextFor(position.wallet), getCachedWallet };
 
-      const outcome = await executeDebouncedSlTpUpdate({ ctx, executionId: position.execution.id, walletId: position.wallet.id, symbol: SYMBOL });
+      const outcome = await resizeProtection({ ctx, executionId: position.execution.id, walletId: position.wallet.id, symbol: SYMBOL });
 
       expect(outcome.reasonNotRun).toContain(reason);
       expect(exchange.acceptedSubmissions('STOP_MARKET')).toEqual([]);
@@ -483,7 +477,7 @@ describe('resizing the stop and the target after the position size changes', () 
       await getTestDatabase().update(tradeExecutions).set({ stopLoss: null, takeProfit: null, stopLossAlgoId: null, takeProfitAlgoId: null }).where(eq(tradeExecutions.id, position.execution.id));
       const ctx = { ...userStreamContextFor(position.wallet), getCachedWallet: async () => null };
 
-      const outcome = await executeDebouncedSlTpUpdate({ ctx, executionId: position.execution.id, walletId: position.wallet.id, symbol: SYMBOL });
+      const outcome = await resizeProtection({ ctx, executionId: position.execution.id, walletId: position.wallet.id, symbol: SYMBOL });
 
       expect(outcome).toEqual({ executionOpen: true, stopLoss: 'NOT_REQUESTED', takeProfit: 'NOT_REQUESTED', refusals: [] });
     });
@@ -492,7 +486,7 @@ describe('resizing the stop and the target after the position size changes', () 
       const position = await openProtectedPosition('live', SIZE_AFTER_ADD);
       await getTestDatabase().update(tradeExecutions).set({ status: 'closed' }).where(eq(tradeExecutions.id, position.execution.id));
 
-      const outcome = await executeDebouncedSlTpUpdate({
+      const outcome = await resizeProtection({
         ctx: userStreamContextFor(position.wallet),
         executionId: position.execution.id,
         walletId: position.wallet.id,
@@ -558,7 +552,7 @@ describe('resizing the stop and the target after the position size changes', () 
     it('replaces a leg whose size is right and whose price is not', async () => {
       const { execution, wallet } = await resizeLinkedProtectionTo(SIZE_BEFORE_ADD);
 
-      await executeDebouncedSlTpUpdate({
+      await resizeProtection({
         ctx: userStreamContextFor(wallet),
         executionId: execution.id,
         walletId: wallet.id,

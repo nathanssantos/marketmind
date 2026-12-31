@@ -43,7 +43,7 @@ import { positionSyncService } from '../../services/position-sync/position-sync'
 import { automaticEntryOfOrderStored, claimAutomaticEntry, forgetAutomaticEntries } from '../../services/trading/automatic-entry-claims';
 import { sendAutomaticEntry } from '../../services/trading/automatic-entry-record';
 import { takeTurn } from '../../services/executions/write-op-mutex';
-import { executeDebouncedSlTpUpdate } from '../../services/user-stream/debounced-sltp-update';
+import { resizeProtection } from '../../services/user-stream/resize-protection';
 import { handleOrderUpdate } from '../../services/user-stream/handle-order-update';
 import { WatcherLogBuffer } from '../../services/auto-trading/watcher-batch-logger';
 
@@ -117,7 +117,7 @@ describe('an automatic entry on a live wallet', () => {
     setups = 0;
     resizesAsked = new Set();
     stream = new BinanceFuturesUserStreamService();
-    vi.spyOn(stream, 'scheduleDebouncedSlTpUpdate').mockImplementation((executionId) => {
+    vi.spyOn(stream, 'scheduleProtectionResize').mockImplementation((executionId) => {
       resizesAsked.add(executionId);
     });
     vi.spyOn(positionMonitorService, 'getCurrentPrice').mockResolvedValue(PRICE);
@@ -187,7 +187,7 @@ describe('an automatic entry on a live wallet', () => {
   const report = (event: FuturesOrderUpdate): Promise<void> => handleOrderUpdate(stream, wallet.id, event);
 
   const runTheResizesAskedFor = async (): Promise<void> => {
-    for (const executionId of resizesAsked) await executeDebouncedSlTpUpdate({ ctx: stream, executionId, walletId: wallet.id, symbol: SYMBOL });
+    for (const executionId of resizesAsked) await resizeProtection({ ctx: stream, executionId, walletId: wallet.id, symbol: SYMBOL });
   };
 
   const whenAnEntryIsAccepted = (action: () => Promise<void>): void => {

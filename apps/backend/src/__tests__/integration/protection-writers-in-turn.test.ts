@@ -44,7 +44,7 @@ vi.mock('../../services/websocket', () => {
 import { binanceFuturesUserStreamService as stream } from '../../services/binance/binance-futures-user-stream';
 import { cancelAllProtectionOrders } from '../../services/protection/protection-orders';
 import { applyStopLossUpdate } from '../../services/trailing-stop/trailing-stop-apply';
-import type { ProtectionResizeOutcome } from '../../services/user-stream/debounced-sltp-update';
+import type { ProtectionResizeOutcome, ProtectionResizeRequest } from '../../services/user-stream/resize-protection';
 import { closeExecutionAndBroadcast } from '../../services/wallets/wallet-broadcast';
 
 const SYMBOL = 'BTCUSDT';
@@ -140,8 +140,8 @@ describe('changes of the stop and target of one live trade at the same time', ()
   const growPosition = () => getTestDatabase().update(tradeExecutions).set({ quantity: GROWN_SIZE }).where(eq(tradeExecutions.id, execution.id));
 
   const resize = (): Promise<ProtectionResizeOutcome> =>
-    (stream as unknown as { resizeProtection: (...args: unknown[]) => Promise<ProtectionResizeOutcome> })
-      .resizeProtection(execution.id, wallet.id, SYMBOL, {}, ['STOP_LOSS', 'TAKE_PROFIT']);
+    (stream as unknown as { resizeProtectionInTurn: (request: ProtectionResizeRequest) => Promise<ProtectionResizeOutcome> })
+      .resizeProtectionInTurn({ executionId: execution.id, walletId: wallet.id, symbol: SYMBOL });
 
   const moveByHand = ({ field }: Leg, price: number) => caller.trading.updateTradeExecutionSLTP({ id: execution.id, [field]: price });
 
